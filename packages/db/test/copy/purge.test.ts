@@ -366,6 +366,10 @@ describe('emptyTenant', () => {
     ['a limit of 0', { limit: 0 }],
     ['a limit above 10,000', { limit: 10_001 }],
     ['a limit that is no whole number', { limit: 1.5 }],
+    // For the database 0 means no limit: the batch would wait without end, the route locked.
+    ['a wait for a lock of 0 ms', { lockMs: 0 }],
+    ['a wait for a lock below 0', { lockMs: -1 }],
+    ['a wait for a lock that is no number', { lockMs: Number.NaN }],
   ])('refuses %s before it opens anything', async (_what, options) => {
     const tenantId = newId();
     const running = purge(tenantId, 'main', 'moved', options as Options);
@@ -619,6 +623,39 @@ describe('a change beside the purge', () => {
     expect({ tries, early }).toEqual({ tries: 3, early: 0 });
   });
 
+  it('two purges at once: each row goes once, and no other row', async () => {
+    const tenantId = await plant(SWITCHED);
+    const before = await countsOf('main', tenantId);
+    expect(before.user_roles).toBe(5);
+    const holder = platformRunner(multi.main.connect());
+    const held = await pidOf(holder);
+    await holder.query('begin');
+    await holder.query(
+      `select pg_advisory_xact_lock_shared(hashtextextended('erp:hosting:' || $1::text, 0))`,
+      [tenantId],
+    );
+    await keeping(tenantId, ['b'], async () => {
+      const both = [1, 2].map(() => purge(tenantId, 'main', 'moved', { limit: 1 }));
+      for (const running of both) running.catch(() => {});
+      // Both are in their first batch and wait for the tenant's lock: from here on they take turns.
+      await pollUntil(async () => {
+        const [row] = await platform.query<{ waiting: number }>(
+          `select count(*)::int as waiting
+             from json_array_elements_text($2::text::json) as backend(pid)
+            where $1::int = any (pg_blocking_pids(backend.pid::int))`,
+          [held, JSON.stringify(tap.pids)],
+        );
+        return row?.waiting === 2;
+      }, 3_000);
+      await holder.query('rollback');
+      const [one = {}, two = {}] = await Promise.all(both);
+      for (const [name, rows] of Object.entries(before)) {
+        expect((one[name] ?? 0) + (two[name] ?? 0), name).toBe(rows);
+      }
+    });
+    expect(await countsOf('main', tenantId)).toEqual({});
+  });
+
   it('a lock it does not get holds neither the route nor the signal', async () => {
     const tenantId = await plant(SWITCHED);
     const holder = platformRunner(multi.main.connect());
@@ -733,10 +770,20 @@ describe('a lost connection', () => {
     });
   });
 
-  const points = STATEMENTS.flatMap(([on, name], n) => [
-    { n, on, name, when: 'before' as const, left: on === 'platform' && name === 'commit' ? 3 : 5 },
-    ...(name === 'commit' ? [{ n, on, name, when: 'after' as const, left: 3 }] : []),
-  ]);
+  /** The connection is lost while it is idle, and the driver knows before the statement is sent. */
+  const SEEN = 'before, and the driver has seen it,';
+  type When = 'before' | 'after' | typeof SEEN;
+  const points = STATEMENTS.flatMap(([on, name], n) => {
+    const left = on === 'platform' && name === 'commit' ? 3 : 5;
+    const at = (when: When, rows: number) => ({ n, on, name, when, left: rows });
+    return [
+      at('before', left),
+      // No other backend may take the place of the lost one: there the delete would run without the
+      // lock and the conditions, and commit by itself.
+      at(SEEN, left),
+      ...(name === 'commit' ? [at('after', 3)] : []),
+    ];
+  });
   it.each(points)(
     'of the $on, $when "$name" (statement $n): $left of 5 rows are left',
     async ({ n, when, left }) => {
@@ -747,18 +794,24 @@ describe('a lost connection', () => {
         cuts += 1;
         await cut(statement);
         if (when === 'after') throw Object.assign(new Error('lost'), { code: 'CONNECTION_CLOSED' });
+        if (when === SEEN) await new Promise((resolve) => setTimeout(resolve, 150));
       });
-      tap[when] = step;
+      const side = when === 'after' ? 'after' : 'before';
+      tap[side] = step;
       await keeping(tenantId, ['b'], async () => {
         const lost = purge(tenantId, 'main', 'moved', { limit: 2, beforeTable });
         await expect(lost).rejects.toMatchObject({
-          code: expect.stringMatching(/^(CONNECTION_CLOSED|CONNECTION_ENDED|57P01|ECONNRESET)$/),
+          // A loss the driver has seen is its own refusal: the statement was not sent anywhere.
+          code:
+            when === SEEN
+              ? 'CONNECTION_CLOSED'
+              : expect.stringMatching(/^(CONNECTION_CLOSED|CONNECTION_ENDED|57P01|ECONNRESET)$/),
         });
         expect(cuts).toBe(1);
         // No other connection was opened in the place of the lost one.
         expect(tap.pids).toHaveLength(2);
         expect(await rowsOf(sides.main, tenantId, ROLES)).toHaveLength(left);
-        tap[when] = undefined;
+        tap[side] = undefined;
         expect(await purge(tenantId, 'main', 'moved')).toMatchObject({ user_roles: left });
       });
       expect(await countsOf('main', tenantId)).toEqual({});

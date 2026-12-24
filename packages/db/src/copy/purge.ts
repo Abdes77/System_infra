@@ -31,7 +31,7 @@ export interface EmptyTenantOptions {
   env: Env;
   /** The most rows of one batch, 1 to 10,000. Default 1,000. */
   limit?: number;
-  /** Longest wait for a lock at a time; then the batch is tried again. Default 5 s. */
+  /** Longest wait for a lock at a time, 1 ms or more; then the batch is tried again. Default 5 s. */
   lockMs?: number;
   /** Stops before the next batch: the purge rejects with the signal's reason. */
   signal?: AbortSignal;
@@ -191,11 +191,16 @@ async function deleteWhenFree(
  */
 export async function emptyTenant(options: EmptyTenantOptions): Promise<Record<string, number>> {
   const { databaseId, tenantId, expect, env, limit = LIMIT, beforeTable } = options;
+  const { lockMs = LOCK_MS } = options;
   if (!EXPECTED.includes(expect)) {
     throw new TypeError(`emptyTenant: expect is one of ${EXPECTED.join(', ')}`);
   }
   if (!Number.isInteger(limit) || limit < 1 || limit > MOST) {
     throw new TypeError(`emptyTenant: the limit is a whole number from 1 to ${MOST}`);
+  }
+  // 0 would be no limit at all: a batch would wait without end, with the route locked.
+  if (!Number.isInteger(lockMs) || lockMs < 1) {
+    throw new TypeError('emptyTenant: lockMs is a whole number of milliseconds, 1 or more');
   }
   const platform = await openPlatformLane(env);
   try {
