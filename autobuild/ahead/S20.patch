@@ -335,6 +335,57 @@ index 000000000..0b607eff1
 +## Skipped
 +
 +None, apart from the full verify (shared run, above).
+diff --git a/autobuild/reports/TUI05S20.review.md b/autobuild/reports/TUI05S20.review.md
+new file mode 100644
+index 000000000..f1d32cef5
+--- /dev/null
++++ b/autobuild/reports/TUI05S20.review.md
+@@ -0,0 +1,45 @@
++# TUI05S20: review
++
++Verdict: good after one small fix. A proposal is written at most once, and only while the store still holds the state it was made on. One gap in the server stays open (below).
++
++Verify: shared run, not run yet
++
++## Found and changed
++
++1. **Low, fixed. A load with newer template layers could be thrown away** (`packages/builder/src/store.ts`, `sameState`). The state object is kept when a load brings back "exactly the same draft", but the layers were not compared. `source.apply` hands on the layers it was given, so after a template upgrade the store can hold a current revision beside old layers; the load after a refusal, which would mend that, was then ignored. Now the layers' template ids and versions count too. Test: "takes newer template layers from that load, though the revision is the same"; it fails without the fix.
++2. **Low, text fixed. The reason given for the first deviation is not true for a template.** Comment and decision say the unsent edit's own save "is refused". A template draft has no revision, so there that save is written. Comment corrected, one line added to `docs/DECISIONS.md`. New test: "writes nothing of the proposal when isCurrent is false and an edit came in, and keeps the edit".
++
++No frozen contract file changed. Nothing was copied from elsewhere.
++
++## The two deviations from C4
++
++| | Writes twice | Writes over another person's change | Loses an edit silently |
++| --- | --- | --- | --- |
++| No load while an edit is unsent | no | tenant: no, the edit goes out with the old revision and is refused. Loading, as C4 says, would have let it overwrite. Template: the edit's page can overwrite, exactly as with C4's load and as every template edit today (C7) | no: a refused edit is dropped with `error` set |
++| State object kept after an unchanged load | no: the next press names the same revision, so if the first write did arrive the server answers `CONFLICT` | no: any other revision, base version, document or (now) layer gives a new object. Template: `isCurrent` is asked before every apply; C7's gap of one round trip stays | no: it is not loaded over an unsent edit |
++
++Both are accepted. With both "edit unsent" checks removed, "keeps an edit typed during a refused apply from overwriting the other change" fails, so the first is held by a test. (Removing only the first check fails nothing: the one after the load covers it.)
++
++## Tried, as the brief asks
++
++- Double apply: two presses, two windows, and a write whose answer was lost: one write each (existing tests). By reading: against `discard` and `publish` of the same window both name the same revision, so the server lets one through.
++- Stale apply: local edit, another person, `isCurrent` false: nothing written.
++- Apply while an edit waits, is on its way or is invalid: `stale`, the edit is kept.
++- Answer after the draft was loaded again: `stale`, nothing sent.
++- The oRPC test fakes only the link. The test file has no `fc.assert`.
++
++## Open
++
++1. **Medium, server, not this step's to change: a rollback or template upgrade while no draft is open does not raise `draft_rev`.** `moveTo` in `packages/config/src/server/tenant-store.ts` and in `object-store.ts` then sets only `published_version`. A proposal (and any hand-made edit) from before it still matches `expectedRev` and is written on the other document: once, into the unpublished draft. So "only on the draft it was made for" does not hold in this one case. Found by reading, not run. Smallest cure: raise `draft_rev` there too; that touches `docs/contracts/configuration.md` 7.4 and 7.7.
++2. **Low, for S22b and S24:** an edit typed while an apply is on its way is saved after it with its whole page and undoes the proposal's change to that page without a word. Only QU05.80 (sections not usable while a proposal is open) prevents it; the builder's report says so too.
++3. **Low, older than this step:** `flush` and `applyOps` adopt the draft they load after a refusal even when an edit was typed during that load; that edit then goes out under the new revision and can overwrite the other person's page. `applyOps` was to stay as it is.
++
++## Commands
++
++Through `tui05-checks.mjs heavy bash tui05-iso.sh R20`, on the final code:
++
++- The step's narrow tests: `Test Files 7 passed (7)`, `Tests 49 passed (49)`, exit 0
++- `pnpm test packages/builder/test`: `40 passed` files, `477 passed` tests, exit 0
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each
++- `tui05-checks.mjs titles … 73 86 88 91`: 4 requirements in titles; `asserts TUI05S20`: ok
++- In the thrown-away copy, the guard on the state's identity removed: 5 tests fail
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
 index 325cea62f..8709eebd4 100644
 --- a/docs/DECISIONS.md

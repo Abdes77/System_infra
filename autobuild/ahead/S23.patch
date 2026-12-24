@@ -80,7 +80,7 @@ index 29c519820..ef16a0f6f 100644
  export {
    expandedRoleDef,
 diff --git a/packages/config/src/resolve.ts b/packages/config/src/resolve.ts
-index a8b48a16c..653b8f496 100644
+index a8b48a16c..00df4e5ae 100644
 --- a/packages/config/src/resolve.ts
 +++ b/packages/config/src/resolve.ts
 @@ -11,7 +11,8 @@
@@ -114,7 +114,7 @@ index a8b48a16c..653b8f496 100644
  import { byCodeUnit } from './format/issues.ts';
  import { conditionFields, viewFieldRefs } from './format/refs.ts';
  import { soloSettingsOf } from './solo-settings.ts';
-@@ -880,6 +885,242 @@ export function resolvePreview(
+@@ -880,6 +885,241 @@ export function resolvePreview(
    return resolve(input, roles, user, live);
  }
  
@@ -307,9 +307,8 @@ index a8b48a16c..653b8f496 100644
 +  const live = new Set(objects.map((o) => o.id));
 +  const hiddenFields = [
 +    ...ofKind(objects, 'field').filter((f) => !shown.has(f.id)),
-+    ...entries.filter(
-+      (e) => e.kind === 'field' && !live.has(e.id) && !shown.has(e.id) && !isNamed(e),
-+    ),
++    // Removed by the draft or the proposal, or live with another key than here.
++    ...entries.filter((e) => e.kind === 'field' && !shown.has(e.id) && !isNamed(e)),
 +  ];
 +  const ids = new Set(hiddenFields.map((f) => f.id));
 +  const keys = new Set(hiddenFields.map((f) => f.key));
@@ -475,10 +474,10 @@ index 000000000..a167b0281
 +}, 300000);
 diff --git a/packages/config/test/resolve-proposed.test.ts b/packages/config/test/resolve-proposed.test.ts
 new file mode 100644
-index 000000000..5c75275da
+index 000000000..d386187e6
 --- /dev/null
 +++ b/packages/config/test/resolve-proposed.test.ts
-@@ -0,0 +1,811 @@
+@@ -0,0 +1,831 @@
 +// `resolveProposed` (track TUI05, SPEC section C4): what one person sees of a proposed draft that is
 +// stored nowhere, worked out in the browser over the server's own preview answer. The oracle is the
 +// server's rule itself: `resolvePreview` of the proposed document with the published side, which the
@@ -848,6 +847,26 @@ index 000000000..5c75275da
 +          ...DRAFT.filter((o) => o.id !== NEW && o.id !== PAGE_2),
 +          field(NEW, ITEM, 'x_same'),
 +          page(PAGE_2, ITEM, [NEW], ['x_same']),
++        ],
++      },
++    ],
++    [
++      'the old key of a hidden field that the proposal gives another, which a shown field has too',
++      [
++        { op: 'remove', id: OTHER_NAME },
++        add(field(OTHER_NAME, OTHER, 'x_again')),
++        add(page(ROLE_PAGE, ITEM, [NAME], ['x_same', 'x_name'])),
++      ],
++      {
++        published: [
++          ...PUBLISHED.filter((o) => o.id !== OTHER_NAME),
++          field(OTHER_NAME, OTHER, 'x_same'),
++          field(id(30), ITEM, 'x_same'),
++        ],
++        draft: [
++          ...DRAFT.filter((o) => o.id !== OTHER_NAME),
++          field(OTHER_NAME, OTHER, 'x_same'),
++          field(id(30), ITEM, 'x_same'),
 +        ],
 +      },
 +    ],
