@@ -5,8 +5,9 @@
 // Read with the parser of @swc/core, so a comment or a text is no call and lines do not matter. The
 // driver's name is what the file calls it. Also refused, because a call could hide behind it: the
 // driver handed on (`const make = postgres`, `export … from 'postgres'`), another way of loading it
-// by its written name (`require`, `createRequire`, a namespace), options that are not written in the call, a spread after `types`, and a
-// second copy of the two types (an object with `to: 114` or `to: 3802`).
+// by its written name (`require`, `createRequire`, a namespace), options that are not written in the
+// call, a spread after `types`, and a second copy of the two types (an object with `to: 114` or
+// `to: 3802`).
 // Not seen, and so left to a reader: a module name put together at run time (`import(name)`),
 // `require` or `createRequire` under another name, a json type number that is worked out, a call
 // of the two listed files that are the driver itself, an inner variable that takes the name
