@@ -3,6 +3,7 @@
     "includes": [
       "**",
       "!**/node_modules",
+      "!!**/node_modules/.vitest-cache",
       "!**/dist",
       "!**/.turbo",
       "!**/.vercel",
