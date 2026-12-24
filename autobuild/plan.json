@@ -1423,20 +1423,255 @@
         "tools/verify.mjs",
         "tools/verify-run.mjs",
         "tools/e2e-gate-allow.json",
-        "tools/stripe-mock",
         "e2e/a11y/scan.ts",
         "packages/config/src/features.ts",
         "packages/ui/src/layout",
         "packages/ui/src/styles.css",
         "templates",
-        "packages/server-admin/src",
         "packages/api-contract-admin/src",
         "packages/ui",
         "packages/blocks",
         "tools/accept",
         "e2e",
         "apps",
-        "packages/db/migrations/tenant"
+        "packages/db/migrations/tenant",
+        "packages/server-admin/src/app.ts",
+        "packages/server-admin/src/audit.ts",
+        "packages/server-admin/src/auth",
+        "packages/server-admin/src/config",
+        "packages/server-admin/src/credits",
+        "packages/server-admin/src/gate.ts",
+        "packages/server-admin/src/index.ts",
+        "packages/server-admin/src/jobs",
+        "packages/server-admin/src/lifecycle",
+        "packages/server-admin/src/marker.ts",
+        "packages/server-admin/src/procedures",
+        "packages/server-admin/src/restore",
+        "packages/server-admin/src/row-version.ts",
+        "packages/server-admin/src/staff-roles.ts",
+        "packages/server-admin/src/staff-rules.ts",
+        "packages/server-admin/src/tenant-access.ts",
+        "packages/server-admin/src/testing.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI08S12c",
+      "title": "Server: a signup is never charged twice, and a failed payment event is applied again",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It moves money and is sign-up code, across the server, the contract and perhaps a migration, so opus at high; an independent opus review, and the stronger model reads it before the pull request lands (FABLE_OWED.md).",
+      "depends_on": [
+        "TUI08S12a"
+      ],
+      "covers": [
+        "QU08.9",
+        "QU08.18"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing packages/server/test/billing-stage packages/server/test/signup packages/api-contract packages/db/test/platform",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/billing/signup-checkout-once.test.ts packages/server/test/billing/events-again.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test packages/server/test/billing/signup-checkout-once.test.ts packages/server/test/billing/events-again.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/signup.spec.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "f=autobuild/reports/TUI08S12c.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S12c' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S12c.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S12c' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "e2e/a11y/scan.ts",
+        "packages/config/src/features.ts",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "templates",
+        "packages/api-contract-admin/src",
+        "packages/ui",
+        "packages/blocks",
+        "tools/accept",
+        "e2e",
+        "apps",
+        "packages/db/migrations/tenant",
+        "packages/server-admin/src/app.ts",
+        "packages/server-admin/src/audit.ts",
+        "packages/server-admin/src/auth",
+        "packages/server-admin/src/config",
+        "packages/server-admin/src/credits",
+        "packages/server-admin/src/gate.ts",
+        "packages/server-admin/src/index.ts",
+        "packages/server-admin/src/jobs",
+        "packages/server-admin/src/lifecycle",
+        "packages/server-admin/src/marker.ts",
+        "packages/server-admin/src/procedures",
+        "packages/server-admin/src/restore",
+        "packages/server-admin/src/row-version.ts",
+        "packages/server-admin/src/staff-roles.ts",
+        "packages/server-admin/src/staff-rules.ts",
+        "packages/server-admin/src/tenant-access.ts",
+        "packages/server-admin/src/testing.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI08S12d",
+      "title": "Server for staff: close a payment alert by hand, with a note",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It is a new staff right to act, across the contract and the server, so opus at high; an independent opus review that runs the tests, and the stronger model reads it before the pull request lands (FABLE_OWED.md).",
+      "depends_on": [
+        "TUI08S12c"
+      ],
+      "covers": [
+        "QU08.9",
+        "QU08.18"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/fleet packages/api-contract-admin packages/server/test/billing packages/db/test/platform",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; test -s packages/server-admin/test/fleet/alerts-resolve.test.ts || { echo \"packages/server-admin/test/fleet/alerts-resolve.test.ts is missing\"; exit 1; }; pnpm test packages/server-admin/test/fleet/alerts-resolve.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "f=autobuild/reports/TUI08S12d.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S12d' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S12d.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S12d' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "e2e/a11y/scan.ts",
+        "packages/config/src/features.ts",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "templates",
+        "packages/ui",
+        "packages/blocks",
+        "tools/accept",
+        "e2e",
+        "apps",
+        "packages/db/migrations/tenant",
+        "packages/server-admin/src/app.ts",
+        "packages/server-admin/src/audit.ts",
+        "packages/server-admin/src/auth",
+        "packages/server-admin/src/config",
+        "packages/server-admin/src/credits",
+        "packages/server-admin/src/gate.ts",
+        "packages/server-admin/src/index.ts",
+        "packages/server-admin/src/jobs",
+        "packages/server-admin/src/lifecycle",
+        "packages/server-admin/src/marker.ts",
+        "packages/server-admin/src/restore",
+        "packages/server-admin/src/row-version.ts",
+        "packages/server-admin/src/staff-roles.ts",
+        "packages/server-admin/src/staff-rules.ts",
+        "packages/server-admin/src/tenant-access.ts",
+        "packages/server-admin/src/testing.ts",
+        "packages/server/src",
+        "packages/api-contract/src"
       ],
       "skip_verify": true
     },
@@ -1497,6 +1732,124 @@
         },
         "f=autobuild/reports/TUI08S12.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S12' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
         "r=autobuild/reports/TUI08S12.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S12' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/stripe-mock",
+        "e2e/a11y/scan.ts",
+        "packages/config/src/features.ts",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "apps/client/src/views/shell.tsx",
+        "templates",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "packages/server-admin/src",
+        "packages/api-contract-admin/src",
+        "apps/admin",
+        "packages/ui",
+        "packages/blocks",
+        "tools/accept",
+        "e2e"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI08S14",
+      "title": "Signup with an offer: its terms, the code of a trial without a card, a refused trial",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One folder of one app; the four ways through the form, the address and the tests are fixed here, so sonnet at medium (opus at high after a failure); the opus review checks that no sign-up code of the server changed.",
+      "depends_on": [
+        "TUI08S12",
+        "TUI08S12c"
+      ],
+      "covers": [
+        "QU08.11",
+        "QU08.15",
+        "QU08.16",
+        "QU08.17",
+        "QU08.18"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test --project browser apps/client",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "for f in apps/client/test/signup-offer.test.tsx; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test --project browser apps/client/test/signup-offer.test.tsx",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/i18n",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/signup.spec.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/signup",
+          "timeout_s": 600
+        },
+        "git diff --quiet HEAD -- packages/server/src packages/api-contract/src packages/server/test/signup",
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 600
+        },
+        "node -e \"const f=require('fs');const r=p=>JSON.parse(f.readFileSync(p,'utf8'));const b=r('autobuild/specs/TUI08/first-load.json');const k=r('apps/client/dist/bundle-report.json').shellKb;const m=Math.min(b.limitKb,b.mainKb+b.remainderKb);console.log('first load '+k+' kB; main '+b.mainKb+' ('+b.commit+'), at most '+m.toFixed(2));if(!(k<=m))process.exit(1)\"",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "f=autobuild/reports/TUI08S14.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S14' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S14.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S14' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1667,6 +2020,114 @@
       "skip_verify": true
     },
     {
+      "id": "TUI08S13a",
+      "title": "Server: the preview of a plan change says what Stripe charges now, in every currency",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It decides which amount a customer agrees to, against an outside service whose rules must be read first, so opus at high; an independent opus review, and the stronger model reads it before the pull request lands (FABLE_OWED.md).",
+      "depends_on": [
+        "TUI08S12c"
+      ],
+      "covers": [
+        "QU08.9",
+        "QU08.18"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing packages/server/test/billing-stage packages/api-contract packages/money tools/stripe-mock",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/billing/change-preview.test.ts packages/server/test/billing/stripe-currency.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test packages/server/test/billing/change-preview.test.ts packages/server/test/billing/stripe-currency.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "f=autobuild/reports/TUI08S13a.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S13a' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S13a.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S13a' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "e2e/a11y/scan.ts",
+        "packages/config/src/features.ts",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "templates",
+        "packages/api-contract-admin/src",
+        "packages/ui",
+        "packages/blocks",
+        "tools/accept",
+        "e2e",
+        "apps",
+        "packages/db/migrations/tenant",
+        "packages/server-admin/src/app.ts",
+        "packages/server-admin/src/audit.ts",
+        "packages/server-admin/src/auth",
+        "packages/server-admin/src/config",
+        "packages/server-admin/src/credits",
+        "packages/server-admin/src/gate.ts",
+        "packages/server-admin/src/index.ts",
+        "packages/server-admin/src/jobs",
+        "packages/server-admin/src/lifecycle",
+        "packages/server-admin/src/marker.ts",
+        "packages/server-admin/src/procedures",
+        "packages/server-admin/src/restore",
+        "packages/server-admin/src/row-version.ts",
+        "packages/server-admin/src/staff-roles.ts",
+        "packages/server-admin/src/staff-rules.ts",
+        "packages/server-admin/src/tenant-access.ts",
+        "packages/server-admin/src/testing.ts"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TUI08S13",
       "title": "Customer billing: choose a plan and seats, see what changes, confirm",
       "milestone": "M3",
@@ -1675,7 +2136,8 @@
       "effort": "medium",
       "why": "One app; the calls, the payload, every refusal and the tests are written out, so sonnet at medium (opus at high after a failure). The opus review checks that every amount and date is the server's; a Fable review is owed as well, because a click here starts a charge (COORDINATION.md section 13).",
       "depends_on": [
-        "TUI08S12"
+        "TUI08S12",
+        "TUI08S13a"
       ],
       "covers": [
         "QU08.9",
@@ -1767,124 +2229,24 @@
         "packages/api-contract-admin/src",
         "apps/admin",
         "packages/ui",
-        "packages/blocks",
         "tools/accept",
-        "e2e"
-      ],
-      "skip_verify": true
-    },
-    {
-      "id": "TUI08S14",
-      "title": "Signup with an offer: its terms, the code of a trial without a card, a refused trial",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "One folder of one app; the four ways through the form, the address and the tests are fixed here, so sonnet at medium (opus at high after a failure); the opus review checks that no sign-up code of the server changed.",
-      "depends_on": [],
-      "covers": [
-        "QU08.11",
-        "QU08.15",
-        "QU08.16",
-        "QU08.17",
-        "QU08.18"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test --project browser apps/client",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "for f in apps/client/test/signup-offer.test.tsx; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test --project browser apps/client/test/signup-offer.test.tsx",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "pnpm test packages/i18n",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/signup.spec.ts",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/signup",
-          "timeout_s": 600
-        },
-        "git diff --quiet HEAD -- packages/server/src packages/api-contract/src packages/server/test/signup",
-        {
-          "cmd": "pnpm bundle:report",
-          "timeout_s": 600
-        },
-        "node -e \"const f=require('fs');const r=p=>JSON.parse(f.readFileSync(p,'utf8'));const b=r('autobuild/specs/TUI08/first-load.json');const k=r('apps/client/dist/bundle-report.json').shellKb;const m=Math.min(b.limitKb,b.mainKb+b.remainderKb);console.log('first load '+k+' kB; main '+b.mainKb+' ('+b.commit+'), at most '+m.toFixed(2));if(!(k<=m))process.exit(1)\"",
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        "f=autobuild/reports/TUI08S14.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S14' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
-        "r=autobuild/reports/TUI08S14.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S14' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts",
-        "tools/contract-frozen.json",
-        "tools/contract-baseline.json",
-        "packages/db/migrations",
-        "packages/db/online",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/designs",
-        "autobuild/kit",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "playwright.config.ts",
-        "playwright.perf.config.ts",
-        "playwright.pwa.config.ts",
-        "vitest.config.ts",
-        "tools/checks",
-        "tools/kpi",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/e2e-gate-allow.json",
-        "tools/stripe-mock",
-        "e2e/a11y/scan.ts",
-        "packages/config/src/features.ts",
-        "packages/ui/src/layout",
-        "packages/ui/src/styles.css",
-        "apps/client/src/views/shell.tsx",
-        "templates",
-        "packages/server/src",
-        "packages/api-contract/src",
-        "packages/server-admin/src",
-        "packages/api-contract-admin/src",
-        "apps/admin",
-        "packages/ui",
-        "packages/blocks",
-        "tools/accept",
-        "e2e"
+        "e2e",
+        "packages/blocks/package.json",
+        "packages/blocks/test",
+        "packages/blocks/tsconfig.json",
+        "packages/blocks/src/Boundary.tsx",
+        "packages/blocks/src/blocks",
+        "packages/blocks/src/contract.ts",
+        "packages/blocks/src/hooks.ts",
+        "packages/blocks/src/index.ts",
+        "packages/blocks/src/registry.ts",
+        "packages/blocks/src/standard.ts",
+        "packages/blocks/src/timeline-merge.ts",
+        "packages/blocks/src/fields/FieldInput.tsx",
+        "packages/blocks/src/fields/FieldValue.tsx",
+        "packages/blocks/src/fields/UserPicker.tsx",
+        "packages/blocks/src/fields/format.ts",
+        "packages/blocks/src/fields/printValue.ts"
       ],
       "skip_verify": true
     },
