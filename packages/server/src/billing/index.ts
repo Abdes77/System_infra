@@ -1,5 +1,5 @@
 // Billing (docs/ARCHITECTURE.md section 12): Stripe through the plugin of the sign-in library,
-// subscriptions owned by the organization with quantity = seats, verified webhooks processed
+// subscriptions owned by the organization with quantity = seats, verified webhooks applied
 // once each, and the seat limit taken from the subscription.
 import type { TenantRuntime } from '@erp/db';
 import { subscriptionSeats } from './store.ts';
@@ -36,6 +36,7 @@ export {
   type TenantCheckoutRefusal,
   TRIAL_DAYS_MAX,
 } from './checkout.ts';
+export { fromStripe, STRIPE_DIGITS, StripeCurrencyError, toStripe } from './currency.ts';
 export { HANDLED_EVENTS, onBillingEvent, subscriptionFields } from './events.ts';
 export {
   billingChanges,
@@ -49,6 +50,7 @@ export {
   stageOf,
 } from './grace.ts';
 export { onPaid } from './hooks.ts';
+export { finishSignupPayment, signupPayment } from './open-checkout.ts';
 export {
   billingPlugin,
   PLAN_KEY,
@@ -69,6 +71,7 @@ export { customerOfTenant, subscriptionSeats } from './store.ts';
 export {
   type CancelOutcome,
   type ChangePreview,
+  ChangePreviewError,
   type ChangePreviewInput,
   cancelSubscription,
   createStripeClient,

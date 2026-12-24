@@ -178,6 +178,57 @@ export const BILLING_NOTICE_KINDS = [
   'closed',
 ] as const;
 export type BillingNoticeKind = (typeof BILLING_NOTICE_KINDS)[number];
+/**
+ * The Checkout session stored for a tenant (`tenant_billing.checkout_*`, migration 5980) or a signup
+ * (`signup_checkouts`, 5981).
+ */
+export interface StoredCheckout {
+  /** The Stripe id of the session; null when none is stored. */
+  sessionId: string | null;
+  /** The SHA-256 (hex) of what the session was made for. */
+  terms: string | null;
+  /** Raised by every change; `billing_checkout_store` takes the one that was read. */
+  version: number;
+}
+/** The trace of a paid subscription a tenant does not keep (an alert, rule `billing_duplicate`). */
+export interface BillingDuplicate {
+  keptSubscriptionId: string;
+  state: 'not_cancelled_yet' | 'cancelled';
+  /**
+   * `second_checkout`: a second purchase was paid. `late_payment`: an old subscription of the tenant
+   * was paid late, which may be owed for a past period. Fixed when the trace is opened.
+   */
+  kind: 'second_checkout' | 'late_payment';
+}
+/** What is known before a payment event is applied (`platform_api.billing_event_state`, 5981). */
+export interface BillingEventState {
+  /** The event was applied before. */
+  applied: boolean;
+  /** Changes with every write of the subscription; `billing_subscription_save` takes the one read. */
+  token: string;
+  /** No newer state of the subscription is known; false: ask Stripe what is true now. */
+  believed: boolean;
+  /** The last paid invoice of the subscription. */
+  paidInvoiceId: string | null;
+}
+/**
+ * How `platform_api.billing_subscription_save` ended (5981). Only `saved` wrote something. `changed`:
+ * somebody else wrote meanwhile, look again. `second`: the tenant has another current subscription.
+ * `ended`: the row says it ended for good. `refused`: another tenant's row.
+ */
+export type SubscriptionSaved = 'saved' | 'changed' | 'second' | 'ended' | 'refused';
+/** A paid signup without a workspace (`platform_api.billing_unprovisioned`, 5981). */
+export interface SignupUnprovisioned {
+  subscriptionId: string | null;
+  invoiceId: string | null;
+  /** `address_taken`: another workspace has its subdomain, so trying again does not help. */
+  reason: 'address_taken' | 'failed';
+}
+/** Why a subscription a tenant pays for could be neither attached nor cancelled (migration 5980). */
+export type BillingUnattachedReason =
+  | 'workspace_closed'
+  | 'other_customer'
+  | 'customer_of_another_workspace';
 /** A claimed billing notice: its tenant, its key (unique per tenant) and its kind. */
 export interface BillingNotice {
   tenantId: string;
@@ -381,6 +432,98 @@ export interface PlatformApi {
   billing_set_past_due(tenantId: string, since: Date | null): Promise<void>;
   /** Records a payment event id: true the first time, false when it was recorded before. */
   billing_event_once(eventId: string): Promise<boolean>;
+  /**
+   * What is known of a payment event and its subscription before it is applied (migration 5981).
+   * `subscriptionId` is null for an event that is not about one.
+   */
+  billing_event_state(
+    eventId: string,
+    subscriptionId: string | null,
+    eventAt: Date,
+  ): Promise<BillingEventState>;
+  /**
+   * Records an event that was applied: true the first time. `eventAt` is given for an event about the
+   * subscription itself, `paidInvoiceId` for a paid invoice of it.
+   */
+  billing_event_done(
+    eventId: string,
+    about?: { subscriptionId: string | null; eventAt?: Date; paidInvoiceId?: string | null },
+  ): Promise<boolean>;
+  /**
+   * Saves a subscription (`row`: the row of `auth_subscription_save`) and, while it is current, the
+   * tenant's plan `planKey` when there is such a plan, in one step under the lock of its tenant.
+   * `asOf`: when the row was true; null for a Checkout. `beside`: one without a row may be written
+   * beside another current one.
+   */
+  billing_subscription_save(
+    row: Record<string, unknown>,
+    save: { planKey: string | null; token: string; asOf: Date | null; beside: boolean },
+  ): Promise<SubscriptionSaved>;
+  /** The time the clock of the tenant's unpaid invoice is known as of; null when never written. */
+  billing_clock_at(tenantId: string): Promise<Date | null>;
+  /**
+   * `billing_set_past_due` while the clock is still as of `seen`; it is then known as of `asOf`.
+   * False, and nothing written, when it is not. `TENANT_NOT_FOUND`.
+   */
+  billing_clock_save(
+    tenantId: string,
+    since: Date | null,
+    seen: Date | null,
+    asOf: Date,
+  ): Promise<boolean>;
+  /**
+   * Tells staff (an alert, code `billing_unprovisioned`) of a paid signup whose workspace could not
+   * be made; null: it is made, the alert is resolved. True when something was written.
+   */
+  billing_unprovisioned(signupId: string, failed: SignupUnprovisioned | null): Promise<boolean>;
+  /** The Checkout session stored for the signup (migration 5981), as `billing_checkout_session`. */
+  signup_checkout_session(signupId: string): Promise<StoredCheckout>;
+  /** As `billing_checkout_store`; a session is stored only while the signup is `started`. */
+  signup_checkout_store(
+    signupId: string,
+    version: number,
+    sessionId: string | null,
+    terms: string | null,
+  ): Promise<boolean>;
+  /** The Checkout session stored for the tenant (migration 5980); version 0 when there never was one. */
+  billing_checkout_session(tenantId: string): Promise<StoredCheckout>;
+  /**
+   * Stores the tenant's Checkout session (or, with null and null, forgets it) and raises the
+   * version. True only while the version is still `version` and, for a session, while the tenant
+   * has no current subscription. `terms` is 64 hex digits, given exactly when a session is.
+   */
+  billing_checkout_store(
+    tenantId: string,
+    version: number,
+    sessionId: string | null,
+    terms: string | null,
+  ): Promise<boolean>;
+  /**
+   * The trace (an alert, rule `billing_duplicate`) of a paid subscription the tenant does not keep,
+   * opened when there is none, with the current subscription it keeps. Null, and nothing written,
+   * when it is no second subscription: its row is current (it is the one kept) or another
+   * tenant's, or the tenant has no current one.
+   */
+  billing_duplicate_open(
+    tenantId: string,
+    subscriptionId: string,
+    invoiceId: string | null,
+  ): Promise<BillingDuplicate | null>;
+  /**
+   * Says how an open trace ended; true when this call changed it. An open `billing_unattached` of
+   * the subscription is resolved with it.
+   */
+  billing_duplicate_settle(subscriptionId: string, state: 'cancelled' | 'kept'): Promise<boolean>;
+  /**
+   * Tells staff (an alert, code `billing_unattached`) of a subscription the tenant pays for and does
+   * not get. False, and nothing written, when it has a row or the tenant is unknown.
+   */
+  billing_unattached_open(
+    tenantId: string,
+    subscriptionId: string,
+    invoiceId: string | null,
+    reason: BillingUnattachedReason,
+  ): Promise<boolean>;
   handoff_create(userId: string, tenantId: string): Promise<HandoffTicket>;
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
   /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */

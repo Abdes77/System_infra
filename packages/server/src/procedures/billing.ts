@@ -9,6 +9,7 @@
 
 import { commitChange, platformApi } from '@erp/db';
 import { countSeats, findMember } from '../auth/index.ts';
+import { fromStripe, StripeCurrencyError } from '../billing/currency.ts';
 import {
   applyPlanChange,
   BillingError,
@@ -39,8 +40,13 @@ export function billingUserOnly(t: TenantContext, forbidden: () => Error): void 
 
 const INTERVALS = ['month', 'year'] as const;
 
-/** The price of a plan as `billing.plans` gives it; null without a monthly or yearly price. */
+/**
+ * The price of a plan as `billing.plans` gives it, in the minor units of `@erp/money`; null
+ * without a monthly or yearly price, or in a currency of which the amount cannot be said (logged
+ * with the plan's key, so staff can tell it from a plan without a price).
+ */
 function priceView(
+  planKey: string,
   price: Awaited<ReturnType<typeof priceObjectOf>>,
 ): { unitAmount: number; currency: string; interval: 'month' | 'year' } | null {
   const recurring = price?.recurring;
@@ -48,7 +54,15 @@ function priceView(
     return null;
   }
   const interval = INTERVALS.find((i) => i === recurring.interval);
-  return interval ? { unitAmount: price.unit_amount, currency: price.currency, interval } : null;
+  if (!interval) return null;
+  try {
+    const unitAmount = fromStripe(price.unit_amount, price.currency, 'up');
+    return { unitAmount, currency: price.currency, interval };
+  } catch (error) {
+    if (!(error instanceof StripeCurrencyError)) throw error;
+    console.error(`billing: the plan ${planKey} is shown without a price: ${error.message}`);
+    return null;
+  }
 }
 
 const iso = (d: Date): string => d.toISOString();
@@ -137,7 +151,7 @@ export const billing = {
         key: plan.key,
         name: plan.name,
         description: plan.description,
-        price: priceView(await priceObjectOf(stripe, plan.key)),
+        price: priceView(plan.key, await priceObjectOf(stripe, plan.key)),
         seatMin: plan.seatMin,
         seatMax: plan.seatMax,
         features: plan.features,
@@ -162,11 +176,14 @@ export const billing = {
       const preview = await previewPlanChange(change, undefined);
       return {
         dueNow: preview.dueNow,
+        ...(preview.credit ? { credit: preview.credit } : {}),
         next: {
           amount: preview.next.amount,
           currency: preview.next.currency,
           at: new Date(preview.next.at * 1000).toISOString(),
         },
+        ...(preview.ends ? { ends: true } : {}),
+        ...(change.current.subscription.status === 'past_due' ? { openInvoice: true } : {}),
         prorationDate: preview.prorationDate,
       };
     } catch (error) {
@@ -189,6 +206,8 @@ export const billing = {
         t.runtime.planKey,
         change,
         input.prorationDate,
+        {},
+        input.dueNow,
       );
       // Stripe has changed the subscription: the audit row records who did it (no card data).
       await commitChange(t.db, {

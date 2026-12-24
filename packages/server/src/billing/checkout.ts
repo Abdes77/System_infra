@@ -6,8 +6,10 @@
 // subscription (a card-less trial, running or ended, or a workspace made by staff) pays through a
 // session whose metadata names the tenant (`tenantId`, never a signup); the paid webhook attaches
 // the subscription to that tenant (`attachTenantCheckout` in ./events.ts; design part 6, 4.3).
+import type { BillingCheckoutRefusal } from '@erp/api-contract';
 import { platformApi } from '@erp/db';
 import type Stripe from 'stripe';
+import { openCheckoutOnce, openSignupCheckoutOnce } from './open-checkout.ts';
 import { customerOfTenant, subscriptionSeats } from './store.ts';
 import { stripeClient } from './stripe.ts';
 import type { BillingDeps } from './types.ts';
@@ -17,7 +19,11 @@ export type BillingRefusal =
   | 'invalid_seats'
   | 'invalid_trial'
   | 'no_price'
-  | 'no_customer';
+  | 'no_customer'
+  /** The signup was paid a moment ago; the payment is not in effect yet. */
+  | 'payment_processing'
+  /** The signup is paid (or a trial): there is nothing to pay. */
+  | 'already_paid';
 
 /** Stripe's bounds of `subscription_data[trial_period_days]`. */
 export const TRIAL_DAYS_MAX = 730;
@@ -122,7 +128,12 @@ export async function priceOf(stripe: Stripe, planKey: string): Promise<string> 
   return price.id;
 }
 
-/** A Checkout session for a started signup; its `url` is where the browser goes next. */
+/**
+ * A Checkout session for a started signup; its `url` is where the browser goes next. A signup has at
+ * most one session that can be paid (`openSignupCheckoutOnce` in ./open-checkout.ts): asked again for
+ * the same it gets the same one; once it was paid, `BillingError` `payment_processing`, then
+ * `already_paid`.
+ */
 export async function createCheckout(
   input: CheckoutInput,
   deps: BillingDeps = {},
@@ -136,11 +147,15 @@ export async function createCheckout(
   if (!signup) throw new BillingError('signup_not_found');
   const stripe = deps.stripe ?? stripeClient();
   const priceId = await priceOf(stripe, signup.planKey);
-  const session = await stripe.checkout.sessions.create(
+  const opened = await openSignupCheckoutOnce(
+    signup.id,
     checkoutParams({ ...input, email: signup.email, priceId }),
+    { ...deps, stripe },
   );
-  if (!session.url) throw new Error('billing: the Checkout session has no URL');
-  return { id: session.id, url: session.url };
+  if ('session' in opened) return opened.session;
+  throw new BillingError(
+    opened.refused === 'payment_processing' ? 'payment_processing' : 'already_paid',
+  );
 }
 
 /** Why a tenant's Checkout is refused: `billing.checkout` answers `VALIDATION` or `SEAT_LIMIT`. */
@@ -148,7 +163,7 @@ export type TenantCheckoutRefusal =
   | {
       kind: 'validation';
       path: 'subscription' | 'planKey' | 'seats';
-      code: 'has_subscription' | 'plan_not_available' | 'seats_out_of_range' | 'no_price';
+      code: BillingCheckoutRefusal;
     }
   | { kind: 'seat_limit'; used: number; limit: number };
 
@@ -183,7 +198,10 @@ const refuseCheckout = (refusal: TenantCheckoutRefusal): never => {
  * then a plan that is not public and active, seats outside the plan's bounds, seats below the
  * members in use, a plan without a price), then a session without trial days whose metadata and
  * subscription metadata name the tenant. It belongs to the tenant's Stripe customer when there is
- * one, else to `email`. Throws `TenantCheckoutError` on the first refusal.
+ * one, else to `email`. A workspace has at most one session that can be paid: asked again for the
+ * same plan and seats it gets the same one, for others the one before is expired, and after a
+ * payment whose event is not here yet it is refused with `payment_processing`
+ * (`openCheckoutOnce` in ./open-checkout.ts). Throws `TenantCheckoutError` on the first refusal.
  */
 export async function createTenantCheckout(
   input: TenantCheckoutInput,
@@ -208,7 +226,8 @@ export async function createTenantCheckout(
   const price = await priceObjectOf(stripe, plan.key);
   if (!price) return refuseCheckout({ kind: 'validation', path: 'planKey', code: 'no_price' });
   const customer = await customerOfTenant(input.tenantId, deps.db);
-  const session = await stripe.checkout.sessions.create(
+  const opened = await openCheckoutOnce(
+    input.tenantId,
     checkoutParams({
       tenantId: input.tenantId,
       seats,
@@ -218,9 +237,12 @@ export async function createTenantCheckout(
       priceId: price.id,
       ...(customer ? { customer } : {}),
     }),
+    { ...deps, stripe },
   );
-  if (!session.url) throw new Error('billing: the Checkout session has no URL');
-  return { id: session.id, url: session.url };
+  if ('refused' in opened) {
+    return refuseCheckout({ kind: 'validation', path: 'subscription', code: opened.refused });
+  }
+  return opened.session;
 }
 
 /** A billing portal session for the tenant's Stripe customer. */

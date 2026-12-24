@@ -1912,6 +1912,114 @@
       "skip_verify": true
     },
     {
+      "id": "TUI08S13a",
+      "title": "Server: the preview of a plan change says what Stripe charges now, in every currency",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It decides which amount a customer agrees to, against an outside service whose rules must be read first, so opus at high; an independent opus review, and the stronger model reads it before the pull request lands (FABLE_OWED.md).",
+      "depends_on": [
+        "TUI08S12c"
+      ],
+      "covers": [
+        "QU08.9",
+        "QU08.18"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing packages/server/test/billing-stage packages/api-contract packages/money tools/stripe-mock",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/billing/change-preview.test.ts packages/server/test/billing/stripe-currency.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test packages/server/test/billing/change-preview.test.ts packages/server/test/billing/stripe-currency.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "f=autobuild/reports/TUI08S13a.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S13a' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S13a.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S13a' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "e2e/a11y/scan.ts",
+        "packages/config/src/features.ts",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "templates",
+        "packages/api-contract-admin/src",
+        "packages/ui",
+        "packages/blocks",
+        "tools/accept",
+        "e2e",
+        "apps",
+        "packages/db/migrations/tenant",
+        "packages/server-admin/src/app.ts",
+        "packages/server-admin/src/audit.ts",
+        "packages/server-admin/src/auth",
+        "packages/server-admin/src/config",
+        "packages/server-admin/src/credits",
+        "packages/server-admin/src/gate.ts",
+        "packages/server-admin/src/index.ts",
+        "packages/server-admin/src/jobs",
+        "packages/server-admin/src/lifecycle",
+        "packages/server-admin/src/marker.ts",
+        "packages/server-admin/src/procedures",
+        "packages/server-admin/src/restore",
+        "packages/server-admin/src/row-version.ts",
+        "packages/server-admin/src/staff-roles.ts",
+        "packages/server-admin/src/staff-rules.ts",
+        "packages/server-admin/src/tenant-access.ts",
+        "packages/server-admin/src/testing.ts"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TUI08S13",
       "title": "Customer billing: choose a plan and seats, see what changes, confirm",
       "milestone": "M3",
@@ -1920,7 +2028,8 @@
       "effort": "medium",
       "why": "One app; the calls, the payload, every refusal and the tests are written out, so sonnet at medium (opus at high after a failure). The opus review checks that every amount and date is the server's; a Fable review is owed as well, because a click here starts a charge (COORDINATION.md section 13).",
       "depends_on": [
-        "TUI08S12"
+        "TUI08S12",
+        "TUI08S13a"
       ],
       "covers": [
         "QU08.9",
