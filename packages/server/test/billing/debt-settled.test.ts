@@ -39,6 +39,7 @@ const nowSeconds = (): number => Math.floor(Date.now() / 1000);
 const DAY = 86_400;
 
 interface Customer {
+  signup: Awaited<ReturnType<typeof startSignup>>;
   tenantId: string;
   email: string;
   sub: string;
@@ -52,7 +53,7 @@ async function paidWorkspace(): Promise<Customer> {
   const sub = await paySession(rig, session);
   expect(await rig.post(await sessionEvent(rig, session))).toBe(200);
   const customer = subscriptionAt(rig, sub).customer as string;
-  return { tenantId: await tenantOf(signup.id), email: signup.email, sub, customer };
+  return { signup, tenantId: await tenantOf(signup.id), email: signup.email, sub, customer };
 }
 
 /** The start of the debt of the workspace, or null while its clock does not run. */
@@ -67,7 +68,11 @@ const invoiceAt = (id: string): Stripe.Invoice => {
 };
 
 /** An event of the invoice as it is now, `seconds` from now. */
-const eventOf = (id: string, outcome: 'paid' | 'payment_failed', seconds = 0): Stripe.Event =>
+const eventOf = (
+  id: string,
+  outcome: 'paid' | 'payment_failed' | 'voided',
+  seconds = 0,
+): Stripe.Event =>
   ({
     ...buildEvent('invoice.paid', invoiceAt(id)),
     type: `invoice.${outcome}`,
@@ -233,6 +238,18 @@ describe('nothing is owed any more', () => {
     },
   );
 
+  it('it is voided before its failed payment is told: no clock starts', async () => {
+    const made = await paidWorkspace();
+    const [id, other] = [await invoice(made), await invoice(made)];
+    Object.assign(invoiceAt(id), { status: 'void' });
+    expect(await rig.post(eventOf(id, 'voided', 2))).toBe(200);
+    expect(await rig.post(eventOf(id, 'payment_failed', 1))).toBe(200);
+    expect(await clockOf(made.tenantId)).toBeNull();
+    // Another one that failed at the same time still counts.
+    expect(await rig.post(eventOf(other, 'payment_failed', 1))).toBe(200);
+    expect(await clockOf(made.tenantId)).not.toBeNull();
+  });
+
   it('staff write it off instead: that is not heard, and it is still owed at the next payment', async () => {
     expect([...HANDLED_EVENTS]).not.toContain('invoice.marked_uncollectible');
     const { tenantId, owed, since, ...of } = await overdue();
@@ -312,8 +329,10 @@ describe('the subscription changes while the clock runs', () => {
 
   it('something is owed still, of the subscription or by hand: the clock runs on', async () => {
     const { tenantId, owed, since, ...of } = await overdue();
-    // Still past due; then active by a newer invoice, with the old one open.
+    // Still past due, which needs no question; then active by a newer invoice, with the old one open.
+    const asked = reads();
     expect(await rig.post(updated(of.sub, 1))).toBe(200);
+    expect(asked.invoices).not.toHaveBeenCalled();
     says(of.sub, 'active');
     expect(await rig.post(updated(of.sub, 2))).toBe(200);
     expect(await clockOf(tenantId)).toEqual(since);
@@ -324,6 +343,21 @@ describe('the subscription changes while the clock runs', () => {
     Object.assign(invoiceAt(oneOff), { status: 'void' });
     expect(await rig.post(updated(of.sub, 4))).toBe(200);
     expect(await clockOf(tenantId)).toBeNull();
+  });
+
+  it('the signup was paid twice: the second customer owes nothing, which says nothing about the debt', async () => {
+    const { tenantId, since, signup, customer } = await overdue();
+    const second = await paySession(rig, await straySession(rig, signup));
+    const { status, customer: theirs, latest_invoice } = subscriptionAt(rig, second);
+    expect(status).toBe('active');
+    expect(theirs).not.toBe(customer);
+    // Told before the event of its session, which cancels it; then its invoice is voided.
+    expect(await rig.post(updated(second, 1))).toBe(200);
+    expect(await clockOf(tenantId)).toEqual(since);
+    const id = latest_invoice as string;
+    Object.assign(invoiceAt(id), { status: 'void' });
+    expect(await rig.post(eventOf(id, 'voided', 2))).toBe(200);
+    expect(await clockOf(tenantId)).toEqual(since);
   });
 
   it('Stripe does not answer about the debt: not 2xx, and delivered again the clock stops', async () => {
@@ -407,6 +441,34 @@ describe('the reads at Stripe', () => {
     expect(await clockOf(tenantId)).toEqual(since);
     expect(asked.invoices).toHaveBeenCalledTimes(3);
     expect(await rig.post(pay(owed, -20))).toBe(200);
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+
+  it('all pages together have the time of one read: over it, not 2xx, and the clock runs', async () => {
+    const { tenantId, owed, since, sub } = await overdue();
+    says(sub, 'active');
+    const event = pay(owed, -30);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const start = Date.now();
+    let now = start;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const list = vi.spyOn(rig.stripe.invoices, 'list').mockImplementation((async (
+      asked: Stripe.InvoiceListParams,
+    ) => {
+      if (asked.status !== 'open') return { data: [], has_more: false };
+      // Seven pages of four seconds each.
+      now += 4000;
+      const has_more = now < start + 28_000;
+      return { data: [{ id: `in_page_${now}`, attempted: false }], has_more };
+    }) as never);
+    expect(await rig.post(event)).toBeGreaterThanOrEqual(500);
+    const bounds = list.mock.calls.filter(([asked]) => asked?.status === 'open').map((c) => c[1]);
+    expect(bounds).toEqual(
+      [10_000, 6000, 2000].map((timeout) => ({ timeout, maxNetworkRetries: 0 })),
+    );
+    expect(await clockOf(tenantId)).toEqual(since);
+    vi.restoreAllMocks();
+    expect(await rig.post(event)).toBe(200);
     expect(await clockOf(tenantId)).toBeNull();
   });
 

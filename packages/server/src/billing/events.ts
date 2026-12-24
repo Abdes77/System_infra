@@ -22,10 +22,11 @@
 //   invoice.payment_failed       starts the clock of non-payment at the event's time. Again, or late: it
 //                                starts after the payment. A running clock keeps its start; an event
 //                                that is not newer counts only when Stripe says the subscription is
-//                                unpaid now; one about the invoice paid last never does.
+//                                unpaid now; one about the invoice paid or voided last never does.
 //   invoice.paid                 stops the clock, once Stripe says that nothing is owed any more (see
 //                                "The debt"). Late: it would stop a newer one, but that debt is seen too.
-//   invoice.voided               the same: a debt may be gone without a payment.
+//   invoice.voided               the same: a debt may be gone without a payment. Before its failure: that
+//                                one starts no clock any more, as after a payment.
 // Tests: test/billing/events-again.test.ts, every kind twice, after a failure and at the same moment.
 //
 // The order (step TUI08S13b). Stripe promises none, so what an event says of a subscription is never
@@ -612,13 +613,23 @@ interface PaidInvoice {
   customerId: string | null;
 }
 
-/** Whether `test` holds for one of a list at Stripe: every page of it, not only the first. */
+/**
+ * Whether `test` holds for one of a list at Stripe: every page of it, not only the first. All pages
+ * together have the time of one read (`EVENT_READ`); it throws when that is over, so the event fails
+ * while Stripe still waits, instead of the function being stopped without a trace.
+ */
 async function anyOf<T extends { id: string }>(
-  page: (after: { starting_after?: string }) => PromiseLike<{ data: T[]; has_more: boolean }>,
+  page: (
+    after: { starting_after?: string },
+    bound: Stripe.RequestOptions,
+  ) => PromiseLike<{ data: T[]; has_more: boolean }>,
   test: (one: T) => boolean,
 ): Promise<boolean> {
-  for (let after = {}; ; ) {
-    const { data, has_more } = await page(after);
+  const until = Date.now() + EVENT_READ.timeout;
+  let timeout: number = EVENT_READ.timeout;
+  for (let after = {}; ; timeout = until - Date.now()) {
+    if (timeout <= 0) throw new Error('billing: a list at Stripe took too long to read');
+    const { data, has_more } = await page(after, { ...EVENT_READ, timeout });
     if (data.some(test)) return true;
     const last = data.at(-1);
     if (!has_more || !last) return false;
@@ -638,8 +649,8 @@ async function anyOf<T extends { id: string }>(
  *   - whatever a subscription is overdue for that is not listed yet, as the later invoices of an
  *     `unpaid` one, which Stripe leaves as drafts. When the paid one is its newest, the status is only
  *     not changed yet; when it is not, the payment of the newest asks again.
- * Asked as `subscriptionNow` asks, at the same time, so that it is over in the same ten seconds (a list
- * of more than a hundred is read page by page, each page with that bound).
+ * Asked as `subscriptionNow` asks, at the same time, so that it is over in the same ten seconds, also
+ * when a list has more than one page.
  */
 async function nothingOwed(deps: BillingDeps, paid: PaidInvoice, since: Date): Promise<boolean> {
   const stripe = deps.stripe ?? stripeClient();
@@ -648,7 +659,7 @@ async function nothingOwed(deps: BillingDeps, paid: PaidInvoice, since: Date): P
   const of = subscriptionId ? { subscription: subscriptionId } : { customer: customerId as string };
   const invoices = (status: 'open' | 'uncollectible', isOwed: (one: Stripe.Invoice) => boolean) =>
     anyOf(
-      (after) => stripe.invoices.list({ ...of, status, limit: 100, ...after }, EVENT_READ),
+      (after, bound) => stripe.invoices.list({ ...of, status, limit: 100, ...after }, bound),
       isOwed,
     );
   const overdue = async (): Promise<boolean> => {
@@ -657,7 +668,7 @@ async function nothingOwed(deps: BillingDeps, paid: PaidInvoice, since: Date): P
       return OVERDUE.has(sub.status) && idOf(sub.latest_invoice) !== paid.id;
     }
     return anyOf(
-      (after) => stripe.subscriptions.list({ ...of, limit: 100, ...after }, EVENT_READ),
+      (after, bound) => stripe.subscriptions.list({ ...of, limit: 100, ...after }, bound),
       (sub) => OVERDUE.has(sub.status),
     );
   };
@@ -683,7 +694,7 @@ async function invoiceEvent(
   failed: boolean,
 ): Promise<void> {
   const { subscriptionId, signupId, customerId } = invoiceRefs(invoice);
-  // The invoice was paid since: this event is an old one, whoever has the subscription now.
+  // The invoice was paid or voided since: this event is an old one, whoever has the subscription now.
   if (failed && invoice.id && state.paidInvoiceId === invoice.id) return;
   const tenantId = await tenantOfSubscription(api, deps, subscriptionId, signupId, customerId);
   if (!tenantId) return;
@@ -817,7 +828,8 @@ async function subscriptionChanged(
         }
         const tenantId = await ownerOf(sub);
         if (tenantId) saved = await keepSubscription(api, deps, tenantId, sub, state.token);
-        // Paid up: what was owed may be settled without a payment to come (see "The debt").
+        // Paid up: what was owed may be settled without a payment to come (see "The debt"). Not of a
+        // `second` one: a signup paid twice has a second customer, who owes nothing.
         if (tenantId && saved === 'saved' && PAID_UP.has(sub.status)) {
           await settled({ api, deps, at }, tenantId, idOf(sub.customer));
         }
@@ -888,8 +900,15 @@ async function applyEvent(
     case 'invoice.voided': {
       const { signupId, customerId } = invoiceRefs(event.data.object);
       const tenantId = await tenantOfSubscription(api, deps, subscriptionId, signupId, customerId);
-      if (tenantId) await settled(applying, tenantId, customerId);
-      return api.billing_event_done(event.id);
+      // A signup paid twice has a second customer, who owes nothing: that is no word about the debt.
+      if (tenantId && customerId === (await customerOfTenant(tenantId, deps.db))) {
+        await settled(applying, tenantId, customerId);
+      }
+      // Noted like a payment: its failure, when that is told late, starts no clock.
+      return api.billing_event_done(event.id, {
+        subscriptionId,
+        paidInvoiceId: event.data.object.id ?? null,
+      });
     }
   }
   return false;
