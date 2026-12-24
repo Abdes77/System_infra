@@ -961,6 +961,53 @@
       "skip_verify": true
     },
     {
+      "id": "TWS9S18",
+      "title": "The track on today's main",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two bodies of code that never met: finding whether a failure is the merge's needs judgment; the merge touches isolation, sign-in lists, the route limiter and money, so its first independent reader is Fable (section 13).",
+      "depends_on": [
+        "TWS9S09"
+      ],
+      "covers": [
+        "Q45.901",
+        "Q45.904",
+        "Q45.908",
+        "Q45.909",
+        "Q45.912"
+      ],
+      "checks": [
+        "grep -q '^- TWS9S18:' docs/DECISIONS.md && test -z \"$(git diff --name-only --diff-filter=D HEAD)\"",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tws9-db.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/server/test/tenant-payments packages/server/test/isolation/payments.test.ts packages/server/test/network packages/server/test/request-path tools/kpi/test/payments.test.ts tools/accept/test",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:k1,kpi:k2,kpi:payments --strict",
+          "timeout_s": 2400
+        },
+        "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
+        "for w in 'Tests changed:' 'Met for the first time:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS9S18.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+        "test -z \"$(git status --porcelain -- e2e)\" || { echo 'no browser test in this track'; exit 1; }",
+        "node autobuild/steps/tws9-verified.mjs TWS9S18",
+        {
+          "cmd": "bash autobuild/steps/tws9-par.sh 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check'",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TWS9S10",
       "title": "Acceptance: the full runs and the readings",
       "milestone": "M3",
@@ -969,7 +1016,7 @@
       "effort": "medium",
       "why": "Runs named commands once and writes down what they say, with all code protected; the gate reads the records, so no review of its own: the opus reviewer of TWS9S10b compares its report with them.",
       "depends_on": [
-        "TWS9S09"
+        "TWS9S18"
       ],
       "covers": [],
       "checks": [
