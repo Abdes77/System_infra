@@ -1,6 +1,6 @@
 {
   "network": "instagram",
-  "rev": 1,
+  "rev": 2,
   "text": {
     "max": 2200,
     "count": "utf16",
@@ -29,7 +29,7 @@
     "ratioFrom": 0.8,
     "ratioTo": 1.91,
     "oneRatio": true,
-    "altMax": null,
+    "altMax": 1000,
     "by": "address"
   },
   "video": {
@@ -155,6 +155,13 @@
     },
     {
       "what": "pictures.by",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "pictures.altMax",
       "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
       "read": "2026-12-24",
       "confirmed": true,

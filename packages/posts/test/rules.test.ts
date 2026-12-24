@@ -122,6 +122,7 @@ const GOLDEN: Record<Network, Values> = {
   instagram: {
     ...usual,
     network: 'instagram',
+    rev: 2,
     text: { ...plainText, max: 2_200, hashtags: 30, mentions: 20 },
     link: all('none'),
     pictures: {
@@ -133,6 +134,7 @@ const GOLDEN: Record<Network, Values> = {
       ratioFrom: 0.8,
       ratioTo: 1.91,
       oneRatio: true,
+      altMax: 1_000,
       by: 'address',
     },
     video: {
@@ -346,7 +348,7 @@ const SOURCES: Record<Network, Record<string, string>> = {
   },
   instagram: {
     I1: 'once perDay',
-    I2: 'text.max text.hashtags text.mentions text.count(f) link pictures.max pictures.bytes pictures.minWidth pictures.maxWidth pictures.ratioFrom pictures.ratioTo pictures.by video.bytes video.secondsFrom video.secondsTo video.by aiMark.picture aiMark.video',
+    I2: 'text.max text.hashtags text.mentions text.count(f) link pictures.max pictures.bytes pictures.minWidth pictures.maxWidth pictures.ratioFrom pictures.ratioTo pictures.altMax pictures.by video.bytes video.secondsFrom video.secondsTo video.by aiMark.picture aiMark.video',
     I3: 'edit remove',
     I4: 'comments',
   },

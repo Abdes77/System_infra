@@ -44,7 +44,9 @@ const PACKAGES: Readonly<Record<string, readonly string[]>> = {
   'src/finders.ts': ['tlds'],
   'src/kinds.ts': ['zod'],
   'src/rules/schema.ts': ['zod'],
+  'src/stand-in/words.ts': ['emoji-regex', 'tlds'],
   'src/text.ts': ['emoji-regex'],
+  'src/time.ts': ['@date-fns/tz'],
 };
 
 /** The one file that may use `Date.parse`, `Date.UTC` and `new Date(<one argument>)`. */
@@ -57,11 +59,23 @@ const TIME_FILE = 'src/time.ts';
  */
 const CHECK_SIDE = /^src\/(?:check|(?:finders|text|files)\.ts$)/;
 const STAND_IN = /^src\/stand-in(?:\/|\.ts$)/;
-const ENTRY = 'src/index.ts';
+/** What `src/stand-in/` may import of `src` besides its own files, and what of it as types alone. */
+const STAND_IN_READS = /^src\/(?:rules\/[\w.-]+|limits\.ts|time\.ts)$/;
+const STAND_IN_TYPES = /^src\/(?:doc|rules|wire)\.ts$/;
 
-function crosses(file: string, target: string): boolean {
-  if (STAND_IN.test(file)) return CHECK_SIDE.test(target) || target === ENTRY;
-  return CHECK_SIDE.test(file) && STAND_IN.test(target);
+function crosses(file: string, target: string, isType: boolean): boolean {
+  if (!STAND_IN.test(file)) return CHECK_SIDE.test(file) && STAND_IN.test(target);
+  if (STAND_IN.test(target) || STAND_IN_READS.test(target)) return false;
+  return !(isType && STAND_IN_TYPES.test(target));
+}
+
+/** Whether the import or export that ends with the path at `at` begins with `import type` or `export type`. */
+function isTypeOnly(all: Token[], at: number): boolean {
+  let k = at;
+  while (k > 0 && !(all[k]?.kind === 'word' && /^(?:import|export)$/.test(all[k]?.value ?? ''))) {
+    k -= 1;
+  }
+  return all[k + 1]?.value === 'type' && all[k + 2]?.value !== 'from';
 }
 
 /** Whether the `(` at `at` holds exactly one argument, written out: no spread, a last comma allowed. */
@@ -118,7 +132,7 @@ export function violations(file: string, source: string, packages = PACKAGES): s
       const inSrc = /^\.\.?\/[\w./-]+$/.test(spec) && target.startsWith('src/');
       if (!inSrc && !packages[file]?.includes(spec)) {
         refuse(at, `imports ${spec}, which is no relative path inside src`);
-      } else if (inSrc && crosses(file, target)) {
+      } else if (inSrc && crosses(file, target, isTypeOnly(all, at))) {
         refuse(at, `imports ${spec}: the check and the pretended networks are written apart`);
       }
     }
@@ -227,6 +241,15 @@ describe('packages/posts/src', () => {
     ['src/stand-in/a/b.ts', "export { countText } from '../../text.ts';"],
     ['src/stand-in/judge.ts', "import { shapesFor } from '../files.ts';"],
     ['src/stand-in/judge.ts', "import { checkPost } from '../index.ts';"],
+    ['src/stand-in/judge.ts', "import { countText } from '../text.ts';"],
+    ['src/stand-in/judge.ts', "import '../text.ts';"],
+    ['src/stand-in/judge.ts', "import { type CountWay, countText } from '../text.ts';"],
+    ['src/stand-in/judge.ts', "import { POST_KINDS } from '../kinds.ts';"],
+    ['src/stand-in/judge.ts', "import { nextTarget } from '../target.ts';"],
+    ['src/stand-in/judge.ts', "import { slotRoom } from '../slots.ts';"],
+    ['src/stand-in/judge.ts', "import { hiddenSigns } from '../check-more.ts';"],
+    ['src/stand-in/judge.ts', "import { POST_ISSUE_CODES } from '../doc.ts';"],
+    ['src/stand-in/judge.ts', "import { type PostDoc, POST_ISSUE_CODES } from '../doc.ts';"],
   ])('refuses in %s: %s', (file, source) => {
     expect(violations(file, source)).toHaveLength(1);
   });
@@ -240,6 +263,32 @@ describe('packages/posts/src', () => {
     `;
     expect(violations('src/check/a.ts', source)).toEqual([]);
     expect(violations('src/stand-in/a.ts', source)).toEqual([]);
+  });
+
+  it('leads from the pretended networks to no file of the check, or any other than these', () => {
+    const files = readTree(join(pkgRoot, 'src'));
+    const reached = new Set<string>();
+    const follow = (file: string) => {
+      if (reached.has(file)) return;
+      reached.add(file);
+      const all = tokens(files[file] ?? '');
+      for (const [at, { kind, value }] of all.entries()) {
+        const spec = all[at + 1];
+        const isPath = kind === 'word' && (value === 'from' || value === 'import');
+        if (!isPath || spec?.kind !== 'text' || !spec.value.startsWith('.')) continue;
+        if (!isTypeOnly(all, at)) follow(posix.join(posix.dirname(file), spec.value));
+      }
+    };
+    follow('src/stand-in/index.ts');
+    follow('src/stand-in/contract.ts');
+    expect([...reached].filter((file) => file.endsWith('.ts')).sort()).toEqual([
+      'src/limits.ts',
+      'src/rules.ts',
+      'src/rules/index.ts',
+      'src/rules/schema.ts',
+      ...Object.keys(files).filter((file) => file.startsWith('src/stand-in/')),
+      'src/time.ts',
+    ]);
   });
 
   it('allows members of Math, imports inside src and names in texts', () => {

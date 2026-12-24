@@ -5,12 +5,15 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./stand-in": "./src/stand-in/index.ts",
+    "./stand-in/contract": "./src/stand-in/contract.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json"
   },
   "dependencies": {
+    "@date-fns/tz": "catalog:",
     "emoji-regex": "catalog:",
     "tlds": "catalog:",
     "zod": "catalog:"

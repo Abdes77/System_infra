@@ -1372,3 +1372,32 @@ describe('the time grows with the length', () => {
     expect(time(50)).toBeLessThanOrEqual(10 * Math.max(time(1), 5));
   });
 });
+
+// Instagram names a longest alternative text (page I2), counted in UTF-16: a sign outside the first plane
+// counts 2.
+describe('an alternative text at Instagram', () => {
+  const answer = (alt: string, id = 'q') =>
+    check([docOf({ instagram: GOOD.instagram }, { alt: { [id]: alt } }), ctxOf()]);
+
+  it.each([
+    ['1,000 letters', 'a'.repeat(1_000)],
+    ['500 signs of two units', '😀'.repeat(500)],
+  ])('takes %s', (_, alt) => {
+    expect(answer(alt)).toEqual([]);
+  });
+
+  it.each([
+    ['1,001 letters', 'a'.repeat(1_001)],
+    ['500 signs of two units and a letter', `${'😀'.repeat(500)}a`],
+  ])('names the place of the medium for %s', (_, alt) => {
+    expect(answer(alt)).toEqual([issue('instagram', 'too_long', inFile('q'), { over: 1 })]);
+  });
+
+  it('judges none for a video, as the pretended network does not', () => {
+    const post = docOf(
+      { instagram: channel({ mediaIds: ['v'] }) },
+      { alt: { v: 'a'.repeat(1_001) } },
+    );
+    expect(check([post, ctxOf()])).toEqual([]);
+  });
+});

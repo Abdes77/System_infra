@@ -1,6 +1,6 @@
 // @vitest-environment node
 // The public surface of @erp/posts: exactly these values and types, each named in an export clause of
-// `src/index.ts`, no other export form, one `"."` entry, no workspace dependency and
+// `src/index.ts`, no other export form, three entries, no workspace dependency and
 // `"sideEffects": false`. A step that adds a name or an entry adds it here.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -34,6 +34,8 @@ const VALUES = [
   'postState',
   'rulesOf',
   'shapesFor',
+  'slotRoom',
+  'slotsBetween',
 ];
 
 const TYPES = [
@@ -102,6 +104,22 @@ const TYPES = [
   'WireWait',
 ];
 
+/** The names of the two entries for the pretended networks. */
+const STAND_IN: Readonly<Record<string, { values: string[]; types: string[] }>> = {
+  'stand-in/index.ts': {
+    values: ['createPretendedNetwork', 'pretendedWire'],
+    types: [
+      'FaultKind',
+      'PretendedAccount',
+      'PretendedNetwork',
+      'PretendedOp',
+      'PretendedOptions',
+      'StandingPost',
+    ],
+  },
+  'stand-in/contract.ts': { values: ['wireCases'], types: ['WireStage'] },
+};
+
 /** `source` without its comments. */
 function withoutComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
@@ -143,16 +161,46 @@ describe('the public surface of @erp/posts', () => {
     expect(new Set(files).size).toBe(files.length);
   });
 
-  it('has one "." entry and "sideEffects": false', () => {
+  it('hands on nothing of the pretended networks', () => {
+    expect(withoutComments(source)).not.toContain('stand-in');
+  });
+
+  it('has exactly the named exports in the entries of the pretended networks', async () => {
+    const index = readFileSync(join(pkgRoot, 'src/stand-in/index.ts'), 'utf8');
+    expect(exportedNames(index)).toEqual(STAND_IN['stand-in/index.ts']);
+    expect(withoutComments(index).replace(CLAUSE, '').trim()).toBe('');
+    expect(Object.keys(await import('../src/stand-in/index.ts')).sort()).toEqual(
+      STAND_IN['stand-in/index.ts']?.values,
+    );
+    const contract = readFileSync(join(pkgRoot, 'src/stand-in/contract.ts'), 'utf8');
+    const declared = (pattern: RegExp) =>
+      [...withoutComments(contract).matchAll(pattern)].map(([, name]) => name).sort();
+    expect(declared(/^export (?:interface|type) (\w+)/gm)).toEqual(
+      STAND_IN['stand-in/contract.ts']?.types,
+    );
+    expect(declared(/^export (?!interface|type)\w+ (\w+)/gm)).toEqual(
+      STAND_IN['stand-in/contract.ts']?.values,
+    );
+    expect(Object.keys(await import('../src/stand-in/contract.ts'))).toEqual(
+      STAND_IN['stand-in/contract.ts']?.values,
+    );
+  });
+
+  it('has these three entries and "sideEffects": false', () => {
     expect(pkg.name).toBe('@erp/posts');
     expect(pkg.private).toBe(true);
     expect(pkg.type).toBe('module');
     expect(pkg.sideEffects).toBe(false);
-    expect(pkg.exports).toEqual({ '.': './src/index.ts' });
+    expect(pkg.exports).toEqual({
+      '.': './src/index.ts',
+      './stand-in': './src/stand-in/index.ts',
+      './stand-in/contract': './src/stand-in/contract.ts',
+    });
   });
 
-  it('depends on no workspace package, and at run time on these three alone', () => {
+  it('depends on no workspace package, and at run time on these four alone', () => {
     expect(pkg.dependencies).toEqual({
+      '@date-fns/tz': 'catalog:',
       'emoji-regex': 'catalog:',
       tlds: 'catalog:',
       zod: 'catalog:',

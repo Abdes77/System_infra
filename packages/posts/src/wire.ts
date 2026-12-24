@@ -85,6 +85,8 @@ export interface SendMedia {
   height: number;
   bytes: number;
   seconds: number | null;
+  /** Lower case, as `MediaFacts.codec`; missing or null: not known. */
+  codec?: string | null;
   alt: string;
   ai: boolean;
   /** A signed address for one hour, made for this call, where the rules say `by: 'address'`. In no log. */
@@ -130,9 +132,26 @@ export interface WireWait {
   most: number;
 }
 export type PublishAnswer =
-  | { state: 'published'; externalId: string; url: string | null }
+  | {
+      state: 'published';
+      externalId: string;
+      url: string | null;
+      /**
+       * Further ids of the same post at this network, for finding its comments; absent means none
+       * named; never a second post.
+       */
+      otherIds?: readonly string[];
+    }
   /** Taken, and not yet public. The target becomes `unsure` and is looked for. */
-  | { state: 'accepted'; externalId: string | null };
+  | {
+      state: 'accepted';
+      externalId: string | null;
+      /**
+       * Further ids of the same post at this network, for finding its comments; absent means none
+       * named; never a second post.
+       */
+      otherIds?: readonly string[];
+    };
 export interface LookPost {
   externalId: string;
   /** `working`: taken and not yet public. Only `public` ones can be the post looked for. */
@@ -153,7 +172,16 @@ export interface LookPost {
  */
 export type LookAnswer =
   /** `externalId` null: certainly public, and the network does not name it. */
-  | { state: 'published'; externalId: string | null; url: string | null }
+  | {
+      state: 'published';
+      externalId: string | null;
+      url: string | null;
+      /**
+       * Further ids of the same post at this network, for finding its comments; absent means none
+       * named; never a second post.
+       */
+      otherIds?: readonly string[];
+    }
   /** The network is still at work. */
   | { state: 'not_yet' }
   /** The draft is whole and not public: the second step may be done again on it. */
