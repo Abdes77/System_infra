@@ -70,6 +70,15 @@ fields of that type. While a record is being read, Save is off and says "Loading
 `"copyFrom": [{ "typeId": "<deal type id>", "recordId": { "var": "page.deal" },
 "fields": [{ "from": "<x_company of the deal>", "to": "<x_company of the quote>" }] }]`.
 
+Block `form` never saves an amount in a currency nobody chose (`form/money.tsx`). An amount typed
+into an empty money field before `money.context` has answered is remembered as guessed and read
+again in the base currency by its major units; one that has more decimals than that currency is
+asked for again, never rounded. A save that needs the answer waits for it ("Waiting for the
+currency…") and goes on by itself; when the context fails it is refused in an alert, nothing is
+sent and the input stays. The currency of a stored or copied value and a chosen one never change.
+The context is asked only when the form shows a money field the person can edit. Every reason a
+save may wait for stands in one list in `form/Component.tsx` (`holds`, of `SaveHold`).
+
 Block `list` has the optional setting `createLabel` (a language map): the text of its button that
 makes a record; without it "New record".
 

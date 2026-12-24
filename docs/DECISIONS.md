@@ -7898,3 +7898,9 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI09S05a: The number of a day is read out with the existing text `common:items` ("3 items"), so no text was added.
 - TUI09S05a: The calendar leaves out a source whose type the user may not read but which he gets because another action is allowed; before, it asked for the records and showed an empty calendar.
 - TUI09S05a: A calendar whose only source the resolver takes out still says its settings could not be upgraded: the block cannot tell that empty list from one a builder saves, so the repair is proposed for `packages/config/src/resolve.ts` in the step report ("Resolve:") and not made here.
+- TUI09S05b: The form shows a guessed amount as it was typed and changes only the currency beside it; what is checked and sent is the amount read again. Handing the new value to the input would rewrite the text under the person's hands ("1" becomes "1.00").
+- TUI09S05b: A guessed amount is read in the first base currency the form is told and stays in it when the workspace's base currency changes while the form is open: that is the one the person saw. An empty field takes the newest.
+- TUI09S05b: A field that was emptied keeps the currency of the copied value under it too, not only that of a stored one.
+- TUI09S05b: A waiting save goes on when the context answers or fails, not when the guessed amount is emptied: a person who clears the field to type another amount is not done.
+- TUI09S05b: A press on Save that is refused because the context failed asks for the context once more, so the next press can work; with the change feed nothing else would read it again. The refused save itself does not go on by itself.
+- TUI09S05b: An amount refused in the guessed currency for a third decimal, in a workspace whose currency has three, keeps its text and is asked for again: the form gets no text from the input.

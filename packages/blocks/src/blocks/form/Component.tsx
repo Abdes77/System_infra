@@ -5,7 +5,7 @@ import type { ResolvedRecordType } from '@erp/config';
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { RecordRow, FieldValue as StoredValue, Values } from '@erp/records/model';
 import { Button } from '@erp/ui';
-import { type FormEvent, useId, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useId, useMemo, useState } from 'react';
 import type { BlockProps } from '../../contract.ts';
 import { FieldInput } from '../../fields/index.ts';
 import { type BlockDataError, useAction, usePageScope, useRecord } from '../../hooks.ts';
@@ -21,12 +21,17 @@ import {
   resolveSections,
   type SectionView,
 } from './model.ts';
+import { type SaveHold, useFormMoney } from './money.tsx';
 import type { FormSettings } from './settings.ts';
 
 type Draft = Record<string, StoredValue | null>;
 type Status =
   | { kind: 'idle' }
   | { kind: 'saving' }
+  /** Save was pressed and goes on by itself once nothing it needs is still to come. */
+  | { kind: 'waiting' }
+  /** Save was refused: the currency of a typed amount could not be learned. */
+  | { kind: 'noCurrency' }
   | { kind: 'saved' }
   | { kind: 'error'; message: string }
   | { kind: 'conflict'; current: RecordRow | null };
@@ -116,7 +121,7 @@ function FormBody({
   const startKey = editing ? '' : JSON.stringify(resolveDefaults(settings.defaults, type, scope));
   const starting: Values = useMemo(() => (startKey ? JSON.parse(startKey) : {}), [startKey]);
 
-  const [draft, setDraft] = useState<Draft>({});
+  const [typed, setDraft] = useState<Draft>({});
   // The record the user started from: kept while there are edits, so a newer version arriving
   // from the server does not change what a save is based on.
   const [frozen, setFrozen] = useState<RecordRow | null>(null);
@@ -125,8 +130,14 @@ function FormBody({
   const [status, setStatus] = useState<Status>(IDLE);
   const [round, setRound] = useState(0);
 
-  const dirty = Object.keys(draft).length > 0;
+  const dirty = Object.keys(typed).length > 0;
   const base = dirty ? (frozen ?? live) : live;
+  const beneath = editing ? base?.values : startingValues({}, copied.values, starting);
+  const money = useFormMoney(fields, canWrite, typed, beneath);
+  // What is checked, compared and sent; the inputs keep what was typed.
+  const draft = money.draft;
+  // Every reason a save may have to wait for stands in this list.
+  const holds: readonly SaveHold[] = [money.hold];
   const entered = startingValues(draft, copied.values, starting);
   const valueFor = (field: string) => (field in entered ? entered[field] : base?.values[field]);
   const patch = editing && base ? changedPatch(base.values, draft) : {};
@@ -143,7 +154,9 @@ function FormBody({
   const edit = (field: string, value: StoredValue | null) => {
     if (!dirty) setFrozen(live);
     setDraft((d) => ({ ...d, [field]: value }));
-    if (status.kind === 'saved' || status.kind === 'error') setStatus(IDLE);
+    money.typed(field, value);
+    if (status.kind === 'saved' || status.kind === 'error' || status.kind === 'noCurrency')
+      setStatus(IDLE);
   };
   const flag = (field: string, issue: string | null) => {
     // A refused edit is typed too: the value under it stays as it is, so that a copy or a default
@@ -152,6 +165,7 @@ function FormBody({
       const under = valueFor(field) ?? null;
       setDraft((d) => (field in d ? d : { ...d, [field]: under }));
     }
+    if (issue !== null) money.refused(field);
     setInvalid((cur) => {
       if (issue === null) {
         if (!(field in cur)) return cur;
@@ -166,6 +180,7 @@ function FormBody({
     setDraft({});
     setFrozen(null);
     setInvalid({});
+    money.clear();
     setSubmitted(false);
     setRound((r) => r + 1);
   };
@@ -175,14 +190,18 @@ function FormBody({
     reload();
   };
 
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
+  const save = async () => {
     if (!canWrite || copied.loading || status.kind === 'saving' || status.kind === 'conflict')
       return;
     setSubmitted(true);
-    if (Object.keys(invalid).length > 0) return;
+    if (Object.keys(invalid).length > 0 || money.again.size > 0) return;
     if (missingRequired(fields, valueFor).length > 0) return;
     if (editing && (!base || !changed)) return;
+    if (holds.some((hold) => hold.needed)) {
+      const open = holds.some((hold) => hold.needed && hold.open);
+      setStatus({ kind: open ? 'waiting' : 'noCurrency' });
+      return;
+    }
     setStatus({ kind: 'saving' });
     try {
       const row =
@@ -198,6 +217,20 @@ function FormBody({
       else setStatus({ kind: 'error', message: err.message ?? '' });
     }
   };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (status.kind === 'waiting') return;
+    // A press that is refused for a context that failed asks for it again, for the next press.
+    if (money.hold.needed && !money.hold.open) money.askAgain();
+    void save();
+  };
+  // Goes on when the answers are there, not when they are no longer needed: a person who empties
+  // the amount to type another one is not done yet. `save` checks everything again.
+  useEffect(() => {
+    if (status.kind !== 'waiting' || copied.loading || holds.some((hold) => hold.open)) return;
+    setStatus(IDLE);
+    void save();
+  });
   const cancel = () => {
     clear();
     setStatus(IDLE);
@@ -210,7 +243,7 @@ function FormBody({
       data-block-id={id}
       data-mode={settings.mode}
       noValidate
-      onSubmit={save}
+      onSubmit={submit}
       className="flex flex-col gap-4"
     >
       {status.kind === 'conflict' ? (
@@ -230,6 +263,12 @@ function FormBody({
           {t('form.saveFailed')}
         </p>
       ) : null}
+      {status.kind === 'noCurrency' && money.hold.needed ? (
+        <p role="alert" data-slot="form-no-currency" className="text-destructive text-sm">
+          {t('form.noCurrency')}
+        </p>
+      ) : null}
+      {money.watch}
       {canWrite && fields.some(({ field }) => field.required && !field.readonly) ? (
         <p className="text-muted-foreground text-sm">{t('form.requiredNote')}</p>
       ) : null}
@@ -245,7 +284,9 @@ function FormBody({
                 {pickText(section.title, lang)}
               </legend>
             ) : null}
-            {section.fields.map(({ ref, field, name }) => {
+            {section.fields.map((shown) => {
+              const { ref, field, name } = shown;
+              const value = ref in typed ? typed[ref] : valueFor(ref);
               const inputId = `${prefix}-${ref}`;
               return (
                 <div
@@ -266,11 +307,21 @@ function FormBody({
                   <FieldInput
                     id={inputId}
                     field={field}
-                    value={valueFor(ref)}
+                    value={value}
+                    currency={money.currencyFor(shown, value)}
                     readOnly={!canWrite}
-                    onChange={(value) => edit(ref, value)}
+                    onChange={(next) => edit(ref, next)}
                     onIssue={(issue) => flag(ref, issue)}
                   />
+                  {money.again.has(ref) ? (
+                    <span
+                      role="alert"
+                      data-slot="field-enter-again"
+                      className="text-destructive text-xs"
+                    >
+                      {t('form.enterAgain', { currency: money.again.get(ref) })}
+                    </span>
+                  ) : null}
                   {missing.has(ref) ? (
                     <span
                       role="alert"
@@ -301,6 +352,7 @@ function FormBody({
             disabled={
               copied.loading ||
               status.kind === 'saving' ||
+              status.kind === 'waiting' ||
               status.kind === 'conflict' ||
               (editing && !changed)
             }
@@ -309,7 +361,9 @@ function FormBody({
               ? t('form.loading')
               : status.kind === 'saving'
                 ? t('form.saving')
-                : t('form.save')}
+                : status.kind === 'waiting'
+                  ? t('form.waiting')
+                  : t('form.save')}
           </Button>
         ) : null}
         {status.kind === 'saved' ? (
