@@ -2,10 +2,12 @@
 // been sent, on every kind of host, and is not lost when the process ends. What is tested is the
 // order of events, never a duration. No database: the sign-in route itself is tested in
 // signin-reset-timing.test.ts.
+import { EventEmitter } from 'node:events';
 import { createServer, get, type Server } from 'node:http';
 import { type AddressInfo, connect, type Socket } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ANSWER_WAIT_MS,
   afterAnswer,
   afterAnswerDone,
   answering,
@@ -35,6 +37,7 @@ afterEach(async () => {
     server.close();
   }
   Reflect.deleteProperty(globalThis, VERCEL_CONTEXT);
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -279,6 +282,92 @@ describe('afterAnswer', () => {
     expect(logged).toHaveBeenCalledTimes(1);
     expect(logged.mock.calls[0]?.[0]).toMatch(/^\[auth\] test mail not sent: /);
     expect(logged.mock.calls[0]?.[0]).not.toContain('a.person');
+  });
+
+  /** The work of one request answered through `outgoing`, given away by its handler. */
+  async function given(outgoing: object) {
+    const work = vi.fn(async () => {});
+    const request = new Request('http://app.localhost/');
+    bindAnswer(request, { outgoing });
+    await answering(request, async () => {
+      afterAnswer('test mail not sent', work);
+      return new Response('answer');
+    });
+    return work;
+  }
+  const onlyTimeouts = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+  it('looks at the connection only after the listener of Node that ends it', async () => {
+    onlyTimeouts();
+    const socket = Object.assign(new EventEmitter(), {
+      closed: false,
+      writableEnded: false,
+      destroyed: false,
+    });
+    const outgoing = Object.assign(new EventEmitter(), {
+      writableFinished: false,
+      destroyed: false,
+      req: { socket },
+    });
+    const work = await given(outgoing);
+    // As Node does: its listener is added after the response was made known, and ends the connection.
+    outgoing.once('finish', () => {
+      socket.writableEnded = true;
+    });
+    outgoing.emit('finish');
+    await turns(5);
+    // A connection is watched: its end comes for certain, so no limit applies.
+    vi.advanceTimersByTime(ANSWER_WAIT_MS * 2);
+    await turns(5);
+    expect(work).not.toHaveBeenCalled();
+    socket.closed = true;
+    socket.emit('close');
+    await afterAnswerDone();
+    expect(work).toHaveBeenCalledTimes(1);
+  });
+
+  it('a response without a connection that never says it was sent holds the work for a while only', async () => {
+    onlyTimeouts();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const outgoing = Object.assign(new EventEmitter(), {
+      writableFinished: false,
+      destroyed: false,
+    });
+    const work = await given(outgoing);
+    await turns(5);
+    vi.advanceTimersByTime(ANSWER_WAIT_MS - 1);
+    await turns(5);
+    expect(work).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    await afterAnswerDone();
+    expect(work).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]?.[0]).toContain('nothing said within');
+  });
+
+  it('untied work is held by an answer that never begins for a while only', async () => {
+    const stuck = createServer(() => {});
+    servers.push(stuck);
+    await new Promise<void>((resolve) => stuck.listen(0, '127.0.0.1', resolve));
+    const reached = gate();
+    stuck.once('request', reached.open);
+    get({ host: '127.0.0.1', port: (stuck.address() as AddressInfo).port, agent: false }).on(
+      'error',
+      () => {},
+    );
+    await reached.opened;
+    onlyTimeouts();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const work = vi.fn(async () => {});
+    afterAnswer('test mail not sent', work);
+    await turns(5);
+    vi.advanceTimersByTime(ANSWER_WAIT_MS - 1);
+    await turns(5);
+    expect(work).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    await afterAnswerDone();
+    expect(work).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledTimes(2);
   });
 
   // Last here: work that is never done would hold up every later test of this file.

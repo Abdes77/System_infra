@@ -11,6 +11,10 @@
 //    that waits for its end would otherwise time the first part of the work. It also starts when
 //    the client went away; an answer queued behind another one (pipelining) then says neither
 //    `finish` nor `close`, so the connection itself is watched.
+//  - a response without a connection (a stand-in of a launcher), and the fault below: nothing is
+//    sure to say that the answer has left, and a mail that never goes out is worse than a time
+//    that tells something. The work starts at the latest `ANSWER_WAIT_MS` after the handler gave
+//    its answer, and says so.
 //  - work given away with no response known, although this process has answers to send: a fault
 //    (the request was not bound, or the async context was lost). It never starts early: it waits
 //    for every answer that has not begun, its own among them, and the fault is logged.
@@ -35,12 +39,19 @@ type Outgoing = Pick<ServerResponse, 'once' | 'writableFinished' | 'destroyed'> 
   req?: { socket: Socket };
 };
 
+/** How long work waits for an answer whose end no connection tells, once the handler gave it. */
+export const ANSWER_WAIT_MS = 5_000;
+
 /** How the request being handled is answered. */
 interface Answer {
   /** Resolves when the answer has been sent. */
   sent: Promise<void>;
   /** Whether `sent` follows the response of a Node server. */
   bound: boolean;
+  /** Whether a connection is watched, whose end comes for certain. */
+  watched: boolean;
+  /** Resolves when the handler has given its answer, or failed. */
+  given: Promise<void>;
 }
 
 const outgoings = new WeakMap<Request, Outgoing>();
@@ -86,14 +97,16 @@ function sentBy(outgoing: Outgoing): Promise<void> {
       forget();
       resolve();
     };
-    // Node's own `finish` listener ran before: it has begun to end the connection or never will.
     const over = () => {
       const ending = socket && !socket.closed && (socket.writableEnded || socket.destroyed);
       if (!ending) sent();
     };
+    // Node's own `finish` listener, which begins to end the connection, is added after the
+    // channel's message and so runs after this one: looked at once every listener has run.
+    const later = () => process.nextTick(over);
     if (socket) forget = onClosed(socket, sent);
-    outgoing.once('finish', over);
-    outgoing.once('close', over);
+    outgoing.once('finish', later);
+    outgoing.once('close', later);
     if (outgoing.writableFinished || outgoing.destroyed || socket?.closed) over();
   }).then(nextTurn);
 }
@@ -109,20 +122,45 @@ subscribe('http.server.request.start', (message) => {
 /** Runs the handler of `request`; the work it gives `afterAnswer` waits until its answer is sent. */
 export function answering(request: Request, handle: () => Promise<Response>): Promise<Response> {
   const outgoing = outgoings.get(request);
-  if (outgoing) {
-    const sent = unsent.get(outgoing as ServerResponse) ?? sentBy(outgoing);
-    return answers.run({ sent, bound: true }, handle);
-  }
   let answered = () => {};
-  const sent = new Promise<void>((resolve) => {
+  const given = new Promise<void>((resolve) => {
     answered = resolve;
-  }).then(nextTurn);
-  return answers.run({ sent, bound: false }, handle).finally(answered);
+  });
+  const answer: Answer = outgoing
+    ? {
+        sent: unsent.get(outgoing as ServerResponse) ?? sentBy(outgoing),
+        bound: true,
+        watched: Boolean(outgoing.req?.socket),
+        given,
+      }
+    : { sent: given.then(nextTurn), bound: false, watched: false, given };
+  return answers.run(answer, handle).finally(answered);
+}
+
+/** `begin`, or `ANSWER_WAIT_MS` after `given` when that comes first; it then says so. */
+function atMost(begin: Promise<unknown>, given: Promise<void>, failure: string): Promise<void> {
+  return new Promise<void>((resolve) => {
+    let begun = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    void begin.then(() => {
+      begun = true;
+      clearTimeout(timer);
+      resolve();
+    });
+    void given.then(() => {
+      if (begun) return;
+      timer = setTimeout(() => {
+        console.error(
+          `[auth] work given away (its failure: "${failure}") begins although nothing said within ${ANSWER_WAIT_MS} ms that its answer was sent`,
+        );
+        resolve();
+      }, ANSWER_WAIT_MS);
+    });
+  });
 }
 
 /** When work given away now may begin. */
-function mayBegin(failure: string): Promise<unknown> {
-  const answer = answers.getStore();
+function mayBegin(failure: string, answer: Answer | undefined): Promise<unknown> {
   if (answer?.bound) return answer.sent;
   const known = answer?.sent ?? nextTurn();
   // The answer of the request being handled has not begun, so it is one of these if it has a
@@ -137,7 +175,12 @@ function mayBegin(failure: string): Promise<unknown> {
 
 /** Runs `work` once the answer has been sent; `failure` is what its log line says. */
 export function afterAnswer(failure: string, work: () => Promise<void>): void {
-  const done = mayBegin(failure)
+  const answer = answers.getStore();
+  const begin = mayBegin(failure, answer);
+  // The end of a watched connection comes for certain; anything else is waited for a while only.
+  const done = (
+    answer?.watched ? begin : atMost(begin, answer?.given ?? Promise.resolve(), failure)
+  )
     .then(work)
     .catch((error: unknown) => {
       console.error(`[auth] ${failure}: ${scrubError(error)}`);
