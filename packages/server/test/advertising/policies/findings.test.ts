@@ -132,6 +132,21 @@ describe('what stops a subject, and only that one', () => {
     expect(answer.findings.map((f) => f.subjectId)).toEqual(['seen']);
   });
 
+  it.each([
+    ['stop_waste', ['g1', 'g2']],
+    ['keep_course', ['acc']],
+    ['refresh_tired_ad', ['g1-a1', 'g1-a2', 'g2-a1', 'g2-a2']],
+    ['notify_anomaly', ['spend', 'clicks', 'leads', 'costPerClick']],
+  ] as const)('a parameter that the signal of %s does not know is not dropped', (key, ids) => {
+    const day = '2026-06-11';
+    const params = { nobody: 1 };
+    const answer = findingsOf(dayInput({ ...twoGroups, day, rules: { [key]: { params } } }), key);
+    expect(answer.findings).toEqual([]);
+    expect(answer.refused.map((r) => [r.subjectId, r.outcome])).toEqual(
+      ids.map((id) => [id, 'bad_input']),
+    );
+  });
+
   it('a defect is thrown, not turned into a decision', () => {
     const input = dayInput();
     expect(() => findingsOf({ ...input, minorPerUsdCent: 'x' }, 'stop_waste')).toThrow(RangeError);
@@ -211,14 +226,36 @@ describe('what is not judged', () => {
     expect(given).toEqual(['spend', 'clicks', 'costPerClick']);
   });
 
-  it('gives equal bytes for campaigns and rows in another order', () => {
+  it.each([
+    [4.1, ['high']],
+    [4.099999, []],
+  ])('%d leads against a median of 1.1', (leads, states) => {
+    const input = dayInput({
+      account: {
+        since: '2026-05-18',
+        figures: [
+          { from: '2026-05-18', to: '2026-05-31', leads: 1.1 },
+          { from: '2026-06-01', to: '2026-06-01', leads },
+        ],
+      },
+    });
+    const given = findingsOf(input, 'notify_anomaly').findings;
+    expect(given.filter((f) => f.subjectId === 'leads').map((f) => f.vars.state)).toEqual(states);
+  });
+
+  it('gives equal bytes for campaigns, what is in them and rows in another order', () => {
+    const turn = <T extends { days: readonly unknown[] }>(list: readonly T[]) =>
+      list.map((object) => ({ ...object, days: [...object.days].reverse() })).reverse();
     for (const c of dayCases()) {
       const turned = structuredClone(c.input);
-      turned.campaigns = [...turned.campaigns].reverse();
-      for (const campaign of turned.campaigns) {
-        campaign.days = [...campaign.days].reverse();
-        campaign.groups = [...campaign.groups].reverse();
-      }
+      turned.campaigns = turn(turned.campaigns).map((campaign) => ({
+        ...campaign,
+        groups: turn(campaign.groups).map((group) => ({
+          ...group,
+          ads: turn(group.ads),
+          keywords: turn(group.keywords),
+        })),
+      }));
       turned.account.days = [...turned.account.days].reverse();
       turned.readDays = [...turned.readDays].reverse();
       expect(JSON.stringify(all(turned)), c.id).toBe(JSON.stringify(all(c.input)));

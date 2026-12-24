@@ -25,6 +25,17 @@ const ANOMALY_METRICS = ['spend', 'clicks', 'leads', 'costPerClick'] as const;
 /** A change of fewer leads than this against the median is no finding. */
 const LEADS_APART = 3;
 
+/**
+ * What each signal takes as its parameters. The set of `paramsOf` goes to it whole: a name it does not know
+ * makes it throw, and is never dropped here, or a rule that was not checked would be judged without it.
+ */
+interface SignalParams {
+  waste: NonNullable<Parameters<typeof waste>[1]>;
+  pacing: NonNullable<Parameters<typeof pacing>[1]>;
+  fatigue: NonNullable<Parameters<typeof fatigue>[2]>;
+  anomaly: NonNullable<Parameters<typeof anomaly>[3]>;
+}
+
 interface Subject {
   subjectId: string;
   campaignId: string | null;
@@ -94,11 +105,8 @@ function wasteRule(run: Run, level: 'ad_group' | 'keyword'): void {
   const judged = units.filter((unit) => counted && unit.campaign.countsLeads);
   if (judged.length < units.length) notMeasured(run);
   if (judged.length === 0) return;
-  const params = {
-    alpha: signal.alpha as number,
-    tolerance: signal.tolerance as number,
-    minSpendMinor: usdToMinor(signal.minSpendMinor as number, input.minorPerUsdCent),
-  };
+  const minSpendMinor = usdToMinor(signal.minSpendMinor as number, input.minorPerUsdCent);
+  const params = { ...signal, minSpendMinor } as SignalParams['waste'];
   for (const { object, campaign, group } of judged) {
     const subject = { subjectId: object.id, campaignId: campaign.id, groupId: group?.id ?? null };
     ask(run, subject, () => {
@@ -136,7 +144,7 @@ function pacingRule(run: Run): void {
     );
     const { state, ratio } = pacing(
       { limitMinor: input.account.limitMinor, ...month, currentDailyMinor },
-      { under: signal.under as number, over: signal.over as number },
+      signal as unknown as SignalParams['pacing'],
     );
     return { state, ratio, dayOfMonth: month.dayOfMonth };
   });
@@ -158,13 +166,7 @@ function splitRule(run: Run): void {
 
 function fatigueRule(run: Run): void {
   const { input, signal } = run;
-  const params = {
-    recent: signal.recent as number,
-    before: signal.before as number,
-    drop: signal.drop as number,
-    minImpressions: signal.minImpressions as number,
-    z: signal.z as number,
-  };
+  const params = signal as unknown as SignalParams['fatigue'];
   // The signal leaves `today` out, so the day after the settled one makes that one the latest.
   const today = addDays(input.settledThrough, 1);
   for (const { object, campaign, group } of judgeable(input, 'ad', NO_OWN_AGE)) {
@@ -194,11 +196,7 @@ function valueOn(metric: (typeof ANOMALY_METRICS)[number], input: DayInput): num
 
 function anomalyRule(run: Run): void {
   const { input, signal } = run;
-  const params = {
-    window: signal.window as number,
-    minPoints: signal.minPoints as number,
-    threshold: signal.threshold as number,
-  };
+  const params = signal as unknown as SignalParams['anomaly'];
   const last = input.settledThrough;
   for (const metric of ANOMALY_METRICS) {
     const subject = { subjectId: metric, campaignId: null, groupId: null };
@@ -211,7 +209,8 @@ function anomalyRule(run: Run): void {
         metric === 'leads' &&
         value !== null &&
         result.median !== null &&
-        Math.abs(value - result.median) < LEADS_APART;
+        // Leads have parts, and 4.1 - 1.1 is a little less than 3: compared at the 6 decimals they have.
+        Math.round(Math.abs(value - result.median) * 1e6) < LEADS_APART * 1e6;
       return near ? null : { ...result, metric, value };
     });
   }

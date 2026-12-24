@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:45:31Z",
   "runner": "01LiNex1Prgu7E9uYMrzHa3c",
   "lean": true,
-  "current": {
-    "id": "TADPS07b",
-    "phase": "review",
-    "attempt": 2,
-    "base": "92b885175cdf672f338ef5149600692438216b0e",
-    "issued": false,
-    "issued_at": "2026-12-24T23:22:46Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADPS02a": {
       "status": "done",
@@ -64,8 +55,12 @@
       "review": "applied"
     },
     "TADPS07b": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-24T23:54:58Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TADPS08a": {
       "status": "todo",
@@ -213,12 +208,5 @@
   ],
   "watchdog": "trig_01K2Bm1bV5KwjWzJ6wBBZrWU",
   "runner_started_at": "2026-12-22T23:45:39Z",
-  "last_failure": {
-    "id": "TADPS07b",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/tadp-checks.mjs report TADPS07b 'Rule 14:' 'Provides:'\" exited with code 1 (twice in a row). Last output:\ntadp-checks report: FAILED\n- the report of TADPS07b has no line \"Provides:\"",
-    "log": "autobuild/logs/TADPS07b.build.1.log",
-    "at": "2026-12-24T23:22:46Z"
-  }
+  "reason": "note on Google surcharges"
 }
