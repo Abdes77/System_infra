@@ -1,5 +1,5 @@
 // The GitHub workflows, in two halves. The check `ci-workflow` holds each live file to its reviewed
-// copy, byte for byte. The tests below hold the copies: read key by key they are the two literals
+// copy, byte for byte. The tests below hold the copies: read key by key they are the three literals
 // here, and they meet the few rules that say why this is right.
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: GitHub's own expressions, as text
 import { spawnSync } from 'node:child_process';
@@ -25,6 +25,7 @@ const live = '.github/workflows';
 const copyOf = (name: string) => readFileSync(join(repo, 'tools/checks/ci-workflow', name), 'utf8');
 const CI = copyOf('ci.yml');
 const GENERATED = copyOf('generated-migrations.yml');
+const FINDER = copyOf('finder-catalogue.yml');
 
 // ---------- the check ----------
 
@@ -79,6 +80,16 @@ describe('the check', () => {
       'a missing workflow',
       (root: string) => rmSync(join(root, live, 'generated-migrations.yml')),
       `${live}/generated-migrations.yml is missing`,
+    ],
+    [
+      'a changed import of the finder',
+      (root: string) => writeFileSync(join(root, live, 'finder-catalogue.yml'), `${FINDER}\n`),
+      `${live}/finder-catalogue.yml differs from`,
+    ],
+    [
+      'a missing import of the finder',
+      (root: string) => rmSync(join(root, live, 'finder-catalogue.yml')),
+      `${live}/finder-catalogue.yml is missing`,
     ],
     [
       'another workflow, whatever its check is called',
@@ -180,11 +191,22 @@ const REVIEWED = "github.event_name == 'pull_request' && github.base_ref == 'mai
 const GATED = { if: "steps.gate.outputs.run == 'true'" };
 const HOSTED = 'MIGRATOR_PLATFORM_DATABASE_URL';
 const step = (name: string, run: string, more: Tree = {}): Tree => ({ name, run, ...more });
+/**
+ * The actions, each at the commit its version tag named on 24 December 2026 (`git ls-remote` of its
+ * repository, the commit an annotated tag points at). A tag can be moved to other code.
+ */
+const ACTIONS = {
+  checkout: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262',
+  pnpm: 'pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1',
+  node: 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020',
+  restore: 'actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830',
+  save: 'actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830',
+};
 /** The steps every job starts with: the commit, the tools, the packages. */
 const start = (checkout: Tree, more: Tree = {}): Tree[] => [
-  { uses: 'actions/checkout@v4', ...more, ...checkout },
-  { uses: 'pnpm/action-setup@v4', ...more },
-  { uses: 'actions/setup-node@v4', with: { 'node-version': '22', cache: 'pnpm' }, ...more },
+  { uses: ACTIONS.checkout, ...more, ...checkout },
+  { uses: ACTIONS.pnpm, ...more },
+  { uses: ACTIONS.node, with: { 'node-version': '22', cache: 'pnpm' }, ...more },
   step('Install packages', 'pnpm install --frozen-lockfile', more),
 ];
 const SETUP = step('Create local roles and databases', 'pnpm db:setup');
@@ -199,7 +221,8 @@ const HEALTH = `>-
 --health-retries 20`;
 const SERVICES = {
   postgres: {
-    image: 'postgres:16',
+    image:
+      'mirror.gcr.io/library/postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084',
     env: { POSTGRES_PASSWORD: 'postgres' },
     ports: ['5432:5432'],
     options: HEALTH,
@@ -218,6 +241,19 @@ pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
 pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"`,
     { ...GATED, env: { VERCEL_PROJECT_ID: secret(`VERCEL_${app.toUpperCase()}_PROJECT_ID`) } },
   );
+
+const BROWSER_CACHE = {
+  path: '~/.cache/ms-playwright',
+  key: 'playwright-ubuntu-24.04-${{ steps.playwright.outputs.version }}',
+};
+/** `command`, which ends itself after a time, up to three times; red after the third. */
+const threeTries = (command: string, what: string) => `|
+for try in 1 2 3; do
+  if ${command}; then exit 0; fi
+  echo "::warning::${what}: try $try of 3 failed or was cut after 4 minutes"
+done
+echo "::error::${what}: failed three times"
+exit 1`;
 
 /** Every key and value of ci.yml. A change of the workflow is a change here, for a reviewer to read. */
 const CI_REVIEWED: Tree = {
@@ -281,9 +317,28 @@ const CI_REVIEWED: Tree = {
       steps: [
         ...start({}),
         step(
-          'Install Chromium for Playwright',
-          'pnpm exec playwright install --with-deps chromium',
+          'Read the version of Playwright',
+          `|
+version=$(node -p "require('@playwright/test/package.json').version")
+echo "version=$version" >> "$GITHUB_OUTPUT"`,
+          { id: 'playwright' },
         ),
+        { uses: ACTIONS.restore, with: BROWSER_CACHE },
+        step(
+          'Install the system packages of Chromium',
+          threeTries(
+            'sudo env "PATH=$PATH" timeout --kill-after=10 240 node_modules/.bin/playwright install-deps chromium',
+            'System packages of Chromium',
+          ),
+        ),
+        step(
+          'Install Chromium for Playwright',
+          threeTries(
+            'timeout --kill-after=10 240 pnpm exec playwright install chromium',
+            'Download of Chromium',
+          ),
+        ),
+        { uses: ACTIONS.save, with: BROWSER_CACHE },
         SETUP,
         step('Browser suite', 'node tools/e2e/shard.mjs ${{ matrix.shard }}/3'),
       ],
@@ -378,6 +433,104 @@ const GENERATED_REVIEWED: Tree = {
   },
 };
 
+/** The secrets without which the import does nothing. */
+const FINDER_SECRETS = [
+  'FINDER_S3_BUCKET',
+  'FINDER_S3_ACCESS_KEY_ID',
+  'FINDER_S3_SECRET_ACCESS_KEY',
+  'FINDER_IMPORT_DATABASE_URL',
+];
+const FINDER_ENV = Object.fromEntries(FINDER_SECRETS.map((name) => [name, secret(name)]));
+
+/** Every key and value of finder-catalogue.yml (docs/RUNBOOK.md, "The catalogue of businesses"). */
+const FINDER_REVIEWED: Tree = {
+  name: 'finder-catalogue',
+  on: {
+    workflow_dispatch: {
+      inputs: {
+        release: {
+          description: 'Release to import (yyyy-mm-dd.n or latest)',
+          type: 'string',
+          default: 'latest',
+        },
+        countries: {
+          description: 'Countries to import (SE,FI,...); empty for all open ones',
+          type: 'string',
+          default: "''",
+        },
+        clean: {
+          description: 'Remove the files of releases nobody can go back to, instead of importing',
+          type: 'boolean',
+          default: 'false',
+        },
+      },
+    },
+    schedule: [{ cron: '17 3 24 * *' }],
+  },
+  permissions: { contents: 'read' },
+  concurrency: { group: 'finder-catalogue', 'cancel-in-progress': 'false' },
+  jobs: {
+    import: {
+      if: "github.ref == 'refs/heads/main'",
+      environment: 'finder-import',
+      ...MACHINE,
+      'timeout-minutes': '300',
+      steps: [
+        step(
+          'Check the secrets',
+          `|
+missing=""
+for name in FINDER_S3_BUCKET FINDER_S3_ACCESS_KEY_ID FINDER_S3_SECRET_ACCESS_KEY FINDER_IMPORT_DATABASE_URL; do
+  if [ -z "\${!name}" ]; then
+    echo "$name is not set"
+    missing="yes"
+  fi
+done
+if [ -z "$missing" ]; then
+  echo "run=true" >> "$GITHUB_OUTPUT"
+else
+  echo "The import of the catalogue is skipped"
+fi`,
+          { id: 'gate', env: FINDER_ENV },
+        ),
+        ...start({}, GATED),
+        step(
+          'Import or clean',
+          `|
+if [ "$CLEAN" = "true" ]; then
+  pnpm finder:import --clean
+else
+  args=(--release "$RELEASE" --if-new --report "$RUNNER_TEMP/finder-report.md")
+  if [ -n "$COUNTRIES" ]; then
+    args+=(--countries "$COUNTRIES")
+  fi
+  pnpm finder:import "\${args[@]}"
+fi`,
+          {
+            ...GATED,
+            env: {
+              APP_ENV: 'production',
+              ...FINDER_ENV,
+              FINDER_S3_REGION: "${{ secrets.FINDER_S3_REGION || 'eu-central-1' }}",
+              RELEASE: "${{ inputs.release || 'latest' }}",
+              COUNTRIES: '${{ inputs.countries }}',
+              CLEAN: '${{ inputs.clean }}',
+            },
+          },
+        ),
+        step(
+          'Put the report into the summary',
+          `|
+if [ -f "$RUNNER_TEMP/finder-report.md" ]; then
+  cat "$RUNNER_TEMP/finder-report.md" >> "$GITHUB_STEP_SUMMARY"
+fi`,
+          { if: `always() && ${GATED.if}` },
+        ),
+      ],
+    },
+  },
+};
+
 // ---------- why it is right ----------
 
 type Job = Tree & { steps: Tree[]; env?: Tree; concurrency?: Tree; strategy?: Tree };
@@ -399,15 +552,22 @@ function runsEveryShard(job: Job, command: string): boolean {
   );
 }
 
+/** The names of the secrets something reads, in order; `?` for a way that names none. */
+const secretsIn = (value: unknown) =>
+  [...text(value).matchAll(/\bsecrets\b(?:\.(\w+))?/g)].map((m) => m[1] ?? '?').sort();
+/** Every concurrency group of a workflow, its own and those of its jobs. */
+const groupsOf = (w: Tree) =>
+  [w as Job, ...Object.values(jobsOf(w))].flatMap((part) => part.concurrency?.group ?? []);
+
 /** The rules that hold whatever else changes; whoever edits the literals above meets them. */
-const RULES: Record<string, (ci: Tree, hourly: Tree) => boolean> = {
+const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> = {
   // pull_request_target and workflow_run would give a pull request the secrets of main.
   'ci.yml starts on pushes to main and on every pull request, on nothing else': (ci) =>
     isDeepStrictEqual(ci.on, { push: { branches: '[main]' }, pull_request: null }),
   // Pull requests wait for the checks of these names: a second one could stand in for it.
-  'no job of any workflow but the gates is keyed or named verify or e2e': (ci, hourly) =>
-    ['verify', 'e2e'].every((gate) => !(gate in jobsOf(hourly))) &&
-    [ci, hourly].every((w) => Object.values(jobsOf(w)).every((j) => !('name' in j))),
+  'no job of any workflow but the gates is keyed or named verify or e2e': (ci, hourly, finder) =>
+    ['verify', 'e2e'].every((gate) => [hourly, finder].every((w) => !(gate in jobsOf(w)))) &&
+    [ci, hourly, finder].every((w) => Object.values(jobsOf(w)).every((j) => !('name' in j))),
   // GitHub takes a skipped job for a passed one: the gate must run and be red, not be skipped.
   'verify always runs, needs every part and wants a success of each': (ci) => {
     const { needs, if: when, steps } = jobsOf(ci).verify as Job;
@@ -442,6 +602,29 @@ const RULES: Record<string, (ci: Tree, hourly: Tree) => boolean> = {
     runsEveryShard(jobsOf(ci).tests as Job, 'node tools/verify.mjs --only test --shard'),
   'browser runs shard 1 to n of n': (ci) =>
     runsEveryShard(jobsOf(ci).browser as Job, 'node tools/e2e/shard.mjs'),
+  // A hanging download is cut and tried again, so that it does not take the minutes of the suite.
+  'each step that prepares the browser bounds its tries': (ci) => {
+    const steps = (jobsOf(ci).browser as Job).steps.filter((s) =>
+      /playwright install/.test(String(s.run)),
+    );
+    return (
+      steps.length === 2 &&
+      steps.every((s) =>
+        /^\|\nfor try in 1 2 3; do\n {2}if .*\btimeout .* 240 /.test(String(s.run)),
+      )
+    );
+  },
+  // A tag can be moved to other code, which would then run with the secrets of a release.
+  'every action is pinned to a commit': (ci, hourly, finder) =>
+    [ci, hourly, finder].every((w) =>
+      Object.values(jobsOf(w)).every(
+        (j) =>
+          !('uses' in j) &&
+          j.steps.every(
+            (s) => !('uses' in s) || /^[\w-]+(\/[\w-]+)+@[0-9a-f]{40}$/.test(String(s.uses)),
+          ),
+      ),
+    ),
   // They run the code of a pull request.
   'no secret in a job before migrate': (ci) =>
     ['static', 'tests', 'verify', 'browser', 'e2e'].every(
@@ -496,16 +679,89 @@ const RULES: Record<string, (ci: Tree, hourly: Tree) => boolean> = {
       Object.values(jobsOf(ci)).every((j) => j.concurrency?.group !== job.concurrency?.group)
     );
   },
+  // A pull request or a push would start it with whatever that branch holds.
+  'the import starts by hand and by the clock, on nothing else': (_ci, _hourly, finder) =>
+    isDeepStrictEqual(Object.keys(finder.on as Tree).sort(), ['schedule', 'workflow_dispatch']),
+  // A run by hand can name any branch; the environment gives its secrets to main alone.
+  'the import is on main only, every job in the environment that holds its secrets': (
+    _ci,
+    _hourly,
+    finder,
+  ) =>
+    Object.values(jobsOf(finder)).every(
+      (j) => j.if === "github.ref == 'refs/heads/main'" && j.environment === 'finder-import',
+    ),
+  'the import may only read the repository': (_ci, _hourly, finder) =>
+    isDeepStrictEqual(finder.permissions, { contents: 'read' }) &&
+    Object.values(jobsOf(finder)).every((j) => !('permissions' in j)),
+  // The installation runs code of others; a secret of the release is none of its business.
+  'the import reads its own secrets only, in the env of the two steps that need them': (
+    _ci,
+    _hourly,
+    finder,
+  ) => {
+    const steps = Object.values(jobsOf(finder)).flatMap((j) => j.steps);
+    const wanted: Record<string, string[]> = {
+      'Check the secrets': [...FINDER_SECRETS].sort(),
+      'Import or clean': [...FINDER_SECRETS, 'FINDER_S3_REGION'].sort(),
+    };
+    const all = text(finder).replace('"name":"Check the secrets"', '');
+    return (
+      steps.every((s) => isDeepStrictEqual(secretsIn(s.env), wanted[String(s.name)] ?? [])) &&
+      isDeepStrictEqual(secretsIn(all), Object.values(wanted).flat().sort())
+    );
+  },
+  // GitHub puts an expression into the script before the shell reads it: an input would be code.
+  // As the ref of a checkout or in a condition it would choose what runs.
+  'the import has no expression in a script, and an input only in the env of a step': (
+    _ci,
+    _hourly,
+    finder,
+  ) =>
+    Object.values(jobsOf(finder)).every(
+      ({ steps, ...job }) =>
+        steps.every((s) => !String(s.run).includes('${{')) &&
+        !/\binputs\b|github\.event\b/.test(text([job, steps.map((s) => ({ ...s, env: null }))])),
+    ),
+  'the import looks for every secret first, and every later step waits for that': (
+    _ci,
+    _hourly,
+    finder,
+  ) => {
+    const [gate, ...later] = jobsOf(finder).import?.steps ?? [];
+    return (
+      gate?.id === 'gate' &&
+      String(gate.run).includes(`for name in ${FINDER_SECRETS.join(' ')}; do\n  if [ -z `) &&
+      later.length > 0 &&
+      later.every((s) => s.if === GATED.if || s.if === `always() && ${GATED.if}`)
+    );
+  },
+  // In another's group it could cancel a release that waits; a killed import starts over.
+  'the import runs one at a time, in a group of its own, and is not cancelled': (
+    ci,
+    hourly,
+    finder,
+  ) => {
+    const others = [ci, hourly].flatMap(groupsOf);
+    return (
+      groupsOf(finder).length === 1 &&
+      !others.includes(groupsOf(finder)[0] as Value & string) &&
+      (finder.concurrency as Tree | undefined)?.['cancel-in-progress'] === 'false'
+    );
+  },
 };
 
-/** What is wrong with the two texts: the rules they break, and whether they are the reviewed ones. */
-function faults(ciText: string, hourlyText: string): string[] {
+/** What is wrong with the texts: the rules they break, and whether they are the reviewed ones. */
+function faults(ciText: string, hourlyText: string, finderText = FINDER): string[] {
   try {
-    const [ci, hourly] = [parse(ciText), parse(hourlyText)];
+    const [ci, hourly, finder] = [parse(ciText), parse(hourlyText), parse(finderText)];
     return [
       ...(isDeepStrictEqual(ci, CI_REVIEWED) ? [] : ['not the reviewed ci.yml']),
       ...(isDeepStrictEqual(hourly, GENERATED_REVIEWED) ? [] : ['not the reviewed hourly file']),
-      ...Object.entries(RULES).flatMap(([rule, holds]) => (holds(ci, hourly) ? [] : [rule])),
+      ...(isDeepStrictEqual(finder, FINDER_REVIEWED) ? [] : ['not the reviewed import']),
+      ...Object.entries(RULES).flatMap(([rule, holds]) =>
+        holds(ci, hourly, finder) ? [] : [rule],
+      ),
     ];
   } catch (error) {
     return [`unreadable: ${(error as Error).message}`];
@@ -520,10 +776,11 @@ function change(whole: string, after: string, from: string, to: string): string 
 }
 
 describe('the copies', () => {
-  it('are ci.yml and generated-migrations.yml, as the workflows are', () => {
+  it('are ci.yml, generated-migrations.yml and finder-catalogue.yml, as the workflows are', () => {
     for (const folder of [live, 'tools/checks/ci-workflow']) {
       expect(readdirSync(join(repo, folder)).sort()).toEqual([
         'ci.yml',
+        'finder-catalogue.yml',
         'generated-migrations.yml',
       ]);
     }
@@ -532,10 +789,20 @@ describe('the copies', () => {
   it('say what was reviewed, key by key', () => {
     expect(parse(CI)).toEqual(CI_REVIEWED);
     expect(parse(GENERATED)).toEqual(GENERATED_REVIEWED);
+    expect(parse(FINDER)).toEqual(FINDER_REVIEWED);
   });
 
   it('meet every rule', () => {
     expect(faults(CI, GENERATED)).toEqual([]);
+  });
+
+  it('name the version tag of every pinned action in the line above it', () => {
+    for (const text of [CI, GENERATED, FINDER]) {
+      const lines = text.split('\n');
+      const uses = lines.flatMap((l, i) => (l.includes('uses:') ? [lines[i - 1]] : []));
+      expect(uses.length).toBeGreaterThan(0);
+      for (const above of uses) expect(above).toMatch(/^ +# v\d+ \(v\d+\.\d+\.\d+\)$/);
+    }
   });
 
   const LIMIT = '    timeout-minutes';
@@ -544,10 +811,10 @@ describe('the copies', () => {
     [
       'tests:',
       '    steps:\n',
-      '    steps:\n      - uses: actions/checkout@v4\n        with:\n          ref: main\n',
+      `    steps:\n      - uses: ${ACTIONS.checkout}\n        with:\n          ref: main\n`,
     ],
-    ['tests:', 'pnpm/action-setup@v4', 'someone/action-setup@v4'],
-    ['tests:', 'pnpm/action-setup@v4', 'pnpm/action-setup@main'],
+    ['tests:', ACTIONS.pnpm, ACTIONS.pnpm.replace('pnpm/', 'someone/')],
+    ['tests:', ACTIONS.pnpm, 'pnpm/action-setup@main'],
     ['tests:', '      PGHOST', '      BASH_ENV: x\n      PGHOST'],
     ['tests:', '      PGHOST', '      NODE_OPTIONS: x\n      PGHOST'],
     ['tests:', '    strategy:', '    continue-on-error: true\n    strategy:'],
@@ -565,8 +832,8 @@ describe('the copies', () => {
     ['browser:', LIMIT, '    "if": false\n    timeout-minutes'],
     [
       'browser:',
-      'actions/checkout@v4\n',
-      'actions/checkout@v4\n        with:\n          ref: main\n',
+      `${ACTIONS.checkout}\n`,
+      `${ACTIONS.checkout}\n        with:\n          ref: main\n`,
     ],
     ['browser:', '/3\n', '/3 || true\n'],
     ['browser:', '/3\n', '/3 --list\n'],
@@ -577,7 +844,7 @@ describe('the copies', () => {
     ['browser:', 'pnpm db:setup\n', 'pnpm db:setup || true\n'],
     ['e2e:', LIMIT, '    continue-on-error: true\n    timeout-minutes'],
     ['e2e:', 'if: always()', 'if: always()\u00a0'],
-    ['migrate:', 'actions/checkout@v4\n', 'actions/checkout@v4\n        with:\n          ref: x\n'],
+    ['migrate:', `${ACTIONS.checkout}\n`, `${ACTIONS.checkout}\n        with:\n          ref: x\n`],
     ['migrate:', "== 'push'\n", "== 'push'\n      || always()\n"],
     ['migrate:', "== 'push'\n", "== 'push'\n    if: always()\n"],
     ['migrate:', 'pnpm standby:migrate', 'pnpm db:migrate'],
@@ -599,6 +866,23 @@ describe('the copies', () => {
     ['db:migrate --generated', 'db:migrate'],
   ])('generated-migrations.yml: refuses %j changed to %j', (from, to) => {
     expect(faults(CI, change(GENERATED, 'on:', from, to))[0]).toMatch(/^(not the reviewed|unread)/);
+  });
+
+  it.each([
+    ['17 3 24 * *', '*/5 * * * *'],
+    ['17 3 24 * *', '"17 3 24 * *"'],
+    ['default: latest', 'default: 2026-12-16.0'],
+    ['    runs-on: ubuntu-24.04', '    runs-on: self-hosted'],
+    ['timeout-minutes: 300', 'timeout-minutes: 360'],
+    ['    steps:\n', '    env:\n      BASH_ENV: x\n    steps:\n'],
+    [`${ACTIONS.checkout}\n`, `${ACTIONS.checkout} # v4.4.0\n`],
+    [ACTIONS.pnpm, ACTIONS.pnpm.replace('pnpm/', 'someone/')],
+    ['--frozen-lockfile', '--no-frozen-lockfile'],
+    ['--if-new ', ''],
+    ['APP_ENV: production', 'APP_ENV: local'],
+  ])('finder-catalogue.yml: refuses %j changed to %j', (from, to) => {
+    const found = faults(CI, GENERATED, change(FINDER, 'on:', from, to));
+    expect(found[0]).toMatch(/^(not the reviewed import|unread)/);
   });
 
   // The rules by themselves: they hold also when the literals above are changed with the files.
@@ -637,6 +921,11 @@ describe('the copies', () => {
     ['browser runs', 'browser:', '    strategy:', '    continue-on-error: true\n    strategy:'],
     ['browser runs', 'browser:', '/3\n', '/3\n        continue-on-error: true\n'],
     ['browser runs', 'browser:', '/3\n', '/3\n        if: matrix.shard != 2\n'],
+    ['every action', 'tests:', ACTIONS.pnpm, 'pnpm/action-setup@v4'],
+    ['every action', 'deploy:', ACTIONS.checkout, 'actions/checkout@main'],
+    ['every action', 'browser:', ACTIONS.save, ACTIONS.save.slice(0, -1)],
+    ['each step', 'browser:', 'timeout --kill-after=10 240 pnpm', 'pnpm'],
+    ['each step', 'browser:', 'timeout --kill-after=10 240 node_modules', 'node_modules'],
     ['no secret', 'browser:', '      PGHOST', '      A: ${{ secrets.A }}\n      PGHOST'],
     ['the concurrency group', 'browser:', '${{ github.ref }}-', ''],
     ['the concurrency group', 'browser:', '-${{ matrix.shard }}', ''],
@@ -654,6 +943,7 @@ describe('the copies', () => {
   });
 
   it.each([
+    ['every action', ACTIONS.node, 'actions/setup-node@v4'],
     ['the hourly gate', `[ -n "$${HOSTED}" ]`, '[ true ]'],
     ['the hourly run', "    if: github.ref == 'refs/heads/main'\n", ''],
     ['the hourly run', 'group: generated-migrations', 'group: release-${{ github.ref }}'],
@@ -662,6 +952,90 @@ describe('the copies', () => {
     ['no job of any', '  generated:\n', '  e2e:\n    steps:\n      - run: a\n  generated:\n'],
   ])('generated-migrations.yml: "%s ..." is broken by %j changed to %j', (rule, from, to) => {
     const found = faults(CI, change(GENERATED, 'on:', from, to));
+    expect(found.filter((f) => f.startsWith(rule))).toHaveLength(1);
+  });
+
+  const ON_MAIN = "    if: github.ref == 'refs/heads/main'\n";
+  const PLACE = '    environment: finder-import\n';
+  const REPORT = `if: always() && ${GATED.if}`;
+  it.each([
+    ['every action', 'jobs:', ACTIONS.node, 'actions/setup-node@v4'],
+    ['every action', 'jobs:', ACTIONS.checkout, ACTIONS.checkout.slice(0, -1)],
+    ['no job of any', 'jobs:', PLACE, `${PLACE}    name: verify\n`],
+    ['no job of any', 'jobs:', PLACE, `${PLACE}    name: e2e\n`],
+    ['no job of any', 'jobs:', '  import:\n', '  verify:\n    steps:\n      - run: a\n  import:\n'],
+    ['no job of any', 'jobs:', '  import:\n', '  e2e:\n    steps:\n      - run: a\n  import:\n'],
+    ['the import starts', 'on:', '  schedule:\n', '  push:\n  schedule:\n'],
+    ['the import starts', 'on:', '  schedule:\n', '  pull_request_target:\n  schedule:\n'],
+    ['the import is on main', 'jobs:', ON_MAIN, ''],
+    ['the import is on main', 'jobs:', ON_MAIN, ON_MAIN.replace('if: ', 'if: always() || ')],
+    ['the import is on main', 'jobs:', PLACE, ''],
+    ['the import is on main', 'jobs:', PLACE, '    environment: production\n'],
+    [
+      'the import is on main',
+      'jobs:',
+      '  import:\n',
+      '  b:\n    steps:\n      - run: a\n  import:\n',
+    ],
+    ['the import may only', 'permissions:', 'contents: read', 'contents: write'],
+    ['the import may only', 'permissions:', 'contents: read', 'contents: read\n  id-token: write'],
+    ['the import may only', 'on:', 'permissions:\n  contents: read\n', ''],
+    ['the import may only', 'jobs:', PLACE, `${PLACE}    permissions: write-all\n`],
+    [
+      'the import reads',
+      'jobs:',
+      PLACE,
+      `${PLACE}    env:\n      A: ${secret('FINDER_S3_BUCKET')}\n`,
+    ],
+    ['the import reads', 'jobs:', PLACE, `${PLACE}    secrets: inherit\n`],
+    ['the import reads', 'Import or clean', 'APP_ENV: production', `A: ${secret(HOSTED)}`],
+    ['the import reads', 'Import or clean', 'production', '${{ toJSON(secrets) }}'],
+    ['the import reads', 'Import or clean', 'production', "${{ secrets['FINDER_S3_REGION'] }}"],
+    [
+      'the import reads',
+      'Import or clean',
+      `DATABASE_URL: ${secret('FINDER_IMPORT_DATABASE_URL')}`,
+      `DATABASE_URL: ${secret(HOSTED)}`,
+    ],
+    [
+      'the import reads',
+      'Install packages',
+      '--frozen-lockfile\n',
+      `--frozen-lockfile\n        env:\n          A: ${secret('FINDER_S3_BUCKET')}\n`,
+    ],
+    ['the import reads', 'uses: actions/setup-node', 'cache: pnpm', `token: ${secret('A')}`],
+    ['the import reads', 'jobs:', 'name: Install packages', `name: ${secret('A')}`],
+    ['the import has no', 'Import or clean', '"$RELEASE"', '"${{ inputs.release }}"'],
+    [
+      'the import has no',
+      'Import or clean',
+      '"$COUNTRIES"',
+      '"${{ github.event.inputs.countries }}"',
+    ],
+    ['the import has no', 'Check the secrets', '$name is', '${{ github.ref }} is'],
+    [
+      'the import has no',
+      'jobs:',
+      `${ACTIONS.checkout}\n`,
+      `${ACTIONS.checkout}\n        with:\n          ref: \${{ inputs.release }}\n`,
+    ],
+    ['the import looks', 'jobs:', 'id: gate', 'id: first'],
+    ['the import looks', 'jobs:', ' FINDER_IMPORT_DATABASE_URL; do', '; do'],
+    ['the import looks', 'Install packages', `        ${`if: ${GATED.if}`}\n`, ''],
+    ['the import looks', 'Import or clean', `if: ${GATED.if}`, 'if: always()'],
+    ['the import looks', 'Put the report', REPORT, 'if: always()'],
+    ['the import runs one', 'on:', 'group: finder-catalogue', 'group: generated-migrations'],
+    ['the import runs one', 'on:', 'group: finder-catalogue', 'group: release-${{ github.ref }}'],
+    ['the import runs one', 'on:', 'cancel-in-progress: false', 'cancel-in-progress: true'],
+    [
+      'the import runs one',
+      'on:',
+      'concurrency:\n  group: finder-catalogue\n  cancel-in-progress: false\n',
+      '',
+    ],
+  ])('finder-catalogue.yml: "%s ..." is broken, after "%s", by %j changed to %j', (...row) => {
+    const [rule, after, from, to] = row;
+    const found = faults(CI, GENERATED, change(FINDER, after, from, to));
     expect(found.filter((f) => f.startsWith(rule))).toHaveLength(1);
   });
 
@@ -680,6 +1054,37 @@ describe('the copies', () => {
       }
     }
   });
+
+  it.each(['Install the system packages of Chromium', 'Install Chromium for Playwright'])(
+    'cut a hanging try of "%s", make it again, and fail after three',
+    (name) => {
+      const bin = mkdtempSync(join(tmpdir(), 'ci-tries-'));
+      roots.push(bin);
+      mkdirSync(join(bin, 'node_modules/.bin'), { recursive: true });
+      // Hangs until try number $GOOD, which passes. `sudo` only runs its command.
+      const tool = '#!/bin/sh\necho x >> tries\n[ "$(wc -l < tries)" -ge "$GOOD" ] || sleep 30\n';
+      for (const file of ['pnpm', 'node_modules/.bin/playwright'])
+        writeFileSync(join(bin, file), tool, { mode: 0o755 });
+      writeFileSync(join(bin, 'sudo'), '#!/bin/sh\nexec "$@"\n', { mode: 0o755 });
+      const found = jobsOf(parse(CI)).browser?.steps.find((s) => s.name === name);
+      const command = String(found?.run).replace(/^\|\n/, '').replace(' 240 ', ' 0.3 ');
+      for (const [good, status, tries] of [
+        [1, 0, 1],
+        [3, 0, 3],
+        [4, 1, 3],
+      ]) {
+        rmSync(join(bin, 'tries'), { force: true });
+        const r = spawnSync('bash', ['-e', '-c', command], {
+          cwd: bin,
+          env: { PATH: `${bin}:${process.env.PATH}`, GOOD: String(good) },
+          encoding: 'utf8',
+        });
+        expect(r.status, `good at try ${good}`).toBe(status);
+        expect(readFileSync(join(bin, 'tries'), 'utf8')).toBe('x\n'.repeat(Number(tries)));
+        expect(r.stdout.includes('::error::')).toBe(status === 1);
+      }
+    },
+  );
 
   it('let the step of e2e pass only when every part of the browser suite is a success', () => {
     const command = String(jobsOf(parse(CI)).e2e?.steps[0]?.run);

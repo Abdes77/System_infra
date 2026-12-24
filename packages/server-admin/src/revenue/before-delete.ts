@@ -6,30 +6,63 @@
 // Best effort: it never throws, ends after `limitMs` whatever Stripe or the database does, and
 // tries nothing twice. A write that is still under way then does no harm: `revenue_put` stores
 // nothing for a company that is gone, and `deleteTenant` takes the company off what came before.
+//
+// Two callers, so every deletion has it: `deleteTenant` itself (tools, tests), in one go, and the
+// deletion runner of the lifecycle tick (`../lifecycle/delete.ts`, staff's and automatic deletions)
+// before its last phase calls `deleteTenant`, in slices (`storeRevenueSlice`): a slice may have less
+// than the 10 seconds left, and its process may be killed.
 import { authDb, type PlatformApi, type SqlRunner } from '@erp/db';
 import { throttledReport } from '@erp/jobs';
 import { putInvoiceRevenue, reportError, type StripeClient } from '@erp/server';
 import { stripeSubscriptionIds } from '../auth/tenant-data.ts';
-import { fleetErrorCode } from '../fleet/tick.ts';
+import { fleetErrorCode } from '../fleet/budget.ts';
 import { storedInvoices } from './stored.ts';
 
 /** The time the whole reading has, in milliseconds. */
 export const BEFORE_DELETE_MS = 10_000;
+/** What a slice of the reading costs of `BEFORE_DELETE_MS` at least, so the slices come to an end. */
+const SLICE_MIN_MS = 1_000;
+/** A reading whose process ended this often is left out: the deletion goes on without it. */
+const MAX_CUT = 2;
 const PAGE = 100;
 const OUT_OF_TIME = 'out_of_time';
+const CUT_OFF = 'cut_off';
+
+function reportUnfinished(why: string, open: number | null): void {
+  throttledReport(
+    reportError,
+    `revenue:before-delete:${why}`,
+    new Error(
+      `revenue: the last reading before a tenant was deleted did not finish (${why}), subscriptions left: ${open ?? 'unknown'}`,
+    ),
+    { requestId: 'tenants.delete' },
+  );
+}
 
 /**
  * Stores the paid invoices of every subscription of the tenant, ended ones too, that have no row
  * yet. `complete` is false when something could not be read or stored; that is reported, with a
- * code and the number of subscriptions left.
+ * code and the number of subscriptions left. `outOfTime` says that it was the time that ended; with
+ * `goesOn` the caller reads on later, and that alone is not reported.
  */
 export async function storeRevenueBeforeDelete(
   tenantId: string,
-  deps: { stripe: StripeClient; platform: PlatformApi; db?: SqlRunner; limitMs?: number },
-): Promise<{ added: number; complete: boolean }> {
+  deps: {
+    stripe: StripeClient;
+    platform: PlatformApi;
+    db?: SqlRunner;
+    limitMs?: number;
+    goesOn?: boolean;
+  },
+): Promise<{ added: number; complete: boolean; outOfTime?: true }> {
   const { stripe, platform, limitMs = BEFORE_DELETE_MS } = deps;
   const end = Date.now() + limitMs;
   const left = () => end - Date.now();
+  let outOfTime = false;
+  const isOver = () => {
+    outOfTime ||= left() <= 0;
+    return outOfTime;
+  };
   /** For one call to Stripe: a little later than our own limit, it only closes the connection. */
   const callMs = () => Math.max(left(), 0) + 100;
   const state = {
@@ -45,7 +78,7 @@ export async function storeRevenueBeforeDelete(
     let whole = true;
     let after: { starting_after?: string } | null = {};
     while (after) {
-      if (left() <= 0) return false;
+      if (isOver()) return false;
       const page = await stripe.invoices.list(
         { subscription, status: 'paid', limit: PAGE, ...after },
         { timeout: callMs(), maxNetworkRetries: 0 },
@@ -54,7 +87,7 @@ export async function storeRevenueBeforeDelete(
       const stored = await storedInvoices(db, ids);
       for (const id of ids) {
         if (stored.has(id)) continue;
-        if (left() <= 0) return false;
+        if (isOver()) return false;
         try {
           const put = await putInvoiceRevenue({ stripe, platform, stripeMs: callMs() }, id);
           state.added += put.added;
@@ -75,7 +108,7 @@ export async function storeRevenueBeforeDelete(
     let open = subscriptions.length;
     state.open = open;
     for (const subscription of subscriptions) {
-      if (left() <= 0) return;
+      if (isOver()) return;
       try {
         if (await readSubscription(db, subscription)) state.open = --open;
       } catch (error) {
@@ -89,7 +122,10 @@ export async function storeRevenueBeforeDelete(
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, limitMs);
+    timer = setTimeout(() => {
+      outOfTime = true;
+      resolve();
+    }, limitMs);
   });
   try {
     await Promise.race([readAll(), late]);
@@ -100,16 +136,54 @@ export async function storeRevenueBeforeDelete(
   }
   const { added, open, code } = state;
   const complete = open === 0;
-  if (!complete) {
-    const why = code ?? OUT_OF_TIME;
-    throttledReport(
-      reportError,
-      `revenue:before-delete:${why}`,
-      new Error(
-        `revenue: the last reading before a tenant was deleted did not finish (${why}), subscriptions left: ${open ?? 'unknown'}`,
-      ),
-      { requestId: 'tenants.delete' },
-    );
+  if (complete) return { added, complete };
+  if (!(outOfTime && deps.goesOn)) reportUnfinished(code ?? OUT_OF_TIME, open);
+  return { added, complete, ...(outOfTime ? { outOfTime } : {}) };
+}
+
+/** Where a reading in slices stands; the deletion keeps it in its cursor. */
+export interface RevenueReading {
+  /** What the slices so far took of `BEFORE_DELETE_MS`. */
+  spentMs: number;
+  /** The slices begun in a row whose end was never written: their process ended. */
+  cut: number;
+  done: boolean;
+}
+
+/**
+ * One slice of the last reading, for at most `leftMs()` and what is left of `BEFORE_DELETE_MS` over
+ * all slices; true when the deletion may go on. A slice that ran out of time is followed by another,
+ * which passes over the invoices stored already; one that failed otherwise is not tried again.
+ * `save` writes `reading` before and after, so a killed process costs one more slice, at most twice.
+ * Only `save` can throw.
+ */
+export async function storeRevenueSlice(
+  tenantId: string,
+  reading: RevenueReading,
+  deps: {
+    stripe: StripeClient;
+    platform: PlatformApi;
+    leftMs: () => number;
+    save: () => Promise<void>;
+  },
+): Promise<boolean> {
+  if (reading.done) return true;
+  if (reading.cut >= MAX_CUT) {
+    reportUnfinished(CUT_OFF, null);
+    reading.done = true;
+    await deps.save();
+    return true;
   }
-  return { added, complete };
+  reading.cut += 1;
+  await deps.save();
+  const limitMs = Math.max(0, Math.min(BEFORE_DELETE_MS - reading.spentMs, deps.leftMs()));
+  const spentMs = reading.spentMs + Math.max(limitMs, SLICE_MIN_MS);
+  const goesOn = spentMs < BEFORE_DELETE_MS;
+  const { stripe, platform } = deps;
+  const read = await storeRevenueBeforeDelete(tenantId, { stripe, platform, limitMs, goesOn });
+  reading.cut = 0;
+  reading.spentMs = spentMs;
+  reading.done = !(read.outOfTime && goesOn);
+  await deps.save();
+  return reading.done;
 }

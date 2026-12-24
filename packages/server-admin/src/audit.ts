@@ -36,6 +36,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'usage.daily',
   'limits.report',
   'recordStorage.tenant',
+  'totalsRollups.tenant',
   'emailOps.domains',
   'emailOps.paused',
   'connectorTypes.list',
@@ -55,6 +56,11 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'alerts.list',
   'isolation.checks',
   'design.platformGet',
+  'lifecycle.retention',
+  'lifecycle.operations',
+  'lifecycle.certificate',
+  'lifecycle.archives',
+  'lifecycle.archiveRuns',
   'rollouts.list',
   'rollouts.get',
   'rollouts.targets',
@@ -66,6 +72,9 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'experiments.events',
   'experiments.report',
   'experiments.forecast',
+  'finder.catalogue.list',
+  'finder.changes.list',
+  'finder.removals.list',
 ]);
 
 /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */

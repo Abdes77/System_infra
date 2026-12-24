@@ -203,6 +203,7 @@ const allowed = {
     T('experiment-rules'),
     T('ads-signals'),
     T('site'),
+    T('intake'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [

@@ -1158,6 +1158,50 @@ export const aiMessages = tenantSchema.table(
 );
 
 /**
+ * An action the assistant suggests (migration 1330, docs/design/part-13.md §3), done only when
+ * `userId` confirms, under the `commandId` fixed at the proposal. `state` 'proposed' with
+ * `decidedAt` set: the command may be running; 'expired' is worked out from `expiresAt` at read.
+ */
+export const aiProposals = tenantSchema.table(
+  'ai_proposals',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    conversationId: uuid('conversation_id').notNull(),
+    messageSeq: integer('message_seq').notNull(),
+    userId: uuid('user_id').notNull(),
+    kind: text('kind').notNull(),
+    typeId: uuid('type_id'),
+    recordId: uuid('record_id'),
+    expectedVersion: integer('expected_version'),
+    values: jsonb('values'),
+    workflowId: uuid('workflow_id'),
+    workflowRecordId: uuid('workflow_record_id'),
+    commandId: uuid('command_id').notNull(),
+    state: text('state').notNull().default('proposed'),
+    result: jsonb('result'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    decidedAt: at('decided_at'),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    unique('ai_proposals_command_key').on(t.tenantId, t.commandId),
+    foreignKey({
+      name: 'ai_proposals_conversation_fkey',
+      columns: [t.tenantId, t.conversationId],
+      foreignColumns: [aiConversations.tenantId, aiConversations.id],
+    }).onDelete('cascade'),
+    check('ai_proposals_kind_check', sql`${t.kind} in ('create', 'update', 'workflow')`),
+    check(
+      'ai_proposals_state_check',
+      sql`${t.state} in ('proposed', 'confirmed', 'dismissed', 'failed', 'expired')`,
+    ),
+    index('ai_proposals_conversation_idx').on(t.tenantId, t.conversationId),
+  ],
+);
+
+/**
  * The workspace's own design pack (migration 0060, QDSN.3): a pack key or null (a reset); no
  * row, null or an unknown key means the platform default. `updatedBy` is null for the system.
  * `mode` (migration 3830): `light` or `dark` fixes the mode the pack is shown in; null shows it in
@@ -2980,6 +3024,95 @@ export const webhookDeliveries = tenantSchema.table(
     index('webhook_deliveries_due_idx')
       .on(t.tenantId, t.nextAt, t.id)
       .where(sql`${t.status} = 'queued'`),
+  ],
+);
+
+const totalsKey = sql`tenant.totals_key(k1, k2, k3, k4)`;
+const totalsDim = (name: string) => jsonb(name).notNull().default(sql`'null'`);
+
+// Stored totals (track TS9B, migration 3200; docs/design/part-32.md 3.1): the definitions and their
+// state, the totals, and the record versions they counted. Rows and members are derived copies of
+// record data.
+export const totalsRollups = tenantSchema.table(
+  'totals_rollups',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    dateField: text('date_field'),
+    grain: text('grain').notNull(),
+    dims: text('dims').array().notNull().default(sql`'{}'::text[]`),
+    measures: text('measures').array().notNull().default(sql`'{}'::text[]`),
+    defHash: text('def_hash').notNull(),
+    source: text('source').notNull(),
+    state: text('state').notNull().default('building'),
+    reason: text('reason'),
+    epoch: integer('epoch').notNull().default(1),
+    cursorTxid: bigint('cursor_txid', { mode: 'bigint' }).notNull(),
+    syncedAt: at('synced_at'),
+    backfillAfter: uuid('backfill_after'),
+    rowCount: bigint('row_count', { mode: 'number' }).notNull().default(0),
+    memberCount: bigint('member_count', { mode: 'number' }).notNull().default(0),
+    unneededSince: at('unneeded_since'),
+    checkedAt: at('checked_at'),
+    checkAfter: uuid('check_after'),
+    checkBucket: at('check_bucket'),
+    checkKh: bytea('check_kh'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    uniqueIndex('totals_rollups_active_idx')
+      .on(t.tenantId, t.typeId, t.defHash)
+      .where(sql`${t.state} in ('building', 'live')`),
+    check('totals_rollups_grain_check', sql`${t.grain} in ('day', 'hour', 'none')`),
+    check('totals_rollups_date_check', sql`(${t.grain} = 'none') = (${t.dateField} is null)`),
+    check('totals_rollups_dims_check', sql`cardinality(${t.dims}) <= 4`),
+    check('totals_rollups_measures_check', sql`cardinality(${t.measures}) <= 10`),
+    check('totals_rollups_source_check', sql`${t.source} in ('plan', 'staff')`),
+    check(
+      'totals_rollups_state_check',
+      sql`${t.state} in ('building', 'live', 'disabled', 'failed')`,
+    ),
+  ],
+);
+
+export const totalsRollupRows = tenantSchema.table(
+  'totals_rollup_rows',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    rollupId: uuid('rollup_id').notNull(),
+    bucket: at('bucket').notNull(),
+    k1: totalsDim('k1'),
+    k2: totalsDim('k2'),
+    k3: totalsDim('k3'),
+    k4: totalsDim('k4'),
+    kh: bytea('kh').notNull().generatedAlwaysAs(totalsKey),
+    n: bigint('n', { mode: 'number' }).notNull(),
+    v: jsonb('v').notNull().default(sql`'{}'`),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.rollupId, t.bucket, t.kh] })],
+);
+
+export const totalsRollupMembers = tenantSchema.table(
+  'totals_rollup_members',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    rollupId: uuid('rollup_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    version: integer('version').notNull(),
+    bucket: at('bucket').notNull(),
+    k1: totalsDim('k1'),
+    k2: totalsDim('k2'),
+    k3: totalsDim('k3'),
+    k4: totalsDim('k4'),
+    kh: bytea('kh').notNull().generatedAlwaysAs(totalsKey),
+    v: jsonb('v').notNull().default(sql`'{}'`),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.rollupId, t.recordId] }),
+    index('totals_rollup_members_key_idx').on(t.tenantId, t.rollupId, t.bucket, t.kh),
   ],
 );
 

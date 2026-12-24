@@ -6,6 +6,7 @@
 
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   check,
@@ -338,6 +339,122 @@ export const designSettings = platformSchema.table(
   (t) => [
     check('design_settings_id_check', sql`${t.id}`),
     check('design_settings_pack_check', sql`${t.pack} ~ '^[a-z][a-z0-9-]{1,39}$'`),
+  ],
+);
+
+/**
+ * The releases of the place catalogue of lead finding (track TLFC, migration 3900): no tenant, at
+ * most one `active`. `cleanedAt`: its files are gone. erp_admin only reads it; the switch is
+ * `platform_api.finder_catalogue_activate`, erp_client reads `platform_api.finder_catalogue_active`.
+ */
+export const finderCatalogues = platformSchema.table(
+  'finder_catalogues',
+  {
+    release: text('release').primaryKey(),
+    source: text('source').notNull(),
+    state: text('state').notNull(),
+    places: bigint('places', { mode: 'number' }),
+    countries: jsonb('countries').notNull().default({}),
+    measured: jsonb('measured').notNull().default({}),
+    importedAt: at('imported_at'),
+    activatedAt: at('activated_at'),
+    cleanedAt: at('cleaned_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'finder_catalogues_release_check',
+      sql`${t.release} ~ '^20[0-9]{2}-[0-9]{2}-[0-9]{2}[.][0-9]{1,3}$'`,
+    ),
+    check('finder_catalogues_source_check', sql`${t.source} in ('overture')`),
+    check(
+      'finder_catalogues_state_check',
+      sql`${t.state} in ('importing', 'ready', 'active', 'old')`,
+    ),
+    check('finder_catalogues_places_check', sql`${t.places} >= 0`),
+    check('finder_catalogues_countries_check', sql`jsonb_typeof(${t.countries}) = 'object'`),
+    check('finder_catalogues_measured_check', sql`jsonb_typeof(${t.measured}) = 'object'`),
+    check(
+      'finder_catalogues_active_files_check',
+      sql`${t.state} <> 'active' or ${t.cleanedAt} is null`,
+    ),
+    uniqueIndex('finder_catalogues_active_idx').on(t.state).where(sql`${t.state} = 'active'`),
+  ],
+);
+
+/**
+ * Every change of lead finding that holds for all tenants (track TLFC, migration 3901), with what
+ * undoes it: no tenant. erp_admin inserts and reads, and never changes a row. `before` and `after`
+ * are null for "no value"; `undoOf` names the change this one undid.
+ */
+export const finderChanges = platformSchema.table(
+  'finder_changes',
+  {
+    id: uuid('id').primaryKey(),
+    kind: text('kind').notNull(),
+    subject: text('subject').notNull(),
+    before: jsonb('before'),
+    after: jsonb('after'),
+    reason: text('reason').notNull(),
+    by: uuid('by').notNull(),
+    undoOf: uuid('undo_of').references((): AnyPgColumn => finderChanges.id),
+    createdAt: at('created_at').notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    check('finder_changes_kind_check', sql`${t.kind} ~ '^[a-z][a-z_]{1,39}$'`),
+    check('finder_changes_subject_check', sql`char_length(${t.subject}) between 1 and 200`),
+    check('finder_changes_before_check', sql`jsonb_typeof(${t.before}) <> 'null'`),
+    check('finder_changes_after_check', sql`jsonb_typeof(${t.after}) <> 'null'`),
+    check('finder_changes_reason_check', sql`char_length(${t.reason}) between 1 and 500`),
+    unique('finder_changes_undo_of_key').on(t.undoOf),
+    index('finder_changes_newest_idx').on(t.createdAt.desc(), t.id.desc()),
+  ],
+);
+
+/**
+ * One row, the id of this database, which the import of the place catalogue writes into the bucket
+ * (migration 3902). Only erp_migrator reads it; `platform_api.finder_database_id` gives the id to
+ * the import.
+ */
+export const finderIdentity = platformSchema.table(
+  'finder_identity',
+  {
+    onlyRow: boolean('only_row').primaryKey().default(true),
+    id: uuid('id').notNull().default(sql`gen_random_uuid()`),
+  },
+  (t) => [check('finder_identity_only_row_check', sql`${t.onlyRow}`)],
+);
+
+/**
+ * The businesses staff took out of the place catalogue (migration 3902): ids and the reason, never a
+ * name or an address, and no tenant. erp_admin reads it and writes it through
+ * `platform_api.finder_removal_add` and `finder_removal_take_back`; the reader of the catalogue
+ * asks `platform_api.finder_removed`. erp_finder_import reads the three columns of ids.
+ */
+export const finderRemovals = platformSchema.table(
+  'finder_removals',
+  {
+    id: uuid('id').primaryKey(),
+    placeId: text('place_id'),
+    source: text('source'),
+    recordId: text('record_id'),
+    reason: text('reason').notNull(),
+    by: uuid('by').notNull(),
+    at: at('at').notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    check(
+      'finder_removals_names_check',
+      sql`(${t.source} is null) = (${t.recordId} is null) and (${t.placeId} is not null or ${t.source} is not null)`,
+    ),
+    check('finder_removals_place_id_check', sql`char_length(${t.placeId}) between 1 and 200`),
+    check('finder_removals_source_check', sql`char_length(${t.source}) between 1 and 100`),
+    check('finder_removals_record_id_check', sql`char_length(${t.recordId}) between 1 and 500`),
+    check('finder_removals_reason_check', sql`char_length(${t.reason}) between 3 and 500`),
+    unique('finder_removals_place_key').on(t.placeId),
+    unique('finder_removals_record_key').on(t.source, t.recordId),
+    index('finder_removals_newest_idx').on(t.at.desc(), t.id.desc()),
   ],
 );
 

@@ -1,4 +1,4 @@
-// The five alert rules of track T11D (docs/design/part-11.md section 2.21, Q11.44,
+// The alert rules of the fleet tick: five of track T11D (docs/design/part-11.md section 2.21, Q11.44,
 // autobuild/steps/T11D-contract.md section 6) and the `rules` part of the fleet tick.
 //
 //   tenant_bad        warning, tenant     900 s   an active tenant's snapshot is `bad`
@@ -7,7 +7,8 @@
 //   isolation_defect  critical, database  300 s   the newest isolation check names a defect
 //   credits_pending   info, platform     3600 s   a computed month not applied 6 days after its end
 //
-// and one of track TAB2 (`../experiments/figures.ts`):
+// `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s), and one of
+// track TAB2 (`../experiments/figures.ts`):
 //
 //   experiment_figures_missing  warning, platform  3600 s  over 2 % of a test's results never came
 //
@@ -36,6 +37,7 @@ import {
   fitsParamKind,
 } from './alerts.ts';
 import { claimSlot } from './cursors.ts';
+import { FINDER_CANARY_RULE } from './finder-canary.ts';
 import { HEALTH_RULES, type HealthReason, type HealthReasonCode } from './rules.ts';
 import {
   FLEET_STOP_MARGIN_MS,
@@ -276,13 +278,14 @@ export const CREDITS_PENDING_RULE: AlertRule = defineAlertRule({
   },
 });
 
-/** The rules of the `rules` part, in the order the part evaluates them. */
+/** The rules, in the order the part evaluates them. */
 export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   TENANT_BAD_RULE,
   WORKER_DOWN_RULE,
   JOBS_FAILING_RULE,
   ISOLATION_DEFECT_RULE,
   CREDITS_PENDING_RULE,
+  FINDER_CANARY_RULE,
   figuresMissingRule,
 ]);
 
