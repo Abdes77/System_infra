@@ -476,6 +476,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 9. Pull request 124, TADG, chain e. Deploy: nothing
 10. Pull request 132, TADB, chain e. Deploy: nothing
 11. Pull request 128, chain E's records and the catalog entries of TADR and TADQ (documents only), chain e. Deploy: nothing
+12. Pull request 213, chain C bundle 1: 211 (one JSON encoding on every connection), 200 (Stripe Tax driver's amounts) and 201 (VAT rule 4) joined by three merges; they close with it, chain c. Deploy: no migration, no variable, no online step; 211 best before chain D's migration 5984; limits staff set on trial offers start to hold
 
 ## Who builds what
 
@@ -558,7 +559,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - a: last heard from 2026-12-24T10:58Z, orders read 322 of 458; marked away until 2026-12-29T16:00Z; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 458; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-24T22:26Z, orders read 458 of 458; 12 places
+- c: last heard from 2026-12-24T22:31Z, orders read 458 of 458; 12 places
 - d: last heard from 2026-12-24T22:23Z, orders read 457 of 458; 13 places
 - e: last heard from 2026-12-24T22:23Z, orders read 456 of 458; 26 places
 

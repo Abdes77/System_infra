@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T22:26:53.791Z",
+   "beat": "2026-12-24T22:31:37.726Z",
    "slots": 12,
    "read": 458
   },
@@ -672,6 +672,14 @@
    "chain": "e",
    "deploy": "nothing",
    "at": "2026-12-24T21:20:41.923Z"
+  },
+  {
+   "pr": 213,
+   "what": "chain C bundle 1: 211 (one JSON encoding on every connection), 200 (Stripe Tax driver's amounts) and 201 (VAT rule 4) joined by three merges; they close with it",
+   "branch": "claude/chain-c-bundle-1",
+   "chain": "c",
+   "deploy": "no migration, no variable, no online step; 211 best before chain D's migration 5984; limits staff set on trial offers start to hold",
+   "at": "2026-12-24T22:31:37.726Z"
   }
  ],
  "laneHeadSince": "2026-12-24T21:34:33.892Z",
