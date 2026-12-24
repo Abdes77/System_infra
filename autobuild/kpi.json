@@ -24,10 +24,10 @@
     "detail": "0 failed of 5112 requests (60/s over 85 s; A 1710, B 3402; latency p50 2876 ms, p95 6779 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1083 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 390 rows, 0301_record_links 568 rows; migrations held to step 4 and applied under load: platform/3900_finder_catalogues.sql, platform/3901_finder_changes.sql, platform/3902_finder_import_role.sql (release before: main at fe0b917db6ea)"
   },
   "K5": {
-    "value": 6.58,
+    "value": 7.86,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 6.58 s end to end, provisioning 1.28 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 7.86 s end to end, provisioning 1.38 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
@@ -42,7 +42,7 @@
     "value": 100,
     "target": "100% of fixtures",
     "pass": true,
-    "detail": "70 of 70 fixture cases open, 0 fail"
+    "detail": "69 of 69 fixture cases open, 0 fail"
   },
   "K8": {
     "value": null,
@@ -51,10 +51,10 @@
     "notBuilt": "S065"
   },
   "KF1": {
-    "value": 19.7,
+    "value": 22.4,
     "target": "p95 <= 200 ms at 5,000 tenants",
     "pass": true,
-    "detail": "p95 at 5,000: first page 3.2 ms, search 19.7 ms, filtered next page 4.6 ms, health next page 7.4 ms; at 50,000 (no target): first page 5.7 ms, search 138 ms, filtered next page 10.2 ms, health next page 21.9 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
+    "detail": "p95 at 5,000: first page 3.9 ms, search 22.4 ms, filtered next page 5.2 ms, health next page 5.9 ms; at 50,000 (no target): first page 6.4 ms, search 127.5 ms, filtered next page 10.3 ms, health next page 15.6 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 35 at 5,000; page 50"
   },
   "KJ1": {
     "value": {
@@ -63,19 +63,19 @@
     },
     "target": "0 lost, 0 effects twice: 2000 events x 2 jobs, worker killed 5 times",
     "pass": true,
-    "detail": "2000 events over 20 tenants, 4000 runs (2 probe jobs each); 5 kills with SIGKILL while jobs ran, each of a worker that had written effects: 12154 (44 effects), 12203 (57 effects), 12244 (73 effects), 12285 (85 effects), 12326 (33 effects); 0 lost, 0 database effects twice; all in after 148 s"
+    "detail": "2000 events over 20 tenants, 4000 runs (2 probe jobs each); 5 kills with SIGKILL while jobs ran, each of a worker that had written effects: 1883 (42 effects), 1931 (72 effects), 1971 (66 effects), 2016 (74 effects), 2055 (97 effects); 0 lost, 0 database effects twice; all in after 153 s"
   },
   "KJ2": {
-    "value": 1.31,
+    "value": 1.38,
     "target": "p95 commit to handler start <= 3 s over 500 events",
     "pass": true,
-    "detail": "p95 1.31 s, p50 0.78 s, max 2.06 s from commit to handler start over 500 events (100 ms apart, one worker)"
+    "detail": "p95 1.38 s, p50 0.83 s, max 2.68 s from commit to handler start over 500 events (100 ms apart, one worker)"
   },
   "KJ3": {
-    "value": 1.35,
+    "value": 1.07,
     "target": "p95 wait <= 5 s for another tenant's 100 events beside 2000 queued automation jobs",
     "pass": true,
-    "detail": "p95 1.35 s, p50 0.67 s, max 2.2 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1393 not yet started at the end)"
+    "detail": "p95 1.07 s, p50 0.76 s, max 1.61 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1403 not yet started at the end)"
   },
   "KI1": {
     "value": 385,
@@ -139,10 +139,10 @@
     "detail": "1 computations for 500 equal records.totals requests sent over 9.48 s by 50 users of one role (one read rule), through the HTTP request path with real sessions; the user of another role (a hidden field) made 10 equal requests in the same window: 0 answered from a total of the first rule, 1 computed for its own rule; counted around the process's totals memory (setTotalsMemoryForTests), each request's key tied to its user"
   },
   "KF2": {
-    "value": 2,
+    "value": 1,
     "target": "all 5,000 tenants refreshed within 10 ticks of one minute; no tick over its budget",
     "pass": true,
-    "detail": "3599 of 3599 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6074.6 ms of its 8000 ms budget (isolation+rules+credits+health); no tick over its budget; isolation check on tick 1: probe 129 ms (part 149.3 ms, 1 database(s)); pages per tick 32/14, rows per tick 3200/1400; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 3599 snapshots carry its version"
+    "detail": "4500 of 4500 active tenants refreshed in 1 ticks (1 simulated minutes); slowest tick 1 5299.8 ms of its 8000 ms budget (isolation+rules+experiments+credits+health+sweep); no tick over its budget; isolation check on tick 1: probe 244 ms (part 267.9 ms, 1 database(s)); pages per tick 45, rows per tick 4500; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 4500 snapshots carry its version"
   },
   "KX1": {
     "value": 100,
@@ -160,13 +160,13 @@
     "value": 30.65,
     "target": "the new plan's features within 60 s of billing.change and of the webhook",
     "pass": true,
-    "detail": "billing.change -> features 30.58 s, customer.subscription.updated -> features 30.65 s (me.get once a second in another process, its tenant state cached)"
+    "detail": "billing.change -> features 30.65 s, customer.subscription.updated -> features 30.55 s (me.get once a second in another process, its tenant state cached)"
   },
   "KB2": {
     "value": 100,
     "target": "100% of the stage matrix, states, staff matrix and billing-role cases",
     "pass": true,
-    "detail": "473 of 473 cases pass: packages/server/test/billing-stage/states.test.ts 97/97, packages/server/test/billing-stage/matrix.test.ts 19/19, packages/server-admin/test/staff-roles/matrix.test.ts 318/318, packages/server/test/billing/self-service.test.ts 17/17, packages/server/test/billing/checkout-tenant.test.ts 7/7, packages/server/test/isolation/billing.test.ts 15/15; K2: record matrices 100 % + track rows 473/473"
+    "detail": "425 of 425 cases pass: packages/server/test/billing-stage/states.test.ts 97/97, packages/server/test/billing-stage/matrix.test.ts 19/19, packages/server-admin/test/staff-roles/matrix.test.ts 270/270, packages/server/test/billing/self-service.test.ts 17/17, packages/server/test/billing/checkout-tenant.test.ts 7/7, packages/server/test/isolation/billing.test.ts 15/15; K2: record matrices 100 % + track rows 425/425"
   },
   "KB3": {
     "value": {
@@ -180,7 +180,7 @@
     },
     "target": "200 tenants, 50 sweeps, worker killed 5 times: each notice claimed and mailed once, 0 for the past, 0 unsent",
     "pass": true,
-    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 14907 (4 sent, 4 open), 15014 (8 sent, 8 open), 15058 (20 sent, 4 open), 15110 (8 sent, 4 open), 15156 (12 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
+    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 9389 (9 sent, 3 open), 9447 (11 sent, 4 open), 9493 (8 sent, 8 open), 9533 (20 sent, 4 open), 9579 (8 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
   },
   "KTP1": {
     "value": {
@@ -423,19 +423,19 @@
     "value": 0,
     "target": "lag under write load: p95 <= 5 s, never above 60 s",
     "pass": true,
-    "detail": "lag p95 0 s, max 0 s over 14 sample(s) every 2 s under write load"
+    "detail": "lag p95 0 s, max 0 s over 15 sample(s) every 2 s under write load"
   },
   "KSB2": {
-    "value": 1.6,
+    "value": 1.7,
     "target": "disaster switch: scripted stages <= 300 s; sign-in and a known record after; 0 acknowledged writes older than dataUpTo lost",
     "pass": true,
-    "detail": "disaster switch: scripted stages 1.6 s; sign-in ok; known record ok; 0 of 112 acknowledged writes older than dataUpTo lost (0 newer lost; data up to 2026-12-24T04:00:21.160Z)"
+    "detail": "disaster switch: scripted stages 1.7 s; sign-in ok; known record ok; 0 of 120 acknowledged writes older than dataUpTo lost (0 newer lost; data up to 2026-12-24T23:48:39.635Z)"
   },
   "KSB3": {
-    "value": 0.3,
+    "value": 0.2,
     "target": "planned switch back: 0 acknowledged writes lost; pause <= 120 s",
     "pass": true,
-    "detail": "planned switch back: pause 0.3 s (fence to hosting); 0 of 67 acknowledged writes lost"
+    "detail": "planned switch back: pause 0.2 s (fence to hosting); 0 of 67 acknowledged writes lost"
   },
   "KL1": {
     "value": 0,

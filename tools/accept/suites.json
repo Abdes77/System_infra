@@ -100,7 +100,7 @@
       "id": "access-delegation",
       "command": "pnpm test packages/permissions/test/tags.test.ts packages/permissions/test/actions.test.ts packages/permissions/test/delegation.test.ts packages/records/test/named-actions packages/server/test/procedures/members-delegation.test.ts packages/server/test/procedures/publish-delegation.test.ts packages/server/test/procedures/publish-delegation-rows.test.ts packages/server/test/procedures/access-explain.test.ts packages/server/test/procedures/access-t12d-flow.test.ts packages/permissions/test/harden-t12d.test.ts packages/server/test/permissions/harden-t12d.test.ts",
       "step": "T12DS10",
-      "timeout": 110
+      "timeout": 62
     },
     {
       "id": "kpi:k1",
@@ -205,7 +205,7 @@
       "id": "frozen:reviewed",
       "command": "node tools/checks/frozen.mjs --reviewed",
       "step": "P00S02",
-      "timeout": 15
+      "timeout": 10
     },
     {
       "id": "e2e-gate:reviewed",
@@ -223,7 +223,7 @@
       "id": "egress:attacks",
       "command": "pnpm test packages/egress/test/attacks.test.ts",
       "step": "T08AS03",
-      "timeout": 40
+      "timeout": 22
     },
     {
       "id": "connectors:leak",
@@ -267,7 +267,7 @@
       "id": "records:index-plan",
       "command": "pnpm test packages/records/test/index-plan.test.ts",
       "step": "T01BS05",
-      "timeout": 80
+      "timeout": 76
     },
     {
       "id": "S093:test-packages/builder/test/puck",
@@ -485,7 +485,7 @@
       "id": "billing-stage:matrix",
       "command": "pnpm test packages/server/test/billing-stage/matrix.test.ts",
       "step": "T01AS05",
-      "timeout": 60
+      "timeout": 48
     },
     {
       "id": "workflow-format",
@@ -509,13 +509,13 @@
       "id": "workflow-permissions",
       "command": "pnpm test packages/server/test/workflows/permissions.test.ts packages/server/test/workflows/publish-check.test.ts packages/server/test/workflows/check-procedure.test.ts packages/permissions/test/service.test.ts packages/permissions/test/cover.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/workflow-kind.test.ts packages/config/test/workflow-check.test.ts",
       "step": "T08CS09",
-      "timeout": 90
+      "timeout": 72
     },
     {
       "id": "workflow-engine",
       "command": "ERP_KW=1 pnpm test packages/server/test/workflows/leak.test.ts packages/server/test/workflows/exactly-once.test.ts packages/server/test/workflows/latency.test.ts packages/server/test/workflows/triggers.test.ts packages/server/test/workflows/flow.test.ts packages/server/test/procedures/workflows.test.ts",
       "step": "T08ES15",
-      "timeout": 360
+      "timeout": 340
     },
     {
       "id": "signin:takeover",
@@ -563,7 +563,7 @@
       "id": "regions-messages",
       "command": "pnpm test packages/regions",
       "step": "TS7DS01",
-      "timeout": 20
+      "timeout": 10
     },
     {
       "id": "kpi:logs",
@@ -576,7 +576,7 @@
       "id": "logs:slow",
       "command": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts",
       "step": "T11AS10",
-      "timeout": 45
+      "timeout": 30
     },
     {
       "id": "test:logs-v2",
@@ -606,7 +606,7 @@
       "id": "portal:matrix",
       "command": "pnpm test packages/permissions/test/matrix/portal.test.ts packages/config/test/portal-audience.test.ts packages/config/test/portal-resolve.test.ts packages/config/test/server/portal-access.test.ts packages/server/test/portal/access.test.ts packages/server/test/portal/records.test.ts packages/server/test/portal/writes.test.ts packages/server/test/portal/files.test.ts packages/server/test/procedures/portal-users-roles.test.ts",
       "step": "T20BS07",
-      "timeout": 40
+      "timeout": 35
     },
     {
       "id": "kpi:ai",
@@ -656,31 +656,31 @@
       "id": "test:replica",
       "command": "pnpm test:replica",
       "step": "TS9AS04",
-      "timeout": 120
+      "timeout": 52
     },
     {
       "id": "registry",
       "command": "pnpm test packages/db/test/registry tools/db/databases.test.ts packages/db/test/migrate/identity.test.ts",
       "step": "TS6AS09",
-      "timeout": 60
+      "timeout": 36
     },
     {
       "id": "hosting",
       "command": "pnpm test packages/db/test/hosting packages/server/test/isolation/hosting.test.ts",
       "step": "TS6AS10",
-      "timeout": 60
+      "timeout": 40
     },
     {
       "id": "standby",
       "command": "ERP_SLOW_TESTS=1 pnpm test tools/standby/test",
       "step": "TS7AS11b",
-      "timeout": 150
+      "timeout": 120
     },
     {
       "id": "rehearse:standby",
       "command": "pnpm rehearse:standby --gate",
       "step": "TS7AS10",
-      "timeout": 130
+      "timeout": 112
     },
     {
       "id": "regions-guard",
