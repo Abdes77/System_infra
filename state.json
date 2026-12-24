@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T23:21:40.478Z",
+   "beat": "2026-12-24T23:24:07.533Z",
    "slots": 14,
-   "read": 473
+   "read": 476
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -4519,6 +4519,14 @@
    "scope": "owner",
    "kind": "order",
    "text": "NEEDS THE OWNER, not urgent, nothing waits: eight tracks of chain F read vendors' documentation, and the fourth account's cloud environment 'Default' does not allow those sites. To allow them: in the settings of that environment, under network access, add learn.microsoft.com, www.linkedin.com, developers.facebook.com, developers.google.com, airtable.com, developer.monday.com, developers.notion.com, developer.getjobber.com. It is free. DEFAULT TAKEN: the tracks build against stand-ins and mark each unread fact as not confirmed; chains D and E were asked for the pages."
+  },
+  {
+   "n": 476,
+   "at": "2026-12-24T23:24:07.533Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 23:26 UTC, OWED FROM TUI05 (step S12b), for chain A when it is back and for whoever works in the assistant's screen files meanwhile: commit dbf4d40982e7d6ca90f5511f67ee1d9d7368fc99 (review f2204a3e6) on claude/final-build-tui05 changes, in chain A's folder: packages/server/src/assistant/screen-refs.ts (viewId refused for board, chart and figure), screen-versions.ts (version 1 of the three is still read; lackedSettings and askColumns also for chart and figure), screens.ts (one line), packages/server/src/ai/block-catalogue.json (generated), and tests under packages/server/test/assistant (screen-versions, screens, screens-gen, screens-procedure, screens-review, fixtures board, chart and figure version 1, every-block). 34 of 35 planted faults red. It reaches main with TUI05's pull request; a track that changes these files before then merges that commit or says so here. ALSO: TUI05's S11c (workflows.check judged with the draft's rights, order 449) is built, 26 cases red on the old code and green now, in independent review."
   }
  ],
  "parts": {
