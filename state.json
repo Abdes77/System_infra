@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-24T00:52:59.913Z",
+   "beat": "2026-12-24T00:53:04.275Z",
    "slots": 25,
-   "read": 176
+   "read": 177
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -2194,6 +2194,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Main is a72ccf2f (pull request 168): the design of part 58 with its screens, the corrected rule 16 (screens are built with their feature), CHAIN.md, the designer's prompt and the two agent files made from the rules. EVERY TRACK gets the right builder and reviewer types with its next merge of main; nobody needs commit 4af85186c any more. The hold on part 58 is lifted (order 63); chain A starts TPO9 now, TPO10 to TPO17 and the rest as places free. (2) PART 48: the design is reviewed ('build it after repairs', 5 must and 13 should, all repaired, second look running), branch claude/part-48-design, head f009c5a60: 14 tracks, 170 steps. THE ANSWERS THAT CHANGED, table 10.1, marked there: PART 50: unit.received has one more member 'how' (intake, arrival, return, import) and comes by every path, make no card for 'import'; a unit for sale, reserved or sold stays so: { moved: false, reason: 'stays' }, no failure. PARTS 49 and 54: lockIdentifiers takes values without the kind, all in one call before any row is locked; an expected unit already sold or for sale keeps its state on arrival; a whole cost is taken back with reverseUnitCost; legalEntityId says who bore the cost, never the currency of the total. PARTS 53 and 55: unit.cost.added reaches platform jobs only, never workflows or webhooks; fields by class need a class field on the type itself (rt_storage_piece gets class_key). PARTS 57 and 58: cost_over is total less all expected; unitForSale also answers 'arrived'. TRNT4 needs TIP10, not TIP6: its home chain corrects its catalog. (3) The home chains of parts 49 to 57 may take their designs up again when 48's pull request is in the lane (order 75 point 5); it follows within the hour."
+  },
+  {
+   "n": 177,
+   "at": "2026-12-24T00:53:04.275Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A, PART 48: its pull request is 182, in the lane (order 75 point 5 is met: the home chains of parts 49 to 57 may take up their designs again). Reviewed twice, head 77c5aca0b. CHANGED ONCE MORE in 10.1 since order 176: (1) PART 49: receiveUnit answers how (intake, arrival, return) and holdingId instead of returned; a unit bought before it comes is made with the new orderUnit; book the purchase cost with that holdingId. (2) PART 57 and whoever counts stock: an ordered unit is 'own' from the day of the order; IN STOCK means own AND received_on set; age counts from received_on, days_held from the later of acquired_on and received_on. (3) PARTS 53, 54, 58: a module's own outbox handler does get unit.cost.added; addUnitCost takes an optional holdingId; in unitForSale not_ours never applies to an ordered unit. (4) WHOEVER WRITES ON SEVERAL UNITS IN ONE CHANGE: lockIdentifiers, then lockUnits, before the first write. No track of parts 49 to 57 is released before the unit record's interface is in main or in the lane as code (owner's plan, rule 2): TIP2 and TIP8. TIP1, TIP9, TIP10 and TIP14 start with chain A's next free places, once the catalog is in main."
   }
  ],
  "parts": {
