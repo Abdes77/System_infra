@@ -500,6 +500,64 @@ describe('a calendar, a list, a detail view and a form without their list (§5.9
       expect(admin.pages.map((p) => p.id)).toEqual([NEXT, PAGE]);
     });
 
+    // The portal (§5.13) is shown only what names a portal role; its pages are trimmed alike.
+    it('for a person of the portal: one hidden, the block stays; all hidden, page, menu entry and home page go', () => {
+      const [CUSTOMER, REST, REST_NAV] = [id(23), id(34), id(35)];
+      const given = (root: BlockNode, fields: object) => {
+        const input = inputOf(root);
+        const objects = input.layers[0]?.doc.objects as ConfigObject[];
+        for (const o of objects) {
+          if (o.id === PAGE || o.id === NAV) Object.assign(o.body, { roles: [CUSTOMER] });
+        }
+        objects.push(
+          object(CUSTOMER, 'role', 'customer', {
+            name: { en: 'Customer' },
+            audience: 'portal',
+            grants: {},
+            rules: { [PERSON]: { read: allow, fields } },
+            homePageId: PAGE,
+          }),
+          object(REST, 'page', 'x_rest', {
+            title: { en: 'Rest' },
+            params: [],
+            vars: [],
+            root: block('text', { text: { en: 'Hello' } }),
+            roles: [CUSTOMER],
+          }),
+          object(REST_NAV, 'nav_item', 'x_nav_rest', {
+            label: { en: 'Rest' },
+            order: 2,
+            pageId: REST,
+            roles: [CUSTOMER],
+          }),
+        );
+        const r = resolveConfig(input, [CUSTOMER], user, { audience: 'portal' });
+        // As stored for the print path, for the portal too.
+        expect(pagesAsStored(r).find((p) => p.id === PAGE)?.root).toEqual(root);
+        return {
+          answer: JSON.stringify(r),
+          root: r.pages.find((p) => p.id === PAGE)?.root,
+          pages: r.pages.map((p) => p.id),
+          menu: r.navigation.map((n) => n.pageId),
+          home: r.homePageId,
+        };
+      };
+      const closed = { [PAY]: 'hidden', [BONUS]: 'hidden' };
+      const whole = { pages: [PAGE, REST], menu: [PAGE, REST], home: PAGE };
+      const both = of([element(PAY), element(BONUS)]);
+      // Control: the customer who may read the fields gets the block as stored.
+      expect(given(both, {})).toMatchObject({ ...whole, root: both });
+
+      const one = given(of([element(PAY), element(HOURS)]), closed);
+      expect(one).toMatchObject({ ...whole, root: of([element(HOURS)]) });
+      expect(one.answer).not.toContain(PAY);
+
+      const none = given(both, closed);
+      expect(none).toMatchObject({ pages: [REST], menu: [REST], home: undefined });
+      expect(none.root).toBeUndefined();
+      for (const word of [PAY, BONUS, PAGE, NAV, 'x_page']) expect(none.answer).not.toContain(word);
+    });
+
     it('under a stack and in a slot of tabs only the block goes', () => {
       const at = (n: number, b: BlockNode): BlockNode => ({ ...b, id: id(n) });
       const tree = (inStack: BlockNode[], inSlot: BlockNode[]) =>

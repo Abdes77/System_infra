@@ -573,9 +573,10 @@ const NODE_PARTS = ['settings', 'on', 'visibleWhen'] as const;
  * is removed with everything under it (in `children` and in `slots`); so is a node whose
  * `settings`, `on` or `visibleWhen` names a hidden field where no listed optional setting
  * (`withoutSolo`) and no array element (`prune`, a path of `pathsIn` being one part) can be removed
- * instead, or whose needed list lost every element so (`withoutTied`). Every kept node is a copy without `roles`, its parts cleaned of
- * hidden ids and, in its settings, of what is made of a removed element. Null when the root itself
- * is removed. No recursion, so the depth is of no concern; the stored tree is not changed.
+ * instead, or whose needed list lost every element so (`withoutTied`). Every kept node is a copy
+ * without `roles`, its parts cleaned of hidden ids and, in its settings, of what is made of a
+ * removed element. Null when the root itself is removed. No recursion, so the depth is of no
+ * concern; the stored tree is not changed.
  */
 function trimBlocks(root: BlockNode, held: ReadonlySet<string>, hidden: Hidden): BlockNode | null {
   const copyOf = (node: BlockNode): BlockNode | null => {
