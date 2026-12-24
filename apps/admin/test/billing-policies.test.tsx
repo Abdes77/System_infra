@@ -234,7 +234,7 @@ describe('a new billing policy', () => {
     expect(fake.list).toHaveBeenCalledTimes(1);
   });
 
-  it('works without a pointer: open, type, choose a feature, save, back at the button', async () => {
+  it('works without a pointer, first half: open, type, on to the features', async () => {
     await draw();
     const opener = button(page.host, label('create'));
     await tabTo(opener);
@@ -245,6 +245,17 @@ describe('a new billing policy', () => {
     expect(document.activeElement).toBe(field(dialog(), label('key')));
     await type(field(dialog(), label('key')), 'keys');
     await tabTo(field(dialog(), label('allFeatures')));
+    expect(field(dialog(), label('name')).value).toBe('Keys');
+    expect(field(dialog(), label('key')).value).toBe('keys');
+  });
+
+  it('works without a pointer, second half: choose a feature, save, back at the button', async () => {
+    await draw();
+    const opener = button(page.host, label('create'));
+    opener.focus();
+    await press('Enter');
+    await type(field(dialog(), label('name')), 'Keys');
+    await type(field(dialog(), label('key')), 'keys');
     // An arrow key moves to the other radio button and chooses it; the browser does that.
     await click(field(dialog(), label('someFeatures')));
     const core = dialog().querySelector<HTMLElement>('[aria-labelledby="policy-feature-core"]');
