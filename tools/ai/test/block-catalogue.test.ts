@@ -17,10 +17,11 @@ const STANDARD = [
   'list',
   'tabs',
   'text',
+  'timeline',
 ];
 
 describe('block catalogue', () => {
-  it('holds the 11 standard types, sorted, each with feature, version, title and settings', () => {
+  it('holds the 12 standard types, sorted, each with feature, version, title and settings', () => {
     const list = buildCatalogue();
     expect(list.map((e) => e.type)).toEqual(STANDARD);
     for (const e of list) {

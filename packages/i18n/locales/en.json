@@ -718,6 +718,45 @@
         "type": "Record type"
       }
     },
+    "timeline": {
+      "title": "Latest activity",
+      "loading": "Loading…",
+      "empty": "Nothing has happened yet.",
+      "failed": {
+        "comments": "The comments could not be loaded.",
+        "events": "The events could not be loaded.",
+        "changes": "The changes of the record could not be loaded."
+      },
+      "retry": "Try again",
+      "loadMore": "Load more",
+      "edited": "edited",
+      "inReply": "in reply to a comment",
+      "deleted": "This comment was deleted",
+      "actor": {
+        "staff": "Support",
+        "system": "The system"
+      },
+      "changed": "{{name}} changed {{fields}}",
+      "record": {
+        "create": "{{name}} created the record",
+        "update": "{{name}} changed the record",
+        "delete": "{{name}} deleted the record"
+      },
+      "before": "before:",
+      "after": "now:",
+      "settings": {
+        "typeId": "Record type",
+        "recordId": "Record id",
+        "recordValue": "Record id",
+        "recordVar": "Page variable",
+        "title": "Title",
+        "comments": "Show comments",
+        "changes": "Show field changes",
+        "events": "Show events",
+        "compose": "People can write comments",
+        "pageSize": "Entries shown"
+      }
+    },
     "print": {
       "document": {
         "settings": {
@@ -1143,7 +1182,8 @@
         "tabs": "Tabs",
         "button": "Button",
         "chat": "Chat",
-        "calendar": "Calendar"
+        "calendar": "Calendar",
+        "timeline": "Timeline"
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
       "visual": {

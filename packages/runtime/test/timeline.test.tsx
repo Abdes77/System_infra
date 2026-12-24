@@ -196,6 +196,57 @@ describe('useTimeline', () => {
     expect(list.mock.calls.length).toBeGreaterThan(calls);
   });
 
+  it('keeps the loaded pages when a further read fails, and loadMore asks for it again', async () => {
+    const { api, list } = withComments(entries(30));
+    mounted = await mountRuntime(api, <Probe limit={10} />);
+    await flush();
+    list.mockRejectedValueOnce(new FakeApiError('INTERNAL'));
+    await act(async () => tl().loadMore());
+    await flush();
+    expect(tl().error).toMatchObject({ code: 'INTERNAL' });
+    expect(ids()).toEqual(entries(10).map((e) => e.id));
+    expect(tl().hasMore).toBe(true);
+    await act(async () => tl().loadMore());
+    await flush();
+    expect(tl().error).toBeNull();
+    expect(ids()).toHaveLength(20);
+  });
+
+  it.each(['NOT_FOUND', 'FORBIDDEN'])(
+    'shows nothing of a record the user may not read any more (%s), and all of it when they may again',
+    async (code) => {
+      const { api, list } = withComments(entries(30));
+      mounted = await mountRuntime(api, <Probe limit={10} />);
+      await flush();
+      expect(ids()).toHaveLength(10);
+
+      // The refresh every 30 seconds is refused.
+      list.mockRejectedValueOnce(new FakeApiError(code));
+      await tick(30_000);
+      expect(tl()).toMatchObject({ entries: [], hasMore: false, status: 'error' });
+      expect(tl().error).toMatchObject({ code });
+      const calls = list.mock.calls.length;
+      await act(async () => tl().loadMore());
+      expect(list).toHaveBeenCalledTimes(calls);
+
+      await act(async () => tl().refetch());
+      await flush();
+      expect(tl().error).toBeNull();
+      expect(ids()).toHaveLength(10);
+    },
+  );
+
+  it('shows nothing when a further page is refused because the record cannot be read', async () => {
+    const { api, list } = withComments(entries(30));
+    mounted = await mountRuntime(api, <Probe limit={10} />);
+    await flush();
+    list.mockRejectedValueOnce(new FakeApiError('NOT_FOUND'));
+    await act(async () => tl().loadMore());
+    await flush();
+    expect(tl()).toMatchObject({ entries: [], hasMore: false });
+    expect(tl().error).toMatchObject({ code: 'NOT_FOUND' });
+  });
+
   it('asks nothing for a null recordId', async () => {
     const { api, list } = withComments();
     mounted = await mountRuntime(api, <Probe recordId={null} />);

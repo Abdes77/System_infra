@@ -17,7 +17,7 @@ packages/blocks/test/<type>/   unit tests
 
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
 `packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
-`detail`, `figure`, `form`, `list`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
+`detail`, `figure`, `form`, `list`, `tabs`, `text` and `timeline`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
 no literal text), so a new block passes it before anything else.
 
@@ -159,6 +159,21 @@ to three record types by a date or date-time field in a month, week or agenda vi
 - Keyboard (T10CS05, `focusAfterKey` in `model.ts`; the month and week grids): one day cell is in the tab order (`tabindex` 0; the week view's all-day cell) and takes the focus on each move, `aria-selected` marks the focused day, and the entries of the cell follow it in the tab order. ArrowRight and ArrowLeft step a day with the reading direction (the nearest `[dir]` of the target, as the tabs block: in `rtl` ArrowRight goes back in time), ArrowDown and ArrowUp a week, Home and End go to the first and last day of the focused week, Page Down and Page Up a month (clamped to its last day) or, in the week view, a week; Enter on a day emits `create`. A day outside the range moves the anchor so it shows; Page Up and Page Down in the month view always show the new day's month, also when that day is a leading or trailing cell of the current grid. The grid is named by the block label and the range shown, every day cell by its full date (`Intl`). The agenda is a list of entry buttons in reading order.
 - Print (T10CS09, feature `records.pdf`): `print` gives the block label (a `text` node, when set) and a `table` of the entries `ctx.list()` returns for each source's need (the month of `scope.today`; the page print loads those needs through `api.records.list`, a need that fails gives `[]`), ordered by local day, all-day first, then start. Columns date, time ("All day" for a date entry), title and record type; headings are the `records.calendar.print.{date,time,allDay,title,type}` texts. A date-time shows in the zone the print runs in (the browser's). A context without `list`, or a month without entries, prints the label only. The header has a PDF button (`data-slot="calendar-pdf"`, text `pdf` of the `calendar` namespace) when `useAction().printPage` exists.
 - Catalog keys (namespace `calendar` in `packages/i18n/locales/en.json`): `unavailable`, `truncated`, `loadFailed`, `untitled`, `navigation`, `previous`, `today`, `next`, `views.{label,month,week,agenda}`, `allDay`, `pdf`, `more`, `less`, `empty`, `hour`, `instructions`, `menu.{label,open,moveTo}`, `dialog.{title,description,date,dateTime,move,cancel}`, `conflict`, `moveFailed`, `moved`, `movedTime`, `drag.{start,over,overTime,cancel}`, and `settings.*` for the builder. Dates, weekday and month names come from `Intl` in the user's language; every class is logical (`ms-`/`me-`, `border-s-4`, `text-start`).
+
+## Timeline
+
+Block `timeline` (feature `records.comments`, off unless granted; version 1) shows what happened to one record: comments with their replies, events and field changes in one list, newest first. Only reading is built so far.
+
+- Settings: `typeId`, `recordId` (an operand, as in `detail`), `title?` (language map; without it "Latest activity"), `comments`, `changes`, `events` and `compose` (all default true; `compose` has no effect yet), `pageSize` (5 to 50, default 25). It has no `data`, no `print` and no events.
+- Data: `useTimeline` (comments and events, pages of `pageSize`) and `useRecordHistory` (field changes, pages of 25; absent without the feature `records.history`, then the block shows the rest and says nothing of it). `useRecordHistory` is called in a component keyed by whether the runtime offers it, because the tenant may gain or lose that key while the block shows.
+- `entries.ts` (no React) turns each source into a feed of one entry shape (`kind`, `id`, `at`, and the kind's part), merges the feeds with `mergeTimeline` and decides what shows. A new source is one more `Feed` and one more `kind`.
+- How much shows: the newest `pageSize` entries, replies under their comment not counted. "Load more" shows `pageSize` more and, only when the loaded entries do not fill that, loads the one feed that `mergeTimeline` names in `next`. The button is gone when nothing is hidden and `next` is null.
+- Replies stand under their comment, oldest first. While the comment does not show (older than the last entry shown, or not loaded) the reply is an entry of its own with "in reply to a comment".
+- A comment's body (`body.ts`) is plain text with line breaks. Only `@[<user id>]` (a mention, `@Name` in bold) and `https://` addresses (a link in a new tab) are more than text; HTML, Markdown and other schemes stay text.
+- A change names the person ("Support" for staff, "The system") and the fields, with old and new value through `FieldValue`; a long text is only named; a field the type does not have for this user is left out, and with none left it says "changed the record". A new record is one line without its first values. A field type the block does not know shows as plain text.
+- States: skeleton lines (`role="status"`) for a feed that loads, beside what is there; one line with "Try again" for each feed that failed, which hides nothing else; `NOT_FOUND` or `FORBIDDEN` of either feed takes everything away and says `detail.notFound`; no type or no record as `detail`.
+- Names: one `usePeopleNames` call for everybody shown, at most 100 ids.
+- Markup: `data-slot="timeline-block"`; one `<ol>`; each entry and reply `data-slot="timeline-entry"` with `data-kind` (`comment`, `event`, `change`) and `data-entry-id`; `timeline-loading`, `timeline-failed` (with `data-feed`) and `timeline-more`. Texts are `records:timeline.*`.
 
 ## Tests
 

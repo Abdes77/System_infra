@@ -18,7 +18,7 @@ import {
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query';
-import { RuntimeDataError, toDataError } from './errors.ts';
+import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
 import { timelineKey, timelinePrefix, timelineRecordKey } from './keys.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
 
@@ -76,7 +76,14 @@ export const timelineOptions = (
     getNextPageParam: (last: TimelinePage) => last.nextCursor ?? undefined,
   });
 
-/** The state a block sees from the infinite query's result. */
+/** Answers that say the user may not read the record now, or that it is gone (as `history.ts`). */
+const UNREADABLE = new Set(['NOT_FOUND', 'FORBIDDEN']);
+
+/**
+ * The state a block sees from the infinite query's result. The query keeps its pages when a later
+ * read is refused: once the record is not the user's to read, its comments are not shown either.
+ * After any other failure they stay.
+ */
 export function timelineState(
   q: {
     status: 'pending' | 'success' | 'error';
@@ -90,10 +97,12 @@ export function timelineState(
   entries: TimelineEntry[],
   reading: boolean,
 ): TimelineState {
-  const { hasNextPage, isFetchingNextPage, fetchNextPage, refetch } = q;
+  const { isFetchingNextPage, fetchNextPage, refetch } = q;
+  const unreadable = reading && UNREADABLE.has(errorCodeOf(q.error) ?? '');
+  const hasNextPage = q.hasNextPage && !unreadable;
   return {
     status: reading ? q.status : 'success',
-    entries,
+    entries: unreadable ? [] : entries,
     error: reading && q.error ? toDataError(q.error) : null,
     hasMore: reading && hasNextPage,
     loadMore: () => {

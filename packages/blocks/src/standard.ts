@@ -10,6 +10,7 @@ import { formBlock } from './blocks/form/definition.ts';
 import { listBlock } from './blocks/list/definition.ts';
 import { tabsBlock } from './blocks/tabs/definition.ts';
 import { textBlock } from './blocks/text/definition.ts';
+import { timelineBlock } from './blocks/timeline/definition.ts';
 import type { BlockRegistry } from './registry.ts';
 
 /** Registers the standard block types. */
@@ -25,4 +26,5 @@ export function registerStandardBlocks(registry: BlockRegistry): void {
   registry.register(buttonBlock);
   registry.register(chatBlock);
   registry.register(calendarBlock);
+  registry.register(timelineBlock);
 }
