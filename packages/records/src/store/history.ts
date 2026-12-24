@@ -9,6 +9,13 @@
 // - an update entry with nothing left is left out before paging: it does not count against
 //   `limit`, and no count, cursor or empty page tells that it existed;
 // - the staff id of a write never leaves the database, only whether there was one.
+//
+// A type whose table is registered `history: false` (`writtenOnce`, model/typed-tables.ts) keeps
+// none: its rows are written once and never changed. `afterSave` and `afterRemove` call
+// `writeVersion` for no such type and `history` returns no entry. The readers of one version below
+// (`changedSince`, `commandIdOf`, `versionActorOf`) hence find no row of such a record. What
+// follows: a save is never merged (there is none), and no workflow is started by such a record,
+// because its trigger runs as the person `versionActorOf` names.
 import {
   AUDIT_LOG_SOURCE,
   type SqlRunner,
@@ -29,8 +36,10 @@ import {
   type RecordTypeDef,
   type Values,
 } from '../contract.ts';
+import { TYPED_TABLES, writtenOnce } from '../model/typed-tables.ts';
 import { invalidCursor } from './cursor.ts';
 import {
+  IDENT,
   type ReadAccess,
   readAccessOrNull,
   readSettings,
@@ -83,11 +92,22 @@ export async function writeVersion(tx: TenantWriteTx, row: VersionRow): Promise<
   );
 }
 
+/** The tables without history of the registry, as they stand in SQL text. */
+function tablesWithoutHistory(): string[] {
+  return TYPED_TABLES.filter((t) => t.history === false).map(({ table }) => {
+    if (!IDENT.test(table)) throw new Error(`${table} is no valid table name`);
+    return `tenant."${table}"`;
+  });
+}
+
 /**
  * Inside a tenant transaction: the ids of `typeIds` under which somebody other than `userId` ever
  * wrote a record, deleted ones too (every write leaves its history row, records.md §6.13, and no
  * row is ever removed); a write without a user counts as somebody else's. Each once, sorted. It
- * reads by the primary key and answers no value and no record id.
+ * reads by the primary key and answers no value and no record id. The tables registered `history:
+ * false` leave no history row, so they are asked themselves: a row is written once, by the user in
+ * `created_by`. Which of the types are on them is not known here; a type has rows in its own table
+ * only, so each of these tables is asked for every id.
  */
 export async function typesWrittenByOthers(
   tx: SqlRunner & { readonly tenantId: string },
@@ -95,11 +115,17 @@ export async function typesWrittenByOthers(
   userId: string,
 ): Promise<string[]> {
   if (typeIds.length === 0) return [];
+  const written = tablesWithoutHistory().map(
+    (table) => `
+         or exists (select 1 from ${table} r
+                     where r.tenant_id = $1::uuid and r.type_id = t.id
+                       and r.created_by is distinct from $3::uuid)`,
+  );
   const rows = await tx.query(
     `select t.id::text as id from unnest($2::text[]::uuid[]) as t(id)
       where exists (select 1 from tenant.record_versions v
                      where v.tenant_id = $1::uuid and v.type_id = t.id
-                       and v.actor_user_id is distinct from $3::uuid)`,
+                       and v.actor_user_id is distinct from $3::uuid)${written.join('')}`,
     [tx.tenantId, typeIds, userId],
   );
   return [...new Set(rows.map((r) => String(r.id)))].sort();
@@ -128,7 +154,8 @@ export function callerVersion(
 /**
  * The field ids named in the `changes` of the versions `fromVersion + 1` to `toVersion` of a
  * record, and the number of history rows found for that range (a caller compares it with
- * `toVersion - fromVersion` to know whether the history is complete).
+ * `toVersion - fromVersion` to know whether the history is complete; a type without history has
+ * none, so its answer never is).
  */
 export async function changedSince(
   tx: SqlRunner,
@@ -159,7 +186,8 @@ const isVersion = (version: unknown): version is number =>
 /**
  * The `commandId` of the save that wrote version `version` of the record (docs/design/part-08.md
  * 2.33, 4.5): one read of `tenant.record_versions` by its primary key, no value of the record.
- * Null when the save came without one, and when the tenant of `db` has no such version.
+ * Null when the save came without one, and when the tenant of `db` has no such version (a record
+ * of a type without history never has one).
  */
 export async function commandIdOf(
   db: TenantDb,
@@ -183,7 +211,8 @@ export async function commandIdOf(
  * Who wrote version `version` of the record: the user id of the write (null for a system or a
  * staff write), or null when the tenant of `db` has no such version. One read of
  * `tenant.record_versions` by its primary key, no value of the record (the person a record
- * trigger's run acts as, design part 08 2.35).
+ * trigger's run acts as, design part 08 2.35). So null for every record of a type without history:
+ * a workflow is not started by one.
  */
 export async function versionActorOf(
   db: TenantDb,
@@ -297,7 +326,10 @@ function entryOf(raw: VersionRaw, read: ReadAccess): HistoryEntry | null {
   return entry;
 }
 
-/** records.md §6.13: the readable history of a record, newest first. */
+/**
+ * records.md §6.13: the readable history of a record, newest first. A type whose table is
+ * registered `history: false` has no entry, after the same checks of the record and the options.
+ */
 export async function history(
   ctx: StoreContext,
   typeId: string,
@@ -328,6 +360,7 @@ export async function history(
     const limit = limitOf(opts.limit);
     let before =
       opts.cursor === undefined ? VERSION_MAX + 1 : decodeHistoryCursor(opts.cursor, type.id, id);
+    if (writtenOnce(type)) return { entries: [] };
     const entries: HistoryEntry[] = [];
     let more = false;
     for (;;) {

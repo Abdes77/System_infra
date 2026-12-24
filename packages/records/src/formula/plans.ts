@@ -8,7 +8,7 @@ import type { CheckOptions, FormulaIssue, FType, Node, Plan } from '@erp/formula
 import { checkFormula } from '@erp/formula/check';
 import { parseFormula } from '@erp/formula/parse';
 import type { FieldDef, RecordTypeDef, SchemaView, SystemFieldName } from '../contract.ts';
-import { columnDefOf, typedTableOf } from '../model/typed-tables.ts';
+import { columnDefOf, typedTableOf, writtenOnce } from '../model/typed-tables.ts';
 import { type FormulaEnvOptions, formulaEnv } from './env.ts';
 
 export const FORMULA_PURPOSES = [
@@ -144,7 +144,8 @@ const LAST_CHANGE: ReadonlySet<string> = new Set<SystemFieldName>(['updatedAt', 
 /**
  * What posting asks of a computed formula of `type` that reads the fields `reads` (ids and system
  * names; docs/design/part-15.md D3). On a document or line table `neverStored`: a job would have
- * to write the row after it was posted. `readsLater`: the formula reads a value of the record that
+ * to write the row after it was posted. So on a table whose rows are written once (`history:
+ * false`): a job could never write them. `readsLater`: the formula reads a value of the record that
  * still changes after posting, an operational field, or on a document table the time or author of
  * the last change, which every payment and reversal sets; it is computed when read, so no stored
  * value goes stale. Field ids are unique in a schema, and a formula that reads another record is
@@ -155,7 +156,10 @@ export function postingRule(
   reads: Iterable<string>,
 ): { neverStored: boolean; readsLater: boolean } {
   const table = typedTableOf(type);
-  if (table === null || (table.document === undefined && table.parent === undefined)) {
+  if (
+    table === null ||
+    (table.document === undefined && table.parent === undefined && !writtenOnce(type))
+  ) {
     return { neverStored: false, readsLater: false };
   }
   const later = new Set(

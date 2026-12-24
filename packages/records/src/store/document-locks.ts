@@ -5,7 +5,7 @@
 // goes through `lockWithParents`, or through `lockParents` when the line does not exist yet.
 import type { TenantWriteTx } from '@erp/db';
 import type { RecordTypeDef } from '../contract.ts';
-import { typedTableOf } from '../model/typed-tables.ts';
+import { typedTableOf, writtenOnce } from '../model/typed-tables.ts';
 import type { DocumentStatus } from './document-state.ts';
 import { IDENT, rowColumns, tableOf, type toRow } from './get.ts';
 
@@ -44,9 +44,11 @@ export function stateColumns(type: RecordTypeDef): string {
 /**
  * ` and …` for a query over the alias `r` of `type`'s table: only rows that are not fixed. A row is
  * fixed when it is a document that is not a draft, or a line of one; a deleted draft is still a
- * draft. Empty on every other table, so the text of such a query is what it is without it.
+ * draft. Every row of a table whose rows are written once (`history: false`) is fixed. Empty on
+ * every other table, so the text of such a query is what it is without it.
  */
 export function notFixed(type: RecordTypeDef): string {
+  if (writtenOnce(type)) return ' and false';
   const table = typedTableOf(type);
   if (table?.document) return ` and r.status = 'draft'`;
   if (!table?.parent) return '';
@@ -55,7 +57,10 @@ export function notFixed(type: RecordTypeDef): string {
                and d.status = 'draft')`;
 }
 
-/** True when rows of `type` can be fixed: its table is a document table or a line table. */
+/**
+ * True when rows of `type` can be fixed: its table is a document table or a line table, or its rows
+ * are written once.
+ */
 export const canBeFixed = (type: RecordTypeDef): boolean => notFixed(type) !== '';
 
 /**
@@ -148,13 +153,16 @@ export async function lockWithParents(
 /**
  * Locks the live rows `ids` of a type that `canBeFixed` as `lockWithParents` does and answers those
  * that are not fixed, in id order: what the background writes (the delete rules, `writeComputed`)
- * may change. The answer is final: a posting now waits for this transaction.
+ * may change. The answer is final: a posting now waits for this transaction. A type whose rows are
+ * written once has none, and nothing is locked: the app roles hold no `UPDATE` on its table, so the
+ * lock itself would be refused (42501).
  */
 export async function lockDrafts(
   tx: TenantWriteTx,
   type: RecordTypeDef,
   ids: readonly string[],
 ): Promise<LockedRow[]> {
+  if (writtenOnce(type)) return [];
   const { rows, parents } = await lockWithParents(tx, type, ids);
   const line = typedTableOf(type)?.parent !== undefined;
   return rows.filter((r) => (line ? parents.get(r.doc_parent ?? '') : r.doc_status) === 'draft');

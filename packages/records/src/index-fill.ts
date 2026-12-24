@@ -14,7 +14,9 @@
 //   order, locked `FOR SHARE`, so it reads the value a concurrent save left and a save that comes
 //   later waits for the page and then keeps its own entry. In the id range of the page the field's
 //   entries are replaced: computed with `indexValueSql` (the expression of the write path) where
-//   the live record has a value, deleted where it has none, is soft-deleted or is gone.
+//   the live record has a value, deleted where it has none, is soft-deleted or is gone. Rows
+//   written once (`history: false`) are read without that lock: no save can change them, and the
+//   app roles hold no `UPDATE` on their table, which `FOR SHARE` needs.
 // - The state row is locked `FOR UPDATE` first, so two fills of one field run one after the other;
 //   a write only inserts it `on conflict do nothing`, which a row lock does not block.
 // - A not-ready state row whose field is no longer in the view, or no longer of a supported type,
@@ -23,6 +25,7 @@
 import { commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { FieldDef, RecordTypeDef, SchemaView } from './contract.ts';
+import { writtenOnce } from './model/typed-tables.ts';
 import { indexTableOf, tableOf } from './store/get.ts';
 import { INDEX_FIELD_TYPES, indexColumnOf, indexValueSql } from './store/index-entries.ts';
 
@@ -244,7 +247,7 @@ async function fillRange(
         and ($3::uuid is null or r.id > $3::uuid)
       order by r.id
       limit ${FILL_PAGE}
-      for share`,
+      ${writtenOnce(type) ? '' : 'for share'}`,
     [tx.tenantId, type.id, after],
   );
   const last = page.at(-1)?.id ?? null;

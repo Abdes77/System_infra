@@ -34,7 +34,9 @@ export const ACCESS_BRANCHES_MAX = 20;
 export type CompiledRule = { condition: RowCondition | null } | null;
 
 /** What compiling a rule reads of the store: the scope, the schema, the policy and the tenant. */
-type RuleContext = Pick<StoreContext, 'actor' | 'now' | 'schema' | 'policy' | 'db'>;
+export type RuleContext = Pick<StoreContext, 'actor' | 'now' | 'schema' | 'policy'> & {
+  db: Pick<StoreContext['db'], 'tenantId'>;
+};
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** A typed type's table name, as `tableOf` (get.ts) accepts it. */

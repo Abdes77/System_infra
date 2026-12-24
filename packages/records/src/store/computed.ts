@@ -58,7 +58,7 @@ import {
 } from '../formula/plans.ts';
 import { rowContext } from '../formula/row.ts';
 import { currencyDigits, fromFValue } from '../formula/values.ts';
-import { typedTableOf } from '../model/typed-tables.ts';
+import { typedTableOf, writtenOnce } from '../model/typed-tables.ts';
 import { systemPolicy } from '../system.ts';
 import { canBeFixed, lockDrafts, lockWithParents } from './document-locks.ts';
 import {
@@ -1135,7 +1135,8 @@ function sliceEvents(typeId: string, s: Slice): OutboxEvent[] {
  * `done` advance and `total` is set when it has none. A field with no live record left after its
  * cursor becomes `ready` with `finished_at` in the same change. The cursor also passes the records
  * `writeComputed` leaves as they are: a posted document and its lines keep the values they were
- * posted with. The documents of a page of lines are locked before the lines; a page of documents is
+ * posted with, and a row written once (`history: false`) those it was made with; such rows are read
+ * without a lock. The documents of a page of lines are locked before the lines; a page of documents is
  * locked in `id` order, as every change that locks several documents does.
  *
  * A slice of `job` fields (values from other records) is the same change over at most
@@ -1191,7 +1192,9 @@ export async function recalcComputed(
       const start = startOf(rows);
       const page = [typeId, start, limit];
       let records: StoredRow[];
-      if (typedTableOf(type)?.parent) {
+      // Rows written once cannot change under the slice, and the app roles may not lock them.
+      const fixed = writtenOnce(type);
+      if (typedTableOf(type)?.parent && !fixed) {
         const next = await tx.query<{ id: string }>(
           `select r.id::text as id from ${table} r
             where r.type_id = $1::uuid and r.deleted_at is null
@@ -1209,7 +1212,7 @@ export async function recalcComputed(
             and ($2::uuid is null or r.id > $2::uuid)
           order by r.id
           limit $3::int
-          for update of r`,
+          ${fixed ? '' : 'for update of r'}`,
           page,
         );
       }

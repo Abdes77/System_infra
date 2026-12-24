@@ -4,9 +4,11 @@
 // `links.ts`) call these two functions and nothing of the four steps on their own, so a step added
 // later (files) is added here once and runs on every path. T03S08 added the unique keys: a save
 // writes the keys of its changed unique fields (and is refused with `not_unique` when another
-// record holds the value), a delete frees the record's keys.
+// record holds the value), a delete frees the record's keys. A type whose table is registered
+// `history: false` gets every step but the history row (records.md §1.5, §6.13).
 import type { TenantWriteTx } from '@erp/db';
 import type { FieldValue, RecordTypeDef, Values } from '../contract.ts';
+import { writtenOnce } from '../model/typed-tables.ts';
 import { claimFiles, detachFiles } from './attachments.ts';
 import { type VersionRow, writeVersion } from './history.ts';
 import { maintainIndex } from './index-entries.ts';
@@ -25,7 +27,8 @@ export type WriteChanges = Record<string, [FieldValue | null, FieldValue | null]
  * follow the changed `attachment` fields (`ValidationError` `unknown_file` for an added id that
  * cannot be claimed: by `version.actorUserId`, the saving user, only their own uploads; by a
  * system write, with neither a user nor a staff member, only files with `uploaded_by` null; by a
- * staff write without a user, none), and `version` is written as the history row.
+ * staff write without a user, none), and `version` is written as the history row, unless the rows of
+ * `type` are written once (`writtenOnce`).
  *
  * `newRowAllowed` is the caller's permission check on the new row (permissions.md §4.2, §4.3 step
  * 4); a system write has none. It runs once the link rows follow the new values, so a link-rule
@@ -54,13 +57,13 @@ export async function afterSave(
     { userId: version.actorUserId ?? null, staffId: version.actorStaffId ?? null },
     changes,
   );
-  await writeVersion(tx, version);
+  if (!writtenOnce(type)) await writeVersion(tx, version);
 }
 
 /**
  * After a remove set `deleted_at` on record `id` of `type`: its own link rows and unique keys are
  * released, its files are detached, its search row and index entries go (a soft-deleted record has none), and `version` is written as
- * the history row.
+ * the history row, unless the rows of `type` are written once (`writtenOnce`).
  */
 export async function afterRemove(
   tx: TenantWriteTx,
@@ -73,5 +76,5 @@ export async function afterRemove(
   await detachFiles(tx, type, id);
   await removeSearchIndex(tx, type.id, id);
   await maintainIndex(tx, type, id);
-  await writeVersion(tx, version);
+  if (!writtenOnce(type)) await writeVersion(tx, version);
 }

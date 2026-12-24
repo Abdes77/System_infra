@@ -4,10 +4,22 @@
 // (`list`'s `action`). Every condition is compiled by `compileRule` (condition.ts), the compiler
 // of the read and write rules, so an action's `when` and its link-rule branches mean exactly what
 // they mean on a read. A named action always needs `read`: a record the caller may not read is
-// never one on which a named action holds.
-import { ForbiddenError } from '@erp/db';
-import type { AccessRule, RecordTypeDef, TypePolicy } from '../contract.ts';
-import { type CompiledRule, compileRule } from './condition.ts';
+// never one on which a named action holds. `allowsInChange` answers the same inside the transaction
+// of a change, for server code that writes rows the store does not write (docs/design/part-16.md).
+import { type Actor, ForbiddenError, type TenantWriteTx } from '@erp/db';
+import type {
+  AccessPolicy,
+  AccessRule,
+  RecordTypeDef,
+  SchemaView,
+  TypePolicy,
+} from '../contract.ts';
+import {
+  type CompiledRule,
+  compileRule,
+  type RowCondition,
+  type RuleContext,
+} from './condition.ts';
 import {
   type ReadAccess,
   readAccessOrNull,
@@ -54,14 +66,18 @@ const isNamed = (action: string): boolean => !RULE_ACTIONS.includes(action);
  * `export`): its condition is already among the read conditions, so it is not added twice (the
  * same rows, without testing the read condition and its branches a second time on every row).
  */
-function isReadRule(ctx: StoreContext, type: RecordTypeDef, action: unknown): boolean {
+function isReadRule(
+  ctx: Pick<RuleContext, 'policy'>,
+  type: RecordTypeDef,
+  action: unknown,
+): boolean {
   if (typeof action !== 'string') return false;
   const policy = ctx.policy.types[type.id] ?? ctx.policy.all;
   return policy !== undefined && ruleOf(policy, action) === policy.read;
 }
 
 /** The compiled rule of `action` on `type` under the store's policy; null when it never allows. */
-function actionRule(ctx: StoreContext, type: RecordTypeDef, action: unknown): CompiledRule {
+function actionRule(ctx: RuleContext, type: RecordTypeDef, action: unknown): CompiledRule {
   if (typeof action !== 'string') return null;
   const policy = ctx.policy.types[type.id] ?? ctx.policy.all;
   if (!policy) return null;
@@ -137,4 +153,61 @@ export async function allows(
     );
     return rows.length > 0;
   });
+}
+
+/**
+ * Whether the action `action` of `policy` holds on every one of the records `recordIds` of
+ * `typeId`, as the running change sees them: a row it inserted or changed itself included. One
+ * statement for all ids, on `c.tx` alone. The rule is `actionRule`'s, so it means what it means in
+ * `allows`; of the store's `db` the compiler takes the tenant, which is the transaction's.
+ *
+ * An id that is no UUID, names no live record of the type or a record of another tenant makes the
+ * answer false; an empty list is true, whatever the rule; an unknown type is `NotFoundError`.
+ *
+ * `read` and every named action need the type's read rule on the rows too, as in `allows`. `create`,
+ * `update` and `delete` do not: a create of the store proves its rule on the new row without
+ * asking for read (`holdsOn`, access.ts). A caller that shows a row must ask for `read` itself.
+ *
+ * `policy` may be the caller's as it is: `effectivePolicy` adds hidden and read-only fields only,
+ * which no rule looks at.
+ */
+export async function allowsInChange(
+  c: { tx: TenantWriteTx; schema: SchemaView; actor: Actor; now?: () => Date },
+  policy: AccessPolicy,
+  typeId: string,
+  action: string,
+  recordIds: readonly string[],
+): Promise<boolean> {
+  const { tx, schema, actor } = c;
+  const type = typeOf(c, typeId);
+  if (recordIds.length === 0) return true;
+  const ctx: RuleContext = {
+    db: { tenantId: tx.tenantId },
+    schema,
+    policy,
+    actor,
+    now: c.now ?? (() => new Date()),
+  };
+  const rule = actionRule(ctx, type, action);
+  if (rule === null) return false;
+  const conditions: (RowCondition | null)[] = [rule.condition];
+  if (isNamed(action) && !isReadRule(ctx, type, action)) {
+    const read = actionRule(ctx, type, 'read');
+    if (read === null) return false;
+    conditions.push(read.condition);
+  }
+  const ids = [...new Set(recordIds)];
+  if (!ids.every((id) => typeof id === 'string' && UUID.test(id))) return false;
+  const params: unknown[] = [type.id, ids];
+  const where = [
+    'r.type_id = $1::uuid',
+    'r.id = any($2::uuid[])',
+    'r.deleted_at is null',
+    ...conditions.flatMap((condition) => (condition ? [condition(params)] : [])),
+  ];
+  const [row] = await tx.query<{ n: number }>(
+    `select count(*)::int as n from ${tableOf(type)} r where ${where.join(' and ')}`,
+    params,
+  );
+  return Number(row?.n) === ids.length;
 }

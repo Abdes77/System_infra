@@ -43,6 +43,17 @@ export interface TypedTableDef {
   document?: { area: string; dateColumn: string; entityColumn: string };
   /** A line table: each row belongs to a row of a document table. */
   parent?: { table: string; column: string };
+  /**
+   * `false`: the rows are written once and never changed (the app roles hold no `UPDATE` on such a
+   * table), so there is no history to keep: no write adds a `record_versions` row, `history` of a
+   * record returns no entry, and no background write ever locks or changes a row. Default `true`.
+   */
+  history?: boolean;
+  /**
+   * The column lists that are unique among the live rows: each is covered by a unique index of the
+   * table `where deleted_at is null`.
+   */
+  keys?: readonly (readonly string[])[];
 }
 
 function freeze<T extends object>(value: T): Readonly<T> {
@@ -67,6 +78,14 @@ export function typedTable(name: string): TypedTableDef | null {
 /** The entry of the table a type is stored in; null for a `json` type and an unregistered table. */
 export function typedTableOf(type: RecordTypeDef): TypedTableDef | null {
   return type.storage === 'table' && type.table !== undefined ? typedTable(type.table) : null;
+}
+
+/**
+ * Whether the rows of the type are written once and never changed: its table is registered
+ * `history: false`. Every other type keeps its history, one on an unregistered table too.
+ */
+export function writtenOnce(type: RecordTypeDef): boolean {
+  return typedTableOf(type)?.history === false;
 }
 
 /** The column kind that holds a field type (records.md §2.1); null for an unknown type. */
