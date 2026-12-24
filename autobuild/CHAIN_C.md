@@ -1044,5 +1044,22 @@ check-in it created itself).
   and run the whole of packages/server's tests. T15U parks after its running step
   (T15US04c); until then chain C counts 13 with the track at the head (order 126 allows
   the head).
+- 24 December 2026, 02:50 UTC (the times I wrote into orders 182 to 203 run 20 to 30
+  minutes ahead of the clock; the board's own time stamps are right): main is 3dc414200
+  (pull request 155, nine tracks, landed before 171 under order 196; 171 stays at the head
+  and is not passed again; T14N merges that main). Orders 186, 193 and 198 went to every
+  running track. **The designs of parts 49, 53, 55 and 57 are fitted to part 48** and
+  reviewed again: head 91442ed28 on `claude/parts-49-53-55-57-design` (never lands), 36
+  tracks, 438 steps, 57 files listed in `autobuild/CHAIN_C_design_files.txt` on that branch;
+  12 must and 24 should, all musts repaired, the last repairs not reviewed again; ten points
+  for part 48 went to the board as order 203. **Their pull request waits for 182 in main**
+  (the needs name TIP8 to TIP14): then wake the design session to renew the shared files
+  against that main, and a small session with its own branch from main checks the 57 files
+  out, runs `pnpm check` and pushes; the chain session opens the pull request. The design
+  session is archived. T15U is parked and archived at 1019bdf87, 7 of 19 (wake when T15I
+  names a head with T15IS01b reviewed). **T16C is woken** in the free place (5 of 25; TWRK4,
+  TUI13 and TUI14 wait for it). TUI18's guard test for the four reserved names: f6b0f0617
+  (order 194). Lane: 171 (head), 174, 154, 163, 178, 182, 184. When 178 is number 2: wake
+  the repair session to merge main locally and push only at the head (orders 196, 197).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
