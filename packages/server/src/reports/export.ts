@@ -5,12 +5,13 @@
 // `report` with the row's language, time zone, variables and format: this file has no scope,
 // registry or notice code of its own. A PDF is rendered by `renderPdf` after every read has
 // ended (no transaction is open while it runs); a spreadsheet is written by `buildXlsx`. Nothing
-// here reads as the system.
+// here reads as the system. Like a server PDF, the file is built under the person's `export`
+// rules (`exportAccess`): a record they may read but not export is in no row and no figure.
 //
 // The records are read on the tenant's reporting copy when one is configured and usable (design
-// part 32, 2.14): through a second store built with exactly the dependencies of the person's own
-// (`storeDeps`) but its `db`, and the file says "Data as of". A copy that says "still being
-// prepared" is not the last word: the document is built again with the person's own store.
+// part 32, 2.14): through a second store of the same export access (`exportAccess`)
+// that differs only in its `db`, and the file says "Data as of". A copy that says "still being
+// prepared" is not the last word: the document is built again on the database itself.
 // Everything else (the output row, the access, images) is read, and everything is written, on
 // the database itself: a reporting handle never writes.
 //
@@ -23,11 +24,11 @@ import { getTenantDb, type Json, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type BuiltDocument, PrintLimitError } from '@erp/print';
 import { buildXlsx } from '@erp/print/xlsx';
-import { createRecordStore, type RecordStore } from '@erp/records';
+import type { RecordStore } from '@erp/records';
 import type { ScopeValue } from '@erp/records/expr';
 import { renderPdf } from '../adapters/pdf.ts';
 import { permissionsVersion } from '../context.ts';
-import { printAccess } from '../print/access.ts';
+import { exportAccess, printAccess } from '../print/access.ts';
 import { type BuildNotice, type BuiltPrint, buildPrint } from '../print/build.ts';
 import { PrintDeadlineError, PrintRenderError } from '../print/load.ts';
 import {
@@ -166,12 +167,17 @@ export async function exportReport(
   if (!features.includes(REPORT_PAGES_FEATURE)) throw new ReportExportError('report_feature_off');
 
   // As the row's person only: their roles now, their store.
-  const found = await printAccess(db, tenantId, row.userId, newId());
+  const requestId = newId();
+  const found = await printAccess(db, tenantId, row.userId, requestId);
   if (!found) throw new PrintRenderError('print_member_missing');
+  // The file is an export (design part 12, 2.14): rows, figures and totals come only from records
+  // whose type's `read` and `export` both hold for the person, as a server PDF does.
+  const actor = { userId: row.userId, staffId: null, requestId };
+  const exporting = exportAccess(db, found.access, actor);
   const format: OutputFormat = row.format === 'xlsx' ? 'xlsx' : 'pdf';
   const build = (store: RecordStore, dataAsOf?: () => Date | null): Promise<BuiltPrint> =>
     buildPrint({
-      access: { ...found.access, features },
+      access: { ...found.access, features, policy: exporting.policy },
       store,
       db,
       tenantId,
@@ -189,7 +195,7 @@ export async function exportReport(
   const copy = trackingAsOf(getTenantDb(tenantId, undefined, { copy: 'reporting' }));
   // When every read ran on the database itself (no usable copy), its refusal is the last word.
   const onCopy = noticingRefusal(
-    createRecordStore({ ...found.access.storeDeps, db: copy.db }),
+    exportAccess(copy.db, found.access, actor).store,
     () => !copy.databaseOnly(),
   );
   const built: BuiltPrint = await inLimits(async () => {
@@ -199,7 +205,7 @@ export async function exportReport(
     } catch (error) {
       if (!onCopy.refused()) throw error;
     }
-    return build(found.store);
+    return build(exporting.store);
   });
   inTime();
   const permVersion = permissionsVersion(

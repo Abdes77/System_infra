@@ -20,6 +20,10 @@ export interface FormatOptions {
   label?(typeId: string, id: string): string | undefined;
   /** Name of a person. */
   person?(userId: string): string | undefined;
+  /** Name of a company (`legalEntity`); without it a company value is its id. */
+  entity?(id: string): string | undefined;
+  /** Catalog text of a company `entity` does not know; without it such a value is its id. */
+  unknownEntity?: string;
 }
 
 export interface FormatField {
@@ -139,6 +143,11 @@ export function formatValue(field: FormatField, value: unknown, opts: FormatOpti
     case 'user': {
       const id = String(value);
       return opts.person?.(id) || id;
+    }
+    case 'legalEntity': {
+      // As `entityText` of the screen's formatter.
+      const id = String(value);
+      return opts.entity ? opts.entity(id) || (opts.unknownEntity ?? id) : id;
     }
     case 'orgUnit':
       // The unit's id, as a user without a name lookup (part 12, 2.6).

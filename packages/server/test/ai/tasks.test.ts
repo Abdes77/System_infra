@@ -20,7 +20,13 @@ afterEach(() => {
 
 describe('the task settings', () => {
   it('start with chat, workflow.step and builder.propose on the default model at high effort, with 1024 output tokens for the first two', () => {
-    expect(AI_TASKS).toEqual(['chat', 'workflow.step', 'builder.propose']);
+    expect(AI_TASKS).toEqual([
+      'chat',
+      'workflow.step',
+      'builder.propose',
+      'knowledge.playbook',
+      'intake.map',
+    ]);
     expect(AI_TASK_SETTINGS.chat).toEqual({
       model: 'default',
       effort: 'high',
@@ -47,6 +53,36 @@ describe('the task settings', () => {
       model: 'default',
       effort: 'medium',
       maxOutputTokens: 4096,
+    });
+    expect(taskSettings('chat')).toEqual(AI_TASK_SETTINGS.chat);
+  });
+
+  it('give knowledge.playbook the default model at high effort and 16000 output tokens (TKNW2S05)', () => {
+    expect(AI_TASK_SETTINGS['knowledge.playbook']).toEqual({
+      model: 'default',
+      effort: 'high',
+      maxOutputTokens: 16_000,
+    });
+    vi.stubEnv('AI_TASK_OVERRIDES', '{"knowledge.playbook":{"effort":"medium"}}');
+    expect(taskSettings('knowledge.playbook')).toEqual({
+      model: 'default',
+      effort: 'medium',
+      maxOutputTokens: 16_000,
+    });
+    expect(taskSettings('builder.propose')).toEqual(AI_TASK_SETTINGS['builder.propose']);
+  });
+
+  it('give intake.map the default model at high effort and 8192 output tokens (TIMPAS01A)', () => {
+    expect(AI_TASK_SETTINGS['intake.map']).toEqual({
+      model: 'default',
+      effort: 'high',
+      maxOutputTokens: 8192,
+    });
+    vi.stubEnv('AI_TASK_OVERRIDES', '{"intake.map":{"effort":"medium"}}');
+    expect(taskSettings('intake.map')).toEqual({
+      model: 'default',
+      effort: 'medium',
+      maxOutputTokens: 8192,
     });
     expect(taskSettings('chat')).toEqual(AI_TASK_SETTINGS.chat);
   });

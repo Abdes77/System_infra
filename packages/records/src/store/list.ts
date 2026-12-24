@@ -27,6 +27,7 @@ import {
 import { fits, isMoney } from '../expr/check.ts';
 import { parseExpr } from '../expr/schema.ts';
 import { compileExpr } from '../sql/compile.ts';
+import { actionAccess, listAction } from './actions.ts';
 import {
   accessIn,
   FieldNotReadyError,
@@ -277,7 +278,7 @@ function listParts(
 
   const keys = sortKeys(access, q.sort, params);
   const atoms = keys.flatMap((k) => k.atoms);
-  const fingerprint = queryFingerprint(type.id, filter, keys);
+  const fingerprint = queryFingerprint(type.id, filter, keys, listAction(q.action));
 
   let cursor: WalkCursor | null = null;
   if (q.cursor !== undefined) {
@@ -300,7 +301,10 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
   const type = typeOf(ctx, q?.typeId);
   // The states of the type's stored computed fields are read once, before the query is resolved:
   // a `read` field is unknown here, a stored one being recalculated is `field_not_ready` (§2.4).
-  const access = withReadiness(readAccess(ctx, type), await readinessOf(ctx, type));
+  // With `action` (design part 12, 2.14) the read conditions also carry the action's: the rows
+  // are those on which `read` and the action both hold; an action not allowed is refused here.
+  const read = actionAccess(ctx, type, readAccess(ctx, type), q.action);
+  const access = withReadiness(read, await readinessOf(ctx, type));
   const limit = limitOf(q.limit);
   // The refusals, before the database is touched; the SQL text of this call is not used.
   const checked = listParts(ctx, q, type, access, 'check');

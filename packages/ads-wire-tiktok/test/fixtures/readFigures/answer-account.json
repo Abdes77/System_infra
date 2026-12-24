@@ -1,0 +1,97 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1740302848100353",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "Two days of the account. Every metric is text."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "level": "account",
+    "from": "2026-12-01",
+    "to": "2026-12-30",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "list": [
+          {
+            "dimensions": {
+              "stat_time_day": "2026-12-02 00:00:00",
+              "advertiser_id": "7000000000000000001"
+            },
+            "metrics": {
+              "spend": "114.68",
+              "impressions": "10790",
+              "clicks": "215",
+              "onsite_form": "3",
+              "form": "1",
+              "total_complete_payment_rate": "0.00"
+            }
+          },
+          {
+            "dimensions": {
+              "stat_time_day": "2026-12-01 00:00:00",
+              "advertiser_id": "7000000000000000001"
+            },
+            "metrics": {
+              "spend": "0.70",
+              "impressions": "52",
+              "clicks": "0",
+              "onsite_form": "0",
+              "form": "0",
+              "total_complete_payment_rate": "0.00"
+            }
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 2,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "day": "2026-12-02",
+        "level": "account",
+        "id": "7000000000000000001",
+        "spendMinor": 11468,
+        "impressions": 10790,
+        "clicks": 215,
+        "leads": 4,
+        "valueMinor": 0
+      },
+      {
+        "day": "2026-12-01",
+        "level": "account",
+        "id": "7000000000000000001",
+        "spendMinor": 70,
+        "impressions": 52,
+        "clicks": 0,
+        "leads": 0,
+        "valueMinor": 0
+      }
+    ],
+    "nextCursor": null
+  }
+}

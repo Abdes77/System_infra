@@ -6,6 +6,7 @@ export const textBlock = defineBlock<TextSettings>({
   type: 'text',
   version: 1,
   feature: 'core',
+  audiences: ['members', 'portal'],
   settings: textSettings,
   migrate: (settings) => textSettings.parse(settings),
   slots: 'children',

@@ -29,6 +29,8 @@ import {
 const NAME = `erp_rep_csv_${newId().replaceAll('-', '').slice(-12)}`;
 /** The deals of the workspace: more than two pages of the export (`PAGE` is 200). */
 const DEALS = 450;
+/** The deals are imported in parts, each in its own hook: a slow machine needs seconds for one. */
+const PART = 90;
 /** A role that reads deals only with a probability of at least 0.5 and never sees the amount. */
 const CONDITIONAL_ROLE = newId();
 const conditionalRole: ConfigObject = {
@@ -50,6 +52,29 @@ const conditionalRole: ConfigObject = {
     },
   },
 } as ConfigObject;
+/** Reads every deal; exports none. */
+const NO_EXPORT_ROLE = newId();
+/** Reads every deal; exports those with a probability of at least 0.3 (more than one page). */
+const NARROW_EXPORT_ROLE = newId();
+const exportRole = (id: string, key: string, rule: Record<string, unknown>): ConfigObject =>
+  ({
+    id,
+    kind: 'role',
+    key,
+    rev: 1,
+    body: {
+      name: { en: key },
+      grants: {},
+      rules: { [DEAL]: { read: { allow: true }, actions: { export: rule } } },
+    },
+  }) as ConfigObject;
+const exportRoles = [
+  exportRole(NO_EXPORT_ROLE, 'x_csv_no_export', { allow: false }),
+  exportRole(NARROW_EXPORT_ROLE, 'x_csv_narrow_export', {
+    allow: true,
+    when: { v: 1, root: { op: 'gte', left: { field: PROBABILITY }, right: { value: 0.3 } } },
+  }),
+];
 
 interface Exported {
   csv: string;
@@ -82,11 +107,13 @@ const importCsv = async (m: Member, csv: string): Promise<Report> => {
   expect(res.status, JSON.stringify(res.data)).toBe(200);
   return res.data;
 };
-/** The CSV of `n` new deals named `<prefix> <i>`, with probabilities 0 to 0.9 and an amount. */
-const dealsCsv = (prefix: string, n: number): string =>
+/** The CSV of `n` new deals named `<prefix> <i>` from `first` on, with probabilities 0 to 0.9 and an amount. */
+const dealsCsv = (prefix: string, n: number, first = 0): string =>
   [
     'name,stage,probability,amount,amount_currency',
-    ...Array.from({ length: n }, (_, i) => `${prefix} ${i},lead,${(i % 10) / 10},${i * 100},EUR`),
+    ...Array.from({ length: n }, (_, k) => first + k).map(
+      (i) => `${prefix} ${i},lead,${(i % 10) / 10},${i * 100},EUR`,
+    ),
   ].join('\r\n');
 
 /** Sets this run's stand-in as the reporting copy of `main`. */
@@ -114,17 +141,19 @@ const expectAsOf = (out: Exported, at: number): number => {
 };
 
 beforeAll(async () => {
-  ws = await crmWorkspace('standard', [conditionalRole]);
+  ws = await crmWorkspace('standard', [conditionalRole, ...exportRoles]);
   await grantFeatures(ws.tenantId, ['records.csv']);
-  await setUserRoles(
-    ws.db,
-    { userId: null, staffId: null, requestId: 'csv-reporting-seed' },
-    ws.mover.userId,
-    [CONDITIONAL_ROLE],
-  );
-  const seeded = await importCsv(ws.members.admin, dealsCsv('Seeded', DEALS));
-  expect(seeded).toMatchObject({ rows: DEALS, created: DEALS, failed: 0 });
+  const seedActor = { userId: null, staffId: null, requestId: 'csv-reporting-seed' };
+  await setUserRoles(ws.db, seedActor, ws.mover.userId, [CONDITIONAL_ROLE]);
+  await setUserRoles(ws.db, seedActor, ws.members.sales.userId, [NO_EXPORT_ROLE]);
+  await setUserRoles(ws.db, seedActor, ws.members.viewer.userId, [NARROW_EXPORT_ROLE]);
 });
+for (let first = 0; first < DEALS; first += PART) {
+  beforeAll(async () => {
+    const seeded = await importCsv(ws.members.admin, dealsCsv('Seeded', PART, first));
+    expect(seeded).toMatchObject({ rows: PART, created: PART, failed: 0 });
+  });
+}
 afterEach(() => {
   setReportingProbeForTests(null);
   vi.unstubAllEnvs();
@@ -164,6 +193,41 @@ describe('TS9AS03: the CSV export reads the reporting copy', () => {
     expect(rows).toHaveLength(copied.rows);
     expect(copied.rows).toBe(DEALS / 2);
     for (const row of rows) expect(Number(row[at])).toBeGreaterThanOrEqual(0.5);
+    expect(await copyConnections()).toBeGreaterThan(0);
+  });
+
+  it('a role whose export is refused: FORBIDDEN on the copy too, and nothing is recorded', async () => {
+    withCopy();
+    const m = ws.members.sales;
+    const res = await answer<{ code: string }>(as(m).call('records.exportCsv', { typeId: DEAL }));
+    expect([res.status, res.data.code]).toEqual([403, 'FORBIDDEN']);
+    const recorded = await inTenant<{ id: string }>(
+      ws.tenantId,
+      `select id::text as id from tenant.audit_log
+        where tenant_id = $1::uuid and action = 'records.exported' and actor_user_id = $2::uuid`,
+      [ws.tenantId, m.userId],
+    );
+    expect(recorded).toEqual([]);
+    // It is the export that is refused: the same member reads the deals.
+    const read = await answer<{ rows: unknown[] }>(
+      as(m).call('records.list', { typeId: DEAL, limit: 5 }),
+    );
+    expect([read.status, read.data.rows.length]).toEqual([200, 5]);
+  });
+
+  it('a role with a narrower export condition: the same file as without a copy, only its rows', async () => {
+    const plain = await exportCsv(ws.members.viewer);
+    withCopy();
+    const copied = await exportCsv(ws.members.viewer);
+    expect(copied.csv).toBe(plain.csv);
+    expect(copied.rows).toBe(plain.rows);
+    expect(copied.truncated).toBe(plain.truncated);
+    const [header = [], ...rows] = parseCsv(copied.csv);
+    const at = header.indexOf('probability');
+    expect(at).toBeGreaterThan(0);
+    expect(rows).toHaveLength(copied.rows);
+    expect(copied.rows).toBe((DEALS * 7) / 10);
+    for (const row of rows) expect(Number(row[at])).toBeGreaterThanOrEqual(0.3);
     expect(await copyConnections()).toBeGreaterThan(0);
   });
 

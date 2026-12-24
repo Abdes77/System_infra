@@ -463,5 +463,12 @@ async function main(argv) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   onSignals();
-  main(process.argv.slice(2)).then((code) => process.exit(code));
+  main(process.argv.slice(2)).then(
+    (code) => process.exit(code),
+    // `status` and the reading of the arguments are outside the try of `main`.
+    (error) => {
+      console.error(`replica: ${error?.message ?? error}`);
+      process.exit(1);
+    },
+  );
 }

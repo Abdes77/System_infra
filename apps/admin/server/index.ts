@@ -1,6 +1,11 @@
 import { pathToFileURL } from 'node:url';
 import { assertSafeDbRole, setDbRole, UnsafeDbRoleError } from '@erp/db';
-import { adminKeysProblem, adminSecretProblem, createAdminApp } from '@erp/server-admin';
+import {
+  API_SERVER_OPTIONS,
+  adminKeysProblem,
+  adminSecretProblem,
+  createAdminApp,
+} from '@erp/server-admin';
 import { serve } from '@hono/node-server';
 
 // The staff API at /api (`GET /api/health` included), staff sign-in at /api/auth, and the staff
@@ -31,7 +36,7 @@ export async function start(port: number): Promise<void> {
     console.error(`admin API refuses to start: unsafe database role (${reason})`);
     process.exit(1);
   }
-  serve({ fetch: app.fetch, port });
+  serve({ fetch: app.fetch, port, serverOptions: API_SERVER_OPTIONS });
   console.log(`admin API listening on ${port}`);
 }
 
