@@ -15,10 +15,18 @@
 --    it calls the former, once it was decided that the event counts) and a statement by hand.
 -- 2. The same is done once for the dates that are stored: those before the start of the debt that runs,
 --    or, when none runs, those that have passed.
--- 3. One date stays in both when it has passed: the shut date of a trial that ended without a payment. It
+-- 3. One date stays, at a start of the clock and in the clean-up, when it has passed: the shut date of a
+--    trial that ended without a payment (a clock that stops was paid: it clears that one too). It
 --    says until when that customer reads (rule 3 of `billing_state`); without it a closed trial would open
 --    again. A trial that still runs loses such a date: it would close at its end, without the policy's
 --    read-only days.
+-- 4. The clean-up undoes no decision staff made about the debt that runs; `staff_audit` tells them.
+--    A date from before the start of the debt was still given while it ran when `overrides.setGrace` wrote
+--    it: that takes dates in the past, and the billing tab of the releases before sent it ("shut since
+--    last week", "20 days less"; `overrides.setStage` refuses them). It stays until the debt is settled.
+--    So does an older lock date when staff gave a shut date during this debt, by either: `billing_state`
+--    shuts nobody before the lock date, so without it a customer they shut would be open again. And so
+--    does a shut date that had passed when it was given to a trial that still runs (no read-only days).
 --
 -- Locks: the row of `tenant_billing`, then that of `tenant_overrides`, the order of `trials.extend` and of
 -- the deletion of a customer; `overrides.setStage` takes the second alone. The updates of the trigger name
@@ -73,7 +81,15 @@ update platform.tenant_overrides o
    set grace_until = null
  where o.grace_until < coalesce(
          (select b.past_due_since from platform.tenant_billing b where b.tenant_id = o.tenant_id),
-         now());
+         now())
+   and not exists (select 1 from platform.staff_audit a, platform.tenant_billing b
+                    where b.tenant_id = o.tenant_id
+                      and a.action in ('overrides.setGrace', 'overrides.setStage')
+                      and lower(a.target) = 'tenant:' || b.tenant_id
+                      and (a.detail -> 'input' ->> 'graceUntil' is not null
+                           or (a.detail -> 'input' ->> 'shutUntil' is not null
+                               and o.shut_until is not null))
+                      and a.at >= b.past_due_since);
 
 update platform.tenant_overrides o
    set shut_until = null
@@ -86,4 +102,11 @@ update platform.tenant_overrides o
                       and not exists (
                         select 1 from auth.subscription s
                          where s.reference_id = b.tenant_id
-                           and s.status not in ('incomplete', 'incomplete_expired', 'paused')));
+                           and s.status not in ('incomplete', 'incomplete_expired', 'paused')))
+   and not exists (select 1 from platform.staff_audit a, platform.tenant_billing b
+                    where b.tenant_id = o.tenant_id
+                      and a.action = 'overrides.setGrace'
+                      and lower(a.target) = 'tenant:' || b.tenant_id
+                      and a.detail -> 'input' ->> 'shutUntil' is not null
+                      and a.at >= coalesce(b.past_due_since,
+                                           case when b.trial_ends_at > now() then o.shut_until end));

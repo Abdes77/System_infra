@@ -200,12 +200,12 @@ describe('the clock of an overdue payment and the fixed dates', () => {
 });
 
 describe('the file', () => {
-  /** Runs `work` in a transaction with empty temporary copies of the two tables, and rolls back. */
+  /** Runs `work` in a transaction with empty temporary copies of the tables it uses, and rolls back. */
   async function onCopies(work: (run: SqlRunner['query'], tx: SqlRunner) => Promise<void>) {
     const done = new Error('rolled back');
     await authDb('migrator')
       .transaction(async (tx) => {
-        for (const table of ['tenant_billing', 'tenant_overrides']) {
+        for (const table of ['tenant_billing', 'tenant_overrides', 'staff_audit']) {
           await tx.query(`create temp table ${table} (like platform.${table} including defaults)`);
         }
         await work(
@@ -219,6 +219,26 @@ describe('the file', () => {
         if (error !== done) throw error;
       });
   }
+
+  /** The audit row of a staff change of `id`, `day` days from now (packages/server-admin/src/audit.ts). */
+  const given = (
+    run: SqlRunner['query'],
+    id: string,
+    action: string,
+    day: number,
+    input: Record<string, unknown>,
+  ) =>
+    run(
+      `insert into platform.staff_audit (id, at, action, target, detail)
+       values ($1::uuid, now() + make_interval(days => $2::int), $3, $4, $5::text::jsonb)`,
+      [
+        uuid(),
+        day,
+        action,
+        `tenant:${id.toUpperCase()}`,
+        JSON.stringify({ input: { tenantId: id, ...input }, requestId: 'r' }),
+      ],
+    );
 
   it('clears the stored dates that belong to no debt of now, touches nothing else, and may run again', async () => {
     const paid = await subscribe(uuid(), 'active');
@@ -252,6 +272,10 @@ describe('the file', () => {
           [id, days[2], days[3]],
         );
       }
+      // A change of an earlier debt, or of nobody's dates, is no decision about the debt that runs.
+      await given(run, rows[4]?.[1] as string, 'overrides.setGrace', -20, { shutUntil: 'a date' });
+      await given(run, rows[4]?.[1] as string, 'overrides.setGrace', -2, { shutUntil: null });
+      await given(run, rows[4]?.[1] as string, 'overrides.setStage', -2, { graceDays: 9 });
       // A customer that has no billing row at all.
       const alone = uuid();
       await run(
@@ -300,6 +324,106 @@ describe('the file', () => {
         [overdue],
       );
       expect((await read())['overdue, both dates passed since']).toEqual([false, false]);
+    });
+  });
+
+  it('undoes no decision staff made about the debt that runs, or about a trial that runs', async () => {
+    await onCopies(async (run) => {
+      type Change = [action: 'setGrace' | 'setStage', day: number, input: Record<string, unknown>];
+      const lock = { graceUntil: 'a date' };
+      const shut = { shutUntil: 'a date' };
+      // Days from now: the clock, the end of the trial, the lock date, the shut date; the last changes.
+      const rows: [string, (number | null)[], Change[], [boolean, boolean]][] = [
+        [
+          'shut with a date from before the debt',
+          [-20, null, null, -30],
+          [['setGrace', -1, shut]],
+          [false, true],
+        ],
+        [
+          'the lock date moved to before the debt',
+          [-5, null, -8, null],
+          [['setGrace', -1, lock]],
+          [true, false],
+        ],
+        [
+          'the same, the shut date is an old one',
+          [-5, null, -8, -30],
+          [['setGrace', -1, lock]],
+          [true, false],
+        ],
+        [
+          'shut by a date of this debt, the lock date is an old one',
+          [-5, null, -30, -1],
+          [['setStage', -2, shut]],
+          [true, true],
+        ],
+        [
+          'a shut date given and taken back',
+          [-5, null, -30, null],
+          [
+            ['setStage', -2, shut],
+            ['setStage', -1, { shutUntil: null }],
+          ],
+          [false, false],
+        ],
+        [
+          'more time given, the shut date is an old one',
+          [-5, null, 5, -30],
+          [['setStage', -2, lock]],
+          [true, false],
+        ],
+        [
+          'both given for the debt before',
+          [-5, null, -30, -20],
+          [['setGrace', -10, { ...lock, ...shut }]],
+          [false, false],
+        ],
+        [
+          'a trial that runs, shut with a date that had passed',
+          [null, 5, null, -3],
+          [['setGrace', -2, shut]],
+          [false, true],
+        ],
+        [
+          'a trial that runs, its shut date passed since',
+          [null, 5, null, -3],
+          [['setStage', -9, shut]],
+          [false, false],
+        ],
+        [
+          'no debt, given with a date that had passed',
+          [null, null, null, -3],
+          [['setGrace', -2, shut]],
+          [false, false],
+        ],
+      ];
+      const ids = rows.map(() => uuid());
+      for (const [n, [, [clock, trial, graceUntil, shutUntil], changes]] of rows.entries()) {
+        const id = ids[n] as string;
+        await run(
+          `insert into platform.tenant_billing (tenant_id, past_due_since, trial_ends_at)
+           values ($1::uuid, now() + make_interval(days => $2::int), now() + make_interval(days => $3::int))`,
+          [id, clock, trial],
+        );
+        await run(
+          `insert into platform.tenant_overrides (tenant_id, grace_until, shut_until)
+           values ($1::uuid, now() + make_interval(days => $2::int), now() + make_interval(days => $3::int))`,
+          [id, graceUntil, shutUntil],
+        );
+        for (const [action, day, input] of changes) {
+          await given(run, id, `overrides.${action}`, day, input);
+        }
+      }
+      for (const text of STATEMENTS) await run(text);
+      const found = await run(
+        `select tenant_id::text as id, grace_until is not null as grace, shut_until is not null as shut
+           from platform.tenant_overrides`,
+      );
+      const of = new Map(found.map((r) => [r.id, [r.grace, r.shut]]));
+      expect(Object.fromEntries(rows.map(([name], n) => [name, of.get(ids[n])]))).toEqual(
+        Object.fromEntries(rows.map(([name, , , stays]) => [name, stays])),
+      );
     });
   });
 });

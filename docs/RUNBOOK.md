@@ -264,9 +264,13 @@ Migration 5985 (TUI08S07b) belongs to the same release: from it on the fixed loc
 customer end with the debt, also with an old server: cleared when the overdue payment is settled, and when a new
 debt starts after them. It clears once the stored dates that no debt of now needs, so a customer who is read-only
 or shut only because of an old date is open again at that moment; the shut date of a trial that ended unpaid
-stays. To see beforehand which dates have passed: `select o.tenant_id, o.grace_until, o.shut_until,
+stays. So does an older date that staff gave while the present debt ran, as `platform.staff_audit` tells (the billing
+tab before this release took dates in the past, "shut since last week"): nobody whom staff shut on purpose for this debt is
+opened. A date somebody wrote into the table by hand has no such row: give it again on the billing tab before the
+release, or afterwards. To see beforehand which dates have passed: `select o.tenant_id, o.grace_until, o.shut_until,
 b.past_due_since from platform.tenant_overrides o left join platform.tenant_billing b on b.tenant_id =
-o.tenant_id where o.grace_until < now() or o.shut_until < now()`; with a `past_due_since`, only a date before it is cleared.
+o.tenant_id where o.grace_until < now() or o.shut_until < now()`; with a `past_due_since`, only a date before it is
+cleared, and only when staff gave no date since.
 
 One day after the release, ask the platform database (reading only) and compare each row with Stripe:
 

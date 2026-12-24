@@ -317,6 +317,13 @@ export const trialsExtend = impl.trials.extend.handler(async ({ input, context, 
   const reason = cleanReason(input.reason);
 
   await authDb('admin').transaction(async (tx) => {
+    // The overrides row first, as `overrides.*` does (its foreign key then locks the customer): made
+    // under the lock below, a first save of staff at the same moment and this one waited for each other.
+    await tx.query(
+      `insert into platform.tenant_overrides (tenant_id)
+       select id from platform.tenants where id = $1::uuid on conflict do nothing`,
+      [input.tenantId],
+    );
     const [tenant] = await tx.query<{ status: string }>(
       'select status from platform.tenants where id = $1::uuid for update',
       [input.tenantId],
@@ -338,10 +345,6 @@ export const trialsExtend = impl.trials.extend.handler(async ({ input, context, 
     if (tenant.status === 'closed' || !trial?.trial_ends_at || !cardless) {
       refuse(errors, [{ path: 'tenantId', code: 'no_trial' }]);
     }
-    await tx.query(
-      'insert into platform.tenant_overrides (tenant_id) values ($1::uuid) on conflict do nothing',
-      [input.tenantId],
-    );
     await tx.query(
       'update platform.tenant_billing set trial_ends_at = $2::timestamptz where tenant_id = $1::uuid',
       [input.tenantId, (until as Date).toISOString()],
