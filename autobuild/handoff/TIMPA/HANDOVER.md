@@ -12,18 +12,17 @@ Written 24 December 2026, at "ready", on `claude/final-build-timpa`. The rules a
   37ff45fe9, which differs by the hand-over file; K6 79 ms, 318.85 kB; K1 0 leaks.
 - On 46f31a052: typecheck, lint, check, both `--reviewed` checks, the test folders the merge touches (38,180 passed, 52
   skipped) and `pnpm kpi:k1 --gate` (0 leaks, 3,490 cases). The full verify and the browser tests were not run on it.
-- Pull request 204 is open and in the lane. Main ad16bedf9 is merged LOCALLY (3a9d3ab50) and NOT PUSHED, by the lane's rule.
-  On it: `pnpm verify` exit 0 (91,124 passed, 63 skipped, 3,290 s), K1 0 leaks (3,614 cases), `pnpm test:e2e` exit 0.
+- Pull request 204 is at the head of the lane and pushed. It holds main 615c860cc (bb2831fd3).
+  On main ad16bedf9 (3a9d3ab50): `pnpm verify` exit 0 (91,124 passed, 63 skipped), `pnpm test:e2e` exit 0 (196 passed).
+  Main gained only documents after that; on bb2831fd3: typecheck, lint, check, K1 0 leaks (3,614 cases), 8,063 tests.
   `node tools/checks/report.mjs` fails with 8 lines, the same on main alone: main's own.
 - The findings are in `autobuild/FINDINGS.md`, TIMPA-F1 to F5.
 
 ## What comes next, in order
 
-1. "ready" was sent to the chain session on 24 December 2026; it opens the pull request and puts it in the lane.
-2. After "ready": no merge of main and no push until the chain session says "at the head, merge main". Then merge main
-   once, run typecheck, lint, check, the tests of the changed packages (`packages/intake/`, `packages/server/test/intake/`,
-   `packages/server/test/ai-eval`, `packages/server/test/ai`, `packages/api-contract`, `tools/kpi/test/intake-map.test.ts`)
-   and the two `--reviewed` checks, push, tell the new head. This track opens no pull request and merges none.
+1. The chain session merges pull request 204 when GitHub's `verify` and `e2e` are green on its head. A red caused by this
+   track is repaired by its cause; push nothing else.
+2. When it answers "merged": delete the check-in and stop.
 
 ## Before any run
 
