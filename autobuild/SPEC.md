@@ -23,7 +23,7 @@ Before writing a piece that is not special to this product, look for an installe
 
 - **Q46.100 Table and key.** Tenant `4640`; `assistant.share`, off; group `screens` gains `share`, `sharedGet`, `sharedList`, `sharedRevoke` (design 4.6).
 - **Q46.101 Sharing.** `screens.share` checks the screen for the sender (`checkScreen`), so nothing the sender may not see is stored; only ids of the tenant's published configuration pass, so personal fields fall out. `title` is what the sender types in the share form (at most 120 characters, default the catalog text "Shared screen"); the screen's own title is not taken over, and the assistant leaves `title` empty. A repeated `commandId` answers the first share. At most 50 a user a day (`share_day`), 5 addresses each.
-- **Q46.102 The live link.** `sharedGet({ id })`: any member of the workspace signed in; not expired, not revoked, the owner still a member; else `NOT_FOUND`. For anybody but the owner the answer is `trimScreen(…, { dropText: true })` (no text of the screen, no block sorted or filtered by something hidden, no typed filter value), the number of parts missing, the typed title and the owner's name. No value of a record, ever. Nothing left: `removed` and an empty screen.
+- **Q46.102 The live link.** `sharedGet({ id })`: any member of the workspace signed in, by whatever way of signing in, a person and never an API key (tenancy.md 6.8, 6.9); not expired, not revoked, the owner still a member; else `NOT_FOUND`. For anybody but the owner the answer is `trimScreen(…, { dropText: true })` (no text of the screen, no block sorted or filtered by something hidden, no typed filter value), the number of parts missing, the typed title and the owner's name. No value of a record, ever. Nothing left: `removed` and an empty screen.
 - **Q46.103 The path** `/shared/<id>` in the client app: signed in as everywhere, draws `AnswerScreen`, says how many parts this person may not see. Not signed in: the normal sign-in, then the page. Outside the workspace nothing is shown.
 - **Q46.104 The fixed copy.** `mayExport(ctx)` (tenant has `records.csv` or `reports.export`) and `mayExportTypes` (the sender may export records of at least one type on the screen), else `share_no_export`. The copy holds only what the sender may export at the moment of sending, built with `exportAccess` as report files are; it says so when that is less than they may read, and records left out are not counted as missing parts. Job `screens.share.send`: access of the sender as of now; `permissionsVersion` differs from the one at the request: nothing sent, state `rights_changed`, the sender is notified. The screen becomes a report page in memory (`figure` and `chart` and `list` to their report blocks, `board`, `calendar` and `detail` to a list, `text` as text; a block without a counterpart is named in the copy); the PDF is attached; no copy is kept.
 - **Q46.105 The mail.** Catalog texts in the sender's language: who shares, the title, the note as plain text, the link or the PDF. A member's address goes as `member`, any other as `external`. A link to an outside address says that only users of the workspace can open it.
@@ -69,7 +69,8 @@ reviewer writes. "The strongest model" in `autobuild/ORCHESTRATOR.md` (rescue, r
 
 ## When TAS10 is merged
 
-After TAS5S09r. That step is of kind `integrate`, so its gate issues nothing and the tree is clean: `pause`, merge TAS10's branch **with its run archived** (`autobuild/archive/TAS10/`, its review TAS10S08 with `Verdict: ships`), keep both sides in the shared lists (keys in the order
+**Done on 24 December 2026**: TAS10 came with main d156b873f (`autobuild/reports/merge-main-d156b873f.md`), its run archived and its review with `Verdict: ships`; the briefs TAS5S10r to S17r were compared with the merged code
+(`autobuild/PLAN_REVIEW.md`, "Corrections during the build"). As it was planned: after TAS5S09r. That step is of kind `integrate`, so its gate issues nothing and the tree is clean: `pause`, merge TAS10's branch **with its run archived** (`autobuild/archive/TAS10/`, its review TAS10S08 with `Verdict: ships`), keep both sides in the shared lists (keys in the order
 `assistant.screens`, `assistant.share`; `screens: { ...screens, ...sharedScreens }` in both index files), `pnpm install`, commit, push, `resume`. Correct the briefs TAS5S10r to S13r first where TAS5S09r
 or the merged code says they no longer match, then `replan` when a step changed. The first check of TAS5S10r stops the step without the merge.
 
@@ -80,7 +81,7 @@ and the static phases) and TAS5S16b (the brief and checks of TAS5S16r with the n
 
 ## Frozen clauses changed
 
-`docs/contracts/permissions.md`, new clause 5.7 (design section 6), with a `- CONTRACT` line.
+`docs/contracts/permissions.md`, new clause 5.7 (design section 6), with a `- CONTRACT` line. 5.6 is main's (the device copy without a connection); TAS8's clause, 5.6 in the design, takes a later number.
 
 ## Out of scope
 
@@ -94,6 +95,10 @@ Links that open without the app; sharing by chat or telephone; sharing the assis
 
 ## Screens for later
 
+Written under the rule of 9 December 2026 (no new screen before the owner's mock-ups). **That rule ended on 23 December 2026** (`docs/REQUIREMENTS.md` section 23, order 79 on the board: every track builds its own screens with its feature, no
+new row in `autobuild/UI_DEFERRED.md`). No step of this plan builds a screen, and no track of part 59 names these three. **Open for the track session:** plan them as steps of their own before TAS5S16r (they need `apps/client`, `e2e` and a
+browser test, which all steps here protect), or write on the board which track builds them. Until one of the two is done TAS5S17r lists them in `docs/HUMAN_TODO.md` under `TAS5-3`, and `assistant.share` is switched on for nobody.
+
 | What the screen must do | Procedures |
 | --- | --- |
 | "Share": copy or live link, addresses, a note; what a copy means | `screens.share` |
@@ -103,4 +108,4 @@ Links that open without the app; sharing by chat or telephone; sharing the assis
 ## Steps
 
 `autobuild/plan.json` is the plan; the first outline of this spec is replaced by it (`autobuild/PLAN_REVIEW.md` says which step became which). TAS5S01 to S09 need no file of TAS10, TAS5S10r to S14 do. The path
-`/shared/<id>` (Q46.103) is built on the server only; the page waits for the owner's mock-ups (`autobuild/UI_DEFERRED.md`).
+`/shared/<id>` (Q46.103) is built on the server only; for the page see "Screens for later".
