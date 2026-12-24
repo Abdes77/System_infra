@@ -167,6 +167,7 @@ describe('what a person pastes', () => {
     ['shop.example.', SHOP, 'address'],
     ['bücher.example', 'https://xn--bcher-kva.example', 'address'],
     ['https://intranet', 'https://intranet', 'same'],
+    [`https://${'a'.repeat(292)}`, `https://${'a'.repeat(292)}`, 'same'],
   ])('%s is the site %s (%s)', (text, origin, from) => {
     expect(toOrigin(text)).toEqual({ origin, from });
   });
@@ -191,6 +192,7 @@ describe('what a person pastes', () => {
     ['shop.example:99999', 'address'],
     ['shop..example', 'address'],
     [`https://${'a.'.repeat(150)}example`, 'long'],
+    [`https://${'a'.repeat(293)}`, 'long'],
   ])('%s is refused (%s), and has its words', (text, problem) => {
     expect(toOrigin(text)).toEqual({ problem });
     expect(siteWords[problem]).toEqual(expect.any(String));
@@ -257,6 +259,21 @@ describe('adding a website chat', () => {
     document.documentElement.removeAttribute('style');
   });
 
+  it('keeps "Done" on when the workspace turns read-only after the chat was added', async () => {
+    await open();
+    await openAdd();
+    await type(field('name'), 'Shop chat');
+    await pressAndSettle(button(web.add));
+    await act(async () => {
+      queryClient.setQueryData(['me'], meOf({ features: FEATURES, stage: 'restricted' }));
+    });
+    await settle();
+    expect(document.querySelector('[data-slot="read-only-note"]')).not.toBeNull();
+    expect(line()).toContain(KEY);
+    await pressAndSettle(button(web.done));
+    expect(drawer()).toBeUndefined();
+  });
+
   it('leaves an empty greeting out', async () => {
     await open();
     await openAdd();
@@ -284,6 +301,8 @@ describe('adding a website chat', () => {
 
     await press(button(fill(web.site.removeNamed, { site: WWW })));
     expect(sites()).toEqual([SHOP]);
+    // What was just taken out is not offered again.
+    expect(has('[data-action="add-twin"]')).toBe(false);
     expect(slot('site-said')).toBe(fill(web.site.removed, { site: WWW }));
     expect(document.activeElement).toBe(field('site'));
 
@@ -331,6 +350,16 @@ describe('adding a website chat', () => {
     await type(field('site'), 'shop.example');
     expect(await enter(field('site'))).toBe(true);
     expect(sites()).toEqual([SHOP]);
+    // Enter that ends a composition is the keyboard's: what is typed stays.
+    await type(field('site'), 'other.example');
+    const composing = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true });
+    Object.defineProperty(composing, 'isComposing', { value: true });
+    await act(async () => {
+      field('site').dispatchEvent(composing);
+    });
+    expect(sites()).toEqual([SHOP]);
+    expect(field('site').value).toBe('other.example');
+    await type(field('site'), '');
     // With nothing typed Enter is the form's own.
     expect(await enter(field('site'))).toBe(false);
     expect(callsOf('inbox.channels.create')).toHaveLength(0);
@@ -392,6 +421,7 @@ describe('adding a website chat', () => {
     ],
     ['kind', 'inbox_channel_limit', null, words.errors.inbox_channel_limit],
     ['kind', 'feature_off', null, words.errors.feature_off],
+    ['settings', 'invalid_setting', null, words.errors.invalid_setting],
     ['inbox', 'inbox_not_bound', null, words.errors.inbox_not_bound],
     ['secrets', 'secrets_unavailable', null, words.errors.secrets_unavailable],
   ])(
@@ -422,6 +452,25 @@ describe('adding a website chat', () => {
       expect(callsOf('inbox.channels.create')).toHaveLength(1);
     },
   );
+
+  it('marks the site that was refused, not the one now in its place', async () => {
+    fake.answers['inbox.channels.create'] = () => {
+      throw invalid({ path: 'settings.allowedOrigins.0', code: 'invalid_setting' });
+    };
+    await open();
+    await openAdd();
+    await addSite(SHOP);
+    await addSite('other.example');
+    await pressAndSettle(button(web.add));
+    const marked = () =>
+      [...(drawer()?.querySelectorAll('[data-site]') ?? [])]
+        .filter((li) => li.textContent?.includes(web.site.refused))
+        .map((li) => li.getAttribute('data-site'));
+    expect(marked()).toEqual([SHOP]);
+    await press(button(fill(web.site.removeNamed, { site: SHOP })));
+    expect(sites()).toEqual(['https://other.example']);
+    expect(marked()).toEqual([]);
+  });
 
   it('marks the one refused site, until it is removed', async () => {
     fake.answers['inbox.channels.create'] = () => {
@@ -482,6 +531,22 @@ describe('editing a website chat', () => {
     expect(field('name').value).toBe('Front page');
     await pressAndSettle(button(web.save));
     expect(sent('inbox.channels.update').map((i) => i.expectedVersion)).toEqual([3, 7]);
+  });
+
+  it('sends back the settings read again after a conflict, not those it opened with', async () => {
+    fake.answers['inbox.channels.update'] = () => {
+      channels = [channel({ version: 7, settings: { allowedOrigins: [WWW], later: 'new' } })];
+      throw refusal('CONFLICT');
+    };
+    channels = [channel({ settings: { allowedOrigins: [SHOP], later: 'old' } })];
+    await open();
+    await openEdit();
+    await pressAndSettle(button(web.save));
+    await pressAndSettle(button(web.save));
+    expect(sent('inbox.channels.update')[1]?.settings).toStrictEqual({
+      allowedOrigins: [SHOP],
+      later: 'new',
+    });
   });
 
   it('says that the channel is gone', async () => {
@@ -562,6 +627,50 @@ describe('the line and its help', () => {
     expect(slot('snippet-help')).not.toContain('other.example');
   });
 
+  it("follows the list's current row, not the one the form opened with", async () => {
+    await open();
+    await openEdit();
+    expect(slot('snippet-help')).not.toContain(web.help.notActive);
+    channels = [channel({ status: 'paused', settings: { allowedOrigins: [SHOP] }, version: 4 })];
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['inbox', 'channels'] });
+    });
+    await settle();
+    expect(slot('snippet-help')).toContain(web.help.notActive);
+    expect(slot('snippet-help')).toContain(fill(web.help.notTwin, { site: WWW }));
+  });
+
+  it('says why the address could not be read, and reads it on "Try again"', async () => {
+    const answer = fake.answers['inbox.settings.get'] as () => unknown;
+    fake.answers['inbox.settings.get'] = () => {
+      throw refusal('SERVICE_UNAVAILABLE');
+    };
+    await open();
+    await openEdit();
+    expect(has('[data-slot="snippet"]')).toBe(false);
+    expect(slot('failed-call')).toContain(words.errors.SERVICE_UNAVAILABLE);
+    fake.answers['inbox.settings.get'] = answer;
+    const again = [...(drawer()?.querySelectorAll('button') ?? [])].find(
+      (b) => b.textContent === words.tryAgain,
+    );
+    await pressAndSettle(again as HTMLButtonElement);
+    expect(line()).toContain(`src="${ORIGIN}/widget/v1/chat.js"`);
+    expect(has('[data-slot="failed-call"]')).toBe(false);
+  });
+
+  it('says "Copied" of the line that was copied only', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async () => {} },
+    });
+    await open();
+    await openEdit();
+    await pressAndSettle(button(web.snippet.copy));
+    expect(slot('copy-status')).toBe(en.email.copy.done);
+    await type(field('title'), 'Another title');
+    expect(slot('copy-status')).toBe('');
+  });
+
   it('has nothing to add for a site allowed with and without www.', async () => {
     await open();
     await openEdit();
@@ -632,6 +741,49 @@ describe('ending all running chats', () => {
     await ask();
     await pressAndSettle(confirm());
     expect(slot('failed-call')).toBe(words.errors[code]);
+    expect(slot('renewed')).toBe('');
+  });
+
+  it('is off, and says why, until the current version could be read after a conflict', async () => {
+    const list = fake.answers['inbox.channels.list'] as () => unknown;
+    await open();
+    await openEdit();
+    fake.answers['inbox.widget.rotateKey'] = () => {
+      throw refusal('CONFLICT');
+    };
+    fake.answers['inbox.channels.list'] = () => {
+      throw refusal('SERVICE_UNAVAILABLE');
+    };
+    await ask();
+    await pressAndSettle(confirm());
+    expect(slot('conflict-note')).toContain(words.conflict.failed);
+    expect(actionOf('renew').getAttribute('aria-disabled')).toBe('true');
+    expect(describedBy(actionOf('renew'))).toBe(words.conflict.failed);
+    await ask();
+    expect(document.querySelector('[data-action="confirm-renew"]')).toBeNull();
+
+    channels = [channel({ version: 9 })];
+    fake.answers['inbox.channels.list'] = list;
+    const again = [...(drawer()?.querySelectorAll('button') ?? [])].find(
+      (b) => b.textContent === words.tryAgain,
+    );
+    await pressAndSettle(again as HTMLButtonElement);
+    expect(actionOf('renew').getAttribute('aria-disabled')).toBeNull();
+    await ask();
+    await pressAndSettle(confirm());
+    expect(sent('inbox.widget.rotateKey').map((i) => i.expectedVersion)).toEqual([3, 9]);
+  });
+
+  it('takes "renewed" away once something else is sent', async () => {
+    await open();
+    await openEdit();
+    await ask();
+    await pressAndSettle(confirm());
+    expect(slot('renewed')).toBe(web.renew.done);
+    fake.answers['inbox.channels.update'] = () => {
+      throw invalid({ path: 'name', code: 'invalid_name' });
+    };
+    await pressAndSettle(button(web.save));
     expect(slot('renewed')).toBe('');
   });
 

@@ -9652,3 +9652,4 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI18S07: the line's first colour is the workspace's `--primary` as drawn now, painted to `#rrggbb` by the browser when the design writes it another way; the first title is the workspace's name cut to 60 characters.
 - TUI18S07: `snippetOf` also writes invisible format characters (right-to-left marks) as references, so the copied line cannot be turned around, and leaves out what no HTML can carry (NUL, C1 controls, lone surrogates).
 - TUI18S07: `readiness.tsx` keeps the settings it has read when it notes a new binding, because the answer of `inbox.settings.bind` holds no `origin`.
+- TUI18S07 (review): after a conflict "End all running chats" is off and names the reason until the current version could be read; before, the question could be confirmed and nothing happened.

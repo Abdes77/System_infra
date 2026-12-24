@@ -97,6 +97,12 @@ describe('the line for the website', () => {
     });
   });
 
+  it('writes each sign that could end an attribute, in either quotes, as a reference', () => {
+    expect(snippetOf({ ...VALUES, title: `&<>"'\n` })).toContain(
+      'data-title="&amp;&lt;&gt;&quot;&#39;&#10;"',
+    );
+  });
+
   it('leaves out what no HTML can carry', () => {
     const line = snippetOf({ ...VALUES, title: 'A\0B\u0085C\u009fD\ud800E' });
     expect(line).toContain('data-title="ABCDE"');

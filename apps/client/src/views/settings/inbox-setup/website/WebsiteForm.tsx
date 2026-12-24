@@ -70,6 +70,7 @@ export function WebsiteForm({ channel, me, returnFocus, onClose }: ChannelFormPr
   const { t } = useTranslation('channels');
   const runtime = useQueryClient();
   const offId = useId();
+  const waitId = useId();
   const channels = useQuery({ ...channelsQuery(), ...AS_LOADED }, queryClient);
   // The channel as it was read for this form: what a change names and starts from. It moves only
   // when this form changed it or a conflict had it read again.
@@ -110,6 +111,8 @@ export function WebsiteForm({ channel, me, returnFocus, onClose }: ChannelFormPr
     const fresh = read.data?.items.find((c) => c.id === base?.id);
     if (fresh) setBase(fresh);
   });
+  // Until the current version is read, a renewal would only conflict again.
+  const waits = conflict.state === 'reading' || conflict.state === 'failed';
   const at = (path: string) => refusalAt(saving.error, path);
   const refused = sent.filter((_, n) => at(`${SITES}.${n}`) !== undefined);
   const stillRefused = refused.some((site) => sites.includes(site));
@@ -192,7 +195,7 @@ export function WebsiteForm({ channel, me, returnFocus, onClose }: ChannelFormPr
 
   const renew = () => {
     setAsking(false);
-    if (base === undefined || conflict.state === 'reading' || conflict.state === 'failed') return;
+    if (base === undefined) return;
     send({ what: 'renew', input: { id: base.id, expectedVersion: base.version } });
   };
 
@@ -217,6 +220,11 @@ export function WebsiteForm({ channel, me, returnFocus, onClose }: ChannelFormPr
       {readOnly ? (
         <span id={offId} className="sr-only">
           {t('readOnly')}
+        </span>
+      ) : null}
+      {waits ? (
+        <span id={waitId} className="sr-only">
+          {t(`conflict.${conflict.state}`)}
         </span>
       ) : null}
       {made ? (
@@ -380,7 +388,7 @@ export function WebsiteForm({ channel, me, returnFocus, onClose }: ChannelFormPr
             className="h-auto min-h-9 text-start whitespace-normal"
             working={saving.working}
             workingLabel={sending === 'renew' ? t('website.renew.working') : undefined}
-            offBecause={off}
+            offBecause={off ?? (waits ? waitId : undefined)}
             onClick={() => setAsking(true)}
           >
             {t('website.renew.button')}
