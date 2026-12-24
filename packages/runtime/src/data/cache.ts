@@ -149,7 +149,8 @@ export function clearClient(client: QueryClient, keepMe: boolean): void {
   void client.resetQueries({ type: 'active', predicate });
 }
 
-const cleared = new Set<() => void>();
+/** One entry per call of `onRuntimeCacheCleared`: a function given twice is held twice. */
+const cleared = new Set<{ listener: () => void }>();
 
 /**
  * Calls `listener` each time `clearRuntimeCache()` has run, for what is kept beside the query
@@ -157,18 +158,21 @@ const cleared = new Set<() => void>();
  * `clearClient`, which also runs on a new `permissionsVersion`: what was typed survives that.
  */
 export function onRuntimeCacheCleared(listener: () => void): () => void {
-  cleared.add(listener);
+  const entry = { listener };
+  cleared.add(entry);
   return () => {
-    cleared.delete(listener);
+    cleared.delete(entry);
   };
 }
 
 /** Empties every runtime cache: call it on sign-out. */
 export function clearRuntimeCache(): void {
   for (const client of live) clearClient(client, false);
-  for (const listener of cleared) {
+  // Over a copy: a listener that takes itself back and registers anew is not called again now.
+  for (const entry of [...cleared]) {
+    if (!cleared.has(entry)) continue;
     try {
-      listener();
+      entry.listener();
     } catch (error) {
       // One that fails must not keep the others from emptying what they hold.
       console.warn('a listener of the emptied runtime cache failed', error);

@@ -19,6 +19,7 @@ afterEach(async () => {
   await mounted?.unmount();
   mounted = undefined;
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const mount = async (over: Partial<MountBlockOptions> & { type: string }) => {
@@ -73,6 +74,33 @@ describe('mountBlock', () => {
     await press(block.host.querySelector('button'));
     expect(block.events).toEqual([{ event: 'click', payload: {} }]);
     expect(block.vars()).toEqual({ chosen: 'a', other: 'kept' });
+  });
+
+  it('ignores a variable the page does not have, as a page does', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const block = await mount({
+      type: 'button',
+      settings: { label: { en: 'Go' } },
+      vars: { chosen: null },
+      on: { click: { do: 'setVariable', name: 'chosn', value: { value: 'a' } } },
+    });
+    await press(block.host.querySelector('button'));
+    expect(block.vars()).toEqual({ chosen: null });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"chosn"'));
+    await expect(block.setVars({ chosn: 'a' })).rejects.toThrow(/"chosn"/);
+  });
+
+  it('keeps the variables as they are when a value is set again', async () => {
+    const block = await mount({
+      type: 'button',
+      settings: { label: { en: 'Go' } },
+      vars: { chosen: 'a' },
+      on: { click: { do: 'setVariable', name: 'chosen', value: { value: 'a' } } },
+    });
+    const before = block.vars();
+    await press(block.host.querySelector('button'));
+    expect(block.events).toHaveLength(1);
+    expect(block.vars()).toBe(before);
   });
 
   it('reads through the real data layer, and again after setVars()', async () => {
@@ -154,6 +182,16 @@ describe('templateRecordTypes', () => {
     expect(lead?.access.update).toEqual({ allow: true, when });
     expect(lead?.access.create).toEqual({ allow: false });
     expect(lead?.access.read).toEqual({ allow: true });
+  });
+
+  it('leaves out a type the member may do nothing with', () => {
+    const no = { allow: false } as const;
+    const types = templateRecordTypes({
+      lead: { read: no, create: no, update: no, delete: no },
+      task: { read: no },
+    });
+    expect(byKey('lead', types)).toBeUndefined();
+    expect(byKey('task', types)?.access.read).toEqual(no);
   });
 
   it('refuses a key the template does not have', () => {

@@ -114,6 +114,8 @@ export function templateRecordTypes(access: Access = {}): ResolvedRecordType[] {
     const { labelFieldId, ...body } = type.body;
     const allowed: Record<string, ResolvedAccess> = {};
     for (const action of ACTIONS) allowed[action] = rights[action] ?? { allow: true };
+    // As `resolveConfig`: a type the member may do nothing with is not there.
+    if (!ACTIONS.some((action) => allowed[action]?.allow)) return [];
     if (rights.export) allowed.export = rights.export;
     return [
       {
@@ -167,7 +169,7 @@ export interface MountBlockOptions {
   /** The tenant's feature keys: they replace those `api.me.get` answers. */
   features: readonly string[];
   access?: Access;
-  /** The page's variables as they start. */
+  /** The page's variables as they start; a block can set only these, as on a page. */
   vars?: Readonly<Record<string, ScopeValue>>;
   /** The node's actions by event, run as a page runs them. */
   on?: BlockNode['on'];
@@ -183,7 +185,7 @@ export interface MountedBlock {
   opened: { do: string; pageId: string; params: Record<string, ScopeValue> }[];
   /** The page's variables now. */
   vars(): Readonly<Record<string, ScopeValue>>;
-  /** Sets variables of the page, as another block of it would. */
+  /** Sets variables of the page, as another block of it would; throws for one not in `vars`. */
   setVars(values: Readonly<Record<string, ScopeValue>>): Promise<void>;
   unmount(): Promise<void>;
 }
@@ -228,13 +230,26 @@ export async function mountBlock({
   const client = createRuntimeQueryClient();
   const events: MountedBlock['events'] = [];
   const opened: MountedBlock['opened'] = [];
+  // As `OpenPageProvider`: an undeclared variable is ignored, an equal value draws nothing anew.
+  const setVariable = (name: string, value: ScopeValue) => {
+    if (!Object.hasOwn(initial, name)) {
+      console.warn(`setVariable ignored: mountBlock was given no variable "${name}"`);
+      return;
+    }
+    assign?.({ [name]: value });
+  };
   let vars: Readonly<Record<string, ScopeValue>> = initial;
   let assign: ((values: Readonly<Record<string, ScopeValue>>) => void) | undefined;
 
   function OpenPage() {
     const [state, setState] = useState(initial);
     vars = state;
-    assign = (values) => setState((before) => ({ ...before, ...values }));
+    assign = (values) =>
+      setState((before) =>
+        Object.entries(values).every(([name, value]) => Object.is(before[name], value))
+          ? before
+          : { ...before, ...values },
+      );
     const me = useQuery({ queryKey: ME_KEY, queryFn: () => api.me.get() });
     const userId = me.data?.user.id ?? null;
     const changes = useRecordChanges();
@@ -247,7 +262,7 @@ export async function mountBlock({
         pageId: 'page',
         scope,
         recordTypes,
-        setVariable: (name, value) => assign?.({ [name]: value }),
+        setVariable,
       }),
       [scope],
     );
@@ -255,11 +270,11 @@ export async function mountBlock({
       const open = (kind: string) => (pageId: string, params: Record<string, ScopeValue>) =>
         void opened.push({ do: kind, pageId, params });
       return createActionRunner({
-        scope: () => scope,
+        scope: () => ({ ...scope, now: new Date().toISOString() }),
         openPage: open('openPage'),
         openDrawer: open('openDrawer'),
         openModal: open('openModal'),
-        setVariable: pageScope.setVariable,
+        setVariable,
         changes,
         currentVersion: async (typeId, id) => {
           const row = await api.records.get({ typeId, id });
@@ -270,7 +285,7 @@ export async function mountBlock({
           throw new Error('mountBlock starts no workflow');
         },
       });
-    }, [scope, pageScope, changes]);
+    }, [scope, changes]);
     const page = useMemo(() => ({ pageScope, runner }), [pageScope, runner]);
     const emit = (event: string, payload: EventPayload = {}) => {
       events.push({ event, payload });
@@ -321,6 +336,11 @@ export async function mountBlock({
     opened,
     vars: () => vars,
     async setVars(values) {
+      for (const name of Object.keys(values)) {
+        if (!Object.hasOwn(initial, name)) {
+          throw new Error(`mountBlock was given no variable "${name}" in vars`);
+        }
+      }
       await act(async () => assign?.(values));
       await settle();
     },

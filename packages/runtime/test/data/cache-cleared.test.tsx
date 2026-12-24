@@ -73,6 +73,40 @@ describe('onRuntimeCacheCleared', () => {
     expect(stays).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a function that was given twice until both are taken back', async () => {
+    const shared = vi.fn();
+    const first = listen(shared);
+    const second = listen(shared);
+    first();
+    first();
+    await clear();
+    expect(shared).toHaveBeenCalledTimes(1);
+    second();
+    await clear();
+    expect(shared).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call a listener that registers anew twice in one clear, nor one taken back in it', async () => {
+    const gone = vi.fn();
+    let takeBackGone = () => {};
+    let calls = 0;
+    let takeBack = () => {};
+    const again = () => {
+      // Without the bound a failure here would never end.
+      if (++calls > 5) return;
+      takeBack();
+      takeBack = listen(again);
+      takeBackGone();
+    };
+    takeBack = listen(again);
+    takeBackGone = listen(gone);
+    await clear();
+    expect(calls).toBe(1);
+    expect(gone).not.toHaveBeenCalled();
+    await clear();
+    expect(calls).toBe(2);
+  });
+
   it('calls the others when one listener throws', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const stays = vi.fn();
