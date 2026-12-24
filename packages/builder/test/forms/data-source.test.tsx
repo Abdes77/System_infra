@@ -214,6 +214,31 @@ describe('the parameters', () => {
     expect(document.activeElement).not.toBe(document.body);
   });
 
+  it('show a stored value of another type as it is, with the right type to choose', async () => {
+    const host = await show({
+      ...START,
+      params: { city: { value: 'x' }, year: { value: 'Gent' }, open: { value: 'true' } },
+    });
+    const input = (name: string) => param(host, name).querySelector('input');
+    expect(input('year')?.value).toBe('Gent');
+    expect(input('open')?.value).toBe('true');
+    const type = byLabel(param(host, 'year'), 'Type') as HTMLSelectElement;
+    expect([...type.options].map((o) => o.textContent)).toEqual(['Number', 'Text']);
+    type.focus();
+    await setValue(type, 'number');
+    expect(now.value.params).toMatchObject({ year: { value: 0 } });
+    expect(input('year')?.type).toBe('number');
+    expect(document.activeElement).toBe(type);
+    // A value of the right type offers no type to choose.
+    expect(byLabel(param(host, 'city'), 'Type')).toBeFalsy();
+  });
+
+  it('show a stored null as no value', async () => {
+    const host = await show({ ...START, params: { year: { value: null } } });
+    expect(kindOf(host, 'year').value).toBe('none');
+    expect(param(host, 'year').querySelector('input')).toBeNull();
+  });
+
   it('of another source: those of the first are not dropped silently', async () => {
     const host = await show({ ...START, params: { city: { value: 'Luik' } }, columns: ['total'] });
     await setValue(byLabel(host, 'Data source'), CITIES);
@@ -253,6 +278,32 @@ describe('the columns', () => {
     expect(now.value.columns).toEqual(['name', 'total', 'old']);
     await click(button(host, 'Remove old'));
     expect(now.value.columns).toEqual(['name', 'total']);
+  });
+});
+
+describe('a form that is only opened', () => {
+  it.each([
+    ['of a new block', EMPTY],
+    ['of a stored one without the optional settings', { dataSourceId: ORDERS }],
+    ['with what the source no longer has', { ...START, params: { old: { value: 1 } } }],
+    ['with a value of another type', { ...START, params: { year: { value: 'Gent' } } }],
+  ])('%s writes nothing', async (_, initial) => {
+    const seen: unknown[] = [];
+    view = mount();
+    await view.render(
+      <SettingsForm
+        def={def}
+        value={initial}
+        lookups={lookups}
+        onChange={(next) => seen.push(next)}
+      />,
+    );
+    expect(seen).toEqual([]);
+  });
+
+  it('starts a new block with what the block itself takes for an absent setting', () => {
+    expect(EMPTY).toEqual({ dataSourceId: '', params: {}, pageSize: 25 });
+    expect(def.settings.parse({ dataSourceId: '' })).toEqual(EMPTY);
   });
 });
 

@@ -1025,6 +1025,7 @@
         "text": "Text",
         "number": "Number",
         "boolean": "Yes or no",
+        "date": "Date",
         "money": "Money",
         "amount": "Amount in minor units",
         "currency": "Currency"

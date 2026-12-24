@@ -408,6 +408,7 @@ describe('calls', () => {
 
   it.each([
     ['year', 'next year'],
+    ['year', '  '],
     ['open', 'maybe'],
     ['since', '2026-02-30'],
   ])('none for a value %s cannot take', async (name, value) => {
@@ -569,6 +570,21 @@ describe('the table', () => {
     expect(column('name')).toEqual(['Seven']);
     expect(column('total')).toEqual(['7']);
     expect(column('day')).toEqual(['—No value']);
+  });
+
+  it('tells two columns of one type apart by their keys', async () => {
+    const text = (key: string, name: string) => ({
+      key,
+      name: { en: name },
+      type: 'text' as const,
+    });
+    const columns = [text('from', 'From'), text('to', 'To')];
+    list = [{ ...PLAIN, columns }];
+    call.mockResolvedValue(answer([['Gent', 'Luik']], { columns }));
+    await show({ dataSourceId: PLAIN.id, columns: ['to', 'from'] });
+    expect(heads()).toEqual(['To', 'From']);
+    expect(column('to')).toEqual(['Luik']);
+    expect(column('from')).toEqual(['Gent']);
   });
 
   it('formats each type, and shows a value that does not fit its type as its text', async () => {

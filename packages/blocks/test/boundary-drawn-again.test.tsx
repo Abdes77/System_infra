@@ -42,3 +42,31 @@ it.each([false, true])('mounts a block once, preloaded: %s', async (preload) => 
   }
   expect(mounted).toHaveBeenCalledTimes(1);
 });
+
+it('replaces a component whose load failed when the block gets other settings', async () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const component = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({
+      default: ({ settings }: { settings: Greeting }) => <p>{settings.greeting}</p>,
+    });
+  const registry = createRegistry();
+  registry.register(greetingBlock({ component }));
+  const runtime = fakeRuntime(['core']);
+  view = mount();
+  const show = async (greeting: string) => {
+    const node = { id: 'n', type: 'greeting', v: 1, settings: { greeting } } as BlockNode;
+    await view?.render(
+      <BlockRuntimeContext.Provider value={runtime}>
+        <BlockBoundary registry={registry} node={node} />
+      </BlockRuntimeContext.Provider>,
+    );
+  };
+  await show('one');
+  expect(view.host.querySelector('[data-reason="chunk"]')).not.toBeNull();
+  await show('two');
+  expect(view.host.textContent).toBe('two');
+  expect(component).toHaveBeenCalledTimes(2);
+  logged.mockRestore();
+});

@@ -34,7 +34,8 @@ function fitted(type: DataSourceParam['type'], value: Exclude<ScopeValue, null>)
     case 'text':
       return String(value);
     case 'number': {
-      const n = typeof value === 'string' ? Number(value) : value;
+      // `Number` reads a text of spaces alone as 0.
+      const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
       return typeof n === 'number' && Number.isFinite(n) ? n : undefined;
     }
     case 'boolean':

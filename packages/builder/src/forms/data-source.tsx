@@ -3,7 +3,7 @@
 // a column the source no longer has stays visible until it is removed.
 import type { DataSourceParam } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
-import { type ReactNode, useId, useRef } from 'react';
+import { type ReactNode, useId, useRef, useState } from 'react';
 import { type PickerDataSource, useDataSourceScope, useErrors, useLookups } from './context.tsx';
 import { type LiteralKind, OperandEditor } from './OperandEditor.tsx';
 import { ErrorList, Group, SmallButton, selectClass } from './parts.tsx';
@@ -111,6 +111,14 @@ const isUnset = (operand: Operand | undefined): boolean =>
   operand === undefined ||
   (Object.hasOwn(operand, 'value') && (operand.value === null || operand.value === ''));
 
+/** The kind a stored literal is edited as: a parameter of `type` may still hold one of another. */
+function storedKind(type: DataSourceParam['type'], value: unknown): LiteralKind {
+  if (typeof value === 'number') return 'number';
+  if (typeof value === 'boolean') return 'boolean';
+  if (typeof value === 'string') return type === 'date' ? 'date' : 'text';
+  return LITERAL[type].kind;
+}
+
 /** One parameter: its name, type and whether it is required, and the operand that gives it. */
 function ParamRow({
   param,
@@ -127,6 +135,11 @@ function ParamRow({
   const { t } = useTranslation('builder');
   const errors = useErrors(path, true);
   const { kind, start } = LITERAL[param.type];
+  // A stored value of another type (the source's parameter changed) is shown as it is, never as 0
+  // or "no"; its kind stays on offer, so that the choice of the right one keeps the focus.
+  const stored = storedKind(param.type, value?.value);
+  const [other, setOther] = useState<LiteralKind | null>(null);
+  if (stored !== kind && stored !== other) setOther(stored);
   return (
     <div data-slot="data-source-param" data-param={param.name} className="flex flex-col gap-1.5">
       <p className="m-0 flex flex-wrap items-baseline gap-x-2 text-sm">
@@ -140,11 +153,15 @@ function ParamRow({
         label={param.name}
         kinds={[
           { kind: 'none', label: t('forms.dataSource.noValue'), bare: true },
-          { kind: 'value', label: t('forms.operand.value'), literals: [kind] },
+          {
+            kind: 'value',
+            label: t('forms.operand.value'),
+            literals: other ? [kind, other] : [kind],
+          },
           { kind: 'var', label: t('forms.operand.var') },
         ]}
         errors={errors}
-        value={value}
+        value={value?.value === null ? undefined : value}
         onChange={(next) => {
           if (Object.hasOwn(next, 'none')) onChange(undefined);
           else onChange(next.value === '' ? { value: start } : next);
@@ -183,7 +200,7 @@ export function DataSourceParams({
       ) : null}
       {declared.map((p) => (
         <ParamRow
-          key={p.name}
+          key={`${source?.id}:${p.name}:${p.type}`}
           param={p}
           path={[...path, p.name]}
           value={Object.hasOwn(value, p.name) ? (value[p.name] as Operand) : undefined}
