@@ -4,9 +4,9 @@
 // else. The vendor's answers are those of `fixtures/tiktok-token.json`. The app secret, the code, the
 // verifier and the token are searched for, in every form of `needles.ts`, in what the sign-ins left.
 import { format } from 'node:util';
-import { type Actor, platformApi } from '@erp/db';
+import { type Actor, platformApi, setTenantWorkLimit } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { setTenantWorkWaitMs, withConn } from '@erp/db/testing';
 import type { EgressResponse } from '@erp/egress';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
@@ -685,6 +685,71 @@ describe('a sign-in through both hops', () => {
     expect(done.location).toMatch(/^\/settings\/connections\?oauth=failed&code=[a-z0-9_]+$/);
     expect(vendor.requests).toHaveLength(1);
     await notConnected(moved.connectionId);
+  });
+
+  // The first hop reads the connection for a query with an `auth_code` (Q41.403), so the tenant's
+  // database can refuse it. It answers as every other route does (design part 30, 2.4; part 6, 2.9):
+  // come back shortly, with the state still there, never an internal error.
+  describe('the first hop while the database of the tenant refuses the read', () => {
+    const setState = (state: string | null) =>
+      withConn('migrator', 'tenant', (c) =>
+        c.query('select hosting.set_state($1::uuid, $2::text, null)', [ws.tenantId, state]),
+      );
+    const again = (params: [string, string][]) =>
+      app.as(null, platformAppHost()).get(`${OAUTH_CALLBACK_PATH}?${new URLSearchParams(params)}`);
+
+    async function expectLater(res: Response, status: number, code: string, seconds: number) {
+      const body = await res.text();
+      answers.push(JSON.stringify([...res.headers]), body);
+      expect(res.status, body).toBe(status);
+      expect(res.headers.get('retry-after')).toBe(String(seconds));
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(JSON.parse(body).json).toMatchObject({ code, data: { retryAfterSeconds: seconds } });
+    }
+
+    afterEach(async () => {
+      setTenantWorkWaitMs(null);
+      setTenantWorkLimit(ws.tenantId, { max: 4, enforce: false });
+      await setState(null);
+    });
+
+    it.each(['incoming', 'restored'])('a move or restore (%s) is TENANT_MOVING', async (state) => {
+      const { params } = await start();
+      await setState(state);
+      await expectLater(await again(params), 503, 'TENANT_MOVING', 30);
+      await setState(null);
+      expect((await finish(params)).location).toBe(OK);
+      watchTokens();
+    });
+
+    it('no place free under the cap on database work is TENANT_BUSY', async () => {
+      const { params } = await start();
+      setTenantWorkWaitMs(50);
+      setTenantWorkLimit(ws.tenantId, { max: 1, enforce: true });
+      let release = () => {};
+      const until = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let entered = () => {};
+      const running = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      const held = ws.db.read(async () => {
+        entered();
+        await until;
+      });
+      await running;
+      try {
+        await expectLater(await again(params), 429, 'TENANT_BUSY', 1);
+      } finally {
+        release();
+        await held;
+      }
+      setTenantWorkLimit(ws.tenantId, { max: 4, enforce: false });
+      expect((await finish(params)).location).toBe(OK);
+      watchTokens();
+    });
   });
 
   it('no secret, code, verifier or token in an answer, a location, a log line or a row', async () => {
