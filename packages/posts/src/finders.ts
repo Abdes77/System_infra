@@ -119,7 +119,7 @@ const MAIL_HOST = new RegExp(`${MAIL_LABEL}(?:\\.${MAIL_LABEL})+`, 'uy');
 const LAST_LABEL = /^\p{L}[\p{L}\p{M}]*\p{L}[\p{M}]*$/u;
 
 /** Mail addresses (rule 3). */
-function mailsIn(text: string): Found[] {
+export function mailsIn(text: string): Found[] {
   const found: Found[] = [];
   for (const match of text.matchAll(CHUNK)) {
     const chunk = match[0];
