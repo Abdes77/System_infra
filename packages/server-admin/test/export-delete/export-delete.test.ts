@@ -58,6 +58,8 @@ const UNUSED = { legacy: 'records_v2', split: 'records' } as const;
 const STAGE = ['restore_stage'];
 /** The ids noted while a type moves to its own table (part 33, `transient`): left out too. */
 const MOVE_NOTES = ['record_type_move_dirty'];
+/** Stored totals and the record versions they counted (TS9B), derived from the records: left out. */
+const TOTALS = ['totals_rollup_rows', 'totals_rollup_members'];
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
@@ -385,7 +387,7 @@ describe('tenant export and deletion', () => {
     };
     expect(manifest.tenantId).toBe(tenantId);
     const all = await tenantCounts(tenantId);
-    const left = [...DERIVED, ...STAGE, ...MOVE_NOTES, UNUSED[layout]];
+    const left = [...DERIVED, ...STAGE, ...MOVE_NOTES, ...TOTALS, UNUSED[layout]];
     for (const t of left) expect(all[t], t).toBeGreaterThan(0);
     const counts = Object.fromEntries(Object.entries(all).filter(([t]) => !left.includes(t)));
     for (const t of left) {

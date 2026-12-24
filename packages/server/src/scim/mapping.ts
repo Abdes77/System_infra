@@ -11,7 +11,7 @@
 // The directory's rows, the roles, and the units and groups are written in transactions of their own.
 // So nothing is taken as done when it was written: a recomputation reads again until it finds what
 // the directory says, and whichever of two at once writes last sees the other's work.
-import { effectiveConfig } from '@erp/config';
+import { effectiveConfig, isMemberRole } from '@erp/config';
 import { loadConfigInput } from '@erp/config/server';
 import {
   type Actor,
@@ -160,7 +160,7 @@ type Wanted = { [Kind in keyof Held]: Held[Kind] | undefined };
 
 /** A role, unit or group the map may give, by id. */
 interface Targets {
-  /** The roles the published configuration defines. */
+  /** The roles the published configuration defines for members. */
   roles: ReadonlySet<string>;
   units: ReadonlyMap<string, { archived: boolean; code: string | null }>;
   groups: ReadonlyMap<string, { archived: boolean }>;
@@ -473,11 +473,14 @@ export async function rolesOfJoining(
   return state?.features.includes(FEATURE_SCIM) ? [] : roleIds;
 }
 
-/** The roles the published configuration defines. */
+/**
+ * The roles the published configuration defines for members. A portal role is none of them, also when
+ * a stored map names one: no member is given one (design part 20, 2.10).
+ */
 async function definedRoles(db: TenantDb): Promise<ReadonlySet<string>> {
   const { layers, doc } = await loadConfigInput(db.tenantId);
   const { objects } = effectiveConfig({ layers, doc });
-  return new Set(objects.filter((o) => o.kind === 'role').map((o) => o.id));
+  return new Set(objects.flatMap((o) => (o.kind === 'role' && isMemberRole(o.body) ? [o.id] : [])));
 }
 
 // ---------- the map ----------

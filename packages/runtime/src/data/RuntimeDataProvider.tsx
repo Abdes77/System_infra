@@ -619,6 +619,8 @@ function useTotalsImpl(
     truncated: data?.truncated ?? false,
     ...(data?.capped ? { capped: true as const } : {}),
     ...(data?.conversion ? { conversion: data.conversion } : {}),
+    ...(data?.computedAt !== undefined ? { computedAt: data.computedAt } : {}),
+    ...(data?.advice ? { advice: data.advice } : {}),
     error: shown.error,
   };
 }
