@@ -2460,6 +2460,8 @@ export const intakeProjects = tenantSchema.table(
     previewRunId: uuid('preview_run_id'),
     createdAt: at('created_at').notNull().defaultNow(),
     touchedAt: at('touched_at').notNull().defaultNow(),
+    /** The columns of the plan a person should look at: `{ table, column, code }` each. */
+    planChecks: jsonb('plan_checks').notNull().default(sql`'[]'`),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
@@ -2503,7 +2505,7 @@ export const intakeRuns = tenantSchema.table(
     primaryKey({ columns: [t.tenantId, t.id] }),
     check(
       'intake_runs_kind_check',
-      sql`${t.kind} in ('collect', 'preview', 'load', 'changes', 'undo', 'extract', 'people', 'files')`,
+      sql`${t.kind} in ('collect', 'preview', 'load', 'changes', 'undo', 'extract', 'people', 'files', 'propose')`,
     ),
     check(
       'intake_runs_state_check',

@@ -79,10 +79,27 @@ export const intakePlanOutputSchema = z.object({
 
 const byProject = z.object({ projectId: z.string() });
 
+/** The run in which the rules propose the plan; when it is `done`, `intake.plan.get` answers it. */
+export const intakeProposeOutputSchema = z.object({ runId: z.string() });
+
 export const plan = {
   get: procedure({ ...member, effect: 'read' })
     .input(byProject)
     .output(intakePlanOutputSchema),
+  /**
+   * Starts a run (kind `propose`) in which fixed rules make a complete plan of every table that can
+   * be imported, in the place of the version `expectedVersion`, and answers it; how far it is
+   * answers `intake.runs.get`. While one is active every call answers that same run. Until it is
+   * `done` the earlier plan stays, and it stays for good when the run fails or is cancelled. It fails
+   * as `too_wide` when so many columns could not be compared in time (`counts.tooWide`),
+   * `nothing_staged` when no table is left, `no_access` when the person is no member any more.
+   * `CONFLICT`: `project_closed`, `project_removing`, `run_active` while a run of another kind is
+   * queued, running or paused, `version` when another plan was saved meanwhile, `nothing_staged`
+   * when no table can be imported.
+   */
+  propose: procedure({ ...member, effect: 'change' })
+    .input(byProject.extend({ expectedVersion: count.min(0) }))
+    .output(intakeProposeOutputSchema),
   /**
    * Saves a plan in the place of the one with the version `expectedVersion`; a preview made before
    * counts no more. `CONFLICT`: `project_closed`, `project_removing`, `run_active` while a run of the

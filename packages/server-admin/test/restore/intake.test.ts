@@ -132,7 +132,7 @@ const ids = () => ({
   load: newId(),
   importId: newId(),
   rows: [1, 2, 3].map(() => ({ commandId: newId(), recordId: newId() })),
-  /** Projects with a run that waits for its job, and one that waits for the person. */
+  /** Projects with a proposal that waits for its job, and with a run that waits for the person. */
   queued: newId(),
   queuedRun: newId(),
   paused: newId(),
@@ -172,7 +172,11 @@ async function before(tenant: RestoreTestTenant, i: Ids): Promise<void> {
       progress: { next: 1 },
     }),
   );
-  await add(tenant, 'intake_runs', own(i.queued, i.queuedRun, { state: 'queued' }));
+  await add(
+    tenant,
+    'intake_runs',
+    own(i.queued, i.queuedRun, { kind: 'propose', state: 'queued' }),
+  );
   await add(
     tenant,
     'intake_runs',
@@ -368,7 +372,7 @@ async function expectStopped(
   // Nothing goes on by itself: a job of that time finds no run to work on.
   const db = getTenantDb(tenant.tenantId, 'client');
   expect(await runAtWork(db, i.collect, 'collect')).toBeNull();
-  expect(await runAtWork(db, i.queuedRun, 'collect')).toBeNull();
+  expect(await runAtWork(db, i.queuedRun, 'propose')).toBeNull();
 
   // The ledger is settled from the restored history: the second row was written after the point,
   // and its record is gone, although the command log still knows its id.

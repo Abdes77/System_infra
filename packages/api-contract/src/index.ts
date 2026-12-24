@@ -44,7 +44,7 @@ export {
   importScheduleDefinitionSchema,
 } from './contract/import-schedules.ts';
 export { contract, type TenantContract } from './contract/index.ts';
-export type { IntakePlanIssue } from './contract/intake/plan.ts';
+export { INTAKE_PLAN_OBJECTS_MAX, type IntakePlanIssue } from './contract/intake/plan.ts';
 export {
   PORTAL_USER_NAME_MAX,
   PORTAL_USER_STATUSES,

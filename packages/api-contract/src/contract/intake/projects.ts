@@ -30,6 +30,7 @@ export const intakeRunKindSchema = z.enum([
   'extract',
   'people',
   'files',
+  'propose',
 ]);
 export const intakeRunStateSchema = z.enum([
   'queued',
@@ -107,6 +108,11 @@ export const intakeCountsSchema = z.object({
     ),
   }),
   undo: z.object({ removed: count, restored: count, kept: z.record(z.string(), count) }).optional(),
+  /**
+   * Only of a proposal that failed as `too_wide`: the tables, all their columns, and the fields of
+   * the record types they were held against. Fewer tables in one project are proposed.
+   */
+  tooWide: z.object({ tables: count, headers: count, targetFields: count }).optional(),
 });
 
 /**

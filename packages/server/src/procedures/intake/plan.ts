@@ -4,7 +4,7 @@
 import { ValidationError } from '@erp/db';
 import type { IntakePlan } from '@erp/intake';
 import { checkPlan, needsOf, targetsOfTables } from '../../intake/plan.ts';
-import { ownPlan, refusePlanChange, savePlan } from '../../intake/store.ts';
+import { ownPlan, refusePlanChange, savePlan, startPropose } from '../../intake/store.ts';
 import { targetsFor } from '../../intake/targets.ts';
 import { type TenantContext, tenantContext } from '../../middleware/context.ts';
 import { impl } from '../base.ts';
@@ -34,6 +34,15 @@ export const plan = {
   get: impl.intake.plan.get.handler(({ input, context, errors }) => {
     const t = tenantContext(context);
     return answered(errors, () => planOut(t, input.projectId));
+  }),
+
+  // The rules run in the job `../../jobs/intake-propose.ts`, never in a request: nothing can stop
+  // them half-way.
+  propose: impl.intake.plan.propose.handler(({ input, context, errors }) => {
+    const t = tenantContext(context);
+    return changing(t, errors, async () => ({
+      runId: await startPropose(t.db, t.actor, t.user.id, input.projectId, input.expectedVersion),
+    }));
   }),
 
   save: impl.intake.plan.save.handler(({ input, context, errors }) => {

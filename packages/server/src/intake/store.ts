@@ -17,6 +17,7 @@
 import { type IntakeLimits, intakeLimitsOf } from '@erp/config';
 import {
   type Actor,
+  type Change,
   commitChange,
   type Json,
   type JsonObject,
@@ -29,7 +30,14 @@ import {
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { Cell, ColumnProfile, IntakePlan, OpenItem, PlanField } from '@erp/intake';
+import type {
+  Cell,
+  ColumnProfile,
+  IntakePlan,
+  OpenItem,
+  PlanField,
+  SourceTable,
+} from '@erp/intake';
 import { jobEvent } from '@erp/jobs';
 import { isCurrency, isTimeZone } from '@erp/money';
 import { NotFoundError } from '@erp/records';
@@ -89,7 +97,8 @@ export type RunKind =
   | 'undo'
   | 'extract'
   | 'people'
-  | 'files';
+  | 'files'
+  | 'propose';
 export type RunState = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'cancelled';
 
 type ObjectCounts = {
@@ -128,6 +137,15 @@ export type RunCounts = {
     options: { object: string; column: string; distinct: number; count: number }[];
   };
   undo?: { removed: number; restored: number; kept: Record<string, number> };
+  /** Of a proposal that failed as `too_wide`: what the rules would have had to compare. */
+  tooWide?: TooWide;
+};
+export type TooWide = {
+  /** The tables that can be imported, and the columns of all of them. */
+  tables: number;
+  headers: number;
+  /** The fields of every record type the person may import into. */
+  targetFields: number;
 };
 
 /**
@@ -203,11 +221,16 @@ export class IntakeConflictError extends Error {
 
 /** The job that reads a source. */
 export const COLLECT_JOB = 'intake.collect';
+/** The job in which the rules propose a plan. */
+export const PROPOSE_JOB = 'intake.propose';
 /**
  * The job of each kind of run, by which a cancel and the sweep queue a run's own topic. A track
  * that builds the job of a kind adds its line; a run of a kind without one is ended at once.
  */
-export const RUN_JOBS: Partial<Record<RunKind, string>> = { collect: COLLECT_JOB };
+export const RUN_JOBS: Partial<Record<RunKind, string>> = {
+  collect: COLLECT_JOB,
+  propose: PROPOSE_JOB,
+};
 /** The job that clears a removed project away, and once a day what is no longer needed. */
 export const SWEEP_JOB = 'intake.sweep';
 
@@ -322,6 +345,7 @@ function countsOf(stored: RunRow['counts']): RunCounts {
     totals: stored.totals ?? [],
     noHome: { objects: [], columns: [], options: [], ...stored.noHome },
     ...(stored.undo ? { undo: stored.undo } : {}),
+    ...(stored.tooWide ? { tooWide: stored.tooWide } : {}),
   };
 }
 
@@ -807,7 +831,7 @@ export async function runAtWork(
 /** Where a job brings its run; `running` also says that it is still at work. */
 export type RunMove =
   | { state: 'running' | 'done' | 'cancelled' }
-  | { state: 'paused' | 'failed'; code: string };
+  | { state: 'paused' | 'failed'; code: string; tooWide?: TooWide };
 
 /**
  * Writes where the job of a run has brought it, with `progress_at`, and answers the run. Only a
@@ -829,7 +853,7 @@ export async function moveRun(
         set state = $3, error_code = $4, progress_at = now(), asked_at = null,
             started_at = case when $5 then coalesce(started_at, now()) else started_at end,
             finished_at = case when $6 then now() end,
-            counts = case when $6 then ${COUNTS_AT_END} else counts end
+            counts = case when $6 then ${COUNTS_AT_END} || $7::jsonb else counts end
       where tenant_id = $1::uuid and id = $2::uuid
       returning ${RUN_COLUMNS}`,
     [
@@ -839,6 +863,7 @@ export async function moveRun(
       'code' in move ? move.code : null,
       move.state === 'running',
       !isActive(move.state),
+      JSON.stringify('tooWide' in move ? { tooWide: move.tooWide } : {}),
     ],
   );
   return runOf(row as RunRow);
@@ -1126,7 +1151,8 @@ export async function startCollect(
       const id = await startIntakeRun(tx, { projectId: project.id, kind: 'collect' });
       // What was previewed, and what the model was still to be asked about, is of the old rows.
       await tx.query(
-        `update tenant.intake_projects set preview_run_id = null, plan_to_ask = '[]'
+        `update tenant.intake_projects
+            set preview_run_id = null, plan_to_ask = '[]', plan_checks = '[]'
           where tenant_id = $1::uuid and id = $2::uuid`,
         [tx.tenantId, project.id],
       );
@@ -1136,6 +1162,57 @@ export async function startCollect(
     events: ({ runId }) => [runChanged(seen.id, runId, 'queued'), jobEvent(COLLECT_JOB, { runId })],
   });
   return runId;
+}
+
+/** Thrown inside a change that has nothing to write: the proposal `runId` is already on its way. */
+class ProposalActive extends Error {
+  constructor(readonly runId: string) {
+    super('a proposal of the project is active');
+  }
+}
+
+/**
+ * Starts the run in which the rules propose a plan in the place of the version `expectedVersion`,
+ * and answers its id. While one is active every call answers that one and writes nothing.
+ * `nothing_staged` when the project has no table that can be imported. The plan and what is open
+ * stay as they are until the run ends; only what was still to ask and to check about the old plan
+ * goes now.
+ */
+export async function startPropose(
+  db: TenantDb,
+  actor: Actor,
+  userId: string,
+  projectId: string,
+  expectedVersion: number,
+): Promise<string> {
+  const seen = await ownProject(db, userId, projectId);
+  try {
+    return await commitChange(db, {
+      ...change(actor, 'propose.start', 'project', seen.id),
+      authorize: async () => {},
+      apply: async (tx) => {
+        const project = await ownProjectForUpdate(tx, userId, seen.id);
+        const active = await activeRunOf(tx, project.id);
+        if (active?.kind === 'propose') throw new ProposalActive(active.id);
+        refusePlanChange({ project, hasActiveRun: active !== null }, expectedVersion);
+        if ((await readyTables(tx, project.id)).length === 0) {
+          throw new IntakeConflictError('nothing_staged');
+        }
+        const id = await startIntakeRun(tx, { projectId: project.id, kind: 'propose' });
+        await tx.query(
+          `update tenant.intake_projects set plan_to_ask = '[]', plan_checks = '[]'
+            where tenant_id = $1::uuid and id = $2::uuid`,
+          [tx.tenantId, project.id],
+        );
+        return id;
+      },
+      audit: (runId) => ({ projectId: seen.id, runId }),
+      events: (runId) => [runChanged(seen.id, runId, 'queued'), jobEvent(PROPOSE_JOB, { runId })],
+    });
+  } catch (error) {
+    if (error instanceof ProposalActive) return error.runId;
+    throw error;
+  }
 }
 
 /**
@@ -1464,6 +1541,62 @@ export function stillOpen(
   });
 }
 
+/** A table that can be imported, by its size only. */
+export interface ReadyTable {
+  objectNo: number;
+  key: string;
+  headers: number;
+  rows: number;
+  bytes: number;
+}
+
+/** The tables `readyTables` answers, for a job that reads them one after the other. */
+export const readySizes = (db: TenantDb, projectId: string): Promise<ReadyTable[]> =>
+  db.read((tx) =>
+    tx.query<ReadyTable & Row>(
+      `select object_no as "objectNo", object_key as key, jsonb_array_length(columns) as headers,
+              rows, bytes::float8 as bytes
+         from tenant.intake_objects
+        where tenant_id = $1::uuid and project_id = $2::uuid and state = 'ready' order by object_no`,
+      [tx.tenantId, projectId],
+    ),
+  );
+
+/**
+ * A table as the rules take it, named by its key as a plan names it, with its first `rows` rows;
+ * null when it cannot be imported any more. For a job: whose the project is was asked before.
+ */
+export function readTable(
+  db: TenantDb,
+  projectId: string,
+  objectNo: number,
+  rows: number,
+): Promise<{ table: SourceTable; profiles: ColumnProfile[] } | null> {
+  return db.read(async (tx) => {
+    const at = [tx.tenantId, projectId, objectNo];
+    const own = 'tenant_id = $1::uuid and project_id = $2::uuid and object_no = $3::int';
+    const [object] = await tx.query<{
+      key: string;
+      columns: string[];
+      profiles: ColumnProfile[];
+    }>(
+      `select object_key as key, columns, profiles from tenant.intake_objects
+        where ${own} and state = 'ready'`,
+      at,
+    );
+    if (!object) return null;
+    const first =
+      rows === 0
+        ? []
+        : await tx.query<{ cells: Cell[] }>(
+            `select cells from tenant.intake_rows where ${own} order by row_no limit $4::int`,
+            [...at, rows],
+          );
+    const { key: name, columns, profiles } = object;
+    return { table: { name, columns, rows: first.map(({ cells }) => cells) }, profiles };
+  });
+}
+
 /** The tables that can be imported, in the order they were found. */
 const readyTables = (
   tx: TenantReadTx | TenantWriteTx,
@@ -1524,6 +1657,10 @@ export function refusePlanChange(
  *
  * `open`, when it is left out, is what the plan leaves of the questions there were; `toAsk`, when it
  * is left out, stays as it is, and is emptied when nothing is open any more.
+ *
+ * `ends` is the run of a job that proposed the plan: the one run that may be active, and `done` in the
+ * same commit. When it is not active any more (`run_ended`) or somebody asked it to end
+ * (`run_cancelled`), nothing is written.
  */
 export async function savePlan(
   db: TenantDb,
@@ -1534,18 +1671,25 @@ export async function savePlan(
     plan: IntakePlan;
     open?: readonly OpenItem[];
     toAsk?: readonly Json[];
+    ends?: { runId: string; commit: <T>(change: Change<T>) => Promise<T> };
   },
 ): Promise<number> {
-  const { plan, expectedVersion } = input;
+  const { plan, expectedVersion, ends } = input;
   const userId = actor.userId ?? (await projectOwner(db, input.projectId));
   const seen = await ownProject(db, userId, input.projectId);
-  return commitChange(db, {
+  const commit = ends?.commit ?? (<T>(plain: Change<T>) => commitChange(db, plain));
+  return commit({
     ...change(actor, 'plan.save', 'project', seen.id),
     authorize: async () => {},
     apply: async (tx) => {
       const project = await ownProjectForUpdate(tx, userId, seen.id);
-      const hasActiveRun = (await activeRunOf(tx, project.id)) !== null;
+      const active = await activeRunOf(tx, project.id);
+      const hasActiveRun = active !== null && active.id !== ends?.runId;
       refusePlanChange({ project, hasActiveRun }, expectedVersion);
+      if (ends) {
+        if (active?.cancelRequested) throw new IntakeConflictError('run_cancelled');
+        await moveRun(tx, { projectId: project.id, runId: ends.runId }, { state: 'done' });
+      }
       const was = await planRowOf(tx, project.id);
       const open =
         input.open ?? stillOpen(was.open, plan, was.plan, await readyTables(tx, project.id));
@@ -1566,7 +1710,14 @@ export async function savePlan(
       return project.planVersion + 1;
     },
     // Numbers only: a plan holds texts of the customer's file.
-    audit: (planVersion) => ({ projectId: seen.id, planVersion }),
-    events: () => [projectChanged(seen.id)],
+    audit: (planVersion) => ({
+      projectId: seen.id,
+      planVersion,
+      ...(ends && { runId: ends.runId }),
+    }),
+    events: () => [
+      projectChanged(seen.id),
+      ...(ends ? [runChanged(seen.id, ends.runId, 'done')] : []),
+    ],
   });
 }

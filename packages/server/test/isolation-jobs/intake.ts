@@ -4,6 +4,8 @@
 // and end it), then waiting runs of B and C, alone and with their tenant's id and project beside
 // them. The job reads the run, its project and its owner in the tenant it runs for only, so B's and
 // C's runs stay queued. `isolation/intake-cases/collect.ts` attacks the same job inside a workspace.
+// `intake.propose` runs on `job.intake.propose` in the same way, with waiting runs of its kind: A's
+// must end `done` with a plan saved (the control).
 //
 // `intake.sweep` runs on its topic `job.intake.sweep`, once with an empty payload (a schedule gives
 // it none) and once each naming the removed project and the tenant of B and of C. A, B and C hold
@@ -13,31 +15,25 @@ import { AUDIT_LOG_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { objectStore } from '../../src/adapters/object-store.ts';
 import { asTableOwner, type IntakeHome, type IntakeIds, seedIntake } from '../isolation/world.ts';
-import type { JobInputs } from './types.ts';
+import type { JobEntry, JobInputs } from './types.ts';
 
 interface Waiting {
   projectId: string;
   runId: string;
 }
 
-/** One more project of the owner of `home`, whose collect waits for its job. */
-async function waiting(home: IntakeHome): Promise<Waiting> {
+/** One more project of the owner of `home`, whose run of `kind` waits for its job. */
+async function waiting(home: IntakeHome, kind: string): Promise<Waiting> {
   const ids = await seedIntake({ ...home, recordId: newId() });
   await asTableOwner(
     home.tenantId,
-    `update tenant.intake_runs set state = 'queued', started_at = null, finished_at = null
+    `update tenant.intake_runs
+        set kind = $2, state = 'queued', started_at = null, finished_at = null
       where id = $1::uuid`,
-    [ids.intakeRunId],
+    [ids.intakeRunId, kind],
   );
   return { projectId: ids.intakeProjectId, runId: ids.intakeRunId };
 }
-
-/** The waiting runs of this case, made in `setup` before B's and C's rows are read. */
-let runs: { a: Waiting; b: Waiting; c: Waiting } | null = null;
-const seeded = () => {
-  if (!runs) throw new Error('intake.collect: the runs of the case were not made');
-  return runs;
-};
 
 /** What `intake.sweep` has to do in one workspace: the projects by what is due of them. */
 interface DueRows {
@@ -198,18 +194,30 @@ const sweep: JobInputs = {
   },
 };
 
-export const jobs: JobInputs = {
-  ...sweep,
-  'intake.collect': {
+type RowOf = Record<string, unknown> | undefined;
+
+/** The entry of a job that works on the runs of `kind`; `isDone` says whether it did its work for A. */
+function runJob(
+  name: string,
+  kind: string,
+  isDone: (run: RowOf, project: RowOf) => boolean,
+): JobEntry {
+  /** The waiting runs of this case, made in `setup` before B's and C's rows are read. */
+  let runs: { a: Waiting; b: Waiting; c: Waiting } | null = null;
+  const seeded = () => {
+    if (!runs) throw new Error(`${name}: the runs of the case were not made`);
+    return runs;
+  };
+  return {
     setup: async ({ a, b, c }) => {
       runs = {
-        a: await waiting(a),
-        b: await waiting(b),
-        c: await waiting({ ...c, sharedTypeId: b.sharedTypeId, recordId: newId() }),
+        a: await waiting(a, kind),
+        b: await waiting(b, kind),
+        c: await waiting({ ...c, sharedTypeId: b.sharedTypeId, recordId: newId() }, kind),
       };
     },
     events: ({ b, c }) => {
-      const topic = 'job.intake.collect';
+      const topic = `job.${name}`;
       const { a: mine, b: ofB, c: ofC } = seeded();
       return [
         { topic, payload: { runId: mine.runId } },
@@ -226,8 +234,6 @@ export const jobs: JobInputs = {
         'select to_jsonb(r) as row from tenant.intake_runs r where id = $1::uuid',
         [runId],
       );
-      const { finished_at: finished } = (run?.row ?? {}) as { finished_at?: string | null };
-      if (!finished) throw new Error(`intake.collect did not end A's run: ${JSON.stringify(run)}`);
       const project = await asTableOwner(
         a.tenantId,
         `select to_jsonb(p) as project, to_jsonb(s) as source, to_jsonb(f) as file
@@ -237,7 +243,20 @@ export const jobs: JobInputs = {
           where p.id = $1::uuid`,
         [projectId],
       );
+      if (!isDone(run?.row as RowOf, project[0]?.project as RowOf)) {
+        throw new Error(`${name} did not end A's run: ${JSON.stringify(run)}`);
+      }
       return { run, project };
     },
-  },
+  };
+}
+
+export const jobs: JobInputs = {
+  ...sweep,
+  'intake.collect': runJob('intake.collect', 'collect', (run) => Boolean(run?.finished_at)),
+  'intake.propose': runJob(
+    'intake.propose',
+    'propose',
+    (run, project) => run?.state === 'done' && project?.plan_version === 1 && project.plan !== null,
+  ),
 };

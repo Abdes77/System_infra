@@ -70,6 +70,11 @@ export const procedures: ProcedureInputs = {
     PROJECT,
   ),
   'intake.plan.get': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),
+  // The seeded project has no plan and no active run, and its table is `ready`: a new run starts.
+  'intake.plan.propose': entry(
+    (t) => ({ projectId: t.intakeProjectId, expectedVersion: 0 }),
+    PROJECT,
+  ),
   // The seeded project has no plan; the seeded table has the column `Name`.
   'intake.plan.save': entry(
     (t) => ({
