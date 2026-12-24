@@ -5,6 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { seeded } from '../../../packages/ads-signals/test/random.ts';
 import {
+  answerOf,
   DATABASE,
   droppedAtEnd,
   experimentsEnv,
@@ -25,7 +26,14 @@ import {
   resultsReading,
   withDeadline,
 } from '../experiments.mjs';
-import { even, growingShares, historyPlan, resultsPlan, splitFails } from '../experiments-child.ts';
+import {
+  even,
+  growingShares,
+  historyPlan,
+  resultsPlan,
+  splitFails,
+  writeLine,
+} from '../experiments-child.ts';
 
 const MORE = { part: null, fault: null, gate: false };
 
@@ -489,6 +497,35 @@ describe('the random choices', () => {
     expect(shape(11)).toEqual(shape(11));
     expect(shape(11)).not.toEqual(shape(12));
     expect(even({ seed: 5, tests: 4, units: 100 })).toMatchObject({ tests: 4 });
+  });
+});
+
+describe('a line of a child', () => {
+  it('is written whole when the output takes a part of it, or nothing for a while', () => {
+    const line = `DONE 7 ${JSON.stringify({ units: 'ü'.repeat(50) })}`;
+    const taken: Uint8Array[] = [];
+    let turn = 0;
+    writeLine(line, (rest) => {
+      turn += 1;
+      if (turn % 3 === 0) throw Object.assign(new Error('full'), { code: 'EAGAIN' });
+      taken.push(rest.slice(0, 13));
+      return Math.min(13, rest.length);
+    });
+    expect(turn).toBeGreaterThan(3);
+    expect(Buffer.concat(taken).toString()).toBe(`${line}\n`);
+  });
+
+  it('throws when the harness is gone', () => {
+    const gone = () => {
+      throw Object.assign(new Error('gone'), { code: 'EPIPE' });
+    };
+    expect(() => writeLine('READY', gone)).toThrow(/gone/);
+  });
+
+  it('is no answer when it was cut off', () => {
+    expect(answerOf(['7', '{"why":"a', 'b"}'])).toEqual({ no: 7, value: { why: 'a b' } });
+    expect(answerOf(['7', '{"why":"a'])).toBeNull();
+    expect(answerOf(['7'])).toBeNull();
   });
 });
 

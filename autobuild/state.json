@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T07:34:31Z",
   "runner": "016VpDmkzSGCBLeHyPxxnwRJ",
   "lean": true,
-  "current": {
-    "id": "TAB2S10c",
-    "phase": "review",
-    "attempt": 2,
-    "base": "2e769118b868e3df6f9d9dcc3d42d0e535aa16d1",
-    "issued": false,
-    "issued_at": "2026-12-23T23:55:56Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB2S01a": {
       "status": "done",
@@ -184,8 +175,12 @@
       "review": "none"
     },
     "TAB2S10c": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-24T01:08:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAB2S09": {
       "status": "todo",
@@ -238,12 +233,5 @@
   ],
   "watchdog": "trig_017kEhjSUNMVsYhFvgoRUF8T",
   "runner_started_at": "2026-12-23T07:34:35Z",
-  "last_failure": {
-    "id": "TAB2S10c",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/tab2-checks.mjs report TAB2S10c 'Rule 14:' 'Settled details:' 'For later steps:' 'KTB2-results:' 'KTB10:' 'KTB7:' 'Faults:' 'Repaired:'\" exited with code 1 (twice in a row). Last output:\ntab2-checks: autobuild/reports/TAB2S10c.md lacks: Settled details:",
-    "log": "autobuild/logs/TAB2S10c.build.1.log",
-    "at": "2026-12-23T23:55:56Z"
-  }
+  "reason": "merge TAB1 S11 and S12"
 }

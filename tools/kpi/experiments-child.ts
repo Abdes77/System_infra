@@ -896,8 +896,27 @@ async function verdict({ now }: { now: string }) {
 
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Writes a whole line before it returns. The output does not block (tsx makes it so), and a plan is up to
+ * 100 KB: when the harness is slow to read, a write takes a part of the line, or none (`EAGAIN`).
+ */
+export function writeLine(
+  line: string,
+  write: (rest: Uint8Array) => number = (rest) => writeSync(1, rest),
+): void {
+  let rest: Uint8Array = Buffer.from(`${line}\n`);
+  while (rest.length > 0) {
+    try {
+      rest = rest.subarray(write(rest));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EAGAIN') throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
+    }
+  }
+}
+
 /** Written at once: a line said before a kill is never lost in a buffer of this process. */
-const say = (line: string) => writeSync(1, `${line}\n`);
+const say = (line: string) => writeLine(line);
 
 type Input = { no: number; op: string } & Record<string, unknown>;
 const OPS: Record<string, (input: never, no: number) => unknown> = {

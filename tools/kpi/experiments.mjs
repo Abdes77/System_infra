@@ -420,6 +420,15 @@ export function lateOf(slices, results) {
   return [...rounds.values()].filter((asked) => asked.size > 1).length;
 }
 
+/** The number and the value of an answer (the words after `DONE` or `FAIL`), or null for half a line. */
+export function answerOf([no, ...words]) {
+  try {
+    return { no: Number(no), value: JSON.parse(words.join(' ')) };
+  } catch {
+    return null;
+  }
+}
+
 /** `work`, or a throw after `ms`. The caller then stops what is still running. */
 export async function withDeadline(work, ms) {
   let timer;
@@ -543,13 +552,25 @@ class Child {
       this.acks.push({ unit: rest[0], version: rest[1], stage: Number(rest[2]) });
     } else if (word === 'NONE') this.none.push(rest[0]);
     else if (word === 'DONE' || word === 'FAIL') {
-      const no = Number(rest[0]);
+      const answer = answerOf(rest);
+      if (answer === null) {
+        // Cut off by the kill: its end was not heard. Of any other child it is an error of the run.
+        if (!this.killed) this.#break(new Error(`a child process said half a line: ${word}`));
+        return;
+      }
+      const { no, value } = answer;
       if (this.calling === no) this.calling = null;
-      const value = JSON.parse(rest.slice(1).join(' '));
       const asked = this.#settle(no);
       if (word === 'DONE') asked?.resolve({ value });
       else asked?.reject(new Error(value));
     } else console.log(`  [${this.proc.pid}] ${line}`);
+  }
+
+  /** Every open call fails: nobody knows whose answer was lost. */
+  #break(error) {
+    const open = [...this.#asked.values()];
+    this.#asked.clear();
+    for (const { reject } of open) reject(error);
   }
 
   #settle(no) {
