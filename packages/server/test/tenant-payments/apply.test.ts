@@ -648,7 +648,7 @@ describe('what a look says was given back (step TWS9S14)', () => {
     // The same look again.
     expect((await apply(p, paid(p, { refunds }))).result).toBe('no_change');
     expect(await refundEffectsOf(p)).toEqual([2_500]);
-    // One failed: the time is that of the last rise.
+    // One failed: the time is that of the last new one.
     const failed = refunds.map((r) => (r.state === 'pending' ? { ...r, state: 'failed' } : r));
     await apply(p, paid(p, { refunds: failed as ProviderRefund[] }));
     expect(await storedPayment(p)).toMatchObject({

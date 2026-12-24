@@ -1057,6 +1057,42 @@ describe('payments.daily', () => {
     },
   );
 
+  it.each([
+    ['the same sum', 5_000],
+    ['a smaller sum', 3_000],
+  ])(
+    'a refund of %s that was made when an earlier one failed is watched for 30 days of its own',
+    async (_name, second) => {
+      const t = await newShop();
+      const p = await rig.paid(t);
+      const byHand = async (amountMinor: number): Promise<string> => {
+        let id = '';
+        await rig.during(async () => {
+          ({ id } = await rig.connect.refundByHand(p.intentId, amountMinor));
+        });
+        return id;
+      };
+      const fails = (id: string) => rig.during(() => rig.connect.setRefund(id, 'failed'));
+      /** The next day's run; no event ever came. */
+      const nextRun = async () => {
+        await setStored(p, `looked_at = now() - interval '1 day'`);
+        expect(await daily(t)).toBe('done');
+        return (await storedPayment(p)).refunded_minor;
+      };
+      const first = await byHand(5_000);
+      expect(await nextRun()).toBe(5_000);
+      await longAgo(p, '29 days');
+      await fails(first);
+      const later = await byHand(second);
+      expect(await nextRun()).toBe(second);
+      // Two days on, the first one is 31 days old.
+      await setStored(p, `refunded_at = refunded_at - interval '2 days'`);
+      await fails(later);
+      expect(await nextRun()).toBe(0);
+      expect(await storedPayment(p)).toMatchObject({ state: 'paid', refunds_failed: 2 });
+    },
+  );
+
   it('a payment is left alone 31 days after its last refund, unless one is still under way', async () => {
     const t = await newShop();
     const [over, slow] = [await rig.paid(t), await rig.paid(t)];

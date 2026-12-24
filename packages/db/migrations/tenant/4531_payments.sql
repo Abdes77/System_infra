@@ -15,7 +15,8 @@
 -- `refunded_minor` is the provider's own total of what was given back, whoever gave it, and it can
 -- fall again when a bank returns a refund. So the daily run keeps looking at a payment of any age
 -- while `refund_pending` (the latest look showed a refund that is under way) and for 30 days after
--- `refunded_at` (when `refunded_minor` last rose).
+-- `refunded_at` (when a list last had a new refund and money was given back, also when the total
+-- did not rise with it, because another one had failed).
 --
 -- `refunds_listed` and `refunds_failed` say which list of refunds that total comes from: how many it
 -- had, by whomever, and how many of them had failed or were cancelled. The provider takes none off

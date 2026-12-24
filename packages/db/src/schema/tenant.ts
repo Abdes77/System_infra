@@ -2169,7 +2169,7 @@ export const payments = tenantSchema.table(
     /** How many refunds the list merged last had, and how many of them had failed (4531). */
     refundsListed: integer('refunds_listed').notNull().default(0),
     refundsFailed: integer('refunds_failed').notNull().default(0),
-    /** When `refundedMinor` last rose. */
+    /** When a list last had a new refund and money was given back; `refundedMinor` need not rise. */
     refundedAt: at('refunded_at'),
     dispute: text('dispute'),
     state: text('state').notNull(),

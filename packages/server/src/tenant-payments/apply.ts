@@ -5,8 +5,8 @@
 //
 // A look knows when it began (`readLook`), because one that began earlier may be stored later: a
 // dispute can go back and counts from the latest look only. For what was given back the lists of
-// refunds themselves say which is the later one (./facts.ts). Its beginning is the database's own time from
-// before the provider was asked, kept as text with its microseconds.
+// refunds themselves say which is the later one (./facts.ts). Its beginning is the database's own
+// time from before the provider was asked, kept as text with its microseconds.
 //
 // What the provider caused leaves ids and codes in the audit row and the events, and no sum: nobody
 // can erase them. Whether the tenant still has the feature is not asked: a running payment is
@@ -149,7 +149,8 @@ async function insertEvent(
 
 /**
  * Stores the facts and that a look was tried now; answers the row. `began`: the beginning of the
- * look they come from when it is the latest one; null leaves the time that is stored.
+ * look they come from when it is the latest one; null leaves the time that is stored. `refunded_at`
+ * goes by the number of refunds: the sum need not rise with a new one when another failed.
  */
 async function storeFacts(
   tx: TenantWriteTx,
@@ -164,7 +165,8 @@ async function storeFacts(
             waiting_at = case when $8::boolean then coalesce(waiting_at, now()) end,
             expired_at = case when $9::boolean then coalesce(expired_at, now()) end,
             refunded_minor = $10::bigint, dispute = $11, state = $12::text,
-            refunded_at = case when $10::bigint > refunded_minor then now() else refunded_at end,
+            refunded_at = case when $15::int > refunds_listed and $10::bigint > 0 then now()
+                               else refunded_at end,
             refund_pending = $14::boolean, refunds_listed = $15::int, refunds_failed = $16::int,
             email = case when $12::text = 'started' then email end,
             merged_look_at = coalesce($13::timestamptz, merged_look_at),
