@@ -61,6 +61,7 @@ const STEPS = {
   TIMPU1S17: { report: ['Attacks listed before any report:', 'Got around:', 'The caller decodes:', 'Clock:', "For the owner's question:", 'Checks changed:', 'Open: 0 high, 0 medium, not counting design gaps', 'Design gaps:', 'Rule 14:'], dec: 2 },
   TIMPU1S18: { files: ['fresh'], report: ['Three pictures:', 'Production:', 'Fresh process:', 'Once red:', 'Design gaps:', 'Rule 14:'], dec: 1 },
   TIMPU1S16: { files: ['selectors'], report: ['Selectors:', 'Attacks:', 'Open: 0 high, 0 medium, not counting design gaps', 'Design gaps:', 'KIMP31:', 'KIMP32 attacks:', 'KIMP32 damaged:', 'For the chain session:', 'Rule 14:'], dec: 2 },
+  TIMPU1S19: { report: ['Sentences:', 'Changed:', 'Nothing uses it:', 'For the chain session:'], dec: 1 },
   TIMPU1S13: { report: ['KIMP31:', 'KIMP32 attacks:', 'KIMP32 damaged:', 'Speed:', 'Test time:', 'Deploy: nothing', 'Deleted files:', 'Checks changed:', 'Doors:', 'For the chain session:'], dec: 1, full: true },
 };
 const order = Object.keys(STEPS);
@@ -142,13 +143,12 @@ function decided() {
   const owner = (section('docs/DECISIONS.md', '## Final build, track TIMPU1') ?? '').split('\n').find((l) => l.startsWith('- OWNER (22 December 2026') && l.includes('"Allow the one file"'));
   if (!owner) bad.push('docs/DECISIONS.md: no line "- OWNER (22 December 2026 ...): "Allow the one file"" in the track\'s section');
   else for (const w of ['should I allow that one file (packages/intake-docs/src/process/host.ts) in the two process-spawning security checks, or keep the checks unchanged?', 'independent review', 'D12']) if (!owner.includes(w)) bad.push(`docs/DECISIONS.md, the OWNER line lacks "${w}"`);
-  const q = read('docs/OPEN_QUESTIONS.md');
-  if (/^\| D12 \|/m.test(q)) bad.push('docs/OPEN_QUESTIONS.md still lists D12 as open');
-  if (!q.split('\n').some((l) => l.includes('D12') && l.includes('22 December 2026') && l.includes('(a)'))) bad.push('docs/OPEN_QUESTIONS.md does not say that D12 was answered on 22 December 2026 with option (a)');
-  const open = (section('docs/OPEN_QUESTIONS.md', '## Questions for the owner') ?? '').split('\n').filter((l) => /^\| [A-E]\d+ \|/.test(l)).length;
-  const word = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][open] ?? String(open);
-  if (!new RegExp(`\\*\\*${word} owner questions? (is|are) open\\*\\*`).test(q)) bad.push(`docs/OPEN_QUESTIONS.md: its head does not say "${word} owner question(s) open", the count of its rows`);
-  if (!/^12\.TIMP-9 .*\bdone\b/im.test(read('docs/HUMAN_TODO.md'))) bad.push('docs/HUMAN_TODO.md: 12.TIMP-9 is not marked done');
+  // Main asks D12 anew since 24 December 2026 (pull request 194); its text wins over the first answer.
+  const row = read('docs/OPEN_QUESTIONS.md').split('\n').filter((l) => l.startsWith('| D12 |'));
+  if (row.length !== 1) bad.push(`docs/OPEN_QUESTIONS.md has ${row.length} rows D12, the one of main expected`);
+  else for (const w of ['Asked anew on 24 December 2026', 'document reading stays off for everyone', 'UDP', 'DNS', '471 MB', '645 MB']) if (!row[0].includes(w)) bad.push(`docs/OPEN_QUESTIONS.md, D12 lacks "${w}"`);
+  for (const [n, w] of [['12.TIMP-9', 'replaced'], ['12.TIMP-11', 'D12']])
+    if (!read('docs/HUMAN_TODO.md').split('\n').some((l) => l.startsWith(n) && l.includes(w))) bad.push(`docs/HUMAN_TODO.md: no line ${n} with "${w}"`);
 }
 
 if (cmd === 'guard') {

@@ -90,3 +90,5 @@ own and lists what it ran and read, and nobody ends a process by name. `timpu1-c
 TIMPU1S17 (same day): the doors TIMPU1S15 closed in JavaScript are attacked by an agent that did not build them, the clock and the picture decoding of the caller are tightened and named. It may change only the reason in `egress-allow.json`. The owner's question D12 is asked anew by the chain session, so no step of this track writes it.
 
 TIMPU1S18 (same day): two claims that the review of TIMPU1S15 had let go to save test time get their cases back (one page with three long pictures within 5 s; a fresh process for every document, with a control on a shared one). No limit changes.
+
+TIMPU1S19 (24 December 2026, ordered by the chain session at 15:32 and 19:36 UTC): the sentences of D12 and its repetitions are held against the reports, with a reviewer who did not see the work. The rules of `decided()` in the gate script about D12 and 12.TIMP-9 follow main now: they asked for D12 answered and 12.TIMP-9 done, and main asks D12 anew (pull request 194), whose text wins. The OWNER line stays required. The time of the test files is judged in two sums (same rulings; docs/DECISIONS.md).

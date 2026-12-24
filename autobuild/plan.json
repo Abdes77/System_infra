@@ -3841,6 +3841,89 @@
       ]
     },
     {
+      "id": "TIMPU1S19",
+      "title": "What we tell the owner about the reading process, word by word",
+      "milestone": "M8",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The owner once answered on a description that was too strong; every sentence is held against its evidence by a second reader. Ordered by the chain session on 24 December 2026.",
+      "depends_on": [
+        "TIMPU1S16"
+      ],
+      "covers": [
+        "Q40.401"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timpu1-checks.mjs guard TIMPU1S19",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/timpu1-checks.mjs report TIMPU1S19",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "patches",
+        ".github",
+        ".claude",
+        "package.json",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "CLAUDE.md",
+        ".env.example",
+        ".env.test",
+        ".env.e2e",
+        ".env.test.split",
+        ".npmrc",
+        ".gitignore",
+        "autobuild/steps/timpu1-checks.mjs",
+        "tools",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages",
+        "docs/ACCOUNTS.md",
+        "docs/API.md",
+        "docs/BLOCKS.md",
+        "docs/FORMULAS.md",
+        "docs/README.md",
+        "docs/REQUIREMENTS.md",
+        "docs/RUNBOOK.md",
+        "docs/SETTINGS.md",
+        "docs/SPEC.md",
+        "docs/WORKFLOWS.md",
+        "docs/contracts",
+        "docs/plan",
+        "docs/research",
+        "docs/samples",
+        "docs/security",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/BUILD_REPORT.md",
+        "docs/KPI_LOG.md"
+      ]
+    },
+    {
       "id": "TIMPU1S13",
       "title": "Acceptance and documents",
       "milestone": "M8",
@@ -3849,7 +3932,7 @@
       "effort": "medium",
       "why": "Readings copied from commands and sections written from the reports; the checks compare the readings with the printed lines, so a second reader adds little.",
       "depends_on": [
-        "TIMPU1S16"
+        "TIMPU1S19"
       ],
       "covers": [
         "Q40.415"
