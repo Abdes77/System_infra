@@ -1,0 +1,44 @@
+# TWS11 hand-over (ways into the knowledge base, part 45)
+
+Written 24 December 2026, 08:25 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 10); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
+
+## Where it stands
+- Done, reviewed, pushed (10 of 23): S01a, S01c, S01, S01b, S02, S03, S04, S04z, S05a, S05b. Last review commit 4ca1d7f2d, plan 5bf57af97.
+- Issued: S05d (build, attempt 1), a builder is on it. Its work is NOT on the branch until its gate has passed. If it is lost, build it again from its brief.
+- Not verified: S05b's full `pnpm verify` (exit 0, 2,364 s) ran before its review's repairs; on those only the gate's checks ran. S05d's full verify covers them.
+
+## What comes next, in order
+1. S05d: gate, independent review, gate.
+2. S05c, S06, S07b, S07, S10a, S08; then **merge main** (below); S09, S09b, S09c, S10b; S11a, S11b; closing (CHAIN.md step 6).
+- After the review of S05b nothing stops the run by itself: the plan is changed only while no step is issued (`gate` issues the next one at once).
+- S10a: an agent that built or reviewed none of S01 to S05c. S11a: one that saw none of the work, starting with a holdout.
+- S11b (acceptance) needs TWS5 S12 to S16 and TWS18 S14 to S16 in main. At 06:40 UTC: TWS5 had S15, S16 and the review of S14a open; TWS18 had S07, S11, S13b, S14, S14b, S15, S16 open; chain A pauses until 29 December. S11a may start and name the gap.
+
+## Rulings of the chain session (24 December 2026) not yet built
+- Finding TWS11-S05a-2 is a must for part 45: "a file event whose audience is narrower than before narrows EVERY fact that came from that file, in the same transaction, whatever version made it; a missing `audience` … never widens". It is S05d.
+- For TWS16 (told to the chain session): in the same change that makes a file internal, narrow its facts (S05d's function) and give its page rows another, non-null `content_hash`; always send `audience`; `contentHash` depends on the audience.
+- Every review runs the step's tests, tries to break them, follows each change to all callers, lists what it ran and read. One that ran nothing on who may read which fact is done again.
+- No browser screens where our spec says "no screen yet": S11b lists the screens owed (S05a, S05b: none).
+- Commit and push after every closed step; this file is written again each time. No new scope.
+
+## Merge of main (before S09, between two steps, a real merge commit)
+- Main was cc4631227 at 07:22. TKNW2 is in it and works in the same folder: compare the briefs from S09 on with it; is migration 4549 still free (S08)?
+- For each file that was in conflict read `git diff origin/main HEAD -- <file>` for lines removed from main's side: explain in the merge note or put back.
+- `fingerprint` in `packages/server/test/isolation/world.ts` is main's, whole; add only our fixtures. `tools/contract-frozen.json`, the CONTRACT lines of `docs/DECISIONS.md` and every shared list keep both sides.
+- Tests that call audit or schedule procedures need `calendarBusy`; a fake that is closed gives the shared one back; `sender_proven` and `leadIsTheirs()` decide for a lead, never an e-mail address; sign-in mail goes through `afterAnswer()`.
+- The lint rule for floating promises holds everywhere: repair, never silence. `pnpm check` fails when a test named in `docs/security/findings.json` is gone.
+- Red on main, not ours: `tools/checks/report.mjs`, line `kpi:k1:selftest`. `sql-isolation.test.ts` over 5 s: do not touch, tell the chain session. `pnpm kpi:k1` only with `--gate`.
+
+## Owed
+- Fable: the TWS11 row in `autobuild/FABLE_OWED.md` (S05a, S05b); add each later step's commits.
+- Told to others already: TWS5 places `public` facts after `website` (TWS11-S05a-1; TWS5 S14a does it); the `555` test (S05a-6, keeper); the half character pair in main's `crawl-job.ts` (board order 294, our commit 4ca1d7f2d).
+
+## Traps
+- Red by chance, known: the list "Unsteady" in `TWS11-common.md`; also `profile.test.ts` "writes the first profile" (`555` in random ids). A red verify is never written as passed: one row in FINDINGS, run again.
+- Before a full verify rebuild the local `erp_test` (`.tmp/session/fresh-db.sh`, not in git: drop `erp_test`, `pnpm db:setup`, `pnpm db:migrate`). None after 23:15 UTC. One at a time.
+- After a container restart: `pg_ctlcluster 16 main start`.
+- The report needs a line that starts exactly `Verify: exit 0 in <n> s`.
+- The pull request: titled `Final build, TWS11: <name>`; after "ready" no merge of main and no push until the chain session writes "at the head, merge main". Never merge it yourself.
+
+## Commands
+`node autobuild/ab.mjs takeover`, `next` (prints the agent to start), `gate --wait 540` after the agent, `status`; to change the plan: `pause "<why>"`, edit, `replan`, `resume`, `next`.
