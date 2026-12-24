@@ -33,7 +33,9 @@ export function later<M>(load: () => Promise<M>) {
       (module) => {
         loaded = module;
         // As `use()` marks a promise that has ended: read from now on, it suspends nobody.
-        Object.assign(loading as Promise<M>, { status: 'fulfilled', value: module });
+        const ended = loading as Promise<M> & { status?: 'fulfilled'; value?: M };
+        ended.status = 'fulfilled';
+        ended.value = module;
         return module;
       },
       (error: unknown) => {
