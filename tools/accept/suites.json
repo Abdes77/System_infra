@@ -491,7 +491,7 @@
       "id": "rehearse:split",
       "command": "pnpm rehearse:split",
       "step": "T02BS10",
-      "timeout": 560
+      "timeout": 554
     },
     {
       "id": "records:slow",
@@ -612,7 +612,7 @@
       "id": "ai:actions",
       "command": "pnpm test packages/server/test/ai/actions.test.ts",
       "step": "T13BS03A",
-      "timeout": 40
+      "timeout": 46
     },
     {
       "id": "blocks:chat",

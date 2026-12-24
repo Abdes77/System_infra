@@ -400,6 +400,30 @@ describe.each(STORAGES)('checkWrite on %s storage', (storage) => {
         const real = store.update(type.id, row.id, { expectedVersion: 1, values });
         expect(await said(real), name).toEqual(expected);
       }
+
+      // Between a check and the write it stands for (a proposal and its confirm) the default
+      // entity becomes another one, then the first is archived. The entity that was checked is
+      // written, or the write is refused: the new default never takes its place.
+      const shown = await dry(mine, creates({ [company]: null }), at);
+      expect(shown.values).toEqual({ [company]: main });
+      const entitySet = (id: string, set: string) =>
+        asOwner(
+          with_,
+          `update tenant.legal_entities set ${set} where tenant_id = $1::uuid and id = $2::uuid`,
+          [with_.tenantId, id],
+        );
+      await entitySet(main, 'is_default = false');
+      await entitySet(second, 'is_default = true');
+      expect(await said(dry(mine, creates(shown.values), at))).toBe('ok');
+      const kept = await store.create(type.id, { values: shown.values });
+      expect(kept.values[company]).toBe(main);
+      // One that was not sent is the store's to give: the default entity of the write.
+      expect((await dry(mine, creates({}), at)).values).toEqual({});
+      expect((await store.create(type.id, { values: {} })).values[company]).toBe(second);
+      await entitySet(main, 'archived_at = now()');
+      const archived = { [company]: 'archived_entity' };
+      expect(await said(dry(mine, creates(shown.values), at))).toEqual(archived);
+      expect(await said(store.create(type.id, { values: shown.values }))).toEqual(archived);
     } finally {
       await purgeTenant(with_.tenantId);
       await purgeTenant(without.tenantId);
