@@ -118,7 +118,7 @@ Verify 3 covered every phase: ensure, typecheck (78.9 s, turbo forced), lint (15
 | --- | --- | --- |
 | `typecheck`, `lint`, `check` | ok each, on the final code | `.tmp/tvsp2/merge2-{typecheck,lint,check}.log` |
 | The 57 test files that differ from verify 3's tree (main's and this track's) | 1,497 passed, 0 failed, 124 s, on a clean database | `.tmp/tvsp2/merge2-changed.log` |
-| Whole verify | **stopped unfinished**, three times, the last on the coordinator's order after 157 s; no failure up to then | `.tmp/tvsp2/merge2-verify-2.log` |
+| Whole verify | **stopped unfinished**, twice: once by me to fix `implies.test.ts`, once on the coordinator's order after 157 s; no failure up to then | `.tmp/tvsp2/merge2-verify-2.log` |
 
 **Counts.** Main cc4631227, all collected in a worktree of its own: 2,162 files, 84,100 tests. The new baseline: 2,168 files, 84,153 tests (62 skipped), every one of main's among them, none newly skipped. 32 names of the last baseline are gone: 9 are this track's own of `global-setup.test.ts`, dropped as listed above, the others are gone in main too.
 
