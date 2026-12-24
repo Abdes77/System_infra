@@ -51,6 +51,7 @@ const expected = {
     'inbox-widget-client',
     'site',
     'posts',
+    'posts-wire-meta',
   ],
 };
 
