@@ -6,7 +6,8 @@ Branch `claude/final-build-timpp`. Written 24 December 2026, 08:30 UTC, in the c
 
 - All 17 steps are built, independently reviewed, passed by their gates and pushed. No agent is issued.
 - The run is archived: `autobuild/archive/TIMPP/` (plan, state, spec, steps, reports). `ab.mjs` has nothing left to do for this track.
-- Merged: `main` 42dad6d6b (before it 640ee88df, cc4631227, 6eb2b25d1, 6c663980e) and TIMPA's closing 37ff45fe9.
+- Pull request 205, in the lane after 206 (the formula editor).
+- Merged: `main` 2377b2b6f, which holds TIMPA whole (before it 42dad6d6b, 640ee88df, cc4631227, 6eb2b25d1, 6c663980e). Against `main` the branch adds only this track's own files and sections.
 - Runs on the tree with 640ee88df: `pnpm verify` exit 1 after 2,643 s by one test of `main` (`packages/server-admin/test/plans/billing-policies.test.ts`, known in `autobuild/FINDINGS.md`: a file beside it made a plan between its two readings; alone 3 of 3 green), 85,307 passed; `pnpm test:e2e` 191 passed, 2,121 s; K1 `--gate` 0 leaks; K2 100 %; KIMP1a 100 %; K6 60.4 ms and 318.84 kB; both `--reviewed` and `report.mjs` exit 0.
 
 ## What comes next, in order
@@ -25,8 +26,7 @@ Branch `claude/final-build-timpp`. Written 24 December 2026, 08:30 UTC, in the c
 
 ## To pass on
 
-- This branch carries TIMPA's code of the server, not yet in `main` when this was written, and its archived run. Merge TIMPA first, or know that this pull request brings it.
-- TIMPS1 and the screens: `autobuild/archive/TIMPP/reports/TIMPPS10.md`, "For the chain session". For money columns take `docs/ARCHITECTURE.md` section 29 instead: two lines of that report on money are wrong (`TIMPPS10.review.md`).
+- TIMPS1 and the screens: `autobuild/archive/TIMPP/reports/TIMPPS10.md`, "For the chain session". For money columns take `docs/ARCHITECTURE.md` section 30 instead: two lines of that report on money are wrong (`TIMPPS10.review.md`).
 - Screens owed: source picker with file drop, mapping view, preview, progress, report with undo.
 
 ## Not verified
@@ -38,5 +38,5 @@ Branch `claude/final-build-timpp`. Written 24 December 2026, 08:30 UTC, in the c
 ## Traps
 
 - After a restart of the container: `pg_ctlcluster 16 main start`.
-- The archived check "changed outside the track's files" demands TIMPA's line in `.dependency-cruiser.cjs` as a difference from `main`; it goes red without a fault once TIMPA is in `main`.
+- The archived check "changed outside the track's files" demands TIMPA's line in `.dependency-cruiser.cjs` as a difference from `main`: red without a fault, since TIMPA is in `main`.
 - Slow tests of this track: `docs/BUILD_REPORT.md` and `autobuild/archive/TIMPP/steps/TIMPP-DETAILS.md`.

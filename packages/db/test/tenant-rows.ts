@@ -545,6 +545,26 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  // T13B (migration 1330): a proposal to create a record, in a conversation of its own.
+  ai_proposals: (tenantId) => {
+    const conversation = aiConversationRow(tenantId);
+    return {
+      parents: [{ table: 'ai_conversations', row: conversation }],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        conversation_id: conversation.id,
+        message_seq: 2,
+        user_id: String(conversation.user_id),
+        kind: 'create',
+        type_id: newId(),
+        record_id: newId(),
+        values: { [newId()]: 'Proposed name' },
+        command_id: newId(),
+        expires_at: '2020-01-01T01:00:00Z',
+      },
+    };
+  },
   design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
   // Sign-in by company (T12E, tenant migration 1210): the connection, link and replay rows and
   // the directory feed. No foreign keys, so no parents.
@@ -753,6 +773,44 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       route_key: 'k'.repeat(43),
       signing_box: { v: 1 },
     },
+  }),
+  // Tests with real visitors or cases (TAB1, migration 4301): a started test, one unit, one event.
+  experiments: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      kind: 'test.kind',
+      subject: newId(),
+      name: 'Test',
+      delivery: 'drawn',
+      watched_by: 'engine',
+      state: 'running',
+      versions: [
+        { key: 'a', ref: 'now', content: { text: 'A' }, droppedAt: null, dropCode: null },
+        { key: 'b', ref: 'new', content: { text: 'B' }, droppedAt: null, dropCode: null },
+      ],
+      stages: [{ no: 1, from: '2026-01-01T10:00:00.000Z', shares: { a: 5000, b: 5000 } }],
+      goals: [{ key: 'booked_14d', measure: 'share', role: 'winner', afterHours: 336 }],
+      min_days: 14,
+      max_days: 60,
+      origin: 'staff',
+      started_at: '2026-01-01T10:00:00Z',
+      intake_until: '2026-03-02T10:00:00Z',
+    },
+  }),
+  experiment_units: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      test_id: newId(),
+      unit: `case:${newId()}`,
+      version: 'a',
+      stage: 1,
+      share: 5000,
+      seen_at: '2026-01-01T10:00:00Z',
+    },
+  }),
+  experiment_events: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), test_id: newId(), event: 'started', origin: 'staff' },
   }),
   schedule_calendars: (tenantId) => ({
     row: { tenant_id: tenantId, connection_id: newId(), provider: 'google_calendar' },

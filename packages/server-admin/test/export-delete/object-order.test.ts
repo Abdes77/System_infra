@@ -1,10 +1,13 @@
 // The object store in the tenant export and deletion (T03S20, design part 03 section 4.9), with
-// the database and the store replaced by fakes that log what happens and when: the export reads
-// the bytes only after the read transaction ended, only of rows whose bytes still exist, and only
-// under the exported tenant's id; the deletion removes the tenant's objects before any row goes,
-// and a store that fails leaves every row in place. The same paths against PostgreSQL and the
-// local store are proved in `export-delete.test.ts`.
-import { PassThrough } from 'node:stream';
+// the database and the store replaced by fakes that log what happens and when: the export runner
+// (T11FS07, `lifecycle/export.ts`) reads the bytes only outside its read transactions, after the
+// one that read their ids, only of rows whose bytes still exist, and only under the exported
+// tenant's id; the deletion removes the tenant's objects before any row goes, and a store that
+// fails leaves every row in place. The same paths against PostgreSQL and the local store are
+// proved in `export-delete.test.ts`.
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -23,13 +26,25 @@ vi.mock('@erp/db', async (original) => {
     // The tenant's record layout (tenancy.md §4.1), which the export reads to leave out the
     // record table the tenant does not use.
     storage: { records: 'split' as const },
-    async query(sql: string) {
-      if (sql.includes('from pg_class')) return [{ name: 'file_objects', oid: '1' }];
+    async query(sql: string, params: unknown[] = []) {
+      if (sql.includes('from pg_class')) return [{ name: 'file_objects' }];
       if (sql.includes('indisprimary')) return [{ column: 'tenant_id' }, { column: 'id' }];
       if (sql.includes('from pg_attribute')) {
         return [{ column: 'tenant_id' }, { column: 'id' }, { column: 'deleted_at' }];
       }
-      if (sql.includes('from tenant."file_objects"')) return fakes.rows;
+      // A page of the tables phase: every row at once, then none after the last.
+      if (sql.includes('from tenant."file_objects"')) {
+        if (sql.includes('where (')) return [];
+        return fakes.rows.map((r) => ({ ...r, erp_export_key: [r.tenant_id, r.id] }));
+      }
+      if (sql.includes('from tenant.files')) return [];
+      // The ids of the files phase: the rows not deleted, after the position.
+      if (sql.includes('from tenant.file_objects')) {
+        const after = params[0] as string | null;
+        return fakes.rows
+          .filter((r) => r.deleted_at === null && (after === null || String(r.id) > after))
+          .map((r) => ({ id: r.id }));
+      }
       throw new Error(`unexpected query: ${sql}`);
     },
   };
@@ -45,7 +60,8 @@ vi.mock('@erp/db', async (original) => {
       },
     }),
     authDb: () => ({
-      async query() {
+      async query(sql: string) {
+        if (sql.includes('select subdomain from platform.tenants')) return [{ subdomain: 'acme' }];
         return [];
       },
       async transaction<T>(fn: (t: { query: () => Promise<unknown[]> }) => Promise<T>) {
@@ -73,14 +89,15 @@ vi.mock('../../src/auth/tenant-data.ts', async (original) => {
   };
 });
 
-const { getTenantDb } = await import('@erp/db');
-const { exportTenant } = await import('../../src/procedures/export.ts');
+const { createExportRunner } = await import('../../src/lifecycle/export.ts');
+const { createLocalOpsStore } = await import('../../src/lifecycle/ops-store.ts');
 const { deleteTenant } = await import('../../src/procedures/delete.ts');
 
 const TENANT = '0f6b2c1e-8a4d-4c7b-9e2f-3a5d6c7b8e9f';
 const LIVE = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
 const MISSING = '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e';
 const DELETED = '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f';
+const OPERATION = '4d5e6f7a-8b9c-4dae-9f10-3b4c5d6e7f8a';
 
 /** The entries of a gzip-compressed tar archive: name to bytes. */
 function untar(archive: Buffer): Map<string, Buffer> {
@@ -99,14 +116,49 @@ function untar(archive: Buffer): Map<string, Buffer> {
   return out;
 }
 
+/** Runs the export runner on the fakes to its end, as the tick would, and answers the file. */
 async function exportBytes(tenantId: string): Promise<Buffer> {
-  const sink = new PassThrough();
-  const chunks: Buffer[] = [];
-  sink.on('data', (chunk: Buffer) => chunks.push(chunk));
-  const ended = new Promise((resolve) => sink.on('end', resolve));
-  await exportTenant(tenantId, sink, getTenantDb(tenantId, 'admin'));
-  await ended;
-  return Buffer.concat(chunks);
+  const store = createLocalOpsStore({ dir: mkdtempSync(join(tmpdir(), 'erp-object-order-')) });
+  const runner = createExportRunner({ store: () => store, objects: () => fakes.store as never });
+  let cursor: Record<string, unknown> = {};
+  const now = new Date('2026-12-22T10:00:00.000Z');
+  for (let slice = 0; slice < 20; slice++) {
+    const answer = await runner.run(
+      {
+        id: OPERATION,
+        tenantId,
+        kind: 'export',
+        state: 'running',
+        requestedBy: null,
+        reason: null,
+        notBefore: now.toISOString(),
+        progress: {},
+        result: null,
+        errorCode: null,
+        createdAt: now.toISOString(),
+        startedAt: now.toISOString(),
+        finishedAt: null,
+        cursor,
+        attempts: 1,
+        leaseUntil: now.toISOString(),
+        checkpointAt: null,
+      },
+      {
+        now,
+        deadline: new Date(now.getTime() + 60_000),
+        left: () => 60_000,
+        async checkpoint(next) {
+          cursor = structuredClone(next);
+        },
+      },
+    );
+    if ('done' in answer) {
+      const bytes = await store.read(String(answer.done.key));
+      return Buffer.from(bytes ?? []);
+    }
+    if (!('more' in answer)) throw new Error(`the export ended ${JSON.stringify(answer)}`);
+  }
+  throw new Error('the export did not end');
 }
 
 beforeEach(() => {
@@ -128,24 +180,39 @@ beforeEach(() => {
 });
 
 describe('the object store in the tenant export', () => {
-  it('reads the live rows of the exported tenant only, after the read transaction', async () => {
+  it('reads the live rows of the exported tenant only, outside the read transactions', async () => {
     const entries = untar(await exportBytes(TENANT.toUpperCase()));
-    const end = fakes.events.indexOf('read:end');
     const objects = fakes.events.filter((e) => e.startsWith('object:'));
     // Only the live rows, under the exported tenant (in the lower case of every key).
     expect(objects).toEqual([`object:${TENANT}:${LIVE}`, `object:${TENANT}:${MISSING}`]);
-    // Not one read inside the transaction.
-    expect(end).toBeGreaterThan(-1);
-    for (const e of objects) expect(fakes.events.indexOf(e)).toBeGreaterThan(end);
+    // Not one read inside a transaction, and each after the transaction that read its id.
+    let open = false;
+    let reads = 0;
+    for (const e of fakes.events) {
+      if (e.startsWith('read:start')) {
+        expect(open, 'transactions do not nest').toBe(false);
+        expect(e).toBe(`read:start:${TENANT.toUpperCase()}:admin`);
+        open = true;
+        reads += 1;
+      } else if (e === 'read:end') {
+        open = false;
+      } else if (e.startsWith('object:')) {
+        expect(open, e).toBe(false);
+        expect(reads, e).toBeGreaterThan(1);
+      }
+    }
     expect(entries.get(`file_objects/${LIVE}`)?.toString('utf8')).toBe(`bytes of ${LIVE}`);
     expect(entries.has(`file_objects/${MISSING}`)).toBe(false);
     expect(entries.has(`file_objects/${DELETED}`)).toBe(false);
     const manifest = JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}') as {
-      objects: number;
+      format: number;
+      entries: Record<string, number>;
       counts: Record<string, number>;
     };
-    expect(manifest.objects).toBe(1);
+    expect(manifest.format).toBe(2);
+    expect(manifest.entries.file_objects).toBe(1);
     expect(manifest.counts['tenant.file_objects']).toBe(3);
+    expect(entries.has('tenant/file_objects/00001.jsonl')).toBe(true);
   });
 
   it('fails the export when the store fails, rather than leaving the bytes out', async () => {

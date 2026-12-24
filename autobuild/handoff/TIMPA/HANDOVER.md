@@ -1,30 +1,28 @@
 # Hand-over of track TIMPA (the AI's part in mapping, part 40, chain D)
 
-Written 24 December 2026, 08:25 UTC, on `claude/final-build-timpa`. The rules are `autobuild/CHAIN_D.md`, then
+Written 24 December 2026, at "ready", on `claude/final-build-timpa`. The rules are `autobuild/CHAIN_D.md`, then
 `CHAIN_C.md` (differences 2 and 4 to 9), then `CHAIN.md`, "A track session, step by step", step 6.
 
 ## Where it stands
 
 - All 15 steps are built, reviewed and pushed (TIMPAS01A to TIMPAS09). No agent is issued and nothing is unreviewed.
 - The run is finished and archived: `autobuild/archive/TIMPA/`. There is nothing to take over with `ab.mjs`.
-- `origin/main` 640ee88df is merged (535bc7fff, note at the end of `docs/DECISIONS.md`). The full verify passes on it,
-  `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` too.
+- Main is merged twice: 640ee88df (535bc7fff) and 42dad6d6b (46f31a052); notes at the end of `docs/DECISIONS.md`.
+- On 535bc7fff: `pnpm verify` exit 0 (84,805 passed, 62 skipped, 2,674 s); `pnpm test:e2e` exit 0 (191 passed) on
+  37ff45fe9, which differs by the hand-over file; K6 79 ms, 318.85 kB; K1 0 leaks.
+- On 46f31a052: typecheck, lint, check, both `--reviewed` checks, the test folders the merge touches (38,180 passed, 52
+  skipped) and `pnpm kpi:k1 --gate` (0 leaks, 3,490 cases). The full verify and the browser tests were not run on it.
+- Pull request 204 is at the head of the lane and pushed. It holds main 615c860cc (bb2831fd3).
+  On main ad16bedf9 (3a9d3ab50): `pnpm verify` exit 0 (91,124 passed, 63 skipped), `pnpm test:e2e` exit 0 (196 passed).
+  Main gained only documents after that; on bb2831fd3: typecheck, lint, check, K1 0 leaks (3,614 cases), 8,063 tests.
+  `node tools/checks/report.mjs` fails with 8 lines, the same on main alone: main's own.
 - The findings are in `autobuild/FINDINGS.md`, TIMPA-F1 to F5.
 
 ## What comes next, in order
 
-1. DONE: the closing `pnpm verify` on 535bc7fff: exit 0, 84,805 passed, 62 skipped, 2,674 s.
-2. `pnpm test:e2e`: exit 0 is needed.
-3. `node tools/kpi/intake-map.mjs --step TIMPAS09` is recorded already; read again with `--print --gate`. K6 on the
-   merged code: `K6_STEP=TIMPA-close pnpm kpi:k6 --gate`. The three suites:
-   `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`. Commit and push.
-4. Send the chain session "ready": head commit, at most six lines, `Deploy: nothing`, the readings, what is not verified.
-   The reading `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive' ':!autobuild/specs/TIMPA'`
-   must print nothing.
-5. After "ready": no merge of main and no push until the chain session says "at the head, merge main". Then merge main
-   once, run typecheck, lint, check, the tests of the changed packages (`packages/intake/`, `packages/server/test/intake/`,
-   `packages/server/test/ai-eval`, `packages/server/test/ai`, `packages/api-contract`, `tools/kpi/test/intake-map.test.ts`)
-   and the two `--reviewed` checks, push, tell the new head. This track opens no pull request and merges none.
+1. The chain session merges pull request 204 when GitHub's `verify` and `e2e` are green on its head. A red caused by this
+   track is repaired by its cause; push nothing else.
+2. When it answers "merged": delete the check-in and stop.
 
 ## Before any run
 
