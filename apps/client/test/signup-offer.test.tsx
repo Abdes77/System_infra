@@ -1,0 +1,717 @@
+// Signup with an offer (TUI08S14): the four ways after the workspace step, the code of a trial
+// without a card, the refusals of `signup.start`, the values kept on the way back from payment and
+// `/signup/done`. The API is stubbed; the catalogs are the real ones.
+import { readFileSync } from 'node:fs';
+import { I18nextProvider, initI18n } from '@erp/i18n';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { SignupDonePage } from '../src/views/signup/done';
+import { type Asked, askedOf, nextStepOf } from '../src/views/signup/rules';
+import { SignupPage } from '../src/views/signup/signup';
+import { accessProblems } from './access-problems';
+
+const stub = vi.hoisted(() => ({
+  start: vi.fn(),
+  verify: vi.fn(),
+  status: vi.fn(),
+  sendCode: vi.fn(),
+  verifyCode: vi.fn(),
+}));
+
+vi.mock('../src/api', () => ({
+  api: { signup: { start: stub.start, verify: stub.verify, status: stub.status } },
+  sendCode: stub.sendCode,
+  verifyCode: stub.verifyCode,
+}));
+vi.mock('../src/views/login', () => ({ showSwitch: 'production' }));
+vi.mock('../src/views/root', () => ({ forgetSession: () => {} }));
+vi.mock('../src/host', () => ({ redeemUrl: (url: string) => url }));
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children }: { children: ReactNode }) => <a href="/signup">{children}</a>,
+}));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const catalog = (lang: string) =>
+  JSON.parse(readFileSync(`packages/i18n/locales/${lang}.json`, 'utf8')) as unknown;
+const i18n = await initI18n({
+  fetcher: async (url) => ({
+    ok: true,
+    json: async () => catalog(url.includes('ar-XB') ? 'ar-XB' : 'en'),
+  }),
+});
+const tx = (key: string, values: Record<string, unknown> = {}): string => {
+  if (!i18n.exists(`billing:signup.${key}`, values)) throw new Error(`no catalog text ${key}`);
+  return i18n.t(`billing:signup.${key}`, values);
+};
+
+const PAY = 'https://pay.example/c';
+const paid = { signupId: 's1', checkoutUrl: PAY };
+const withCard = { ...paid, trial: { days: 14, cardRequired: true }, verify: false };
+const withCode = { signupId: 's1', trial: { days: 14, cardRequired: false }, verify: true };
+const refused = (path: string, code: string) =>
+  Object.assign(new Error('VALIDATION'), {
+    code: 'VALIDATION',
+    data: { issues: [{ path, code }] },
+  });
+
+let host: HTMLElement;
+let root: Root;
+let assign: ReturnType<typeof vi.fn>;
+let session: ReturnType<typeof vi.fn>;
+let verified: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  window.sessionStorage.clear();
+  for (const fn of Object.values(stub)) fn.mockReset();
+  verified = vi.fn();
+  assign = vi.fn();
+  vi.spyOn(window.location, 'assign').mockImplementation(assign as never);
+  session = vi.fn(async () => ({ ok: true, status: 200 }));
+  vi.stubGlobal('fetch', session);
+  vi.stubGlobal('__BUILD_ID__', 'test');
+});
+
+afterEach(async () => {
+  act(() => root.unmount());
+  host.remove();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  await i18n.changeLanguage('en');
+});
+
+async function settle() {
+  for (let i = 0; i < 6; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
+}
+
+async function render(node: ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  await act(async () => {
+    root.render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={client}>{node}</QueryClientProvider>
+      </I18nextProvider>,
+    );
+  });
+  await settle();
+}
+
+async function open(asked: Asked = {}, cancelled = false) {
+  await render(<SignupPage cancelled={cancelled} asked={asked} onVerified={verified} />);
+}
+
+/** A new visit in the same tab. */
+async function reopen(asked: Asked = {}, cancelled = false) {
+  act(() => root.unmount());
+  root = createRoot(host);
+  await open(asked, cancelled);
+}
+
+const text = () => host.textContent ?? '';
+const input = (id: string) => {
+  const found = host.querySelector<HTMLInputElement>(`#${id}`);
+  if (!found) throw new Error(`no field ${id}`);
+  return found;
+};
+const button = (name: string) => {
+  const found = [...host.querySelectorAll('button')].find((b) => b.textContent === name);
+  if (!found) throw new Error(`no button "${name}" in: ${text()}`);
+  return found;
+};
+const alerts = () => [...host.querySelectorAll('[role="alert"]')].map((el) => el.textContent);
+/** The refusal at a field, read the way a screen reader finds it. */
+const refusalAt = (id: string) =>
+  (input(id).getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((ref) => document.getElementById(ref))
+    .find((el) => el?.getAttribute('role') === 'alert')?.textContent;
+
+async function type(id: string, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  await act(async () => {
+    setter?.call(input(id), value);
+    input(id).dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+async function click(name: string) {
+  await act(async () => button(name).click());
+  await settle();
+}
+
+/** Fills the workspace step and sends it. */
+async function send() {
+  await type('workspace-name', 'Acme Ltd');
+  await click(tx('continueToPayment'));
+}
+
+/** Tab to `el`, then Enter on it or in it, as a browser does. */
+async function byKeyboard(el: HTMLElement) {
+  const tabbable = () =>
+    [...host.querySelectorAll<HTMLElement>('a[href], button, input')].filter(
+      (e) => !e.matches(':disabled, fieldset:disabled *'),
+    );
+  for (let i = 0; document.activeElement !== el; i++) {
+    if (i > 30) throw new Error(`Tab does not reach ${el.outerHTML}`);
+    const order = [...host.querySelectorAll<HTMLElement>('a[href], button, input, [tabindex]')];
+    const at = order.indexOf(document.activeElement as HTMLElement);
+    const next = order.slice(at + 1).find((e) => tabbable().includes(e));
+    act(() => (next ?? tabbable()[0])?.focus());
+  }
+  await act(async () => {
+    if (el instanceof HTMLInputElement) el.form?.requestSubmit();
+    else el.click();
+  });
+  await settle();
+}
+
+describe('what the address asks for', () => {
+  it('keeps offer, plan and seats and drops everything else', () => {
+    expect(askedOf({ offer: ' spring ', plan: 'pro', seats: 3, other: 'x' })).toEqual({
+      offer: 'spring',
+      plan: 'pro',
+      seats: 3,
+    });
+    expect(askedOf({ offer: 2027, seats: '12' })).toEqual({ offer: '2027', seats: 12 });
+    expect(askedOf({ offer: 'x'.repeat(41), plan: 'a b', seats: 1.5 })).toEqual({});
+    expect(askedOf({ offer: true, plan: {}, seats: 0 })).toEqual({});
+    expect(askedOf({ seats: -2 })).toEqual({});
+  });
+
+  it('gives the next step for each answer, and none for one that fits no way', () => {
+    expect(nextStepOf(paid, false)?.step).toBe('pay');
+    expect(nextStepOf(paid, true)?.step).toBe('offer-gone');
+    expect(nextStepOf(withCard, false)?.step).toBe('terms-card');
+    expect(nextStepOf(withCode, true)?.step).toBe('terms-code');
+    expect(nextStepOf({ signupId: 's' }, false)).toBeNull();
+    expect(nextStepOf({ ...withCard, checkoutUrl: undefined }, true)).toBeNull();
+    expect(nextStepOf({ ...withCode, verify: false }, true)).toBeNull();
+    expect(nextStepOf({ ...paid, verify: true }, false)).toBeNull();
+  });
+});
+
+describe('the four ways after the workspace step', () => {
+  it('without an offer goes to payment with no click more, and shows no offer field', async () => {
+    stub.start.mockResolvedValue(paid);
+    await open();
+    expect(host.querySelector('#offer')).toBeNull();
+    await send();
+    expect(stub.start).toHaveBeenCalledWith({
+      workspaceName: 'Acme Ltd',
+      subdomain: 'acme-ltd',
+      seats: 1,
+    });
+    expect(assign).toHaveBeenCalledWith(PAY);
+  });
+
+  it('a trial with a card shows its terms before payment', async () => {
+    stub.start.mockResolvedValue(withCard);
+    await open({ offer: 'spring', plan: 'pro', seats: 2 });
+    expect(input('offer').value).toBe('spring');
+    await send();
+    expect(stub.start).toHaveBeenCalledWith({
+      workspaceName: 'Acme Ltd',
+      subdomain: 'acme-ltd',
+      seats: 2,
+      offer: 'spring',
+      // A plan that is not the default one is named.
+      planKey: 'pro',
+    });
+    expect(text()).toContain('14 days free.');
+    expect(text()).toContain('nothing is charged before the trial ends');
+    expect(text()).not.toContain('read-only');
+    expect(assign).not.toHaveBeenCalled();
+    await click(tx('continueToPayment'));
+    expect(assign).toHaveBeenCalledWith(PAY);
+  });
+
+  it('a trial without a card shows the terms and the sentence on the unpaid end', async () => {
+    stub.start.mockResolvedValue({ ...withCode, trial: { days: 1, cardRequired: false } });
+    await open({ offer: 'spring' });
+    await send();
+    expect(text()).toContain('1 day free.');
+    expect(text()).toContain(
+      'When the trial ends and nothing is paid, your workspace becomes read-only and later closes; your data is not deleted by that.',
+    );
+    expect(text()).not.toMatch(/[$€£]/);
+    expect(input('trial-code').autocomplete).toBe('one-time-code');
+    expect(input('trial-code').inputMode).toBe('numeric');
+  });
+
+  it('an offer that is gone goes to payment only after a click', async () => {
+    stub.start.mockResolvedValue(paid);
+    await open({ offer: 'old' });
+    await send();
+    expect(alerts()).toEqual([tx('offerGone')]);
+    expect(assign).not.toHaveBeenCalled();
+    await click(tx('continueWithoutOffer'));
+    expect(assign).toHaveBeenCalledWith(PAY);
+  });
+
+  it('an answer that fits no way is the general problem', async () => {
+    stub.start.mockResolvedValue({ signupId: 's1' });
+    await open();
+    await send();
+    expect(alerts()).toEqual([tx('generic')]);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('counts the days with words of the catalog, also in ar-XB', async () => {
+    await i18n.changeLanguage('ar-XB');
+    // Counts of every Arabic plural form.
+    for (const count of [0, 1, 2, 3, 11, 100]) {
+      for (const key of ['termsDays', 'newCodeWait']) {
+        const said = tx(key, { count });
+        expect(said, `${key} ${count}`).toMatch(/^⟦.*⟧$/);
+        expect(said).toContain(String(count));
+      }
+    }
+    stub.start.mockResolvedValue(withCode);
+    await open({ offer: 'spring' });
+    await type('workspace-name', 'Acme Ltd');
+    await click(tx('continueToPayment'));
+    expect(text()).toContain(tx('termsDays', { count: 14 }));
+  });
+});
+
+describe('the code of a trial without a card', () => {
+  async function toCode() {
+    stub.start.mockResolvedValue(withCode);
+    await open({ offer: 'spring' });
+    await send();
+  }
+
+  it('says a wrong code, empties the field and goes on with the right one', async () => {
+    await toCode();
+    stub.verify.mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce({ ok: true });
+    await type('trial-code', '000000');
+    await click(tx('startTrial'));
+    expect(refusalAt('trial-code')).toBe(tx('codeRefused'));
+    expect(input('trial-code').value).toBe('');
+    expect(document.activeElement).toBe(input('trial-code'));
+    expect(verified).not.toHaveBeenCalled();
+    // A pasted code with blanks.
+    await type('trial-code', ' 123 456 ');
+    await click(tx('startTrial'));
+    expect(stub.verify).toHaveBeenLastCalledWith({ signupId: 's1', code: '123456' });
+    expect(verified).toHaveBeenCalledWith('s1');
+  });
+
+  it('says a text that is no six digits is wrong, without using up a try', async () => {
+    await toCode();
+    for (const wrong of ['12345', 'Your code is 123456, thank you']) {
+      await type('trial-code', wrong);
+      await click(tx('startTrial'));
+      expect(refusalAt('trial-code')).toBe(tx('codeRefused'));
+      expect(input('trial-code').value).toBe('');
+    }
+    expect(stub.verify).not.toHaveBeenCalled();
+  });
+
+  it('cannot be left while an answer is awaited', async () => {
+    await toCode();
+    let answer: (value: { ok: boolean }) => void = () => {};
+    stub.verify.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await type('trial-code', '123456');
+    await click(tx('startTrial'));
+    expect(button(tx('changeEntries')).disabled).toBe(true);
+    answer({ ok: false });
+    await settle();
+    expect(button(tx('changeEntries')).disabled).toBe(false);
+  });
+
+  it('a failed check keeps the code and gives the focus to its field', async () => {
+    await toCode();
+    stub.verify.mockRejectedValue(new Error('down'));
+    await type('trial-code', '123456');
+    await byKeyboard(button(tx('startTrial')));
+    expect(alerts()).toEqual([tx('generic')]);
+    expect(input('trial-code').value).toBe('123456');
+    expect(document.activeElement).toBe(input('trial-code'));
+  });
+
+  it('sends a new code, not within 30 seconds, and checks it against the new signup', async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    await toCode();
+    stub.start.mockResolvedValue({ ...withCode, signupId: 's2' });
+    now += 29_000;
+    await click(tx('sendNewCode'));
+    expect(stub.start).toHaveBeenCalledTimes(1);
+    expect(text()).toContain(tx('newCodeWait', { count: 1 }));
+    now += 1_000;
+    await click(tx('sendNewCode'));
+    expect(stub.start).toHaveBeenCalledTimes(2);
+    expect(stub.start.mock.calls[1]).toEqual(stub.start.mock.calls[0]);
+    expect(text()).toContain(tx('newCodeSent'));
+    // And the next one waits again.
+    await click(tx('sendNewCode'));
+    expect(stub.start).toHaveBeenCalledTimes(2);
+    stub.verify.mockResolvedValue({ ok: true });
+    await type('trial-code', '123456');
+    await click(tx('startTrial'));
+    expect(stub.verify).toHaveBeenCalledWith({ signupId: 's2', code: '123456' });
+  });
+
+  it('says in words that too many codes were sent', async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    await toCode();
+    stub.start.mockRejectedValue(refused('email', 'too_many_codes'));
+    now += 31_000;
+    await byKeyboard(button(tx('sendNewCode')));
+    expect(alerts()).toEqual([tx('tooManyCodes')]);
+    expect(document.activeElement).toBe(input('trial-code'));
+  });
+
+  it('shows the form again when the new code is refused for an entry', async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    await toCode();
+    stub.start.mockRejectedValue(refused('subdomain', 'taken'));
+    now += 31_000;
+    await click(tx('sendNewCode'));
+    expect(refusalAt('subdomain')).toBe(tx('subdomainTaken'));
+    expect(document.activeElement).toBe(input('subdomain'));
+  });
+});
+
+describe('refusals of start', () => {
+  const AT_FIELD = [
+    ['workspaceName', 'required', 'workspace-name', 'nameRequired'],
+    ['workspaceName', 'too_long', 'workspace-name', 'nameRequired'],
+    ['subdomain', 'invalid', 'subdomain', 'subdomainInvalid'],
+    ['subdomain', 'reserved', 'subdomain', 'subdomainReserved'],
+    ['subdomain', 'taken', 'subdomain', 'subdomainTaken'],
+    ['seats', 'out_of_range', 'seats', 'seatsInvalid'],
+  ] as const;
+  for (const [path, code, field, key] of AT_FIELD) {
+    it(`${path}/${code} is said at its field, which takes the focus`, async () => {
+      stub.start.mockRejectedValue(refused(path, code));
+      await open();
+      await send();
+      expect(refusalAt(field)).toBe(tx(key));
+      expect(alerts()).toEqual([tx(key)]);
+      expect(document.activeElement).toBe(input(field));
+      expect(accessProblems(host)).toEqual([]);
+    });
+  }
+
+  it('email/too_many_codes is said in words', async () => {
+    stub.start.mockRejectedValue(refused('email', 'too_many_codes'));
+    await open({ offer: 'spring' });
+    await send();
+    expect(alerts()).toEqual([tx('tooManyCodes')]);
+  });
+
+  it('a refused plan of the link is said, and the standard plan can be taken', async () => {
+    stub.start.mockRejectedValueOnce(refused('planKey', 'unknown')).mockResolvedValue(paid);
+    await open({ plan: 'gone' });
+    await send();
+    expect(alerts()).toEqual([tx('planRefused')]);
+    await click(tx('useStandardPlan'));
+    await click(tx('continueToPayment'));
+    expect(stub.start.mock.calls[1]?.[0]).not.toHaveProperty('planKey');
+    expect(assign).toHaveBeenCalledWith(PAY);
+  });
+
+  it('a refusal without a field gives the focus back to the button', async () => {
+    let refuse: (error: Error) => void = () => {};
+    stub.start.mockReturnValue(
+      new Promise((_, reject) => {
+        refuse = reject;
+      }),
+    );
+    await open();
+    await type('workspace-name', 'Acme Ltd');
+    await byKeyboard(button(tx('continueToPayment')));
+    // A browser takes the focus from a button that becomes disabled; the test DOM does not, and
+    // its `blur` does nothing on a disabled button.
+    const waiting = document.activeElement as HTMLButtonElement;
+    expect(waiting.disabled).toBe(true);
+    act(() => {
+      waiting.disabled = false;
+      waiting.blur();
+      waiting.disabled = true;
+    });
+    expect(document.activeElement).toBe(document.body);
+    refuse(new Error('down'));
+    await settle();
+    expect(alerts()).toEqual([tx('generic')]);
+    expect(document.activeElement).toBe(button(tx('continueToPayment')));
+  });
+
+  it('a plan that cannot be paid for is said', async () => {
+    stub.start.mockRejectedValue(refused('planKey', 'no_price'));
+    await open();
+    await send();
+    expect(alerts()).toEqual([tx('planUnpayable')]);
+  });
+});
+
+describe('the values of the link', () => {
+  const asked = { offer: 'spring', plan: 'pro', seats: 4 };
+
+  it('are kept through sign-in', async () => {
+    session.mockResolvedValue({ ok: false, status: 401 });
+    stub.sendCode.mockResolvedValue(true);
+    stub.verifyCode.mockResolvedValue(true);
+    await open(asked);
+    await type('email', 'a@b.test');
+    await click(i18n.t('auth:sendCode'));
+    await type('code', '123456');
+    await click(tx('verify'));
+    expect(input('offer').value).toBe('spring');
+    expect(input('seats').value).toBe('4');
+  });
+
+  it('are back after exactly /signup?cancelled=1', async () => {
+    stub.start.mockResolvedValue(withCard);
+    await open(asked);
+    await send();
+    await reopen({}, true);
+    expect(alerts()).toEqual([tx('paymentFailed')]);
+    expect(input('offer').value).toBe('spring');
+    expect(input('seats').value).toBe('4');
+    await send();
+    expect(stub.start.mock.calls[1]?.[0]).toMatchObject({ offer: 'spring', planKey: 'pro' });
+  });
+
+  it('give way to an address that names its own', async () => {
+    window.sessionStorage.setItem('signup.asked', JSON.stringify(asked));
+    stub.start.mockResolvedValue(paid);
+    await open({ seats: 2 });
+    await send();
+    expect(stub.start.mock.calls[0]?.[0]).not.toHaveProperty('offer');
+    expect(stub.start.mock.calls[0]?.[0]).not.toHaveProperty('planKey');
+  });
+
+  it('are forgotten when the offer field is emptied', async () => {
+    window.sessionStorage.setItem('signup.asked', JSON.stringify(asked));
+    stub.start.mockResolvedValue(paid);
+    await open();
+    await type('offer', '');
+    expect(window.sessionStorage.getItem('signup.asked')).toBeNull();
+    await send();
+    expect(stub.start.mock.calls[0]?.[0]).not.toHaveProperty('offer');
+    expect(assign).toHaveBeenCalledWith(PAY);
+  });
+
+  it('are cleared after success, not by a refused trial', async () => {
+    window.sessionStorage.setItem('signup.asked', JSON.stringify(asked));
+    stub.status.mockResolvedValue({
+      status: 'started',
+      host: null,
+      handoffUrl: null,
+      checkoutUrl: PAY,
+    });
+    await render(<SignupDonePage signupId="s1" />);
+    expect(window.sessionStorage.getItem('signup.asked')).not.toBeNull();
+    act(() => root.unmount());
+    root = createRoot(host);
+    stub.status.mockResolvedValue({ status: 'paid', host: null, handoffUrl: null });
+    await render(<SignupDonePage signupId="s1" />);
+    expect(window.sessionStorage.getItem('signup.asked')).toBeNull();
+  });
+});
+
+describe('/signup/done', () => {
+  it('says that a trial was refused and offers the payment page', async () => {
+    stub.status.mockResolvedValue({
+      status: 'started',
+      host: null,
+      handoffUrl: null,
+      checkoutUrl: PAY,
+    });
+    await render(<SignupDonePage signupId="s1" />);
+    expect(alerts()).toEqual([tx('trialRefused')]);
+    expect(text()).not.toContain(tx('waitingForPayment'));
+    await click(tx('continueToPayment'));
+    expect(assign).toHaveBeenCalledWith(PAY);
+    // It stops asking: every further call would make another payment page.
+    await act(async () => new Promise((r) => setTimeout(r, 700)));
+    expect(stub.status).toHaveBeenCalledTimes(1);
+    expect(accessProblems(host)).toEqual([]);
+  });
+
+  it('loading is named', async () => {
+    stub.status.mockReturnValue(new Promise(() => {}));
+    await render(<SignupDonePage signupId="s1" />);
+    expect(host.querySelector('[role="status"]')?.textContent).toBe(tx('settingUp'));
+  });
+
+  it('an error has "Try again"', async () => {
+    stub.status.mockRejectedValueOnce(new Error('down')).mockRejectedValueOnce(new Error('down'));
+    stub.status.mockRejectedValueOnce(new Error('down'));
+    stub.status.mockResolvedValue({ status: 'paid', host: null, handoffUrl: null });
+    await render(<SignupDonePage signupId="s1" />);
+    // The page's own two retries.
+    await act(async () => new Promise((r) => setTimeout(r, 1100)));
+    await settle();
+    expect(alerts()).toEqual([tx('statusFailed')]);
+    await click(tx('tryAgain'));
+    expect(text()).toContain(tx('settingUp'));
+  });
+
+  it('the error stays while it goes on asking by itself', async () => {
+    stub.status.mockRejectedValue(new Error('down'));
+    await render(<SignupDonePage signupId="s1" />);
+    await act(async () => new Promise((r) => setTimeout(r, 1100)));
+    await settle();
+    const again = button(tx('tryAgain'));
+    const asked = stub.status.mock.calls.length;
+    for (let i = 0; i < 16; i++) {
+      await act(async () => new Promise((r) => setTimeout(r, 50)));
+      expect(alerts()).toEqual([tx('statusFailed')]);
+      expect(button(tx('tryAgain'))).toBe(again);
+    }
+    expect(stub.status.mock.calls.length).toBeGreaterThan(asked);
+  });
+
+  it('a refusal with its reason is said and not asked for again by itself', async () => {
+    stub.status.mockRejectedValue(refused('planKey', 'no_price'));
+    await render(<SignupDonePage signupId="s1" />);
+    await act(async () => new Promise((r) => setTimeout(r, 1100)));
+    await settle();
+    expect(alerts()).toEqual([tx('planUnpayable')]);
+    const asked = stub.status.mock.calls.length;
+    await act(async () => new Promise((r) => setTimeout(r, 700)));
+    expect(stub.status).toHaveBeenCalledTimes(asked);
+    expect(alerts()).toEqual([tx('planUnpayable')]);
+  });
+});
+
+describe('back from the payment page through the cache of the browser', () => {
+  const restore = () =>
+    act(async () => {
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    });
+
+  it('the form can be sent again', async () => {
+    stub.start.mockResolvedValue(paid);
+    await open();
+    await send();
+    expect(button(tx('continueToPayment')).disabled).toBe(true);
+    await restore();
+    expect(button(tx('continueToPayment')).disabled).toBe(false);
+  });
+
+  it('the code step can be used again after a new code led to payment', async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    stub.start.mockResolvedValueOnce(withCode).mockResolvedValue(paid);
+    await open();
+    await send();
+    now += 31_000;
+    await click(tx('sendNewCode'));
+    expect(assign).toHaveBeenCalledWith(PAY);
+    expect(button(tx('startTrial')).disabled).toBe(true);
+    await restore();
+    expect(button(tx('startTrial')).disabled).toBe(false);
+  });
+});
+
+describe('states of /signup', () => {
+  it('loading is named', async () => {
+    session.mockReturnValue(new Promise(() => {}));
+    await open();
+    expect(host.querySelector('[role="status"]')?.textContent).toBe(tx('loading'));
+  });
+
+  it('empty: the first opening says what it is for and offers the main action', async () => {
+    await open();
+    expect(text()).toContain(tx('title'));
+    expect(button(tx('continueToPayment')).disabled).toBe(false);
+    expect(input('workspace-name').value).toBe('');
+  });
+
+  it('error: no answer about the session has "Try again"', async () => {
+    session.mockRejectedValueOnce(new Error('offline'));
+    await open();
+    expect(alerts()).toEqual([tx('loadFailed')]);
+    await click(tx('tryAgain'));
+    expect(host.querySelector('#workspace-name')).not.toBeNull();
+  });
+
+  it('no permission: a visitor without a session gets the sign-in step, no workspace form', async () => {
+    session.mockResolvedValue({ ok: false, status: 401 });
+    await open();
+    expect(host.querySelector('#email')).not.toBeNull();
+    expect(host.querySelector('#workspace-name')).toBeNull();
+  });
+
+  it('read-only: with self-signup off the fields are disabled with the reason', async () => {
+    stub.start.mockRejectedValue(refused('signup', 'self_signup_off'));
+    await open();
+    await send();
+    expect(alerts()).toEqual([tx('selfSignupOff')]);
+    expect(input('workspace-name').matches('fieldset:disabled *')).toBe(true);
+    expect(button(tx('continueToPayment')).disabled).toBe(true);
+  });
+});
+
+describe('keyboard and screen reader', () => {
+  it('the main path and the return of the focus work without a pointer', async () => {
+    stub.start.mockResolvedValue(withCard);
+    await open({ offer: 'spring' });
+    await type('workspace-name', 'Acme Ltd');
+    await byKeyboard(button(tx('continueToPayment')));
+    // The terms take the focus, so they are read.
+    expect(document.activeElement?.textContent).toContain('14 days free.');
+    await byKeyboard(button(tx('changeEntries')));
+    expect(document.activeElement).toBe(button(tx('continueToPayment')));
+    await byKeyboard(button(tx('continueToPayment')));
+    await byKeyboard(button(tx('continueToPayment')));
+    expect(assign).toHaveBeenCalledWith(PAY);
+  });
+
+  it('the code step takes the focus at its field and gives it back', async () => {
+    stub.start.mockResolvedValue(withCode);
+    stub.verify.mockResolvedValue({ ok: true });
+    await open({ offer: 'spring' });
+    await type('workspace-name', 'Acme Ltd');
+    await byKeyboard(button(tx('continueToPayment')));
+    expect(document.activeElement).toBe(input('trial-code'));
+    await byKeyboard(button(tx('changeEntries')));
+    expect(document.activeElement).toBe(button(tx('continueToPayment')));
+    await byKeyboard(button(tx('continueToPayment')));
+    await type('trial-code', '123456');
+    await byKeyboard(input('trial-code'));
+    expect(verified).toHaveBeenCalledWith('s1');
+  });
+
+  it('access: the terms with a card', async () => {
+    stub.start.mockResolvedValue(withCard);
+    await open({ offer: 'spring' });
+    await send();
+    expect(accessProblems(host)).toEqual([]);
+  });
+
+  it('access: the terms with the code and a wrong code', async () => {
+    stub.start.mockResolvedValue(withCode);
+    stub.verify.mockResolvedValue({ ok: false });
+    await open({ offer: 'spring' });
+    await send();
+    expect(accessProblems(host)).toEqual([]);
+    await type('trial-code', '000000');
+    await click(tx('startTrial'));
+    expect(accessProblems(host)).toEqual([]);
+  });
+
+  it('access: the offer that is gone', async () => {
+    stub.start.mockResolvedValue(paid);
+    await open({ offer: 'old' });
+    await send();
+    expect(accessProblems(host)).toEqual([]);
+  });
+});

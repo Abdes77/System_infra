@@ -1,6 +1,6 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
 // `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
-// `/operations`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
+// `/operations`, `/billing-policies`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
 import {
@@ -12,6 +12,8 @@ import {
   staffUsersQuery,
   tenantQuery,
 } from './api';
+import { BillingPoliciesPage } from './routes/billing-policies/page';
+import { policiesQuery } from './routes/billing-policies/queries';
 import { ConnectorsPage } from './routes/connectors';
 import { CreditsMonthPage } from './routes/credits/month';
 import { CreditsPage } from './routes/credits/page';
@@ -213,6 +215,14 @@ const planRoute = createRoute({
   },
 });
 
+const billingPoliciesRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/billing-policies',
+  gcTime: 0,
+  loader: () => loadAll([loadFresh(policiesQuery())]),
+  component: BillingPoliciesPage,
+});
+
 const operationsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/operations',
@@ -281,6 +291,7 @@ export const router = createRouter({
       plansRoute,
       designRoute,
       planRoute,
+      billingPoliciesRoute,
       operationsRoute,
       creditsRoute,
       creditsMonthRoute,

@@ -82,6 +82,8 @@ afterEach(() => {
 });
 
 const ALWAYS = ['/tenants', '/templates', '/upgrades', '/email', '/connectors'];
+/** The entries that `tenants.read` adds. */
+const READER = ['/plans', '/billing-policies', '/design'];
 
 /** The permission a procedure of the staff contract names. */
 const permissionOf = (path: string): string | undefined =>
@@ -93,14 +95,15 @@ const permissionOf = (path: string): string | undefined =>
 
 describe('the sidebar of the admin app', () => {
   it('offers neither Operations, Service credits nor Staff to a role that holds none of the three', async () => {
-    expect(await entries(['tenants.read', 'usage.read'])).toEqual([...ALWAYS, '/plans', '/design']);
+    expect(await entries(['tenants.read', 'usage.read'])).toEqual([...ALWAYS, ...READER]);
   });
 
-  it('offers Plans and Design to a role that holds tenants.read (the permission of plans.list and design.platformGet)', async () => {
-    expect(await entries(['tenants.read'])).toEqual([...ALWAYS, '/plans', '/design']);
+  it('offers Plans, Billing policies and Design to a role that holds tenants.read (the permission of plans.list, billingPolicies.list and design.platformGet)', async () => {
+    expect(await entries(['tenants.read'])).toEqual([...ALWAYS, ...READER]);
+    expect(permissionOf('billingPolicies.list')).toBe('tenants.read');
   });
 
-  it('does not offer Plans or Design to a role without tenants.read', async () => {
+  it('does not offer Plans, Billing policies or Design to a role without tenants.read', async () => {
     expect(await entries(['usage.read'])).toEqual(ALWAYS);
   });
 
@@ -140,6 +143,12 @@ describe('the sidebar of the admin app', () => {
   it('offers Email without a condition because its page needs the permission of staff.me', () => {
     expect(permissionOf('emailOps.domains')).toBe(permissionOf('staff.me'));
     expect(permissionOf('emailOps.paused')).toBe(permissionOf('staff.me'));
+  });
+
+  it('labels Billing policies from the catalog', async () => {
+    await entries(['tenants.read']);
+    const link = host.querySelector('[data-slot="sidebar"] a[href="/billing-policies"]');
+    expect(link?.textContent).toBe('Billing policies');
   });
 
   it('labels the three entries from the catalog', async () => {

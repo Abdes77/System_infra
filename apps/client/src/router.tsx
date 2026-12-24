@@ -1,12 +1,14 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/usage` (lazy too), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { useTranslation } from '@erp/i18n';
 import { PageView } from '@erp/runtime';
 import {
   createRootRoute,
   createRoute,
   createRouter,
+  defaultParseSearch,
+  defaultStringifySearch,
   Outlet,
   redirect,
 } from '@tanstack/react-router';
@@ -47,8 +49,7 @@ import {
   StaffAccessPending,
 } from './views/settings/staff-access';
 import { registry, TenantShell } from './views/shell';
-import { SignupDonePage } from './views/signup/done';
-import { SignupPage } from './views/signup/signup';
+import { askedOf } from './views/signup/rules';
 
 // The settings pages for members, the groups and the domain are their own chunks: the start
 // never needs them, so they stay out of the shell's first load (K6, the shell size; T13AS10).
@@ -82,6 +83,23 @@ const GroupsPending = chunkPending('shell', 'userGroups.loading');
 const DomainPending = chunkPending('shell', 'domain.loading');
 const EmailPending = chunkPending('email', 'loading');
 const ConnectionsPending = chunkPending('connectors', 'loading');
+function SignupPending() {
+  const { t } = useTranslation('billing');
+  return (
+    <p role="status" className="text-sm text-muted-foreground">
+      {t('signup.loading')}
+    </p>
+  );
+}
+// The signup pages of `app.<domain>` are chunks of their own too: no workspace needs them.
+const SignupPage = pageChunk(
+  () => import('./views/signup/signup'),
+  (m) => m.SignupPage,
+);
+const SignupDonePage = pageChunk(
+  () => import('./views/signup/done'),
+  (m) => m.SignupDonePage,
+);
 
 /** Resolves to true when a session exists; false for "not signed in"; any other error is thrown. */
 async function hasSession(): Promise<boolean> {
@@ -279,6 +297,23 @@ const connectionsRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <ConnectionsPage />),
 });
 
+// The Usage page is a chunk of its own too (K6).
+const UsagePage = pageChunk(
+  () => import('./views/settings/usage'),
+  (m) => m.UsagePage,
+);
+const UsagePending = chunkPending('limits', 'usage.loading');
+
+const usageRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/usage',
+  // The page's chunk, then its fresh data, before the page shows; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => UsagePage.load(),
+  pendingComponent: UsagePending,
+  component: () => (isAppHost() ? <NotFound /> : <UsagePage />),
+});
+
 const billingRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/billing',
@@ -303,15 +338,31 @@ const acceptInvitationRoute = createRoute({
 });
 
 // Signup (`app.<domain>` only): the visitor may not be signed in yet; the page signs them in.
+// A link may name an offer, a plan and seats; anything else in the address is dropped.
 const signupRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/signup',
-  validateSearch: (search: Record<string, unknown>): { cancelled: boolean } => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { cancelled: boolean; offer?: string; plan?: string; seats?: number } => ({
+    ...askedOf(search),
     cancelled: search.cancelled === 1 || search.cancelled === '1' || search.cancelled === true,
   }),
+  loader: () => (isAppHost() ? SignupPage.load() : undefined),
+  pendingComponent: SignupPending,
   component: function Signup() {
-    const { cancelled } = signupRoute.useSearch();
-    return isAppHost() ? <SignupPage cancelled={cancelled} /> : <NotFound />;
+    const search = signupRoute.useSearch();
+    const navigate = signupRoute.useNavigate();
+    return isAppHost() ? (
+      <SignupPage
+        cancelled={search.cancelled}
+        // The router keeps what `validateSearch` left out, so it is dropped here once more.
+        asked={askedOf(search)}
+        onVerified={(signupId) => void navigate({ to: '/signup/done', search: { signupId } })}
+      />
+    ) : (
+      <NotFound />
+    );
   },
 });
 
@@ -322,13 +373,36 @@ const signupDoneRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { signupId: string } => ({
     signupId: typeof search.signupId === 'string' ? search.signupId : '',
   }),
+  loader: () => (isAppHost() ? SignupDonePage.load() : undefined),
+  pendingComponent: SignupPending,
   component: function SignupDone() {
     const { signupId } = signupDoneRoute.useSearch();
     return isAppHost() ? <SignupDonePage signupId={signupId} /> : <NotFound />;
   },
 });
 
+// An offer code (`?offer=`) stays as it is written. The router's own reading takes `1e10` or
+// `1.50` for a number and then rewrites the address with another code.
+function parseSearch(search: string) {
+  const parsed = defaultParseSearch(search);
+  const offer = new URLSearchParams(search).get('offer');
+  return offer === null ? parsed : { ...parsed, offer };
+}
+function stringifySearch(search: Record<string, unknown>): string {
+  const written = new URLSearchParams();
+  for (const [key, value] of Object.entries(search)) {
+    const one =
+      key === 'offer' && typeof value === 'string'
+        ? value
+        : new URLSearchParams(defaultStringifySearch({ [key]: value })).get(key);
+    if (one !== null) written.set(key, one);
+  }
+  return written.size > 0 ? `?${written}` : '';
+}
+
 export const router = createRouter({
+  parseSearch,
+  stringifySearch,
   routeTree: rootRoute.addChildren([
     loginRoute,
     acceptInvitationRoute,
@@ -348,6 +422,7 @@ export const router = createRouter({
       emailRoute,
       connectionsRoute,
       deviceRoute,
+      usageRoute,
       billingRoute,
     ]),
   ]),

@@ -24,6 +24,7 @@ const CALLS = [
   'staffUsers.list',
   'templates.get',
   'templates.versions',
+  'billingPolicies.list',
 ] as const;
 type Call = (typeof CALLS)[number];
 
@@ -179,6 +180,23 @@ const ANSWERS: Record<Call, unknown> = {
   'templates.versions': {
     versions: [{ version: 2, publishedAt: null, publishedBy: null, author: null, pinnedBy: 0 }],
   },
+  'billingPolicies.list': {
+    policies: [
+      {
+        key: 'default',
+        name: 'Standard terms',
+        graceDays: 14,
+        shutDays: 60,
+        trialReadonlyDays: 7,
+        reminderDays: [1, 3, 7],
+        trialReminderDays: [7, 3, 1],
+        readonlyFeatures: null,
+        updatedAt: '2026-01-02T03:04:05.000Z',
+        updatedBy: null,
+        plans: ['pro'],
+      },
+    ],
+  },
 };
 
 const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as {
@@ -194,7 +212,14 @@ function tx(key: string): string {
 }
 
 type Page = {
-  name: 'staff-roles' | 'staff-users' | 'tenant' | 'tenant-plan' | 'tenant-billing' | 'template';
+  name:
+    | 'staff-roles'
+    | 'staff-users'
+    | 'tenant'
+    | 'tenant-plan'
+    | 'tenant-billing'
+    | 'template'
+    | 'billing-policies';
   path: string;
   /** The tab of the tenant page this entry opens after the page, if any. */
   tab?: 'plan' | 'billing';
@@ -209,7 +234,10 @@ type Page = {
 
 const has = (host: HTMLElement, needle: string) => (host.textContent ?? '').includes(needle);
 
-/** The six pages of QNAV2: the four routes with a loader, and the plan and billing tabs. */
+/**
+ * The six pages of QNAV2 (four routes with a loader, and the plan and billing tabs), and the pages
+ * made of `views/page-parts.tsx`.
+ */
 const PAGES: Page[] = [
   {
     name: 'staff-roles',
@@ -261,6 +289,14 @@ const PAGES: Page[] = [
     failedText: tx('templatesPage.notFound'),
     hasData: (host) =>
       host.querySelector('[data-slot="template-key"]')?.textContent === 'field-service',
+  },
+  {
+    name: 'billing-policies',
+    path: '/billing-policies',
+    calls: ['billingPolicies.list'],
+    failing: 'billingPolicies.list',
+    failedText: tx('policiesPage.failed'),
+    hasData: (host) => has(host, 'Standard terms'),
   },
 ];
 

@@ -1,4 +1,4 @@
-// The settings pages that are chunks of their own (members, groups, domain, email, connections)
+// The settings pages that are chunks of their own (members, groups, domain, email, connections, usage)
 // open ready (QNAV2.1 to QNAV2.4, TNAV2S04): the real client router of `src/router.tsx` (set up as
 // in page-data-builder.test.tsx: the API client is a fake, the host is a flag) is rendered with
 // the real shell. Each page module's import waits for a gate the test opens, then gives the actual
@@ -100,6 +100,20 @@ const ANSWERS: Record<string, unknown> = {
   'connections.types': {
     types: [{ key: 'http', nameKey: 'connectors:http.name', enabled: true, settings: [] }],
   },
+  'limits.status': {
+    mode: 'observe',
+    items: [{ key: 'records.count', used: 3, limit: 10, period: 'now' }],
+  },
+  // The usage page's seats. Not among its `calls`: the payment page of a locked workspace makes
+  // this call too. That the usage page shows the seats on its first paint is in its `hasData`.
+  'billing.status': {
+    plan: { key: 'standard', name: 'standard' },
+    seats: { used: 2, limit: 5 },
+    pastDueSince: null,
+    lockAt: null,
+    locked: false,
+    billingUser: false,
+  },
 };
 
 /** The fake `api`: every `api.<group>.<procedure>(input)` counts the call, then answers. */
@@ -192,6 +206,7 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
   shell: { error: string; members: Texts; userGroups: Texts; domain: Texts };
   email: Texts & { tabs: Record<string, string> };
   connectors: Texts & { add: string };
+  limits: { usage: Texts };
 };
 
 type PageSpec = {
@@ -286,6 +301,19 @@ const PAGES: PageSpec[] = [
       { name: 'connectors.core off', me: withoutFeature('connectors.core') },
       { name: 'no config.edit.workflows', me: withoutGrant('config.edit.workflows') },
     ],
+  },
+  {
+    name: 'usage',
+    path: '/settings/usage',
+    module: '../src/views/settings/usage.tsx',
+    calls: ['limits.status'],
+    page: section('usage-title'),
+    hasData: (host) =>
+      host.querySelector('[data-limit="records.count"]') !== null &&
+      host.querySelector('[data-limit="seats"]') !== null,
+    loading: en.limits.usage.loading,
+    failed: en.limits.usage.loadFailed,
+    refused: [{ name: 'no manageMembers', me: withoutGrant('manageMembers') }],
   },
 ];
 const CALLS = PAGES.flatMap((p) => p.calls);

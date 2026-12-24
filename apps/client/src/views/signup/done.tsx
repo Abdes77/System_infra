@@ -1,5 +1,6 @@
 // `/signup/done` on `app.<domain>`: where Checkout returns. Polls `signup.status` until the
-// workspace exists, then follows the hand-off URL into it.
+// workspace exists, then follows the hand-off URL into it. A card-less trial that was refused
+// after its code comes back with a Checkout: the visitor is offered the payment page.
 import { useTranslation } from '@erp/i18n';
 import { AuthLayout, Button } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -7,6 +8,7 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 import { api } from '../../api';
 import { redeemUrl } from '../../host';
+import { forgetAsked, issuesOf } from './rules';
 
 const POLL_MS = 500;
 
@@ -18,10 +20,23 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
     enabled: signupId !== '',
     retry: 2,
     retryDelay: 500,
-    refetchInterval: (query) => (query.state.data?.handoffUrl ? false : POLL_MS),
+    // A refusal with its reason stays one: only "Try again" asks again.
+    refetchInterval: (query) =>
+      query.state.data?.handoffUrl ||
+      query.state.data?.checkoutUrl ||
+      issuesOf(query.state.error).length > 0
+        ? false
+        : POLL_MS,
   });
   const followed = useRef(false);
   const handoffUrl = status.data?.handoffUrl ?? null;
+  const checkoutUrl = status.data?.checkoutUrl;
+  // Success: what the link asked for is used up. A refused trial is still `started` and keeps it.
+  const succeeded = status.data !== undefined && status.data.status !== 'started';
+
+  useEffect(() => {
+    if (succeeded) forgetAsked();
+  }, [succeeded]);
 
   useEffect(() => {
     // The hand-off is valid once: follow it one time only.
@@ -31,29 +46,63 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
     }
   }, [handoffUrl]);
 
-  const failed = signupId === '' || status.isError;
+  // Without any answer yet, each further poll is `pending` again: the error stays until one comes,
+  // so "Try again" does not vanish under the pointer or the focus.
+  const failed = signupId === '' || status.isError || (!status.data && status.errorUpdateCount > 0);
+  const issue = issuesOf(status.error)[0];
+  const reason =
+    issue?.code === 'self_signup_off'
+      ? 'signup.selfSignupOff'
+      : issue?.path === 'planKey'
+        ? 'signup.planUnpayable'
+        : 'signup.statusFailed';
+
+  function content() {
+    if (failed) {
+      return (
+        <>
+          <p role="alert" className="text-sm text-destructive">
+            {t(reason)}
+          </p>
+          {signupId !== '' ? (
+            <Button type="button" className="max-md:h-11" onClick={() => void status.refetch()}>
+              {t('signup.tryAgain')}
+            </Button>
+          ) : null}
+          <Button asChild variant="outline" className="max-md:h-11">
+            <Link to="/signup" search={{ cancelled: false }}>
+              {t('signup.backToSignup')}
+            </Link>
+          </Button>
+        </>
+      );
+    }
+    if (checkoutUrl) {
+      return (
+        <>
+          <p role="alert" className="text-sm">
+            {t('signup.trialRefused')}
+          </p>
+          <Button
+            type="button"
+            className="max-md:h-11"
+            onClick={() => window.location.assign(checkoutUrl)}
+          >
+            {t('signup.continueToPayment')}
+          </Button>
+        </>
+      );
+    }
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        {status.data?.status === 'started' ? t('signup.waitingForPayment') : t('signup.settingUp')}
+      </p>
+    );
+  }
+
   return (
     <AuthLayout title={t('signup.doneTitle')}>
-      <div className="flex flex-col gap-4">
-        {failed ? (
-          <>
-            <p role="alert" className="text-sm text-destructive">
-              {t('signup.statusFailed')}
-            </p>
-            <Button asChild variant="outline">
-              <Link to="/signup" search={{ cancelled: false }}>
-                {t('signup.backToSignup')}
-              </Link>
-            </Button>
-          </>
-        ) : (
-          <p role="status" className="text-sm text-muted-foreground">
-            {status.data?.status === 'started'
-              ? t('signup.waitingForPayment')
-              : t('signup.settingUp')}
-          </p>
-        )}
-      </div>
+      <div className="flex flex-col gap-4">{content()}</div>
     </AuthLayout>
   );
 }

@@ -1,4 +1,5 @@
 // @erp/ui: shadcn/ui components, theme and layout. Import styles from '@erp/ui/styles.css'.
+export * from './components/meter';
 export * from './components/ui/alert';
 export * from './components/ui/avatar';
 export * from './components/ui/badge';

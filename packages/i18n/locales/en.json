@@ -1397,7 +1397,38 @@
       "waitingForPayment": "Waiting for the payment to be confirmed…",
       "settingUp": "Your workspace is being set up. This takes a few seconds…",
       "statusFailed": "We could not check your signup. Go back and try again.",
-      "backToSignup": "Back to signup"
+      "backToSignup": "Back to signup",
+      "loading": "Loading…",
+      "loadFailed": "The page could not be loaded.",
+      "tryAgain": "Try again",
+      "offer": "Offer code",
+      "termsDays_zero": "{{count}} days free.",
+      "termsDays_one": "{{count}} day free.",
+      "termsDays_two": "{{count}} days free.",
+      "termsDays_few": "{{count}} days free.",
+      "termsDays_many": "{{count}} days free.",
+      "termsDays_other": "{{count}} days free.",
+      "termsCard": "The payment page shows the price and takes your card; nothing is charged before the trial ends.",
+      "termsUnpaid": "When the trial ends and nothing is paid, your workspace becomes read-only and later closes; your data is not deleted by that.",
+      "offerGone": "This offer cannot be used any more. You can go on without it.",
+      "continueWithoutOffer": "Continue without the offer",
+      "changeEntries": "Change my entries",
+      "codeMailed": "We sent a six-digit code to your email address. Type it here to start the trial.",
+      "startTrial": "Start the trial",
+      "sendNewCode": "Send a new code",
+      "newCodeSent": "A new code is on its way.",
+      "newCodeWait_zero": "You can ask for a new code in {{count}} seconds.",
+      "newCodeWait_one": "You can ask for a new code in {{count}} second.",
+      "newCodeWait_two": "You can ask for a new code in {{count}} seconds.",
+      "newCodeWait_few": "You can ask for a new code in {{count}} seconds.",
+      "newCodeWait_many": "You can ask for a new code in {{count}} seconds.",
+      "newCodeWait_other": "You can ask for a new code in {{count}} seconds.",
+      "tooManyCodes": "Too many codes were sent to your address. Try again in an hour.",
+      "selfSignupOff": "New workspaces cannot be created here at the moment.",
+      "planRefused": "The plan of your link cannot be chosen.",
+      "useStandardPlan": "Use the standard plan",
+      "planUnpayable": "The plan cannot be paid for at the moment. Try again later.",
+      "trialRefused": "The free trial cannot be started for this signup. You can go on by paying."
     },
     "readOnly": {
       "title": "This workspace is read-only",
@@ -1428,6 +1459,12 @@
       "portalFailed": "The payment page could not be opened. Try again.",
       "payer": "Ask {{name}} ({{email}}) to update the payment details.",
       "payerUnknown": "Ask the person who manages billing for this workspace to update the payment details."
+    },
+    "links": {
+      "label": "Plan pages",
+      "billing": "Billing",
+      "usage": "Usage",
+      "modules": "Module settings"
     }
   },
   "admin": {
@@ -2311,7 +2348,8 @@
         "invalid_key": "Begin with a lowercase letter; then lowercase letters, digits, - and _, 40 characters at most.",
         "out_of_range": "This number is outside its range.",
         "not_whole": "Type a whole number."
-      }
+      },
+      "refreshFailed": "The newest values could not be loaded. What you see may be out of date."
     },
     "design": "Design",
     "designPage": {
@@ -2330,6 +2368,76 @@
         "topbar": "Top bar"
       },
       "readOnly": "Changing the platform default needs the permission to manage the design."
+    },
+    "billingPolicies": "Billing policies",
+    "policiesPage": {
+      "title": "Billing policies",
+      "intro": "What happens when a payment is overdue and when a trial ends. A plan follows the default policy unless it names another one.",
+      "loading": "Loading the billing policies…",
+      "failed": "The billing policies could not be loaded.",
+      "readOnly": "You can read the billing policies; changing them needs the permission to write plans.",
+      "create": "New policy",
+      "change": "Change",
+      "changeName": "Change {{name}}",
+      "changeTitle": "Billing policy {{name}}",
+      "view": "View",
+      "viewName": "View {{name}}",
+      "actions": "Actions",
+      "saved": "The billing policy {{name}} is saved.",
+      "emptyTitle": "Only the default policy so far",
+      "emptyText": "Every plan follows it. Make another policy to give some plans more time or other reminders.",
+      "emptyAction": "Create the first policy",
+      "name": "Name",
+      "key": "Key",
+      "keyHelp": "Typed once: it never changes. Lowercase letters, digits, - and _.",
+      "keyFixed": "The key never changes.",
+      "graceDays": "Days until read-only",
+      "graceDaysHelp": "After a payment failed: 0 to 365.",
+      "shutDays": "Days until shut",
+      "shutDaysHelp": "After a payment failed: from the days until read-only to 730.",
+      "trialReadonlyDays": "Read-only days after a trial",
+      "trialReadonlyDaysHelp": "How long the workspace can still be read when a trial ended without payment: 0 to 365.",
+      "reminders": "Reminders",
+      "afterFailure": "Days after a failed payment: {{days}}",
+      "beforeEnd": "Days before a trial ends: {{days}}",
+      "noReminder": "none",
+      "reminderDays": "Reminders after a failed payment",
+      "reminderDaysHelp": "The days after it on which a reminder goes out, with commas between them, in any order. Leave empty for none.",
+      "trialReminderDays": "Reminders before a trial ends",
+      "trialReminderDaysHelp": "The days before it on which a reminder goes out, with commas between them, in any order. Leave empty for none.",
+      "plans": "Plans",
+      "noPlans": "No plan yet",
+      "readonlyFeatures": "Features that stay on while read-only",
+      "allFeatures": "All features",
+      "someFeatures": "Only the chosen features",
+      "chosen_one": "{{count}} feature chosen",
+      "chosen_other": "{{count}} features chosen",
+      "issue": {
+        "policy_exists": "A billing policy with this key exists already. Choose another key.",
+        "unknown_policy": "This billing policy no longer exists.",
+        "unknown_feature": "One of the chosen features does not exist. Take it off the list.",
+        "too_many": "Give 20 different days at most.",
+        "name": {
+          "too_long": "200 characters at most."
+        },
+        "graceDays": {
+          "out_of_range": "Give 0 to 365 days."
+        },
+        "shutDays": {
+          "out_of_range": "Give at least the days until read-only and at most 730."
+        },
+        "trialReadonlyDays": {
+          "out_of_range": "Give 0 to 365 days."
+        },
+        "reminderDays": {
+          "out_of_range": "Each day must be 0 to 365.",
+          "not_whole": "Give whole numbers with commas between them."
+        },
+        "trialReminderDays": {
+          "out_of_range": "Each day must be 0 to 365.",
+          "not_whole": "Give whole numbers with commas between them."
+        }
+      }
     }
   },
   "emails": {
@@ -3195,6 +3303,59 @@
         "tokens_month": "This workspace has used its AI allowance for this month."
       },
       "other": "This workspace has reached a usage limit."
+    },
+    "usage": {
+      "intro": "How much of each allowance this workspace uses.",
+      "loading": "Loading usage…",
+      "loadFailed": "The usage could not be loaded.",
+      "retry": "Try again",
+      "observe": "These limits are counted and do not stop you yet.",
+      "enforce": {
+        "minute": "What goes beyond is refused until the next minute.",
+        "now": "What goes beyond is refused until you are below the limit again.",
+        "month": "What goes beyond is refused until next month."
+      },
+      "allowances": "Allowances",
+      "empty": "No other allowance is counted for this workspace yet.",
+      "seats": "Seats",
+      "seatsHelp": "Members and open invitations use a seat.",
+      "seatsRefused": "When all seats are used, nobody else can be invited.",
+      "value": "{{used}} of {{limit}}",
+      "valueNear": "{{used}} of {{limit}}, nearly full",
+      "valueFull": "{{used}} of {{limit}}, limit reached",
+      "valueOver": "{{used}} of {{limit}}, over the limit",
+      "noLimit": "{{used}} used, no limit",
+      "notMeasured": "Not measured yet",
+      "notMeasuredOf": "Not measured yet, {{limit}} allowed",
+      "periodNow": "Right now",
+      "periodMonth": "This month",
+      "speed": "Speed limits",
+      "limit": "Limit",
+      "used": "Used",
+      "allowed": "Allowed",
+      "none": "no limit"
+    },
+    "names": {
+      "rate": {
+        "tenant": "Requests per minute, whole workspace",
+        "user": "Requests per minute, you"
+      },
+      "db": {
+        "concurrent": "Work at the same time"
+      },
+      "records": {
+        "count": "Records"
+      },
+      "storage": {
+        "bytes": "File storage"
+      },
+      "ai": {
+        "tokens_month": "AI tokens"
+      },
+      "datasources": {
+        "calls_month": "Calls to outside data sources"
+      },
+      "other": "Other limit"
     }
   },
   "offlineQueue": {
