@@ -73,7 +73,7 @@
     "TUI01S08",
     "TUI01S09"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01XBx9AvNGurULmsgshzaJMv",
   "runner_started_at": "2026-12-23T19:33:20Z",
   "reason": "chain A's pause until 29 December 16:00 UTC; before resume: review the merge of main, order 311 into the brief of S05 (autobuild/handoff/TUI01/HANDOVER.md)",
   "taken_over_at": "2026-12-24T11:13:42Z"
