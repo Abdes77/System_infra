@@ -67,3 +67,10 @@ Written by the orchestrator from each closed step's report and review; read by T
 - `packages/builder/src/schema-editor/model.ts` keeps an equal copy of the option-id pattern `OPTION_ID` (for T18LS21).
 - Next merge of main (from the chain session, 02:27 UTC; main 3dc414200 or later, never in the middle of a step): new required input `calendarBusy` in tests that call the audit or schedule procedures; main's restore kinds are 56 restore, 59 keep, 2 counters, 3 transient, 3 guard, ours are added to them (3 restore, 2 guard, with T15D's 1 keep and 4 guard); `connectors/uses.ts` names every table with a `connection_id`; a fake that a test closes gives the shared one back; tenancy.md has 6.8 and 6.9; `afterAnswer()` for every sign-in mail; a stored import line carries only commandId, cells and version. Then the whole of packages/server's tests on a rebuilt `erp_test`.
 - T18LS04 (review): full verify 1,910 s on a rebuilt `erp_test`, so no shorter here (before 1,428 to 1,695 s). The merge of T15DS07 will meet our changes in `computed.ts` (`computedPatch`, `writeComputed`), `links.ts` and `numbering.ts`: keep both, run the ledger refusals and T15D's background-writes tests.
+
+## T18LS06
+- T18LS06 and T18LS17 ship together only: between them a CRM admin loses three counts in the audit log. T18LS17 may drop the extra role from `packages/server/test/procedures/audit.test.ts`.
+- Another unsteady test, not ours: `packages/server/test/isolation/schedule.test.ts` "TSCH attack 10" when a half hour passes between seeding and the case (`autobuild/reports/T15DS05.review.md`).
+- A person who may customize sees the five types in the builder's list of types without `ledger.core` (types carry no feature key; read, not tested). For T18LS21 to judge.
+- `ledger_line.partner` blocks the removal of a company a line names (also a draft line). For T18LS21 and the documents (T18LS26).
+- T18LS06 (review, by reading): a receipt cannot be attached to a journal entry once it is posted, because `attachments` is part of the posted record. For T18LS26: a line in `docs/OPEN_QUESTIONS.md` with the default "attach before posting; a posted entry stays as it is".
