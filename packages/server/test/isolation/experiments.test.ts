@@ -28,7 +28,13 @@ import {
   writeEvent,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn, withTempObjects } from '@erp/db/testing';
+import {
+  createTestTenant,
+  purgeTenant,
+  SCRATCH_QUEUE_PREFIX,
+  withConn,
+  withTempObjects,
+} from '@erp/db/testing';
 import type { TestInput } from '@erp/experiments';
 import { settleReports } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
@@ -104,6 +110,8 @@ const STOPPED = { outcome: 'stopped', code: 'by_hand' } as const;
 const SHARES = { a: 8000, b: 2000 };
 /** The codes of a refused right, of a refused change and of a relation or function that is not there. */
 const DENIED = '42501';
+/** The relation, or its schema, does not exist. */
+const GONE = '42P01';
 const KEPT = '23001';
 
 let w: World;
@@ -797,7 +805,10 @@ describe('attack 6, a mark in A', () => {
               looked.push(name);
               if (row?.n) found.push(name);
             } catch (error) {
-              if ((error as { code?: string }).code !== DENIED) throw error;
+              const { code } = error as { code?: string };
+              // A private queue of another test file, dropped with its schema since the list was read.
+              if (code === GONE && name.startsWith(SCRATCH_QUEUE_PREFIX)) continue;
+              if (code !== DENIED) throw error;
               refused.push(name);
             }
           }
