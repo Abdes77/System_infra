@@ -13,9 +13,6 @@ import { PLAN_ENTRIES, type PlanEntry } from './entries';
 
 type Me = { features: string[]; grants: Record<string, boolean | undefined>; locked?: boolean };
 
-/** Entries whose page is not built yet, so nothing links to it (module settings: TUI08S15). */
-const NOT_BUILT: ReadonlySet<PlanEntry['key']> = new Set<PlanEntry['key']>(['modules']);
-
 /** Whether this user may open `entry`: billing for everyone, the others by feature and grant. */
 export function mayOpenEntry(entry: PlanEntry, me: Me): boolean {
   if (entry.key === 'billing') return true;
@@ -43,7 +40,7 @@ export function PlanPage({
   const others =
     me && !me.locked
       ? PLAN_ENTRIES.filter(
-          (e) => e.key !== entry.key && !NOT_BUILT.has(e.key) && mayOpenEntry(e, me),
+          (e) => e.key !== entry.key && mayOpenEntry(e, me),
         ).sort((a, b) => a.order - b.order)
       : [];
   const titleId = `${entry.key}-title`;

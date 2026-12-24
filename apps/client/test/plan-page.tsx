@@ -70,6 +70,7 @@ export async function mount(
   return {
     host,
     client,
+    router,
     text: () => host.textContent ?? '',
     unmount: () => {
       act(() => root.unmount());

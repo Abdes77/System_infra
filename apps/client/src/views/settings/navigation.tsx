@@ -25,6 +25,7 @@ import {
   TableRow,
 } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, errorCode, meQuery, queryClient } from '../../api';
 import { cachedMe, loadFresh } from '../../page-data';
@@ -129,6 +130,11 @@ export function NavigationSettingsPage() {
           {t('navigation.title')}
         </h1>
         <p className="text-sm text-muted-foreground">{t('navigation.intro')}</p>
+        <p className="text-sm">
+          <Link to="/settings/modules" className="inline-flex items-center underline max-md:min-h-11">
+            {t('moduleSettings.all')}
+          </Link>
+        </p>
       </div>
 
       {view.isError ? (

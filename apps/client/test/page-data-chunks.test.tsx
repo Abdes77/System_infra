@@ -1,4 +1,5 @@
-// The settings pages that are chunks of their own (members, groups, domain, email, connections, usage)
+// The settings pages that are chunks of their own (members, groups, domain, email, connections, usage, module
+// settings)
 // open ready (QNAV2.1 to QNAV2.4, TNAV2S04): the real client router of `src/router.tsx` (set up as
 // in page-data-builder.test.tsx: the API client is a fake, the host is a flag) is rendered with
 // the real shell. Each page module's import waits for a gate the test opens, then gives the actual
@@ -44,6 +45,26 @@ const GROUP = 'sales';
 const HOSTNAME = 'shop.acme.test';
 const MAIL_DOMAIN = 'mail.acme.test';
 const CONNECTION = 'shop';
+const SETTING = {
+  key: 'navigation.desktop',
+  labelKey: 'shell:navigation.desktop',
+  helpKey: null,
+  field: {
+    kind: 'choice',
+    multiple: false,
+    options: [{ value: 'side', labelKey: 'shell:navigation.modes.side' }],
+    minItems: 0,
+    maxItems: 1,
+  },
+  default: 'side',
+  scopes: ['preset', 'tenant'],
+  tenantEditable: true,
+  value: 'side',
+  source: 'default',
+  inherited: { value: 'side', source: 'default' },
+  tenant: null,
+  tenantVersion: null,
+};
 /** What each data call answers. */
 const ANSWERS: Record<string, unknown> = {
   'members.list': {
@@ -100,6 +121,8 @@ const ANSWERS: Record<string, unknown> = {
   'connections.types': {
     types: [{ key: 'http', nameKey: 'connectors:http.name', enabled: true, settings: [] }],
   },
+  'settings.module.list': { modules: [{ module: 'shell', settings: 1, editable: 1 }] },
+  'settings.module.get': { module: 'shell', hash: 'h', settings: [SETTING], issues: [] },
   'limits.status': {
     mode: 'observe',
     items: [{ key: 'records.count', used: 3, limit: 10, period: 'now' }],
@@ -150,12 +173,16 @@ function fakeApi(): unknown {
         throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
     }
   };
-  const group = (groupName: string) =>
+  const group = (groupName: string): unknown =>
     new Proxy(
       {},
       {
-        get: (_, procedure) =>
-          typeof procedure === 'string' ? () => answer(`${groupName}.${procedure}`) : undefined,
+        get: (_, procedure): unknown => {
+          if (typeof procedure !== 'string') return undefined;
+          // The one router two levels deep.
+          if (groupName === 'settings' && procedure === 'module') return group('settings.module');
+          return () => answer(`${groupName}.${procedure}`);
+        },
       },
     );
   return new Proxy(
@@ -183,7 +210,14 @@ const GRANTS = {
   'config.edit.roles': false,
   'config.publish': false,
 };
-const FEATURES = ['core', 'org.units', 'domains.custom', 'email.domains', 'connectors.core'];
+const FEATURES = [
+  'core',
+  'org.units',
+  'domains.custom',
+  'email.domains',
+  'connectors.core',
+  'settings.module',
+];
 const meOf = (over: Record<string, unknown> = {}) => ({
   user: { id: 'u1', email: 'a@b.c', name: 'A' },
   tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
@@ -208,12 +242,15 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
   connectors: Texts & { add: string };
   limits: { usage: Texts };
 };
+const moduleTexts = (en.shell as unknown as { moduleSettings: Texts }).moduleSettings;
 
 type PageSpec = {
   name: string;
   path: string;
   /** The module the route imports, as the test mocks it. */
   module: string;
+  /** The page whose chunk this one is part of, when it is not its own. */
+  chunk?: string;
   /** The data calls the page draws at first paint. */
   calls: string[];
   /** The page's own element, and whether it shows its data. */
@@ -315,8 +352,32 @@ const PAGES: PageSpec[] = [
     failed: en.limits.usage.loadFailed,
     refused: [{ name: 'no manageMembers', me: withoutGrant('manageMembers') }],
   },
+  {
+    name: 'modules',
+    path: '/settings/modules',
+    module: '../src/views/settings/module-settings/list.tsx',
+    calls: ['settings.module.list'],
+    page: section('modules-title'),
+    hasData: (host) => host.querySelector('[data-module="shell"]') !== null,
+    loading: moduleTexts.loading,
+    failed: moduleTexts.loadFailed,
+    refused: [{ name: 'no customize', me: withoutGrant('customize') }],
+  },
+  {
+    name: 'module',
+    chunk: 'modules',
+    path: '/settings/modules/shell',
+    module: '../src/views/settings/module-settings/list.tsx',
+    calls: ['settings.module.get'],
+    page: section('modules-title'),
+    hasData: (host) => host.querySelector('[data-setting="navigation.desktop"]') !== null,
+    loading: moduleTexts.loading,
+    failed: moduleTexts.loadFailed,
+    refused: [{ name: 'no customize', me: withoutGrant('customize') }],
+  },
 ];
 const CALLS = PAGES.flatMap((p) => p.calls);
+const chunkOf = (spec: PageSpec) => spec.chunk ?? spec.name;
 const EMAIL = PAGES[3] as PageSpec;
 
 function gate(): Gate {
@@ -435,7 +496,7 @@ function after(seen: Seen[], from: number): Seen[] {
 /** Every call and every chunk held. */
 function holdAll(): void {
   fake.gates = Object.fromEntries(CALLS.map((call) => [call, gate()]));
-  fake.chunkGates = Object.fromEntries(PAGES.map((p) => [p.name, gate()]));
+  fake.chunkGates = Object.fromEntries(PAGES.map((p) => [chunkOf(p), gate()]));
 }
 
 /** Opens every gate. */
@@ -460,7 +521,7 @@ async function unmount(): Promise<void> {
 async function restart(setup: () => void = () => {}): Promise<void> {
   await unmount();
   vi.resetModules();
-  for (const spec of PAGES) vi.doMock(spec.module, heldModule(spec));
+  for (const spec of PAGES) if (!spec.chunk) vi.doMock(spec.module, heldModule(spec));
   fake.host.app = false;
   fake.me = meOf();
   fake.sessionEnded = false;
@@ -522,14 +583,14 @@ describe('the settings pages that are their own chunks load chunk and data in th
 
       await app.go(spec.path);
       // The chunk is held: the welcome page and the shell stay; no data is asked for yet.
-      expect(fake.chunkRequests[spec.name], spec.name).toBe(1);
+      expect(fake.chunkRequests[chunkOf(spec)], spec.name).toBe(1);
       expect(dataCalls(), spec.name).toEqual([]);
       expect(visible(app.welcome()), spec.name).toBe(true);
       expect(spec.page(app.host), spec.name).toBeNull();
       expect(app.resolved(), spec.name).toBe('/');
 
       // The chunk is in, the data held: still the welcome page.
-      await act(async () => fake.chunkGates[spec.name]?.release());
+      await act(async () => fake.chunkGates[chunkOf(spec)]?.release());
       await vi.waitFor(() =>
         expect(dataCalls(), spec.name).toEqual(spec.calls.map((call) => [call, 1])),
       );
@@ -624,7 +685,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
       await vi.waitFor(() => expect(app.resolved(), `locked ${spec.name}`).toBe('/billing'));
       await settle();
       expect(dataCalls(), `locked ${spec.name}`).toEqual([]);
-      expect(fake.chunkRequests[spec.name] ?? 0, `locked ${spec.name}`).toBe(0);
+      expect(fake.chunkRequests[chunkOf(spec)] ?? 0, `locked ${spec.name}`).toBe(0);
     }
   });
 
@@ -677,7 +738,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
       await vi.waitFor(() => expect(visible(spec.page(app.host)), spec.name).toBe(true));
       await settle();
       expect(dataCalls(), spec.name).toEqual(spec.calls.map((call) => [call, 1]));
-      expect(fake.chunkRequests[spec.name], spec.name).toBe(1);
+      expect(fake.chunkRequests[chunkOf(spec)], spec.name).toBe(1);
       expect(fake.counts['me.get'] ?? 0, spec.name).toBe(meBefore);
     }
   });
@@ -710,7 +771,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
       expect(app.resolved(), spec.name).toBe(spec.path);
       expect(dataCalls(), spec.name).toEqual(spec.calls.map((call) => [call, 2]));
       // The chunk is not asked for again.
-      expect(fake.chunkRequests[spec.name], spec.name).toBe(1);
+      expect(fake.chunkRequests[chunkOf(spec)], spec.name).toBe(1);
     }
   });
 

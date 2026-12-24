@@ -45,15 +45,14 @@ describe('the row of links', () => {
     expect(links()).toEqual(['/settings/usage']);
   });
 
-  // The module settings page is built by TUI08S15, which adds its link.
-  it('links a holder of customize to nothing yet', async () => {
+  it('links a holder of customize to the module settings', async () => {
     await open({ customize: true });
-    expect(page?.host.querySelector('nav')).toBeNull();
+    expect(links()).toEqual(['/settings/modules']);
   });
 
-  it('links a holder of both to usage', async () => {
+  it('links a holder of both to usage and the module settings', async () => {
     await open({ manageMembers: true, customize: true });
-    expect(links()).toEqual(['/settings/usage']);
+    expect(links()).toEqual(['/settings/usage', '/settings/modules']);
   });
 
   it('shows no row to a holder of neither, and billing from another page', async () => {

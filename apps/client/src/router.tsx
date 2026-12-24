@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/usage` (lazy too), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/usage` (lazy too), `/settings/modules` and `/settings/modules/<module>` (one lazy chunk), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { useTranslation } from '@erp/i18n';
 import { PageView } from '@erp/runtime';
 import {
@@ -314,6 +314,35 @@ const usageRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <UsagePage />),
 });
 
+// The module settings pages are one chunk (K6).
+const ModulesPage = pageChunk(
+  () => import('./views/settings/module-settings/list'),
+  (m) => m.ModuleSettingsPage,
+);
+const ModulesPending = chunkPending('shell', 'moduleSettings.loading');
+
+const modulesRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/modules',
+  // The chunk, then fresh data, before the page shows; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => ModulesPage.load(),
+  pendingComponent: ModulesPending,
+  component: () => (isAppHost() ? <NotFound /> : <ModulesPage />),
+});
+
+const moduleRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/modules/$module',
+  gcTime: 0,
+  loader: ({ params }) => ModulesPage.load(params.module),
+  pendingComponent: ModulesPending,
+  component: function ModuleSettings() {
+    const { module } = moduleRoute.useParams();
+    return isAppHost() ? <NotFound /> : <ModulesPage module={module} />;
+  },
+});
+
 const billingRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/billing',
@@ -423,6 +452,8 @@ export const router = createRouter({
       connectionsRoute,
       deviceRoute,
       usageRoute,
+      modulesRoute,
+      moduleRoute,
       billingRoute,
     ]),
   ]),
