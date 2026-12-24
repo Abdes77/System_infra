@@ -858,6 +858,118 @@
       "skip_verify": true
     },
     {
+      "id": "TUI04S01d",
+      "title": "A schema that changes under a workflow is judged at an upgrade, and a refused rollback says why",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Permissions on the upgrade path: what the second look at S01c left open, ordered by the chain session before the track closes; opus at high builds it, the review is independent (COORDINATION.md section 13).",
+      "depends_on": [
+        "TUI04S01c",
+        "TUI04S04"
+      ],
+      "covers": [
+        "QU04.10"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/workflows packages/server-admin/test/upgrades apps/admin/test packages/i18n",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        "node tools/checks/frozen.mjs",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui04-checks.mjs verified TUI04S01d",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "e2e/a11y/scan.ts",
+        "packages/config/src/features.ts",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "templates",
+        ".github",
+        ".claude",
+        "e2e",
+        "packages/server/src/workflows/runs.ts",
+        "packages/server/src/workflows/triggers.ts",
+        "packages/server/src/workflows/principal.ts",
+        "packages/server/src/workflows/steps",
+        "packages/server/src/notifications",
+        "tools/seed",
+        "tools/e2e",
+        "packages/config/src",
+        "packages/api-contract/src",
+        "packages/builder",
+        "apps/client",
+        "apps/portal",
+        "apps/worker",
+        "packages/server/src/procedures",
+        "packages/server/src/jobs"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TUI04S05",
       "title": "The step tree: lanes, add, move, remove",
       "milestone": "M2",
@@ -866,7 +978,8 @@
       "effort": "medium",
       "why": "The hard part, the edits, is built and tested; this draws it in one package after a written spec with 200 random clicks as proof: sonnet at medium by the table; an opus review looks at focus and keyboard.",
       "depends_on": [
-        "TUI04S02b"
+        "TUI04S02b",
+        "TUI04S01d"
       ],
       "covers": [
         "QU04.3"
