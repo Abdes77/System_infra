@@ -28,7 +28,7 @@
 //                                   tenantIds (or on a queue opened with them) it is no pg-boss pass:
 //                                   it fails only the expired active jobs of those tenants and runs
 //                                   no other maintenance (TS10AS16).
-//   ensureQueues(overrides?)        creates the six queues of QUEUE_SETTINGS and brings their
+//   ensureQueues(overrides?)        creates the seven queues of QUEUE_SETTINGS and brings their
 //                                   options up to date; safe to repeat. Resolves to what it passed.
 //   claimDue(limit = 500, opts?)    claims due pointers of `jobs.due` (run_at + 60 s, tries + 1). With
 //                                   `tenantIds` only those tenants' pointers; on a scoped queue
@@ -102,7 +102,7 @@
 //   close(opts?)                    stops pg-boss (graceful, up to `timeoutMs`) and ends the pool.
 //
 // Names besides the queue
-//   WORK_QUEUES, QUEUE_NAMES        the five work queues; the same and `dead` (types
+//   WORK_QUEUES, QUEUE_NAMES        the six work queues; the same and `dead` (types
 //                                   `WorkQueueName`, `QueueName`). DEAD_QUEUE is `dead`.
 //   QUEUE_SETTINGS                  per queue: perWorker, perTenant, attempts, retry delays, polling.
 //   JOB_EXPIRE_SECONDS (30), QUEUE_POLICY (`exclusive`), CLAIM_SECONDS (60), MAX_CLAIM (500),
@@ -134,8 +134,8 @@ import { commandEnv, DbEnvError, type Env, loadDbEnv } from './env.ts';
 export { DbEnvError } from './env.ts';
 
 /** The queues that run jobs (design 2.5). A job named `staff.*` goes to `staff`, no other. */
-export type WorkQueueName = 'interactive' | 'automation' | 'bulk' | 'pdf' | 'staff';
-/** Every queue: the five work queues and `dead`, which receives final failures. */
+export type WorkQueueName = 'interactive' | 'automation' | 'bulk' | 'pdf' | 'webhooks' | 'staff';
+/** Every queue: the six work queues and `dead`, which receives final failures. */
 export type QueueName = WorkQueueName | 'dead';
 
 export const WORK_QUEUES: readonly WorkQueueName[] = [
@@ -143,6 +143,7 @@ export const WORK_QUEUES: readonly WorkQueueName[] = [
   'automation',
   'bulk',
   'pdf',
+  'webhooks',
   'staff',
 ];
 export const QUEUE_NAMES: readonly QueueName[] = [...WORK_QUEUES, 'dead'];
@@ -166,7 +167,7 @@ export interface QueueSettings {
   pollingSeconds: number;
 }
 
-/** Design 2.5, table "Queues". */
+/** Design 2.5, table "Queues"; `webhooks` is of part 9 (T09ES01b). */
 export const QUEUE_SETTINGS: Readonly<Record<QueueName, Readonly<QueueSettings>>> = {
   interactive: {
     perWorker: 8,
@@ -199,6 +200,17 @@ export const QUEUE_SETTINGS: Readonly<Record<QueueName, Readonly<QueueSettings>>
     retryDelaySeconds: 30,
     retryDelayMaxSeconds: 600,
     pollingSeconds: 2,
+  },
+  // Calls to a customer's own receiver, which may hang for 10 seconds. On `automation` (4 places,
+  // one per tenant) one dead receiver would stop that workspace's workflows, and four of them
+  // everybody's; here a workspace waits only for its own endpoints, and workflows go on.
+  webhooks: {
+    perWorker: 8,
+    perTenant: 1,
+    attempts: 5,
+    retryDelaySeconds: 30,
+    retryDelayMaxSeconds: 3600,
+    pollingSeconds: 0.5,
   },
   staff: {
     perWorker: 2,
@@ -571,7 +583,11 @@ export interface QueueOverview {
     /** Seconds the oldest ready job has waited; 0 when none. */
     oldestQueuedSeconds: number;
   }[];
-  /** The pointers of `jobs.due`. */
+  /**
+   * The pointers of `jobs.due`: `count` is all of them, those planned for later included;
+   * `oldestSeconds` is how long the one due longest has been due, 0 when none is; one written with
+   * a past time counts from when it was written. A claim moves `run_at`, so each claim that did not end in a deletion counts as one lease (`CLAIM_SECONDS`).
+   */
   due: { count: number; oldestSeconds: number };
   openFailures: number;
 }
@@ -1601,9 +1617,17 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
           group by name`,
         [[...QUEUE_NAMES]],
       );
+      // The lag counts from the time a pointer was first due: a pointer planned for later waits for
+      // its time, not for a dispatcher. Each claim moved `run_at` at least one lease ahead of the
+      // time before and nothing else moves it, so `run_at` less `tries` leases is the latest that
+      // time can be, and a pointer claimed again and again without being sent keeps its lag. A
+      // pointer written with a past time ("run at once") waits only since it was written: without
+      // `created_at` it would be lag at once, and a very old time would not fit the integer. A
+      // pointer not due yet comes out negative. One scan, the one the count needs anyway.
       const due = await db.executeSql(
         `select count(*)::int as count,
-                coalesce(floor(extract(epoch from now() - min(created_at))), 0)::int as oldest
+                greatest(0, coalesce(floor(extract(epoch from now() - min(greatest(created_at,
+                  run_at - tries * interval '${CLAIM_SECONDS} seconds')))), 0))::int as oldest
            from jobs.due`,
       );
       const failed = await db.executeSql(

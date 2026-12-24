@@ -16,8 +16,10 @@ export {
   type NumberPattern,
   PATTERN_DIGITS_DEFAULT,
   PATTERN_MAX,
+  type PatternEntity,
   type PatternPart,
   parsePattern,
+  patternNeedsEntity,
   patternPeriod,
 } from './model/pattern.ts';
 export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
@@ -38,6 +40,7 @@ export {
   RECORD_AUDIT_KIND,
 } from './store/audit-detail.ts';
 export {
+  applyDefaults,
   type ComputedChange,
   computeJobValues,
   FieldNotReadyError,

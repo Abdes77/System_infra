@@ -1,5 +1,5 @@
 // Helpers of the request-path tests.
-import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
+import { contract, eachProcedure, type ProcedureMeta } from '@erp/api-contract';
 import { platformApi } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 
@@ -44,8 +44,12 @@ export interface ContractProcedure {
   meta: ProcedureMeta;
 }
 
-/** Every procedure of the tenant API with its meta. */
-export const allProcedures: ContractProcedure[] = contractToJson(contract).procedures.map((p) => ({
-  name: p.path,
-  meta: p.meta as unknown as ProcedureMeta,
-}));
+/**
+ * Every procedure of the tenant API with its meta, in the order of `contractToJson` and without the
+ * JSON Schema of each input and output, which that also builds and nobody reads here.
+ */
+export const allProcedures: ContractProcedure[] = [];
+eachProcedure(contract, (path, procedure) => {
+  const { meta } = (procedure as unknown as { '~orpc': { meta: ProcedureMeta } })['~orpc'];
+  allProcedures.push({ name: path.join('.'), meta });
+});

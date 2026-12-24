@@ -23,9 +23,8 @@
 // It also counts its writes per host (`stats.writes`: `ok`, the creates and updates answered 2xx,
 // each one audit row; `unknown`, those without a good answer, which may have been stored all the
 // same): `pnpm rehearse:logs` compares them with the audit rows of its users (KL1).
-import { Agent } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { apiSession } from './lib.mjs';
+import { apiSession, keepAliveAgent } from './lib.mjs';
 
 /** The operations in the order they are issued: 30% list, 20% get, 10% me, 10% configuration
  * (reads), 10% create and 20% update (writes). */
@@ -352,7 +351,8 @@ export function createLoad(states, { rate = 60, label = 'load' } = {}) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const options = JSON.parse(process.argv[2] ?? '{}');
-  const agent = new Agent({ keepAlive: true, maxSockets: 128 });
+  // The switch proxy keeps an idle connection for 65 s.
+  const agent = keepAliveAgent(128, 60_000);
   try {
     const sessions = [];
     for (const { email, host } of options.users) {

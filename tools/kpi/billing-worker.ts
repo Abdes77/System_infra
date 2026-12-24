@@ -374,7 +374,7 @@ async function worker(): Promise<void> {
   const handle = await startWorker({
     role: 'client',
     kind: 'worker',
-    queues: ['interactive', 'automation', 'bulk', 'pdf'],
+    queues: ['interactive', 'automation', 'bulk', 'pdf', 'webhooks'],
     dispatch: true,
     build: null,
   });

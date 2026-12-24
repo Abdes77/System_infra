@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "types": {
+    "deal": {
+      "stage": { "field": "stage", "won": "won", "lost": "lost" },
+      "owner": "owner"
+    },
+    "contact": { "tags": "tags", "owner": "owner" },
+    "company": { "owner": "owner" },
+    "lead": { "owner": "assignee" },
+    "task": { "owner": "assignee" }
+  }
+}
