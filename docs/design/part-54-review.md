@@ -6,7 +6,7 @@ Each round: a fresh reviewer that did not see the writing attacks the design, th
 
 - **Where it stands.** Branch `claude/part-54-design-b`, documents only. It holds `main` 6eb2b25d1; the chain session merges the newer `main` when the design is in the lane. **Part 54 is held: no pull request is open.** `origin/claude/part-54-design` never lands (board order 81); nothing is taken from it.
 - **Who read what.** Rounds 1 and 2: independent reviewers, all repaired. The stronger model has read three times: `0ebdc0cc6` (may land after 6 MUSTs), `bb6c14c09` (after 5 MUSTs), `e4286670b` (**verdict C: rewrite erasure with restore on one principle; the rest may land**; the whole report is `autobuild/handoff/reviews/part54-fable-review-3.md`). Between them fresh reviewers in rounds 4 and 6. Everything found is repaired or replaced.
-- **NOT yet read again:** every commit after `e4286670b`: 4.5 from "The principle" on, 4.6, A12-54-2, A50-54-4, TWRK1S14a and S14b, Q54.117, and four small corrections in 6.3 and 6.6. Round 7 below says which of it a fresh reviewer has read.
+- **NOT yet read again:** every commit after `e4286670b`: 4.5 from "The principle" on, 4.6, A12-54-2, A50-54-4, TWRK1S14a and S14b, Q54.117, and four small corrections in 6.3 and 6.6. A fresh reviewer read the rewrite (`073369464`): the principle holds, 6 MUST in single sentences; their repairs were read by nobody but their writer.
 - **Ruling of the chain session, the end of this.** The nine points are read once more on the stronger model. No MUST: the whole design lands. A MUST in the principle: the design lands at once **without** it: 4.5 from "The principle" on, 4.6, TWRK1S14a, S14b and KWRK15 are marked "open: not to be built before its own design review", TWRK1 may merge without them, and nothing more is patched.
 - **Needs on the board.** A12-54-2 in its new wording (one list, no choice; earlier wordings are not to be answered). A50-54-4 with two added clauses. A00-54-1 now says 61 procedures. Withdrawn: A16-54-2. Changed since first asked: A16-54-3 (names the column `given_value`), A57-54-1 (parts sold). Accepted: A12-54-1 (order 256), A48-54-10 and A48-54-11 (order 271; in `main` as section 18 of `part-48.md`). The exact words are in the design, 5.4.
 - **To record on the board before TWRK1S14a is built:** the lock `erp.restore` in `packages/server-admin/src/restore/swap.ts`, which every eraser takes in its shared form, and the step up of versions inside a swap.
@@ -214,3 +214,18 @@ Verdict: **(C)**. On the ordinary paths the text held, but three of the eight re
 
 Also from the report: an order always goes with everything that hangs on it; comments are marked deleted; formulas are calculated as the system; no `record.updated`; the lock directly after the run's own; `credited in full` asks for one credit line per invoice; the words about goods on an earlier invoice; a taken part after a partial credit; the reason of `work.billing.skip` is a code; 61 procedures counted. **Added by the writer:** the second pass takes only what was last written not later than `at` plus one minute, else a late job would empty new text.
 
+### The fresh reviewer on the rewrite (the text of `073369464`)
+
+Verdict: **the principle holds; it may not land yet**. 6 MUST, each breaking a sentence and not the principle, none needing a new mark, clock or job; 7 SHOULD, 1 NOTE. All are repaired; **these repairs were read by nobody but their writer.**
+
+| No. | Finding | Repair |
+| --- | --- | --- |
+| M1 | What the second pass emptied came back when a restore point lay between the two | A row has the time of the pass that emptied it; the replay takes every person **and every record** later than the point |
+| M2 | A record changed again before the second pass was missed | The pass goes by creation, not by the last change |
+| M3 | A text formula calculated by a job, or on a deleted record, kept the title | The stored value of every text formula is removed |
+| M4 | The record index keeps entries of fields it no longer knows | All index and search rows of these records are deleted and written anew |
+| M5 | A checklist came back at the second restore to the same point | Part 50's core is called for every order emptied |
+| M6 | Runs of workflows were missing in the limits | Named, with their periods |
+| S1 to S7, NOTE | The schema through `tx`; deleted children; every type; unique keys; deleted orders in search; present text after an undone restore; tests; a swap at its time limit | In 4.5, 4.6, TWRK1S14a and S14b |
+
+It found no deadlock and no order of commits that breaks the lock, and confirmed the refusal of open forms, the audit story and the step up of versions. Not checked by it: parts 15, 16, 48 and 50, T15D's tables, the member rows in detail, speed.
