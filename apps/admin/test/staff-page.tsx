@@ -20,14 +20,46 @@ export function tx(key: string, values: Record<string, unknown> = {}): string {
   return i18n.t(`admin:${key}`, values);
 }
 
+const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** The steps (`settle`, `type`, `click`, `press`) that are under way. */
+let working = 0;
+let stopping = false;
+
+/**
+ * A step of a case. The body of a case that ran into its time limit goes on after it; two bodies at
+ * once would break `act` for every case that follows. `unmount` stops such a body at its next step.
+ */
+const step =
+  <A extends unknown[]>(run: (...args: A) => Promise<void>) =>
+  async (...args: A): Promise<void> => {
+    if (stopping) throw new Error('this case is over: it ran into its time limit');
+    working += 1;
+    try {
+      await run(...args);
+    } finally {
+      working -= 1;
+    }
+  };
+
+/** Waits until the body of a case that is over has stopped; at once when no step is under way. */
+async function stopLateBody(): Promise<void> {
+  if (working === 0) return;
+  stopping = true;
+  while (working > 0) await turn();
+  // The body itself ends right after its last step.
+  await turn();
+  stopping = false;
+}
+
 /** Some turns of the event loop inside `act`, so React, the queries and the focus settle. */
-export async function settle(turns = 6): Promise<void> {
+export const settle = step(async (turns: number = 6) => {
   for (let i = 0; i < turns; i++) {
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await turn();
     });
   }
-}
+});
 
 /** Draws `page`; `unmount` takes it away again. */
 export async function mount(page: ReactNode) {
@@ -47,6 +79,7 @@ export async function mount(page: ReactNode) {
     host,
     client,
     unmount: async () => {
+      await stopLateBody();
       await act(async () => root.unmount());
       await settle(1);
       host.remove();
@@ -101,21 +134,21 @@ export function refusalAt(control: Element): string | undefined {
 }
 
 /** Replaces the text of a control, as typing does. */
-export async function type(control: Control, value: string): Promise<void> {
+export const type = step(async (control: Control, value: string) => {
   const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(control), 'value')?.set;
   await act(async () => {
     setter?.call(control, value);
     control.dispatchEvent(new Event('input', { bubbles: true }));
   });
-}
+});
 
-export async function click(el: HTMLElement): Promise<void> {
+export const click = step(async (el: HTMLElement) => {
   await act(async () => {
     el.focus();
     el.click();
   });
   await settle();
-}
+});
 
 /** What Tab reaches, in order; of a group of radio buttons only the chosen one. */
 function tabbable(): HTMLElement[] {
@@ -128,7 +161,7 @@ function tabbable(): HTMLElement[] {
   });
 }
 
-export async function press(key: string, init: KeyboardEventInit = {}): Promise<void> {
+export const press = step(async (key: string, init: KeyboardEventInit = {}) => {
   const at = (document.activeElement ?? document.body) as HTMLElement;
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
   await act(async () => {
@@ -146,7 +179,7 @@ export async function press(key: string, init: KeyboardEventInit = {}): Promise<
     });
   }
   await settle();
-}
+});
 
 /** Presses Tab until `el` has the focus; fails when it is not reachable. */
 export async function tabTo(el: HTMLElement): Promise<void> {
