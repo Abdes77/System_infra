@@ -1,2421 +1,416 @@
-diff --git a/autobuild/reports/TUI05S12b.md b/autobuild/reports/TUI05S12b.md
+diff --git a/autobuild/reports/TUI05S12b.review.md b/autobuild/reports/TUI05S12b.review.md
 new file mode 100644
-index 000000000..8b6512439
+index 000000000..c97dbb663
 --- /dev/null
-+++ b/autobuild/reports/TUI05S12b.md
-@@ -0,0 +1,5 @@
-+STATUS: BLOCKED
++++ b/autobuild/reports/TUI05S12b.review.md
+@@ -0,0 +1,86 @@
++# TUI05S12b review: a saved view in board, chart and figure
++
++Verdict: ships. No way found to see, order, filter, group or total by something hidden. Three small faults in the names of a chart's groups repaired, and holes in the tests closed.
 +
 +Verify: shared run, not run yet
 +
-+In progress: code and tests written; test runs queued behind a full verify.
-diff --git a/docs/BLOCKS.md b/docs/BLOCKS.md
-index 143051404..a6421df39 100644
---- a/docs/BLOCKS.md
-+++ b/docs/BLOCKS.md
-@@ -68,7 +68,7 @@ date-time type) holding an ISO instant with `Z` or an offset.
- - The component reads data only through the hooks of `@erp/blocks`: `useRecords` (pages,
-   `hasMore`, `loadMore`), `useRecord`, `useTotals`, `useLabels`, `useAction`, `usePageScope`.
-   No API client, no fetch, no TanStack Query.
--- `useRecords` and `useTotals` also take a view by id (`{ viewId, filter?, limit? }`, `{ viewId, filter? }`); `useView(viewId)` gives its columns, grouping and measures; a view that is not given answers `view_unavailable` (HOWTO.md, "Use a view in a block"). Block `list` (version 2) has the optional setting `viewId`, last in its settings: the view's filter joins the list's own, its sort and columns take the place of the list's, and what the view leaves open stays the list's. `blocks/view.ts` turns a view into ordinary settings (`listWithView`, `boardWithView`, `chartWithView`, `figureWithView`); the block calls `useView` and its helper, so totals, export and prefetch follow the view by themselves. Without the view the block shows "This view is not available to you" and asks for nothing. Join two filters with `joinFilters`, never `andExpr`: it answers `too_complex` for what the store would refuse. A setting a view supplies carries `x-from-view` with the name of the view's member.
-+- `useRecords` and `useTotals` also take a view by id (`{ viewId, filter?, limit? }`, `{ viewId, filter? }`); `useView(viewId)` gives its columns, grouping and measures; a view that is not given answers `view_unavailable` (HOWTO.md, "Use a view in a block"). Block `list` (version 2) has the optional setting `viewId`, last in its settings: the view's filter joins the list's own, its sort and columns take the place of the list's, and what the view leaves open stays the list's. `board`, `chart` and `figure` (version 2) have it too: the board takes the view's filter and sort, the chart its filter, grouping and first measure, the figure its filter and first measure (`figure/ViewGate.tsx`). `blocks/view.ts` turns a view into ordinary settings (`listWithView`, `boardWithView`, `chartWithView`, `figureWithView`); the block calls `useView` and its helper, so totals, export and prefetch follow the view by themselves. Without the view the block shows "This view is not available to you" and asks for nothing. Join two filters with `joinFilters`, never `andExpr`: it answers `too_complex` for what the store would refuse. A setting a view supplies carries `x-from-view` with the name of the view's member.
- - Filtering, sorting, paging and totals happen on the server. The store only knows the user
-   and the time: bind `page.<name>` and `vars.<name>` values first (`bindScope` in
-   `list/query.ts`).
-@@ -175,10 +175,10 @@ A screen (`ScreenDoc`, `docs/ARCHITECTURE.md`, "Screens made of blocks") holds o
- 
- | Block | May be set | Never |
- | --- | --- | --- |
--| `figure` | record type, filter, measure (count, or sum or average of a field), label, number format; holds children | a sum or average without a field |
--| `chart` | record type, filter, grouping (field, period), measure, kind (bar, line, pie), label | a sum or average without a field |
-+| `figure` | record type, filter, measure (count, or sum or average of a field), label, number format; holds children | a sum or average without a field; no measure; a saved view (`viewId`) |
-+| `chart` | record type, filter, grouping (field, period), measure, kind (bar, line, pie), label | a sum or average without a field; no grouping or measure; a saved view (`viewId`) |
- | `list` | record type, 1 to 30 columns with totals, filter, up to 3 sort keys, page size, user filter | a field in two columns; a saved view (`viewId`) |
--| `board` | record type, column field (single choice), title field, up to 3 card fields, filter, sum field (money), page size | a field twice among the card fields |
-+| `board` | record type, column field (single choice), title field, up to 3 card fields, filter, sum field (money), page size | a field twice among the card fields; a saved view (`viewId`) |
- | `calendar` | 1 to 3 sources (record type, start, end, title, colour, filter), view, first day of week, `allowMove` (accepted, nothing moves), label | a start or end that is no date or date-time |
- | `detail` | record type, `recordId`, 1 to 20 sections of fields with titles, `showPdf` (accepted, no button) | `recordId` as a page variable; a field twice |
- | `text` | Markdown per language; holds children | a link, picture or HTML that works |
++## What I changed
++
++1. **Low, repaired: blank group names.** `records.labels` answers `''` for a record whose label field is hidden from the reader (`packages/records/src/store/labels.ts`). The chart then drew groups without any name, not to be told apart, against the step's own decision line. They are "Unnamed (n)" now (`chart/names.ts`). Test: `groups.test.tsx`, "records whose label is hidden from the reader are told apart, not blank".
++2. **Low, repaired: an id of a field type the code does not know was printed as it is.** A later type of ids (as `legalEntity` was) would have shown bare ids in a chart. A key that is an id is "Unnamed (n)" there; the value of a text field stays. Test: "a field type this code does not know shows its values, and is no measure".
++3. **Low, repaired: the month or year of a period in a language with another calendar.** The server cuts periods by the Gregorian calendar; `fa` would have shown 2030 as 1408. No such language ships today. One word in `periodName`; test in "created per month".
++4. **Tests missing, added** (the product code was right; each fault below was green before and is red now):
++   - A view changed, made of another type, or taken away while only the configuration is new and the block's node is the same object. With `view` left out of the `useMemo` in `ViewGate.tsx` the block went on asking with the old view, and all 145 tests stayed green.
++   - A board leaves a field computed on read out of the sort of the view.
++   - No id while labels are read; none of a removed option; numbers and dates formatted.
++   - Assistant: versions zero, negative, broken, huge or no number for all four blocks (was the list only); what a view holds (filter, grouping, measure, sum, column field), written into a board, chart or figure of version 1 and 2, is refused as an invented field is.
++5. `chart/Component.tsx`: an unused parameter and a lint comment without effect, both from this step (two warnings fewer).
++6. Two lines in `docs/DECISIONS.md` for 1 to 3.
++
++Frozen contract files changed by the step or by me: none. No file was copied; `THIRD_PARTY.md` needs no row. No form and no state kept on the client in this step, so the questions on those have nothing to ask.
++
++## (A) The three blocks with a view
++
++- **Something the person may not see:** no. A throw-away test (not kept) drew 600 random pages with the real `resolveConfig`, the real runtime and the real prefetch: views with random filter, sort, grouping, measures, type and roles; random hidden fields; own settings of every kind. 278 readers had the view, 151 had not (86 of them with hidden fields), 171 had no page. Without the view: no call, on the page or ahead. With it: the view's filter in every query, no hidden field that only the view could have brought in any query or on the page, and in 246 of 246 cases no further call after the view was taken away on the open page.
++- **View of another type, removed, not given, too large:** the text and no call. Each guard taken out turns tests red.
++- **A field only the policy hides (F-38):** `config.resolved` still gives such a view. The block then sends a query that the store refuses (`totals.ts`, `resolve`: unknown and hidden are one). Read in the code, not run with a view in a page. The same as for a block's own settings, and as in S12.
++- **What a total or a name tells:** a group of records without read right has no label and is "Unnamed (n)"; that the group exists is what `records.totals` already gives this reader under their own read rule. A removed option and a unit are "Unnamed (n)", a member who left "Former member".
++- **Joining:** view and own filter by `and`; the view's sort, grouping and first measure win, gaps come from the block; page parameters are bound over the result, in the block and ahead. As SPEC B3.1.
++- **Version 1:** the same `records.list` and `records.totals` (`QU05.40`). New, and meant: a chart by a reference or a person also asks for the names.
++- **Prefetch:** the same keys ahead and drawn in all 429 pages that opened, also where the block then says "not available".
++- **System fields:** owner, creator, dates and version are right, in `en` and in `ar-XB` (drawn once with the real `ar-XB` catalog: month and money in Arabic form, "Unnamed" and "Former member" in the test language, no id). There is no system field for unit, company or status; fields of those types show "Unnamed (n)", or the option's name for a status.
++- **"Being calculated":** chart and figure ask every 5 seconds and stop when another refusal comes, when the view is taken away and when the block goes (throw-away test). `records.totals` has no mark "partial", so there is none to show; the marks on a board's cards are S07b's, unchanged.
++- **One function per total:** `formatSum` (board), `fmt` (chart, its table), `figureText` (figure). The chart's axis and tooltip show raw numbers, as before this step (see Open).
++
++## packages/server/src/assistant
++
++- **Small and additive, nothing renamed or moved, no refusal changed:** holds. Entries in two tables, one new function, one branch in `askColumns`, and in `screens.ts` one import and one line. Test: `screen-versions.test.ts`, "is judged, cut and answered as before, for every role, over 1,500 screens" (the server with the four catalogue entries of before beside today's: same issues, cut and `removed`).
++- **A stored screen of version 1 is read as before with the same rights:** holds. The same test; over HTTP `screens-procedure.test.ts`, "keeps a stored %s of version 1 whole, and drops one with a saved view".
++- **`viewId` in a screen is refused, in both versions, for every role, for a real and an invented view, alone and in tabs:** holds. `screen-versions.test.ts`, "a %s with a saved view"; `screens.test.ts`, "takes no saved view in a board, a chart or a figure either"; `screens-review.test.ts`, "is answered as a view that never existed, and no query is tried".
++- **Unknown, future, zero, negative, non-integer and huge versions are refused:** holds. "a future or unknown one is refused, of every block"; "zero, negative, broken, huge and no number at all is no screen" (now all four blocks); "lets a block be of the version of the catalogue or of the table, and of no other".
++- **Beyond the brief's entries, needed:** yes. The JSON schema of version 2 no longer asks for a chart's grouping and measure or a figure's measure. With the entries alone a chart without grouping, refused before, would be accepted and drawn as "not available". `lackedSettings` taken out: 3 tests red ("a %s without %s is refused and cut, as before").
++- **The smallest way:** I found no smaller one. The other place, the catalogue, is generated from the block and cannot say "or a view". The name `askColumns` is now narrower than what it does; left, to keep the change small.
++- **What `get_blocks` tells the model is true and enough:** holds. Word for word as before for all four blocks: grouping and measure required, no default told, `viewId` not told ("get_blocks tells the model of a %s what it told before"). Taking out the branch, or leaving the default in, turns 2 tests red.
++- **The cases of `TAS10S08.review.md` on version 2:** hidden by the policy alone, by the role, by nothing, against an invented twin: `screens-review.test.ts`, "a saved view gives a %s of a screen nothing", with the new case "what such a view holds, written into the block itself, is judged as before"; and the generated 5,000 screens with both versions and planted `viewId` (`screens.test.ts`).
++
++## (C) Bundle
++
++`pnpm bundle:report`, in this tree with my changes: client shell **321.81 kB**, 0.54 kB over the 321.27 kB of the start; the track may add 4 kB. The view gate and the names of a chart are in lazy chunks.
++
++## Open
++
++- `packages/server/src/totals/shapes.ts` (stored totals, part 32) reads only a block's own settings. For a chart or figure with a view it would plan the wrong totals or none. Nothing calls it but its tests today, and answers stay right; whoever wires it must apply the view first.
++- The chart's axis and tooltip show money in minor units (12345 for 123.45), as before this step. TUI06 or the design track should send both through `fmt`.
++- `screen-refs.ts` still says of the kind `view` "No block has such a setting yet"; the file is the other chain's (noted in S12).
++- The builder's open points stand: names of units and companies, the AI builder help that no longer reports a missing grouping, calculated fields in the prefetch, `test:a11y`.
++
++## What I ran
++
++All through `tui05-checks.mjs heavy bash autobuild/steps/tui05-iso.sh R12b` (or `R12bf`), with my changes in the tree.
++
++| Command | Result |
++| --- | --- |
++| The brief's `pnpm test` command | exit 0, 18 files, 287 tests (one more test came after it and ran in the next line) |
++| `pnpm test` on all of `packages/blocks/test`, `packages/runtime/test`, `packages/builder/test`, `tools/ai`, and server `assistant`, `isolation`, `ai` | exit 0, 277 files, 7,377 tests |
++| `pnpm test packages/server/test/assistant packages/server/test/totals tools/ai` | exit 0, 16 files, 597 tests |
++| `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` | exit 0 each |
++| `tui05-checks.mjs asserts TUI05S12b` | exit 0 |
++| `pnpm test:e2e e2e/blocks-board.spec.ts e2e/home.spec.ts` | exit 0, 6 passed |
++| `pnpm bundle:report` | exit 0, shell 321.81 kB |
++| Throw-away: 600 random pages; repeated asking of chart and figure; charts in `ar-XB` | exit 0, 4 tests. A first run of the random pages was red by a fault of the test itself (a key with a capital letter) |
++
++34 faults planted one at a time in the throw-away copy; 33 are red now. Red tests per fault (of 145 to 148 client, 365 server tests):
++
++- Client: no view draws its own settings 9; `useMemo` without the view 0, now 3; needs fall back to own settings 7; no type check 14; board looks at the type before the view 1; board sums without the view's filter 5; board's sort not declared 2; unknown field kept in the sort 2; field computed on read kept 0, now 1; view's grouping lost 5; needs without a grouping 1; blank label 1; unknown id 1; other calendar 1; loading label 0, now 1; removed option 0, now 1; member without name 4; unit 1; number 0, now 1; date 0, now 1; "being calculated" off in chart 1, in figure 1; capped count 3; chart without both accepted 1; chart version 1 23.
++- Server: `viewId` plain in board 11, in figure 12; any version 23; any older version 2; board version 1 not read 4; `lackedSettings` off 3; figure's measure not asked 2; `get_blocks` rule off 2, default told 2.
++- Still green: the sort left out of the key of the board's "being calculated". It only decides whether that text stays for one read after the sort changes; no test added.
++
++Not run: the full `pnpm verify` (shared run), `pnpm test:a11y`, `pnpm ai:catalogue` again (`--only check` ran; I changed no setting).
++
++## What I read
++
++- The diff of the step without the generated files and fixtures; `RULES.md` (reviewers), `ahead-rules.md`, the brief, the builder's report, `TUI05S12.review.md`, `TAS10S08.review.md`, SPEC section 3 (TUI06) and B2, B3.1, B3.2, B5 to B7.
++- `packages/blocks/src`: `blocks/view.ts`, `blocks/{board,chart,figure}/**` (but the board's drag files), `blocks/list/query.ts`, `fields/{FieldValue,ComputedValue}.tsx`, `hooks.ts`, `fields/{format,computed}.ts` (in part).
++- `packages/runtime/src`: `nav/prefetch.ts`, `render/AnswerScreen.tsx`, `data/{RuntimeDataProvider.tsx,views.ts,queries.ts}` (in part).
++- `packages/server/src/assistant/{screen-versions.ts,screens.ts,screen-tools.ts}` (the last two in part), the diff of `screen-refs.ts`, `src/totals/shapes.ts`, `src/ai/builder-help.ts` (in part); `packages/records/src/store/{totals.ts,totals-sql.ts,labels.ts}`, `contract.ts` (in part); `packages/config/src/resolve.ts` (views).
++- Callers followed: `BlockDefinition.data` (the prefetch), `viewedSettings`, `useWithView`, `figureNeeds`, `chartNeeds`, `boardNeeds`, `measureSettings`, `lackedSettings`, `askColumns`, `readsVersion`, and every reader of the settings of the three blocks outside `packages/blocks` (`shapes.ts`, `screens.ts`; print has blocks of its own).
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 18ed24f78..299851181 100644
+index 299851181..e7946bc45 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -10115,3 +10115,7 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
- - TUI05S12: a list of version 1 in a screen of the assistant stays: `SCREEN_OLDER_VERSIONS` (`packages/server/src/assistant/screen-versions.ts`) names by block type the older versions whose settings the current version reads unchanged; the server judges them by today's rules and keeps `v: 1`, and only the client migrates, when it draws. Rejected: raising `v` on the server, a second place that migrates, and one a browser still on the old code could not draw.
- - TUI05S12: the settings form lets the last column of a list go (it may come from a view) and then says "a list needs a column or a saved view"; until S15 the setting "Saved view" is a plain text box there.
- - TUI05S12 (rule on untouched forms): a default the form shows is sent, so the store works out the defaults of fields that are not on the form from what the person saw; without the form they may stay empty. Kept: what is shown is what is saved (QU05.8).
-+- TUI05S12b: a screen of the assistant still needs the grouping and measure of a chart and the measure of a figure (`lackedSettings`, `askColumns` in `screen-versions.ts`, one line in `screens.ts`), because their JSON schema no longer asks for them; without it chain A's existing refusal would have been lost.
-+- TUI05S12b: a chart never shows an id: a record without a label, a member without a name, a unit, a company and a removed option are `records:chart.unnamed` with the group's number; a member who left is "Former member".
-+- TUI05S12b: a chart names a period of a date as the month or year, any other period by the day it starts on.
-+- TUI05S12b: `figureText` takes `t` as a fourth argument (the capped count is a catalog text).
-diff --git a/packages/blocks/src/blocks/board/Component.tsx b/packages/blocks/src/blocks/board/Component.tsx
-index 53b8d2383..d30f59007 100644
---- a/packages/blocks/src/blocks/board/Component.tsx
-+++ b/packages/blocks/src/blocks/board/Component.tsx
-@@ -43,7 +43,9 @@ import {
-   useRecords,
-   useTotals,
- } from '../../hooks.ts';
--import { bindScope } from '../list/query.ts';
-+import { useWithView, ViewNotice } from '../figure/ViewGate.tsx';
-+import { bindScope, knownSort } from '../list/query.ts';
-+import { type BoardQuery, boardWithView } from '../view.ts';
- import { columnCollision, columnKeyboardOptions } from './dnd.ts';
- import { ColumnKeyboardSensor } from './keyboard.ts';
- import {
-@@ -75,36 +77,46 @@ function payloadOf(row: RecordRow): Record<string, ScopeValue> {
- const isEmpty = (v: unknown) =>
-   v === null || v === undefined || (Array.isArray(v) && v.length === 0);
- 
-+/** The board with its saved view, when it names one: the view's filter and sort on top of its own. */
- export default function BoardBlock(props: BlockProps<BoardSettings>) {
-   const { t } = useTranslation('records');
-   const { recordTypes } = usePageScope();
-+  const shown = useWithView(props.settings, boardWithView);
-+  const notice = (problem: 'unavailable' | 'mismatch' | 'too_complex') => (
-+    <ViewNotice
-+      slot="board-block"
-+      id={props.id}
-+      problem={problem}
-+      mismatch={t('board.unavailable')}
-+    />
-+  );
-+  if ('problem' in shown && shown.problem === 'unavailable') return notice(shown.problem);
-   const type = recordTypes.find((x) => x.id === props.settings.typeId);
-   const column = type ? columnField(type, props.settings) : undefined;
--  if (!type || !column) {
--    return (
--      <section data-slot="board-block" data-block-id={props.id} className="text-muted-foreground">
--        {t('board.unavailable')}
--      </section>
--    );
--  }
--  return <Board {...props} type={type} column={column} />;
-+  if (!type || !column) return notice('mismatch');
-+  if ('problem' in shown) return notice(shown.problem);
-+  return <Board {...props} settings={shown.settings} type={type} column={column} />;
- }
- 
--type ViewProps = BlockProps<BoardSettings> & { type: ResolvedRecordType; column: ResolvedField };
-+type ViewProps = BlockProps<BoardQuery> & { type: ResolvedRecordType; column: ResolvedField };
- 
- function Board({ id, settings, emit, type, column }: ViewProps) {
-   const { t, i18n } = useTranslation('records');
-   const lang = i18n.language;
-   const { scope } = usePageScope();
-   const plans = useFormulaPlans(type.id);
-+  const modes = useMemo(() => modesOf(plans), [plans]);
-   const { updateRecord } = useAction();
-   const filter = bindScope(settings.filter, scope);
-+  // A view's sort; a field computed on read is left out, as in the list.
-+  const sort = settings.sort && knownSort(type, settings.sort, modes);
-   const records = useRecords({
-     typeId: type.id,
-     ...(filter ? { filter } : {}),
-+    ...(sort ? { sort } : {}),
-     limit: settings.pageSize,
-   });
--  const filling = useFilling(records, JSON.stringify([type.id, filter]));
-+  const filling = useFilling(records, JSON.stringify([type.id, filter, sort]));
-   const [notice, setNotice] = useState<string | null>(null);
-   const [activeId, setActiveId] = useState<string | null>(null);
-   const dndId = useId();
-@@ -112,7 +124,6 @@ function Board({ id, settings, emit, type, column }: ViewProps) {
-   const canMove = type.access.update.allow && !column.readonly;
-   const titleField = type.fields.find((f) => f.id === settings.titleFieldId);
-   const shown = useMemo(() => cardFields(type, settings), [type, settings]);
--  const modes = useMemo(() => modesOf(plans), [plans]);
-   const money = sumField(type, settings, modes);
-   const sums = totalsOf(type, settings, scope, modes);
-   const rowIds = records.rows.map((r) => r.id);
-diff --git a/packages/blocks/src/blocks/board/definition.ts b/packages/blocks/src/blocks/board/definition.ts
-index 41fe7e13c..35c1cd4a7 100644
---- a/packages/blocks/src/blocks/board/definition.ts
-+++ b/packages/blocks/src/blocks/board/definition.ts
-@@ -6,7 +6,7 @@ import { type BoardSettings, boardSettings } from './settings.ts';
- 
- export const boardBlock = defineBlock<BoardSettings>({
-   type: 'board',
--  version: 1,
-+  version: 2,
-   feature: 'core',
-   audiences: ['members', 'portal'],
-   settings: boardSettings,
-diff --git a/packages/blocks/src/blocks/board/model.ts b/packages/blocks/src/blocks/board/model.ts
-index 2bb831232..bf3b0c3b9 100644
---- a/packages/blocks/src/blocks/board/model.ts
-+++ b/packages/blocks/src/blocks/board/model.ts
-@@ -1,12 +1,14 @@
- // Pure helpers of the board block: the columns, the cards in them, what the block asks the record
- // store for, and where a keyboard drag goes. No React here.
--import type { ResolvedField, ResolvedRecordType } from '@erp/config';
-+import type { ResolvedField, ResolvedRecordType, ResolvedView } from '@erp/config';
- import type { RecordRow } from '@erp/records/model';
- import type { DataNeed, Scope, TotalsQuery } from '../../contract.ts';
- import { type ComputedModes, queryable } from '../../fields/computed.ts';
- import { formatMoney } from '../../fields/format.ts';
- import type { MeasureMoney } from '../../hooks.ts';
-+import { viewedSettings } from '../figure/query.ts';
- import { bindScope } from '../list/query.ts';
-+import { boardWithView } from '../view.ts';
- import type { BoardSettings } from './settings.ts';
- 
- /** The id of the column of an option (`useDroppable`), and of the column of cards without one. */
-@@ -92,8 +94,19 @@ export function totalsOf(
-   };
- }
- 
--/** What the board reads before the user acts (`BlockDefinition.data`). */
--export function boardNeeds(settings: BoardSettings, scope: Scope): DataNeed[] {
-+/**
-+ * What the board reads before the user acts (`BlockDefinition.data`). A board that names a view
-+ * reads nothing without it. The prefetch leaves unknown fields out of the sort, as the board does.
-+ */
-+export function boardNeeds(
-+  own: BoardSettings,
-+  scope: Scope,
-+  _recordTypes?: unknown,
-+  views?: readonly ResolvedView[],
-+): DataNeed[] {
-+  const settings = viewedSettings(own, views, boardWithView);
-+  if (!settings) return [];
-+  const sort = 'sort' in settings ? settings.sort : undefined;
-   const filter = bindScope(settings.filter, scope);
-   const needs: DataNeed[] = [
-     {
-@@ -101,6 +114,7 @@ export function boardNeeds(settings: BoardSettings, scope: Scope): DataNeed[] {
-       kind: 'list',
-       typeId: settings.typeId,
-       ...(filter ? { filter } : {}),
-+      ...(sort ? { sort } : {}),
-       limit: settings.pageSize,
-     },
-   ];
-diff --git a/packages/blocks/src/blocks/board/settings.ts b/packages/blocks/src/blocks/board/settings.ts
-index 13b66def7..e3dad25b4 100644
---- a/packages/blocks/src/blocks/board/settings.ts
-+++ b/packages/blocks/src/blocks/board/settings.ts
-@@ -46,6 +46,11 @@ export const boardSettings = z.object({
-     .optional()
-     .meta(label('sumFieldId', 'Sum per column (money field)', { 'x-widget': 'field' })),
-   pageSize: z.number().int().min(1).max(200).default(100).meta(label('pageSize', 'Cards per page')),
-+  viewId: z
-+    .string()
-+    .regex(UUID)
-+    .optional()
-+    .meta(label('viewId', 'Saved view', { 'x-widget': 'view' })),
- });
- 
- export type BoardSettings = z.infer<typeof boardSettings>;
+@@ -10119,3 +10119,5 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - TUI05S12b: a chart never shows an id: a record without a label, a member without a name, a unit, a company and a removed option are `records:chart.unnamed` with the group's number; a member who left is "Former member".
+ - TUI05S12b: a chart names a period of a date as the month or year, any other period by the day it starts on.
+ - TUI05S12b: `figureText` takes `t` as a fourth argument (the capped count is a catalog text).
++- TUI05S12b review: a chart also gives "Unnamed (n)" to records whose label is hidden from the reader (`records.labels` answers `''`) and to an id in a field type it does not know; the value of a text field stays as it is, also when it looks like an id.
++- TUI05S12b review: the month or year of a period is written in the Gregorian calendar in every language, because the server cuts the periods by it.
 diff --git a/packages/blocks/src/blocks/chart/Component.tsx b/packages/blocks/src/blocks/chart/Component.tsx
-index e221b8b9e..5c8dc1720 100644
+index 5c8dc1720..709ce7577 100644
 --- a/packages/blocks/src/blocks/chart/Component.tsx
 +++ b/packages/blocks/src/blocks/chart/Component.tsx
-@@ -19,8 +19,13 @@ import {
- } from 'recharts';
- import type { BlockProps } from '../../contract.ts';
- import { formatMoney, formatNumber } from '../../fields/format.ts';
-+import { Filling, useFilling } from '../../fields/index.ts';
- import { usePageScope, useTotals } from '../../hooks.ts';
--import { chartData, chartQuery, type Series } from './query.ts';
-+import { useWithView, ViewNotice } from '../figure/ViewGate.tsx';
-+import { fieldOf } from '../list/query.ts';
-+import { chartWithView } from '../view.ts';
-+import { useGroupNames } from './names.ts';
-+import { chartData, chartQuery, type GroupedSettings, isGrouped, type Series } from './query.ts';
- import type { ChartSettings } from './settings.ts';
- 
- const COLORS = [
-@@ -31,19 +36,41 @@ const COLORS = [
-   'var(--chart-5)',
- ];
- 
--export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>) {
-+/** The chart with its saved view, when it names one: the view's filter, grouping and first measure. */
-+export default function ChartBlock(props: BlockProps<ChartSettings>) {
-+  const { t } = useTranslation('records');
-+  const shown = useWithView(props.settings, chartWithView);
-+  const unavailable = t('chart.unavailable');
-+  if ('problem' in shown) {
-+    return (
-+      <ViewNotice slot="chart-block" id={props.id} problem={shown.problem} mismatch={unavailable} />
-+    );
-+  }
-+  if (!isGrouped(shown.settings)) {
-+    return (
-+      <ViewNotice slot="chart-block" id={props.id} problem="mismatch" mismatch={unavailable} />
-+    );
-+  }
-+  return <ChartView {...props} settings={shown.settings} />;
-+}
-+
-+function ChartView({ id, settings }: BlockProps<GroupedSettings>) {
-   const { t, i18n } = useTranslation('records');
-   const lang = i18n.language;
-   const { scope, recordTypes } = usePageScope();
-   const type = recordTypes.find((x) => x.id === settings.typeId);
--  const groupField = type?.fields.find((f) => f.id === settings.groupBy.field);
-+  // A custom field of the type or a system field (created, owner).
-+  const group = type ? fieldOf(type, settings.groupBy.field) : undefined;
-   const measureField = type?.fields.find((f) => f.id === settings.measure.field);
--  const totals = useTotals(chartQuery(settings, scope));
-+  const query = chartQuery(settings, scope);
-+  const totals = useTotals(query);
-+  const filling = useFilling(totals, JSON.stringify(query));
-+  const name = useGroupNames(group?.field, totals.groups, settings.groupBy.period);
-   const unavailable =
-     !type ||
--    !groupField ||
-+    !group ||
-     (settings.measure.fn !== 'count' &&
--      (!measureField || !FIELD_TYPES[measureField.type].totalable));
-+      (!measureField || !FIELD_TYPES[measureField.type]?.totalable));
-   if (unavailable) {
-     return (
-       <section data-slot="chart-block" data-block-id={id} className="text-muted-foreground">
-@@ -51,15 +78,12 @@ export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>)
-       </section>
-     );
-   }
-+  const groupLabel = group.system
-+    ? t(`list.system.${group.ref}`)
-+    : pickText(group.name ?? {}, lang) || group.ref;
-   const caption =
-     pickText(settings.label ?? {}, lang) ||
-     (measureField ? pickText(measureField.name, lang) : t('figure.count'));
--  const name = (key: string | number | boolean | null): string => {
--    if (key === null) return '—';
--    const option = groupField.options?.find((o) => o.id === key);
--    if (option) return pickText(option.label, lang) || String(key);
--    return String(key);
--  };
-   const { series, rows } = chartData(totals.groups, name);
-   const seriesName = (s: Series) => (s.currency ? `${caption} (${s.currency})` : caption);
-   const fmt = (s: Series, n: number) =>
-@@ -68,7 +92,9 @@ export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>)
-   return (
-     <section data-slot="chart-block" data-block-id={id} className="flex flex-col gap-2">
-       <h3 className="font-medium text-sm">{caption}</h3>
--      {totals.status === 'pending' ? (
-+      {filling ? (
-+        <Filling onRetry={() => totals.refetch?.()} />
-+      ) : totals.status === 'pending' ? (
-         <p className="text-muted-foreground text-sm">{t('list.loading')}</p>
-       ) : totals.status === 'error' ? (
-         <p role="alert" className="text-destructive text-sm">
-@@ -95,7 +121,8 @@ export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>)
+@@ -120,8 +120,8 @@ function ChartView({ id, settings }: BlockProps<GroupedSettings>) {
+                     nameKey="name"
                      isAnimationActive={false}
                    >
-                     {rows.map((r, i) => (
--                      <Cell key={r.name} fill={COLORS[i % COLORS.length]} />
-+                      // biome-ignore lint/suspicious/noArrayIndexKey: two groups may have the same name
-+                      <Cell key={i} fill={COLORS[i % COLORS.length]} />
+-                    {rows.map((r, i) => (
+-                      // biome-ignore lint/suspicious/noArrayIndexKey: two groups may have the same name
++                    {rows.map((_, i) => (
++                      // By position: two groups may have the same name.
+                       <Cell key={i} fill={COLORS[i % COLORS.length]} />
                      ))}
                    </Pie>
-                   <Tooltip />
-@@ -142,7 +169,7 @@ export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>)
-             <caption>{caption}</caption>
-             <thead>
-               <tr>
--                <th scope="col">{pickText(groupField.name, lang)}</th>
-+                <th scope="col">{groupLabel}</th>
-                 {series.map((s) => (
-                   <th key={s.key} scope="col">
-                     {seriesName(s)}
-diff --git a/packages/blocks/src/blocks/chart/definition.ts b/packages/blocks/src/blocks/chart/definition.ts
-index 8a17d0039..69892dafd 100644
---- a/packages/blocks/src/blocks/chart/definition.ts
-+++ b/packages/blocks/src/blocks/chart/definition.ts
-@@ -5,7 +5,7 @@ import { type ChartSettings, chartSettings } from './settings.ts';
- 
- export const chartBlock = defineBlock<ChartSettings>({
-   type: 'chart',
--  version: 1,
-+  version: 2,
-   feature: 'core',
-   audiences: ['members', 'portal'],
-   settings: chartSettings,
 diff --git a/packages/blocks/src/blocks/chart/names.ts b/packages/blocks/src/blocks/chart/names.ts
-new file mode 100644
-index 000000000..e5e560248
---- /dev/null
+index e5e560248..6055c7ef4 100644
+--- a/packages/blocks/src/blocks/chart/names.ts
 +++ b/packages/blocks/src/blocks/chart/names.ts
-@@ -0,0 +1,91 @@
-+// What a chart calls its groups: the text the cell of the grouped field would show, and never an
-+// id as it is. Records, people and owners are named through the hooks the cells use.
-+import { text as pickText, useTranslation } from '@erp/i18n';
-+import { formatDate, formatNumber, type WidgetField } from '../../fields/format.ts';
-+import { hasPeople, type TotalsGroupState, useLabels, usePeopleNames } from '../../hooks.ts';
-+import type { ChartSettings } from './settings.ts';
-+
-+type Key = TotalsGroupState['key'];
-+type Period = NonNullable<ChartSettings['groupBy']>['period'];
-+
-+const NONE: readonly string[] = Object.freeze([]);
-+/** The most ids one `records.labels` call takes. */
-+const LABEL_BATCH = 200;
-+
-+/** A date of a period, `YYYY-MM-DD`: its month or year by name, else the day it starts on. */
-+export function periodName(day: string, period: Period, lang: string): string {
-+  if (period !== 'month' && period !== 'year') return formatDate(day, lang);
-+  const at = new Date(`${day}T00:00:00Z`);
-+  if (Number.isNaN(at.getTime())) return day;
-+  const month = period === 'month' ? ({ month: 'long' } as const) : {};
-+  return new Intl.DateTimeFormat(lang, { year: 'numeric', ...month, timeZone: 'UTC' }).format(at);
-+}
-+
-+/**
-+ * The labels of any number of records: a chart has at most 1,000 groups, so five calls with a
-+ * fixed place each, those without ids asking nothing.
-+ */
-+function useAllLabels(typeId: string, ids: readonly string[]) {
-+  const batch = (n: number) => ids.slice(n * LABEL_BATCH, (n + 1) * LABEL_BATCH);
-+  const all = [
-+    useLabels(typeId, batch(0)),
-+    useLabels(typeId, batch(1)),
-+    useLabels(typeId, batch(2)),
-+    useLabels(typeId, batch(3)),
-+    useLabels(typeId, batch(4)),
-+  ];
-+  return {
-+    labels: Object.assign({}, ...all.map((s) => s.labels)) as Record<string, string>,
-+    loading: all.some((s) => s.status === 'pending'),
-+  };
-+}
-+
-+/** The name of each group of `groups` of `field`; `period` when they are periods of a date. */
-+export function useGroupNames(
-+  field: WidgetField | undefined,
-+  groups: readonly TotalsGroupState[],
-+  period: Period,
-+): (key: Key) => string {
-+  const { t, i18n } = useTranslation('records');
-+  const lang = i18n.language;
-+  const people = hasPeople();
-+  const keys = groups.flatMap((g) => (typeof g.key === 'string' ? [g.key] : []));
-+  const target = field?.type === 'reference' ? field.targetTypeId : undefined;
-+  const records = useAllLabels(target ?? '', target ? keys : NONE);
-+  const names = usePeopleNames(field?.type === 'user' ? keys : NONE);
-+  // Groups without a name are told apart by a number, in the order of the groups.
-+  const unnamed = (key: Key) => t('chart.unnamed', { number: keys.indexOf(String(key)) + 1 });
-+
-+  return (key) => {
-+    if (key === null) return '—';
-+    if (period !== undefined) return periodName(String(key), period, lang);
-+    switch (field?.type) {
-+      case 'choice':
-+      case 'multiChoice': {
-+        const option = field.options?.find((o) => o.id === key);
-+        return (option?.label && pickText(option.label, lang)) || unnamed(key);
-+      }
-+      case 'boolean':
-+        return t(key === true || key === 'true' ? 'field.yes' : 'field.no');
-+      case 'number':
-+        return formatNumber(Number(key), lang);
-+      case 'date':
-+        return formatDate(String(key), lang);
-+      case 'reference':
-+        return records.labels[String(key)] ?? (records.loading ? '…' : unnamed(key));
-+      case 'user': {
-+        const id = String(key);
-+        if (!people) return unnamed(key);
-+        // A member without a name; an id the lookup leaves out is someone who left.
-+        return id in names ? names[id] || unnamed(key) : t('user.unknown');
-+      }
-+      // Units and companies have no name on screen yet.
-+      case 'orgUnit':
-+      case 'legalEntity':
-+        return unnamed(key);
-+      default:
-+        // Text, and a field type this code does not know: the value itself.
-+        return String(key);
-+    }
-+  };
-+}
-diff --git a/packages/blocks/src/blocks/chart/query.ts b/packages/blocks/src/blocks/chart/query.ts
-index a514e4564..f6280647a 100644
---- a/packages/blocks/src/blocks/chart/query.ts
-+++ b/packages/blocks/src/blocks/chart/query.ts
-@@ -1,12 +1,20 @@
- // Pure helpers of the chart block: the totals query and the rows of the chart and its table.
-+import type { ResolvedView } from '@erp/config';
- import type { Scope } from '@erp/records/expr';
- import type { DataNeed, TotalsQuery } from '../../contract.ts';
- import type { TotalsGroupState } from '../../hooks.ts';
--import { toMeasure } from '../figure/query.ts';
-+import { toMeasure, viewedSettings } from '../figure/query.ts';
- import { bindScope } from '../list/query.ts';
-+import { chartWithView } from '../view.ts';
+@@ -3,6 +3,7 @@
+ import { text as pickText, useTranslation } from '@erp/i18n';
+ import { formatDate, formatNumber, type WidgetField } from '../../fields/format.ts';
+ import { hasPeople, type TotalsGroupState, useLabels, usePeopleNames } from '../../hooks.ts';
++import { UUID } from '../figure/settings.ts';
  import type { ChartSettings } from './settings.ts';
  
--export function chartQuery(settings: ChartSettings, scope: Scope): TotalsQuery {
-+/** Settings a chart can be drawn from: its own or its view's grouping is there. */
-+export type GroupedSettings = ChartSettings & { groupBy: NonNullable<ChartSettings['groupBy']> };
-+
-+export const isGrouped = (settings: ChartSettings): settings is GroupedSettings =>
-+  settings.groupBy !== undefined;
-+
-+export function chartQuery(settings: GroupedSettings, scope: Scope): TotalsQuery {
-   const filter = bindScope(settings.filter, scope);
-   return {
-     typeId: settings.typeId,
-@@ -19,7 +27,15 @@ export function chartQuery(settings: ChartSettings, scope: Scope): TotalsQuery {
+ type Key = TotalsGroupState['key'];
+@@ -18,7 +19,9 @@ export function periodName(day: string, period: Period, lang: string): string {
+   const at = new Date(`${day}T00:00:00Z`);
+   if (Number.isNaN(at.getTime())) return day;
+   const month = period === 'month' ? ({ month: 'long' } as const) : {};
+-  return new Intl.DateTimeFormat(lang, { year: 'numeric', ...month, timeZone: 'UTC' }).format(at);
++  // The server cuts periods by the Gregorian calendar, whatever calendar the language prefers.
++  const how = { calendar: 'gregory', year: 'numeric', ...month, timeZone: 'UTC' } as const;
++  return new Intl.DateTimeFormat(lang, how).format(at);
+ }
+ 
+ /**
+@@ -72,7 +75,8 @@ export function useGroupNames(
+       case 'date':
+         return formatDate(String(key), lang);
+       case 'reference':
+-        return records.labels[String(key)] ?? (records.loading ? '…' : unnamed(key));
++        // The label is '' when its field is hidden from the reader.
++        return records.labels[String(key)] || (records.loading ? '…' : unnamed(key));
+       case 'user': {
+         const id = String(key);
+         if (!people) return unnamed(key);
+@@ -83,9 +87,14 @@ export function useGroupNames(
+       case 'orgUnit':
+       case 'legalEntity':
+         return unnamed(key);
+-      default:
+-        // Text, and a field type this code does not know: the value itself.
++      case 'text':
++      case 'email':
++      case 'phone':
++      case 'url':
+         return String(key);
++      default:
++        // A field type this code does not know shows its value, but no id.
++        return UUID.test(String(key)) ? unnamed(key) : String(key);
+     }
    };
  }
- 
--export function chartNeeds(settings: ChartSettings, scope: Scope): DataNeed[] {
-+/** A chart that names a view reads nothing without it, and one without a grouping nothing. */
-+export function chartNeeds(
-+  own: ChartSettings,
-+  scope: Scope,
-+  _recordTypes?: unknown,
-+  views?: readonly ResolvedView[],
-+): DataNeed[] {
-+  const settings = viewedSettings(own, views, chartWithView);
-+  if (!settings || !isGrouped(settings)) return [];
-   return [{ source: 'records', kind: 'totals', ...chartQuery(settings, scope) }];
- }
- 
-diff --git a/packages/blocks/src/blocks/chart/settings.ts b/packages/blocks/src/blocks/chart/settings.ts
-index 2c5c1b694..95f9ea1e9 100644
---- a/packages/blocks/src/blocks/chart/settings.ts
-+++ b/packages/blocks/src/blocks/chart/settings.ts
-@@ -6,31 +6,48 @@ import { expr, label, measureSettings, textMap, UUID } from '../figure/settings.
- export const CHART_KINDS = ['bar', 'line', 'pie'] as const;
- export const PERIODS = ['day', 'week', 'month', 'quarter', 'year'] as const;
- 
--export const chartSettings = z.object({
--  typeId: z
--    .string()
--    .regex(UUID)
--    .meta(label('chart', 'typeId', 'Record type', { 'x-widget': 'recordType' })),
--  filter: expr.optional().meta(label('chart', 'filter', 'Filter', { 'x-widget': 'expression' })),
--  groupBy: z
--    .object({
--      field: z
--        .string()
--        .min(1)
--        .max(64)
--        .meta(label('chart', 'groupField', 'Group by', { 'x-widget': 'field' })),
--      period: z
--        .enum(PERIODS)
--        .optional()
--        .meta(label('chart', 'period', 'Period')),
--    })
--    .meta(label('chart', 'groupBy', 'Group by')),
--  measure: measureSettings('chart'),
--  kind: z
--    .enum(CHART_KINDS)
--    .default('bar')
--    .meta(label('chart', 'kind', 'Chart kind')),
--  label: textMap.optional().meta(label('chart', 'label', 'Label')),
--});
-+/** `x-from-view` names the member of a view that takes the place of the setting. */
-+export const chartSettings = z
-+  .object({
-+    typeId: z
-+      .string()
-+      .regex(UUID)
-+      .meta(label('chart', 'typeId', 'Record type', { 'x-widget': 'recordType' })),
-+    filter: expr.optional().meta(label('chart', 'filter', 'Filter', { 'x-widget': 'expression' })),
-+    groupBy: z
-+      .object({
-+        field: z
-+          .string()
-+          .min(1)
-+          .max(64)
-+          .meta(label('chart', 'groupField', 'Group by', { 'x-widget': 'field' })),
-+        period: z
-+          .enum(PERIODS)
-+          .optional()
-+          .meta(label('chart', 'period', 'Period')),
-+      })
-+      .optional()
-+      .meta(label('chart', 'groupBy', 'Group by', { 'x-from-view': 'groupBy' })),
-+    measure: measureSettings('chart'),
-+    kind: z
-+      .enum(CHART_KINDS)
-+      .default('bar')
-+      .meta(label('chart', 'kind', 'Chart kind')),
-+    label: textMap.optional().meta(label('chart', 'label', 'Label')),
-+    viewId: z
-+      .string()
-+      .regex(UUID)
-+      .optional()
-+      .meta(label('chart', 'viewId', 'Saved view', { 'x-widget': 'view' })),
-+  })
-+  .superRefine((s, ctx) => {
-+    if (s.viewId === undefined && s.groupBy === undefined) {
-+      ctx.addIssue({
-+        code: 'custom',
-+        path: ['groupBy'],
-+        message: 'a chart needs a grouping or a saved view',
-+      });
-+    }
-+  });
- 
- export type ChartSettings = z.infer<typeof chartSettings>;
-diff --git a/packages/blocks/src/blocks/figure/Component.tsx b/packages/blocks/src/blocks/figure/Component.tsx
-index ea8684a2f..77d622155 100644
---- a/packages/blocks/src/blocks/figure/Component.tsx
-+++ b/packages/blocks/src/blocks/figure/Component.tsx
-@@ -3,19 +3,75 @@ import { text as pickText, useTranslation } from '@erp/i18n';
- import { FIELD_TYPES } from '@erp/records/model';
- import type { BlockProps } from '../../contract.ts';
- import { formatMoney, formatNumber } from '../../fields/format.ts';
--import { usePageScope, useTotals } from '../../hooks.ts';
-+import { Filling, useFilling } from '../../fields/index.ts';
-+import { type TotalsState, usePageScope, useTotals } from '../../hooks.ts';
-+import { figureWithView } from '../view.ts';
- import { figureQuery } from './query.ts';
- import type { FigureSettings } from './settings.ts';
-+import { useWithView, ViewNotice } from './ViewGate.tsx';
- 
--export default function FigureBlock({ id, settings, children }: BlockProps<FigureSettings>) {
-+/** The figure with its saved view, when it names one: the view's filter and first measure. */
-+export default function FigureBlock({
-+  id,
-+  settings,
-+  children,
-+  ...rest
-+}: BlockProps<FigureSettings>) {
-+  const { t } = useTranslation('records');
-+  const shown = useWithView(settings, figureWithView);
-+  if ('problem' in shown) {
-+    return (
-+      <ViewNotice
-+        slot="figure-block"
-+        id={id}
-+        problem={shown.problem}
-+        mismatch={t('figure.unavailable')}
-+      />
-+    );
-+  }
-+  return (
-+    <FigureView {...rest} id={id} settings={shown.settings}>
-+      {children}
-+    </FigureView>
-+  );
-+}
-+
-+/** The texts of a figure's total: one per currency, `…` while read, none when it failed. */
-+function figureText(
-+  totals: TotalsState,
-+  settings: FigureSettings,
-+  lang: string,
-+  t: (key: 'count.capped', options: { count: string }) => string,
-+): string[] {
-+  const value = totals.groups[0]?.values[0];
-+  const compact = settings.format === 'compact';
-+  const num = (n: number) =>
-+    compact
-+      ? new Intl.NumberFormat(lang, { notation: 'compact' }).format(n)
-+      : formatNumber(n, lang);
-+  if (totals.status === 'pending') return ['…'];
-+  if (totals.status === 'error') return [];
-+  if (Array.isArray(value)) {
-+    return value.length === 0 ? ['—'] : value.map((m) => formatMoney(m, lang));
-+  }
-+  if (value === null || value === undefined) return ['—'];
-+  if (totals.capped && settings.measure.fn === 'count') {
-+    return [t('count.capped', { count: num(value) })];
-+  }
-+  return [num(value)];
-+}
-+
-+function FigureView({ id, settings, children }: BlockProps<FigureSettings>) {
-   const { t, i18n } = useTranslation('records');
-   const lang = i18n.language;
-   const { scope, recordTypes } = usePageScope();
-   const type = recordTypes.find((x) => x.id === settings.typeId);
-   const field = type?.fields.find((f) => f.id === settings.measure.field);
-   const unavailable =
--    !type || (settings.measure.fn !== 'count' && (!field || !FIELD_TYPES[field.type].totalable));
--  const totals = useTotals(figureQuery(settings, scope));
-+    !type || (settings.measure.fn !== 'count' && (!field || !FIELD_TYPES[field.type]?.totalable));
-+  const query = figureQuery(settings, scope);
-+  const totals = useTotals(query);
-+  const filling = useFilling(totals, JSON.stringify(query));
-   if (unavailable) {
-     return (
-       <section data-slot="figure-block" data-block-id={id} className="text-muted-foreground">
-@@ -26,26 +82,14 @@ export default function FigureBlock({ id, settings, children }: BlockProps<Figur
-   const caption =
-     pickText(settings.label ?? {}, lang) ||
-     (field ? pickText(field.name, lang) : t('figure.count'));
--  const value = totals.groups[0]?.values[0];
--  const compact = settings.format === 'compact';
--  const num = (n: number) =>
--    compact
--      ? new Intl.NumberFormat(lang, { notation: 'compact' }).format(n)
--      : formatNumber(n, lang);
--  let shown: string[];
--  if (totals.status === 'pending') shown = ['…'];
--  else if (totals.status === 'error') shown = [];
--  else if (Array.isArray(value)) {
--    shown = value.length === 0 ? ['—'] : value.map((m) => formatMoney(m, lang));
--  } else if (value === null || value === undefined) shown = ['—'];
--  else if (totals.capped && settings.measure.fn === 'count') {
--    shown = [t('count.capped', { count: num(value) })];
--  } else shown = [num(value)];
-+  const shown = figureText(totals, settings, lang, t);
- 
-   return (
-     <section data-slot="figure-block" data-block-id={id} className="flex flex-col gap-1">
-       <span className="text-muted-foreground text-sm">{caption}</span>
--      {totals.status === 'error' ? (
-+      {filling ? (
-+        <Filling onRetry={() => totals.refetch?.()} />
-+      ) : totals.status === 'error' ? (
-         <p role="alert" className="text-destructive text-sm">
-           {t('figure.loadFailed')}
-         </p>
-diff --git a/packages/blocks/src/blocks/figure/ViewGate.tsx b/packages/blocks/src/blocks/figure/ViewGate.tsx
-new file mode 100644
-index 000000000..054d28756
---- /dev/null
-+++ b/packages/blocks/src/blocks/figure/ViewGate.tsx
-@@ -0,0 +1,52 @@
-+// The saved view of a board, chart or figure in the page: the settings the block is drawn with, or
-+// the text that stands in its place. Without the view nothing is asked, never the block without the
-+// view's filter.
-+import { useTranslation } from '@erp/i18n';
-+import { useMemo } from 'react';
-+import { useView } from '../../hooks.ts';
-+import type { WithView } from '../view.ts';
-+import type { ApplyView } from './query.ts';
-+
-+export type Viewed<S> = WithView<S> | { problem: 'unavailable' };
-+
-+export function useWithView<S extends { viewId?: string | undefined }, R extends S>(
-+  settings: S,
-+  apply: ApplyView<S, R>,
-+): Viewed<S | R> {
-+  const view = useView(settings.viewId ?? '');
-+  return useMemo(() => {
-+    if (settings.viewId === undefined) return { settings };
-+    return view ? apply(settings, view) : { problem: 'unavailable' };
-+  }, [settings, view, apply]);
-+}
-+
-+/**
-+ * The block in place of its data: why it shows none. It is no error the reader can act on. A view
-+ * of another record type is the block's own "not available" (`mismatch`).
-+ */
-+export function ViewNotice({
-+  slot,
-+  id,
-+  problem,
-+  mismatch,
-+}: {
-+  slot: 'board-block' | 'chart-block' | 'figure-block';
-+  id: string;
-+  problem: 'unavailable' | 'mismatch' | 'too_complex';
-+  mismatch: string;
-+}) {
-+  const { t } = useTranslation('records');
-+  const state = { unavailable: 'unavailable', mismatch: undefined, too_complex: 'too-complex' };
-+  return (
-+    <section
-+      data-slot={slot}
-+      data-block-id={id}
-+      data-view-state={state[problem]}
-+      className="text-muted-foreground"
-+    >
-+      {problem === 'mismatch'
-+        ? mismatch
-+        : t(problem === 'unavailable' ? 'view.unavailable' : 'view.tooComplex')}
-+    </section>
-+  );
-+}
-diff --git a/packages/blocks/src/blocks/figure/definition.ts b/packages/blocks/src/blocks/figure/definition.ts
-index 8e53a3d90..f0499933a 100644
---- a/packages/blocks/src/blocks/figure/definition.ts
-+++ b/packages/blocks/src/blocks/figure/definition.ts
-@@ -5,7 +5,7 @@ import { type FigureSettings, figureSettings } from './settings.ts';
- 
- export const figureBlock = defineBlock<FigureSettings>({
-   type: 'figure',
--  version: 1,
-+  version: 2,
-   feature: 'core',
-   audiences: ['members', 'portal'],
-   settings: figureSettings,
-diff --git a/packages/blocks/src/blocks/figure/query.ts b/packages/blocks/src/blocks/figure/query.ts
-index be92c8028..7d1caee01 100644
---- a/packages/blocks/src/blocks/figure/query.ts
-+++ b/packages/blocks/src/blocks/figure/query.ts
-@@ -1,7 +1,9 @@
- // Pure helpers of the figure and chart blocks: the measure and the totals query. No React here.
-+import type { ResolvedView } from '@erp/config';
- import type { Scope } from '@erp/records/expr';
- import type { DataNeed, RecordMeasure, TotalsQuery } from '../../contract.ts';
- import { bindScope } from '../list/query.ts';
-+import { figureWithView, type WithView } from '../view.ts';
- import type { FigureSettings, MeasureSettings } from './settings.ts';
- 
- export function toMeasure(m: MeasureSettings): RecordMeasure {
-@@ -18,7 +20,34 @@ export function figureQuery(settings: FigureSettings, scope: Scope): TotalsQuery
-   };
- }
- 
--/** What the figure reads before the user acts (`BlockDefinition.data`). */
--export function figureNeeds(settings: FigureSettings, scope: Scope): DataNeed[] {
--  return [{ source: 'records', kind: 'totals', ...figureQuery(settings, scope) }];
-+/** One of the functions of `view.ts`. */
-+export type ApplyView<S, R extends S> = (settings: S, view: ResolvedView) => WithView<R>;
-+
-+/**
-+ * The settings a block reads with before it is drawn: its own, or those of the view it names;
-+ * `undefined` when it then reads nothing (no view, or one that does not fit).
-+ */
-+export function viewedSettings<S extends { viewId?: string | undefined }, R extends S>(
-+  own: S,
-+  views: readonly ResolvedView[] | undefined,
-+  apply: ApplyView<S, R>,
-+): S | R | undefined {
-+  if (own.viewId === undefined) return own;
-+  const view = views?.find((v) => v.id === own.viewId);
-+  const out = view && apply(own, view);
-+  return out && !('problem' in out) ? out.settings : undefined;
-+}
-+
-+/**
-+ * What the figure reads before the user acts (`BlockDefinition.data`). A figure that names a view
-+ * reads nothing without it.
-+ */
-+export function figureNeeds(
-+  own: FigureSettings,
-+  scope: Scope,
-+  _recordTypes?: unknown,
-+  views?: readonly ResolvedView[],
-+): DataNeed[] {
-+  const settings = viewedSettings(own, views, figureWithView);
-+  return settings ? [{ source: 'records', kind: 'totals', ...figureQuery(settings, scope) }] : [];
- }
-diff --git a/packages/blocks/src/blocks/figure/settings.ts b/packages/blocks/src/blocks/figure/settings.ts
-index c57325cbd..3f46471c4 100644
---- a/packages/blocks/src/blocks/figure/settings.ts
-+++ b/packages/blocks/src/blocks/figure/settings.ts
-@@ -39,7 +39,8 @@ export const measureSettings = (block: string) =>
-       message: 'sum and avg need a field',
-       path: ['field'],
-     })
--    .meta(label(block, 'measure', 'Measure'));
-+    .default({ fn: 'count' })
-+    .meta(label(block, 'measure', 'Measure', { 'x-from-view': 'measures' }));
- 
- export const FIGURE_FORMATS = ['standard', 'compact'] as const;
- 
-@@ -58,6 +59,11 @@ export const figureSettings = z.object({
-     .enum(FIGURE_FORMATS)
-     .default('standard')
-     .meta(label('figure', 'format', 'Number format')),
-+  viewId: z
-+    .string()
-+    .regex(UUID)
-+    .optional()
-+    .meta(label('figure', 'viewId', 'Saved view', { 'x-widget': 'view' })),
- });
- 
- export type FigureSettings = z.infer<typeof figureSettings>;
-diff --git a/packages/blocks/test/board/definition.test.ts b/packages/blocks/test/board/definition.test.ts
-index 0c3d5ab5e..8f1604a60 100644
---- a/packages/blocks/test/board/definition.test.ts
-+++ b/packages/blocks/test/board/definition.test.ts
-@@ -66,9 +66,12 @@ describe('board block definition', () => {
-     expect(schema.properties.filter?.['x-widget']).toBe('expression');
-   });
- 
--  it('migrates a stored version 1 node by validating it', () => {
--    const node = { id: TITLE, type: 'board', v: 1, settings: minimal };
--    expect(migrateNode(boardBlock, node).settings.pageSize).toBe(100);
-+  it('QU05.40: is version 2 and opens what version 1 stored, unchanged', () => {
-+    expect(boardBlock.version).toBe(2);
-+    const settings = { ...minimal, cardFieldIds: [QTY], pageSize: 20 };
-+    const node = { id: TITLE, type: 'board', v: 1, settings };
-+    expect(migrateNode(boardBlock, node).settings).toEqual(settings);
-+    expect(migrateNode(boardBlock, { ...node, settings: minimal }).settings.pageSize).toBe(100);
-   });
- 
-   it('declares the cards it reads and, with a money field, the sums per column', () => {
-diff --git a/packages/blocks/test/figures/figures.test.tsx b/packages/blocks/test/figures/figures.test.tsx
-index cee0c4d85..5d30483b3 100644
---- a/packages/blocks/test/figures/figures.test.tsx
-+++ b/packages/blocks/test/figures/figures.test.tsx
-@@ -7,6 +7,7 @@ import {
-   BlockBoundary,
-   BlockRuntimeContext,
-   createRegistry,
-+  migrateNode,
-   registerStandardBlocks,
+diff --git a/packages/blocks/test/figures/groups.test.tsx b/packages/blocks/test/figures/groups.test.tsx
+index e8ab17240..1fbef6261 100644
+--- a/packages/blocks/test/figures/groups.test.tsx
++++ b/packages/blocks/test/figures/groups.test.tsx
+@@ -13,9 +13,19 @@ import {
+   type TotalsState,
  } from '../../src';
  import { chartBlock } from '../../src/blocks/chart/definition.ts';
-@@ -70,6 +71,34 @@ describe('definitions', () => {
-   });
- });
- 
-+describe('version 2', () => {
-+  const scope = { user: { id: 'u' }, now: 'n' } as never;
-+  const figure = { typeId: TYPE, measure: { fn: 'sum', field: QTY }, format: 'compact' };
-+  const chart = { typeId: TYPE, groupBy: { field: STATUS }, measure: { fn: 'count' }, kind: 'pie' };
-+
-+  it('QU05.40: opens what version 1 stored, unchanged', () => {
-+    expect([figureBlock.version, chartBlock.version]).toEqual([2, 2]);
-+    const old = (type: string, settings: Record<string, unknown>) => ({
-+      ...node(type, settings),
-+      v: 1,
-+    });
-+    expect(migrateNode(figureBlock, old('figure', figure)).settings).toEqual(figure);
-+    expect(migrateNode(chartBlock, old('chart', chart)).settings).toEqual(chart);
-+  });
-+
-+  it('refuses a chart without a grouping and without a view', () => {
-+    const viewId = '0190a2c4-0000-7000-8000-0000000000c1';
-+    expect(chartBlock.settings.safeParse({ typeId: TYPE }).error?.issues[0]?.path).toEqual([
-+      'groupBy',
-+    ]);
-+    expect(chartBlock.settings.parse({ typeId: TYPE, viewId }).measure).toEqual({ fn: 'count' });
-+    expect(figureBlock.settings.parse({ typeId: TYPE }).measure).toEqual({ fn: 'count' });
-+    expect(figureBlock.data?.(figureBlock.settings.parse({ typeId: TYPE, viewId }), scope)).toEqual(
-+      [],
-+    );
-+  });
-+});
-+
- describe('chartData', () => {
-   it('makes one series per currency', () => {
-     const d = chartData(
-diff --git a/packages/blocks/test/figures/groups.test.tsx b/packages/blocks/test/figures/groups.test.tsx
-new file mode 100644
-index 000000000..e8ab17240
---- /dev/null
-+++ b/packages/blocks/test/figures/groups.test.tsx
-@@ -0,0 +1,239 @@
-+// What a chart calls its groups (QU05.41): system fields are drawn, ids are shown as names and
-+// never as they are; and chart and figure wait for a field that is still being calculated
-+// (QU05.15).
-+import type { BlockNode, ResolvedField, ResolvedRecordType } from '@erp/config';
-+import { act, useState } from 'react';
-+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { periodName } from '../../src/blocks/chart/names.ts';
+ import { figureBlock } from '../../src/blocks/figure/definition.ts';
+ import { type Mounted, mount } from '../contract/helpers.tsx';
+-import { itemType, type ListRuntime, listRuntime, QTY, TYPE, wait } from '../list/helpers.tsx';
 +import {
-+  BlockBoundary,
-+  BlockRuntimeContext,
-+  createRegistry,
-+  registerStandardBlocks,
-+  type TotalsGroupState,
-+  type TotalsState,
-+} from '../../src';
-+import { chartBlock } from '../../src/blocks/chart/definition.ts';
-+import { figureBlock } from '../../src/blocks/figure/definition.ts';
-+import { type Mounted, mount } from '../contract/helpers.tsx';
-+import { itemType, type ListRuntime, listRuntime, QTY, TYPE, wait } from '../list/helpers.tsx';
++  itemType,
++  type ListRuntime,
++  listRuntime,
++  QTY,
++  STATUS,
++  TITLE,
++  TYPE,
++  wait,
++} from '../list/helpers.tsx';
+ 
+ const ID = '0190a2c4-0000-7000-8000-0000000000b1';
+ const PARTNER = '0190a2c4-0000-7000-8000-000000000021';
+@@ -23,6 +33,7 @@ const UNIT = '0190a2c4-0000-7000-8000-000000000022';
+ const BUYER = '0190a2c4-0000-7000-8000-000000000023';
+ const DONE = '0190a2c4-0000-7000-8000-000000000024';
+ const ODD = '0190a2c4-0000-7000-8000-000000000025';
++const DUE = '0190a2c4-0000-7000-8000-000000000026';
+ const TARGET = '0190a2c4-0000-7000-8000-000000000003';
+ const uuid = (n: number) => `0190a2c4-0000-7000-8000-${String(n).padStart(12, '0')}`;
+ 
+@@ -44,6 +55,7 @@ const type = (): ResolvedRecordType => {
+     extra(BUYER, 'user', 'Buyer'),
+     extra(DONE, 'boolean', 'Done'),
+     extra(ODD, 'geoPoint', 'Place'),
++    extra(DUE, 'date', 'Due'),
+   );
+   return t;
+ };
+@@ -122,6 +134,8 @@ describe('the groups of a chart', () => {
+     expect(rows()).toEqual(['January 2030', 'February 2030', '—']);
+     await show('chart', chart('createdAt', 'year'), runtimeOf(['2030-01-01']));
+     expect(rows()).toEqual(['2030']);
++    // Gregorian periods keep their year in a language with another calendar (here 1408).
++    expect(periodName('2030-01-01', 'year', 'fa-u-nu-latn')).toBe('2030');
+     await show('chart', chart('updatedAt', 'week'), runtimeOf(['2030-01-07']));
+     expect(head()).toBe('Updated');
+     expect(rows()).toEqual(['Jan 7, 2030']);
+@@ -162,6 +176,30 @@ describe('the groups of a chart', () => {
+     expect(Math.max(...last.map(([, ids]) => ids.length))).toBe(200);
+   });
+ 
++  it('QU05.41: records whose label is hidden from the reader are told apart, not blank', async () => {
++    const labels = { [uuid(1)]: '', [uuid(2)]: '', [uuid(3)]: 'Seen' };
++    const rt = runtimeOf([uuid(1), uuid(2), uuid(3)]);
++    rt.runtime.useLabels = () => ({ status: 'success', labels });
++    await show('chart', chart(PARTNER), rt);
++    expect(rows()).toEqual(['Unnamed (1)', 'Unnamed (2)', 'Seen']);
++  });
 +
-+const ID = '0190a2c4-0000-7000-8000-0000000000b1';
-+const PARTNER = '0190a2c4-0000-7000-8000-000000000021';
-+const UNIT = '0190a2c4-0000-7000-8000-000000000022';
-+const BUYER = '0190a2c4-0000-7000-8000-000000000023';
-+const DONE = '0190a2c4-0000-7000-8000-000000000024';
-+const ODD = '0190a2c4-0000-7000-8000-000000000025';
-+const TARGET = '0190a2c4-0000-7000-8000-000000000003';
-+const uuid = (n: number) => `0190a2c4-0000-7000-8000-${String(n).padStart(12, '0')}`;
++  it('QU05.41: no id while the labels are read, and none of an option that was removed', async () => {
++    const rt = runtimeOf([uuid(1), uuid(2)]);
++    rt.runtime.useLabels = () => ({ status: 'pending', labels: {} });
++    await show('chart', chart(PARTNER), rt);
++    expect(rows()).toEqual(['…', '…']);
++    await show('chart', chart(STATUS), runtimeOf(['open', 'gone']));
++    expect(rows()).toEqual(['Open', 'Unnamed (2)']);
++  });
 +
-+const extra = (id: string, type: string, name: string, more: object = {}) =>
-+  ({
-+    id,
-+    key: name,
-+    typeId: TYPE,
-+    type,
-+    name: { en: name },
-+    order: 50,
-+    ...more,
-+  }) as unknown as ResolvedField;
-+const type = (): ResolvedRecordType => {
-+  const t = itemType();
-+  t.fields.push(
-+    extra(PARTNER, 'reference', 'Partner', { targetTypeId: TARGET }),
-+    extra(UNIT, 'orgUnit', 'Unit'),
-+    extra(BUYER, 'user', 'Buyer'),
-+    extra(DONE, 'boolean', 'Done'),
-+    extra(ODD, 'geoPoint', 'Place'),
-+  );
-+  return t;
-+};
-+
-+let view: Mounted;
-+beforeAll(async () => {
-+  await figureBlock.component();
-+  await chartBlock.component();
-+});
-+beforeEach(() => {
-+  view = mount();
-+});
-+afterEach(() => {
-+  view.unmount();
-+  vi.useRealTimers();
-+});
-+
-+async function show(block: 'chart' | 'figure', settings: object, rt: ListRuntime) {
-+  const registry = createRegistry();
-+  registerStandardBlocks(registry);
-+  const node = { id: ID, type: block, v: 2, settings } as BlockNode;
-+  await view.render(
-+    <BlockRuntimeContext.Provider value={rt.runtime}>
-+      <BlockBoundary registry={registry} node={node} emit={() => {}} />
-+    </BlockRuntimeContext.Provider>,
-+  );
-+  await wait(50);
-+}
-+const rows = () =>
-+  [...view.host.querySelectorAll('table.sr-only tbody th')].map((e) => e.textContent);
-+const head = () => view.host.querySelector('table.sr-only thead th')?.textContent;
-+
-+/** A runtime whose totals are one count per key, with `names` of people and `labels` of records. */
-+function runtimeOf(
-+  keys: TotalsGroupState['key'][],
-+  { names, labels }: { names?: Record<string, string>; labels?: Record<string, string> } = {},
-+) {
-+  const rt = listRuntime({ type: type() });
-+  rt.totalsState = {
-+    status: 'success',
-+    truncated: false,
-+    error: null,
-+    groups: keys.map((key, i) => ({ key, values: [i + 1] })),
-+  };
-+  const calls = { labels: [] as [string, string[]][], names: [] as string[][] };
-+  rt.runtime.useLabels = (typeId, ids) => {
-+    if (ids.length > 0) calls.labels.push([typeId, [...ids]]);
-+    return {
-+      status: 'success',
-+      labels: Object.fromEntries(ids.flatMap((i) => (labels?.[i] ? [[i, labels[i]]] : []))),
-+    };
-+  };
-+  if (names) {
-+    rt.runtime.people = {
-+      usePeople: () => ({ status: 'success', people: [] }),
-+      useNames: (ids) => {
-+        if (ids.length > 0) calls.names.push([...ids]);
-+        return Object.fromEntries(ids.flatMap((i) => (i in names ? [[i, names[i] ?? '']] : [])));
-+      },
-+    };
-+  }
-+  return Object.assign(rt, { calls });
-+}
-+const chart = (field: string, period?: string) => ({
-+  typeId: TYPE,
-+  groupBy: { field, ...(period ? { period } : {}) },
-+  measure: { fn: 'count' },
-+});
-+
-+describe('the groups of a chart', () => {
-+  it('QU05.41: created per month, with the names of the months', async () => {
-+    const rt = runtimeOf(['2030-01-01', '2030-02-01', null]);
-+    await show('chart', chart('createdAt', 'month'), rt);
-+    expect(rt.totals.at(-1)?.groupBy).toEqual({ field: 'createdAt', period: 'month' });
-+    expect(head()).toBe('Created');
-+    expect(rows()).toEqual(['January 2030', 'February 2030', '—']);
-+    await show('chart', chart('createdAt', 'year'), runtimeOf(['2030-01-01']));
-+    expect(rows()).toEqual(['2030']);
-+    await show('chart', chart('updatedAt', 'week'), runtimeOf(['2030-01-07']));
-+    expect(head()).toBe('Updated');
++  it('QU05.41: numbers and dates as their cells show them', async () => {
++    await show('chart', chart(QTY), runtimeOf([1234.5, null]));
++    expect(rows()).toEqual(['1,234.5', '—']);
++    await show('chart', chart(DUE), runtimeOf(['2030-01-07']));
 +    expect(rows()).toEqual(['Jan 7, 2030']);
 +  });
 +
-+  it.each([
-+    ['ownerId', 'Owner'],
-+    ['createdBy', 'Created by'],
-+    ['updatedBy', 'Updated by'],
-+    [BUYER, 'Buyer'],
-+  ])('QU05.41: by %s with the names of the people', async (field, label) => {
-+    const keys = [uuid(1), uuid(2), uuid(3), null];
-+    const rt = runtimeOf(keys, { names: { [uuid(1)]: 'Ada', [uuid(2)]: '' } });
-+    await show('chart', chart(field), rt);
-+    expect(head()).toBe(label);
-+    expect(rows()).toEqual(['Ada', 'Unnamed (2)', 'Former member', '—']);
-+    expect(rt.calls.names.at(-1)).toEqual([uuid(1), uuid(2), uuid(3)]);
-+    expect(rt.calls.labels).toEqual([]);
-+    expect(view.host.textContent).not.toContain('0190a2c4');
-+  });
-+
-+  it('QU05.41: without a people lookup no id is shown', async () => {
-+    await show('chart', chart('ownerId'), runtimeOf([uuid(1), uuid(2)]));
+   it('QU05.41: a unit has no name here yet, and yes or no are words', async () => {
+     await show('chart', chart(UNIT), runtimeOf([uuid(7), uuid(8)]));
+     expect(rows()).toEqual(['Unnamed (1)', 'Unnamed (2)']);
+@@ -173,6 +211,11 @@ describe('the groups of a chart', () => {
+     await show('chart', chart(ODD), runtimeOf(['north']));
+     expect(head()).toBe('Place');
+     expect(rows()).toEqual(['north']);
++    // A type of ids that comes later shows no id; a text that looks like one is still a text.
++    await show('chart', chart(ODD), runtimeOf([uuid(1), uuid(2)]));
 +    expect(rows()).toEqual(['Unnamed (1)', 'Unnamed (2)']);
-+  });
-+
-+  it('QU05.41: a reference with the labels of its records, in batches the server takes', async () => {
-+    const keys = Array.from({ length: 1000 }, (_, i) => uuid(i + 1));
-+    const labels = Object.fromEntries(keys.slice(0, 999).map((k, i) => [k, `Partner ${i + 1}`]));
-+    const rt = runtimeOf(keys, { labels });
-+    await show('chart', chart(PARTNER), rt);
-+    expect(rows()[0]).toBe('Partner 1');
-+    expect(rows()[998]).toBe('Partner 999');
-+    expect(rows()[999]).toBe('Unnamed (1000)');
-+    const last = rt.calls.labels.slice(-5);
-+    expect(last.map(([t]) => t)).toEqual(Array(5).fill(TARGET));
-+    expect(last.flatMap(([, ids]) => ids)).toEqual(keys);
-+    expect(Math.max(...last.map(([, ids]) => ids.length))).toBe(200);
-+  });
-+
-+  it('QU05.41: a unit has no name here yet, and yes or no are words', async () => {
-+    await show('chart', chart(UNIT), runtimeOf([uuid(7), uuid(8)]));
-+    expect(rows()).toEqual(['Unnamed (1)', 'Unnamed (2)']);
-+    await show('chart', chart(DONE), runtimeOf([true, false]));
-+    expect(rows()).toEqual(['Yes', 'No']);
-+  });
-+
-+  it('QU05.41: a field type this code does not know shows its values, and is no measure', async () => {
-+    await show('chart', chart(ODD), runtimeOf(['north']));
-+    expect(head()).toBe('Place');
-+    expect(rows()).toEqual(['north']);
-+    const sum = { fn: 'sum', field: ODD };
-+    await show('chart', { ...chart(QTY), measure: sum }, runtimeOf(['1']));
-+    expect(view.host.textContent).toBe('This chart is not available.');
-+    await show('figure', { typeId: TYPE, measure: sum }, runtimeOf([null]));
-+    expect(view.host.textContent).toBe('This figure is not available.');
-+  });
-+});
-+
-+const NOT_READY: TotalsState = {
-+  status: 'error',
-+  groups: [],
-+  truncated: false,
-+  error: { code: 'BAD_REQUEST', message: 'x', issues: [{ code: 'field_not_ready' }] } as never,
-+};
-+
-+describe('a total on a field being calculated', () => {
-+  it.each([
-+    ['chart', chart(QTY), () => rows()],
-+    [
-+      'figure',
-+      { typeId: TYPE, measure: { fn: 'sum', field: QTY } },
-+      () => [view.host.querySelector('[data-slot="figure-value"]')?.textContent],
-+    ],
-+  ] as const)(
-+    'QU05.15: a %s says so, asks again after 5 seconds and shows the numbers',
-+    async (block, settings, shown) => {
-+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-+      let ready = false;
-+      let asked = 0;
-+      const rt = listRuntime();
-+      rt.runtime.useTotals = () => {
-+        const [, again] = useState(0);
-+        const refetch = () => {
-+          asked++;
-+          again(asked);
-+        };
-+        return ready
-+          ? {
-+              status: 'success',
-+              truncated: false,
-+              error: null,
-+              groups: [{ key: null, values: [42] }],
-+              refetch,
-+            }
-+          : { ...NOT_READY, refetch };
-+      };
-+      await show(block, settings, rt);
-+      const filling = () => view.host.querySelector('[data-slot="list-filling"]');
-+      expect(filling()?.textContent).toContain('being calculated');
-+      expect(view.host.querySelector('[role="alert"]')).toBeNull();
-+      await act(async () => {
-+        vi.advanceTimersByTime(4_999);
-+      });
-+      expect(asked).toBe(0);
-+      ready = true;
-+      await act(async () => {
-+        vi.advanceTimersByTime(1);
-+      });
-+      expect(asked).toBe(1);
-+      expect(filling()).toBeNull();
-+      expect(shown().join()).toBe(block === 'chart' ? '—' : '42');
-+    },
-+  );
-+});
++    await show('chart', chart(TITLE), runtimeOf([uuid(1)]));
++    expect(rows()).toEqual([uuid(1)]);
+     const sum = { fn: 'sum', field: ODD };
+     await show('chart', { ...chart(QTY), measure: sum }, runtimeOf(['1']));
+     expect(view.host.textContent).toBe('This chart is not available.');
 diff --git a/packages/blocks/test/view/blocks.test.tsx b/packages/blocks/test/view/blocks.test.tsx
-new file mode 100644
-index 000000000..553ffbc6a
---- /dev/null
+index 553ffbc6a..2255c63fc 100644
+--- a/packages/blocks/test/view/blocks.test.tsx
 +++ b/packages/blocks/test/view/blocks.test.tsx
-@@ -0,0 +1,290 @@
-+// The board, chart and figure blocks with a saved view (QU05.40 to .45): the view's filter on top of
-+// the block's own, the board's sort, the chart's grouping and measure, the figure's measure; and
-+// without the view a text and no query at all. The runtime records every query.
-+import type { BlockNode, ResolvedView } from '@erp/config';
-+import type { Expr, ExprNode } from '@erp/records/expr';
-+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-+import {
-+  BlockBoundary,
-+  type BlockRegistry,
-+  BlockRuntimeContext,
-+  createRegistry,
-+  registerStandardBlocks,
-+} from '../../src';
-+import { boardBlock } from '../../src/blocks/board/definition.ts';
-+import { chartBlock } from '../../src/blocks/chart/definition.ts';
-+import { figureBlock } from '../../src/blocks/figure/definition.ts';
-+import { type BoardRuntime, boardRuntime } from '../board/helpers.tsx';
-+import { type Mounted, mount } from '../contract/helpers.tsx';
-+import { PRICE, QTY, STATUS, TITLE, TYPE, wait } from '../list/helpers.tsx';
-+
-+const NODE_ID = '0190a2c4-0000-7000-8000-0000000000b1';
-+const VIEW = '0190a2c4-0000-7000-8000-0000000000c1';
-+const OTHER = '0190a2c4-0000-7000-8000-000000000002';
-+const NOT_GIVEN = 'This view is not available to you';
-+const TOO_LARGE = 'The filter of this view and the filter of this block are too large together.';
-+
-+const eq = (field: string, value: string | number): ExprNode => ({
-+  op: 'eq',
-+  left: { field },
-+  right: { value },
-+});
-+const and = (...args: ExprNode[]): Expr => ({ v: 1, root: { op: 'and', args } });
-+const many = (count: number): Expr =>
-+  and(...Array.from({ length: count }, (_, i) => eq(TITLE, `x${i}`)));
-+
-+const OPEN = eq(STATUS, 'open');
-+const FEW = eq(QTY, 3);
-+const own = { v: 1, root: FEW };
-+const viewOf = (over: Partial<ResolvedView> = {}): ResolvedView => ({
-+  id: VIEW,
-+  key: 'open_items',
-+  name: { en: 'Open items' },
-+  typeId: TYPE,
-+  filter: { v: 1, root: OPEN },
-+  sort: [{ field: PRICE, dir: 'desc' }],
-+  columns: [TITLE, QTY],
-+  groupBy: { field: STATUS },
-+  measures: [
-+    { fn: 'sum', field: QTY },
-+    { fn: 'avg', field: PRICE },
-+  ],
-+  ...over,
-+});
-+
-+interface Case {
-+  type: 'board' | 'chart' | 'figure';
-+  /** The text of a block whose view is of another record type. */
-+  none: string;
-+  settings: Record<string, unknown>;
-+  /** What it asks with no view: the records, the totals. */
-+  alone: [object[], object[]];
-+  /** What it asks with `viewOf()`. */
-+  viewed: [object[], object[]];
-+}
-+
-+const boardSums = (filter: object) => ({
-+  typeId: TYPE,
-+  filter,
-+  groupBy: { field: STATUS },
-+  measures: [{ fn: 'sum', field: PRICE }],
-+});
-+const CASES: Case[] = [
-+  {
-+    type: 'board',
-+    none: 'This board is not available.',
-+    settings: {
-+      typeId: TYPE,
-+      columnFieldId: STATUS,
-+      titleFieldId: TITLE,
-+      filter: own,
-+      sumFieldId: PRICE,
-+      pageSize: 10,
-+    },
-+    alone: [[{ typeId: TYPE, filter: own, limit: 10 }], [boardSums(own)]],
-+    viewed: [
-+      [{ typeId: TYPE, filter: and(OPEN, FEW), sort: [{ field: PRICE, dir: 'desc' }], limit: 10 }],
-+      [boardSums(and(OPEN, FEW))],
-+    ],
-+  },
-+  {
-+    type: 'chart',
-+    none: 'This chart is not available.',
-+    settings: { typeId: TYPE, filter: own, groupBy: { field: TITLE }, measure: { fn: 'count' } },
-+    alone: [
-+      [],
-+      [{ typeId: TYPE, filter: own, groupBy: { field: TITLE }, measures: [{ fn: 'count' }] }],
-+    ],
-+    viewed: [
-+      [],
-+      [
-+        {
-+          typeId: TYPE,
-+          filter: and(OPEN, FEW),
-+          groupBy: { field: STATUS },
-+          measures: [{ fn: 'sum', field: QTY }],
-+        },
+@@ -131,8 +131,15 @@ beforeEach(() => {
+ afterEach(() => host.unmount());
+ 
+ const q = (sel: string) => host.host.querySelector(sel);
+-async function draw(c: Case, runtime: BoardRuntime, settings: object, v = 2) {
+-  const node = { id: NODE_ID, type: c.type, v, settings } as BlockNode;
++const nodeOf = (c: Case, settings: object, v = 2) =>
++  ({ id: NODE_ID, type: c.type, v, settings }) as BlockNode;
++async function draw(
++  c: Case,
++  runtime: BoardRuntime,
++  settings: object,
++  v = 2,
++  node = nodeOf(c, settings, v),
++) {
+   await host.render(
+     <BlockRuntimeContext.Provider value={runtime.runtime}>
+       <BlockBoundary registry={registry} node={node} emit={() => {}} />
+@@ -194,12 +201,26 @@ describe.each(CASES)('a $type with a saved view', (c) => {
+   });
+ 
+   it('QU05.44: follows a view that is changed while the block is open', async () => {
+-    await show(c, [viewOf()], settings);
++    // Only the view is new, as when a new configuration keeps what did not change.
++    const node = nodeOf(c, settings);
++    rt = boardRuntime({ views: [viewOf()] });
++    await draw(c, rt, settings, 2, node);
+     const DONE = eq(STATUS, 'done');
+     rt = boardRuntime({ views: [viewOf({ filter: { v: 1, root: DONE } })] });
+-    await draw(c, rt, settings);
++    await draw(c, rt, settings, 2, node);
+     expect(rt.totals.length).toBeGreaterThan(0);
+     for (const query of [...rt.records, ...rt.totals]) expect(query.filter).toEqual(and(DONE, FEW));
++    // It became one of another record type, came back, and is taken away.
++    for (const [views, text] of [
++      [[viewOf({ typeId: OTHER })], c.none],
++      [[viewOf()], null],
++      [[], NOT_GIVEN],
++    ] as const) {
++      rt = boardRuntime({ views });
++      await draw(c, rt, settings, 2, node);
++      if (text === null) expect(asked()).toEqual(c.viewed);
++      else expectNothingAsked(c, text);
++    }
+   });
+ 
+   it('QU05.43: a view of another record type is the block that is not available, without a query', async () => {
+@@ -273,6 +294,31 @@ describe('what a view leaves open', () => {
+     expect(rt.records.at(-1)?.sort).toEqual([{ field: QTY, dir: 'desc' }]);
+   });
+ 
++  it('QU05.44: a board leaves a field computed on read out of the sort of the view', async () => {
++    rt = boardRuntime({
++      views: [
++        viewOf({
++          sort: [
++            { field: PRICE, dir: 'asc' },
++            { field: QTY, dir: 'desc' },
++          ],
++        }),
 +      ],
-+    ],
-+  },
-+  {
-+    type: 'figure',
-+    none: 'This figure is not available.',
-+    settings: { typeId: TYPE, filter: own, measure: { fn: 'count' } },
-+    alone: [[], [{ typeId: TYPE, filter: own, measures: [{ fn: 'count' }] }]],
-+    viewed: [[], [{ typeId: TYPE, filter: and(OPEN, FEW), measures: [{ fn: 'sum', field: QTY }] }]],
-+  },
-+];
-+
-+let host: Mounted;
-+let registry: BlockRegistry;
-+let rt: BoardRuntime;
-+
-+beforeAll(async () => {
-+  await Promise.all([boardBlock, chartBlock, figureBlock].map((b) => b.component()));
-+});
-+beforeEach(() => {
-+  host = mount();
-+  registry = createRegistry();
-+  registerStandardBlocks(registry);
-+});
-+afterEach(() => host.unmount());
-+
-+const q = (sel: string) => host.host.querySelector(sel);
-+async function draw(c: Case, runtime: BoardRuntime, settings: object, v = 2) {
-+  const node = { id: NODE_ID, type: c.type, v, settings } as BlockNode;
-+  await host.render(
-+    <BlockRuntimeContext.Provider value={runtime.runtime}>
-+      <BlockBoundary registry={registry} node={node} emit={() => {}} />
-+    </BlockRuntimeContext.Provider>,
-+  );
-+  for (let i = 0; i < 100 && !q(`[data-slot="${c.type}-block"]`); i++) await wait(10);
-+}
-+async function show(c: Case, views: readonly ResolvedView[] | undefined, settings: object, v = 2) {
-+  rt = boardRuntime(views ? { views } : {});
-+  await draw(c, rt, settings, v);
-+}
-+/** The distinct queries, in the order they were first asked. */
-+const distinct = (queries: unknown[]) =>
-+  [...new Set(queries.map((x) => JSON.stringify(x)))].map((x) => JSON.parse(x));
-+const asked = () => [distinct(rt.records), distinct(rt.totals)];
-+/** The block says `text`, offers nothing, and has asked for nothing. */
-+const expectNothingAsked = (c: Case, text: string) => {
-+  expect(q(`[data-slot="${c.type}-block"]`)?.textContent).toBe(text);
-+  expect(host.host.querySelectorAll('table, button, input, select')).toHaveLength(0);
-+  expect(rt.records).toEqual([]);
-+  expect(rt.totals).toEqual([]);
-+};
-+
-+describe.each(CASES)('a $type with a saved view', (c) => {
-+  const settings = { ...c.settings, viewId: VIEW };
-+
-+  it('QU05.40: a stored version 1 block draws and asks as it did, whatever views there are', async () => {
-+    for (const views of [undefined, [viewOf()]]) {
-+      await show(c, views, c.settings, 1);
-+      expect(q(`[data-slot="${c.type}-block"]`)?.getAttribute('data-view-state')).toBeNull();
-+      expect(asked()).toEqual(c.alone);
-+    }
-+  });
-+
-+  it('QU05.41: reads with the filter of the view and its own, and what the view brings', async () => {
-+    await show(c, [viewOf({ id: OTHER, typeId: OTHER }), viewOf()], settings);
-+    expect(asked()).toEqual(c.viewed);
-+  });
-+
-+  it('QU05.42: says so when the reader is not given the view, and asks for nothing', async () => {
-+    for (const views of [undefined, [], [viewOf({ id: OTHER })]]) {
-+      await show(c, views, settings);
-+      expectNothingAsked(c, NOT_GIVEN);
-+      const section = q(`[data-slot="${c.type}-block"]`);
-+      expect(section?.getAttribute('data-view-state')).toBe('unavailable');
-+      expect(section?.getAttribute('role')).toBeNull();
-+    }
-+    // Also a reader who may not read the record type is told of the view.
-+    await show(c, [], { ...settings, typeId: OTHER });
-+    expectNothingAsked(c, NOT_GIVEN);
-+  });
-+
-+  it('QU05.42: stops asking when the view is taken away, and never asks without its filter', async () => {
-+    await show(c, [viewOf()], settings);
-+    expect(rt.totals.length).toBeGreaterThan(0);
-+    rt = boardRuntime({ views: [] });
-+    await draw(c, rt, settings);
-+    expectNothingAsked(c, NOT_GIVEN);
-+  });
-+
-+  it('QU05.44: follows a view that is changed while the block is open', async () => {
-+    await show(c, [viewOf()], settings);
-+    const DONE = eq(STATUS, 'done');
-+    rt = boardRuntime({ views: [viewOf({ filter: { v: 1, root: DONE } })] });
-+    await draw(c, rt, settings);
-+    expect(rt.totals.length).toBeGreaterThan(0);
-+    for (const query of [...rt.records, ...rt.totals]) expect(query.filter).toEqual(and(DONE, FEW));
-+  });
-+
-+  it('QU05.43: a view of another record type is the block that is not available, without a query', async () => {
-+    await show(c, [viewOf({ typeId: OTHER })], settings);
-+    expectNothingAsked(c, c.none);
-+  });
-+
-+  it('QU05.45: two filters too large together are said, without a query', async () => {
-+    const large = { ...settings, filter: many(100) };
-+    await show(c, [viewOf({ filter: many(100) })], large);
-+    expectNothingAsked(c, TOO_LARGE);
-+    expect(q(`[data-slot="${c.type}-block"]`)?.getAttribute('data-view-state')).toBe('too-complex');
-+    // 60 and 60 are not: more than an `and` holds, joined as two.
-+    await show(c, [viewOf({ filter: many(60) })], { ...settings, filter: many(60) });
-+    expect(rt.totals.at(-1)?.filter).toEqual(and(many(60).root, many(60).root));
-+  });
-+
-+  it('QU05.46: declares for prefetching the queries it makes, and none without the view', () => {
-+    const def = registry.get(c.type);
-+    const scope = { user: { id: 'u' }, now: '2030-01-01T00:00:00.000Z' };
-+    const needs = (s: object, views?: ResolvedView[]) =>
-+      def?.data?.(def.settings.parse(s) as never, scope, undefined, views) ?? [];
-+    const bare = ({ source: _s, kind: _k, ...query }: Record<string, unknown>) => query;
-+    const of = (kind: string, s: object, views?: ResolvedView[]) =>
-+      needs(s, views)
-+        .filter((n) => n.kind === kind)
-+        .map((n) => bare(n as unknown as Record<string, unknown>));
-+    expect([of('list', settings, [viewOf()]), of('totals', settings, [viewOf()])]).toEqual(
-+      c.viewed,
-+    );
-+    expect([of('list', c.settings), of('totals', c.settings)]).toEqual(c.alone);
-+    for (const views of [undefined, [], [viewOf({ id: OTHER })], [viewOf({ typeId: OTHER })]]) {
-+      expect(needs(settings, views)).toEqual([]);
-+    }
-+    expect(needs({ ...settings, filter: many(100) }, [viewOf({ filter: many(100) })])).toEqual([]);
-+  });
-+});
-+
-+describe('what a view leaves open', () => {
-+  const [board, chart, figure] = CASES as [Case, Case, Case];
-+  const bare: ResolvedView = { id: VIEW, key: 'all', name: { en: 'All' }, typeId: TYPE };
-+
-+  it.each([board, chart, figure])('QU05.41: a $type then keeps its own settings', async (c) => {
-+    await show(c, [bare], { ...c.settings, viewId: VIEW });
-+    expect(asked()).toEqual(c.alone);
-+  });
-+
-+  it('QU05.41: a chart with neither its own nor a view grouping is not available, without a query', async () => {
-+    const settings = { typeId: TYPE, viewId: VIEW };
-+    await show(chart, [bare], settings);
-+    expectNothingAsked(chart, chart.none);
-+    const def = registry.get('chart');
-+    expect(
-+      def?.data?.(def.settings.parse(settings) as never, {} as never, undefined, [bare]),
-+    ).toEqual([]);
-+    // With the grouping of the view it draws, and counts when nobody names a measure.
-+    await show(chart, [{ ...bare, groupBy: { field: STATUS } }], settings);
-+    expect(rt.totals.at(-1)).toEqual({
-+      typeId: TYPE,
-+      groupBy: { field: STATUS },
-+      measures: [{ fn: 'count' }],
 +    });
-+  });
-+
-+  it('QU05.44: a board leaves a field it does not know out of the sort of the view', async () => {
-+    const sort = [
-+      { field: 'created_at', dir: 'asc' as const },
-+      { field: QTY, dir: 'desc' as const },
-+    ];
-+    await show(board, [viewOf({ sort })], { ...board.settings, viewId: VIEW });
++    const plans = {
++      computed: { [PRICE]: { plan: {}, mode: 'read' } },
++      defaults: {},
++      showWhen: {},
++      rules: [],
++    };
++    rt.runtime.formulas = {
++      usePlans: () => plans,
++      useComputed: () => ({ values: {}, loading: false, error: null }),
++    } as never;
++    await draw(board, rt, { ...board.settings, viewId: VIEW });
 +    expect(rt.records.at(-1)?.sort).toEqual([{ field: QTY, dir: 'desc' }]);
 +  });
 +
-+  it('QU05.44: the sums of a board are those of the filtered cards, and a move still saves', async () => {
-+    rt = boardRuntime({ views: [viewOf()] });
-+    rt.totalsState = {
-+      status: 'success',
-+      truncated: false,
-+      error: null,
-+      groups: [{ key: 'open', values: [[{ currency: 'EUR', amount: 123400 }]] }],
-+    };
-+    await draw(board, rt, { ...board.settings, viewId: VIEW });
-+    expect(q('[data-column-id="open"] [data-slot="board-column-total"]')?.textContent).toBe(
-+      '€1,234.00',
-+    );
-+    expect(q('[data-slot="board-card"]')?.getAttribute('data-draggable')).toBe('');
-+  });
-+});
-diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index b2723227c..404a8da61 100644
---- a/packages/i18n/locales/ar-XB.json
-+++ b/packages/i18n/locales/ar-XB.json
-@@ -638,6 +638,7 @@
-       "unavailable": "⟦Ţĥíš çĥáŕţ íš ñöţ áṽáíļáƀļé.⟧",
-       "loadFailed": "⟦Ţĥé çĥáŕţ çöüļð ñöţ ƀé ļöáðéð.⟧",
-       "noData": "⟦Ñö ðáţá ţö šĥöŵ.⟧",
-+      "unnamed": "⟦Ûññáɱéð ({{number}})⟧",
-       "settings": {
-         "typeId": "⟦Ŕéçöŕð ţýþé⟧",
-         "filter": "⟦Ƒíļţéŕ⟧",
-diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index cc2701778..bf41bc6be 100644
---- a/packages/i18n/locales/en.json
-+++ b/packages/i18n/locales/en.json
-@@ -638,6 +638,7 @@
-       "unavailable": "This chart is not available.",
-       "loadFailed": "The chart could not be loaded.",
-       "noData": "No data to show.",
-+      "unnamed": "Unnamed ({{number}})",
-       "settings": {
-         "typeId": "Record type",
-         "filter": "Filter",
-diff --git a/packages/runtime/test/nav/views-prefetch.test.tsx b/packages/runtime/test/nav/views-prefetch.test.tsx
-index accf2243a..979310edd 100644
---- a/packages/runtime/test/nav/views-prefetch.test.tsx
-+++ b/packages/runtime/test/nav/views-prefetch.test.tsx
-@@ -223,3 +223,86 @@ describe('the prefetch of a page with a saved view', () => {
-     },
-   );
- });
-+
-+const CHOICE = '0190a2c4-0000-7000-8000-000000000013';
-+const boardItem = {
-+  ...item,
-+  fields: [
-+    ...item.fields,
-+    { ...field(CHOICE, 'choice', 'Status'), options: [{ id: 'open', label: { en: 'Open' } }] },
-+  ],
-+} as unknown as ResolvedRecordType;
-+const OTHERS = {
-+  board: { columnFieldId: CHOICE, titleFieldId: TITLE, pageSize: 10 },
-+  chart: { groupBy: { field: CHOICE }, measure: { fn: 'count' } },
-+  figure: { measure: { fn: 'count' } },
-+} as const;
-+
-+describe.each(Object.entries(OTHERS))('the prefetch of a %s with a saved view', (type, own) => {
-+  const configWith = (views: ResolvedView[]): ResolvedConfig => {
-+    const block = node(
-+      type,
-+      { typeId: TYPE, viewId: VIEW, filter: settings.filter, ...own },
-+      { v: 2 },
-+    );
-+    const params = [{ name: 'name', type: 'text' as const }];
-+    return {
-+      ...config([page('home', 'Home', block, { params })], [nav('i-home', 'Home', 'home')]),
-+      recordTypes: [boardItem],
-+      views,
-+    };
-+  };
-+  const show = async (cfg: ResolvedConfig, fake: FakeApi, c: QueryClient) => {
-+    await registry.get(type)?.component();
-+    const host = document.createElement('div');
-+    document.body.append(host);
-+    const root = createRoot(host);
-+    cleanup.push(async () => {
-+      await act(async () => root.unmount());
-+      host.remove();
-+    });
-+    await act(async () => {
-+      root.render(
-+        <I18nextProvider i18n={i18n}>
-+          <AppRuntime
-+            config={cfg}
-+            registry={registry}
-+            api={fake.api}
-+            queryClient={c}
-+            location={HREF}
-+            navigate={vi.fn()}
-+            fallback={<p>loading</p>}
-+          >
-+            <PageView />
-+          </AppRuntime>
-+        </I18nextProvider>,
-+      );
-+    });
-+    for (let i = 0; i < 50 && !host.querySelector(`[data-slot="${type}-block"]`); i++) {
-+      await settle();
-+    }
-+    await settle();
-+    return host.querySelector(`[data-slot="${type}-block"]`);
-+  };
-+
-+  it('QU05.46: reads ahead exactly the queries the block then makes', async () => {
-+    const cfg = configWith([view()]);
-+    const before = await ahead(cfg);
-+    const alone = client();
-+    await show(cfg, api(), alone);
-+    // The chart's lookup of record names, without ids, holds a place in the cache and asks nothing.
-+    const read = keysOf(alone).filter((key) => !key.endsWith('"labels",[]]'));
-+    expect(keysOf(before.c).length).toBeGreaterThan(0);
-+    expect(read).toEqual(keysOf(before.c));
-+    expect(read.join()).toContain('Ada');
-+  });
-+
-+  it('QU05.46: reads nothing for a reader who is not given the view, ahead or on the page', async () => {
-+    const cfg = configWith([view({ id: OTHER })]);
-+    const { fake, c } = await ahead(cfg);
-+    const shown = await show(cfg, fake, c);
-+    expect(shown?.textContent).toBe('This view is not available to you');
-+    expect(reads(fake)).toEqual([0, 0]);
-+    expect(keysOf(c)).toEqual([]);
-+  });
-+});
-diff --git a/packages/server/src/ai/block-catalogue.json b/packages/server/src/ai/block-catalogue.json
-index 540311637..91ae6c071 100644
---- a/packages/server/src/ai/block-catalogue.json
-+++ b/packages/server/src/ai/block-catalogue.json
-@@ -2,7 +2,7 @@
-   {
-     "type": "board",
-     "feature": "core",
--    "version": 1,
-+    "version": 2,
-     "title": "Board",
-     "settings": {
-       "$schema": "https://json-schema.org/draft/2020-12/schema",
-@@ -60,6 +60,13 @@
-           "type": "integer",
-           "minimum": 1,
-           "maximum": 200
-+        },
-+        "viewId": {
-+          "title": "Saved view",
-+          "x-label": "records:board.settings.viewId",
-+          "x-widget": "view",
-+          "type": "string",
-+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-         }
-       },
-       "required": [
-@@ -235,7 +242,7 @@
-   {
-     "type": "chart",
-     "feature": "core",
--    "version": 1,
-+    "version": 2,
-     "title": "Chart",
-     "settings": {
-       "$schema": "https://json-schema.org/draft/2020-12/schema",
-@@ -254,6 +261,9 @@
-           "x-widget": "expression"
-         },
-         "groupBy": {
-+          "title": "Group by",
-+          "x-label": "records:chart.settings.groupBy",
-+          "x-from-view": "groupBy",
-           "type": "object",
-           "properties": {
-             "field": {
-@@ -279,11 +289,15 @@
-           },
-           "required": [
-             "field"
--          ],
--          "title": "Group by",
--          "x-label": "records:chart.settings.groupBy"
-+          ]
-         },
-         "measure": {
-+          "default": {
-+            "fn": "count"
-+          },
-+          "title": "Measure",
-+          "x-label": "records:chart.settings.measure",
-+          "x-from-view": "measures",
-           "type": "object",
-           "properties": {
-             "fn": {
-@@ -307,9 +321,7 @@
-           },
-           "required": [
-             "fn"
--          ],
--          "title": "Measure",
--          "x-label": "records:chart.settings.measure"
-+          ]
-         },
-         "kind": {
-           "default": "bar",
-@@ -333,12 +345,17 @@
-             "type": "string",
-             "maxLength": 200
-           }
-+        },
-+        "viewId": {
-+          "title": "Saved view",
-+          "x-label": "records:chart.settings.viewId",
-+          "x-widget": "view",
-+          "type": "string",
-+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-         }
-       },
-       "required": [
--        "typeId",
--        "groupBy",
--        "measure"
-+        "typeId"
-       ]
-     }
-   },
-@@ -497,7 +514,7 @@
-   {
-     "type": "figure",
-     "feature": "core",
--    "version": 1,
-+    "version": 2,
-     "title": "Figure",
-     "settings": {
-       "$schema": "https://json-schema.org/draft/2020-12/schema",
-@@ -516,6 +533,12 @@
-           "x-widget": "expression"
-         },
-         "measure": {
-+          "default": {
-+            "fn": "count"
-+          },
-+          "title": "Measure",
-+          "x-label": "records:figure.settings.measure",
-+          "x-from-view": "measures",
-           "type": "object",
-           "properties": {
-             "fn": {
-@@ -539,9 +562,7 @@
-           },
-           "required": [
-             "fn"
--          ],
--          "title": "Measure",
--          "x-label": "records:figure.settings.measure"
-+          ]
-         },
-         "label": {
-           "title": "Label",
-@@ -564,11 +585,17 @@
-             "standard",
-             "compact"
-           ]
-+        },
-+        "viewId": {
-+          "title": "Saved view",
-+          "x-label": "records:figure.settings.viewId",
-+          "x-widget": "view",
-+          "type": "string",
-+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-         }
-       },
-       "required": [
--        "typeId",
--        "measure"
-+        "typeId"
-       ]
-     },
-     "slots": "children"
-diff --git a/packages/server/src/assistant/screen-refs.ts b/packages/server/src/assistant/screen-refs.ts
-index 4fcee2ed5..99d59f972 100644
---- a/packages/server/src/assistant/screen-refs.ts
-+++ b/packages/server/src/assistant/screen-refs.ts
-@@ -46,6 +46,7 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
-     'measure.field': field('measure'),
-     label: text,
-     format: plain,
-+    viewId: { is: 'refused' },
-   },
-   chart: {
-     typeId: type,
-@@ -56,6 +57,7 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
-     'measure.field': field('measure'),
-     kind: plain,
-     label: text,
-+    viewId: { is: 'refused' },
-   },
-   list: {
-     typeId: type,
-@@ -78,6 +80,7 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
-     filter,
-     sumFieldId: field('measure', 'money'),
-     pageSize: plain,
-+    viewId: { is: 'refused' },
-   },
-   calendar: {
-     'sources[].typeId': type,
-diff --git a/packages/server/src/assistant/screen-versions.ts b/packages/server/src/assistant/screen-versions.ts
-index 0994fcf26..e142603c6 100644
---- a/packages/server/src/assistant/screen-versions.ts
-+++ b/packages/server/src/assistant/screen-versions.ts
-@@ -11,6 +11,9 @@ type Members = Record<string, unknown>;
-  */
- export const SCREEN_OLDER_VERSIONS: Partial<Record<ScreenBlockType, readonly number[]>> = {
-   list: [1],
-+  board: [1],
-+  chart: [1],
-+  figure: [1],
- };
- 
- /** Whether a screen may hold a block of version `v`: that of the catalogue or one of the table. */
-@@ -26,8 +29,32 @@ export function lacksColumns(type: string, { columns = [] }: Members): boolean {
-   return type === 'list' && Array.isArray(columns) && columns.length === 0;
- }
- 
--/** The settings of a block as `get_blocks` tells them, with the columns a list has to have. */
-+// The same goes for the grouping and the measure of a chart and the measure of a figure.
-+const FROM_VIEW: Partial<Record<string, readonly string[]>> = {
-+  chart: ['groupBy', 'measure'],
-+  figure: ['measure'],
-+};
-+
-+/** The settings a screen's block has to have that its schema no longer asks for, and it lacks. */
-+export function lackedSettings(type: string, settings: Members): string[] {
-+  return (FROM_VIEW[type] ?? []).filter((member) => settings[member] === undefined);
-+}
-+
-+/** The settings of a block as `get_blocks` tells them, with what a screen's block has to have. */
- export function askColumns(type: string, told: Members | null): Members | null {
-+  const needs = FROM_VIEW[type];
-+  if (needs && told) {
-+    const properties = { ...(told.properties as Record<string, Members>) };
-+    for (const member of needs) {
-+      const { default: _none, ...needed } = properties[member] as Members;
-+      properties[member] = needed;
-+    }
-+    return {
-+      ...told,
-+      properties,
-+      required: [...new Set([...(told.required as string[]), ...needs])],
-+    };
-+  }
-   if (type !== 'list' || !told) return told;
-   const { columns, ...others } = told.properties as Record<string, Members>;
-   const { default: _none, ...needed } = columns as Members;
-diff --git a/packages/server/src/assistant/screens.ts b/packages/server/src/assistant/screens.ts
-index 3618b3fa7..43c3dd7a1 100644
---- a/packages/server/src/assistant/screens.ts
-+++ b/packages/server/src/assistant/screens.ts
-@@ -49,7 +49,7 @@ import type { z } from 'zod';
- import { blockTypesOn, type CatalogueEntry, settingsSchema } from '../ai/builder-help.ts';
- import type { TenantContext } from '../middleware/context.ts';
- import { type FilterLiteral, filterLiterals, SCREEN_REFS, type ScreenRef } from './screen-refs.ts';
--import { lacksColumns, readsVersion } from './screen-versions.ts';
-+import { lackedSettings, lacksColumns, readsVersion } from './screen-versions.ts';
- 
- /** What the screens read of the context of a request. */
- export type ScreenContext = Pick<
-@@ -382,6 +382,7 @@ function judgeBlock(
-   for (const issue of settingsSchema(entry).safeParse(settings).error?.issues ?? []) {
-     refuseAt(explained(tree, issue.path));
-   }
-+  for (const member of lackedSettings(node.type, settings)) refuseAt([member]);
-   const leaves = leavesOf(tree, settings, refuseAt);
-   if (lacksColumns(node.type, settings)) refuseAt(['columns']);
-   /** By unit: a field shown twice and a tab id used twice. */
-diff --git a/packages/server/test/assistant/fixtures/screens/board-version-1.json b/packages/server/test/assistant/fixtures/screens/board-version-1.json
-new file mode 100644
-index 000000000..6884cd61e
---- /dev/null
-+++ b/packages/server/test/assistant/fixtures/screens/board-version-1.json
-@@ -0,0 +1,66 @@
-+{
-+  "type": "board",
-+  "feature": "core",
-+  "version": 1,
-+  "title": "Board",
-+  "settings": {
-+    "$schema": "https://json-schema.org/draft/2020-12/schema",
-+    "type": "object",
-+    "properties": {
-+      "typeId": {
-+        "type": "string",
-+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-+        "title": "Record type",
-+        "x-label": "records:board.settings.typeId",
-+        "x-widget": "recordType"
-+      },
-+      "columnFieldId": {
-+        "type": "string",
-+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-+        "title": "Column field (single choice)",
-+        "x-label": "records:board.settings.columnFieldId",
-+        "x-widget": "field"
-+      },
-+      "titleFieldId": {
-+        "type": "string",
-+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-+        "title": "Card title",
-+        "x-label": "records:board.settings.titleFieldId",
-+        "x-widget": "field"
-+      },
-+      "cardFieldIds": {
-+        "default": [],
-+        "title": "Card fields",
-+        "x-label": "records:board.settings.cardFieldIds",
-+        "x-widget": "field",
-+        "maxItems": 3,
-+        "type": "array",
-+        "items": {
-+          "type": "string",
-+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-+        }
-+      },
-+      "filter": {
-+        "title": "Default filter",
-+        "x-label": "records:board.settings.filter",
-+        "x-widget": "expression"
-+      },
-+      "sumFieldId": {
-+        "title": "Sum per column (money field)",
-+        "x-label": "records:board.settings.sumFieldId",
-+        "x-widget": "field",
-+        "type": "string",
-+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-+      },
-+      "pageSize": {
-+        "default": 100,
-+        "title": "Cards per page",
-+        "x-label": "records:board.settings.pageSize",
-+        "type": "integer",
-+        "minimum": 1,
-+        "maximum": 200
-+      }
-+    },
-+    "required": ["typeId", "columnFieldId", "titleFieldId"]
-+  }
-+}
-diff --git a/packages/server/test/assistant/fixtures/screens/chart-version-1.json b/packages/server/test/assistant/fixtures/screens/chart-version-1.json
-new file mode 100644
-index 000000000..c3b92c9b1
---- /dev/null
-+++ b/packages/server/test/assistant/fixtures/screens/chart-version-1.json
-@@ -0,0 +1,88 @@
-+{
-+  "type": "chart",
-+  "feature": "core",
-+  "version": 1,
-+  "title": "Chart",
-+  "settings": {
-+    "$schema": "https://json-schema.org/draft/2020-12/schema",
-+    "type": "object",
-+    "properties": {
-+      "typeId": {
-+        "type": "string",
-+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-+        "title": "Record type",
-+        "x-label": "records:chart.settings.typeId",
-+        "x-widget": "recordType"
-+      },
-+      "filter": {
-+        "title": "Filter",
-+        "x-label": "records:chart.settings.filter",
-+        "x-widget": "expression"
-+      },
-+      "groupBy": {
-+        "type": "object",
-+        "properties": {
-+          "field": {
-+            "type": "string",
-+            "minLength": 1,
-+            "maxLength": 64,
-+            "title": "Group by",
-+            "x-label": "records:chart.settings.groupField",
-+            "x-widget": "field"
-+          },
-+          "period": {
-+            "title": "Period",
-+            "x-label": "records:chart.settings.period",
-+            "type": "string",
-+            "enum": ["day", "week", "month", "quarter", "year"]
-+          }
-+        },
-+        "required": ["field"],
-+        "title": "Group by",
-+        "x-label": "records:chart.settings.groupBy"
-+      },
-+      "measure": {
-+        "type": "object",
-+        "properties": {
-+          "fn": {
-+            "type": "string",
-+            "enum": ["count", "sum", "avg"],
-+            "title": "Measure",
-+            "x-label": "records:chart.settings.measureFn"
-+          },
-+          "field": {
-+            "title": "Field",
-+            "x-label": "records:chart.settings.measureField",
-+            "x-widget": "field",
-+            "type": "string",
-+            "minLength": 1,
-+            "maxLength": 64
-+          }
-+        },
-+        "required": ["fn"],
-+        "title": "Measure",
-+        "x-label": "records:chart.settings.measure"
-+      },
-+      "kind": {
-+        "default": "bar",
-+        "title": "Chart kind",
-+        "x-label": "records:chart.settings.kind",
-+        "type": "string",
-+        "enum": ["bar", "line", "pie"]
-+      },
-+      "label": {
-+        "title": "Label",
-+        "x-label": "records:chart.settings.label",
-+        "type": "object",
-+        "propertyNames": {
-+          "type": "string"
-+        },
-+        "additionalProperties": {
-+          "type": "string",
-+          "maxLength": 200
-+        }
-+      }
-+    },
-+    "required": ["typeId", "groupBy", "measure"]
-+  }
-+}
-diff --git a/packages/server/test/assistant/fixtures/screens/every-block.json b/packages/server/test/assistant/fixtures/screens/every-block.json
-index cfc8a7878..3a6e99f6e 100644
---- a/packages/server/test/assistant/fixtures/screens/every-block.json
-+++ b/packages/server/test/assistant/fixtures/screens/every-block.json
-@@ -454,7 +454,7 @@
-       "root": {
-         "id": "01a2a0ec-4bfc-7344-9c93-ca24d683df51",
-         "type": "figure",
--        "v": 1,
-+        "v": 2,
-         "settings": {
-           "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
-           "filter": {
-@@ -487,7 +487,7 @@
-       "root": {
-         "id": "01a2a0ec-4bfc-7345-9f2b-c7084b776867",
-         "type": "chart",
--        "v": 1,
-+        "v": 2,
-         "settings": {
-           "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
-           "filter": {
-@@ -594,7 +594,7 @@
-       "root": {
-         "id": "01a2a0ec-4bfc-7347-a2e3-8ed8ad0551f6",
-         "type": "board",
--        "v": 1,
-+        "v": 2,
-         "settings": {
-           "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
-           "columnFieldId": "01a2a0eb-d988-746b-859c-9c262d14fb06",
-diff --git a/packages/server/test/assistant/fixtures/screens/figure-version-1.json b/packages/server/test/assistant/fixtures/screens/figure-version-1.json
-new file mode 100644
-index 000000000..985ec7fd9
---- /dev/null
-+++ b/packages/server/test/assistant/fixtures/screens/figure-version-1.json
-@@ -0,0 +1,67 @@
-+{
-+  "type": "figure",
-+  "feature": "core",
-+  "version": 1,
-+  "title": "Figure",
-+  "settings": {
-+    "$schema": "https://json-schema.org/draft/2020-12/schema",
-+    "type": "object",
-+    "properties": {
-+      "typeId": {
-+        "type": "string",
-+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-+        "title": "Record type",
-+        "x-label": "records:figure.settings.typeId",
-+        "x-widget": "recordType"
-+      },
-+      "filter": {
-+        "title": "Filter",
-+        "x-label": "records:figure.settings.filter",
-+        "x-widget": "expression"
-+      },
-+      "measure": {
-+        "type": "object",
-+        "properties": {
-+          "fn": {
-+            "type": "string",
-+            "enum": ["count", "sum", "avg"],
-+            "title": "Measure",
-+            "x-label": "records:figure.settings.measureFn"
-+          },
-+          "field": {
-+            "title": "Field",
-+            "x-label": "records:figure.settings.measureField",
-+            "x-widget": "field",
-+            "type": "string",
-+            "minLength": 1,
-+            "maxLength": 64
-+          }
-+        },
-+        "required": ["fn"],
-+        "title": "Measure",
-+        "x-label": "records:figure.settings.measure"
-+      },
-+      "label": {
-+        "title": "Label",
-+        "x-label": "records:figure.settings.label",
-+        "type": "object",
-+        "propertyNames": {
-+          "type": "string"
-+        },
-+        "additionalProperties": {
-+          "type": "string",
-+          "maxLength": 200
-+        }
-+      },
-+      "format": {
-+        "default": "standard",
-+        "title": "Number format",
-+        "x-label": "records:figure.settings.format",
-+        "type": "string",
-+        "enum": ["standard", "compact"]
-+      }
-+    },
-+    "required": ["typeId", "measure"]
-+  },
-+  "slots": "children"
-+}
+   it('QU05.44: the sums of a board are those of the filtered cards, and a move still saves', async () => {
+     rt = boardRuntime({ views: [viewOf()] });
+     rt.totalsState = {
 diff --git a/packages/server/test/assistant/screen-versions.test.ts b/packages/server/test/assistant/screen-versions.test.ts
-index 2ae09f4a4..87e17fc53 100644
+index 87e17fc53..17645d230 100644
 --- a/packages/server/test/assistant/screen-versions.test.ts
 +++ b/packages/server/test/assistant/screen-versions.test.ts
-@@ -1,6 +1,7 @@
- // The versions of a block a screen may hold (`screen-versions.ts`). `as before` is the same server
--// with the catalogue of before the list's version 2 (`list-version-1.json`, its entry as it was).
--import { SCREEN_BLOCKS, type ScreenDoc } from '@erp/api-contract/screen';
-+// with the catalogue of before the version 2 of list, board, chart and figure
-+// (`<type>-version-1.json`, their entries as they were).
-+import { SCREEN_BLOCKS, type ScreenDoc, type ScreenIssue } from '@erp/api-contract/screen';
- import { newId } from '@erp/db/id';
- import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
- import catalogue from '../../src/ai/block-catalogue.json' with { type: 'json' };
-@@ -12,7 +13,10 @@ import {
-   screenBlocks,
-   trimScreen,
- } from '../../src/assistant/screens.ts';
-+import boardVersion1 from './fixtures/screens/board-version-1.json' with { type: 'json' };
-+import chartVersion1 from './fixtures/screens/chart-version-1.json' with { type: 'json' };
- import everyBlock from './fixtures/screens/every-block.json' with { type: 'json' };
-+import figureVersion1 from './fixtures/screens/figure-version-1.json' with { type: 'json' };
- import listVersion1 from './fixtures/screens/list-version-1.json' with { type: 'json' };
- import { generateScreens, withoutMade } from './screens-gen.ts';
- import {
-@@ -29,13 +33,22 @@ import {
- type Node = ScreenDoc['root'];
- type Settings = Record<string, unknown>;
- 
-+/** The blocks raised to version 2, with their entry of before. */
-+const VERSION_1: Record<string, (typeof catalogue)[number]> = {
-+  list: listVersion1 as never,
-+  board: boardVersion1 as never,
-+  chart: chartVersion1 as never,
-+  figure: figureVersion1 as never,
-+};
-+const RAISED = Object.keys(VERSION_1);
-+
- const CATALOGUE = '../../src/ai/block-catalogue.json';
- let before: typeof import('../../src/assistant/screens.ts');
- let toolsBefore: typeof import('../../src/assistant/screen-tools.ts');
- beforeAll(async () => {
-   vi.resetModules();
-   vi.doMock(CATALOGUE, () => ({
--    default: catalogue.map((entry) => (entry.type === 'list' ? listVersion1 : entry)),
-+    default: catalogue.map((entry) => VERSION_1[entry.type] ?? entry),
-   }));
-   before = await import('../../src/assistant/screens.ts');
-   toolsBefore = await import('../../src/assistant/screen-tools.ts');
-@@ -49,8 +62,9 @@ const nodesOf = (node: Node): Node[] => [
-   node,
-   ...[node.children ?? [], ...Object.values(node.slots ?? {})].flat().flatMap(nodesOf),
- ];
--const listsOf = (screen: ScreenDoc | null) =>
--  screen ? nodesOf(screen.root).filter((n) => n.type === 'list') : [];
-+const raisedOf = (screen: ScreenDoc | null) =>
-+  screen ? nodesOf(screen.root).filter((n) => RAISED.includes(n.type)) : [];
-+const listsOf = (screen: ScreenDoc | null) => raisedOf(screen).filter((n) => n.type === 'list');
- const node = (type: string, settings: Settings, more: object = {}): Node =>
-   ({ id: newId(), type, v: versionOf(type), settings, ...more }) as Node;
- const screenOf = (root: Node): ScreenDoc => ({ format: 1, title: 'x', root });
-@@ -80,7 +94,7 @@ const issues = (screen: unknown, ctx: ScreenContext = contextOf('full')) => {
- 
- describe('the table of older versions', () => {
-   it('names only versions the catalogue has raised since', () => {
--    expect(SCREEN_OLDER_VERSIONS.list).toEqual([1]);
-+    expect(SCREEN_OLDER_VERSIONS).toEqual({ list: [1], board: [1], chart: [1], figure: [1] });
-     for (const [type, older] of Object.entries(SCREEN_OLDER_VERSIONS)) {
-       expect(SCREEN_BLOCKS).toContain(type);
-       for (const v of older) {
-@@ -102,20 +116,20 @@ describe('the table of older versions', () => {
+@@ -280,9 +280,9 @@ describe('any other version', () => {
+   it('zero, negative, broken, huge and no number at all is no screen', async () => {
+     const wrong = [0, -1, -2, 0.5, 1.5, 2 ** 53, 1e308, Number.NaN, Number.POSITIVE_INFINITY];
+     for (const v of [...wrong, '1', '2', '', null, true, [1], {}]) {
+-      for (const [, place] of PLACES) {
+-        const input = place(list({}, v));
+-        const what = `${typeof v} ${v}`;
++      for (const [type, place] of RAISED.flatMap((t) => PLACES.map(([, p]) => [t, p] as const))) {
++        const input = place(node(type, example(type), { v }));
++        const what = `${type} ${typeof v} ${v}`;
+         expect(new Set(issues(input).map(([, code]) => code)), what).toEqual(new Set(['shape']));
+         const cut = await trimScreen(contextOf('full'), input);
+         expect(cut, what).toEqual({ screen: null, removed: 1 });
+diff --git a/packages/server/test/assistant/screens-review.test.ts b/packages/server/test/assistant/screens-review.test.ts
+index ea5f80c8d..822c64ec5 100644
+--- a/packages/server/test/assistant/screens-review.test.ts
++++ b/packages/server/test/assistant/screens-review.test.ts
+@@ -375,4 +375,51 @@ describe.each([
+     expect(run.screen).toBeNull();
+     expect(base.store.asked).toEqual([]);
    });
- });
- 
--describe('a stored list of version 1', () => {
-+describe('a stored block of version 1', () => {
-   it('is judged, cut and answered as before, for every role, over 1,500 screens', async () => {
--    let lists = 0;
-     let kept = 0;
-+    const seen = new Map<string, number>();
-     let refused = 0;
-     for (const { role, features, input, number } of generateScreens(1201, 1, 1500)) {
-       const screen = structuredClone(input);
--      for (const old of listsOf(screen)) {
-+      for (const old of raisedOf(screen)) {
-         old.v = 1;
-         // The server of before knew no such setting; its own refusal is compared below.
-         delete (old.settings as Settings).viewId;
-       }
--      if (listsOf(screen).length === 0) continue;
--      lists += listsOf(screen).length;
-+      if (raisedOf(screen).length === 0) continue;
-+      for (const { type } of raisedOf(screen)) seen.set(type, (seen.get(type) ?? 0) + 1);
-       const context = () => ({ ...contextOf(role), features });
-       const what = `number ${number} (${role})`;
-       const now = checkScreen(context(), screen);
-@@ -132,12 +146,12 @@ describe('a stored list of version 1', () => {
-         const old = await before.trimScreen(context(), screen, { dropText });
-         expect(cut.removed, what).toBe(old.removed);
-         expect(withoutMade(cut.screen), what).toBe(withoutMade(old.screen));
--        expect(listsOf(cut.screen).map((n) => n.v)).toEqual(listsOf(old.screen).map(() => 1));
--        kept += listsOf(cut.screen).length;
-+        expect(raisedOf(cut.screen).map((n) => n.v)).toEqual(raisedOf(old.screen).map(() => 1));
-+        kept += raisedOf(cut.screen).length;
-       }
-     }
-     // The proof is not empty.
--    expect(lists).toBeGreaterThan(200);
-+    for (const type of RAISED) expect(seen.get(type), type).toBeGreaterThan(50);
-     expect(kept).toBeGreaterThan(200);
-     expect(refused).toBeGreaterThan(50);
-   }, 60_000);
-@@ -174,13 +188,57 @@ describe('a stored list of version 1', () => {
-     }
-   });
- 
--  it('get_blocks tells the model of a list what it told before', () => {
-+  it.each(RAISED)('get_blocks tells the model of a %s what it told before', (type) => {
-     const now = screenBlocks(WORLD_FEATURES);
-     const then = before.screenBlocks(WORLD_FEATURES);
--    expect(then.get('list')?.entry.version).toBe(1);
--    const told = toolsBefore.blocksAnswer(now, ['list']);
-+    expect(then.get(type as never)?.entry.version).toBe(1);
-+    const told = toolsBefore.blocksAnswer(now, [type]);
-     expect(told.blocks).toHaveLength(1);
--    expect(told).toEqual(toolsBefore.blocksAnswer(then, ['list']));
-+    expect(told).toEqual(toolsBefore.blocksAnswer(then, [type]));
-+  });
 +
-+  // The schema of version 2 asks for neither, since a saved view may bring them; a screen has none.
-+  it.each([
-+    ['chart', 'groupBy'],
-+    ['chart', 'measure'],
-+    ['figure', 'measure'],
-+  ])('a %s without %s is refused and cut, as before', async (type, member) => {
-+    const { [member]: _gone, ...settings } = example(type);
-+    for (const [, place] of PLACES) {
-+      for (const v of [1, 2]) {
-+        const input = place(node(type, settings, { v }));
-+        expect(issues(input)).toEqual([[expect.stringMatching(`settings.${member}$`), 'settings']]);
-+        const old = place(node(type, settings, { v: 1 }));
-+        expect(issues(input)).toEqual(
-+          (before.checkScreen(contextOf('full'), old) as { issues: ScreenIssue[] }).issues.map(
-+            ({ path, code }) => [path, code],
-+          ),
-+        );
-+        const cut = await trimScreen(contextOf('full'), input);
-+        const then = await before.trimScreen(contextOf('full'), old);
-+        expect(cut.removed).toBe(then.removed);
-+        expect(raisedOf(cut.screen)).toEqual([]);
-+      }
++  it('what such a view holds, written into the block itself, is judged as before', async () => {
++    const some = (field: string) => ({
++      v: 1,
++      root: { op: 'not', arg: { op: 'empty', arg: { field } } },
++    });
++    const parts: [string, (field: string) => Settings][] = [
++      ['a filter', (field) => ({ ...own, filter: some(field) })],
++      ...(type === 'board'
++        ? [['a sum', (field: string) => ({ ...own, sumFieldId: field })] as never]
++        : [['a measure', (field: string) => ({ ...own, measure: { fn: 'sum', field } })] as never]),
++    ];
++    const state: typeof parts = [['a filter', (field) => ({ ...own, filter: some(field) })]];
++    if (type === 'board')
++      state.push(['the columns', (field) => ({ ...own, columnFieldId: field })]);
++    if (type === 'chart') {
++      state.push(['a grouping', (field) => ({ ...own, groupBy: { field } })]);
 +    }
-+  });
-+});
-+
-+describe.each(['board', 'chart', 'figure'])('a %s with a saved view', (type) => {
-+  it.each(PLACES)('%s: refused for every role, of either version, as before', async (_, place) => {
-+    for (const role of WORLD_ROLES) {
-+      for (const viewId of [...Object.values(VIEW), newId()]) {
++    // The price is hidden from the first two, the state, which `own` names, from the second only.
++    const cases = [
++      [memberOf(ROLE_VARS_MAX_IDS + 1), JOB.price, parts],
++      [contextOf('hidden'), JOB.price, parts],
++      [contextOf('hidden'), JOB.state, state],
++    ] as const;
++    for (const [person, field, tried] of cases) {
++      for (const [part, of] of tried) {
 +        for (const v of [1, 2]) {
-+          const settings = { ...example(type), viewId };
-+          const input = place(node(type, settings, { v }));
-+          const codes = issues(input, contextOf(role)).map(([path]) => path);
-+          expect(codes.some((path) => path?.endsWith('.settings.viewId'))).toBe(true);
-+          expect(raisedOf((await trimScreen(contextOf(role), input)).screen)).toEqual([]);
-+          const old = place(node(type, settings, { v: 1 }));
-+          expect(before.checkScreen(contextOf(role), old)).toHaveProperty('issues');
-+          expect(raisedOf((await before.trimScreen(contextOf(role), old)).screen)).toEqual([]);
++          const what = `${part}, version ${v}`;
++          const blockWith = (name: string) => {
++            const whole = draft(type, { typeId, ...of(name) });
++            for (const node of whole.root.children ?? []) node.v = v;
++            return whole;
++          };
++          expect(checkScreen(contextOf('full'), blockWith(field)), what).toHaveProperty('screen');
++          const refused = checkScreen(person, blockWith(field));
++          const twin = checkScreen(person, blockWith(newId()));
++          expect(refused, what).toMatchObject({
++            issues: expect.arrayContaining([{ path: expect.any(String), code: 'not_available' }]),
++          });
++          expect(refused, what).toEqual(twin);
++          const cut = await trimScreen(person, blockWith(field));
++          expect(cut.removed, what).toBe(1);
++          expect(JSON.stringify(cut), what).not.toContain(field);
 +        }
 +      }
 +    }
-   });
++  });
  });
- 
-diff --git a/packages/server/test/assistant/screens-gen.ts b/packages/server/test/assistant/screens-gen.ts
-index ea3fd749c..9de546be0 100644
---- a/packages/server/test/assistant/screens-gen.ts
-+++ b/packages/server/test/assistant/screens-gen.ts
-@@ -475,7 +475,8 @@ function generateOne(rng: Rng, seed: number, number: number): GeneratedScreen {
-       node.type = rng.pick(['form', 'button', 'chat', 'invented']);
-       mark.lost = true;
-     } else if (node.type === 'tabs') return;
--    else if (node.type !== 'list' || rng.chance(0.5)) node.v = versionOf(node.type) + 1;
-+    else if (!(node.type in SCREEN_OLDER_VERSIONS) || rng.chance(0.5))
-+      node.v = versionOf(node.type) + 1;
-     else node.settings.viewId = rng.pick([...Object.values(VIEW), rng.id()]);
-     mark.refused = true;
-   };
-diff --git a/packages/server/test/assistant/screens-procedure.test.ts b/packages/server/test/assistant/screens-procedure.test.ts
-index 49e4dfaa0..531ad5335 100644
---- a/packages/server/test/assistant/screens-procedure.test.ts
-+++ b/packages/server/test/assistant/screens-procedure.test.ts
-@@ -156,6 +156,26 @@ describe('screens.check', () => {
-     expect(plain(await check(ws.members.admin, screen))).toEqual(whole(screen));
-   });
- 
-+  it.each([
-+    ['board', { columnFieldId: STAGE, titleFieldId: NAME }],
-+    ['chart', { groupBy: { field: STAGE }, measure: { fn: 'count' } }],
-+    ['figure', { measure: { fn: 'count' } }],
-+  ])('keeps a stored %s of version 1 whole, and drops one with a saved view', async (type, own) => {
-+    const old = { ...block(type, { typeId: DEAL, ...own }), v: 1 };
-+    const screen = { format: 1, title: 'Deals', root: old } as ScreenDoc;
-+    const { status, data } = await check(ws.members.admin, screen);
-+    expect([status, data.removed]).toEqual([200, 0]);
-+    expect(bare((data.screen as ScreenDoc).root)).toEqual(bare(old));
-+    const refused = [
-+      { ...old, settings: { ...old.settings, viewId: newId() } },
-+      { ...old, v: versionOf(type) + 1 },
-+    ];
-+    for (const root of refused) {
-+      const got = await check(ws.members.admin, { ...screen, root });
-+      expect(got).toEqual({ status: 200, data: { screen: null, removed: 1 } });
-+    }
-+  });
-+
-   it('keeps a stored list of version 1 whole, alone and inside tabs, and cuts it as any other', async () => {
-     const old = { ...list([NAME, AMOUNT], { sort: [{ field: NAME, dir: 'asc' }] }), v: 1 };
-     const alone: ScreenDoc = { format: 1, title: 'Deals', root: old };
-diff --git a/packages/server/test/assistant/screens-review.test.ts b/packages/server/test/assistant/screens-review.test.ts
-index bae618680..ea5f80c8d 100644
---- a/packages/server/test/assistant/screens-review.test.ts
-+++ b/packages/server/test/assistant/screens-review.test.ts
-@@ -324,3 +324,55 @@ describe('a saved view gives a list of a screen nothing', () => {
-     }
-   });
- });
-+
-+// The same for a board, a chart and a figure, which may name a view since their version 2.
-+describe.each([
-+  ['board', { columnFieldId: JOB.state, titleFieldId: JOB.title }],
-+  ['chart', { groupBy: { field: JOB.state }, measure: { fn: 'count' as const } }],
-+  ['figure', { measure: { fn: 'count' as const } }],
-+])('a saved view gives a %s of a screen nothing', (type, own) => {
-+  const typeId = TYPE.job;
-+  const view = {
-+    id: newId(),
-+    key: 'v',
-+    name: { en: 'V' },
-+    typeId,
-+    sort: [{ field: JOB.price, dir: 'asc' as const }],
-+    measures: [{ fn: 'sum' as const, field: JOB.price }],
-+  };
-+  const given = (ctx: ScreenContext): ScreenContext => ({
-+    ...ctx,
-+    config: { ...ctx.config, views: [...(ctx.config.views ?? []), view] },
-+  });
-+  const blockOf = (viewId: string, v?: number) => {
-+    const whole = draft(type, { typeId, ...own, viewId });
-+    for (const node of whole.root.children ?? []) if (v !== undefined) node.v = v;
-+    return whole;
-+  };
-+
-+  it('is answered as a view that never existed, and no query is tried', async () => {
-+    for (const person of [
-+      memberOf(ROLE_VARS_MAX_IDS + 1),
-+      contextOf('hidden'),
-+      contextOf('full'),
-+    ]) {
-+      const ctx = given(person);
-+      for (const v of [undefined, 1, 2]) {
-+        const planted = blockOf(view.id, v);
-+        const unknown = checkScreen(ctx, blockOf(newId(), v));
-+        expect(unknown).toHaveProperty('issues');
-+        expect(checkScreen(ctx, planted)).toEqual(unknown);
-+        const cut = await trimScreen(ctx, planted);
-+        expect(cut.removed).toBe(1);
-+        expect(JSON.stringify(cut)).not.toContain(`"${type}"`);
-+      }
-+    }
-+    const base = probeContext();
-+    const run = newScreenRun();
-+    const ctx = { ...given(base), store: base.store };
-+    const answer = await screenTools.show_screen.execute(blockOf(view.id), { ctx, run });
-+    expect(answer).toMatchObject({ shown: false });
-+    expect(run.screen).toBeNull();
-+    expect(base.store.asked).toEqual([]);
-+  });
-+});
-diff --git a/packages/server/test/assistant/screens.test.ts b/packages/server/test/assistant/screens.test.ts
-index 22ac55d57..c0e574a74 100644
---- a/packages/server/test/assistant/screens.test.ts
-+++ b/packages/server/test/assistant/screens.test.ts
-@@ -634,7 +634,7 @@ describe('checkScreen', () => {
- 
-   it('takes a draft without ids, format and version, and a stored screen', () => {
-     const screen = accepted(check(figure()));
--    expect(screen).toMatchObject({ format: 1, title: 'x', root: { type: 'figure', v: 1 } });
-+    expect(screen).toMatchObject({ format: 1, title: 'x', root: { type: 'figure', v: 2 } });
-     for (const stored of everyBlock.screens) accepted(check(stored));
-   });
- 
-@@ -714,8 +714,10 @@ describe('checkScreen', () => {
-   // ---------- 3. the version ----------
- 
-   it('fills in a missing version and refuses any other than that of the catalogue', () => {
--    expect(accepted(check(figure())).root.v).toBe(1);
--    const versioned = (v: unknown) => ({ title: 'x', root: { ...figure().root, v } });
-+    // A text has no older version.
-+    const text = () => draft('text', { text: { en: 'a' } });
-+    expect(accepted(check(text())).root.v).toBe(1);
-+    const versioned = (v: unknown) => ({ title: 'x', root: { ...text().root, v } });
-     accepted(check(versioned(1)));
-     expect(issues(versioned(2))).toEqual([['root.v', 'settings']]);
-     expect(issues(versioned(0))).toEqual([['root.v', 'shape']]);
-@@ -724,10 +726,11 @@ describe('checkScreen', () => {
- 
-   it('refuses the older version of a block the catalogue has raised', () => {
-     const blocks = new Map(screenBlocks(full.features));
--    const { entry, refs } = blocks.get('figure') as NonNullable<ReturnType<ScreenBlocks['get']>>;
--    blocks.set('figure', { entry: { ...entry, version: 2 }, refs });
-+    const { entry, refs } = blocks.get('text') as NonNullable<ReturnType<ScreenBlocks['get']>>;
-+    blocks.set('text', { entry: { ...entry, version: 2 }, refs });
-+    const root = draft('text', { text: { en: 'a' } }).root;
-     const versioned = (v?: number) =>
--      checkScreenWith(full, { title: 'x', root: { ...figure().root, v } }, blocks);
-+      checkScreenWith(full, { title: 'x', root: { ...root, v } }, blocks);
-     expect(said(versioned(1))).toEqual([['root.v', 'settings']]);
-     expect(said(versioned(3))).toEqual([['root.v', 'settings']]);
-     expect(accepted(versioned(2)).root.v).toBe(2);
-@@ -749,6 +752,17 @@ describe('checkScreen', () => {
-     }
-   });
- 
-+  it('takes no saved view in a board, a chart or a figure either', async () => {
-+    for (const type of ['board', 'chart', 'figure']) {
-+      for (const viewId of [VIEW.openJobs, newId()]) {
-+        const planted = draft(type, { ...example(type), viewId });
-+        expect(issues(planted)).toEqual([['root.settings.viewId', 'settings']]);
-+        const stored = { ...planted, format: 1 } as unknown as ScreenDoc;
-+        expect((await trimScreen(full, stored)).screen).toBeNull();
-+      }
-+    }
-+  });
-+
-   // ---------- 4. children and slots ----------
- 
-   it('takes children only below a figure and a text', () => {
-@@ -1671,7 +1685,7 @@ describe('trimScreen', () => {
-     const wrong = [
-       draft('form', { typeId: TYPE.job }),
-       draft('invented', {}),
--      draft('figure', figure().root.settings, { v: 2 }),
-+      draft('figure', figure().root.settings, { v: 3 }),
-       figure({ hack: 1 }),
-       figure({ measure: { fn: 'sum' } }),
-       figure({ filter: filter({ op: 'eq', left: { field: 'id' }, right: { var: 'page.x' } }) }),
-@@ -1956,7 +1970,11 @@ describe('generated screens', () => {
-     expect(REFERENCE_PATHS.length).toBeGreaterThanOrEqual(26);
-     expect(rare(REFERENCE_PATHS, (v) => v.paths)).toEqual([]);
-     expect(rare([...MARKER_PLACES, 'variable name'], (v) => v.places)).toEqual([]);
--    expect(BLOCK_VERSIONS).toEqual(expect.arrayContaining(['list 1', 'list 2']));
-+    expect(BLOCK_VERSIONS).toEqual(
-+      expect.arrayContaining(
-+        ['list', 'board', 'chart', 'figure'].flatMap((type) => [`${type} 1`, `${type} 2`]),
-+      ),
-+    );
-     expect(rare(BLOCK_VERSIONS, (v) => v.versions)).toEqual([]);
-     expect(sum((v) => v.accepted)).toBeGreaterThanOrEqual(1000);
-     expect(sum((v) => v.clean)).toBeGreaterThanOrEqual(1000);
