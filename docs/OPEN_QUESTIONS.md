@@ -76,3 +76,7 @@ Nothing waits for these; the default is built.
 - **C45-4. Does the owner's company take a share of what its customers sell on their websites?** Default: no. The money goes straight to the customer's own Stripe account, and the customer is the seller.
 - **C45-5. Which search provider may the platform use to find what is public about a company?** (A paid service.) Default: none; the platform follows the links of the company's own website and the addresses the company gives.
 - **C45-6. What happens to the website of a company that does not pay?** Default: it stays online while access is restricted and goes offline when access is shut (30 days after the failed payment).
+
+## Added 24 December 2026 (part 15, invoicing)
+
+- **C15-1. In which language does an invoice to a customer abroad explain why it has no VAT?** (For example "reverse charge".) Default: customers in the seller's own country read it in the seller's language, everybody else in English. Whether English alone is enough in every country was not checked with an accountant or lawyer; ask one before the first invoice abroad.

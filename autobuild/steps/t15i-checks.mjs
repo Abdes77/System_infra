@@ -285,6 +285,7 @@ const FACTS = {
   documents: () => [
     ['registry of typed tables', holds('packages/records/src/model/typed-tables.ts', /fieldOfColumn/)],
     ['system writes', ['lockDocument', 'readChildren', 'writeSystemColumns', 'replaceSystemRows', 'insertSystemRows', 'takePostingNumber'].every((n) => holds('packages/records/src/store/documents.ts', new RegExp(n)))],
+    ['posted_tax_code (1514 and the registry)', inTree('posted_tax_code', 'packages/db/migrations/tenant') && inTree('posted_tax_code', 'packages/records/src/model')],
     ['assertPeriodOpen', holds('packages/server/src/finance/periods.ts', /assertPeriodOpen/)],
     ['the token {FY}', holds('packages/records/src/model/pattern.ts', /FY/)],
     ['named actions (T12D)', holds('packages/records/src/store/actions.ts', /export async function allows/)],

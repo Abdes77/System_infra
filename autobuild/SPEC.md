@@ -106,11 +106,12 @@ currency* is the legal entity's. *Admin* means a member holding the grant `custo
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
 | K4 upgrade | 0 failed requests of at least 5,000 | `pnpm kpi:k4 --gate` |
 | K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (every browser test of merged main; this track adds no screen, see "Screens") | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
-At the release: nothing, until staff apply the CRM upgrade and `invoicing.core` is on. Then:
+At the release: nothing to see; the invoice screens come with track TUI12. With them, once staff
+applied the CRM upgrade and `invoicing.core` is on:
 an "Invoicing" section with Invoices and Products; invoicing fields on companies; a draft invoice
 with lines whose amounts and VAT show as one types; "Post" gives the next number and locks the
 invoice; "Create credit note"; payments with the open amount; Settings, Invoicing per company.
@@ -139,11 +140,13 @@ Each with a `- CONTRACT` line and the review report of its step naming the file.
 - Buyer details copied at posting through the poster's store (design D16).
 - A valid VIES check of at most 30 days, or 365 when VIES is unavailable (design D13).
 
-## Screens for later
+## Screens: built by track TUI12
 
-Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
-until the owner sends the mockups. The screens below were taken out of this track and are listed in
-`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+The rule of 9 December 2026 (no new UI until the mockups) ended on 23 December 2026 (board order 79,
+`docs/REQUIREMENTS.md` section 23 in `main`). The screens below had been taken out of this track before
+and are rows of `autobuild/UI_DEFERRED.md`; rows already there are built by the tracks of part 59, these
+four by TUI12 (its steps 1 to 5). So this track builds none of them and adds no row; the data, logic,
+procedures and jobs they call stay in the steps above. "Deferred" in this file means: built by TUI12.
 Existing screens keep working and their tests stay as they are.
 
 | Old step | What the screen must do | API procedures |

@@ -81,7 +81,7 @@
     {
       "id": "KA",
       "name": "Browser suite",
-      "target": "100 % pass, none skipped (existing files; no new screen)",
+      "target": "100 % pass, none skipped (every browser test of merged main; this track adds no screen, TUI12 does)",
       "how": "node autobuild/steps/t15i-checks.mjs suite test:e2e, then floor of the same file",
       "step": "T15IS19"
     }
@@ -108,19 +108,19 @@
     {
       "id": "1",
       "after": "T15IS16a",
-      "merge": "T15K (T15KS02 to T15KS06 with reviews; it carries T14K)",
+      "merge": "T15K at daeda956e, T15KS02 to T15KS08 with reviews (rehearsed; it carries T14K)",
       "line": "- T15I merge1:"
     },
     {
       "id": "2a",
       "after": "T15IS05b",
-      "merge": "T15D through T15DS02 with reviews",
+      "merge": "T15D at 3b1fec3e1 (T15DS02: review)",
       "line": "- T15I merge2a:"
     },
     {
       "id": "2b",
       "after": "T15IS02b",
-      "merge": "T12D whole, then T15D through T15DS08 with reviews (it carries T14N and T14F); three facts shown by a named test each",
+      "merge": "T15D through T15DS09 with reviews and with its change of PERIOD_AREAS (planned in T15DS11), one ref (it carries T12D, T14N and T14F with main 7e4746361); three facts shown by a named test each, and the column posted_tax_code",
       "line": "- T15I merge2b:"
     },
     {
@@ -2683,7 +2683,7 @@
           "cmd": "node autobuild/steps/t15i-checks.mjs verified T15IS13",
           "timeout_s": 1800
         },
-        "test -z \"$(git status --porcelain -- packages/blocks/src/standard.ts packages/blocks/src/blocks apps)\" || { echo \"a block or an app changed: no new UI\"; exit 1; }",
+        "test -z \"$(git status --porcelain -- packages/blocks/src/standard.ts packages/blocks/src/blocks apps)\" || { echo \"a block or an app changed: the invoice screens are built by TUI12\"; exit 1; }",
         {
           "cmd": "node autobuild/steps/t15i-checks.mjs beside packages/blocks/test/invoicing packages/runtime packages/i18n",
           "timeout_s": 3600
