@@ -515,6 +515,8 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
 | `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference exchange rates older than the hourly job takes, or repairs one stored day, as the migrator (`docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | both apps with their APIs on `*.localhost` and the Stripe stand-in |
+| `pnpm dev:stack --regions [--no-seed]` | the client API of two regions over the local target `regions` (track TS7B): router 3200, EU API 3100, North American API 3110, Stripe stand-in 12111; platform `http://app.localhost:3200`, workspaces `http://<name>.ws.localhost:3200`, API only; sign-in codes in `.tmp/inbox-regions`, connector calls in `.tmp/egress-regions`; not beside the normal stack (shared ports) |
+| `pnpm regions:set --id <id> --open true\|false [--target <t>]`, `pnpm regions:set --list [--target <t>]` | opens or closes a region for new tenants, or lists the regions, as the migrator (`docs/RUNBOOK.md`, "Open the North American region"; `na` stays closed on a hosted system until tracks TS6B and TS6C have landed) |
 | `pnpm preview:client` | builds the client app for production and serves it |
 | `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them; exits 0 when it measured |
 | `pnpm kpi:k<n> --gate` | the same reading; exits 1 when it does not pass its target |
@@ -739,6 +741,14 @@ list from one of these, never from the platform function or the environment:
    and `na1` behind one platform database; stub the variables of `stub('eu')`, then of `stub('na')`,
    and show that each run does its own work and touches nothing of the other.
    `packages/server/test/regions/database-loops.test.ts` is the example.
+
+More on two regions (track TS7B):
+
+- A test's own helpers need every role's URL of every database: stub `twoRegions().stubWithHelpers(region)`, make a tenant with `createTenant(region)` or `createTestTenant({ database: 'na1' })`, and read across regions as `admin`. A test that only needs a region opened uses `regionScratch()` (`packages/db/test/regions/scratch.ts`), never the shared test database.
+- A cron job whose work is the deployment's, not a tenant's, sets `perDeployment: true` (`packages/server/src/cron.ts`): it also runs when the region has no active tenant.
+- Slow tests of the local target `regions` (`ERP_SLOW_TESTS=1 pnpm test tools/db/test/regions-target.slow.test.ts`, `tools/dev/test/regions-signup.slow.test.ts`) wait for each other; the first drops its databases, so stop a `pnpm dev:stack --regions` run by hand first. `pnpm typecheck` does not cover tests under `tools/`.
+- Locally, `pnpm db:setup` creates the three databases empty and `pnpm exec tsx tools/db/regions-target.mjs` migrates and registers them (safe to run again). `tools/dev/region-router.mjs` (`--upstream eu=... --upstream na=...`, default port 3200) stands in for the hosting provider's routing; a new local proxy uses `forwardRequest` of `tools/dev/forward.mjs`.
+- A process given only `CLIENT_PLATFORM_DATABASE_URL` can fall back to the local `erp_dev`: set the plain names, or the migrator's or dispatcher's too.
 
 ## How to add a definer function
 
@@ -1997,6 +2007,18 @@ A test reaches a second database through the local target `multi` (`erp_multi_pl
 setup migrates it once per run, registers `b` and sets the run's `logs` flag on both, and
 `packages/db/test/multi.ts` gives `multiEnv()` and
 `createMultiTenant(env, 'b')`.
+
+## Add a region
+
+A region is data plus code, and both change together (track TS7B; `packages/db/test/regions/agree.test.ts` fails when they disagree). North America is already there and closed until tracks TS6B and TS6C have landed.
+
+1. A platform migration that inserts the row into `platform.regions` (`id` of 2 to 8 lower-case letters, `serving_region`, `open` false, `hosting_region` or null).
+2. The same entry in `REGIONS` of `packages/db/src/regions.ts`.
+3. The name `billing.regions.name.<id>` in every catalog of `packages/i18n/locales/`.
+4. For a region with a deployment of its own: its step in CI job `deploy` (the hosting region, `tools/deploy/regions.mjs`, and `tools/deploy/region-env.mjs --region <id>`; the workflow is held as a reviewed copy in `tools/checks/ci-workflow/`, and `tools/checks/ci-workflow.mjs` has rules for the North American step only), a target in `tools/standby/targets.json`, and `HOSTING_PROJECT_ID_<REGION>` in `.env.example`.
+5. The database host's region (`packages/db/src/hosts/regions.ts`) comes with track TS6B.
+
+Tenants of a new region have no portal until a portal project with that `APP_REGION` exists. A database's id is never registered twice: a database that goes is retired, and its row cannot be deleted by the staff (migration `3113`) or renamed (`3114`). A migration that replaces `platform_api.provision_tenant` starts from the body of `3111` and keeps `v_region := v_signup.region;`.
 
 ## Write a test that makes a generated table
 

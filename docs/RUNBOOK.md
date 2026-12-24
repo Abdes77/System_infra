@@ -341,6 +341,8 @@ It is safe to run again: a job that already did an event does not do it twice.
 4. The pointers are picked up by a worker, or by the scheduled call within a minute. Confirm:
    Operations shows the waiting pointers go down to 0.
 
+With more than one region (track TS7B): run `pnpm jobs:rebuild` once per region, with that project's variables (in a regional one `APP_REGION`, `PLATFORM_DATABASE_URL` and `DATABASE_SECRET_KEYS`). It ends with `jobs:rebuild ok region=<id> (client): <n> tenant(s), <n> pointer(s)`; `--staff` runs once for all regions (`region=all`), `--tenant <id>` prints `tenant=<id>`. North America is closed until tracks TS6B and TS6C have landed, so today there is one region to run.
+
 ## Failed jobs
 
 A job that fails is tried again after a delay, up to five times (three for PDF files). After the
@@ -2634,6 +2636,8 @@ Use this when the primary's region is lost. Changes made after the standby's dat
 2. Delete the state file. Never resume from it later.
 3. `pnpm standby:init --rebuild`.
 
+**With a region beside the EU (track TS7B).** Once a database is in the registry, the operator's shell also holds `DATABASE_SECRET_KEYS`. The target `client-na` is switched only when `VERCEL_CLIENT_NA_PROJECT_ID` is in the shell, and then needs `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL` (the pooled address of `erp_client` at the standby's platform database) and, for `jobs:rebuild` and `feed:reset` of `na`, `DATABASE_SECRET_KEYS`; its functions stay in `iad1`. `jobs:rebuild` runs once per region; the report's last lines name a target left out and the command to run by hand. When the North American project fails in the stage `hosting`, the EU's `jobs:rebuild` and `feed:reset` wait too: empty `VERCEL_CLIENT_NA_PROJECT_ID` and run `--resume` at once. `pnpm standby:check` also fails for a region that is open or has tenants and whose variable or key is missing. North America is closed until tracks TS6B and TS6C have landed.
+
 ## Switch back to the first region
 
 When the first region is well again. The old primary becomes the standby of the new one, then a planned switch goes back.
@@ -2741,3 +2745,71 @@ The tax-provider adapter (`docs/ARCHITECTURE.md`, "Tax-provider adapter (track T
 Other failures are not outages and are not retried: `invalid_address` (the customer's address is wrong), `not_registered` (the tenant has not switched Stripe Tax on or is not registered for the state) and `rejected`.
 
 After changing this section run `node tools/checks/runbook.mjs`; it must pass.
+
+## Open the North American region
+
+Closed. Not before tracks TS6B and TS6C have landed: without TS6B a release does not migrate a database only the registry knows, without TS6C background jobs, staff jobs and the nightly copy do not reach it. Until then `pnpm regions:set --id na --open true` refuses on a hosted platform database.
+
+The command refuses while the list `OPENING_WAITS_FOR` in `tools/regions/set.mjs` names anything: `TS6B` and `TS6C` (each track takes its own name out when it lands) and the findings `TS7B-F2` (Meta's webhook knows one address per app, so a tenant in `na` would receive no messages), `TS7B-F3` (the hourly generated-migrations run reaches only the databases its environment names) and `TS7B-F4` (the staff server cannot delete or export a workspace of another region) of `autobuild/FINDINGS.md` (each goes out with its repair). The security review of the track also asks that a workspace name left on the North American project cannot block a new EU workspace (part of the repair of `TS7B-F4`). The command takes a platform URL whose host is `localhost`, `127.0.0.1` or `::1` for a local one: never run `--open true` through a tunnel or a proxy to the hosted database, where nothing refuses it. With a standby configured (`STANDBY_URLS`), track TS7C is needed too.
+
+Opened by the operator, on the owner's word, when the first North American customer signs (D9). In this order:
+
+1. **The database.** Create the shared database `na1` of region `na` at the database host, register it, migrate it and store its `client`, `admin` and `migrator` credentials.
+   - The commands come with track TS6B, which completes this step.
+   - Check: `pnpm db:databases list` shows `na1` with region `na`, state `active` and the three roles; `pnpm db:versions --gate` (comes with track TS6B) exits 0.
+   - Run the migrations (`pnpm db:migrate`, "Run migrations and online steps") before the region's first worker or first deployment of a release: a schedule claimed while a function is missing loses that turn.
+2. **The hosting project.** A second Vercel project from `apps/client`. The CI step "Deploy the North American client app" deploys it.
+3. **Its variables.**
+   - Its own: `APP_REGION=na`; `PLATFORM_DATABASE_URL`; `DATABASE_SECRET_KEYS`; `DISPATCH_TENANT_DATABASE_URL_NA1` as long as the queue code reads it from the environment (`/api/health/ready` names the job queue as missing until a `DISPATCH_TENANT_DATABASE_URL_<ID>` is set); `HOSTING_PROJECT_ID` with this project's own id; its own files bucket (`FILES_S3_BUCKET`, `FILES_S3_REGION=us-east-1`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY`); `EMAIL_REGION=us-east-1` with the email provider's keys; the AI key (`ANTHROPIC_API_KEY`); its own `CRON_SECRET`.
+   - Equal to the EU's: `AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `APP_DOMAIN`, `TENANT_DOMAIN`, the Stripe variables, `SIGNIN_METHODS` with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`. Where a sign-in method is missing here, members who use it get a 403 at the redeem.
+   - None: `TENANT_DATABASE_URL` (nor `CLIENT_TENANT_DATABASE_URL` or `DISPATCH_TENANT_DATABASE_URL`), and no dispatch URL of an EU database.
+   - Store `APP_REGION` and `HOSTING_PROJECT_ID` as readable variables, not sensitive ones: between `vercel pull` and `vercel build` the deploy runs `node tools/deploy/region-env.mjs --region na` and refuses the project unless `APP_REGION=na`, `HOSTING_PROJECT_ID` is its own id and none of the three database names above is there. The EU's step (`--region eu`) refuses only an `APP_REGION` that names another region.
+4. **The host `na.<APP_DOMAIN>`** on this project. Point the providers' webhooks for North American tenants at it, the email provider's delivery events too (else their bounces are not recorded). Check: `https://na.<APP_DOMAIN>/api/health` answers `{"ok":true,"region":"na"}`.
+5. **GitHub and the switch-over.** Set the secret `VERCEL_CLIENT_NA_PROJECT_ID`. Keep the same project id as `VERCEL_CLIENT_NA_PROJECT_ID`, and `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL`, with the other `SWITCH_` values of the switch-over; then `pnpm standby:check`. Check: the deploy log says `region-env: the production variables fit region na`.
+6. **The EU projects.** On the EU client project: `HOSTING_PROJECT_ID_NA` and `DATABASE_SECRET_KEYS`. On the admin project: both, and `HOSTING_API_TOKEN` and `HOSTING_TEAM_ID`, which it does not have today (staff create tenants there).
+7. **The database takes tenants.** `pnpm db:databases set --id na1 --accepts-new true`, then `pnpm db:databases list`: the row has `client`, `admin` and `migrator` (`regions:set` does not look at the credentials).
+8. **Open.** `pnpm regions:set --id na --open true` (as the migrator, with `MIGRATOR_PLATFORM_DATABASE_URL` or `PLATFORM_DATABASE_URL`). Check: `pnpm regions:set --list` shows `na` with `open=yes` and `accepting_databases=na1`.
+
+**Closing again.** `pnpm regions:set --id na --open false`. It stops new signups only: tenants there go on working, and a signup that chose the region while it was open still gets its workspace there; the command prints how many, and `--list` shows `waiting_signups=<n>`. Always close the region before its last accepting database is closed or drained (`pnpm db:databases set` does not warn yet), else those signups fail with `NO_DATABASE`.
+
+**What does not work there yet:** the customer portal (no North American portal project), and every request still reads the EU platform database until track TS7E (slower, and down when the EU is down).
+
+## A request reached the wrong region
+
+**The log line** `region.misrouted` (`console.warn`, at most once a minute per tenant or database and process, never with the hostname):
+
+- `{"tenantId","tenantRegion","appRegion"}`: a hostname of a tenant of another region reached this deployment. The visitor sees the 404 of an unknown host. Causes: the name is on the wrong hosting project, or `APP_REGION` of the project is wrong. Move the name to the project of the tenant's region, or correct the variable and deploy again.
+- `{"databaseId","databaseRegion","appRegion"}`: client code asked for a database of another region, most often through a provider's webhook at the wrong address. It answers 404 (Meta's: 200, that part dropped). Point the webhook at the deployment of the tenant's region.
+
+**`app-region-invalid`** (`/api/health`, 503 on every route): `APP_REGION` is set to something other than `eu` or `na`. Correct it on that project and deploy again. **`database-keys-missing`**: a regional deployment has no usable `DATABASE_SECRET_KEYS`.
+
+**A North American signup that stays `paid`** with `provision: resuming signup <id> failed` in the log: look at the hosting project first (`HOSTING_PROJECT_ID_NA`, `HOSTING_API_TOKEN` on the EU client and admin projects), then at the database. With `NO_DATABASE` no shared database of the region takes tenants (`pnpm regions:set --list`: `accepting_databases=-`): open one with `pnpm db:databases set`; `signup.status` then runs the provisioning again.
+
+**Other log lines of the regions:**
+
+| Line | Meaning | What to do |
+| --- | --- | --- |
+| `regions.hosting_missing {"region"}` | The region is open but this deployment cannot use its hosting project, so nobody can choose it. | Set `HOSTING_PROJECT_ID_<REGION>` and `HOSTING_API_TOKEN`. |
+| `regions.no_database {"region"}` | An open region has no shared, active, accepting database, or the registry could not be read; it is not offered. | Open a database, or close the region. |
+| `regions.host_unverified {"host"}` | The region's project holds the name; DNS or ownership is not verified. | Check the domain at the provider. |
+| `regions.credential_unopened {"id","role"}` | A sealed credential does not open; that database alone is left out. | Seal its credential again (`pnpm db:databases set-credential`). |
+| `regions.list_failed {"role","code","message"}` | The registry's list could not be read; only the databases known to be this deployment's own are served. | Check the platform database and `DATABASE_SECRET_KEYS`. |
+| `regions.unfit` | `APP_REGION` is unfit; no database is served. | As `app-region-invalid`. |
+| `region.sweep_fallback` | The platform migrations have not run; until they do, the EU deployment visits the tenants of every region. | `pnpm db:migrate`. |
+| `db.role_unchecked {"id","code","message"}` | A database did not answer the role check in 3 s; its role was not checked. The databases of the registry are checked side by side. | Check that database. |
+| `db.registry_skipped {"ids":["main"],"role":"client"}` | Normal in a regional deployment when the list is read without a region: it holds no credential of `main`. | Nothing. |
+
+A missing or wrong `DATABASE_SECRET_KEYS` in a regional deployment shows as `SealError`, "the sealed value cannot be opened".
+
+**Environment rules.** Register a database before the environment of a regional deployment names it (a dispatch URL whose id has no registry row is left out there without a line). An environment names no dispatch or tenant URL of another region. Take the variables of a retired database out of every project. Restart a regional worker after a database is added. A database registered in the wrong region cannot be corrected (`DATABASE_REGION_FIXED`, `DATABASE_ID_FIXED`): set its state to `retired` with `pnpm db:databases set` and add it under a new id.
+
+**Rows of a region nobody knows** (as the migrator on the platform database; both answer no row):
+
+```sql
+select id, region from platform.databases d
+ where not exists (select 1 from platform.regions r where r.id = d.region);
+select region, count(*) from platform.tenants t
+ where not exists (select 1 from platform.regions r where r.id = t.region) group by region;
+```
+
+**Known limits.** A staff tenant creation that fails twice in a row (storing the region and then removing the signup) leaves a `paid` signup with region `eu` that holds the name. One refused because the region closed in between leaves the owner's user. A custom domain whose request ran into the 10 s limit of the hosting provider can stay on the project, and the next request is a conflict.
