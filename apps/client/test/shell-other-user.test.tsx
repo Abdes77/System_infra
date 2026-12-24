@@ -123,6 +123,7 @@ describe('the runtime learns of another user of the same role before the shell',
     await vi.waitFor(() => expect(host.textContent).toContain('Menu of first'));
     const runtime = await runtimeOf('first');
     await vi.waitFor(() => expect(runtime.getQueryData(['me'])).toEqual(meOf('first')));
+    await vi.waitFor(() => expect(app.queryClient.getQueryData(['branding'])).toBeDefined());
     app.queryClient.setQueryData(['members'], ['a list of the settings']);
 
     fake.api.me.get.mockResolvedValue(meOf('second'));
@@ -131,6 +132,8 @@ describe('the runtime learns of another user of the same role before the shell',
     // The same tick: the shell's client holds neither their `me` nor a list of the settings.
     expect(app.queryClient.getQueryData(['me'])).toBeUndefined();
     expect(app.queryClient.getQueryData(['members'])).toBeUndefined();
+    // The branding is the workspace's, not a person's.
+    expect(app.queryClient.getQueryData(['branding'])).toMatchObject({ name: 'Acme' });
     await endOfTask();
     expect(host.textContent).not.toContain('first');
 

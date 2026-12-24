@@ -82,3 +82,21 @@ What is left
 
 Proved by running: `apps/client/test` and `packages/runtime/test`, 1810 tests green; `e2e/two-users.spec.ts` 9 of 9, three times (clean, and with each of the two key faults); the nine faults; the count of `me.get`; the two answers of `me.get` in `packages/server/test/permissions/preview-roles.test.ts` (a temporary probe, removed).
 Only read: the consequence of the viewed roles in the shell, crossing answers, `if (!held)`, the device copy and offline use, the locked workspace, the witness. Worktree clean, servers stopped, nothing committed.
+
+## Fourth round
+By the same reviewer, on 04db6546a, 24 December 2026, unit tests only. Verdict: approve.
+
+1. The role finding is closed. The shell takes no runtime's answer: `onOtherUser((now) => leaveTo(queryClient, now))` uses `now` only to tell who, and the shell reads `me.get` itself, without preview headers. The new test "a preview as other roles learns first gives the shell none of its me" goes red without the listener and without the reset.
+2. Nothing relies on `leaveTo` removing `me` (read): a runtime on screen is drawn anew by its tenure and finds the reset query being read; `namesSomebodyElse`, `isOthers` and `serveOffline` ask the owner, not `me`; the router's `read(meQuery())` joins the read under way. The followers in `apps/client/src/device.ts` and `offline.ts` hear only a `me` that names somebody, so the first person's boot and binding now end when the second person's `me` arrives, one round trip later than in the third round's form (longer without a connection). Nothing is written or sent for anybody in that time: the shell draws nothing, the device rules have no `me`, and the binding's rows go nowhere (`ownerOf`).
+3. The re-read fails: the owner is the second person, `me` is absent, the shell draws nothing, and the next poll heals it (run, with two runtimes). `UNAUTHENTICATED` goes to the sign-in page as any other (read). The first person signs in again at that moment: one client learns the second, the other reads the first, and both settle on the first, owner and `me` agreeing, after 4 calls of `me.get` (run). Owner and `me` cannot disagree for good: `leaveTo` never leaves a `me` of the user before in the client.
+4. `docs/DECISIONS.md` K4R8 and K4R2 as they stand: true, with one small thing: "RESETS an observed `me` instead of removing it" is not held by a test, since removing it as before passes all 607 tests too.
+
+| Fault, each alone, restored | Red |
+| --- | --- |
+| `leaveTo` empties with `forgetAll`, not the client's own way | NONE (the shell's branding kept on `leaveTo` has no test) |
+| the reset of an observed `me` removed | 4: shell-other-user "names nobody of before…", "drops the answer to a me the shell had asked before", "a preview as other roles learns first…"; owner "goes in the tick in which another client of the page learns it…" |
+| `me` removed as before, not reset | NONE |
+| the shell's listener does nothing | 3: the three shell-other-user tests above |
+
+Left, all low: a test for the branding kept on `leaveTo`; the two keys' tests as said in the third round (the locked one now has a test, which I did not fault).
+Proved by running: `apps/client/test` and `packages/runtime/test`, 1812 green; the four faults; the two probes of point 3 (temporary, removed). Only read: points 2 and 4, `UNAUTHENTICATED`. No browser, server or database used; worktree clean; nothing committed.
