@@ -80,6 +80,7 @@ function ListView({
   id,
   settings,
   emit,
+  leads,
   type,
 }: BlockProps<ListSettings> & { type: ResolvedRecordType }) {
   const { t, i18n } = useTranslation('records');
@@ -154,10 +155,15 @@ function ListView({
       open(row);
     }
   };
-  const canCreate = type.access.create.allow;
+  // A row or a button whose event leads nowhere is not drawn as one (`BlockProps.leads`).
+  const canOpen = leads?.('rowClick') !== false;
+  const canCreate = type.access.create.allow && leads?.('create') !== false;
   const csv = useCsv();
   const canImport = type.access.create.allow || type.access.update.allow;
   const filterFields = useMemo(() => filterableFields(type), [type]);
+  // A wide table scrolls sideways: with nothing in it to stop at, the table itself is the stop.
+  const tableStops =
+    !canOpen && records.rows.length > 0 && !shown.some(({ field }) => isSortable(field));
 
   return (
     <section data-slot="list-block" data-block-id={id} className="flex flex-col gap-2">
@@ -195,7 +201,16 @@ function ListView({
       {settings.userFilter && filterOpen ? (
         <FilterEditor fields={filterFields} onChange={setUserFilter} />
       ) : null}
-      <Table>
+      <Table
+        {...(tableStops
+          ? {
+              tabIndex: 0,
+              'aria-label': pickText(type.pluralName, lang) || type.key,
+              className:
+                'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+            }
+          : {})}
+      >
         <TableHeader>
           {table.getHeaderGroups().map((group) => (
             <TableRow key={group.id}>
@@ -219,10 +234,14 @@ function ListView({
             <TableRow
               key={row.id}
               data-row-id={row.id}
-              tabIndex={0}
-              className="cursor-pointer"
-              onClick={() => open(row.original)}
-              onKeyDown={(e) => onKey(e, row.original)}
+              {...(canOpen
+                ? {
+                    tabIndex: 0,
+                    className: 'cursor-pointer',
+                    onClick: () => open(row.original),
+                    onKeyDown: (e: KeyboardEvent) => onKey(e, row.original),
+                  }
+                : { className: 'hover:bg-transparent' })}
             >
               {row.getAllCells().map((cell) => (
                 <TableCell key={cell.id} data-column={cell.column.id}>

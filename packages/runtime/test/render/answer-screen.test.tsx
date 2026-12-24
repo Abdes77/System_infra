@@ -206,6 +206,15 @@ const ACTING: Record<string, Record<string, unknown>> = {
   detail: { showPdf: true },
 };
 
+const drawer = { do: 'openDrawer', pageId: 'home' } as const;
+/** What a page binds to the events of these blocks: a control that leads nowhere is not drawn. */
+const BOUND: Record<string, NonNullable<BlockNode['on']>> = {
+  list: { rowClick: drawer, create: drawer },
+  board: { cardClick: drawer },
+  calendar: { open: drawer, create: drawer },
+  detail: { edit: drawer },
+};
+
 /** An action that saves, as a hostile document may bind it to an event. */
 const WRITE = { do: 'updateRecord', typeId: JOB.id, id: { value: RECORD }, values: {} };
 
@@ -407,7 +416,8 @@ describe('AnswerScreen', () => {
     const onPage: Record<string, ReturnType<typeof offers>> = {};
     const onScreen: Record<string, ReturnType<typeof offers>> = {};
     for (const [type, change] of Object.entries(ACTING)) {
-      onPage[type] = offers(await drawPage(sample(type, change).root));
+      const { root } = sample(type, change);
+      onPage[type] = offers(await drawPage({ ...root, ...(BOUND[type] && { on: BOUND[type] }) }));
       await app?.unmount();
       onScreen[type] = offers(await draw(sample(type, change)));
       await app?.unmount();

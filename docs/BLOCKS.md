@@ -31,6 +31,14 @@ no literal text), so a new block passes it before anything else.
 - `events`: the names a page may bind to one of the five actions (`on` of the node). The
   component calls `emit(name, payload)`; the payload holds plain values (`id`, `version`,
   field values by field id) that actions read with `{ "field": "<name>" }`.
+- A control whose event leads nowhere is not drawn: no greyed button, no hint. `leads?(event)` of the
+  props says whether an action is bound to the event of this node; `BlockTree` gives it from the
+  node's `on`, which has already lost the actions to pages the person does not get. **Absent means
+  yes** (the builder's canvas), so ask `leads?.('<event>') !== false`, beside a right the block asks
+  anyway. Not drawn is also not reachable: no tab stop, key or address does what the control did. The
+  block never asks for the pages or the features; the server has decided and still refuses. So do
+  `list` (`create`, `rowClick`), `detail` (`edit`), `board` (`cardClick`) and `calendar` (`open`,
+  `create`). A region that scrolls stays a tab stop when nothing in it is one any more.
 - `slots`: `'children'` when the component renders `children` (`text`, `figure`: there is no
   separate layout block, so a page of several blocks has a `text` root). A block whose slot
   names come from its settings (`tabs`: one slot per tab id) lists none and reads `slots`.
@@ -175,16 +183,19 @@ to three record types by a date or date-time field in a month, week or agenda vi
 - Events: `open` with `{ id, typeId }` (a click on an entry, or Enter on it); `create` with
   `{ date: 'YYYY-MM-DD', start }` (a click on the empty part of a day, or Enter on a focused day;
   `start` is the instant of that day's local midnight, in the week view of the hour clicked).
+  With `open` not bound, an entry that cannot be moved is no button (same words and look), and the
+  menu of one that can has "Move to…" alone and also opens by a click. With `create` not bound, a
+  click or Enter on a day does nothing; the days keep their focus and keys.
 - Markup: `data-slot="calendar-block"`; the month and week grids are `role="grid"` with weekday
   `columnheader`s and `gridcell`s carrying `data-day` (week hour cells also `data-hour`), one
-  cell focusable; entries are buttons with `data-entry-key` (`<source index>:<record id>`).
+  cell focusable; entries carry `data-entry-key` (`<source index>:<record id>`) and are buttons unless there is nothing to do on them.
   Texts are in the catalog namespace `calendar`.
 - Moving is offered for a source when `allowMove` is true, its type allows update, the start field is not read-only and a named end field is visible, of the start's type and not read-only; otherwise there is no drag, no "Move to…", and Enter on an entry emits `open`.
 - Moving: drag an entry onto a month day or the week's all-day row (a date-time keeps its time of day) or onto a week hour row (sets that hour; a date entry takes the day only); the agenda has no drag. Enter or Space on a movable entry opens a menu with "Open" and "Move to…" (`MoveDialog.tsx`, a date or `datetime-local` input in the browser's zone).
 - The move saves `moveEntry`/`movePatch` (the length stays, the end only when the record has one) with `updateRecord(typeId, id, version)`; the entry is busy meanwhile. `CONFLICT` shows the catalog text in `data-slot="calendar-message"` (`role="alert"`) and refetches the source; another refusal shows the store's message there; a move announces the new date politely.
 - Keyboard (T10CS05, `focusAfterKey` in `model.ts`; the month and week grids): one day cell is in the tab order (`tabindex` 0; the week view's all-day cell) and takes the focus on each move, `aria-selected` marks the focused day, and the entries of the cell follow it in the tab order. ArrowRight and ArrowLeft step a day with the reading direction (the nearest `[dir]` of the target, as the tabs block: in `rtl` ArrowRight goes back in time), ArrowDown and ArrowUp a week, Home and End go to the first and last day of the focused week, Page Down and Page Up a month (clamped to its last day) or, in the week view, a week; Enter on a day emits `create`. A day outside the range moves the anchor so it shows; Page Up and Page Down in the month view always show the new day's month, also when that day is a leading or trailing cell of the current grid. The grid is named by the block label and the range shown, every day cell by its full date (`Intl`). The agenda is a list of entry buttons in reading order.
 - Print (T10CS09, feature `records.pdf`): `print` gives the block label (a `text` node, when set) and a `table` of the entries `ctx.list()` returns for each source's need (the month of `scope.today`; the page print loads those needs through `api.records.list`, a need that fails gives `[]`), ordered by local day, all-day first, then start. Columns date, time ("All day" for a date entry), title and record type; headings are the `records.calendar.print.{date,time,allDay,title,type}` texts. A date-time shows in the zone the print runs in (the browser's). A context without `list`, or a month without entries, prints the label only. The header has a PDF button (`data-slot="calendar-pdf"`, text `pdf` of the `calendar` namespace) when `useAction().printPage` exists.
-- Catalog keys (namespace `calendar` in `packages/i18n/locales/en.json`): `unavailable`, `truncated`, `loadFailed`, `untitled`, `navigation`, `previous`, `today`, `next`, `views.{label,month,week,agenda}`, `allDay`, `pdf`, `more`, `less`, `empty`, `hour`, `instructions`, `menu.{label,open,moveTo}`, `dialog.{title,description,date,dateTime,move,cancel}`, `conflict`, `moveFailed`, `moved`, `movedTime`, `drag.{start,over,overTime,cancel}`, and `settings.*` for the builder. Dates, weekday and month names come from `Intl` in the user's language; every class is logical (`ms-`/`me-`, `border-s-4`, `text-start`).
+- Catalog keys (namespace `calendar` in `packages/i18n/locales/en.json`): `unavailable`, `truncated`, `loadFailed`, `untitled`, `navigation`, `previous`, `today`, `next`, `views.{label,month,week,agenda}`, `allDay`, `pdf`, `more`, `less`, `empty`, `hour`, `instructions` (`dialog.title` stands in its place where `open` is not bound), `menu.{label,open,moveTo}`, `dialog.{title,description,date,dateTime,move,cancel}`, `conflict`, `moveFailed`, `moved`, `movedTime`, `drag.{start,over,overTime,cancel}`, and `settings.*` for the builder. Dates, weekday and month names come from `Intl` in the user's language; every class is logical (`ms-`/`me-`, `border-s-4`, `text-start`).
 
 ## Tests
 

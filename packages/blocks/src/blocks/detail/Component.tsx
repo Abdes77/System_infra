@@ -49,6 +49,7 @@ function DetailView({
   id,
   settings,
   emit,
+  leads,
   type,
   row,
 }: BlockProps<DetailSettings> & { type: ResolvedRecordType; row: RecordRow }) {
@@ -59,6 +60,10 @@ function DetailView({
     () => resolveSections(type, settings.sections, false),
     [type, settings.sections],
   );
+  // "Edit" opens a page, so it is drawn only when its event leads there (`BlockProps.leads`). A
+  // button that acts in the block itself, such as deleting the record, leads to no page: an unbound
+  // event never hides it.
+  const canEdit = type.access.update.allow && leads?.('edit') !== false;
   return (
     <section
       data-slot="detail-block"
@@ -85,9 +90,9 @@ function DetailView({
           </dl>
         </div>
       ))}
-      {type.access.update.allow || (settings.showPdf && printPage) ? (
+      {canEdit || (settings.showPdf && printPage) ? (
         <div className="flex gap-2">
-          {type.access.update.allow ? (
+          {canEdit ? (
             <Button type="button" size="sm" onClick={() => emit('edit', payloadOf(row))}>
               {t('detail.edit')}
             </Button>

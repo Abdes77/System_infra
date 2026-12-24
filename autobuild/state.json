@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T22:11:03Z",
   "runner": "01Mqro964NPh4aXQB4WMHza6",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI10S06c",
+    "phase": "review",
+    "attempt": 2,
+    "base": "ffcc7655c8bfd9263df6e273950f35caffa917fd",
+    "issued": false,
+    "issued_at": "2026-12-24T22:53:26Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI10S01": {
       "status": "done",
@@ -140,7 +149,7 @@
     },
     "TUI10S06c": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     }
   },
   "known": [
@@ -171,5 +180,12 @@
   "watchdog": "trig_0183dkYsk29kaFk7BBiXffVp",
   "runner_started_at": "2026-12-23T22:11:06Z",
   "taken_over_at": "2026-12-24T12:58:09Z",
-  "reason": "gate of S06b's review, K1, merge of main, briefs"
+  "last_failure": {
+    "id": "TUI10S06c",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: packages/i18n/locales/ar-XB.json, packages/i18n/locales/en.json (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit e6383357c4242efd82d1eedb357c05b32e883b11 (git show e6383357c4242efd82d1eedb357c05b32e883b11:<file>). Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-24T22:52:58Z"
+  }
 }

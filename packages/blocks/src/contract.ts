@@ -98,6 +98,12 @@ export interface BlockProps<S> {
   settings: S;
   /** Fires one of the block's declared events; the runtime runs the action bound to it. */
   emit(event: string, payload?: EventPayload): void;
+  /**
+   * Whether an action is bound to this event of the node. A control whose event leads nowhere is
+   * not drawn: the action may have gone with a page the person does not get, and the control would
+   * tell of it. Absent (the builder's canvas) means yes: ask with `leads?.(event) !== false`.
+   */
+  leads?(event: string): boolean;
   /** The rendered child blocks, for a block with `slots: 'children'`. */
   children?: ReactNode;
   /** The rendered blocks of each named slot, for a block with named slots. */
