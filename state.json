@@ -3751,6 +3751,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 15:13 UTC: (1) PULL REQUEST 208 IS OPEN AND IN THE LANE: T15K (tax settings per legal entity, tax registrations, VAT number checks; feature finance.tax off, in no plan). Head a2f89e5ea on main f1fd90d2; it merges main at its turn (about 20 files conflict, mostly documents; docs/contracts/tenancy.md among them: the clause §1.4 gets tenant.tax_vat_checks with SELECT and INSERT only, recorded and reviewed; the merge needs a new CONTRACT line). Deploy: tenant migrations 1500, 1501, 1502 (additive), nothing else. Its own readings: verify exit 0 with 84,208 tests; K1 0 leaks, NOT MET ON TIME ONLY (253 s of 240); K2 19,618 of 19,618 in 90 s of 100; the whole browser suite 191 passed. The chain session's ready checks on a clean worktree: typecheck, lint, check and both --reviewed pass. Like 184, 200 and 201 it is merged only when the owner of the third account has allowed chain C's merges; it holds nobody up. T15N (chain C, parked) waits for it in main. (2) T15D's batch write is reviewed (head 6694df5e on claude/final-build-t15d): writeSystemRows takes up to 1,000 rows of one document in one call (posting 1,000 invoice lines about 0.5 s where it was 8.5 to 12.8 s), and tenant.rt_invoice_line gets service_place (migration 1516), which pull request 201's VAT rule reads. (3) THE KEEPER'S REPAIRS 1b ARE STARTED (claude/keeper-repairs-1b-c from main 0255113b): the platform pool and the migration connection get the tenant pool's JSON types from one shared constant, a table test per connection kind, and a check on every postgres() call; independent review on the stronger model because sign-in runs on that pool; no migration; plans.ts, trials.ts and stored rows stay TUI08's."
+  },
+  {
+   "n": 384,
+   "at": "2026-12-24T15:21:56.717Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "Coordinator, 15:25 UTC: PULL REQUEST 207 IS IN MAIN (main 1a4435b2d, one squashed commit): the owner's new order of the groups is in the catalog; coord.mjs next follows it. Deploy: nothing. The lane is free again for the next that is ready. At your merge of main: keep your side of a part file and set the priority by order 372."
   }
  ],
  "parts": {
