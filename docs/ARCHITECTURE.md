@@ -350,6 +350,9 @@ Since track TSEC1 the path ends with `pg_temp` and every type name in a body car
 | `usage_add(batch jsonb)` | adds to `usage_daily` |
 | `funnel_track(signup_id, tenant_id, event)` | idempotent funnel event |
 | `sweep_tenants(after, limit)` | ids of active tenants, for scheduled jobs |
+| `database_tenants(database_id, after, limit)` | ids of the active tenants of one tenant database, ascending, at most 1000; for schedules (track TS6C) |
+| `database_touch(database_id)` | sets `touched_at` of a database of kind `dedicated`, nothing else (track TS6C) |
+| `dispatch_endpoint(database_id)` | the sealed `dispatch` credential of a database that is no restored copy, else null (track TS6C) |
 | `job_cursor_get(name)`, `job_cursor_set(name, cursor)` | where a scheduled job continues |
 | `domain_request(tenant_id, hostname)`, `domain_activate(tenant_id, hostname, remove = false)` | a tenant's custom domains (S097): add a pending `custom` row; activate it (after the app verified its DNS) or delete it; the answer lists the tenant's custom domains (`hostname` null only lists) |
 | `fx_rates_put(provider, batch)`, `fx_rates_on(provider, day)` | reference exchange rates (track T14R): store a batch of published rates (`INVALID_BATCH`); read the rates of the latest stored day not after a day (`UNKNOWN_PROVIDER`) |
@@ -849,6 +852,8 @@ and the credential are dropped and the credential is read once more. `tenantPool
 synchronous and answers from the environment or the warm credential cache. At most
 `TENANT_POOL_MAX` pools (default 50) are open; the least recently used one is ended with 5 s for
 its running queries. A pool has 10 connections for `shared`, 3 for `dedicated`, 2 for `restore`.
+Since track TS6C a pool that is pushed out no longer gets a fixed 5 s: it gets the transaction
+limit of the process (30 s in a worker), at least 5 s, and 5 s when there is no limit.
 
 Every transaction of `client` and `admin` calls `hosting.enter(tenant, routed database id,
 write)` without an extra round trip; the migrator skips it. A read calls it in its first
@@ -872,6 +877,103 @@ In the client, staff and portal APIs the first three refusals answer `TENANT_MOV
 `db.mismatch {"routed":"<id>","own":"<id>"}` (database ids only). `records.exportCsv` is a read
 that writes one audit row, so it answers `TENANT_MOVING` in a read-only window.
 
+### Worker, copies and capacity over the registry (track TS6C)
+
+Design `docs/design/part-30.md` 2.12 and 2.15. The words: a *lane* is what a worker runs for one
+tenant database (queue, heartbeat, loops); a *touch* is the note that a dedicated database was
+written to; a database is *asleep* when nothing of the worker queries it.
+
+**Lanes.** `startWorker` keeps one lane per database of `queueDatabases()` (`@erp/db/queue`): the
+databases the environment names (`DISPATCH_TENANT_DATABASE_URL` and `_<ID>`) together with every
+registry database whose `dispatch` credential opens, never a `restore` one and only `active` or
+`draining` ones (`queueMayRunOn`). A database other than `main` that only the environment names,
+without a row in the registry's list, has no queue. The worker asks for the list again every 60 s:
+a new id gets a lane, one that left loses it, and the others do not notice; at most 8 open at a
+time, and a list that fails or does not answer within 30 s changes nothing. `main` is opened at the
+start without waiting for the list. Every 10 s the worker writes `jobs.serves:<kind>` (a job cursor
+of the platform: its id, the time and the databases it serves, the sleeping ones it watches
+included), which the drain pass reads to leave those alone.
+
+**The sealed dispatch credential.** `erp_dispatch` still reaches no platform database: it holds
+nothing on schema `platform_api` (tenancy §1.8), so it cannot read its own row. The process reads
+it with the role it already has there (`erp_client` or `erp_admin`) through
+`platform_api.dispatch_endpoint` (platform `3023`) and opens it with `DATABASE_SECRET_KEYS`. The
+function answers the `dispatch` row only, and nothing for a restored copy.
+
+**Schedules.** A schedule asks `platform_api.database_tenants` (platform `3022`, over the index
+`tenants_database_idx` of `3021`) for the tenants of its own database, so a pass costs what that
+database holds. It sends a job only for a tenant that has the job's feature.
+
+**The touch** (`packages/db/src/touch.ts`, platform `3020`). After the commit of a writing tenant
+transaction of `erp_client` or `erp_admin` on a `dedicated` database, the process calls
+`platform_api.database_touch`, at most once a minute per process and database. The request does
+not wait for it; `waitUntil` keeps a function alive until it has ended; a failure is one log line
+`db.touch_failed`. A staff member who opens a tenant's data touches it too, since `staffTenantDb`
+writes a log row first.
+
+**Sleep** (`packages/jobs/src/sleep.ts`). Only a `dedicated` database sleeps, and only when an
+operator switched it on: job cursor `jobs.sleep`, `{ "all": "on"|"off", "off": [ids] }`; off for
+everybody until then, and whatever cannot be read means awake (`pnpm db:databases sleep`). The
+four times: a database is asked for its next work after 10 minutes without activity; it sleeps
+only when that work is at least 5 minutes away; a sleep lasts at most 60 minutes; one that may not
+sleep yet is not asked again for 1 minute. The process that puts it to sleep writes the note
+`jobs.sleep:<kind>:<id>` (kind `worker` or `staff`) and closes the lane. It wakes when the work is
+due, after 60 minutes, when `touched_at` changed (read every 10 s) or when the switch says so. The
+note is read by a starting worker (it leaves the database closed and takes over the watch), the
+drain pass (which also puts idle databases to sleep while no worker does), the expiry of the change
+feed, the alert rules `worker_down` and `jobs_failing`, and `pnpm db:databases list` (the client
+worker's note only).
+
+**`mayWait`.** A schedule with `mayWait` does not wake a sleeping database (`docs/HOWTO.md`, "Add a
+schedule"). It is claimed when the lane opens, after a touch, and 60 minutes after its last claim.
+With 60 minutes asleep and 10 idle before the next sleep it can really wait about 70 minutes, not
+the hour HOWTO names. Five have it: `records.counts`, `limits.measure`, `records.index.fill`,
+`inbox.sweep`, `schedule.holds.sweep`.
+
+**What still wakes or keeps awake a dedicated database:**
+
+- the fleet health pass, every 15 minutes (the design counted it among the hourly loops), and the
+  other hourly loops over every database (dated parts, the isolation check);
+- the nightly copy;
+- every schedule without `mayWait` for whose feature a tenant of the database is switched on. Among
+  main's, six run once a day: `inbox.whatsapp.templates.sync`, `ai.conversations.expire`,
+  `import_schedules.arm`, `sso.domains.recheck`, `webhooks.cleanup`, `assistant.files.sweep`;
+  `api_keys.audit` runs hourly where the feature `api.keys` is on;
+- the rollout gate, which reads failures while a rollout runs;
+- the GitHub job `generated-migrations`, hourly, for each tenant database whose migrator URL it is
+  given (today `main` only);
+- a staff member who opens a tenant's data (the log row above);
+- a standby: its watcher looks every 60 s and its copy stays connected, so a database with a
+  standby is never really suspended by its host (read in the code, not tried);
+- two features keep a database awake all the time: `inbox.email` (`inbox.email.poll`, every
+  minute) and `schedule.calendars` (`schedule.calendars.sync`, every 5 minutes).
+
+**The change feed.** The expiry (`feed-expire` in the client cron route) leaves a sleeping database
+alone. Its rows are removed by emptying the part two days (ticks: two hours) ahead, so rows can
+live longer when no run finds the database awake in that window: a part missed once keeps its rows
+for one more round of the ring (16 days; ticks 4 hours). A database that woke stays open for at
+least 10 minutes, which is how often the expiry runs, so this is rare.
+
+**Without a worker.** The cron route of the client API makes two drain passes, the second over
+`webhooks` alone. A sleep stops both, so before one the client side asks for the work of all five
+client queues and `dead`, whichever the lane or pass serves. With many awake databases the first
+pass can use its time every minute, and the pass over `webhooks` is then not reached (finding
+TS6C-M2-1): run a worker before many databases are registered.
+
+**Capacity.** `databaseCapacityTick` (`packages/server-admin/src/databases/capacity.ts`), from the
+admin cron route, once per UTC hour, measures every active shared and dedicated database, writes
+`size_bytes` and `size_measured_at` and counts its tenants. A shared database at 90 % of
+`max_tenants` or `max_bytes` gets `accepts_new = false` (log line `db.capacity_full`), except the
+last one of its region that takes new tenants (`lastOpen`; alert `database_last_open`). Nothing
+here opens a database again. A dedicated database that was not written to since its last measure
+is not connected to.
+
+**Copies.** With `BACKUP_DATABASES=registry` (`tools/backup/databases.mjs`) the copy tools take
+the platform database of `BACKUP_PLATFORM_URL` (name `platform`) and every `shared` or
+`dedicated` database in state `active` or `draining` (name: the id, `_` written as `-`). The
+address of each is `BACKUP_DATABASE_URL_<ID>`, else its sealed `backup` credential.
+`pnpm backup:verify --registry` checks every day that each has a copy younger than 26 hours. While
+the platform and `main` are one database, it is copied twice.
 ## 5. Write path, audit, outbox
 
 ```ts
@@ -4661,6 +4763,8 @@ closes each queue with `STOP_GRACE_MS` (25 seconds) for the running jobs, and lo
 `worker.stopped`. A job still running then is failed by pg-boss and retried; a job of a killed
 worker returns after its expiry.
 
+Since track TS6C the databases are those of the registry as well as of the environment, and an idle
+dedicated one may sleep: see "Worker, copies and capacity over the registry (track TS6C)".
 ### 20.8 Schedules and rebuild
 
 `syncSchedules(queue, { scheduleNames?, tenantIds? })` writes the registered schedules (the job
@@ -4685,6 +4789,8 @@ tenant id, request id `jobs:rebuild`, event `jobs.rebuilt`) writes a pointer per
 command prints a line per tenant and the totals and exits 1 on an invalid tenant id. The command
 runs with `TENANT_TX_LIMIT_MS=0` unless that is set, so a long backlog fits in one change.
 
+Since track TS6C the schedules ask `database_tenants` for the tenants of the queue's database;
+`sweep_tenants`, which the text above names, is only the fallback before migration `3022`.
 ### 20.9 Drain mode and the two cron routes
 
 Until a container host runs `pnpm worker` and `pnpm worker:staff`, the every-minute cron routes

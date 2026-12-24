@@ -2040,6 +2040,13 @@ fails with `NO_DATABASE`. To stop placing tenants on a shared database use `set 
 tenant, once it is `active`, whatever `accepts_new` says. `--state disabled` and `retired` are refused while a tenant points
 at the database. Until TS6C the worker reaches only databases named by
 `DISPATCH_TENANT_DATABASE_URL_<ID>`, so a tenant on any other database gets no background work.
+Since track TS6C that last sentence ("Until TS6C the worker reaches only ...") no longer holds:
+the workers also serve every registry database whose `dispatch` credential opens, and take a new
+one within 60 s, without a restart. Store two more credentials with `set-credential`, both with
+the direct address:
+
+- `--role dispatch` (user `erp_dispatch`): without it the database gets no background work;
+- `--role backup` (user `erp_backup`): for the nightly copy with `BACKUP_DATABASES=registry`.
 
 An environment URL (`TENANT_DATABASE_URL_<ID>`, or the role-prefixed form) still wins over the
 stored credential.

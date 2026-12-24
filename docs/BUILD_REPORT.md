@@ -82,6 +82,15 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
+| kpi:k1 | `pnpm kpi:k1` | pass | 257.4 | K1: 0 leaks of 3384 cases; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b); the older rows of this id below stay |
+| kpi:k1:selftest | `pnpm kpi:k1:selftest` | fail | 570 | main's own record of 23 December 2026 in `docs/acceptance/suites.json`, not run by track TS6C (finding TS6C-14-1); the older row of this id below stays |
+| signin:takeover | `pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts` | pass | 17.6 | account takeover and passkeys; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b) |
+| signin:routes | `pnpm test packages/server/test/auth/signin-routes.test.ts` | pass | 8.6 | the sign-in routes; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b) |
+| signin:existing-sessions | `pnpm test packages/server/test/auth/signin-existing-sessions.test.ts` | pass | 8.6 | sessions that exist already; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b) |
+| signin:library-facts | `pnpm test packages/server/test/auth/signin-library-facts.test.ts` | pass | 8.1 | what the sign-in library does; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b) |
+| sleep | `pnpm test packages/jobs/test/sleep.test.ts packages/jobs/test/sleep-others.test.ts` | pass | 22.6 | track TS6C: a dedicated database sleeps and wakes (KDB9); reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b) |
+| worker-registry | `pnpm test packages/jobs/test/registry-databases.test.ts packages/server/test/isolation/registry-worker.test.ts` | pass | 19.7 | track TS6C: the worker over the registry, with its isolation cases; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b) |
+| backup-registry | `pnpm test tools/backup/test/registry.test.ts` | pass | 12.9 | track TS6C: the copies over the registry; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b) |
 | verify | `pnpm verify` | fail | 1001.1 | the acceptance run of T14CS09 (2026-12-21T07:38:32Z): timed out at the 1,000 s cap on time only, every test that ran passed; the full run of T14CS09a exited 0 in 1239 s (`autobuild/reports/T14CS09a.md`; track T14C) |
 | verify | `pnpm verify` | fail | 1001.1 | timed out at the 1,000 s limit after the merge of main a4b11da4; run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
 | verify | `pnpm verify` | pass | 967.2 | reading of `docs/acceptance/suites.json` of 2026-12-18T08:29:46Z (main's entry, kept at the T15V closing merge); earlier it timed out at the 1,000 s limit after the merge of main a4b11da4, while run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
@@ -6139,4 +6148,44 @@ the limits"); the slowest zip of text files found takes some 4 to 5 s with the l
 way while it is parsed (section 6k, "Limits for a server"); and nine accepted deviations from design 14.2 refuse some files the design would read (the last
 section of `autobuild/archive/TIMPR/steps/TIMPR-DETAILS.md`). At the closing, before `main` was merged: `pnpm verify`
 exit 0 in 1,210 s (63,327 tests), `pnpm test:e2e` exit 0 in 2,012 s (190 tests), K6 navigation p95 54.8 ms, shell 319.71 kB.
+
+## Final build, track TS6C
+
+The job worker, the nightly copies and an hourly capacity look follow the registry of tenant
+databases; an idle dedicated database can sleep. Platform migrations `3020` to `3023`. No new
+variable is needed to start a process, no screen, no feature key. Described in
+`docs/ARCHITECTURE.md`, "Worker, copies and capacity over the registry (track TS6C)", and four
+sections of `docs/RUNBOOK.md`. Every planned step was built; TS6CS14 was replaced by TS6CS14a and
+TS6CS14b. Sleeping is off until an operator switches it on.
+
+| Measure | Target | Reading (TS6CS14b, 24 December 2026) | main |
+| --- | --- | --- | --- |
+| K1 tenant leaks | 0 | 0 of 3384 cases | 0 |
+| K2 permission cases | 100 % | 100 % (19,584 of 19,584) | 100 % |
+| K3 list p95 / grouped total | 300 / 1000 ms | 56.3 / 681.3 ms | 57.2 ms |
+| K4 failed requests, jobs lost or twice | 0 | 0 of 5112 | 0 |
+| K5 signup | 60 s | 8.67 s (read as noise, not measured again) | 7.86 s |
+| K6 navigation p95 / shell | 150 ms / 350 kB | 69.8 ms / 331.47 kB | 102.9 ms / 331.26 kB |
+| K7 | 100 % | 70 of 70 | 100 % |
+| KDB9 queries asleep, touch to awake, pointers lost | 0, 10 s, 0 | 0, 10 s, 0 | - |
+
+The jobs KPIs (KJ1 to KJ3) met their targets (`docs/KPI_LOG.md`, TS6CS14a). The first acceptance
+run missed KJ2 by the measuring tool, which now waits for an empty queue. `pnpm test:split` has
+the nine failures main has (finding TS6A-F5) and no new one.
+
+Not verified: Neon really suspending; the hosted copy job and its template at AWS; a standby
+together with sleeping; the sealed credentials after a switch to the standby; 300 databases (the
+load of about 3,090 queries a second and 600 connections for one worker, all awake, is one lane
+times 300).
+
+Left open:
+
+- `/api/health/ready` reads the queue figures of every database a variable names, also a sleeping,
+  retired or restored one.
+- Finding TS6C-M2-1: without a worker and with many awake databases the drain pass over
+  `webhooks` may not be reached.
+- A staff job whose process died in its last attempt is recorded as failed up to an hour late.
+- `kpi:k1:selftest` cannot pass within its limit (finding TS6C-14-1, for the keeper).
+- `packages/server/test/sso/entry.test.ts`, "the code is mailed only once the answer has been
+  sent", failed in 1 of 3 full runs of TS6CS14b and passes alone; not traced.
 
