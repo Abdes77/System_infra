@@ -9,6 +9,8 @@ import {
   type Category,
   checkPlan,
   type Goal,
+  landingUrl,
+  objectMarker,
   type PlanAd,
   type PlanAdGroup,
   type PlanCampaign,
@@ -1056,6 +1058,15 @@ for (const platform of PLATFORMS) {
 
 // ---------- url, url_domain ----------
 const address = (length: number) => 'https://example.com/'.padEnd(length, 'x');
+/** The longest address of an ad (Q41.105, F1 of the merge review). `landingUrl` adds up to 88 characters to it. */
+const LONGEST: Record<AdsPlatform, number> = {
+  google: 1800,
+  meta: 900,
+  microsoft: 1800,
+  tiktok: 1800,
+  linkedin: 400,
+  amazon: 1800,
+};
 for (const [what, url] of [
   ['nothing', ''],
   ['a path', '/roofs'],
@@ -1103,20 +1114,20 @@ broken('url_domain', 'google', 'entries that are no domain', `${A}/finalUrl`, no
   ctx: aContext({ domains: ['', '.', 'a@example.com', 'example.com:443', 'example.com/roofs'] }),
 });
 for (const platform of PLATFORMS) {
-  const most = platform === 'linkedin' ? 400 : 1800;
+  const most = LONGEST[platform];
   broken('url', platform, `${most + 1} characters`, `${A}/finalUrl`, ({ ad }) => {
     ad.finalUrl = address(most + 1);
+  });
+  // `ä` is one character and is sent as six.
+  broken('url', platform, `${most + 1} characters when encoded`, `${A}/finalUrl`, ({ ad }) => {
+    ad.finalUrl = `${address(most - 5)}ä`;
   });
   broken('url_domain', platform, 'the domain of another', `${A}/finalUrl`, ({ ad }) => {
     ad.finalUrl = 'https://www.example.org/';
   });
 }
-for (const [platform, most] of [
-  ['google', 1800],
-  ['meta', 1800],
-  ['tiktok', 1800],
-  ['linkedin', 400],
-] as const) {
+for (const platform of ['google', 'meta', 'tiktok', 'linkedin'] as const) {
+  const most = LONGEST[platform];
   for (const member of ['privacyUrl', 'thankYouUrl'] as const) {
     const form = (code: 'url' | 'url_domain', what: string, url: string) =>
       broken(code, platform, `${member}, ${what}`, `${F}/${member}`, ({ plan }) => {
@@ -1343,8 +1354,11 @@ describe('valid plans', () => {
         c.adGroups = groups(20, { ...g, ads: ads(6, ad) });
       },
     ],
-    ['google', 'the longest address', ({ ad }) => Object.assign(ad, { finalUrl: address(1800) })],
-    ['linkedin', 'the longest address', ({ ad }) => Object.assign(ad, { finalUrl: address(400) })],
+    ...PLATFORMS.map((platform): [AdsPlatform, string, (p: Parts) => unknown] => [
+      platform,
+      'the longest address',
+      ({ ad }) => Object.assign(ad, { finalUrl: address(LONGEST[platform]) }),
+    ]),
     [
       'google',
       'the domain itself, in capitals',
@@ -1442,6 +1456,47 @@ describe('valid plans', () => {
     expectValid(plan('https://www.example.com/'), aContext({ domains: ['Example.COM'] }));
     expectValid(plan('https://dächer.example/'), aContext({ domains: ['dächer.example'] }));
     expectValid(plan('https://xn--dcher-gra.example/'), aContext({ domains: ['dächer.example'] }));
+  });
+});
+
+describe('the longest address with what landingUrl adds', () => {
+  // By hand, with two markers of 12: '?' or '&' 1, 'utm_source=' 11 and the platform's name, '&utm_medium=paid' 16,
+  // '&utm_campaign=' 14 + 12, '&utm_content=' 13 + 12: 79 and the name.
+  const ADDED: Record<AdsPlatform, number> = {
+    google: 85,
+    meta: 83,
+    microsoft: 88,
+    tiktok: 85,
+    linkedin: 87,
+    amazon: 85,
+  };
+  // What `createAd` of the wire refuses above (packages/ads-wire-meta/src/ad.ts, packages/ads-wire-linkedin/src/ads.ts),
+  // written out, because this package imports no wire. Microsoft's is of its brief (TADB, Q41.812), not built yet.
+  // TikTok's wire has no limit; Google and Amazon have no wire and no number.
+  const TAKES: Partial<Record<AdsPlatform, number>> = {
+    meta: 1000,
+    linkedin: 500,
+    microsoft: 2048,
+  };
+
+  it.each(PLATFORMS)('%s', (platform) => {
+    const most = LONGEST[platform];
+    const marks = {
+      platform,
+      campaignMarker: objectMarker('acc', 'plan-1', 'c1', null),
+      adMarker: objectMarker('acc', 'plan-1', 'c1/g1/a1', 'ff'),
+    };
+    const ends = ['', '?', '?a=1', '#roofs', '?a=1#roofs', 'ä', '?q=ä'];
+    const added = ends.map((end) => {
+      const sent = end.replace('ä', '%C3%A4').length;
+      const finalUrl = `${address(most - sent)}${end}`;
+      expectValid(planOf(platform, ({ ad }) => Object.assign(ad, { finalUrl })));
+      const landing = landingUrl(finalUrl, marks);
+      const length = Math.max(landing.length, new URL(landing).href.length);
+      expect(length, end).toBeLessThanOrEqual(TAKES[platform] ?? Number.POSITIVE_INFINITY);
+      return length - most;
+    });
+    expect(Math.max(...added)).toBe(ADDED[platform]);
   });
 });
 

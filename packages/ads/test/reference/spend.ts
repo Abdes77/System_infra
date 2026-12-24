@@ -497,7 +497,7 @@ function costsOf(input: SpendInput, ranges: readonly Range[]): Record<string, Co
 /** An amount over the largest readable one is that one, unless 31 days of the highest budget are more (Q41.116). */
 function readable(n: number, after: GuardItem): number {
   const most = 100_000_000_000;
-  if (n <= most) return n;
+  if (n <= most || !Number.isInteger(n)) return n;
   const highest = Math.max(after.dailyMinor ?? 0, ...after.days.map(({ maxMinor }) => maxMinor));
   return 31 * highest <= most ? most : n;
 }

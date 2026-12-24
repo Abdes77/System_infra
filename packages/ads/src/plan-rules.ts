@@ -96,6 +96,13 @@ function hostOf(domain: string): string | null {
   }
 }
 
+/**
+ * The longest address of a plan; 1,800 at the others. `landingUrl` adds at most 79 characters and the platform's
+ * name: 83 at Meta, 87 at LinkedIn, 88 at Microsoft, 85 at Google, TikTok and Amazon. What a platform takes with
+ * them: Meta 1,000, LinkedIn 500, Microsoft 2,048. No limit is known at TikTok, Google and Amazon.
+ */
+const LONGEST_ADDRESS: Partial<Record<AdsPlatform, number>> = { meta: 900, linkedin: 400 };
+
 function checkUrl(
   address: string,
   at: string,
@@ -112,8 +119,8 @@ function checkUrl(
   }
   // From the text, because `URL` repairs a missing slash and drops `:443` and an empty user name.
   const plain = /^https:\/\/[^\s/\\?#@:%]+(?:[/?#]|$)/iu.test(address);
-  // The marker needs the rest of what a platform takes (LinkedIn 500). As sent: `ä` is six there.
-  const longest = platform === 'linkedin' ? 400 : 1800;
+  const longest = (platform && LONGEST_ADDRESS[platform]) ?? 1800;
+  // As sent: `ä` is six there.
   const length = Math.max(address.length, url.href.length);
   if (!plain || /[\s{}\\\p{Cc}]/u.test(address) || length > longest) report('url', at);
   const host = url.hostname;

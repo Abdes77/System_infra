@@ -384,6 +384,87 @@ describe('itemAfter, largestDaily and largestMovableDaily', () => {
     },
   );
 
+  // the largest amount stands for a higher one only where 31 days of the highest budget are not over it
+  const HIGH = 3_225_806_451;
+  const highest: [where: string, change: Partial<GuardItem>, minor: number][] = [
+    ['the budget', { days: [] }, HIGH],
+    ['the budget of a paused item', { days: [], status: 'paused' }, HIGH],
+    ['a day of another month', { days: [{ day: '2026-12-20', maxMinor: HIGH }] }, 1000],
+    ['a day to come', { days: [{ day: '2027-01-16', maxMinor: HIGH }] }, 1000],
+  ];
+  it.each(highest)(
+    'an amount too large to read is kept when %s is too high',
+    (_, change, minor) => {
+      const when = { sentAt: NOW, confirmedAt: NOW, platform: 'google', timeZone: 'UTC' } as const;
+      const answers = [0, 1].map((more) => {
+        const dailyMinor = minor === HIGH ? HIGH + more : minor;
+        const days = change.days?.map(({ day, maxMinor }) => ({ day, maxMinor: maxMinor + more }));
+        let item = anItem({ dailyMinor, ...change, days: days ?? [] });
+        const action: ChangeAction = {
+          kind: 'set_budget',
+          objectId: 'c1',
+          fromMinor: dailyMinor,
+          toMinor: dailyMinor,
+        };
+        for (let n = 0; n < 20; n += 1) item = ads.itemAfter(item, action, when);
+        const { worst } = askAll('too large', { accounts: [anAccount({ items: [item] })] });
+        return [item.since?.previousMaxMinor, worst.a1 === null];
+      });
+      expect(answers[0]).toEqual([100_000_000_000, false]);
+      expect(answers[1]?.[0]).toBeGreaterThan(100_000_000_000);
+      expect(answers[1]?.[1]).toBe(true);
+    },
+  );
+
+  it('another value after one sent again and again leaves an account that is read', () => {
+    // all sent on the 14th and confirmed on the 15th, so each amount has room for the day between
+    const at = {
+      sentAt: '2027-01-14T12:00:00.000Z',
+      confirmedAt: NOW,
+      platform: 'google',
+      timeZone: 'UTC',
+    } as const;
+    const set = (toMinor: number): ChangeAction => ({
+      kind: 'set_budget',
+      objectId: 'c1',
+      fromMinor: 1000,
+      toMinor,
+    });
+    let item = anItem({ endDay: '2027-02-10', days: [] });
+    for (let n = 0; n < 20; n += 1) item = ads.itemAfter(item, set(1000), at);
+    item = ads.itemAfter(item, set(1200), at);
+    expect(item.since).toEqual({ day: '2027-01-15', previousMaxMinor: 100_000_000_000 });
+    // the 14th to the 31st by the rule of a day
+    const { worst } = askAll('another', { accounts: [anAccount({ items: [item], spend: [] })] });
+    expect(worst.a1?.minor).toBe(18 * 2 * 1200);
+  });
+
+  it('an amount of `since` that is none is not made one', () => {
+    const when = { sentAt: NOW, confirmedAt: NOW, platform: 'google', timeZone: 'UTC' } as const;
+    for (const previousMaxMinor of [Number.NaN, Number.POSITIVE_INFINITY, 1e11 + 0.5]) {
+      const item = anItem({ since: { day: '2027-01-15', previousMaxMinor } });
+      const after = ads.itemAfter(item, ACTIONS[0] as ChangeAction, when);
+      const { worst } = askAll('no amount', { accounts: [anAccount({ items: [after] })] });
+      expect([after.since?.previousMaxMinor, worst.a1]).toEqual([previousMaxMinor, null]);
+    }
+  });
+
+  it('the largest amount leaves it in doubt when the last change worked, also beside a row as high', () => {
+    // the same was sent again and again on the 15th, then the largest budget, then 2,000
+    const item = anItem({
+      dailyMinor: 2000,
+      days: [{ day: '2027-01-15', maxMinor: 100_000_000_000 }],
+      since: { day: '2027-01-15', previousMaxMinor: 100_000_000_000 },
+    });
+    const accounts = [anAccount({ items: [item], spend: [] })];
+    const cut = { kind: 'set_budget', objectId: 'c1', fromMinor: 2000, toMinor: 1900 } as const;
+    const pause = { kind: 'set_status', objectId: 'c1', planKey: null, status: 'paused' } as const;
+    const changes = [changeOf(cut), changeOf(pause)];
+    const [told, paused] = askAll('a cut', { accounts, changes }).verdicts;
+    expect(told?.reasons).toEqual(['month_cap', 'total_cap', 'funds']);
+    expect(paused?.verdict).toBe('allowed');
+  });
+
   it('the largest budgets are whole amounts, and 0 for what is none', () => {
     for (const platform of [...PLATFORMS, OTHER]) {
       for (const startDay of [...STRANGE_DAYS, '9998-12-31', '2027-01-15']) {

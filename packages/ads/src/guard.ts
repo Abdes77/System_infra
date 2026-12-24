@@ -33,6 +33,7 @@ import {
   isSoundChange,
   itemCost,
   lacking,
+  MOST,
   MOST_DAYS_AHEAD,
   type NoFigures,
   readAccount,
@@ -766,6 +767,8 @@ function isInDoubt(
   const { previousMaxMinor } = since;
   return (
     previousMaxMinor > row ||
+    // the largest amount can stand for a higher one (`readable` in `item.ts`)
+    previousMaxMinor >= MOST ||
     previousMaxMinor === item.dailyMinor ||
     (previousMaxMinor < row && rowBefore >= row)
   );

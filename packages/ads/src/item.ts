@@ -81,10 +81,11 @@ const MOST_DAYS = 31;
  * `previousMaxMinor` of the item, or the largest amount that can be read (Q41.116) when that says the same: each time
  * one value is sent again it grows 4 to 16 times over, and after some times the account could not be computed any
  * more. It says the same when all days of the period together have no higher budget: then the rule of a single day is
- * the lower one with either amount.
+ * the lower one with either amount. What is no amount at all (NaN out of a broken `since`) stays what it is, so that
+ * the account cannot be computed.
  */
 function readable(previousMaxMinor: number, { dailyMinor, days }: GuardItem): number {
-  if (previousMaxMinor <= MOST) return previousMaxMinor;
+  if (previousMaxMinor <= MOST || !Number.isInteger(previousMaxMinor)) return previousMaxMinor;
   let highest = dailyMinor ?? 0;
   for (const { maxMinor } of days) highest = Math.max(highest, maxMinor);
   return MOST_DAYS * highest <= MOST ? MOST : previousMaxMinor;
