@@ -152,3 +152,16 @@ TUI08's (order 289). Chain C's pull request 200 brings the shared table of Strip
 - TIMPCO (163) no longer pushes by itself: it reports, then waits for "at the head, merge main" on the main that holds 184.
 - TIMPVG: by chain D's ruling the shared file packages/server/src/connectors/call.ts changes in its step S07 (board 335, 340; measured 4 s to 50 ms for 20,000 cells). OWED before its pull request lands: a reading of that commit on the stronger model.
 - Opened: 205 (TIMPP, after 204). Taken over: TUI04 on claude/final-build-tui04-d.
+
+## 12. For the brief of TIMPS (not started), from TIMPS1 and board orders 349 and 353
+
+- S03: a new row with an empty or blank cell of a field with a default hands NO such column to the old CSV job (also when a value was dropped for an issue on a create: the default applies); an update hands the empty cell (rule C10: an empty cell of an update clears).
+- S06, with the real job: the created record has the default; two rows with different columns left out go to two batches.
+- S04: preview and load are compared cell for cell; the preview counts and shows the fields an update would clear, before anybody confirms (a gap of the design).
+- S08 of TIMPS1 already takes TIMPA's note: an empty stillToAsk with `not_asked` in `dropped` is asked again later, never stored as done; a plan currency that is not the workspace's is shown before the import.
+- Each of these gets a planted fault in its review.
+
+## 13. For the brief of TWS16 (not started), from TWS11 and board orders 334 and 336
+
+- The change that makes a file internal gives every page row of the file a different non-null content_hash and calls narrowFileFacts(tx, actor, fileId) of packages/server/src/knowledge/narrow.ts in the same change; it always sends `audience`; contentHash depends on it; after a tenant restore a file that was internal stays internal.
+- Condition: the keeper's repair of the tenant restore (audit rows replayed by commit order, with a test of both orders) is in main before internal files reach a customer.
