@@ -24,7 +24,9 @@ const VALUES = [
   'fitText',
   'formOf',
   'normalText',
+  'partsOf',
   'rulesOf',
+  'shapesFor',
 ];
 
 const TYPES = [

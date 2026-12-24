@@ -3,7 +3,6 @@
 // star export.
 //
 // Still to come, each with its step of track TPO9:
-//   S03b  shapesFor, partsOf
 //   S04   nextTarget, postState, needsYesMark, NEEDS_YES_HOURS
 //   S05   POST_KINDS, checkPostKind
 //   S06b  checkPost
@@ -29,6 +28,7 @@ export {
   type ShapeProblem,
   type ShapeWishes,
 } from './doc.ts';
+export { partsOf, shapesFor } from './files.ts';
 export { NO_ACCOUNT_FACTS, NOTHING_PREPARED, OUR_LIMITS } from './limits.ts';
 export type { PlanDoc, PlanEntry } from './plan.ts';
 export { rulesOf } from './rules/index.ts';

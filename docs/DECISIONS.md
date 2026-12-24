@@ -8461,3 +8461,8 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TPO9S03a: the eye in a speech bubble counts 2 here and 5 at X; no special case, at worst X refuses such a post.
 - TPO9S03a: `FitResult.cut` means a part (link, hashtag, AI line) was left out, never that text was cut; `leftOut` names each kind once. A wanted hashtag that is no hashtag by rule 4 is left out as `hashtag`. A link rule 1 does not read whole is looked for as written, so that fitting twice does not add it twice.
 - TPO9S03a: a link rule 1 does not read whole stands in the text only where it is not the beginning of a longer address (review). Known besides the eye: by rules 1 to 3 some addresses are none here and 23 at X (`example.com.Then`, a host in Cyrillic or Chinese behind `https://`, `my_sub.example.com`, `x.com/@a.com`); the count is then too low and at worst X refuses the post.
+- TPO9S03b: a picture that loses exactly 15 % of a side is still cut; more is set on a ground. A wish decides instead of the 15 %, never when nothing is to cut.
+- TPO9S03b: no picture is enlarged; a small one that stays under a network's least side is `too_small`.
+- TPO9S03b: the longest side of a finished picture is 2,048 pixels (`OUR_LIMITS.pictureSide`), whatever a network would take.
+- TPO9S03b: with `oneRatio` the others take the proportions of the finished first picture (the first one with a size, also when it is refused), so definition 13 holds; where no network numbers name proportions, each keeps its own unless `oneRatio`.
+- TPO9S03b: a video whose bytes, width or height are no positive whole numbers is `too_small`, as a picture's size is. `partsOf` answers null for such a number of bytes.
