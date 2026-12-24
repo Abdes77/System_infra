@@ -88,7 +88,8 @@ describe('plan_by_offer (5986)', () => {
   });
 
   it.each<[string, Offer | null, string?]>([
-    ['an unknown code', null],
+    ['no offer at all', null],
+    ['a wrong code beside a good one of the same plan', { code: `${CODE}-x` }],
     ["another plan's code", { plan: OTHER }],
     ['an expired code', { validFor: -60 }],
     ['a used-up code', { maxUses: 2, uses: 2 }],
@@ -118,7 +119,7 @@ describe('plan_by_offer (5986)', () => {
 });
 
 describe('signup_plan_by_offer (5986)', () => {
-  it('the plan of a signup with such an offer, also when it is used up or ended; not when the plan is retired', async () => {
+  it('the plan of a signup with such an offer while the offer is valid; else the same nothing', async () => {
     await rolledBack(async (c) => {
       const signup = async (offerId: string | null) => {
         const id = uuid();
@@ -140,11 +141,24 @@ describe('signup_plan_by_offer (5986)', () => {
       expect(await of(await signup(await offer(c, { scope: 'plan' })))).toEqual([]);
       expect(await of(await signup(null))).toEqual([]);
       expect(await of(uuid())).toEqual([]);
-      await c.query(
-        `update platform.trial_offers set status = 'ended', uses = 1, max_uses = 1 where id = $1::uuid`,
-        [campaign],
-      );
-      expect(await of(mine)).toEqual(OPEN);
+      const set = (what: string) =>
+        c.query(`update platform.trial_offers set ${what} where id = $1::uuid`, [campaign]);
+      // One change at a time, each undone before the next.
+      for (const [gone, back] of [
+        [`status = 'ended'`, `status = 'active'`],
+        [`valid_until = now() - interval '1 second'`, 'valid_until = null'],
+        ['uses = 1, max_uses = 1', 'uses = 0, max_uses = null'],
+        [`plan_key = '${OTHER}'`, `plan_key = '${PLAN}'`],
+        [
+          `scope = 'prospect', code = null, email = 'x${ME}'`,
+          `scope = 'campaign', code = '${CODE}', email = null`,
+        ],
+      ] as const) {
+        await set(gone);
+        expect(await of(mine), gone).toEqual([]);
+        await set(back);
+        expect(await of(mine), back).toEqual(OPEN);
+      }
       await c.query(`update platform.plans set status = 'retired' where key = $1`, [PLAN]);
       expect(await of(mine)).toEqual([]);
     });

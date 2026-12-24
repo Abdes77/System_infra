@@ -114,10 +114,14 @@ function refusalIssue(error: unknown, named = true): Issue | null {
 }
 
 /**
- * How often in a minute one user may ask whether an offer opens a plan that is not public. Above it the
- * answer is the one for a wrong code, so codes cannot be tried at speed.
+ * How many signups one user may start in a minute, and how many of them with an offer code. Every call
+ * is counted before anything is looked up, whatever plan or code it names, and above either limit there
+ * is one answer: neither the count nor the refusal tells that a plan or a code exists. Without a code
+ * only an offer for the caller's own proven address can count, so there is nothing to try.
  */
+export const STARTS_PER_MINUTE = 60;
 export const OFFER_TRIES_PER_MINUTE = 20;
+export const TOO_MANY_TRIES: Issue = { path: 'signup', code: 'too_many_tries' };
 
 const isLocal = (hostname: string): boolean =>
   hostname === 'localhost' || hostname.endsWith('.localhost');
@@ -243,6 +247,16 @@ export const signup = {
     const user = context.user;
     if (!user) throw errors.UNAUTHENTICATED();
     if (deployMode() !== '') throw errors.VALIDATION({ data: { issues: [SELF_SIGNUP_OFF] } });
+    const code = input.offer || null;
+    const store = context.rateStore ?? rateStore();
+    const within = async (what: string, limit: number) =>
+      (await store.hit(`signup.${what}:${user.id}`, limit)).ok;
+    if (
+      !(await within('start', STARTS_PER_MINUTE)) ||
+      (code && !(await within('offer', OFFER_TRIES_PER_MINUTE)))
+    ) {
+      throw errors.VALIDATION({ data: { issues: [TOO_MANY_TRIES] } });
+    }
     const seats = input.seats ?? 1;
     const subdomain = input.subdomain.trim().toLowerCase();
     const issues = signupIssues({ workspaceName: input.workspaceName, subdomain, seats });
@@ -251,16 +265,11 @@ export const signup = {
     const platform = platformApi();
     const planKey = input.planKey ?? PLAN_KEY;
     const named = input.planKey !== undefined;
-    const code = input.offer || null;
     // Everything the plan refuses is refused before the first write.
     const judged = await judgeSale<SeatBounds>(platform, {
       planKey,
       seats,
-      openedByOffer: async () => {
-        const store = context.rateStore ?? rateStore();
-        const asked = await store.hit(`signup.offer:${user.id}`, OFFER_TRIES_PER_MINUTE);
-        return asked.ok ? platform.plan_by_offer(planKey, code, user.email) : null;
-      },
+      openedByOffer: () => platform.plan_by_offer(planKey, code, user.email),
     });
     if ('refused' in judged) {
       throw errors.VALIDATION({ data: { issues: [saleIssue(judged.refused, named)] } });

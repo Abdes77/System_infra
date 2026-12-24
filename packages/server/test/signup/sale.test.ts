@@ -15,7 +15,7 @@ import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { findOrCreateUser, noteTrialRefused } from '../../src/auth/index.ts';
 import { createTenantCheckout, TenantCheckoutError } from '../../src/billing/index.ts';
 import { memoryRateStore } from '../../src/limits/rate.ts';
-import { OFFER_TRIES_PER_MINUTE } from '../../src/procedures/signup.ts';
+import { OFFER_TRIES_PER_MINUTE, STARTS_PER_MINUTE } from '../../src/procedures/signup.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import {
   type BillingRig,
@@ -150,6 +150,7 @@ const usesOf = async (id: string) =>
   (await sql('select uses from platform.trial_offers where id = $1::uuid', [id]))[0]?.uses;
 
 const UNKNOWN = [{ path: 'planKey', code: 'unknown' }];
+const TOO_MANY = [{ path: 'signup', code: 'too_many_tries' }];
 
 beforeAll(async () => {
   process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'erp-inbox-sale-'));
@@ -383,19 +384,47 @@ describe('a plan that is not public, with an offer', () => {
     expect(await refusedWith(start(await visitor(), { planKey, offer: code }))).toEqual(UNKNOWN);
   });
 
-  it('codes cannot be tried at speed: above the limit a right one is not taken either', async () => {
-    const planKey = await plan({ public: false });
-    const { code } = await offer({ plan: planKey });
-    const who = await visitor();
+  it('every try with a code counts, whatever plan it names, and the limit has one answer', async () => {
+    const hidden = await plan({ public: false });
+    const { code } = await offer({ plan: hidden });
     const app = testApp({ rateStore: memoryRateStore() });
-    for (let i = 0; i < OFFER_TRIES_PER_MINUTE; i += 1) {
-      expect(await refusedWith(start(who, { planKey, offer: 'wrong-code' }, app))).toEqual(UNKNOWN);
+    const tried = async (planKey: string) => {
+      const who = await visitor();
+      const answers: unknown[] = [];
+      for (let i = 0; i < OFFER_TRIES_PER_MINUTE + 5; i += 1) {
+        // The last one is the right code: above the limit it is not looked at either.
+        const right = i === OFFER_TRIES_PER_MINUTE + 4;
+        const res = await start(who, { planKey, offer: right ? code : 'wrong-code' }, app);
+        answers.push(res.status === 200 ? 'started' : issuesOf(res.data));
+      }
+      // Without a code the same visitor goes on.
+      await started(start(who, {}, app));
+      return answers;
+    };
+    const as = (first: unknown) => [
+      ...Array.from({ length: OFFER_TRIES_PER_MINUTE }, () => first),
+      ...Array.from({ length: 5 }, () => TOO_MANY),
+    ];
+    expect(await tried(hidden)).toEqual(as(UNKNOWN));
+    expect(await tried(await plan({ status: 'retired' }))).toEqual(as(UNKNOWN));
+    expect(await tried(unique('nosuch'))).toEqual(as(UNKNOWN));
+    // A public plan is on the price list: it starts, and its tries are counted all the same.
+    expect(await tried(await plan())).toEqual(as('started'));
+    // One visitor's tries are not another's.
+    await started(start(await visitor(), { planKey: hidden, offer: code }, app));
+  }, 60_000);
+
+  it('signups without a code are counted too, refused ones as well', async () => {
+    const app = testApp({ rateStore: memoryRateStore() });
+    const who = await visitor();
+    for (let i = 0; i < STARTS_PER_MINUTE; i += 1) {
+      expect(await refusedWith(start(who, { subdomain: '-' }, app))).toMatchObject([
+        { path: 'subdomain' },
+      ]);
     }
-    expect(await refusedWith(start(who, { planKey, offer: code }, app))).toEqual(UNKNOWN);
-    // Another user, and a public plan, are not held up.
-    await started(start(await visitor(), { planKey, offer: code }, app));
-    await started(start(who, {}, app));
-  });
+    expect(await refusedWith(start(who, {}, app))).toEqual(TOO_MANY);
+    await started(start(await visitor(), {}, app));
+  }, 30_000);
 });
 
 describe('something changes between the check and the write', () => {
@@ -492,16 +521,40 @@ describe('the price and the plan of a signup kept from before', () => {
     expect(sessionsOf(retired.signupId)).toEqual([]);
   });
 
-  it('a private plan opened by a code stays open to that signup when the code is used up, not when it is retired', async () => {
+  it('a private plan opened by a code is open to that signup only while the code is valid; a stranger gets nothing', async () => {
     const planKey = await plan({ public: false });
     const { id, code } = await offer({ plan: planKey, card: false, maxUses: 1 });
     const one = await refusedTrial(planKey, code);
     const two = await refusedTrial(planKey, code);
-    await sql('update platform.trial_offers set uses = 1 where id = $1::uuid', [id]);
     await started(one.status());
     expect(open(one.signupId)).toHaveLength(1);
+    // The id is asked about only once its signup is known to be the caller's own.
+    const asked: string[] = [];
+    const real = platformApi();
+    over.api = {
+      signup_plan_by_offer: async (signupId: string) => {
+        asked.push(signupId);
+        return real.signup_plan_by_offer(signupId);
+      },
+    };
+    const stranger = await visitor();
+    for (const [procedure, more] of [
+      ['signup.status', {}],
+      ['signup.verify', { code: '123456' }],
+    ] as const) {
+      const res = await call(stranger, procedure, { signupId: two.signupId, ...more });
+      const none = await call(stranger, procedure, { signupId: newId(), ...more });
+      expect(res.status).toBe(404);
+      expect(res.data).toEqual(none.data);
+    }
+    expect(asked).toEqual([]);
+    await sql('update platform.trial_offers set uses = 1 where id = $1::uuid', [id]);
+    expect(await refusedWith(two.status())).toEqual(UNKNOWN);
+    expect(asked).toEqual([two.signupId]);
+    await sql('update platform.trial_offers set uses = 0 where id = $1::uuid', [id]);
     await setPlan(planKey, `status = 'retired'`);
     expect(await refusedWith(two.status())).toEqual(UNKNOWN);
+    expect(sessionsOf(two.signupId)).toEqual([]);
   });
 
   it('who paid is never refused: neither for the plan nor for a price that went', async () => {

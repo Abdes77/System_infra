@@ -15,14 +15,20 @@ export const RESEND_AFTER_MS = 30_000;
 type Message =
   | {
       kind: 'alert';
-      key: 'codeRefused' | 'generic' | 'tooManyCodes' | 'selfSignupOff' | 'planGone' | 'seatsGone';
+      key: 'codeRefused' | 'planGone' | 'seatsGone' | Exclude<Resent, 'sent' | 'left'>;
     }
   | { kind: 'wait'; seconds: number }
   | { kind: 'sent' }
   | null;
 
 /** What a new call of `start` led to: a code is on its way, or a refusal to show here. */
-export type Resent = 'sent' | 'tooManyCodes' | 'selfSignupOff' | 'generic' | 'left';
+export type Resent =
+  | 'sent'
+  | 'tooManyCodes'
+  | 'tooManyTries'
+  | 'selfSignupOff'
+  | 'generic'
+  | 'left';
 
 /** Why the server did not look at the code; `generic`: no answer says it. */
 function refusalOf(error: unknown): 'selfSignupOff' | 'planGone' | 'seatsGone' | 'generic' {

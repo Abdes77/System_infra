@@ -47,7 +47,10 @@ export class SaleError extends Error {
   }
 }
 
-/** `judgeSale` for a signup that exists: throws `SaleError`. Its offer was checked when it was stored. */
+/**
+ * `judgeSale` for a signup that exists: throws `SaleError`. `signup` is
+ * a row the server read for its own user (or for Stripe's page of it), never an id a caller sent.
+ */
 export async function assertSignupSale(
   api: Pick<PlatformApi, 'plans_public' | 'signup_plan_by_offer'>,
   signup: { id: string; planKey: string; seats: number },

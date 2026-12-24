@@ -40,6 +40,7 @@ type Problem =
   | 'seatsTooFew'
   | 'seatsTooMany'
   | 'tooManyCodes'
+  | 'tooManyTries'
   | 'selfSignupOff'
   | 'planRefused'
   | 'planRefusedOffer'
@@ -58,6 +59,7 @@ const ISSUE_PROBLEMS: Record<string, Problem> = {
   'seats:too_many': 'seatsTooMany',
   'planKey:standard_unavailable': 'standardUnavailable',
   'email:too_many_codes': 'tooManyCodes',
+  'signup:too_many_tries': 'tooManyTries',
   'signup:self_signup_off': 'selfSignupOff',
 };
 
@@ -261,8 +263,8 @@ export function SignupPage({
       return next.step === 'terms-code' ? 'sent' : 'left';
     } catch (error) {
       const { found, limit: bound } = refusalOf(error);
-      if (found === 'tooManyCodes' || found === 'selfSignupOff') return found;
-      if (found === 'generic') return found;
+      if (found === 'tooManyCodes' || found === 'tooManyTries') return found;
+      if (found === 'selfSignupOff' || found === 'generic') return found;
       // A refusal of an entry is shown where the entry can be changed.
       const field = FIELD_OF[found];
       if (field) returnTo.current = fields[field];

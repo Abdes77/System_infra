@@ -1502,6 +1502,7 @@
       "newCodeWait_many": "You can ask for a new code in {{count}} seconds.",
       "newCodeWait_other": "You can ask for a new code in {{count}} seconds.",
       "tooManyCodes": "Too many codes were sent to your address. Try again in an hour.",
+      "tooManyTries": "Too many tries. Wait a minute, then try again.",
       "selfSignupOff": "New workspaces cannot be created here at the moment.",
       "planRefused": "The plan of your link cannot be chosen.",
       "planRefusedOffer": "The plan of your link cannot be chosen with this offer code. Check the code, or use the standard plan.",

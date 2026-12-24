@@ -11,8 +11,8 @@
 --    guesses the key. No row, and nothing says why: an unknown plan, a retired one, a wrong, ended,
 --    late or used-up code and an offer of another plan are the same.
 -- 2. `signup_plan_by_offer`: the ACTIVE plan of a signup that stored such an offer
---    (`signup_set_offer`, which checked it then): the plan stays open to that signup when somebody
---    else takes the offer's last place, but not once the plan is retired.
+--    (`signup_set_offer`), while that offer is still valid as in 1: no row once it ended, ran out of
+--    time or places, is another plan's or another address's, or once the plan is retired.
 --
 -- Both: security definer, `pg_temp` last in the search_path, every table and type named with its
 -- schema, no dynamic SQL, executable by name only.
@@ -64,7 +64,12 @@ as $fn$
     from platform.signups s
     join platform.plans p on p.key = s.plan_key and p.status = 'active'
     join platform.trial_offers o
-      on o.id = s.trial_offer_id and o.plan_key = s.plan_key and o.scope <> 'plan'
+      on o.id = s.trial_offer_id
+     and o.plan_key = s.plan_key
+     and o.status = 'active'
+     and (o.valid_until is null or o.valid_until > now())
+     and (o.max_uses is null or o.uses < o.max_uses)
+     and (o.scope = 'campaign' or (o.scope = 'prospect' and o.email = lower(s.email)))
    where s.id = p_signup_id
 $fn$;
 

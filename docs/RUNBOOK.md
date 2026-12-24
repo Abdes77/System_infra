@@ -247,7 +247,9 @@ the address of one deployment, and do not go back to the old code afterwards. If
 migrations stay (they harm nothing), and the points above hold again from that moment.
 
 Migration 5986 (TUI08S14) belongs to the same release: apply it before the new code, whose signup calls
-its functions for a plan that is not public. The old code runs beside it unchanged.
+its functions for a plan that is not public. The old code runs beside it unchanged. New code without
+the migration still sells public plans; a signup that names any other plan gets an error (500) and
+leaves nothing.
 
 Migration 5983 (TUI08S13b) belongs to the same release and the same rule: apply it before the new code,
 which calls its functions for every event of a subscription. To see the events that came late and were

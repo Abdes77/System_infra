@@ -499,14 +499,17 @@ describe('the code of a trial without a card', () => {
     expect(stub.verify).toHaveBeenCalledWith({ signupId: 's2', code: '123456' });
   });
 
-  it('says in words that too many codes were sent', async () => {
+  it.each([
+    ['email', 'too_many_codes', 'tooManyCodes'],
+    ['signup', 'too_many_tries', 'tooManyTries'],
+  ])('a new code refused with %s/%s is said in words', async (path, code, key) => {
     let now = 1_000_000;
     vi.spyOn(Date, 'now').mockImplementation(() => now);
     await toCode();
-    stub.start.mockRejectedValue(refused('email', 'too_many_codes'));
+    stub.start.mockRejectedValue(refused(path, code));
     now += 31_000;
     await byKeyboard(button(tx('sendNewCode')));
-    expect(alerts()).toEqual([tx('tooManyCodes')]);
+    expect(alerts()).toEqual([tx(key)]);
     expect(document.activeElement).toBe(input('trial-code'));
   });
 
@@ -543,11 +546,14 @@ describe('refusals of start', () => {
     });
   }
 
-  it('email/too_many_codes is said in words', async () => {
-    stub.start.mockRejectedValue(refused('email', 'too_many_codes'));
+  it.each([
+    ['email', 'too_many_codes', 'tooManyCodes'],
+    ['signup', 'too_many_tries', 'tooManyTries'],
+  ])('%s/%s is said in words', async (path, code, key) => {
+    stub.start.mockRejectedValue(refused(path, code));
     await open({ offer: 'spring' });
     await send();
-    expect(alerts()).toEqual([tx('tooManyCodes')]);
+    expect(alerts()).toEqual([tx(key)]);
   });
 
   it('a refused plan of the link is said, and the standard plan can be taken', async () => {

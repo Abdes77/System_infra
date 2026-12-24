@@ -450,7 +450,7 @@ export interface PlatformApi {
    * the whole plan opens nothing.
    */
   plan_by_offer(planKey: string, code: string | null, email: string): Promise<OfferedPlan | null>;
-  /** The active plan of a signup whose stored offer opened it; the offer is not checked again. */
+  /** The active plan of a signup whose stored offer opened it and is still valid; else null. */
   signup_plan_by_offer(signupId: string): Promise<OfferedPlan | null>;
   /**
    * Stores the offer on a started signup after checking it again (active, in time, uses left,
