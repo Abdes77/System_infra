@@ -110,7 +110,8 @@ async function phoneFindings(page: Page): Promise<string[]> {
     const controls =
       'button, a[href], input, select, textarea, [role="button"], [role="switch"], [role="checkbox"], [role="radio"], [role="tab"], [role="combobox"]';
     const seen = new Set<Element>();
-    for (const root of document.querySelectorAll('main, [role="dialog"]')) {
+    // The page is the inner of the two `main`s: the shared shell has one around its header as well.
+    for (const root of document.querySelectorAll('main:not(:has(main)), [role="dialog"]')) {
       // A dialog stands apart from the page: outside the window it does not make the page wider.
       const { left: from, right: to } = root.getBoundingClientRect();
       const outside = from < -1 || to > window.innerWidth + 1;
@@ -178,40 +179,44 @@ export async function scanPhone(page: Page, label: string): Promise<void> {
   await choose(page, 'en');
 }
 
-/**
- * Reads the box of the open dialog in the right-to-left test language, at desktop and at phone
- * width, and fails when it leaves the window (1 px for rounding). A dialog outside the window makes
- * the page no wider, so nothing else would notice. The dialog stays open; the page ends in English.
- */
-export async function expectInWindowRtl(page: Page, label: string): Promise<void> {
-  const open = page.getByRole('dialog');
-  await expect(open).toBeVisible();
-  await choose(page, 'ar-XB');
-  for (const [width, size] of [
-    ['desktop', DESKTOP],
-    ['phone', PHONE],
-  ] as const) {
-    await page.setViewportSize(size);
-    await standStill(page);
-    const box = await open.boundingBox();
-    if (!box) throw new Error(`${label} (${width}, ar-XB): the dialog has no box`);
-    const where = `${label} (${width}, ar-XB): x ${box.x}, y ${box.y}, ${box.width} x ${box.height} px in ${size.width} x ${size.height}`;
-    expect.soft(box.x, where).toBeGreaterThanOrEqual(-1);
-    expect.soft(box.y, where).toBeGreaterThanOrEqual(-1);
-    expect.soft(box.x + box.width, where).toBeLessThanOrEqual(size.width + 1);
-    expect.soft(box.y + box.height, where).toBeLessThanOrEqual(size.height + 1);
-  }
-  await page.setViewportSize(DESKTOP);
-  await choose(page, 'en');
-  await expect(open).toBeVisible();
+/** Fails, softly, when the open dialog leaves the window (1 px for rounding). */
+async function expectInWindow(page: Page, label: string): Promise<void> {
+  await standStill(page);
+  const box = await page.getByRole('dialog').boundingBox();
+  const size = page.viewportSize();
+  if (!box || !size) throw new Error(`${label}: the dialog has no box`);
+  const where = `${label}: x ${box.x}, y ${box.y}, ${box.width} x ${box.height} px in ${size.width} x ${size.height}`;
+  expect.soft(box.x, where).toBeGreaterThanOrEqual(-1);
+  expect.soft(box.y, where).toBeGreaterThanOrEqual(-1);
+  expect.soft(box.x + box.width, where).toBeLessThanOrEqual(size.width + 1);
+  expect.soft(box.y + box.height, where).toBeLessThanOrEqual(size.height + 1);
 }
 
-/** Two readings of an open drawer or dialog, which stays open: desktop English, phone `ar-XB`. */
+/**
+ * Reads the box of the open dialog in the right-to-left test language, at desktop and at phone
+ * width: a dialog outside the window makes the page no wider, so nothing else would notice. The
+ * dialog stays open; the page ends at desktop width, in English.
+ */
+export async function expectInWindowRtl(page: Page, label: string): Promise<void> {
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await choose(page, 'ar-XB');
+  await expectInWindow(page, `${label} (desktop, ar-XB)`);
+  await page.setViewportSize(PHONE);
+  await expectInWindow(page, `${label} (phone, ar-XB)`);
+  await page.setViewportSize(DESKTOP);
+  await choose(page, 'en');
+}
+
+/**
+ * Two readings of an open drawer or dialog, which stays open: desktop English, phone `ar-XB`. Its
+ * box is read right to left at both widths (at phone width with the sizes).
+ */
 export async function scanOpen(page: Page, label: string): Promise<void> {
   const open = page.getByRole('dialog');
   await expect(open).toBeVisible();
   await read(page, `${label} (desktop, en)`);
   await choose(page, 'ar-XB');
+  await expectInWindow(page, `${label} (desktop, ar-XB)`);
   await readPhone(page, `${label} (phone, ar-XB)`);
   await choose(page, 'en');
   await expect(open).toBeVisible();

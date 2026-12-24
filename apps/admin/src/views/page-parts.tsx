@@ -24,7 +24,14 @@ import {
   Textarea,
 } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { errorCode, issuesOf, meQuery } from '../api';
 import { EmptyState } from './shell';
 
@@ -297,36 +304,55 @@ function useReturnFocus() {
   };
 }
 
-/** After this time without `busy` a call has not begun, and the button may be used again. */
-const NOT_BEGUN_MS = 1_000;
+/** What a page's handler returns; one that does something before its call returns its promise. */
+type Send = ReturnType<() => void> | Promise<unknown>;
 
 /**
  * Lets an answer through once. `busy` of a query is drawn a turn after the call, so a second click
  * comes before it; and a closed window stays on screen, its buttons working, while it fades out.
- * The next answer is let through when `busy` ends, when the page is `refused`, at the next opening,
- * after `again`, or when no call has begun (the page refused the values itself).
+ * No clock opens it again: a page may ask or read something before its call begins. The next answer
+ * is let through when `busy` or the promise of the last one ends, when the page has refused it
+ * (`refused`), after `again` (something was changed), and at the next opening. `working` is `busy`
+ * or a promise that runs.
  */
 function useOnce(open: boolean, busy: boolean, refused: boolean) {
   const asked = useRef(false);
-  const running = useRef(busy);
+  /** The promise of the last answer, until it ends. */
+  const [promised, setPromised] = useState<Promise<unknown> | null>(null);
+  const working = busy || promised !== null;
+  const now = useRef({ working, refused });
   useEffect(() => {
-    if (open) asked.current = false;
+    now.current = { working, refused };
+  }, [working, refused]);
+  useEffect(() => {
+    if (!open) return;
+    asked.current = false;
+    setPromised(null);
   }, [open]);
   useEffect(() => {
-    running.current = busy;
-    if (!busy) asked.current = false;
-  }, [busy]);
+    if (!working) asked.current = false;
+  }, [working]);
   useEffect(() => {
     if (refused) asked.current = false;
   }, [refused]);
   return {
-    once: (run: () => void) => {
-      if (!open || busy || asked.current) return;
+    working,
+    once: (run: () => Send) => {
+      if (!open || working || asked.current) return;
       asked.current = true;
-      setTimeout(() => {
-        if (!running.current) asked.current = false;
-      }, NOT_BEGUN_MS);
-      run();
+      const sent = run();
+      if (sent instanceof Promise) {
+        setPromised(sent);
+        // A turn after its end: a call that it began last is `busy` by then, without a gap.
+        const end = () => setTimeout(() => setPromised((is) => (is === sent ? null : is)), 0);
+        void sent.finally(end);
+      } else {
+        // A turn later a call that began at once is `busy`. When it is not and a refusal stands
+        // there, that is the answer, also when it is the same one as before.
+        setTimeout(() => {
+          if (now.current.refused && !now.current.working) asked.current = false;
+        }, 0);
+      }
     },
     again: () => {
       asked.current = false;
@@ -334,12 +360,19 @@ function useOnce(open: boolean, busy: boolean, refused: boolean) {
   };
 }
 
+/** A switch, checkbox or radio button is a button: choosing it is no `input` event. */
+const onButton = (run: () => void) => (event: MouseEvent) => {
+  if ((event.target as Element).closest('button')) run();
+};
+
 /**
  * A form in a drawer at the inline end (board 25). `dirty`: something was typed, so closing asks
  * first. `problem`: what the whole form was refused for; a field shows its own (`Field`), and the
  * first refused field (`aria-invalid`, or `data-invalid` on a radio button) gets the focus.
  * `readOnly`: why nothing can be changed; fields are disabled. While `busy` they are too, so that
- * nothing typed during a save is lost with the drawer. A form is sent once, however often clicked.
+ * nothing typed during a save is lost with the drawer. A form is sent once, however often clicked:
+ * `onSubmit` makes `busy` true at once, or sets a `problem`, or returns its promise when it asks or
+ * reads something before it saves; while that runs the drawer is busy too.
  */
 export function FormDrawer({
   open,
@@ -354,7 +387,7 @@ export function FormDrawer({
 }: {
   open: boolean;
   title: string;
-  onSubmit: () => void;
+  onSubmit: () => Send;
   onClose: () => void;
   dirty: boolean;
   busy: boolean;
@@ -372,9 +405,9 @@ export function FormDrawer({
   /** What had the focus when the form was sent. */
   const before = useRef<HTMLElement | null>(null);
   const focus = useReturnFocus();
-  const { once, again } = useOnce(open, busy, Boolean(problem));
+  const { once, again, working } = useOnce(open, busy, Boolean(problem));
   const close = () => {
-    if (busy || !open) return;
+    if (working || !open) return;
     if (dirty && !readOnly) setAsking(true);
     else onClose();
   };
@@ -384,7 +417,7 @@ export function FormDrawer({
   useEffect(() => {
     if (!open || !sent.current) return;
     const at = document.activeElement;
-    if (busy) {
+    if (working) {
       saving.current = true;
       if (at === null || at === document.body || at.matches('fieldset:disabled *')) {
         save.current?.focus();
@@ -401,6 +434,12 @@ export function FormDrawer({
     if (refused || saving.current) sent.current = false;
     saving.current = false;
   });
+  // Something else is typed or chosen: a new try, and nothing of the last one takes the focus.
+  const changed = () => {
+    if (working) return;
+    sent.current = false;
+    again();
+  };
   return (
     <Sheet open={open} onOpenChange={(next) => (next ? undefined : close())}>
       <SheetContent
@@ -415,7 +454,7 @@ export function FormDrawer({
         <form
           ref={form}
           noValidate
-          aria-busy={busy}
+          aria-busy={working}
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event: FormEvent) => {
             event.preventDefault();
@@ -424,15 +463,10 @@ export function FormDrawer({
               before.current = document.activeElement as HTMLElement | null;
               sent.current = true;
               saving.current = false;
-              onSubmit();
+              return onSubmit();
             });
           }}
-          onInput={() => {
-            // Something else is typed now: a new try, and nothing of the last one takes the focus.
-            if (busy) return;
-            sent.current = false;
-            again();
-          }}
+          onInput={changed}
         >
           {problem ? (
             <div
@@ -444,7 +478,11 @@ export function FormDrawer({
             </div>
           ) : null}
           <div className="min-h-0 flex-1 overflow-y-auto p-6" tabIndex={readOnly ? 0 : undefined}>
-            <fieldset disabled={busy || Boolean(readOnly)} className="flex min-w-0 flex-col gap-4">
+            <fieldset
+              disabled={working || Boolean(readOnly)}
+              onClickCapture={onButton(changed)}
+              className="flex min-w-0 flex-col gap-4"
+            >
               {children}
             </fieldset>
           </div>
@@ -454,7 +492,12 @@ export function FormDrawer({
             </Button>
             {readOnly ? null : (
               // Stays enabled while it saves: a disabled button would lose the focus.
-              <Button ref={save} type="submit" aria-disabled={busy || undefined} aria-busy={busy}>
+              <Button
+                ref={save}
+                type="submit"
+                aria-disabled={working || undefined}
+                aria-busy={working}
+              >
                 {t('common:save')}
               </Button>
             )}
@@ -513,7 +556,8 @@ export const REASON_MAX = 500;
  * characters and hands it over without the spaces around it; without, `onConfirm` gets ''. `children`
  * stand between the text and the reason; `confirmDisabled` holds the answer back for what they ask
  * for; `destructive` draws the answer as the one that destroys something. An answer is taken once:
- * the next one when `busy` ends or a `problem` comes.
+ * the next one when `busy` ends, a `problem` comes or something is changed. An `onConfirm` that does
+ * something before its call returns its promise, as `onSubmit` of a `FormDrawer` does.
  */
 export function ConfirmDialog({
   open,
@@ -541,14 +585,14 @@ export function ConfirmDialog({
   children?: ReactNode;
   confirmDisabled?: boolean | undefined;
   destructive?: boolean | undefined;
-  onConfirm: (reason: string) => void;
+  onConfirm: (reason: string) => Send;
   onClose: () => void;
 }) {
   const { t } = useTranslation('admin');
   const focus = useReturnFocus();
-  const { once, again } = useOnce(open, busy, Boolean(problem));
+  const { once, again, working } = useOnce(open, busy, Boolean(problem));
   return (
-    <Dialog open={open} onOpenChange={(next) => (next || busy ? undefined : onClose())}>
+    <Dialog open={open} onOpenChange={(next) => (next || working ? undefined : onClose())}>
       <DialogContent
         showCloseButton={false}
         // Taller than a small phone with names, fields and a reason: it scrolls in itself.
@@ -566,7 +610,12 @@ export function ConfirmDialog({
         </DialogHeader>
         {children ? (
           // Disabled while the change runs, as the fields of a drawer are.
-          <fieldset disabled={busy} className="contents">
+          <fieldset
+            disabled={working}
+            onInput={again}
+            onClickCapture={onButton(again)}
+            className="contents"
+          >
             {children}
           </fieldset>
         ) : null}
@@ -575,7 +624,7 @@ export function ConfirmDialog({
           confirm={confirm}
           cancel={cancel ?? t('common:cancel')}
           reason={reason}
-          busy={busy}
+          busy={working}
           problem={problem}
           confirmDisabled={confirmDisabled}
           destructive={destructive}

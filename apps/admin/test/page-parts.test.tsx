@@ -2,6 +2,7 @@
 // its states, the drawer (focus in and out, the whole form by keyboard, typed work is not thrown
 // away unasked), the question with a reason, the table's box, and the words for a refusal.
 import { Input, Table, TableBody, TableCell, TableRow } from '@erp/ui';
+import { useMutation } from '@tanstack/react-query';
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -108,6 +109,12 @@ function Sample({ readOnly }: { readOnly?: string }) {
     </StaffPage>
   );
 }
+
+/** Lets more time go by than a page takes to begin a slow call. */
+const longWait = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 1_100));
+  });
 
 /** Clicks twice before React or the page can answer the first click. */
 const twice = async (el: HTMLElement) => {
@@ -255,7 +262,9 @@ describe('PageState', () => {
 });
 
 describe('FormDrawer', () => {
-  beforeEach(() => sent.mockReset());
+  beforeEach(() => {
+    sent.mockReset();
+  });
 
   it('takes the focus to its first field and gives it back to the button that opened it', async () => {
     page = await mount(<Sample />);
@@ -392,18 +401,40 @@ describe('FormDrawer', () => {
     );
   }
 
-  it('can be sent again when the page refused it without a call: after typing, or a second', async () => {
+  it('waits for a call that begins late, however late, until something else is typed', async () => {
     page = await mount(<Unsent />);
     await twice(button(dialog(), 'Save'));
+    // Nothing says that the page is busy; a clock must not take that for "nothing was sent".
+    await longWait();
+    await click(button(dialog(), 'Save'));
     expect(sent).toHaveBeenCalledTimes(1);
     await type(field(dialog(), 'Name'), 'x');
     await twice(button(dialog(), 'Save'));
     expect(sent).toHaveBeenCalledTimes(2);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 1_050));
-    });
+  });
+
+  it('is busy while the promise of its page runs, and free after it', async () => {
+    let end = () => {};
+    sent.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          end = resolve;
+        }),
+    );
+    page = await mount(<Unsent />);
+    const fields = () => dialog().querySelector('fieldset') as HTMLFieldSetElement;
     await click(button(dialog(), 'Save'));
-    expect(sent).toHaveBeenCalledTimes(3);
+    expect(fields().disabled).toBe(true);
+    await longWait();
+    await click(button(dialog(), 'Save'));
+    await press('Escape');
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(button(dialog(), 'Save').getAttribute('aria-busy')).toBe('true');
+    await act(async () => end());
+    await settle();
+    expect(fields().disabled).toBe(false);
+    await click(button(dialog(), 'Save'));
+    expect(sent).toHaveBeenCalledTimes(2);
   });
 
   /** A drawer that a test drives: `drive` sets its props. */
@@ -579,6 +610,88 @@ describe('ConfirmDialog', () => {
       await drive({ problem, busy: true });
       await drive({ problem });
     }
+  });
+
+  it('takes another answer when the page refuses it with the same words and is never busy', async () => {
+    page = await mount(<Driven />);
+    await drive({ problem: 'Choose a customer first.' });
+    await twice(button(dialog(), 'End it'));
+    expect(confirmed).toHaveBeenCalledTimes(1);
+    await click(button(dialog(), 'End it'));
+    expect(confirmed).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for a call that begins late, until it is opened again', async () => {
+    page = await mount(<Driven />);
+    await click(button(dialog(), 'End it'));
+    await longWait();
+    await click(button(dialog(), 'End it'));
+    expect(confirmed).toHaveBeenCalledTimes(1);
+    await drive({ open: false });
+    await drive({ open: true });
+    await click(button(dialog(), 'End it'));
+    expect(confirmed).toHaveBeenCalledTimes(2);
+  });
+
+  it('a page that reads something before its call: one call, no gap between the two', async () => {
+    const call = vi.fn(() => new Promise<void>(() => {}));
+    const reads: (() => void)[] = [];
+    const seen: boolean[] = [];
+    function Reads() {
+      const change = useMutation({ mutationFn: call });
+      return (
+        <ConfirmDialog
+          open
+          title="End it?"
+          text=""
+          confirm="End it"
+          busy={change.isPending}
+          onConfirm={async () => {
+            await new Promise<void>((resolve) => {
+              reads.push(resolve);
+            });
+            change.mutate();
+          }}
+          onClose={closed}
+        />
+      );
+    }
+    page = await mount(<Reads />);
+    const yes = button(dialog(), 'End it');
+    const watch = new MutationObserver(() => seen.push(yes.getAttribute('aria-busy') === 'true'));
+    watch.observe(yes, { attributes: true, attributeFilter: ['aria-busy'] });
+    await twice(yes);
+    await longWait();
+    await click(yes);
+    expect(reads).toHaveLength(1);
+    await act(async () => reads[0]?.());
+    await twice(yes);
+    await longWait();
+    watch.disconnect();
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(reads).toHaveLength(1);
+    // Busy from the click on, and never free in between.
+    expect(seen).toEqual([true]);
+  });
+
+  it('takes another answer when something in it is chosen', async () => {
+    page = await mount(
+      <ConfirmDialog
+        open
+        title="End it?"
+        text=""
+        confirm="End it"
+        onConfirm={confirmed}
+        onClose={closed}
+      >
+        <button type="button" role="switch" aria-checked={false} aria-label="Now" />
+      </ConfirmDialog>,
+    );
+    await twice(button(dialog(), 'End it'));
+    expect(confirmed).toHaveBeenCalledTimes(1);
+    await click(dialog().querySelector('[role="switch"]') as HTMLElement);
+    await click(button(dialog(), 'End it'));
+    expect(confirmed).toHaveBeenCalledTimes(2);
   });
 
   it('takes no answer while it fades out', async () => {
