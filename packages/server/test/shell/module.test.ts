@@ -237,6 +237,17 @@ describe('nothing of the data', () => {
     }
   });
 
+  it('answers only the module that was asked for: any other key is "not found" beside a locked one', async () => {
+    const { session } = ws.members.admin;
+    // Control: the module is locked for this member.
+    expect((await ask(session)).reason).toBe('plan');
+    // An entry the member has open, a module sold apart that no listed plan holds, and no entry at all.
+    for (const key of ['members', 'settings', 'domain', 'no-such-module']) {
+      const { status, data } = await moduleOf(session, ws.host, key);
+      expect(status, `${key}: ${JSON.stringify(data)}`).toBe(404);
+    }
+  });
+
   it('refuses an input with more than the key', async () => {
     const res = await freshApp()
       .as(ws.members.admin.session, ws.host)
