@@ -114,3 +114,24 @@ Verdict: **build it after repairs**: 9 musts and 9 shoulds, all in the repairs o
 | F-S6 | *Write it now* and *Try again* had no procedure | 6.1, 5.2; TPREP2 Q50.213, TPREP5 Q50.519 |
 | F-S7 | Two deliveries worked off in any order | 6.5 "Delivered"; TPREP5 Q50.510, S09 |
 | F-S8, F-S9 | Steps that needed something of a later step | TPREP1 "Needs"; TPREP2S05, S10; TPREP5S03; TPREP7S06 and "Early starts" |
+
+### The fourth reading, by the chain
+
+Verdict: **may land after two musts**, both in section 14. The ruling was a cut, not another patch: only jobs whose loss leaves a state wrong wait, carried by the runner's own `again`, for 30 days.
+
+| # | Found | Repaired in |
+| --- | --- | --- |
+| N-1 | A job put off never ended, and cards, notices and e-mails were made months later | 14, the table: `processes.intake`, the notices, `partners.send` and `transports.book` end; the rest at most 30 days; KPREP12 with 40 days |
+| N-2 | Each wait wrote a new event, which a restore sets aside | 14: the same event through `{ again }`; 4: one line for every job that waits, from the state that is there, with a test that compares the lists; TPREP1S09, S10 |
+| Asked | Does an event kept open for days raise the queue's lag? | No: its pointer is deleted when it is sent, and the waiting job's time lies ahead. **But a job queued for a later time does**, already in `main`: 14, last paragraph; TPREP1S09 |
+| S-1 | Work done after the restore point was taken back and never done again | 4, the table (`unit_state`, `unit_left`, `readings` and the others) |
+| S-2 | `taken_over` stuck after a restore to between booking and bill | 6.5 "Taken over"; TPREP5S08 |
+| S-3 | The work after a restore had no bound | 4: pages of 500; `cost_at`, `arrived_at` |
+| S-4, S-8 | Due and idle work before TPREP3; jobs of TPREP4 and TPREP7 without `core` | 6.6; Q50.229, Q50.412, Q50.706 |
+| S-5 | Collected and a surcharge in one answer | 6.5; TPREP5S06 |
+| S-6 | Two bookings at once | 6.5 "Booking": `book_tried_at`; KPREP10 |
+| S-7 | The address matcher ran over kept copies | 4; Q50.502 |
+| S-9 | A restored step named a checklist that was gone | 4: the core writes `checklist.erased`; TPREP2S10 |
+| Notes | Eight | 6.1 (booker: one of the two); TPREP2 "Needs"; 6.6; 6.5 (`assertPeriodOpen` through the port; a difference in a closed month); 4 "Known limits"; 5.2 (a second card cancelled gives back what the person set); 5.1 (a unit back on the same day) |
+| Own | `transports.arrived` that ran days late would have moved a unit back that a person had moved meanwhile | 6.5 "Delivered": after a day the branch is not moved, *Write it now* |
+| Others | Chain A: the test that compares `REPLAY_REQUIRED`; part 54: the code `order_reopened`, and who makes the two shared files | TPREP1S10, Q50.124; 5.1 |
