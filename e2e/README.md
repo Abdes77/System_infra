@@ -23,7 +23,7 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
 
 | Tenant | Host | Users (role) |
 | --- | --- | --- |
-| acme (CRM, logo and colours; has `inbox.core`, `inbox.test`, `inbox.ai.reply`, `schedule.core` and `calendar.view`, with made-up leads and two coming meetings: `tools/seed/inbox-demo.mjs`) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes) |
+| acme (CRM, logo and colours; has `inbox.core`, `inbox.test`, `inbox.ai.reply`, `schedule.core` and `calendar.view`, with made-up leads and two coming meetings: `tools/seed/inbox-demo.mjs`) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes); all but the administrator have a made-up name (`PEOPLE` in `tools/seed/index.mjs`), no other user has one |
 | globex (CRM) | `globex.ws.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
 | gallery (CRM + `item`, 30 items, has `calendar.view`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
 | acme and globex | both hosts | `multi@demo.test` (viewer in both) |

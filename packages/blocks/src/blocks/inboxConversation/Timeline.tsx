@@ -102,9 +102,10 @@ export function Timeline({ timeline, conversations, fields }: TimelineProps) {
 
   const nothing = messages.length === 0 && attempts.length === 0 && !hasOlder;
   return (
-    <div data-slot="inbox-timeline" className="flex min-w-0 flex-col gap-3">
+    // On a desktop at least 12rem high, however many messages there are, and the rest of the block.
+    <div data-slot="inbox-timeline" className="flex min-w-0 flex-col gap-3 md:flex-[1_0_12rem]">
       {nothing ? <p className="text-sm text-muted-foreground">{t('conversation.empty')}</p> : null}
-      <div className="relative min-w-0">
+      <div className="relative min-w-0 md:min-h-0 md:flex-1">
         <div
           ref={scroll.view}
           role="log"
@@ -115,7 +116,7 @@ export function Timeline({ timeline, conversations, fields }: TimelineProps) {
           // biome-ignore lint/a11y/noNoninteractiveTabindex: the keyboard scrolls it.
           tabIndex={0}
           onScroll={scroll.onScroll}
-          className="relative max-h-[min(70svh,45rem)] overflow-x-hidden overflow-y-auto rounded-md p-1 outline-none [overflow-anchor:none] focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="relative max-h-[min(70svh,45rem)] overflow-x-hidden overflow-y-auto rounded-md p-1 outline-none [overflow-anchor:none] md:absolute md:inset-0 md:max-h-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           {hasOlder ? (
             <div className="flex justify-center pb-2.5">

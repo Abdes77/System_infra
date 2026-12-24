@@ -38,6 +38,9 @@ export default function MeetingsBlock({ id, settings }: BlockProps<MeetingsSetti
       data-block-id={id}
       data-state={state}
       role={STATUS_STATES.has(state) ? 'status' : undefined}
+      // The blocks of a page stand 8 px apart, which is too close to a card (the page Meetings has
+      // the calendar below this one).
+      className="not-last:mb-2"
     >
       {children}
     </section>

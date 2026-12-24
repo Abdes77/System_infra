@@ -7,7 +7,8 @@
 // the old form.
 //   acme, globex  the newest CRM template, users admin@, sales@, viewer@<name>.test with the role
 //                 of that name, ten records per record type; acme also has sales2@acme.test
-//                 (for tests that change roles), branding (logo and two colours) and a working
+//                 (for tests that change roles), names for all of these but the administrator
+//                 (`PEOPLE`; no other user has one), branding (logo and two colours) and a working
 //                 inbox and schedule (tools/seed/inbox-demo.mjs), whose record types get no
 //                 generic records
 //   gallery       CRM plus its own layer (tools/seed/gallery.mjs), users admin@ and member@
@@ -51,6 +52,14 @@ const LOGO_PNG = Buffer.from(
   'base64',
 );
 const ACME_COLORS = { primary: '#0f766e', accent: '#f59e0b' };
+// The made-up names of acme's members. Every other user has none, as after a sign-up by email; nor
+// has admin@acme.test, who owns the generic records: `e2e/rtl.spec.ts` takes a name that no record
+// holds for a text that was not translated.
+const PEOPLE = {
+  'sales@acme.test': 'Marcus Feld',
+  'viewer@acme.test': 'Priya Raman',
+  'sales2@acme.test': 'Elena Duarte',
+};
 
 const pad = (n, w = 2) => String(n).padStart(w, '0');
 
@@ -315,7 +324,8 @@ async function main({ storage, target }) {
     const id = await server.findOrCreateUser(email);
     // As a user who has signed in before (an ordinary sign-in, no first-time cleanup).
     const context = await instanceOf(server.createAuth()).$context;
-    await context.internalAdapter.updateUser(id, { emailVerified: true });
+    const name = PEOPLE[email];
+    await context.internalAdapter.updateUser(id, { emailVerified: true, ...(name && { name }) });
     return id;
   }
 

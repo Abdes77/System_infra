@@ -58,9 +58,9 @@ function Block({
       data-block-id={id}
       data-state={state}
       role={SENTENCES.includes(state) ? 'status' : undefined}
-      // Where the page is scrolled to its end, the page's own edge stays below it, and the bar of the
-      // navigation where the shell has one there.
-      className="min-w-0 scroll-mb-4 in-[[data-navigation]:not([data-navigation=side])]:scroll-mb-[calc(4.5rem+1px+max(0.25rem,env(safe-area-inset-bottom)))]"
+      // What stays free below it: the page's own edge, and the bar of the navigation where the
+      // shell has one there.
+      className="min-w-0 scroll-mb-(--below) [--below:1rem] in-[[data-navigation]:not([data-navigation=side])]:[--below:calc(4.5rem+1px+max(0.25rem,env(safe-area-inset-bottom)))]"
     >
       {children}
     </section>
@@ -127,7 +127,9 @@ function Conversation({
   const loading = timeline.status === 'pending';
   return (
     <Block id={id} state={loading ? 'loading' : 'ready'} frame={frame}>
-      <div className="flex min-w-0 flex-col gap-4 rounded-[12px] border border-border bg-card p-4 text-card-foreground md:p-5">
+      {/* On a desktop as high as the screen leaves it below the bar and the title of the page
+          (7.25rem): the timeline takes what the header and the reply do not need. */}
+      <div className="flex min-w-0 flex-col gap-4 rounded-[12px] border border-border bg-card p-4 text-card-foreground md:min-h-[calc(100svh-7.25rem-var(--below))] md:p-5">
         <Header inbox={inbox} leadId={leadId} conversations={conversations.items} actions={book} />
         {/* Without content, also when its blocks draw nothing, it takes no room. */}
         <div data-slot="inbox-subject" className="min-w-0 empty:hidden">

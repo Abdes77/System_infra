@@ -33,10 +33,30 @@ export async function ask(page: Page, procedure: string, input: unknown = {}) {
   return answer.data;
 }
 
+type Keyed = { id: string; key: string };
+interface Config {
+  pages: Keyed[];
+  recordTypes: (Keyed & { fields: Keyed[] })[];
+}
+let read: Config | undefined;
+
+/** acme's configuration, read once: no test here changes it. */
+async function configOf(page: Page): Promise<Config> {
+  read ??= (await ask(page, 'config.resolved')).config as Config;
+  return read;
+}
+
+/** The id of a field by the keys of its record type and its own. */
+export async function fieldId(page: Page, type: string, key: string): Promise<string> {
+  const { recordTypes } = await configOf(page);
+  const found = recordTypes.find((t) => t.key === type)?.fields.find((f) => f.key === key);
+  if (!found) throw new Error(`acme has no field "${type}.${key}"`);
+  return found.id;
+}
+
 /** The address of acme's page with this key. */
 export async function pageUrl(page: Page, key: string): Promise<string> {
-  const { config } = await ask(page, 'config.resolved');
-  const found = (config.pages as { id: string; key: string }[]).find((p) => p.key === key);
+  const found = (await configOf(page)).pages.find((p) => p.key === key);
   if (!found) throw new Error(`acme has no page "${key}"`);
   return `http://${ACME}/p/${found.id}`;
 }

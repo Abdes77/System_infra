@@ -136,20 +136,23 @@ function Loaded({
         />
       ) : null}
       {parts.stateProblem}
-      {assigneeField ? (
-        <PersonChoice
-          label={t('conversation.leadAssignedTo')}
-          value={assignee.shown}
-          field={assigneeField}
-          may={mayAssign}
-          isBusy={assignee.isPending}
-          control={control}
-          onChoose={(userId) => void assignee.write(userId, () => inbox.assignLead(row, userId))}
-        />
-      ) : null}
-      <Problem problem={assignee.problem} />
-      {parts.assignee}
-      {parts.assigneeProblem}
+      {/* Side by side where there is room, which the messages below get. */}
+      <div className="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-3 empty:hidden [&>[role=alert]]:basis-full">
+        {assigneeField ? (
+          <PersonChoice
+            label={t('conversation.leadAssignedTo')}
+            value={assignee.shown}
+            field={assigneeField}
+            may={mayAssign}
+            isBusy={assignee.isPending}
+            control={control}
+            onChoose={(userId) => void assignee.write(userId, () => inbox.assignLead(row, userId))}
+          />
+        ) : null}
+        <Problem problem={assignee.problem} />
+        {parts.assignee}
+        {parts.assigneeProblem}
+      </div>
       {hasNote ? <Note isNew={refusals > 0} refusals={refusals} /> : null}
       {conversations.length > 1 ? (
         <ConversationList inbox={inbox} items={conversations} kinds={kinds} types={types} />
