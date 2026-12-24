@@ -6,7 +6,7 @@
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type Actor, ForbiddenError, platformApi, ValidationError } from '@erp/db';
+import { type Actor, commitChange, ForbiddenError, platformApi, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { jobByName } from '@erp/jobs';
@@ -14,6 +14,7 @@ import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing
 import { NotFoundError } from '@erp/records';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
+import { applySnapshot, type PaymentLook } from '../../src/tenant-payments/apply.ts';
 import { PAYMENTS_DAILY_JOB, PAYMENTS_REFUND_JOB } from '../../src/tenant-payments/jobs.ts';
 import {
   type PaymentProvider,
@@ -587,6 +588,151 @@ describe("refunds made in Stripe's dashboard", () => {
   );
 });
 
+describe('two looks at one payment that overlap (step TWS9S17)', () => {
+  /** The time of the tenant's database: a look begins with it, before it reads anything. */
+  const clock = async (p: Started): Promise<string> => {
+    const [now] = await p.t.db.read((tx) =>
+      tx.query<{ now: string }>('select clock_timestamp()::text as now'),
+    );
+    return now?.now as string;
+  };
+  const read = (p: Paid) =>
+    provider().readPayment({ accountId: p.t.accountId, sessionId: p.sessionId });
+  const store = (p: Paid, look: PaymentLook) =>
+    applySnapshot({
+      commit: (change) => commitChange(p.t.db, change),
+      ...{ actor: admin, paymentId: p.paymentId, look, event: null },
+    });
+  /** What happens at Stripe by hand; its events are lost. */
+  const byHand = async (p: Paid, amount: number): Promise<string> => {
+    let id = '';
+    await rig.during(async () => {
+      ({ id } = await rig.connect.refundByHand(p.intentId, amount));
+    });
+    return id;
+  };
+  const moves = (id: string, status: 'failed' | 'pending') =>
+    rig.during(() => rig.connect.setRefund(id, status));
+
+  interface Story {
+    /** Before both looks, and seen here; answers the refund it is about. */
+    before: (p: Paid) => Promise<string>;
+    /** After the one look has read the list and before the other one does. */
+    between: (p: Paid, id: string) => Promise<unknown>;
+    end: Record<string, unknown>;
+    heard: number[];
+    told: number;
+  }
+  const STORIES: [string, Story][] = [
+    [
+      'one of 400 fails between the lists',
+      {
+        before: (p) => byHand(p, 400),
+        between: (_p, id) => moves(id, 'failed'),
+        end: { state: 'paid', refunded_minor: 0, refunds_listed: 1, refunds_failed: 1 },
+        heard: [400, -400],
+        told: 1,
+      },
+    ],
+    [
+      'one of 500 had failed, and one of 300 is made between the lists',
+      {
+        before: async (p) => {
+          const id = await byHand(p, 500);
+          await store(p, { began: await clock(p), snapshot: await read(p) });
+          await moves(id, 'failed');
+          return id;
+        },
+        between: (p) => byHand(p, 300),
+        end: {
+          ...{ state: 'partly_refunded', refunded_minor: 300 },
+          ...{ refunds_listed: 2, refunds_failed: 1 },
+        },
+        heard: [500, -500, 300],
+        told: 1,
+      },
+    ],
+    [
+      'one of 400 fails and another of 400 is made between the lists',
+      {
+        before: (p) => byHand(p, 400),
+        between: async (p, id) => {
+          await moves(id, 'failed');
+          await moves(await byHand(p, 400), 'pending');
+        },
+        end: {
+          ...{ state: 'partly_refunded', refunded_minor: 400, refund_pending: true },
+          ...{ refunds_listed: 2, refunds_failed: 1 },
+        },
+        heard: [400],
+        told: 0,
+      },
+    ],
+  ];
+
+  for (const [name, story] of STORIES) {
+    // `crossed`: the look that began first reads the list last.
+    it.each([
+      ['crossed', 'the list read first is stored last'],
+      ['crossed', 'the list read first is stored first'],
+      ['as they began', 'the list read first is stored last'],
+      ['as they began', 'the list read first is stored first'],
+    ])(`${name}: read %s, %s`, async (reading, order) => {
+      const p = await rig.paid(shop);
+      const id = await story.before(p);
+      await store(p, { began: await clock(p), snapshot: await read(p) });
+      const [one, two] = [await clock(p), await clock(p)];
+      const older = { began: reading === 'crossed' ? two : one, snapshot: await read(p) };
+      await story.between(p, id);
+      const newer = { began: reading === 'crossed' ? one : two, snapshot: await read(p) };
+      const last = order === 'the list read first is stored last';
+      const looks = last ? [newer, older] : [older, newer];
+      const results = [];
+      for (const look of looks) results.push((await store(p, look)).result);
+      expect(results).toEqual(last ? ['changed', 'no_change'] : ['no_change', 'changed']);
+      const check = async () => {
+        expect(await storedPayment(p)).toMatchObject({ ...story.end, alarm_code: null });
+        expect(await refundEffectsOf(p)).toEqual(story.heard);
+        expect(await toldOf(p)).toEqual(Array(story.told).fill(['refund_failed', null]));
+        await expectBooks(p);
+      };
+      await check();
+      // The next look finds nothing that was missed.
+      expect((await store(p, { began: await clock(p), snapshot: await read(p) })).result).toBe(
+        'no_change',
+      );
+      await check();
+    });
+  }
+
+  it('a refund of ours whose own look read an older list than the one stored is measured by the stored one', async () => {
+    const p = await rig.paid(shop);
+    await moves(await byHand(p, 500), 'failed');
+    await store(p, { began: await clock(p), snapshot: await read(p) });
+    // It begins before the look of the refund, and reads and is stored after that one has read.
+    const began = await clock(p);
+    let looks = 0;
+    providerWith((real) => ({
+      readPayment: async (of) => {
+        const snapshot = await real.readPayment(of);
+        looks += 1;
+        if (looks === 1) {
+          await byHand(p, 300);
+          await store(p, { began, snapshot: await real.readPayment(of) });
+        }
+        return snapshot;
+      },
+    }));
+    expect(await refusal(refund(p, ALL - 299))).toBe('amountMinor refund_too_large');
+    expect(looks).toBe(1);
+    expect(await refundRowsOf(p)).toEqual([]);
+    expect(await storedPayment(p)).toMatchObject({ refunded_minor: 300 });
+    expect(await refund(p, ALL - 300)).toMatchObject({ state: 'refunded' });
+    expect(await refundEffectsOf(p)).toEqual([300, ALL - 300]);
+    await expectBooks(p);
+  });
+});
+
 describe('the same command again is the same refund', () => {
   it('at once, after success, and a day later, for half the amount', async () => {
     const p = await rig.paid(shop);
@@ -1091,6 +1237,13 @@ const newLook = (after: (answer: PaymentSnapshot) => Promise<PaymentSnapshot>) =
     };
   });
 
+/**
+ * A look that began before this and shows one refund is dropped; the next one counts. A list that
+ * says more than the stored one is never dropped, so the stored one says as much, and the refund
+ * still waits, which no order of looks can leave.
+ */
+const ASIDE = 'refunds_listed = 1, merged_look_at = clock_timestamp()';
+
 /** The SDK repeats nothing by itself, so one failure is enough and no pause is waited for. */
 const onceOnly = () => providerWith(() => ({}));
 
@@ -1173,10 +1326,21 @@ const STOPS: Stop[] = [
     ...{ name: '9: that look is dropped, and it is still asked', state: 'asked', made: 1 },
     stop: async (p, id) => {
       newLook(async (answer) => {
-        await setStored(p, 'merged_look_at = clock_timestamp()');
+        await setStored(p, ASIDE);
         return answer;
       });
       expect(await ask(p, id)).toMatchObject({ refundedMinor: 0 });
+      return undefined;
+    },
+  },
+  {
+    ...{ name: '9: one that began later is stored first, without it', state: 'done', made: 1 },
+    stop: async (p, id) => {
+      newLook(async (answer) => {
+        await setStored(p, 'merged_look_at = clock_timestamp()');
+        return answer;
+      });
+      expect(await ask(p, id)).toMatchObject({ refundedMinor: HALF });
       return undefined;
     },
   },
@@ -1378,7 +1542,7 @@ describe('the walk of a refund, at a Stripe without a limit of its own', () => {
     setPaymentProviderForTests(undefined);
     rig.connect.forgetKeys();
     const [row] = await refundRowsOf(p);
-    duringLook(() => setStored(p, 'merged_look_at = clock_timestamp()').then(() => {}));
+    duringLook(() => setStored(p, ASIDE).then(() => {}));
     rig.sent.length = 0;
     expect(await runRefundJob(p.t, row?.id as string)).toBe('done');
     expect(rig.sent.filter((s) => s.method === 'POST')).toEqual([]);

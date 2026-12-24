@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T04:38:33Z",
   "runner": "016VpDmmBrqnrxWmiYARHWgR",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS9S17",
+    "phase": "review",
+    "attempt": 1,
+    "base": "6125e11add67bfded6cff2cfa1ce6bf8e34d17c3",
+    "issued": false,
+    "issued_at": "2026-12-24T01:36:48Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS9S01": {
       "status": "done",
@@ -165,6 +174,10 @@
       "model": "sonnet",
       "effort": "medium",
       "review": "applied"
+    },
+    "TWS9S17": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -191,6 +204,5 @@
     "TWS9S10b"
   ],
   "watchdog": "trig_014XBdgebZYRDrkdcGoPenNi",
-  "runner_started_at": "2026-12-23T04:38:35Z",
-  "reason": "Plan change: a repair step for the isBehind race and the account comparison test, before TWS9S09"
+  "runner_started_at": "2026-12-23T04:38:35Z"
 }

@@ -2166,6 +2166,9 @@ export const payments = tenantSchema.table(
     refundedMinor: bigint('refunded_minor', { mode: 'number' }).notNull().default(0),
     /** The latest look showed a refund that is under way. */
     refundPending: boolean('refund_pending').notNull().default(false),
+    /** How many refunds the list merged last had, and how many of them had failed (4531). */
+    refundsListed: integer('refunds_listed').notNull().default(0),
+    refundsFailed: integer('refunds_failed').notNull().default(0),
     /** When `refundedMinor` last rose. */
     refundedAt: at('refunded_at'),
     dispute: text('dispute'),
@@ -2207,6 +2210,11 @@ export const payments = tenantSchema.table(
     ),
     check('payments_paid_check', sql`${t.paidAt} is null or ${t.receivedMinor} > 0`),
     check('payments_refunded_check', sql`${t.refundedMinor} between 0 and ${t.receivedMinor}`),
+    check('payments_refunds_listed_check', sql`${t.refundsListed} >= 0`),
+    check(
+      'payments_refunds_failed_check',
+      sql`${t.refundsFailed} between 0 and ${t.refundsListed}`,
+    ),
     check('payments_dispute_check', sql`${t.dispute} in ('open', 'won', 'lost')`),
     check('payments_alarm_code_len', sql`char_length(${t.alarmCode}) <= 64`),
     check(

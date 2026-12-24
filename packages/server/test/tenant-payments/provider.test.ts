@@ -280,6 +280,22 @@ describe.each(['gate', 'standin'] as const)('the provider through the client %s'
     }
   });
 
+  it('a list of refunds that ends after its first page is no list', async () => {
+    const { sessionId, intentId } = await paid();
+    for (let i = 0; i < 101; i++) await rig.mock.connect.refundByHand(intentId, 1);
+    let pages = 0;
+    const stop = rig.mock.connect.onRequest(({ op, phase }) => {
+      if (op !== 'refunds.list' || phase !== 'received') return;
+      pages += 1;
+      if (pages === 2) rig.mock.connect.fail('refunds.list', 503, { times: 9 });
+    });
+    const read = provider().readPayment({ accountId: account, sessionId });
+    await expect(read).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(pages).toBeGreaterThan(1);
+    stop();
+    rig.mock.connect.clearFaults();
+  });
+
   it('reads the disputes that touch money', async () => {
     const { sessionId, intentId } = await paid();
     const { id } = await rig.mock.connect.openDispute(intentId, { dueBy: 1_800_000_000 });

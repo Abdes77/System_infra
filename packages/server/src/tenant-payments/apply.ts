@@ -3,8 +3,9 @@
 // that look again use this one function, so an event and a job at the same moment give one effect:
 // both take the row's lock, and the second one finds the fact already there.
 //
-// A look knows when it began (`readLook`), because one that began earlier may be stored later: what can
-// go back again counts from the latest look only. Its beginning is the database's own time from
+// A look knows when it began (`readLook`), because one that began earlier may be stored later: a
+// dispute can go back and counts from the latest look only. For what was given back the lists of
+// refunds themselves say which is the later one (./facts.ts). Its beginning is the database's own time from
 // before the provider was asked, kept as text with its microseconds.
 //
 // What the provider caused leaves ids and codes in the audit row and the events, and no sum: nobody
@@ -109,6 +110,8 @@ export const factsOf = async (tx: Reads, row: Row): Promise<PaymentFacts> => ({
   expired: row.expired_at !== null,
   refundedMinor: Number(row.refunded_minor),
   refundPending: row.refund_pending as boolean,
+  refundsListed: row.refunds_listed as number,
+  refundsFailed: row.refunds_failed as number,
   refunds: await refundsOf(tx, row.id as string),
   dispute: row.dispute as PaymentFacts['dispute'],
 });
@@ -162,7 +165,7 @@ async function storeFacts(
             expired_at = case when $9::boolean then coalesce(expired_at, now()) end,
             refunded_minor = $10::bigint, dispute = $11, state = $12::text,
             refunded_at = case when $10::bigint > refunded_minor then now() else refunded_at end,
-            refund_pending = $14::boolean,
+            refund_pending = $14::boolean, refunds_listed = $15::int, refunds_failed = $16::int,
             email = case when $12::text = 'started' then email end,
             merged_look_at = coalesce($13::timestamptz, merged_look_at),
             looked_at = now(), updated_at = now()
@@ -171,7 +174,7 @@ async function storeFacts(
     [
       ...[tx.tenantId, f.id, f.sessionId, f.intentId, f.receivedMinor, f.receivedCurrency],
       ...[f.paid, f.waiting, f.expired, f.refundedMinor, f.dispute, stateOf(f), began],
-      f.refundPending,
+      ...[f.refundPending, f.refundsListed, f.refundsFailed],
     ],
   );
   if (row === undefined) throw new Error('payments: the payment was not stored');

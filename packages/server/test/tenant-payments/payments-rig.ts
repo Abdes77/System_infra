@@ -78,6 +78,8 @@ export interface StoredPaymentRow {
   received_currency: string | null;
   refunded_minor: number;
   refund_pending: boolean;
+  refunds_listed: number;
+  refunds_failed: number;
   refunded_at: Date | null;
   dispute: string | null;
   alarm_code: string | null;
@@ -89,8 +91,8 @@ export async function storedPayment(p: Started): Promise<StoredPaymentRow> {
     p.t.tenantId,
     `select state, session_id, intent_id, email, paid_at, waiting_at, expired_at,
             received_minor::float8 as received_minor, received_currency,
-            refunded_minor::float8 as refunded_minor, refund_pending, refunded_at, dispute,
-            alarm_code, looked_at
+            refunded_minor::float8 as refunded_minor, refund_pending, refunds_listed,
+            refunds_failed, refunded_at, dispute, alarm_code, looked_at
        from tenant.payments where tenant_id = $1::uuid and id = $2::uuid`,
     [p.t.tenantId, p.paymentId],
   );

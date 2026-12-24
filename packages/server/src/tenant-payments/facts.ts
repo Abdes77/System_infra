@@ -1,7 +1,8 @@
 // What is true of a payment (autobuild/SPEC.md Q45.905): the facts of its row and one look at the
 // provider become the new facts. Pure: types only are imported, and no clock is read. Looks may come
-// late, twice and in any order. A fact that only grows stays once it is there; what can go back, a
-// dispute and what was given back, counts only from the latest look. So every order ends the same.
+// late, twice and in any order. A fact that only grows stays once it is there. What can go back has
+// its own rule: a dispute counts only from the look that began last, and what was given back from the
+// list of refunds that says most (`saysMore`). So every order ends the same.
 //
 // What was given back is the provider's own total, whoever gave it. Our refunds have rows beside it,
 // which say what became of a command and hold its amount until the total has it.
@@ -48,6 +49,10 @@ export interface PaymentFacts {
   readonly refundedMinor: number;
   /** A refund of the provider is still under way. */
   readonly refundPending: boolean;
+  /** How many refunds the list merged last had, by whomever and whatever became of them. */
+  readonly refundsListed: number;
+  /** How many of those had failed. */
+  readonly refundsFailed: number;
   /** Ours, whatever became of them. */
   readonly refunds: readonly RefundFacts[];
   readonly dispute: DisputeState | null;
@@ -120,25 +125,33 @@ export const isRefundOf = (
 ): boolean => seen.refundRef === own.id && seen.amountMinor === own.amountMinor;
 
 /**
- * Whether a look read the list of refunds before one that is stored already did. Two looks that
- * overlap may do so in the other order than they began. The provider forgets no refund, and one
- * that failed stays failed: a list that says otherwise is the older one, and it would make a sum
- * smaller that was given back.
+ * Whether a list of refunds says more than the one merged last, or null: as much. The provider
+ * takes no refund off its list, and one that failed stays failed. So of two lists of a payment the
+ * one that was read later has at least as many refunds and at least as many that failed, whichever
+ * look began first or is stored first; one with fewer of either is the older one. The sum tells
+ * nothing: it falls when a refund failed.
  */
-function isBehind(row: PaymentFacts, seen: readonly ProviderRefund[]): boolean {
-  if (sumOf(seen) < row.refundedMinor) return true;
-  return row.refunds.some(({ providerRefundId, state }) => {
-    if (providerRefundId === null) return false;
-    const there = seen.find((r) => r.id === providerRefundId);
-    return there === undefined || (state === 'failed' && isLive(there));
-  });
+function saysMore(
+  row: PaymentFacts,
+  seen: { refundsListed: number; refundsFailed: number },
+): boolean | null {
+  const listed = seen.refundsListed - row.refundsListed;
+  const failed = seen.refundsFailed - row.refundsFailed;
+  if (listed < 0 || failed < 0) return false;
+  return listed > 0 || failed > 0 ? true : null;
 }
 
-type MergedRefunds = Pick<PaymentFacts, 'refunds' | 'refundedMinor' | 'refundPending'> & {
-  alarms: PaymentAlarmCode[];
-};
+const countsOf = (seen: readonly ProviderRefund[]) => ({
+  refundsListed: seen.length,
+  refundsFailed: seen.filter((r) => !isLive(r)).length,
+});
 
-/** What was given back by the latest look, and what became of ours. */
+type MergedRefunds = Pick<
+  PaymentFacts,
+  'refunds' | 'refundedMinor' | 'refundPending' | 'refundsListed' | 'refundsFailed'
+> & { alarms: PaymentAlarmCode[] };
+
+/** What was given back by a list that is not an older one, and what became of ours. */
 function mergeRefunds(
   row: PaymentFacts,
   receivedMinor: number,
@@ -167,6 +180,7 @@ function mergeRefunds(
     refunds: refunds.every((r, i) => r === row.refunds[i]) ? row.refunds : refunds,
     refundedMinor: Math.min(sum, receivedMinor),
     refundPending: live.some((r) => r.state === 'pending'),
+    ...countsOf(seen),
     alarms: [...alarms],
   };
 }
@@ -194,7 +208,9 @@ export function mismatchOf(
 
 /**
  * Merges one look at the provider into the facts of the locked row. `latest`: the look began later
- * than every one whose facts were merged before. Refunds and disputes count once money came in.
+ * than every one whose facts were merged before. Refunds and disputes count once money came in. Of a
+ * list of refunds that is an older one nothing is used. One that says as much as the last can only
+ * differ in what a bank still works on, and there the look that began last counts.
  */
 export function mergeFacts(row: PaymentFacts, look: PaymentSnapshot, latest: boolean): MergedFacts {
   const alarm = mismatchOf(row, look);
@@ -219,7 +235,7 @@ export function mergeFacts(row: PaymentFacts, look: PaymentSnapshot, latest: boo
   const money = receivedMinor > 0;
   const ended = look.session === 'expired' || (look.session === 'complete' && look.failed);
   const expired = row.expired || (ended && !money);
-  const takesRefunds = latest && money && !isBehind(row, look.refunds);
+  const takesRefunds = money && (saysMore(row, countsOf(look.refunds)) ?? latest);
   const { alarms, ...refunds } = takesRefunds
     ? mergeRefunds(row, receivedMinor, look.refunds)
     : { alarms: [] };

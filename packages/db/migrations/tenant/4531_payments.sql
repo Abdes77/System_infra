@@ -8,7 +8,7 @@
 -- decides. A dispute stands beside the state and changes nothing of it.
 --
 -- `merged_look_at` is the beginning of the latest look at the provider whose facts were merged, by
--- the clock of this database (`clock_timestamp()`). What can go back again (a dispute) counts only
+-- the clock of this database (`clock_timestamp()`). A dispute can go back again and counts only
 -- from a look that began later. `looked_at` is "last tried", also when that learned nothing; it
 -- chooses what the daily run looks at and is never compared with a look.
 --
@@ -16,6 +16,11 @@
 -- fall again when a bank returns a refund. So the daily run keeps looking at a payment of any age
 -- while `refund_pending` (the latest look showed a refund that is under way) and for 30 days after
 -- `refunded_at` (when `refunded_minor` last rose).
+--
+-- `refunds_listed` and `refunds_failed` say which list of refunds that total comes from: how many it
+-- had, by whomever, and how many of them had failed or were cancelled. The provider takes none off
+-- its list, and one that failed stays failed, so neither number falls there: a list with fewer of
+-- either was read earlier than the stored one, whenever its look began, and changes nothing here.
 --
 -- The pay address: `pay_token_hash` is the SHA-256 of its token, never the token. The token is
 -- derived from the payment and a key of the server (tenant-payments/pay-token.ts), so the same
@@ -53,6 +58,8 @@ create table tenant.payments (
   received_currency text,
   refunded_minor bigint not null default 0,
   refund_pending boolean not null default false,
+  refunds_listed integer not null default 0,
+  refunds_failed integer not null default 0,
   refunded_at timestamptz,
   dispute text,
   state text not null,
@@ -85,6 +92,8 @@ create table tenant.payments (
     check (received_currency ~ '^[A-Z]{3}$' and (received_currency is null) = (received_minor = 0)),
   constraint payments_paid_check check (paid_at is null or received_minor > 0),
   constraint payments_refunded_check check (refunded_minor between 0 and received_minor),
+  constraint payments_refunds_listed_check check (refunds_listed >= 0),
+  constraint payments_refunds_failed_check check (refunds_failed between 0 and refunds_listed),
   constraint payments_dispute_check check (dispute in ('open', 'won', 'lost')),
   constraint payments_alarm_code_len check (char_length(alarm_code) <= 64),
   -- The order is the rule: money that came in (also after the page had expired), then the end of
@@ -141,6 +150,7 @@ begin
        or new.looked_at is not null or new.merged_look_at is not null
        or new.received_minor is distinct from 0 or new.received_currency is not null
        or new.refunded_minor is distinct from 0 or new.refund_pending
+       or new.refunds_listed is distinct from 0 or new.refunds_failed is distinct from 0
        or new.refunded_at is not null or new.dispute is not null then
       raise exception 'a new payment is started, without a fact of the provider'
         using errcode = '42501';

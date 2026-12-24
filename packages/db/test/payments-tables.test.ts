@@ -203,6 +203,8 @@ describe('tenant.payments: a new row', () => {
     ['a merged look at the provider', { merged_look_at: AT }],
     ['a refund', { refunded_minor: 1 }],
     ['a refund under way', { refund_pending: true }],
+    ['a list with a refund', { refunds_listed: 1 }],
+    ['a list with one that failed', { refunds_listed: 1, refunds_failed: 1 }],
     ['the time of a refund', { refunded_at: AT }],
     ['a dispute', { dispute: 'open' }],
     ['a dispute that was won', { dispute: 'won' }],
@@ -238,7 +240,7 @@ describe('tenant.payments: a new row', () => {
       const rows = await c.query(
         `select refunded_minor::int as refunded_minor, received_minor::int as received_minor,
                 received_currency, dispute, email, alarm_code, look_at, refund_pending, refunded_at,
-                created_at = now() and updated_at = now() as at
+                refunds_listed, refunds_failed, created_at = now() and updated_at = now() as at
            from tenant.payments where id = $1::uuid`,
         [id],
       );
@@ -253,6 +255,8 @@ describe('tenant.payments: a new row', () => {
           look_at: null,
           refund_pending: false,
           refunded_at: null,
+          refunds_listed: 0,
+          refunds_failed: 0,
           at: true,
         },
       ]);
@@ -408,7 +412,7 @@ describe('tenant.payments: a change', () => {
   ];
   const FREE = ['refunded_minor', 'state', 'alarm_code'].concat(
     ['looked_at', 'merged_look_at', 'look_at', 'updated_at'],
-    ['email', 'dispute', 'refund_pending', 'refunded_at'],
+    ['email', 'dispute', 'refund_pending', 'refunded_at', 'refunds_listed', 'refunds_failed'],
   );
 
   it('covers every column of the table', async () => {
@@ -512,9 +516,28 @@ describe('tenant.payments: a change', () => {
         { refunded_minor: AMOUNT, state: 'refunded', refunded_at: AT, refund_pending: true },
         { refunded_minor: 0, state: 'paid', alarm_code: null, refund_pending: false },
         { refunded_at: LATER },
+        { refunds_listed: 2, refunds_failed: 2 },
+        { refunds_listed: 2, refunds_failed: 0 },
       ];
       for (const set of steps) {
         expect(await update(c, 'payments', id, set), JSON.stringify(set)).toBe('ok');
+      }
+    });
+  });
+
+  it('counts the refunds of a list: none below 0, none missing, no more failed than there are', async () => {
+    await everywhere(async (c, tenant) => {
+      const id = await payment(c, tenant, { ...PAID, refunds_listed: 2, refunds_failed: 1 });
+      for (const wrong of [
+        { refunds_failed: 3 },
+        { refunds_failed: -1 },
+        { refunds_listed: 0 },
+        { refunds_listed: -1, refunds_failed: -1 },
+      ]) {
+        expect(await update(c, 'payments', id, wrong), JSON.stringify(wrong)).toBe(CHECK);
+      }
+      for (const wrong of [{ refunds_listed: null }, { refunds_failed: null }]) {
+        expect(await update(c, 'payments', id, wrong), JSON.stringify(wrong)).toBe(NOT_NULL);
       }
     });
   });

@@ -137,6 +137,8 @@ describe('what is written', () => {
       received_currency: 'SEK',
       refunded_minor: 0,
       refund_pending: false,
+      refunds_listed: 0,
+      refunds_failed: 0,
       refunded_at: null,
       dispute: null,
       alarm_code: null,
@@ -422,7 +424,7 @@ describe('looks that are stored in another order than they began', () => {
     }
   });
 
-  it('what only grows is merged however early a look began; a dispute and what was given back are not', async () => {
+  it('what only grows is merged however early a look began, and so is a list of refunds that says more; a dispute is not', async () => {
     const p = await rig.start(shop);
     const began = await clock(p);
     await apply(p, look(p));
@@ -433,8 +435,9 @@ describe('looks that are stored in another order than they began', () => {
       disputes: [dispute('open')],
     });
     expect((await apply(p, early, { began })).payment).toMatchObject({
-      ...{ state: 'paid', refundedMinor: 0, dispute: null },
+      ...{ state: 'partly_refunded', refundedMinor: 100, dispute: null },
     });
+    expect(await refundEffectsOf(p)).toEqual([100]);
     expect(await mergedAt(p)).toBe(later);
     expect((await apply(p, early)).payment).toMatchObject({
       ...{ state: 'partly_refunded', refundedMinor: 100, dispute: 'open' },
