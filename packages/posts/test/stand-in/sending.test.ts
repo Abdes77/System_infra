@@ -78,13 +78,36 @@ describe('the cases for every wire', () => {
     expect(names).toContain('text: server_after at the sending');
     expect(names).toContain('text: answers that say nothing');
   });
-  it('find a network that doubles, or loses, a post', () => {
-    const doubling = () => {
-      const network = fresh('x');
-      return { ...stageOf('x', {})(), network: { ...network, fault: () => undefined } };
+  it('find a network that knows no faults, and one that loses the post', () => {
+    // `network` with one function of its own; a copy of the object would have none of the others.
+    const failure = (name: string, more: (network: ReturnType<typeof fresh>) => object) => {
+      const staged = () => {
+        const network = fresh('x');
+        const { handle, fault, standing } = network;
+        const own = {
+          handle: handle.bind(network),
+          fault: fault.bind(network),
+          standing: standing.bind(network),
+        };
+        return { ...stageOf('x', {})(), network: { ...own, ...more(network) } };
+      };
+      const one = wireCases(staged).find((each) => each.name === name);
+      if (one === undefined) throw new Error(`no case ${name}`);
+      try {
+        one.run();
+        return null;
+      } catch (error) {
+        return (error as Error).message;
+      }
     };
-    const one = wireCases(doubling).find(({ name }) => name === 'text: lost_before at the sending');
-    expect(() => one?.run()).toThrow();
+    const [out, lost] = ['text: goes out once and is found', 'text: lost_before at the sending'];
+    expect([failure(out, () => ({})), failure(lost, () => ({}))]).toEqual([null, null]);
+    expect(failure(lost, () => ({ fault: () => undefined }))).toBe(
+      'lost_before: 1 answers instead of 0',
+    );
+    expect(failure(out, () => ({ standing: () => [] }))).toBe(
+      '0 posts stand there after the sending, not 1',
+    );
   });
 });
 

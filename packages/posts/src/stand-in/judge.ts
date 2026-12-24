@@ -74,6 +74,8 @@ export function judgeFile(
     [!isMeasured, 'file_numbers'],
     [!isWellFormed(file.alt), 'not_well_formed'],
     [own.by === 'address' && !(file.url !== null && isAddress(file.url)), 'file_address'],
+    // One we upload is not fetched too: it would count as whole before a byte of it came.
+    [own.by === 'bytes' && file.url !== null, 'file_address'],
   ]);
   if (wrong !== null) return wrong;
   if (file.kind === 'picture') return rules.pictures && judgePicture(file, rules.pictures);

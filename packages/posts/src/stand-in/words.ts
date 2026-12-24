@@ -21,7 +21,11 @@ const SIGN = 'A-Za-z0-9\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u024F';
 const LABEL = `[${SIGN}](?:[${SIGN}-]*[${SIGN}])?`;
 /** Not directly after one of these: `a@b.example.com`, `my_host.example.com`, `/b.example.com`. */
 const NOT_AFTER = '(?<![A-Za-z0-9@#$_./-])';
-const START = new RegExp(`${NOT_AFTER}(?:https?://)?(?=[${SIGN}])`, 'gi');
+/** A certain one may follow a letter with an accent, which is no beginning of its own then. */
+const START = new RegExp(`${NOT_AFTER}https?://(?=[${SIGN}])`, 'gi');
+const DOUBTFUL_START = new RegExp(`${NOT_AFTER}(?=[${SIGN}])`, 'gi');
+/** After a name (1). No longer word than 256 signs is read, so that `a.com:a.com:...` stays quick. */
+const USER_INFO = `(?::[A-Za-z0-9._~:!$&'*+,;=%-]{0,256})?@`;
 const BLANK = '\uFFFC';
 
 const hits = (a: Span, all: readonly Span[]) => all.some((b) => a.from < b.to && b.from < a.to);
@@ -37,7 +41,8 @@ function take(pattern: string, text: string, at: number): string {
 function endOfAddress(text: string, at: number): number | null {
   const host = take(`${LABEL}(?:\\.${LABEL})+`, text, at);
   if (host === '' || text[at + host.length] === '_') return null;
-  if (take(`[${SIGN}._~:@!$&'*+,;=%-]*`, text, at).includes('@')) return null;
+  // User info is `host@` or `host:word@`. In `example.com,@anna` the address ends at the comma.
+  if (take(USER_INFO, text, at + host.length) !== '') return null;
   // The longest host with a known last label: X reads `example.com.nosuch` as `example.com` too.
   const labels = host.split('.');
   while (labels.length > 1 && !TLDS.has((labels.at(-1) ?? '').toLowerCase())) labels.pop();
@@ -69,21 +74,19 @@ function mailsIn(text: string, certain: readonly Span[]): Span[] {
 
 function look(text: string, wantCertain: boolean, taken: readonly Span[]): FoundAddress[] {
   const found: FoundAddress[] = [];
-  const start = new RegExp(START);
+  const start = new RegExp(wantCertain ? START : DOUBTFUL_START);
   let next = 0;
   for (let hit = start.exec(text); hit !== null; hit = start.exec(text)) {
     const from = hit.index;
     const host = from + hit[0].length;
-    if (wantCertain === (hit[0] !== '')) {
-      // Mails and certain addresses come in order, and so do the starts.
-      while (next < taken.length && (taken[next]?.to ?? 0) <= from) next += 1;
-      const end = endOfAddress(text, host);
-      const isTaken = end !== null && hits({ from, to: end }, taken.slice(next, next + 1));
-      if (end !== null && !isTaken) {
-        found.push({ from, to: end, certain: wantCertain });
-        start.lastIndex = end;
-        continue;
-      }
+    // Mails and certain addresses come in order, and so do the starts.
+    while (next < taken.length && (taken[next]?.to ?? 0) <= from) next += 1;
+    const end = endOfAddress(text, host);
+    const isTaken = end !== null && hits({ from, to: end }, taken.slice(next, next + 1));
+    if (end !== null && !isTaken) {
+      found.push({ from, to: end, certain: wantCertain });
+      start.lastIndex = end;
+      continue;
     }
     // No other part of the same label can begin one.
     start.lastIndex = Math.max(host, from + take(`[${SIGN}-]+`, text, from).length, from + 1);
@@ -110,9 +113,10 @@ export function marksIn(text: string): { hashtags: number; mentions: number } {
     const sorted = [...spans].sort((a, b) => a.from - b.from);
     let next = 0;
     let n = 0;
-    for (const { 0: found, index } of text.matchAll(pattern)) {
+    for (const { index } of text.matchAll(pattern)) {
       while (next < sorted.length && (sorted[next]?.to ?? 0) <= index) next += 1;
-      if (!hits({ from: index, to: index + found.length }, sorted.slice(next, next + 1))) n += 1;
+      // Only one that begins inside: in `＃日example.com` the hashtag stands before the address.
+      if (index < (sorted[next]?.from ?? Infinity)) n += 1;
     }
     return n;
   };
@@ -122,11 +126,20 @@ export function marksIn(text: string): { hashtags: number; mentions: number } {
   };
 }
 
-const DATES = [
-  /(?<![\d.\-/])\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2}(?![.\-/]?\d)/g,
-  /(?<![\d.\-/])(?:[012]?\d|3[01])([.\-/])(?:0?[1-9]|1[0-2])\1(?:\d{4}|\d{2})(?![.\-/]?\d)/g,
-  /(?<![\d.\-/])(?:0?[1-9]|1[0-2])([.\-/])(?:[012]?\d|3[01])\1(?:\d{4}|\d{2})(?![.\-/]?\d)/g,
-];
+const DAY = '(?:[012]?\\d|3[01])';
+const MONTH = '(?:0?[1-9]|1[0-2])';
+const DATE = [
+  '\\d{4}[./-]\\d{1,2}[./-]\\d{1,2}',
+  ...['\\.', '-', '/'].flatMap((sign) => [
+    `${DAY}${sign}${MONTH}${sign}(?:\\d{4}|\\d{2})`,
+    `${MONTH}${sign}${DAY}${sign}(?:\\d{4}|\\d{2})`,
+  ]),
+].join('|');
+/** A date, or the span from one to another, the first of which may lack its year or month (`01.02.-03.02.2027`). */
+const DATES = new RegExp(
+  `(?<![\\d./-])(?:(?:${DATE}|${DAY}\\.(?:${MONTH}\\.)?)[/-])?(?:${DATE})(?![./-]?\\d)`,
+  'g',
+);
 const PHONE = /(?<![\p{L}\p{N}])\(?(?:\+|(?=0))\d(?:[ \u00a0.\-/()]{0,2}\d){5,14}(?![\p{L}\p{N}])/u;
 const PHONE_334 =
   /(?<![\p{L}\p{N}])\(?\d{3}[ \u00a0.\-/()]{1,2}\d{3}[ \u00a0.\-/()]{1,2}\d{4}(?![\p{L}\p{N}])/u;
@@ -140,7 +153,7 @@ export function hasPhone(text: string): boolean {
     at = to;
   }
   rest += text.slice(at);
-  for (const date of DATES) rest = rest.replace(date, BLANK);
+  rest = rest.replace(DATES, BLANK);
   return PHONE.test(rest) || PHONE_334.test(rest);
 }
 

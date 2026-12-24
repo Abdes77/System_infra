@@ -756,6 +756,23 @@ describe('whose request it is, and its size', () => {
   });
 });
 
+describe('a file that is uploaded', () => {
+  it.each(['youtube', 'x', 'linkedin'] as const)('%s: is not taken by address', (network) => {
+    const net = createPretendedNetwork(rulesOf(network));
+    const wire = pretendedWire(network);
+    const r = wire.prepare(planOf(network, 'video'), NOTHING_PREPARED) as WireRequest;
+    const body = JSON.parse(r.body as string);
+    const file = body.files?.[0] ?? body;
+    const said = (url: string | null) => {
+      file.url = url;
+      const [answer] = net.handle({ ...r, body: JSON.stringify(body) }, { now: NOW, token });
+      return (answer && wire.errorOf(answer.response)?.code) ?? 'taken';
+    };
+    expect(said('https://files.example.com/v1')).toBe('file_address');
+    expect(said(null)).toBe('taken');
+  });
+});
+
 describe('uploads in parts', () => {
   /** The first `n` calls of a video, and then one part as told. */
   const partAt = (network: Network, bytes: number, parts: [from: number, to: number][]) => {
@@ -964,6 +981,21 @@ describe('the words the judge finds', () => {
       expect([none, found(none)]).toEqual([none, []]);
     }
   });
+  it('ends an address before a sign and a mention, and begins one behind a letter with an accent', () => {
+    const found = (text: string) =>
+      placesIn(text).addresses.map((one) => [text.slice(one.from, one.to), one.certain]);
+    expect(found('https://a.example.com,@b')).toEqual([['https://a.example.com', true]]);
+    expect(found('a.example.com!@b')).toEqual([['a.example.com', false]]);
+    expect(found('éhttps://a.example.com/b')).toEqual([['https://a.example.com/b', true]]);
+    for (const none of ['https://user.com:pw@example.com/a', 'https://user.com@example.com/a']) {
+      expect([none, found(none)]).toEqual([none, []]);
+    }
+    expect(lengthOf('https://a.co,@b', 'x_weighted')).toBe(26);
+  });
+  it('counts a hashtag and a mention that an address follows without a blank', () => {
+    expect(marksIn('#日a.example.com ＃a.example.com')).toEqual({ hashtags: 2, mentions: 0 });
+    expect(marksIn('＠a.example.com')).toEqual({ hashtags: 0, mentions: 1 });
+  });
   it('finds hashtags and mentions', () => {
     expect(marksIn('#boats a#b #1 https://a.example.com/#c ＃sea &#x /#y _#z #1a')).toEqual({
       hashtags: 3,
@@ -977,13 +1009,24 @@ describe('the words the judge finds', () => {
     });
   });
   it('finds phone numbers, and no dates or prices', () => {
-    for (const text of ['+46 8 123 456 78', '(+46) 8-123 456', '08-123 456', '(555) 123-4567']) {
+    for (const text of [
+      '+46 8 123 456 78',
+      '(+46) 8-123 456',
+      '08-123 456',
+      '(555) 123-4567',
+      '01.02.20271',
+      '0-01.02.2027',
+    ]) {
       expect([text, hasPhone(`Call ${text}.`)]).toEqual([text, true]);
     }
     for (const text of [
       '1 250 000 kr',
       '01.02.2027',
       '2027-03-01 12.30',
+      '01.02.2027-03.02.2027',
+      '01.02.-03.02.2027',
+      '01.-03.02.2027',
+      '2027-02-01/2027-02-05',
       '02/28/2027 10',
       'https://a.example.com/0812345678',
       'a08123456',
@@ -998,8 +1041,8 @@ describe('the words the judge finds', () => {
   });
   it('is quick with long texts', () => {
     // A search that starts anew at every sign would take minutes for some of these.
-    for (const text of ['ä', 'a.', 'a@', '#_', 'ä.', '0 ', 'a.com '].map((one) =>
-      one.repeat(30_000),
+    for (const text of ['ä', 'a.', 'a@', '#_', 'ä.', '0 ', 'a.com ', 'a.com:', 'a.com,', '01.'].map(
+      (one) => one.repeat(30_000),
     )) {
       expect(lengthOf(text, 'x_weighted')).toBeGreaterThan(0);
       marksIn(text);
