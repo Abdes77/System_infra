@@ -1,0 +1,48 @@
+# TUI01: hand-over at chain A's pause of 24 December 2026
+
+Pause: from about 08:30 UTC on 24 December until Tuesday 29 December 16:00 UTC (owner's 80 % rule, order 66; chain A's message of 07:11 UTC).
+Branch `claude/final-build-tui01`. The state is `autobuild/state.json`, the plan `autobuild/plan.json`, briefs `autobuild/steps/`.
+
+## Where it stands
+- 4 of 9 steps of part A are done, reviewed and pushed: S01 server answer `me.shell`, S02 locks and `shell.module`, S03 frame, S04 client.
+- Nothing is unreviewed and no agent is issued. The next step is S05 (main button and Ask; opus, high), not begun. `ab.mjs` is paused.
+- S04: `pnpm verify` exit 0 (72,585 passed), shell 335.28 kB. In its review gate `apps/admin/test/page-data.test.tsx` failed 8 tests in the first run and
+  passed in the second (another agent was using the machine at the time; the step does not touch that test).
+- The right-to-left dialog repair as one commit for other tracks (orders 246, 252, 256): `65177944218422b56aa13be2183b597cff0c46c0`, independently reviewed,
+  merged into this branch; its browser test passes here (5 of 5) and on main cc4631227 (5 of 5). `pnpm verify` was not run on that commit alone.
+
+## What comes next, in this order
+1. `node autobuild/ab.mjs` stays paused until this is done: merge `origin/main` (cc4631227 or newer) into the branch. The preview against 6eb2b25d1 had
+   ten conflicts: apps/client/src/page-data.ts, router.tsx, autobuild/kpi.json, docs/ARCHITECTURE.md, docs/DECISIONS.md, e2e/helpers.ts,
+   packages/runtime/src/index.ts, packages/server/src/procedures/device.ts, members.ts, org.ts. Then `pnpm install`, `pnpm db:setup`, `pnpm db:migrate`,
+   `pnpm verify`; main has new chunk groups in the client's build, so measure the shell again (`pnpm bundle:report`; step ceilings 336 and 340 kB),
+   and the lint rule for promises nobody waits for holds everywhere. The merge touches permissions code (members.ts, org.ts): have it reviewed.
+2. `node autobuild/ab.mjs resume`, then the loop: steps S05 to S09.
+3. Closing as CHAIN.md step 6, with one difference: archive to `autobuild/archive/TUI01A/`, never `TUI01` (that name marks the whole track merged);
+   keep `autobuild/specs/TUI01/` until part B closes. Pull request "Final build, TUI01 part A: the shared shell". TUI02, TUI04 and TUI10 wait for it.
+4. Then part B (sign-in and one's own account): new plan, ids from TUI01S10.
+
+## Traps
+- Never change plan, briefs, rules or state while an agent is issued: the gate restores them and fails. Pause, run the gate, change, validate, commit, resume.
+- `pnpm verify` takes 40 minutes here; the gate needs two calls of `--wait 570`.
+- `docs/BUILD_REPORT.md` has two rows `test:split`: `node tools/checks/report.mjs --extras` fails on this branch until main is merged.
+- The clone must not be shallow for `node tools/checks/frozen.mjs --reviewed`.
+- Fable reviews only under 70 % of the account's weekly Fable usage; otherwise opus/high and a line in `autobuild/FABLE_OWED.md`.
+- Not verified: a real iPhone's safe area; real Stripe prices. No real menu module is locked yet (only `domain` in Settings).
+
+- A screen of a module sold apart must export `entry` in `apps/client/src/screens/`; by its address alone it is "Page not found" while locked.
+- Open menus are not modal any more: the page behind can be scrolled with a mouse wheel.
+- `.claude/agents/*.md` were regenerated with `ab.mjs agents`; do it again if a merge changes `autobuild/RULES.md`.
+
+## Open, for the ready report and part B
+- The staff shell's header: three controls under 44 px at phone width and a second `<main>` (order 231): part B.
+- Notes and facts for part B: `autobuild/handoff/TUI01/`.
+
+Resumes when chain A's account does (its check-in, "Track TUI01 check-in", is switched off and has to be switched on again), or when another chain takes the
+track over on the board.
+
+Part B, collected so far (besides the first cut, `docs/design/part-59-screens-first-cut.md`, "TUI01"): one answer to `SIGNIN_REQUIRED` for every page that keeps
+what was typed; plain words for `NETWORK_NOT_ALLOWED`; a link from the sign-in policy page to `/settings/network`; the screen `/inbox?n=<id>`; keep
+`<SignInNote />` in `views/login.tsx`, and change the start in `app.tsx` only once TUI19's is in main; the record page's header with `PageHeader`; "me" in the
+builder's filter; the 24 px language switch in the phone header. To repair: a user with a second factor counts as signed in too early on the screen
+(`apps/client/src/api.ts:313`). Changes to sign-in need an independent Fable review; no message may tell a stranger whether an address has an account.
