@@ -16,6 +16,9 @@
 //                                   and the tenant's plan: the price's lookup key, when a plan
 //                                   with that key exists (tenant_set_plan; design 2.16)
 //   customer.subscription.deleted   the same: a cancelled subscription holds no seats
+// Before `invoice.paid` and `customer.subscription.updated` are applied, `secondInEvent` looks
+// whether they are about a subscription that charges beside the one the workspace keeps (an `unpaid`
+// one paid after another was bought): it is cancelled like any second one.
 // The id of an event is recorded before it is applied, except for a session of `billing.checkout`:
 // that one is applied first (applying it again changes nothing) and recorded after, so when Stripe
 // or the database fails in the middle, Stripe's next delivery of the event does the rest.
@@ -24,6 +27,7 @@
 import {
   AUDIT_LOG_SOURCE,
   type BillingDuplicate,
+  type BillingUnattachedReason,
   commitChange,
   getTenantDb,
   type PlatformApi,
@@ -109,8 +113,8 @@ export function subscriptionFields(sub: Stripe.Subscription): SubscriptionFields
   };
 }
 
-/** Whether a subscription is current: active, trialing or past due. */
-const isCurrent = (sub: Stripe.Subscription): boolean =>
+/** Whether a subscription (at Stripe, or its row) is current: active, trialing or past due. */
+const isCurrent = (sub: { status: string }): boolean =>
   (SEATED_STATUSES as readonly string[]).includes(sub.status);
 
 /** Rethrows anything but the named platform errors, which mean "nothing to change". */
@@ -202,7 +206,8 @@ class AlreadyWritten extends Error {}
  * delivers it again. In order: the kept subscription is looked up at Stripe, and when it has ended
  * there (its event is not here yet) its row is brought up to date and nothing is cancelled
  * (returns false: the caller attaches this one); then the cancel (one already cancelled counts),
- * the audit row (one per subscription), and last the trace. No refund: staff do that by hand.
+ * the audit row (one per subscription), and last the trace. Both say the kind: a second checkout, or
+ * an old subscription paid late. No refund: staff decide that by hand.
  */
 async function cancelDuplicate(
   api: PlatformApi,
@@ -221,11 +226,12 @@ async function cancelDuplicate(
     return false;
   }
   const outcome = await cancelSubscription(subscriptionId, { stripe });
-  // Ids only: no amount, address or card data.
+  // Ids and the kind only: no amount, address or card data.
   const detail = {
     keptSubscriptionId: trace.keptSubscriptionId,
     cancelledSubscriptionId: subscriptionId,
     invoiceId,
+    kind: trace.kind,
   };
   try {
     await commitChange(getTenantDb(tenantId), {
@@ -269,7 +275,8 @@ async function cancelDuplicate(
  * due), checked again with the save as one step per tenant (`attachSubscription`), so of two
  * sessions of one tenant completing at once only one is kept. Anything else is logged and ignored,
  * and a subscription not kept because the tenant has another current one, for no other reason, is
- * cancelled at once (`cancelDuplicate`): nobody pays twice for one workspace.
+ * cancelled at once (`cancelDuplicate`): nobody pays twice for one workspace. One that charges for
+ * this tenant and can be neither attached nor cancelled is told to staff (`billing_unattached_open`).
  * Then the subscription is kept (`keepSubscription`),
  * the tenant's plan follows the price's lookup key and the request path reads the change. The
  * trial's `trial_ends_at` stays as history: with a row in `auth.subscription` `billing_state` no
@@ -286,35 +293,45 @@ export async function attachTenantCheckout(
   if (!tenantId) return ignored(session.id, 'no tenant in its metadata');
   if (!subscriptionId) return ignored(session.id, 'no subscription');
   const runtime = await api.tenant_runtime(tenantId);
-  if (runtime?.status !== 'active') return ignored(session.id, 'no open tenant');
-  if (!(await organizationExists(tenantId, deps.db))) {
-    return ignored(session.id, 'the tenant has no organization');
-  }
+  if (!runtime) return ignored(session.id, 'no open tenant');
   const sub = await (deps.stripe ?? stripeClient()).subscriptions.retrieve(subscriptionId);
   if (tenantOfMetadata(sub.metadata) !== tenantId) {
     return ignored(session.id, 'the subscription names another owner');
+  }
+  const invoiceId = idOf(session.invoice) ?? idOf(sub.latest_invoice);
+  /** From here on the subscription is this tenant's: while it charges, staff hear of it. */
+  const unattached = async (code: BillingUnattachedReason, reason: string): Promise<false> => {
+    if (isCurrent(sub)) await api.billing_unattached_open(tenantId, sub.id, invoiceId, code);
+    return ignored(session.id, reason);
+  };
+  if (runtime.status !== 'active') return unattached('workspace_closed', 'no open tenant');
+  if (!(await organizationExists(tenantId, deps.db))) {
+    return ignored(session.id, 'the tenant has no organization');
   }
   const row = await findSubscription(sub.id, deps.db);
   if (row && row.tenantId !== tenantId) return ignored(session.id, "another tenant's subscription");
   // Looked at before the tenant's own subscriptions: what is another tenant's is never cancelled.
   const customerId = idOf(sub.customer);
   const holder = customerId ? await tenantOfCustomer(customerId, deps.db) : null;
-  if (holder && holder !== tenantId) return ignored(session.id, "another tenant's customer");
-  const invoiceId = idOf(session.invoice) ?? idOf(sub.latest_invoice);
+  if (holder && holder !== tenantId) {
+    return unattached('customer_of_another_workspace', "another tenant's customer");
+  }
   /** True when this is a second subscription, which is cancelled now. */
   const cancelledAsSecond = async (): Promise<boolean> => {
     const trace = await api.billing_duplicate_open(tenantId, sub.id, invoiceId);
     return trace !== null && cancelDuplicate(api, deps, tenantId, sub.id, invoiceId, trace);
   };
-  // A repeated attach of the same subscription (completed, then async-paid) only updates its row.
-  if (!row && (await subscriptionSeats(tenantId, deps.db)) !== null) {
+  // A repeated attach of the same subscription (completed, then async-paid) only updates its row;
+  // one whose row had ended and that charges again beside another is a second one all the same.
+  const maybeSecond = !row || (isCurrent(sub) && !isCurrent(row));
+  if (maybeSecond && (await subscriptionSeats(tenantId, deps.db)) !== null) {
     if (await cancelledAsSecond()) {
       return ignored(session.id, 'the tenant has another current subscription');
     }
   }
   if (customerId) {
     const own = await customerOfTenant(tenantId, deps.db);
-    if (own && own !== customerId) return ignored(session.id, "not the tenant's customer");
+    if (own && own !== customerId) return unattached('other_customer', "not the tenant's customer");
   }
   // The check above and the save as one step under a lock on the tenant (migration 0645): another
   // session of the tenant attached a moment ago is seen here, and this one is not kept.
@@ -329,6 +346,45 @@ export async function attachTenantCheckout(
   // What refused it is gone again (the other subscription ended meanwhile): a paid subscription is
   // neither dropped nor cancelled for that, the next delivery of the event decides afresh.
   throw new Error(`billing: Checkout session ${session.id} could not be attached yet`);
+}
+
+/**
+ * The net for a subscription that charges beside the one the tenant keeps, seen in an event that is
+ * not its session's: one whose row had ended (`unpaid`, `paused`; `billing.checkout` sells another
+ * then) and that is current again, or, when an invoice was paid (`paidFor`: the metadata the invoice
+ * carries), one this server never attached. What Stripe says now decides, not the event, which may
+ * be an old one. Runs before the event is recorded, so a failure is delivered again; it writes
+ * nothing for any other subscription. Answers `cancelled`; `over` when the subscription is not
+ * current at Stripe; null when it is no second one.
+ */
+async function secondInEvent(
+  api: PlatformApi,
+  deps: BillingDeps,
+  subscriptionId: string | null,
+  invoiceId: string | null,
+  paidFor?: Stripe.Metadata | null,
+): Promise<'cancelled' | 'over' | null> {
+  if (!subscriptionId) return null;
+  const row = await findSubscription(subscriptionId, deps.db);
+  if (row && isCurrent(row)) return null;
+  const tenantId = row?.tenantId ?? tenantOfMetadata(paidFor);
+  if (!tenantId || (await subscriptionSeats(tenantId, deps.db)) === null) return null;
+  const sub = await (deps.stripe ?? stripeClient()).subscriptions.retrieve(subscriptionId);
+  if (!isCurrent(sub)) return 'over';
+  // As for a paid session: only this tenant's own is ever cancelled.
+  if (!row && tenantOfMetadata(sub.metadata) !== tenantId) return null;
+  const customerId = idOf(sub.customer);
+  const holder = customerId ? await tenantOfCustomer(customerId, deps.db) : null;
+  if (holder && holder !== tenantId) return null;
+  if ((await api.tenant_runtime(tenantId))?.status !== 'active') return null;
+  const invoice = invoiceId ?? idOf(sub.latest_invoice);
+  const trace = await api.billing_duplicate_open(tenantId, sub.id, invoice);
+  if (!trace) return null;
+  if (await cancelDuplicate(api, deps, tenantId, sub.id, invoice, trace)) return 'cancelled';
+  // The one kept has ended at Stripe: the event makes this one current. Without a row the session's
+  // event attaches it, and settles the trace.
+  if (row) await api.billing_duplicate_settle(sub.id, 'kept');
+  return null;
 }
 
 /** Whether a session was made by `billing.checkout`: it names a tenant and no signup. */
@@ -432,6 +488,24 @@ export async function onBillingEvent(
   ) {
     await checkoutCompleted(api, deps, event.data.object);
     return api.billing_event_once(event.id);
+  }
+  if (event.type === 'customer.subscription.updated' && isCurrent(event.data.object)) {
+    // A second one does not become the workspace's, nor does an old event revive one that is over.
+    const sub = event.data.object;
+    if (await secondInEvent(api, deps, sub.id, idOf(sub.latest_invoice))) {
+      return api.billing_event_once(event.id);
+    }
+  }
+  if (event.type === 'invoice.paid') {
+    const invoice = event.data.object;
+    const { subscriptionId } = invoiceRefs(invoice);
+    const metadata = invoice.parent?.subscription_details?.metadata;
+    // Its payment says nothing about the subscription the workspace keeps.
+    if (
+      (await secondInEvent(api, deps, subscriptionId, invoice.id ?? null, metadata)) === 'cancelled'
+    ) {
+      return api.billing_event_once(event.id);
+    }
   }
   if (!(await api.billing_event_once(event.id))) return false;
   switch (event.type) {

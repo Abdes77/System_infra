@@ -275,6 +275,15 @@ export const functions: PlatformInputs = {
       { type: 'text', value: () => 'cancelled' },
     ],
   },
+  // An id of B that names no tenant writes nothing (migration 5980).
+  billing_unattached_open: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'sub_k1_unattached' },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => 'other_customer' },
+    ],
+  },
   // Both take A's own host: it is reserved or taken, so a swapped tenant id (B's) still changes
   // nothing of B; `domain_activate` answers the custom domains of the tenant named, none for B.
   domain_request: {

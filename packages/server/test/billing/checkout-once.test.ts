@@ -333,6 +333,62 @@ describe('one open session per workspace', () => {
     expect(payable(t.tenantId)).toEqual([third.id]);
   });
 
+  it('a subscription is attached while the session is made: a later purchase never gets that dead session', async () => {
+    // Stripe answers the first key with the session as it was, `open`, for a day.
+    const t = await tenant();
+    const api = platformApi();
+    const subscription = `sub_${newId()}`;
+    const attachedMeanwhile = {
+      ...api,
+      billing_checkout_store: async (...args: Parameters<typeof api.billing_checkout_store>) => {
+        await platformSql(
+          `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status, seats)
+           values ($1::uuid, 'standard', $2::uuid, $3, 'active', 1) on conflict do nothing`,
+          [newId(), t.tenantId, subscription],
+        );
+        return api.billing_checkout_store(...args);
+      },
+    };
+    expect(await refusal(checkout(t, 1, plans.one, { platform: attachedMeanwhile }))).toBe(
+      'has_subscription',
+    );
+    expect(payable(t.tenantId)).toEqual([]);
+    await platformSql(
+      `update auth.subscription set status = 'canceled' where stripe_subscription_id = $1`,
+      [subscription],
+    );
+    const next = await checkout(t);
+    expect(payable(t.tenantId)).toEqual([next.id]);
+  });
+
+  it.each(['unpaid', 'paused'] as const)(
+    'a first payment that failed later and left its subscription %s does not shut the workspace out',
+    async (status) => {
+      const t = await tenant();
+      const first = await checkout(t);
+      const lost = await pay(first.id);
+      stored(first.id).payment_status = 'unpaid';
+      expect(await refusal(checkout(t))).toBe('payment_processing');
+      atStripe(lost).status = status;
+      const next = await checkout(t);
+      const kept = await pay(next.id, true);
+      expect((await subscriptionsOf(t.tenantId)).map((r) => r.stripe_subscription_id)).toEqual([
+        kept,
+      ]);
+      // It is paid after all: money for a second subscription, cancelled at once.
+      await rig.mock.renew(lost, 'paid');
+      expect(charging(t.tenantId)).toEqual([kept]);
+      expect((await traces(t.tenantId)).map((r) => r.params)).toEqual([
+        expect.objectContaining({
+          keptSubscriptionId: kept,
+          duplicateSubscriptionId: lost,
+          kind: 'second_checkout',
+          state: 'cancelled',
+        }),
+      ]);
+    },
+  );
+
   it('Stripe fails between expire and create: the next try works and one session can be paid', async () => {
     const t = await tenant();
     const first = await checkout(t);
@@ -450,6 +506,7 @@ describe('the net: a second paid subscription', () => {
             keptSubscriptionId: kept,
             cancelledSubscriptionId: second,
             invoiceId: invoice,
+            kind: 'second_checkout',
             outcome: 'cancelled',
           },
           object_kind: 'tenant',
@@ -471,6 +528,7 @@ describe('the net: a second paid subscription', () => {
             keptSubscriptionId: kept,
             duplicateSubscriptionId: second,
             invoiceId: invoice,
+            kind: 'second_checkout',
             state: 'cancelled',
           },
           resolved: false,
@@ -491,8 +549,10 @@ describe('the net: a second paid subscription', () => {
       expect.objectContaining({
         severity: 'critical',
         resolved: false,
+        code: 'billing_duplicate',
         params: expect.objectContaining({
           duplicateSubscriptionId: second,
+          kind: 'second_checkout',
           state: 'not_cancelled_yet',
         }),
       }),
@@ -502,11 +562,14 @@ describe('the net: a second paid subscription', () => {
     expect(await deliver(event)).toBe(200);
     expect(cancel).toHaveBeenCalledTimes(2);
     expect(charging(t.tenantId)).toEqual([kept]);
-    expect(await audits(t.tenantId)).toHaveLength(1);
+    expect((await audits(t.tenantId)).map((r) => r.detail)).toEqual([
+      expect.objectContaining({ cancelledSubscriptionId: second, kind: 'second_checkout' }),
+    ]);
     expect(await traces(t.tenantId)).toEqual([
       expect.objectContaining({
         severity: 'warning',
-        params: expect.objectContaining({ state: 'cancelled' }),
+        code: 'billing_duplicate',
+        params: expect.objectContaining({ kind: 'second_checkout', state: 'cancelled' }),
       }),
     ]);
   });
@@ -634,6 +697,129 @@ describe('the net: a second paid subscription', () => {
     expect(current).toEqual([dead ? kept : second]);
   });
 
+  /** The subscription of `t` went unpaid, the workspace bought another, and its events came. */
+  async function boughtAfterUnpaid() {
+    const t = await tenant();
+    const old = await pay((await checkout(t)).id, true);
+    atStripe(old).status = 'unpaid';
+    expect(await deliver(buildEvent('customer.subscription.updated', atStripe(old)))).toBe(200);
+    const kept = await pay((await checkout(t)).id, true);
+    expect(charging(t.tenantId).sort()).toEqual([old, kept].sort());
+    return { t, old, kept };
+  }
+  const currentOf = async (tenantId: string) =>
+    (await subscriptionsOf(tenantId))
+      .filter((r) => ['active', 'trialing', 'past_due'].includes(String(r.status)))
+      .map((r) => r.stripe_subscription_id);
+
+  it.each(['customer.subscription.updated', 'invoice.paid'] as const)(
+    'an unpaid subscription is paid after another was bought (%s): it is cancelled once, with a trace',
+    async (type) => {
+      const { t, old, kept } = await boughtAfterUnpaid();
+      const sent = rig.held.length;
+      await rig.hold(() => rig.mock.renew(old, 'paid'));
+      const held = rig.held.slice(sent).map((p) => JSON.parse(p) as Stripe.Event);
+      const event = held.find((e) => e.type === type);
+      if (!event) throw new Error(`the stand-in sent no ${type}`);
+      const cancel = vi.spyOn(rig.stripe.subscriptions, 'cancel');
+      // The cancel fails: the event is delivered again, and not taken for done.
+      cancel.mockRejectedValueOnce(serverError());
+      expect(await deliver(event)).toBeGreaterThanOrEqual(500);
+      expect((await traces(t.tenantId))[0]).toMatchObject({
+        severity: 'critical',
+        code: 'billing_duplicate_late',
+        params: { kind: 'late_payment', state: 'not_cancelled_yet' },
+      });
+      for (const again of [event, event, ...held]) expect(await deliver(again)).toBe(200);
+      expect(cancel.mock.calls.map((c) => c[0])).toEqual([old, old]);
+      expect(charging(t.tenantId)).toEqual([kept]);
+      expect(await currentOf(t.tenantId)).toEqual([kept]);
+      expect((await audits(t.tenantId)).map((r) => r.detail)).toEqual([
+        expect.objectContaining({ cancelledSubscriptionId: old, kind: 'late_payment' }),
+      ]);
+      expect(await traces(t.tenantId)).toEqual([
+        expect.objectContaining({
+          key: `billing_duplicate:${old}`,
+          rule: 'billing_duplicate',
+          code: 'billing_duplicate_late',
+          severity: 'warning',
+          resolved: false,
+          params: expect.objectContaining({
+            keptSubscriptionId: kept,
+            duplicateSubscriptionId: old,
+            kind: 'late_payment',
+            state: 'cancelled',
+          }),
+        }),
+      ]);
+    },
+  );
+
+  it('an old event of a subscription that ended revives nothing and cancels nothing', async () => {
+    const { t, old, kept } = await boughtAfterUnpaid();
+    const stale = buildEvent('customer.subscription.updated', {
+      ...atStripe(old),
+      status: 'active',
+    });
+    const cancel = vi.spyOn(rig.stripe.subscriptions, 'cancel');
+    expect(await deliver(stale)).toBe(200);
+    expect(cancel).not.toHaveBeenCalled();
+    expect(await currentOf(t.tenantId)).toEqual([kept]);
+    expect(await traces(t.tenantId)).toEqual([]);
+  });
+
+  it('an unpaid subscription is paid when the other one has ended at Stripe: it is the one again', async () => {
+    const { t, old, kept } = await boughtAfterUnpaid();
+    await rig.hold(() => rig.stripe.subscriptions.cancel(kept));
+    const cancel = vi.spyOn(rig.stripe.subscriptions, 'cancel');
+    await rig.mock.renew(old, 'paid');
+    expect(cancel).not.toHaveBeenCalled();
+    expect(await currentOf(t.tenantId)).toEqual([old]);
+    expect(await traces(t.tenantId)).toEqual([
+      expect.objectContaining({
+        resolved: true,
+        params: expect.objectContaining({ state: 'kept' }),
+      }),
+    ]);
+  });
+
+  it('a paid subscription of another customer, when the first ended: staff are told, and its next payment beside a new one ends it', async () => {
+    const { t, kept, second, event, invoice } = await paidTwice();
+    await rig.stripe.subscriptions.cancel(kept);
+    const cancel = vi.spyOn(rig.stripe.subscriptions, 'cancel');
+    for (const again of [event, { ...event, id: `evt_${newId()}` }]) {
+      expect(await deliver(again)).toBe(200);
+    }
+    expect(cancel).not.toHaveBeenCalled();
+    expect(await currentOf(t.tenantId)).toEqual([]);
+    expect(await traces(t.tenantId)).toEqual([
+      {
+        key: `billing_unattached:${second}`,
+        rule: 'billing_unattached',
+        code: 'billing_unattached',
+        severity: 'critical',
+        subject_kind: 'tenant',
+        params: {
+          tenantId: t.tenantId,
+          subscriptionId: second,
+          invoiceId: invoice,
+          reason: 'other_customer',
+        },
+        resolved: false,
+      },
+    ]);
+    // The workspace buys anew; the one nobody got charges again beside it, and is cancelled.
+    const bought = await pay((await checkout(t)).id, true);
+    await rig.mock.renew(second, 'paid');
+    expect(cancel.mock.calls.map((c) => c[0])).toEqual([second]);
+    expect(charging(t.tenantId)).toEqual([bought]);
+    const ended = (await traces(t.tenantId)).map((r) => [r.code, r.resolved]);
+    expect(ended).toEqual([
+      ['billing_unattached', true],
+      ['billing_duplicate', false],
+    ]);
+  });
+
   it('the kept subscription ended at Stripe and its event is not here: the paid one is attached, not cancelled', async () => {
     const { t, kept, second, event } = await paidTwice(true);
     await rig.hold(() => rig.stripe.subscriptions.cancel(kept));
@@ -657,7 +843,7 @@ describe('the net: a second paid subscription', () => {
     ]);
   });
 
-  it('every other reason to ignore a session cancels nothing and leaves no trace', async () => {
+  it('every other reason to ignore a session cancels nothing, and staff hear of one that charges', async () => {
     const [a, b] = [await tenant(), await tenant()];
     const stray = await strayCheckout(a);
     const subA = await pay((await checkout(a)).id, true);
@@ -689,10 +875,17 @@ describe('the net: a second paid subscription', () => {
     atStripe(subB).metadata = { tenantId: a.tenantId };
     expect(await reasonOf({ subscription: subB })).toBe("another tenant's subscription");
     atStripe(subB).metadata = metadataB;
+    // Nothing of A's charges so far.
+    expect([...(await traces(a.tenantId)), ...(await traces(b.tenantId))]).toEqual([]);
+    /** The one alert of A: about its paid subscription that nobody gets. */
+    const told = async () =>
+      (await traces(a.tenantId)).map((r) => [r.key, (r.params as { reason?: string }).reason]);
     // B's customer, while A has a current subscription of its own: still not ours to cancel.
     const customerA = customerAt(paidA);
     atStripe(paidA).customer = customerAt(subB);
     expect(await reasonOf()).toBe("another tenant's customer");
+    const key = `billing_unattached:${paidA}`;
+    expect(await told()).toEqual([[key, 'customer_of_another_workspace']]);
     atStripe(paidA).customer = customerA;
     const setStatus = (status: string) =>
       platformSql('update platform.tenants set status = $2 where id = $1::uuid', [
@@ -701,17 +894,17 @@ describe('the net: a second paid subscription', () => {
       ]);
     await setStatus('closed');
     expect(await reasonOf()).toBe('no open tenant');
+    expect(await told()).toEqual([[key, 'workspace_closed']]);
     await setStatus('active');
     // A's own subscription ended, so this one is no second subscription, but of another customer.
     await rig.stripe.subscriptions.cancel(subA);
     expect(await reasonOf()).toBe("not the tenant's customer");
+    expect(await told()).toEqual([[key, 'other_customer']]);
 
     expect(cancel.mock.calls.map((c) => c[0])).toEqual([subA]);
     expect([atStripe(paidA).status, atStripe(subB).status]).toEqual(['active', 'active']);
-    for (const t of [a, b]) {
-      expect(await traces(t.tenantId)).toEqual([]);
-      expect(await audits(t.tenantId)).toEqual([]);
-    }
+    expect(await traces(b.tenantId)).toEqual([]);
+    for (const t of [a, b]) expect(await audits(t.tenantId)).toEqual([]);
   });
 
   it('writes ids only to the log, the audit row and the trace', async () => {

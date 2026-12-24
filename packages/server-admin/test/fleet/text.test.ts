@@ -22,7 +22,24 @@ const RULES: Record<string, Record<string, string | number>> = {
     keptSubscriptionId: 'sub_kept',
     duplicateSubscriptionId: 'sub_second',
     invoiceId: 'in_second',
+    kind: 'second_checkout',
     state: 'not_cancelled_yet',
+  },
+  // The same rule for an old subscription paid late (migration 5980).
+  billing_duplicate_late: {
+    tenantId: TENANT,
+    keptSubscriptionId: 'sub_kept',
+    duplicateSubscriptionId: 'sub_old',
+    invoiceId: 'in_old',
+    kind: 'late_payment',
+    state: 'cancelled',
+  },
+  // The same webhook (migration 5980).
+  billing_unattached: {
+    tenantId: TENANT,
+    subscriptionId: 'sub_lost',
+    invoiceId: 'in_lost',
+    reason: 'other_customer',
   },
 };
 
@@ -43,6 +60,16 @@ describe('alertText', () => {
         expect(`${title} ${body}`, `${code}: ${value}`).toContain(String(value));
       }
     }
+  });
+
+  it('says only for an old subscription paid late that it is not simply refunded', () => {
+    const owed =
+      'A late payment of an old invoice may be owed for a past period and is not simply refunded';
+    const textOf = (code: string) => alertText(code, RULES[code]).body;
+    expect(textOf('billing_duplicate_late')).toContain(owed);
+    expect(textOf('billing_duplicate_late')).not.toContain('refund the invoice');
+    expect(textOf('billing_duplicate')).not.toContain('owed');
+    expect(textOf('billing_duplicate')).toContain('refund the invoice by hand');
   });
 
   it('fills {{name}} from the params and leaves a missing one as written', () => {

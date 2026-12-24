@@ -125,6 +125,8 @@ const SURFACE: Record<string, Surface> = {
   billing_checkout_store: at('CF-7'),
   billing_duplicate_open: at('CF-7'),
   billing_duplicate_settle: at('CF-7'),
+  // The same step's alert about a paid subscription that is attached to nobody (migration 5980).
+  billing_unattached_open: at('CF-7'),
   // CF-8: domains, usage, funnel, job cursors, templates, the staff name of a hand-off, the stage,
   // and the reference rates (public data of no tenant, track T14P; migration 1499 puts pg_temp last).
   billing_stage: at('CF-8'),

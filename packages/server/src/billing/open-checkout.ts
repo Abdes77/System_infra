@@ -16,15 +16,20 @@
 //  3. The customer pays while the session is expired: Stripe does one of the two. Expire then
 //     fails, the session is read again and is complete: refused.
 //  4. Paid, the event not here yet: `payment_processing`, never a second session. Once the event
-//     was here (the subscription has a row, or ended at Stripe) a new purchase is allowed.
+//     was here (the subscription has a row, or ended at Stripe) a new purchase is allowed. So it is
+//     for one that is `unpaid` or `paused`: it charges nothing, and were it paid after all beside
+//     the new one, the net cancels it (`secondInEvent` in ./events.ts).
 //  5. The event never comes: after ten minutes the paid session is attached from here, as its event
-//     would have done, so the refusal of 4 cannot shut a customer out for good.
+//     would have done, so the refusal of 4 cannot shut a customer out for good. When it cannot be
+//     attached, staff hear of it (alert `billing_unattached`), and the refusal ends when they cancel
+//     that subscription at Stripe.
 //  6. Stripe fails between expire and create: the version is raised, because Stripe answers a key's
 //     500 again for a day; the next try has a new key.
 //  7. The process dies, or the database fails, between create and store: that address was never
 //     given to anybody; the next try gets the same session by the same key, or one that has run
 //     out, which is not handed out (the version is raised, a new one is made).
-//  8. A subscription is attached meanwhile: the store refuses, the next round says so.
+//  8. A subscription is attached meanwhile: the store refuses, the next round says so. The version
+//     is raised before the new session is expired: its key answers it, as it was, for a day.
 //  9. A session handed out before this step is not known here: the net (`attachTenantCheckout`).
 import { createHash } from 'node:crypto';
 import { type PlatformApi, platformApi } from '@erp/db';
@@ -40,6 +45,14 @@ export const EVENT_OVERDUE_SECONDS = 600;
 const MIN_LEFT_SECONDS = 60;
 /** Requests that lose the store start again; so many times. */
 const ROUNDS = 5;
+
+/** A subscription that charges nothing (any more, or until somebody pays or resumes it by hand). */
+const OVER_STATUSES: ReadonlySet<string> = new Set([
+  'canceled',
+  'incomplete_expired',
+  'unpaid',
+  'paused',
+]);
 
 /** The session to send the browser to, or why there is none. */
 export type OpenCheckout =
@@ -70,7 +83,7 @@ async function afterPayment(
     // Its event was here. Were the subscription current, `billing_checkout_store` would refuse.
     if (await findSubscription(subscriptionId, deps.db)) return null;
     const sub = await stripe.subscriptions.retrieve(subscriptionId);
-    if (sub.status === 'canceled' || sub.status === 'incomplete_expired') return null;
+    if (OVER_STATUSES.has(sub.status)) return null;
     if (
       session.payment_status !== 'unpaid' &&
       sub.created < nowSeconds() - EVENT_OVERDUE_SECONDS &&
@@ -163,11 +176,18 @@ export async function openCheckoutOnce(
     );
     if (stored && session) return { session };
     if (stored) continue;
-    // Another request was first. This session's address was given to nobody: expired as a courtesy,
-    // unless it is the very session the other one stored.
-    if ((await api.billing_checkout_session(tenantId)).sessionId !== made.id) {
-      await stripe.checkout.sessions.expire(made.id).catch(() => {});
+    // Another request was first, or a subscription is current by now. This session's address was
+    // given to nobody: expired as a courtesy, unless it is the very session the other one stored.
+    const now = await api.billing_checkout_session(tenantId);
+    if (now.sessionId === made.id) continue;
+    // The version did not move (race 8): this key would go on answering the session expired here.
+    if (
+      now.version === version &&
+      !(await api.billing_checkout_store(tenantId, version, null, null))
+    ) {
+      continue;
     }
+    await stripe.checkout.sessions.expire(made.id).catch(() => {});
   }
   throw new Error('billing: too many Checkout requests of one workspace at once');
 }

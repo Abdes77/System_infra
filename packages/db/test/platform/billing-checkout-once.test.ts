@@ -1,7 +1,8 @@
-// Migration 5980 (TUI08S12a): the stored Checkout session of a tenant changes only from the version
-// that was read, and the trace of a second paid subscription is one alert per subscription.
+// Migration 5980 (TUI08S12a): the stored Checkout session of a tenant changes only from
+// the version that was read, and the trace of a second paid subscription, or of one that nobody
+// gets, is one alert per subscription.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { platformApi } from '../../src/index.ts';
+import { type BillingUnattachedReason, platformApi } from '../../src/index.ts';
 import { createTestTenant, newTenantId as uuid, withConn } from '../../src/testing.ts';
 
 const api = () => platformApi('client');
@@ -120,7 +121,11 @@ describe('billing_duplicate_open and billing_duplicate_settle', () => {
       [1, 2, 3].map(() => api().billing_duplicate_open(t, dup, 'in_1')),
     );
     for (const answer of answers) {
-      expect(answer).toEqual({ keptSubscriptionId: kept, state: 'not_cancelled_yet' });
+      expect(answer).toEqual({
+        keptSubscriptionId: kept,
+        state: 'not_cancelled_yet',
+        kind: 'second_checkout',
+      });
     }
     const key = `billing_duplicate:${dup}`;
     const params = {
@@ -128,6 +133,7 @@ describe('billing_duplicate_open and billing_duplicate_settle', () => {
       keptSubscriptionId: kept,
       duplicateSubscriptionId: dup,
       invoiceId: 'in_1',
+      kind: 'second_checkout',
     };
     expect(await alerts(t)).toEqual([
       {
@@ -143,6 +149,7 @@ describe('billing_duplicate_open and billing_duplicate_settle', () => {
     expect(await api().billing_duplicate_open(t, dup, 'in_1')).toEqual({
       keptSubscriptionId: kept,
       state: 'cancelled',
+      kind: 'second_checkout',
     });
     expect(await alerts(t)).toEqual([
       { key, severity: 'warning', params: { ...params, state: 'cancelled' }, resolved: false },
@@ -173,5 +180,72 @@ describe('billing_duplicate_open and billing_duplicate_settle', () => {
     expect(await api().billing_duplicate_open(a, 'not an id', null)).toBeNull();
     for (const t of [a, b, none]) expect(await alerts(t)).toEqual([]);
     expect(await api().billing_duplicate_settle(stripeId(), 'cancelled')).toBe(false);
+  });
+
+  it('opens one for a subscription whose own row has ended, only for its own tenant', async () => {
+    const [t, other] = [await tenant(), await tenant()];
+    const kept = await subscribe(t);
+    await subscribe(other);
+    const back = await subscribe(t, 'unpaid');
+    expect(await api().billing_duplicate_open(other, back, null)).toBeNull();
+    expect(await alerts(other)).toEqual([]);
+    const opened = {
+      keptSubscriptionId: kept,
+      state: 'not_cancelled_yet',
+      kind: 'late_payment',
+    };
+    expect(await api().billing_duplicate_open(t, back, 'in_1')).toEqual(opened);
+    // The kind is the trace's: it stays, whatever became of the row, and when it is settled.
+    await sql('delete from auth.subscription where stripe_subscription_id = $1', [back]);
+    expect(await api().billing_duplicate_open(t, back, 'in_1')).toEqual(opened);
+    expect(await api().billing_duplicate_settle(back, 'cancelled')).toBe(true);
+    const [alert, ...more] = await sql(
+      'select key, rule, code, params from platform.alerts where subject_id = $1',
+      [t],
+    );
+    expect(more).toEqual([]);
+    expect(alert).toMatchObject({
+      key: `billing_duplicate:${back}`,
+      rule: 'billing_duplicate',
+      code: 'billing_duplicate_late',
+      params: { kind: 'late_payment', state: 'cancelled' },
+    });
+  });
+});
+
+describe('billing_unattached_open', () => {
+  const unattached = (t: string, sub: string, reason = 'other_customer') =>
+    api().billing_unattached_open(t, sub, 'in_1', reason as BillingUnattachedReason);
+
+  it('keeps one open alert per subscription, with the last reason, until it is settled', async () => {
+    const [t, other] = [await tenant(), await tenant()];
+    const sub = stripeId();
+    expect(await unattached(t, sub)).toBe(true);
+    expect(await unattached(t, sub, 'workspace_closed')).toBe(true);
+    // Another tenant's alert of the same subscription is not rewritten.
+    expect(await unattached(other, sub)).toBe(false);
+    const row = {
+      key: `billing_unattached:${sub}`,
+      severity: 'critical',
+      params: {
+        tenantId: t,
+        subscriptionId: sub,
+        invoiceId: 'in_1',
+        reason: 'workspace_closed',
+      },
+    };
+    expect(await alerts(t)).toEqual([{ ...row, resolved: false }]);
+    await api().billing_duplicate_settle(sub, 'kept');
+    expect(await alerts(t)).toEqual([{ ...row, resolved: true }]);
+    expect(await alerts(other)).toEqual([]);
+  });
+
+  it('writes nothing for an attached subscription, an unknown tenant or reason, or no id', async () => {
+    const t = await tenant();
+    expect(await unattached(t, await subscribe(t))).toBe(false);
+    expect(await unattached(uuid(), stripeId())).toBe(false);
+    expect(await unattached(t, stripeId(), 'because')).toBe(false);
+    expect(await unattached(t, 'not an id')).toBe(false);
+    expect(await alerts(t)).toEqual([]);
   });
 });

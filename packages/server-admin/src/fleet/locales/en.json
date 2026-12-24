@@ -26,7 +26,15 @@
     },
     "billing_duplicate": {
       "title": "A workspace paid for a second subscription",
-      "body": "Workspace {{tenantId}} paid for subscription {{duplicateSubscriptionId}} (invoice {{invoiceId}}) while it keeps subscription {{keptSubscriptionId}}. State of the second one: {{state}}. cancelled: it was cancelled at once and charges nothing more; refund the invoice by hand in Stripe. not_cancelled_yet: Stripe has not confirmed the cancellation; it is tried again by itself, and if this stays, cancel the second subscription by hand in Stripe and then refund the invoice."
+      "body": "Workspace {{tenantId}} paid for subscription {{duplicateSubscriptionId}} (invoice {{invoiceId}}) while it keeps subscription {{keptSubscriptionId}}. Kind: {{kind}}, a second checkout was paid. State of the second one: {{state}}. cancelled: it was cancelled at once and charges nothing more; refund the invoice by hand in Stripe. not_cancelled_yet: Stripe has not confirmed the cancellation; it is tried again by itself, and if this stays, cancel the second subscription by hand in Stripe and then refund the invoice."
+    },
+    "billing_duplicate_late": {
+      "title": "A workspace paid late for an old subscription",
+      "body": "Workspace {{tenantId}} paid for its old subscription {{duplicateSubscriptionId}} (invoice {{invoiceId}}) while it keeps subscription {{keptSubscriptionId}}. Kind: {{kind}}. A late payment of an old invoice may be owed for a past period and is not simply refunded: check first which period the invoice is for. State of the old one: {{state}}. cancelled: it was cancelled at once and charges nothing more. not_cancelled_yet: Stripe has not confirmed the cancellation; it is tried again by itself, and if this stays, cancel the old subscription by hand in Stripe."
+    },
+    "billing_unattached": {
+      "title": "A workspace pays for a subscription it does not get",
+      "body": "Workspace {{tenantId}} paid for subscription {{subscriptionId}} (invoice {{invoiceId}}), but it could not be attached ({{reason}}) and was not cancelled, so it goes on charging. workspace_closed: the workspace is closed. other_customer: the workspace belongs to another customer in Stripe. customer_of_another_workspace: the paying customer belongs to another workspace. Look at the subscription in Stripe, cancel it there and refund the invoice by hand; the workspace can then buy again."
     },
     "rollout_paused": {
       "title": "A rollout stopped after wave {{wave}}",

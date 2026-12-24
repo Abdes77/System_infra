@@ -187,11 +187,21 @@ export interface StoredCheckout {
   /** Raised by every change; `billing_checkout_store` takes the one that was read. */
   version: number;
 }
-/** The trace of a paid subscription a tenant does not keep (an alert, code `billing_duplicate`). */
+/** The trace of a paid subscription a tenant does not keep (an alert, rule `billing_duplicate`). */
 export interface BillingDuplicate {
   keptSubscriptionId: string;
   state: 'not_cancelled_yet' | 'cancelled';
+  /**
+   * `second_checkout`: a second purchase was paid. `late_payment`: an old subscription of the tenant
+   * was paid late, which may be owed for a past period. Fixed when the trace is opened.
+   */
+  kind: 'second_checkout' | 'late_payment';
 }
+/** Why a subscription a tenant pays for could be neither attached nor cancelled (migration 5980). */
+export type BillingUnattachedReason =
+  | 'workspace_closed'
+  | 'other_customer'
+  | 'customer_of_another_workspace';
 /** A claimed billing notice: its tenant, its key (unique per tenant) and its kind. */
 export interface BillingNotice {
   tenantId: string;
@@ -409,17 +419,31 @@ export interface PlatformApi {
     terms: string | null,
   ): Promise<boolean>;
   /**
-   * The trace (an alert, code `billing_duplicate`) of a paid subscription the tenant does not keep,
+   * The trace (an alert, rule `billing_duplicate`) of a paid subscription the tenant does not keep,
    * opened when there is none, with the current subscription it keeps. Null, and nothing written,
-   * when it is no second subscription: it has a row, or the tenant has no current one.
+   * when it is no second subscription: its row is current (it is the one kept) or another
+   * tenant's, or the tenant has no current one.
    */
   billing_duplicate_open(
     tenantId: string,
     subscriptionId: string,
     invoiceId: string | null,
   ): Promise<BillingDuplicate | null>;
-  /** Says how an open trace ended; true when this call changed it. */
+  /**
+   * Says how an open trace ended; true when this call changed it. An open `billing_unattached` of
+   * the subscription is resolved with it.
+   */
   billing_duplicate_settle(subscriptionId: string, state: 'cancelled' | 'kept'): Promise<boolean>;
+  /**
+   * Tells staff (an alert, code `billing_unattached`) of a subscription the tenant pays for and does
+   * not get. False, and nothing written, when it has a row or the tenant is unknown.
+   */
+  billing_unattached_open(
+    tenantId: string,
+    subscriptionId: string,
+    invoiceId: string | null,
+    reason: BillingUnattachedReason,
+  ): Promise<boolean>;
   handoff_create(userId: string, tenantId: string): Promise<HandoffTicket>;
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
   /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */

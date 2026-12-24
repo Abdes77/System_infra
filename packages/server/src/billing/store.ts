@@ -28,6 +28,8 @@ export interface SubscriptionFields {
 export interface SubscriptionRef {
   id: string;
   tenantId: string;
+  /** The status its row has, which may lag behind Stripe's. */
+  status: string;
 }
 
 const db = (given?: AuthDb): AuthDb => given ?? authDb();
@@ -52,7 +54,7 @@ export async function findSubscription(
   );
   if (!found) return null;
   const row = jsonOf(found.r);
-  return { id: String(row.id), tenantId: String(row.reference_id) };
+  return { id: String(row.id), tenantId: String(row.reference_id), status: String(row.status) };
 }
 
 /** The tenant whose organization holds a Stripe customer id. */

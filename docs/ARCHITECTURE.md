@@ -2832,10 +2832,20 @@ also not by a link made just before or by a call already running.
   `attachTenantCheckout`, with the audit row `billing.duplicate_cancelled` and a trace for staff: a
   row of `platform.alerts` with rule and code `billing_duplicate`, key
   `billing_duplicate:<subscription>`, subject the tenant, params `tenantId`, `keptSubscriptionId`,
-  `duplicateSubscriptionId`, `invoiceId` (or `none`) and `state` (`not_cancelled_yet`, severity
+  `duplicateSubscriptionId`, `invoiceId` (or `none`), `kind` and `state` (`not_cancelled_yet`, severity
   critical; `cancelled`, warning, open until staff refunded by hand; `kept`, resolved). The webhook
   writes it (`billing_duplicate_open`, `billing_duplicate_settle`), no rule of the fleet tick
   evaluates it, so it is listed by `alerts.list` but not mailed.
+  An `unpaid` or `paused` subscription that is
+  paid or resumed after the workspace bought another is cancelled in the same way, from its own
+  `customer.subscription.updated` or `invoice.paid` (`secondInEvent`, applied before the event is
+  recorded). `kind` is `second_checkout`, or `late_payment` for such an old subscription, whose alert
+  has the code `billing_duplicate_late` (same rule and key) and is not simply refunded; the audit row
+  names it too. A paid subscription that can be neither attached nor cancelled opens the alert
+  `billing_unattached` (key `billing_unattached:<subscription>`, critical, params `tenantId`,
+  `subscriptionId`, `invoiceId` or `none`, `reason`: `workspace_closed`, `other_customer` or
+  `customer_of_another_workspace`); it is resolved when that subscription is attached or cancelled
+  by the webhook after all.
 - Signup on `app.<domain>`: `signup.start` (signed-in user, who becomes the owner; funnel
   `signup_started`) validates the name and subdomain, creates the signup and a Checkout session
   of `seats` units (`client_reference_id` and metadata name the signup) and returns its URL.

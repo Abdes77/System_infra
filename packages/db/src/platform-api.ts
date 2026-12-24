@@ -564,6 +564,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         ? {
             keptSubscriptionId: r.kept_subscription_id as string,
             state: r.trace_state as BillingDuplicate['state'],
+            kind: r.trace_kind as BillingDuplicate['kind'],
           }
         : null;
     },
@@ -573,6 +574,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         [subscriptionId, state],
       );
       return (r as Row).settled as boolean;
+    },
+    async billing_unattached_open(tenantId, subscriptionId, invoiceId, reason) {
+      const r = await first(
+        'select platform_api.billing_unattached_open($1::uuid, $2::text, $3::text, $4::text) as opened',
+        [tenantId, subscriptionId, invoiceId, reason],
+      );
+      return (r as Row).opened as boolean;
     },
     async handoff_create(userId, tenantId) {
       const r = (await first('select * from platform_api.handoff_create($1::uuid, $2::uuid)', [
