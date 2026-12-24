@@ -1,126 +1,120 @@
-// Stripe's decimals per currency and the two conversions at its border. The expected lists are written
-// out here from https://docs.stripe.com/currencies (read on 24 December 2026), not read from the code.
+// The amounts at the border to Stripe (TUI08S13a): Stripe's minor units against those of
+// `@erp/money`, for every currency either of them has. The two lists below are Stripe's page
+// https://docs.stripe.com/currencies as it was on 24 December 2026 (the page shows the currencies of
+// one country at a time; its source holds the lists of all 45).
 import { CURRENCY_CODES, currencyDigits } from '@erp/money';
-import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
-  fromStripeAmount,
-  STRIPE_DECIMALS,
-  StripeAmountError,
-  type StripeAmountErrorCode,
-  toStripeAmount,
-} from '../../src/adapters/index.ts';
+  fromStripe,
+  STRIPE_DIGITS,
+  StripeCurrencyError,
+  toStripe,
+} from '../../src/adapters/stripe-decimals.ts';
 
-const codes = (text: string) => text.trim().split(/\s+/);
+/** "Supported presentment currencies": "two-decimal currencies unless otherwise specified". */
+const ON_THE_PAGE = `USD AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BIF BMD BND BOB BRL BSD
+  BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CVE CZK DJF DKK DOP DZD EGP ETB EUR FJD FKP GBP GEL GIP
+  GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR ISK JMD JPY KES KGS KHR KMF KRW KYD KZT LAK LBP LKR
+  LRD LSL MAD MDL MGA MKD MMK MNT MOP MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD PAB PEN PGK
+  PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SEK SGD SHP SLE SOS SRD STD SZL THB TJS TOP TRY
+  TTD TWD TZS UAH UGX UYU UZS VND VUV WST XAF XCD XCG XOF XPF YER ZAR ZMW`.split(/\s+/);
+/**
+ * On the page only for an account in the United Arab Emirates. That their amounts are thousandths is
+ * on two other pages of Stripe, cited in src/adapters/stripe-decimals.ts.
+ */
+const THREE_DECIMAL = 'BHD JOD KWD OMR TND'.split(' ');
+/** "Zero-decimal currencies". */
+const ZERO_DECIMAL = 'BIF CLP DJF GNF JPY KMF KRW MGA PYG RWF UGX VND VUV XAF XOF XPF'.split(' ');
+/** "Special cases": to be represented "as a two-decimal value". */
+const AS_TWO_DECIMAL = ['ISK', 'UGX'];
 
-/** No decimals in `@erp/money`, two at Stripe: the whole difference between the two. */
-const DIFFERENT = codes('AFN ALL COP HUF IDR ISK LAK LBP MMK PKR SOS UGX YER');
-/** The zero-decimal list of the page without UGX, which its special case writes with two. */
-const ZERO_AT_STRIPE = codes('BIF CLP DJF GNF JPY KMF KRW MGA PYG RWF VND VUV XAF XOF XPF');
-/** Known to `@erp/money`, but the page does not say their decimals: listed without them, or not listed. */
-const UNKNOWN_AT_STRIPE = codes(`
-  BHD JOD KWD OMR TND
-  BOV BTN CHE CHW CLF COU CUP ERN GHS IQD IRR KPW LYD MRU MXV SDG SSP STN SVC SYP TMT USN UYI UYW
-  VED VES XAD XAG XAU XBA XBB XBC XBD XDR XPD XPT XSU XUA ZWG`);
-
-const refusal = (run: () => unknown): StripeAmountErrorCode | 'not refused' => {
-  try {
-    run();
-  } catch (error) {
-    if (error instanceof StripeAmountError) return error.code;
-    throw error;
-  }
-  return 'not refused';
+/** What Stripe's pages say of a currency; null when they do not have it. */
+const pageDigits = (code: string): number | null => {
+  if (AS_TWO_DECIMAL.includes(code)) return 2;
+  if (ZERO_DECIMAL.includes(code)) return 0;
+  if (THREE_DECIMAL.includes(code)) return 3;
+  return ON_THE_PAGE.includes(code) ? 2 : null;
 };
 
-describe("Stripe's decimals", () => {
-  it('has none for the zero-decimal list and two for every other currency it names', () => {
-    const none = [...STRIPE_DECIMALS].filter(([, d]) => d === 0).map(([code]) => code);
-    expect(none.sort()).toEqual([...ZERO_AT_STRIPE].sort());
-    expect(new Set(STRIPE_DECIMALS.values())).toEqual(new Set([0, 2]));
-    // The 134 currencies the page lists for every account country.
-    expect(STRIPE_DECIMALS.size).toBe(134);
+/** Where Stripe counts in hundredths and `@erp/money` in whole units. */
+const DIFFERENT = 'AFN ALL COP HUF IDR ISK LAK LBP MMK PKR SOS UGX YER'.split(' ');
+/** Not at Stripe, and not a currency of two digits in `@erp/money`. */
+const UNKNOWN = 'CLF IQD IRR KPW LYD SLL SYP UYI UYW'.split(' ');
+
+describe('the units of Stripe and of @erp/money', () => {
+  it.each(DIFFERENT)('%s: hundredths at Stripe, whole units here, both ways', (code) => {
+    expect(fromStripe(299_000, code.toLowerCase(), 'up')).toBe(2990);
+    expect(fromStripe(299_000, code.toLowerCase(), 'down')).toBe(2990);
+    expect(toStripe(2990, code)).toBe(299_000);
   });
 
-  it('differs from @erp/money in exactly thirteen currencies, always two against none', () => {
-    const different = [...STRIPE_DECIMALS].filter(([code, d]) => d !== currencyDigits(code));
-    expect(different.map(([code]) => code).sort()).toEqual([...DIFFERENT].sort());
-    for (const [code, d] of different) expect([d, currencyDigits(code)], code).toEqual([2, 0]);
+  it.each(ZERO_DECIMAL.filter((code) => code !== 'UGX'))(
+    '%s: whole units on both sides, both ways',
+    (code) => {
+      expect(fromStripe(500, code.toLowerCase(), 'up')).toBe(500);
+      expect(toStripe(500, code)).toBe(500);
+    },
+  );
+
+  // TWD is a special case of the page only for payouts; charges have two decimals.
+  it.each(['TWD', 'EUR', 'USD', 'SEK'])('%s: hundredths on both sides, both ways', (code) => {
+    expect(fromStripe(80_045, code.toLowerCase(), 'up')).toBe(80_045);
+    expect(toStripe(80_045, code)).toBe(80_045);
   });
 
-  it('knows every currency of @erp/money or refuses it by name', () => {
-    const unknown = CURRENCY_CODES.filter((code) => !STRIPE_DECIMALS.has(code));
-    expect([...unknown].sort()).toEqual([...UNKNOWN_AT_STRIPE].sort());
+  // "1.000 KWD (`1000`)": the amounts these currencies had before this step.
+  it.each(THREE_DECIMAL)('%s: thousandths on both sides, both ways', (code) => {
+    expect(currencyDigits(code)).toBe(3);
+    expect(fromStripe(5120, code.toLowerCase(), 'up')).toBe(5120);
+    expect(fromStripe(5120, code.toLowerCase(), 'down')).toBe(5120);
+    expect(toStripe(5120, code)).toBe(5120);
   });
-});
 
-describe('the conversions', () => {
-  it.each(DIFFERENT)('%s: 5 of ours are 500 at Stripe, and back', (code) => {
-    expect(toStripeAmount(5, code)).toBe(500);
-    expect(toStripeAmount(-5, code)).toBe(-500);
-    expect(fromStripeAmount(500, code)).toBe(5);
-    expect(fromStripeAmount(-500, code.toLowerCase())).toBe(-5);
-    for (const amount of [1, 50, 99, 101, -550]) {
-      expect(
-        refusal(() => fromStripeAmount(amount, code)),
-        String(amount),
-      ).toBe('amount_not_exact');
+  it.each(UNKNOWN)('%s: no amount is said, because Stripe does not list it', (code) => {
+    expect(() => fromStripe(1000, code.toLowerCase(), 'up')).toThrow(StripeCurrencyError);
+    expect(() => toStripe(1000, code)).toThrow(StripeCurrencyError);
+  });
+
+  it('no currency of @erp/money or of the page is missing from the comparison', () => {
+    const page = [...ON_THE_PAGE, ...THREE_DECIMAL];
+    const all = [...new Set([...CURRENCY_CODES, ...page, ...Object.keys(STRIPE_DIGITS)])];
+    const wrong: string[] = [];
+    const different: string[] = [];
+    const unknown: string[] = [];
+    for (const code of all) {
+      const stripes = pageDigits(code);
+      const ours = currencyDigits(code);
+      // A currency the page does not have has the page's default, two, only when we agree.
+      const expected = stripes ?? (ours === 2 ? 2 : null);
+      const said = Object.hasOwn(STRIPE_DIGITS, code) ? STRIPE_DIGITS[code] : 2;
+      if (said !== expected) wrong.push(code);
+      if (expected === null) unknown.push(code);
+      else if (expected !== ours) different.push(code);
     }
+    expect(wrong).toEqual([]);
+    expect(different.sort()).toEqual(DIFFERENT);
+    expect(unknown.sort()).toEqual(UNKNOWN);
   });
 
-  it.each(ZERO_AT_STRIPE)('%s: the same whole amount on both sides', (code) => {
-    expect(toStripeAmount(501, code)).toBe(501);
-    expect(fromStripeAmount(501, code)).toBe(501);
+  it('a part of a unit is never said as less to pay, or as more credit, than it is', () => {
+    expect(fromStripe(1045, 'huf', 'up')).toBe(11);
+    expect(fromStripe(1045, 'huf', 'down')).toBe(10);
   });
 
-  it('a round trip gives the same minor units for every currency, or the currency is refused', async () => {
-    await fc.assert(
-      fc.property(
-        fc.constantFrom(...CURRENCY_CODES),
-        fc.maxSafeInteger().map((n) => Math.trunc(n / 100) + 0),
-        (code, minor) => {
-          if (UNKNOWN_AT_STRIPE.includes(code)) {
-            expect(refusal(() => toStripeAmount(minor, code))).toBe('amount_currency_unknown');
-            expect(refusal(() => fromStripeAmount(minor, code))).toBe('amount_currency_unknown');
-            return;
-          }
-          const there = toStripeAmount(minor, code);
-          expect(there).toBe(DIFFERENT.includes(code) ? minor * 100 : minor);
-          expect(fromStripeAmount(there, code)).toBe(minor);
-        },
-      ),
-      { numRuns: 2_000 },
-    );
-  });
-
-  it("an amount of Stripe's is converted exactly or refused, never rounded", async () => {
-    await fc.assert(
-      fc.property(fc.constantFrom(...DIFFERENT), fc.maxSafeInteger(), (code, amount) => {
-        if (amount % 100 === 0) {
-          expect(toStripeAmount(fromStripeAmount(amount, code), code)).toBe(amount);
-        } else {
-          expect(refusal(() => fromStripeAmount(amount, code))).toBe('amount_not_exact');
-        }
-      }),
-      { numRuns: 2_000 },
-    );
-  });
-
-  it('refuses what is no safe integer, before or after', () => {
-    for (const bad of [1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53]) {
-      expect(refusal(() => toStripeAmount(bad, 'USD'))).toBe('amount_out_of_range');
-      expect(refusal(() => fromStripeAmount(bad, 'USD'))).toBe('amount_out_of_range');
+  it('to the nearest unit, a half goes away from zero, for a sale and its refund alike', () => {
+    for (const [stripes, ours] of [
+      [1049, 10],
+      [1050, 11],
+      [1051, 11],
+      [-1049, -10],
+      [-1050, -11],
+      [0, 0],
+      [-1, 0],
+    ] as const) {
+      expect(fromStripe(stripes, 'huf', 'nearest')).toBe(ours);
     }
-    expect(refusal(() => toStripeAmount(Number.MAX_SAFE_INTEGER, 'HUF'))).toBe(
-      'amount_out_of_range',
-    );
-    expect(toStripeAmount(Number.MAX_SAFE_INTEGER, 'USD')).toBe(Number.MAX_SAFE_INTEGER);
-  });
-
-  it('refuses a code nobody knows, and its message names neither the amount nor the currency', () => {
-    for (const code of ['XTS', '', 'constructor', 'US']) {
-      expect(refusal(() => toStripeAmount(1, code))).toBe('amount_currency_unknown');
-    }
-    expect(() => fromStripeAmount(1234501, 'HUF')).toThrow(/^stripe: amount_not_exact$/);
+    // Where both sides count alike, nothing is ever rounded.
+    expect(fromStripe(-1045, 'eur', 'nearest')).toBe(-1045);
+    expect(fromStripe(1045, 'kwd', 'nearest')).toBe(1045);
   });
 });

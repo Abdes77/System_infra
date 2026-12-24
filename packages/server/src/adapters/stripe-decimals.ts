@@ -1,84 +1,117 @@
-// The one table of how many decimals Stripe's API uses in an amount, per currency, and the two
-// conversions between our minor units (`currencyDigits` of `@erp/money`) and Stripe's amounts. Every
-// amount that crosses to or from Stripe goes through `toStripeAmount` or `fromStripeAmount`.
+// The one border between Stripe's amounts and the product's. Both count in "minor units", but not
+// always in the same ones: `@erp/money` has the digits of CLDR, Stripe has its own. An amount taken
+// from Stripe, or given to it, goes through this file: billing, tax and credits share the one table.
 //
-// Source: https://docs.stripe.com/currencies, read on 24 December 2026 (the lists of card currencies
-// for all 45 account countries of the page, the zero-decimal list and the special cases). In short:
-// two decimals unless the page says otherwise; none for the zero-decimal list; ISK and UGX have no
-// decimals any more but are still written with two, always 00 (UGX stands in both lists, and the
-// special case says how it is written); HUF and TWD have two for charges and must be whole for
-// payouts only.
-//
-// A currency that is not in the table is refused, never guessed. That holds for those the page does
-// not list at all, and for BHD, JOD, KWD, OMR and TND: the page lists them for accounts in the United
-// Arab Emirates without saying how many decimals their amounts have (its general rule would make them
-// two, its own description speaks of three-decimal currencies). Add one only from Stripe's word.
-//
-// `@erp/money` is not changed by this: what we store stays in our own minor units.
+// Source: https://docs.stripe.com/currencies (read on 24 December 2026).
+// - "Currencies are two-decimal currencies unless otherwise specified."
+// - "Zero-decimal currencies": BIF, CLP, DJF, GNF, JPY, KMF, KRW, MGA, PYG, RWF, UGX, VND, VUV,
+//   XAF, XOF, XPF.
+// - "Special cases": UGX and ISK are zero-decimal, but "you [must] represent it as a two-decimal
+//   value"; HUF and TWD are zero-decimal "for payouts, even though you can charge two-decimal
+//   amounts".
+// - BHD, JOD, KWD, OMR and TND are on its list of presentment currencies only for an account in the
+//   United Arab Emirates, and the page does not say how they are written. Two other pages of Stripe
+//   do, as thousandths: support.stripe.com/questions/which-payments-methods-and-products-are-available-in-the-uae
+//   ("charges in the following three-decimal currencies") and docs.stripe.com/global-payouts/payout-methods
+//   ("1.000 KWD (`1000`)", "0.005 BHD (`5`)", "0.010 JOD (`10`)", "0.005 OMR (`5`)",
+//   "0.001 TND (`1`)"). That is what `@erp/money` has, so these amounts pass as they are.
 import { currencyDigits } from '@erp/money';
 
-const NO_DECIMALS = 'BIF CLP DJF GNF JPY KMF KRW MGA PYG RWF VND VUV XAF XOF XPF';
-
-const TWO_DECIMALS =
-  'AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BMD BND BOB BRL BSD BWP BYN BZD CAD CDF CHF ' +
-  'CNY COP CRC CVE CZK DKK DOP DZD EGP ETB EUR FJD FKP GBP GEL GIP GMD GTQ GYD HKD HNL HTG HUF IDR ' +
-  'ILS INR ISK JMD KES KGS KHR KYD KZT LAK LBP LKR LRD LSL MAD MDL MKD MMK MNT MOP MUR MVR MWK MXN ' +
-  'MYR MZN NAD NGN NIO NOK NPR NZD PAB PEN PGK PHP PKR PLN QAR RON RSD RUB SAR SBD SCR SEK SGD SHP ' +
-  'SLE SOS SRD STD SZL THB TJS TOP TRY TTD TWD TZS UAH UGX USD UYU UZS WST XCD XCG YER ZAR ZMW';
-
-/** Decimals of Stripe's amounts by upper-case currency code; a code that is missing is not known. */
-export const STRIPE_DECIMALS: ReadonlyMap<string, number> = new Map([
-  ...NO_DECIMALS.split(' ').map((code) => [code, 0] as const),
-  ...TWO_DECIMALS.split(' ').map((code) => [code, 2] as const),
-]);
-
 /**
- * Why an amount was not converted: Stripe's decimals of the currency are not known, the amount has a
- * fraction the other side cannot hold, or it is no safe integer (before or after).
+ * Stripe's digits of every currency whose digits are not 2 at Stripe or in `@erp/money`; a
+ * currency that is not here has 2 on both sides. `null`: Stripe's page lists the currency for no
+ * country and `@erp/money` gives it other digits than the page's default, so nothing says what an
+ * amount would mean, and none is shown.
  */
-export type StripeAmountErrorCode =
-  | 'amount_currency_unknown'
-  | 'amount_not_exact'
-  | 'amount_out_of_range';
+export const STRIPE_DIGITS: Readonly<Record<string, 0 | 2 | 3 | null>> = Object.freeze({
+  // Zero-decimal on both sides.
+  BIF: 0,
+  CLP: 0,
+  DJF: 0,
+  GNF: 0,
+  JPY: 0,
+  KMF: 0,
+  KRW: 0,
+  MGA: 0,
+  PYG: 0,
+  RWF: 0,
+  VND: 0,
+  VUV: 0,
+  XAF: 0,
+  XOF: 0,
+  XPF: 0,
+  // Two-decimal at Stripe, no digits in `@erp/money`: here the two differ.
+  AFN: 2,
+  ALL: 2,
+  COP: 2,
+  HUF: 2,
+  IDR: 2,
+  ISK: 2,
+  LAK: 2,
+  LBP: 2,
+  MMK: 2,
+  PKR: 2,
+  SOS: 2,
+  UGX: 2,
+  YER: 2,
+  // Three-decimal on both sides.
+  BHD: 3,
+  JOD: 3,
+  KWD: 3,
+  OMR: 3,
+  TND: 3,
+  // Not at Stripe.
+  CLF: null,
+  IQD: null,
+  IRR: null,
+  KPW: null,
+  LYD: null,
+  SLL: null,
+  SYP: null,
+  UYI: null,
+  UYW: null,
+});
 
-/** An amount that cannot be converted exactly; the message is the code and never names the amount. */
-export class StripeAmountError extends Error {
-  readonly code: StripeAmountErrorCode;
-
-  constructor(code: StripeAmountErrorCode) {
-    super(`stripe: ${code}`);
-    this.name = 'StripeAmountError';
-    this.code = code;
+/** An amount in a currency of which Stripe's page does not say what its amounts mean. */
+export class StripeCurrencyError extends Error {
+  constructor(currency: string) {
+    super(`stripe: Stripe does not list the currency ${currency}`);
+    this.name = 'StripeCurrencyError';
   }
 }
 
-/** `amount` with `from` decimals written with `to` decimals, exactly, or a `StripeAmountError`. */
-function rescale(amount: number, from: number, to: number): number {
-  if (!Number.isSafeInteger(amount)) throw new StripeAmountError('amount_out_of_range');
-  const scaled = BigInt(amount) * 10n ** BigInt(to);
-  const divisor = 10n ** BigInt(from);
-  if (scaled % divisor !== 0n) throw new StripeAmountError('amount_not_exact');
-  const result = Number(scaled / divisor);
-  if (!Number.isSafeInteger(result)) throw new StripeAmountError('amount_out_of_range');
-  return result;
-}
-
-/** Our decimals and Stripe's for a code in either case (Stripe writes it in lower case). */
-function decimalsOf(currency: string): { ours: number; stripe: number } {
+/** How many of Stripe's units are one of ours (1 or 100). */
+function unitsPerOurs(currency: string): number {
   const code = currency.toUpperCase();
-  const stripe = STRIPE_DECIMALS.get(code);
-  if (stripe === undefined) throw new StripeAmountError('amount_currency_unknown');
-  return { ours: currencyDigits(code), stripe };
+  const digits = Object.hasOwn(STRIPE_DIGITS, code) ? STRIPE_DIGITS[code] : 2;
+  if (digits === null || digits === undefined) throw new StripeCurrencyError(code);
+  return 10 ** (digits - currencyDigits(code));
 }
 
-/** Our minor units as the amount Stripe expects; throws `StripeAmountError`, never rounds. */
-export function toStripeAmount(minor: number, currency: string): number {
-  const { ours, stripe } = decimalsOf(currency);
-  return rescale(minor, ours, stripe);
+/**
+ * An amount of Stripe in the minor units of `@erp/money`. Stripe can charge 10.45 HUF, which we
+ * can only say as 10 or 11: `up` for what a customer pays, `down` for what they get, so that the
+ * customer is never told less to pay, or more credit, than Stripe makes of it. `nearest` is for an
+ * amount that is only recorded, such as a computed tax: a half goes away from zero, so that a
+ * refund (a negative amount) rounds as the sale did.
+ */
+export function fromStripe(
+  amount: number,
+  currency: string,
+  round: 'up' | 'down' | 'nearest',
+): number {
+  const ours = amount / unitsPerOurs(currency);
+  if (round === 'up') return Math.ceil(ours);
+  if (round === 'down') return Math.floor(ours);
+  // Never -0, which is not equal to 0 in a comparison by Object.is.
+  return Math.sign(ours) * Math.round(Math.abs(ours)) || 0;
 }
 
-/** An amount of Stripe's as our minor units; throws `StripeAmountError`, never rounds. */
-export function fromStripeAmount(amount: number, currency: string): number {
-  const { ours, stripe } = decimalsOf(currency);
-  return rescale(amount, stripe, ours);
+/**
+ * An amount in the minor units of `@erp/money` as Stripe takes it. Exact: Stripe's pages state no
+ * rounding for the three-decimal currencies today, so whoever is the first to charge such an amount
+ * checks in Stripe's test mode whether its last digit must be 0.
+ */
+export function toStripe(amount: number, currency: string): number {
+  return amount * unitsPerOurs(currency);
 }

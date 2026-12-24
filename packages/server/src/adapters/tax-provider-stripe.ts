@@ -26,12 +26,15 @@
 //
 // Stripe's amounts do not have our decimals in every currency: what the callers give and get is in our
 // minor units, what is posted and read is in Stripe's, and every amount crosses through
-// `stripe-decimals.ts`. An amount that cannot be converted exactly is `rejected` with the code of the
-// `StripeAmountError` (`amount_currency_unknown`, `amount_not_exact`, `amount_out_of_range`): a tax of
-// 7.25 HUF cannot be kept in whole forints, and is refused, not rounded.
+// the table of `stripe-decimals.ts`. This driver never rounds one: a tax of 7.25 HUF cannot be kept in
+// whole forints and is `rejected` (`amount_not_exact`), as is an amount too large to convert
+// (`amount_out_of_range`) or in a currency whose decimals Stripe does not say
+// (`amount_currency_unknown`). Rounding would let an invoice differ from the transaction Stripe
+// records from the same calculation, and lines rounded one by one from their rounded total (three
+// lines of 3.40 ISK are 9 by line and 10 in total).
 import { EgressError, type EgressPolicy } from '@erp/egress';
 import { egress } from './egress.ts';
-import { fromStripeAmount, StripeAmountError, toStripeAmount } from './stripe-decimals.ts';
+import { fromStripe, StripeCurrencyError, toStripe } from './stripe-decimals.ts';
 import {
   normalizeTaxRate,
   reversedLineTax,
@@ -94,12 +97,38 @@ function failure(kind: TaxProviderFailure['kind'], detail: string): TaxProviderF
 
 const unreadable = () => failure('rejected', 'unreadable_answer');
 
+/** Why an amount is not converted; the message is a stable word and never names the amount. */
+class TaxAmountError extends Error {
+  readonly detail: 'amount_not_exact' | 'amount_out_of_range';
+
+  constructor(detail: 'amount_not_exact' | 'amount_out_of_range') {
+    super(`tax: ${detail}`);
+    this.name = 'TaxAmountError';
+    this.detail = detail;
+  }
+}
+
+/** Our minor units as Stripe's amount; throws when that is no safe integer. */
+function toStripeExactly(minor: number, currency: string): number {
+  const amount = toStripe(minor, currency);
+  if (!Number.isSafeInteger(amount)) throw new TaxAmountError('amount_out_of_range');
+  return amount;
+}
+
+/** Stripe's amount (a safe integer) in our minor units; throws when it has a part of one. */
+function fromStripeExactly(amount: number, currency: string): number {
+  const minor = fromStripe(amount, currency, 'nearest');
+  if (toStripe(minor, currency) !== amount) throw new TaxAmountError('amount_not_exact');
+  return minor;
+}
+
 /** `convert()`, or the `rejected` failure of an amount that cannot be converted exactly. */
 function converted<T>(convert: () => T): { ok: true; value: T } | TaxProviderFailure {
   try {
     return { ok: true, value: convert() };
   } catch (error) {
-    if (error instanceof StripeAmountError) return failure('rejected', error.code);
+    if (error instanceof TaxAmountError) return failure('rejected', error.detail);
+    if (error instanceof StripeCurrencyError) return failure('rejected', 'amount_currency_unknown');
     throw error;
   }
 }
@@ -118,14 +147,14 @@ function noonUtc(date: string): number {
  * The form body of `POST /v1/tax/calculations`, in a fixed order. Prices are exclusive of tax; a
  * whole-number quantity is sent as written, any other as `1` (Stripe takes whole quantities and the
  * line amount is the line's total either way). The line amounts go out as Stripe's amounts; one that
- * cannot be converted throws a `StripeAmountError`.
+ * cannot be converted throws.
  */
 export function encodeTaxCalculation(req: TaxCalcRequest): string {
   const form = new URLSearchParams();
   form.append('currency', req.currency.toLowerCase());
   for (const [i, line] of req.lines.entries()) {
     const item = `line_items[${i}]`;
-    form.append(`${item}[amount]`, String(toStripeAmount(line.amount, req.currency)));
+    form.append(`${item}[amount]`, String(toStripeExactly(line.amount, req.currency)));
     form.append(`${item}[reference]`, line.reference);
     form.append(`${item}[tax_code]`, line.taxCode);
     form.append(`${item}[tax_behavior]`, 'exclusive');
@@ -302,15 +331,15 @@ function readLine(value: unknown): TaxCalcLine | null {
   return { reference: value.reference, tax: value.amount_tax, breakdown };
 }
 
-/** A line read from Stripe in our minor units; throws `StripeAmountError`. */
+/** A line read from Stripe in our minor units; throws when an amount is not exact in them. */
 function lineFromStripe(line: TaxCalcLine, currency: string): TaxCalcLine {
   return {
     ...line,
-    tax: fromStripeAmount(line.tax, currency),
+    tax: fromStripeExactly(line.tax, currency),
     breakdown: line.breakdown.map((entry) => ({
       ...entry,
-      taxable: fromStripeAmount(entry.taxable, currency),
-      tax: fromStripeAmount(entry.tax, currency),
+      taxable: fromStripeExactly(entry.taxable, currency),
+      tax: fromStripeExactly(entry.tax, currency),
     })),
   };
 }
@@ -394,7 +423,7 @@ export function stripeTaxCalculator(
     }
     // The sums were checked in Stripe's amounts; exact conversions keep them.
     const ours = converted(() => ({
-      totalTax: fromStripeAmount(totalTax, req.currency),
+      totalTax: fromStripeExactly(totalTax, req.currency),
       lines: lines.map((line) => lineFromStripe(line, req.currency)),
     }));
     if (!ours.ok) return ours;
@@ -461,8 +490,8 @@ export function encodeTaxReversal(
     if (line === undefined) throw new RangeError('tax: a reversed line is not in the transaction');
     const item = `line_items[${i}]`;
     const tax = reversedLineTax(line.tax, want.amount, line.amount);
-    form.append(`${item}[amount]`, String(-toStripeAmount(want.amount, currency)));
-    form.append(`${item}[amount_tax]`, String(-toStripeAmount(tax, currency)));
+    form.append(`${item}[amount]`, String(-toStripeExactly(want.amount, currency)));
+    form.append(`${item}[amount_tax]`, String(-toStripeExactly(tax, currency)));
     form.append(`${item}[original_line_item]`, line.id);
     form.append(`${item}[reference]`, line.reference);
   }
@@ -592,8 +621,8 @@ export function stripeTaxProvider(options: StripeTaxOptions): TaxProvider {
               reference,
               {
                 ...line,
-                amount: fromStripeAmount(line.amount, currency),
-                tax: fromStripeAmount(line.tax, currency),
+                amount: fromStripeExactly(line.amount, currency),
+                tax: fromStripeExactly(line.tax, currency),
               },
             ]),
           ),

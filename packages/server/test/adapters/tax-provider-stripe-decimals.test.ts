@@ -3,9 +3,11 @@
 // decimals (`../../src/adapters/stripe-decimals.ts` names the page and the day). What is sent to
 // Stripe and what is read back is checked in both directions. Stripe is never called: the answers
 // are written here and served by the file fake of the gate, as in tax-provider-stripe.test.ts.
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CURRENCY_CODES } from '@erp/money';
+import * as fc from 'fast-check';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   readFakeEgress,
@@ -144,6 +146,7 @@ describe.each([
   ...WHOLE_HERE_TWO_AT_STRIPE.map((currency) => [currency, 100] as const),
   // The same decimals on both sides: nothing is converted.
   ['JPY', 1] as const,
+  ['KWD', 1] as const,
   ['USD', 1] as const,
 ])('%s: one of our minor units is %d at Stripe', (currency, factor) => {
   it('to Stripe: the line amounts of a calculation', async () => {
@@ -243,6 +246,23 @@ describe('what cannot be converted exactly is refused', () => {
     );
   });
 
+  it('three ISK lines of 3.40 tax are refused: by line they would be 9, in total 10', async () => {
+    const lines = ['line-1', 'line-2', 'line-3'].map((r) => stripeLine(r, 4_000, [200, 140]));
+    await served('ISK', lines);
+    expect(calculation('ISK', lines).tax_amount_exclusive).toBe(1_020);
+    expect(await provider().calculate(ACCOUNT, request('ISK', [40, 40, 40]))).toEqual(
+      failed('rejected', 'amount_not_exact'),
+    );
+    // Whole krónur on every line: the lines and the total agree in our units too.
+    await served(
+      'ISK',
+      ['line-1', 'line-2', 'line-3'].map((r) => stripeLine(r, 4_000, [200, 100])),
+    );
+    const answer = await provider().calculate(ACCOUNT, request('ISK', [40, 40, 40]));
+    expect(answer).toMatchObject({ ok: true, totalTax: 9 });
+    expect(answer.ok && answer.lines.map((l) => l.tax)).toEqual([3, 3, 3]);
+  });
+
   it('an amount above the safe integers at Stripe is amount_out_of_range and nothing is sent', async () => {
     const most = Math.floor(Number.MAX_SAFE_INTEGER / 100);
     expect(await provider().calculate(ACCOUNT, request('HUF', [most + 1]))).toEqual(
@@ -254,7 +274,7 @@ describe('what cannot be converted exactly is refused', () => {
     expect((await sentForms())[0]?.get('line_items[0][amount]')).toBe(String(most * 100));
   });
 
-  it.each(['BHD', 'JOD', 'KWD', 'OMR', 'TND', 'IQD', 'CLF', 'GHS', 'XTS'])(
+  it.each(['CLF', 'IQD', 'IRR', 'KPW', 'LYD', 'SLL', 'SYP', 'UYI', 'UYW'])(
     '%s, whose decimals at Stripe are not known, is amount_currency_unknown and nothing is sent',
     async (currency) => {
       expect(await provider().calculate(ACCOUNT, request(currency))).toEqual(
@@ -270,7 +290,7 @@ describe('what cannot be converted exactly is refused', () => {
     for (const [currency, lines, detail] of [
       ['huf', [line], 'amount_not_exact'],
       ['huf', [{ ...line, amount: 1_000_050, amount_tax: 0 }], 'amount_not_exact'],
-      ['kwd', undefined, 'amount_currency_unknown'],
+      ['iqd', undefined, 'amount_currency_unknown'],
       ['HUF', undefined, 'unreadable_answer'],
       [undefined, undefined, 'unreadable_answer'],
     ] as const) {
@@ -304,5 +324,66 @@ describe('what cannot be converted exactly is refused', () => {
     await serveStripe(dir, { [REVERSAL_KEY]: ok({ id: 'tax_1Decimals0002' }) });
     expect(await reverse()).toEqual({ ok: true, transactionId: 'tax_1Decimals0002' });
     expect(await readFakeEgress(dir)).toHaveLength(1);
+  });
+});
+
+describe('every currency of @erp/money', () => {
+  const NOT_AT_STRIPE = ['CLF', 'IQD', 'IRR', 'KPW', 'LYD', 'SYP', 'UYI', 'UYW'];
+  const safe = fc.maxSafeInteger().map((n) => Math.abs(Math.trunc(n / 400)));
+
+  it('any amount and tax come back as the same minor units, or the currency is refused', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom(...CURRENCY_CODES),
+        safe,
+        safe,
+        async (code, amount, tax) => {
+          const factor = WHOLE_HERE_TWO_AT_STRIPE.includes(code) ? 100 : 1;
+          await rm(dir, { recursive: true, force: true });
+          await mkdir(dir);
+          await serveStripe(dir, {
+            [CALCULATIONS_KEY]: ok(
+              calculation(code, [stripeLine('line-1', amount * factor, [tax * factor])]),
+            ),
+          });
+          const answer = await provider().calculate(ACCOUNT, request(code, [amount]));
+          if (NOT_AT_STRIPE.includes(code)) {
+            expect(answer).toEqual(failed('rejected', 'amount_currency_unknown'));
+            expect(await readFakeEgress(dir)).toEqual([]);
+            return;
+          }
+          expect((await sentForms())[0]?.get('line_items[0][amount]')).toBe(
+            String(amount * factor),
+          );
+          expect(answer).toMatchObject({
+            ok: true,
+            totalTax: tax,
+            lines: [{ tax, breakdown: [{ taxable: amount, tax }] }],
+          });
+        },
+      ),
+      { numRuns: 500 },
+    );
+  });
+
+  it("an amount of Stripe's with a part of our minor unit is refused, any other is exact", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom(...WHOLE_HERE_TWO_AT_STRIPE),
+        fc.nat({ max: 1_000_000 }),
+        fc.nat({ max: 99 }),
+        async (code, whole, part) => {
+          await serveStripe(dir, {
+            [CALCULATIONS_KEY]: ok(
+              calculation(code, [stripeLine('line-1', 1_000_000, [whole * 100 + part])]),
+            ),
+          });
+          const answer = await provider().calculate(ACCOUNT, request(code, [10_000]));
+          if (part === 0) expect(answer).toMatchObject({ ok: true, totalTax: whole });
+          else expect(answer).toEqual(failed('rejected', 'amount_not_exact'));
+        },
+      ),
+      { numRuns: 300 },
+    );
   });
 });
