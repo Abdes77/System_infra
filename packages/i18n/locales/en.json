@@ -916,6 +916,42 @@
           "orientation": "Orientation"
         }
       }
+    },
+    "share": {
+      "error": {
+        "screen": {
+          "share_preview": "A screen cannot be shared from a preview. Leave the preview first.",
+          "too_large": "The screen is too large to share.",
+          "shape": "The screen holds characters that cannot be kept, so it cannot be shared.",
+          "share_day": "You have shared as many screens as one person can share in a day. Try again tomorrow.",
+          "block": "A part of the screen cannot be shared.",
+          "slots": "Parts of the screen are in a place they cannot be in.",
+          "settings": "The settings of a part of the screen are not valid.",
+          "filter": "A filter of the screen is not valid.",
+          "field_type": "A field of the screen cannot be used in this way.",
+          "not_available": "The screen uses something that is not available to you."
+        },
+        "kind": {
+          "invalid": "A copy can only be sent by email.",
+          "share_no_export": "A copy cannot be made of this screen here. You can share a link instead.",
+          "share_unavailable": "Copies cannot be made at the moment. You can share a link instead."
+        },
+        "emails": {
+          "required": "Enter at least one email address.",
+          "invalid": "This email address is not valid.",
+          "not_allowed": "Email addresses can only be given when the screen is sent by email."
+        },
+        "note": {
+          "not_allowed": "A note can only be added when the screen is sent by email."
+        },
+        "timeZone": {
+          "invalid": "The time zone is not valid."
+        },
+        "commandId": {
+          "invalid_format": "The request is not valid.",
+          "key_reused": "This request was already used for something else. Try again."
+        }
+      }
     }
   },
   "builder": {

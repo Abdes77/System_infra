@@ -1,21 +1,123 @@
-// `screens.shared*`: a member's own shared screens (docs/design/part-46.md 4.6, step TAS5S05). The
-// request path has already checked the feature `assistant.share` (else NOT_FOUND). Every statement
-// of the store names the caller as the owner, so another person's share, another tenant's and an
-// unknown id are the same NOT_FOUND. What a share and its mails are called to the sender is
-// `publicState`; the row's code, notes and mail ids are not answered.
+// `screens.share` and `screens.shared*` (docs/design/part-46.md 4.6, steps TAS5S05 and TAS5S10r).
+// The request path has already checked the feature `assistant.share` (else NOT_FOUND).
+//
+// `share` stores what `checkScreen` made of the screen for the caller, never the input: so nothing
+// the sender may not see and nothing unpublished gets into a row. It acts for one member, so it
+// reads `tenantContext`, which no API key has.
+//
+// `shared*` are a member's own shares. Every statement of the store names the caller as the owner,
+// so another person's share, another tenant's and an unknown id are the same NOT_FOUND. What a
+// share and its mails are called to the sender is `publicState`; the row's code, notes and mail ids
+// are not answered.
+import type { ScreenDoc } from '@erp/api-contract/screen';
+import { type Json, ValidationError } from '@erp/db';
 import { NotFoundError } from '@erp/records';
+import { pdfRendererMode } from '../adapters/pdf.ts';
+import { checkScreen } from '../assistant/screens.ts';
+import { permissionsVersion } from '../context.ts';
 import { shareTitle } from '../emails/screen-share-title.tsx';
-import { tenantContext } from '../middleware/context.ts';
+import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { exportAccess } from '../print/access.ts';
 import { isPreviewRequest } from '../print/outputs.ts';
-import { listShares, publicState, revokeShare, type ShareRow } from '../share/store.ts';
+import { mayExport, mayExportTypes } from '../reports/may-export.ts';
+import { shareAddresses } from '../share/addresses.ts';
+import { jsonbHolds, screenTypeIds } from '../share/screen-types.ts';
+import {
+  createShare,
+  listShares,
+  publicState,
+  revokeShare,
+  type ShareKind,
+  type ShareRow,
+} from '../share/store.ts';
 import { impl } from './base.ts';
+import { catalogLang, refuse, zoneOf } from './print.ts';
 import { mapped } from './records.ts';
+
+/**
+ * Every `VALIDATION` refusal of `screens.share`; `*` stands for a place in the list or the screen.
+ * Each has a text (`records:share.error.<path>.<code>`). The other codes of `checkScreen` and
+ * `shareAddresses` cannot come: the schema of the input refuses those first.
+ */
+export const SCREENS_SHARE_REFUSALS: readonly { path: string; code: string }[] = [
+  { path: 'screen', code: 'share_preview' },
+  { path: 'kind', code: 'invalid' },
+  { path: 'emails', code: 'not_allowed' },
+  { path: 'note', code: 'not_allowed' },
+  { path: 'emails', code: 'required' },
+  { path: 'emails.*', code: 'invalid' },
+  { path: 'timeZone', code: 'invalid' },
+  { path: 'kind', code: 'share_no_export' },
+  { path: 'kind', code: 'share_unavailable' },
+  { path: 'screen', code: 'too_large' },
+  { path: 'screen.*', code: 'block' },
+  { path: 'screen.*', code: 'slots' },
+  { path: 'screen.*', code: 'settings' },
+  { path: 'screen.*', code: 'filter' },
+  { path: 'screen.*', code: 'field_type' },
+  { path: 'screen.*', code: 'not_available' },
+  { path: 'screen', code: 'shape' },
+  { path: 'commandId', code: 'invalid_format' },
+  { path: 'commandId', code: 'key_reused' },
+  { path: 'screen', code: 'share_day' },
+];
+
+/** The addresses to mail to, none for `to: 'link'`; refuses members that do not go together. */
+function addressesOf(input: {
+  to: 'link' | 'email';
+  kind: ShareKind;
+  emails?: string[] | undefined;
+  note?: string | undefined;
+}): string[] {
+  if (input.to === 'link') {
+    const issues: { path: string; code: string }[] = [];
+    // A copy is only ever mailed.
+    if (input.kind === 'copy') issues.push({ path: 'kind', code: 'invalid' });
+    for (const path of ['emails', 'note'] as const) {
+      if (input[path] !== undefined) issues.push({ path, code: 'not_allowed' });
+    }
+    if (issues.length > 0) throw new ValidationError(issues);
+    return [];
+  }
+  const checked = shareAddresses(input.emails ?? []);
+  if ('issues' in checked) throw new ValidationError(checked.issues);
+  return checked.addresses;
+}
+
+/** The screen as it is stored: checked for the caller, with ids made here and without its title. */
+function storedScreen(t: TenantContext, input: ScreenDoc): ScreenDoc {
+  const checked = checkScreen(t, input);
+  if ('issues' in checked) {
+    throw new ValidationError(
+      checked.issues.map(({ path, code }) => ({ path: path ? `screen.${path}` : 'screen', code })),
+    );
+  }
+  const screen = { ...checked.screen, title: '' };
+  if (!jsonbHolds(screen)) throw refuse('screen', 'shape');
+  return screen;
+}
+
+/** Control characters, those that turn the direction of text, and halves of a surrogate pair. */
+const UNSEEN = /[\p{Cc}\p{Bidi_Control}\p{Cs}]/gu;
+
+/** A typed text without what cannot be seen or stored; null when nothing is left. */
+function typedText(text: string | undefined): string | null {
+  return text?.replace(UNSEEN, '').trim() || null;
+}
+
+/** As `typedText`, line by line: the line breaks stay. */
+function typedLines(text: string | undefined): string | null {
+  const lines = text?.split(/\r\n?|\n/).map((line) => line.replace(UNSEEN, ''));
+  return lines?.join('\n').trim() || null;
+}
+
+const sharedPath = (kind: ShareKind, id: string) => (kind === 'link' ? `/shared/${id}` : null);
 
 const sharedScreen = (row: ShareRow, now: Date) => ({
   id: row.id,
   kind: row.kind,
   title: shareTitle(row.title, row.lang),
-  path: row.kind === 'link' ? `/shared/${row.id}` : null,
+  path: sharedPath(row.kind, row.id),
   createdAt: row.createdAt,
   expiresAt: row.expiresAt,
   revokedAt: row.revokedAt,
@@ -23,6 +125,52 @@ const sharedScreen = (row: ShareRow, now: Date) => ({
 });
 
 export const sharedScreens = {
+  share: impl.screens.share.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const t = tenantContext(context);
+      const { kind, commandId } = input;
+      if (t.actor.staffId) throw errors.FORBIDDEN();
+      if (!t.features.includes('assistant.screens')) throw new NotFoundError('no screens');
+      // What is kept comes only from the published configuration and rights.
+      if (isPreviewRequest(t)) throw refuse('screen', 'share_preview');
+
+      const addresses = addressesOf(input);
+      const timeZone = zoneOf(input.timeZone);
+      const lang = catalogLang(input.lang);
+
+      if (kind === 'copy') {
+        if (!mayExport(t)) throw refuse('kind', 'share_no_export');
+        if (pdfRendererMode() === null) throw refuse('kind', 'share_unavailable');
+      }
+      const screen = storedScreen(t, input.screen);
+      const typeIds = screenTypeIds(screen);
+      // A copy of which the sender may export nothing; one of which they may export a part leaves
+      // out the rest (`makeScreenCopy`). A link holds no record, so it asks for no right to export.
+      if (kind === 'copy' && !(await mayExportTypes(exportAccess(t.db, t, t.actor), typeIds))) {
+        throw refuse('kind', 'share_no_export');
+      }
+
+      const share = await createShare(t.db, t.actor, {
+        kind,
+        title: typedText(input.title),
+        note: typedLines(input.note),
+        screen: screen as unknown as Json,
+        typeIds,
+        permissionsVersion:
+          kind === 'copy'
+            ? permissionsVersion(t.config.heldRoleIds, t.configVersion, t.attributesHash)
+            : null,
+        lang,
+        timeZone,
+        addresses,
+        commandId,
+      });
+      // A repeat is answered as the first call was, wherever the mails are by now.
+      const state = share.state === 'ready' ? 'ready' : 'queued';
+      return { id: share.id, path: sharedPath(share.kind, share.id), state };
+    }),
+  ),
+
   sharedList: impl.screens.sharedList.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);

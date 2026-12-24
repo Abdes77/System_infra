@@ -1,9 +1,11 @@
-// `screens.shared*`: the screens a member shared (docs/design/part-46.md 4.6, track TAS5). Track
-// TAS10 adds the rest of the group `screens` in a file of its own. A person sees and takes back
-// their own shares only. An answer says of each address whether a mail went out, never why one did
-// not: a reason would tell that the address is dead or that its owner complained.
+// `screens.share` and `screens.shared*`: sharing a screen, and the screens a member shared
+// (docs/design/part-46.md 4.6, track TAS5); the rest of the group `screens` is in `screens.ts`. A
+// person sees and takes back their own shares only. An answer says of each address whether a mail
+// went out, never why one did not: a reason would tell that the address is dead or that its owner
+// complained.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
+import { screenSchema } from '../schemas/screen.ts';
 
 const sharing = { feature: 'assistant.share', scope: 'tenant' } as const;
 
@@ -49,6 +51,35 @@ const sharedScreenSchema = z.object({
 });
 
 export const sharedScreens = {
+  /**
+   * Keeps a screen as a link, or mails it as a link or as a copy (a PDF). It is judged as the
+   * caller may see it now, from the published configuration, and nothing else is ever stored.
+   * `path` is `/shared/<id>` for a link and null for a copy; `state` is `queued` while there is
+   * mail to send. A repeat of the command answers the first share, once the input passed again.
+   *
+   * No `publicApi`: a share is one person's, and an API key has a role and no person. The input is
+   * no strict object, as in `screens.check`: a strict one would send an unknown name back. What is
+   * no screen is refused here with the neutral issues of `screenSchema`; every other refusal is
+   * `VALIDATION` with a path and a code (`SCREENS_SHARE_REFUSALS` of the server). `NOT_FOUND`
+   * without `assistant.screens`; `FORBIDDEN` to a support session.
+   */
+  share: procedure({ ...sharing, effect: 'change' })
+    .input(
+      z.object({
+        screen: screenSchema,
+        title: z.string().max(120).optional(),
+        to: z.enum(['link', 'email']),
+        kind: z.enum(['link', 'copy']),
+        emails: z.array(z.string().max(254)).min(1).max(5).optional(),
+        note: z.string().max(500).optional(),
+        lang: z.string().max(100).optional(),
+        timeZone: z.string().max(100).optional(),
+        commandId: z.string().max(100),
+      }),
+    )
+    .output(
+      z.object({ id: z.string(), path: z.string().nullable(), state: z.enum(['ready', 'queued']) }),
+    ),
   /**
    * The caller's own shares, ended ones too, newest first, with an opaque cursor; any other cursor
    * is `VALIDATION` `{ path: 'cursor', code: 'invalid_cursor' }`. `FORBIDDEN` to a support

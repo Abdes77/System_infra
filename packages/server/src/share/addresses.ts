@@ -23,7 +23,9 @@ export function shareAddresses(
   const bySpelling = new Map<string, string>();
   emails.forEach((email, i) => {
     const address = typeof email === 'string' ? email.trim() : '';
-    if (!plausibleAddress(address)) issues.push({ path: `emails.${i}`, code: 'invalid' });
+    // Half of a surrogate pair passes for a character there; the row's `jsonb` cannot hold it.
+    const plain = plausibleAddress(address) && !/\p{Cs}/u.test(address);
+    if (!plain) issues.push({ path: `emails.${i}`, code: 'invalid' });
     else if (!bySpelling.has(same(address))) bySpelling.set(same(address), address);
   });
   if (issues.length > 0) return { issues };
