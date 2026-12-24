@@ -292,7 +292,7 @@ function AiSettingsForm({ me, stored }: { me: PageMe; stored: AiAnswer }) {
       noValidate
       aria-label={t('menu.ai')}
       // What takes the focus is not left behind the bar at the bottom.
-      className="flex flex-col gap-6 [&_button]:scroll-mb-40 [&_input]:scroll-mb-40 [&_textarea]:scroll-mb-40"
+      className="flex flex-col gap-6 [&_button]:scroll-mb-40 [&_input]:scroll-mb-40 [&_select]:scroll-mb-40 [&_textarea]:scroll-mb-40"
       onSubmit={(event) => {
         event.preventDefault();
         if (!saving.working && saveOff === undefined) save();

@@ -248,6 +248,43 @@ describe('the week', () => {
   });
 });
 
+describe('the note that a day was copied', () => {
+  const note = () => one('[data-slot="copied"]').textContent;
+
+  it('goes when the copy is discarded or one of the days is changed', async () => {
+    await visit();
+    await type(mon(0, 'open'), '07:00');
+    await click('[data-copy="monday"]');
+    expect(note()).not.toBe('');
+    await press(discard());
+    expect(mon(0, 'open').value).toBe('08:00');
+    expect(note()).toBe('');
+
+    await type(mon(0, 'open'), '07:00');
+    await click('[data-copy="monday"]');
+    expect(note()).not.toBe('');
+    await type(time('hours.weekly.friday.0.open'), '09:00');
+    expect(note()).toBe('');
+
+    await click('[data-copy="monday"]');
+    expect(note()).not.toBe('');
+    await type(mon(0, 'open'), '06:00');
+    expect(note()).toBe('');
+  });
+
+  it('goes when a conflict gives one of the days another value', async () => {
+    stored.settings = settingsOf({ hours: weekOf({ friday: [P('07:00', '17:00')] }) });
+    await visit();
+    await type(mon(0, 'open'), '07:00');
+    await click('[data-copy="monday"]');
+    const theirs = settingsOf({ hours: weekOf({ friday: [P('10:00', '11:00')] }) });
+    stored = { ...stored, settings: theirs, version: 9 };
+    await submit();
+    expect(time('hours.weekly.friday.0.open').value).toBe('10:00');
+    expect(note()).toBe('');
+  });
+});
+
 describe('what the form checks itself', () => {
   it('holds back a closing time that is not later, and shows it at that input', async () => {
     stored.settings = settingsOf({
@@ -315,6 +352,20 @@ describe('what the form checks itself', () => {
     expect(why(mon(1, 'open'))).toContain(words.errors.time_missing);
     expect(why(mon(1, 'close'))).toContain(words.errors.time_missing);
     expect(why(dateOf(0))).toContain(words.errors.date_missing);
+  });
+
+  it('holds back a date with a year of five digits', async () => {
+    // A browser's date input takes one; the test's DOM does not, so it comes from the store.
+    stored.settings = settingsOf({ hours: hoursOf({ holidays: [holiday('12027-01-01')] }) });
+    await visit();
+    // A past one by its text ("1" before "2"): opened, as every problem in one.
+    await click('[data-setting="hours.usFederalHolidays"] [role="switch"]');
+    await submit();
+    expect(sets()).toEqual([]);
+    expect(why(dateOf(0))).toContain(words.errors.invalid_date);
+    await type(dateOf(0), '2027-01-01');
+    await submit();
+    expect(sent().hours.holidays).toEqual([holiday('2027-01-01')]);
   });
 
   it('forgets what it held back when the changes are discarded', async () => {
@@ -473,6 +524,15 @@ describe('holidays', () => {
     expect(all('[data-slot="past-holidays"]')).toHaveLength(1);
   });
 
+  it('is drawn with a stored time zone that this browser does not know', async () => {
+    stored.settings = settingsOf({
+      business: { ...defaultAiSettings().business, timeZone: 'Mars/Base' },
+      hours: hoursOf({ holidays: [holiday('2026-01-01')] }),
+    });
+    await visit();
+    expect(all('[data-slot="past-holidays"]')).toHaveLength(1);
+  });
+
   it('opens the past ones for a problem in them', async () => {
     stored.settings = settingsOf({
       hours: hoursOf({ holidays: [holiday('2026-01-01', '', [P('10:00', '09:00')])] }),
@@ -528,6 +588,38 @@ describe('after hours', () => {
     });
   });
 
+  it('shows the message under a mode that hides it while it is what was refused', async () => {
+    await visit();
+    await type(messageBox(), 'Bye, {{customer}}.');
+    await act(async () => mode('silent').click());
+    expect(message()).toEqual([]);
+    await submit();
+    expect(why(messageBox())).toContain(words.errors.unknown_variable);
+    expect(document.activeElement).toBe(messageBox());
+    // It stays while it is corrected, and goes once that is saved.
+    await type(messageBox(), '');
+    expect(message()).toHaveLength(1);
+    await submit();
+    expect(why(messageBox())).toContain(words.errorsAt.settings_hours_afterHoursMessage.too_small);
+    await type(messageBox(), 'Bye.');
+    await submit();
+    expect(sent().hours).toMatchObject({ afterHoursMode: 'silent', afterHoursMessage: 'Bye.' });
+    expect(message()).toEqual([]);
+  });
+
+  it('hides a refused message again when the changes are discarded', async () => {
+    await visit();
+    await act(async () => mode('take_message').click());
+    await submit();
+    await type(messageBox(), '');
+    await act(async () => mode('silent').click());
+    await submit();
+    expect(message()).toHaveLength(1);
+    await press(discard());
+    await act(async () => mode('silent').click());
+    expect(message()).toEqual([]);
+  });
+
   it('inserts the two variables into the message', async () => {
     await visit();
     await type(messageBox(), 'From ');
@@ -570,6 +662,42 @@ describe('after someone else saved', () => {
     await submit();
     expect(sent().hours.weekly.monday).toEqual([P('07:00', '17:00')]);
     expect(sent().hours.weekly.tuesday).toEqual([P('10:00', '11:00')]);
+  });
+});
+
+describe('the list of holidays as a whole', () => {
+  it('says under the list what was refused of it, and that a conflict kept it', async () => {
+    await visit();
+    await press(addHoliday());
+    await type(dateOf(0), '2027-01-01');
+    const serves = fake.answers['inbox.ai.settings.set'];
+    refuseWith({ path: 'settings.hours.holidays', code: 'too_big' });
+    await submit();
+    const section = () => one('[data-add="holiday"]').closest('section') as HTMLElement;
+    expect(section().querySelector('[role="alert"]')?.textContent).toBe(words.errors.too_big);
+    fake.answers['inbox.ai.settings.set'] = serves as (input: unknown) => unknown;
+    stored = { ...stored, version: 9 };
+    await submit();
+    expect(section().querySelector('[data-kept]')?.getAttribute('data-kept')).toBe('yours');
+  });
+});
+
+describe('a message that both changed, under a mode that hides it', () => {
+  it('is shown with its mark before it replaces theirs', async () => {
+    await visit();
+    await type(messageBox(), 'Mine.');
+    await act(async () => mode('silent').click());
+    stored = {
+      ...stored,
+      settings: settingsOf({ hours: hoursOf({ afterHoursMessage: 'Theirs.' }) }),
+      version: 9,
+    };
+    await submit();
+    expect(one('[data-setting="hours.afterHoursMessage"] [data-kept]').dataset.kept).toBe('both');
+    expect(messageBox().value).toBe('Mine.');
+    await submit();
+    expect(sent().hours.afterHoursMessage).toBe('Mine.');
+    expect(message()).toEqual([]);
   });
 });
 

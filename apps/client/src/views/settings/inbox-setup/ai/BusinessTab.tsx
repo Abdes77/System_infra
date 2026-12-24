@@ -92,7 +92,14 @@ function Languages({ of }: { of: TabProps }) {
   const [picked, setPicked] = useState('');
   const chosen = (of.form.values['business.languages'] ?? []) as string[];
   const names = new Intl.DisplayNames([i18n.language], { type: 'language' });
-  const nameOf = (tag: string) => names.of(tag) ?? tag;
+  // The server takes tags that `Intl` refuses ("en-a1"): such a one is shown as it is.
+  const nameOf = (tag: string) => {
+    try {
+      return names.of(tag) ?? tag;
+    } catch {
+      return tag;
+    }
+  };
   const offered = LANGUAGES.filter((tag) => !chosen.includes(tag)).sort((a, b) =>
     nameOf(a).localeCompare(nameOf(b), i18n.language),
   );
@@ -224,6 +231,7 @@ function TimeZone({ of }: { of: TabProps }) {
 function Trade({ of }: { of: TabProps }) {
   const { t } = useTranslation('channels');
   const trade = String(of.form.values['playbook.trade'] ?? '');
+  const playbooks = of.me.features.includes('knowledge.playbooks');
   // What "another trade" wrote last: while the form holds it, the text input stays.
   const [typed, setTyped] = useState<string | null>(null);
   const other = typed === trade || (trade !== '' && !isListed(trade));
@@ -239,7 +247,7 @@ function Trade({ of }: { of: TabProps }) {
         refusal={other ? undefined : of.refusalOf('playbook.trade')}
         help={
           <>
-            {t('business.trade.help')}
+            {t(`business.trade.${playbooks ? 'helpPublished' : 'help'}`)}
             <KeptNote of={of} name="playbook.trade" />
           </>
         }

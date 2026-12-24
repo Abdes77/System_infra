@@ -9671,3 +9671,6 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI18S09: the client takes the currency codes and `localDay` from `@erp/money` (new workspace dependency of `apps/client`).
 - TUI18S09: the languages offered are a fixed list of common ones, named by `Intl.DisplayNames`; a stored tag outside it is shown and kept.
 - TUI18S09: a holiday is folded away as past (before today in the business's time zone) when the page first shows it, and stays where it is while it is edited.
+- TUI18S09 (review): the after-hours message is also shown under a mode that hides it while it was refused, or while a conflict kept it; it goes once that is saved or discarded.
+- TUI18S09 (review): the form refuses a date with a year of more than four digits itself (`invalid_date`): the server's schema answers `invalid_format` or `custom` for a bad date, never `invalid_date`.
+- TUI18S09 (review): with `knowledge.playbooks` on, the help of the trade says that a published playbook may exist for any trade, not only for those in the list.

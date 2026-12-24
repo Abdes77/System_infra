@@ -276,6 +276,105 @@ describe('the fields and their limits', () => {
   });
 });
 
+describe('a stored value that this browser does not know', () => {
+  it('shows a language tag that Intl refuses as it is, and the page with it', async () => {
+    stored.settings = settingsOf({
+      business: { ...settingsOf().business, languages: ['en-a1', 'de'] },
+    });
+    // The server takes this tag.
+    expect(() => parseAiSettings(stored.settings)).not.toThrow();
+    await visit();
+    expect(all('[data-language]').map((e) => e.querySelector('span')?.textContent)).toEqual([
+      'en-a1',
+      'German',
+    ]);
+  });
+});
+
+describe('what stands at the fields of this tab', () => {
+  it('forgets the language chosen once it is added', async () => {
+    await visit();
+    const pick = () => one<HTMLSelectElement>(`select[aria-label="${text.languages.pick}"]`);
+    await choose(pick(), 'de');
+    await click('[data-add="language"]');
+    await click('[data-remove-language="1"]');
+    expect(pick().value).toBe('');
+    await click('[data-add="language"]');
+    expect(languages()).toEqual(['en']);
+  });
+
+  it('shows a stored time zone and currency that are not in its lists', async () => {
+    stored.settings = settingsOf({
+      business: { ...settingsOf().business, timeZone: 'Mars/Base' },
+      prices: [price('a', 100, 'ZZZ')],
+    });
+    await visit();
+    expect([zoneSelect().value, currency(0).value]).toEqual(['Mars/Base', 'ZZZ']);
+  });
+
+  it('shows a refused time zone and a refused free trade at one input each', async () => {
+    await visit();
+    refuseWith(
+      { path: 'settings.business.timeZone', code: 'time_zone' },
+      { path: 'settings.playbook.trade', code: 'not_storable' },
+    );
+    await choose(zoneSelect(), 'Europe/Berlin');
+    await choose(tradeSelect(), 'other');
+    await type(tradeName(), 'Pools');
+    await submit();
+    expect(why(zoneSelect())).toContain(words.errors.time_zone);
+    expect(why(tradeName())).toContain(words.errors.not_storable);
+    expect(why(tradeSelect())).toBeNull();
+  });
+
+  it('marks each of its fields that both changed', async () => {
+    await visit();
+    const pick = one<HTMLSelectElement>(`select[aria-label="${text.languages.pick}"]`);
+    await choose(pick, 'de');
+    await click('[data-add="language"]');
+    await choose(zoneSelect(), 'Europe/Berlin');
+    await choose(tradeSelect(), 'hvac');
+    const theirs = { ...settingsOf().business, languages: ['fr'], timeZone: 'Asia/Tokyo' };
+    stored = {
+      ...stored,
+      settings: settingsOf({
+        business: theirs,
+        playbook: { trade: 'plumbing', usePriceNorms: false },
+      }),
+      version: 9,
+    };
+    await submit();
+    for (const key of ['business.languages', 'business.timeZone', 'playbook.trade']) {
+      expect(one(`[data-setting="${key}"] [data-kept]`).getAttribute('data-kept')).toBe('both');
+    }
+  });
+
+  it('begins anew after a save that it held back and one that went through', async () => {
+    await visit();
+    await press(addPrice());
+    await submit();
+    expect(why(label(0))).toContain(words.errors.too_small);
+    await type(label(0), 'Visit');
+    await type(amount(0), '1');
+    await submit();
+    expect(sets()).toHaveLength(1);
+    await press(addPrice());
+    expect([why(label(1)), why(amount(1))]).toEqual([null, null]);
+  });
+
+  it('takes the last refusal away when the next save is held back', async () => {
+    await visit();
+    refuseWith({ path: 'settings', code: 'too_large' });
+    await type(inputOf('business.name'), 'X');
+    await submit();
+    expect(one('[data-slot="failed-call"]').textContent).toBe(words.errors.too_large);
+    await press(addPrice());
+    await submit();
+    expect(sets()).toHaveLength(1);
+    expect(all('[data-slot="failed-call"]')).toEqual([]);
+  });
+});
+
 describe('the trade', () => {
   it('has the list the server has built-in playbooks for', () => {
     expect([...TRADES]).toEqual([...PLACEHOLDER_PLAYBOOK_SLUGS]);
@@ -331,6 +430,17 @@ describe('the trade', () => {
   it('says that ranges are quoted where playbooks are on', async () => {
     await visit({ features: [...FEATURES, 'knowledge.playbooks'] });
     expect(one('[data-slot="price-norms-help"]').textContent).toBe(text.priceNorms.published);
+  });
+
+  it('says of a trade outside the list what holds with and without playbooks', async () => {
+    await visit();
+    expect(describedBy(tradeSelect())).toContain(text.trade.help);
+    await unmount();
+    serve();
+    // A playbook can be published for any trade, so "not in the list" does not mean "general".
+    await visit({ features: [...FEATURES, 'knowledge.playbooks'] });
+    expect(describedBy(tradeSelect())).toContain(text.trade.helpPublished);
+    expect(describedBy(tradeSelect())).not.toContain(text.trade.help);
   });
 });
 
@@ -424,6 +534,16 @@ describe('the prices', () => {
     expect(currency(1).value).toBe('KWD');
   });
 
+  it('keeps the text when the new currency cannot hold it, and says so', async () => {
+    stored.settings = settingsOf({ prices: [price('Visit', 150)] });
+    await visit();
+    await choose(currency(0), 'JPY');
+    expect(amount(0).value).toBe('1.50');
+    await submit();
+    expect(sets()).toEqual([]);
+    expect(why(amount(0))).toContain(words.errors.amount_invalid);
+  });
+
   it('removes a price, keeps what the others hold and moves the focus to the next', async () => {
     stored.settings = settingsOf({ prices: [price('a'), price('b'), price('c')] });
     await visit();
@@ -514,6 +634,7 @@ describe('a workspace that is read-only', () => {
     stored.settings = settingsOf({
       prices: [price('a')],
       business: { ...settingsOf().business, languages: ['en', 'de'] },
+      playbook: { trade: 'Pools', usePriceNorms: false },
     });
     await visit({ stage: 'restricted' });
     for (const button of all(
@@ -530,9 +651,10 @@ describe('a workspace that is read-only', () => {
     expect([rows().length, zoneSelect().value, tradeSelect().value, currency(0).value]).toEqual([
       1,
       'UTC',
-      '',
+      'other',
       'USD',
     ]);
+    expect(tradeName().readOnly).toBe(true);
     expect([label(0).readOnly, amount(0).readOnly, inputOf('business.name').readOnly]).toEqual([
       true,
       true,

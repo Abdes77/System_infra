@@ -3687,6 +3687,10 @@
       "settings_persona_aiQuestionAnswer": {
         "too_small": "Enter an answer.",
         "too_big": "Enter an answer of at most 400 characters."
+      },
+      "settings_hours_afterHoursMessage": {
+        "too_small": "Enter a message.",
+        "too_big": "Enter a message of at most 500 characters."
       }
     },
     "mailbox": {
@@ -4034,6 +4038,7 @@
       "trade": {
         "label": "Trade",
         "help": "It chooses the general knowledge of your kind of work that the AI has. With no trade or one not in the list, it has general knowledge.",
+        "helpPublished": "It chooses the general knowledge of your kind of work that the AI has: what is published for your trade, else what is built in for the trades of the list. With no trade or one that has neither, it has general knowledge.",
         "none": "No particular trade",
         "roofing": "Roofing",
         "hvac": "Heating and cooling",

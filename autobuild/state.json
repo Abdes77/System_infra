@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:47:07Z",
   "runner": "01Mqro96RYMy5BxbNMWA2ouj",
   "lean": false,
-  "current": {
-    "id": "TUI18S09",
-    "phase": "review",
-    "attempt": 1,
-    "base": "8be38193c7efdba0e20981215fa8a7f721a9c4b8",
-    "issued": false,
-    "issued_at": "2026-12-24T07:49:07Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI18S01": {
       "status": "done",
@@ -80,8 +71,12 @@
       "review": "applied"
     },
     "TUI18S09": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T11:16:58Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TUI18S10": {
       "status": "todo",
@@ -176,5 +171,6 @@
     "TUI18S25"
   ],
   "watchdog": "trig_01FeMPbbYJnvxAbN4YsPQzWF",
-  "runner_started_at": "2026-12-23T21:47:10Z"
+  "runner_started_at": "2026-12-23T21:47:10Z",
+  "reason": "flaky list extended after S09"
 }

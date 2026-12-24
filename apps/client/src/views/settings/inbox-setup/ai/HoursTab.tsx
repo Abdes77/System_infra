@@ -1,7 +1,7 @@
 // When the business is open (`hours` of the settings): the week, holidays, and what the AI does
 // while it is closed. Times are in the time zone of the "Your business" tab.
 import { useTranslation } from '@erp/i18n';
-import { localDay } from '@erp/money';
+import { isTimeZone, localDay } from '@erp/money';
 import { Input } from '@erp/ui';
 import { useId, useRef, useState } from 'react';
 import { ActionButton } from '../parts/action-button';
@@ -17,6 +17,7 @@ import {
   useFocusSoon,
   type Variable,
 } from './fields';
+import { toForm } from './form';
 import {
   type Holiday,
   MAX_HOLIDAYS,
@@ -160,7 +161,14 @@ function Periods({
 function Week({ of }: { of: TabProps }) {
   const { t, i18n } = useTranslation('channels');
   const titles = useId();
-  const [copied, setCopied] = useState('');
+  // The days as a copy left them. The note stands while they are still so: "Discard", a save and a
+  // change to one of them end it.
+  const [copied, setCopied] = useState<{ from: Weekday; days: Map<Weekday, Period[]> } | null>(
+    null,
+  );
+  const stands =
+    copied !== null &&
+    [...copied.days].every(([day, periods]) => of.form.values[`hours.weekly.${day}`] === periods);
   // 1 January 2024 was a Monday.
   const dayName = (day: Weekday) =>
     new Intl.DateTimeFormat(i18n.language, { weekday: 'long', timeZone: 'UTC' }).format(
@@ -187,7 +195,7 @@ function Week({ of }: { of: TabProps }) {
                   day={name}
                   periods={periods}
                   onChange={(next) => {
-                    setCopied('');
+                    setCopied(null);
                     of.edit(key, next);
                   }}
                   closed={t('hours.closed')}
@@ -201,14 +209,14 @@ function Week({ of }: { of: TabProps }) {
                     aria-label={t('hours.copyFrom', { day: name })}
                     offBecause={of.readOnlyId}
                     onClick={() => {
+                      const days = new Map<Weekday, Period[]>();
                       for (const other of WORKDAYS) {
                         if (other === day) continue;
-                        of.edit(
-                          `hours.weekly.${other}`,
-                          periods.map((period) => ({ ...period })),
-                        );
+                        const copy = periods.map((period) => ({ ...period }));
+                        days.set(other, copy);
+                        of.edit(`hours.weekly.${other}`, copy);
                       }
-                      setCopied(t('hours.copied', { day: name }));
+                      setCopied({ from: day, days });
                     }}
                   >
                     {t('hours.copy')}
@@ -228,7 +236,7 @@ function Week({ of }: { of: TabProps }) {
         })}
       </ul>
       <p role="status" data-slot="copied" className="m-0 text-[13px] empty:-mt-3">
-        {copied}
+        {stands ? t('hours.copied', { day: dayName(copied.from) }) : null}
       </p>
     </section>
   );
@@ -245,7 +253,8 @@ function Holidays({ of }: { of: TabProps }) {
   // every change: a row never moves away from under the person who is typing its date.
   const folded = useRef(new WeakMap<Holiday, boolean>()).current;
   const [opened, setOpened] = useState(false);
-  const today = localDay(new Date(), zone);
+  // The server's zones are newer than some browsers'.
+  const today = localDay(new Date(), isTimeZone(zone) ? zone : 'UTC');
   for (const holiday of holidays) {
     if (!folded.has(holiday)) folded.set(holiday, holiday.date !== '' && holiday.date < today);
   }
@@ -414,6 +423,19 @@ function Holidays({ of }: { of: TabProps }) {
 export function HoursTab(props: TabProps) {
   const { t } = useTranslation('channels');
   const mode = String(props.form.values['hours.afterHoursMode']);
+  const { from, values } = props.form;
+  // Under a mode that does not use the message, a refused one is shown until it is corrected and
+  // saved or discarded: without it nothing would say why the settings cannot be saved. So is one
+  // that a conflict kept, with its mark: saving it may replace someone else's.
+  const [refused, setRefused] = useState(false);
+  const uses = WITH_MESSAGE.includes(mode);
+  const corrects =
+    !uses &&
+    (props.kept['hours.afterHoursMessage'] !== undefined ||
+      props.refusalsUnder('hours.afterHoursMessage').length > 0 ||
+      (refused &&
+        values['hours.afterHoursMessage'] !== toForm(from).values['hours.afterHoursMessage']));
+  if (corrects !== refused) setRefused(corrects);
   return (
     <div className="flex max-w-2xl flex-col gap-8">
       <p className="m-0 text-sm">
@@ -445,7 +467,7 @@ export function HoursTab(props: TabProps) {
           help: t(`hours.mode.${value}.help`),
         }))}
       />
-      {WITH_MESSAGE.includes(mode) ? (
+      {uses || corrects ? (
         <TextField
           of={props}
           name="hours.afterHoursMessage"

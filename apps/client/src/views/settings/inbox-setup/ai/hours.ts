@@ -41,6 +41,9 @@ export function periodProblems(periods: readonly Period[], path: string): Refusa
   return problems;
 }
 
+/** The server's form of a date: a browser's date input also gives years of more than four digits. */
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 export function hoursProblems(
   weekly: Partial<Record<Weekday, readonly Period[]>>,
   holidays: readonly Holiday[],
@@ -48,7 +51,14 @@ export function hoursProblems(
   return [
     ...WEEKDAYS.flatMap((day) => periodProblems(weekly[day] ?? [], `settings.hours.weekly.${day}`)),
     ...holidays.flatMap(({ date, hours }, i) => [
-      ...(date === '' ? [{ code: 'date_missing', path: `settings.hours.holidays.${i}.date` }] : []),
+      ...(DATE.test(date)
+        ? []
+        : [
+            {
+              code: date === '' ? 'date_missing' : 'invalid_date',
+              path: `settings.hours.holidays.${i}.date`,
+            },
+          ]),
       ...periodProblems(hours, `settings.hours.holidays.${i}.hours`),
     ]),
   ];
