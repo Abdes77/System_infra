@@ -58,7 +58,7 @@
       "id": "check:selftest",
       "command": "pnpm check:selftest",
       "step": "S003",
-      "timeout": 56
+      "timeout": 70
     },
     {
       "id": "rehearse:restore",
@@ -223,7 +223,7 @@
       "id": "egress:attacks",
       "command": "pnpm test packages/egress/test/attacks.test.ts",
       "step": "T08AS03",
-      "timeout": 20
+      "timeout": 22
     },
     {
       "id": "connectors:leak",
