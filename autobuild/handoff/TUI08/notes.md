@@ -1,4 +1,4 @@
-# Notes and rulings per step (working notes of the track session; newest state in HANDOVER.md)
+# Notes and rulings per step (working notes; newest state in HANDOVER.md)
 
 ## MERGE
 NEXT MERGE OF MAIN (3dc414200 or newer; chain message 24 Dec 03:22, orders 198, 207):
@@ -17,12 +17,14 @@ JOINED TREE /home/user/tui08-j (24 Dec 06:52): 441bb39b9 = rehearsed merge of ma
 At the branch's merge of main: main's limit keys api.calls_month, api.keys_max, webhooks.deliveries_month need their names in admin.limitNames (in tui08-j's catalog; else apps/admin is red). webhooks.endpoints has none yet: S10.
 MAIN now cc4631227: at the pause a real merge commit; fingerprint/world.ts main's whole; findings check; see chain 07:22.
 Orders 284-288 (08:08): at the pause after S05 cherry-pick 6517794421 unchanged (dialog right-to-left, from claude/final-build-tui01) unless main has it (PR 199); S10 needs it (extend dialog in ar-XB). Closing report: one line on MoneyControl (which page saves money, how it waits). stripe-decimals export line: keep one.
+ORDER 338 (12:45): after main holds PR 184, whole.ts refuses each platform/auth table with tenant_id/organization_id/reference_id without an entry in readFingerprint (world.ts, line of two strings) or a reason in NOT_COMPARED. Add entries for OUR 598x tables at that merge; never take a table out. Main at 12:43 = 615c860cc.
 
 ## S05
 S05: early review fixed ten faults in /home/user/tui08-s05; 253 tests, typecheck, lint, plans.spec 2/2 on the second run (first: 30 s limit under load 9; long test 18.5 s).
 Open: setLimit/setFeature take no version (two staff on the same limit overwrite each other): name it as a deviation.
 RULING 09:02 intake/decide/speed.test.ts: if red in verify 3b and no other new red: 3 times alone, NOTHING else running (no agent); figures into report + DECISIONS; counts if >= 2 of 3 green and GitHub's run is green. Red 3 of 3: stop, tell chain. Do not touch file. (Chain's own machine: ~1245 ms.)
 settings.module.list: independent review PASS (09:0x), all other new procedures checked too; wording "like every other" -> "as get, set and reset do" when it lands (code comment + DECISIONS).
+VERIFY 3b (tui08-j ed3991837): exit 1 in 3617 s, 84,721 passed, 1 failed (speed.test), 62 skipped. Alone 3x: 2087 red, 2155 red, 1930 green = ruling NOT met. A/B quiet: main 1772 1967 1888 1741, ours 1782 1740 1798 1812. Asked chain 10:44 whether it counts.
 
 ## S06
 S06 (offers): trials.offers.end answers the row's current version; an open form must keep the version of the values it started from (S02 review).
@@ -32,6 +34,8 @@ S10: on the local stack the copied link has port 3001, the customers' app is on 
 STAFF TREE: /home/user/tui08-s09 = v2 + S06 + S07a + S08 + S09, all after their early reviews, NOTHING RUN since. Run there: biome check --write on changed files, apps/admin + i18n, typecheck, lint, check. S06 to S09 land from there. A named preset's reach cannot be seen (no staff procedure answers the number): report.
 page-data.test.tsx (S04's report, 24 Dec): one case walks ALL pages inside one 5 s limit and hit 5,021 ms under load; each new page makes it worse. In the staff tree, before the next shared verify: one case per page (`it.each(PAGES)`), every expectation kept word for word, no limit raised; proof that the number of expectations is the same; the formal reviewer of the step it lands with (S06) judges it. Belongs to S06 (first staff step after the present shared verify).
 S10: 30 s for the staff journey may not hold on a cold start (S04's reading 0.44-1.03 s per quick reading; plans-billing.spec 18.2 s cold, then 11.6/10.2/10.8).
+SERVER REPAIR (worktree tui08-t6, builder a204b4acd0250be3e): guards filled by the server on every save of an offer; limits had been stored as a JSON STRING since T06B, so none ever held in a trial; same in plans.save description; migration 5984 heals rows. Needs independent review; lands as named change at a pause (S06's protect forbids server code). Deploy line then 5980 to 5984. DB defaults in 0640.
+BUILT 24 Dec 13:12, commit eb4d85a1c in tui08-t6 (base 8c14632a2). Under review (worktree itself).
 
 ## S07
 S07a early review: four faults repaired in /home/user/tui08-s07 (local commit), NOTHING RUN. Sticky result box needs a look at desktop and 390 px. Left: setPlan and single overrides take no version (server); /plans not guarded by the restore check; ?tab=plan asks overrides.get twice.
@@ -40,12 +44,14 @@ S07b reviewed 24 Dec 04:45 (worktree tui08-s07b = STAFF TREE now, S06-S09+S07b).
 
 ## S08
 S08: early review repaired five faults (local commit in tui08-s08), nothing run. S09 is based on the commit BEFORE the review: join them. Small: usage range over 366 days gives 'Try again' that cannot help; db.concurrent may count twice (HUMAN_TODO 12.T06C-5).
+FORMAL REVIEW done 24 Dec 12:50, commit in tui08-r8 (usage.tsx: TableBox, bad range text). To join into tui08-k. Watch: 'without a pointer' cases of billing-policies.test.tsx and trials.test.tsx run 6-8 s under load: measure alone, split if near 5 s.
 
 ## S09
 STAFF TREE: /home/user/tui08-s09 = v2 + S06 + S07a + S08 + S09, all after their early reviews, NOTHING RUN since. Run there: biome check --write on changed files, apps/admin + i18n, typecheck, lint, check. S06 to S09 land from there. A named preset's reach cannot be seen (no staff procedure answers the number): report.
 From S03's review: a reset by a new key does not call onShapeChange([]): the page must drop that field's held problems itself, else Save stays blocked. Check S09 (value-form.tsx) and S15 (form.tsx) with a test: type a wrong shape, reset, type a right value, Save works.
 STAFF TREE green 24 Dec: 403/403, typecheck, lint, check. Not looked at: any screen in a browser.
 From S04's formal review: every page's save returns its promise and clears the old problem before it starts (a page that starts late can send twice otherwise). Check S05, S06, S07b, S08, S09 in the staff tree before the shared verify.
+FORMAL REVIEW done 24 Dec 13:14, commit 7d47c9ded in tui08-r9: join. Open: settings-registry sends code 'custom' instead of duplicate/single_line, so those field texts never show (S15 too): name to chain. billing-policies.test 'works without a pointer' ~5.2 s loaded: split before verify 4.
 
 ## S10
 S10 written in tui08-s10 (committed), NOTHING RUN; est. 29 of 30 s. Runs: hand-back list (biome; browser project; journey cold+warm; older staff specs incl. overrides.spec; sticky box look at 1600 and 390; then full suite in three parts). Reviewer judges the new biome-ignore in plans/page.tsx. plan-pages.ts: export part(); a page without main must fail, not pass unchecked (from S16).
@@ -84,6 +90,7 @@ CHAIN 04:32, before S12c closes: (a) payment_failed "server dies right after" te
 CHAIN 04:32: S04, S05, S11 close on the line of 3113935c6; each report says in one line that page-data.test.tsx changed after it (one case per page, every expectation kept). A page alone near 5 s: tell the chain which.
 FRESH REVIEW done 24 Dec 07:55 (commit in tui08-s12c). Not yet removed parts (resume a8d3437185a346aeb after the verify): audit lock, written-row look, cancelled-trace return; clock and old-event rules in events.ts; recording first; settling as kept; idempotency key parts, 409, 404, race 8, overdue and expiry rules; signup.status limits and finish; 5980 version/current/settle checks; 5981 paid, ended, mark, trigger, seen, foreign-tenant, plan checks. Reordered "dies right after" test not rerun on the old sources.
 HUMAN_TODO: 1.TUI08-3 stands twice (S12c: address_taken steps; S13a: yearly plan): renumber when joined. KNOWN LIMIT to the chain: billing.change saves without the state check: a cancellation in the same instant could be overwritten (older code).
+REVIEW FINISHED 24 Dec 13:20 (commit 67bc189d5 tui08-ra), join.
 
 ## S12d
 CHAIN 04:47: 5982 accepted (free on origin/main 70fff32f and all branches, checked 24 Dec 04:50; check again before the commit). In DECISIONS the reason: a cancelled Stripe subscription is final, so a billing_duplicate closed by hand never opens as not_cancelled_yet, anew only after kept; test: a late event for the cancelled subscription after the hand-close leaves it closed and WRITES NOTHING ("closed by hand, the event again opens nothing" exists: check it also asserts nothing written). New reason reopens (workspace_closed -> other_customer): test exists. S13a: HUMAN_TODO line "checked against Stripe's pages only, not against a real call" stays until the hosted check. S04/S05/S11 reports: name the hook's default limit (vitest browser default).
@@ -91,6 +98,7 @@ To review after a8d3437185a346aeb is done: merge its changes, rebuild nothing un
 24 Dec 08:0x: S12d newest state = tui08-k (export in server-admin/src/index.ts removed; tui08-s12d is OLD, never land from it). NOT RUN there: typecheck, lint, server-admin/test/fleet, billing/events-again.
 FRESH REVIEW, reading round done 24 Dec 09:10 (reviewer a8b67432b1bb4e2e3, resume for runs; 15 removals listed in its hand-back): 5982 now compares subscriptionId too (serious: second payment of the same signup was silent after the first was closed by hand). Contract unchanged; tell TUI19: put "no name, e-mail or card number" beside the note.
 KNOWN LIMIT (default: keep, name in the report and to the chain; no new scope): billing_duplicate/_late `not_cancelled_yet` and billing_unprovisioned `failed` can stay open for good after staff cancelled by hand (events.ts secondInEvent returns `over` without settling the trace); acknowledge only. Two unprovisioned subscriptions of one signup share one alert, which names the latest.
+FORMAL REVIEW accepted 24 Dec 13:00, commit 84af218f7cabba48a543ed8d007862c666771523 (tui08-rd, holds rb too): join.
 
 ## S12
 S12: early review fixed six faults in /home/user/tui08-s12 (430 tests, nonpayment.spec 3/3). NOT TO BE LANDED before the double-charge gap (createTenantCheckout / attachTenantCheckout) is decided by the chain session (asked 24 Dec, 02:10).
@@ -116,6 +124,7 @@ S13b/S13c: briefs in worktrees tui08-s13b, tui08-s13c; plan by scratchpad/add-s1
 Chain 08:07: change of the seat-count test APPROVED on conditions (old set-up kept as new test); platform migrations 5980-5989 are TUI08's; Deploy line 5980 to 5983. Review of S13b judges that test change.
 S13b HEAD in tui08-s13b after ruling; tui08-s13c is based on the older e6bda12cf: merge after its builder ends. erp dbs must be rebuilt (5983 changed).
 READING ROUND 24 Dec 09:12 (reviewer ac7533cf8349241e4, resume for runs + 19 removals, listed in its hand-back): no high fault; repaired: movedOn in change.ts (cancellation between two previews). Seat-count test change judged RIGHT. Low, open, for the report: (a) after a stored 500 the next try says "updated in the meantime" once; (b) same change sent twice: one charge, two audit rows; (c) other event paths read Stripe with 80 s/2 retries instead of 10 s; (d) outdated comment in events-again.test.ts.
+FORMAL REVIEW accepted 24 Dec 12:55, commit f695e0699a76acac6aeee085db25e2bf1db52128 (tui08-rb), join into tui08-k: 22 removals all red; parallel run 80 workspaces ok; low open (a),(b); nothing alerts staff about billing_event_failures (RUNBOOK query).
 
 ## S13
 S13 after its early review in /home/user/tui08-s13 (local commit), NOTHING RUN. CUSTOMER TREE = tui08-s13; S12b to be joined from tui08-s12b.
