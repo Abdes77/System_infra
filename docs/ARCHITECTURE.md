@@ -7437,7 +7437,7 @@ of the scope `<period>|<per>` in `tenant.record_counter_scopes` in the create's 
 
 | Procedure | Feature | Grant | Does |
 | --- | --- | --- | --- |
-| `formulas.check` | `records.formulas` | `config.edit.data` | checks a formula against the caller's draft; returns `ok`, `resultType`, `mode`, `issues`, and `expr` for purpose `showWhen` |
+| `formulas.check` | `records.formulas` | `config.edit.data` | checks a formula against the caller's draft; returns `ok`, `resultType`, `mode`, `issues`, and `expr` for purpose `showWhen`; a record type that stands only in the draft is known to it for a member who reads the draft in the builder (feature `builder`), every other type and field by the member's published rights, also where the draft moved the field to another type |
 | `formulas.functions` | `records.formulas` | none | the function list |
 | `formulas.plans` | `core` | none | plans the caller may see in full; a rule over something hidden comes with `plan: null` and its message |
 | `formulas.status` | `records.formulas` | `config.edit.data` | `computed_fields` states with `done`, `total`, `error` |
