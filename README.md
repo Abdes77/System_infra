@@ -477,7 +477,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 1. Pull request 189, TIMPL1, chain d. Deploy: five additive platform migrations 4030, 4031, 4032, 4033, 4034 (4032 and 4034 build an index concurrently, if not exists); no variable, no step by hand
 2. Pull request 208, T15K: tax settings per legal entity, tax registrations and VAT number checks (part 15); feature finance.tax off, chain c. Deploy: tenant migrations 1500_tax_entity_settings, 1501_tax_registrations, 1502_tax_vat_checks (additive); no variable, no start-up check, no online step; with VIES_SOURCE unset a hosted app asks VIES on a call only
 3. Pull request 138, T20C, chain e. Deploy: nothing
-4. Pull request 132, TADB, chain e. Deploy: nothing
 
 ## Who builds what
 

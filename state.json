@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-24T23:13:43.485Z",
+   "beat": "2026-12-24T23:13:46.200Z",
    "slots": 26,
    "read": 466
   },
@@ -680,14 +680,6 @@
    "chain": "e",
    "deploy": "nothing",
    "at": "2026-12-24T21:10:05.401Z"
-  },
-  {
-   "pr": 132,
-   "track": "TADB",
-   "branch": "claude/final-build-tadb",
-   "chain": "e",
-   "deploy": "nothing",
-   "at": "2026-12-24T21:10:11.908Z"
   }
  ],
  "laneHeadSince": "2026-12-24T21:34:33.892Z",
