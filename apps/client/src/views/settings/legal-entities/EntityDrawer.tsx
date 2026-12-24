@@ -105,7 +105,7 @@ export function EntityDrawer({
         const newer = list.entities.find((e) => e.id === stored?.id);
         if (!newer) throw new Error('gone');
         setStored(newer);
-        dispatch({ type: 'rebase', stored: valuesOf(newer) });
+        dispatch({ type: 'rebase', was: storedValues, stored: valuesOf(newer) });
         setConflict('reloaded');
       } catch {
         setConflict('failed');

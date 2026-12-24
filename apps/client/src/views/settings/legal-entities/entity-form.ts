@@ -31,7 +31,8 @@ export type FormState = {
 
 export type FormAction =
   | { type: 'type'; field: EntityField; value: string }
-  | { type: 'rebase'; stored: EntityValues };
+  /** A newer stored entity was read; `was` is the one the form compared against until now. */
+  | { type: 'rebase'; was: EntityValues; stored: EntityValues };
 
 /** The values of a new entity: the server's own defaults, nothing else chosen. */
 export const emptyValues = (): EntityValues => ({
@@ -82,9 +83,13 @@ export function formReducer(state: FormState, action: FormAction): FormState {
       typed: { ...state.typed, [action.field]: true },
     };
   }
-  // What was typed stays; every other field takes the newer stored value.
+  // What was typed stays; every other field takes the newer stored value, also one that was typed
+  // in and put back as it was: sending that would undo the other person's change.
   const values = { ...action.stored };
-  for (const field of ENTITY_FIELDS) if (state.typed[field]) values[field] = state.values[field];
+  for (const field of ENTITY_FIELDS) {
+    const value = state.values[field];
+    if (state.typed[field] && value !== action.was[field]) values[field] = value;
+  }
   return { ...state, values, conflicted: true };
 }
 

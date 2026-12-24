@@ -119,6 +119,8 @@ const en = JSON.parse(readFileSync(join(process.cwd(), 'packages/i18n/locales/en
 const text = en.money.entities;
 const errors = text.errors as Record<string, string>;
 
+/** The key of every mutation that ran on the client the page takes from its context. */
+let mutationKeys: () => unknown[];
 let host: HTMLElement;
 let root: Root;
 
@@ -132,6 +134,12 @@ async function mount() {
   const { EntitiesPage } = await import('../src/views/settings/legal-entities');
   const { queryClient, meQuery } = await import('../src/api');
   queryClient.clear();
+  const client = new QueryClient();
+  mutationKeys = () =>
+    client
+      .getMutationCache()
+      .getAll()
+      .map((m) => m.options.mutationKey?.[0]);
   queryClient.setQueryData(meQuery().queryKey, fake.me as never);
   const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
   await act(async () =>
@@ -139,11 +147,7 @@ async function mount() {
       createElement(
         I18nextProvider,
         { i18n },
-        createElement(
-          QueryClientProvider,
-          { client: new QueryClient() },
-          createElement(EntitiesPage),
-        ),
+        createElement(QueryClientProvider, { client }, createElement(EntitiesPage)),
       ),
     ),
   );
@@ -310,6 +314,8 @@ describe('adding and editing', () => {
     await type('fiscalYearStartMonth', '4');
     await type('timeZone', 'Europe/Oslo');
     await save();
+    // The runtime refreshes its amounts after a mutation named so (`watchMoneyChanges`).
+    expect(mutationKeys()).toEqual(['money']);
     expect(made('money.entities.create')).toEqual([
       {
         code: 'GAM',
@@ -412,6 +418,29 @@ describe('adding and editing', () => {
     });
     expect(drawer()).toBeNull();
   });
+
+  it('takes the newer value of a field that was typed in and put back as it was', async () => {
+    await mount();
+    await edit();
+    await type('name', 'Mine');
+    await type('legalName', 'x');
+    await type('legalName', '');
+    fake.refusals['money.entities.update'] = conflict('version');
+    fake.onCall = (name) => {
+      if (name !== 'money.entities.update') return;
+      fake.onCall = null;
+      const first = (fake.list as { entities: Entity[] }).entities[0] as Entity;
+      Object.assign(first, { legalName: 'Theirs AB', version: 4 });
+    };
+    await save();
+    expect(control('legalName').value).toBe('Theirs AB');
+    await save();
+    expect(made('money.entities.update').at(-1)).toEqual({
+      id: 'e1',
+      expectedVersion: 4,
+      patch: { name: 'Mine' },
+    });
+  });
 });
 
 describe('the text of each refusal', () => {
@@ -474,6 +503,7 @@ describe('the row actions', () => {
     await mount();
     await click(button(text.makeDefault, row('BETA')));
     expect(made('money.entities.setDefault')).toEqual([{ id: 'e2' }]);
+    expect(mutationKeys()).toEqual(['money']);
     expect(row('BETA')?.textContent).toContain(text.default);
     expect(document.activeElement?.textContent).toBe('Beta Ltd is now the default company.');
   });
@@ -490,6 +520,51 @@ describe('the row actions', () => {
     await click(button(text.archive, dialog()));
     expect(made('money.entities.setArchived')).toEqual([{ id: 'e2', archived: true }]);
     expect(row('BETA')).toBeNull();
+    expect(document.activeElement?.textContent).toBe('Beta Ltd was archived.');
+  });
+
+  it('ignores every button of the rows while a change is under way', async () => {
+    await mount();
+    let release = () => {};
+    fake.held = new Promise<void>((r) => {
+      release = r;
+    });
+    await click(button(text.makeDefault, row('BETA')));
+    for (const name of [text.edit, text.archive]) {
+      const waiting = button(name, row('ACME'));
+      expect(waiting.getAttribute('aria-disabled')).toBe('true');
+      await click(waiting);
+    }
+    expect(drawer()).toBeNull();
+    expect(dialog()).toBeNull();
+    fake.held = null;
+    await act(async () => release());
+    await settle();
+    await edit();
+    expect(drawer()).not.toBeNull();
+  });
+
+  it('does not turn the pressed "Archive" into "Restore" while archived ones show', async () => {
+    fake.list = {
+      entities: [
+        entity(),
+        second(),
+        entity({
+          id: 'e3',
+          code: 'OLD',
+          isDefault: false,
+          archivedAt: '2026-01-01T00:00:00.000Z',
+        }),
+      ],
+      limit: 5,
+    };
+    await mount();
+    await click(host.querySelector<HTMLElement>('[role="switch"]') as HTMLElement);
+    const opener = button(text.archive, row('BETA'));
+    await click(opener);
+    await click(button(text.archive, dialog()));
+    expect(button(text.restore, row('BETA'))).not.toBe(opener);
+    expect(opener.isConnected).toBe(false);
     expect(document.activeElement?.textContent).toBe('Beta Ltd was archived.');
   });
 

@@ -158,15 +158,20 @@ export function EntitiesPage() {
     </>
   );
 
+  // Keyed by its label: "Archive" and "Restore" stand in the same place, and a button that was
+  // pressed must not live on as the other one (the closing dialog would give it the focus).
   const button = (e: LegalEntity, label: string, onClick: () => void) => (
     <Button
+      key={label}
       type="button"
       size="sm"
       variant="outline"
       aria-label={`${label}: ${e.name}`}
       aria-disabled={change.isPending || undefined}
       className="aria-disabled:opacity-50"
-      onClick={onClick}
+      onClick={() => {
+        if (!change.isPending) onClick();
+      }}
     >
       {label}
     </Button>
@@ -180,7 +185,6 @@ export function EntitiesPage() {
         : null}
       {e.archivedAt === null
         ? button(e, t('entities.archive'), () => {
-            if (change.isPending) return;
             setNotice(null);
             setArchiving(e);
             setArchiveOpen(true);
