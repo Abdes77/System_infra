@@ -662,7 +662,8 @@ describe('a restore of the tenant', () => {
   );
 
   it('the step’s name cannot be registered by another part', () => {
-    expect(restoreReplays()).toEqual([]);
+    // `intake.stop` (TIMPS1) is the one hook of another part; the built-in step is none.
+    expect(restoreReplays().map((hook) => hook.name)).toEqual(['intake.stop']);
     expect(() => registerRestoreReplay({ name: TOTALS_REBUILD, run: async () => {} })).toThrow(
       'already registered',
     );
