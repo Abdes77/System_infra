@@ -184,7 +184,7 @@
     "TAB3S15",
     "TAB3S16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01UhDjh9gxTABYf1LNH7fato",
   "runner_started_at": "2026-12-23T07:50:22Z",
   "reason": "account pause until 29 December 2026; read autobuild/steps/TAB3-handover.md",
   "taken_over_at": "2026-12-24T21:19:15Z"
