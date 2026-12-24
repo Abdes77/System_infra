@@ -92,6 +92,12 @@ export const BILLING_CHANGE_REFUSALS = [
   'preview_unavailable',
   /** Another amount than `dueNow` would be charged now: nothing was changed, preview again. */
   'amount_changed',
+  /**
+   * The subscription was written while the change was on its way: read it again, preview again. Never
+   * say that nothing was changed or charged: when the other change came right after this one, Stripe
+   * had made this one too.
+   */
+  'changed_meanwhile',
 ] as const;
 export type BillingChangeRefusal = (typeof BILLING_CHANGE_REFUSALS)[number];
 
@@ -196,7 +202,8 @@ export const billing = {
    * Changes the plan and seats of the workspace's own subscription (the server finds it; a body
    * naming another field is refused). Only for the billing user. With `dueNow`, the amount of the
    * preview the customer agreed to, nothing is changed when Stripe would charge another amount now
-   * (`amount_changed`); without it the change is made whatever it costs. Refusals: `SEAT_LIMIT`, or
+   * (`amount_changed`); without it the change is made whatever it costs. An answer without an error
+   * means that plan and seats are now the ones asked for. Refusals: `SEAT_LIMIT`, or
    * `VALIDATION` with a code of `BILLING_CHANGE_REFUSALS`.
    */
   change: procedure({ ...selfService, effect: 'spend' })

@@ -234,7 +234,8 @@ export const billing = {
         {},
         input.dueNow,
       );
-      // Stripe has changed the subscription: the audit row records who did it (no card data).
+      // Stripe has changed the subscription: the audit row records who did it (no card data), also when
+      // another change came right after it.
       await commitChange(t.db, {
         actor: t.actor,
         action: 'billing.change',
@@ -250,6 +251,13 @@ export const billing = {
         }),
         events: (result) => [{ topic: 'billing.changed', payload: { ...result.after } }],
       });
+      if (!applied.stands) {
+        throw new PlanChangeError({
+          kind: 'validation',
+          path: 'subscription',
+          code: 'changed_meanwhile',
+        });
+      }
       return { planKey: applied.after.planKey, seats: applied.after.seats };
     } catch (error) {
       throw refusalOf(error, errors);

@@ -34,6 +34,7 @@
 //          cycle anchor", billing/subscriptions/billing-mode/compare): the new line is the rest of
 //          the period of the new interval, a proration. A test sets the mode on the subscription
 //          in `state`. `classic` leaves earlier pending lines out of an at-once invoice (same page).
+//          An `Idempotency-Key` header works as for `balance_transactions` below.
 //   DELETE /v1/subscriptions/:id   status `canceled`, `canceled_at`, `ended_at`, sends
 //          customer.subscription.deleted; a second cancel answers 400 `invalid_request_error`, an
 //          unknown id 404 `resource_missing`.
@@ -213,7 +214,7 @@ export async function startStripeMock(options = {}) {
     invoices: new Map(),
     /** Balance transactions by customer id, in the order they were made. */
     balanceTransactions: new Map(),
-    /** Idempotency keys: `{ fingerprint, answer }` of the first request that used each. */
+    /** Idempotency keys: `{ fingerprint, answer }` of the first request; no `answer` in progress. */
     idempotency: new Map(),
     /** Proration lines waiting for the next invoice, by subscription id (`create_prorations`). */
     pending: new Map(),
@@ -840,14 +841,27 @@ export async function startStripeMock(options = {}) {
     return listPage(items, params, '/v1/subscriptions', 'subscription');
   }
 
-  /** The same key with the same parameters answers the first answer; other parameters: 400. */
-  function idempotent(req, params, path, make) {
+  /**
+   * The same key with the same parameters answers the first answer (header `Idempotent-Replayed`);
+   * other parameters: 400; while the first is still being answered: 409. A refused request keeps no
+   * key (docs.stripe.com/api/idempotent_requests).
+   */
+  async function idempotent(req, res, params, path, make) {
     const key = req.headers['idempotency-key'];
     if (!key) return make();
     const fingerprint = JSON.stringify([req.method, path, params]);
     const known = state.idempotency.get(key);
     if (known) {
-      if (known.fingerprint === fingerprint) return known.answer;
+      if (known.answer === undefined) {
+        throw Object.assign(
+          new Error(`There is currently another in-progress request using the key '${key}'.`),
+          { status: 409, type: 'idempotency_error', code: 'idempotency_key_in_use' },
+        );
+      }
+      if (known.fingerprint === fingerprint) {
+        res.setHeader('idempotent-replayed', 'true');
+        return known.answer;
+      }
       throw Object.assign(
         new Error(
           `Keys for idempotent requests can only be used with the same parameters they were first used with. Try using a key other than '${key}' if you meant to execute a different request.`,
@@ -855,9 +869,15 @@ export async function startStripeMock(options = {}) {
         { status: 400, type: 'idempotency_error' },
       );
     }
-    const answer = make();
-    state.idempotency.set(key, { fingerprint, answer: clone(answer) });
-    return answer;
+    state.idempotency.set(key, { fingerprint });
+    try {
+      const answer = await make();
+      state.idempotency.set(key, { fingerprint, answer: clone(answer) });
+      return answer;
+    } catch (error) {
+      state.idempotency.delete(key);
+      throw error;
+    }
   }
 
   function createBalanceTransaction(customerId, params) {
@@ -1264,7 +1284,12 @@ export async function startStripeMock(options = {}) {
       throw missing(`No such subscription: '${m[1]}'`, 'id');
     }
     m = path.match(/^\/v1\/subscriptions\/([^/]+)$/);
-    if (m && req.method === 'POST') return json(res, 200, await updateSubscription(m[1], params));
+    if (m && req.method === 'POST') {
+      const answer = await idempotent(req, res, params, path, () =>
+        updateSubscription(m[1], params),
+      );
+      return json(res, 200, answer);
+    }
     if (m && req.method === 'DELETE') return json(res, 200, await cancelApi(m[1]));
     if (req.method === 'POST' && path === '/v1/invoices/create_preview') {
       return json(res, 200, previewInvoice(params));
@@ -1303,7 +1328,9 @@ export async function startStripeMock(options = {}) {
     }
     m = path.match(/^\/v1\/customers\/([^/]+)\/balance_transactions$/);
     if (m && req.method === 'POST') {
-      const answer = idempotent(req, params, path, () => createBalanceTransaction(m[1], params));
+      const answer = await idempotent(req, res, params, path, () =>
+        createBalanceTransaction(m[1], params),
+      );
       return json(res, 200, answer);
     }
     if (m && req.method === 'GET') {

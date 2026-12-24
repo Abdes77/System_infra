@@ -61,7 +61,10 @@ const has = (plans: Plans, terms: Terms | undefined): boolean =>
 const SEATS_MAX = 100_000;
 /** The refusals that are about the number typed in the seats field. */
 const SEAT_PROBLEMS = new Set(['problems.seatsOutOfRange', 'problems.seatLimit']);
-/** The answers that say that nothing was changed; after any other the state is read again. */
+/**
+ * The answers that say that nothing was changed; after any other the state is read again. Only
+ * `changed_meanwhile` does not say so: `send` reads the state for it.
+ */
 const REFUSED = new Set(['VALIDATION', 'SEAT_LIMIT', 'FORBIDDEN', 'NOT_FOUND', 'RATE_LIMITED']);
 
 type Outcome = 'done' | 'checking' | 'notShown' | 'unknown';
@@ -288,7 +291,8 @@ export function ChangePlan({
       return setStep(undefined);
     }
     if (now.current.seats === null || !mayChoose(now, terms.planKey)) {
-      const gone = now.current.seats === null ? 'noSubscription' : 'planNotAvailable';
+      const ended = why === 'changedMeanwhile' ? why : 'noSubscription';
+      const gone = now.current.seats === null ? ended : 'planNotAvailable';
       setProblem({ key: `problems.${gone}` });
       return setStep(undefined);
     }
@@ -315,6 +319,16 @@ export function ChangePlan({
       if (key === 'problems.previewExpired') return renew(terms, await readPlans());
       if (key === 'problems.amountChanged') {
         return renew(terms, await readPlans(), 'amountChanged');
+      }
+      if (key === 'problems.changedMeanwhile') {
+        // The state of the payment may be another one too.
+        void queryClient.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
+        try {
+          return await renew(terms, await readPlans(), 'changedMeanwhile');
+        } catch {
+          // Said as it is, not why there are no figures: that could say that nothing was changed.
+          throw error;
+        }
       }
       if (REFUSED.has(errorCode(error) ?? '')) throw error;
       returnTo.current = 'see';
