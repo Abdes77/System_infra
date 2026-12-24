@@ -11,19 +11,21 @@ TIMPS1, TIMPS2 and TIMPS) disagree about the core, that file wins. The specs are
 **Correction of 24 December 2026** (board orders 212 and 220): where D14, section 4 and 10.1 below give the
 reader "its own process" on the server, that process is weaker than they say: "no writing", "makes no
 network call" and "writes nothing to disk" hold for what our readers do, not for a process that a document
-has taken over: that one may read the server's files and keys through a native add-on and send them out, and
-probably write or delete files (not tried). The 512 MB of D14 and 10.1 is what the process is meant to stay
-under, not a bound that holds: it can pass it, before and after the step named next. Step TIMPU1S15 has
-narrowed it since, not in `main` and not closed: The reading process is ended when it reaches a mark of 471
-MB. It can pass 512 MB when the server is busy: 645 MB was the most we saw (631 MB in the reviewer's own
-runs, with the server held for 50 thousandths of a second at a time; 473 to 492 MB with an idle server).
-This is measured, not guaranteed. If the server is killed, an endless loop ends by itself about a second
-after the time for a page. In some rare cases it does not, and the process stays until something ends it.
-The server's files and keys are closed to it in JavaScript only. Whoever gets around that has the rights of
-the server. It can still send out what it has: in the trial, on our test machine, a made-up secret arrived
-by UDP and inside a DNS question. A further attack step on this (S17) has not run yet, so none of it is to
-be read as closed. It is used for no customer. Documents are read outside the server or not at all:
-`part-40.md`, section 15, which wins over this file about where a document is read.
+has taken over: before step TIMPU1S15 that one could read the server's files and keys through a native add-on
+and write a picture over a file through the canvas (both tried with made-up ones, and both worked); to write or
+delete a file, or to start a program, through an add-on was not tried. The 512 MB of D14 and 10.1 is what the
+process is meant to stay under, not a bound that holds: it can pass it, before and after that step. Step
+TIMPU1S15 has narrowed it since; that version is in `main`, and nothing in a running server uses it: The
+reading process is ended when it reaches a mark of 471 MB. It can pass 512 MB when the server is busy: 645 MB
+was the most we saw, with the server held for 50 thousandths of a second at a time (up to 588 MB in the
+reviewer's own runs of that kind; 468 to 492 MB with a server that nothing held up on purpose). This is
+measured, not guaranteed. If the server is killed, an endless loop ends by itself about a second after the time
+for a page. In the two kinds of cases that D14 names it does not. The server's files and keys, and the writing
+over files, are closed to it in JavaScript only. Whoever gets around that has the rights of the server. It can
+still send out what it has: in the trial, on our test machine, a made-up secret arrived by UDP and inside a DNS
+question. What was tried against it since, and what was not, stands under D14. It is used for no customer.
+Documents are read outside the server or not at all: `part-40.md`, section 15, which wins over this file about
+where a document is read.
 
 Words used below:
 
@@ -241,6 +243,13 @@ What holds the reader's process (`packages/intake-docs/src/process/host.ts`; Nod
 | Closed in JavaScript only | connecting by `net`, `tls`, `http`, `https`, `http2`, a raw or a unix socket, `fetch`, `WebSocket`, `EventSource`; signals to the caller, and opening its debugger; the functions of the canvas that open a file by its path (`savePng`, `registerFromPath`, `loadFontsFromDir`, `loadSystemFonts`, `Image.src` with a string, its class for Lottie films); loading native code other than the canvas (`process.dlopen`) | functions that throw, set by `entry.ts` before a parser loads, those of the canvas when it loads. The runtime refuses none of it: without them files were read and written by path, and a compiler that lay on the disk quoted a made-up key out of the environment of the caller. Code that gets around this JavaScript has the rights of the user of the server, its files and keys included |
 | Open | native code (`--allow-addons`, for the canvas): a document that takes over the canvas itself has the rights of the user of the server, its files and keys included (not tried; no such fault is known here); UDP (`dgram`), DNS questions (`dns`), listening (on a path it leaves an empty file there), the raw handles under the sockets (TCP and unix), which reach the database of the server and every server that this machine reaches; the priority of the caller; code from a string by `node:vm`; a link in a folder that may be read is followed wherever it leads (JavaScript cannot make one) | closing UDP, DNS questions and listening needs a second allowed file, `src/process/doors.ts`, which the owner has not allowed, and would be JavaScript too. A guarantee needs the reader outside the server: its own machine or user, no keys, no network |
 
+- What was tried against the row "Closed in JavaScript only": none of the 38 attacks of TIMPU1S17 got through
+  (they went at the loading of native code, the paths of the canvas, the clocks and the check of a page's
+  picture), nor did the runs of the reviewer of TIMPU1S18 with `require.cache`, `import` with a type and
+  `node:async_hooks` (`test/doors.test.ts`, 43 answers). That holds in JavaScript only and proves no more than
+  what was tried. Not tried: `module.register`, other events of `node:async_hooks` than `init` and `before`,
+  `node:diagnostics_channel`, and making the closing of the canvas fail half-way. The hosted machine was not
+  looked at.
 - The smallest example of the gap, for code that already runs in the process:
   `(await import('node:dgram')).createSocket('udp4').send('x', 9, '127.0.0.1')`. No reader does this
   with any document of the tests; a parser taken over by a document could.
@@ -263,8 +272,8 @@ What holds the reader's process (`packages/intake-docs/src/process/host.ts`; Nod
   process started is not ended with it. The caller refuses what no honest reader sends — a page given
   twice, one past the pages it promised, a stream of parts that would restart the page clock without a
   finished page — but it cannot stop a reader finishing many tiny pages, which the 12 s bound.
-- Whether a hosted function may start a process at all is untested (`docs/HUMAN_TODO.md`,
-  12.TIMP-10); `intake.documents` stays off until that is checked.
+- Whether a hosted function may start a process at all is untested; `intake.documents` stays off, and the trial
+  of `part-40.md`, 15.8, has taken the place of that check.
 
 **D15. Cost and allowance.** At $4 and $20 per million tokens in and out, a picture page of 3 bands
 is about 9,000 tokens in and 3,000 to 6,000 out: **about $0.10 to $0.16**. A full page of text for
@@ -616,7 +625,8 @@ then returns the pages read, with `resume`; other formats answer `time`).
   limit, the bytes bounded, then `oneBaselineJpeg` — one whole baseline JPEG with only the markers
   the encoder writes (no EXIF, Adobe, comment, thumbnail, second profile, progressive frame or byte
   after its end), the entropy stuffed; a stranger's picture, which the decoder would take, is
-  `corrupt`. A decoder fault inside that shape needs the reader outside the server to remove.
+  `corrupt`. A decoder fault inside that shape stays possible as long as the server decodes; `part-40.md`,
+  15.1, point 3, would take the decoding out of it.
 
 ### 10.2 The task (TIMPU2, TIMPU3)
 
