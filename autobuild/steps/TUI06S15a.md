@@ -46,7 +46,7 @@ Every new screen and state of the track scanned and seen (`autobuild/SPEC.md` se
 
 ## Done when
 
-- `e2e/a11y/data-in.spec.ts` scans the four pages twice and passes; the twelve states of point 2 are each scanned by a journey (list them with file and line); `Browser seconds:` (this file and what you added to a journey) is at most 12.
+- `e2e/a11y/data-in.spec.ts` scans the four pages twice and passes; the twelve states of point 2 are each scanned by a journey (list them with file and line); `Browser seconds:` (this file and what you added to a journey) is at most 9 (the four pages are opened once each; the second scan is on the page that is open).
 - The standing files of `e2e/a11y` pass.
 - At least 16 pictures, each looked at and compared; the table is in the report.
 - `Repairs:` and `Open:` are in the report.
@@ -64,7 +64,7 @@ Every new screen and state of the track scanned and seen (`autobuild/SPEC.md` se
 - Browser test: one Playwright suite at a time (`pnpm test:e2e <file>`), never `playwright install`; wait for states,
   never for a time. Names from `unique()`; what the test made is removed at its end. Measure the seconds the new tests
   add (Playwright's own times, not the start of the stack) and write `Browser seconds: <number>` at the start of a line.
-- This step may add **12 s** to the browser suite and no more; the whole track has 60 (`autobuild/SPEC.md` section 4). Measure the test's own time before and after your change. Over it: fewer page loads, data through the API, no wait for a time. A scan is never dropped and an existing test never shortened; if it still does not fit, end `STATUS: BLOCKED` with the numbers.
+- This step may add **9 s** to the browser suite and no more; the whole track has 60 (`autobuild/SPEC.md` section 4). Measure the test's own time before and after your change. Over it: fewer page loads, data through the API, no wait for a time. A scan is never dropped and an existing test never shortened; if it still does not fit, end `STATUS: BLOCKED` with the numbers.
 - Reviewer: run the plan's checks and the tests of the files you changed; no full `pnpm verify` (this replaces that sentence of your prompt; chain C, difference 8).
 - Before the full `pnpm verify`, and before a time-limit failure is called "load" (orders 165, 166): with no test run or server active, rebuild the
   LOCAL test database (drop the local `erp_test`, `pnpm db:setup`, `pnpm db:migrate`); it grows with every run and slows the tests. The report says how

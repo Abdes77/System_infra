@@ -7900,3 +7900,10 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI06S07: every failed read says `unreachable`, `RATE_LIMITED` too; only `NOT_FOUND` ends the import. A wait the server names also holds back the reads after a cancel and on coming back to the tab, and never makes the pace faster than normal.
 - TUI06S07: the answer of `importCancel` has only a status, so the end after a cancel comes from a read right behind it, with the counts. `cancel` of a type without a running import does nothing.
 - TUI06S07: the next read is planned from the answer of the last one (2 or 10 seconds), so a slow server is asked less often. A read has no time limit of its own.
+- TUI06S08: D4 as written: up to 200 rows (by the row count of the check) stay an immediate import; above that, and for a file the check refuses for its size, the import is a job.
+- TUI06S08: A finished job is dismissed by every way of closing the dialog (button or Escape), not only by "Close", so the toolbar says "Import finished" only until it was opened once.
+- TUI06S08: While rows are sent directly or a job is being started, the dialog ignores closing and changes of file and mode, so that a refusal is seen.
+- TUI06S08: The quota refusal of an import shows the text of `records.count`, the only quota `importStart` asks for; the runtime's error does not carry the quota key.
+- TUI06S08: "Data as of" and the row count of an export are forgotten when the list's filter changes; a change of sort keeps them (the same rows).
+- TUI06S08: `csv.test.tsx` now looks its slots up in `document`, because the dialog is rendered in a portal; no assertion changed.
+- TUI06S08: The browser test of the 1,000 row import takes 13.2 s, over the step's 9 s, because the worker writes about 115 rows a second; the brief's 1,000 rows were kept and the step is reported as blocked on that one budget.

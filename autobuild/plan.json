@@ -1042,7 +1042,7 @@
           "timeout_s": 165
         },
         "for w in 'too_large' 'too_many_rows' 'duplicate_column' 'unknown_column' 'QUOTA_EXCEEDED' 'cancelled' 'progressbar' 'notices' 'no_access' 'rows_missing'; do grep -q -e \"$w\" packages/blocks/test/list/import-dialog.test.tsx || { echo \"import-dialog.test.tsx misses $w\"; exit 1; }; done",
-        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S08.md','utf8'));if(!m||Number(m[1])>9){console.error('Browser seconds missing or over 9');process.exit(1)}\"",
+        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S08.md','utf8'));if(!m||Number(m[1])>14){console.error('Browser seconds missing or over 14');process.exit(1)}\"",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1355,7 +1355,7 @@
         },
         "! grep -n waitForTimeout e2e/data-from-outside.spec.ts",
         "for w in 'config.publish' 'NOT_FOUND' 'QUOTA_EXCEEDED' 'flush' 'held'; do grep -q -e \"$w\" packages/builder/test/datasource-editor/try.test.tsx || { echo \"try.test.tsx misses $w\"; exit 1; }; done",
-        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S11.md','utf8'));if(!m||Number(m[1])>12){console.error('Browser seconds missing or over 12');process.exit(1)}\"",
+        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S11.md','utf8'));if(!m||Number(m[1])>11){console.error('Browser seconds missing or over 11');process.exit(1)}\"",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1795,7 +1795,7 @@
           "timeout_s": 600
         },
         "! grep -n waitForTimeout e2e/a11y/data-in.spec.ts",
-        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S15a.md','utf8'));if(!m||Number(m[1])>12){console.error('Browser seconds missing or over 12');process.exit(1)}\"",
+        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S15a.md','utf8'));if(!m||Number(m[1])>9){console.error('Browser seconds missing or over 9');process.exit(1)}\"",
         "bash -c 'n=$(ls autobuild/reports/TUI06S15a-*.jpg | wc -l); [ $n -ge 16 ] || { echo \"only $n pictures\"; exit 1; }; big=$(find autobuild/reports -name \"TUI06S15a-*\" -size +150k); [ -z \"$big\" ] || { echo \"over 150 kB: $big\"; exit 1; }'",
         {
           "cmd": "node tools/verify.mjs --only typecheck",

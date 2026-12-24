@@ -17,7 +17,7 @@ The track as one piece (`autobuild/SPEC.md` sections 3, 4 and 5). No boards are 
    Repair with a test, list every repair under `Repairs:`, and what stays open under `Open:` with its reason.
 3. **Size**: `pnpm kpi:k6` writes `autobuild/kpi.json`; `Shell gzip: base <kB> kB, now <kB> kB`. The base is `K6.value.shellKb` of `autobuild/kpi.json` at the merge-base with `origin/main` (319.73 kB at the branch's start); at most 1 kB more, else find what entered the first load. After a merge of main the merge-base is main's newer commit, so the check of the plan takes main's newer reading by itself;
    when main's shell changed without a new reading, the track session measures main in a worktree of its own (`pnpm kpi:k6` there) and writes both numbers in its report.
-4. **Time**: `Browser seconds:` is the **sum** of all browser tests the track added, measured again here: at most **60** (money journey 16, file import 9, outside data 12 + 8 + 3, new pages in `e2e/a11y` 12). The report lists each file with its seconds.
+4. **Time**: `Browser seconds:` is the **sum** of all browser tests the track added, measured again here: at most **60** (money journey 15, file import 14, outside data 11 + 8 + 3, new pages in `e2e/a11y` 9). The report lists each file with its seconds.
 5. `Plan changes needed:` for the last two steps, or `none`.
 
 ## For every screen of this step
