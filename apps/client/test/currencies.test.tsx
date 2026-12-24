@@ -450,6 +450,17 @@ describe('the currencies in use', () => {
   });
 });
 
+describe('a change of the list that fails', () => {
+  it('is not left drawn when the list cannot be read again either', async () => {
+    await mount();
+    fake.broken.add('money.currencies.list');
+    await click(action('GBP', 'up'));
+    expect(section('used-currencies').textContent).toContain(text.errors.general);
+    expect(made('money.currencies.set')).toEqual([]);
+    expect(order().slice(-3)).toEqual(['EUR', 'USD', 'GBP']);
+  });
+});
+
 describe("today's rates", () => {
   const row = (code: string) =>
     section('today-rates').querySelector<HTMLElement>(`[data-row="${code}"]`);
@@ -542,6 +553,15 @@ describe('the rates entered by hand', () => {
     await fill('EUR', 'SEK', '2026-12-20', '1,234');
     await save();
     expect(errorAt('rate')).toContain(text.errors.ambiguous);
+    await type(control('rate'), '');
+    await save();
+    expect(errorAt('rate')).toContain(text.errors.invalid_rate);
+    // Looking at the field again does not take the refusal away.
+    await act(async () => {
+      (control('rate') as HTMLElement).focus();
+      (control('note') as HTMLElement).focus();
+    });
+    expect(errorAt('rate')).toContain(text.errors.invalid_rate);
     await type(control('rate'), 'abc');
     await save();
     expect(errorAt('rate')).toContain(text.errors.invalid_rate);
@@ -602,6 +622,37 @@ describe('the rates entered by hand', () => {
     expect(dialog()).toBeNull();
     expect(rows()[0]?.textContent).toContain('1 USD = 11.25 SEK');
     expect(document.activeElement?.textContent).toBe('The rate from EUR to SEK was removed.');
+  });
+
+  it('keeps the question open while it is removed, so a refusal is always read', async () => {
+    await mount();
+    await click(button(text.remove, rows()[0] as HTMLElement));
+    let release = () => {};
+    fake.held['money.rates.remove'] = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fake.refusals['money.rates.remove'] = Object.assign(new Error('x'), { code: 'INTERNAL' });
+    await click(button(text.remove, dialog()));
+    const cancel = button(en.common.cancel, dialog());
+    expect(cancel.getAttribute('aria-disabled')).toBe('true');
+    await click(cancel);
+    expect(dialog()).not.toBeNull();
+    await act(async () => release());
+    await settle();
+    expect(dialog()?.textContent).toContain(text.errors.general);
+    await click(button(en.common.cancel, dialog()));
+    expect(dialog()).toBeNull();
+  });
+
+  it('puts the focus at the list when the row went while the question was open', async () => {
+    await mount();
+    await click(button(text.remove, rows()[0] as HTMLElement));
+    fake.rates.shift();
+    fake.refusals['money.rates.remove'] = Object.assign(new Error('x'), { code: 'NOT_FOUND' });
+    await click(button(text.remove, dialog()));
+    await click(button(en.common.cancel, dialog()));
+    expect(dialog()).toBeNull();
+    expect(section('hand-rates').contains(document.activeElement)).toBe(true);
   });
 
   it('gives the focus back to the opener when the question is cancelled', async () => {

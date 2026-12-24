@@ -89,7 +89,7 @@ export function HandRates({
   const [asked, setAsked] = useState<Rate | null>(null);
   const [asking, setAsking] = useState(false);
   const [removed, setRemoved] = useState<string | null>(null);
-  const askFocus = useReturnFocus();
+  const { onOpenAutoFocus, onCloseAutoFocus } = useReturnFocus();
   const list = useRef<HTMLDivElement>(null);
   const said = useRef<HTMLParagraphElement>(null);
   const moreUsed = useRef(false);
@@ -145,6 +145,11 @@ export function HandRates({
     setRemoved(null);
     setFilter((f) => ({ ...f, [side]: code }));
   };
+
+  /** Not while it is removed: a refusal would be told to nobody, or close the next question. */
+  function closeQuestion() {
+    if (!remove.isPending) setAsking(false);
+  }
 
   const reads = (r: Rate) =>
     t('rates.reads', { base: r.base, rate: formatRate(r.rate, lang), quote: r.quote });
@@ -247,12 +252,17 @@ export function HandRates({
           {removed}
         </p>
       ) : null}
-      <Dialog open={asking} onOpenChange={(open) => (remove.isPending ? null : setAsking(open))}>
+      <Dialog open={asking} onOpenChange={(open) => (open ? undefined : closeQuestion())}>
         <DialogContent
           closeLabel={t('common:close')}
           // The shared dialog starts at the logical middle but shifts to the physical left.
           className="bg-card rtl:translate-x-1/2"
-          {...askFocus}
+          onOpenAutoFocus={onOpenAutoFocus}
+          onCloseAutoFocus={(event) => {
+            onCloseAutoFocus(event);
+            // The row may have gone meanwhile (another person removed it): go on at the list.
+            if (document.activeElement === document.body) list.current?.focus();
+          }}
         >
           <DialogHeader>
             <DialogTitle>{t('rates.removeTitle')}</DialogTitle>
@@ -268,7 +278,13 @@ export function HandRates({
             </Alert>
           ) : null}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setAsking(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              aria-disabled={remove.isPending || undefined}
+              className="aria-disabled:opacity-50"
+              onClick={closeQuestion}
+            >
               {t('common:cancel')}
             </Button>
             <Button
@@ -404,7 +420,7 @@ export function RateDrawer({
           {...props}
           inputMode="decimal"
           autoComplete="off"
-          onBlur={() => setJudged(values.rate !== '')}
+          onBlur={() => setJudged((was) => was || values.rate !== '')}
         />
       ))}
       {field('note', (props) => (

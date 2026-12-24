@@ -7866,3 +7866,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI06S04: the rate field is judged when the person leaves it or saves, not at every key; the server judges length and zero (`invalid_rate`).
 - TUI06S04: "Enter a rate" on a currency without one opens the form with from = that currency and to = the base of today's table; "Add rate" opens with to = the base currency and the day of today in UTC.
 - TUI06S04: below 640 px the two rate tables are cards (`currencies/Rows.tsx`, one file more than the brief names).
+- TUI06S04 (review): the question before a rate is removed does not close while the removal runs (as in S03); after a failed change the currency list shows what the server last answered, also when it cannot be read again; an Arabic group sign that does not stand before three digits is refused ("invalid_rate"), since it looks much like the Arabic decimal sign.

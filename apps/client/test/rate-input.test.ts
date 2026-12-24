@@ -47,6 +47,14 @@ describe('parseRate', () => {
     expect(rate('\u0661\u0661.\u0662\u0665', 'ar-EG')).toEqual(ok('11.25'));
   });
 
+  it('refuses an Arabic group sign that does not stand before three digits', () => {
+    expect(rate('\u0661\u066c\u0662\u0663\u0664\u066c\u0665\u0666\u0667', 'ar-EG')).toEqual(
+      ok('1234567'),
+    );
+    expect(rate('\u0661\u0661\u066c\u0662\u0665', 'ar-EG')).toEqual(invalid);
+    expect(rate('\u0661\u066b\u0662\u066c\u0663\u0664\u0665', 'ar-EG')).toEqual(invalid);
+  });
+
   it('keeps every digit: twelve decimals and a 20-digit number come out unchanged', () => {
     expect(rate('0.123456789012', 'en')).toEqual(ok('0.123456789012'));
     expect(rate('12345678901234567890', 'en')).toEqual(ok('12345678901234567890'));

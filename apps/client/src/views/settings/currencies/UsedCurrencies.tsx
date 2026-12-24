@@ -51,6 +51,8 @@ export function UsedCurrencies({ allowed }: { allowed: boolean }) {
   const [error, setError] = useState<string | null>(null);
   /** Changes that have not finished: the list is read again after the last. */
   const waiting = useRef(0);
+  /** The list as the server last answered it, for when a change fails and so does the next read. */
+  const known = useRef<Stored | undefined>(undefined);
   const focus = useRef<Focus | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
@@ -59,13 +61,18 @@ export function UsedCurrencies({ allowed }: { allowed: boolean }) {
     scope: { id: 'money-currencies' },
     mutationFn: async (next: Change) => {
       const stored = await api.money.currencies.list();
+      known.current = stored;
       const codes = apply(stored.enabled, next);
-      if (codes.join() !== stored.enabled.join()) await api.money.currencies.set({ codes });
+      if (codes.join() !== stored.enabled.join()) {
+        known.current = await api.money.currencies.set({ codes });
+      }
     },
     onError: (failure) => setError(listErrorKey(failure)),
     onSettled: async () => {
       waiting.current -= 1;
       if (waiting.current > 0) return;
+      // Never leave a refused change drawn as if it were stored.
+      if (known.current) queryClient.setQueryData<Stored>(LIST_KEY, known.current);
       await Promise.all(
         [LIST_KEY, CONTEXT_KEY, TABLE_KEY].map((queryKey) =>
           queryClient.invalidateQueries({ queryKey }),
@@ -101,9 +108,10 @@ export function UsedCurrencies({ allowed }: { allowed: boolean }) {
 
   function run(next: Change) {
     setError(null);
-    waiting.current += 1;
     // A read under way would bring back the order from before this change.
     void queryClient.cancelQueries({ queryKey: LIST_KEY });
+    if (waiting.current === 0) known.current = queryClient.getQueryData<Stored>(LIST_KEY);
+    waiting.current += 1;
     queryClient.setQueryData<Stored>(LIST_KEY, (stored) =>
       stored ? { ...stored, enabled: apply(stored.enabled, next) } : stored,
     );

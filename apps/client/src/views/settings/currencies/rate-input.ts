@@ -6,8 +6,12 @@ export type ParsedRate = { rate: string } | { issue: 'ambiguous' | 'invalid_rate
 
 const ARABIC_DECIMAL = '\u066b';
 const ARABIC_GROUP = '\u066c';
+/** A number with Arabic group signs, each before three digits; in its fraction there are none. */
+const ARABIC_GROUPED = new RegExp(
+  `^[0-9]{1,3}(${ARABIC_GROUP}[0-9]{3})+([.,][^${ARABIC_GROUP}]*)?$`,
+);
 /** Spaces of any width, apostrophes and the direction marks: group signs or nothing at all. */
-const IGNORED = new RegExp(`[\\s'\\u2019\\u200e\\u200f\\u061c${ARABIC_GROUP}]`, 'gu');
+const IGNORED = /[\s'\u2019\u200e\u200f\u061c]/gu;
 /** Arabic-Indic and extended Arabic-Indic digits, which a reader of any language may type. */
 const ARABIC_ZEROS = [0x0660, 0x06f0];
 
@@ -23,7 +27,7 @@ function digitsOf(lang: string): string[] {
   return Array.from({ length: 10 }, (_, digit) => format.format(digit));
 }
 
-/** Every digit as `0` to `9`, the Arabic decimal sign as `.`, what only groups digits gone. */
+/** Every digit as `0` to `9`, the Arabic decimal sign as `.`, spaces and the like gone. */
 function plain(text: string, lang: string): string {
   const own = digitsOf(lang);
   let out = '';
@@ -47,7 +51,10 @@ function ungrouped(text: string, group: string): string | null {
 }
 
 export function parseRate(input: string, lang: string): ParsedRate {
-  const text = plain(input, lang);
+  const typed = plain(input, lang);
+  // It looks much like the Arabic decimal sign: "11\u066c25" is a slip, not 1125.
+  if (typed.includes(ARABIC_GROUP) && !ARABIC_GROUPED.test(typed)) return INVALID;
+  const text = typed.replaceAll(ARABIC_GROUP, '');
   if (!/^[0-9.,]+$/.test(text) || !/[0-9]/.test(text)) return INVALID;
   // The Arabic decimal sign is read as `.` (see `plain`).
   const decimal = readerSign(lang) === ',' ? ',' : '.';
