@@ -113,6 +113,17 @@ test('Settings, Navigation: the side menu, the bottom bar or both, per device', 
     // What a finger touches is 44 px high; the drawer is 288 px wide and its button closes it.
     expect(await sizeOf(page, 'sidebar-trigger')).toBe('44 x 44');
     expect(await sizeOf(page, 'user-menu')).toBe('44 x 44');
+    // A long company name is cut off in the header; it never pushes the account button out.
+    const accountEnd = await page.locator('[data-slot="top-brand"]').evaluate((brand) => {
+      const name = brand.querySelector('span') as HTMLElement;
+      const before = name.textContent;
+      name.textContent = 'Globex International Trading and Installation Company';
+      const account = document.querySelector('[data-slot="user-menu"]') as HTMLElement;
+      const { right } = account.getBoundingClientRect();
+      name.textContent = before;
+      return right;
+    });
+    expect(accountEnd).toBeLessThanOrEqual(390);
     await menuButton(page).click();
     const drawer = page.locator('[data-slot="sidebar"][role="dialog"]');
     await expect(drawer).toBeVisible();

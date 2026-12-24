@@ -201,10 +201,15 @@ const badgeGround = {
 };
 type Ground = keyof typeof badgeGround;
 
-/** The label of a locked entry: muted, and at least 4.5:1 on its ground in every design. */
+/**
+ * The label of a locked entry: muted, and at least 4.5:1 on its ground in every design. On the
+ * accent ground (the open entry, or the one under the pointer or focus) it has the colour of the
+ * row instead: a workspace may set the accent to any colour, and only the row's text follows it.
+ */
+const onAccent = 'in-[a:is(:hover,:active,:focus,[data-active=true])]:text-inherit';
 const lockedLabel: Record<Ground, string> = {
-  sidebar: 'text-sidebar-foreground/70',
-  page: 'text-muted-foreground',
+  sidebar: `text-sidebar-foreground/70 ${onAccent}`,
+  page: `text-muted-foreground ${onAccent}`,
 };
 
 /** The digits of an entry's number; hidden from screen readers, which get `NavWords`. */
@@ -567,7 +572,8 @@ const bottomEntryShape = {
     entry:
       'h-11 gap-2 px-3 text-sm hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-semibold data-[active=true]:text-sidebar-accent-foreground',
     icon: 'relative flex size-5 shrink-0 items-center justify-center [&>svg]:size-4.5',
-    mark: 'start-2.5 -top-2',
+    // From the icon's end, so that a wide number ("99+") never covers the label beside it.
+    mark: '-end-1 -top-2',
   },
 };
 type BottomShape = keyof typeof bottomEntryShape;
@@ -932,7 +938,12 @@ export function AppShell({
           >
             {sidebar ? <SidebarTrigger label={toggleLabel} /> : null}
             {brand && (isMobile || !sidebar) ? (
-              <div data-slot="top-brand" className="flex shrink-0 items-center">
+              // A long name is cut off, so that the account stays on the screen; on a phone the
+              // brand keeps enough room to be read when the search asks for the whole row.
+              <div
+                data-slot="top-brand"
+                className="flex min-w-[7rem] items-center *:min-w-0 md:min-w-0"
+              >
                 {brand}
               </div>
             ) : null}

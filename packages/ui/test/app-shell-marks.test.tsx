@@ -3,6 +3,7 @@
 // reader reads. And the menus of the phone's bottom bar: one list with every level open.
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { compile } from 'tailwindcss';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell, type AppShellProps, type NavGroup, type NavItem } from '../src';
 
@@ -205,6 +206,36 @@ describe('a number and a lock', () => {
     shell(group(sales(plain('home'))), props);
     expect(nameOf(button())).toBe('Sales');
     expect(marksOf(button()).dot).toBe(false);
+  });
+
+  it('the label of a lock takes the colour of its row on the accent ground', async () => {
+    // A workspace may set the accent to any colour; only the text of the row is readable on it.
+    const labelOf = (at: Element | null) =>
+      [...(at?.querySelectorAll('span') ?? [])].find((el) => el.textContent === 'Calendar');
+    const inside: NavItem = { key: 'more', label: 'Office', children: [locked()] };
+    const drawn: Record<string, string | undefined> = {};
+    shell(group(locked({ active: true })));
+    drawn.side = labelOf(link('/module/calendar', host))?.className;
+    shell(group(locked({ active: true })), { layout: 'topbar' });
+    drawn.top = labelOf(link('/module/calendar', host))?.className;
+    shell(group(inside), { layout: 'topbar' });
+    await press(host.querySelector('[data-slot="top-nav"] button'), 'Enter');
+    drawn.menu = labelOf(link('/module/calendar'))?.className;
+
+    const theme = '@theme { --color-sidebar-foreground: #111; --color-muted-foreground: #777; }';
+    for (const [place, classes] of Object.entries(drawn)) {
+      const css = (await compile(`${theme} @tailwind utilities;`)).build(
+        (classes ?? '').split(/\s+/),
+      );
+      const muted = css.search(/color: (var\(--color-|color-mix)/);
+      const row = css.indexOf(
+        ':where(:is(a:is(:hover, :active, :focus, [data-active=true]))) .in-',
+      );
+      expect(muted, place).toBeGreaterThan(-1);
+      // The later rule wins: both have the weight of one class.
+      expect(row, `${place}\n${css}`).toBeGreaterThan(muted);
+      expect(css.slice(row), place).toMatch(/^[^{]*\{\s*color: inherit;/);
+    }
   });
 
   it('a number over 99 reads "99+"', () => {
