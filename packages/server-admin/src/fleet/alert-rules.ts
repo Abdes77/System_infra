@@ -8,7 +8,8 @@
 //   credits_pending   info, platform     3600 s   a computed month not applied 6 days after its end
 //
 // `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s),
-// `ads_wrong_account` of track TADH (`ads-rules.ts`, critical, tenant, 300 s), and one of (`../experiments/figures.ts`):
+// `ads_wrong_account` of track TADH (`ads-rules.ts`, critical, tenant, 300 s), and one of track
+// TAB2 (`../experiments/figures.ts`):
 //
 //   experiment_figures_missing  warning, platform  3600 s  over 2 % of a test's results never came
 //
