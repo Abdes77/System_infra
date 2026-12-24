@@ -12,7 +12,8 @@
     "issued": false,
     "issued_at": "2026-12-24T04:25:58Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "27470a899a0706ce3296efb6321e8d3dd74e1180"
   },
   "steps": {
     "T18LS01": {
