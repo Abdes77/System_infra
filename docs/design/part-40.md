@@ -964,8 +964,15 @@ and over every spec that says so (TIMPU1 to TIMPU3, TIMPU, TAS12, TWS16) about w
 
 Why: the reading process TIMPU1 built is a child of the server. A document that takes it over can still, at
 least, open picture and font files by path, use UDP, DNS and raw network handles and run code of its own, on the
-server's machine. Flags of Node do not close that. Another machine does not stop it either, but there it should
-find nothing of ours; its network is closed only by the host's `deny-all`, which 15.8 has to try.
+server's machine. Worse: it is started with `--allow-addons`, `process.dlopen` stays open, and native code is
+outside Node's permission model. So it can read, and by the same route probably write or delete (not tried), any
+file the server's user may, and read the server's environment with its keys, wherever a suitable native add-on
+lies on the same disk, and send them out (tried with made-up values; the hosted build was not checked;
+`docs/DECISIONS.md`, "D12 corrected"). Also, the server itself decodes the page pictures the process sends back
+(`src/pictures/bands.ts`), so a harmful picture would reach a decoder inside the process that holds the keys;
+point 3 of 15.1 removes that. No flag of Node closes all this while the canvas, itself a native add-on, has to
+load. Another machine does not stop it either, but there it should find nothing of ours; its network is closed
+only by the host's `deny-all`, which 15.8 has to try.
 
 ### 15.1 What runs where
 
@@ -1013,7 +1020,10 @@ its own that holds nothing else, because a key for the whole team at this host c
 (`docs/ACCOUNTS.md`). The vendor describes tokens bound to one project
 (vercel.com/docs/sandbox/concepts/authentication, 9 December 2026); whether our server can use one for a project
 of its own is tried first. If not, the coordinator is told before the runner is built. If no machine can be had,
-the reading fails and is tried again later; it **never** falls back to `host.ts`.
+the reading fails and is tried again later; it **never** falls back to `host.ts`, because a document that takes
+that process over can reach the server's files and keys where a suitable native add-on lies on the disk (not
+checked on the hosted build), and only a reader outside the server takes them out of its reach. A narrowing of
+`host.ts` is being built and does not change this.
 
 ### 15.3 One machine for one job
 
@@ -1116,7 +1126,7 @@ stays off.
 
 | Track | What changes |
 | --- | --- |
-| TIMPU1 (documents to text) | parsers, shapes and limits stay. `processRunner` is for no customer. Its closing report says that the process can reach files and the network when taken over, and claims no safe reading. When it merges, its lines on D12 (`OPEN_QUESTIONS.md`), 12.TIMP-9 and 12.TIMP-10 (`HUMAN_TODO.md`) give way to those of `main`: the trial of 15.8 takes the place of 12.TIMP-10 |
+| TIMPU1 (documents to text) | parsers, shapes and limits stay. `processRunner` is for no customer. Its closing report says that the process, when taken over, can reach the network, and the server's files and keys where a suitable native add-on lies on the disk (not checked on the hosted build), and claims no safe reading. When it merges, its lines on D12 (`OPEN_QUESTIONS.md`), 12.TIMP-9 and 12.TIMP-10 (`HUMAN_TODO.md`) give way to those of `main`: the trial of 15.8 takes the place of 12.TIMP-10 |
 | TIMPU2 (rows from text) | nothing to build differently: it gets lines and tables. They are untrusted, also in their shape; its closing report does not call a document safe because it was read |
 | TIMPU3, TIMPU | pictures are cut in the reader (Q40.452, Q40.476); Q40.457 and Q40.482 put the parsers and the canvas into the reader's image, no longer into the server's build |
 | TAS12, TWS16 and part 46 (other parts that read documents) | where they say that the reading process has no keys and no network, or that an answer to D12 makes documents work, this section holds: they wait for the trial of 15.8 as well |
