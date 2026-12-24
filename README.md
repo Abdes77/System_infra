@@ -541,6 +541,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TLFR: chain e, since 2026-12-23T02:05Z
 - TPO1: chain f, since 2026-12-24T23:12Z
 - TPO10: chain f, since 2026-12-24T23:10Z
+- TPO11: chain f, since 2026-12-24T23:12Z
 - TPO9: chain e, since 2026-12-24T21:35Z
 - TS10B: chain e, since 2026-12-24T21:50Z
 - TS10S: chain f, since 2026-12-24T23:10Z
