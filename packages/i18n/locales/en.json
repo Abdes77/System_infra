@@ -1508,6 +1508,7 @@
       "tooManyCodes": "Too many codes were sent to your address. Try again in an hour.",
       "tooManyTries": "Too many tries. Wait a minute, then try again.",
       "userChanged": "This browser is now signed in to another account. Fill in the form for that account.",
+      "signedOut": "You are not signed in any more. Sign in again to go on; your entries are kept.",
       "selfSignupOff": "New workspaces cannot be created here at the moment.",
       "planRefused": "The plan of your link cannot be chosen.",
       "planRefusedOffer": "The plan of your link cannot be chosen with this offer code. Check the code, or use the standard plan.",

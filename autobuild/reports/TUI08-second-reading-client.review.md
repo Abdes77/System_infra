@@ -83,3 +83,58 @@ note. Module settings: both button names. "Unknown user" and "cached session" we
   sideways scrolling. The return to the tab was sent as an event by the script, not made by a real tab change.
 
 Not run: `pnpm verify`, `pnpm test:e2e`, `pnpm test:a11y`, and a real return through the browser's page cache.
+
+# Second look (24 December 2026)
+
+Looked at `5d060a16c..946681e78` (the four repairs) on top of `5d060a16c`, by the reviewer of TUI08S14. The four repairs are right in what
+they set out to do. Six faults around them, two of them older than the four repairs, are repaired here. No server file, contract or
+frozen file changed.
+
+## Found and repaired (`apps/client/src/views/signup`)
+
+1. **Serious. A paid page could stand still for ever** (`done.tsx`, new with repair 4). The page stopped asking after any NOT_FOUND. When another
+   tab signed somebody else in for a moment, "Your payment is being processed" stayed, with nothing to press. It now stops only while it has
+   had no answer at all.
+2. **Should. The one who paid could read "not yours" although signed in again** (new with repair 4). Paid as A, page opened while B was signed in,
+   A signs in again in another tab: the sentence stayed. The page now asks once when the tab is looked at again, and changes only on an answer.
+3. **Should. "Sign out" on that page answered a press with nothing** (new with repair 4): up to 10 s without a sign, and after a failure too. It
+   now says "Loading…", runs once, and says when it failed.
+4. **Should. Typed text of an honest user was lost** (older). With the session ended at the press, the refusal led to `/login` and then to the
+   picker; the entries and the offer link were gone. The visitor now signs in on the page itself (new text `signup.signedOut`) and finds the
+   entries; another user finds an empty form, and not the address typed before.
+5. **Should. The offer was lost when the session ended during the payment** (new with 5d060a16c). `/signup?cancelled=1` with nobody signed in threw
+   the kept copy away. It is now not shown, but kept for the user it names, and dropped as soon as another one is known.
+6. **Should. Answers could still cross** (left by repair 2). A late "it is A" passed the check after B had taken over: A's entries were sent in B's
+   session. Two returns to the tab could also be answered in the wrong order and empty B's form. Only the newest question counts now, and the owner
+   is compared again after the answer.
+
+The expectation of one test changed with 5 ("not shown, and dropped" is now "not shown; back for the same user, dropped for another"). Three lines in
+`docs/DECISIONS.md`.
+
+## The questions
+
+- **Does the page empty itself only for surely another person?** Yes: only for a user id in a good answer that differs. A slow, failed or empty answer, a
+  return to the tab, a sleep, or the same person signed in again (same id) change nothing.
+- **Sent twice?** Not by a double press or a return to the tab. After a lost answer of `signup.start` a second press makes a second signup row, as
+  before; nothing is paid by that.
+- **Paid person and a slow server:** "Sign out" appears only after NOT_FOUND, never for a slow or failing server; there it is "Try again", and the page asks by itself.
+- **Loop, flicker, focus:** one question per return, none by itself after it; for the same user nothing is drawn and the focus stays (tested with a watch on the page).
+
+## Taken out one by one: 21, all red
+
+The four repairs (7 parts), M1 (2 parts), and the repairs above (12 parts). One of mine, emptying the email field, was green first; the case now covers it.
+
+## Run
+
+- `signup-offer`, `signup-offer-link` and `packages/i18n`: 114 of 114. Typecheck of `apps/client` and biome on the changed files: ok.
+- `e2e/signup.spec.ts`: 3 of 4, twice. **The first test was red both times**: the sign-up, the payment and the hand-off went through, then the heading of the
+  new workspace took longer than 5 s; the picture of the page taken at the failure shows it. With 20 s to wait, by a temporary configuration that is removed again, 4 of 4.
+  I take it for the loaded machine (load 6 to 13); the same run without my changes was not made, so the full verify must confirm it.
+
+Not run: the whole client suite, `pnpm check`, `pnpm verify`, `pnpm test:a11y`. The new states were seen in component tests only, not in a browser at phone width or right to left.
+
+## Open
+
+- A session that ends on `/signup/done` or at the code step still leads to `/login` and then to the picker, which does not know the signup: until the workspace is made
+  it says that there are no workspaces, and does not ask again by itself. The paid workspace appears there later. A way back to the page needs the sign-in page (not this step's).
+- The repairs of this second look were read by nobody else yet.

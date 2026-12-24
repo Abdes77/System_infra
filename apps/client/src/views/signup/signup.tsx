@@ -44,6 +44,7 @@ type Problem =
   | 'tooManyTries'
   | 'selfSignupOff'
   | 'userChanged'
+  | 'signedOut'
   | 'planRefused'
   | 'planRefusedOffer'
   | 'standardUnavailable'
@@ -82,8 +83,12 @@ type Refusal = { found: NonNullable<Problem>; limit?: string };
 /** Another tab has signed somebody else in: nothing of the user before is sent or shown. */
 class UserChanged extends Error {}
 
+/** Nobody is signed in any more: the visitor signs in on this page, and the entries stay. */
+class SignedOut extends Error {}
+
 function refusalOfStart(error: unknown, planAsked: boolean, offerAsked: boolean): Refusal {
   if (error instanceof UserChanged) return { found: 'userChanged' };
+  if (error instanceof SignedOut) return { found: 'signedOut' };
   const issue = issuesOf(error)[0];
   if (!issue) return { found: 'generic' };
   const found = ISSUE_PROBLEMS[`${issue.path}:${issue.code}`];
@@ -154,6 +159,7 @@ export function SignupPage({
     seats: useRef<HTMLInputElement>(null),
   };
   const submit = useRef<HTMLButtonElement>(null);
+  const emailField = useRef<HTMLInputElement>(null);
   const reading = useRef<HTMLDivElement>(null);
   const returning = useRef(false);
   /** What takes the focus when the form is back: its button, or the field that was refused. */
@@ -161,6 +167,13 @@ export function SignupPage({
 
   /** Whose form this is: the user who was signed in when the workspace step opened. */
   const owner = useRef<string>(undefined);
+  /** The newest question who is signed in: an answer to an older one says nothing any more. */
+  const question = useRef(0);
+  /** What the address names now; the callbacks below stay the same when it is drawn again. */
+  const address = useRef(asked);
+  useEffect(() => {
+    address.current = asked;
+  });
 
   const fill = useCallback((values: Asked) => {
     setLink(values);
@@ -169,15 +182,38 @@ export function SignupPage({
     setSeats(String(values.seats ?? 1));
   }, []);
 
-  /** Opens the workspace step for `user`; without knowing who it is, only "Try again". */
+  /** The form for `user` instead of the one before: of theirs nothing stays, the address does. */
+  const handOver = useCallback(
+    (user: string) => {
+      owner.current = user;
+      question.current += 1;
+      forgetAsked();
+      fill(address.current);
+      setName('');
+      setSubdomain('');
+      setSubdomainEdited(false);
+      setAfter(null);
+    },
+    [fill],
+  );
+
+  /**
+   * Opens the workspace step for `user`; without knowing who it is, only "Try again". Who signs in
+   * again in the middle of the form finds the entries, anybody else an empty form.
+   */
   const enter = useCallback(
     (user: string | null | undefined) => {
       if (typeof user !== 'string') return setStep('unreachable');
-      owner.current = user;
-      if (!named) fill(readAsked(user));
+      if (owner.current === undefined) {
+        owner.current = user;
+        if (!named) fill(readAsked(user));
+      } else if (owner.current !== user) {
+        handOver(user);
+        setProblem('userChanged');
+      }
       setStep('workspace');
     },
-    [named, fill],
+    [named, fill, handOver],
   );
 
   // A visitor who is signed in already goes straight to the workspace step.
@@ -186,37 +222,27 @@ export function SignupPage({
     // Neither rejects: a failed request is "nobody can say".
     void Promise.all([signedIn(), sessionUser()]).then(([yes, user]) => {
       if (yes) return enter(user);
-      // A copy is only kept by somebody who was signed in: with nobody signed in it is not this
-      // visitor's, and what the address names is all there is.
-      if (yes === false && !named) {
-        forgetAsked();
-        fill({});
-      }
+      // Nobody is signed in: a copy kept in this tab is not shown. It stays until somebody is, for
+      // the session of the one who paid may have ended meanwhile; `readAsked` gives it to nobody else.
       setStep(yes === null ? 'unreachable' : 'email');
     });
-  }, [named, fill, enter]);
+  }, [enter]);
   useEffect(check, [check]);
-
-  /** The form for `user` instead of the one before: of theirs nothing stays, the address does. */
-  function handOver(user: string) {
-    owner.current = user;
-    forgetAsked();
-    fill(asked);
-    setName('');
-    setSubdomain('');
-    setSubdomainEdited(false);
-  }
 
   // Somebody comes back to this tab, or the browser shows the page again as it was left: when
   // another user signed in meanwhile, the entries, terms and payment page before are not theirs.
   useEffect(() => {
     const look = async () => {
       if (document.visibilityState !== 'visible' || owner.current === undefined) return;
+      question.current += 1;
+      const mine = question.current;
       const user = await sessionUser();
-      if (typeof user !== 'string' || user === owner.current) return;
-      handOver(user);
-      setAfter(null);
-      setProblem('userChanged');
+      if (typeof user !== 'string' || mine !== question.current) return;
+      if (user !== owner.current) return enter(user);
+      // Signed in again in another tab, while this one asks for it: the form is back.
+      if (step === 'workspace') return;
+      setProblem(null);
+      setStep('workspace');
     };
     const restored = (event: PageTransitionEvent) => {
       if (event.persisted) void look();
@@ -244,7 +270,9 @@ export function SignupPage({
 
   // The button is disabled while `start` runs, which drops its focus: a refusal gives it back.
   useEffect(() => {
-    if (problem && !busy && document.activeElement === document.body) submit.current?.focus();
+    if (problem && !busy && document.activeElement === document.body) {
+      (submit.current ?? emailField.current)?.focus();
+    }
   }, [problem, busy]);
 
   const liveProblem = subdomain === '' ? null : subdomainProblem(subdomain);
@@ -280,8 +308,9 @@ export function SignupPage({
     refusalOfStart(error, plan !== undefined, offer.trim() !== '');
 
   /**
-   * Calls `start` with the entries of the form; throws what the server refuses, and `UserChanged`
-   * when the form was filled in by another user than the one signed in now: theirs starts empty.
+   * Calls `start` with the entries of the form; throws what the server refuses, `UserChanged` when
+   * the form was filled in by another user than the one signed in now (theirs starts empty), and
+   * `SignedOut` when nobody is.
    */
   async function start() {
     const seatCount = Number(seats);
@@ -290,17 +319,24 @@ export function SignupPage({
     const mine = owner.current;
     const user = await sessionUser();
     if (user === undefined) throw new Error('signup: no answer about the session');
+    // The form has changed hands while the answer was awaited: whatever it says, it is too old.
+    if (mine === undefined || owner.current !== mine) throw new UserChanged();
     if (user !== null && user !== mine) {
       handOver(user);
       throw new UserChanged();
     }
-    // With nobody signed in any more nothing is kept; the server's refusal leads to the sign-in.
-    if (user !== null) {
-      keepAsked(user, {
-        ...(wanted ? { offer: wanted } : {}),
-        ...(plan ? { plan } : {}),
-        seats: seatCount,
-      });
+    keepAsked(mine, {
+      ...(wanted ? { offer: wanted } : {}),
+      ...(plan ? { plan } : {}),
+      seats: seatCount,
+    });
+    if (user === null) {
+      // The address of the one before is not for whoever signs in next.
+      setEmail('');
+      setCode('');
+      setAfter(null);
+      setStep('email');
+      throw new SignedOut();
     }
     const answer = await api.signup.start({
       workspaceName: name.trim(),
@@ -565,6 +601,7 @@ export function SignupPage({
             <Label htmlFor="email">{t('auth:email')}</Label>
             <Input
               id="email"
+              ref={emailField}
               className="max-md:h-11"
               type="email"
               autoComplete="email"

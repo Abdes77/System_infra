@@ -4,29 +4,65 @@
 // whose event is still to come is said as being processed, with nothing to press.
 import { useTranslation } from '@erp/i18n';
 import { AuthLayout, Button } from '@erp/ui';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, errorCode, signOut } from '../../api';
 import { redeemUrl } from '../../host';
 import { forgetAsked, issuesOf } from './rules';
 
 const POLL_MS = 500;
 
+/** To the sign-in page without this session. No answer to the sign-out is said; the button stays. */
+function SignInAgain() {
+  const { t } = useTranslation(['billing', 'auth']);
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
+  async function leave() {
+    setState('busy');
+    try {
+      if (await signOut()) return window.location.assign('/login');
+      setState('idle');
+    } catch {
+      setState('failed');
+    }
+  }
+  return (
+    <>
+      {state === 'failed' ? (
+        <p role="alert" className="text-sm text-destructive">
+          {t('signup.generic')}
+        </p>
+      ) : null}
+      {/* Not `disabled` while it waits: the focus stays on it. */}
+      <Button
+        type="button"
+        className="max-md:h-11"
+        aria-disabled={state === 'busy'}
+        onClick={() => (state === 'busy' ? undefined : void leave())}
+      >
+        {t(state === 'busy' ? 'signup.loading' : 'auth:signOut')}
+      </Button>
+    </>
+  );
+}
+
 export function SignupDonePage({ signupId }: { signupId: string }) {
   const { t } = useTranslation(['billing', 'auth']);
+  const client = useQueryClient();
   const status = useQuery({
     queryKey: ['signup', signupId],
     queryFn: () => api.signup.status({ signupId }),
     enabled: signupId !== '',
     retry: 2,
     retryDelay: 500,
-    // A refusal with its reason stays one: only "Try again" asks again. So does "not yours".
+    // A refusal with its reason stays one: only "Try again" asks again. "Not yours" is asked again
+    // when the tab is looked at again; after an answer the page goes on, for another tab may have
+    // signed somebody else in for a while.
     refetchInterval: (query) =>
       query.state.data?.handoffUrl ||
       (query.state.data?.checkoutUrl && query.state.data.payment !== 'processing') ||
       issuesOf(query.state.error).length > 0 ||
-      errorCode(query.state.error) === 'NOT_FOUND'
+      (!query.state.data && errorCode(query.state.error) === 'NOT_FOUND')
         ? false
         : POLL_MS,
   });
@@ -54,6 +90,18 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
   const issue = issuesOf(status.error)[0];
   // No signup, or one of another account: asking again never helps, another sign-in may.
   const notYours = !status.data && errorCode(status.error) === 'NOT_FOUND';
+  // The one who paid may have signed in again in another tab. Asked beside the query, so that the
+  // page changes only when there is an answer.
+  useEffect(() => {
+    if (!notYours) return;
+    const look = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const answer = await api.signup.status({ signupId }).catch(() => null);
+      if (answer) client.setQueryData(['signup', signupId], answer);
+    };
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, [notYours, signupId, client]);
   // Paid already: a later question without an answer takes nothing back and offers nothing.
   const processing = status.data?.payment === 'processing' && !issue;
   // Past the payment or the code nothing leads back: another signup would be paid for again. With a
@@ -77,11 +125,6 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
                 ? 'signup.notYours'
                 : 'signup.statusUnanswered';
 
-  /** To the sign-in page without this session; without an answer the button stays for another try. */
-  async function signInAgain() {
-    if (await signOut().catch(() => false)) window.location.assign('/login');
-  }
-
   function content() {
     if (processing) {
       return (
@@ -97,9 +140,7 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
             {t(reason)}
           </p>
           {notYours ? (
-            <Button type="button" className="max-md:h-11" onClick={signInAgain}>
-              {t('auth:signOut')}
-            </Button>
+            <SignInAgain />
           ) : signupId !== '' ? (
             <Button type="button" className="max-md:h-11" onClick={() => void status.refetch()}>
               {t('signup.tryAgain')}

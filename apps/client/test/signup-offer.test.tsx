@@ -887,12 +887,133 @@ describe('the values of the link', () => {
     expect(alerts()).toEqual([]);
   });
 
-  it('are not shown to a visitor who is not signed in, and dropped', async () => {
+  /** Signs in on the page itself, as the user `id`. */
+  const signIn = async (id: string) => {
+    stub.sendCode.mockResolvedValue(true);
+    stub.verifyCode.mockImplementation(async () => {
+      session.mockResolvedValue(signedInAs(id));
+      return true;
+    });
+    await type('email', 'a@b.test');
+    await click(i18n.t('auth:sendCode'));
+    await type('code', '123456');
+    await click(tx('verify'));
+  };
+  const nobody = { ok: true, status: 200, json: async () => null };
+
+  it.each([
+    ['are back for the one', 'u-a'],
+    ['are dropped for anybody but the one', 'u-b'],
+  ])('%s whose session ended at the payment page', async (_, next) => {
+    window.sessionStorage.setItem('signup.asked', JSON.stringify(mine));
+    session.mockResolvedValue({ ok: false, status: 401 });
+    await open({}, true);
+    // Nobody is signed in: nothing of the copy is shown.
+    expect(input('email').value).toBe('');
+    expect(host.querySelector('#offer')).toBeNull();
+    expect(text()).not.toContain('spring');
+    await signIn(next);
+    expect(input('seats').value).toBe(next === 'u-a' ? '4' : '1');
+    expect(host.querySelector<HTMLInputElement>('#offer')?.value).toBe(
+      next === 'u-a' ? 'spring' : undefined,
+    );
+    expect(kept() === null).toBe(next === 'u-b');
+  });
+
+  it('and what was typed stay when the session has ended at the press of the button', async () => {
+    stub.start.mockResolvedValue(paid);
+    await open(asked);
+    session.mockResolvedValue(nobody);
+    await send();
+    expect(stub.start).not.toHaveBeenCalled();
+    expect(alerts()).toEqual([tx('signedOut')]);
+    expect(input('email').value).toBe('');
+    expect(accessProblems(host)).toEqual([]);
+    await signIn('u-a');
+    expect(alerts()).toEqual([]);
+    expect(input('workspace-name').value).toBe('Acme Ltd');
+    expect(input('offer').value).toBe('spring');
+    await click(tx('continueToPayment'));
+    expect(stub.start.mock.calls).toEqual([
+      [
+        {
+          workspaceName: 'Acme Ltd',
+          subdomain: 'acme-ltd',
+          seats: 4,
+          offer: 'spring',
+          planKey: 'pro',
+        },
+      ],
+    ]);
+  });
+
+  it('and what was typed are not left to another one who signs in after that', async () => {
     window.sessionStorage.setItem('signup.asked', JSON.stringify(mine));
     session.mockResolvedValue({ ok: false, status: 401 });
     await open();
-    expect(window.sessionStorage.getItem('signup.asked')).toBeNull();
+    await signIn('u-a');
+    session.mockResolvedValue(nobody);
+    await send();
+    // The address the one before signed in with is not shown either.
+    expect(input('email').value).toBe('');
+    await signIn('u-b');
+    expect(alerts()).toEqual([tx('userChanged')]);
+    expect(input('workspace-name').value).toBe('');
+    expect(input('subdomain').value).toBe('');
     expect(host.querySelector('#offer')).toBeNull();
+    expect(kept()).toBeNull();
+  });
+
+  it('and what was typed are back when the sign-in happened in another tab', async () => {
+    await open(asked);
+    session.mockResolvedValue(nobody);
+    await send();
+    await comeBack();
+    expect(alerts()).toEqual([tx('signedOut')]);
+    session.mockResolvedValue(signedInAs('u-a'));
+    await comeBack();
+    expect(alerts()).toEqual([]);
+    expect(input('workspace-name').value).toBe('Acme Ltd');
+  });
+
+  it('a late answer about the session neither empties the form of the next user nor sends', async () => {
+    await open(asked);
+    await type('workspace-name', 'Acme Ltd');
+    // Both questions are asked while A is signed in, and answered after B is.
+    const late: ((value: unknown) => void)[] = [];
+    session.mockImplementationOnce(() => new Promise((resolve) => late.push(resolve)));
+    await click(tx('continueToPayment'));
+    session.mockImplementationOnce(() => new Promise((resolve) => late.push(resolve)));
+    await comeBack();
+    session.mockResolvedValue(signedInAs('u-b'));
+    await comeBack();
+    await type('workspace-name', 'Bee Ltd');
+    await act(async () => {
+      for (const answer of late) answer(signedInAs('u-a'));
+    });
+    await settle();
+    expect(late).toHaveLength(2);
+    expect(stub.start).not.toHaveBeenCalled();
+    expect(input('workspace-name').value).toBe('Bee Ltd');
+    stub.start.mockResolvedValue(paid);
+    await click(tx('continueToPayment'));
+    expect(stub.start.mock.calls[0]?.[0]).toMatchObject({ workspaceName: 'Bee Ltd' });
+  });
+
+  it('looking at the tab again moves no focus and draws nothing new for the same user', async () => {
+    await open(asked);
+    await type('workspace-name', 'Acme Ltd');
+    input('seats').focus();
+    const drawn = vi.fn();
+    const watch = new MutationObserver(drawn);
+    watch.observe(host, { subtree: true, childList: true, attributes: true, characterData: true });
+    const before = session.mock.calls.length;
+    for (let i = 0; i < 3; i++) await comeBack();
+    watch.disconnect();
+    // One question for each return, and none by itself after it.
+    expect(session.mock.calls.length).toBe(before + 3);
+    expect(drawn).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(input('seats'));
   });
 
   it('give way to an address that names its own', async () => {
@@ -1050,13 +1171,59 @@ describe('/signup/done', () => {
     const asked = stub.status.mock.calls.length;
     await act(async () => new Promise((r) => setTimeout(r, 700)));
     expect(stub.status).toHaveBeenCalledTimes(asked);
-    // Without an answer to the sign-out the button stays.
-    stub.signOut.mockRejectedValueOnce(new Error('offline'));
+    // The press is answered while the sign-out runs, and it runs once.
+    let fail: (error: Error) => void = () => {};
+    stub.signOut.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
     await click(i18n.t('auth:signOut'));
+    await click(tx('loading'));
+    expect(stub.signOut).toHaveBeenCalledTimes(1);
+    // Without an answer to it that is said, and the button stays.
+    fail(new Error('offline'));
+    await settle();
+    expect(alerts()).toEqual([tx('notYours'), tx('generic')]);
     expect(assign).not.toHaveBeenCalled();
     stub.signOut.mockResolvedValue(true);
     await click(i18n.t('auth:signOut'));
     expect(assign).toHaveBeenCalledWith('/login');
+  });
+
+  const notFound = () => Object.assign(new Error('Not found'), { code: 'NOT_FOUND' });
+  const ready = { status: 'provisioned', host: 'acme.test', handoffUrl: 'https://acme.test/in' };
+  const lookAgain = async () => {
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    await settle();
+  };
+
+  it('"not yours" goes away when the one who paid signed in again in another tab', async () => {
+    stub.status.mockRejectedValue(notFound());
+    await render(<SignupDonePage signupId="s1" />);
+    await act(async () => new Promise((r) => setTimeout(r, 1100)));
+    await settle();
+    // Still the other account: nothing on the page moves.
+    await lookAgain();
+    expect(alerts()).toEqual([tx('notYours')]);
+    stub.status.mockResolvedValue(ready);
+    await lookAgain();
+    expect(alerts()).toEqual([]);
+    expect(assign.mock.calls).toEqual([['https://acme.test/in']]);
+  });
+
+  it('a paid page goes on asking when another account was signed in for a while', async () => {
+    stub.status.mockResolvedValueOnce({
+      status: 'started',
+      host: null,
+      handoffUrl: null,
+      payment: 'processing',
+    });
+    stub.status.mockRejectedValue(notFound());
+    await render(<SignupDonePage signupId="s1" />);
+    await act(async () => new Promise((r) => setTimeout(r, 1900)));
+    await settle();
+    expect(text()).not.toContain(tx('notYours'));
+    stub.status.mockResolvedValue(ready);
+    await act(async () => new Promise((r) => setTimeout(r, 1200)));
+    await settle();
+    expect(assign.mock.calls).toEqual([['https://acme.test/in']]);
   });
 
   it('an address without a signup leads back to the form', async () => {
