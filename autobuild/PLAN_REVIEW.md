@@ -49,3 +49,7 @@ true run took 1,845 s), how a dialog behaves while its call runs, which members 
 
 Every path in every `protect` list of this plan exists, and no commit of a closed step touched a protected path (checked 24 December 2026). The open
 briefs ask for the first load's size in each report.
+
+## An amount typed before the money context has loaded
+
+S05 built what its brief said: such an amount is stored in USD. That is a wrong currency nobody chose, so S06b repairs it (its brief, part B).

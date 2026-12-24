@@ -18,6 +18,10 @@ Once a company exists it stays: run the specs that read the gallery **with it th
 Write their result in the report. A fault that lies in the seed (`tools/seed`) is not yours to repair: it goes under `Plan changes needed:`.
 
 **B. The seams of the money part**: read the diffs of TUI06S01a to S06a (`git log --oneline`, `git show`), and check: page checks, `loadData` and texts use the same rule; a money mutation of each page refreshes the runtime (a rate typed in settings changes an open page's "≈" without a reload); no second copy of a helper; the open findings of their reviews. Repair what is wrong with a test and list it.
+**One repair is certain** (`fields/MoneyControl.tsx`, S05's report "For the reviewer"): an amount typed for a **new** value before `money.context` has answered is stored in `USD` and stays so, also in a workspace whose base is SEK: a wrong currency nobody chose. This replaces the
+sentence of S05's brief that asked for it. When the context arrives, a value that this input itself made while waiting, with no `props.currency`, no stored value before and no currency chosen by the person, is read again from the typed text in `context.baseCurrency` (the same `reread` as choosing a currency: nothing rounded, too many
+decimals give the issue and the text stays). A value that came from outside, or a currency the person chose, is never changed; a failed or missing context changes nothing. Tests: SEK, JPY with "12.50", a stored USD value, a `props.currency`, a context that fails, and focus and caret stay while it happens. If a save can still be sent before
+the context is there, say so in the report (the `form` folder is not ours).
 Write `Plan changes needed:` with the changes later steps need, or `none`.
 
 ## For every screen of this step
