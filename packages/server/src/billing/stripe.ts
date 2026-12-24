@@ -5,7 +5,7 @@
 // (production, preview, staging, ...) a missing key makes every call fail and every webhook is
 // refused, because the stand-in's webhook secret is public.
 import Stripe from 'stripe';
-import { fromStripe } from './currency.ts';
+import { fromStripe } from '../adapters/stripe-decimals.ts';
 import type { BillingDeps } from './types.ts';
 
 /** Where `tools/stripe-mock` listens by default (`pnpm dev:stack` starts it there). */

@@ -8,8 +8,8 @@ import type { BillingChangeRefusal } from '@erp/api-contract';
 import { type PlatformApi, type PublicPlan, platformApi } from '@erp/db';
 import type Stripe from 'stripe';
 import { scrubError } from '../adapters/scrub.ts';
+import { StripeCurrencyError } from '../adapters/stripe-decimals.ts';
 import { priceObjectOf } from './checkout.ts';
-import { StripeCurrencyError } from './currency.ts';
 import { subscriptionFields } from './events.ts';
 import { noteBillingChange } from './grace.ts';
 import {

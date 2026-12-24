@@ -1,6 +1,6 @@
 // The one border between Stripe's amounts and the product's. Both count in "minor units", but not
-// always in the same ones: `@erp/money` has the digits of CLDR, Stripe has its own. Every amount
-// the billing code takes from Stripe, or gives to it, goes through this file.
+// always in the same ones: `@erp/money` has the digits of CLDR, Stripe has its own. An amount taken
+// from Stripe, or given to it, goes through this file: billing, tax and credits share the one table.
 //
 // Source: https://docs.stripe.com/currencies (read on 24 December 2026).
 // - "Currencies are two-decimal currencies unless otherwise specified."
@@ -75,7 +75,7 @@ export const STRIPE_DIGITS: Readonly<Record<string, 0 | 2 | 3 | null>> = Object.
 /** An amount in a currency of which Stripe's page does not say what its amounts mean. */
 export class StripeCurrencyError extends Error {
   constructor(currency: string) {
-    super(`billing: Stripe does not list the currency ${currency}`);
+    super(`stripe: Stripe does not list the currency ${currency}`);
     this.name = 'StripeCurrencyError';
   }
 }
@@ -91,11 +91,20 @@ function unitsPerOurs(currency: string): number {
 /**
  * An amount of Stripe in the minor units of `@erp/money`. Stripe can charge 10.45 HUF, which we
  * can only say as 10 or 11: `up` for what a customer pays, `down` for what they get, so that the
- * customer is never told less to pay, or more credit, than Stripe makes of it.
+ * customer is never told less to pay, or more credit, than Stripe makes of it. `nearest` is for an
+ * amount that is only recorded, such as a computed tax: a half goes away from zero, so that a
+ * refund (a negative amount) rounds as the sale did.
  */
-export function fromStripe(amount: number, currency: string, round: 'up' | 'down'): number {
+export function fromStripe(
+  amount: number,
+  currency: string,
+  round: 'up' | 'down' | 'nearest',
+): number {
   const ours = amount / unitsPerOurs(currency);
-  return round === 'up' ? Math.ceil(ours) : Math.floor(ours);
+  if (round === 'up') return Math.ceil(ours);
+  if (round === 'down') return Math.floor(ours);
+  // Never -0, which is not equal to 0 in a comparison by Object.is.
+  return Math.sign(ours) * Math.round(Math.abs(ours)) || 0;
 }
 
 /**

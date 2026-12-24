@@ -8,8 +8,8 @@
 // Checkout: a card-less trial, running or ended, or a workspace made by staff (design 4.3).
 
 import { commitChange, platformApi } from '@erp/db';
+import { fromStripe, StripeCurrencyError } from '../adapters/stripe-decimals.ts';
 import { countSeats, findMember } from '../auth/index.ts';
-import { fromStripe, StripeCurrencyError } from '../billing/currency.ts';
 import {
   applyPlanChange,
   BillingError,

@@ -6,6 +6,12 @@ import { subscriptionSeats } from './store.ts';
 import type { BillingDeps } from './types.ts';
 
 export {
+  fromStripe,
+  STRIPE_DIGITS,
+  StripeCurrencyError,
+  toStripe,
+} from '../adapters/stripe-decimals.ts';
+export {
   type AppliedChange,
   applyPlanChange,
   type CheckedChange,
@@ -36,7 +42,6 @@ export {
   type TenantCheckoutRefusal,
   TRIAL_DAYS_MAX,
 } from './checkout.ts';
-export { fromStripe, STRIPE_DIGITS, StripeCurrencyError, toStripe } from './currency.ts';
 export { HANDLED_EVENTS, onBillingEvent, subscriptionFields } from './events.ts';
 export {
   billingChanges,
