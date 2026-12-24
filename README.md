@@ -323,15 +323,14 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 1. Pull request 163, TIMPCO (chain D). Stood at place 5 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117, chain d. Deploy: nothing
 2. Pull request 184, TADH, chain c. Deploy: migrations platform/4100_ads_pace.sql and 4101_ads_managers.sql (additive); one start-up check: the admin API refuses to start if ADS_MANAGER_PRIVATE_KEY is set on it; seven feature keys, all off; no variable needed to start
-3. Pull request 180, T11F, chain a. Deploy: migrations platform/1130_lifecycle_ops.sql and tenant/1135_purge_batch.sql (additive, no online step); new variables, all optional at start: OPS_S3_BUCKET, OPS_S3_REGION, VANYRE_AWS_ACCESS_KEY_ID, VANYRE_AWS_SECRET_ACCESS_KEY, LIFECYCLE_TICKS, OPS_DIR, OPS_SIGNING_SECRET. CONDITION OF THE NEXT HOSTED RELEASE: OPS_S3_BUCKET exists, else staff exports stop with no_store and automatic deletions wait
-4. Pull request 187, TAB1, chain a. Deploy: migrations platform 4300, 4302, 4303, 4304 and tenant 4301, 4305 (additive); no new variable, no start-up check; experiments.core is off and stays off until TAB2 is in main
-5. Pull request 189, TIMPL1, chain d. Deploy: five additive platform migrations 4030, 4031, 4032, 4033, 4034 (4032 and 4034 build an index concurrently, if not exists); no variable, no step by hand
-6. Pull request 190, design of part 50, inspection and preparation (TPREP1 to TPREP7, 97 steps): documents only; lands only after chain D's last reading of its newest repairs, chain d. Deploy: nothing (documents only)
-7. Pull request 194, chain D records: owner question D12 corrected (orders 212, 220) and the design of a document reader outside the server, part 40 section 15: documents only, chain d. Deploy: nothing (documents only)
-8. Pull request 196, TVSP2, chain a. Deploy: nothing
-9. Pull request 197, TLFC, chain d. Deploy: platform migrations 3900, 3901, 3902 (additive) before the new app; new secret by name FINDER_IMPORT_DATABASE_URL besides FINDER_S3_BUCKET, FINDER_S3_ACCESS_KEY_ID, FINDER_S3_SECRET_ACCESS_KEY; role erp_finder_import made by SQL, then platform.finder_import_grants() as the migrator; canary object before the first run (HUMAN_TODO 39.TLFC-1)
-10. Pull request 200, repair of chain C's Stripe Tax driver (T15P): amounts converted at the border for the thirteen currencies Stripe counts in hundredths (order 224 point 1); brings the shared packages/server/src/adapters/stripe-decimals.ts, byte for byte TUI08's 20f7fd2f8, chain c. Deploy: nothing: no migration, no variable, no start-up check; the tax provider stays off without its key
-11. Pull request 201, repair of order 263: VAT rule 4 (services under OSS), packages/tax only, chain c. Deploy: nothing
+3. Pull request 187, TAB1, chain a. Deploy: migrations platform 4300, 4302, 4303, 4304 and tenant 4301, 4305 (additive); no new variable, no start-up check; experiments.core is off and stays off until TAB2 is in main
+4. Pull request 189, TIMPL1, chain d. Deploy: five additive platform migrations 4030, 4031, 4032, 4033, 4034 (4032 and 4034 build an index concurrently, if not exists); no variable, no step by hand
+5. Pull request 190, design of part 50, inspection and preparation (TPREP1 to TPREP7, 97 steps): documents only; lands only after chain D's last reading of its newest repairs, chain d. Deploy: nothing (documents only)
+6. Pull request 194, chain D records: owner question D12 corrected (orders 212, 220) and the design of a document reader outside the server, part 40 section 15: documents only, chain d. Deploy: nothing (documents only)
+7. Pull request 196, TVSP2, chain a. Deploy: nothing
+8. Pull request 197, TLFC, chain d. Deploy: platform migrations 3900, 3901, 3902 (additive) before the new app; new secret by name FINDER_IMPORT_DATABASE_URL besides FINDER_S3_BUCKET, FINDER_S3_ACCESS_KEY_ID, FINDER_S3_SECRET_ACCESS_KEY; role erp_finder_import made by SQL, then platform.finder_import_grants() as the migrator; canary object before the first run (HUMAN_TODO 39.TLFC-1)
+9. Pull request 200, repair of chain C's Stripe Tax driver (T15P): amounts converted at the border for the thirteen currencies Stripe counts in hundredths (order 224 point 1); brings the shared packages/server/src/adapters/stripe-decimals.ts, byte for byte TUI08's 20f7fd2f8, chain c. Deploy: nothing: no migration, no variable, no start-up check; the tax provider stays off without its key
+10. Pull request 201, repair of order 263: VAT rule 4 (services under OSS), packages/tax only, chain c. Deploy: nothing
 
 ## Who builds what
 
