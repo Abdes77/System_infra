@@ -9603,3 +9603,19 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - Bundle 4, last merge of main (6c663980e: TIMPDW and the chain's repairs): the calendar meetings are written to (`tenant.schedule_calendars`, TSCH2) is a use of a connection, kind `schedule_calendar`, in main's new `packages/server/src/connectors/uses.ts`; `sso_identities` and `sso_link_codes` (T12E) are exceptions there, because their `connection_id` is a company sign-on connection, not a connector's.
 - Bundle 4, second merge of main, two tests of the bundle met main: the isolation world keeps `maxDaysAhead: 30` (main had lowered it to 14, and the attacks on TSCH2's booking callers look up to 28 days ahead); the world of the assistant's screens (`screens-support.ts`, `every-block.json`) has a field of T14F's type `legalEntity`, which may be grouped by and nothing else, and whose value in a filter goes when the text of a stranger could be in it, as for every type nobody thought of.
 - CONTRACT 2026-12-24 | file: `docs/contracts/records.md` | sha256: 3e5b33db5a06c6cacbc9a5be9d17d4b098174d298b8567d38564056c42506422 | merge of: e8f697d8bd5bdcba6d168a7e76c43544214868b7f4fb37811fef6036039d6c62, 42358966fbb8f85b8b3436e8e1872243c83940c3db874f7d0cf7853e22cb7da5
+
+## Part 50 design: inspection and preparation (23 December 2026)
+
+Where the design leaves the first cut or the build report; all decisions with their reasons are in `docs/design/part-50.md` section 3.
+
+- Seven tracks instead of five, 78 steps instead of 51: filling in without a connection (TPREP6) and the partner's links (TPREP7) stand alone, so TWRK7, TSHO4, TSAL3 and TRNT3 wait neither for a unit record nor for the offline track.
+- TPREP1 no longer needs TIP2 or T21C, TPREP3 no longer TLST5, TPREP4 no longer TPREP2 or T20D: each is reached through a seam or not used.
+- TPREP2 needs TIP2 and TPREP5 also needs TPREP2, which the first cut left out: a card is made at a unit's intake, and an arrival finishes a step.
+- Checklists, cards and transports are no record types. Their rights come from the record they hang on, as with comments; a role cannot express that for records of any type.
+- A card moves only by finished steps and cannot be dragged. The build report speaks of moving cards; dragging would jump over a required inspection.
+- Two different answers to one item are both kept until someone chooses, instead of refusing one: a device without a connection then never holds a conflict.
+- Links on which something can be done have a route of their own on the portal's host, before the portal's gate, and no session. T20D's links go on only reading.
+- Such a link works from any network, also where a company limits sign-in to its own networks: its holder is outside by nature and it reaches nothing a member can.
+- An order to a carrier that got no answer is looked up by our reference and never sent again by itself.
+- Photos are made smaller in the browser before they are sent; the original is not kept.
+- No frozen clause changes.

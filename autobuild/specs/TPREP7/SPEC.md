@@ -1,0 +1,106 @@
+# Spec of track TPREP7: partner links on steps
+
+Part 50 (`docs/design/part-50.md`, sections 4, 5.1, 6.1, 6.4, 7, 8 and 13). An outside partner gets a link for chosen steps of one or several units, confirms, uploads and finishes them, without an account and without seeing anything else (build report 06.07).
+
+Step ids are `TPREP7S01` and so on; requirement ids `Q50.<n>`. Migrations 5060 to 5069. Feature key `processes.partners`, off; it needs `processes.core` and `action_links.core`. Branch `claude/final-build-tprep7`.
+Needs: TPREP2 and TPREP4 in `main`. Read besides this page `CLAUDE.md`, the named sections of the design (they hold the exact names) and the files a step names.
+
+## Where the track starts
+
+- TPREP4: `defineLinkAction`, `createActionLink`, files of a link, the page and its registry of views. TPREP2: `applyStep`, steps with a `partner` in the template.
+- `principalOf` (`packages/server/src/workflows/principal.ts`): a member's rights at this moment. `sendTenantMail` (`packages/server/src/email/tenant-mail.ts`) with its limits and blocked addresses.
+
+## Rules that hold for every step
+
+- Tenant rows only through `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate, apply, audit, events })`; ids from `newId()`; times in UTC; money in minor units with a currency. No SQL that joins platform and tenant schemas. No `eval`, no `new Function`. Conditions are JSON.
+- Order inside every procedure: feature on; the subject is read with the **person's own** record store (`get`, else `not_found`); the right (design section 7); lock; look again; write; audit row and event in the same transaction. Nobody imports `@erp/records/system`: `system-importers.allow.json` stays as it is.
+- A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, its line in `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`) with what happens after a restore (design section 4), in `packages/db/src/schema/tenant.ts`, in the row factory `packages/db/test/tenant-rows.ts` and in `client-role.extras.json`. Migrations are additive and use this track's numbers only.
+- Every procedure names its feature key, has a K1 case (`tenant procedure <path>:`), a K2 case for each right it checks, and a row with its class (design 6.1) in `packages/server/src/assistant/rules/processes.ts` if part 46 is in `main`; else the row waits in the branch notes and the closing step says so.
+- Neighbours (parts 48, 51, 54) are called only through `packages/server/src/processes/ports.ts`; its stand-ins keep the neighbour's promises. Neutral words in code; words of one trade only in a pack. Built-in text from the catalog, labels are language maps, logical directions, colours from tokens.
+- A screen is built from the mock-up in `autobuild/designs/vanyre/` that design section 8 names, with loading, empty, error and no-right states, at 360 points and on a desk, in both text directions, and has a case in `pnpm test:a11y`.
+- Events and logs carry ids and states, never text, names, prices or tokens. A job may be killed at any point and may run twice.
+- **This track opens a company's data to outsiders.** The last step is a review on the stronger model.
+- A missing variable switches the feature off and says so; it never stops an app. Lists that several tracks add to get one line, in the order of the key.
+- Gate of a build step: its own tests and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; the report carries `Verify: exit 0`. Closing: `pnpm verify`, `pnpm test:e2e`, `pnpm test:a11y`, the KPIs below, K1, K2 and, with a migration, K4, with the current `main` merged in.
+
+## Requirements
+
+- **Q50.701 Tables.** Migrations 5060 and 5061. A task is the subject of the link (`partner_task`), with 1 to 50 steps of at most 20 units, all of one company, fixed when it is made.
+- **Q50.702 Giving work out.** `processes.partners.create({ stepIds, partnerName, partnerEmail, language, days, fieldIds, message, commandId })`: change on every unit; `fieldIds` at most 5, only fields the maker may read, never of type person, money, file or relation; the step's owner stays. Days 1 to 90, default 30.
+- **Q50.703 What the partner sees.** The action `process.partner`: the company's name, the message, per unit its title and the chosen fields, per step label, help, state, photos the partner sent, and the checklist if the step has one and the setting `partnerFillsChecklists` is on (off by default). In that checklist only the answers and photos given through this link are shown, never those of staff; a different answer of staff to the same item is kept beside it (design 6.2) without telling the partner. Units and fields are read with the maker's present rights: a unit or field the maker may no longer read is left out. Other steps, stages, owners, notes, prices and other partners never appear.
+- **Q50.704 What the partner does.** A union: `confirm`, `add_files { stepId, fileIds, note }`, `save_checklist { stepId, answers, photos }`, `finish { stepId, note }`. A step outside the task is `refused`. `finish` goes through `applyStep` with the link's command as source, with the same demands (checklist, photos, approver) as for staff.
+- **Q50.705 Several units.** Each is finished alone; "all of them" on the page is several commands.
+- **Q50.706 Sending.** `sendByItself` in the template: when such a step opens, the job `partners.send` makes a task with the rights of the rule's or card's `runs_as` or starter and sends one e-mail. Otherwise a person presses "send". The e-mail: fixed text, the company's name, at most 500 characters of the sender's own without addresses, the link. 20 a day per address.
+- **Q50.707 The link in an e-mail.** The address must exist when the e-mail is written and is stored nowhere: `partners.send` makes the link and sends in one run; if it is killed between, the next run makes a new link that ends the first (`replaces`). So two e-mails can arrive, and only the last link works.
+- **Q50.708 Renew, end, close.** `.renew` makes a new link and ends the old; `.end` ends it. A task closes by itself, and its link with it, when all its steps are finished or the card is closed or cancelled; a step that is reopened within the link's time can be done again.
+- **Q50.709 Staff see.** On the card: partner, sent, confirmed, done, "by link"; a late partner step is late work like any other.
+- **Q50.710 Screens.** "Give to a partner" on the card, also from the board for several cards; the partner's page (design section 8).
+
+## Questions answered
+
+- **Q50.711 May the partner see the other partner's work on the same unit?** No.
+- **Q50.712 Can a partner choose another day?** They write it in a note; the owner changes the plan.
+- **Q50.713 Two people of the partner use the link at once.** Both can; a step is finished once.
+- **Q50.714 Does finishing by a partner count as done?** Yes, unless the step has an approver. The settings page advises one for work that costs money.
+- **Q50.715 Where do the partner's bills go?** To the ordinary supplier's bills.
+
+## KPIs of this track
+
+| KPI | Target | How it is measured |
+| --- | --- | --- |
+| KPREP8 | 0 of 10,000 hostile requests with the action `process.partner` succeed; 0 names, fields or ids of units outside the task in any answer | `node tools/kpi/preparation.mjs --only KPREP8 --gate` |
+| KPREP3 | as in TPREP2, with partners among the actors | `node tools/kpi/preparation.mjs --only KPREP3 --gate` |
+| K1, K2 | pass, with the cases this track adds; the time of K1 before and after is written into the report | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+| K4 | 0 requests failed during the upgrade | `pnpm kpi:k4 --gate` |
+
+## What changes for people using the app
+
+Nothing until `processes.partners` is on.
+
+## Independent review
+
+**Fable, high**, over the whole branch: everything a partner could see or change beyond the task, with a maker whose rights shrink, with reused and shared links, with e-mails that go to the wrong person, and with the template that sends by itself.
+
+## Frozen clauses changed
+
+None (design section 21). If the work needs one after all, record the clause and the reason in `docs/DECISIONS.md` and have it independently reviewed.
+
+## Owns
+
+`packages/server/src/processes/partners/`, `apps/portal/src/action/views/partner.tsx`, migrations 5060 to 5069.
+
+## Out of scope
+
+Accounts for partners, chat, prices and bills of partners, their calendars.
+
+## Early starts
+
+S01 when the tables of TPREP2 are in the lane, S02 when TPREP4 S01 and S02 are: both are server code without an open door. The rest waits for both tracks in `main`.
+
+## Step outline
+
+Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an agent that did not see the work. Every step adds the tests named here; they fail without the step's code.
+
+| Step | Title | Produces | Tests the step adds | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TPREP7S01 | Tables and making a task | 5060, 5061, `.create`, `.list` | no right on one unit of three; a hidden field; 51 steps | opus, high | fable, high | Q50.701, Q50.702 |
+| TPREP7S02 | What the partner sees | action `process.partner`, `view` | maker loses a field, a unit, the membership; strict output | opus, high | fable, high | Q50.703, Q50.711 |
+| TPREP7S03 | What the partner does | `run`, all four kinds | step outside the task; finish twice at once; approver; missing photo | opus, high | fable, high | Q50.704, Q50.705, Q50.713 |
+| TPREP7S04 | Sending | job `partners.send`, e-mail in the catalog | killed between link and mail; blocked address; 21st mail; an address in the message | opus, high | opus, high | Q50.706, Q50.707 |
+| TPREP7S05 | Renew, end, close | `.renew`, `.end`, closing | card cancelled while the partner uploads; step reopened | opus, high | opus, high | Q50.708 |
+| TPREP7S06 | Screen for staff | "Give to a partner", states on the card | browser test for one and for three units | opus, high | opus, high | Q50.709, Q50.710 |
+| TPREP7S07 | The partner's page | view `partner` | browser test on a phone's size: confirm, photo, finish; right-to-left | opus, high | opus, high | Q50.710 |
+| TPREP7S08 | Measuring, acceptance and documents | KPREP8 with this action, KPREP3 with partners; the acceptance; THREAT_MODEL; the "ready" message with its Deploy line | the attack program finds a planted unit of someone else | opus, high | opus, high | all |
+| TPREP7S09 | Independent review on the stronger model | findings repaired and written in `docs/DECISIONS.md` | a test for each finding repaired | opus, high | fable, high | all |
+
+## Acceptance of the track
+
+1. A partner opens a link, confirms, uploads photos and finishes the steps of one unit and of three, and the cards move once (06.07).
+2. The partner sees nothing of any other unit, step, price or person, whatever is sent to the server (06.07).
+3. The maker loses the right to a field: at the next request the partner no longer sees it.
+4. After the end date, and after "end", the link answers "This link has ended".
+5. All KPIs of this page pass; `pnpm verify` exits 0.
+
+## Deploy
+
+Deploy: migrations 5060 and 5061 run; no variable is needed; nothing changes until `processes.partners` is on.

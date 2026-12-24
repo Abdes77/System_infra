@@ -1449,6 +1449,13 @@ Each of these is built behind an adapter with a stand-in and stays off until its
 - Accounting systems and bank statements, where a company keeps its books elsewhere.
 - Transport, and tracked phone numbers.
 
+### Part 50: inspection and preparation
+
+None blocks the build (`docs/design/part-50.md`, section 18).
+
+- 12.TPREP5-1 (**owner**) **A carrier with a system for bookings.** The build report names WeDrive; any carrier whose system can quote, book, find a booking by our own reference, tell its state and cancel will do. Needed: its description of the system, a test access, and its yes to being used from inside our app. Until then transports are written by hand and `transports.booking` stays off. To confirm: one test booking with the carrier's test access appears once at the carrier and with its number in the app.
+- 12.TPREP6-1 (**anyone with the phones**) **Photos on a real iPhone and a real Android phone**, after TPREP1 and again after TPREP6. Open a checklist, take ten photos, one of them sideways; they must appear upright within a minute. After TPREP6 also: aeroplane mode, ten photos, close the app, open it, switch the connection on; all ten arrive once. No browser in our tests has a real camera or a phone's storage rules.
+
 ## Part 58: posting on a company's channels (the owner's plan of 23 December 2026)
 
 Each platform must approve the owner's company's app before it may publish posts and read comments for customers. Until then a channel is built against a stand-in and stays off. The design is `docs/design/part-58.md`; what was read on each platform's pages is in its section 3. Where advertising (part 41) asks the same platform, make both requests together. None of this blocks the build.
