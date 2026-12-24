@@ -114,6 +114,20 @@ test they can run. Their branches were not touched.
   counted instead: 7 where it was 2 in the test, which had versions 1 to 4.
 - **The 500** (KR3-23): now 429 `TENANT_BUSY`, only when the save was still waiting for the lock.
 
+### The merge of main (60cd040ec)
+
+- In conflict: `autobuild/FINDINGS.md` and `docs/DECISIONS.md`, both sides kept whole; the entry of
+  repairs 1 that called need A12-54-3 open now points to the repair. Compared with main afterwards
+  (order 250): the only lines of main that are gone are sentences this branch rewrote in
+  `docs/ARCHITECTURE.md` and `docs/RUNBOOK.md`; every file only main changed is main's.
+- New tenant tables: none. Main brings platform migrations only (3900 to 3902, 4100, 4101), so no
+  table was added to the ones that get the one version.
+- New writers of tenant rows: one, `setRecordOwner` (`packages/records/src/store/owner.ts`, 163). It
+  goes through `commitChange`, so it takes the records lock before its first row, and refuses any
+  version but the stored one. Two cases in `record-version.test.ts` show both. It changes one
+  record, so KR3-20 holds as it is. The finder and the advertising staff procedures write platform
+  tables only.
+
 ## Checks on the final code (d3dd77d20; after it only this report and `FINDINGS.md` changed)
 
 One after another on the build machine:
