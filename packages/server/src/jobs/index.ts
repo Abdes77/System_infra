@@ -35,6 +35,7 @@ import { registerRecordsImportJob } from './records-import.ts';
 import { registerRecordsImportSweepJob } from './records-import-sweep.ts';
 import { registerRecordIndexFillJob } from './records-index-fill.ts';
 import { registerReportsExportJobs } from './reports-export.ts';
+import { registerScreensShareExpireJob } from './screens-share-expire.ts';
 
 /** The message every job failure and every drain error keeps in place of the error's text. */
 export const JOB_MESSAGE_WITHHELD = 'error message withheld';
@@ -95,5 +96,6 @@ export function registerServerJobs(): void {
   registerConnectionsOAuthRefreshJob();
   registerLifecycleSweepJob();
   registerAiConversationsExpireJob();
+  registerScreensShareExpireJob();
   registerOutboxHandlers(outboxHandlers);
 }

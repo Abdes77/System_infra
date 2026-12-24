@@ -10,7 +10,8 @@
 // - An id that is no UUID is an unknown share, never a database error.
 // - A mail is sent by the one run that holds the recipient's lease: every step of a recipient is a
 //   change under the row's lock (`takeRecipient`, `recordRecipient`, `releaseRecipient`,
-//   `giveUpRecipient`), and `endShare` is the one end of a mailed share.
+//   `giveUpRecipient`), and `endShare` is the one end of a mailed share. A share whose sending
+//   never came to that end is ended by the daily `expireShares`, in the same way.
 import {
   type Actor,
   type Change,
@@ -18,13 +19,14 @@ import {
   commitChange,
   completeCommand,
   type Json,
+  platformApi,
   type TenantDb,
   type TenantReadTx,
   type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { jobEvent } from '@erp/jobs';
+import { type JobContext, jobEvent } from '@erp/jobs';
 import { decodeCursor, EmailLogRefused, encodeCursor } from '../email/log.ts';
 import { SCREEN_SHARE_NOT_SENT, SCREEN_SHARE_RIGHTS_CHANGED } from '../notifications/kinds.ts';
 import { notify } from '../notifications/notify.ts';
@@ -787,6 +789,70 @@ export interface ShareEnd {
 }
 
 /**
+ * The recipients of a share that ends at `at`: a queued one is `cancelled`, one at `sending` (its
+ * run is dead) becomes what the message log knows of its mail, a final one stays.
+ */
+async function endedRecipients(
+  tx: TenantReadTx,
+  share: Pick<ShareRow, 'id' | 'recipients'>,
+  at: string,
+): Promise<ShareRecipient[]> {
+  const ended: ShareRecipient[] = [];
+  for (const r of share.recipients) {
+    if (r.state === 'queued') ended.push(settled(r, 'cancelled', at));
+    else if (r.state !== 'sending') ended.push(r);
+    else ended.push(settled(r, await confirmedState(tx, share.id, r.n), at));
+  }
+  return ended;
+}
+
+/** How many of the mails went out for certain, and how many did not. */
+function sentCounts(recipients: ShareRecipient[]): { sent: number; notSent: number } {
+  const sent = recipients.filter((r) => r.state === 'sent').length;
+  return { sent, notSent: recipients.length - sent };
+}
+
+/**
+ * Writes the end of a share whose row lock the transaction holds, and tells the owner when a mail
+ * did not go out (nobody when the owner is the reason, `member_missing`). `o.forget` leaves no
+ * address in the row; `o.features` are the tenant's, when the caller has them.
+ */
+async function writeEnd(
+  tx: TenantWriteTx,
+  share: Pick<ShareRow, 'id' | 'ownerId' | 'recipients'>,
+  end: ShareEnd,
+  at: string,
+  o: { forget?: boolean; features?: readonly string[] } = {},
+): Promise<void> {
+  await tx.query(
+    `update tenant.shared_screens
+        set state = $3, code = $4, sent_at = $5::timestamptz, note = null, recipients = $6::jsonb
+      where tenant_id = $1::uuid and id = $2::uuid`,
+    [
+      tx.tenantId,
+      share.id,
+      end.state,
+      end.code,
+      at,
+      JSON.stringify(o.forget ? [] : share.recipients),
+    ],
+  );
+  const { sent, notSent } = sentCounts(share.recipients);
+  if (notSent === 0 || end.code === 'member_missing') return;
+  const kind = end.state === 'rights_changed' ? SCREEN_SHARE_RIGHTS_CHANGED : SCREEN_SHARE_NOT_SENT;
+  await notify(
+    tx,
+    {
+      kind: kind.key,
+      userIds: [share.ownerId],
+      subject: { shareId: share.id, sent, notSent },
+      dedupeKey: `share:${share.id}`,
+    },
+    o.features ? { features: o.features } : {},
+  );
+}
+
+/**
  * The one end of a mailed share, in one change: every queued recipient is `cancelled`, one at
  * `sending` whose run is dead ends as the message log knows it, the note goes, and the owner is
  * told when a mail did not go out (nobody when the owner is the reason, `member_missing`). Null
@@ -799,13 +865,8 @@ export function endShare(
   id: string,
   end: ShareEnd,
 ): Promise<{ waitUntil: string } | null> {
-  let ownerId = '';
-  let recipients: ShareRecipient[] = [];
+  let ended: Pick<ShareRow, 'id' | 'ownerId' | 'recipients'> = { id, ownerId: '', recipients: [] };
   let at = '';
-  const counts = () => {
-    const sent = recipients.filter((r) => r.state === 'sent').length;
-    return { sent, notSent: recipients.length - sent };
-  };
   return changeOrAnswer<{ waitUntil: string } | null>(commit, {
     actor,
     action: 'screen.share_finished',
@@ -816,50 +877,34 @@ export function endShare(
       if (share?.state !== 'queued') throw new Answered(null);
       const now = new Date();
       at = now.toISOString();
-      ownerId = share.ownerId;
       const waits = share.recipients.filter((r) => recipientTurn(r, now) === 'wait');
       const waitUntil = waits.map((r) => r.leaseUntil ?? at).sort()[0];
       if (waitUntil !== undefined) throw new Answered({ waitUntil });
-      recipients = [];
-      for (const r of share.recipients) {
-        if (r.state === 'queued') recipients.push(settled(r, 'cancelled', at));
-        else if (r.state !== 'sending') recipients.push(r);
-        else recipients.push(settled(r, await confirmedState(tx, id, r.n), at));
-      }
+      ended = { ...share, recipients: await endedRecipients(tx, share, at) };
     },
     apply: async (tx) => {
-      await tx.query(
-        `update tenant.shared_screens
-            set state = $3, code = $4, sent_at = $5::timestamptz, note = null,
-                recipients = $6::jsonb
-          where tenant_id = $1::uuid and id = $2::uuid`,
-        [tx.tenantId, id, end.state, end.code, at, JSON.stringify(recipients)],
-      );
-      const { sent, notSent } = counts();
-      if (notSent > 0 && end.code !== 'member_missing') {
-        const kind =
-          end.state === 'rights_changed' ? SCREEN_SHARE_RIGHTS_CHANGED : SCREEN_SHARE_NOT_SENT;
-        await notify(tx, {
-          kind: kind.key,
-          userIds: [ownerId],
-          subject: { shareId: id, sent, notSent },
-          dedupeKey: `share:${id}`,
-        });
-      }
+      await writeEnd(tx, ended, end, at);
       return null;
     },
-    audit: () => ({ shareId: id, state: end.state, code: end.code, ...counts() }),
+    audit: () => ({
+      shareId: id,
+      state: end.state,
+      code: end.code,
+      ...sentCounts(ended.recipients),
+    }),
     events: () => [{ topic: 'screen.share_finished', payload: { shareId: id } }],
   });
 }
 
 // ---------- opened ----------
 
-// Only for a share that exists, so no row is left behind that no share would ever clear away.
+// Only for a share that exists, so no row is left behind that no share would ever clear away: the
+// key lock makes the daily job wait with the share until this row is there to go with it.
 const NOTE_OPEN = `insert into tenant.shared_screen_opens
   (tenant_id, share_id, user_id, opened_on, opened_at)
   select s.tenant_id, s.id, $3::uuid, $4::date, $5::timestamptz
     from tenant.shared_screens s where s.tenant_id = $1::uuid and s.id = $2::uuid
+    for key share of s
   on conflict do nothing
   returning 1 as noted`;
 
@@ -907,4 +952,143 @@ export async function noteOpen(
     audit: () => ({ shareId }),
     events: () => [{ topic: 'screen.share_open', payload: { shareId } }],
   });
+}
+
+// ---------- expire ----------
+
+/** The most shares one run of the daily job changes, over its three rules. */
+export const SHARES_EXPIRE_SLICE = 1000;
+/** The most shares of these it closes: each takes several statements of its own. */
+export const SHARES_CLOSE_SLICE = 100;
+/** A share still `queued` this long after it was made is closed. */
+export const SHARE_STUCK_MS = DAY_MS;
+/** A share is left alone until this long after the end of a lease: its run may still be at work. */
+export const SHARE_LEASE_REST_MS = 60 * 60 * 1000;
+/** The code of a share whose sending never ended. */
+export const SHARE_TIMEOUT_CODE = 'timeout';
+
+// The rules, once: a change is guarded by the very words its rows were found with. $1 is the
+// tenant, $2 now; a share past its end belongs to the first rule alone.
+const ENDED = 'tenant_id = $1::uuid and expires_at < $2::timestamptz';
+const STANDS = 'tenant_id = $1::uuid and expires_at >= $2::timestamptz';
+// $3: 30 days ago. A share still `queued` loses its addresses when it is closed, never under a run.
+const ADDRESSES_OLD = `${STANDS} and state <> 'queued' and recipients <> '[]'::jsonb
+  and coalesce(sent_at, created_at) < $3::timestamptz`;
+// $3: 24 hours ago, $4: an hour ago, as the text a lease holds (ISO in UTC, so it sorts as time).
+const STUCK = `${STANDS} and state = 'queued' and created_at < $3::timestamptz
+  and not exists (
+    select 1 from jsonb_array_elements(recipients) as r(value)
+     where (r.value->>'leaseUntil') collate "C" > $4::text)`;
+
+/** How many shares a run of the daily job changed, by rule. */
+export interface SharesExpired {
+  /** Past their end: gone, with their openings. */
+  removed: number;
+  /** Their addresses and note are gone. */
+  emptied: number;
+  /** Their sending never ended: `failed`, `timeout`. */
+  closed: number;
+}
+
+/**
+ * One slice of the daily clearing of a tenant's shares at `now`, in one `ctx.commit` that writes
+ * counts only: shares past their end are removed with their openings; addresses and note go 30 days
+ * after sending; a share still `queued` after a day ends `failed` with code `timeout`, as `endShare`
+ * would end it. Nothing is written when nothing is due. True when more may be left.
+ */
+export async function expireShares(
+  ctx: Pick<JobContext, 'tenantId' | 'db' | 'actor' | 'commit'>,
+  now: Date,
+): Promise<boolean> {
+  const at = now.toISOString();
+  const before = (ms: number) => new Date(now.getTime() - ms).toISOString();
+  const ended = [ctx.tenantId, at];
+  const old = [ctx.tenantId, at, before(SHARE_LIMITS.addressDays * DAY_MS)];
+  const stuck = [ctx.tenantId, at, before(SHARE_STUCK_MS), before(SHARE_LEASE_REST_MS)];
+
+  const due = await ctx.db.read(async (tx) => {
+    const idsOf = async (rule: string, params: unknown[], order: string, limit: number) => {
+      if (limit <= 0) return [];
+      const rows = await tx.query<{ id: string }>(
+        `select id::text as id from tenant.shared_screens where ${rule}
+          order by ${order}, id limit ${limit}`,
+        params,
+      );
+      return rows.map((r) => r.id);
+    };
+    const remove = await idsOf(ENDED, ended, 'expires_at', SHARES_EXPIRE_SLICE);
+    let left = SHARES_EXPIRE_SLICE - remove.length;
+    const close = await idsOf(STUCK, stuck, 'created_at', Math.min(left, SHARES_CLOSE_SLICE));
+    left -= close.length;
+    return { remove, close, empty: await idsOf(ADDRESSES_OLD, old, 'created_at', left) };
+  });
+  const found = due.remove.length + due.close.length + due.empty.length;
+  if (found === 0) return false;
+  // Read once here, not for each share that is closed.
+  const features =
+    due.close.length > 0
+      ? ((await platformApi().tenant_runtime(ctx.tenantId))?.features ?? [])
+      : [];
+
+  await changeOrAnswer<SharesExpired | null>((change) => ctx.commit(change), {
+    actor: ctx.actor,
+    action: 'screen.share_expired',
+    object: shareObject(ctx.tenantId),
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const counts: SharesExpired = { removed: 0, emptied: 0, closed: 0 };
+      if (due.remove.length > 0) {
+        const gone = await tx.query<{ id: string }>(
+          `delete from tenant.shared_screens where ${ENDED} and id = any($3::uuid[])
+            returning id::text as id`,
+          [...ended, due.remove],
+        );
+        counts.removed = gone.length;
+        await tx.query(
+          `delete from tenant.shared_screen_opens
+            where tenant_id = $1::uuid and share_id = any($2::uuid[])`,
+          [tx.tenantId, gone.map((r) => r.id)],
+        );
+      }
+      if (due.empty.length > 0) {
+        const emptied = await tx.query(
+          `update tenant.shared_screens set recipients = '[]'::jsonb, note = null
+            where ${ADDRESSES_OLD} and id = any($4::uuid[])
+            returning 1 as emptied`,
+          [...old, due.empty],
+        );
+        counts.emptied = emptied.length;
+      }
+      if (due.close.length > 0) {
+        // The row locks: a run that sends claims a recipient under the same one, so its claim is
+        // seen here and the share left alone, or it finds that the share waits for no mail.
+        const rows = await tx.query<StoredShare>(
+          `select ${COLUMNS} from tenant.shared_screens where ${STUCK} and id = any($5::uuid[])
+            order by id for update`,
+          [...stuck, due.close],
+        );
+        for (const row of rows) {
+          const share = toRow(row);
+          const forget =
+            Date.parse(share.createdAt) < now.getTime() - SHARE_LIMITS.addressDays * DAY_MS;
+          await writeEnd(
+            tx,
+            { ...share, recipients: await endedRecipients(tx, share, at) },
+            { state: 'failed', code: SHARE_TIMEOUT_CODE },
+            at,
+            { forget, features },
+          );
+          counts.closed += 1;
+          if (forget) counts.emptied += 1;
+        }
+      }
+      // Another change was first with every one of them.
+      if (counts.removed + counts.emptied + counts.closed === 0) throw new Answered(null);
+      return counts;
+    },
+    audit: (c) => ({ ...c }),
+    events: (c) => [{ topic: 'screen.share_expired', payload: { ...c } }],
+  });
+  return found >= SHARES_EXPIRE_SLICE || due.close.length >= SHARES_CLOSE_SLICE;
 }
