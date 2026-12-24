@@ -60,10 +60,13 @@ export function PresetSection({
       await reread();
       return refuse(issue);
     }
-    if ((before.settingPreset ?? '') !== q.from) {
+    const now = before.settingPreset ?? '';
+    if (now !== q.from) {
       await reread();
       setAsked({ ...q, open: false });
-      setStale(true);
+      // The chosen one is in force already: an earlier try arrived without its answer.
+      if (now === q.choice) setSaid(t('planTab.saved'));
+      else setStale(true);
       return;
     }
     try {

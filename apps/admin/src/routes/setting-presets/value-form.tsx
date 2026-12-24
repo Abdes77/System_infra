@@ -84,6 +84,11 @@ export function ValueForm({
     } catch (error) {
       const code = errorCode(error) ?? '';
       if (code === 'VALIDATION') return refuse(error);
+      if (code === 'PAYLOAD_TOO_LARGE') {
+        // Larger than the API reads at all; a value it can read is refused with `too_large`.
+        setRefused([{ path: [], code: 'too_large' }]);
+        return setProblem(['pageParts.issue.check']);
+      }
       if (REFUSED.has(code)) {
         if (code === 'FORBIDDEN') {
           void client.invalidateQueries({ queryKey: meQuery().queryKey });

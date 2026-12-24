@@ -675,6 +675,24 @@ describe('a change that does not go through, or whose answer is late or lost', (
     expect(refusalAt(field(dialog(), entry(2)))).toBe(label('problems.too_small'));
   });
 
+  it('a value over the size limit is said to be too large at its field, not to be tried again', async () => {
+    await draw();
+    await openRows();
+    for (const answer of [
+      refusal('VALIDATION', { issues: [{ path: 'value', code: 'too_large' }] }),
+      // More than the API reads of one request.
+      refusal('PAYLOAD_TOO_LARGE'),
+    ]) {
+      fake.set.mockRejectedValueOnce(answer);
+      await type(input(), '50');
+      await save();
+      expect(refusalAt(input())).toBe(label('problems.too_large'));
+      expect(problem()).toBe(tx('pageParts.issue.check'));
+      await type(input(), '51');
+      expect(refusalAt(input())).toBeUndefined();
+    }
+  });
+
   it('what an earlier try was refused for goes with the next one', async () => {
     const tooBig = refusal('VALIDATION', { issues: [{ path: 'value', code: 'too_big' }] });
     await draw();
@@ -1083,6 +1101,27 @@ describe('the preset of a workspace on its plan tab', () => {
     await choose(select(), 'vip');
     await confirm();
     expect(fake.assign).toHaveBeenCalledTimes(1);
+    expect(inForce()).toBe(tx('planTab.preset.ofName', { name: 'vip' }));
+  });
+
+  it('a next try after one that arrived unseen is said saved, and blames nobody', async () => {
+    await drawTab();
+    await open();
+    await choose(select(), 'vip');
+    fake.assign.mockImplementationOnce(async () => {
+      assigned = 'vip';
+      fake.overrides.mockRejectedValueOnce(new Error('the line went'));
+      throw new Error('the line went');
+    });
+    await confirm();
+    expect(alert()).toBe(tx('planTab.preset.issue.unchecked'));
+    await confirm();
+    expect(fake.assign).toHaveBeenCalledTimes(1);
+    expect(dialogs()).toBe(0);
+    expect(page.host.querySelector('[data-slot="preset-stale"]')).toBeNull();
+    expect(page.host.querySelector('[data-slot="preset-said"]')?.textContent).toBe(
+      tx('planTab.saved'),
+    );
     expect(inForce()).toBe(tx('planTab.preset.ofName', { name: 'vip' }));
   });
 

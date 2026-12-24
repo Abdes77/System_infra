@@ -374,8 +374,9 @@ function PlanView({
       // The server keeps no version of this: the plan is read again, so that a change somebody
       // else made since the question was asked is not written over.
       const now = await api.overrides.get({ tenantId });
-      stale = now.planKey !== q.from;
-      if (!stale) {
+      // The chosen one in force already: an earlier try arrived without its answer, nothing to send.
+      stale = now.planKey !== q.from && now.planKey !== q.to;
+      if (now.planKey === q.from) {
         sent = true;
         await api.overrides.setPlan({ tenantId, planKey: q.to });
       }

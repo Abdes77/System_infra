@@ -773,6 +773,20 @@ describe('a change of the plan', () => {
     expect(select().value).toBe('old');
   });
 
+  it('finds the chosen plan in force already: says saved, sends nothing, blames nobody', async () => {
+    await draw();
+    await choose('small');
+    await click(planButton());
+    // An earlier try that arrived without its answer.
+    server.planKey = 'small';
+    await click(button(dialog(), tx('planTab.save')));
+    expect(writes()).toEqual([]);
+    expect(dialogs()).toBe(0);
+    expect(problem()).toBeNull();
+    expect(said()).toBe(tx('planTab.saved'));
+    expect(select().value).toBe('small');
+  });
+
   it('keeps the question open with the reason when the server refuses', async () => {
     await draw();
     await choose('small');
