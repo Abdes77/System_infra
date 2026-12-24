@@ -10,7 +10,7 @@
 // - As `erp_client`: the parts of the ring are closed, the log and the ticks cannot be changed or
 //   removed, a tick shows its four columns only and cannot name another tenant or a transaction
 //   number of its own choosing (case 4); `feed.expire()` keeps today and the 13 days before
-//   (case 5).
+//   (case 5, on a database of its own: packages/db/test/feed-copy.ts).
 // - The memory answer: ticks of B never change A's answer, a tick of A below A's cursor never
 //   hides a change of A at or above it (case 6), and a role change reaches the user's next answers
 //   once the heads saw it (case 7).
@@ -36,13 +36,7 @@
 import './faults.ts';
 import { type Change, commitChange, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import {
-  createTestTenant,
-  pollUntil,
-  purgeTenant,
-  tenantDatabases,
-  waitForHorizonPast,
-} from '@erp/db/testing';
+import { pollUntil, tenantDatabases, waitForHorizonPast, withConn } from '@erp/db/testing';
 import { createRoleCache, type RoleCache, setUserRoles } from '@erp/permissions/server';
 import {
   createTotalsMemory,
@@ -51,9 +45,10 @@ import {
   type TotalsResult,
 } from '@erp/records';
 import type { Router } from '@orpc/server';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { countOrCode, DENIED } from '../../../db/test/contract/support.ts';
-import { pastFeedReaders } from '../../../db/test/feed-lock.ts';
+import { SCRATCH_TIMEOUT_MS } from '../../../db/test/dated/scratch.ts';
+import { type FeedCopy, feedCopies } from '../../../db/test/feed-copy.ts';
 import { type HeldConn, heldConn } from '../../../db/test/held-conn.ts';
 import { accessFor, setTotalsMemoryForTests } from '../../src/context.ts';
 import { formatCursor, parseCursor } from '../../src/feed/cursor.ts';
@@ -149,8 +144,8 @@ let app: ReturnType<typeof testApp>;
 let databaseId: string;
 let target: ReturnType<typeof tenantDatabases>[number]['target'];
 let client: HeldConn;
-let migrator: HeldConn;
-const ownTenants: string[] = [];
+const copies = feedCopies('erp_k1feed_');
+let copy: FeedCopy;
 
 beforeAll(async () => {
   setTotalsMemoryForTests(memory);
@@ -174,14 +169,11 @@ beforeAll(async () => {
   databaseId = parseCursor(first.cursor)?.databaseId ?? 'main';
   target = tenantDatabases().find((d) => d.id === databaseId)?.target ?? 'tenant';
   client = heldConn('client', target);
-  migrator = heldConn('migrator', target);
 }, 60_000);
 
 afterAll(async () => {
   setTotalsMemoryForTests(null);
   client?.close();
-  migrator?.close();
-  for (const id of ownTenants) await purgeTenant(id);
 });
 
 // ---------- calls ----------
@@ -509,6 +501,13 @@ describe('changes.since across tenants and members', () => {
 // ---------- erp_client ----------
 
 describe('the change feed as erp_client', () => {
+  beforeAll(async () => {
+    copy = await copies.make();
+  }, SCRATCH_TIMEOUT_MS);
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("tenant table change_log: as erp_client with A's tenant set, the parts of feed_part are refused, the log and the ticks cannot be updated or deleted, a tick of B shows its four columns only, and a tick naming B or a forged txid is refused", async () => {
     // B has ticks of this hour: it wrote in the cases above, or now.
     await commitSubjects(B, [{ subject: 'k1.tick' }]);
@@ -582,18 +581,18 @@ describe('the change feed as erp_client', () => {
   });
 
   it('tenant table change_log: feed.expire() called as erp_client leaves the rows of today and of the last 13 days in place', async () => {
-    const own = await createTestTenant({ database: databaseId });
-    ownTenants.push(own.tenantId);
-    // One row of this file's own tenant in every slot of the ring, as the table owner.
-    await migrator.run(async (q: SqlRunner) => {
+    copy.stubTenant();
+    const tenantId = newId();
+    // One row of a tenant in every slot of the ring, as the table owner.
+    await withConn('migrator', copy.target, async (q: SqlRunner) => {
       await q.query('begin');
       try {
-        await q.query(`select set_config('app.tenant_id', $1, true)`, [own.tenantId]);
+        await q.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
         await q.query(
           `insert into tenant.change_log (tenant_id, slot, id, type_id, record_id, kind)
            select $1::uuid, s.n - 1, s.id, s.id, s.id, 'created'
              from unnest($2::uuid[]) with ordinality as s(id, n)`,
-          [own.tenantId, Array.from({ length: 16 }, () => newId())],
+          [tenantId, Array.from({ length: 16 }, () => newId())],
         );
         await q.query('commit');
       } catch (e) {
@@ -604,7 +603,7 @@ describe('the change feed as erp_client', () => {
     const expireAndCount = async (q: SqlRunner) => {
       await q.query('begin');
       try {
-        await q.query(`select set_config('app.tenant_id', $1, true)`, [own.tenantId]);
+        await q.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
         const [now] = await q.query<{ d: number }>(
           'select (extract(epoch from now())::bigint / 86400 % 16)::int as d',
         );
@@ -613,7 +612,7 @@ describe('the change feed as erp_client', () => {
         const rows = await q.query<{ slot: number; n: number }>(
           `select slot::int as slot, count(*)::int as n from tenant.change_log
             where tenant_id = $1::uuid group by slot`,
-          [own.tenantId],
+          [tenantId],
         );
         await q.query('commit');
         return { d: now?.d ?? -1, rows };
@@ -622,8 +621,7 @@ describe('the change feed as erp_client', () => {
         throw e;
       }
     };
-    // A restore capture may read the parts of the ring just now: then another turn (feed-lock.ts).
-    const got = await pastFeedReaders(() => client.run(expireAndCount));
+    const got = await withConn('client', copy.target, expireAndCount);
     const counts = Array.from({ length: 16 }, (_, s) => got.rows.find((r) => r.slot === s)?.n ?? 0);
     // Today (d) and the 13 days before keep their row; the two slots ahead are emptied.
     const kept = Array.from({ length: 14 }, (_, back) => (got.d - back + 16) % 16);

@@ -9,7 +9,10 @@
 // execute is read from the catalog and called with the registry's valid arguments
 // (packages/server/test/isolation-inputs: `functions` for the client's `platform_api`
 // functions, `definers` for the others) and with null and malformed values of each argument
-// (the reference-rate functions also as their provider `ecb`, see `rateCalls`):
+// (the reference-rate functions also as their provider `ecb`, see `rateCalls`). `feed.expire()`,
+// whose outcome in a shared database is that of whoever reads the change feed there at the moment
+// (it gives a lock up after one second), is called in a copy made by the same migrations instead
+// (`EXPIRE`); the function there must be the shared databases' to the letter:
 //
 //   - a baseline session (`withTempObjects`, no shadow) keeps each call's outcome;
 //   - two shadow sessions, one per form, plant the shadows and run the controls before any
@@ -33,8 +36,8 @@ import {
   withConn,
   withTempObjects,
 } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
-import { pastFeedReaders } from '../../../db/test/feed-lock.ts';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { type FeedCopy, feedCopies } from '../../../db/test/feed-copy.ts';
 import { testApp } from '../../src/testing.ts';
 import type { PlatformArg, TenantIds } from '../isolation-inputs/types.ts';
 import { definerInputs, platformInputs } from './registry.ts';
@@ -162,6 +165,8 @@ interface Definer {
   /** Every `erp_…` role that may execute it. */
   executors: string[];
   publicExecutes: boolean;
+  /** `pg_get_functiondef`: the whole of it, with its settings and body. */
+  source: string;
 }
 
 /** The label of the registry's call of a function, the first of its calls. */
@@ -265,7 +270,8 @@ async function readDatabase(target: DbTarget): Promise<Omit<Database, 'targets'>
                      where r.rolname like 'erp\\_%'
                        and pg_catalog.has_function_privilege(r.oid, p.oid, 'EXECUTE')
                      order by 1) as executors,
-              pg_catalog.has_function_privilege('public', p.oid, 'EXECUTE') as "publicExecutes"
+              pg_catalog.has_function_privilege('public', p.oid, 'EXECUTE') as "publicExecutes",
+              pg_catalog.pg_get_functiondef(p.oid) as source
          from pg_catalog.pg_proc p
          join pg_catalog.pg_namespace n on n.oid = p.pronamespace
          join pg_catalog.pg_language l on l.oid = p.prolang
@@ -493,28 +499,34 @@ async function runControls(c: TempConn, form: Form): Promise<Control[]> {
   return out;
 }
 
-/** The one call that waits for a lock another file may hold (packages/db/test/feed-lock.ts). */
-const FEED_EXPIRE = 'feed.expire';
+/** The function that is called in a database of its own (packages/db/test/feed-copy.ts). */
+const EXPIRE = 'feed.expire';
+const copies = feedCopies('erp_k1definer_');
 
 /**
- * One call. `feed.expire()` gets another turn while a restore capture reads the parts of the change
- * feed: its outcome would else be the capture's doing, in one session and not in the other.
+ * The copy as a database to visit for `EXPIRE` alone, a row in every part of the ring, so that each
+ * session truncates (and rolls back) the parts ahead. Every shared database that has the function
+ * must have the same one, for the same roles.
  */
-async function attemptCall(c: TempConn, call: Call) {
-  const once = () => c.attempt(call.sql, call.params);
-  if (call.key !== FEED_EXPIRE) return once();
-  return pastFeedReaders(async () => {
-    const r = await once();
-    if (!r.ok && r.code === '55P03') throw Object.assign(new Error(r.message), { code: r.code });
-    return r;
-  });
+async function expiryDatabase(copy: FeedCopy): Promise<Database> {
+  copy.stubTenant();
+  copy.fill();
+  const read = await readDatabase(copy.target);
+  const definers = read.definers.filter((d) => d.key === EXPIRE);
+  for (const database of databases) {
+    const shared = database.definers.filter((d) => d.key === EXPIRE);
+    if (shared.length > 0 && JSON.stringify(shared) !== JSON.stringify(definers)) {
+      missing.push(`${EXPIRE} of ${database.db} is not the one called in ${read.db}`);
+    }
+  }
+  return { ...read, definers, targets: [copy.target] };
 }
 
 async function runCalls(c: TempConn, calls: Call[], logged: boolean): Promise<CallResult[]> {
   const out: CallResult[] = [];
   let before = logged ? await counters(c) : { caller: 0, other: 0 };
   for (const call of calls) {
-    const r = await attemptCall(c, call);
+    const r = await c.attempt(call.sql, call.params);
     const outcome: Outcome = r.ok ? { ok: true } : { ok: false, code: r.code, message: r.message };
     let other = 0;
     if (logged) {
@@ -532,6 +544,10 @@ const appRole = (role: string): 'client' | 'admin' | 'dispatch' | null => {
   return short === 'client' || short === 'admin' || short === 'dispatch' ? short : null;
 };
 
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 beforeAll(async () => {
   const w = await createWorld(testApp());
   // Every database once: the platform database and every tenant database, by current_database().
@@ -544,6 +560,7 @@ beforeAll(async () => {
     else byName.set(read.db, { ...read, targets: [target] });
   }
   databases = [...byName.values()];
+  const expiry = await expiryDatabase(await copies.make());
 
   // Each function's calls are computed once: the same values in every database and session.
   // A function is its name and argument types: a second function of the same name is looked at
@@ -574,14 +591,18 @@ beforeAll(async () => {
       return null;
     }
     const calls = callsOf(d, entry.args, w.a.ids);
+    // Nothing else reads the copy: the expiry gets every lock it asks for.
+    if (d.key === EXPIRE) for (const call of calls) call.expected = 'success';
     callsBySignature.set(signature, calls);
     return calls;
   };
 
   visits = [];
-  for (const database of databases) {
+  for (const database of [...databases, expiry]) {
     for (const role of database.roles) {
-      const executable = database.definers.filter((d) => d.executors.includes(role));
+      const executable = database.definers.filter(
+        (d) => d.executors.includes(role) && (d.key === EXPIRE) === (database === expiry),
+      );
       if (executable.length === 0) continue;
       const short = appRole(role);
       // erp_dispatch has no platform connection; another target of the same database serves.
@@ -722,6 +743,10 @@ describe('F-17: definer functions and the caller temporary types', () => {
         ).toEqual([]);
         expect(run?.results.length).toBe(visit.calls.length);
       }
+    }
+    // The expiry, in its copy, by both roles that may execute it.
+    for (const role of ['erp_client', 'erp_admin']) {
+      expect([...reached(role)], `${role}: ${EXPIRE}`).toContain(EXPIRE);
     }
     // The reference-rate functions were called as `ecb` by the client and by the admin, in the
     // baseline and in both forms: a rate was stored and read (see `rateCalls`).

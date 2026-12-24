@@ -1,14 +1,15 @@
 // T06AS01: the tables of the change feed and what the database itself refuses (migration 0600;
 // docs/design/part-06.md 2.3, 2.4, 3.1, 5.1; docs/contracts/tenancy.md §1.9). Runs in every
-// tenant database of the run (`pnpm test:split` has two). The parts of the ring are shared by
-// every tenant of a database and any file may empty the two slots ahead at any moment, so rows
-// there are asserted only for this file's own tenant, right after its own `feed.expire()` call
-// in the same transaction. Statements go on one held connection per role and database.
-import { afterAll, describe, expect, it } from 'vitest';
-import type { DbRole, SqlRunner } from '../src/contract.ts';
+// tenant database of the run (`pnpm test:split` has two), the case of `feed.expire()` in a database
+// of its own (feed-copy.ts): the parts of the ring are shared by every tenant of a database.
+// Statements go on one held connection per role and database.
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { DbRole, DbTarget, SqlRunner } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
 import { newTenantId, purgeTenant, tenantDatabases } from '../src/testing.ts';
 import { countOrCode, DENIED } from './contract/support.ts';
+import { SCRATCH_TIMEOUT_MS } from './dated/scratch.ts';
+import { type FeedCopy, feedCopies } from './feed-copy.ts';
 import { type HeldConn, heldConn } from './held-conn.ts';
 
 const DBS = tenantDatabases();
@@ -21,8 +22,9 @@ const plain = (sql: unknown): string =>
 const pad = (n: number): string => String(n).padStart(2, '0');
 const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
 
+const copies = feedCopies('erp_feedroles_');
 const held = new Map<string, HeldConn>();
-const conn = (role: DbRole, db: (typeof DBS)[number]): HeldConn => {
+const conn = (role: DbRole, db: { id: string; target: DbTarget }): HeldConn => {
   const key = `${role} ${db.id}`;
   let h = held.get(key);
   if (!h) {
@@ -38,6 +40,9 @@ const tenant = (): string => {
   return t;
 };
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 afterAll(async () => {
   for (const h of held.values()) h.close();
   for (const t of tenants) await purgeTenant(t);
@@ -314,126 +319,111 @@ describe('the parts of the ring (design 2.4)', () => {
     }
   });
 
+  let copy: FeedCopy;
+  beforeAll(async () => {
+    copy = await copies.make();
+  }, SCRATCH_TIMEOUT_MS);
+
   it('feed.expire() as erp_client keeps today and the 13 days before, empties the two slots ahead, and changes nothing when called again', async () => {
-    for (const db of DBS) {
-      const t = tenant();
-      // One change-log row in every slot and one tick in every part, as the migrator (the ticks
-      // straight into the parts: the guard of feed.ticks takes only this hour's slot).
-      await inTx(
-        conn('migrator', db),
-        t,
-        async (q) => {
-          const ids = range(16).map(() => newId());
+    copy.stubTenant();
+    const t = newTenantId();
+    // One change-log row in every slot and one tick in every part, as the migrator (the ticks
+    // straight into the parts: the guard of feed.ticks takes only this hour's slot).
+    await inTx(
+      conn('migrator', copy),
+      t,
+      async (q) => {
+        const ids = range(16).map(() => newId());
+        await q.query(
+          `insert into tenant.change_log (tenant_id, slot, id, type_id, record_id, kind)
+           select $1::uuid, s.n - 1, s.id, s.id, s.id, 'created'
+             from unnest($2::uuid[]) with ordinality as s(id, n)`,
+          [t, ids],
+        );
+        for (const n of range(4)) {
           await q.query(
-            `insert into tenant.change_log (tenant_id, slot, id, type_id, record_id, kind)
-             select $1::uuid, s.n - 1, s.id, s.id, s.id, 'created'
-               from unnest($2::uuid[]) with ordinality as s(id, n)`,
-            [t, ids],
+            `insert into feed_part.ticks_s${n} (slot, txid, tenant_id)
+             values (${n}, $1::bigint, $2::uuid)`,
+            [String(2 ** 50 + Math.floor(Math.random() * 2 ** 40)), t],
           );
-          for (const n of range(4)) {
-            await q.query(
-              `insert into feed_part.ticks_s${n} (slot, txid, tenant_id)
-               values (${n}, $1::bigint, $2::uuid)`,
-              [String(2 ** 50 + Math.floor(Math.random() * 2 ** 40)), t],
-            );
-          }
-        },
-        true,
-      );
-      const got = await inTx(
-        conn('client', db),
-        t,
-        async (q) => {
-          const [now] = await q.query<{ d: number; h: number }>(
-            `select (extract(epoch from now())::bigint / 86400 % 16)::int as d,
-                    (extract(epoch from now())::bigint / 3600 % 4)::int as h`,
+        }
+      },
+      true,
+    );
+    const got = await inTx(
+      conn('client', copy),
+      t,
+      async (q) => {
+        const [now] = await q.query<{ d: number; h: number }>(
+          `select (extract(epoch from now())::bigint / 86400 % 16)::int as d,
+                  (extract(epoch from now())::bigint / 3600 % 4)::int as h`,
+        );
+        const slots = async (table: string, size: number) => {
+          const rows = await q.query<{ slot: number; n: number }>(
+            `select slot::int as slot, count(*)::int as n from ${table}
+              where tenant_id = $1::uuid group by slot`,
+            [t],
           );
-          const slots = async (table: string, size: number) => {
-            const rows = await q.query<{ slot: number; n: number }>(
-              `select slot::int as slot, count(*)::int as n from ${table}
-                where tenant_id = $1::uuid group by slot`,
-              [t],
-            );
-            return range(size).map((s) => rows.find((r) => r.slot === s)?.n ?? 0);
-          };
-          // The storage of every part; a truncate gives a part a new file.
-          const files = () =>
-            q.query<{ name: string; file: string }>(
-              `select c.relname::text as name, pg_relation_filenode(c.oid)::text as file
-                 from pg_class c join pg_namespace n on n.oid = c.relnamespace
-                where n.nspname = 'feed_part' and c.relkind = 'r' order by 1`,
-            );
-          // This read locks every part for the rest of the transaction: from here no other
-          // file's `feed.expire()` can empty one, so a part ahead that still holds this tenant's
-          // row is truncated by this transaction's own call (its file changes). Before it, any
-          // file may already have emptied the two slots ahead (T06A tests, rule 2).
-          const before = {
-            log: await slots('tenant.change_log', 16),
-            ticks: await slots('feed.ticks', 4),
-          };
-          const filesBefore = await files();
-          await q.query('select feed.expire()');
-          const first = {
-            log: await slots('tenant.change_log', 16),
-            ticks: await slots('feed.ticks', 4),
-          };
-          const filesFirst = await files();
-          await q.query('select feed.expire()');
-          const second = {
-            log: await slots('tenant.change_log', 16),
-            ticks: await slots('feed.ticks', 4),
-          };
-          const filesSecond = await files();
-          return {
-            d: now?.d ?? -1,
-            h: now?.h ?? -1,
-            before,
-            first,
-            second,
-            filesBefore,
-            filesFirst,
-            filesSecond,
-          };
-        },
-        true,
-      );
-      const ahead = (x: number, size: number) => [(x + 1) % size, (x + 2) % size];
-      const logAhead = ahead(got.d, 16);
-      const ticksAhead = ahead(got.h, 4);
-      // The slots that are not ahead hold the seeded row; a slot ahead holds it unless another
-      // file's expiry ran between the seeding and this transaction.
-      const notAhead = (counts: number[], aheadOf: number[]) =>
-        counts.filter((_, s) => !aheadOf.includes(s));
-      expect(notAhead(got.before.log, logAhead), db.id).toEqual(range(14).map(() => 1));
-      expect(notAhead(got.before.ticks, ticksAhead), db.id).toEqual([1, 1]);
-      expect(Math.max(...got.before.log, ...got.before.ticks), db.id).toBe(1);
-      // The first call truncated every part ahead that still held the row (its file changed),
-      // and no part that is not ahead. A part ahead without this tenant's row may hold another's.
-      const fileBefore = new Map(got.filesBefore.map((f) => [f.name, f.file]));
-      const wrong = got.filesFirst.flatMap((f) => {
-        const log = /^change_log_s(\d\d)$/.exec(f.name);
-        const s = Number(log?.[1] ?? /^ticks_s(\d)$/.exec(f.name)?.[1] ?? -1);
-        const isAhead = (log ? logAhead : ticksAhead).includes(s);
-        const held = (log ? got.before.log : got.before.ticks)[s] ?? 0;
-        const changed = f.file !== fileBefore.get(f.name);
-        if (!isAhead && changed) return [`${f.name} truncated`];
-        if (isAhead && held > 0 && !changed) return [`${f.name} not truncated`];
-        return [];
-      });
-      expect(wrong, `${db.id}: the parts the first call truncated`).toEqual([]);
-      expect(
-        got.filesBefore.map((f) => f.name),
-        db.id,
-      ).toEqual(got.filesFirst.map((f) => f.name));
-      expect(got.first, db.id).toEqual({
-        log: range(16).map((s) => (ahead(got.d, 16).includes(s) ? 0 : 1)),
-        ticks: range(4).map((s) => (ahead(got.h, 4).includes(s) ? 0 : 1)),
-      });
-      expect(got.second, `${db.id}: the second call`).toEqual(got.first);
-      expect(got.filesFirst.length, db.id).toBe(20);
-      expect(got.filesSecond, `${db.id}: the second call truncates nothing`).toEqual(
-        got.filesFirst,
-      );
-    }
+          return range(size).map((s) => rows.find((r) => r.slot === s)?.n ?? 0);
+        };
+        // The storage of every part; a truncate gives a part a new file.
+        const files = () =>
+          q.query<{ name: string; file: string }>(
+            `select c.relname::text as name, pg_relation_filenode(c.oid)::text as file
+               from pg_class c join pg_namespace n on n.oid = c.relnamespace
+              where n.nspname = 'feed_part' and c.relkind = 'r' order by 1`,
+          );
+        const before = {
+          log: await slots('tenant.change_log', 16),
+          ticks: await slots('feed.ticks', 4),
+        };
+        const filesBefore = await files();
+        await q.query('select feed.expire()');
+        const first = {
+          log: await slots('tenant.change_log', 16),
+          ticks: await slots('feed.ticks', 4),
+        };
+        const filesFirst = await files();
+        await q.query('select feed.expire()');
+        const second = {
+          log: await slots('tenant.change_log', 16),
+          ticks: await slots('feed.ticks', 4),
+        };
+        const filesSecond = await files();
+        return {
+          d: now?.d ?? -1,
+          h: now?.h ?? -1,
+          before,
+          first,
+          second,
+          filesBefore,
+          filesFirst,
+          filesSecond,
+        };
+      },
+      true,
+    );
+    const ahead = (x: number, size: number) => [(x + 1) % size, (x + 2) % size];
+    const logAhead = ahead(got.d, 16);
+    const ticksAhead = ahead(got.h, 4);
+    // Every slot holds the seeded row before the call.
+    expect(got.before).toEqual({ log: range(16).map(() => 1), ticks: range(4).map(() => 1) });
+    // The first call truncated the four parts ahead (their files changed) and no other.
+    const fileBefore = new Map(got.filesBefore.map((f) => [f.name, f.file]));
+    const truncated = got.filesFirst.filter((f) => f.file !== fileBefore.get(f.name));
+    expect(truncated.map((f) => f.name).sort(), 'the parts the first call truncated').toEqual(
+      [
+        ...logAhead.map((s) => `change_log_s${pad(s)}`),
+        ...ticksAhead.map((s) => `ticks_s${s}`),
+      ].sort(),
+    );
+    expect(got.filesBefore.map((f) => f.name)).toEqual(got.filesFirst.map((f) => f.name));
+    expect(got.first).toEqual({
+      log: range(16).map((s) => (logAhead.includes(s) ? 0 : 1)),
+      ticks: range(4).map((s) => (ticksAhead.includes(s) ? 0 : 1)),
+    });
+    expect(got.second, 'the second call').toEqual(got.first);
+    expect(got.filesFirst.length).toBe(20);
+    expect(got.filesSecond, 'the second call truncates nothing').toEqual(got.filesFirst);
   });
 });
