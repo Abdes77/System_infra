@@ -104,6 +104,7 @@ import {
 import { newWebhookSecret } from '../../src/webhooks/sign.ts';
 import { definitionHash } from '../../src/workflows/runs.ts';
 import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
+import { PLATFORM_TEST } from '../isolation-inputs/platform-api.ts';
 import { pickSlots, SCHEDULE_WORLD_RULES, slotsAhead } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
@@ -1076,6 +1077,45 @@ async function buildTenant(
       `insert into platform.schedule_hook_routes (kind, external_id, tenant_id, connection_id)
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-sroute-${seeded.tenantId}`, seeded.tenantId, recordId],
+    );
+    // Tests with real visitors (TAB1S04): one running platform test that both tenants share, the
+    // tenant's owner as a unit of it, the staff index row of a test with the id of the tenant's
+    // record, and the tenant's switch (testing stays on) with the sentinel as its reason.
+    await c.query(
+      `insert into platform.experiments (id, kind, subject, name, delivery, watched_by, state,
+              versions, stages, goals, min_days, max_days, origin, started_at, intake_until)
+       values ($1::uuid, 'isolation.kind', $1, 'K1', 'drawn', 'engine', 'running', $2::jsonb,
+               $3::jsonb, $4::jsonb, 1, 2, 'staff', now(), now() + interval '2 days')
+       on conflict do nothing`,
+      [
+        PLATFORM_TEST,
+        JSON.stringify(
+          ['a', 'b'].map((key) => ({
+            key,
+            ref: key,
+            content: null,
+            droppedAt: null,
+            dropCode: null,
+          })),
+        ),
+        JSON.stringify([{ no: 1, from: new Date().toISOString(), shares: { a: 5000, b: 5000 } }]),
+        JSON.stringify([{ key: 'paid', measure: 'share', role: 'winner', afterHours: 24 }]),
+      ],
+    );
+    await c.query(
+      `insert into platform.experiment_units (test_id, unit, version, stage, share, user_id, seen_at)
+       values ($1::uuid, 'user:' || $2::text, 'a', 1, 5000, $2::uuid, now())`,
+      [PLATFORM_TEST, user(ownerEmail)],
+    );
+    await c.query(
+      `insert into platform.experiment_index (tenant_id, test_id, kind, state, rev)
+       values ($1::uuid, $2::uuid, 'isolation.kind', 'running', 1)`,
+      [seeded.tenantId, recordId],
+    );
+    await c.query(
+      `insert into platform.experiment_switches (scope, tenant_id, off, reason, set_by)
+       values ('tenant:' || $1::text, $1::uuid, false, $2, $3::uuid)`,
+      [seeded.tenantId, `${sentinel} reason`, newId()],
     );
     return String(row?.id);
   });
@@ -2275,6 +2315,19 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.schedule_hook_routes': [
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
+    ],
+    'platform.experiment_units': [
+      'x::text',
+      'platform.experiment_units x where x.user_id = $1::uuid',
+      'owner',
+    ],
+    'platform.experiment_index': [
+      'x::text',
+      'platform.experiment_index x where x.tenant_id = $1::uuid',
+    ],
+    'platform.experiment_switches': [
+      'x::text',
+      'platform.experiment_switches x where x.tenant_id = $1::uuid',
     ],
   };
   // One statement for all entries, the ids in its text.

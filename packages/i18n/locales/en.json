@@ -2101,6 +2101,18 @@
         "label": "Manage alerts",
         "description": "Acknowledge alerts and run the isolation check now."
       },
+      "experiments.read": {
+        "label": "View tests",
+        "description": "See the tests with real visitors, companies or cases. The first look at a tenant's own tests each day is recorded, and its administrators are told."
+      },
+      "experiments.manage": {
+        "label": "Manage tests",
+        "description": "Create, start, grow and stop tests, and switch testing off for all, for one kind or for one tenant."
+      },
+      "experiments.limits": {
+        "label": "Set limits for tests",
+        "description": "Set what tests may do and how far they may go."
+      },
       "staff.manage": {
         "label": "Manage staff",
         "description": "Create and change staff roles and staff users."

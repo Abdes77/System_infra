@@ -380,6 +380,13 @@ No editor is built before the mock-ups (`docs/design/part-47.md`, section 13). U
 | TUP4 | the screen's own step | (Only after C47-6 is answered.) "Show to…" with people, groups and teams, who sees it, take back; "shown to me", with "keep a copy" and the line that a copy stays when the page is taken back | `personal.pages.share`, `.unshare`, `.shares`, `personal.shared.*` |
 | TUP5 | the screen's own step | Staff: the stop for all with its reason. The tenant's own switches stand in the generic settings page; choosing `keepVisible` by pointing at a block belongs to the builder | `personalSwitch.get`, `.set`; `settings.module.set` |
 
+### Track TAB1 (the test engine), added by TAB1S13
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TAB1 | TAB1S13 | Tests: the list and one test (versions, stages, goals, events); create, start, new shares, stop with a reason | `experiments.list`, `experiments.get`, `experiments.events`, `experiments.create`, `experiments.start`, `experiments.setShares`, `experiments.stop` |
+| TAB1 | TAB1S13 | Off switch: testing off for all, one kind or one tenant, with a reason | `experiments.switch` |
+
 ### Track TKNW2 (knowledge in AI answers, playbooks), added by TKNW2S10
 
 The rows of "Screens for later" in `autobuild/SPEC.md` of track TKNW2 (owner rule of 9 December 2026, builder rule 16), with the lines of the step reports. The procedures they call are built and tested.
