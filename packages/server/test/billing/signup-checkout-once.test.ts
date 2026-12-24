@@ -338,6 +338,64 @@ describe('a paid signup whose workspace cannot be made', () => {
     await forget(signup.id);
   });
 
+  it('nothing failed and it is not there all the same: the event is not done, and staff are told', async () => {
+    const { signup, status } = await visitor();
+    const id = idIn(await status());
+    const subscription = await paySession(rig, id);
+    const event = await sessionEvent(rig, id);
+    await expect(onBillingEvent(event, { ...rig.deps, onPaid: async () => {} })).rejects.toThrow(
+      'is not made yet',
+    );
+    expect(await told(signup.id)).toMatchObject([
+      { params: { reason: 'failed' }, resolved: false },
+    ]);
+    expect(await rig.post(event)).toBe(200);
+    expect(await currentOf(await tenantOf(signup.id))).toEqual([subscription]);
+    expect(await told(signup.id)).toMatchObject([{ resolved: true }]);
+    await forget(signup.id);
+  });
+
+  it('another delivery makes it just before staff are told: no alert stays open', async () => {
+    const { signup, status } = await visitor();
+    const id = idIn(await status());
+    await paySession(rig, id);
+    const [failed, good] = [await sessionEvent(rig, id), await sessionEvent(rig, id)];
+    const api = platformApi();
+    const platform: typeof api = {
+      ...api,
+      billing_unprovisioned: async (...args) => {
+        if (args[1]) expect(await rig.post(good)).toBe(200);
+        return api.billing_unprovisioned(...args);
+      },
+    };
+    const onPaid = () => Promise.reject(new Error('no workspace'));
+    await expect(onBillingEvent(failed, { ...rig.deps, platform, onPaid })).rejects.toThrow(
+      'no workspace',
+    );
+    expect(await tenantOf(signup.id)).toBeTruthy();
+    expect(await told(signup.id)).toMatchObject([{ resolved: true }]);
+    await forget(signup.id);
+  });
+
+  it('status makes it while its payment is still on its way: nothing is attached before that', async () => {
+    const { signup, status } = await visitor();
+    const id = idIn(await status());
+    const subscription = await paySession(rig, id);
+    Object.assign(sessionAt(rig, id), { payment_status: 'unpaid' });
+    // Marked paid without it, by hand say.
+    await platformApi().signup_mark_paid(signup.id);
+    expect(await status()).toEqual({ ...WAITING, status: 'paid' });
+    const real = Date.now.bind(Date);
+    vi.spyOn(Date, 'now').mockImplementation(() => real() + RESUME_AFTER_MS + 1000);
+    expect(await status()).toMatchObject({ status: 'provisioned' });
+    const tenantId = await tenantOf(signup.id);
+    expect(await currentOf(tenantId)).toEqual([]);
+    Object.assign(sessionAt(rig, id), { payment_status: 'paid' });
+    const arrived = 'checkout.session.async_payment_succeeded';
+    expect(await rig.post(await sessionEvent(rig, id, arrived))).toBe(200);
+    expect(await currentOf(tenantId)).toEqual([subscription]);
+  });
+
   it('status makes it, and no event comes any more: the subscription is attached all the same', async () => {
     const { signup, status } = await visitor();
     const id = idIn(await status());

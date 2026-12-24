@@ -281,6 +281,8 @@ describe('billing_subscription_save', () => {
     expect(await save(row(t, sub, 'canceled'))).toBe('saved');
     expect(await save(row(t, sub, 'active'))).toBe('ended');
     expect(await save(row(other, sub, 'canceled'))).toBe('refused');
+    // Whatever it says: it is not the other tenant's business that it ended.
+    expect(await save(row(other, sub, 'active'))).toBe('refused');
     expect((await rowsOf(t)).map((r) => r.status)).toEqual(['canceled']);
     expect(await rowsOf(other)).toEqual([]);
   });
@@ -295,6 +297,14 @@ describe('billing_subscription_save', () => {
       const token = await tokenOf(sub);
       const as = { planKey, token, asOf: null, beside: false };
       expect(await api().billing_subscription_save(row(t, sub), as)).toBe('saved');
+      expect(await planOf()).toBe(plan);
+    }
+    // Nor does one that is not current: the workspace may have bought another plan since.
+    const later = `${plan}b`;
+    await sql('insert into platform.plans (key, name, public) values ($1, $1, false)', [later]);
+    for (const status of ['unpaid', 'canceled']) {
+      const as = { planKey: later, token: await tokenOf(sub), asOf: null, beside: false };
+      expect(await api().billing_subscription_save(row(t, sub, status), as)).toBe('saved');
       expect(await planOf()).toBe(plan);
     }
   });
