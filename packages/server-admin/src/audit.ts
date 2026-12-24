@@ -17,6 +17,7 @@ import { newId } from '@erp/db/id';
 export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'staff.me',
   'staff.settingPresets.list',
+  'staff.playbooks.list',
   'staffRoles.list',
   'staffUsers.list',
   'tenants.list',
@@ -159,12 +160,15 @@ export const REDACTED = '[redacted]';
 /**
  * Top-level input fields an audit row records as set (`"[redacted]"`) but never with their value,
  * per procedure: a preset value of module settings may hold anything a setting declares, a request
- * to the builder help anything a person writes.
+ * to the builder help or to a playbook's research anything a person writes, and a playbook
+ * document stays in its own table.
  */
 export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.settingPresets.set': ['value'],
   // What a person asks the model is never kept (design part 13, T13E).
   'templates.aiPropose': ['description'],
+  'staff.playbooks.generate': ['description'],
+  'staff.playbooks.edit': ['document'],
 };
 
 /**
@@ -207,6 +211,11 @@ export function targetOf(input: unknown): string | null {
 
 /** The audit of one request, as handlers see it in `context.audit`. */
 export interface StaffAuditScope {
+  /**
+   * The dotted procedure path of the request (`tenants.export`), audited or not: the detail of the
+   * tenant's `staff_access.*` row (`../tenant-access.ts`).
+   */
+  readonly procedure: string;
   /** True when this procedure is audited. */
   readonly audited: boolean;
   /** True once `record` wrote the row (in a transaction that may still roll back). */
@@ -232,6 +241,7 @@ export function staffAuditScope(
   const id = newId();
   const audited = changesSomething(base.procedure);
   return {
+    procedure: base.procedure,
     audited,
     get recorded() {
       return recorded;

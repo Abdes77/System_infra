@@ -19,6 +19,7 @@
 import { type Actor, commitChange, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { RecordStore, ValuesPatch } from '@erp/records';
+import { plainLine } from '@erp/scheduling';
 import { z } from 'zod';
 import { verifyWebhookSignature } from '../workflows/hook-signature.ts';
 import type { ScheduleBindings } from './binding.ts';
@@ -35,8 +36,6 @@ export const CALENDLY_SIGNATURE_TOLERANCE_SECONDS = 180;
 export const CALENDLY_HOOK_FEATURES = ['schedule.core', 'schedule.calendly'] as const;
 /** The longest invitee URI kept (`schedule_holds_external_id_len`). */
 const MAX_URI = 500;
-/** The longest title and customer name written; the record store takes 500 for a text. */
-const MAX_TEXT = 200;
 /** The title of a booking whose event has no name. A brand name, the same in every language. */
 const DEFAULT_TITLE = 'Calendly';
 /** The record store's own form of an email address (`@erp/records`, model/values.ts). */
@@ -132,17 +131,6 @@ export function checkCalendlySignature(
 function instant(value: string): Date | null {
   const date = new Date(value.replace(/(\.\d{3})\d+/, '$1'));
   return Number.isNaN(date.getTime()) ? null : date;
-}
-
-/** `value` on one line, trimmed and cut to `MAX_TEXT` characters; empty when there is none. */
-function plainLine(value: string | null | undefined): string {
-  if (typeof value !== 'string') return '';
-  // Control characters (line breaks included) become spaces: a text field holds one line.
-  const line = Array.from(value, (ch) => (ch.charCodeAt(0) < 0x20 || ch === '\u007f' ? ' ' : ch))
-    .join('')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return Array.from(line).slice(0, MAX_TEXT).join('').trim();
 }
 
 /** What a delivery did. */

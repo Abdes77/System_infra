@@ -1,0 +1,772 @@
+{
+  "version": 1,
+  "project": "erp-final-TS6A",
+  "branch": "claude/final-build-ts6a",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmYUaty63GoAJrArpd",
+  "requirements": {
+    "Q30.1": "Platform migration 3000 adds the columns, defaults and checks of design 3.1 to platform.databases and 3002 the trigger databases_state_guard (DATABASE_IN_USE); main reads shared, postgres, active, accepting; db:migrate twice and check:migrations pass; the Drizzle description matches",
+    "Q30.2": "platform.database_credentials as in 3.1 (42501 for erp_admin and erp_client); databases_list() and database_endpoint(id) by session_user, executable by erp_client, erp_admin and every erp_* login role but the migrator (and erp_dispatch, tenancy 1.8); listed in client-role.extras.json; grants.test.ts",
+    "Q30.3": "packages/db/src/seal.ts: AES-256-GCM under DATABASE_SECRET_KEYS (first seals, all open), text v1.<kid>.<iv>.<ct>.<tag> base64url, AAD erp-db-credential:v1:<db>:<role>; moved value, changed byte or removed key fail with SealError; malformed list is a DbEnvError naming the variable only",
+    "Q30.4": "packages/db/src/registry.ts listDatabases, tenantDatabaseIds, databaseUrl, openTenantPool: environment wins, then the sealed credential, else UnknownDatabaseError; list cached 60 s, credential 5 min, 28P01 refetch once; synchronous tenantPool; TENANT_POOL_MAX with LRU eviction, sizes by kind; database b reached only through sealed credentials for client, admin, migrator",
+    "Q30.5": "Trigger platform.tenants_place applies the placement rule of design 2.6 (NO_DATABASE when nothing fits); every path lands on main while only main accepts; draining, disabled, full or other-region databases get no tenant; a dedicated database gets one tenant, also under two concurrent inserts; fewest active tenants wins, ties by id",
+    "Q30.6": "Tenant migration 3001_hosting.sql: schema hosting, hosting.settings, hosting.tenants (protected), hosting.enter and hosting.set_state as design 2.4 and 3.2; app roles hold USAGE and EXECUTE on enter only; catalog.test.ts in every tenant database",
+    "Q30.7": "hosting.enter behaves as the table of design 2.4 for every state, read and write, as erp_client and erp_admin (DATABASE_MISMATCH first, shared advisory lock for a write, lazy active row, TENANT_MOVING, TENANT_NOT_HOSTED, TENANT_MOVED); a write that began before a flip to read_only ends before the exclusive lock is granted",
+    "Q30.8": "inTenantTransaction calls hosting.enter in an existing statement for every role but migrator, no extra round trip (KDB1); TENANT_MOVED and TENANT_NOT_HOSTED drop the cached database id, look it up again and run once more when it changed; the caller runs at most once per attempt; four error classes exported; frozen tenant-context.test.ts unchanged",
+    "Q30.9": "API error TENANT_MOVING (503, data { retryAfterSeconds }); TenantMoved/NotHosted/Moving map to it with Retry-After: 30, DatabaseMismatchError to the internal error with log db.mismatch (ids only); the catalog text where the client maps error codes; a server test drives each mapping through a procedure",
+    "Q30.10": "pnpm db:migrate writes hosting.settings.database_id after the tenant migrations and stops with DatabaseIdentityError (host, database name, both ids, no password) when it differs; two ids on one database stop the run; local target multi in localDbEnv, dbTargets and tools/db/lib.mjs, created by db:setup",
+    "Q30.11": "pnpm db:databases (tools/db/databases.mjs) with list, add, set, set-credential (URL from standard input only), reseal, as the migrator; no output, log line or error carries a URL or password (KDB10 no-leak.test.ts)",
+    "Q30.12": "The ten isolation cases of design 5.1 exist and pass; the API-level ones in packages/server/test/isolation/hosting.test.ts titled hosting:; K1 0 leaks, every tenant table and procedure covered",
+    "Q30.13": "Added lines only: ARCHITECTURE sections 3, 4, 18 and the DATA_MODEL names, HOWTO \"Register a database and its credentials\", RUNBOOK (key rotation; TENANT_MOVING and db.mismatch), THREAT_MODEL, HUMAN_TODO (the lines of design 8), .env.example"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0 leaks; every tenant table and procedure covered; the ten cases of design part 30, 5.1",
+      "how": "pnpm kpi:k1 --gate (strict acceptance run) and node autobuild/steps/ts6a-checks.mjs cases",
+      "step": "TS6AS12"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 % (no case added)",
+      "how": "pnpm kpi:k2 --gate in the strict acceptance run",
+      "step": "TS6AS12"
+    },
+    {
+      "id": "K3",
+      "name": "List page",
+      "target": "not worse than main at the start (a reading without a ready record index is \"not measured\")",
+      "how": "pnpm accept:run --only kpi:k3,... once; compared with main's autobuild/kpi.json reading",
+      "step": "TS6AS12"
+    },
+    {
+      "id": "K4",
+      "name": "Requests failed during an upgrade",
+      "target": "0 of at least 5,000 (two migrations)",
+      "how": "pnpm kpi:k4 --gate in the gates of TS6AS05a and TS6AS06 and in the strict acceptance run",
+      "step": "TS6AS12"
+    },
+    {
+      "id": "K5-K7",
+      "name": "K5, K6, K7",
+      "target": "not worse than main at the start",
+      "how": "pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7 once; compared with main's readings",
+      "step": "TS6AS12"
+    },
+    {
+      "id": "KDB1",
+      "name": "Statements per tenant transaction",
+      "target": "0 more than at the start",
+      "how": "pnpm test packages/db/test/hosting/round-trips.test.ts (written in TS6AS05a, frozen for TS6AS06 and later steps; run by verify and the suite hosting); a KPI_LOG row",
+      "step": "TS6AS12"
+    },
+    {
+      "id": "KDB2",
+      "name": "Hosting matrix",
+      "target": "100 % of states x roles x read/write",
+      "how": "pnpm test packages/db/test/hosting (suite hosting); a KPI_LOG row",
+      "step": "TS6AS12"
+    },
+    {
+      "id": "KDB10",
+      "name": "Credentials in output",
+      "target": "0",
+      "how": "pnpm test packages/db/test/registry/no-leak.test.ts (suite registry); a KPI_LOG row",
+      "step": "TS6AS12"
+    },
+    {
+      "id": "SPLIT",
+      "name": "Split run",
+      "target": "passes",
+      "how": "pnpm test:split (suite test:split) in the strict acceptance run",
+      "step": "TS6AS12"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Registry, placement and sealing"
+    },
+    {
+      "id": "M2",
+      "title": "Registry lookups, pools and the hosting schema"
+    },
+    {
+      "id": "M3",
+      "title": "Each database's own id, the checked transaction, the API answer, the operator command, end to end"
+    },
+    {
+      "id": "M4",
+      "title": "Isolation, hardening, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TS6AS01",
+      "title": "Registry columns, credentials table and the two registry functions",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Grants, definer functions with session_user, and a frozen clause: judgment on a precise design; the review the spec gives to Fable runs on Opus at high by an agent that did not see the work (owner rule, FABLE_OWED line).",
+      "depends_on": [],
+      "covers": [
+        "Q30.1",
+        "Q30.2"
+      ],
+      "checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target split",
+        "node autobuild/steps/ts6a-checks.mjs contract TS6AS01"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/db/migrations/tenant"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS6AS02",
+      "title": "Placement trigger and the two guards",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Concurrency-sensitive triggers that decide where every tenant lands and that no tenant can be repointed wrongly; needs judgment on locking, with an independent Opus review in place of the spec's Fable review.",
+      "depends_on": [
+        "TS6AS01"
+      ],
+      "covers": [
+        "Q30.1",
+        "Q30.5"
+      ],
+      "checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target split",
+        "node autobuild/steps/ts6a-checks.mjs contract TS6AS02",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split",
+          "timeout_s": 1500
+        }
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/db/migrations/tenant",
+        "packages/db/migrations/platform/3000_database_registry.sql"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS6AS03",
+      "title": "Sealing of database credentials (shared key-ring parser)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A cipher format fully specified by design 2.2, but every credential depends on it and it moves secret-box.ts's parser without changing its behaviour, so high effort; pinned tests and an Opus review catch mistakes.",
+      "depends_on": [],
+      "covers": [
+        "Q30.3"
+      ],
+      "checks": [
+        "! grep -q 'base64 of exactly 32' packages/server/src/connectors/secret-box.ts",
+        "node autobuild/steps/ts6a-checks.mjs nosecret"
+      ],
+      "protect": [
+        "packages/server/test/connectors/secret-box.test.ts",
+        "packages/server/src/device"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS6AS04a",
+      "title": "Registry lookups (registry.ts) and the shared URL scrubbing",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Which credential a role opens and what reaches a message are isolation and secret questions; split from the pools so each can fail alone; an independent Opus review stands in for the spec's Fable review.",
+      "depends_on": [
+        "TS6AS01",
+        "TS6AS03"
+      ],
+      "covers": [
+        "Q30.4"
+      ],
+      "checks": [
+        "git diff --quiet HEAD -- packages/db/src/tenant-db.ts",
+        "node autobuild/steps/ts6a-checks.mjs nosecret"
+      ],
+      "protect": [
+        "packages/db/src/tenant-db.ts",
+        "packages/db/test/contract",
+        "packages/db/test/registry/seal.test.ts",
+        "packages/db/migrations"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS6AS04b",
+      "title": "Pools by registry entry, eviction and the 28P01 refetch",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Eviction, synchronous lookups and the refetch touch every tenant transaction and must never rerun a caller; judgment work with an independent Opus review (Fable owed).",
+      "depends_on": [
+        "TS6AS04a"
+      ],
+      "covers": [
+        "Q30.4"
+      ],
+      "checks": [
+        "grep -q openTenantPool packages/db/src/storage.ts && grep -q openTenantPool packages/db/src/isolation-probe.ts && grep -q tenantDatabaseIds tools/isolation/probe.mjs",
+        "node autobuild/steps/ts6a-checks.mjs nosecret"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/db/test/registry/seal.test.ts",
+        "packages/db/test/registry/registry.test.ts",
+        "packages/db/migrations"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS6AS05",
+      "title": "Hosting schema and the hosting check in SQL",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The definer function that refuses stale routes is the core of the isolation guarantee, with a frozen clause and every wire-up of the isolation suites; Opus at high with an independent Opus review (Fable owed).",
+      "depends_on": [
+        "TS6AS01"
+      ],
+      "covers": [
+        "Q30.6",
+        "Q30.7"
+      ],
+      "checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target split",
+        "node autobuild/steps/ts6a-checks.mjs contract TS6AS05"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/db/src/tenant-db.ts",
+        "packages/db/migrations/platform"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS6AS05a",
+      "title": "Each database knows its id; the local target multi; KDB1 pinned",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Split from TS6AS05 (spec) because the runner change is independent of the SQL; the identity rule guards routing, the global setup change touches every run and the KDB1 count must be honest, so Opus with an Opus review.",
+      "depends_on": [
+        "TS6AS05"
+      ],
+      "covers": [
+        "Q30.10"
+      ],
+      "checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup && pnpm db:migrate --target multi && pnpm db:migrate --target multi",
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target split",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split packages/db/test/migrate packages/db/test/hosting",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/ts6a-checks.mjs nosecret",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k4 --gate",
+          "timeout_s": 700
+        }
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/db/migrations",
+        ".env.test",
+        ".env.test.split",
+        "packages/db/src/tenant-db.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS6AS06",
+      "title": "The tenant transaction calls hosting.enter, with the retry",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes the statements of every tenant transaction and adds a retry that must never rerun the caller; the highest-risk change of the track, with a frozen clause and an independent Opus review (Fable owed).",
+      "depends_on": [
+        "TS6AS04b",
+        "TS6AS05",
+        "TS6AS05a"
+      ],
+      "covers": [
+        "Q30.7",
+        "Q30.8"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6a-checks.mjs contract TS6AS06",
+        "node autobuild/steps/ts6a-checks.mjs nosecret",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k4 --gate",
+          "timeout_s": 700
+        }
+      ],
+      "protect": [
+        "packages/db/test/hosting/round-trips.test.ts",
+        "packages/db/test/hosting/enter.test.ts",
+        "packages/db/test/hosting/catalog.test.ts",
+        "packages/db/test/contract",
+        "packages/db/migrations"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS6AS07a",
+      "title": "TENANT_MOVING in both APIs and its catalog text (corrected protect list)",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "An error code and its mapping against a precise contract with an existing pattern; Sonnet at high builds it, tests drive each mapping, and an Opus review at high checks the access middleware of both APIs.",
+      "depends_on": [
+        "TS6AS06"
+      ],
+      "covers": [
+        "Q30.9"
+      ],
+      "checks": [
+        "test -z \"$(git status --porcelain -- apps)\"",
+        "! (git status --porcelain -- packages | grep -E '\\.tsx$' | grep -v '/test/' | grep -v 'packages/runtime/src/render/OpenPageProvider.tsx' | grep -q .)",
+        "test -z \"$(git diff -U0 -- packages/api-contract/test | grep -E '^-[^-]' )\""
+      ],
+      "protect": [
+        "packages/db",
+        "packages/server/test/contract",
+        "apps"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS6AS08",
+      "title": "Operator command pnpm db:databases and the no-leak test",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A command-line tool following tools/db/storage.mjs over functions that exist; Sonnet at high, while KDB10 and an Opus review at high (with a planted leak) guard the credential handling.",
+      "depends_on": [
+        "TS6AS02",
+        "TS6AS03",
+        "TS6AS04a",
+        "TS6AS04b",
+        "TS6AS05a"
+      ],
+      "covers": [
+        "Q30.11"
+      ],
+      "checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:databases list --target test | grep -q main",
+        "node autobuild/steps/ts6a-checks.mjs nosecret"
+      ],
+      "protect": [
+        "packages/db/src/seal.ts",
+        "packages/db/test/registry/seal.test.ts",
+        "packages/db/test/contract",
+        "packages/db/migrations"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS6AS09",
+      "title": "Integrate: a tenant database reached only through sealed credentials",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "The integrate step of the track: seams across eight steps and repairs on the credential path need judgment; it reads only the review reports and the open items, which keeps it short; Opus review at high.",
+      "depends_on": [
+        "TS6AS06",
+        "TS6AS07a",
+        "TS6AS08"
+      ],
+      "covers": [
+        "Q30.4"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split packages/db/test packages/server/test/isolation",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/ts6a-checks.mjs testtime",
+        "node autobuild/steps/ts6a-checks.mjs nosecret",
+        "grep -q '^Plan changes needed:' autobuild/reports/TS6AS09.md"
+      ],
+      "protect": [
+        "packages/db/test/hosting/round-trips.test.ts",
+        "packages/db/test/contract",
+        "packages/db/migrations/platform/3000_database_registry.sql",
+        "packages/db/migrations/platform/3002_database_placement.sql",
+        "packages/db/migrations/tenant/3001_hosting.sql"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS6AS10",
+      "title": "Isolation cases of the hosting check and the registry",
+      "milestone": "M4",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Attack cases must really attack; writing them is judgment, and an independent Opus review stands in for the Fable review of the spec (owed).",
+      "depends_on": [
+        "TS6AS02",
+        "TS6AS06",
+        "TS6AS07a"
+      ],
+      "covers": [
+        "Q30.12"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6a-checks.mjs cases",
+        "node autobuild/steps/ts6a-checks.mjs testtime",
+        "node autobuild/steps/ts6a-checks.mjs nosecret",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 300
+        }
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/test/hosting/round-trips.test.ts",
+        "packages/db/migrations/platform/3000_database_registry.sql",
+        "packages/db/migrations/platform/3002_database_placement.sql",
+        "packages/db/migrations/tenant/3001_hosting.sql"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS6AS11",
+      "title": "Harden: the route of a tenant transaction and the credential path",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The security pass over the whole route needs the strongest available judgment short of Fable; its independent Opus review reads the route itself (Fable owed).",
+      "depends_on": [
+        "TS6AS09",
+        "TS6AS10"
+      ],
+      "covers": [
+        "Q30.2",
+        "Q30.3",
+        "Q30.4",
+        "Q30.5",
+        "Q30.6",
+        "Q30.7",
+        "Q30.8",
+        "Q30.12"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 300
+        },
+        "node tools/checks/frozen.mjs --reviewed",
+        "node autobuild/steps/ts6a-checks.mjs cases",
+        "node autobuild/steps/ts6a-checks.mjs testtime",
+        "node autobuild/steps/ts6a-checks.mjs nosecret"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/db/test/hosting/round-trips.test.ts",
+        "packages/db/migrations/platform/3000_database_registry.sql",
+        "packages/db/migrations/platform/3002_database_placement.sql",
+        "packages/db/migrations/tenant/3001_hosting.sql"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS6AS12",
+      "title": "Acceptance: run and record",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs each long suite once to its end and records it; the gate checks the recorded results against the newest code commit (autobuild/COORDINATION.md section 7). Repairs nothing, so no review.",
+      "depends_on": [
+        "TS6AS11"
+      ],
+      "covers": [
+        "Q30.4",
+        "Q30.12"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6a-checks.mjs suites",
+        "node autobuild/steps/ts6a-checks.mjs fullrun TS6AS12",
+        "node autobuild/steps/ts6a-checks.mjs cases",
+        "node autobuild/steps/ts6a-checks.mjs testtime",
+        "node autobuild/steps/ts6a-checks.mjs split",
+        "node autobuild/steps/ts6a-checks.mjs accepted",
+        "node tools/checks/kpi-log.mjs KDB1 && node tools/checks/kpi-log.mjs KDB2 && node tools/checks/kpi-log.mjs KDB10",
+        "node tools/accept/run.mjs --floor",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages",
+        "apps",
+        "e2e",
+        "tools/db",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TS6AS13a",
+      "title": "Documents of track TS6A (added lines only)",
+      "milestone": "M4",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writing down what the reports and code say; the docs probe and the report check catch omissions, and an Opus review at medium checks each statement against the code.",
+      "depends_on": [
+        "TS6AS12"
+      ],
+      "covers": [
+        "Q30.13"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6a-checks.mjs docs",
+        "node tools/checks/report.mjs",
+        "node autobuild/steps/ts6a-checks.mjs nosecret",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/feed/expire-job.test.ts",
+          "timeout_s": 300
+        }
+      ],
+      "protect": [
+        "packages/ads-signals",
+        "packages/ads-wire-meta",
+        "packages/ai-evals",
+        "packages/api-contract-admin",
+        "packages/api-contract",
+        "packages/blocks-staff",
+        "packages/blocks",
+        "packages/builder",
+        "packages/config",
+        "packages/country-packs",
+        "packages/db",
+        "packages/egress",
+        "packages/einvoice",
+        "packages/formula",
+        "packages/i18n",
+        "packages/jobs",
+        "packages/knowledge",
+        "packages/ledger",
+        "packages/money",
+        "packages/permissions",
+        "packages/print",
+        "packages/purchasing",
+        "packages/records",
+        "packages/regions",
+        "packages/runtime",
+        "packages/scheduling",
+        "packages/script-sandbox",
+        "packages/script-sdk",
+        "packages/server-admin",
+        "packages/server/package.json",
+        "packages/server/src",
+        "packages/server/test/adapters",
+        "packages/server/test/ai-eval",
+        "packages/server/test/ai",
+        "packages/server/test/auth",
+        "packages/server/test/background",
+        "packages/server/test/billing-stage",
+        "packages/server/test/billing",
+        "packages/server/test/binding",
+        "packages/server/test/branding",
+        "packages/server/test/comments",
+        "packages/server/test/connectors",
+        "packages/server/test/contract",
+        "packages/server/test/crm-template-reach.test.ts",
+        "packages/server/test/crm-template.test.ts",
+        "packages/server/test/csv",
+        "packages/server/test/custom-domains-safety.test.ts",
+        "packages/server/test/design",
+        "packages/server/test/device",
+        "packages/server/test/domain-rules.test.ts",
+        "packages/server/test/domains",
+        "packages/server/test/email",
+        "packages/server/test/feed/cursor.test.ts",
+        "packages/server/test/feed/heads.test.ts",
+        "packages/server/test/feed/memory.test.ts",
+        "packages/server/test/feed/rpc-lazy.test.ts",
+        "packages/server/test/feed/since.test.ts",
+        "packages/server/test/feed/totals.test.ts",
+        "packages/server/test/feed/usage.test.ts",
+        "packages/server/test/files",
+        "packages/server/test/formulas-with-features.test.ts",
+        "packages/server/test/front-door",
+        "packages/server/test/handoff.test.ts",
+        "packages/server/test/health",
+        "packages/server/test/inbox",
+        "packages/server/test/isolation-inputs",
+        "packages/server/test/isolation-jobs",
+        "packages/server/test/isolation",
+        "packages/server/test/jobs",
+        "packages/server/test/knowledge",
+        "packages/server/test/limits",
+        "packages/server/test/live",
+        "packages/server/test/logs",
+        "packages/server/test/money",
+        "packages/server/test/notifications",
+        "packages/server/test/offline",
+        "packages/server/test/online",
+        "packages/server/test/permissions",
+        "packages/server/test/portal",
+        "packages/server/test/print",
+        "packages/server/test/procedures",
+        "packages/server/test/record-jobs",
+        "packages/server/test/reports",
+        "packages/server/test/request-path",
+        "packages/server/test/routes",
+        "packages/server/test/schedule",
+        "packages/server/test/search",
+        "packages/server/test/security",
+        "packages/server/test/settings-module",
+        "packages/server/test/shell",
+        "packages/server/test/signup",
+        "packages/server/test/sql-like.test.ts",
+        "packages/server/test/staff-access",
+        "packages/server/test/support",
+        "packages/server/test/tenant-domain",
+        "packages/server/test/totals",
+        "packages/server/test/usage-sweep",
+        "packages/server/test/workflows",
+        "packages/server/test/workspace",
+        "packages/server/tsconfig.json",
+        "packages/settings-registry",
+        "packages/stock",
+        "packages/tax",
+        "packages/ui",
+        "packages/workflow",
+        "apps",
+        "e2e",
+        "tools",
+        "package.json",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/acceptance"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    }
+  ]
+}

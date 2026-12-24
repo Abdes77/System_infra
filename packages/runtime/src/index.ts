@@ -1,5 +1,6 @@
 // @erp/runtime: what runs the pages (docs/ARCHITECTURE.md section 9): the data layer, the page
 // runtime (`AppRuntime`, `PageView`, `DrawerHost`, `ModalHost`), the navigation and the six actions.
+import { lazy } from 'react';
 
 export { AppRuntime, type AppRuntimeProps } from './AppRuntime.tsx';
 export {
@@ -8,10 +9,17 @@ export {
   resolveOperand,
   runAction,
 } from './actions.ts';
+export type {
+  AssistantFilesClient,
+  FileNotPreparedError,
+  PreparedFile,
+} from './assistant/files.ts';
 export * from './data/index.ts';
 // Named here as well: the change feed's listeners for other parts (docs/design/part-06.md 4.1).
 export { onFeed, useFeedSubject } from './data/index.ts';
 export * from './device/index.ts';
+/** Files for the assistant (`prepareFile`, `sendFile`); their code is loaded only when used. */
+export const loadAssistantFiles = () => import('./assistant/files.ts');
 export {
   loadPage,
   type PageSource,
@@ -23,7 +31,10 @@ export { RuntimeShell, type RuntimeShellProps } from './nav/RuntimeShell.tsx';
 export { OWN_PAGE_SUFFIX, toNavItems } from './nav/toNav.ts';
 export { WARM_IDLE_FALLBACK_MS, WARM_SETTLE_MS, warmApp } from './nav/warm.ts';
 export * from './offline/index.ts';
+export * from './offline-app/index.ts';
 export * from './print/index.ts';
+/** Draws a screen of the assistant, showing only; its code is loaded with the first one drawn. */
+export const AnswerScreen = lazy(() => import('./render/AnswerScreen.tsx'));
 export { BlockTree, isVisible } from './render/BlockTree.tsx';
 export { useOpenPage, useRuntime } from './render/context.tsx';
 export { DrawerHost } from './render/DrawerHost.tsx';
