@@ -4,17 +4,7 @@
   "started_at": "2026-12-23T07:24:08Z",
   "runner": "01Mqro99H7SBeK21dTdaVkFZ",
   "lean": true,
-  "current": {
-    "id": "T18LS17",
-    "phase": "review",
-    "attempt": 1,
-    "base": "bf2611d98eba1ac40a06ae8ffff1ec54a748d987",
-    "issued": false,
-    "issued_at": "2026-12-24T04:25:58Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "27470a899a0706ce3296efb6321e8d3dd74e1180"
-  },
+  "current": null,
   "steps": {
     "T18LS01": {
       "status": "done",
@@ -105,8 +95,12 @@
       "review": "applied"
     },
     "T18LS17": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T07:40:43Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "T18LS07b": {
       "status": "todo",
@@ -209,5 +203,5 @@
   ],
   "watchdog": "trig_01FSZpaTYVT8u2FtZeSdp4rj",
   "runner_started_at": "2026-12-23T07:24:11Z",
-  "reason": "review rule into the brief before the review is issued"
+  "reason": "second reviews of T18LS05 and T18LS13, merge of T15D"
 }

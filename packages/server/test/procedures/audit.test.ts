@@ -45,7 +45,6 @@ import {
   type Member,
   NAME,
   objectOf,
-  ROLE_IDS,
   STAGE,
   type Workspace,
 } from './support.ts';
@@ -132,28 +131,6 @@ const narrowRole = {
         },
       },
     },
-  },
-} as ConfigObject;
-
-/**
- * Read of the ledger's types, which no role of the template gives (T18LS06): the admin of this
- * workspace holds it beside `admin`, so there is a member who reads all of every type.
- */
-const LEDGER_READER = newId();
-const ledgerReaderRole = {
-  id: LEDGER_READER,
-  kind: 'role',
-  key: 'x_ledger_reader',
-  rev: 1,
-  body: {
-    name: { en: 'Ledger reader' },
-    grants: {},
-    rules: Object.fromEntries(
-      ['account', 'entry', 'line', 'cost_center', 'project'].map((key) => [
-        objectOf('record_type', `ledger_${key}`).id,
-        { read: { allow: true } },
-      ]),
-    ),
   },
 } as ConfigObject;
 
@@ -266,8 +243,7 @@ async function asRole<T>(
 afterAll(removeSupportStaff);
 
 beforeAll(async () => {
-  ws = await crmWorkspace('standard', [auditorRole, narrowRole, noAiStateRole, ledgerReaderRole]);
-  await setUserRoles(ws.db, seedActor, ws.members.admin.userId, [ROLE_IDS.admin, LEDGER_READER]);
+  ws = await crmWorkspace('standard', [auditorRole, narrowRole, noAiStateRole]);
   await setUserRoles(ws.db, seedActor, ws.mover.userId, [AUDITOR]);
   auditor = ws.mover;
   await overrideFeatures(ws.tenantId, {

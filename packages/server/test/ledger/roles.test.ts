@@ -135,14 +135,18 @@ const post = (entryId: string) =>
     await c.query('commit');
   });
 
-/** The record store of a member's own session: published schema and the policy of its roles. */
-async function storeOf(who: Member): Promise<RecordStore> {
-  const access = await loadAccess({
+/** What a member's own session is given: published schema and the policy of its roles. */
+const accessOf = (who: Member) =>
+  loadAccess({
     tenantId: ws.tenantId,
     user: { id: who.userId },
     features: ['core', ...KEYS],
     roles: createRoleCache({ ttlMs: 0 }),
   });
+
+/** The record store of that session. */
+async function storeOf(who: Member): Promise<RecordStore> {
+  const access = await accessOf(who);
   return createRecordStore({
     db: getTenantDb(ws.tenantId),
     schema: access.schema,
@@ -175,12 +179,7 @@ beforeAll(async () => {
   entity = (await ensureDefaultEntity(ws.db, seedActor, { name: 'Books' })).id;
 
   // Accounts are written without the store: nothing fills the pack yet.
-  const { schema } = await loadAccess({
-    tenantId: ws.tenantId,
-    user: { id: ws.members.admin.userId },
-    features: ['core', ...KEYS],
-    roles: createRoleCache({ ttlMs: 0 }),
-  });
+  const { schema } = await accessOf(ws.members.admin);
   const account = async (number: string, kind: string, reportLine: string) =>
     (
       await insertRawRecord(
@@ -223,10 +222,15 @@ const recordOf = (key: LedgerKey): string =>
   })[key];
 
 describe('admin and finance', () => {
-  it('list the five types, and no rule of the role names a field or a tag', async () => {
+  it('list the five types, with no field hidden or read-only', async () => {
     for (const [role, who] of holders()) {
+      const { policy } = await accessOf(who);
       for (const key of LEDGER) {
         await ok(who, 'records.list', { typeId: typeId(key) });
+        expect(policy.types[typeId(key)], `${role} ${key}`).toMatchObject({
+          hidden: [],
+          readonly: [],
+        });
       }
       const listed = await ok<{ rows: Row[] }>(who, 'records.list', {
         typeId: typeId('ledger_entry'),
@@ -238,9 +242,13 @@ describe('admin and finance', () => {
     }
   });
 
-  it('create and change a draft, its lines, a cost centre and a project', async () => {
+  it('create, change and remove a draft, its lines, a cost centre and a project', async () => {
     for (const [role, who] of holders()) {
       const made = await entryWithLines(who, `Made by ${role}`);
+      const removals: [LedgerKey, string][] = [
+        ['ledger_line', made.lines[1] as string],
+        ['ledger_entry', made.entry],
+      ];
       const changes: [LedgerKey, string, Record<string, unknown>][] = [
         ['ledger_entry', made.entry, { reference: 'R-1' }],
         ['ledger_line', made.lines[0] as string, { description: 'Changed' }],
@@ -251,6 +259,7 @@ describe('admin and finance', () => {
       ] as const) {
         const one = await create(who, type, { name: `${name} of ${role}`, code: `C-${role}` });
         changes.push([type, one.id, { name: 'Renamed' }]);
+        removals.push([type, one.id]);
       }
       changes.push(['ledger_account', bank, { note: `Seen by ${role}` }]);
       for (const [type, id, values] of changes) {
@@ -263,10 +272,7 @@ describe('admin and finance', () => {
         });
         expect(now.values, `${role} ${type}`).toMatchObject(byId(type, values));
       }
-      for (const [type, id] of [
-        ['ledger_line', made.lines[1] as string],
-        ['ledger_entry', made.entry],
-      ] as const) {
+      for (const [type, id] of removals) {
         const was = await ok<Row>(who, 'records.get', { typeId: typeId(type), id });
         await ok(who, 'records.remove', {
           typeId: typeId(type),
@@ -274,6 +280,9 @@ describe('admin and finance', () => {
           expectedVersion: was.version,
         });
       }
+      // The account is in use, so only the right to remove one is asked for.
+      const store = await storeOf(who);
+      expect(await store.allows(typeId('ledger_account'), 'delete', bank), role).toBe(true);
     }
   });
 
@@ -380,12 +389,7 @@ describe('sales and viewer', () => {
 
 describe('finance beside the ledger', () => {
   it('holds no grant and no type besides the five', async () => {
-    const access = await loadAccess({
-      tenantId: ws.tenantId,
-      user: { id: finance.userId },
-      features: ['core', ...KEYS],
-      roles: createRoleCache({ ttlMs: 0 }),
-    });
+    const access = await accessOf(finance);
     expect(access.config.heldRoleIds).toEqual([FINANCE]);
     expect(access.config.heldRoleIds).not.toContain(ROLE_IDS.admin);
     expect(Object.values(access.config.grants).filter(Boolean)).toEqual([]);
