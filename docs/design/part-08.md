@@ -7,11 +7,11 @@ builder permissions), 017 (formulas). Requirement ids `Q8.<n>`. Migration block 
 
 | Track | Holds | Needs | Steps | Migrations (tenant) | Spec |
 | --- | --- | --- | ---: | --- | --- |
-| T08A | The gate for outgoing calls (`@erp/egress`), connections with encrypted secrets, the connector registry, the Connections page | none | 15 | `0800`, `0801` | `autobuild/specs/T08A/SPEC.md` |
-| T08B | The workflow format and its pure interpreter (`@erp/workflow`) | none | 8 | none | `autobuild/specs/T08B/SPEC.md` |
-| T08C | Workflows in the configuration: the object kind, the `runWorkflow` action, formula checks, run-as rules, the service policy | T04, T07B, T08B | 9 | none | `autobuild/specs/T08C/SPEC.md` |
-| T08D | The visual workflow editor in the builder | T08C, T08A, T07A | 11 | none | `autobuild/specs/T08D/SPEC.md` |
-| T08E | The engine: triggers, steps, approvals, schedules, incoming calls, limits, run history | T02A, T03, T07A, T08A, T08C, T08D | 20 | `0820` to `0824` | `autobuild/specs/T08E/SPEC.md` |
+| T08A | The gate for outgoing calls (`@erp/egress`), connections with encrypted secrets, the connector registry, the Connections page | none | 15 | `0800`, `0801` | `autobuild/archive/T08A/SPEC.md` |
+| T08B | The workflow format and its pure interpreter (`@erp/workflow`) | none | 8 | none | `autobuild/archive/T08B/SPEC.md` |
+| T08C | Workflows in the configuration: the object kind, the `runWorkflow` action, formula checks, run-as rules, the service policy | T04, T07B, T08B | 9 | none | `autobuild/archive/T08C/SPEC.md` |
+| T08D | The visual workflow editor in the builder | T08C, T08A, T07A | 11 | none | `autobuild/archive/T08D/SPEC.md` |
+| T08E | The engine: triggers, steps, approvals, schedules, incoming calls, limits, run history | T02A, T03, T07A, T08A, T08C, T08D | 20 | `0820` to `0824` | `autobuild/archive/T08E/SPEC.md` |
 
 Requirement ids per track: T08A `Q8.1` to `Q8.15`, T08B `Q8.20` to `Q8.27`, T08C `Q8.30` to
 `Q8.38`, T08D `Q8.40` to `Q8.48`, T08E `Q8.50` to `Q8.69`; they are listed in the five specs.

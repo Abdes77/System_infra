@@ -212,13 +212,21 @@ judgment is needed, and an expensive one where a command could do the job.
 **Frozen tests come first.** When a step's behaviour can be pinned down by tests, have a
 stronger model write those tests as a step of their own, and list their paths under `protect`
 in the step that implements against them. The gate fails the implementing step if it touched
-a protected path, and puts the files back. A `sonnet` or `haiku` builder that has to pass
+a protected path (changed, created or deleted a file under it), and puts the files back. A path
+that does not exist yet is guarded as absent; `validate` warns about it, since it is often a
+typing mistake. What a merge of the default branch changes under it while the step runs is not
+the builder's work and stays. A `sonnet` or `haiku` builder that has to pass
 tests it cannot edit needs no review. This is usually the cheapest safe setup for
 implementation work: it replaces a second agent with a command.
 
 The new tests fail until the implementation exists, and the verify command runs them. So the
 step that only writes tests sets `"skip_verify": true` and carries a check that the test files
 parse and are collected, and the implementing step is the very next step in the plan.
+
+`protect` binds the builder. A reviewer may correct a protected file (a mistake in a frozen test is
+one of the things a review is for), but not without a word: the review prompt names the protected
+paths, and the gate writes every protected file the review changed into the review report, the state
+(`review_changed_protected`), its own output, `status` and the summary of `finish`.
 
 **One review for several small steps.** A row of small, low-risk steps with checks of their
 own can run with `review: null` when the milestone's `integrate` step, which reads the same
@@ -275,7 +283,7 @@ A step is done only when all exit 0.
 ## 9. Briefs
 
 Each `autobuild/steps/<id>.md` is everything its builder is told, so write it for an agent that
-has never seen this conversation. Use `assets/step-brief.md` as the shape:
+has never seen this conversation. Use `autobuild/kit/step-brief.md` as the shape:
 
 - **Outcome:** what exists when the step is done. Describe the result and the reason for it,
   not a sequence of edits; the builder chooses the route.
@@ -295,7 +303,7 @@ meant. If you cannot write a sharp "Done when", the step is not understood well 
 
 ## 10. plan.json
 
-`assets/plan.example.json` is a valid small plan. Fields:
+`autobuild/kit/plan.example.json` is a valid small plan. Fields:
 
 | Field | Meaning |
 | --- | --- |

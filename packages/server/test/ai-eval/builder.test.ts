@@ -114,12 +114,14 @@ describe('runBuilderCase', () => {
     expect(after.doc).toEqual(before.doc);
   });
 
-  it('plays every step of every script, so no case passes on a part of what it shows', async () => {
-    for (const c of cases) {
+  // One case per script: the set grows, and one case over all of it came near the time limit.
+  it.each(cases.map((c) => ({ id: c.id, c })))(
+    'plays every step of the script, so no case passes on a part of what it shows: $id',
+    async ({ c }) => {
       const scripted = c.standIn.flatMap((step) => step.toolCalls?.map((t) => t.name) ?? []);
       expect((await run(c)).toolsCalled, c.id).toEqual(scripted);
-    }
-  });
+    },
+  );
 
   it('the repair case needs its repair: the first proposal alone fails, the second names the target', async () => {
     const c = caseOf('builder.data-contract-repair');

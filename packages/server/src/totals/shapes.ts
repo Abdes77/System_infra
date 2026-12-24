@@ -6,7 +6,7 @@ import { FIELD_TYPES, type RecordTypeDef, type SchemaView } from '@erp/records';
 import { parseExpr } from '@erp/records/expr';
 import {
   constrainedFields,
-  fieldTypeIn,
+  storedTypeIn,
   type TotalsShape,
   type TypeOfField,
 } from '@erp/records/rollup-plan';
@@ -154,7 +154,8 @@ function plan(
   steps: ((s: Record<string, unknown>, typeOf: TypeOfField, into: Wants) => Unplannable | null)[],
 ): TotalsShape[] {
   const w = wants();
-  const typeOf = fieldTypeIn(type);
+  // A computed field reads as unknown here: the block is unplannable and stays live.
+  const typeOf = storedTypeIn(type);
   if (!isObject(settings)) return [{ typeId: type.id, unplannable: 'settings' }];
   for (const step of steps) {
     const failed = step(settings, typeOf, w);

@@ -1,0 +1,220 @@
+{
+ "about": "The tracks of part 45, websites and the shared knowledge base (docs/REQUIREMENTS.md section 19; design docs/design/part-45.md of 22 December 2026, reviewed in docs/design/part-45-review.md). Home: chain D. Same fields as autobuild/tracks.json. The ids TWS1 to TWS6 of the first cut keep their meaning; TWS7 to TWS18 were cut out of them or were missing. These may start steps before their needs are merged (claim --early): TWS1 (S01 to S05), TWS11 (S01 to S04), TWS9 (S01 to S03), TWS18 (S01 and S03), TWS3 (S01 to S06, which need TWS1 and TWS18 but not TADI). Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TWS1",
+   "part": 45,
+   "name": "Website engine, the server: versions, the tenant's yes, subdomains and own domains, fast serving, switches, any number of sites",
+   "needs": [
+    "TWS7",
+    "TWS18"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tws1",
+   "priority": 5
+  },
+  {
+   "id": "TWS2",
+   "part": 45,
+   "name": "Bookings on a site",
+   "needs": [
+    "TWS8",
+    "TSCH2"
+   ],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-tws2",
+   "priority": 5
+  },
+  {
+   "id": "TWS3",
+   "part": 45,
+   "name": "Tracking and consent: which visit from which advertisement became which lead; feeds tests and advertising",
+   "needs": [
+    "TWS1",
+    "TWS18",
+    "TADI"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tws3",
+   "priority": 5
+  },
+  {
+   "id": "TWS4",
+   "part": 45,
+   "name": "The automation that builds a tenant's site from its knowledge base; the tenant says yes or gives feedback; nothing online before the yes",
+   "needs": [
+    "TWS1",
+    "TWS5",
+    "TWS11"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tws4",
+   "priority": 5
+  },
+  {
+   "id": "TWS5",
+   "part": 45,
+   "name": "One knowledge base per tenant for every automation: one way to read it, who may read what, what leaves for an AI provider",
+   "needs": [],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tws5",
+   "priority": 5
+  },
+  {
+   "id": "TWS6",
+   "part": 45,
+   "name": "Sites and their texts in tests: versions of a site compared by the test engine on the tracked figures",
+   "needs": [
+    "TWS3",
+    "TAB2",
+    "TAB3"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tws6",
+   "priority": 5
+  },
+  {
+   "id": "TWS7",
+   "part": 45,
+   "name": "Website engine, the format: a site is data (texts, design, parts switched on), its checks, the renderer and the presentation parts",
+   "needs": [],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tws7",
+   "priority": 5
+  },
+  {
+   "id": "TWS8",
+   "part": 45,
+   "name": "Forms that create leads in the CRM",
+   "needs": [
+    "TWS1",
+    "TWS18"
+   ],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tws8",
+   "priority": 5
+  },
+  {
+   "id": "TWS9",
+   "part": 45,
+   "name": "Payments by a tenant's own customers into the tenant's own account",
+   "needs": [
+    "TWS1",
+    "TWS18"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tws9",
+   "priority": 5
+  },
+  {
+   "id": "TWS10",
+   "part": 45,
+   "name": "Selling online: products, basket, order, payment, withdrawal",
+   "needs": [
+    "TWS8",
+    "TWS9"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tws10",
+   "priority": 5
+  },
+  {
+   "id": "TWS11",
+   "part": 45,
+   "name": "Ways into the knowledge base: previous website (contact, hours, colours, pictures), public pages, answers; kept fresh",
+   "needs": [
+    "TWS5",
+    "TWS18"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tws11",
+   "priority": 5
+  },
+  {
+   "id": "TWS12",
+   "part": 45,
+   "name": "Staff side of sites: overview, stop one or all, a look at suspicious sites, reports",
+   "needs": [
+    "TWS1",
+    "TWS18"
+   ],
+   "steps_estimate": 7,
+   "branch": "claude/final-build-tws12",
+   "priority": 5
+  },
+  {
+   "id": "TWS13",
+   "part": 45,
+   "name": "From lead to customer, and the figures of a site",
+   "needs": [
+    "TWS3",
+    "TADC"
+   ],
+   "steps_estimate": 5,
+   "branch": "claude/final-build-tws13",
+   "priority": 5
+  },
+  {
+   "id": "TWS14",
+   "part": 45,
+   "name": "The building automation as numbered versions; proposals for site tests",
+   "needs": [
+    "TWS4",
+    "TWS6",
+    "TAB4",
+    "TSI2"
+   ],
+   "steps_estimate": 7,
+   "branch": "claude/final-build-tws14",
+   "priority": 5
+  },
+  {
+   "id": "TWS15",
+   "part": 45,
+   "name": "The owner's own site: plans and offers, the price seen is the price charged",
+   "needs": [
+    "TWS6",
+    "TAB5"
+   ],
+   "steps_estimate": 5,
+   "branch": "claude/final-build-tws15",
+   "priority": 5
+  },
+  {
+   "id": "TWS16",
+   "part": 45,
+   "name": "Files into the knowledge base",
+   "needs": [
+    "TWS11",
+    "TIMPU1"
+   ],
+   "steps_estimate": 5,
+   "branch": "claude/final-build-tws16",
+   "priority": 5
+  },
+  {
+   "id": "TWS17",
+   "part": 45,
+   "name": "Website chat as a part of a site",
+   "needs": [
+    "TWS1",
+    "TINB2",
+    "TWEM"
+   ],
+   "steps_estimate": 4,
+   "branch": "claude/final-build-tws17",
+   "priority": 5
+  },
+  {
+   "id": "TWS18",
+   "part": 45,
+   "name": "The public door against robots, and safe pictures",
+   "needs": [
+    "TWS7"
+   ],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-tws18",
+   "priority": 5
+  }
+ ]
+}

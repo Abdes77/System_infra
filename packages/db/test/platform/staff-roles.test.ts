@@ -17,9 +17,17 @@ const sorted = (xs: readonly string[]) => [...xs].sort();
  * The names added to `STAFF_PERMISSIONS` after the roles became rows that only `owner` holds: the
  * gate and `staffRoles.list` give `owner` every name by definition (docs/HOWTO.md "Add a staff
  * permission", step 1), so no migration writes them into its informative row (`tenants.restore`
- * of track TRST1, `design.manage` of track TDSNS, docs/DECISIONS.md).
+ * of track TRST1, `design.manage` of track TDSNS, `totals.manage` of track TS9B, the three of the
+ * tests with real visitors of track TAB1, docs/DECISIONS.md).
  */
-const OWNER_BY_DEFINITION: readonly string[] = ['tenants.restore', 'design.manage'];
+const OWNER_BY_DEFINITION: readonly string[] = [
+  'tenants.restore',
+  'design.manage',
+  'totals.manage',
+  'experiments.read',
+  'experiments.manage',
+  'experiments.limits',
+];
 /** The names the migrations write into the row `owner`. */
 const OWNER_ROW = STAFF_PERMISSIONS.filter((p) => !OWNER_BY_DEFINITION.includes(p));
 
@@ -147,6 +155,24 @@ const MIGRATION_1205 = readFileSync(
   'utf8',
 );
 const FLEET_NAMES = ['fleet.read', 'alerts.manage'];
+// Migration platform/4302 (track TAB1): `experiments.read` for `support`.
+const MIGRATION_4302 = readFileSync(
+  new URL('../../migrations/platform/4302_experiments_staff_permissions.sql', import.meta.url),
+  'utf8',
+);
+// Migration platform/3901 (track TLFC): `advertising.read` for `owner` and `support`,
+// `advertising.manage` for `owner`. The file first creates a table, which cannot run again: these
+// cases run its end, the two statements of the grant.
+const GRANT_3901 = (() => {
+  const file = readFileSync(
+    new URL('../../migrations/platform/3901_finder_changes.sql', import.meta.url),
+    'utf8',
+  );
+  const start = file.indexOf('update staff.roles');
+  if (start < 0) throw new Error('migration 3901 does not update staff.roles');
+  return file.slice(start);
+})();
+const ADVERTISING_NAMES = ['advertising.read', 'advertising.manage'];
 
 describe('staff.roles after the merge of main (migration 1201)', () => {
   it('gives owner the four names and support credits.read and jobs.read, once, keeping an edit', async () => {
@@ -217,6 +243,8 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
         // The files after 1200, in name order.
         await c.query(MIGRATION_1201);
         await c.query(MIGRATION_1205);
+        await c.query(GRANT_3901);
+        await c.query(MIGRATION_4302);
         return await c.query(
           `select key, permissions, version from staff.roles where key in ('owner', 'support')`,
         );
@@ -224,10 +252,12 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
         await c.query('rollback');
       }
     });
-    // What 1200 wrote lacks exactly the four names of 1201 and the two of 1205, so this case
-    // reaches every update of both files.
-    expect(twelve).toHaveLength(OWNER_ROW.length - MAIN_NAMES.length - FLEET_NAMES.length);
-    expect(six).toHaveLength(STAFF_ROLES.support.length - 2 - FLEET_NAMES.length);
+    // What 1200 wrote lacks exactly the four names of 1201, the two of 1205, the two of 3901 (`support`:
+    // one) and, for `support`, the one of 4302, so this case reaches every update of the four files.
+    expect(twelve).toHaveLength(
+      OWNER_ROW.length - MAIN_NAMES.length - FLEET_NAMES.length - ADVERTISING_NAMES.length,
+    );
+    expect(six).toHaveLength(STAFF_ROLES.support.length - 2 - FLEET_NAMES.length - 2);
     const role = (key: string) => result.find((r) => r.key === key);
     const owner = role('owner')?.permissions as string[];
     const support = role('support')?.permissions as string[];
@@ -236,8 +266,8 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
     // The row and `STAFF_ROLES.support` agree: the gate reads the row, the seed and tests the code.
     expect(sorted(support)).toEqual(sorted(STAFF_ROLES.support));
     expect(new Set(support).size).toBe(support.length);
-    expect(role('owner')?.version).toBe(3);
-    expect(role('support')?.version).toBe(3);
+    expect(role('owner')?.version).toBe(4);
+    expect(role('support')?.version).toBe(5);
   });
 
   // A database of `main` before the track: its seed wrote every name of that time into `owner`
@@ -417,5 +447,126 @@ describe('staff.roles and the fleet names (migration 1205)', () => {
       expect(row.permissions, row.key).toEqual(expect.arrayContaining(FLEET_NAMES));
     }
     expect(STAFF_ROLES.support).toEqual(expect.arrayContaining(FLEET_NAMES));
+  });
+});
+
+// Migration platform/4302 (TAB1S09): `experiments.read` reaches the row `support`, only added, once.
+describe('staff.roles and the tests with real visitors (migration 4302)', () => {
+  it('adds the name to support once, keeps an edit, and changes no other row', async () => {
+    const custom = `tab1-custom-${Math.random().toString(36).slice(2, 10)}`;
+    const result = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`set local lock_timeout = '5s'`);
+        // In the order every case of this file takes the rows: `owner`, then `support`.
+        await c.query(`update staff.roles set version = 4 where key = 'owner'`);
+        await c.query(
+          `update staff.roles set permissions = '{tenants.read,usage.read}', version = 7
+            where key = 'support'`,
+        );
+        await c.query(
+          `insert into staff.roles (key, name, permissions, version) values ($1, $1, '{usage.read}', 2)`,
+          [custom],
+        );
+        const read = () =>
+          c.query<{ key: string; permissions: string[]; version: number }>(
+            `select key, permissions, version from staff.roles
+              where key = any($1::text[]) order by key`,
+            [['owner', 'support', custom]],
+          );
+        await c.query(MIGRATION_4302);
+        const once = await read();
+        await c.query(MIGRATION_4302);
+        return { once, twice: await read() };
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    expect(result.twice).toEqual(result.once);
+    const role = (key: string) => result.once.find((r) => r.key === key);
+    expect(sorted(role('support')?.permissions ?? [])).toEqual(
+      sorted(['tenants.read', 'usage.read', 'experiments.read']),
+    );
+    expect(role('support')?.version).toBe(8);
+    expect(sorted(role('owner')?.permissions ?? [])).toEqual(sorted(OWNER_ROW));
+    expect(role('owner')?.version).toBe(4);
+    expect(role(custom)).toEqual({ key: custom, permissions: ['usage.read'], version: 2 });
+  });
+});
+
+// Migration platform/3901 (TLFCS06): only the grant at its end; the table of the same file is the
+// subject of finder-changes.test.ts.
+describe('staff.roles and the advertising names (migration 3901)', () => {
+  it('gives owner both names and support advertising.read, once, keeps an edit and never changes a custom role', async () => {
+    const custom = `tlfc-custom-${Math.random().toString(36).slice(2, 10)}`;
+    const result = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`set local lock_timeout = '5s'`);
+        // In the order every case of this file takes the rows: `owner`, then `support`.
+        await c.query(
+          `update staff.roles set permissions = $1::text[], version = 4 where key = 'owner'`,
+          [OWNER_ROW.filter((p) => !ADVERTISING_NAMES.includes(p))],
+        );
+        // `support` as edited by staff: `audit.read` taken away, `credits.manage` given.
+        await c.query(
+          `update staff.roles set permissions = $1::text[], version = 7 where key = 'support'`,
+          [
+            [
+              ...STAFF_ROLES.support.filter(
+                (p) => !ADVERTISING_NAMES.includes(p) && p !== 'audit.read',
+              ),
+              'credits.manage',
+            ],
+          ],
+        );
+        await c.query(
+          `insert into staff.roles (key, name, permissions, version)
+           values ($1, $1, '{advertising.read}', 2)`,
+          [custom],
+        );
+        const read = () =>
+          c.query<{ key: string; permissions: string[]; version: number; updated_at: Date }>(
+            `select key, permissions, version, updated_at from staff.roles
+              where key = any($1::text[]) order by key`,
+            [['owner', 'support', custom]],
+          );
+        await c.query(GRANT_3901);
+        const once = await read();
+        await c.query(GRANT_3901);
+        return { once, twice: await read() };
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    expect(result.twice).toEqual(result.once);
+    const role = (key: string) => result.once.find((r) => r.key === key);
+    expect(sorted(role('owner')?.permissions as string[])).toEqual(sorted(OWNER_ROW));
+    expect(role('owner')?.version).toBe(5);
+    expect(sorted(role('support')?.permissions as string[])).toEqual(
+      sorted([...STAFF_ROLES.support.filter((p) => p !== 'audit.read'), 'credits.manage']),
+    );
+    expect(role('support')?.version).toBe(8);
+    expect(role('support')?.permissions).not.toContain('advertising.manage');
+    expect(role(custom)).toMatchObject({ permissions: ['advertising.read'], version: 2 });
+  });
+
+  it('the test database, after every migration, holds them as STAFF_ROLES does', async () => {
+    const rows = (await sql(
+      `select key, permissions from staff.roles where key in ('owner', 'support')`,
+    )) as { key: 'owner' | 'support'; permissions: string[] }[];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      const wanted = ADVERTISING_NAMES.filter((name) =>
+        (STAFF_ROLES[row.key] as readonly string[]).includes(name),
+      );
+      expect(
+        ADVERTISING_NAMES.filter((name) => row.permissions.includes(name)),
+        row.key,
+      ).toEqual(wanted);
+    }
+    expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(ADVERTISING_NAMES));
+    expect(STAFF_ROLES.support).toContain('advertising.read');
+    expect(STAFF_ROLES.support).not.toContain('advertising.manage');
   });
 });
