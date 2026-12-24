@@ -598,6 +598,12 @@ export const ALONE_FILES: Record<string, string> = {
   // file takes about 37 s alone.
   'packages/jobs/test/tenant-drain.test.ts':
     'a speed measurement pushed over its target by a full run',
+  // A measurement of speed (Q40.614: deciding 100,000 import rows under 2 s of CPU time, best of
+  // three runs), pure CPU: 1,448 to 1,727 ms alone, 1,422 ms in a full `pnpm verify` on four
+  // CPUs. Alone for the room to its target, which a slower or busier machine would use up
+  // (docs/DECISIONS.md, TIMPD1S04).
+  'packages/server/test/intake/decide/speed.test.ts':
+    'a speed measurement close to its target, kept from the load of a full run',
 };
 const aloneGlobs = Object.keys(ALONE_FILES).map(literalGlob);
 

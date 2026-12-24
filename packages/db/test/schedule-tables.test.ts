@@ -306,6 +306,11 @@ describe('the unique keys of the schedule tables', () => {
         schedule_settings_pkey: 'btree (tenant_id)',
         schedule_holds_pkey: 'btree (tenant_id, booking_id)',
         schedule_calendly_pkey: 'btree (tenant_id)',
+        schedule_calendars_pkey: 'btree (tenant_id)',
+        schedule_offers_pkey: 'btree (tenant_id, caller_kind, caller_key, slot_id)',
+        schedule_offers_expires_idx: 'btree (tenant_id, expires_at)',
+        schedule_holds_caller_idx:
+          "btree (tenant_id, caller_kind, caller_key, ends_at) WHERE ((caller_key IS NOT NULL) AND (state <> 'cancelled'::text))",
         schedule_holds_external_idx:
           'btree (tenant_id, external_id) WHERE (external_id IS NOT NULL)',
         schedule_holds_command_idx:
@@ -316,10 +321,12 @@ describe('the unique keys of the schedule tables', () => {
       });
       const unique = rows.filter((r) => r.def.startsWith('CREATE UNIQUE')).map((r) => r.name);
       expect(unique.sort(), id).toEqual([
+        'schedule_calendars_pkey',
         'schedule_calendly_pkey',
         'schedule_holds_command_idx',
         'schedule_holds_external_idx',
         'schedule_holds_pkey',
+        'schedule_offers_pkey',
         'schedule_settings_pkey',
       ]);
       const keys = await withConn('migrator', target, (c) =>
@@ -340,7 +347,7 @@ describe('the unique keys of the schedule tables', () => {
       expect(
         keys.map((k) => k.table),
         id,
-      ).toEqual([...TABLES].sort());
+      ).toEqual([...TABLES, 'schedule_calendars', 'schedule_offers'].sort());
       for (const k of keys) {
         expect({ key: k.key, fks: k.fks, excl: k.excl }, `${id}: ${k.table}`).toEqual({
           key: 'tenant_id',
@@ -365,7 +372,7 @@ describe('the unique keys of the schedule tables', () => {
       schedule_holds: TENANT_TABLES.schedule_holds,
       schedule_calendly: TENANT_TABLES.schedule_calendly,
     }).toEqual({
-      schedule_settings: { restore: 'restore' },
+      schedule_settings: { restore: 'restore', lockBeforeSwap: true },
       schedule_holds: { restore: 'restore' },
       schedule_calendly: { restore: 'keep' },
     });

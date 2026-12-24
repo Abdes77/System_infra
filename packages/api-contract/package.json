@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./screen": "./src/schemas/screen.ts",
     "./openapi/v1.json": "./openapi/v1.json"
   },
   "scripts": {

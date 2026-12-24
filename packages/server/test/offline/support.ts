@@ -4,25 +4,36 @@
 // tenant.
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { heldConn } from '../../../db/test/held-conn.ts';
 import type { TestApp } from '../../src/testing.ts';
 import type { Workspace } from '../procedures/support.ts';
 
 export const OFFLINE_FEATURE = 'offline.use';
+/** The device copy, which offline use needs since T21C (design 2.4: reason `device_memory`). */
+export const DEVICE_COPY_FEATURE = 'device.copy';
 
-/** Gives one tenant the feature `offline.use` (off in every plan). */
-export async function grantOffline(tenantId: string): Promise<void> {
+/**
+ * Gives one tenant the features of offline use through its overrides: `offline.use` and the
+ * device copy `device.copy` (both off in every plan); `keys` names fewer for a case without one.
+ */
+export async function grantOffline(
+  tenantId: string,
+  keys: readonly string[] = [OFFLINE_FEATURE, DEVICE_COPY_FEATURE],
+): Promise<void> {
   await withConn('migrator', 'platform', async (c) => {
-    await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
-      OFFLINE_FEATURE,
-    ]);
-    await c.query(
-      `insert into platform.tenant_overrides (tenant_id, features)
-       values ($1, jsonb_build_object($2::text, true))
-       on conflict (tenant_id) do update
-         set features = coalesce(platform.tenant_overrides.features, '{}'::jsonb)
-                        || jsonb_build_object($2::text, true)`,
-      [tenantId, OFFLINE_FEATURE],
-    );
+    for (const key of keys) {
+      await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
+        key,
+      ]);
+      await c.query(
+        `insert into platform.tenant_overrides (tenant_id, features)
+         values ($1, jsonb_build_object($2::text, true))
+         on conflict (tenant_id) do update
+           set features = coalesce(platform.tenant_overrides.features, '{}'::jsonb)
+                          || jsonb_build_object($2::text, true)`,
+        [tenantId, key],
+      );
+    }
   });
 }
 
@@ -57,13 +68,16 @@ export async function rpc<T = unknown>(
   return { status: res.status, data: body.json as T };
 }
 
+/** Kept open between the reads of `tenantRows`, which the isolation suite repeats around each call. */
+const staff = heldConn('admin', 'tenant');
+
 /** Rows of the tenant's own tables, read as staff inside the tenant's context. */
 export function tenantRows<T = Record<string, unknown>>(
   tenantId: string,
   sql: string,
   params: unknown[] = [],
 ): Promise<T[]> {
-  return withConn('admin', 'tenant', async (c) => {
+  return staff.run(async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
     const rows = await c.query(sql, params);
