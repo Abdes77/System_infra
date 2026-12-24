@@ -225,12 +225,22 @@ describe('point 3: a registration in the buyer country that the rules do not use
     expectAnswer(ossThere, 'DE-S19', 'oss', [RATE]);
   });
 
-  it('no warning once the person chose a code of the buyer country', () => {
-    for (const registrations of [[vat('DE')], []]) {
-      expectAnswer(ask('SE', registrations, 'DE', 'goods', 'DE-S19'), 'DE-S19', 'domestic');
-      const service = ask('SE', registrations, 'DE', 'services', 'DE-S19', 'customer');
-      expectAnswer(service, 'DE-S19', 'domestic');
-    }
+  it('without OSS, none on a line with a code of the country where the seller is registered', () => {
+    const registered = [vat('DE')];
+    expectAnswer(ask('SE', registered, 'DE', 'goods', 'DE-S19'), 'DE-S19', 'domestic');
+    const service = ask('SE', registered, 'DE', 'services', 'DE-S19', 'customer');
+    expectAnswer(service, 'DE-S19', 'domestic');
+    // Not registered there either: that VAT could be declared nowhere.
+    const nowhere = ask('SE', [], 'DE', 'services', 'DE-S19', 'customer');
+    expectAnswer(nowhere, 'DE-S19', 'domestic', [NO_OSS]);
+    // A code of a third state settles nothing.
+    const third = ask('SE', registered, 'DE', 'services', 'FR-S20', 'customer');
+    expectAnswer(third, 'FR-S20', 'domestic', [NO_OSS, LOCAL]);
+  });
+
+  it('with OSS such a line keeps them: the answer still goes to the one-stop shop', () => {
+    const input = ask('SE', [oss('SE'), vat('DE')], 'DE', 'goods', 'DE-S19');
+    expectAnswer(input, 'DE-S19', 'oss', [RATE, LOCAL]);
   });
 
   it('goods to a consumer in Northern Ireland carry it as in a member state', () => {
@@ -272,6 +282,15 @@ describe('outside rule 4: no warning, and servicePlace changes nothing', () => {
       'SE-S25',
       'SE-S25',
       'domestic',
+    ],
+    [
+      '5: a service, US business',
+      'SE',
+      { country: 'US', ...number },
+      'services',
+      'SE-S25',
+      'SE-O',
+      'outside_scope',
     ],
     [
       '5: goods, US consumer',
@@ -431,13 +450,15 @@ describe('for any sale', () => {
         const want: string[] = [];
         if (isRule4(s) && answer.ok) {
           const isOss = answer.reason === 'oss';
-          const chosenThere = !isOss && s.chosen.country === s.buyer.country;
+          const local = s.seller.registrations.some(
+            (r) => r.scheme === 'vat' && r.country === s.buyer.country,
+          );
+          const settled = !isOss && local && s.chosen.country === s.buyer.country;
           if (isOss) want.push(RATE);
-          else if (s.supply === 'services' && servicePlace === 'customer' && !chosenThere) {
+          else if (s.supply === 'services' && servicePlace === 'customer' && !settled) {
             want.push(NO_OSS);
           }
-          const there = s.seller.registrations.filter((r) => r.country === s.buyer.country);
-          if (there.some((r) => r.scheme === 'vat') && !chosenThere) want.push(LOCAL);
+          if (local && !settled) want.push(LOCAL);
         }
         expect('warnings' in answer).toBe(want.length > 0);
         if (want.length > 0) expect(answer).toMatchObject({ warnings: want });

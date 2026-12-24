@@ -30,8 +30,8 @@
 //    `rate_class_from_other_country`; every answer of this rule where the seller has a
 //    `scheme: 'vat'` entry in the buyer's country carries `local_registration_not_used`, which
 //    changes nothing else (`warningsOf` below); a service with `servicePlace: 'customer'` and no
-//    `oss` entry carries `no_oss_registration`. A `domestic` answer whose chosen code is one of
-//    the buyer's country carries neither.
+//    `oss` entry carries `no_oss_registration`. A `domestic` answer carries neither when the
+//    chosen code is one of the buyer's country and the seller has a `vat` entry there.
 // 5. Buyer not EU for this line: goods → `find(seller.country, { category: 'G' })`, reason
 //    `export`; services with a VAT number (a business; `vatValid` is not consulted) →
 //    `find(seller.country, { category: 'O' })`, reason `outside_scope`; services without →

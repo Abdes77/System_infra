@@ -1271,8 +1271,8 @@ yet, so the app does not use the new code.
   the seller's code. An answer of this rule may carry `warnings`, a list that is absent when empty:
   `rate_class_from_other_country` (every `oss` answer), `local_registration_not_used` (the seller has a
   `vat` registration in the buyer's country) and `no_oss_registration` (a service taxed at the customer
-  with the seller's VAT, for want of an `oss` registration); the last two not on a line whose chosen
-  code is one of the buyer's country; a buyer outside the EU gets
+  with the line's own code, for want of an `oss` registration); in a `domestic` answer the last two are
+  left out when the chosen code is one of the buyer's country and the seller is registered there; a buyer outside the EU gets
   `G` (goods), `O` (services with any VAT number text) or the seller's code. Northern Ireland (`XI`)
   is EU for goods only; only `vatValid === true` counts as valid; a malformed country throws
   `RangeError`, a missing part of the input `TypeError`; the input is never changed.

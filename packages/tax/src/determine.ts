@@ -28,9 +28,10 @@ export type ServicePlace = 'supplier' | 'customer';
  * `rate_class_from_other_country`: the code was found by rate class in the buyer's country, so the
  * rate of this very product may be another one there. `local_registration_not_used`: the seller
  * has a `vat` registration in the buyer's country, which these rules do not read.
- * `no_oss_registration`: the service is taxed at the customer, but got the seller's VAT because
- * the seller has not joined the one-stop shop. The last two are left out when the line already
- * has a code of the buyer's country.
+ * `no_oss_registration`: the service is marked as taxed at the customer, but the seller has not
+ * joined the one-stop shop, so the line kept its own code. Without an `oss` registration the last
+ * two are left out when the seller is registered in the buyer's country and the line has a code
+ * of that country.
  */
 export type TaxWarning =
   | 'rate_class_from_other_country'
@@ -215,7 +216,7 @@ export function determineTax(input: DetermineInput): DetermineResult {
       return { ok: true, code, reason: 'oss', warnings };
     }
     const warnings: TaxWarning[] = [];
-    if (chosen.country !== buyer.country) {
+    if (!local || chosen.country !== buyer.country) {
       if (supply === 'services' && atCustomer) warnings.push('no_oss_registration');
       if (local) warnings.push('local_registration_not_used');
     }
