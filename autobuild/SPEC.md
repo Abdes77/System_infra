@@ -165,7 +165,7 @@ Cancel and Save), table of board 13. No control is disabled in a way that loses 
 | K1, K2 | 0 leaks, full coverage; 100 % (run at closing; nothing of the track should move them) |
 | K6 shell | at most 350 kB gzip; at most 1 kB above the base of main (`autobuild/kpi.json` at the merge-base with main, so a merge of main moves the base) |
 | `pnpm test:a11y` | 0 serious or critical on every new page, drawer and state named in the plan, each new page scanned twice in `e2e/a11y` (`en` at 1280 px, `ar-XB` at 390 px), every other state at least once, there or in the journey that reaches it |
-| Browser suite | inside 2,400 s; the track adds at most **60 s** in all, accessibility included (order 109: 297 s are left for all screen tracks): money journey 16, file import 9, outside data 12 + 8 + 3 (source, schedule, return address), new pages in `e2e/a11y` 12 |
+| Browser suite | inside 2,400 s; the track adds at most **60 s** in all, accessibility included (order 109: 297 s are left for all screen tracks): money journey 15, file import 14, outside data 11 + 8 + 3 (source, schedule, return address), new pages in `e2e/a11y` 9 |
 | Import | with 1,000 rows the progress bar is visible (queued or running, 0 of 1,000 counts) within 3 s of "Import"; the list shows the rows within 5 s of the end. The worker does 1,000 rows in one go, so the numbers in between are proven in the component test |
 | QU06.6 | 0 more requests on a page without a money value |
 

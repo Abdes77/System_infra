@@ -69,3 +69,9 @@ money journey; an amount saved before the context answers is reported for TUI09.
 TUI01's repair (651779442) was cherry-picked on the chain session's word. S08 takes our four workarounds out; the later briefs no longer ask for one.
 The commit 611236f6f took in, by a slip of the track session (`git stash pop` of an old stash), conflict markers and the files of the replaced step
 S02; the commit after it takes them out. It stands inside the range of S08's review (`git diff <base> <built>`) and is no work of S08.
+
+## S08's browser seconds
+
+S08 was built and stopped at its 9 s: writing 1,000 rows takes the job alone 9 to 11 s. The 1,000 rows (UI_DEFERRED row 37, KPI IMPORT) and the
+track's 60 s (order 109) both stay; only the split inside the 60 s, an estimate of this plan, changed: money 15 (measured 13.4 to 14.9), import 14
+(measured 13.0), source 11, schedule 8, return address 3, new pages 9.
