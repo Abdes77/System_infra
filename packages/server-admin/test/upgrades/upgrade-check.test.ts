@@ -3,8 +3,9 @@
 // live, enabled workflow that the tenant holds and that the write makes new or changes against
 // what it ran as before the write. A role it runs as can never be widened under it; run as the
 // triggering user it may write and name nothing new, save what the template's own version of it
-// has (staff's work); what it did as a role is no cover for such a run. Staff's work alone, a disabled and an unchanged workflow are not judged; the
-// limit `workflows.active` is publish's.
+// has (staff's work); what it did as a role is no cover for such a run (TUI04S01b). Staff's work
+// alone, a disabled and an unchanged workflow are not judged; the limit `workflows.active` is
+// publish's.
 import { type ConfigStack, diffBody } from '@erp/config';
 import { buildAccessPolicy, coverIssues, grantsOf, type RoleDef } from '@erp/permissions';
 import { describe, expect, it } from 'vitest';
@@ -568,6 +569,17 @@ describe('workflowUpgradeIssues: a template that moves a workflow from a role to
 
   it.each(TENANTS)('one that ran as the triggering user before still upgrades: %s', (_l, mine) => {
     expect(moved('trigger', 'trigger', mine)).toEqual([]);
+  });
+
+  it('the way back, from the triggering user to the role, is judged against nobody', () => {
+    // So an `upgrades.rollback` of such an upgrade is refused too (configuration.md §10.7).
+    expect(moved('trigger', SVC, { name: { en: 'Ours' } })).toEqual([
+      at(WF.template, 'run_as_exceeds', [
+        { kind: 'action', typeId: TICKET, action: 'read' },
+        { kind: 'action', typeId: TICKET, action: 'update' },
+        { kind: 'hidden', typeId: TICKET, action: 'read', fieldId: F.priority },
+      ]),
+    ]);
   });
 
   it('what the template’s own version of it does stays staff’s work', () => {
