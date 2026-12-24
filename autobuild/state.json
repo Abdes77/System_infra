@@ -7,11 +7,11 @@
   "current": {
     "id": "T15KS09b",
     "phase": "build",
-    "attempt": 2,
+    "attempt": 3,
     "base": "9a147f07629db0d8f8216b993f871f7d49b0767e",
-    "issued": true,
-    "issued_at": "2026-12-24T11:28:23Z",
-    "idle": 1
+    "issued": false,
+    "issued_at": "2026-12-24T12:57:05Z",
+    "idle": 0
   },
   "steps": {
     "T15KS01": {
@@ -104,7 +104,7 @@
     },
     "T15KS09b": {
       "status": "todo",
-      "attempts": 2
+      "attempts": 3
     },
     "T15KS10a": {
       "status": "todo",
@@ -125,15 +125,15 @@
     "T15KS09b",
     "T15KS10a"
   ],
-  "watchdog": "trig_01SDJDEhSY7XY6YYkAxQgk2Z",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T21:52:20Z",
-  "taken_over_at": "2026-12-24T11:28:21Z",
+  "taken_over_at": "2026-12-24T13:01:38Z",
   "last_failure": {
     "id": "T15KS09b",
     "phase": "build",
-    "attempt": 1,
-    "summary": "\"pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k2 --strict\" exited with code 1 (twice in a row). Last output:\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k2 --strict\n\npass         54.8 s  check:selftest\nfail        100.1 s  kpi:k2\npass          1.4 s  frozen:reviewed\npass            0 s  e2e-gate:reviewed\naccept: not passed: kpi:k2\n ELIFECYCLE  Command failed with exit code 1.",
-    "log": "autobuild/logs/T15KS09b.build.1.log",
-    "at": "2026-12-23T22:09:22Z"
+    "attempt": 2,
+    "summary": "\"pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k2 --strict\" exited with code 1 (twice in a row). Last output:\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k2 --strict\n\npass         20.9 s  check:selftest\nfail        100.1 s  kpi:k2\npass          1.6 s  frozen:reviewed\npass            0 s  e2e-gate:reviewed\naccept: not passed: kpi:k2\n ELIFECYCLE  Command failed with exit code 1.",
+    "log": "autobuild/logs/T15KS09b.build.2.log",
+    "at": "2026-12-24T12:57:05Z"
   }
 }
