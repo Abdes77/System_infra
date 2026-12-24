@@ -50,6 +50,7 @@ import type {
   UsageItem,
 } from './contract.ts';
 import { PlatformApiError } from './contract.ts';
+import { dbLimits, dbLimitsOfNewPool } from './db-limits.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, platformUrlOf } from './env.ts';
 
@@ -121,17 +122,172 @@ const LOCK_NOT_AVAILABLE = '55P03';
 type Sql = ReturnType<typeof postgres>;
 const pools = new Map<string, Sql>();
 
+/** Connections of the platform's pool unless the process set its own number (`setDbLimits`). */
+const POOL_SIZE = 4;
+
 /** One small pool per platform URL; the connections close themselves when idle. */
 function poolOf(role: DbRole, env?: Env): Sql {
   assertNotDispatch(role, 'platform database');
   const platformUrl = platformUrlOf(role, commandEnv(undefined, env));
   let sql = pools.get(platformUrl);
   if (!sql) {
-    sql = postgres(platformUrl, { max: 4, idle_timeout: 20, onnotice: () => {} });
+    const size = dbLimitsOfNewPool()?.platformConnections;
+    sql = postgres(platformUrl, {
+      max: size ?? POOL_SIZE,
+      idle_timeout: 20,
+      onnotice: () => {},
+      ...(size === undefined ? {} : ONLY_ITS_CONNECTIONS),
+    });
     pools.set(platformUrl, sql);
   }
   return sql;
 }
+
+/**
+ * For a pool that may never open one connection more than its `max`: the driver otherwise reads the
+ * types it does not know on a further connection of its own, the first time it meets one.
+ */
+export const ONLY_ITS_CONNECTIONS = { eager_types: true } as const;
+
+/** One statement on the connection of `onOneConnection`. */
+export type RunStatement = (
+  text: string,
+  params?: readonly unknown[],
+  options?: { simple: boolean },
+) => Promise<postgres.RowList<postgres.Row[]>>;
+
+/** What `onOneConnection` needs of a pool. */
+export type LeasingPool = Pick<Sql, 'reserve'>;
+
+/**
+ * The error of a statement that ran past the process's limit (`setDbLimits`): shaped as a connection
+ * that timed out, so `isDbUnavailable` takes it for a database that does not answer.
+ */
+const noAnswer = (limitMs: number): Error =>
+  Object.assign(new Error(`the database did not answer within ${limitMs} ms`), {
+    code: 'ETIMEDOUT',
+    syscall: 'query',
+  });
+
+/**
+ * Runs `work` with a connection of `pool` held for it. With `limitMs` each statement has that long,
+ * the first one together with the wait for the connection. When a limit passes, the caller gets the
+ * error at once, the running statements are cancelled and no later one is sent; the connection goes
+ * back only when the server has served the cancel and they have settled, as in `pingDb`, so a late
+ * cancel never reaches the next statement on it. One given back inside a transaction is closed by
+ * the driver.
+ */
+export function onOneConnection<T>(
+  pool: LeasingPool,
+  limitMs: number | undefined,
+  work: (run: RunStatement) => Promise<T>,
+): Promise<T> {
+  let late: Error | undefined;
+  let giveUp: (error: Error) => void = () => {};
+  const gaveUp = new Promise<never>((_, reject) => {
+    giveUp = reject;
+  });
+  gaveUp.catch(() => {});
+  /** After `ms` the limit has passed, unless stopped before. */
+  const watch = (ms: number, cancel: () => void): (() => void) => {
+    if (limitMs === undefined) return () => {};
+    const timer = setTimeout(() => {
+      if (!late) {
+        late = noAnswer(limitMs);
+        giveUp(late);
+        cancel();
+      }
+    }, ms);
+    return () => clearTimeout(timer);
+  };
+  const running = new Set<Promise<unknown> & { cancel(): Promise<void> }>();
+  let served: Promise<unknown> = Promise.resolve();
+  const cancelAll = (): void => {
+    served = Promise.allSettled([...running].flatMap((query) => [query.cancel(), query]));
+  };
+  const since = performance.now();
+  const lease = pool.reserve();
+  const held = (async (): Promise<T> => {
+    const stop = watch(limitMs ?? 0, () => void lease.cancel().catch(() => {}));
+    let conn: postgres.ReservedSql;
+    try {
+      conn = await lease;
+    } catch (error) {
+      throw late ?? error;
+    } finally {
+      stop();
+    }
+    let first = true;
+    const run: RunStatement = async (text, params = [], options) => {
+      if (late) throw late;
+      const left = (limitMs ?? 0) - (first ? performance.now() - since : 0);
+      first = false;
+      const query = conn.unsafe(text, params as never[], options);
+      running.add(query);
+      const stopStatement = watch(Math.max(0, left), cancelAll);
+      try {
+        return await query;
+      } catch (error) {
+        throw late ?? error;
+      } finally {
+        stopStatement();
+        running.delete(query);
+      }
+    };
+    try {
+      if (late) throw late;
+      return await Promise.race([work(run), gaveUp]);
+    } finally {
+      await served;
+      conn.release();
+    }
+  })();
+  held.catch(() => {});
+  return Promise.race([held, gaveUp]);
+}
+
+/**
+ * One transaction on a connection of `onOneConnection`, as the driver's own: a throw of `fn` rolls it
+ * back, and a statement that failed fails it, also when `fn` caught the error.
+ */
+function heldTransaction<T>(
+  pool: LeasingPool,
+  limitMs: number | undefined,
+  mode: string,
+  fn: (run: RunStatement) => Promise<T>,
+): Promise<T> {
+  return onOneConnection(pool, limitMs, async (run) => {
+    let failed: { error: unknown } | undefined;
+    let ending = false;
+    await run(`begin ${mode}`);
+    let result: T;
+    try {
+      result = await fn(async (text, params, options) => {
+        if (ending) throw new Error('the transaction has ended');
+        try {
+          return await run(text, params, options);
+        } catch (error) {
+          failed ??= { error };
+          throw error;
+        }
+      });
+      if (failed) throw failed.error;
+    } catch (error) {
+      ending = true;
+      // On a lost connection there is nothing left to roll back: the first error is the answer.
+      await run('rollback').catch(() => {});
+      throw failed && (error as { code?: unknown } | null)?.code === '25P02' ? failed.error : error;
+    }
+    ending = true;
+    const done = await run('commit');
+    if (done.command !== 'COMMIT') throw new Error('the server rolled the transaction back');
+    return result;
+  });
+}
+
+/** The limit of a platform statement of `role` in this process: none for the migrator. */
+const platformLimitMs = (role: DbRole): number | undefined =>
+  role === 'migrator' ? undefined : dbLimits()?.statementMs;
 
 const HOST_CHANGES_KEY = Symbol.for('erp.db.hostChanges');
 
@@ -165,7 +321,8 @@ export const PING_LIMIT_MS = 5000;
 
 /**
  * `select 1` on a pooled platform connection of `role`; it reads no table. It rejects when the
- * database does not answer within `limitMs` (5 s), and the query is then cancelled, so a slow
+ * database does not answer within `ownLimitMs` (5 s, or the shorter limit of a process that called
+ * `setDbLimits`), and the query is then cancelled, so a slow
  * database cannot fill the pool with waiting pings.
  *
  * The ping holds its connection as its own (`reserve`). After a timeout the connection goes back
@@ -176,8 +333,9 @@ export const PING_LIMIT_MS = 5000;
 export async function pingDb(
   role: DbRole = 'client',
   env?: Env,
-  limitMs: number = PING_LIMIT_MS,
+  ownLimitMs: number = PING_LIMIT_MS,
 ): Promise<void> {
+  const limitMs = Math.min(ownLimitMs, platformLimitMs(role) ?? ownLimitMs);
   const lease = poolOf(role, env).reserve();
   let timedOut = false;
   let conn: postgres.ReservedSql | undefined;
@@ -371,7 +529,11 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
   if (role !== undefined) assertNotDispatch(role, 'platformApi');
   async function rows(text: string, params: unknown[] = []): Promise<Row[]> {
     try {
-      const result = await poolOf(role ?? currentDbRole(), env).unsafe(text, params as never[]);
+      const as = role ?? currentDbRole();
+      const pool = poolOf(as, env);
+      const result = await (dbLimits() === null
+        ? pool.unsafe(text, params as never[])
+        : onOneConnection(pool, platformLimitMs(as), (run) => run(text, params)));
       return result.map((row) => ({ ...row }));
     } catch (error) {
       throw toPlatformError(error);
@@ -598,22 +760,24 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       // Shared holders do not wait for each other. The wait has a limit (`staffChangeWaitMs`); a
       // question that could not be asked in time is answered `false`, so the redeem fails closed.
       // The limit is for the lock alone: the question runs with the connection's own setting.
+      const asked = async (run: RunStatement): Promise<boolean> => {
+        await run(`set local lock_timeout = ${Math.trunc(staffChangeWaitMs())}`);
+        await run('select pg_advisory_xact_lock_shared($1::bigint)', [STAFF_CHANGE_LOCK_KEY]);
+        await run('set local lock_timeout to default');
+        const [r] = await run('select platform_api.handoff_staff_allowed($1::uuid) as allowed', [
+          handoffId,
+        ]);
+        return r?.allowed === true;
+      };
+      const as = role ?? currentDbRole();
+      const mode = 'isolation level read committed';
       try {
-        return await poolOf(role ?? currentDbRole(), env).begin(
-          'isolation level read committed',
-          async (tx) => {
-            await tx.unsafe(`set local lock_timeout = ${Math.trunc(staffChangeWaitMs())}`);
-            await tx.unsafe('select pg_advisory_xact_lock_shared($1::bigint)', [
-              STAFF_CHANGE_LOCK_KEY,
-            ]);
-            await tx.unsafe('set local lock_timeout to default');
-            const [r] = await tx.unsafe(
-              'select platform_api.handoff_staff_allowed($1::uuid) as allowed',
-              [handoffId],
-            );
-            return r?.allowed === true;
-          },
-        );
+        const pool = poolOf(as, env);
+        return await (dbLimits() === null
+          ? pool.begin(mode, (tx) =>
+              asked((text, params = []) => tx.unsafe(text, params as never[])),
+            )
+          : heldTransaction(pool, platformLimitMs(as), mode, asked));
       } catch (error) {
         if ((error as { code?: unknown } | null)?.code === LOCK_NOT_AVAILABLE) return false;
         throw toPlatformError(error);
@@ -1226,15 +1390,20 @@ export interface AuthDb extends SqlRunner {
   transaction<T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T>;
 }
 
-function sqlRunner(sql: Sql | postgres.TransactionSql): SqlRunner {
+function sqlRunner(run: RunStatement): SqlRunner {
   return {
     async query<R extends Row = Row>(text: string, params: readonly unknown[] = []) {
       // Never the simple protocol: one text is one statement.
-      const rows = await sql.unsafe(text, params as never[], { simple: false });
+      const rows = await run(text, params, { simple: false });
       return rows.map((row) => ({ ...row })) as unknown as R[];
     },
   };
 }
+
+const statementsOn =
+  (sql: Sql | postgres.TransactionSql): RunStatement =>
+  (text, params = [], options) =>
+    sql.unsafe(text, params as never[], options);
 
 /**
  * The platform connection of the process role (or `role`) for the adapters of the sign-in
@@ -1244,17 +1413,29 @@ function sqlRunner(sql: Sql | postgres.TransactionSql): SqlRunner {
  */
 export function authDb(role?: DbRole, env?: Env): AuthDb {
   if (role !== undefined) assertNotDispatch(role, 'authDb');
-  const pick = (): Sql => poolOf(role ?? currentDbRole(), env);
+  const pick = (): { pool: Sql; limitMs: number | undefined } => {
+    const as = role ?? currentDbRole();
+    return { pool: poolOf(as, env), limitMs: platformLimitMs(as) };
+  };
   return {
-    query: (text, params) => sqlRunner(pick()).query(text, params),
+    query: (text, params) => {
+      const { pool, limitMs } = pick();
+      return dbLimits() === null
+        ? sqlRunner(statementsOn(pool)).query(text, params)
+        : onOneConnection(pool, limitMs, (run) => sqlRunner(run).query(text, params));
+    },
     async transaction<T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> {
       // A failure once `begin` succeeded belongs to a started transaction (connection-failure.ts).
       let started = false;
+      const begun = (run: RunStatement): Promise<T> => {
+        started = true;
+        return fn(sqlRunner(run));
+      };
       try {
-        return (await pick().begin((tx) => {
-          started = true;
-          return fn(sqlRunner(tx));
-        })) as T;
+        const { pool, limitMs } = pick();
+        return (await (dbLimits() === null
+          ? pool.begin((tx) => begun(statementsOn(tx)))
+          : heldTransaction(pool, limitMs, '', begun))) as T;
       } catch (failure) {
         if (started) markInTransaction(failure);
         throw failure;

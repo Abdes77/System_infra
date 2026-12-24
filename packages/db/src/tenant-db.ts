@@ -15,6 +15,9 @@
 // the cap and the same prologue, `hosting.enter` included; it never writes. Such a read that the
 // copy refuses, that is cancelled by a recovery conflict on the copy, or that loses its connection
 // to it, runs once more on the database itself, under the place it already holds.
+// In a process that called `setDbLimits` with `tenantConnections` the pools of all databases share
+// that many connections (db-limits.ts): a pool is then a stand-in that takes a place among them for
+// each transaction and each statement (`sharingPool`).
 import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
 import { markInTransaction } from './connection-failure.ts';
@@ -38,6 +41,7 @@ import {
   TransactionTimeoutError,
   UnknownDatabaseError,
 } from './contract.ts';
+import { connectionPlaces, dbLimits, dbLimitsOfNewPool } from './db-limits.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import {
   commandEnv,
@@ -46,7 +50,7 @@ import {
   platformUrlOf,
   positiveIntegerOr,
 } from './env.ts';
-import { platformApi } from './platform-api.ts';
+import { ONLY_ITS_CONNECTIONS, onOneConnection, platformApi } from './platform-api.ts';
 import {
   cachedDatabaseUrl,
   databaseUrl,
@@ -82,9 +86,15 @@ const IDLE_BACKSTOP_MARGIN_MS = 2_000;
  */
 const MAX_TRANSACTION_LIMIT_MS = 2_147_483_647 - IDLE_BACKSTOP_MARGIN_MS;
 
-/** `TENANT_STATEMENT_TIMEOUT_MS` read at call time: a positive integer, else 10 s (F-10). */
+/**
+ * `TENANT_STATEMENT_TIMEOUT_MS` read at call time: a positive integer, else the `statementMs` of
+ * `setDbLimits`, else 10 s (F-10).
+ */
 function statementTimeoutMs(): number {
-  return positiveIntegerOr(process.env.TENANT_STATEMENT_TIMEOUT_MS, DEFAULT_STATEMENT_TIMEOUT_MS);
+  return positiveIntegerOr(
+    process.env.TENANT_STATEMENT_TIMEOUT_MS,
+    dbLimits()?.statementMs ?? DEFAULT_STATEMENT_TIMEOUT_MS,
+  );
 }
 
 let processTransactionLimitMs = DEFAULT_TRANSACTION_LIMIT_MS;
@@ -200,10 +210,10 @@ function databaseKeyOf(url: string): string {
   }
 }
 
-/** A new pool of one connection URL with the size of its kind; idle connections close themselves. */
-function newPool(url: string, kind: DatabaseKind): Sql {
-  const sql = postgres(url, {
-    max: POOL_SIZES[kind],
+/** A pool of the driver of at most `max` connections; idle ones close themselves. */
+function driverPool(url: string, max: number, extra: { eager_types?: true } = {}): Sql {
+  return postgres(url, {
+    max,
     idle_timeout: 20,
     onnotice: () => {},
     // Parameters are sent as they are: a string for a json parameter is the JSON text.
@@ -211,9 +221,90 @@ function newPool(url: string, kind: DatabaseKind): Sql {
       json: { to: 114, from: [114, 3802], serialize: asJsonText, parse: JSON.parse },
       jsonb: { to: 3802, from: [], serialize: asJsonText, parse: JSON.parse },
     },
+    ...extra,
   });
+}
+
+/**
+ * The pool of one URL in a process with `tenantConnections`: a stand-in with the members of the
+ * driver's pool this package uses. It holds no connection itself; each transaction, reservation and
+ * statement takes one of the connections all databases share (`connectionPlaces`) and gives it
+ * back. What a transaction's function starts is known as opened inside it.
+ */
+function sharingPool(url: string, size: number): Sql {
+  const places = connectionPlaces(size, () => driverPool(url, 1, ONLY_ITS_CONNECTIONS));
+  type InTransaction = (tx: postgres.TransactionSql) => unknown;
+  const reserve = () => {
+    const { taken, withdraw } = places.take();
+    let givenUp = false;
+    let waiting: ReturnType<Sql['reserve']> | undefined;
+    const lease = taken.then(async (place) => {
+      try {
+        if (givenUp) throw new Error('the wait for a connection was given up');
+        waiting = place.connection.reserve();
+        const own = await waiting;
+        const release = () => {
+          own.release();
+          place.release();
+        };
+        return { unsafe: own.unsafe, release } as unknown as postgres.ReservedSql;
+      } catch (error) {
+        place.release();
+        throw error;
+      }
+    });
+    // Given up wherever it waits: in the line, or for a server that does not take the connection.
+    const cancel = async () => {
+      givenUp = true;
+      withdraw();
+      await waiting?.cancel();
+    };
+    return Object.assign(lease, { cancel });
+  };
+  const pool = {
+    options: { max: places.size },
+    async begin(mode: string | InTransaction, fn?: InTransaction) {
+      const place = await places.take().taken;
+      try {
+        const inside = (typeof mode === 'string' ? fn : mode) as InTransaction;
+        return await place.connection.begin(typeof mode === 'string' ? mode : '', (tx) =>
+          place.run(() => inside(tx)),
+        );
+      } finally {
+        place.release();
+      }
+    },
+    reserve,
+    unsafe: (text: string, params?: readonly unknown[]) =>
+      onOneConnection(pool as unknown as Sql, undefined, (run) => run(text, params)),
+    end: ({ timeout = 5 }: { timeout?: number } = {}) => places.end(timeout),
+  };
+  return pool as unknown as Sql;
+}
+
+/** A new pool of one connection URL with the size of its kind; idle connections close themselves. */
+function newPool(url: string, kind: DatabaseKind): Sql {
+  const sql =
+    dbLimitsOfNewPool()?.tenantConnections === undefined
+      ? driverPool(url, POOL_SIZES[kind])
+      : sharingPool(url, POOL_SIZES[kind]);
   poolKeys.set(sql, databaseKeyOf(url));
   return sql;
+}
+
+/**
+ * One statement on `sql` outside any transaction, with the limit of a process that called
+ * `setDbLimits` with `statementMs` (none for the migrator): it is cancelled when that has passed.
+ */
+function oneStatement(
+  sql: Sql,
+  role: DbRole,
+  text: string,
+  params: readonly unknown[] = [],
+): Promise<postgres.Row[]> {
+  return dbLimits()?.statementMs === undefined || role === 'migrator'
+    ? sql.unsafe(text, params as never[])
+    : onOneConnection(sql, statementTimeoutMs(), (run) => run(text, params));
 }
 
 /** The pool of one URL, opened on first use with the size of `kind`. */
@@ -252,11 +343,11 @@ function logRefetch(databaseId: string, role: DbRole): void {
  * `tenantPool` opened for the URL, else a new one. On a failure the pool is dropped and ended,
  * and the error carries neither the URL nor its password.
  */
-async function provenPool(url: string, kind: DatabaseKind): Promise<Sql> {
+async function provenPool(url: string, kind: DatabaseKind, role: DbRole): Promise<Sql> {
   const existing = pools.get(url)?.sql;
   const sql = existing ?? newPool(url, kind);
   try {
-    await sql.unsafe('select 1');
+    await oneStatement(sql, role, 'select 1');
   } catch (error) {
     if (pools.get(url)?.sql === sql) pools.delete(url);
     sql.end({ timeout: existing ? 5 : 0 }).catch(() => {});
@@ -271,6 +362,30 @@ async function provenPool(url: string, kind: DatabaseKind): Promise<Sql> {
   }
   // The pool `tenantPool` opened was evicted meanwhile, and so ended: a new one is opened.
   return keepPool(url, { sql: existing ? newPool(url, kind) : sql, sealed: true, proven: true });
+}
+
+/**
+ * `provenPool` in a process with `tenantConnections`. The pool is known from the start, so all who
+ * open it at once share its connections, and each proves it on a connection taken in its own name:
+ * one shared proof would let a transaction opened inside another one wait in the line of the outer
+ * ones. Only a refused password drops the pool: a place that did not come free says nothing of it.
+ */
+async function provenSharingPool(url: string, kind: DatabaseKind, role: DbRole): Promise<Sql> {
+  const sql = poolOfUrl(url, kind, true);
+  try {
+    await oneStatement(sql, role, 'select 1');
+  } catch (error) {
+    if (isAuthFailure(error) && pools.get(url)?.sql === sql) {
+      pools.delete(url);
+      endPool(sql);
+    }
+    throw scrubUrlError(error, url);
+  }
+  const open = pools.get(url);
+  // Dropped meanwhile to make room (`TENANT_POOL_MAX`): the URL authenticates all the same.
+  if (!open) return keepPool(url, { sql: newPool(url, kind), sealed: true, proven: true });
+  open.proven = true;
+  return usePool(url) as Sql;
 }
 
 /** The kind of a registry database for its pool's size: known, else read from the list. */
@@ -291,9 +406,12 @@ async function sealedPool(
 ): Promise<Sql> {
   const url = await databaseUrl(databaseId, role, env);
   if (pools.get(url)?.proven) return usePool(url) as Sql;
-  let opening = openings.get(url);
+  const shares = dbLimits()?.tenantConnections !== undefined;
+  let opening = shares
+    ? kindOf(databaseId, role, env).then((kind) => provenSharingPool(url, kind, role))
+    : openings.get(url);
   if (!opening) {
-    const started = kindOf(databaseId, role, env).then((kind) => provenPool(url, kind));
+    const started = kindOf(databaseId, role, env).then((kind) => provenPool(url, kind, role));
     opening = started;
     openings.set(url, started);
     const done = (): void => {
@@ -371,12 +489,12 @@ export async function tenantStatement(
 ): Promise<postgres.Row[]> {
   let again: Sql | undefined;
   try {
-    return await sql.unsafe(text, params as never[]);
+    return await oneStatement(sql, role, text, params);
   } catch (failure) {
     again = await poolAfterAuthFailure(sql, failure, databaseId, role, env);
     if (!again) throw failure;
   }
-  return again.unsafe(text, params as never[]);
+  return oneStatement(again, role, text, params);
 }
 
 /** The URLs whose pools serve a reporting copy, for `endReportingPools`. */
@@ -437,7 +555,7 @@ export async function reportingStatement(
           text,
           params,
         )
-      : await reportingPoolOfUrl(copyUrl, databaseId, env).unsafe(text, params as never[]);
+      : await oneStatement(reportingPoolOfUrl(copyUrl, databaseId, env), 'client', text, params);
   return rows.map((row) => ({ ...row }));
 }
 

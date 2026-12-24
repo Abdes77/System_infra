@@ -1,0 +1,339 @@
+// `setDbLimits` (Q45.112): a process that asks for it never holds more connections than it was
+// given, over all databases together, and no statement runs longer than its limit; one that does not
+// ask is as before. The setter works once per process, so every case starts a process of its own
+// (db-limits.child.ts); its connections are counted at the server, in `pg_stat_activity`, by this
+// one. Three databases of this file's own; the first is the platform's too.
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import postgres from 'postgres';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Env } from '../src/env.ts';
+import { newId } from '../src/id.ts';
+import { credentialAad, loadSecretKeys, sealSecret } from '../src/seal.ts';
+import { LOCAL_SUPERUSER } from '../src/testing.ts';
+import type { ChildConfig } from './db-limits.child.ts';
+import {
+  createScratch,
+  dropScratch,
+  envFor,
+  platformUrlFor,
+  SCRATCH_TIMEOUT_MS,
+} from './registry/scratch.ts';
+
+const root = fileURLToPath(new URL('../../..', import.meta.url));
+const childFile = fileURLToPath(new URL('./db-limits.child.ts', import.meta.url));
+const CASE_MS = 60_000;
+
+const run = randomBytes(4).toString('hex');
+const DEDICATED = `d${run}`;
+const RESTORE = `r${run}`;
+const REFUSED = `x${run}`;
+/** The databases by id, as the environment of the child names them. */
+const IDS = ['la', 'lb', 'lc'] as const;
+const scratch: string[] = [];
+let env: Env = {};
+let config: ChildConfig | undefined;
+let watcher: ReturnType<typeof postgres> | undefined;
+
+/** A URL of the client whose connections `pg_stat_activity` shows under `app`. */
+function urlOf(app: string, db: string, password?: string): string {
+  const url = platformUrlFor('client', db);
+  url.searchParams.set('application_name', app);
+  if (password) url.password = password;
+  return url.toString();
+}
+
+beforeAll(async () => {
+  for (const _ of IDS) scratch.push(await createScratch('erp_ts6a_limits_'));
+  const [first] = scratch as [string];
+  const ring = `k1:${randomBytes(32).toString('base64')}`;
+  const tenants = { la: newId(), lb: newId(), lc: newId() };
+  env = { ...envFor(first), DATABASE_SECRET_KEYS: ring };
+  // The limits of the test environment would hide those under test.
+  delete env.TENANT_STATEMENT_TIMEOUT_MS;
+  env.CLIENT_PLATFORM_DATABASE_URL = urlOf('platform', first);
+  IDS.forEach((id, i) => {
+    env[`CLIENT_TENANT_DATABASE_URL_${id.toUpperCase()}`] = urlOf(id, scratch[i] as string);
+    env[`MIGRATOR_TENANT_DATABASE_URL_${id.toUpperCase()}`] = platformUrlFor(
+      'migrator',
+      scratch[i],
+    ).toString();
+  });
+  config = {
+    tenants,
+    dedicated: DEDICATED,
+    restore: RESTORE,
+    refused: REFUSED,
+  };
+  for (const [i, name] of scratch.entries()) {
+    const sql = postgres(platformUrlFor('migrator', name).toString(), { max: 1, onnotice() {} });
+    try {
+      // A copy says it is the database `main`; without an id it serves the one it is named by.
+      await sql.unsafe(`delete from hosting.settings where key = 'database_id'`);
+      if (i > 0) continue;
+      await sql.unsafe(
+        `insert into platform.databases (id, region, kind, host, state)
+         select id, 'eu', kind, 'local', 'active'
+           from unnest($1::text[], $2::text[]) as t (id, kind)`,
+        [
+          [...IDS, DEDICATED, RESTORE, REFUSED],
+          ['shared', 'shared', 'shared', 'dedicated', 'restore', 'shared'],
+        ],
+      );
+      await sql.unsafe(
+        `insert into platform.plans (key, name) values ('testing', 'Testing')
+         on conflict (key) do nothing`,
+      );
+      for (const id of IDS) {
+        await sql.unsafe(
+          `insert into platform.tenants (id, name, subdomain, status, database_id, plan_key, created_at)
+           values ($1::uuid, 'Limits', $2, 'active', $3, 'testing', now())`,
+          [tenants[id], `l${tenants[id].replaceAll('-', '').slice(-20)}`, id],
+        );
+      }
+      const keys = loadSecretKeys({ DATABASE_SECRET_KEYS: ring });
+      for (const [id, url] of [
+        [DEDICATED, urlOf('dedicated', first)],
+        [RESTORE, urlOf('restore', first)],
+        [REFUSED, urlOf('refused', first, randomBytes(12).toString('hex'))],
+      ] as const) {
+        await sql.unsafe(
+          `insert into platform.database_credentials (database_id, role, sealed, key_id)
+           values ($1, 'client', $2, 'k1')`,
+          [id, sealSecret(url, credentialAad(id, 'client'), keys)],
+        );
+      }
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+  const url = platformUrlFor('migrator', 'postgres', LOCAL_SUPERUSER);
+  watcher = postgres(url.toString(), { max: 1, max_lifetime: null, onnotice() {} });
+}, SCRATCH_TIMEOUT_MS);
+
+afterAll(async () => {
+  await watcher?.end({ timeout: 5 });
+  for (const name of scratch) dropScratch(name);
+}, SCRATCH_TIMEOUT_MS);
+
+interface Seen {
+  answer: Record<string, never>;
+  /** The most connections open at one moment, by application name. */
+  most: Record<string, number>;
+  /** The most open to tenant databases at one moment, all together, and to the platform's. */
+  tenant: number;
+  samples: number;
+}
+
+/** Runs one scenario and counts the connections of its process at the server all the while. */
+async function scenario(name: string): Promise<Seen> {
+  const childEnv = { ...env, TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json') };
+  const child = spawn(
+    process.execPath,
+    ['--import', 'tsx', childFile, name, JSON.stringify(config)],
+    {
+      cwd: root,
+      env: childEnv as NodeJS.ProcessEnv,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
+  let out = '';
+  let err = '';
+  child.stdout.on('data', (chunk) => {
+    out += chunk;
+  });
+  child.stderr.on('data', (chunk) => {
+    err += chunk;
+  });
+  let ended = false;
+  const exit = new Promise<number | null>((resolve) => {
+    child.once('close', (code) => {
+      ended = true;
+      resolve(code);
+    });
+  });
+  const seen: Seen = { answer: {}, most: {}, tenant: 0, samples: 0 };
+  try {
+    while (!ended) {
+      const rows =
+        (await watcher?.unsafe(
+          `select application_name as app, count(*)::int as n from pg_stat_activity
+            where datname = any($1::text[]) and usename = 'erp_client' group by 1`,
+          [scratch],
+        )) ?? [];
+      seen.samples += 1;
+      let tenant = 0;
+      for (const { app, n } of rows as unknown as { app: string; n: number }[]) {
+        seen.most[app] = Math.max(seen.most[app] ?? 0, n);
+        if (app !== 'platform') tenant += n;
+      }
+      seen.tenant = Math.max(seen.tenant, tenant);
+    }
+  } finally {
+    if (!ended) child.kill('SIGKILL');
+  }
+  expect([await exit, err.replaceAll(/^db\.credential_refetch .*\n/gm, '')]).toEqual([0, '']);
+  seen.answer = JSON.parse(out).answer;
+  return seen;
+}
+
+describe('setDbLimits', () => {
+  it(
+    'without a call the pools are of 10, 3, 2 and 4 connections and a statement has 10 s',
+    async () => {
+      const { answer, most } = await scenario('none');
+      expect(most).toEqual({ la: 10, dedicated: 3, restore: 2, platform: 4 });
+      expect(answer).toEqual({ limits: null, timeout: '10s' });
+    },
+    CASE_MS,
+  );
+
+  it(
+    '60 transactions at once over three databases never hold more than 3 connections, the idle ones too, and all end',
+    async () => {
+      const { answer, most, tenant, samples } = await scenario('sixty');
+      expect(answer).toEqual({ done: 100, failed: [] });
+      expect(samples).toBeGreaterThan(20);
+      expect(tenant).toBe(3);
+      expect(most.platform).toBeLessThanOrEqual(2);
+      // The databases beyond the three had their turn.
+      expect(Object.keys(most)).toEqual(expect.arrayContaining(['la', 'lb', 'lc']));
+    },
+    CASE_MS,
+  );
+
+  it(
+    'three outer transactions that each open inner ones end; one inside an inner one is refused at once',
+    async () => {
+      const { answer, tenant } = await scenario('nested');
+      const ok = expect.objectContaining({ ok: true });
+      expect(answer).toMatchObject({
+        three: [ok, ok, ok],
+        inInner: { ok: false, name: 'Error', message: expect.stringMatching(/inside another one/) },
+        around: ok,
+        free: ok,
+        later: ok,
+      });
+      expect((answer.inInner as { ms: number }).ms).toBeLessThan(500);
+      expect(tenant).toBeLessThanOrEqual(3);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'with one connection an inner transaction is refused at once and the outer ones end',
+    async () => {
+      const { answer, tenant } = await scenario('one');
+      const ok = expect.objectContaining({ ok: true });
+      expect(answer).toMatchObject({ inner: { ok: false, name: 'Error' }, outer: [ok, ok, ok] });
+      expect((answer.inner as { ms: number }).ms).toBeLessThan(500);
+      expect(tenant).toBe(1);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a statement of 5 s ends after 2 s on both databases, and its connection serves on',
+    async () => {
+      const { answer, most, tenant } = await scenario('statement');
+      expect(answer).toMatchObject({
+        tenant: { ok: false, code: '57014' },
+        sameTenantConnection: true,
+        single: { ok: false, unavailable: true },
+        platform: {
+          ok: false,
+          unavailable: true,
+          message: expect.stringMatching(/within 2000 ms/),
+        },
+        samePlatformConnection: true,
+        // Inside a transaction that had begun: never "try again" (connection-failure.ts).
+        transaction: { ok: false, unavailable: false },
+        open: false,
+        rolledBack: { ok: false, code: '22012' },
+        openLater: false,
+        waited: { ok: false, unavailable: true },
+        timeouts: ['2s', '700ms', '0'],
+      });
+      for (const key of ['tenant', 'single', 'platform', 'transaction', 'waited']) {
+        const { ms } = answer[key] as unknown as { ms: number };
+        expect([key, ms > 1900 && ms < 4000]).toEqual([key, true]);
+      }
+      expect(tenant).toBeLessThanOrEqual(2);
+      expect(most.platform).toBe(1);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a cancel that comes late never reaches the next statement of the connection',
+    async () => {
+      const { answer } = await scenario('cancels');
+      expect(answer).toMatchObject({ hit: [] });
+      expect(answer.limited).toBeGreaterThan(0);
+      expect(answer.passed).toBeGreaterThan(0);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'throws for a second call, for wrong values and after the first connection',
+    async () => {
+      const { answer } = await scenario('setter');
+      expect(answer).toEqual({
+        wrong: [true, true, true, true, true, true],
+        unknown: true,
+        none: true,
+        twice: true,
+        isCopy: true,
+        shared: { tenantConnections: 3 },
+        copyTwice: true,
+      });
+      const late = await scenario('late');
+      expect(late.answer).toEqual({ platform: true, limits: null });
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a slot opens its next connection only once the last has closed, whatever ends, fails or nests',
+    async () => {
+      const { answer } = await scenario('slots');
+      expect(answer).toMatchObject({
+        most: 3,
+        other: [],
+        late: { ok: false, code: 'TENANT_BUSY' },
+        openThen: 3,
+        back: { ok: true },
+        open: 0,
+      });
+      // Refused are only those inside an inner one, never an outer or an inner one.
+      expect(Math.min(...(answer.refusedAt as number[]))).toBeGreaterThan(2);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'waits in order of arrival, as long as for a place of the tenant, and every connection comes back',
+    async () => {
+      const { answer, tenant } = await scenario('waits');
+      expect(answer).toMatchObject({
+        busy: { ok: false, code: 'TENANT_BUSY' },
+        isBusy: true,
+        order: [1, 2, 3, 4, 5],
+        evicted: 9,
+        after: 1,
+        left: '',
+      });
+      const { ms } = answer.busy as unknown as { ms: number };
+      expect(ms).toBeGreaterThan(350);
+      expect(ms).toBeLessThan(2000);
+      expect(answer.bad).toEqual(
+        Array.from({ length: 4 }, () => ['28P01', 'CALLER', '22012']).flat(),
+      );
+      expect(tenant).toBeLessThanOrEqual(2);
+    },
+    CASE_MS,
+  );
+});

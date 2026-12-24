@@ -170,6 +170,11 @@ export function setTenantWorkWaitMs(ms: number | null): void {
   shared().waitMs = ms;
 }
 
+/** The wait of this process in ms; the connections of `setDbLimits` are waited for as long. */
+export function tenantWorkWaitMs(): number {
+  return shared().waitMs ?? TENANT_WORK_WAIT_MS;
+}
+
 function placeOf(tenantId: string, work: TenantWork): TenantWorkPlace {
   let held = true;
   return {
@@ -197,7 +202,7 @@ export function takeTenantWorkPlace(tenantId: string): Promise<TenantWorkPlace> 
     work.inUse += 1;
     return Promise.resolve(placeOf(tenantId, work));
   }
-  const waitMs = shared().waitMs ?? TENANT_WORK_WAIT_MS;
+  const waitMs = tenantWorkWaitMs();
   return new Promise<TenantWorkPlace>((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const waiter: Waiter = {

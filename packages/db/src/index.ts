@@ -34,6 +34,7 @@ export {
   datedPartsDatabaseIds,
   datedPartsStatus,
 } from './dated-parts.ts';
+export { type DbLimits, setDbLimits } from './db-limits.ts';
 export { currentDbRole, setDbRole } from './db-role.ts';
 export {
   type ApplyGeneratedOptions,

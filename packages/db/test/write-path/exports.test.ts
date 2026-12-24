@@ -156,6 +156,9 @@ const ENTRY_FUNCTIONS = [
   'restoreStagePut',
   // TS6AS03: pure (see credentialAad).
   'sealSecret',
+  // TWS1S03b (Q45.112): holds the process to a few connections and a time per statement; takes
+  // numbers, answers nothing and opens nothing.
+  'setDbLimits',
   'setDbRole',
   // T06CS03 (part 6, 2.9): the cap on database work per tenant. The setter of a tenant's cap and
   // the two readers of its counters change numbers in memory only; the pure helper reads limits.
