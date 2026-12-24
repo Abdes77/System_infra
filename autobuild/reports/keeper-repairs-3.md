@@ -1,7 +1,7 @@
 # Keeper repairs 3: two faults of the tenant restore
 
 Branch `claude/keeper-repairs-3-c`, from main 615c860cc. Design: `docs/DECISIONS.md` KR3-1 to
-KR3-12. Causes: `autobuild/FINDINGS.md`. No migration.
+KR3-19. Causes: `autobuild/FINDINGS.md`. No migration.
 
 ## Fault 1: a version came back (need A12-54-3; orders 319 and 350)
 
@@ -68,6 +68,21 @@ KR3-12. Causes: `autobuild/FINDINGS.md`. No migration.
 - (e) The new `versions` was shown to readers who do not get the counts beside it. Repaired
   (`COUNTS_OF_ALL`), with a test in `packages/server/test/procedures/audit.test.ts`.
 
+## What the independent review found, and the answer
+
+Review: `autobuild/reports/keeper-repairs-3.review.md` (findings, plants, what was not checked).
+
+- M1 (must), repaired: import schedules, playbook sections and website sources are deleted for good,
+  so their last version was in no table and came back. The swap now also counts the version named
+  by the entry of the change that deleted the row (KR3-18). `knowledge.source.remove` names it from
+  now on (`packages/server/src/knowledge/sources.ts`, one line). The new case is red without it.
+- S1, repaired in the swap: it waits 500 ms at a time for writes under way, so it does not hold up
+  later saves (KR3-14). Not changed: a save that passes its own limit still answers 500; that is
+  how the API answers every such timeout (`FINDINGS.md`).
+- S2, repaired: point (e) above. S3: tests added, except for `undoAt` (a try of the swap begins at
+  most 500 ms before it has the lock, so the two clocks no longer differ in a way a test can see).
+- S4, repaired: only the record table in use is raised (KR3-19). S5: KR3-2 says it now.
+
 ## Cost and what remains
 
 - Rehearsal with 20,000 records on this machine (one run each): swap 825 ms on main's code,
@@ -76,4 +91,5 @@ KR3-12. Causes: `autobuild/FINDINGS.md`. No migration.
 - A row with a fixed key in a settings table (`module_settings`, `knowledge_playbook_overrides`,
   `schedule_settings`, `inbox_settings`) that a restore removed and a user makes again starts at
   version 1; its old versions can be met again. Records cannot: their ids are new.
+- A website source removed before this repair has no version in its audit entry.
 - Nothing was restored in a hosted database.
