@@ -149,7 +149,7 @@
     "TVSP2S08",
     "TVSP2S09"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01CXZZqDapvmx32a23znQqxS",
   "runner_started_at": "2026-12-18T10:20:00Z",
   "taken_over_at": "2026-12-24T04:03:43Z"
 }
