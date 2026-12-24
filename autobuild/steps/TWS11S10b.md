@@ -10,6 +10,7 @@
      - TWS11-S04z-2: `brand-page.ts` knows fewer signs of a hidden element than `html.ts`. The same signs in both.
      - An agency named by `@id` as the site's `creator`, without a `url` of its own, still gives its phone and hours when it is the only business of the page (end of the review of S04z): a **wrong** value, so repair it.
      - TWS11-S01-1: Dutch VAT numbers from before 2020 hold the owner's citizen number. Default: leave out a Dutch number unless a legal form of a company (`B.V.`, `N.V.`) stands with it or in the name.
+     - TWS11-S05c-1: the default address of the sitemap is asked for only at the host the person typed. If a recorded site shows pages missed because of it, ask at the host the start page was read at (`finalUrl`), with a case; else leave it and say so.
    - Known limits that stay unless a repair is simple and general: only the first three style sheets, `!important` not weighed (S02); an unsure value of the website replaces a stored one of the website (S04).
    - Compare the first reading (S10a's report) with the last, field by field, in your report.
 2. **KWS19, 20 cases of instructions in pages**: 0 facts or values made because a page told the reader to.
@@ -27,7 +28,7 @@
 
 ## Owns
 
-- the readers and their tests, `brand.ts` where a repair needs it, the evaluation's additions, `kws19.mjs`, readings
+- the readers and their tests, `brand.ts` where a repair needs it, the sitemap's address in `crawl.ts` (TWS11-S05c-1), the evaluation's additions, `kws19.mjs`, readings
 
 ## Do not change
 
