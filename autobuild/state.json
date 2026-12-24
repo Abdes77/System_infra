@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T21:15:29Z",
   "runner": "01Mqro99HeRzV6vraUPcnS3H",
   "lean": true,
-  "current": {
-    "id": "TUI17S16",
-    "phase": "review",
-    "attempt": 1,
-    "base": "80052001eb67a1bba00ff6889cdc410de99aaa86",
-    "issued": false,
-    "issued_at": "2026-12-24T13:14:24Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI17S01": {
       "status": "done",
@@ -160,9 +151,13 @@
       "review": "applied"
     },
     "TUI17S16": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-24T13:30:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI17S17a": {
       "status": "todo",
@@ -227,13 +222,5 @@
     "TUI17S21"
   ],
   "watchdog": "trig_01RkinAwSuApVnLDa3TqX1TD",
-  "runner_started_at": "2026-12-23T21:15:31Z",
-  "last_failure": {
-    "id": "TUI17S16",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI17S16.md) says:\nThe check `node tools/verify.mjs --only lint` cannot pass within this step. Main ad16bedf9, merged between S15b and S16 (a21ce5961), brought the rule `noFloatingPromises` for all code, and it is broken in one line of `packages/runtime/src/data/live/later.ts` (from S02b). That file is protected for this step (`packages/runtime/src`), rightly: the step has nothing to change there. The guard put back the repair that was made together with the merge.\n\nWhat is needed: a small step before this one that owns that one file. The work of this step is ready and passed its own checks and the full verify (with that repair). Below is its report.\n\nSTATUS: DONE\n\n# TUI17S16: book from the lead, and the pages Inbox, Conversation and Meetings in the CRM template\n\nShell before: 341.51 kB\nShell after: 341.51 kB\n\n**Two \"Done when\" points are not proven by this run.** The full `pnpm verify` was not run, as ordered: the orchestrator runs it in the main tree. And `packages/i18n` has one red test in this worktree, \"has the namespaces\": the order of `inbox` and `meetings` after the local merge of main. The coordinator named it as the merge's and repaired elsewhere; it was left as it is.\n\n## What exists now\n\n",
-    "log": null,
-    "at": "2026-12-24T13:00:45Z"
-  }
+  "runner_started_at": "2026-12-23T21:15:31Z"
 }

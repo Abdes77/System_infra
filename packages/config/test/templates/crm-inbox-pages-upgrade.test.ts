@@ -146,6 +146,32 @@ describe.each([
   });
 });
 
+describe('a menu entry the workspace removed', () => {
+  it.each([
+    ['whole objects', false],
+    ['differences', true],
+  ])('stays away in the upgrade, over %s', (_, patches) => {
+    const doc = docOf([{ op: 'remove', id: NAV_NOTES } as DraftOp], patches);
+    const plan = planUpgrade({ layers: [before], doc }, target);
+    expect(plan.issues).toEqual([]);
+    expect(plan.doc).toEqual(doc);
+    const labels = (features: string[]) =>
+      resolveConfig({ layers: [target], doc: plan.doc, features }, [ADMIN], {
+        id: '0190f1aa-0000-7000-8000-000000000001',
+      }).navigation.map((i) => i.label.en);
+    expect(labels(FEATURES)).toEqual([
+      'Dashboard',
+      'Inbox',
+      'Sales',
+      'Tasks',
+      'Meetings',
+      'Settings',
+    ]);
+    // Without the features the menu is what it was before the upgrade.
+    expect(labels(['core'])).toEqual(['Dashboard', 'Sales', 'Tasks', 'Settings']);
+  });
+});
+
 describe('a page of the workspace under the key of a new one', () => {
   it('cannot be made: a key without "x_" is the template’s', () => {
     for (const key of ['inbox', 'meetings']) {

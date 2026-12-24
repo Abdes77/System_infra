@@ -230,6 +230,62 @@ describe('a meeting with a lead', () => {
     expect(typed()).toEqual({ ...FILLED, title: 'Site visit', phone: '' });
   });
 
+  it('fills in anew what nobody changed, when the lead is another by then', async () => {
+    const w = workspace();
+    const ada = addLead(w, ADA);
+    const bob = addLead(w, { name: 'Bob' });
+    const m = await open(w, ada);
+    await press(bookButton());
+    expect(typed()).toEqual(FILLED);
+    await press(drawer()?.querySelector<HTMLElement>('[data-day="2027-01-05"] button'));
+    await close();
+
+    // The lead is read again when it is opened again.
+    await act(async () => m.setVars({ lead: bob }));
+    await settle();
+    w.inbox.colleagueChanges(ada, {
+      [fieldIdOf('lead', 'name')]: 'Ada King & Sons',
+      [fieldIdOf('lead', 'email')]: 'ada@new.test',
+      [fieldIdOf('lead', 'phone')]: null,
+    });
+    await act(async () => m.setVars({ lead: ada }));
+    await settle();
+    await press(bookButton());
+    expect(typed()).toEqual({
+      ...FILLED,
+      title: 'Meeting with Ada King & Sons',
+      name: 'Ada King & Sons',
+      email: 'ada@new.test',
+      phone: '',
+    });
+    // The day that was chosen is still chosen.
+    const day = drawer()?.querySelector('[data-day="2027-01-05"]');
+    expect(day?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('knows a booking without an answer again after the drawer was closed', async () => {
+    const w = workspace();
+    await open(w, addLead(w, ADA));
+    await press(bookButton());
+    await press(drawer()?.querySelector<HTMLElement>('[data-day="2027-01-05"] button'));
+    await press(drawer()?.querySelector<HTMLElement>('[type="radio"]'));
+    // The first call and its two repeats.
+    for (let i = 0; i < 3; i += 1) w.meetings.loseNext('schedule.book');
+    await press(drawer()?.querySelector<HTMLElement>('[type="submit"]'));
+    for (let i = 0; i < 3; i += 1) {
+      await act(async () => vi.advanceTimersByTimeAsync(5000));
+      await settle();
+    }
+    expect(named('Try again', drawer())).toBeTruthy();
+    await close();
+    await press(bookButton());
+    expect(typed()).toEqual(FILLED);
+    await press(named('Try again', drawer()));
+    // The meeting of the first press, and no second one.
+    expect(drawer()).toBeNull();
+    expect(w.meetings.bookings()).toHaveLength(1);
+  });
+
   it('gives the focus back to the button', async () => {
     const w = workspace();
     await open(w, addLead(w, ADA));
@@ -286,6 +342,29 @@ describe('who is offered it', () => {
       expect(actions()).toBeNull();
       await m.unmount();
     }
+  });
+
+  it('nobody whose every booking the server refuses', async () => {
+    const w = workspace();
+    const leadId = addLead(w, ADA);
+    const no = { allow: false } as const;
+    for (const access of [
+      { create: no },
+      // The free times are made from the bookings the member may read.
+      { read: no },
+      ...['title', 'starts_at', 'ends_at', 'status'].map((key) => ({ readonly: [key] })),
+    ] satisfies TypeAccess[]) {
+      const m = await open(w, leadId, { access: { schedule_booking: access } });
+      expect(header().textContent).toContain('Ada Lovelace');
+      expect(actions(), JSON.stringify(access)).toBeNull();
+      await m.unmount();
+    }
+    // The other fields a booking can do without.
+    await open(w, leadId, {
+      access: { schedule_booking: { readonly: ['customer_email', 'location'], hide: ['notes'] } },
+    });
+    expect(bookButton()).toBeTruthy();
+    expect(w.meetings.calls).toEqual([]);
   });
 
   it('nobody before the lead is read, or for a lead that is not there', async () => {
