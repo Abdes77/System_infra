@@ -97,6 +97,17 @@ This guards a person's decisions: you did not see the work, so do not go by the 
 member of the plan nobody listed, two tables of one type, a reference to a settled table, a repeated column name, `match`). Follow each new function to all its callers, and every caller of `savePlan`.
 The review report lists what you ran, what you tried and what you only read, also when you change no code.
 
+**Two repairs asked of the reviewer** (orchestrating session, 24 December 2026, after the build; each with a test that is red before it):
+
+1. **`settled_by_person` only where the model wanted something else.** The build gives it also when the model only agreed with the person. The screen shows this code at the column as "the assistant would have read this the
+   other way", which would then be untrue. An answer that leaves a settled column or table exactly as it is stands neither in `taken` nor in `dropped`: nothing was lost, so no word is owed. Correct the comment of `dropped`, the
+   line of docs/DECISIONS.md and the report's text with it.
+2. **A person who corrects the type of a table has not left its columns out on purpose.** The build counts every column in use as settled then; when the screen drops the fields of the old type, the model never maps
+   those columns again, and mapping them for the new type is just what the person wants next. So: in a save that changes the type of a table that stays in the plan, a column that had fields before and has none after is not settled by that save
+   (and an earlier settlement of it, which was about the old type, goes), unless `checked` names it. The type itself is settled, and so is every column the person gave a field under the new type. A column left out while the type stays is settled as built.
+   Show with a test through the procedures that after such a save the next turn may map those columns when they are asked about. If the model's side does not ask about them because the stored list has no open item for them, say so in the report under
+   `For the chain session:`, with what a screen has to do instead; build nothing for it here.
+
 ## Your full run and the gate
 
 The gate does not run the whole `pnpm verify` (it takes about 3,100 s here; `autobuild/CHAIN_C.md` difference 8). It runs the checks named in "Done when" and typecheck, lint and check. You run the whole one
