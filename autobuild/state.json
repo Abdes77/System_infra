@@ -4,17 +4,7 @@
   "started_at": "2026-12-23T02:45:09Z",
   "runner": "01Mqro96R6a23LRMS9X7hfej",
   "lean": true,
-  "current": {
-    "id": "T15US04b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "d23102559405dfdb5c9ad62fec000c690ec3e1ca",
-    "issued": false,
-    "issued_at": "2026-12-23T19:09:33Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "27dec93433507f706d492b84e503317b9d8fd325"
-  },
+  "current": null,
   "steps": {
     "T15US01": {
       "status": "done",
@@ -105,8 +95,12 @@
       "review": "applied"
     },
     "T15US04b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T00:39:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T15US04c": {
       "status": "todo",
@@ -136,5 +130,5 @@
   ],
   "watchdog": "trig_01FBcqCoCdZn1PcxesXBgfqG",
   "runner_started_at": "2026-12-23T02:45:14Z",
-  "reason": "between build and review: helper"
+  "reason": "between steps"
 }
