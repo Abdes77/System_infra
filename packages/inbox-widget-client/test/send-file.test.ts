@@ -496,6 +496,16 @@ describe('a PUT that fails', () => {
     expect(work(page)).toEqual(['hash', 'start', 'put', 'put', 'post']);
   });
 
+  it.each([201, 204])('put: %i is a success too', async (status) => {
+    const { page } = await opened();
+    page.wire.put = async (go) => {
+      await go();
+      return { status };
+    };
+    await page.client.sendFile(fileOf());
+    expect(work(page)).toEqual(['hash', 'start', 'put', 'post']);
+  });
+
   it('put: one that takes nearly two minutes is good', async () => {
     const { w, page } = await opened();
     const hold = gate();
@@ -1076,6 +1086,50 @@ describe('a session that ends or waits', () => {
     expect(page.of('post')[0]?.token).toBe(page.token());
   });
 
+  it('session: a new one while the file is read is the one it goes to', async () => {
+    const { w, page } = await opened();
+    const renewed = gate();
+    change(page, 'session', async (go) => {
+      await renewed.opened;
+      return go();
+    });
+    const read = gate();
+    const file = fileOf();
+    const bytes = async () => {
+      await read.opened;
+      return file.bytes();
+    };
+    const sent = page.client.sendFile({ ...file, bytes });
+    await w.settle();
+    w.server.revoke(page.token());
+    await w.advance(9 * SECOND);
+    expect(page.of('session')).toHaveLength(2);
+    read.open();
+    await w.settle();
+    // Hashed, and waiting: the start needs the session.
+    expect(work(page)).toEqual(['hash']);
+    renewed.open();
+    await sent;
+    expect(work(page)).toEqual(['hash', 'start', 'put', 'post']);
+    expect(page.of('post').map((c) => c.token)).toEqual([page.token(), page.token()]);
+  });
+
+  it('session: a file ends the long wait for the next session check, like a text', async () => {
+    const { w, page } = await opened();
+    w.server.setOffline(true);
+    await w.advance(2 * MINUTE);
+    expect(page.status()).toBe('reconnecting');
+    w.server.setOffline(false);
+    const checks = page.of('session').length;
+    const began = w.seconds();
+    const sent = page.client.sendFile(fileOf());
+    await w.advance(3 * SECOND);
+    await sent;
+    expect(page.of('session')).toHaveLength(checks + 1);
+    expect((page.of('session').at(-1)?.at as number) - began).toBeLessThanOrEqual(3);
+    expect(w.server.messages()).toHaveLength(1);
+  });
+
   it('session: in the state profile a file waits for the name', async () => {
     const w = createWorld();
     const page = w.page({ nameRequired: true });
@@ -1217,6 +1271,26 @@ describe('what may be sent', () => {
     page.client.stop();
     expect(await rejection(page.client.sendFile(fileOf()))).toMatchObject({ code: 'not_started' });
     expect(page.steps).not.toContain('start');
+  });
+
+  it('unreadable: a file whose bytes never come is failed after two minutes, and the next goes', async () => {
+    const { w, page } = await opened();
+    const failure = rejection(
+      page.client.sendFile({ ...fileOf(), bytes: () => never<Uint8Array>() }),
+    );
+    const next = page.client.sendFile(fileOf('b.txt'));
+    await w.advance(2 * MINUTE - 1);
+    expect(shown(page)).toEqual(['a.txt||sending', 'b.txt||sending']);
+    expect(work(page)).toEqual([]);
+    await w.advance(1);
+    expect(await failure).toMatchObject({
+      code: 'invalid_input',
+      field: 'file',
+      localId: 'local:1',
+    });
+    await next;
+    expect(work(page)).toEqual(['hash', 'start', 'put', 'post']);
+    expect(w.server.messages().map((m) => m.file)).toEqual(['b.txt']);
   });
 
   it.each([

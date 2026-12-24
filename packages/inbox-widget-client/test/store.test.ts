@@ -167,6 +167,9 @@ describe('token store', () => {
     failing.length = 0;
     store.write('next.3');
     expect(data.get(entry)).toBe('{"v":1,"token":"next.3"}');
+    // The storage counts again, also for what another tab writes there.
+    createTokenStore({ storage, origin, key }).write('tab.4');
+    expect(store.read()).toBe('tab.4');
   });
 
   it('store-broken: a storage that cannot be read gives the last known token', () => {
