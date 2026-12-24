@@ -2165,3 +2165,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | TWS5S13 | KWS15 | 0 | target met; 27 cases, 0 failed |
 | 2026-12-24 | TWS5S11 | KWS14 | 0 | target met; 70 cases, 0 failed |
 | 2026-12-24 | TWS5S11 | KWS15 | 0 | target met; 27 cases, 0 failed |
+| 2026-12-24 | TWS5S11 | KWS14 | 0 | target met; 70 cases, 0 failed |
+| 2026-12-24 | TWS5S11 | KWS15 | 0 | target met; 27 cases, 0 failed |

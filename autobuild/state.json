@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T03:59:53Z",
   "runner": "016VpDmna8pLcaZQ8EC4eVau",
   "lean": true,
-  "current": {
-    "id": "TWS5S13",
-    "phase": "review",
-    "attempt": 1,
-    "base": "122833eaa75c86f7d8d0d5dab40a7a3b2045b7f3",
-    "issued": false,
-    "issued_at": "2026-12-24T00:16:39Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS5S01": {
       "status": "done",
@@ -112,8 +103,15 @@
       "review": "applied"
     },
     "TWS5S13": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/server/test/knowledge packages/server/test/inbox/ai packages/server/test/isolation packages/db/test/tenant-tables.test.ts packages/server/test/procedures/knowledge.test.ts"
+      ],
+      "done_at": "2026-12-24T02:47:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS5S14": {
       "status": "todo",
@@ -148,5 +146,6 @@
   ],
   "watchdog": "trig_01HVQ8c6qdQpPzoaizZ35QaK",
   "runner_started_at": "2026-12-23T03:59:56Z",
-  "taken_over_at": "2026-12-23T07:11:37Z"
+  "taken_over_at": "2026-12-23T07:11:37Z",
+  "reason": "correcting the briefs of TWS5S14 and TWS5S16 (Plan changes needed of TWS5S13)"
 }
