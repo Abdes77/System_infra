@@ -6,7 +6,7 @@ import type { RestoreRunDetail } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../../../api';
 import { issueText } from '../../page-parts';
 import { ConfirmCare } from '../confirm';
@@ -25,6 +25,10 @@ const openRunOf = (page: Awaited<ReturnType<typeof newestRun>> | undefined) => {
   const newest = page?.rows[0];
   return newest && !ENDED.has(newest.state) ? newest : null;
 };
+
+/** Whether a call of `tenantRestore` was refused because restoring is switched off. */
+export const isFeatureOff = (error: unknown): boolean =>
+  (error as { data?: { reason?: unknown } } | null)?.data?.reason === 'feature_off';
 
 export const runHref = (tenantId: string, runId: string) =>
   `/tenants/${tenantId}?tab=restore&run=${encodeURIComponent(runId)}`;
@@ -59,6 +63,12 @@ export function RestoreSwitch({
     refetchOnMount: 'always',
   });
   const open = openRunOf(newest.data);
+  const box = useRef<HTMLDivElement>(null);
+  // Somebody else switched restoring off since: the customer is read again, and the tab says so.
+  const off = isFeatureOff(newest.error);
+  useEffect(() => {
+    if (off) void client.invalidateQueries({ queryKey: ['tenants', 'overrides', tenantId] });
+  }, [off, tenantId, client]);
 
   const change = useMutation({
     mutationFn: async (to: 'allow' | 'stop') => {
@@ -116,7 +126,15 @@ export function RestoreSwitch({
     body = (
       <div role="alert" data-slot="guard" className="flex flex-wrap items-center gap-3 text-sm">
         <p className="m-0">{t('restore.switch.unread')}</p>
-        <Button type="button" variant="outline" onClick={() => void newest.refetch()}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            // The button goes away with the answer; the focus stays at its place.
+            box.current?.focus();
+            void newest.refetch();
+          }}
+        >
           {t('pageParts.retry')}
         </Button>
       </div>
@@ -151,7 +169,12 @@ export function RestoreSwitch({
   }
 
   return (
-    <div data-slot="restore-switch" className="flex min-w-0 flex-col gap-2">
+    <div
+      ref={box}
+      tabIndex={-1}
+      data-slot="restore-switch"
+      className="flex min-w-0 flex-col gap-2 outline-none"
+    >
       {enabled ? <p className="m-0 text-sm font-semibold">{t('restore.switch.allowed')}</p> : null}
       {body}
       <ConfirmCare

@@ -11,12 +11,19 @@ import { api, errorCode, tenantQuery } from '../../../../api';
 import { PageState, useMay } from '../../../page-parts';
 import { bothZones, browserZone } from '../moment';
 import { RestoreReport } from '../report-view';
-import { newestRunKey } from '../switch';
+import { isFeatureOff, newestRunKey } from '../switch';
 
 /** How often an open run is read again. */
 const AGAIN_MS = 3000;
 /** In these states nothing moves without somebody. */
 const STILL: ReadonlySet<string> = new Set(['done', 'failed', 'cancelled', 'needs_command']);
+/** A run that is refused so is refused again: it is not asked for by a timer. */
+const REFUSED: ReadonlySet<string> = new Set([
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'VALIDATION',
+  'UNAUTHENTICATED',
+]);
 /** The states in which a real run has counted everything; a preview has when it is done. */
 const COUNTED: ReadonlySet<string> = new Set([
   'staging',
@@ -35,7 +42,7 @@ export function RestoreRun({ runId }: { runId: string }) {
     queryFn: () => api.tenantRestore.get({ runId }),
     gcTime: 0,
     refetchInterval: ({ state }) =>
-      errorCode(state.error) === 'FORBIDDEN' || (state.data && STILL.has(state.data.state))
+      REFUSED.has(errorCode(state.error) ?? '') || (state.data && STILL.has(state.data.state))
         ? false
         : AGAIN_MS,
   });
@@ -47,8 +54,7 @@ export function RestoreRun({ runId }: { runId: string }) {
   }, [ended, client]);
   // Somebody switched restoring off since: the customer is read again, and the tab says so.
   const { tenantId } = useParams({ strict: false });
-  const off =
-    (query.error as { data?: { reason?: unknown } } | null)?.data?.reason === 'feature_off';
+  const off = isFeatureOff(query.error);
   useEffect(() => {
     if (off) void client.invalidateQueries({ queryKey: ['tenants', 'overrides', tenantId] });
   }, [off, tenantId, client]);

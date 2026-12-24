@@ -4,6 +4,7 @@
 import type { AuditEntry } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
+import { useRef } from 'react';
 import { useFormat } from '../../../routes/operations/format';
 import { lastKnownRuns } from './last-known';
 import { Link } from './link';
@@ -34,8 +35,10 @@ export interface OffViewProps {
 
 export function OffView({ log, opened, staffName, auditHref, onNavigate }: OffViewProps) {
   const { t } = useTranslation('admin');
+  const section = useRef<HTMLElement>(null);
   return (
     <section
+      ref={section}
       data-slot="restore-off"
       aria-labelledby="restore-off-title"
       tabIndex={-1}
@@ -51,7 +54,15 @@ export function OffView({ log, opened, staffName, auditHref, onNavigate }: OffVi
         log.isError ? (
           <div role="alert" className="flex flex-wrap items-center gap-3">
             <p className="m-0 text-sm text-destructive">{t('restore.off.failed')}</p>
-            <Button type="button" variant="outline" onClick={log.onRetry}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                // The button goes away while the log is read again; the focus stays at its place.
+                section.current?.focus();
+                log.onRetry();
+              }}
+            >
               {t('pageParts.retry')}
             </Button>
           </div>

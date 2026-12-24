@@ -10445,3 +10445,5 @@ Where the design leaves the first cut or the build report; all decisions with th
 - TUI19S08: the first `run/index.tsx` reads an open run again every 3 s, so that a preview's report appears without a reload; TUI19S09 owns the folder from then on.
 - TUI19S08: the heading of a customer's page takes the focus by program (`data-slot="page-title"`), so that the focus has a place when the switch's button goes away (review of S02a, point 1).
 - TUI19S08: packages/records/test/rollup/store-answer.test.ts hit its time limit under load, 3 of 3 alone.
+- TUI19S08 review: the restore tab waits for its own reading of `overrides.get` and does not draw by an answer another tab left in the cache, because by a stale one it would call `tenantRestore` for a customer who is switched off, or write a row into the audit log of one who is allowed.
+- TUI19S08 review: in the report the tables whose rows go or come back stand before the unchanged ones, because only the first ten are open.

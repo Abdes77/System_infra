@@ -5,7 +5,7 @@ import type { AuditEntry, RestoreRunDetail } from '@erp/api-contract-admin';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { lastKnownRuns } from '../src/views/care/restore/last-known';
-import { bothZones, typedMoment } from '../src/views/care/restore/moment';
+import { bothZones, browserZone, typedMoment } from '../src/views/care/restore/moment';
 import { RestoreReport } from '../src/views/care/restore/report-view';
 import {
   type Answers,
@@ -301,6 +301,23 @@ describe('the guard of "Stop allowing"', () => {
     staff.answers['tenantRestore.list'] = list();
     await click(button(document.body, tx('pageParts.retry')));
     await until(() => button(document.body, tx('restore.switch.stop')));
+    // The button that was pressed is gone: the focus stayed at its place.
+    expect(document.activeElement?.getAttribute('data-slot')).toBe('restore-switch');
+  });
+
+  it('turns the tab to "switched off" when the runs answer so', async () => {
+    let enabled = true;
+    const { staff } = await open(ADDRESS, OWNER, {
+      ...answersOf(true),
+      'overrides.get': () => overrides(enabled),
+      'tenantRestore.list': () => {
+        enabled = false;
+        return refusal('FORBIDDEN', { reason: 'feature_off' });
+      },
+    });
+    await until(() => expect(text()).toContain(tx('restore.off.text')));
+    expect(document.querySelector('[data-slot="guard"]')).toBeNull();
+    expect(staff.count('tenantRestore.list')).toBe(1);
   });
 
   it.each([
@@ -366,10 +383,12 @@ describe('restoring switched off', () => {
     ]);
     expect(text()).not.toContain(tx('restore.off.older'));
 
-    // Read once: not on focus, not by time.
+    // Read once: not on focus, not when the network comes back.
     await act(async () => {
       window.dispatchEvent(new Event('focus'));
       window.dispatchEvent(new Event('visibilitychange'));
+      // Only a client that was offline takes `online` for news.
+      window.dispatchEvent(new Event('offline'));
       window.dispatchEvent(new Event('online'));
     });
     await settle();
@@ -405,6 +424,33 @@ describe('restoring switched off', () => {
     staff.answers['audit.list'] = { items: [], nextCursor: null };
     await click(button(document.body, tx('pageParts.retry')));
     await until(() => expect(text()).toContain(tx('restore.off.logNamesNone')));
+    // The button that was pressed is gone: the focus stayed at its place.
+    expect(document.activeElement?.getAttribute('data-slot')).toBe('restore-off');
+  });
+
+  it.each([
+    ['allowed', true],
+    ['switched off', false],
+  ])('does not trust an older answer that says %s', async (_, before) => {
+    const staff = staffApi(answersOf(!before), OWNER);
+    const seen = await renderStaff(`/tenants/${T1}`);
+    page = seen;
+    // As the plan tab leaves it behind.
+    seen.client.setQueryData(['tenants', 'overrides', T1], overrides(before));
+    await act(async () => {
+      await seen.router.navigate({
+        to: '/tenants/$tenantId',
+        params: { tenantId: T1 },
+        search: { tab: 'restore', run: 'run-1' },
+      });
+    });
+    staff.answers['tenantRestore.get'] = run();
+    await loaded();
+    await until(() =>
+      expect(text()).toContain(tx(before ? 'restore.off.text' : 'restore.switch.allowed')),
+    );
+    if (before) expect(restoreCalls(staff)).toBe(0);
+    else expect(staff.count('audit.list')).toBe(0);
   });
 
   it('without audit.read reads nothing and says who can', async () => {
@@ -469,6 +515,16 @@ describe('the moment', () => {
     ] as const) {
       expect(typedMoment(date, time, zone).kind).toBe('invalid');
     }
+  });
+
+  it('reckons in UTC when the browser does not know its zone', () => {
+    const real = Intl.DateTimeFormat.prototype.resolvedOptions;
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (
+      this: Intl.DateTimeFormat,
+    ) {
+      return { ...real.call(this), timeZone: 'Etc/Unknown' };
+    });
+    expect(browserZone()).toBe('UTC');
   });
 
   it('shows the UTC time beside a doubled hour and refuses a skipped one', async () => {
@@ -665,6 +721,20 @@ describe('the run of the address', () => {
     await until(() => expect(text()).toContain(tx('restore.run.failed')));
   });
 
+  it.each([
+    ['NOT_FOUND', 1],
+    ['VALIDATION', 1],
+    ['INTERNAL_SERVER_ERROR', 2],
+  ])('after %s reads the run %i time(s)', async (code, reads) => {
+    const { staff } = await open(`${ADDRESS}&run=gone`, OWNER, {
+      ...answersOf(true),
+      'tenantRestore.get': refusal(code),
+    });
+    await until(() => expect(text()).toContain(tx('restore.run.failed')));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 3200)));
+    expect(staff.count('tenantRestore.get')).toBe(reads);
+  });
+
   const RECORDS = { [TYPE]: { live: 7, snapshot: 6, removed: 2, added: 1 } };
   const CONFIG = {
     draft: {
@@ -803,6 +873,20 @@ describe('the report', () => {
     expect(document.querySelector('[data-slot="files-missing"]')).toBeNull();
     expect(document.querySelector('[data-slot="files-newer"]')).toBeNull();
     expect(text()).not.toContain(tx('restore.report.schemaTitle'));
+  });
+
+  it('puts the tables whose rows go or come back before the unchanged ones', async () => {
+    await draw({
+      tables: {
+        a_same: { removed: 0, added: 0, kept: 9 },
+        b_partly: { kept: 9 },
+        y_back: { removed: 0, added: 1, kept: 0 },
+        z_gone: { removed: 1, added: 0, kept: 0 },
+      },
+    });
+    expect(
+      [...document.querySelectorAll('[data-table]')].map((el) => el.getAttribute('data-table')),
+    ).toEqual(['y_back', 'z_gone', 'a_same', 'b_partly']);
   });
 
   it('folds long lists with their number', async () => {

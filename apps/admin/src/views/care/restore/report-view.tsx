@@ -204,6 +204,7 @@ function Tables({ tables }: { tables: Part }) {
       const absent = of.absentAtPoint === true;
       return {
         name,
+        changes: absent || (removed ?? 0) > 0 || (added ?? 0) > 0,
         empty: !absent && removed === 0 && added === 0 && kept === 0,
         node: (
           <div data-table={name} className="min-w-0 rounded-xl border bg-card p-3">
@@ -216,7 +217,11 @@ function Tables({ tables }: { tables: Part }) {
         ),
       };
     });
-  const full = rows.filter((row) => !row.empty);
+  // Where rows go or come back stands first: only the first tables are open.
+  const full = [
+    ...rows.filter((row) => row.changes),
+    ...rows.filter((row) => !row.changes && !row.empty),
+  ];
   const empty = rows.filter((row) => row.empty);
   return (
     <Section title={t('restore.report.tablesTitle')}>

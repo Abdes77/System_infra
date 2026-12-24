@@ -38,6 +38,14 @@ function Restore({ tenantId, tenant }: { tenantId: string; tenant: TenantDetail 
   const mayAllow = useMay('plans.write');
   const [said, setSaid] = useState('');
   const overrides = useQuery({ ...overridesQuery(tenantId), refetchOnMount: 'always' });
+  // An answer kept from another tab is not trusted: by it a customer who is switched off would be
+  // asked for restores, or one who is allowed would get a row in the audit log.
+  const fresh = {
+    data: overrides.isFetchedAfterMount ? overrides.data : undefined,
+    error: overrides.error,
+    isError: overrides.isError,
+    refetch: overrides.refetch,
+  };
   // The router hands on what the route's `validateSearch` dropped, so it is dropped here once more.
   const { run } = validateTenantSearch(useSearch({ strict: false }));
   const onNavigate = (href: string) => router.history.push(href);
@@ -49,7 +57,7 @@ function Restore({ tenantId, tenant }: { tenantId: string; tenant: TenantDetail 
       <p role="status" aria-live="polite" data-slot="restore-said" className="m-0 text-sm">
         {said}
       </p>
-      <PageState query={overrides} loading={t('restore.loading')} failed={t('restore.failed')}>
+      <PageState query={fresh} loading={t('restore.loading')} failed={t('restore.failed')}>
         {({ features }) => {
           const feature = features.find((f) => f.key === FEATURE);
           const enabled = feature?.enabled === true;

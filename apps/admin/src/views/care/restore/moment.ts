@@ -1,6 +1,6 @@
 // A restore point as staff type and read it: a date and a time in the reader's own zone, and the
 // same moment in UTC beside it (QU19.7). The clock arithmetic is that of `@erp/scheduling`.
-import { localMoment, wallClockInstant } from '@erp/scheduling';
+import { isValidTimeZone, localMoment, wallClockInstant } from '@erp/scheduling';
 
 export type TypedMoment =
   | { kind: 'ok'; instant: Date }
@@ -9,8 +9,12 @@ export type TypedMoment =
   /** The hour that the change to summer time leaves out. */
   | { kind: 'skipped' };
 
-/** The reader's own time zone; UTC when the browser names none. */
-export const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+/** The reader's own time zone; UTC when the browser names none that it can reckon with. */
+export function browserZone(): string {
+  // A browser that cannot tell says `Etc/Unknown`, which no clock arithmetic takes.
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return zone && isValidTimeZone(zone) ? zone : 'UTC';
+}
 
 /** What a date field (`2026-03-29`) and a time field (`02:30`) say in a zone. */
 export function typedMoment(date: string, time: string, zone: string): TypedMoment {
