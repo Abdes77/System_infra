@@ -1748,6 +1748,9 @@ importers:
 
   packages/ui:
     dependencies:
+      '@erp/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
