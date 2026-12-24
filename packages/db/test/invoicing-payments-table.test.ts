@@ -206,6 +206,29 @@ for (const db of tenantDatabases()) {
         expect(k?.columns.map((x) => x.name)).toEqual(['tenant_id', 'id']);
       }));
 
+    // Whole, so that a check that takes more than design 3.3 is seen (a fifth method), and a foreign
+    // key too: what it cascades is written by the owner, which passes the guards.
+    it('has these constraints and no other: no foreign key', () =>
+      as('client', async ({ c }) => {
+        const constraints = await c.query<{ name: string; def: string }>(
+          `select conname::text as name, pg_get_constraintdef(oid) as def from pg_constraint
+            where conrelid = $1::regclass or confrelid = $1::regclass`,
+          [T],
+        );
+        expect(Object.fromEntries(constraints.map((x) => [x.name, x.def]))).toEqual({
+          [`${TABLE}_pkey`]: 'PRIMARY KEY (tenant_id, id)',
+          [`${TABLE}_amount_check`]: 'CHECK ((amount <> 0))',
+          [`${TABLE}_currency_check`]: "CHECK ((currency ~ '^[A-Z]{3}$'::text))",
+          [`${TABLE}_method_check`]:
+            "CHECK ((method = ANY (ARRAY['bank'::text, 'card'::text, 'cash'::text, 'other'::text])))",
+          [`${TABLE}_reference_length`]: 'CHECK ((char_length(reference) <= 500))',
+          [`${TABLE}_note_length`]: 'CHECK ((char_length(note) <= 500))',
+          [`${TABLE}_void_reason_length`]: 'CHECK ((char_length(void_reason) <= 500))',
+          [`${TABLE}_void_check`]:
+            "CHECK ((((voided_at IS NULL) = (void_reason = ''::text)) AND ((voided_by IS NULL) OR (voided_at IS NOT NULL))))",
+        });
+      }));
+
     it('has its two guards, and the function of the first runs as the caller with a fixed path', () =>
       as('client', async ({ c }) => {
         const triggers = await c.query<{ def: string; on: string }>(
