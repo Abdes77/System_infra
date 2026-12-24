@@ -151,11 +151,11 @@ export interface Glyph {
   show: number;
 }
 
-/** What is painted under a text and is no picture. */
+/** What is painted and is neither text nor a picture with colours of its own. */
 export interface Shape {
   /** The box around it. */
   box: Box;
-  /** Null: of more than one colour, or of one that is not known. */
+  /** Null: of more than one colour, or of one that is not known, as of a shape one can look through. */
   color: Color;
   order: number;
 }
@@ -212,6 +212,8 @@ interface State {
   inMask: boolean;
   clip: Box;
   cut: boolean;
+  /** Of a line, in the units of its path. */
+  lineWidth: number;
   mode: number;
   charSpacing: number;
   wordSpacing: number;
@@ -232,7 +234,7 @@ const moved = (m: Matrix, x: number, y: number): Matrix => [m[0], m[1], m[2], m[
 export interface Drawn {
   glyphs: Glyph[];
   pictures: Picture[];
-  /** Filled areas in which a letter has room. */
+  /** Filled areas and lines, thin ones too: many beside each other cover a text. */
   shapes: Shape[];
   /** The box around everything painted that is no text; null when there is nothing. */
   ink: Box | null;
@@ -271,10 +273,11 @@ export function walk(
     colored: false,
     lost: false,
   };
-  /** The operators that fill a path. */
-  const fills = new Set<unknown>([
-    ...[OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke],
-    ...[OPS.closeFillStroke, OPS.closeEOFillStroke],
+  /** The operators that paint a path. */
+  const fills = new Set<unknown>([OPS.fill, OPS.eoFill]);
+  const strokes = new Set<unknown>([OPS.stroke, OPS.closeStroke]);
+  const both = new Set<unknown>([
+    ...[OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke],
   ]);
   const begin = (ctm: Matrix): State => ({
     ctm,
@@ -292,6 +295,7 @@ export function walk(
     inMask: false,
     clip: page,
     cut: false,
+    lineWidth: 1,
     mode: 0,
     charSpacing: 0,
     wordSpacing: 0,
@@ -334,15 +338,28 @@ export function walk(
         }
       : box;
   };
-  const shape = (around: Box | null, color: Color, order: number) => {
+  const shape = (around: Box | null, color: Color, alpha: number, order: number) => {
     if (!around || s.inMask) return;
     const box = meet(around, s.clip);
-    if (box.x1 - box.x0 >= SMALL && box.y1 - box.y0 >= SMALL)
-      out.shapes.push({ box, color, order });
+    const isPlain = alpha * s.groupAlpha >= SOLID && !s.blended && !s.masked && !s.groupUnsure;
+    if (box.x1 >= box.x0 && box.y1 >= box.y0) {
+      out.shapes.push({ box, color: isPlain ? color : null, order });
+    }
+  };
+  /** A path, `box` around it, painted by the operator `how`. */
+  const painted = (box: Box | null, how: unknown, order: number) => {
+    if (fills.has(how)) return shape(box, s.fill, s.fillAlpha, order);
+    if (!box || !(strokes.has(how) || both.has(how))) return;
+    const { ctm, lineWidth } = s;
+    const by = (lineWidth / 2) * Math.max(Math.hypot(ctm[0], ctm[1]), Math.hypot(ctm[2], ctm[3]));
+    const wide = { x0: box.x0 - by, y0: box.y0 - by, x1: box.x1 + by, y1: box.y1 + by };
+    shape(wide, strokes.has(how) ? s.stroke : null, s.strokeAlpha, order);
   };
   const picture = (kind: Picture['kind'], data: unknown, order: number) => {
-    inked(boxThrough(s.ctm, [0, 0, 1, 1]));
+    const box = boxThrough(s.ctm, [0, 0, 1, 1]);
+    inked(box);
     if (s.inMask) return;
+    if (kind !== 'image') shape(box, s.fill, s.fillAlpha, order);
     out.pictures.push({
       matrix: s.ctm,
       clip: s.clip,
@@ -429,7 +446,8 @@ export function walk(
           s.groupUnsure ||
           // Of a shape that cuts, only the box around it is known; of a pattern not even that.
           s.cut ||
-          paints.some(({ color }) => color === null) ||
+          // Of one that lets something through, what is under it says how it looks.
+          paints.some(({ color, alpha }) => color === null || alpha < SOLID) ||
           tiny ||
           (type3 !== null && (!proc?.painted || proc.colored)),
         order,
@@ -544,8 +562,12 @@ export function walk(
           else if (key === 'BM') s.blended = value !== 'source-over';
           else if (key === 'SMask') s.masked = value !== false;
           else if (key === 'TR') s.filtered = value !== null;
+          else if (key === 'LW') s.lineWidth = number(value, 1);
           else if (key === 'Font') setFont(...(value as [unknown, unknown]));
         }
+        break;
+      case OPS.setLineWidth:
+        s.lineWidth = number(a[0], 1);
         break;
       case OPS.setFont:
         setFont(a[0], a[1]);
@@ -607,7 +629,7 @@ export function walk(
         // How it is painted, the path, and the box around it.
         const box = boxThrough(s.ctm, a[2]);
         if (a[0] !== OPS.endPath) inked(box);
-        if (fills.has(a[0])) shape(box, s.fill, i);
+        painted(box, a[0], i);
         if (clips) {
           s.clip = meet(s.clip, box);
           s.cut ||= !isBox(s.ctm, (a[1] as unknown[] | undefined)?.[0]);
@@ -616,7 +638,7 @@ export function walk(
         break;
       }
       case OPS.shadingFill:
-        shape(s.clip, null, i);
+        shape(s.clip, null, 1, i);
         break;
       case OPS.paintImageXObject:
       case OPS.paintInlineImageXObject:
@@ -635,6 +657,8 @@ export function walk(
 
 /** Text drawn smaller than this, in points, is not read (D8). */
 export const SMALL = 2;
+/** What is painted lets nothing through from this opacity on. */
+export const SOLID = 0.95;
 
 interface Type3 {
   /** The height of the tallest glyph, for a font size of 1. */

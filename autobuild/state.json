@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T02:23:23Z",
   "runner": "01Mqro98HxWB2L7QsWZNLqQB",
   "lean": true,
-  "current": {
-    "id": "TIMPU1S12",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ed4c69bfb619b191903d804ff71ae80b71a7d846",
-    "issued": false,
-    "issued_at": "2026-12-24T03:18:58Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPU1S01": {
       "status": "done",
@@ -138,8 +129,12 @@
       "rescued": true
     },
     "TIMPU1S12": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T04:19:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPU1S13": {
       "status": "todo",
@@ -202,5 +197,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPU1S11B.md) says:\nThe step itself is built and all its own items hold. What blocks it: the gate command `timpu1-checks.mjs tests` fails in about half of its runs, because of one test of TIMPU1S11 in files this step may not change. It fails as often on the last commit's code.\n\n## What blocks: `hostile.test.ts`, \"would be seen going out, also by a reader that catches the error\"\n\n- **What is wrong.** `test/fixtures/goes-out.ts` makes three calls one after another (`dns.lookup`, `connect`, `send`), and `test/no-network.ts` writes a frame `network` to the answer for each. That is no message of the protocol, so the parent ends the process at the first one, as it should. Whether the other two frames were written before that is chance. The test wants all three: `expected [ [ 'dns.lookup' ] ] to deeply equal [ [ 'dns.lookup', 'net.Socket.connect', 'dgram.Socket.send' ] ]`.\n- **Not caused here.** `hostile.test.ts` alone, 14 runs each with one worker: 7 failed with `src` of the last commit, 5 with mine. The gate command on my final code: 1 of 4 runs exited 0; that test was the only one that failed in the other three.\n- **What it does not touch.** The first call was seen in every one of 1,440 processes I starte",
     "log": null,
     "at": "2026-12-23T22:03:52Z"
-  }
+  },
+  "reason": "add S15 (chain session, 24 Dec) after S12's review"
 }

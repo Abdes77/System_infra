@@ -20,6 +20,8 @@ interface Color {
 }
 const WHITE: Color = { red: 255, green: 255, blue: 255, alpha: 1 };
 const BLACK: Color = { red: 0, green: 0, blue: 0, alpha: 1 };
+/** The black a browser writes in when nobody says a colour, told from a black that was said. */
+const UNSAID: Color = { ...BLACK };
 const CLEAR: Color = { red: 0, green: 0, blue: 0, alpha: 0 };
 
 /** A length: points, or a part of the size of the text around it or of the page's. */
@@ -33,12 +35,13 @@ interface Values {
   visibility: 'visible' | 'hidden' | 'inherit';
   opacity: number;
   'font-size': Size | 'inherit';
-  /** Null: the colour of the browser. */
+  /** Null: one that is not known, taken as one that can be read. */
   color: Color | null | 'inherit';
   /** `text`: that of its own text. */
   'background-color': Color | 'text';
-  'background-image': boolean;
-  /** True for `hidden` and `clip`. */
+  /** A colour for a gradient of one; null for none. */
+  'background-image': Color | 'picture' | null;
+  /** True when what does not fit is cut off, or behind a bar that has no room either. */
   overflow: boolean;
   /** True when nothing fits in it. */
   width: boolean;
@@ -58,8 +61,10 @@ interface Values {
   fill: Color | null | 'inherit';
   /** True when the letters are filled with the ground. */
   'background-clip': boolean;
-  /** True when `offset` counts: every `position` but `static`. */
+  /** True when `left` and the others move it: not for `static`, nor for `sticky`, which stays. */
   placed: boolean;
+  /** True when its lines begin far off the page; the blocks in it can say otherwise. */
+  'text-indent': boolean;
   /** Each true when it takes the text away from the page, whatever is said of the text in it. */
   left: boolean;
   top: boolean;
@@ -67,20 +72,35 @@ interface Values {
   bottom: boolean;
   'margin-left': boolean;
   'margin-top': boolean;
-  'text-indent': boolean;
   transform: boolean;
+  translate: boolean;
   scale: boolean;
   zoom: boolean;
   clip: boolean;
   'clip-path': boolean;
   'content-visibility': boolean;
   filter: boolean;
+  mask: boolean;
 }
 const OFFSETS = ['left', 'top', 'right', 'bottom'] as const;
 const TAKES_AWAY = [
-  ...(['margin-left', 'margin-top', 'text-indent', 'transform', 'scale', 'zoom'] as const),
-  ...(['clip', 'clip-path', 'content-visibility', 'filter'] as const),
+  ...(['margin-left', 'margin-top', 'transform', 'translate', 'scale', 'zoom'] as const),
+  ...(['clip', 'clip-path', 'content-visibility', 'filter', 'mask'] as const),
 ];
+/** Other names of the same, for text that runs from left to right and down. */
+const SAME_AS: ReadonlyMap<string, string> = new Map(
+  ['inset-inline-start left', 'inset-inline-end right', 'inset-block-start top']
+    .concat(['inset-block-end bottom', 'margin-inline-start margin-left'])
+    .concat(['margin-block-start margin-top', 'inline-size width', 'block-size height'])
+    .concat(['max-inline-size max-width', 'max-block-size max-height'])
+    .concat(['min-inline-size min-width', 'min-block-size min-height'])
+    .concat(['padding-block-start padding-top', 'padding-block-end padding-bottom'])
+    .concat(['overflow-x overflow', 'overflow-y overflow', '-webkit-mask mask'])
+    .concat(['mask-image mask', '-webkit-mask-image mask', '-webkit-clip-path clip-path'])
+    .concat(['-webkit-transform transform', '-webkit-filter filter'])
+    .concat(['-webkit-background-clip background-clip'])
+    .map((pair) => pair.split(' ') as [string, string]),
+);
 type Declared = { [K in keyof Values]?: { value: Values[K]; rank: number } };
 type Declaration = {
   [K in keyof Values]: { name: K; value: Values[K]; important: boolean };
@@ -194,7 +214,9 @@ const PLACING =
 
 /** Adds the declarations that `name: value` makes. One that is not understood makes none, as in a
  * browser: then the one before it holds. */
-function understand(name: string, value: string, important: boolean, into: Declaration[]): void {
+function understand(said: string, given: string, important: boolean, into: Declaration[]): void {
+  const name = SAME_AS.get(said) ?? said;
+  const value = withoutCalc(given);
   const add = <K extends keyof Values>(key: K, of: Values[K] | undefined) => {
     if (of !== undefined) into.push({ name: key, value: of, important } as Declaration);
   };
@@ -205,45 +227,61 @@ function understand(name: string, value: string, important: boolean, into: Decla
       else add('fill', value === 'currentcolor' ? null : colorOf(value));
       break;
     case 'background-clip':
-    case '-webkit-background-clip':
       add('background-clip', value === 'text');
       break;
     case 'left':
+    case 'margin-left':
+    case 'text-indent':
+      if (value !== 'inherit') add(name, isFarOff(value) || isFarOn(value));
+      break;
     case 'top':
     case 'right':
     case 'bottom':
-    case 'margin-left':
     case 'margin-top':
-    case 'text-indent':
       add(name, isFarOff(value));
       break;
+    case 'inset': {
+      const [top = '', right = top, bottom = top, left = right] = value.split(/\s+/);
+      add('top', isFarOff(top));
+      add('right', isFarOff(right));
+      add('bottom', isFarOff(bottom));
+      add('left', isFarOff(left) || isFarOn(left));
+      break;
+    }
+    case 'inset-inline':
+    case 'inset-block':
+    case 'margin-inline':
+    case 'margin-block': {
+      const [start = ''] = value.split(/\s+/);
+      const inside = name.startsWith('inset');
+      if (name.endsWith('block')) add(inside ? 'top' : 'margin-top', isFarOff(start));
+      else add(inside ? 'left' : 'margin-left', isFarOff(start) || isFarOn(start));
+      break;
+    }
     case 'margin': {
       const [top = '', right = top, , left = right] = value.split(/\s+/);
       add('margin-top', isFarOff(top));
-      add('margin-left', isFarOff(left));
+      add('margin-left', isFarOff(left) || isFarOn(left));
       break;
     }
     case 'transform':
-      add(
-        name,
-        callsOf(value).some(({ called, given }) =>
-          called.startsWith('scale')
-            ? given.slice(0, 2).some(isNearNothing)
-            : called.startsWith('translate') && given.some(isFarOff),
-        ),
-      );
+      add(name, callsOf(value).some(isMovedAway));
+      break;
+    case 'translate':
+      add(name, value.split(/\s+/).some(isFarOff));
       break;
     case 'scale':
       add(name, value.split(/\s+/).some(isNearNothing));
       break;
     case 'zoom':
-      add(name, isNearNothing(value));
+      // Browsers take 0 for a page that wants no zoom.
+      add(name, isNearNothing(value) && part(value, 1) !== 0);
       break;
     case 'clip':
       add(name, isShut(value));
       break;
     case 'clip-path':
-      add(name, isCutAway(value));
+      add(name, isCutAway(value) || isShut(value));
       break;
     case 'content-visibility':
       add(name, value === 'hidden');
@@ -251,7 +289,16 @@ function understand(name: string, value: string, important: boolean, into: Decla
     case 'filter':
       add(
         name,
-        (part(/\bopacity\(([^()]*)\)/.exec(value)?.[1]?.trim() ?? '', 1) ?? 1) <= MIN_OPACITY,
+        callsOf(value).some(
+          ({ called, given: [first = ''] }) =>
+            called === 'opacity' && (part(first, 1) ?? 1) <= MIN_OPACITY,
+        ),
+      );
+      break;
+    case 'mask':
+      add(
+        name,
+        (flatGradient(value.slice(0, value.lastIndexOf(')') + 1))?.alpha ?? 1) <= MIN_OPACITY,
       );
       break;
     case 'display':
@@ -285,37 +332,39 @@ function understand(name: string, value: string, important: boolean, into: Decla
       }
       break;
     case 'color':
-      if (forAll) add(name, value === 'initial' ? null : 'inherit');
+      if (forAll) add(name, value === 'initial' ? UNSAID : 'inherit');
       else if (value === 'currentcolor') add(name, 'inherit');
       else add(name, colorOf(value));
       break;
     case 'background-color':
       add(name, forAll ? CLEAR : groundOf(value));
       break;
-    case 'background-image': {
-      const flat = flatGradient(value);
-      if (flat) add('background-color', flat);
-      add(name, !flat && value.includes('('));
+    case 'background-image':
+      add(name, flatGradient(value) ?? (value.includes('(') ? 'picture' : null));
       break;
-    }
     case 'background': {
       let color: Color | 'text' | undefined;
-      let picture = false;
+      let picture: Color | 'picture' | null = null;
+      let clip = false;
       if (!forAll) {
         for (const word of wordsOf(value)) {
-          const named = groundOf(word) ?? flatGradient(word);
+          const named = groundOf(word);
           if (named) color = named;
           else if (/^(?:url|image|image-set|[a-z-]+-gradient|[a-z-]+-image-set)\(/.test(word)) {
-            picture = true;
+            // The first lies over the others, but one of glass shows nothing.
+            const one = flatGradient(word) ?? 'picture';
+            if (one === 'picture' || one.alpha > 0) picture ??= one;
           } else if (!PLACING.test(word)) return;
+          clip ||= word === 'text';
         }
       }
       add('background-color', color ?? CLEAR);
       add('background-image', picture);
+      add('background-clip', clip);
       break;
     }
     case 'overflow':
-      add(name, /^(?:hidden|clip)\b/.test(value));
+      add(name, /^(?:hidden|clip|auto|scroll)\b/.test(value));
       break;
     case 'width':
     case 'max-width':
@@ -344,7 +393,7 @@ function understand(name: string, value: string, important: boolean, into: Decla
       break;
     case 'position':
       add(name, value === 'absolute' || value === 'fixed');
-      add('placed', !forAll && value !== 'static');
+      add('placed', /^(?:relative|absolute|fixed)$/.test(value));
       break;
     case 'white-space':
       if (value === 'inherit' || value === 'unset') break;
@@ -386,11 +435,20 @@ const FONT_SIZES =
 
 /** Farther than any page is wide, in points, to the side or up. */
 const FAR_OFF = 500;
+/** `calc()` around one size is that size. */
+const withoutCalc = (value: string): string =>
+  /^calc\(([^()]*)\)$/.exec(value)?.[1]?.trim() ?? value;
 
 function isFarOff(value: string): boolean {
   if (!value.startsWith('-')) return false;
   const size = sizeOf(value.slice(1));
   return size !== undefined && size.value * (size.of === 'points' ? 1 : 12) >= FAR_OFF;
+}
+
+/** Farther to the right than any screen is wide. */
+function isFarOn(value: string): boolean {
+  const size = sizeOf(value);
+  return size !== undefined && size.value * (size.of === 'points' ? 1 : 12) > MOST_SCREEN;
 }
 
 /** A factor that leaves nothing to be read of a text of any usual size; a negative one turns it. */
@@ -402,6 +460,17 @@ const callsOf = (value: string): { called: string; given: string[] }[] =>
     called,
     given: given.split(',').map((one) => one.trim()),
   }));
+
+/** A part of a `transform` that makes the text too small or moves it away. */
+function isMovedAway({ called, given }: { called: string; given: string[] }): boolean {
+  if (called.startsWith('scale')) return given.slice(0, 2).some(isNearNothing);
+  if (called.startsWith('translate')) return given.some(isFarOff);
+  if (called !== 'matrix') return false;
+  const [a = 1, b = 0, c = 0, d = 1, ...by] = given.map(Number);
+  return (
+    Math.hypot(a, b) < 0.1 || Math.hypot(c, d) < 0.1 || by.some((one) => one * 0.75 <= -FAR_OFF)
+  );
+}
 
 /** A shape of `clip-path` with nothing in it. */
 function isCutAway(value: string): boolean {
@@ -434,8 +503,7 @@ function isShut(value: string): boolean {
 /** In a pattern no two parts beside each other take the same digits: a number of a million of them
  * would be tried in every way to divide it. */
 function sizeOf(given: string): Size | undefined {
-  // `calc()` around one size is that size.
-  const value = /^calc\(([^()]*)\)$/.exec(given)?.[1]?.trim() ?? given;
+  const value = withoutCalc(given);
   if (FONT_SIZES.test(value)) return points(12);
   if (value === 'smaller') return { value: 1 / 1.2, of: 'around' };
   if (value === 'larger') return { value: 1.2, of: 'around' };
@@ -529,6 +597,8 @@ function colorOf(value: string): Color | undefined {
   if (value.startsWith('#')) return hexColor(value.slice(1));
   const named = COLOR_NAMES.get(value);
   if (named) return hexColor(named);
+  // The browser's own page and what is written on it.
+  if (value === 'canvas' || value === 'field' || value === 'window') return WHITE;
   const [, kind, inside = ''] = /^(rgb|hsl)a?\(([^()]*)\)$/.exec(value) ?? [];
   if (!kind) return laterColor(value);
   const parts = inside.split(/[\s,/]+/).filter((word) => word !== '');
@@ -580,48 +650,64 @@ function attributeColor(given: string): Color | undefined {
 
 // ---------- which declaration holds ----------
 
-/** Attributes of the page's language stand below every rule, a `style` attribute above them. */
-const LEVELS = { attribute: 0, tag: 1, class: 2, id: 3, style: 4 };
-const LEVEL = 2 ** 40;
+/** Of the selectors of one layer; `*` is the first. More rules than `LEVEL` do not fit in a page. */
+const LEVELS = { all: 0, tag: 1, class: 2, id: 3 };
+const LEVEL = 2 ** 24;
+/** Rules in no layer (0) stand above all in one, the later layers above the earlier, and a `style`
+ * attribute above all rules. Among those with `!important` it is the other way round, but for the
+ * attribute (https://www.w3.org/TR/css-cascade-5/#cascade-sort). */
+const NO_LAYER = 2 ** 22;
+const IMPORTANT = 2 ** 25;
+function baseOf(layer: number | 'style', important: boolean): number {
+  if (layer === 'style') return (important ? IMPORTANT : 0) + 4 * (NO_LAYER + 1);
+  if (important) return IMPORTANT + (layer === 0 ? 0 : 4 * (NO_LAYER - layer));
+  return 4 * (layer === 0 ? NO_LAYER : layer);
+}
 
 function put<K extends keyof Values>(into: Declared, name: K, value: Values[K], rank: number) {
   if (rank >= (into[name]?.rank ?? 0)) into[name] = { value, rank } as Declared[K];
 }
 
-/** `!important` stands above everything without it. */
-const rankOf = (level: number, order: number, important: boolean): number =>
-  (level + (important ? 8 : 0)) * LEVEL + order;
-
 /** Every screen is as wide and high as this, and none wider or higher than that; in points. */
 const LEAST_SCREEN = 240;
 const MOST_SCREEN = 3_000;
 
-/** `screen`, or a condition that every screen meets, such as `(min-width: 1px)`. */
-function isMet(condition: string): boolean {
-  if (/^(?:only\s+)?(?:all|screen)$/.test(condition)) return true;
-  const [, bound = '', size = ''] =
-    /^\(\s*(min|max)-(?:width|height)\s*:([^():]*)\)$/.exec(condition) ?? [];
-  const { value, of } = sizeOf(size.trim()) ?? { value: Number.NaN, of: 'points' };
+/** Whether every screen (true) or none (false) meets one condition of a query, such as `screen` or
+ * `(min-width: 1px)`; else undefined. */
+function isMet(condition: string): boolean | undefined {
+  if (/^[a-z-]+$/.test(condition)) return condition === 'all' || condition === 'screen';
+  if (/^\(\s*color\s*\)$/.test(condition)) return true;
+  const [, bound, least = ''] =
+    /^\(\s*(min|max)-(?:device-)?(?:width|height)\s*:([^:]*)\)$/.exec(condition) ??
+    /^\(\s*(?:width|height)\s*([<>])=?([^<>=]*)\)$/.exec(condition) ??
+    [];
+  const { value, of } = sizeOf(least.trim()) ?? { value: Number.NaN, of: 'points' };
   const length = value * (of === 'points' ? 1 : 12);
-  return bound === 'min' ? length <= LEAST_SCREEN : length >= MOST_SCREEN;
+  const isUp = bound === 'min' || bound === '>';
+  if (length <= LEAST_SCREEN) return isUp ? true : length < LEAST_SCREEN ? false : undefined;
+  if (length >= MOST_SCREEN) return isUp ? (length > MOST_SCREEN ? false : undefined) : true;
+  return undefined;
 }
 
 /** True for a `media` attribute or the words after `@media` that hold on any screen. */
 export const isForScreens = (media: string): boolean =>
   media.trim() === '' ||
-  media.split(',').some((query) =>
-    query
-      .trim()
-      .toLowerCase()
+  media.split(',').some((given) => {
+    const query = given.trim().toLowerCase();
+    const isNot = /^not\b/.test(query);
+    const all = query
+      .replace(/^(?:not|only)\b/, '')
       .split(/\sand\s/)
-      .every((condition) => isMet(condition.trim())),
-  );
+      .map((condition) => isMet(condition.trim()));
+    return isNot ? all.includes(false) : all.every((one) => one === true);
+  });
 
-/** An `@` block whose rules hold. What it asks for (`@supports`) every browser is taken to have. */
+/** An `@` block whose rules hold. What it asks for (`@supports`) every browser is taken to have, but
+ * not what one maker's alone knew. */
 const holds = (head: string): boolean =>
   (/^@media\b/i.test(head) && isForScreens(head.slice(6))) ||
   /^@layer\b/i.test(head) ||
-  (/^@supports\b/i.test(head) && !/\bnot\b/i.test(head));
+  (/^@supports\b/i.test(head) && !/\bnot\b|[\s(]-(?:ms|moz|o)-/i.test(head));
 
 /** The rules of a page's `<style>` elements whose selector is one tag, class or id. */
 export class StyleSheet {
@@ -629,53 +715,81 @@ export class StyleSheet {
    * and nobody tells two classes apart by their capitals. */
   readonly #rules = new Map<string, Declared>();
   #order = 0;
+  /** A rule that is not read here may say a colour: then text of no known colour may have one. */
+  hasUnread = false;
+  /** The number of each layer by its name, from 1 on. */
+  readonly #layers = new Map<string, number>();
+  /** The layers that are open, 0 for none: one for each `@` block whose rules are taken. */
+  #open: number[] = [];
 
   add(text: string): void {
     const css = bare(text);
+    this.#open = [];
+    // An end of nothing is a part of the selector after it, and that rule is none.
+    let isBroken = false;
     for (let at = 0; at < css.length; ) {
       const [gap = ''] = /^(?:\s|\}|<!--|-->)*/.exec(css.slice(at, at + 1000)) ?? [];
       if (gap !== '') {
         // Also the end of an `@` block whose rules were taken.
+        for (const sign of gap) if (sign === '}') isBroken = this.#open.pop() === undefined;
         at += gap.length;
         continue;
       }
-      const isAt = css[at] === '@';
+      const isAt = css[at] === '@' && !isBroken;
       const open = until(css, at, isAt ? ';{}' : '{}');
+      const head = css.slice(at, open);
+      const names = isAt ? /^@layer\b([\s\S]*)$/i.exec(head)?.[1]?.split(',') : undefined;
       if (css[open] !== '{') {
-        at = open + 1;
+        // `@layer a, b;` says which comes first.
+        for (const name of names ?? []) this.#layer(name.trim());
+        // The end of a block is looked at again above.
+        at = css[open] === '}' ? open : open + 1;
         continue;
       }
-      const head = css.slice(at, open);
       if (isAt && holds(head)) {
+        this.#open.push(names ? this.#layer(names[0]?.trim() ?? '') : (this.#open.at(-1) ?? 0));
         at = open + 1;
         continue;
       }
       const end = until(css, open + 1, '}');
-      if (!isAt) this.#rule(head, css.slice(open + 1, end));
+      if (!isAt && !isBroken) this.#rule(head, css.slice(open + 1, end));
+      isBroken = false;
       at = end + 1;
     }
   }
 
+  /** One without a name is a layer of its own. */
+  #layer(name: string): number {
+    const known = this.#layers.get(name);
+    if (known !== undefined) return known;
+    const layer = Math.min(this.#layers.size + 1, NO_LAYER - 1);
+    this.#layers.set(name || `${layer} `, layer);
+    return layer;
+  }
+
   #rule(selectors: string, body: string): void {
-    const names = selectors.split(',').flatMap((selector) => {
-      const name = selector.trim();
+    const all = selectors.split(',');
+    const names = all.flatMap((selector) => {
+      const name = selector.trim().replace(/^\*(?=[.#])/, '');
       if (name === '*') return [name];
       const signs = name.replace(/\\(?:[0-9a-f]{1,6}\s?|[\s\S])/gi, 'x');
       return /^[.#]?[^\s.#:[\](){}>+~*&|"@%]+$/.test(signs)
         ? [withoutEscapes(name).toLowerCase()]
         : [];
     });
+    if (names.length < all.length && /color/i.test(body)) this.hasUnread = true;
     if (names.length === 0) return;
     const declared: Declared = {};
+    const layer = this.#open.at(-1) ?? 0;
     this.#order++;
     for (const { name, value, important } of declarations(body)) {
-      put(declared, name, value, rankOf(0, this.#order, important));
+      put(declared, name, value, baseOf(layer, important) * LEVEL + this.#order);
     }
     if (Object.keys(declared).length === 0) return;
     for (const name of names) {
       const level =
         name === '*'
-          ? LEVELS.attribute
+          ? LEVELS.all
           : name[0] === '.'
             ? LEVELS.class
             : name[0] === '#'
@@ -703,7 +817,7 @@ export class StyleSheet {
     }
     if (style) {
       for (const { name, value, important } of declarations(bare(style))) {
-        put(declared, name, value, rankOf(LEVELS.style, 0, important));
+        put(declared, name, value, baseOf('style', important) * LEVEL);
       }
     }
     return declared;
@@ -738,12 +852,14 @@ export interface Look {
   readonly breaks: boolean;
   /** Cut off or see-through, which no element in it can take back. */
   readonly gone: boolean;
+  /** Its lines begin far off the page. */
+  readonly away: boolean;
   readonly opacity: number;
   readonly invisible: boolean;
   /** In points; `page` is that of the whole page. */
   readonly size: number;
   readonly page: number;
-  /** Null: the colour of the browser, taken as one that can be read. */
+  /** Null: one that is not known, taken as one that can be read. */
   readonly color: Color | null;
   /** The colour the letters are filled with in place of `color`; null when none is said. */
   readonly fill: Color | null;
@@ -756,11 +872,12 @@ export const PAGE: Look = {
   hidden: false,
   breaks: false,
   gone: false,
+  away: false,
   opacity: 1,
   invisible: false,
   size: 12,
   page: 12,
-  color: null,
+  color: UNSAID,
   fill: null,
   ground: null,
 };
@@ -810,10 +927,10 @@ export function lookOf(
   }
   if (name === 'body') color = attributeColor(attributes.text ?? '') ?? color;
   let backColor: Color | 'text' | undefined;
-  let picture = false;
+  let picture: Color | 'picture' | null = null;
   if (HAS_GROUND.has(name)) {
     backColor = attributeColor(attributes.bgcolor ?? '');
-    picture = Boolean(attributes.background?.trim());
+    picture = attributes.background?.trim() ? 'picture' : null;
   }
 
   // What the style says.
@@ -827,7 +944,7 @@ export function lookOf(
   if (saidColor === 'inherit') color = around.color;
   else if (saidColor !== undefined) color = saidColor;
   backColor = own['background-color']?.value ?? backColor;
-  picture = own['background-image']?.value ?? picture;
+  if (own['background-image']) picture = own['background-image'].value;
   if (backColor === 'text') {
     color ??= BLACK;
     backColor = color;
@@ -837,15 +954,20 @@ export function lookOf(
     if (backColor.alpha === 1 || ground !== 'picture') {
       ground = mix(backColor, ground === 'picture' ? WHITE : (ground ?? WHITE));
     }
-  } else if (picture) ground = 'picture';
+  } else if (picture === 'picture') ground = 'picture';
+  if (picture && picture !== 'picture' && picture.alpha > 0) {
+    ground = mix(picture, ground === 'picture' || !ground ? WHITE : ground);
+  }
   let fill = own.fill?.value === undefined ? around.fill : own.fill.value;
   if (fill === 'inherit') fill = around.fill;
-  if (own['background-clip']?.value && (picture || backColor)) {
-    // Letters cut out of a picture: they are seen, and what is behind them is that of the element
-    // around.
-    ({ ground } = around);
-    color = null;
+  if (own['background-clip']?.value) {
+    // Letters cut out of a picture are seen, those cut out of a colour are of that colour; what is
+    // behind them is that of the element around.
+    const letters = fill ?? color;
+    if (picture === 'picture') color = null;
+    else color = letters && ground && ground !== 'picture' ? mix(letters, ground) : letters;
     fill = null;
+    ({ ground } = around);
   }
 
   const display = own.display?.value ?? '';
@@ -864,6 +986,12 @@ export function lookOf(
   const isAway =
     TAKES_AWAY.some((name) => own[name]?.value) ||
     (own.placed?.value && OFFSETS.some((name) => own[name]?.value));
+  const indent = own['text-indent'];
+  // Set on what stands inside of a line it changes nothing for that line.
+  const away =
+    indent && (indent.value || (isBox && !display.startsWith('inline')))
+      ? indent.value
+      : around.away;
   const opacity = around.opacity * (own.opacity?.value ?? 1);
 
   const look = {
@@ -873,9 +1001,12 @@ export function lookOf(
       attributes.hidden !== undefined ||
       NEVER_SHOWN.has(name) ||
       (name === 'dialog' && attributes.open === undefined && display === '') ||
-      (attributes.popover !== undefined && display === ''),
+      (attributes.popover !== undefined &&
+        display === '' &&
+        !(name === 'dialog' && attributes.open !== undefined)),
     breaks: own['white-space']?.value ?? (around.breaks || name === 'pre' || name === 'textarea'),
     gone: around.gone || Boolean(clipped || isAway) || opacity <= MIN_OPACITY,
+    away,
     opacity,
     invisible: visibility === 'inherit' ? around.invisible : visibility === 'hidden',
     size,
@@ -884,8 +1015,14 @@ export function lookOf(
     fill,
     ground,
   };
+  const letters = fill ?? color;
   const hidden =
-    look.none || look.gone || look.invisible || size < MIN_POINTS || isPale(fill ?? color, ground);
+    look.none ||
+    look.gone ||
+    away ||
+    look.invisible ||
+    size < MIN_POINTS ||
+    isPale(letters === UNSAID && sheet.hasUnread ? null : letters, ground);
   return { look: { ...look, hidden }, display };
 }
 

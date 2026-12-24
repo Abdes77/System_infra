@@ -443,7 +443,7 @@ export class Story implements Visitor {
 
   #isFlat(): boolean {
     const { look, style } = this.#paragraph ?? {};
-    return (look?.isFlat ?? style?.paragraph.isFlat) === true;
+    return (look?.isFlat ?? style?.paragraph.isFlat ?? this.#styles.paragraph.isFlat) === true;
   }
 
   /** The nearest shading around the runs of the open paragraph. */

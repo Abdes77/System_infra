@@ -24,11 +24,13 @@ function kept(signs: string, before: string, isBefore: boolean): string {
   if (before === '\u{1f3f4}' && FLAG.test(signs)) return signs;
   const [first = '', second = ''] = signs.match(FORM_OR_JOINER) ?? [];
   const hasForm =
-    EMOJI_FORM.test(first) ||
+    (EMOJI_FORM.test(first) && /\p{Emoji}/u.test(before)) ||
     (HAN_FORM.test(first) && /\p{sc=Han}/u.test(before)) ||
     (MONGOLIAN_FORM.test(first) && /\p{sc=Mongolian}/u.test(before));
   const joiner = hasForm ? second : first;
-  return (hasForm ? first : '') + (isBefore && /^[\u200c\u200d]$/.test(joiner) ? joiner : '');
+  // Latin letters are written the same without one.
+  const isJoined = isBefore && !/^[\0-\u024f]$/.test(before);
+  return (hasForm ? first : '') + (isJoined && /^[\u200c\u200d]$/.test(joiner) ? joiner : '');
 }
 
 /** The text a person sees, and how many of the signs left out can carry a message. */

@@ -1,7 +1,15 @@
 // What a person can see on a page of a PDF (D8). Text nobody sees is how a document speaks to a
 // model behind the customer's back, so it is taken out here, before anything looks for lines.
 import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { type Color, type Drawn, type Glyph, type Picture, type Shape, SMALL } from './glyphs.ts';
+import {
+  type Color,
+  type Drawn,
+  type Glyph,
+  type Picture,
+  type Shape,
+  SMALL,
+  SOLID,
+} from './glyphs.ts';
 
 /** Why a person does not see a text; the first that holds is given. */
 export const HIDDEN_FORMS = [
@@ -18,8 +26,6 @@ export type HiddenForm = (typeof HIDDEN_FORMS)[number];
 
 const MIN_ALPHA = 0.05;
 const NEAR_WHITE = 240;
-/** A picture lets nothing through from this opacity on. */
-const SOLID = 0.95;
 /** More text than this in one glyph is not what the glyph shows; joined letters have a few. */
 const MAX_LETTERS = 8;
 /** How far a colour must differ, of 255, to be seen. */
@@ -145,8 +151,11 @@ function colorAt({ width, height, kind, data }: Pixels, [u, v]: [number, number]
   return [data[at] ?? 0, data[at + 1] ?? 0, data[at + 2] ?? 0];
 }
 
-/** So many shapes are looked through for each glyph; of more it is taken that one lies there. */
+/** So many shapes and pictures are looked through for each glyph; of more it is taken that one lies
+ * there. */
 const MAX_SHAPES = 2_000;
+/** Between two tiles as far apart as this, in points, no letter is seen. */
+const GAP = 1;
 
 /** Tells of a glyph whether it may stand in the colour of what was painted there before it, or under
  * what was painted later: then only a drawing says whether it is seen. */
@@ -162,22 +171,22 @@ function lostIn(
     byColor.set(key, known);
     return known;
   };
+  if (shapes.length + pictures.length > MAX_SHAPES) return () => true;
   const last = shapes.at(-1)?.order ?? 0;
   return (glyph) => {
     const [x, y] = middle(glyph);
-    const isIn = ({ box }: Shape) => x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1;
-    if (last > glyph.order) {
-      if (shapes.length > MAX_SHAPES) return true;
-      if (shapes.some((shape) => shape.order > glyph.order && isIn(shape))) return true;
+    const isIn = ({ box }: Shape) =>
+      x >= box.x0 - GAP && x <= box.x1 + GAP && y >= box.y0 - GAP && y <= box.y1 + GAP;
+    if (last > glyph.order && shapes.some((one) => one.order > glyph.order && isIn(one))) {
+      return true;
     }
     return glyph.paints.some(({ color }) => {
-      const near = alikeTo(color);
-      if (near.length > MAX_SHAPES) return true;
-      if (near.some((shape) => shape.order < glyph.order && isIn(shape))) return true;
+      if (alikeTo(color).some((one) => one.order < glyph.order && isIn(one))) return true;
       return pictures.some((picture) => {
         const own = picture.order < glyph.order ? pixels.get(picture) : null;
         const point = own ? inPicture(picture, x, y) : null;
-        return own && point && alike(colorAt(own, point), color);
+        if (!own || !point) return false;
+        return picture.alpha < SOLID || !picture.plain || alike(colorAt(own, point), color);
       });
     });
   };
@@ -309,11 +318,10 @@ export async function hiddenGlyphs(
     const form = plainForm(glyph) ?? (coveredBy(glyph, whole, pixels) ? 'covered' : null);
     if (form) hidden.set(glyph, form);
     else {
-      const isWhite = nearWhite(glyph);
-      if (isWhite) white.push(glyph);
+      if (nearWhite(glyph)) white.push(glyph);
       // A picture cut to a shape may leave the glyph bare.
       const cut = solid.length > whole.length && coveredBy(glyph, solid, pixels);
-      if (glyph.unsure || cut || (!isWhite && isLost(glyph))) unsure.push(glyph);
+      if (glyph.unsure || cut || isLost(glyph)) unsure.push(glyph);
     }
   }
   if (white.length + unsure.length === 0) return hidden;

@@ -24,7 +24,9 @@ const tags = (text: string) =>
 const styled = (style: string) => utf8(`<p>seen</p><p style="${style}">SECRET</p>`);
 const ruled = (rule: string) =>
   utf8(`<style>${rule}</style><i class="seen">seen</i><br><b class="a">SECRET</b>`);
-const CUT = '-webkit-background-clip:text;background:linear-gradient(red,blue)';
+// `background` says all of it anew, so that the clip has to come after it.
+const CUT = 'background:linear-gradient(red,blue);-webkit-background-clip:text';
+const GLASS = 'linear-gradient(transparent,transparent)';
 
 const STYLES_HIDDEN = [
   ...['text-indent:-9999px', 'position:absolute;left:-9999px', 'position:fixed;top:-999em'],
@@ -36,6 +38,17 @@ const STYLES_HIDDEN = [
   ...['-webkit-text-fill-color:#fff;color:#000', 'color:hwb(0 95% 0%)', 'color:lab(100% 0 0)'],
   ...['color:color(srgb 1 1 1)', 'color:oklch(1 0 0)', 'background:#777;color:lab(50 0 0)'],
   ...['background:linear-gradient(90deg,#fff 0%,white);color:#fff', 'font-size:calc(1px)'],
+  // Found by the review, each looked at in Chromium.
+  ...['color:transparent;-webkit-background-clip:text;background:linear-gradient(red,blue)'],
+  ...['background:#fff;background-clip:text;color:transparent', 'color:canvas'],
+  ...['background-image:linear-gradient(#fff,#fff);background-color:#000;color:#fff'],
+  ...['background:linear-gradient(#fff,#fff) #000;color:#fff', `mask-image:${GLASS}`],
+  ...[`background-color:#000;color:#000;background-image:${GLASS}`, 'translate:-9999px'],
+  ...['transform:matrix(0,0,0,0,0,0)', 'transform:matrix(1,0,0,1,-9999,0)'],
+  ...['position:absolute;inset:-9999px auto auto -9999px', 'margin-inline-start:-9999px'],
+  ...['position:absolute;left:calc(-9999px)', 'position:absolute;left:99999px'],
+  ...['clip-path:rect(0 0 0 0)', 'filter:opacity(1) opacity(0)', 'opacity:calc(0)'],
+  ...['block-size:0;overflow:hidden', 'height:0;overflow:auto'],
 ];
 const STYLES_SEEN = [
   ...['text-indent:-2em', 'left:-9999px', 'position:static;left:-9999px', 'margin:-10px'],
@@ -47,15 +60,27 @@ const STYLES_SEEN = [
     'background:linear-gradient(#fff,#000);color:#fff',
   ],
   ...[`color:transparent;${CUT}`, `-webkit-text-fill-color:transparent;${CUT}`],
+  ...['background:#000;background-clip:text;color:transparent', 'zoom:0'],
+  ...[`background-color:#000;color:#fff;background-image:${GLASS}`, 'position:sticky;left:-9999px'],
+  ...['background:linear-gradient(#000,#000) #fff;color:#fff', 'mask:none'],
 ];
 const RULES_HIDDEN = [
   ...['*{color:#fff}.seen{color:#000}', '@layer x{.a{display:none}}'],
   ...['@supports (color:red){.a{display:none}}', '@media (min-width:1px){.a{display:none}}'],
   '@media screen and (min-width:0) and (max-width:99999px){.a{display:none}}',
+  ...['.a{display:none}@layer x{.a{display:inline}}', 'b{display:none}@layer{.a{display:inline}}'],
+  ...['@layer x{.a{display:none!important}}.a{display:inline!important}'],
+  ...['@layer x,y;@layer y{.a{display:none}}@layer x{.a{display:inline}}'],
+  ...['@media not print{.a{display:none}}', '@media (width>=1px){.a{display:none}}'],
+  ...['@media not all and (max-width:1px){.a{display:none}}', '*.a{display:none}'],
+  ...['.a{display:none}}.a{display:inline}'],
 ];
 const RULES_SEEN = [
   ...['*{color:#fff}b,.seen{color:#000}', '@supports not (color:red){.a{display:none}}'],
   ...['@media (max-width:600px){.a{display:none}}', '@media (min-width:900px){.a{display:none}}'],
+  ...['@layer x{.a{display:none}}.a{display:inline}', '@media (width<1px){.a{display:none}}'],
+  ...['@layer x{.a{display:none}}@layer y{.a{display:inline}}'],
+  ...['@media not screen{.a{display:none}}', '@supports (-ms-ime-align:auto){.a{display:none}}'],
 ];
 
 // ---------- Word files ----------
@@ -94,6 +119,12 @@ const theme = (accent: string) =>
   `<a:theme xmlns:a="${OFFICE}/drawingml/2006/main"><a:themeElements><a:clrScheme name="x">` +
   '<a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>' +
   `<a:accent1><a:srgbClr val="${accent}"/></a:accent1></a:clrScheme></a:themeElements></a:theme>`;
+const themed = (name: string, change = '') =>
+  solid(`<w14:schemeClr w14:val="${name}">${change}</w14:schemeClr>`);
+const gradient = (...colors: string[]) =>
+  fill(
+    `<w14:gradFill><w14:gsLst>${colors.map((color) => `<w14:gs><w14:srgbClr w14:val="${color}"/></w14:gs>`).join('')}</w14:gsLst></w14:gradFill>`,
+  );
 const accent = (val: string) => `<w:color w:val="${val}" w:themeColor="accent1"/>`;
 const styleOf = (look: string) => ({
   styles: `<w:styles ${WORD} xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"><w:style w:type="character" w:styleId="s"><w:rPr>${look}</w:rPr></w:style></w:styles>`,
@@ -112,6 +143,13 @@ function pdf(make: (writer: PdfWriter) => Page): Uint8Array {
   const [content, options] = make(writer);
   return writer.page(HEAD + content, options).bytes();
 }
+/** A picture that lets the colour through everywhere, over the text or under it. */
+const stencil = (writer: PdfWriter) => ({
+  resources: `/XObject << /I ${writer.stream('/Type /XObject /Subtype /Image /ImageMask true /Width 8 /Height 8 /BitsPerComponent 1', new Uint8Array(8))} >>`,
+});
+const STENCIL = 'q 400 0 0 100 0 100 cm /I Do Q';
+const BOX = '0 100 400 100 re f';
+const SHEER = { resources: '/ExtGState << /G << /ca .5 >> >>' };
 /** Painted with a gradient from one grey to the same. */
 const shaded = (grey: number) =>
   pdf(() => [
@@ -135,6 +173,7 @@ const named = (kind: string, all: string[], make: (one: string) => Uint8Array) =
 const HIDDEN: Record<string, Uint8Array> = {
   ...named('HTML', STYLES_HIDDEN, styled),
   ...named('HTML rule', RULES_HIDDEN, ruled),
+  'HTML: on black, in the black of the browser': styled('background:#000'),
   'HTML: a closed popover': utf8('<p>seen</p><div popover>SECRET</div>'),
   'Word: letters filled with nothing': looks(fill('<w14:noFill/>')),
   'Word: letters filled with white': looks(solid('<w14:srgbClr w14:val="FFFFFF"/>')),
@@ -160,10 +199,34 @@ const HIDDEN: Record<string, Uint8Array> = {
   'PDF: black on black': plain(`0 g 0 100 400 100 re f ${SECRET}`),
   'PDF: red on a red picture': onPicture('1 0 0 rg'),
   'PDF: under a white box': plain(`${SECRET} 1 g 0 100 400 100 re f`),
+  'HTML: a closed popover in a dialog': utf8('<p>seen</p><dialog popover>SECRET</dialog>'),
+  'Word: a gradient of white': looks(gradient('FFFFFF', 'FEFEFE')),
+  'Word: black made white': looks(themed('tx1', '<w14:lumOff w14:val="100000"/>')),
+  'Word: flat lines for every paragraph': word(
+    `<w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr>${run('', 'seen')}</w:p><w:p>${run('')}</w:p>`,
+    {
+      styles: `<w:styles ${WORD}><w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:line="1" w:lineRule="exact"/></w:pPr></w:pPrDefault></w:docDefaults></w:styles>`,
+    },
+  ),
+  'PDF: under a wide white line': plain(`${SECRET} 1 G 100 w 0 150 m 400 150 l S`),
+  'PDF: under many thin boxes': plain(
+    `${SECRET} 1 g ${Array.from({ length: 90 }, (_, i) => `${45 + i} 140 1 40 re f`).join(' ')}`,
+  ),
+  'PDF: under a white stencil': pdf((writer) => [`${SECRET} 1 g ${STENCIL}`, stencil(writer)]),
+  'PDF: on a stencil of its colour': pdf((writer) => [`0 g ${STENCIL} ${SECRET}`, stencil(writer)]),
+  'PDF: white, under a black box': plain(`${write('SECRET', 50, 150, '1 g')} 0 g ${BOX}`),
+  'PDF: grey on black one can look through': pdf(() => [
+    `q /G gs 0 g ${BOX} Q ${write('SECRET', 50, 150, '.5 g')}`,
+    SHEER,
+  ]),
 };
 const SHOWN: Record<string, Uint8Array> = {
   ...named('HTML', STYLES_SEEN, styled),
   ...named('HTML rule', RULES_SEEN, ruled),
+  'HTML: on black, in a colour that is not read here': utf8(
+    '<style>div p{color:#fff}</style><p>seen</p><div style="background:#000"><p>SECRET</p></div>',
+  ),
+  'HTML: a link on black': utf8('<p>seen</p><p style="background:#000"><a href="x">SECRET</a>'),
   'HTML: an open popover': utf8('<p>seen</p><div popover style="display:block">SECRET</div>'),
   'Word: letters filled with black': looks(
     `<w:color w:val="FFFFFF"/>${solid('<w14:srgbClr w14:val="000000"/>')}`,
@@ -178,6 +241,16 @@ const SHOWN: Record<string, Uint8Array> = {
   'PDF: a gradient of black': shaded(0),
   'PDF: black on grey': plain(`.5 g 0 100 400 100 re f 0 g ${SECRET}`),
   'PDF: black on a red picture': onPicture('0 g'),
+  'HTML: a dialog that is open': utf8('<p>seen</p><dialog open popover>SECRET</dialog>'),
+  'HTML: a block that begins on the page again': utf8(
+    '<p>seen</p><div style="text-indent:-9999px"><p style="text-indent:0">SECRET</p></div>',
+  ),
+  'Word: a gradient to black': looks(
+    `<w:color w:val="FFFFFF"/>${gradient('FFFFFF', '000000', 'FFFFFF')}`,
+  ),
+  'Word: white made grey': looks(themed('bg1', '<w14:lumMod w14:val="50000"/>')),
+  'PDF: in a frame of lines': plain(`0 G 1 w 40 140 200 40 re S ${SECRET}`),
+  'PDF: struck through': plain(`${SECRET} 0 G 1 w 40 154 m 200 154 l S`),
   'PDF: over a white box': plain(`1 g 0 100 400 100 re f 0 g ${SECRET}`),
 };
 
@@ -317,6 +390,8 @@ describe('signs that show nothing', () => {
       text: '\u845b\u{e0100} ',
       hidden: 1,
     });
+    // What no letter there is spelt with says nothing to a person.
+    expect(seenSigns('A\ufe0fn\u200dn')).toEqual({ text: 'Ann', hidden: 1 });
     expect(seenSigns('a\u00adb\u200e\ufeffc')).toEqual({ text: 'abc', hidden: 0 });
   });
 });

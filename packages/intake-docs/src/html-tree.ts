@@ -219,6 +219,7 @@ function isWithin(html: string, max: number): boolean {
  * it. Those in a `<template>` or `<noscript>` do not hold. */
 function styleSheetOf(html: string): StyleSheet {
   const sheet = new StyleSheet();
+  sheet.hasUnread = /<link\b|color-scheme|color\s*:\s*(?:var|color-mix|light-dark)\(/i.test(html);
   if (!/<style/i.test(html)) return sheet;
   let asleep = 0;
   let inNoscript = false;
