@@ -1668,24 +1668,49 @@ export function changedParts<P extends PlanPart>(
 }
 
 /**
- * What a person settles with a save of `plan` in the place of `before`: what changed, and the columns
- * they looked at. Only of `tables`, the ones that can be imported now.
+ * Whether a column only lost its place because its table became another type: it filled a field or gave
+ * the currency of one, does neither now, and was not made the own id instead. Who corrects a type has
+ * left none of these out on purpose, and what they settled of them was about the old type.
+ */
+function freedByType(plan: IntakePlan, before: IntakePlan | null): (one: PlanPart) => boolean {
+  const was = new Map(before?.objects.map((object) => [object.source, object]));
+  const now = new Map(plan.objects.map((object) => [object.source, object]));
+  const fills = ({ fields }: PlanObject, column: string) =>
+    fields.some((field) => readsColumn(field.from, column) || currencyColumn(field) === column);
+  return ({ table, column }) => {
+    const [old, made] = [was.get(table), now.get(table)];
+    if (column === null || !old || !made) return false;
+    if (isDeepStrictEqual(typeOf(old), typeOf(made))) return false;
+    const becameId = made.sourceId === column && old.sourceId !== column;
+    return fills(old, column) && !fills(made, column) && !becameId;
+  };
+}
+
+/**
+ * What a person settles with a save of `plan` in the place of `before`: what changed, but for the
+ * columns a new type of their table freed, and the columns they looked at. Only of `tables`, the ones
+ * that can be imported now. `isKept`: whether something settled earlier stays so.
  */
 function settledNow(
   plan: IntakePlan,
   before: IntakePlan | null,
   checked: readonly ColumnAt[],
   tables: PlanState['ready'],
-): { now: PlanPart[]; isKnown: (one: PlanPart) => boolean } {
+): { now: PlanPart[]; isKept: (one: PlanPart) => boolean } {
   const parts = tables.flatMap(({ key: table, columns }): PlanPart[] => [
     { table, column: null },
     ...columns.map((column) => ({ table, column })),
   ]);
   const isKnown = amongOf(parts);
-  const settled = [...changedParts(parts, plan, before), ...checked.filter(isKnown)];
+  const isFreed = freedByType(plan, before);
+  const settled = [
+    ...changedParts(parts, plan, before).filter((part) => !isFreed(part)),
+    ...checked.filter(isKnown),
+  ];
   // Once each: a header may be repeated, and a changed column may be in `checked` too.
   const now = [...new Map(settled.map((part) => [partId(part), part])).values()];
-  return { now, isKnown };
+  const isNow = amongOf(now);
+  return { now, isKept: (one) => isKnown(one) && !isFreed(one) && !isNow(one) };
 }
 
 // ---------- the tables ----------
@@ -1936,7 +1961,8 @@ export async function saveToAsk(
  * project's, and the columns of its answer to look at.
  *
  * What a person settled (`plan_settled`): without `turn` and `ends` the save is the person's, and what
- * it changes and `checked` are settled from now on. A turn may change nothing of it: the caller puts it
+ * it changes and `checked` are settled from now on, but no column that only lost its place because the
+ * type of its table was corrected. A turn may change nothing of it: the caller puts it
  * back before (`keepSettled` in `plan.ts`), and one that did not is an error of our code. With `ends`
  * nothing is settled any more, for the person asked for a new start.
  *
@@ -1983,14 +2009,10 @@ export async function savePlan(
       let settled = ends ? [] : was.settled;
       let settles: number | undefined;
       if (!turn && !ends && actor.userId !== null) {
-        const { now, isKnown } = settledNow(plan, was.plan, checked, tables);
-        const isNow = amongOf(now);
+        const { now, isKept } = settledNow(plan, was.plan, checked, tables);
         const by = { by: actor.userId, at: new Date().toISOString() };
         // An entry of a table that is gone goes too, so the list never outgrows the tables.
-        settled = [
-          ...was.settled.filter((one) => isKnown(one) && !isNow(one)),
-          ...now.map((part) => ({ ...part, ...by })),
-        ];
+        settled = [...was.settled.filter(isKept), ...now.map((part) => ({ ...part, ...by }))];
         settles = now.length;
       }
       const left = input.open ?? stillOpen(was.open, plan, was.plan, tables);

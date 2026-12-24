@@ -123,9 +123,10 @@ export const intakePlanTurnOutputSchema = intakePlanOutputSchema.extend({
    * counts as asked; `not_asked` for one that nobody could be asked about; every other code is the
    * reason why one item of the answer was not taken. It stays open for a person. Two of them say that
    * the answer gave way to what a person settled (see `save`), which opens no question again:
-   * - `settled_by_person`: the column is as the person left it, or it could not stand beside one that
-   *   is; `column` null: the whole table is as it was;
+   * - `settled_by_person`: the model wanted something else of the column, which is as the person left
+   *   it, or could not stand beside one that is; `column` null: the whole table is as it was;
    * - `table_kept`: the model had settled this column too, and it went back with its table.
+   * What the model only agreed with a person about stands neither here nor in `taken`.
    */
   dropped: z.array(
     z.object({ table: z.string().nullable(), column: z.string().nullable(), code: z.string() }),
@@ -185,6 +186,8 @@ export const plan = {
    * What the save changes of a column or table, and every column in `checked`, is settled by the person:
    * no later turn of the model changes it. Also what is not in the plan any more: a column left out, a
    * table taken out. A plan saved as it was settles nothing. A person may change it again at any time.
+   * Who gives a table another type settles that type and what the plan then makes of its columns; a
+   * column that only lost its field with the old type is not settled, unless `checked` names it.
    */
   save: procedure({ ...member, effect: 'change' })
     .input(

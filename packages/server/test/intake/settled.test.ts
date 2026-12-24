@@ -19,6 +19,7 @@ import type { Taken } from '../../src/intake/ai-map-answer.ts';
 import { columnsOf } from '../../src/intake/ai-map-util.ts';
 import { checkPlan, keepSettled } from '../../src/intake/plan.ts';
 import {
+  amongOf,
   changedParts,
   type PlanPart,
   type PlanSettled,
@@ -362,6 +363,77 @@ describe('a turn of the model leaves what a person settled', () => {
     expect(last.open).toEqual([]);
   });
 
+  it('an answer that leaves it as it is says nothing of it', async () => {
+    const { projectId, plan } = await proposed();
+    const { open } = await save(projectId, 1, plan, {
+      checked: [{ table: 'people', column: 'Joined' }],
+    });
+    const same = item('Joined', '', { to: 'newField', transform: 'date', format: 'dd/MM/yyyy' });
+    turns = [answer(about('people', [same, OTHER]))];
+    const answered = await goOn(projectId, 2);
+    expect(fieldOf(answered.plan, 'people', 'Joined')).toEqual(fieldOf(plan, 'people', 'Joined'));
+    expect(answered.taken).toEqual([{ table: 'people', column: 'Weight' }]);
+    expect(answered.dropped).toEqual([]);
+    const isOther = (one: OpenItem) => 'column' in one && one.column === 'Weight';
+    expect(answered.open).toEqual(open.filter((one: OpenItem) => !isOther(one)));
+    // What nobody settled the model does settle by agreeing.
+    const free = await proposed();
+    turns = [answer(about('people', [same]))];
+    const agreed = await goOn(free.projectId, 1);
+    expect(agreed.taken).toEqual([{ table: 'people', column: 'Joined' }]);
+  });
+
+  it('a type they corrected: its columns are the model’s to map again, but for those they settled', async () => {
+    const { projectId, plan } = await proposed();
+    // They agreed to `Email` as the field of a contact, and left `Last name` out on purpose.
+    const first = changed(plan, (next) => drop(next, 'people', 'Last name'));
+    await save(projectId, 1, first, { checked: [{ table: 'people', column: 'Email' }] });
+    expect(named(await settledOf(projectId))).toEqual(['people.Email', 'people.Last name']);
+    const lead = changed(first, (next) => {
+      Object.assign(tableOf(next, 'people'), {
+        target: { typeKey: 'lead' },
+        fields: [text('First name', 'name')],
+      });
+    });
+    const checked = [{ table: 'people', column: 'Company' }];
+    const { stillToAsk } = await save(projectId, 2, lead, { checked });
+    expect(stillToAsk).toContainEqual({ table: 'people', from: 0, type: true });
+    expect(named(await settledOf(projectId))).toEqual([
+      'people',
+      'people.Company',
+      'people.First name',
+      'people.Id',
+      'people.Last name',
+    ]);
+    const email = item('Email', 'email', { transform: 'email' });
+    const size = item('Shoe size', '', { to: 'newField', newFieldType: 'text' });
+    const company = item('Company', '', { to: 'newField', newFieldType: 'text' });
+    turns = [answer(about('people', [email, size, company]))];
+    const answered = await goOn(projectId, 3);
+    expect(answered.taken).toEqual([
+      { table: 'people', column: 'Email' },
+      { table: 'people', column: 'Shoe size' },
+    ]);
+    expect(answered.dropped).toEqual([by('people', 'Company')]);
+    expect(tableOf(answered.plan, 'people').target).toEqual({ typeKey: 'lead' });
+    expect(fieldOf(answered.plan, 'people', 'Email').to).toEqual({ fieldKey: 'email' });
+
+    // With the list at its end nobody is asked, and only the issues name the columns that are free.
+    expect(answered.stillToAsk).toEqual([]);
+    const firm = changed(answered.plan, (next) => {
+      Object.assign(tableOf(next, 'people'), { target: { typeKey: 'company' }, fields: [] });
+    });
+    const later = await save(projectId, 4, firm);
+    expect(named(await settledOf(projectId))).not.toContain('people.Email');
+    const at = Object.keys(TABLES.people ?? {}).indexOf('Email');
+    const o = later.plan.objects.findIndex(({ source }: PlanObject) => source === 'people');
+    const unused = { path: `objects.${o}.columns.${at}`, code: 'column_not_used' };
+    expect(later.issues).toContainEqual({ ...unused, level: 'warning' });
+    expect(later.open).not.toContainEqual(expect.objectContaining({ column: 'Email' }));
+    expect(await goOn(projectId, 5)).toMatchObject({ planVersion: 5, taken: [], dropped: [] });
+    expect(asks).toBe(1);
+  });
+
   it('when nothing else is in the answer only the list is saved', async () => {
     const { projectId, plan } = await proposed();
     await save(projectId, 1, plan, { checked: [{ table: 'people', column: 'Joined' }] });
@@ -449,6 +521,34 @@ describe('what a save settles', () => {
     const atOf = (list: PlanSettled[], column: string) => list.find((o) => o.column === column)?.at;
     expect(Date.parse(String(atOf(later, 'Email')))).toBeGreaterThan(Date.parse(at));
     expect(atOf(later, 'Joined')).toBe(at);
+  });
+
+  it('a corrected type and what the new one makes of a column, not what went with the old one', async () => {
+    const { projectId, plan } = await proposed();
+    const mine = changed(plan, (next) => {
+      Object.assign(tableOf(next, 'sales'), { target: { typeKey: 'company' }, fields: [] });
+      Object.assign(tableOf(next, 'people'), {
+        target: { newType: { key: 'person', label: 'Person' } },
+        sourceId: 'Email',
+        fields: [text('Last name', newText('last', 'Last name'))],
+      });
+    });
+    await save(projectId, 1, mine);
+    // Of `sales` also the column that only gave the currency of an amount is free.
+    expect(named(await settledOf(projectId))).toEqual([
+      'people',
+      'people.Email',
+      'people.Id',
+      'people.Last name',
+      'sales',
+    ]);
+    // Another label is no other type: what is left out then is left out on purpose.
+    const label = changed(mine, (next) => {
+      const target = { newType: { key: 'person', label: 'People' } };
+      Object.assign(tableOf(next, 'people'), { target, fields: [] });
+    });
+    await save(projectId, 2, label);
+    expect(named(await settledOf(projectId))).toContain('people.Last name');
   });
 
   it('a table by its type and by being put in or out, and nothing of one that cannot be imported', async () => {
@@ -706,6 +806,21 @@ describe('keepSettled', () => {
     }
   });
 
+  it('keeps a column the model only agreed about when its table goes back', () => {
+    const constant = { ...text('', 'last_name'), from: { constant: 'Unknown' } };
+    const before = planOf(people(constant, phone('Email')));
+    const after = planOf(people(phone('Email'), SHOE));
+    const agreed = { table: 'people', column: 'Email' };
+    const order: OpenItem = { kind: 'date_order', ...agreed };
+    const part: [string, null][] = [['people', null]];
+    expect(keep(before, after, part, [agreed, tookShoe], { before: [order] })).toEqual({
+      plan: before,
+      open: [],
+      taken: [agreed],
+      dropped: [by('people', null), withTable('people', 'Shoe size')],
+    });
+  });
+
   it('every member of a table counts, and a table that is gone comes back in its place', () => {
     const constant = { ...text('', 'last_name'), from: { constant: 'Unknown' } };
     const before = planOf(people(constant), firms);
@@ -715,6 +830,10 @@ describe('keepSettled', () => {
     const matched = (fieldKey: string) => planOf({ ...people(), match: { by: 'field', fieldKey } });
     const part = [{ table: 'people', column: null }];
     expect(changedParts(part, matched('email'), matched('phone'))).toEqual(part);
+    // A column with a field of its own that becomes the own id, or stops being it.
+    const mail = [{ table: 'people', column: 'Email' }];
+    const withId = planOf({ ...people(phone('Email')), sourceId: 'Email' });
+    expect(changedParts(mail, withId, planOf(people(phone('Email'))))).toEqual(mail);
     const labelled = (label: string) =>
       planOf({ ...people(), target: { newType: { key: 'person', label } } });
     expect(changedParts(part, labelled('Person'), labelled('People'))).toEqual(part);
@@ -807,7 +926,7 @@ describe('keepSettled', () => {
     // Each once, also one that is settled and still without a place.
     expect(kept.open).toEqual([open('Id'), open('Joined'), open('Weight')]);
     expect(kept.taken).toEqual([tookShoe]);
-    expect(kept.dropped).toEqual([by('people', 'Weight'), by('people', 'Email')]);
+    expect(kept.dropped).toEqual([by('people', 'Weight')]);
   });
 
   it('a member that is not there and one without a value are the same', () => {
@@ -872,7 +991,10 @@ describe('keepSettled', () => {
     for (let round = 0; round < 300; round++) {
       const [before, after] = [madeUp(), madeUp()];
       const settled = parts.filter(() => pick([1, 2, 3, 4, 5, 6]) === 1);
-      const taken = changedParts(parts, after, before).filter(() => pick([1, 2]) === 1);
+      const isOther = amongOf(changedParts(parts, after, before));
+      const isTheirs = amongOf(settled);
+      // Now and then also one the model only agreed about.
+      const taken = parts.filter((part) => pick(isOther(part) ? [1, 2] : [1, 2, 3, 4, 5]) === 1);
       const kept = keepSettled({
         before,
         after,
@@ -886,7 +1008,14 @@ describe('keepSettled', () => {
       expect(issues.filter(({ level }) => level === 'error')).toEqual([]);
       expect(changedParts(settled, kept.plan, before)).toEqual([]);
       const words = new Set(named([...kept.taken, ...kept.dropped]));
-      expect(named(taken).filter((name) => !words.has(name))).toEqual([]);
+      const isOwed = (part: PlanPart) => isOther(part) || !isTheirs(part);
+      expect(named(taken.filter(isOwed)).filter((name) => !words.has(name))).toEqual([]);
+      expect(kept.taken.filter(isTheirs)).toEqual([]);
+      // `settled_by_person` stands only at what the model wanted otherwise.
+      const wrongly = kept.dropped.filter(
+        (one) => one.column !== null && !isOther(one as PlanPart),
+      );
+      expect(wrongly).toEqual([]);
       // What is said to stand does: every field the model read it by, and some use of it.
       for (const { table, column } of kept.taken) {
         const reads = (plan: IntakePlan) =>

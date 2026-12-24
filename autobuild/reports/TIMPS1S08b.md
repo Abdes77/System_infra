@@ -2,16 +2,16 @@ STATUS: DONE
 
 # TIMPS1S08b · What a person settled, the model leaves alone
 
-Verify: exit 0 in 3214 s
-Added to verify: 8.2 s
+Verify: exit 0 in 3043 s
+Added to verify: 8.6 s
 
-One whole run, after the last change of code: 95,215 tests passed, 63 skipped, none failed.
+One whole run, by the reviewer after the last change of code: 95,219 tests passed, 63 skipped, none failed. (The builder's own run before the review: exit 0, 95,215 passed.)
 
 A person's decisions about a plan are kept in `tenant.intake_projects.plan_settled`. A turn of the model puts back whatever it changed of them and says so in `dropped`. The writer refuses a turn that did not.
 
 ## Done when
 
-1. `pnpm test packages/server/test/intake/settled.test.ts`: `Tests 27 passed (27)`.
+1. `pnpm test packages/server/test/intake/settled.test.ts`: `Tests 31 passed (31)` (27 before the review).
    - **Through the procedures and the real `proposeWithModel`:**
      - a guessed date order agreed to by `checked`, and an order saved in the plan;
      - a field the person gave a column, and a column without a place they agreed to (no mark);
@@ -41,6 +41,8 @@ A person's decisions about a plan are kept in `tenant.intake_projects.plan_settl
 | the call of `keepSettled` in `keep` | 9 tests: the turns against a person's date order (agreed, saved), field, column without a place, left-out column and own id, currency, table taken out; the client that repeats; only the list is saved |
 | the check in `savePlan` | 1 test: "refuses a turn that changes something settled, whoever forgot to put it back" |
 
+The reviewer took both out again after the two repairs: 11 tests failed for the first, the same 1 for the second.
+
 Both were put back. Afterwards I simplified one inner function (`withColumns`); the call and the check did not change, and I did not take them out again.
 
 I also took out or changed 27 single conditions. Four stayed green at first:
@@ -51,13 +53,14 @@ I also took out or changed 27 single conditions. Four stayed green at first:
 Two of the 27 say nothing: that renaming, and one that did not compile.
 
 For the chain session:
-- **`settled_by_person`**, `{ table, column, code }` in `dropped`: the column is as the person left it, or it could not stand beside one that is. `column` null: the whole table is as it was. It also comes when the model only agreed with the person, since nothing settled is ever in `taken`.
+- **`settled_by_person`**, `{ table, column, code }` in `dropped`: the column is as the person left it, or it could not stand beside one that is. `column` null: the whole table is as it was. It stands only where the model wanted something else: what it only agreed with a person about is neither in `taken` nor in `dropped` (repair 1 of the review).
 - **`table_kept`**: the model had settled this column too, and it went back with its table.
 - **What counts as settled**, in `plan.save` only:
   - a column when its fields, the type of its table, or its being the own id or a currency's column changed;
   - a table when its type (with the label of a new one), `match` or a field without a column changed, or it was put in or taken out;
   - every column in `checked`, also one without a place: the model then gives it none, and it stays open.
-- **A screen should know:** when a person changes the type of a table, every column in use counts as changed. If the screen also drops their fields, those columns count as left out, and the model will not map them until a new proposal.
+- **A corrected type** (repair 2 of the review): it settles the type and every column the new type gives a field. A column that filled a field, or gave a currency, and does neither after that save is free again, and an earlier settlement of it goes, unless `checked` names it.
+- **What a screen has to do about the columns a corrected type freed:** the model maps them in the next turn only while the table is still in `stillToAsk`, from the column its entry stands at. When the list is empty nobody is asked, and a save puts nothing back into it. `open` does not name these columns either: they are in `issues` as `column_not_used` (warning). So the screen reads them there, says that they are not used, and lets the person give them fields in `plan.save`. The other way is a new proposal, which starts anew and loses the corrected type and all that was settled.
 - **Nothing goes back into `stillToAsk`**: the list means what the model is still to be asked. An entry that came back each time would never end and would cost a turn each time.
 - Answers have no new member, inputs neither.
 

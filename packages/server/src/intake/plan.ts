@@ -513,7 +513,8 @@ function withSettled(
  * - A settled part the model changed is as it was, and so is what cannot stand beside it. Each is in
  *   `dropped` as `settled_by_person`; a table that went back whole with `column` null, and the other
  *   columns the model had settled in it as `table_kept`.
- * - Nothing settled is in `taken`, also where the model only agreed with the person.
+ * - Nothing settled is in `taken`. Where the model only agreed with the person it is not in `dropped`
+ *   either: nothing was lost.
  * - What went back or was settled has the questions it had before the turn, and no new one.
  *
  * `after` is the model's plan and has no error; `tables` are those that can be imported now.
@@ -540,12 +541,15 @@ export function keepSettled(input: {
     table: item.table,
     column: 'column' in item ? item.column : null,
   });
+  const isOther = amongOf(changedParts(result.taken, after, before));
+  /** What the model settled by leaving it as it was. */
+  const isAgreed = amongOf(result.taken.filter((one) => !isOther(one)));
   const asked: PlanPart[] = [...result.taken, ...input.open.map(partOf)];
   const usedIn = (one: IntakePlan) => amongOf(changedParts(asked, one, null));
   const [isUsed, wasUsed] = [usedIn(plan), usedIn(after)];
   const wentBack = (part: PlanPart): boolean => {
     const { table, column } = part;
-    if (back.tables.has(table)) return true;
+    if (back.tables.has(table)) return column === null || !isAgreed(part);
     if (column === null) return false;
     // Or all it did was to give the currency of an amount, or not to, and that amount went back.
     return back.columns.get(table)?.has(column) === true || wasUsed(part) !== isUsed(part);
@@ -559,7 +563,7 @@ export function keepSettled(input: {
   const lost = new Map<string, TurnDropped>();
   for (const { table, column } of [
     ...[...back.tables].map((table) => ({ table, column: null })),
-    ...result.taken.filter(stays),
+    ...result.taken.filter((one) => stays(one) && !isAgreed(one)),
     ...changedParts(alone, after, before),
   ]) {
     const isOfTable = column !== null && back.tables.has(table) && !isSettled({ table, column });
