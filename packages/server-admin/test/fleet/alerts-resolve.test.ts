@@ -123,9 +123,9 @@ async function unattached(reason: BillingUnattachedReason = 'workspace_closed') 
 }
 async function unprovisioned(reason: 'address_taken' | 'failed' = 'address_taken') {
   const signupId = await paidSignup();
-  const fire = (again: 'address_taken' | 'failed' = reason) =>
+  const fire = (again: 'address_taken' | 'failed' = reason, subscriptionId = 'sub_1') =>
     api().billing_unprovisioned(signupId, {
-      subscriptionId: 'sub_1',
+      subscriptionId,
       invoiceId: 'in_1',
       reason: again,
     });
@@ -566,6 +566,55 @@ describe('the same condition again', () => {
     await expectRefused(await newest(paid.key), NOT_ALLOWED);
   });
 
+  it('billing_unprovisioned: another paid subscription of the signup opens anew', async () => {
+    const paid = await unprovisioned('address_taken');
+    expect((await close(paid.id)).status).toBe(200);
+    // Only the first one was refunded: the customer pays for the second and has nothing.
+    expect(await paid.fire('address_taken', 'sub_2')).toBe(true);
+    const second = await newest(paid.key);
+    expect((await getAlert(second))?.params).toMatchObject({ subscriptionId: 'sub_2' });
+    expect((await close(second)).status).toBe(200);
+    // Stripe delivers both events again for three days: each was settled.
+    for (const sub of ['sub_1', 'sub_2']) expect(await paid.fire('address_taken', sub)).toBe(false);
+    expect(await states(paid.key)).toEqual([
+      ['address_taken', true],
+      ['address_taken', true],
+    ]);
+  });
+
+  it('an open alert is brought up to date, also beside a later one that was closed by hand', async () => {
+    const paid = await unattached('workspace_closed');
+    expect((await close(paid.id)).status).toBe(200);
+    expect(await paid.fire('other_customer')).toBe(true);
+    const open = await newest(paid.key);
+    // `first_seen_at` is when a transaction began, so it can stand before that of the closed one.
+    await sql(
+      `update platform.alerts set first_seen_at = first_seen_at - interval '1 hour'
+        where id = $1::uuid`,
+      [open],
+    );
+    expect(await paid.fire('workspace_closed')).toBe(true);
+    expect(await getAlert(open)).toMatchObject({
+      resolvedAt: null,
+      params: { reason: 'workspace_closed' },
+    });
+    expect(await alertsOf(paid.key)).toHaveLength(2);
+  });
+
+  it('two events of one payment at the same moment open one alert', async () => {
+    const [t, sub] = [await tenant(true), stripeId()];
+    const second = await meanwhile(
+      (conn) =>
+        conn.query(
+          `select platform_api.billing_unattached_open($1::uuid, $2, 'in_1', 'workspace_closed')`,
+          [t, sub],
+        ),
+      () => api().billing_unattached_open(t, sub, 'in_1', 'other_customer'),
+    );
+    expect(second).toBe(true);
+    expect(await states(unattachedKey(sub))).toEqual([['other_customer', false]]);
+  });
+
   it('one the system resolved opens again with the same reason, as before', async () => {
     const sold = await unattached();
     await api().billing_duplicate_settle(sold.sub, 'cancelled');
@@ -612,6 +661,19 @@ describe('the same condition again', () => {
     expect(await run()).toMatchObject({ opened: 0, updated: 0, resolved: 1 });
     found = [condition];
     expect(await run()).toMatchObject({ opened: 1, updated: 0, resolved: 0 });
+    expect((await alertsOf(condition.key)).map((a) => a.resolved)).toEqual([true, false]);
+  });
+
+  it('an alert of another rule opens again, even when its last one bears the mark', async () => {
+    const rule = ruleOf('marked');
+    const condition = { key: `${rule.code}:x`, subjectId: null, params: {} };
+    const { alert } = await raiseAlert(rule, condition, { now: new Date() });
+    await sql(
+      `update platform.alerts set resolved_at = now(),
+              params = params || '{"resolvedBy": "staff"}'::jsonb where id = $1::uuid`,
+      [alert.id],
+    );
+    expect(await raiseAlert(rule, condition, { now: new Date() })).toMatchObject({ opened: true });
     expect((await alertsOf(condition.key)).map((a) => a.resolved)).toEqual([true, false]);
   });
 });

@@ -3127,6 +3127,14 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   `platform.billing_event_failures`, the webhook answers 500 and Stripe delivers it again. When Stripe has no
   such subscription and the same key does find its customer, the row is ended (`outcome` = `missing`). The token of `billing_event_state` changes with every save and every event, so
   `billing_subscription_save` refuses an answer of Stripe from before one (`changed`).
+- A change of plan or seats beside another change (TUI08S13c; the order is the comment of
+  `applyPlanChange`, `billing/change.ts`). The token of the subscription is read before Stripe is and
+  again before the change is sent: another one, or another state at Stripe, is `changed_meanwhile` and
+  nothing is sent. The token is also the idempotency key at Stripe, so of two changes decided on one state
+  one is made. Seats and plan are then saved in one step by `keepSubscription` over that token
+  (`billing_subscription_save`, no longer `tenant_set_plan`); when an event came first, Stripe is asked
+  what it has and that is saved. A change that was made and overtaken is audited and answered
+  `changed_meanwhile` too, so that text never says that nothing was changed or charged.
 - One subscription per workspace (TUI08S12a, migration `platform/5980_billing_checkout_once.sql`).
   `openCheckoutOnce` (`packages/server/src/billing/open-checkout.ts`; its head comment is the
   design, with every race) keeps the workspace's one Checkout session in `tenant_billing` and hands
@@ -3560,8 +3568,8 @@ TUI08S12d), closes by hand an alert that only a person can settle and no other (
 `detail.note` the note of 3 to 500 characters) is written in the same transaction; refusals are
 `CONFLICT` `already_resolved` or `not_allowed`. The alert keeps the param `resolvedBy: 'staff'`, by
 which the trigger `alerts_billing_settled` (migration `platform/5982_billing_alert_settled.sql`) drops
-the same condition when a payment event meets it again; another reason, or an alert that ended by
-itself, opens a new one. `tenants.list` gets the optional input `health: 'ok'|'watch'|'bad'`
+the same condition when a payment event meets it again; another reason, another subscription, or an
+alert that ended by itself, opens a new one. `tenants.list` gets the optional input `health: 'ok'|'watch'|'bad'`
 (it narrows to active tenants whose snapshot has that state; `total`, the cursor and the paging
 keep their meaning) and each summary gets the optional field `health: { state, reasons } | null`
 (null without a snapshot; a closed tenant is never in a `health` filter result). `isolation.run`

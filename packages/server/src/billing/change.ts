@@ -332,6 +332,20 @@ const keep = ({ api, deps, tenantId }: Changing, { sub, token }: Seen) =>
   keepSubscription(api, deps, tenantId, sub, token);
 
 /**
+ * Whether something changed the subscription since it was `checked`, at Stripe or here; what Stripe
+ * has now is then saved. False when Stripe does not answer: nothing says that it changed.
+ */
+async function movedOn(changing: Changing, checked: Seen): Promise<boolean> {
+  const now = await lookIfAnswered(changing);
+  if (!now) return false;
+  if (basisOf(now.sub) !== basisOf(checked.sub)) {
+    await keep(changing, now);
+    return true;
+  }
+  return now.token !== checked.token;
+}
+
+/**
  * Asks Stripe for the change. Answers the subscription Stripe then has; null when that is still to be
  * read. Throws the refusal, or the error when it is not known that the change was made.
  */
@@ -403,7 +417,8 @@ async function follow(changing: Changing, made: Seen | null): Promise<boolean> {
  *  1. The token of the subscription (`tokenOf`: another one after every save and every event), then
  *     the subscription from Stripe. When it is no longer what was checked, it is saved and the change
  *     refused. With the amount due now that the customer has `seen`, so is a change for which Stripe
- *     says another amount for the same second (`amount_changed`).
+ *     says another amount for the same second (`amount_changed`). When Stripe gives no figures, the
+ *     subscription is looked at once more: `changed_meanwhile` when it changed since.
  *  2. The token again: another one means that something was written meanwhile. `changed_meanwhile`, and
  *     Stripe was asked for nothing.
  *  3. Stripe is asked for the change, once. The idempotency key is the token, so of two changes decided
@@ -439,7 +454,16 @@ export async function applyPlanChange(
     return changedMeanwhile();
   }
   if (seen) {
-    const { dueNow } = await previewPlanChange(change, prorationDate, { stripe });
+    let dueNow: Money;
+    try {
+      ({ dueNow } = await previewPlanChange(change, prorationDate, { stripe }));
+    } catch (error) {
+      // Stripe has no figures for a subscription that ended a moment ago, say: then that is said.
+      if (error instanceof PlanChangeError && (await movedOn(changing, checked))) {
+        return changedMeanwhile();
+      }
+      throw error;
+    }
     if (dueNow.amount !== seen.amount || dueNow.currency !== seen.currency.toLowerCase()) {
       return refuse({ kind: 'validation', path: 'dueNow', code: 'amount_changed' });
     }

@@ -117,13 +117,20 @@ function onUpdate(instead: (ask: () => Promise<Stripe.Subscription>) => Promise<
     .spyOn(subscriptions, 'update')
     .mockImplementation(((...args: unknown[]) => instead(() => real(...args))) as never);
 }
-/** Runs `then` once, when a change has its amount from Stripe and has not asked for the change yet. */
-function beforeAsking(then: () => Promise<unknown>) {
+/** The previews Stripe is asked for the figures of an increase: the change itself, the next invoice. */
+const PREVIEWS = 2;
+/**
+ * Runs `then` once, when a change has all its figures from Stripe and has not asked for the change
+ * yet; `after` 1: between the two previews.
+ */
+function beforeAsking(then: () => Promise<unknown>, after = PREVIEWS) {
   const { invoices } = stripeClient();
   const real = invoices.createPreview.bind(invoices) as unknown as Update;
-  vi.spyOn(invoices, 'createPreview').mockImplementationOnce((async (...args: unknown[]) => {
+  let previews = 0;
+  vi.spyOn(invoices, 'createPreview').mockImplementation((async (...args: unknown[]) => {
     const answer = await real(...args);
-    await then();
+    previews += 1;
+    if (previews === after) await then();
     return answer;
   }) as never);
 }
@@ -158,6 +165,27 @@ describe('a cancellation and a change', () => {
     expect(await audited(ws)).toEqual([]);
     await expectBoth(ws, 'canceled', 2, 'standard');
     expect(await deliverHeld()).toBe(1);
+    await expectBoth(ws, 'canceled', 2, 'standard');
+  });
+
+  it.each([
+    ['its event here', false],
+    ['its event still on its way', true],
+  ])('the cancellation while the amount is asked for, %s: that is what the customer hears', async (_, late) => {
+    const ws = await workspace();
+    const terms = await ws.agreed();
+    const asked = onUpdate((ask) => ask());
+    const cancel = () => rig.mock.cancel(ws.subscriptionId);
+    beforeAsking(() => (late ? rig.hold(cancel) : cancel()), 1);
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // Stripe refuses the second preview: it computes nothing for an ended subscription.
+    expect(heard(await ws.change(terms))).toBe('changed_meanwhile');
+    quiet.mockRestore();
+    expect(asked).not.toHaveBeenCalled();
+    expect(charges(ws)).toBe(0);
+    expect(await audited(ws)).toEqual([]);
+    await expectBoth(ws, 'canceled', 2, 'standard');
+    expect(await deliverHeld()).toBe(late ? 1 : 0);
     await expectBoth(ws, 'canceled', 2, 'standard');
   });
 

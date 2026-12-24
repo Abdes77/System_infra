@@ -1864,8 +1864,21 @@ only a person can settle, once you did what the alert says in Stripe, with a not
 500 characters, kept in the staff audit log only): `billing_duplicate` and `billing_duplicate_late` in
 state `cancelled`, `billing_unattached`, and `billing_unprovisioned` with reason `address_taken`. Every
 other alert answers `not_allowed`: it closes when its cause is gone. The same condition does not open the
-alert again (migration `5982`, applied before the new code like the others), so do not close one while
-the subscription still charges. The staff app has no page for alerts yet (TUI19 builds it, with the
+alert again (migration `5982`, applied before the new code like the others).
+
+- **Look in Stripe before you close.** The subscription the alert names must say "Canceled". For
+  `billing_unattached` and `address_taken` nobody cancels it but you, and **nothing tells you later**: a
+  customer who is charged again next month raises no new alert. Refund every invoice that was paid, not
+  only the one the alert names: it may have charged more than once before you came to it.
+- `billing_duplicate_late`: first check which period the invoice is for. Money that is owed is not
+  refunded; then the note says so.
+- **No name, e-mail address or card number in the note.** The audit log cannot be changed or erased
+  afterwards. Write what was done, when, and the invoice number of Stripe.
+- Two alerts cannot be closed by hand though their text lets you cancel in Stripe yourself:
+  `billing_duplicate` (or `_late`) in state `not_cancelled_yet`, and `billing_unprovisioned` with reason
+  `failed`. If one stays after you cancelled and refunded, acknowledge it; it stays on the list.
+
+The staff app has no page for alerts yet (TUI19 builds it, with the
 button); until then the call needs a signed-in staff session, and an alert that is dealt with may stay
 open until the page is there.
 
