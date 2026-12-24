@@ -113,9 +113,11 @@ export interface Band {
  * - starts no process and no worker, and refuses `eval` and `new Function`;
  * - has an empty environment;
  * - has a heap limit under `maxMemory`, and is ended with the reason `memory` when it reaches that
- *   limit or `maxMemory` bytes of resident memory (typed arrays are outside the heap); it may pass
- *   that for the moment until the runner looks again;
- * - is gone when the caller ends. When the caller is killed, a process in an endless loop may stay.
+ *   limit, or a mark a little under `maxMemory` in resident memory (typed arrays are outside the
+ *   heap). It passes the mark, and `maxMemory` too, while a busy caller does not look: about 4 MB
+ *   for each millisecond;
+ * - is gone when the caller ends. When the caller is killed, a busy process ends itself a second
+ *   after `maxPageMs`; one inside a call to native code may stay until that comes back.
  * What keeps it from the network and what does not, and what its native code (the canvas) could
  * still do with files, is told in process/host.ts.
  * Its standard input and output are `send` and `onData`; its standard error is read and thrown

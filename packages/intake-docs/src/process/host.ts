@@ -10,13 +10,24 @@
 //   `process.binding`. Node says of it that it gives no guarantee against malicious code, and it
 //   does not see what opens files by itself. Of that, SQLite and the flags of V8 (which can name a
 //   log file) are closed by flags of their own. Native code is allowed, because the canvas is
-//   native: its functions that take a path write a picture, and read pictures and fonts, anywhere.
+//   native; the runtime holds none of it. A link that lies in a folder the child may read is
+//   followed wherever it leads; JavaScript cannot make one.
 // - `eval` and `new Function` are refused; Node's own module for running text as code is not.
-// - The entry closes the ways to connect and to signal another process, in JavaScript only.
-//   Datagrams, questions for the address of a host, listening and the raw handles stay open.
-// - Memory is looked at every 25 ms, so a child can pass `maxMemory` for a moment.
+// - The entry closes the ways to connect, to signal another process, the functions of the canvas
+//   that open files by path, and the loading of other native code (a compiler on the disk quoted
+//   the caller's environment in its errors). All this in JavaScript only: code that gets around it,
+//   or that takes over the canvas's native code, has the rights of the caller's user, its files and
+//   keys included. Datagrams, questions for the address of a host, listening and the raw handles
+//   stay open, and through these every server that this machine reaches.
+// - Memory: `--max-old-space-size` bounds the heap of JavaScript only, not buffers, typed arrays or
+//   the canvas. For these this process looks at the child's resident memory and ends it at a mark
+//   under `maxMemory`: 471 of 512 MB. That is no true bound. For each millisecond that this process
+//   is held and looks too late, a child takes about 4 MB more. Measured: at most 492 MB while
+//   nothing held it on purpose, 645 MB while it was held for 50 ms at a time. Nobody looks once
+//   this process is gone.
 // - A child ends with its caller: at once when the caller exits, and when the caller is killed as
-//   soon as the child sees its standard input close. One in an endless loop sees nothing.
+//   soon as the child sees its standard input close. One that is busy sees nothing; the clocks it
+//   counts itself end it a second after the caller's would (clock.ts, with what they do not reach).
 import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -30,7 +41,13 @@ const OWN = ['src', 'package.json', 'node_modules'];
 const MB = 1_048_576;
 /** The most heap: under the 512 MB of the default `maxMemory`. */
 const HEAP_MB = 384;
+/** The longest time between two looks at the memory. */
 const WATCH_MS = 25;
+/** The next look comes before a child that takes so much a millisecond is at the mark. It is twice
+ * the most that was measured. */
+const PER_MS = 8 * MB;
+/** What a process of Node takes with nothing to do, with some room. */
+const EMPTY = 100 * MB;
 
 interface Manifest {
   dependencies?: Record<string, string>;
@@ -152,16 +169,22 @@ function watch(child: ChildProcess, pid: number, maxMemory: number): ChildReader
     // that somebody else holds: a process that native code taken over by a document has started.
     for (const pipe of [stdin, stdout, stderr]) pipe.destroy();
   };
-  const watcher = setInterval(() => {
+  const mark = maxMemory - Math.max(0, (maxMemory - EMPTY) / 10);
+  let watcher: ReturnType<typeof setTimeout>;
+  const look = (): void => {
     const bytes = residentBytes(pid);
-    if (bytes !== null && bytes < maxMemory) return;
+    if (bytes !== null && bytes < mark) {
+      watcher = setTimeout(look, Math.min(WATCH_MS, Math.floor((mark - bytes) / PER_MS)));
+      return;
+    }
     // One whose memory cannot be read is not left running; mostly it has just ended by itself.
     if (bytes !== null) outOfMemory = true;
     child.kill('SIGKILL');
-  }, WATCH_MS);
+  };
+  watcher = setTimeout(look, WATCH_MS);
   const finish = (): void => {
     if (ended) return;
-    clearInterval(watcher);
+    clearTimeout(watcher);
     alive.delete(child);
     if (alive.size === 0) process.off('exit', endAll);
     ended = { reason: outOfMemory ? 'memory' : 'ended' };

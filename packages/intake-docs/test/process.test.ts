@@ -156,8 +156,9 @@ describe('the entry of the package', { timeout: SPAWN_TIMEOUT }, () => {
 });
 
 describe('no process stays', { timeout: SPAWN_TIMEOUT }, () => {
-  /** A caller in a process of its own that starts one reading process and then ends. */
-  async function caller(job: string, end: string): Promise<number> {
+  /** A caller in a process of its own that starts one reading process and then ends. `ms`: the
+   * clocks, which the reading process counts too; long, so that they are not what ends it. */
+  async function caller(job: string, end: string, ms = 60_000): Promise<number> {
     const runner = fileURLToPath(new URL('./node-runner.ts', import.meta.url));
     const parent = fileURLToPath(new URL('../src/process/parent.ts', import.meta.url));
     const limits = fileURLToPath(new URL('../src/limits.ts', import.meta.url));
@@ -179,7 +180,7 @@ describe('no process stays', { timeout: SPAWN_TIMEOUT }, () => {
           return { ...child, onData };
         },
       };
-      const reader = openReader(telling, { ...DOC_LIMITS, maxPageMs: 60000, maxMs: 60000 });
+      const reader = openReader(telling, { ...DOC_LIMITS, maxPageMs: ${ms}, maxMs: ${ms} });
       const input = (name) => ({ task: 'read', input: { bytes: new TextEncoder().encode(name) } });
       ${job}
       process.stdout.write(String(runner.pids[0]), () => { ${end} });`;
@@ -206,20 +207,20 @@ describe('no process stays', { timeout: SPAWN_TIMEOUT }, () => {
     await vi.waitFor(() => expect(pids.filter(runs)).toEqual([]), { timeout: 30_000 });
   });
 
-  it('when the caller is killed while a document waits; one in an endless loop STAYS', async () => {
+  it('when the caller is killed while a document waits, and one in an endless loop GOES too', async () => {
     const [waits, loops] = await Promise.all([
       caller(during('wait'), KILLED),
-      caller(during('loop'), KILLED),
+      caller(during('loop'), KILLED, 1_000),
     ]);
     try {
-      await vi.waitFor(() => expect(runs(waits)).toBe(false), { timeout: 30_000 });
-      // The known limit (docs/design/part-40-documents.md, D14): it never sees that its standard
-      // input closed, and the clock that would have ended it is gone with its caller.
-      expect(runs(loops)).toBe(true);
+      // The one that waits sees its standard input close. The one in the loop never does: the clock
+      // it counts itself ends it, a second after `maxPageMs` (clock.ts).
+      await vi.waitFor(() => expect([runs(waits), runs(loops)]).toEqual([false, false]), {
+        timeout: 30_000,
+      });
     } finally {
       for (const pid of [waits, loops].filter(runs)) process.kill(pid, 'SIGKILL');
     }
-    await vi.waitFor(() => expect(runs(loops)).toBe(false), { timeout: 30_000 });
   });
 
   // Last, when every reader of this file is closed.

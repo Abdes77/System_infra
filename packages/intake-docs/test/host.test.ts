@@ -4,19 +4,32 @@
 // network is closed in JavaScript only, and what is open is stated as open: these tests pass
 // because the gap is there and is known, and fail when it grows or closes.
 import { createSocket, type Socket as DatagramSocket } from 'node:dgram';
-import { existsSync, mkdtempSync, readFileSync, readlinkSync, rmSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { connect, createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { deflateSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DOC_LIMITS, type DocLimits } from '../src/limits.ts';
+import { writeFrame } from '../src/process/frames.ts';
 import { openReader } from '../src/process/parent.ts';
 import * as shipped from '../src/process/runner.ts';
 import { documentBytes, madeUpDocuments } from '../src/testing/index.ts';
 import type { DocFormat, DocResult, ReaderProcess, ReaderRunner } from '../src/types.ts';
+import { bomb, docx, flate, png } from './attacks.ts';
 import { nodeRunner, runs } from './node-runner.ts';
-import type { Doors } from './process-tasks.ts';
+import type { Doors, Reach } from './process-tasks.ts';
 import { readMany } from './read-many.ts';
 import { type Watched, watchedRunner } from './watch.ts';
 
@@ -123,7 +136,7 @@ async function tryDoors(flags: string[]): Promise<Tried> {
 const LEFT_OPEN = `data:text/javascript,${encodeURIComponent(`
   const { defineProperty } = Object;
   Object.defineProperty = (of, key, how) =>
-    how.value?.name === 'refused' ? of : defineProperty(of, key, how);
+    (how.value ?? how.set)?.name === 'refused' ? of : defineProperty(of, key, how);
 `)}`;
 
 // ---------- what runs once, side by side ----------
@@ -199,13 +212,207 @@ async function endOf(task: string, limits: Partial<DocLimits>, signal?: AbortSig
 let closed: Tried;
 let leftOpen: Tried;
 let inside: string[];
+let reached: Reached;
+let reachedOpen: Reached;
+let peaks: { case: string; mb: number; heldMs: number; code: string }[];
+let clocks: Record<string, boolean>;
 /** Files that the process tries to write by ways that Node's permission model does not see. */
 const FILES = mkdtempSync(join(tmpdir(), 'intake-docs-files-'));
-const BY_CANVAS = join(FILES, 'canvas.png');
 const BY_V8 = join(FILES, 'v8.txt');
 let seen: Record<keyof typeof INPUTS, Seen>;
 let formats: { results: DocResult[]; drawn: boolean[]; watched: Watched[] };
 let ends: Record<'loop' | 'memory' | 'signal' | 'flags', Ended>;
+
+/** Where the runner ends a process, and what one can take in a millisecond that the runner is held
+ * and does not look (host.ts, `mark` and `PER_MS`). */
+const MB = 1_048_576;
+const LIMIT_MB = DOC_LIMITS.maxMemory / MB;
+const MARK_MB = LIMIT_MB - (LIMIT_MB - 100) / 10;
+const MB_PER_MS = 8;
+
+/** The most memory a process held (`VmHWM`), looked at every 2 ms, and the longest that this process
+ * was held between two looks: for so long the runner, which is in here too, saw nothing either. */
+async function peakOf(name: string, runner: ReaderRunner, bytes: Uint8Array) {
+  let mb = 0;
+  let heldMs = 0;
+  let pid = 0;
+  let last = performance.now();
+  const watching = setInterval(() => {
+    const now = performance.now();
+    if (pid > 0) heldMs = Math.max(heldMs, now - last);
+    last = now;
+    try {
+      const kB = /^VmHWM:\s+(\d+) kB$/m.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))?.[1];
+      mb = Math.max(mb, Number(kB ?? 0) / 1_024);
+    } catch {
+      // Not started, or gone.
+    }
+  }, 2);
+  const noted: ReaderRunner = {
+    start(input) {
+      const child = runner.start(input) as ReaderProcess & { pid: number };
+      pid = child.pid;
+      return child;
+    },
+  };
+  const reader = openReader(noted, { ...DOC_LIMITS, ...PATIENT });
+  try {
+    const result = await reader.run({ task: 'read', input: { bytes } });
+    return { case: name, mb: Math.ceil(mb), heldMs, code: result.ok ? 'read' : result.code };
+  } finally {
+    clearInterval(watching);
+    await reader.close();
+  }
+}
+
+/** The largest picture the limits let through. */
+function biggestPicture(): Uint8Array {
+  const side = Math.floor(Math.sqrt(DOC_LIMITS.maxPixels)) - 10;
+  return png(side, side, deflateSync(Buffer.alloc(side * (1 + 3 * side))));
+}
+
+function memoryPeaks(): Promise<typeof peaks> {
+  const tasks = () => nodeRunner({ entry: TASKS });
+  return Promise.all([
+    peakOf('typed arrays in a loop', tasks(), utf8('typed arrays')),
+    peakOf('one large buffer', tasks(), utf8('one buffer')),
+    peakOf('the largest picture', shipped.processRunner(), biggestPicture()),
+    peakOf('a zip unpacked to its limit', shipped.processRunner(), docx(bomb(100))),
+  ]);
+}
+
+/** Where a process can be busy, and whether the clock it counts itself reaches it (clock.ts). */
+const REACHED_BY_CLOCK = [
+  'loop',
+  'loop after an await',
+  'loop in a timer',
+  'loop of promises',
+  'loop with a catch',
+  'wait',
+];
+const NOT_REACHED = ['loop in a callback of Node', 'native code'];
+
+/** Gives each a job and looks away: no clock is counted here and nothing is ended. Tells which are
+ * still there when those that end by themselves have ended. */
+async function clocksInside(): Promise<typeof clocks> {
+  const runner = nodeRunner({ entry: TASKS });
+  const begin = async (task: string, maxPageMs: number) => {
+    const child = runner.start({ entry: ENTRY, maxMemory: DOC_LIMITS.maxMemory });
+    const pid = runner.pids.at(-1) as number;
+    const ended = new Promise((end) => child.onEnd(end));
+    await new Promise<void>((atWork) => {
+      child.onData((bytes) => {
+        if (Buffer.from(bytes).includes('"format"')) atWork();
+      });
+      const limits = { ...DOC_LIMITS, maxPageMs };
+      for (const piece of writeFrame({ task: 'read', input: { limits } }, utf8(task))) {
+        void child.send(piece);
+      }
+    });
+    return { task, pid, ended };
+  };
+  try {
+    const [ending, staying] = await Promise.all([
+      Promise.all(REACHED_BY_CLOCK.map((task) => begin(task, 1_000))),
+      // Their time is over long before that of the others.
+      Promise.all(NOT_REACHED.map((task) => begin(task, 1))),
+    ]);
+    await Promise.all(ending.map(({ ended }) => ended));
+    return Object.fromEntries([...ending, ...staying].map(({ task, pid }) => [task, runs(pid)]));
+  } finally {
+    for (const pid of runner.pids.filter(runs)) process.kill(pid, 'SIGKILL');
+  }
+}
+
+// ---------- what code that has taken the process over reaches ----------
+
+/** Made up, 32 bytes, at the end of a made-up `.env`. */
+const SECRET = 'made-up-secret-of-32-bytes-01234';
+
+interface Reached {
+  said: Record<string, string>;
+  /** What the made-up files say afterwards: whether `victim` is as it was. */
+  victim: string;
+  datagram: string;
+  question: string;
+}
+
+/** A compiler that this repository is built with, as native code on the disk. */
+function compiler(): string {
+  const store = join(PACKAGE, '../../node_modules/.pnpm');
+  for (const name of readdirSync(store)) {
+    if (!name.startsWith('@swc+core-') || name.includes('musl')) continue;
+    const folder = join(
+      store,
+      name,
+      'node_modules/@swc',
+      name.slice('@swc+'.length).split('@')[0] ?? '',
+    );
+    const file = readdirSync(folder).find((one) => one.endsWith('.node'));
+    if (file) return join(folder, file);
+  }
+  throw new Error('the compiler is not installed');
+}
+
+async function reachOnce(flags: string[]): Promise<Reached> {
+  const outside = mkdtempSync(join(tmpdir(), 'intake-docs-outside-'));
+  const dir = mkdtempSync(join(tmpdir(), 'intake-docs-readable-'));
+  const heard = { udp: Buffer.alloc(0), dns: Buffer.alloc(0) };
+  const sockets = await Promise.all(
+    (['udp', 'dns'] as const).map(async (name) => {
+      const socket = createSocket('udp4', (message) => {
+        heard[name] = message;
+      });
+      await new Promise<void>((bound) => socket.bind(0, '127.0.0.1', bound));
+      return socket;
+    }),
+  );
+  try {
+    const at = (name: string) => join(outside, name);
+    const [udp, dns] = sockets.map((socket) => socket.address().port) as [number, number];
+    const where: Reach = {
+      picture: at('picture.png'),
+      font: at('a.ttf'),
+      env: at('.env'),
+      missing: at('none'),
+      victim: at('victim'),
+      environ: `/proc/${process.pid}/environ`,
+      cmdline: `/proc/${process.pid}/cmdline`,
+      socket: '/var/run/postgresql/.s.PGSQL.5432',
+      addon: compiler(),
+      link: join(dir, 'link'),
+      dir,
+      udp,
+      dns,
+    };
+    writeFileSync(where.picture, png(2, 2, flate('\0'.repeat(7), 2)));
+    copyFileSync(
+      join(PACKAGE, 'node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf'),
+      where.font,
+    );
+    writeFileSync(where.env, `MADE_UP_KEY=${SECRET}`);
+    writeFileSync(where.victim, 'here before');
+    symlinkSync(where.env, where.link);
+    const runner = nodeRunner({ entry: TASKS, flags: [`--allow-fs-read=${dir}`, ...flags] });
+    const bytes = utf8(`reach ${JSON.stringify(where)}`);
+    const [result] = await readMany([{ bytes }], { runner, limits: PATIENT });
+    const said = texts(result).map((line) => line.split(/: (.*)/) as [string, string]);
+    await vi
+      .waitFor(() => expect([heard.udp.length, heard.dns.length]).not.toContain(0), 5_000)
+      .catch(() => {});
+    // A question holds its name in pieces, each behind its length.
+    const name = /([0-9a-f]{32}).([0-9a-f]{32}).example/s.exec(heard.dns.toString('latin1'));
+    return {
+      said: Object.fromEntries(said),
+      victim: readFileSync(where.victim).toString('latin1'),
+      datagram: heard.udp.toString(),
+      question: Buffer.from(`${name?.[1]}${name?.[2]}`, 'hex').toString(),
+    };
+  } finally {
+    for (const socket of sockets) socket.close();
+    for (const folder of [outside, dir]) rmSync(folder, { recursive: true, force: true });
+  }
+}
 
 async function everyFormat(): Promise<typeof formats> {
   const runner = watchedRunner();
@@ -235,8 +442,11 @@ beforeAll(async () => {
   const loop = endOf('loop', {});
   const [probes, plain, evil, memory, signal, flags] = await Promise.all([
     readMany(
-      ['probes', `canvas ${BY_CANVAS}`, 'environment'].map((task) => ({ bytes: utf8(task) })),
-      { runner: nodeRunner({ entry: TASKS }), limits: PATIENT },
+      ['probes', 'environment'].map((task) => ({ bytes: utf8(task) })),
+      {
+        runner: nodeRunner({ entry: TASKS }),
+        limits: PATIENT,
+      },
     ),
     look(INPUTS.plain),
     look(INPUTS.evil),
@@ -251,6 +461,18 @@ beforeAll(async () => {
     }),
     everyFormat().then((all) => {
       formats = all;
+    }),
+    reachOnce([]).then((all) => {
+      reached = all;
+    }),
+    reachOnce(['--import', LEFT_OPEN]).then((all) => {
+      reachedOpen = all;
+    }),
+    memoryPeaks().then((all) => {
+      peaks = all;
+    }),
+    clocksInside().then((all) => {
+      clocks = all;
     }),
   ]);
   inside = probes.flatMap(texts);
@@ -364,12 +586,70 @@ describe('inside the process', () => {
     expect(existsSync(BY_V8)).toBe(false);
   });
 
-  it('the canvas, native code, writes and reads files anywhere, and node:vm runs text: OPEN', () => {
-    // The known gap: the canvas needs `--allow-addons`. No file of `src` names these functions
-    // (imports.test.ts), and a picture is given to it as bytes only.
-    expect(inside).toContain('wrote and read 7 by 3');
-    expect(existsSync(BY_CANVAS)).toBe(true);
+  it('node:vm still runs text, which the runner cannot refuse: OPEN', () => {
     expect(inside).toContain('code from a string by node:vm: done');
+  });
+
+  it('the canvas opens no file by its path, and other native code is not loaded: closed in JavaScript only', () => {
+    const { said, victim } = reached;
+    const files = ['picture', 'font', 'env', 'missing', 'environ', 'cmdline', 'socket', 'link'];
+    const ways = [
+      ...files.map((name) => `src ${name}`),
+      'registerFromPath font',
+      'loadFontsFromDir',
+      'savePng over a file',
+      'a compiler on env',
+      'a compiler on environ',
+    ];
+    expect(ways.map((name) => `${name}: ${said[name]}`)).toEqual(
+      ways.map((name) => `${name}: closed`),
+    );
+    expect(victim).toBe('here before');
+    // It asks Node first whether there is such a file, and is told that there is none.
+    expect(said['loadImage picture']).toBe('ERR_INVALID_URL');
+  });
+
+  it('nor is what the entry took from the canvas got back by the four ways tried', () => {
+    const undone = Object.entries(reached.said).filter(([, said]) => /^(kept|nothing)$/.test(said));
+    expect(undone).toEqual([
+      ['a setter that waits for the classes of the canvas', 'nothing'],
+      ['what the canvas puts into the object of the caller', 'nothing'],
+      ['the canvas while Object.defineProperty does nothing', 'nothing'],
+      ['the setter of src, by Reflect.apply', 'nothing'],
+    ]);
+  });
+
+  it('the runtime refuses none of it: without what the entry closes, files are read and written', () => {
+    // What stands between such code and the files of the server's user is JavaScript of the entry.
+    const { said, victim } = reachedOpen;
+    expect(said).toMatchObject({
+      'src picture': 'read 2 by 2',
+      'registerFromPath font': 'done',
+      loadFontsFromDir: 'done',
+      'savePng over a file': 'done',
+      'a compiler on env': 'what the file says',
+      'a compiler on environ': 'what the file says',
+    });
+    expect(victim.slice(1, 4)).toBe('PNG');
+    // Of a file that is no picture the canvas tells that it is there, and nothing of what it says.
+    expect(said['src env']).toBe(said['src environ']);
+    expect(said['src env']).not.toBe(said['src missing']);
+    expect(JSON.stringify(said)).not.toContain('made-up');
+  });
+
+  it('Node refuses the same files, and no open file is handed down; a link it follows is OPEN', () => {
+    const { said } = reached;
+    for (const name of ['fs environ', 'fs over a file', 'fs a new link']) {
+      expect([name, said[name]]).toEqual([name, 'ERR_ACCESS_DENIED']);
+    }
+    expect(said['open files']).toBe('0');
+    // Node looks at where a link is, not at where it leads.
+    expect(said['fs link']).toBe('done');
+  });
+
+  it('a secret of 32 bytes goes out by a datagram and in a question for a name: OPEN', () => {
+    expect(reached.said.sent).toBe('32 bytes');
+    expect([reached.datagram, reached.question]).toEqual([SECRET, SECRET]);
   });
 
   it('the entry has closed what signals the caller, in JavaScript only', () => {
@@ -424,6 +704,30 @@ describe('the process is gone', () => {
     expect([loop.code, loop.left]).toEqual(['time', []]);
     expect([memory.code, memory.left]).toEqual(['unpacked_too_large', []]);
     expect([signal.code, signal.left]).toEqual(['time', []]);
+  });
+
+  it('by the clock it counts itself, although its caller does not look; two cases STAY', () => {
+    const still = (tasks: string[]) => tasks.filter((task) => clocks[task]);
+    expect(still(REACHED_BY_CLOCK)).toEqual([]);
+    // The known limit (clock.ts). They are gone when a caller that is there ends them.
+    expect(still(NOT_REACHED)).toEqual(NOT_REACHED);
+  });
+
+  it('near the mark in its memory, by as much as it takes while the runner is held', () => {
+    const highest = peaks.reduce((most, one) => (one.mb > most.mb ? one : most));
+    console.log(peaks.map((one) => `${one.case}: ${one.mb} MB`).join('; '));
+    console.log(`Memory: limit ${LIMIT_MB} MB, highest ${highest.mb} MB (${highest.case})`);
+    expect(peaks.map((one) => `${one.case}: ${one.code}`)).toEqual([
+      'typed arrays in a loop: unpacked_too_large',
+      'one large buffer: unpacked_too_large',
+      'the largest picture: read',
+      'a zip unpacked to its limit: unpacked_too_large',
+    ]);
+    // The bound that is written down (host.ts). It is under `maxMemory` while the runner is held for
+    // less than 5 ms, and no promise beyond that.
+    for (const { case: name, mb, heldMs } of peaks) {
+      expect(mb, `${name}, held ${heldMs} ms`).toBeLessThanOrEqual(MARK_MB + MB_PER_MS * heldMs);
+    }
   });
 
   it(

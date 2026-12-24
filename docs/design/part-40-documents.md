@@ -171,7 +171,7 @@ leave the workspace, and that does not depend on its length.
 | Pasted text | 1,000,000 characters | more is a file |
 | Unpacked size of a Word file | 100 MB, 2,000 entries | zip bombs |
 | XML or HTML elements of a document | 300,000 | a 14 kB Word file of 1.5 million empty paragraphs is only 9 MB unpacked, but took 14 s and 2.6 GB |
-| Time and memory of the reader | its own process, killed at 5 s a page (5 s for a file without pages) or 512 MB, looked at every 25 ms (below) | a PDF of 102 kB held the event loop for 8.7 s, one of 778 kB took 1.7 GB |
+| Time and memory of the reader | its own process, killed at 5 s a page (5 s for a file without pages) or near 512 MB. The caller counts the time, and the process itself does too, so it ends when its caller is killed (native code that does not return excepted). The memory is looked at from outside: ended at 471 MB, it can pass 512 MB while the caller is busy (below) | a PDF of 102 kB held the event loop for 8.7 s, one of 778 kB took 1.7 GB |
 | Pages read exactly | 500 | about a minute over a few runs |
 | Pages read by the model in one document | 50 | bounds the cost; the rest is noticed (`pages_over_limit`) |
 | Picture given | 50 megapixels, checked from its header before decoding | memory |
@@ -190,18 +190,26 @@ What holds the reader's process (`packages/intake-docs/src/process/host.ts`; Nod
 | | What | By |
 | --- | --- | --- |
 | Refused by the runtime | writing to files; reading other files than the package's own and its dependencies'; starting a process or a worker; `process.binding`; `node:sqlite` and new flags for V8, which write files that the permission model does not see; `eval` and `new Function`. All this for JavaScript, not for native code | `--permission`, `--no-experimental-sqlite`, `--freeze-flags-after-init` (a new flag ends the process) and `--disallow-code-generation-from-strings`. Node says that its permission model gives no guarantee against malicious code |
-| Closed in JavaScript only | connecting by `net`, `tls`, `http`, `https`, `http2`, a raw or a unix socket, `fetch`, `WebSocket`, `EventSource`; signals to the caller, and opening its debugger | functions that throw, set by `entry.ts` before a parser loads |
-| Open | UDP (`dgram`), DNS questions (`dns`), listening (on a path it leaves an empty file there), the raw handles under the sockets (TCP and unix), the priority of the caller; code from a string by `node:vm`; native code (`--allow-addons`, for the canvas): the canvas's own functions write a picture to any path (`savePng`) and read pictures and fonts from any path | closing the first three needs a second allowed file, `src/process/doors.ts`, which the owner has not allowed. No file of `src` names a function of the canvas that opens a file (`test/imports.test.ts`) |
+| Closed in JavaScript only | connecting by `net`, `tls`, `http`, `https`, `http2`, a raw or a unix socket, `fetch`, `WebSocket`, `EventSource`; signals to the caller, and opening its debugger; the functions of the canvas that open a file by its path (`savePng`, `registerFromPath`, `loadFontsFromDir`, `loadSystemFonts`, `Image.src` with a string, its class for Lottie films); loading native code other than the canvas (`process.dlopen`) | functions that throw, set by `entry.ts` before a parser loads, those of the canvas when it loads. The runtime refuses none of it: without them files were read and written by path, and a compiler that lay on the disk quoted a made-up key out of the environment of the caller. Code that gets around this JavaScript has the rights of the user of the server, its files and keys included |
+| Open | native code (`--allow-addons`, for the canvas): a document that takes over the canvas itself has the rights of the user of the server, its files and keys included (not tried; no such fault is known here); UDP (`dgram`), DNS questions (`dns`), listening (on a path it leaves an empty file there), the raw handles under the sockets (TCP and unix), which reach the database of the server and every server that this machine reaches; the priority of the caller; code from a string by `node:vm`; a link in a folder that may be read is followed wherever it leads (JavaScript cannot make one) | closing UDP, DNS questions and listening needs a second allowed file, `src/process/doors.ts`, which the owner has not allowed, and would be JavaScript too. A guarantee needs the reader outside the server: its own machine or user, no keys, no network |
 
 - The smallest example of the gap, for code that already runs in the process:
   `(await import('node:dgram')).createSocket('udp4').send('x', 9, '127.0.0.1')`. No reader does this
   with any document of the tests; a parser taken over by a document could.
-- Memory can pass 512 MB for a moment before the process is killed (558 and 591 MB measured).
+- Memory: `--max-old-space-size` bounds the heap of JavaScript only, not buffers, typed arrays or the
+  canvas. For these the caller looks at the memory of the process (`/proc/<pid>/status`) and ends it at
+  a mark under `maxMemory`, 471 of 512 MB; it looks every 25 ms and sooner near the mark. That is
+  measured and no guarantee: for each millisecond that the caller is held and does not look, the
+  process can take about 4 MB more. Highest seen (TIMPU1S15): 492 MB while nothing held the caller on
+  purpose, 566 MB while it was held for 20 ms at a time, 645 MB for 50 ms. Nobody looks when the caller
+  is gone. Nothing in Node 22 was found that bounds it from inside.
 - The end of the caller: when it exits, it kills the process. When it is killed, the process sees its
-  input close and ends itself, but one in an endless loop cannot notice and stays. For a job worker
-  that is stopped with `SIGTERM` this does not arise, it exits; one that is killed leaves a looping
-  process until its container ends or somebody kills it. For a hosted function it rests on the host
-  ending or freezing the whole instance, which is untested.
+  input close and ends itself; one that is busy sees nothing, but it counts the clocks itself
+  (`src/process/clock.ts`: the `timeout` of `node:vm`, which Node counts beside the busy thread) and
+  ends a second after the clock of its caller would have. Two cases stay: a call into native code, for
+  as long as it takes, and a loop in the first part of a callback that Node calls. A caller that is
+  there ends both. A job worker stopped with `SIGTERM` exits and takes its processes along. What a
+  hosted function does with one that stays is untested.
 - Whether a hosted function may start a process at all is untested (`docs/HUMAN_TODO.md`,
   12.TIMP-10); `intake.documents` stays off until that is checked.
 
@@ -507,7 +515,8 @@ then returns the pages read, with `resume`; other formats answer `time`).
 - **Its own process**: `readDocument` and `drawPage` do their work in a child process of Node with a
   heap limit and an empty environment, which a `ReaderRunner` starts: `processRunner` of
   `@erp/intake-docs/process`, on Linux only. What it is refused and what stays open is under D14.
-  The parent kills it at `maxPageMs`, `maxMs`, `maxMemory` or `signal`. A PDF page killed for time or
+  The parent kills it at `maxPageMs`, `maxMs`, near `maxMemory` or at `signal`; the process counts
+  both clocks itself too, for a parent that was killed (D14: what neither holds). A PDF page killed for time or
   memory is given as `empty` with the notice `page_unread` and reading goes on after it, after three
   such pages the answer is `time`; for other formats `time` or `unpacked_too_large`. A
   `worker_threads` worker does not do: ended at 5 s while drawing, it stopped after 16.8 s, and its

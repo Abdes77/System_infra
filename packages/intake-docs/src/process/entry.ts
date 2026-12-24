@@ -4,9 +4,12 @@
 //
 // `process` is the global one on purpose: `node:process` hands out its functions as they are when it
 // is first loaded, so no file that is loaded before `close` has run may import it.
-import { realpathSync } from 'node:fs';
+import { readdirSync, realpathSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { DocLimits } from '../limits.ts';
 import type { DocAttachment, DocErrorCode, DocFormat, DocPage, PageImage } from '../types.ts';
+import { startClock } from './clock.ts';
 import { FrameReader, writeFrame } from './frames.ts';
 import {
   type DrawTaskInput,
@@ -62,6 +65,84 @@ function refuseConnect(): void {
   refuse(of, 'connect');
 }
 
+// Taken before any parser loads. Code that has taken over the process can put functions of its own in
+// the place of these, and would be handed what is closed here if it were looked up later.
+const { defineProperty, getOwnPropertyDescriptor, hasOwn } = Object;
+const { apply } = Reflect;
+
+type Exports = Record<string, unknown>;
+
+/** Takes the functions that open a file by its path away from the canvas. The readers give it bytes
+ * only. */
+function shutCanvas(exports: Exports): Exports {
+  const { CanvasElement, GlobalFonts, Image } = exports as {
+    CanvasElement: { prototype: object };
+    GlobalFonts: object;
+    Image: { prototype: object };
+  };
+  const value = function refused(): never {
+    throw new Error('a path of the canvas is closed in the reading process');
+  };
+  const shut = (of: object, name: string): void => {
+    // Another version of the canvas, whose functions stand elsewhere: better none than an open one.
+    if (!hasOwn(of, name)) throw new Error(`the canvas has no ${name}`);
+    defineProperty(of, name, { value, writable: false, configurable: false });
+  };
+  shut(CanvasElement.prototype, 'savePng');
+  shut(GlobalFonts, 'registerFromPath');
+  shut(GlobalFonts, 'loadFontsFromDir');
+  shut(GlobalFonts, 'loadSystemFonts');
+  // `src` takes bytes, or a path as a string.
+  const src = getOwnPropertyDescriptor(Image.prototype, 'src');
+  if (!src?.set || !src.get) throw new Error('the canvas has no src');
+  const { get, set } = src;
+  const source = function refused(this: object, to: unknown): void {
+    if (typeof to === 'string') value();
+    apply(set, this, [to]);
+  };
+  defineProperty(Image.prototype, 'src', { get, set: source, configurable: false });
+  // Its class for Lottie films opens them, and the pictures they name, by path. No reader uses it.
+  return { ...exports, LottieAnimation: undefined };
+}
+
+/**
+ * Lets `process.dlopen`, by which Node loads native code from any path, load the canvas and nothing
+ * else: other native code that lies on the disk, such as a bundler's, reads any file as text, the
+ * environment of the caller included. The canvas is loaded once and handed out only when `shutCanvas`
+ * is done with it.
+ */
+function refuseOtherNativeCode(): void {
+  const load = process.dlopen;
+  const own: string[] = [];
+  const beside = dirname(dirname(fileURLToPath(import.meta.resolve('@napi-rs/canvas'))));
+  for (const name of readdirSync(beside)) {
+    if (!name.startsWith('canvas-')) continue; // one for each system it runs on
+    const folder = realpathSync(join(beside, name));
+    for (const file of readdirSync(folder)) {
+      if (file.endsWith('.node')) own.push(join(folder, file));
+    }
+  }
+  const count = own.length;
+  let canvas: Exports | undefined;
+  const value = function refused(module: { exports: Exports }, path: string): void {
+    // A loop: code that has taken over could have changed `includes`.
+    for (let i = 0; i < count; i++) {
+      if (path !== own[i]) continue;
+      if (!canvas) {
+        // Not into the object that is given: whoever gave it would keep what is not closed yet. And
+        // without a prototype, on which a setter could wait for it.
+        const mine = { exports: { __proto__: null } as Exports };
+        apply(load, process, [mine, own[i]]);
+        canvas = shutCanvas(mine.exports);
+      }
+      module.exports = canvas;
+      return;
+    }
+    throw new Error('dlopen is closed in the reading process');
+  };
+  defineProperty(process, 'dlopen', { value, writable: false, configurable: false });
+}
+
 /**
  * Closes the ways out and the ways to write between the answers. All of this is closed in JavaScript
  * only and holds no code that sets out to get around it. Still open are datagrams, questions for
@@ -73,6 +154,7 @@ function close(): void {
   refuseConnect(); // the one place where the network is closed
   // To signal the caller; the last one would open the debugger of the caller.
   for (const name of ['kill', '_kill', '_debugProcess']) refuse(process, name);
+  refuseOtherNativeCode();
   const quiet = console as unknown as Record<string, unknown>;
   for (const name of Object.keys(quiet)) {
     if (typeof quiet[name] === 'function') quiet[name] = () => {};
@@ -81,6 +163,7 @@ function close(): void {
 
 /** Runs `tasks` until standard input closes; then the process ends, also in the middle of a job. */
 export async function serve(tasks: Tasks): Promise<void> {
+  const clock = startClock();
   close();
   // When two things in a font are wrong, pdf.js goes on after the first and lets a promise fail that
   // nobody waits for any more. A browser only notes that; Node would end, and the page with it.
@@ -100,12 +183,13 @@ export async function serve(tasks: Tasks): Promise<void> {
     },
     attachment: ({ name, mediaType, bytes }) =>
       send({ type: 'attachment', name, mediaType }, bytes),
-    page(page, next) {
+    async page(page, next) {
       if (next?.rest !== undefined) {
         const size = new TextEncoder().encode(JSON.stringify(next.rest)).length;
         if (size > MAX_REST) throw new RangeError('what a reader keeps for going on is too large');
       }
-      return send({ type: 'page', page, next });
+      await send({ type: 'page', page, next });
+      if (next) clock.page();
     },
     picture: ({ jpeg, ...image }) => send({ type: 'picture', ...image }, jpeg),
   };
@@ -131,14 +215,17 @@ export async function serve(tasks: Tasks): Promise<void> {
     if (working) return;
     working = true;
     for (let job = frames.next(); job !== null; job = frames.next()) {
+      const head = job.head as { task: string; input: { limits: DocLimits } };
       let outcome: Outcome;
+      clock.begin(head.input.limits);
       try {
-        outcome = await answer(job.head as { task: string; input: object }, job.bytes);
+        outcome = await answer(head, job.bytes);
       } catch {
         // Its message can hold text of the document, so it stays here.
         outcome = { code: 'corrupt' };
       }
       await send(outcome ? { type: 'failed', ...outcome } : { type: 'done' });
+      clock.end();
     }
     working = false;
   }

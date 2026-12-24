@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T02:23:23Z",
   "runner": "01Mqro98HxWB2L7QsWZNLqQB",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPU1S15",
+    "phase": "review",
+    "attempt": 2,
+    "base": "2fff6f8e6ecaa775274e0ccdc9f00d9dbbe80e64",
+    "issued": false,
+    "issued_at": "2026-12-24T07:41:26Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPU1S01": {
       "status": "done",
@@ -165,6 +174,14 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TIMPU1S15": {
+      "status": "todo",
+      "attempts": 2
+    },
+    "TIMPU1S16": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -193,12 +210,11 @@
   "watchdog": "trig_01BBzwoeAh7p89Uy32MhC1Fq",
   "runner_started_at": "2026-12-22T02:23:27Z",
   "last_failure": {
-    "id": "TIMPU1S11B",
+    "id": "TIMPU1S15",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPU1S11B.md) says:\nThe step itself is built and all its own items hold. What blocks it: the gate command `timpu1-checks.mjs tests` fails in about half of its runs, because of one test of TIMPU1S11 in files this step may not change. It fails as often on the last commit's code.\n\n## What blocks: `hostile.test.ts`, \"would be seen going out, also by a reader that catches the error\"\n\n- **What is wrong.** `test/fixtures/goes-out.ts` makes three calls one after another (`dns.lookup`, `connect`, `send`), and `test/no-network.ts` writes a frame `network` to the answer for each. That is no message of the protocol, so the parent ends the process at the first one, as it should. Whether the other two frames were written before that is chance. The test wants all three: `expected [ [ 'dns.lookup' ] ] to deeply equal [ [ 'dns.lookup', 'net.Socket.connect', 'dgram.Socket.send' ] ]`.\n- **Not caused here.** `hostile.test.ts` alone, 14 runs each with one worker: 7 failed with `src` of the last commit, 5 with mine. The gate command on my final code: 1 of 4 runs exited 0; that test was the only one that failed in the other three.\n- **What it does not touch.** The first call was seen in every one of 1,440 processes I starte",
-    "log": null,
-    "at": "2026-12-23T22:03:52Z"
-  },
-  "reason": "add S15 (chain session, 24 Dec) after S12's review"
+    "summary": "\"node autobuild/steps/timpu1-checks.mjs report TIMPU1S15\" exited with code 1 (twice in a row). Last output:\ntimpu1 report: autobuild/reports/TIMPU1S15.md has no line starting \"For the chain session:\"\ntimpu1 report: autobuild/reports/TIMPU1S15.md has no line starting \"Design gaps:\"\ntimpu1 report: autobuild/reports/TIMPU1S15.md has no line starting \"Rule 14:\"\ntimpu1 report: autobuild/reports/TIMPU1S15.md has no line \"Verify: exit 0 in <s> s\"",
+    "log": "autobuild/logs/TIMPU1S15.build.1.log",
+    "at": "2026-12-24T07:41:26Z"
+  }
 }
