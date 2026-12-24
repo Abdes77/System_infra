@@ -86,7 +86,7 @@
     "TS9CS11",
     "TS9CS12"
   ],
-  "watchdog": null,
+  "watchdog": "trig_014ik9MwEc2bBGB2YLQ7yXW7",
   "runner_started_at": "2026-12-22T21:41:53Z",
   "reason": "waiting for TS9B in the lane or in main",
   "taken_over_at": "2026-12-24T23:14:39Z"
