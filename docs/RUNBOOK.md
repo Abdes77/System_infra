@@ -254,6 +254,12 @@ from platform.billing_events e where e.event_id = f.event_id)`; with a wrong Str
 subscription ends up there, so repair `STRIPE_SECRET_KEY` and send them again from Stripe. A subscription
 ended because Stripe has none of that id: `outcome = 'missing'`; look for it at Stripe by hand.
 
+Migration 5984 (TUI08S06) belongs to the same release: it repairs limits of trial offers and descriptions
+of plans that were stored as a JSON string, and **the trials that run on a repaired offer get its limits at
+that moment** (the offer is read live, not copied at the start of a trial; mail to outside addresses is held,
+for example, unless the offer allows it). A log line `platform.not_a_map` afterwards names a row that an old
+server saved since, or a description that is plain text: save that offer or plan once more.
+
 One day after the release, ask the platform database (reading only) and compare each row with Stripe:
 
 ```sql

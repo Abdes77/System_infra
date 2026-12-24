@@ -10,7 +10,7 @@ import {
   type TrialOfferSaveInput,
   trialOfferSaveInputSchema,
 } from '@erp/api-contract-admin';
-import { TRIAL_DEFAULTS, withTrialGuards } from '@erp/api-contract-admin/trial-defaults';
+import { TRIAL_DEFAULTS, withTrialGuards } from '@erp/config';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -606,21 +606,27 @@ describe('a new offer', () => {
     expect(rowIds()).toEqual(['o9', 'o1']);
   });
 
-  it('days 0 and 91 are refused at the field, 1 and 90 are taken', async () => {
+  const saveDays = async (days: string) => {
+    await openNew();
+    await type(field(dialog(), named('code')), `days-${days}`);
+    await choose(planSelect(), 'pro');
+    await type(field(dialog(), named('days')), days);
+    await save();
+  };
+
+  it('days 1 and 90 are taken', async () => {
     await draw();
-    for (const [days, ok] of [
-      ['0', false],
-      ['91', false],
-      ['1', true],
-      ['90', true],
-    ] as const) {
-      await openNew();
-      await type(field(dialog(), named('code')), `days-${days}`);
-      await choose(planSelect(), 'pro');
-      await type(field(dialog(), named('days')), days);
-      await save();
-      expect(dialogs(), days).toBe(ok ? 0 : 1);
-      if (ok) continue;
+    for (const days of ['1', '90']) {
+      await saveDays(days);
+      expect(dialogs(), days).toBe(0);
+    }
+  });
+
+  it('days 0 and 91 are refused at the field', async () => {
+    await draw();
+    for (const days of ['0', '91']) {
+      await saveDays(days);
+      expect(dialogs(), days).toBe(1);
       const control = field(dialog(), named('days'));
       expect(refusalAt(control)).toBe(tx('trialsPage.issue.days.out_of_range'));
       expect(document.activeElement).toBe(control);
@@ -1012,7 +1018,14 @@ describe('a second try after a refusal', () => {
 });
 
 describe('without a pointer', () => {
-  it('makes an offer and is back at the button; ends one', async () => {
+  /** The new offer is saved, its drawer closed, and the focus back at the button that opened it. */
+  const madeFrom = (opener: HTMLElement) => {
+    expect(lastSaved()).toMatchObject({ code: 'keys', planKey: 'pro', days: 7 });
+    expect(dialogs()).toBe(0);
+    expect(document.activeElement).toBe(opener);
+  };
+
+  it('makes an offer and is back at the button', async () => {
     await draw();
     const opener = button(page.host, label('create'));
     await tabTo(opener);
@@ -1024,12 +1037,34 @@ describe('without a pointer', () => {
     await choose(planSelect(), 'pro');
     await tabTo(field(dialog(), named('days')));
     await type(field(dialog(), named('days')), '7');
+    await press('Enter');
+    madeFrom(opener);
+  });
+
+  // The way from the days to "Save" is long: Tab stops at every feature. So it is walked in two cases.
+  it('reaches the fields behind the features', async () => {
+    await draw();
+    await openNew();
+    field(dialog(), named('days')).focus();
+    await tabTo(field(dialog(), named('maxUses')));
+  });
+
+  it('reaches "Save" from there, and saves with it', async () => {
+    await draw();
+    const opener = button(page.host, label('create'));
+    await openNew();
+    await type(field(dialog(), named('code')), 'keys');
+    await choose(planSelect(), 'pro');
+    await type(field(dialog(), named('days')), '7');
+    field(dialog(), named('maxUses')).focus();
     await tabTo(button(dialog(), 'Save'));
     await press('Enter');
-    expect(lastSaved()).toMatchObject({ code: 'keys', planKey: 'pro', days: 7 });
-    expect(dialogs()).toBe(0);
-    expect(document.activeElement).toBe(opener);
+    madeFrom(opener);
+  });
 
+  it('ends an offer; Escape in the question goes back to its button', async () => {
+    stored = [offer({ id: 'o9', code: 'keys' })];
+    await draw();
     const end = button(page.host, tx('trialsPage.endName', { who: 'keys' }));
     await tabTo(end);
     await press('Enter');

@@ -3,8 +3,7 @@
 // saved or ended the offer in between (`stale`) nothing is overwritten, what was typed stays, every
 // other field gets the newest value, and a typed field that they changed too shows theirs.
 import type { TrialOffer, TrialOfferSaveInput } from '@erp/api-contract-admin';
-import { TRIAL_DEFAULTS } from '@erp/api-contract-admin/trial-defaults';
-import { FEATURES } from '@erp/config';
+import { FEATURES, TRIAL_DEFAULTS } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import { Button, Checkbox, Input } from '@erp/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';

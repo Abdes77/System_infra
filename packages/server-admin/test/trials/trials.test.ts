@@ -4,9 +4,9 @@
 // the audit rows, and the permissions. Plans and offers made here have unique keys and are removed.
 
 import type { TrialOffer } from '@erp/api-contract-admin';
-import { TRIAL_DEFAULTS } from '@erp/api-contract-admin/trial-defaults';
-import { platformApi } from '@erp/db';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TRIAL_DEFAULTS } from '@erp/config';
+import { authDb, platformApi } from '@erp/db';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import { removeTestRows } from '../plans/support.ts';
 import {
@@ -383,11 +383,22 @@ describe('the guards of a trial (limits against its abuse)', () => {
     await setTrialOffer(tenantId, offer.id);
     const limits = async () => (await platformApi('admin').billing_state(tenantId)).trialLimits;
     expect(await limits()).toEqual({ ...GUARDS, ...own });
-    await sql('update platform.trial_offers set limits = to_jsonb($2::text) where id = $1::uuid', [
-      offer.id,
-      JSON.stringify(own),
-    ]);
+    // The statement of the save before this repair, on the same pool.
+    await authDb('admin').query(
+      'update platform.trial_offers set limits = coalesce($2::jsonb, limits) where id = $1::uuid',
+      [offer.id, JSON.stringify(own)],
+    );
+    // The staff page shows such an offer with the limits its trial has, and the fault is logged.
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const listed = (await call('trials.offers.list', { planKey: offer.planKey })).data as {
+      offers: TrialOffer[];
+    };
+    expect(listed.offers[0]?.limits).toEqual({ ...GUARDS, ...own });
+    expect(log).toHaveBeenCalledWith(
+      `platform.not_a_map ${JSON.stringify({ column: 'trial_offers.limits', row: offer.id })}`,
+    );
     expect((await change(offer, { days: 21 })).limits).toEqual({ ...GUARDS, ...own });
+    log.mockRestore();
     expect(await limits()).toEqual({ ...GUARDS, ...own });
   });
 

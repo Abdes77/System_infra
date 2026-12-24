@@ -1377,7 +1377,7 @@ export const trialOfferSaveInputSchema = z.object({
   email: z.string().nullable().optional(),
   days: z.number().int(),
   cardRequired: z.boolean(),
-  /** Omitted: `TRIAL_DEFAULTS` (./trial-defaults.ts) for a new offer, unchanged for an edit. */
+  /** Omitted: `TRIAL_DEFAULTS` (@erp/config) for a new offer, unchanged for an edit. */
   featuresOff: z.array(z.string()).optional(),
   /**
    * Omitted: the defaults for a new offer, unchanged for an edit. Given: all limits of the offer,

@@ -2,7 +2,7 @@
 // hold, how an offer becomes them and how they become the input of `trials.offers.save`) and the
 // signup link of a campaign.
 import type { TrialOffer, TrialOfferSaveInput } from '@erp/api-contract-admin';
-import { TRIAL_DEFAULTS } from '@erp/api-contract-admin/trial-defaults';
+import { TRIAL_DEFAULTS } from '@erp/config';
 import { type QueryClient, queryOptions } from '@tanstack/react-query';
 import { api } from '../../api';
 import { wholeNumber } from '../plans/queries';

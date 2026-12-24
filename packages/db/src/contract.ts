@@ -156,7 +156,10 @@ export interface BillingState {
   readonlyFeatures: string[] | null;
   /** In state `trialing` with a trial offer: the offer's features that are off; else null. */
   trialFeaturesOff: string[] | null;
-  /** In state `trialing` with a trial offer: the offer's limits; else null. */
+  /**
+   * In state `trialing` with a trial offer: the offer's limits, as they are stored; else null. Read
+   * them through `applyTrial` of `@erp/server`, which never takes a damaged value for "no limits".
+   */
   trialLimits: Record<string, number> | null;
 }
 /** A tenant whose stored billing state `platform_api.billing_advance` moved. */

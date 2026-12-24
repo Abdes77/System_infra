@@ -4,6 +4,7 @@
 // yet, the retire refusal for a plan with a tenant, and `tenants.read` without `plans.write`.
 // Plans made here have unique keys and are removed at the end.
 import { FEATURES } from '@erp/config';
+import { platformApi } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { seedTenant } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -65,6 +66,17 @@ async function newPlan(over: Record<string, unknown> = {}): Promise<Plan> {
 }
 
 describe('plans.save, plans.get and plans.list', () => {
+  it('the description reaches a customer as the map it is, new and changed', async () => {
+    const seen = async (key: string) =>
+      (await platformApi('client').plans_public()).find((p) => p.key === key)?.description;
+    const plan = await newPlan({ public: true });
+    expect(await seen(plan.key)).toEqual({ en: 'For tests', nl: 'Voor tests' });
+    const description = { en: 'Changed' };
+    const res = await call('plans.save', planInput(plan.key, { public: true, description }));
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(await seen(plan.key)).toEqual(description);
+  });
+
   it('creates a plan and answers with it; get and list show the same plan', async () => {
     const plan = await newPlan({ billingPolicy: 'default' });
     expect(plan).toEqual({

@@ -11,9 +11,8 @@
 // of a trial: a limit of `TRIAL_DEFAULTS` that is absent is stored with its default, because in a
 // trial an absent limit is the plan's own value (`applyTrial`), often none at all.
 import type { Overrides, TrialOffer } from '@erp/api-contract-admin';
-import { TRIAL_DEFAULTS, withTrialGuards } from '@erp/api-contract-admin/trial-defaults';
-import { FEATURES } from '@erp/config';
-import { authDb, platformApi, type SqlRunner } from '@erp/db';
+import { FEATURES, TRIAL_DEFAULTS, withTrialGuards } from '@erp/config';
+import { authDb, platformApi, type SqlRunner, storedMap } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { offerVersion } from '../row-version.ts';
 import { impl } from './base.ts';
@@ -60,6 +59,12 @@ const OFFER_SELECT = `
 
 const iso = (value: Date | null): string | null => (value === null ? null : value.toISOString());
 
+/** The limits as a trial takes them (`applyTrial`): of a value that is no map, the guards too. */
+const limitsOf = (row: OfferRow): Record<string, number> => {
+  const { map, sound } = storedMap<number>(row.limits, 'trial_offers.limits', row.id);
+  return sound && map ? map : withTrialGuards(map ?? {});
+};
+
 const toOffer = (row: OfferRow): TrialOffer => {
   const offer = {
     id: row.id,
@@ -70,10 +75,7 @@ const toOffer = (row: OfferRow): TrialOffer => {
     days: row.days,
     cardRequired: row.card_required,
     featuresOff: row.features_off,
-    limits: (typeof row.limits === 'string' ? JSON.parse(row.limits) : row.limits) as Record<
-      string,
-      number
-    >,
+    limits: limitsOf(row),
     maxUses: row.max_uses,
     uses: Number(row.uses),
     validUntil: iso(row.valid_until),
