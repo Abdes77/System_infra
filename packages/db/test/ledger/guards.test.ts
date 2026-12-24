@@ -62,6 +62,11 @@ const TABLES = [ACCOUNTS, ENTRIES, LINES, 'ledger_balances'];
 /** A missing grant, a missing ownership, or a right only a superuser has. */
 const DENIED = 'DENIED';
 const ROW_SECURITY = 'ROW_SECURITY';
+/**
+ * The refusal of 1515, whose guards of an entry and its lines run before every other trigger. So no
+ * app role reaches the trigger of 1804 on the lines; the case of the owner below proves that one.
+ */
+const staysWithTenant = (table: string) => `42501 a row of ${table} stays with its tenant`;
 
 /**
  * What refused a statement. SQLSTATE 42501 has three causes here, told apart by the message: a guard
@@ -351,12 +356,12 @@ const thePosted = (_: SqlRunner, w: World) => [w.posted.id];
 const theReversed = (_: SqlRunner, w: World) => [w.reversed.id];
 const thePostedLine = (_: SqlRunner, w: World) => [itsLine(w)];
 
-/** The other tenant gets a draft with the id of the posted entry. */
-const twin = async (c: SqlRunner, w: World) => {
+/** The other tenant gets a draft with the id of an entry of the world: the posted one. */
+const twin = async (c: SqlRunner, w: World, id = w.posted.id) => {
   await setTenant(c, w.other);
   const { entry } = draftRows(w.books, []);
   await put(c, ENTRIES, {
-    ...{ tenant_id: w.other, id: w.posted.id, type_id: entry.type_id },
+    ...{ tenant_id: w.other, id, type_id: entry.type_id },
   });
   await setTenant(c, w.tenant);
 };
@@ -402,8 +407,8 @@ const POSTED: Attack[] = [
   {
     name: 'a posted entry taken to another tenant',
     statement: change(ENTRIES, `tenant_id = $2::text::uuid, description = ${leave('$2')}`),
-    code: 'DOCUMENT_POSTED',
-    off: 'DOCUMENT_POSTED',
+    code: staysWithTenant(ENTRIES),
+    off: staysWithTenant(ENTRIES),
     given: (_, w) => [w.posted.id, w.other],
   },
   {
@@ -431,18 +436,28 @@ const POSTED: Attack[] = [
   {
     name: 'a line taken to another tenant',
     statement: change(LINES, `tenant_id = $2::text::uuid, description = ${leave('$2')}`),
-    code: 'DOCUMENT_PARENT',
-    off: 'DOCUMENT_PARENT',
+    code: staysWithTenant(LINES),
+    off: staysWithTenant(LINES),
     given: (_, w) => [itsLine(w), w.other],
   },
   {
     name: 'a line taken to another tenant that has a draft of the same id',
     statement: change(LINES, `tenant_id = $2::text::uuid, description = ${leave('$2')}`),
-    code: 'LEDGER_TENANT',
-    off: 'LEDGER_TENANT',
+    code: staysWithTenant(LINES),
+    off: staysWithTenant(LINES),
     given: async (c, w) => {
       await twin(c, w);
       return [itsLine(w), w.other];
+    },
+  },
+  {
+    name: 'a line of a draft taken to another tenant that has a draft of the same id',
+    statement: change(LINES, `tenant_id = $2::text::uuid, description = ${leave('$2')}`),
+    code: staysWithTenant(LINES),
+    off: staysWithTenant(LINES),
+    given: async (c, w) => {
+      await twin(c, w, w.draft.id);
+      return [w.draft.lines[0], w.other];
     },
   },
   {
@@ -674,7 +689,7 @@ const COMBINED: Attack[] = [
     name: 'a draft posted into another tenant',
     statement: `${postDraft}, tenant_id = $3::text::uuid, description = ${leave('$3')}
       where id = $1::uuid`,
-    code: 'DOCUMENT_TRANSITION',
+    code: staysWithTenant(ENTRIES),
     given: theDraftAndOther,
   },
   {
@@ -908,7 +923,7 @@ describe('the guarantee of the database', { shuffle: false }, () => {
               const { name } = column;
               if (table === ENTRIES && free.includes(name)) continue;
               const codes: Record<string, string> = {
-                tenant_id: table === ENTRIES ? ROW_SECURITY : 'LEDGER_TENANT',
+                tenant_id: staysWithTenant(table),
                 entry_id: 'DOCUMENT_PARENT',
               };
               const code = codes[name] ?? 'DOCUMENT_POSTED';
@@ -927,6 +942,27 @@ describe('the guarantee of the database', { shuffle: false }, () => {
           }),
         );
       });
+
+      // Two fences hold a line in its tenant for an app role: 1515, then 1804. The owner of the tables
+      // passes the first one, and so shows that the second one holds without it.
+      it('the trigger of 1804 alone keeps a line in its tenant: as the owner', () =>
+        inTenant('migrator', db.target, world.tenant, async (c) => {
+          await twin(c, world);
+          const before = await ledgerRows(c);
+          await c.query('savepoint attack');
+          const statement = change(
+            LINES,
+            `tenant_id = $2::text::uuid, description = ${leave('$2')}`,
+          );
+          const got = await c
+            .query(statement, [itsLine(world), world.other])
+            .then(() => OK, refusal);
+          judge('a line taken to another tenant by the owner', got, 'LEDGER_TENANT');
+          expect(got).toBe('LEDGER_TENANT');
+          await c.query('rollback to savepoint attack');
+          await setTenant(c, world.tenant);
+          expect(await ledgerRows(c)).toEqual(before);
+        }));
 
       it('leave every committed row as it was', async () => {
         expect(await read(world.tenant)).toEqual(committed);

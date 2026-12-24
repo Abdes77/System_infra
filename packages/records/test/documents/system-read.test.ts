@@ -376,12 +376,12 @@ describe('where the system reads can be reached', () => {
       'writeSystemColumns',
     ]);
     expect(root).toHaveProperty('createRecordStore');
-    for (const name of ['systemReads', 'systemReader', 'systemPolicy']) {
+    for (const name of [...Object.keys(system), 'systemReader']) {
       expect(root).not.toHaveProperty(name);
     }
   });
 
-  it('only the system module takes it from its file, and only that file takes `systemReader`', () => {
+  it('only the system module takes the reads and the writes of the system from their files, and only the file of the reads takes `systemReader`', () => {
     const skipped = ['node_modules', 'test', 'tests', 'dist', 'fixtures', '.next', '.turbo'];
     const files = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -394,6 +394,20 @@ describe('where the system reads can be reached', () => {
       .map((path) => ({ path: relative(repo, path), text: readFileSync(path, 'utf8') }));
     const holding = (what: RegExp) => code.filter((f) => what.test(f.text)).map((f) => f.path);
     expect(holding(/['"`][^'"`\n]*\/system-read(\.[a-z]+)?['"`]/)).toEqual([
+      'packages/records/src/system.ts',
+    ]);
+    expect(holding(/['"`][^'"`\n]*\/store\/documents(\.[a-z]+)?['"`]/)).toEqual([
+      'packages/records/src/system.ts',
+    ]);
+    // A file of the store itself names it without the folder.
+    const store = 'packages/records/src/store/';
+    const inStore = holding(/['"`]\.\/documents(\.[a-z]+)?['"`]/).filter((f) =>
+      f.startsWith(store),
+    );
+    expect(inStore).toEqual([]);
+    // The policy alone, for the one file of the store that the module stands on.
+    expect(holding(/['"`][^'"`\n]*\/system\.m[tj]s['"`]/).sort()).toEqual([
+      'packages/records/src/store/computed.ts',
       'packages/records/src/system.ts',
     ]);
     expect(holding(/\bsystemReader\b/).sort()).toEqual([
