@@ -93,6 +93,8 @@ All server work is in main. Nothing here is built a second time.
 - A failed run says why: `errorCode` in words, also with its id part (`changed_since:records`), an unknown code as it is. The words stand in the brief of TUI19S09.
 - Past runs: when, to which moment, preview or real, state. Who asked is in the opened run only (`tenantRestore.get`), by the rule of QU19.1. Opening one shows its report and, for a real run, the undo point ("Restore to this moment to undo it") that fills the form.
 
+**QU19.21 The catalogue of businesses** (part 39, TLFC; added 24 December 2026, after TLFC came into main). Route `/catalogue?part=`, menu entry "Business catalogue". Seen with `advertising.read`, changed with `advertising.manage`. Calls `finder.catalogue.list/activate`, `finder.changes.list/undo`, `finder.removals.list/add`; the comments of `packages/api-contract-admin/src/finder.ts` are its rules. Everything here holds for every customer at once and every question says so. Putting a release into use sends the `content` that was looked at. A business is "hidden now" only when the server answers `inUse: true`; `false` and null say that nothing was hidden or that nobody looked. The alert `finder_canary_missing` brings its own words. Step S10c.
+
 ### The staff's own workspace app
 
 **QU19.9 The client app as an entry, and the first staff block.**
@@ -286,6 +288,7 @@ All four combinations of every state are read in any case by the **full run** (`
 | `restore` | the restore tab with a finished preview's report | S10b |
 | `restore-start` | the confirmation of the start, with the typed subdomain | S10b |
 | `restore-run` | a running restore with its phases | S10b |
+| `catalogue` | the catalogue of businesses, its releases | S10c |
 | `workspace-sign-in` | the sign-in page of the staff workspace | S14 |
 | `workspace-note` | the published page with the note | S14 |
 

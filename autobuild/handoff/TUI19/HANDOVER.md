@@ -1,10 +1,10 @@
 # TUI19 (part 59, looking after customers as staff): hand-over
 
-Written at 24 December 2026, 20:15 UTC, renewed at every closed step. Branch `claude/final-build-tui19`, started from main 84d043c3. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
+Written at 24 December 2026, 22:30 UTC, renewed at every closed step. Branch `claude/final-build-tui19`, started from main 84d043c3. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
 
 ## Where it stands
 
-- `node autobuild/ab.mjs status` and `autobuild/state.json` are the truth. Done, reviewed and pushed: S01, S02a, S02b, S03, S04, S05a, S05b, S06, S07, S10a, S08. Main 4b92b1610 is merged (the merge commit names 42dad6d6b by mistake) (after S05b). S09 is issued to a builder; its unfinished work is only in the container of this session.
+- `node autobuild/ab.mjs status` and `autobuild/state.json` are the truth. Done, reviewed and pushed: S01, S02a, S02b, S03, S04, S05a, S05b, S06, S07, S10a, S08, S09. Main 4b92b1610 is merged (the merge commit names 42dad6d6b by mistake) (after S05b). S10b is issued to a builder; its unfinished work is only in the container of this session.
 - Steps run one after the other in the order of `plan.json`; the review of each is by an agent that did not see the work.
 
 ## How to go on
@@ -17,11 +17,7 @@ Written at 24 December 2026, 20:15 UTC, renewed at every closed step. Branch `cl
 ## Rulings not yet built
 
 - S10a: three billing alert kinds, S10b: "Close with a note" (`alerts.resolve`): full text in the two briefs. `alerts.resolve` comes with TUI08 (claude/final-build-tui08). Not in main at S10b: leave the button out, say so in the report and in `FINDINGS.md`, and add it as the LAST step before "ready". Never build against a copy of the contract. Beside the note stands a hint: no name, e-mail address or card number (it cannot be erased). An alert about a second subscription that staff cancelled by hand at Stripe can only be marked as seen: no button that promises more.
-- Page of the catalogue of businesses (part 39), only when TLFC (claude/final-build-tlfc-d, pull request 197) is in main; steps still to be planned. Shapes as of 01c93f2da (its S23); read them again in main's `packages/api-contract-admin`:
-  - `finder.catalogue.list`: each release has `content`. `.activate`: `{ release, content, reason }`, `content` of the row shown; CONFLICT `changed_since` and `files_changed`: load anew, let staff look, press again.
-  - `finder.changes.list`, `.undo` (`not_undoable`; `changed_since` also when the release was imported again).
-  - `finder.removals.list` (grant `advertising.read`). `.add` (grant `advertising.manage`): `{ placeId?, source?, recordId?, position?: { country, latitude, longitude }, reason }`, reason 3 to 500; gives `{ id, change, inUse }`. Only `inUse: true` may read "hidden now"; `false`: no such place at that position, nothing hidden; `null`: not looked up. The form asks for place id (UUID, small letters) AND position. Refusals: VALIDATION `invalid_position`; CONFLICT `cannot_join`, `already_removed`. A later add completes a half row and gives the id of the existing row.
-  - New alert kind `finder_canary_missing` (the import's safety file is missing in the bucket): the alerts screen needs its text.
+- Page of the catalogue of businesses (part 39): TLFC is in main since 24 December, 20:16 UTC. It is step S10c (brief `autobuild/steps/TUI19S10c.md`, QU19.21), after S10b. Merge main right before it: the contract is not in this branch yet. Its reviewer reads `git show <built>`, not the range, which then holds the merge.
 - TUP5's switch page has its own route folder; whoever lands second moves its entry to `views/care/nav.ts`, after "Alerts".
 - Browser time: 74 s for the track (orders 132, 139): staff journey about 52, workspace about 22. No spec file needs rows of another. The whole `test:e2e` is not run locally: the proof is our own specs plus GitHub's `e2e`; the row says "not run whole locally", never "met".
 - Two tests red by chance, `packages/db/test/isolation-probe.test.ts` and `packages/server/test/isolation/definer-temp-types.test.ts` (`feed.expire`, 55P03): the chain session allows three passes alone in place of a second full verify. The checks script refuses that form and was NOT changed: run the verify again.
