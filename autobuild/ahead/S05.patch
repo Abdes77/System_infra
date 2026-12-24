@@ -1,24 +1,289 @@
-diff --git a/autobuild/steps/tui05-checks.mjs b/autobuild/steps/tui05-checks.mjs
-index 1a07ce3bb..ee7d1c544 100644
---- a/autobuild/steps/tui05-checks.mjs
-+++ b/autobuild/steps/tui05-checks.mjs
-@@ -198,7 +198,7 @@ const commands = {
-     const out = openSync(log, 'w');
-     const t0 = Date.now();
-     postgres();
--    const code = heavy(['pnpm', 'verify'], { stdio: ['ignore', out, out] });
-+    const code = heavy(['pnpm', 'verify'], { alone: true, stdio: ['ignore', out, out] });
-     if (existsSync(abs('.tmp/verify/vitest.json'))) copyFileSync(abs('.tmp/verify/vitest.json'), json);
-     const last = `exit ${code} in ${Math.round((Date.now() - t0) / 1000)} s`;
-     appendFileSync(log, `\n${last}\n`);
+diff --git a/.dependency-cruiser.cjs b/.dependency-cruiser.cjs
+index e5de3eaf5..e3b773357 100644
+--- a/.dependency-cruiser.cjs
++++ b/.dependency-cruiser.cjs
+@@ -124,7 +124,8 @@ const allowed = {
+     T('formula', browserFormula),
+     T('ui'),
+     T('i18n'),
+-    T('records', { subs: exprModel }),
++    // `/formula` is the browser-safe half; `blocks-formula-server` below keeps the rest out.
++    T('records', { subs: [...exprModel, 'formula'] }),
+     T('config'),
+     T('print'),
+     T('db', { subs: idOnly }),
+@@ -391,6 +392,19 @@ forbidden.push({
+   },
+ });
+ 
++// Blocks evaluate plans, they never make them (design part 7, 2.12 and 4.4): of the formula adapter
++// of records only the browser-safe entry, not the half with the parser and `@erp/db`, which the
++// subpath rule `subpath:blocks->records` would let through.
++forbidden.push({
++  name: 'blocks-formula-server',
++  comment: 'blocks and blocks-staff reach @erp/records/formula, never its server half',
++  severity: 'error',
++  from: { path: '^packages/blocks(-staff)?/src/' },
++  to: {
++    path: '^(@erp/records/formula/server(/|$)|packages/records/src/formula/(server|load|plans|issues)\\.ts$)',
++  },
++});
++
+ // The rollup module stays browser-safe (design part 32, 4.2): no `@erp/db`, no other workspace
+ // package but `@erp/workflow` and `@erp/formula/eval`, nothing of the store, SQL or server half
+ // of records. `src/contract.ts`, `src/expr/` and `src/model/` stay allowed (type-only `@erp/db`).
+diff --git a/apps/admin/tailwind.ts b/apps/admin/tailwind.ts
+index 5446dca7c..b1b6812ba 100644
+--- a/apps/admin/tailwind.ts
++++ b/apps/admin/tailwind.ts
+@@ -2,7 +2,7 @@
+ // compiled against the class names the sources use. The official Vite plugin is not among the
+ // pinned packages, so this plugin calls the compiler of `tailwindcss` itself (an MIT package the
+ // UI package already depends on) and scans the sources of the UI package, the blocks, the staff
+-// blocks and this app.
++// blocks, the builder and this app.
+ import { readdirSync, readFileSync } from 'node:fs';
+ import { dirname, join, resolve } from 'node:path';
+ import { compile } from 'tailwindcss';
+@@ -14,6 +14,7 @@ const sourceDirs = [
+   join(uiDir, 'src'),
+   join(packagesDir, 'blocks', 'src'),
+   join(packagesDir, 'blocks-staff', 'src'),
++  join(packagesDir, 'builder', 'src'),
+   join(import.meta.dirname, 'src'),
+ ];
+ 
+diff --git a/apps/client/tailwind.ts b/apps/client/tailwind.ts
+index ddd9c4a5a..065974ac1 100644
+--- a/apps/client/tailwind.ts
++++ b/apps/client/tailwind.ts
+@@ -1,8 +1,8 @@
+ // Tailwind CSS 4 for the build: `@erp/ui/styles.css` imports `tailwindcss`, which has to be
+ // compiled against the class names the sources use. The official Vite plugin is not among the
+ // pinned packages, so this plugin calls the compiler of `tailwindcss` itself (an MIT package the
+-// UI package already depends on) and scans the sources of the UI package, the blocks, the runtime
+-// and this app.
++// UI package already depends on) and scans the sources of the UI package, the blocks, the runtime,
++// the builder and this app.
+ import { readdirSync, readFileSync } from 'node:fs';
+ import { dirname, join, resolve } from 'node:path';
+ import { compile } from 'tailwindcss';
+@@ -14,6 +14,7 @@ const sourceDirs = [
+   join(uiDir, 'src'),
+   join(packagesDir, 'blocks', 'src'),
+   join(packagesDir, 'runtime', 'src'),
++  join(packagesDir, 'builder', 'src'),
+   join(import.meta.dirname, 'src'),
+ ];
+ 
+diff --git a/apps/client/test/design-tokens.test.ts b/apps/client/test/design-tokens.test.ts
+index 518171549..fba75dcb5 100644
+--- a/apps/client/test/design-tokens.test.ts
++++ b/apps/client/test/design-tokens.test.ts
+@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
+ import { dirname, join, resolve } from 'node:path';
+ import { compile } from 'tailwindcss';
+ import { describe, expect, it } from 'vitest';
++import { tailwind } from '../tailwind';
+ 
+ const repoRoot = join(import.meta.dirname, '..', '..', '..');
+ const uiDir = join(repoRoot, 'packages', 'ui');
+@@ -128,6 +129,7 @@ function sourceCandidates(): string[] {
+     join(repoRoot, 'packages', 'blocks', 'src'),
+     join(repoRoot, 'packages', 'blocks-staff', 'src'),
+     join(repoRoot, 'packages', 'runtime', 'src'),
++    join(repoRoot, 'packages', 'builder', 'src'),
+     // An app without `src` (the API-only portal, T20A) compiles no screen source.
+     ...readdirSync(appsDir, { withFileTypes: true })
+       .filter((entry) => entry.isDirectory())
+@@ -220,6 +222,22 @@ describe('the default pack in the compiled stylesheet', async () => {
+   });
+ });
+ 
++describe('the client build (apps/client/tailwind.ts)', () => {
++  it('draws the classes that only the builder uses', async () => {
++    const transform = tailwind().transform as (
++      code: string,
++      id: string,
++    ) => Promise<{ code: string } | null>;
++    const built = await transform(readFileSync(stylesPath, 'utf8'), stylesPath);
++    for (const name of ['md:grid-cols-[14rem_1fr]', 'ps-5']) {
++      // A variant such as `md:` puts its rule inside a media query, so only the selector is asked for.
++      expect(utilitiesLayer(built?.code ?? ''), name).toContain(
++        `.${name.replace(/[^\w-]/g, '\\$&')} {`,
++      );
++    }
++  });
++});
++
+ describe('shadow colour utilities', () => {
+   it('are recognised by the check', async () => {
+     const output = await compileStyles(['shadow-red-500', 'shadow-(--primary)', 'shadow-primary']);
+diff --git a/autobuild/reports/TUI05S01.md b/autobuild/reports/TUI05S01.md
+new file mode 100644
+index 000000000..0e8396df0
+--- /dev/null
++++ b/autobuild/reports/TUI05S01.md
+@@ -0,0 +1,38 @@
++STATUS: DONE
++
++Texts (297 keys), the builder folder in both apps' Tailwind sources, and `views.core`, `records.formulas` and `ai.builder` on in the seeded globex only.
++
++Verify: exit 0 in 2574 s
++
++## Done when
++
++- **Keys.** `node autobuild/steps/tui05-checks.mjs keys` prints `tui05-checks keys: 297 keys`. `pnpm i18n:test-language` run a second time left `ar-XB.json` byte-identical (`cmp`).
++- **Stylesheet test.** New test "draws the classes that only the builder uses" in `apps/client/test/design-tokens.test.ts`; it calls the plugin of `apps/client/tailwind.ts`. With the builder line removed: `1 failed | 9 passed`, `md:grid-cols-[14rem_1fr]` missing. With it: `10 passed`.
++- **Narrow tests.** `pnpm test packages/i18n/test apps/client/test/design-tokens.test.ts apps/client/test/design-swaps.test.ts apps/admin/test/design-switch.test.tsx`: `4 passed` files, `45 passed` tests.
++- **Seed twice, then a query** (in `tui05-iso.sh`, database `erp_e2e`: `tools/e2e/reset.mjs`, then `pnpm seed --target e2e` again; both without an error):
++
++      hostname            | views.core | records.formulas | ai.builder | builder.theme
++      acme.ws.localhost   |            |                  |            | true
++      globex.ws.localhost | true       | true             | true       | true
++      plans with any of the three: 0
++
++- **Browser.** `tui05-checks.mjs heavy bash tui05-iso.sh tui05s01 pnpm test:e2e e2e/builder-theme.spec.ts`: `1 passed`.
++- **`git diff --stat`** shows no file of `packages/ui`, `apps/*/src` or `packages/runtime`: `apps/{admin,client}/tailwind.ts`, `apps/client/test/design-tokens.test.ts`, `docs/DECISIONS.md`, `e2e/README.md`, `packages/i18n/{locales/en.json,locales/ar-XB.json,src/init.ts,test/i18n.test.ts}`, `tools/seed/index.mjs`.
++- **Full verify.** `node autobuild/steps/tui05-checks.mjs verify TUI05S01` (inside `tui05-iso.sh`): `verify: pnpm typecheck ok`, `pnpm lint ok`, `pnpm check ok`, `pnpm test ok`, `exit 0 in 2574 s`.
++
++## Stylesheet size (gzip -9 of the `index-*.css` of `vite build`, without and with the line)
++
++- client: 14,388 B to 14,537 B (+149 B)
++- admin: 14,223 B to 14,363 B (+140 B)
++- The `PuckEditor-*.css` of both is unchanged (14,512 B).
++
++## Notes
++
++- The admin app does not scan `packages/runtime` (out of scope; noted only).
++- The full verify ran in the isolated copy, so its `.tmp/TUI05S01-verify.log` and `-tree.json` lie in `/tmp/tui05-iso-tui05s01/dottmp/`; I copied both into the worktree's `.tmp/`.
++- The full verify took 2,574 s here, well above the 1,000 s the brief names.
++- Existing code (rule 14): nothing generic to build, no search.
++
++Deviations: none.
++
++Skipped: none.
+diff --git a/autobuild/reports/TUI05S03.md b/autobuild/reports/TUI05S03.md
+new file mode 100644
+index 000000000..5df7b7ede
+--- /dev/null
++++ b/autobuild/reports/TUI05S03.md
+@@ -0,0 +1,37 @@
++STATUS: DONE
++
++Verify: exit 0 in 4042 s
++
++(Second full run, 72,668 tests passed, 50 skipped as before; the seconds include waiting for a machine-wide place. The first run was red on one test, see Deviations 1. Both ran through `tui05-iso.sh S03`; the files of the second are in `/tmp/tui05-iso-S03/dottmp/`.)
++
++## Done when
++
++- **20 generated rows, 0 differences (KU5d).** `packages/blocks/test/form-formula.test.tsx`, "20 generated new records, dependent fields and defaults included: 0 differences". The store's side is fed with what the form sends (entries, `null` for a cleared default, shown defaults) and runs `dropLocked`, `dropNumbered`, `dropComputed`, `applyDefaults`, `validateValues`, `computeStored`; the form's side sees the raw entries only. The whole row and every live value are compared. Also 20 generated edits.
++- **Defaults not on the form or locked; `undecided`; no live value.** Same file, groups QU05.1 and QU05.6: numbered, `orgUnitDefault`, locked and undrawn fields, directly and through a computed field.
++- **`ruleId`, `null` in a create, computed values read again, `TotalsState.refetch`.** `packages/runtime/test/formulas.test.tsx`, group "writes of a form with formulas" (create, update and remove).
++- **Import rule.** `pnpm check:selftest`: `imports/blocks-formula-server fails as expected`, `selftest ok: 192 fixtures of 37 checks`. `pnpm check:imports`: `imports ok: 4199 files, 21245 imports`, with the import `form/formula.ts` really makes.
++- **Frozen tests of `packages/blocks/test/contract`** pass untouched; `git status` over the whole `protect` list is empty.
++- **The step's commands:** the narrow `pnpm test …`: 23 files, 221 tests passed. `titles … 1 2 6 8`: `4 requirements in titles`. `tools/verify.mjs --only typecheck`, `lint`, `check`: each `verify: ok` (before the change of Deviations 1; all three phases ran again, green, in the second full run). `verified TUI05S03`, run before this report existed, stopped only at the missing `Verify:` line, so no file changed after the run started.
++- **Property tests** (rule of the coordinator: every `fc.assert` awaited or returned): `grep -rnE '^\s*fc\.assert\('` over the new and changed test files finds nothing. They do not use fast-check: the rows come from a seeded generator in a plain loop, and `expect` runs synchronously.
++
++## Deviations
++
++1. **A test outside "Owns" was changed: `packages/blocks/test/standard.test.ts`.** It holds a second list of the modules a block may import and refused `@erp/formula`, `@erp/formula/eval` and `@erp/records/formula`, which SPEC A3.1 and A6 order `form/formula.ts` to import. They are now allowed in that one file only; every other block file is checked as before. The file is neither protected nor frozen. **Please look at this in the review.**
++2. `packages/blocks/test/form/helpers.tsx`: its fake `createRecord` takes `ValuesPatch` and leaves out `null`, as the wider type asks.
++3. `createRow` drops sent values for locked, numbered and computed fields, adds the shown defaults first and normalizes the values, as the store does. Without this the numbers differ from the store's.
++4. `open` also holds `id`, `createdAt`, `updatedAt`, empty `read`/`job` fields, and fields whose default the browser cannot evaluate. A default over `id` is not shown or sent.
++5. Running out of time in the browser (20 ms; the store has 50) leaves a value out or a rule `undecided` instead of `rule_error`.
++
++Items 1, 3, 4 and 5 have their lines in `docs/DECISIONS.md`. No text was missing, so no catalog changed. Nothing generic was needed, so no package was searched for (rule 14).
++
++## For S05
++
++- `drawn` given to `createRow` must be the set of fields whose defaults are really sent.
++- As SPEC A3.1 defines `open`, a `save` field over an **empty field that is not on the form** has no live value ("Calculated after saving"), also when the store would leave that field empty.
++- On an edit, a `save` field over `updated_at` has no live value either: show the saved one until something is edited.
++- `hiddenFields` reads a `read` or `job` field only from `row.values`: put the entry of `useComputed` there.
++- A shown default that is empty on its own can still be filled by the store when it reads another shown default that is sent. `createRow` counts this correctly, but the field looks empty until saved.
++
++## Skipped
++
++None. This step has no screen of its own (S05 and S30 draw it), so no browser test was run.
+diff --git a/autobuild/reports/TUI05S05.md b/autobuild/reports/TUI05S05.md
+new file mode 100644
+index 000000000..34ae71c0f
+--- /dev/null
++++ b/autobuild/reports/TUI05S05.md
+@@ -0,0 +1,44 @@
++STATUS: DONE
++
++Verify: exit 0 in 2961 s
++
++(One full run, `tui05-checks.mjs verify TUI05S05` through `tui05-iso.sh S05`: 1,796 test files passed, 27 skipped; 72,698 tests passed, 50 skipped. Its three files are in `/tmp/tui05-iso-S05/dottmp/`. Nothing under `packages/`, `apps/`, `tools/` or `e2e/` changed after it started.)
++
++## Built
++
++- `packages/blocks/src/blocks/form/live.tsx` (new): `useFormLogic`, `LiveField`, `FieldMessages`, `FormMessages`. It loads `formula.ts` by `import()` only when the type has plans. One unexported function, `startingValue`, joins typed, copied, `defaults` and formula default.
++- `packages/blocks/src/fields/ComputedValue.tsx` (new), exported from `@erp/blocks` through `fields/index.ts`.
++- `FieldInput`: the prop `describedBy`.
++- `packages/blocks/test/form-formula.test.tsx`: the small form and its cases.
++
++## Done when
++
++- **QU05.1 to QU05.9, each named in a test title.** `titles … 1-9`: `9 requirements in titles`.
++- **One case each for typed, copied, `defaults`, formula default.** Group "QU05.8: formula defaults in a new record's form", its first four tests.
++- **Existing form tests pass unchanged; neither `form/Component.tsx` nor `detail/Component.tsx` in the diff.** The step's `pnpm test …`: 14 files, 242 tests passed. `git diff --stat` on the two files prints nothing. All of `packages/blocks/test`: 42 files, 551 tests passed.
++- **`pnpm bundle:report` exits 0, shell not larger.** Before the step: 321.5 kB gzip. After: 321.5 kB (target 350).
++- **The step's commands and the full verify.** `verify.mjs --only typecheck`, `--only lint`: `verify: ok`. `pnpm check`: `selftest ok: 192 fixtures of 37 checks`, no check failed. `asserts TUI05S05`: passes; the changed test file uses no fast-check. `verified TUI05S05`, run before this report existed, stopped only at the missing `Verify:` line.
++
++## Deviations
++
++1. **`UserPicker.tsx`, outside "Owns":** one line, so the `user` field's input also gets `aria-describedby`.
++2. **`FieldInput.tsx` changed by more than the prop.** `describedBy` alone made the first load 321.54 kB. The choice, multi-choice and reference controls now report a chosen value through one function (`report`) instead of three copies, which brings it back to 321.5 kB. The behaviour is the same.
++3. **`FormLogic` has one more member, `parts`,** read by `LiveField`, `FieldMessages` and `FormMessages`. **`sections` items carry `key`** (their place among all sections).
++4. **A field never disappears because of an edit of itself alone,** so a required field shown only for being empty stays while the person types in it.
++5. **A computed value stands in an `<output aria-live="off">`** with the control's id, so the label names it.
++6. **A test of S03 in the owned file was made independent of machine load.** "gives no error and stops no save: the store has more time" failed once on a busy machine: its first assertion ran on the real 20 ms clock. The clock now stands still for that assertion; the assertions are the same.
++
++Each default has its `- TUI05S05:` line in `docs/DECISIONS.md`. No text was missing, so no catalog changed. Nothing generic was needed, so no package was searched for (rule 14). `autobuild/steps/tui05-checks.mjs` shows as modified in the worktree: the orchestrator changed it (the verify takes both heavy places), not this step.
++
++The board order about faking oRPC's link does not apply: this step makes no API call. Its form tests fake the block runtime.
++
++## For S30
++
++- Key each `fieldset` by `section.key`, not by its position in `logic.sections`. Otherwise a section that goes remounts the next one, which loses the focus and any half-typed text.
++- Call `logic.reset()` where the draft is dropped. When `logic.refused(err)` is true, do not show the general error.
++- `Component.tsx` keeps an `invalid` mark for a field with refused input (for example letters in a number). If a condition then hides that field, the mark stays and Save does nothing, with no message. Drop the marks of fields that `logic.sections` no longer holds.
++- A field of a type `FieldInput` does not know draws no control and breaks nothing; `FieldInput` has no general fallback for it, as before this step.
++
++## Skipped
++
++None. No screen uses the parts until S30, so no browser test was run.
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index d43d9a7b3..92f37f1a2 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -64,7 +64,7 @@ permissions   -> records (only /expr and /model), db (only from permissions/serv
+ config        -> records (/expr, /model, /formula), permissions, db (only from config/server), workflow, formula (index, parse, check)
+ print         -> records (/expr, /model), config, formula (/parse, /check, /eval)
+ api-contract  -> records (/expr, /model), permissions, config
+-blocks        -> ui, i18n, records (/expr, /model), config, db (/id only), print
++blocks        -> ui, i18n, records (/expr, /model, /formula without /formula/server), formula (index, eval, print), config, db (/id only), print
+ runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), print
+ builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print
+ server        -> db, records, permissions, config, api-contract, workflow, print
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index fbf00aef9..e53f6e52c 100644
+index 325cea62f..e53f6e52c 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -7847,3 +7847,10 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
- - TUI05S03: `packages/blocks/test/standard.test.ts` holds a second list of the modules a block may import. It now allows `@erp/formula`, `@erp/formula/eval` and `@erp/records/formula`, the imports SPEC A3.1 and A6 ask for, in `form/formula.ts` only; the list for every other block file is unchanged.
- - TUI05S01: the new groups of texts stand at the end of their parent object in `en.json`, `views` last in the file and in `NAMESPACES`.
- - TUI05S01: the stylesheet test calls the client's own Tailwind plugin (`apps/client/tailwind.ts`), so it fails when a source folder leaves the plugin's list; the seed sets the three features of globex in a statement of its own.
+@@ -7840,3 +7840,17 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
+ - TUI05 plan: a full `pnpm verify` that ends with exit 1 counts for a step only when `node autobuild/steps/tui05-checks.mjs verified <step>` says so: only `pnpm test` failed, at least 60,000 tests ran without an unhandled error, every failed test is on the list in that script by file and title, none is in a package whose product code the step changed, and each red file passes alone. The list: `inbox/send/window.test.ts` (KINB5, "through the job"), `inbox/ai/kpi.test.ts` (KINB9), `csv/csv-reporting.test.ts`, `ads-wire-tiktok` (`createAdGroup reads … damaged answers`, `harden/files.test.ts` with its 1 s bounds), `runtime/test/feed.test.ts` ("the poller: timing"), `permissions/test/matrix/scopes.test.ts` and `db/test/contract/sql-isolation.test.ts`. The last two only when a time limit was reached, and never in S03, S06, S12, S12b, S23, S24, S27 and S28. Why: these go red under load on this machine without a change of theirs; no test, limit or check is changed.
+ - TUI05 plan: `views.core`, `records.formulas` and `ai.builder` are on in the seeded workspace globex and off in acme, where "without the function" is tested; they stay in no plan. The recalculation of 3,000 records is proven by a server test, not in the browser (QU05.37), because the browser suite has room for 100 s from this track.
+ - TUI05 plan: a starting value in a new record is, first that applies: typed, copied (`copyFrom`), the block's own `defaults`, the formula default (ruling of the chain session, 23 December 2026).
++- TUI05S03: `createRow` treats its `sent` as the store does: a value for a locked, numbered or computed field is dropped, the shown defaults are added first (the form sends them, so the store evaluates the other defaults on them too), and the values are put into their stored form (`normalizeValue`), because the store computes on those. So it makes no difference whether the caller already added `defaultsFor` to `sent`.
++- TUI05S03: `open` also holds what else only the store knows: the names `id`, `createdAt` and `updatedAt`, an empty `read` or `job` field, and an empty field whose default the browser cannot evaluate (no plan for this person, or a formula over `id`). On an edit, without `open`, the time of the save counts as unknown and `updated_by` is the person saving. A default over `id` is not shown or sent; the store fills it.
++- TUI05S03: running out of time in the browser (20 ms, the store has 50) is no error of the formula: the value is left out and the rule is `undecided`. A plan that cannot be evaluated at all counts as an error result, as SPEC A3.1 says, with the code `bad_number`.
++- TUI05S03: a condition (`showWhen`) over a `read` or `job` field is evaluated only when `row.values` holds a value for that field; S05 puts the entry of `useComputed` there in edit mode. Without one the field is drawn.
++- TUI05S03: `packages/blocks/test/standard.test.ts` holds a second list of the modules a block may import. It now allows `@erp/formula`, `@erp/formula/eval` and `@erp/records/formula`, the imports SPEC A3.1 and A6 ask for, in `form/formula.ts` only; the list for every other block file is unchanged.
++- TUI05S01: the new groups of texts stand at the end of their parent object in `en.json`, `views` last in the file and in `NAMESPACES`.
++- TUI05S01: the stylesheet test calls the client's own Tailwind plugin (`apps/client/tailwind.ts`), so it fails when a source folder leaves the plugin's list; the seed sets the three features of globex in a statement of its own.
 +- TUI05S05: `FormLogic.sections` carries `key`, the place of a section among all sections, and the form must key its `fieldset` by it (S30): keyed by the position after hiding, a section that goes would remount the fields of the next one and lose the focus.
 +- TUI05S05: a field does not disappear because of an edit of itself alone: a required field shown only for being empty stays while the person types in it, and goes with the next edit elsewhere (SPEC A3.1, "a field hides only when another one is edited").
 +- TUI05S05: in edit mode a `save` field shows the saved value until something is edited, then the live one; a `save` field nobody can know in the browser then says "Calculated after saving".
@@ -26,6 +291,369 @@ index fbf00aef9..e53f6e52c 100644
 +- TUI05S05: the computed value stands in an `<output aria-live="off">` with the control's id, so the field's label names it and a live value is not announced. `FormLogic` has one more member, `parts`, for `LiveField`, `FieldMessages` and `FormMessages`.
 +- TUI05S05: `UserPicker` passes `describedBy` to its input, one line outside "Owns", so that a `user` field names its rule message like the other controls.
 +- TUI05S05: `describedBy` alone made the first load 0.04 kB larger. The choice, multi-choice and reference controls of `FieldInput` now report a chosen value through one function instead of three copies, so the shell stays at 321.5 kB.
+diff --git a/e2e/README.md b/e2e/README.md
+index c1eff853f..01d44ce51 100644
+--- a/e2e/README.md
++++ b/e2e/README.md
+@@ -25,7 +25,7 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
+ | gallery (CRM + `item`, 30 items, has `calendar.view`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
+ | acme and globex | both hosts | `multi@demo.test` (viewer in both) |
+ 
+-acme and globex have the features `builder.role_preview` ("View as" in the builder's preview), `builder.role_apps` (a home page, an order and blocks per role in the builder) and `builder.theme` (a theme the workspace edits: name, colours, logo and app icon) by override; no plan has them.
++acme and globex have the features `builder.role_preview` ("View as" in the builder's preview), `builder.role_apps` (a home page, an order and blocks per role in the builder) and `builder.theme` (a theme the workspace edits: name, colours, logo and app icon) by override; no plan has them. globex alone also has `views.core` (saved views), `records.formulas` (calculated fields) and `ai.builder` (the builder's AI help) by override, so acme shows every screen without them; no plan has them either.
+ 
+ Ten records per record type in acme and globex. The gallery has one page per file in
+ `e2e/fixtures/gallery/`; see the README there.
+diff --git a/packages/blocks/src/blocks/form/formula.ts b/packages/blocks/src/blocks/form/formula.ts
+new file mode 100644
+index 000000000..837f7a8e5
+--- /dev/null
++++ b/packages/blocks/src/blocks/form/formula.ts
+@@ -0,0 +1,344 @@
++// The formulas of a form, worked out in the browser as the record store works them out at the save
++// (docs/design/part-07.md 4.7): defaults, `save` fields, show-when conditions and rules. Pure, no
++// React and no parser: the plans come from `useFormulaPlans`. Only a form whose type has plans
++// loads this file.
++//
++// What only the store can know (a number, the creator's unit, the record's id and times) is never
++// guessed: a value over it is left out, and a rule that fails over it is `undecided`.
++import type { ResolvedField, ResolvedRecordType } from '@erp/config';
++import { FORMULA_LIMITS, type FormulaErrorCode, type FValue, type Plan } from '@erp/formula';
++import { evaluatePlan } from '@erp/formula/eval';
++import { currencyDigits, fromFValue, rowContext } from '@erp/records/formula';
++import {
++  normalizeValue,
++  type RecordRow,
++  type FieldValue as StoredValue,
++  SYSTEM_FIELDS,
++  type Values,
++  type ValuesPatch,
++} from '@erp/records/model';
++import type { TypePlans } from '../../hooks.ts';
++
++export interface FormBase {
++  now: Date;
++  userId: string | null;
++}
++
++export interface LiveValue {
++  value: StoredValue | null;
++  error?: FormulaErrorCode;
++}
++
++/** A new record as the store will build it, as far as the browser can know it. */
++export interface CreateRow {
++  /** `sent` plus every default of the plans, shown or not, locked or not, evaluated on `sent`. */
++  row: RecordRow;
++  /**
++   * Fields empty in `row` that the store may still fill, or that nobody can fill on this form;
++   * also the names of the system fields only the store knows (`id`, `createdAt`, `updatedAt`).
++   */
++  open: ReadonlySet<string>;
++}
++
++/** The system fields of a new record that only the store knows. */
++const STORE_ONLY = ['id', 'createdAt', 'updatedAt'] as const;
++
++// ---------- evaluation ----------
++
++type Evaluated = { value: FValue | null; error?: FormulaErrorCode };
++
++/** One plan on one row, with the clock and the user the store would take (always UTC). */
++function evaluate(
++  plan: Plan,
++  type: ResolvedRecordType,
++  row: RecordRow,
++  { now, userId }: FormBase,
++): Evaluated {
++  try {
++    return evaluatePlan(
++      plan,
++      rowContext(type, row, {
++        now,
++        today: now.toISOString().slice(0, 10),
++        timeZone: 'UTC',
++        userId,
++        currencyDigits,
++        deadlineMs: FORMULA_LIMITS.deadlineBrowserMs,
++      }),
++    );
++  } catch {
++    // A plan or a value the evaluation cannot read counts as an error result.
++    return { value: null, error: 'bad_number' };
++  }
++}
++
++/** The values as the store keeps them; one it would refuse stays as it is. */
++function normalized(type: ResolvedRecordType, values: Readonly<ValuesPatch>): Values {
++  const fields = new Map(type.fields.map((f) => [f.id, f]));
++  const out: Values = {};
++  for (const [id, value] of Object.entries(values)) {
++    if (value === null || value === undefined) continue;
++    const field = fields.get(id);
++    const result = field === undefined ? undefined : normalizeValue(field, value);
++    if (result?.ok !== true) out[id] = value;
++    else if (result.value !== null) out[id] = result.value;
++  }
++  return out;
++}
++
++const isSave = (plans: TypePlans, id: string) => plans.computed[id]?.mode === 'save';
++
++const isComputed = (plans: TypePlans, field: ResolvedField) =>
++  field.computed !== undefined || plans.computed[field.id] !== undefined;
++
++/** A computed field without a value at the save: its mode is `read` or `job`, or not known. */
++const isLater = (plans: TypePlans, field: ResolvedField) =>
++  isComputed(plans, field) && !isSave(plans, field.id);
++
++/** The ids of the `save` fields of the type, each after every one it reads. */
++function saveOrder(plans: TypePlans, type: ResolvedRecordType): string[] {
++  const out: string[] = [];
++  const seen = new Set<string>();
++  const visit = (id: string) => {
++    if (seen.has(id) || !isSave(plans, id)) return;
++    seen.add(id);
++    for (const dep of plans.computed[id]?.plan.deps ?? []) visit(dep);
++    out.push(id);
++  };
++  for (const field of type.fields) visit(field.id);
++  return out;
++}
++
++interface Computed {
++  /** The row the store checks the rules on: the values it keeps, with the `save` fields. */
++  row: RecordRow;
++  live: Record<string, LiveValue>;
++  /** What the browser cannot know: `open`, and each `save` field that reads one of them. */
++  unknown: ReadonlySet<string>;
++}
++
++function compute(
++  plans: TypePlans,
++  type: ResolvedRecordType,
++  from: RecordRow,
++  base: FormBase,
++  open: ReadonlySet<string> | undefined,
++): Computed {
++  const row: RecordRow = { ...from, values: normalized(type, from.values) };
++  // Without `open` the row is a saved one with edits: the save writes who changed it, and when.
++  if (open === undefined) row.updatedBy = base.userId;
++  const unknown = new Set<string>(open ?? ['updatedAt']);
++  const fields = new Map(type.fields.map((f) => [f.id, f]));
++  const live: Record<string, LiveValue> = {};
++  for (const id of saveOrder(plans, type)) {
++    const field = fields.get(id);
++    const plan = plans.computed[id]?.plan;
++    if (field === undefined || plan === undefined) {
++      unknown.add(id);
++      continue;
++    }
++    const result = evaluate(plan, type, row, base);
++    const value = result.error === undefined ? fromFValue(field, result.value) : undefined;
++    // A later field and the rules read the new value, never the stored one.
++    if (value === undefined) Reflect.deleteProperty(row.values, id);
++    else row.values[id] = value;
++    // The store has more time than the browser: running out of it here says nothing.
++    if (result.error === 'limit_time' || plan.deps.some((dep) => unknown.has(dep))) {
++      unknown.add(id);
++      continue;
++    }
++    live[id] = {
++      value: value ?? null,
++      ...(result.error === undefined ? {} : { error: result.error }),
++    };
++  }
++  return { row, live, unknown };
++}
++
++/** Whether the row of the form holds everything the plan reads. */
++function isDecidable(
++  plans: TypePlans,
++  type: ResolvedRecordType,
++  plan: Plan,
++  known: (id: string) => boolean = () => false,
++): boolean {
++  if (plan.needs.length > 0 || plan.cross) return false;
++  return plan.deps.every((dep) => {
++    if (Object.hasOwn(SYSTEM_FIELDS, dep)) return true;
++    const field = type.fields.find((f) => f.id === dep);
++    return field !== undefined && (!isLater(plans, field) || known(dep));
++  });
++}
++
++// ---------- a new record ----------
++
++/** What the store takes of the values sent: none for a locked, a numbered or a computed field. */
++function accepted(plans: TypePlans, type: ResolvedRecordType, sent: ValuesPatch): ValuesPatch {
++  const dropped = new Set(
++    type.fields
++      .filter((f) => f.readonly || f.autoNumber !== undefined || isComputed(plans, f))
++      .map((f) => f.id),
++  );
++  return Object.fromEntries(Object.entries(sent).filter(([id]) => !dropped.has(id)));
++}
++
++/** The row a default is evaluated on: the sent values and nothing else. */
++function newRow(type: ResolvedRecordType, sent: ValuesPatch, base: FormBase): RecordRow {
++  const at = base.now.toISOString();
++  const values: Values = {};
++  for (const [id, value] of Object.entries(sent)) if (value !== null) values[id] = value;
++  return {
++    id: '',
++    typeId: type.id,
++    ownerId: base.userId,
++    createdAt: at,
++    createdBy: base.userId,
++    updatedAt: at,
++    updatedBy: base.userId,
++    version: 1,
++    values,
++  };
++}
++
++/** The default of each field of `fields` that `sent` does not name, evaluated on `sent`. */
++function defaultsOn(
++  plans: TypePlans,
++  type: ResolvedRecordType,
++  fields: readonly ResolvedField[],
++  sent: ValuesPatch,
++  base: FormBase,
++): Values {
++  const row = newRow(type, sent, base);
++  const out: Values = {};
++  for (const field of fields) {
++    const plan = plans.defaults[field.id];
++    if (plan === undefined || Object.hasOwn(sent, field.id)) continue;
++    // Only the store knows the id of the new record.
++    if (plan.deps.includes('id')) continue;
++    if (isComputed(plans, field) || field.autoNumber !== undefined) continue;
++    const result = evaluate(plan, type, row, base);
++    const value = result.error === undefined ? fromFValue(field, result.value) : undefined;
++    if (value !== undefined) out[field.id] = value;
++  }
++  return out;
++}
++
++/**
++ * The new record as the store will build it. `sent`: what the person typed and the page gave, a
++ * `null` for a cleared field, which then gets no default. `drawn`: the fields the form shows; their
++ * defaults are sent with the save (`defaultsFor`), so the store evaluates the defaults of the other
++ * fields on them too. It makes no difference whether `sent` holds them already.
++ */
++export function createRow(
++  plans: TypePlans,
++  type: ResolvedRecordType,
++  sent: ValuesPatch,
++  drawn: ReadonlySet<string>,
++  base: FormBase,
++): CreateRow {
++  const given = accepted(plans, type, sent);
++  const shown = type.fields.filter((f) => drawn.has(f.id) && !f.readonly);
++  const asSent: ValuesPatch = { ...given, ...defaultsOn(plans, type, shown, given, base) };
++  const filled = { ...asSent, ...defaultsOn(plans, type, type.fields, asSent, base) };
++  const row = newRow(type, {}, base);
++  row.values = normalized(type, filled);
++
++  const open = new Set<string>(STORE_ONLY);
++  for (const field of type.fields) {
++    if (Object.hasOwn(row.values, field.id) || isSave(plans, field.id)) continue;
++    const plan = plans.defaults[field.id];
++    // A default the browser cannot evaluate: without a plan, or over the record's id.
++    const storeDefault =
++      !Object.hasOwn(asSent, field.id) &&
++      (plan === undefined ? field.defaultValue !== undefined : plan.deps.includes('id'));
++    if (
++      isLater(plans, field) ||
++      field.autoNumber !== undefined ||
++      field.orgUnitDefault !== undefined ||
++      field.readonly ||
++      !drawn.has(field.id) ||
++      storeDefault
++    ) {
++      open.add(field.id);
++    }
++  }
++  return { row, open };
++}
++
++/**
++ * What the form shows and sends: defaults on `sent` (values without null), for writable fields
++ * that are not computed or numbered.
++ */
++export function defaultsFor(
++  plans: TypePlans,
++  type: ResolvedRecordType,
++  sent: Values,
++  base: FormBase,
++): Values {
++  const writable = type.fields.filter((f) => !f.readonly);
++  return defaultsOn(plans, type, writable, accepted(plans, type, sent), base);
++}
++
++// ---------- what the form shows and checks ----------
++
++/**
++ * The `save` fields in dependency order (from `plan.deps`), each on `row` with those before it.
++ * `open` is that of `createRow` for a new record, and not given for a saved one with edits. A
++ * field the browser cannot know is left out: one that depends on a field in `open` or on the time
++ * of the save, directly or through others.
++ */
++export function liveValues(
++  plans: TypePlans,
++  type: ResolvedRecordType,
++  row: RecordRow,
++  base: FormBase,
++  open?: ReadonlySet<string>,
++): Record<string, LiveValue> {
++  return compute(plans, type, row, base, open).live;
++}
++
++/**
++ * Ids of the fields whose condition is not true; a plan error hides nothing. Nor does a condition
++ * over a `read` or `job` field, unless `row.values` holds a value for it (in edit mode the caller
++ * puts the entry of `useComputed` there).
++ */
++export function hiddenFields(
++  plans: TypePlans,
++  type: ResolvedRecordType,
++  row: RecordRow,
++  base: FormBase,
++): ReadonlySet<string> {
++  // The row as it stands, not as a save would leave it: nothing is open and nobody changed it yet.
++  const { row: whole } = compute(plans, type, row, base, new Set());
++  const hidden = new Set<string>();
++  for (const [id, plan] of Object.entries(plans.showWhen)) {
++    if (!isDecidable(plans, type, plan, (dep) => Object.hasOwn(row.values, dep))) continue;
++    const result = evaluate(plan, type, whole, base);
++    if (result.error === undefined && result.value !== true) hidden.add(id);
++  }
++  return hidden;
++}
++
++/** Rules the browser can decide; `undecided` ids are left to the server. */
++export function ruleIssues(
++  plans: TypePlans,
++  type: ResolvedRecordType,
++  row: RecordRow,
++  base: FormBase,
++  open?: ReadonlySet<string>,
++): { failed: { id: string; code: 'rule_failed' | 'rule_error' }[]; undecided: string[] } {
++  const { row: whole, unknown } = compute(plans, type, row, base, open);
++  const failed: { id: string; code: 'rule_failed' | 'rule_error' }[] = [];
++  const undecided: string[] = [];
++  for (const { id, plan } of plans.rules) {
++    if (plan === null || !isDecidable(plans, type, plan)) {
++      undecided.push(id);
++      continue;
++    }
++    const { value, error } = evaluate(plan, type, whole, base);
++    if (error === undefined && value === true) continue;
++    if (error === 'limit_time' || plan.deps.some((dep) => unknown.has(dep))) undecided.push(id);
++    else failed.push({ id, code: error === undefined ? 'rule_failed' : 'rule_error' });
++  }
++  return { failed, undecided };
++}
 diff --git a/packages/blocks/src/blocks/form/live.tsx b/packages/blocks/src/blocks/form/live.tsx
 new file mode 100644
 index 000000000..275a42d21
@@ -786,31 +1414,83 @@ index ab629c9d4..53602103b 100644
  export { DEFAULT_CURRENCY, FieldInput, type FieldInputProps } from './FieldInput.tsx';
  export { FieldValue, type FieldValueProps } from './FieldValue.tsx';
  export { majorToMinor, minorToMajor, type WidgetField } from './format.ts';
+diff --git a/packages/blocks/src/hooks.ts b/packages/blocks/src/hooks.ts
+index 60337f7f9..6243fbc7c 100644
+--- a/packages/blocks/src/hooks.ts
++++ b/packages/blocks/src/hooks.ts
+@@ -4,7 +4,7 @@
+ import type { ResolvedDataSource, ResolvedRecordType, ResolvedView } from '@erp/config';
+ import type { Plan } from '@erp/formula';
+ import type { Expr, Scope as ExprScope } from '@erp/records/expr';
+-import type { FieldValue, RecordRow, Values, ValuesPatch } from '@erp/records/model';
++import type { FieldValue, RecordRow, ValuesPatch } from '@erp/records/model';
+ import { createContext, useContext, useMemo } from 'react';
+ import type {
+   Action,
+@@ -30,8 +30,11 @@ export interface BlockDataError {
+   fields?: string[];
+   /** On `CONFLICT`: why it was refused, when the server says (for example `referenced`). */
+   reason?: string;
+-  /** On `VALIDATION`: what was refused, by input path and code (for example `outputId`, `print_stale`). */
+-  issues?: { path: string; code: string }[];
++  /**
++   * On `VALIDATION`: what was refused, by input path and code (for example `outputId`,
++   * `print_stale`); `ruleId` names the rule of the record type that did not hold.
++   */
++  issues?: { path: string; code: string; ruleId?: string }[];
+ }
+ 
+ export interface RecordsState {
+@@ -90,6 +93,8 @@ export interface TotalsState {
+   /** Set when an ungrouped count stopped at the server's cap: the real number is larger. */
+   capped?: true;
+   error: BlockDataError | null;
++  /** Reads the totals again; absent where a runtime does not offer it. */
++  refetch?(): void;
+ }
+ 
+ /** One entity of the money context: names and the base currency, never a tax number. */
+@@ -168,8 +173,11 @@ export interface ComputedState {
+ export interface ActionRunner {
+   /** Runs one of the five actions; operands resolve against the payload and the page scope. */
+   run(action: Action, payload?: EventPayload): Promise<void>;
+-  /** Shown at once, undone when the server refuses; rejects with a `BlockDataError`. */
+-  createRecord(typeId: string, values: Values): Promise<RecordRow>;
++  /**
++   * Shown at once, undone when the server refuses; rejects with a `BlockDataError`. A `null` is a
++   * field the person cleared: it stays empty, also when it has a default value.
++   */
++  createRecord(typeId: string, values: ValuesPatch): Promise<RecordRow>;
+   /** Shown at once, undone when the server refuses; on `CONFLICT` rejects with `current`. */
+   updateRecord(
+     typeId: string,
 diff --git a/packages/blocks/test/form-formula.test.tsx b/packages/blocks/test/form-formula.test.tsx
-index 22ab49f5e..531680d95 100644
---- a/packages/blocks/test/form-formula.test.tsx
+new file mode 100644
+index 000000000..531680d95
+--- /dev/null
 +++ b/packages/blocks/test/form-formula.test.tsx
-@@ -1,6 +1,7 @@
- // `form/formula.ts`: what a form works out in the browser before a save, against the record store's
- // own functions (`applyDefaults`, `validateValues`, `computeStored`). The store's side is fed with
--// what the form would send, never with the row the form built.
+@@ -0,0 +1,1329 @@
++// `form/formula.ts`: what a form works out in the browser before a save, against the record store's
++// own functions (`applyDefaults`, `validateValues`, `computeStored`). The store's side is fed with
 +// what the form would send, never with the row the form built. Then the parts of `form/live.tsx` on
 +// a small form that calls them as the form block will.
- import type { ResolvedField, ResolvedRecordType } from '@erp/config';
- import {
-   type FieldDef,
-@@ -12,12 +13,22 @@ import {
-   type ValuesPatch,
-   validateValues,
- } from '@erp/records/model';
--import { describe, expect, it, vi } from 'vitest';
++import type { ResolvedField, ResolvedRecordType } from '@erp/config';
++import {
++  type FieldDef,
++  type RecordRow,
++  type RecordRuleDef,
++  type RecordTypeDef,
++  type SchemaView,
++  type Values,
++  type ValuesPatch,
++  validateValues,
++} from '@erp/records/model';
 +import { act, type FormEvent, useState } from 'react';
 +import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
- import { plansOf } from '../../records/src/formula/server.ts';
- import { dropLocked } from '../../records/src/store/access.ts';
- import { applyDefaults, computeStored, dropComputed } from '../../records/src/store/computed.ts';
- import { dropNumbered, withoutNumberedRequired } from '../../records/src/store/numbering.ts';
--import type { TypePlans } from '../src';
++import { plansOf } from '../../records/src/formula/server.ts';
++import { dropLocked } from '../../records/src/store/access.ts';
++import { applyDefaults, computeStored, dropComputed } from '../../records/src/store/computed.ts';
++import { dropNumbered, withoutNumberedRequired } from '../../records/src/store/numbering.ts';
 +import {
 +  type BlockDataError,
 +  BlockRuntimeContext,
@@ -821,14 +1501,14 @@ index 22ab49f5e..531680d95 100644
 +  useAction,
 +  useRecord,
 +} from '../src';
- import {
-   createRow,
-   defaultsFor,
-@@ -26,7 +37,15 @@ import {
-   liveValues,
-   ruleIssues,
- } from '../src/blocks/form/formula.ts';
--import { createValues } from '../src/blocks/form/model.ts';
++import {
++  createRow,
++  defaultsFor,
++  type FormBase,
++  hiddenFields,
++  liveValues,
++  ruleIssues,
++} from '../src/blocks/form/formula.ts';
 +import { FieldMessages, FormMessages, LiveField, useFormLogic } from '../src/blocks/form/live.tsx';
 +import {
 +  changedPatch,
@@ -838,32 +1518,641 @@ index 22ab49f5e..531680d95 100644
 +} from '../src/blocks/form/model.ts';
 +import { type Mounted, mount } from './contract/helpers.tsx';
 +import { click, type FormRuntime, formRuntime, RECORD, setValue, wait } from './form/helpers.tsx';
- 
- const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
- const TYPE = id(1);
-@@ -446,13 +465,16 @@ describe('QU05.2, QU05.6: a formula the browser has no time for', () => {
-       { [`${wide(200)} < 0`]: 'slow rule', 'after < 0': 'after', 'a < 0': 'quick' },
-     );
-     const row = newRow(w.values({ a: 1 }) as Values);
--    expect(w.keys(liveValues(w.plans, w.type, row, base)).after).toEqual({ value: 201 });
++
++const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
++const TYPE = id(1);
++const OTHER = id(2);
++const USER = id(9);
++const NOW = new Date('2026-03-04T10:30:00.000Z');
++const base: FormBase = { now: NOW, userId: USER };
++
++type Field = Partial<FieldDef> & { type: string; readonly?: true };
++const formula = (text: string) => ({ formula: text });
++
++interface World {
++  schema: SchemaView;
++  type: ResolvedRecordType;
++  def: RecordTypeDef;
++  plans: TypePlans;
++  /** The field id of a key. */
++  at(key: string): string;
++  /** Values by field id, from values by key. */
++  values<V>(byKey: Record<string, V>): Record<string, V>;
++  /** Values by key, from values by field id. */
++  keys<V>(byId: Record<string, V>): Record<string, V>;
++  set(...keys: string[]): ReadonlySet<string>;
++}
++
++/** A record type of `fields` (by key, in order) and `rules`, its plans as `formulas.plans` sends them. */
++function world(fields: Record<string, Field>, rules: Record<string, string> = {}): World {
++  const ids = new Map(Object.keys(fields).map((key, i) => [key, id(100 + i)]));
++  const at = (key: string) => {
++    const found = ids.get(key);
++    if (found === undefined) throw new Error(`no field ${key}`);
++    return found;
++  };
++  const names = new Map([...ids].map(([key, fieldId]) => [fieldId, key]));
++  const defs = Object.entries(fields).map(([key, { readonly: _, ...body }]) => ({
++    id: at(key),
++    key,
++    ...body,
++  })) as FieldDef[];
++  const ruleDefs: RecordRuleDef[] = Object.entries(rules).map(([check, name], i) => ({
++    id: id(500 + i),
++    check,
++    message: { en: name },
++  }));
++  const def: RecordTypeDef = {
++    id: TYPE,
++    key: 'invoice',
++    storage: 'json',
++    fields: defs,
++    ...(ruleDefs.length > 0 ? { rules: ruleDefs } : {}),
++  };
++  const other: RecordTypeDef = {
++    id: OTHER,
++    key: 'company',
++    storage: 'json',
++    fields: [{ id: id(300), key: 'name', type: 'text' }],
++  };
++  const schema: SchemaView = { types: [def, other] };
++  const planned = plansOf(schema).types.get(TYPE);
++  if (planned === undefined) throw new Error('no plans');
++  // Every formula of a test plans: a mistake in one would silently test nothing.
++  const count = (member: 'computed' | 'defaultValue' | 'showWhen') =>
++    defs.filter((f) => f[member] !== undefined).length;
++  expect([planned.computed.size, planned.defaults.size, planned.showWhen.size]).toEqual([
++    count('computed'),
++    count('defaultValue'),
++    count('showWhen'),
++  ]);
++  expect(planned.rules).toHaveLength(ruleDefs.length);
++  const plans = JSON.parse(
++    JSON.stringify({
++      computed: Object.fromEntries(
++        [...planned.computed].map(([k, c]) => [k, { plan: c.plan, mode: c.mode }]),
++      ),
++      defaults: Object.fromEntries(planned.defaults),
++      showWhen: Object.fromEntries(planned.showWhen),
++      rules: planned.rules.map((r, i) => ({
++        id: r.id,
++        plan: r.plan,
++        message: ruleDefs[i]?.message,
++      })),
++    }),
++  ) as TypePlans;
++  const type = {
++    ...def,
++    name: { en: 'Invoice' },
++    pluralName: { en: 'Invoices' },
++    fields: defs.map(
++      (f, order) =>
++        ({
++          ...f,
++          typeId: TYPE,
++          name: { en: f.key },
++          order,
++          readonly: fields[f.key]?.readonly === true,
++        }) as unknown as ResolvedField,
++    ),
++    access: { read: { allow: true }, create: { allow: true }, update: { allow: true } },
++  } as unknown as ResolvedRecordType;
++  return {
++    schema,
++    type,
++    def,
++    plans,
++    at,
++    values: (byKey) => Object.fromEntries(Object.entries(byKey).map(([k, v]) => [at(k), v])),
++    keys: (byId) =>
++      Object.fromEntries(Object.entries(byId).map(([k, v]) => [names.get(k) ?? k, v])),
++    set: (...keys) => new Set(keys.map(at)),
++  };
++}
++
++const newRow = (values: Values): RecordRow => ({
++  id: id(7),
++  typeId: TYPE,
++  ownerId: USER,
++  createdAt: NOW.toISOString(),
++  createdBy: USER,
++  updatedAt: NOW.toISOString(),
++  updatedBy: USER,
++  version: 1,
++  values,
++});
++
++const context = (w: World) => ({ schema: w.schema, now: () => NOW, actor: { userId: USER } });
++
++/** What the form sends for a new record: the entries, `null` for a cleared default, shown defaults. */
++function sends(w: World, draft: ValuesPatch, drawn: ReadonlySet<string>): ValuesPatch {
++  const entered = createValues(draft);
++  const cleared = Object.keys(draft).filter((k) => draft[k] === null && w.plans.defaults[k]);
++  const shown = Object.entries(defaultsFor(w.plans, w.type, entered, base)).filter(
++    ([k]) => drawn.has(k) && !cleared.includes(k),
++  );
++  return {
++    ...entered,
++    ...Object.fromEntries(shown),
++    ...Object.fromEntries(cleared.map((k) => [k, null])),
++  };
++}
++
++/** The store's own create up to the computed values (store/write.ts), without unit and number. */
++function stores(w: World, sent: ValuesPatch) {
++  const locked = new Set(w.type.fields.filter((f) => f.readonly).map((f) => f.id));
++  const filled = applyDefaults(
++    context(w),
++    w.def,
++    dropComputed(w.def, dropNumbered(w.def, dropLocked(sent, locked))),
++    { id: id(7) },
++  );
++  const { values, issues } = validateValues(withoutNumberedRequired(w.def), filled, 'create');
++  expect(issues).toEqual([]);
++  return {
++    values: values as Values,
++    computed: computeStored(context(w), w.def, newRow(values as Values)),
++  };
++}
++
++/** Failed rules by message and code, and the messages of the undecided ones. */
++function rulesOf(w: World, row: RecordRow, open?: ReadonlySet<string>) {
++  const name = (ruleId: string) => w.plans.rules.find((r) => r.id === ruleId)?.message.en;
++  const { failed, undecided } = ruleIssues(w.plans, w.type, row, base, open);
++  return { failed: failed.map((f) => [name(f.id), f.code]), undecided: undecided.map(name) };
++}
++
++/** Numbers from a seed (mulberry32), so that a failure can be repeated. */
++function random(seed: number): () => number {
++  let a = seed;
++  return () => {
++    a = (a + 0x6d2b79f5) | 0;
++    let t = Math.imul(a ^ (a >>> 15), 1 | a);
++    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
++    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
++  };
++}
++
++/** Dependent `save` fields before the ones they read, and defaults of every kind. */
++const INVOICE: Record<string, Field> = {
++  gross: { type: 'money', computed: formula('ROUND(net * 1.25, 2)') },
++  caption: { type: 'text', computed: formula('title & " / " & discount & " / " & note & region') },
++  net: { type: 'money', computed: formula('ROUND(price * charged, 2)') },
++  charged: { type: 'number', computed: formula('quantity - discount') },
++  each: { type: 'number', computed: formula('fee / quantity') },
++  late: { type: 'boolean', computed: formula('day > DATE(2026, 3, 1)') },
++  stamp: { type: 'text', computed: formula('nr & "!"') },
++  stamp2: { type: 'text', computed: formula('stamp & title') },
++  place: { type: 'boolean', computed: formula('ISBLANK(unit)') },
++  title: { type: 'text' },
++  quantity: { type: 'number' },
++  price: { type: 'money' },
++  discount: { type: 'number', defaultValue: formula('quantity / 4') },
++  fee: { type: 'number', defaultValue: formula('discount * 10 + 1') },
++  note: { type: 'text', defaultValue: formula('" by " & title & " "') },
++  day: { type: 'date', defaultValue: formula('TODAY()') },
++  region: { type: 'text', readonly: true, defaultValue: formula('"north " & quantity') },
++  nr: { type: 'text', autoNumber: { prefix: 'I-' } },
++  unit: { type: 'orgUnit', orgUnitDefault: 'creator' },
++};
++const DRAWN = ['title', 'quantity', 'price', 'discount', 'day', 'region', 'nr', 'unit'];
++
++describe('QU05.1, KU5d: `save` fields equal what the store saves', () => {
++  const w = world(INVOICE);
++  const drawn = w.set(...DRAWN);
++
++  const draftOf = (seed: number): ValuesPatch => {
++    const next = random(seed);
++    const maybe = <T,>(make: () => T): T | null | undefined => {
++      const p = next();
++      const value = make();
++      return p < 0.65 ? value : p < 0.8 ? null : undefined;
++    };
++    const byKey = {
++      title: maybe(() => `  Item ${Math.floor(next() * 90)} `),
++      quantity: maybe(() => Math.floor(next() * 12)),
++      price: maybe(() => ({
++        amount: Math.floor(next() * 100_000),
++        currency: next() < 0.5 ? 'EUR' : 'JPY',
++      })),
++      discount: maybe(() => Math.floor(next() * 300) / 100),
++      day: maybe(() => `2026-0${1 + Math.floor(next() * 6)}-15`),
++    };
++    return w.values(
++      Object.fromEntries(Object.entries(byKey).filter(([, v]) => v !== undefined)),
++    ) as ValuesPatch;
++  };
++
++  it('20 generated new records, dependent fields and defaults included: 0 differences', () => {
++    let compared = 0;
++    let defaulted = 0;
++    let differences = 0;
++    for (let seed = 1; seed <= 20; seed += 1) {
++      const draft = draftOf(seed);
++      const store = stores(w, sends(w, draft, drawn));
++      // The form's side sees the entries only, and must reach the row the store builds.
++      const made = createRow(w.plans, w.type, draft, drawn, base);
++      expect(made.row.values, `seed ${seed}`).toEqual(store.values);
++      defaulted += Object.keys(store.values).length - Object.keys(createValues(draft)).length;
++      const live = liveValues(w.plans, w.type, made.row, base, made.open);
++      // `each` reads `fee`, which is not on the form: known only when its default gave a value.
++      const known = ['caption', 'charged', 'gross', 'late', 'net'];
++      if (store.values[w.at('fee')] !== undefined) known.push('each');
++      expect(Object.keys(w.keys(live)).sort()).toEqual(known.sort());
++      for (const [field, { value }] of Object.entries(live)) {
++        compared += 1;
++        if (JSON.stringify(value) !== JSON.stringify(store.computed[field])) differences += 1;
++      }
++    }
++    expect(differences).toBe(0);
++    expect(compared).toBeGreaterThan(100);
++    expect(defaulted).toBeGreaterThan(40);
++  });
++
++  it('gives the same row when what is sent already holds the shown defaults', () => {
++    for (let seed = 1; seed <= 20; seed += 1) {
++      const draft = draftOf(seed);
++      const raw = createRow(w.plans, w.type, draft, drawn, base);
++      const sent = createRow(w.plans, w.type, sends(w, draft, drawn), drawn, base);
++      expect(sent.row).toEqual(raw.row);
++      expect([...sent.open].sort()).toEqual([...raw.open].sort());
++    }
++  });
++
++  it('20 generated edits of a saved record: 0 differences', () => {
++    for (let seed = 1; seed <= 20; seed += 1) {
++      const saved = stores(w, sends(w, draftOf(seed), drawn));
++      const kept = Object.entries({ ...saved.values, ...saved.computed, [w.at('nr')]: 'I-1' });
++      const stored = Object.fromEntries(kept.filter(([, v]) => v !== null)) as Values;
++      const patch = validateValues(w.def, draftOf(seed + 100), 'update').values;
++      const merged = Object.fromEntries(
++        Object.entries({ ...stored, ...patch }).filter(([, v]) => v !== null),
++      ) as Values;
++      const live = liveValues(w.plans, w.type, newRow(merged), base);
++      const values = Object.fromEntries(Object.entries(live).map(([k, v]) => [k, v.value]));
++      expect(values, `seed ${seed}`).toEqual(computeStored(context(w), w.def, newRow(merged)));
++      expect(w.keys(values)).toHaveProperty('stamp2');
++    }
++  });
++
++  it('evaluates a field after those it reads, whatever their order in the type', () => {
++    const { row, open } = createRow(
++      w.plans,
++      w.type,
++      w.values({ quantity: 4, price: { amount: 1000, currency: 'EUR' } }) as ValuesPatch,
++      drawn,
++      base,
++    );
++    const live = w.keys(liveValues(w.plans, w.type, row, base, open));
++    expect(live.charged).toEqual({ value: 3 });
++    expect(live.net).toEqual({ value: { amount: 3000, currency: 'EUR' } });
++    expect(live.gross).toEqual({ value: { amount: 3750, currency: 'EUR' } });
++  });
++
++  it('gives no live value over a number or the creator’s unit, directly or through another', () => {
++    const made = createRow(w.plans, w.type, {}, drawn, base);
++    // `fee` is not on the form and its default gives nothing without a quantity.
++    expect(made.open).toEqual(
++      new Set(['id', 'createdAt', 'updatedAt', w.at('nr'), w.at('unit'), w.at('fee')]),
++    );
++    const live = w.keys(liveValues(w.plans, w.type, made.row, base, made.open));
++    for (const field of ['stamp', 'stamp2', 'place']) expect(live).not.toHaveProperty(field);
++    // A unit the person chose is known.
++    const chosen = createRow(w.plans, w.type, { [w.at('unit')]: id(40) }, drawn, base);
++    const known = w.keys(liveValues(w.plans, w.type, chosen.row, base, chosen.open));
++    expect(known.place).toEqual({ value: false });
++  });
++
++  it('counts a default of a field that is not on the form and of a locked one', () => {
++    const made = createRow(w.plans, w.type, w.values({ quantity: 4 }), w.set('quantity'), base);
++    expect(w.keys(made.row.values)).toEqual({
++      quantity: 4,
++      discount: 1,
++      note: 'by',
++      day: '2026-03-04',
++      region: 'north 4',
++    });
++    const live = w.keys(liveValues(w.plans, w.type, made.row, base, made.open));
++    expect(live.charged).toEqual({ value: 3 });
++    // The title is empty and not on the form: nobody can say what the caption becomes.
++    expect(live).not.toHaveProperty('caption');
++    // Once the form sends the discount, the store reads it for the default of the fee.
++    const sent = createRow(w.plans, w.type, w.values({ quantity: 4 }), drawn, base);
++    expect(w.keys(sent.row.values)).toMatchObject({ discount: 1, fee: 11 });
++  });
++
++  it('takes nothing sent for a locked, a numbered or a computed field, as the store', () => {
++    const sent = w.values({ quantity: 4, region: 'mine', nr: 'X', net: 5 }) as ValuesPatch;
++    const made = createRow(w.plans, w.type, sent, drawn, base);
++    expect(made.row.values).toEqual(stores(w, sends(w, sent, drawn)).values);
++    expect(w.keys(made.row.values)).toMatchObject({ region: 'north 4' });
++    expect(w.keys(made.row.values)).not.toHaveProperty('nr');
++  });
++
++  it('leaves out a field over the time of the save, a job field and the id of a new record', () => {
++    const t = world({
++      company: { type: 'reference', targetTypeId: OTHER, indexed: true },
++      name: { type: 'text', computed: { formula: 'company.name', stored: true } },
++      read: { type: 'text', computed: formula('company.name') },
++      shout: { type: 'text', computed: formula('name & "!"') },
++      changed: { type: 'dateTime', computed: formula('updated_at') },
++      mine: { type: 'boolean', computed: formula('updated_by = created_by') },
++    });
++    expect(t.plans.computed[t.at('shout')]?.mode).toBe('save');
++    const made = createRow(t.plans, t.type, {}, t.set('company'), base);
++    expect(made.open.has(t.at('name'))).toBe(true);
++    expect(made.open.has(t.at('read'))).toBe(true);
++    expect(t.keys(liveValues(t.plans, t.type, made.row, base, made.open))).toEqual({
++      mine: { value: true },
++    });
++    // An edit: the stored value of the job field is known, and the save writes who changed it.
++    const row = { ...newRow({ [t.at('name')]: 'Acme' }), updatedBy: id(8) };
++    expect(t.keys(liveValues(t.plans, t.type, row, base))).toEqual({
++      shout: { value: 'Acme!' },
++      mine: { value: true },
++    });
++  });
++});
++
++describe('QU05.2: an evaluation error of a `save` field', () => {
++  const w = world({
++    a: { type: 'number' },
++    b: { type: 'number' },
++    x: { type: 'money' },
++    y: { type: 'money' },
++    ratio: { type: 'number', computed: formula('a / b') },
++    next: { type: 'number', computed: formula('ratio + 1') },
++    sum: { type: 'money', computed: formula('x + y') },
++  });
++
++  it('gives the empty value with its code, and a field that reads it reads empty, as the store', () => {
++    const row = newRow(w.values({ a: 1, b: 0 }) as Values);
++    const live = w.keys(liveValues(w.plans, w.type, row, base));
++    expect(live.ratio).toEqual({ value: null, error: 'div_zero' });
++    const store = computeStored(context(w), w.def, row);
++    expect(store[w.at('ratio')]).toBeNull();
++    expect(live.next).toEqual({ value: store[w.at('next')] });
++  });
++
++  it('never keeps the stored value of a field that now has none', () => {
++    const row = newRow(w.values({ a: 1, b: 0, ratio: 5 }) as Values);
++    expect(w.keys(liveValues(w.plans, w.type, row, base)).next).toEqual({
++      value: computeStored(context(w), w.def, row)[w.at('next')],
++    });
++  });
++
++  it('gives currency_mix where the store refuses the save', () => {
++    const row = newRow(
++      w.values({
++        x: { amount: 100, currency: 'EUR' },
++        y: { amount: 100, currency: 'USD' },
++      }) as Values,
++    );
++    expect(w.keys(liveValues(w.plans, w.type, row, base)).sum).toEqual({
++      value: null,
++      error: 'currency_mix',
++    });
++    expect(() => computeStored(context(w), w.def, row)).toThrow();
++  });
++
++  it('counts a plan it cannot read as an error result', () => {
++    const plans = structuredClone(w.plans);
++    const ratio = plans.computed[w.at('ratio')];
++    if (ratio) ratio.plan = { ...ratio.plan, ast: { k: 'later' } as never };
++    const live = liveValues(plans, w.type, newRow({}), base)[w.at('ratio')];
++    expect(live).toEqual({ value: null, error: 'bad_number' });
++  });
++});
++
++describe('QU05.2, QU05.6: a formula the browser has no time for', () => {
++  it('gives no error and stops no save: the store has more time', () => {
++    const wide = (n: number): string =>
++      n === 1 ? 'a' : `(${wide(Math.floor(n / 2))} + ${wide(Math.ceil(n / 2))})`;
++    const w = world(
++      {
++        a: { type: 'number' },
++        slow: { type: 'number', computed: formula(wide(200)) },
++        after: { type: 'number', computed: formula('slow + 1') },
++      },
++      { [`${wide(200)} < 0`]: 'slow rule', 'after < 0': 'after', 'a < 0': 'quick' },
++    );
++    const row = newRow(w.values({ a: 1 }) as Values);
 +    // Time stands still at first: this half must not depend on how busy the machine is.
-     let clock = 0;
++    let clock = 0;
 +    let step = 0;
-     const now = vi.spyOn(performance, 'now').mockImplementation(() => {
--      clock += 1000;
++    const now = vi.spyOn(performance, 'now').mockImplementation(() => {
 +      clock += step;
-       return clock;
-     });
-     try {
++      return clock;
++    });
++    try {
 +      expect(w.keys(liveValues(w.plans, w.type, row, base)).after).toEqual({ value: 201 });
 +      step = 1000;
-       expect(liveValues(w.plans, w.type, row, base)).toEqual({});
-       expect(rulesOf(w, row)).toEqual({
-         failed: [['quick', 'rule_failed']],
-@@ -659,3 +681,649 @@ describe('QU05.4: fields with a condition', () => {
-     expect(hidden({ n: 6, kind: 'other', remote: 'Acme' })).toEqual([]);
-   });
- });
++      expect(liveValues(w.plans, w.type, row, base)).toEqual({});
++      expect(rulesOf(w, row)).toEqual({
++        failed: [['quick', 'rule_failed']],
++        undecided: ['slow rule', 'after'],
++      });
++    } finally {
++      now.mockRestore();
++    }
++  });
++});
++
++describe('QU05.6: rules before the save', () => {
++  const fields: Record<string, Field> = {
++    title: { type: 'text' },
++    quantity: { type: 'number', defaultValue: formula('1') },
++    limit: { type: 'number', readonly: true, defaultValue: formula('10') },
++    locked: { type: 'text', readonly: true },
++    aside: { type: 'text' },
++    nr: { type: 'text', autoNumber: { prefix: 'I-' } },
++    unit: { type: 'orgUnit', orgUnitDefault: 'creator' },
++    company: { type: 'reference', targetTypeId: OTHER, indexed: true },
++    twice: { type: 'number', computed: formula('quantity * 2') },
++    label: { type: 'text', computed: formula('nr & title') },
++    remote: { type: 'text', computed: formula('company.name') },
++  };
++  const w = world(fields, {
++    'quantity > 0': 'quantity',
++    'twice <= limit': 'limit',
++    'NOT ISBLANK(title)': 'title',
++    '10 / quantity > 0': 'division',
++    'NOT ISBLANK(nr)': 'number',
++    'LEN(label) > 20': 'through',
++    'NOT ISBLANK(unit)': 'unit',
++    'NOT ISBLANK(locked)': 'locked',
++    'NOT ISBLANK(aside)': 'aside',
++    'company.name = "Acme"': 'cross',
++    'ISBLANK(remote)': 'remote',
++    'created_at > NOW()': 'time',
++  });
++  const ALWAYS = ['number', 'through', 'unit', 'locked', 'aside', 'cross', 'remote', 'time'];
++  const check = (sent: ValuesPatch, drawn: ReadonlySet<string>) => {
++    const made = createRow(w.plans, w.type, sent, drawn, base);
++    return rulesOf(w, made.row, made.open);
++  };
++  const DRAWN_HERE = w.set('title', 'quantity', 'locked', 'nr', 'unit', 'company');
++
++  it('a rule over a default that is not on the form, or locked, never stops a save', () => {
++    const drawn = w.set('title', 'unit', 'company');
++    expect(check(w.values({ title: 'A' }), drawn)).toEqual({ failed: [], undecided: ALWAYS });
++  });
++
++  it('a rule that fails over what is on the form is failed; one with an error is rule_error', () => {
++    expect(check({}, DRAWN_HERE)).toEqual({
++      failed: [['title', 'rule_failed']],
++      undecided: ALWAYS,
++    });
++    expect(check(w.values({ title: 'A', quantity: 0 }), DRAWN_HERE)).toEqual({
++      failed: [
++        ['quantity', 'rule_failed'],
++        ['division', 'rule_error'],
++      ],
++      undecided: ALWAYS,
++    });
++    // Over a computed field and the default of a locked one.
++    expect(check(w.values({ title: 'A', quantity: 6 }), DRAWN_HERE).failed).toEqual([
++      ['limit', 'rule_failed'],
++    ]);
++  });
++
++  it('a cleared default stays empty, so a rule over it fails', () => {
++    expect(check(w.values({ title: 'A', quantity: null }), DRAWN_HERE).failed).toContainEqual([
++      'quantity',
++      'rule_failed',
++    ]);
++  });
++
++  it('an empty numbered, unit, locked or undrawn field leaves the rule to the server', () => {
++    const { failed, undecided } = check(w.values({ title: 'A' }), DRAWN_HERE);
++    expect(failed).toEqual([]);
++    for (const name of ['number', 'through', 'unit', 'locked', 'aside']) {
++      expect(undecided).toContain(name);
++    }
++    // The same field drawn, or with a value: decided.
++    const all = new Set([...DRAWN_HERE, w.at('aside')]);
++    expect(check(w.values({ title: 'A' }), all).failed).toEqual([['aside', 'rule_failed']]);
++    expect(check(w.values({ title: 'A', unit: id(40) }), DRAWN_HERE).undecided).not.toContain(
++      'unit',
++    );
++  });
++
++  it('a default the browser cannot work out leaves the rule to the server', () => {
++    const plans = structuredClone(w.plans);
++    delete plans.defaults[w.at('quantity')];
++    const made = createRow(plans, w.type, {}, DRAWN_HERE, base);
++    expect(made.open.has(w.at('quantity'))).toBe(true);
++    const { undecided } = ruleIssues(plans, w.type, made.row, base, made.open);
++    expect(undecided).toContain(plans.rules[0]?.id);
++  });
++
++  it('a rule whose plan is withheld is undecided', () => {
++    const plans = { ...w.plans, rules: w.plans.rules.map((r) => ({ ...r, plan: null })) };
++    const { failed, undecided } = ruleIssues(plans, w.type, newRow({}), base);
++    expect(failed).toEqual([]);
++    expect(undecided).toHaveLength(plans.rules.length);
++  });
++
++  it('on an edit nothing is open: only other records, read fields and the save time are', () => {
++    const row = newRow(w.values({ title: 'A', quantity: 1, limit: 10 }) as Values);
++    expect(rulesOf(w, row)).toEqual({
++      failed: [
++        ['number', 'rule_failed'],
++        ['through', 'rule_failed'],
++        ['unit', 'rule_failed'],
++        ['locked', 'rule_failed'],
++        ['aside', 'rule_failed'],
++        ['time', 'rule_failed'],
++      ],
++      undecided: ['cross', 'remote'],
++    });
++  });
++});
++
++describe('QU05.8: formula defaults of a new record', () => {
++  const w = world({
++    ...INVOICE,
++    self: { type: 'text', defaultValue: formula('"mine"') },
++    pointer: { type: 'boolean', defaultValue: formula('ISBLANK(id)') },
++  });
++  const shown = (byKey: Record<string, unknown>) =>
++    w.keys(defaultsFor(w.plans, w.type, w.values(byKey) as Values, base));
++
++  it('follow their inputs and are evaluated on the sent values only', () => {
++    // No `fee`: it reads the discount, which was not sent; its default does not count.
++    expect(shown({ quantity: 4, title: 'A' })).toEqual({
++      discount: 1,
++      note: ' by A ',
++      day: '2026-03-04',
++      self: 'mine',
++    });
++    expect(shown({ quantity: 8 })).toMatchObject({ discount: 2 });
++    expect(shown({ quantity: 8, discount: 3 })).toMatchObject({ fee: 31 });
++  });
++
++  it('never for a field with a value, a locked, a numbered or a computed one', () => {
++    const given = shown({ discount: 3, self: 'yours' });
++    for (const key of ['discount', 'self', 'region', 'nr', 'net']) {
++      expect(given).not.toHaveProperty(key);
++    }
++  });
++
++  it('a default over the id is left to the store', () => {
++    expect(shown({})).not.toHaveProperty('pointer');
++    const made = createRow(w.plans, w.type, {}, w.set('pointer'), base);
++    expect(made.open.has(w.at('pointer'))).toBe(true);
++  });
++
++  it('a cleared one stays cleared, in the row and in the store', () => {
++    const sent = w.values({ quantity: 4, discount: null }) as ValuesPatch;
++    const drawn = w.set('quantity', 'discount');
++    const made = createRow(w.plans, w.type, sent, drawn, base);
++    expect(w.keys(made.row.values)).not.toHaveProperty('discount');
++    expect(made.open.has(w.at('discount'))).toBe(false);
++    expect(sends(w, sent, drawn)[w.at('discount')]).toBeNull();
++    expect(stores(w, sends(w, sent, drawn)).values).not.toHaveProperty(w.at('discount'));
++  });
++});
++
++describe('QU05.4: fields with a condition', () => {
++  const w = world({
++    kind: { type: 'text' },
++    n: { type: 'number' },
++    company: { type: 'reference', targetTypeId: OTHER, indexed: true },
++    double: { type: 'number', computed: formula('n * 2') },
++    remote: { type: 'text', computed: formula('company.name') },
++    detail: { type: 'text', showWhen: formula('kind = "other"') },
++    many: { type: 'text', showWhen: formula('double > 10') },
++    broken: { type: 'text', showWhen: formula('1 / n > 0') },
++    far: { type: 'text', showWhen: formula('remote = "Acme"') },
++  });
++  const hidden = (byKey: Record<string, unknown>) =>
++    Object.keys(
++      w.keys(
++        Object.fromEntries(
++          [...hiddenFields(w.plans, w.type, newRow(w.values(byKey) as Values), base)].map((f) => [
++            f,
++            true,
++          ]),
++        ),
++      ),
++    ).sort();
++
++  it('are hidden while it is not true, over a computed field too', () => {
++    expect(hidden({ n: 1 })).toEqual(['detail', 'many']);
++    expect(hidden({ n: 6, kind: 'other' })).toEqual([]);
++  });
++
++  it('are shown when the condition cannot be evaluated', () => {
++    expect(hidden({ n: 0, kind: 'other' })).toEqual(['many']);
++  });
++
++  it('are shown over a `read` field, unless the row holds its value', () => {
++    expect(hidden({ n: 6, kind: 'other' })).not.toContain('far');
++    expect(hidden({ n: 6, kind: 'other', remote: 'Beta' })).toEqual(['far']);
++    expect(hidden({ n: 6, kind: 'other', remote: 'Acme' })).toEqual([]);
++  });
++});
 +
 +// ---------- the small form ----------
 +
@@ -1510,3 +2799,1432 @@ index 22ab49f5e..531680d95 100644
 +    expect(view.host.querySelector('[data-kind="partial"]')).not.toBeNull();
 +  });
 +});
+diff --git a/packages/blocks/test/form/helpers.tsx b/packages/blocks/test/form/helpers.tsx
+index 65e554839..2daefde09 100644
+--- a/packages/blocks/test/form/helpers.tsx
++++ b/packages/blocks/test/form/helpers.tsx
+@@ -35,7 +35,7 @@ export interface FormRuntime {
+   runtime: BlockRuntime;
+   /** The record ids `useRecord` was asked for. */
+   reads: (string | null)[];
+-  creates: { typeId: string; values: Values }[];
++  creates: { typeId: string; values: ValuesPatch }[];
+   updates: { typeId: string; id: string; expectedVersion: number; values: ValuesPatch }[];
+   /** The record as the server has it; a conflict returns it as `current`. */
+   server: { row: RecordRow | null; status: 'pending' | 'success' | 'error' };
+@@ -75,7 +75,8 @@ export function formRuntime(
+     removeRecord: unused,
+     async createRecord(typeId, values) {
+       out.creates.push({ typeId, values });
+-      return { ...row(99), typeId, values };
++      const kept = Object.entries(values).filter(([, value]) => value !== null);
++      return { ...row(99), typeId, values: Object.fromEntries(kept) as Values };
+     },
+     async updateRecord(typeId, id, expectedVersion, values) {
+       out.updates.push({ typeId, id, expectedVersion, values });
+diff --git a/packages/blocks/test/standard.test.ts b/packages/blocks/test/standard.test.ts
+index 39395c40c..1ee17f4b7 100644
+--- a/packages/blocks/test/standard.test.ts
++++ b/packages/blocks/test/standard.test.ts
+@@ -72,6 +72,15 @@ const ALLOWED_IMPORTS = new Set([
+   'zod',
+ ]);
+ 
++/**
++ * What one file may import besides: the form evaluates the plans it is given (track TUI05), with the
++ * entries that hold neither the parser nor a client (`blocks-formula-server` of
++ * `.dependency-cruiser.cjs`). No other block file may.
++ */
++const ALLOWED_IN: ReadonlyMap<string, ReadonlySet<string>> = new Map([
++  ['form/formula.ts', new Set(['@erp/formula', '@erp/formula/eval', '@erp/records/formula'])],
++]);
++
+ describe('the standard block set', () => {
+   it('registers the nine standard block types and every block folder, one folder each', () => {
+     const types = blocks.map((b) => b.type).sort();
+@@ -121,7 +130,9 @@ describe('the standard block set', () => {
+         for (const [file, text] of sources(def.type)) {
+           for (const [, spec] of text.matchAll(/from '([^']+)'/g)) {
+             if (spec?.startsWith('.')) continue;
+-            expect(ALLOWED_IMPORTS.has(spec as string), `${file} imports ${spec}`).toBe(true);
++            const allowed =
++              ALLOWED_IMPORTS.has(spec as string) || ALLOWED_IN.get(file)?.has(spec as string);
++            expect(allowed, `${file} imports ${spec}`).toBe(true);
+           }
+           expect(text, `${file} calls fetch`).not.toMatch(/\bfetch\(|XMLHttpRequest|WebSocket/);
+           expect(text, `${file} stores data`).not.toMatch(/localStorage|sessionStorage|indexedDB/);
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 459bbbd1d..01a6f47a8 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -400,7 +400,8 @@
+         "sort": "⟦Šöŕţ⟧",
+         "dir": "⟦Ðíŕéçţíöñ⟧",
+         "pageSize": "⟦Ŕöŵš þéŕ þáĝé⟧",
+-        "userFilter": "⟦Ûšéŕš ɱáý ƒíļţéŕ⟧"
++        "userFilter": "⟦Ûšéŕš ɱáý ƒíļţéŕ⟧",
++        "viewId": "⟦Šáṽéð ṽíéŵ⟧"
+       },
+       "system": {
+         "id": "⟦Íð⟧",
+@@ -436,7 +437,8 @@
+         "hasAny": "⟦ĥáš áñý öƒ⟧",
+         "hasAll": "⟦ĥáš áļļ öƒ⟧",
+         "empty": "⟦íš éɱþţý⟧",
+-        "notEmpty": "⟦íš ñöţ éɱþţý⟧"
++        "notEmpty": "⟦íš ñöţ éɱþţý⟧",
++        "in": "⟦íš öñé öƒ⟧"
+       },
+       "csv": {
+         "export": "⟦Éẋþöŕţ⟧",
+@@ -497,7 +499,8 @@
+         "cardFieldIds": "⟦Çáŕð ƒíéļðš⟧",
+         "filter": "⟦Ðéƒáüļţ ƒíļţéŕ⟧",
+         "sumFieldId": "⟦Šüɱ þéŕ çöļüɱñ (ɱöñéý ƒíéļð)⟧",
+-        "pageSize": "⟦Çáŕðš þéŕ þáĝé⟧"
++        "pageSize": "⟦Çáŕðš þéŕ þáĝé⟧",
++        "viewId": "⟦Šáṽéð ṽíéŵ⟧"
+       }
+     },
+     "form": {
+@@ -532,7 +535,11 @@
+         "defaultValue": "⟦Ṽáļüé⟧",
+         "defaultVar": "⟦Þáĝé ṽáŕíáƀļé⟧",
+         "defaultPayload": "⟦Ṁéɱƀéŕ öƒ ţĥé þáýļöáð⟧"
+-      }
++      },
++      "fieldsShown": "⟦Šĥöŵñ: {{names}}⟧",
++      "fieldsHidden": "⟦Ĥíððéñ: {{names}}⟧",
++      "ruleFailed": "⟦Å ŕüļé öƒ ţĥíš ŕéçöŕð ţýþé ðöéš ñöţ ĥöļð, šö ţĥé ŕéçöŕð ŵáš ñöţ šáṽéð.⟧",
++      "ruleError": "⟦Ţĥíš ŕüļé çöüļð ñöţ ƀé çĥéçķéð, šö ţĥé ŕéçöŕð ŵáš ñöţ šáṽéð: {{message}}⟧"
+     },
+     "detail": {
+       "unavailable": "⟦Ţĥíš ṽíéŵ íš ñöţ áṽáíļáƀļé.⟧",
+@@ -615,7 +622,8 @@
+         "measureFn": "⟦Ṁéášüŕé⟧",
+         "measureField": "⟦Ƒíéļð⟧",
+         "label": "⟦Ļáƀéļ⟧",
+-        "format": "⟦Ñüɱƀéŕ ƒöŕɱáţ⟧"
++        "format": "⟦Ñüɱƀéŕ ƒöŕɱáţ⟧",
++        "viewId": "⟦Šáṽéð ṽíéŵ⟧"
+       }
+     },
+     "chart": {
+@@ -632,7 +640,8 @@
+         "groupBy": "⟦Ĝŕöüþ ƀý⟧",
+         "groupField": "⟦Ĝŕöüþ ƀý⟧",
+         "period": "⟦Þéŕíöð⟧",
+-        "kind": "⟦Çĥáŕţ ķíñð⟧"
++        "kind": "⟦Çĥáŕţ ķíñð⟧",
++        "viewId": "⟦Šáṽéð ṽíéŵ⟧"
+       }
+     },
+     "calendar": {
+@@ -909,6 +918,22 @@
+           "orientation": "⟦Öŕíéñţáţíöñ⟧"
+         }
+       }
++    },
++    "computed": {
++      "afterSave": "⟦Çáļçüļáţéð áƒţéŕ šáṽíñĝ⟧",
++      "error": "⟦Ţĥíš ṽáļüé çöüļð ñöţ ƀé çáļçüļáţéð.⟧",
++      "partial": "⟦* Ɓášéð öñļý öñ ţĥé ŕéçöŕðš ýöü ɱáý šéé.⟧",
++      "partialMark": "⟦Ɓášéð öñļý öñ ţĥé ŕéçöŕðš ýöü ɱáý šéé⟧",
++      "stale": "⟦… Ɓéíñĝ çáļçüļáţéð áĝáíñ; ţĥé ļášţ ṽáļüé íš šĥöŵñ.⟧",
++      "staleMark": "⟦Ɓéíñĝ çáļçüļáţéð áĝáíñ⟧",
++      "filling": "⟦Ţĥíš ƒíéļð íš ƀéíñĝ çáļçüļáţéð. Ţĥé ŕéçöŕðš áþþéáŕ ĥéŕé áš šööñ áš íţ íš ŕéáðý.⟧",
++      "fillingShort": "⟦Ɓéíñĝ çáļçüļáţéð⟧",
++      "withoutSort": "⟦Šĥöŵ ŵíţĥöüţ šöŕţíñĝ⟧",
++      "withoutFilter": "⟦Šĥöŵ ŵíţĥöüţ ţĥé ƒíļţéŕ⟧"
++    },
++    "view": {
++      "unavailable": "⟦Ţĥíš ṽíéŵ íš ñöţ áṽáíļáƀļé ţö ýöü⟧",
++      "tooComplex": "⟦Ţĥé ƒíļţéŕ öƒ ţĥíš ṽíéŵ áñð ţĥé ƒíļţéŕ öƒ ţĥíš ƀļöçķ áŕé ţöö ļáŕĝé ţöĝéţĥéŕ.⟧"
+     }
+   },
+   "builder": {
+@@ -931,7 +956,13 @@
+       "removeLanguage": "⟦Ŕéɱöṽé {{lang}}⟧",
+       "expr": {
+         "asJson": "⟦Ţĥíš çöñðíţíöñ çáññöţ ƀé šĥöŵñ áš ŕüļéš. Éðíţ íţ áš ĴŠÖÑ.⟧",
+-        "json": "⟦Çöñðíţíöñ áš ĴŠÖÑ⟧"
++        "json": "⟦Çöñðíţíöñ áš ĴŠÖÑ⟧",
++        "tabs": "⟦Ŵáý ţö ŵŕíţé ţĥé çöñðíţíöñ⟧",
++        "rules": "⟦Ŕüļéš⟧",
++        "formula": "⟦Ƒöŕɱüļá⟧",
++        "formulaLabel": "⟦Çöñðíţíöñ áš á ƒöŕɱüļá⟧",
++        "replaces": "⟦Å çöŕŕéçţ ƒöŕɱüļá ŕéþļáçéš ţĥé çöñðíţíöñ ţĥáţ íš šéţ ñöŵ.⟧",
++        "notCondition": "⟦Ţĥíš ƒöŕɱüļá íš çöŕŕéçţ ƀüţ çáññöţ ƀé üšéð áš á çöñðíţíöñ. Çöɱþáŕé ƒíéļðš ŵíţĥ ƒíẋéð ṽáļüéš öñļý.⟧"
+       },
+       "operand": {
+         "kind": "⟦Ķíñð⟧",
+@@ -989,6 +1020,19 @@
+         "edit": "⟦Éðíţ⟧",
+         "asc": "⟦Åšçéñðíñĝ⟧",
+         "desc": "⟦Ðéšçéñðíñĝ⟧"
++      },
++      "view": {
++        "none": "⟦Ţĥéŕé íš ñö šáṽéð ṽíéŵ öƒ ţĥíš ŕéçöŕð ţýþé ýéţ.⟧",
++        "fromView": "⟦Çöɱéš ƒŕöɱ ţĥé ṽíéŵ⟧"
++      },
++      "valueKind": {
++        "label": "⟦Ṽáļüé ķíñð⟧",
++        "value": "⟦Ṽáļüé⟧",
++        "page": "⟦Þáĝé þáŕáɱéţéŕ⟧",
++        "user": "⟦Ţĥé çüŕŕéñţ üšéŕ⟧",
++        "today": "⟦Ţöðáý⟧",
++        "now": "⟦Ñöŵ⟧",
++        "pageName": "⟦Ñáɱé öƒ ţĥé þáĝé þáŕáɱéţéŕ⟧"
+       }
+     },
+     "title": "⟦Ɓüíļðéŕ⟧",
+@@ -1009,7 +1053,8 @@
+       "data": "⟦Ðáţá⟧",
+       "roles": "⟦Ŕöļéš⟧",
+       "versions": "⟦Ṽéŕšíöñš⟧",
+-      "theme": "⟦Ţĥéɱé⟧"
++      "theme": "⟦Ţĥéɱé⟧",
++      "views": "⟦Ṽíéŵš⟧"
+     },
+     "previewBanner": "⟦Þŕéṽíéŵ öƒ ýöüŕ ðŕáƒţ. Öţĥéŕš šéé ţĥé þüƀļíšĥéð ṽéŕšíöñ üñţíļ ýöü þüƀļíšĥ.⟧",
+     "previewLoading": "⟦Ļöáðíñĝ ţĥé þŕéṽíéŵ…⟧",
+@@ -1199,6 +1244,83 @@
+         "id": "⟦Íð öƒ öþţíöñ {{n}}⟧",
+         "remove": "⟦Ŕéɱöṽé öþţíöñ {{n}}⟧",
+         "add": "⟦Åðð áñ öþţíöñ⟧"
++      },
++      "formula": {
++        "computed": {
++          "title": "⟦Çöɱþüţéð ṽáļüé⟧",
++          "on": "⟦Çáļçüļáţé ţĥíš ƒíéļð⟧",
++          "label": "⟦Ƒöŕɱüļá⟧",
++          "excludes": "⟦Å çáļçüļáţéð ƒíéļð çáññöţ ƀé ŕéɋüíŕéð, üñíɋüé, ñüɱƀéŕéð öŕ ĥáṽé á ðéƒáüļţ. Ţĥéšé šéţţíñĝš áŕé ŕéɱöṽéð ŵĥéñ ýöü šáṽé.⟧",
++          "readOnly": "⟦Ţĥíš ƒíéļð íš çáļçüļáţéð: {{formula}}⟧"
++        },
++        "mode": {
++          "save": "⟦Çáļçüļáţéð ŵĥéñ á ŕéçöŕð íš šáṽéð.⟧",
++          "read": "⟦Çáļçüļáţéð éáçĥ ţíɱé íţ íš šĥöŵñ. Ļíšţš çáññöţ šöŕţ, ƒíļţéŕ öŕ ţöţáļ ƀý íţ.⟧",
++          "job": "⟦Šţöŕéð áñð çáļçüļáţéð áĝáíñ ŵĥéñ ţĥé ŕéļáţéð ŕéçöŕðš çĥáñĝé.⟧"
++        },
++        "stored": {
++          "label": "⟦Šţöŕé ţĥé ŕéšüļţ⟧",
++          "hint": "⟦Ñééðéð ţö šöŕţ, ƒíļţéŕ áñð ţöţáļ ƀý ţĥíš ƒíéļð.⟧",
++          "confirmTitle": "⟦Šţöŕé ţĥé ŕéšüļţ öƒ ţĥíš ƒöŕɱüļá?⟧",
++          "confirm": "⟦Ţĥé ŕéšüļţ íš çáļçüļáţéð ƒŕöɱ áļļ ŕéçöŕðš. Éṽéŕýöñé ŵĥö çáñ šéé ţĥíš ƒíéļð šééš ţĥé ŕéšüļţ, éṽéñ ŵĥéñ šöɱé öƒ ţĥöšé ŕéçöŕðš áŕé ĥíððéñ ƒŕöɱ ţĥéɱ.⟧",
++          "accept": "⟦Šţöŕé ţĥé ŕéšüļţ⟧",
++          "cancel": "⟦Çáñçéļ⟧",
++          "refused": "⟦Ţĥíš ƒöŕɱüļá çáññöţ ƀé šţöŕéð: íţ üšéš ţĥé çüŕŕéñţ ţíɱé öŕ üšéŕ, öŕ á ƒíéļð ţĥáţ íš öñļý çáļçüļáţéð ŵĥéñ šĥöŵñ.⟧"
++        },
++        "default": {
++          "title": "⟦Ðéƒáüļţ ṽáļüé⟧",
++          "on": "⟦Ƒíļļ íñ ñéŵ ŕéçöŕðš⟧",
++          "label": "⟦Ƒöŕɱüļá⟧",
++          "optionHint": "⟦Ĝíṽé ţĥé íð öƒ áñ öþţíöñ íñ ɋüöţéš.⟧"
++        },
++        "showWhen": {
++          "title": "⟦Šĥöŵ ŵĥéñ⟧",
++          "on": "⟦Šĥöŵ ţĥíš ƒíéļð öñļý ŵĥéñ á ƒöŕɱüļá íš ţŕüé⟧",
++          "label": "⟦Ƒöŕɱüļá⟧",
++          "requiredShown": "⟦Å ŕéɋüíŕéð ƒíéļð šţáýš ṽíšíƀļé üñţíļ íţ ĥáš á ṽáļüé.⟧"
++        },
++        "pattern": {
++          "title": "⟦Ñüɱƀéŕ þáţţéŕñ⟧",
++          "on": "⟦Ñüɱƀéŕ ñéŵ ŕéçöŕðš⟧",
++          "label": "⟦Þáţţéŕñ⟧",
++          "hint": "⟦Ûšé {YYYY}, {YY}, {MM} áñð öñé {seq} öŕ {seq:5}. Éẋáɱþļé: ÍÑṼ-{YYYY}-{seq:5}⟧",
++          "invalid": "⟦Ûšé ļéţţéŕš, ðíĝíţš, šþáçéš áñð / _ . -, áñð éẋáçţļý öñé {seq}. Åţ ɱöšţ 60 çĥáŕáçţéŕš.⟧",
++          "example": "⟦Éẋáɱþļé: {{number}}⟧",
++          "dateField": "⟦Ðáţé üšéð⟧",
++          "created": "⟦Ţĥé ðáý ţĥé ŕéçöŕð íš çŕéáţéð⟧",
++          "perField": "⟦Çöüñţ šéþáŕáţéļý ƒöŕ éáçĥ⟧",
++          "oneCounter": "⟦Öñé çöüñţéŕ ƒöŕ áļļ⟧"
++        },
++        "indexed": "⟦Íñðéẋ ţĥíš ƒíéļð (ñééðéð ƀý šţöŕéð çáļçüļáţíöñš öṽéŕ íţ)⟧"
++      },
++      "rules": {
++        "title": "⟦Ŕüļéš⟧",
++        "hint": "⟦Å ŕéçöŕð çáñ öñļý ƀé šáṽéð ŵĥéñ éṽéŕý ŕüļé íš ţŕüé.⟧",
++        "none": "⟦Ñö ŕüļéš ýéţ.⟧",
++        "add": "⟦Åðð á ŕüļé⟧",
++        "full": "⟦Å ŕéçöŕð ţýþé ĥáš áţ ɱöšţ 50 ŕüļéš.⟧",
++        "formula": "⟦Ƒöŕɱüļá ţĥáţ ɱüšţ ƀé ţŕüé⟧",
++        "message": "⟦Ṁéššáĝé ŵĥéñ íţ íš ñöţ⟧",
++        "field": "⟦Šĥöŵ ţĥé ɱéššáĝé áţ⟧",
++        "wholeRecord": "⟦Ţĥé ŵĥöļé ŕéçöŕð⟧",
++        "save": "⟦Šáṽé ŕüļé⟧",
++        "edit": "⟦Çĥáñĝé ŕüļé {{n}}⟧",
++        "remove": "⟦Ŕéɱöṽé ŕüļé {{n}}⟧",
++        "confirmRemove": "⟦Ŕéɱöṽé ţĥíš ŕüļé? Ŕéçöŕðš áŕé ţĥéñ šáṽéð ŵíţĥöüţ ţĥíš çĥéçķ.⟧"
++      },
++      "status": {
++        "filling": "⟦Ɓéíñĝ çáļçüļáţéð: {{done}} öƒ {{total}}⟧",
++        "fillingOpen": "⟦Ɓéíñĝ çáļçüļáţéð⟧",
++        "failed": "⟦Ţĥé çáļçüļáţíöñ ƒáíļéð ({{code}}).⟧",
++        "retry": "⟦Çáļçüļáţé {{name}} áĝáíñ⟧"
++      },
++      "formulaIssue": {
++        "invalid_formula": "⟦Å ƒöŕɱüļá öƒ ţĥíš íţéɱ íš ñöţ çöŕŕéçţ.⟧",
++        "formula_type": "⟦Å ƒöŕɱüļá ĝíṽéš áñöţĥéŕ ţýþé ţĥáñ íţ ɱüšţ.⟧",
++        "formula_cycle": "⟦Ţĥíš ƒíéļð íš çáļçüļáţéð ƒŕöɱ íţšéļƒ, ðíŕéçţļý öŕ ţĥŕöüĝĥ öţĥéŕ ƒíéļðš.⟧",
++        "too_many_formulas": "⟦Ţĥéŕé áŕé ţöö ɱáñý ƒöŕɱüļáš: áţ ɱöšţ 100 íñ á ŕéçöŕð ţýþé áñð 1,000 íñ áļļ.⟧",
++        "needs_index": "⟦Å ŕéƒéŕéñçé ƒíéļð ţĥíš šţöŕéð çáļçüļáţíöñ ƒöļļöŵš ɱüšţ ƀé íñðéẋéð. Çĥáñĝé ţĥáţ ƒíéļð áñð ţüŕñ öñ \"Íñðéẋ ţĥíš ƒíéļð\".⟧",
++        "invalid_setting": "⟦Ţŵö šéţţíñĝš öƒ ţĥíš íţéɱ ðö ñöţ ĝö ţöĝéţĥéŕ.⟧"
+       }
+     },
+     "roles": {
+@@ -1357,6 +1479,130 @@
+       "iconTooLarge": "⟦Ţĥé áþþ íçöñ ɱáðé ƒŕöɱ ţĥíš íɱáĝé íš ļáŕĝéŕ ţĥáñ 512 ķƁ. Ûšé á šíɱþļéŕ íɱáĝé, ƒöŕ éẋáɱþļé öñé ŵíţĥ ƒéŵéŕ çöļöüŕš öŕ ðéţáíļš.⟧",
+       "unreadable": "⟦Ţĥé íɱáĝé çöüļð ñöţ ƀé ŕéáð.⟧",
+       "uploadFailed": "⟦Ţĥé üþļöáð ƒáíļéð áñð ñöţĥíñĝ ŵáš çĥáñĝéð. {{detail}}⟧"
++    },
++    "assist": {
++      "open": "⟦Ðéšçŕíƀé íţ⟧",
++      "title": "⟦Ðéšçŕíƀé ŵĥáţ ýöü ŵáñţ⟧",
++      "badge": "⟦ÅÍ⟧",
++      "loading": "⟦Ļöáðíñĝ…⟧",
++      "help": "⟦Ţĥé ÅÍ þŕöþöšéš çĥáñĝéš ţö ýöüŕ ðŕáƒţ. Ñöţĥíñĝ çĥáñĝéš üñţíļ ýöü áþþļý ţĥéɱ.⟧",
++      "reads": "⟦Íţ ŕéáðš ţĥé þáŕţš öƒ ţĥé ðŕáƒţ ýöü ɱáý çĥáñĝé. Íţ ñéṽéŕ ŕéáðš ýöüŕ ŕéçöŕðš.⟧",
++      "description": "⟦Ŵĥáţ šĥöüļð ƀé ɱáðé öŕ çĥáñĝéð?⟧",
++      "descriptionHint": "⟦Ƒöŕ éẋáɱþļé: á þáĝé ţĥáţ ļíšţš öþéñ ðéáļš ŵíţĥ ţĥéíŕ áɱöüñţ · öŕ: á ƒíéļð \"Þŕíöŕíţý\" öñ çöɱþáñíéš ŵíţĥ ţĥŕéé çĥöíçéš⟧",
++      "counter": "⟦{{count}} öƒ {{max}} çĥáŕáçţéŕš⟧",
++      "focus": {
++        "label": "⟦Ŵĥáţ íš íţ áƀöüţ?⟧",
++        "page": "⟦Þáĝéš áñð ɱéñü⟧",
++        "data": "⟦Ŕéçöŕð ţýþéš áñð ƒíéļðš⟧",
++        "workflow": "⟦Å ŵöŕķƒļöŵ⟧",
++        "any": "⟦Åñýţĥíñĝ⟧"
++      },
++      "onlyPage": "⟦Öñļý ţĥé öþéñ þáĝé: {{title}}⟧",
++      "invalidFirst": "⟦Šöɱé šéţţíñĝš íñ ţĥé ƀüíļðéŕ áŕé ñöţ ṽáļíð ýéţ. Çöŕŕéçţ ţĥéɱ ƒíŕšţ.⟧",
++      "propose": "⟦Þŕöþöšé⟧",
++      "cancel": "⟦Çáñçéļ⟧",
++      "working": "⟦Ţĥé ÅÍ íš ŵöŕķíñĝ öñ íţ. Ţĥíš çáñ ţáķé á ɱíñüţé.⟧",
++      "stop": "⟦Šţöþ ŵáíţíñĝ⟧",
++      "nothing": "⟦Ñöţĥíñĝ ŵáš þŕöþöšéð.⟧",
++      "says": "⟦Ţĥé ÅÍ šáýš:⟧",
++      "proposal": {
++        "title": "⟦Þŕöþöšéð çĥáñĝéš⟧",
++        "changes": "⟦Ŵĥáţ çĥáñĝéš⟧",
++        "problems": "⟦Þŕöƀļéɱš⟧",
++        "discard": "⟦Ðíšçáŕð⟧",
++        "edit": "⟦Çĥáñĝé ţĥé ŕéɋüéšţ⟧",
++        "apply": "⟦Åþþļý ţö ţĥé ðŕáƒţ⟧",
++        "askAgain": "⟦Åšķ áĝáíñ⟧",
++        "askWithProblems": "⟦Åšķ áĝáíñ ŵíţĥ ţĥéšé þŕöƀļéɱš⟧",
++        "detail": "⟦Ţéçĥñíçáļ ðéţáíļ⟧"
++      },
++      "op": {
++        "add": "⟦Åððéð: {{kind}} \"{{name}}\"⟧",
++        "update": "⟦Çĥáñĝéð: {{kind}} \"{{name}}\"⟧",
++        "remove": "⟦Ŕéɱöṽéð: {{kind}} \"{{name}}\"⟧",
++        "restore": "⟦Ɓŕöüĝĥţ ƀáçķ: {{kind}} \"{{name}}\"⟧"
++      },
++      "kind": {
++        "page": "⟦þáĝé⟧",
++        "nav_item": "⟦ɱéñü íţéɱ⟧",
++        "theme": "⟦ţĥéɱé⟧",
++        "record_type": "⟦ŕéçöŕð ţýþé⟧",
++        "field": "⟦ƒíéļð⟧",
++        "workflow": "⟦ŵöŕķƒļöŵ⟧",
++        "view": "⟦šáṽéð ṽíéŵ⟧",
++        "data_source": "⟦ðáţá šöüŕçé⟧",
++        "other": "⟦íţéɱ⟧"
++      },
++      "group": {
++        "stops": "⟦Ţĥéšé šţöþ ţĥé þŕöþöšáļ ƒŕöɱ ƀéíñĝ áþþļíéð⟧",
++        "confirm": "⟦Ŕéáð ţĥíš ƀéƒöŕé ýöü áþþļý⟧",
++        "left": "⟦Ļéƒţ öüţ öƒ ţĥé þŕöþöšáļ⟧",
++        "draft": "⟦Ţĥéšé šţáý áš þŕöƀļéɱš íñ ţĥé ðŕáƒţ áñð šţöþ þüƀļíšĥíñĝ⟧"
++      },
++      "issue": {
++        "block_settings": "⟦{{name}}: ţĥé šéţţíñĝš öƒ ţĥé ƀļöçķ \"{{block}}\" áŕé ñöţ ṽáļíð⟧",
++        "feature_off": "⟦{{name}}: ţĥíš ñééðš á ƒüñçţíöñ ţĥáţ íš šŵíţçĥéð öƒƒ⟧",
++        "tags_removed": "⟦{{name}}: ţĥé ƒíéļð ļöšéš íţš ţáĝš. Ŕöļéš ţĥáţ ĥíðé öŕ ļöçķ íţ ƀý á ţáĝ ñö ļöñĝéŕ ðö.⟧",
++        "kind_not_allowed": "⟦Å çĥáñĝé ýöü ɱáý ñöţ ɱáķé ŵáš ļéƒţ öüţ⟧",
++        "invalid_id": "⟦Å çĥáñĝé ŵíţĥ áñ üñķñöŵñ ţáŕĝéţ ŵáš ļéƒţ öüţ⟧",
++        "too_many_ops": "⟦Ţĥé þŕöþöšáļ ŵáš ţöö ļöñĝ. Åšķ ƒöŕ ļéšš áţ öñçé.⟧",
++        "other": "⟦{{name}}: á ŕüļé öƒ ţĥé çöñƒíĝüŕáţíöñ íš ñöţ ɱéţ ({{code}})⟧",
++        "roles_removed": "⟦{{name}}: ţĥíš íš ñö ļöñĝéŕ ķéþţ ţö çéŕţáíñ ŕöļéš. Éṽéŕýöñé ŵíļļ šéé íţ.⟧",
++        "roles_widened": "⟦{{name}}: ɱöŕé ŕöļéš ŵíļļ šéé ţĥíš: {{roles}}⟧",
++        "stored_result": "⟦{{name}}: ţĥé ŕéšüļţ íš çáļçüļáţéð ƒŕöɱ áļļ ŕéçöŕðš áñð šţöŕéð. Éṽéŕýöñé ŵĥö çáñ šéé ţĥíš ƒíéļð šééš íţ, éṽéñ ŵĥéñ šöɱé öƒ ţĥöšé ŕéçöŕðš áŕé ĥíððéñ ƒŕöɱ ţĥéɱ.⟧"
++      },
++      "confirmTags": "⟦Í ĥáṽé ŕéáð ţĥíš áñð ŵáñţ íţ áñýŵáý⟧",
++      "blocked": "⟦Çáññöţ ƀé áþþļíéð: šéé ţĥé þŕöƀļéɱš.⟧",
++      "preview": {
++        "banner": "⟦Ţĥíš íš á þŕöþöšáļ ƀý ţĥé ÅÍ. Íţ íš ñöţ íñ ýöüŕ ðŕáƒţ ýéţ.⟧",
++        "page": "⟦Þáĝé⟧",
++        "none": "⟦Ţĥíš þŕöþöšáļ çĥáñĝéš ñö þáĝé, šö ţĥéŕé íš ñöţĥíñĝ ţö šĥöŵ ĥéŕé.⟧",
++        "hidden": "⟦Ýöüŕ ŕöļéš ðö ñöţ šéé ţĥíš þáĝé, šö íţ çáññöţ ƀé šĥöŵñ ĥéŕé.⟧",
++        "unlinked": "⟦Ñö ɱéñü íţéɱ öŕ ƀüţţöñ öþéñš ţĥíš þáĝé ýéţ.⟧"
++      },
++      "stale": "⟦Ţĥé ðŕáƒţ ŵáš çĥáñĝéð áƒţéŕ ţĥíš þŕöþöšáļ ŵáš ɱáðé, šö íţ çáññöţ ƀé áþþļíéð.⟧",
++      "refused": "⟦Ţĥé þŕöþöšáļ ŵáš ñöţ áþþļíéð. {{reason}}⟧",
++      "applied": "⟦Åþþļíéð ţö ýöüŕ ðŕáƒţ. Ñöƀöðý éļšé šééš íţ ƀéƒöŕé ýöü þüƀļíšĥ.⟧",
++      "problemsText": "⟦Þŕöƀļéɱš ŵíţĥ ţĥé ļášţ þŕöþöšáļ:⟧",
++      "error": {
++        "off": "⟦ÅÍ ĥéļþ íš ñöţ šŵíţçĥéð öñ ĥéŕé áñý ɱöŕé.⟧",
++        "forbidden": "⟦Ýöü ɱáý ñöţ çĥáñĝé ţĥíš ķíñð öƒ ţĥíñĝ. Çĥööšé šöɱéţĥíñĝ éļšé.⟧",
++        "pageGone": "⟦Ţĥé öþéñ þáĝé íš ñö ļöñĝéŕ íñ ţĥé ðŕáƒţ. Çĥööšé áñöţĥéŕ þáĝé áñð ášķ áĝáíñ.⟧",
++        "dailyLimit": "⟦Ţĥé ÅÍ ŕéɋüéšţš öƒ ţĥíš ŵöŕķšþáçé áŕé üšéð üþ ƒöŕ ţöðáý. Ţŕý áĝáíñ ţöɱöŕŕöŵ.⟧",
++        "quota": "⟦Ţĥíš ŵöŕķšþáçé ĥáš üšéð íţš ÅÍ áļļöŵáñçé ƒöŕ ţĥíš ɱöñţĥ.⟧",
++        "notSetUp": "⟦Ñö ÅÍ íš šéţ üþ ƒöŕ ţĥíš. Ñöţĥíñĝ ŵáš çĥáñĝéð.⟧",
++        "unavailable": "⟦Ţĥé ÅÍ çáññöţ ƀé ŕéáçĥéð ŕíĝĥţ ñöŵ. Ţŕý áĝáíñ íñ á ƒéŵ ɱíñüţéš.⟧",
++        "declined": "⟦Ţĥé ÅÍ ðéçļíñéð ţĥíš ŕéɋüéšţ. Ðéšçŕíƀé íţ íñ áñöţĥéŕ ŵáý.⟧",
++        "busy": "⟦Ţöö ɱüçĥ íš ĝöíñĝ öñ ŕíĝĥţ ñöŵ. Ţŕý áĝáíñ íñ á ɱíñüţé.⟧",
++        "readOnly": "⟦Ţĥíš ŵöŕķšþáçé çáññöţ ƀé çĥáñĝéð üñţíļ ţĥé þáýɱéñţ íš ɱáðé.⟧",
++        "changed": "⟦Ţĥé ðŕáƒţ ķééþš çĥáñĝíñĝ. Ŵáíţ üñţíļ ţĥé öţĥéŕ þéŕšöñ íš ðöñé, ţĥéñ ášķ áĝáíñ.⟧",
++        "tooLong": "⟦Ñö áñšŵéŕ çáɱé íñ ţíɱé. Åšķ ƒöŕ šöɱéţĥíñĝ šɱáļļéŕ.⟧",
++        "failed": "⟦Ţĥé ɋüéšţíöñ çöüļð ñöţ ƀé áñšŵéŕéð. Ţŕý áĝáíñ.⟧"
++      },
++      "parts": {
++        "added": "⟦Åððéð: {{names}}⟧",
++        "changed": "⟦Çĥáñĝéð: {{names}}⟧",
++        "removed": "⟦Ŕéɱöṽéð: {{names}}⟧"
++      },
++      "part": {
++        "name": "⟦ñáɱé⟧",
++        "roles": "⟦ŕöļéš⟧",
++        "filter": "⟦ƒíļţéŕ⟧",
++        "columns": "⟦çöļüɱñš⟧",
++        "sort": "⟦šöŕţ⟧",
++        "groupBy": "⟦ĝŕöüþíñĝ⟧",
++        "measures": "⟦ɱéášüŕéš⟧",
++        "computed": "⟦çáļçüļáţíöñ⟧",
++        "defaultValue": "⟦ðéƒáüļţ ṽáļüé⟧",
++        "showWhen": "⟦šĥöŵ ŵĥéñ⟧",
++        "rules": "⟦ŕüļéš⟧",
++        "tags": "⟦ţáĝš⟧",
++        "options": "⟦öþţíöñš⟧",
++        "required": "⟦ŕéɋüíŕéð⟧",
++        "order": "⟦öŕðéŕ⟧",
++        "other": "⟦öţĥéŕ šéţţíñĝš⟧",
++        "block": "⟦ƀļöçķ \"{{type}}\"⟧"
++      }
+     }
+   },
+   "billing": {
+@@ -1723,7 +1969,12 @@
+         "recordsRefused": "⟦Å ţéɱþļáţé ĥáš ñö ŕéçöŕðš.⟧",
+         "builder": "⟦Ţéɱþļáţé ƀüíļðéŕ⟧",
+         "themeUploadRefused": "⟦Å ţéɱþļáţé'š ţĥéɱé íš éðíţéð ŵíţĥöüţ ƒíļéš. Šéţ ţĥé ñáɱé áñð ţĥé çöļöüŕš ĥéŕé; ţĥé ţéñáñţ áððš íţš öŵñ ļöĝö áñð íçöñ.⟧"
+-      }
++      },
++      "assist": {
++        "reads": "⟦Íţ ŕéáðš ţĥíš ţéɱþļáţé öñļý, ñéṽéŕ ţĥé ðáţá öƒ á çüšţöɱéŕ.⟧",
++        "dailyLimit": "⟦Ýöü ĥáṽé üšéð ýöüŕ 200 ÅÍ ŕéɋüéšţš ƒöŕ ţöðáý. Ţŕý áĝáíñ ţöɱöŕŕöŵ.⟧"
++      },
++      "viewsNote": "⟦Å ŵöŕķšþáçé ñééðš ţĥé ƒüñçţíöñ \"Šáṽéð ṽíéŵš\". Ŵíţĥöüţ íţ, á ƀļöçķ ŵíţĥ á ṽíéŵ šáýš ţĥáţ ţĥé ṽíéŵ íš ñöţ áṽáíļáƀļé.⟧"
+     },
+     "upgradesPage": {
+       "notAllowed": "⟦Ýöüŕ ŕöļé ɱáý ñöţ ŕüñ üþĝŕáðéš.⟧",
+@@ -2619,7 +2870,8 @@
+       "relation_too_deep": "⟦Ţĥé ñáɱé ƒöļļöŵš ɱöŕé ţĥáñ ţŵö ŕéļáţíöñš, ŵĥíçĥ íš ñöţ áļļöŵéð.⟧",
+       "not_allowed_here": "⟦Ţĥíš ƒíéļð, ṽáŕíáƀļé, ƒüñçţíöñ öŕ ŴĤÉŔÉ çöñðíţíöñ çáññöţ ƀé üšéð íñ ţĥíš þļáçé.⟧",
+       "money_needs_round": "⟦Å ɱöñéý ŕéšüļţ ɱüšţ ƀé ŕöüñðéð ŵíţĥ ŔÖÛÑÐ, ŔÖÛÑÐÛÞ öŕ ŔÖÛÑÐÐÖŴÑ.⟧",
+-      "where_not_filterable": "⟦Ţĥé ŴĤÉŔÉ çöñðíţíöñ íš ţöö çöɱþļéẋ ţö ŕüñ áš á ƒíļţéŕ öñ ţĥé ŕéļáţéð ŕéçöŕðš.⟧"
++      "where_not_filterable": "⟦Ţĥé ŴĤÉŔÉ çöñðíţíöñ íš ţöö çöɱþļéẋ ţö ŕüñ áš á ƒíļţéŕ öñ ţĥé ŕéļáţéð ŕéçöŕðš.⟧",
++      "invalid_setting": "⟦Ţĥíš ƒöŕɱüļá çáññöţ ƀé üšéð ŵíţĥ ţĥéšé šéţţíñĝš.⟧"
+     },
+     "error": {
+       "div_zero": "⟦Ţĥé ƒöŕɱüļá ðíṽíðéš ƀý žéŕö.⟧",
+@@ -2692,6 +2944,41 @@
+       "VALUE": "⟦Ŕéţüŕñš ţĥé ñüɱƀéŕ ţĥáţ á ţéẋţ ŵŕíţéš.⟧",
+       "WEEKDAY": "⟦Ŕéţüŕñš ţĥé ðáý öƒ ţĥé ŵééķ öƒ á ðáţé, 1 ƒöŕ Ṁöñðáý ţö 7 ƒöŕ Šüñðáý.⟧",
+       "YEAR": "⟦Ŕéţüŕñš ţĥé ýéáŕ öƒ á ðáţé.⟧"
++    },
++    "editor": {
++      "hint": "⟦Ţýþé á ƒíéļð öŕ á ƒüñçţíöñ. Þŕéšš Çţŕļ+Šþáçé ƒöŕ šüĝĝéšţíöñš.⟧",
++      "suggestions": "⟦Šüĝĝéšţíöñš⟧",
++      "count_one": "⟦{{count}} šüĝĝéšţíöñ⟧",
++      "count_other": "⟦{{count}} šüĝĝéšţíöñš⟧",
++      "kind": {
++        "field": "⟦Ƒíéļð⟧",
++        "system": "⟦Šýšţéɱ ƒíéļð⟧",
++        "relation": "⟦Ŕéļáţéð ŕéçöŕð⟧",
++        "reverse": "⟦Ŕéļáţéð ŕéçöŕðš⟧",
++        "variable": "⟦Ṽáŕíáƀļé⟧",
++        "function": "⟦Ƒüñçţíöñ⟧",
++        "option": "⟦Öþţíöñ⟧"
++      },
++      "checking": "⟦Çĥéçķíñĝ…⟧",
++      "correct": "⟦Çöŕŕéçţ. Ŕéšüļţ: {{type}}⟧",
++      "place": "⟦Ļíñé {{line}}, çĥáŕáçţéŕ {{column}}⟧",
++      "goTo": "⟦Ĝö ţö ţĥé éŕŕöŕ⟧",
++      "checkFailed": "⟦Ţĥé ƒöŕɱüļá çöüļð ñöţ ƀé çĥéçķéð.⟧",
++      "retry": "⟦Çĥéçķ áĝáíñ⟧",
++      "otherIssue": "⟦Ţĥé ƒöŕɱüļá íš ñöţ áççéþţéð ĥéŕé.⟧",
++      "type": {
++        "text": "⟦Ţéẋţ⟧",
++        "number": "⟦Ñüɱƀéŕ⟧",
++        "money": "⟦Ṁöñéý⟧",
++        "boolean": "⟦Ýéš öŕ ñö⟧",
++        "date": "⟦Ðáţé⟧",
++        "dateTime": "⟦Ðáţé áñð ţíɱé⟧",
++        "duration": "⟦Ðüŕáţíöñ⟧",
++        "user": "⟦Ûšéŕ⟧",
++        "record": "⟦Ŕéçöŕð⟧",
++        "choice": "⟦Öþţíöñ⟧",
++        "list": "⟦Ļíšţ⟧"
++      }
+     }
+   },
+   "email": {
+@@ -3167,5 +3454,83 @@
+       "dependsOnRefused": "⟦Ðéþéñðš öñ á çĥáñĝé ţĥáţ ŵáš ñöţ šéñţ.⟧",
+       "idTaken": "⟦Å ŕéçöŕð ŵíţĥ ţĥíš íð áļŕéáðý éẋíšţš, šö ţĥíš ñéŵ ŕéçöŕð ŵáš ñöţ šáṽéð.⟧"
+     }
++  },
++  "views": {
++    "title": "⟦Ṽíéŵš⟧",
++    "intro": "⟦Å ṽíéŵ íš á šáṽéð ƒíļţéŕ, šöŕţ áñð šéţ öƒ çöļüɱñš. Ɓļöçķš öñ ýöüŕ þáĝéš çáñ üšé íţ.⟧",
++    "none": "⟦Ţĥéŕé áŕé ñö ṽíéŵš ýéţ.⟧",
++    "choose": "⟦Çĥööšé á ṽíéŵ, öŕ çŕéáţé á ñéŵ öñé.⟧",
++    "new": "⟦Ñéŵ ṽíéŵ⟧",
++    "create": "⟦Çŕéáţé ṽíéŵ⟧",
++    "save": "⟦Šáṽé⟧",
++    "cancel": "⟦Çáñçéļ⟧",
++    "remove": "⟦Ŕéɱöṽé⟧",
++    "name": "⟦Ñáɱé⟧",
++    "key": "⟦Šĥöŕţ ķéý⟧",
++    "keyHint": "⟦Íţ íš çĥöšéñ öñçé áñð çáññöţ ƀé çĥáñĝéð ļáţéŕ.⟧",
++    "type": "⟦Ŕéçöŕð ţýþé⟧",
++    "typeFixed": "⟦Ţĥé ŕéçöŕð ţýþé öƒ á ṽíéŵ çáññöţ ƀé çĥáñĝéð.⟧",
++    "columns": "⟦Çöļüɱñš⟧",
++    "columnsHint": "⟦Ŵíţĥöüţ çöļüɱñš, éáçĥ ƀļöçķ šĥöŵš íţš öŵñ.⟧",
++    "filter": "⟦Ƒíļţéŕ⟧",
++    "sort": "⟦Šöŕţ⟧",
++    "sortField": "⟦Ƒíéļð⟧",
++    "sortDir": "⟦Ðíŕéçţíöñ⟧",
++    "notIndexed": "⟦Ŵíţĥ ɱáñý ŕéçöŕðš, ƒíļţéŕíñĝ, šöŕţíñĝ áñð ĝŕöüþíñĝ ŵöŕķ öñļý öñ ƒíéļðš ɱáŕķéð áš íñðéẋéð. Ñöţ ɱáŕķéð: {{fields}}.⟧",
++    "unsaved": "⟦Ñöţ šáṽéð ýéţ⟧",
++    "saved": "⟦Šáṽéð⟧",
++    "confirmLeave": "⟦Ţĥé çĥáñĝéš ţö ţĥíš ṽíéŵ áŕé ñöţ šáṽéð. Ļéáṽé ţĥéɱ?⟧",
++    "confirmRemove": "⟦Ŕéɱöṽé ţĥé ṽíéŵ {{name}}?⟧",
++    "confirmRemoveUsed_one": "⟦{{name}} íš üšéð öñ {{count}} þáĝé: {{pages}}. Íţš ƀļöçķš ŵíļļ šáý ţĥáţ ţĥé ṽíéŵ íš ñöţ áṽáíļáƀļé. Ŕéɱöṽé íţ?⟧",
++    "confirmRemoveUsed_other": "⟦{{name}} íš üšéð öñ {{count}} þáĝéš: {{pages}}. Ţĥéíŕ ƀļöçķš ŵíļļ šáý ţĥáţ ţĥé ṽíéŵ íš ñöţ áṽáíļáƀļé. Ŕéɱöṽé íţ?⟧",
++    "issue": {
++      "name": "⟦Ĝíṽé ţĥé ṽíéŵ á ñáɱé.⟧",
++      "key": "⟦Ţĥé šĥöŕţ ķéý ñééðš á ļéţţéŕ ƒíŕšţ, ţĥéñ ļéţţéŕš, ðíĝíţš öŕ üñðéŕšçöŕéš.⟧",
++      "keyTaken": "⟦Ţĥíš šĥöŕţ ķéý íš áļŕéáðý üšéð.⟧",
++      "type": "⟦Çĥööšé á ŕéçöŕð ţýþé.⟧",
++      "field": "⟦Çĥööšé á ƒíéļð.⟧",
++      "missing_ref": "⟦Å ƒíéļð öƒ ţĥíš ṽíéŵ ñö ļöñĝéŕ éẋíšţš.⟧",
++      "invalid_condition": "⟦Ţĥé ƒíļţéŕ ðöéš ñöţ ƒíţ ţĥé ƒíéļðš.⟧",
++      "field_of_other_type": "⟦Å ƒíéļð ƀéļöñĝš ţö áñöţĥéŕ ŕéçöŕð ţýþé.⟧",
++      "measure_needs_number": "⟦Šüɱ áñð áṽéŕáĝé ñééð á ñüɱƀéŕ öŕ ɱöñéý ƒíéļð.⟧",
++      "not_groupable": "⟦Ŕéçöŕðš çáññöţ ƀé ĝŕöüþéð ƀý ţĥíš ƒíéļð íñ ţĥíš ŵáý.⟧",
++      "not_sortable": "⟦Ŕéçöŕðš çáññöţ ƀé šöŕţéð ƀý ţĥíš ƒíéļð.⟧",
++      "group_without_measure": "⟦Å ĝŕöüþíñĝ ñééðš áţ ļéášţ öñé ɱéášüŕé.⟧",
++      "other": "⟦Ţĥíš þáŕţ öƒ ţĥé ṽíéŵ íš ñöţ ṽáļíð.⟧"
++    },
++    "groupBy": "⟦Ĝŕöüþ ƀý⟧",
++    "thenBy": "⟦Ţĥéñ ƀý⟧",
++    "period": "⟦Þéŕíöð⟧",
++    "measures": "⟦Ṁéášüŕéš⟧",
++    "measureFn": "⟦Ṁéášüŕé⟧",
++    "measureField": "⟦Ƒíéļð⟧",
++    "count": "⟦Ñüɱƀéŕ öƒ ŕéçöŕðš⟧",
++    "roles": "⟦Öñļý ƒöŕ ţĥéšé ŕöļéš⟧",
++    "rolesHint": "⟦Ñö ŕöļé çĥöšéñ: éṽéŕýöñé ŵĥö ɱáý šéé íţš ƒíéļðš ĝéţš ţĥé ṽíéŵ.⟧",
++    "json": {
++      "open": "⟦Éðíţ áš ĴŠÖÑ⟧",
++      "close": "⟦Šĥöŵ áš ŕöŵš⟧",
++      "label": "⟦Ƒíļţéŕ áš ĴŠÖÑ⟧"
++    },
++    "preview": {
++      "title": "⟦Þŕéṽíéŵ⟧",
++      "loading": "⟦Ļöáðíñĝ ţĥé þŕéṽíéŵ…⟧",
++      "waiting": "⟦Ţĥé þŕéṽíéŵ ƒöļļöŵš ŵĥéñ ţĥé ṽíéŵ íš ṽáļíð.⟧",
++      "none": "⟦Ţĥéŕé íš ñö þŕéṽíéŵ ĥéŕé.⟧",
++      "type": "⟦Ţĥé ŕéçöŕð ţýþé íš ñöţ þüƀļíšĥéð ýéţ, öŕ ýöü ɱáý ñöţ ŕéáð íţ.⟧",
++      "field": "⟦Ţĥé ṽíéŵ ñáɱéš á ƒíéļð ţĥáţ íš ñöţ þüƀļíšĥéð ýéţ öŕ ţĥáţ ýöü ɱáý ñöţ šéé.⟧",
++      "pageParam": "⟦Å þáĝé þáŕáɱéţéŕ íš éɱþţý íñ ţĥíš þŕéṽíéŵ.⟧",
++      "totals": "⟦Ţöţáļš⟧",
++      "moreGroups": "⟦Öñļý ţĥé ƒíŕšţ {{count}} ĝŕöüþš áŕé šĥöŵñ.⟧",
++      "failed": "⟦Ţĥé þŕéṽíéŵ çöüļð ñöţ ƀé ļöáðéð.⟧",
++      "refused": {
++        "fieldNotReady": "⟦Å çáļçüļáţéð ƒíéļð íš šţíļļ ƀéíñĝ çáļçüļáţéð. Ţŕý áĝáíñ šĥöŕţļý.⟧",
++        "unknownField": "⟦Ţĥé ṽíéŵ üšéš á ƒíéļð ţĥáţ çáññöţ ƀé ƒíļţéŕéð, šöŕţéð öŕ ĝŕöüþéð, šüçĥ áš öñé çáļçüļáţéð ŵĥéñ íţ íš ŕéáð.⟧",
++        "filter": "⟦Ţĥé ƒíļţéŕ íš ţöö ļáŕĝé öŕ ðöéš ñöţ ƒíţ ţĥé ƒíéļðš.⟧",
++        "queryLimit": "⟦Ţĥéŕé áŕé ţöö ɱáñý ŕéçöŕðš ƒöŕ ţĥíš ṽíéŵ. Ṁáŕķ á ƒíéļð öƒ ţĥé ƒíļţéŕ áš íñðéẋéð.⟧",
++        "forbidden": "⟦Ýöü ɱáý ñöţ ŕéáð ţĥéšé ŕéçöŕðš.⟧",
++        "other": "⟦Ţĥé ŕéçöŕðš çöüļð ñöţ ƀé ļöáðéð.⟧"
++      }
++    }
+   }
+ }
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index c435f916b..e1d33a477 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -400,7 +400,8 @@
+         "sort": "Sort",
+         "dir": "Direction",
+         "pageSize": "Rows per page",
+-        "userFilter": "Users may filter"
++        "userFilter": "Users may filter",
++        "viewId": "Saved view"
+       },
+       "system": {
+         "id": "Id",
+@@ -436,7 +437,8 @@
+         "hasAny": "has any of",
+         "hasAll": "has all of",
+         "empty": "is empty",
+-        "notEmpty": "is not empty"
++        "notEmpty": "is not empty",
++        "in": "is one of"
+       },
+       "csv": {
+         "export": "Export",
+@@ -497,7 +499,8 @@
+         "cardFieldIds": "Card fields",
+         "filter": "Default filter",
+         "sumFieldId": "Sum per column (money field)",
+-        "pageSize": "Cards per page"
++        "pageSize": "Cards per page",
++        "viewId": "Saved view"
+       }
+     },
+     "form": {
+@@ -532,7 +535,11 @@
+         "defaultValue": "Value",
+         "defaultVar": "Page variable",
+         "defaultPayload": "Member of the payload"
+-      }
++      },
++      "fieldsShown": "Shown: {{names}}",
++      "fieldsHidden": "Hidden: {{names}}",
++      "ruleFailed": "A rule of this record type does not hold, so the record was not saved.",
++      "ruleError": "This rule could not be checked, so the record was not saved: {{message}}"
+     },
+     "detail": {
+       "unavailable": "This view is not available.",
+@@ -615,7 +622,8 @@
+         "measureFn": "Measure",
+         "measureField": "Field",
+         "label": "Label",
+-        "format": "Number format"
++        "format": "Number format",
++        "viewId": "Saved view"
+       }
+     },
+     "chart": {
+@@ -632,7 +640,8 @@
+         "groupBy": "Group by",
+         "groupField": "Group by",
+         "period": "Period",
+-        "kind": "Chart kind"
++        "kind": "Chart kind",
++        "viewId": "Saved view"
+       }
+     },
+     "calendar": {
+@@ -909,6 +918,22 @@
+           "orientation": "Orientation"
+         }
+       }
++    },
++    "computed": {
++      "afterSave": "Calculated after saving",
++      "error": "This value could not be calculated.",
++      "partial": "* Based only on the records you may see.",
++      "partialMark": "Based only on the records you may see",
++      "stale": "… Being calculated again; the last value is shown.",
++      "staleMark": "Being calculated again",
++      "filling": "This field is being calculated. The records appear here as soon as it is ready.",
++      "fillingShort": "Being calculated",
++      "withoutSort": "Show without sorting",
++      "withoutFilter": "Show without the filter"
++    },
++    "view": {
++      "unavailable": "This view is not available to you",
++      "tooComplex": "The filter of this view and the filter of this block are too large together."
+     }
+   },
+   "builder": {
+@@ -931,7 +956,13 @@
+       "removeLanguage": "Remove {{lang}}",
+       "expr": {
+         "asJson": "This condition cannot be shown as rules. Edit it as JSON.",
+-        "json": "Condition as JSON"
++        "json": "Condition as JSON",
++        "tabs": "Way to write the condition",
++        "rules": "Rules",
++        "formula": "Formula",
++        "formulaLabel": "Condition as a formula",
++        "replaces": "A correct formula replaces the condition that is set now.",
++        "notCondition": "This formula is correct but cannot be used as a condition. Compare fields with fixed values only."
+       },
+       "operand": {
+         "kind": "Kind",
+@@ -989,6 +1020,19 @@
+         "edit": "Edit",
+         "asc": "Ascending",
+         "desc": "Descending"
++      },
++      "view": {
++        "none": "There is no saved view of this record type yet.",
++        "fromView": "Comes from the view"
++      },
++      "valueKind": {
++        "label": "Value kind",
++        "value": "Value",
++        "page": "Page parameter",
++        "user": "The current user",
++        "today": "Today",
++        "now": "Now",
++        "pageName": "Name of the page parameter"
+       }
+     },
+     "title": "Builder",
+@@ -1009,7 +1053,8 @@
+       "data": "Data",
+       "roles": "Roles",
+       "versions": "Versions",
+-      "theme": "Theme"
++      "theme": "Theme",
++      "views": "Views"
+     },
+     "previewBanner": "Preview of your draft. Others see the published version until you publish.",
+     "previewLoading": "Loading the preview…",
+@@ -1199,6 +1244,83 @@
+         "id": "Id of option {{n}}",
+         "remove": "Remove option {{n}}",
+         "add": "Add an option"
++      },
++      "formula": {
++        "computed": {
++          "title": "Computed value",
++          "on": "Calculate this field",
++          "label": "Formula",
++          "excludes": "A calculated field cannot be required, unique, numbered or have a default. These settings are removed when you save.",
++          "readOnly": "This field is calculated: {{formula}}"
++        },
++        "mode": {
++          "save": "Calculated when a record is saved.",
++          "read": "Calculated each time it is shown. Lists cannot sort, filter or total by it.",
++          "job": "Stored and calculated again when the related records change."
++        },
++        "stored": {
++          "label": "Store the result",
++          "hint": "Needed to sort, filter and total by this field.",
++          "confirmTitle": "Store the result of this formula?",
++          "confirm": "The result is calculated from all records. Everyone who can see this field sees the result, even when some of those records are hidden from them.",
++          "accept": "Store the result",
++          "cancel": "Cancel",
++          "refused": "This formula cannot be stored: it uses the current time or user, or a field that is only calculated when shown."
++        },
++        "default": {
++          "title": "Default value",
++          "on": "Fill in new records",
++          "label": "Formula",
++          "optionHint": "Give the id of an option in quotes."
++        },
++        "showWhen": {
++          "title": "Show when",
++          "on": "Show this field only when a formula is true",
++          "label": "Formula",
++          "requiredShown": "A required field stays visible until it has a value."
++        },
++        "pattern": {
++          "title": "Number pattern",
++          "on": "Number new records",
++          "label": "Pattern",
++          "hint": "Use {YYYY}, {YY}, {MM} and one {seq} or {seq:5}. Example: INV-{YYYY}-{seq:5}",
++          "invalid": "Use letters, digits, spaces and / _ . -, and exactly one {seq}. At most 60 characters.",
++          "example": "Example: {{number}}",
++          "dateField": "Date used",
++          "created": "The day the record is created",
++          "perField": "Count separately for each",
++          "oneCounter": "One counter for all"
++        },
++        "indexed": "Index this field (needed by stored calculations over it)"
++      },
++      "rules": {
++        "title": "Rules",
++        "hint": "A record can only be saved when every rule is true.",
++        "none": "No rules yet.",
++        "add": "Add a rule",
++        "full": "A record type has at most 50 rules.",
++        "formula": "Formula that must be true",
++        "message": "Message when it is not",
++        "field": "Show the message at",
++        "wholeRecord": "The whole record",
++        "save": "Save rule",
++        "edit": "Change rule {{n}}",
++        "remove": "Remove rule {{n}}",
++        "confirmRemove": "Remove this rule? Records are then saved without this check."
++      },
++      "status": {
++        "filling": "Being calculated: {{done}} of {{total}}",
++        "fillingOpen": "Being calculated",
++        "failed": "The calculation failed ({{code}}).",
++        "retry": "Calculate {{name}} again"
++      },
++      "formulaIssue": {
++        "invalid_formula": "A formula of this item is not correct.",
++        "formula_type": "A formula gives another type than it must.",
++        "formula_cycle": "This field is calculated from itself, directly or through other fields.",
++        "too_many_formulas": "There are too many formulas: at most 100 in a record type and 1,000 in all.",
++        "needs_index": "A reference field this stored calculation follows must be indexed. Change that field and turn on \"Index this field\".",
++        "invalid_setting": "Two settings of this item do not go together."
+       }
+     },
+     "roles": {
+@@ -1357,6 +1479,130 @@
+       "iconTooLarge": "The app icon made from this image is larger than 512 kB. Use a simpler image, for example one with fewer colours or details.",
+       "unreadable": "The image could not be read.",
+       "uploadFailed": "The upload failed and nothing was changed. {{detail}}"
++    },
++    "assist": {
++      "open": "Describe it",
++      "title": "Describe what you want",
++      "badge": "AI",
++      "loading": "Loading…",
++      "help": "The AI proposes changes to your draft. Nothing changes until you apply them.",
++      "reads": "It reads the parts of the draft you may change. It never reads your records.",
++      "description": "What should be made or changed?",
++      "descriptionHint": "For example: a page that lists open deals with their amount · or: a field \"Priority\" on companies with three choices",
++      "counter": "{{count}} of {{max}} characters",
++      "focus": {
++        "label": "What is it about?",
++        "page": "Pages and menu",
++        "data": "Record types and fields",
++        "workflow": "A workflow",
++        "any": "Anything"
++      },
++      "onlyPage": "Only the open page: {{title}}",
++      "invalidFirst": "Some settings in the builder are not valid yet. Correct them first.",
++      "propose": "Propose",
++      "cancel": "Cancel",
++      "working": "The AI is working on it. This can take a minute.",
++      "stop": "Stop waiting",
++      "nothing": "Nothing was proposed.",
++      "says": "The AI says:",
++      "proposal": {
++        "title": "Proposed changes",
++        "changes": "What changes",
++        "problems": "Problems",
++        "discard": "Discard",
++        "edit": "Change the request",
++        "apply": "Apply to the draft",
++        "askAgain": "Ask again",
++        "askWithProblems": "Ask again with these problems",
++        "detail": "Technical detail"
++      },
++      "op": {
++        "add": "Added: {{kind}} \"{{name}}\"",
++        "update": "Changed: {{kind}} \"{{name}}\"",
++        "remove": "Removed: {{kind}} \"{{name}}\"",
++        "restore": "Brought back: {{kind}} \"{{name}}\""
++      },
++      "kind": {
++        "page": "page",
++        "nav_item": "menu item",
++        "theme": "theme",
++        "record_type": "record type",
++        "field": "field",
++        "workflow": "workflow",
++        "view": "saved view",
++        "data_source": "data source",
++        "other": "item"
++      },
++      "group": {
++        "stops": "These stop the proposal from being applied",
++        "confirm": "Read this before you apply",
++        "left": "Left out of the proposal",
++        "draft": "These stay as problems in the draft and stop publishing"
++      },
++      "issue": {
++        "block_settings": "{{name}}: the settings of the block \"{{block}}\" are not valid",
++        "feature_off": "{{name}}: this needs a function that is switched off",
++        "tags_removed": "{{name}}: the field loses its tags. Roles that hide or lock it by a tag no longer do.",
++        "kind_not_allowed": "A change you may not make was left out",
++        "invalid_id": "A change with an unknown target was left out",
++        "too_many_ops": "The proposal was too long. Ask for less at once.",
++        "other": "{{name}}: a rule of the configuration is not met ({{code}})",
++        "roles_removed": "{{name}}: this is no longer kept to certain roles. Everyone will see it.",
++        "roles_widened": "{{name}}: more roles will see this: {{roles}}",
++        "stored_result": "{{name}}: the result is calculated from all records and stored. Everyone who can see this field sees it, even when some of those records are hidden from them."
++      },
++      "confirmTags": "I have read this and want it anyway",
++      "blocked": "Cannot be applied: see the problems.",
++      "preview": {
++        "banner": "This is a proposal by the AI. It is not in your draft yet.",
++        "page": "Page",
++        "none": "This proposal changes no page, so there is nothing to show here.",
++        "hidden": "Your roles do not see this page, so it cannot be shown here.",
++        "unlinked": "No menu item or button opens this page yet."
++      },
++      "stale": "The draft was changed after this proposal was made, so it cannot be applied.",
++      "refused": "The proposal was not applied. {{reason}}",
++      "applied": "Applied to your draft. Nobody else sees it before you publish.",
++      "problemsText": "Problems with the last proposal:",
++      "error": {
++        "off": "AI help is not switched on here any more.",
++        "forbidden": "You may not change this kind of thing. Choose something else.",
++        "pageGone": "The open page is no longer in the draft. Choose another page and ask again.",
++        "dailyLimit": "The AI requests of this workspace are used up for today. Try again tomorrow.",
++        "quota": "This workspace has used its AI allowance for this month.",
++        "notSetUp": "No AI is set up for this. Nothing was changed.",
++        "unavailable": "The AI cannot be reached right now. Try again in a few minutes.",
++        "declined": "The AI declined this request. Describe it in another way.",
++        "busy": "Too much is going on right now. Try again in a minute.",
++        "readOnly": "This workspace cannot be changed until the payment is made.",
++        "changed": "The draft keeps changing. Wait until the other person is done, then ask again.",
++        "tooLong": "No answer came in time. Ask for something smaller.",
++        "failed": "The question could not be answered. Try again."
++      },
++      "parts": {
++        "added": "Added: {{names}}",
++        "changed": "Changed: {{names}}",
++        "removed": "Removed: {{names}}"
++      },
++      "part": {
++        "name": "name",
++        "roles": "roles",
++        "filter": "filter",
++        "columns": "columns",
++        "sort": "sort",
++        "groupBy": "grouping",
++        "measures": "measures",
++        "computed": "calculation",
++        "defaultValue": "default value",
++        "showWhen": "show when",
++        "rules": "rules",
++        "tags": "tags",
++        "options": "options",
++        "required": "required",
++        "order": "order",
++        "other": "other settings",
++        "block": "block \"{{type}}\""
++      }
+     }
+   },
+   "billing": {
+@@ -1723,7 +1969,12 @@
+         "recordsRefused": "A template has no records.",
+         "builder": "Template builder",
+         "themeUploadRefused": "A template's theme is edited without files. Set the name and the colours here; the tenant adds its own logo and icon."
+-      }
++      },
++      "assist": {
++        "reads": "It reads this template only, never the data of a customer.",
++        "dailyLimit": "You have used your 200 AI requests for today. Try again tomorrow."
++      },
++      "viewsNote": "A workspace needs the function \"Saved views\". Without it, a block with a view says that the view is not available."
+     },
+     "upgradesPage": {
+       "notAllowed": "Your role may not run upgrades.",
+@@ -2619,7 +2870,8 @@
+       "relation_too_deep": "The name follows more than two relations, which is not allowed.",
+       "not_allowed_here": "This field, variable, function or WHERE condition cannot be used in this place.",
+       "money_needs_round": "A money result must be rounded with ROUND, ROUNDUP or ROUNDDOWN.",
+-      "where_not_filterable": "The WHERE condition is too complex to run as a filter on the related records."
++      "where_not_filterable": "The WHERE condition is too complex to run as a filter on the related records.",
++      "invalid_setting": "This formula cannot be used with these settings."
+     },
+     "error": {
+       "div_zero": "The formula divides by zero.",
+@@ -2692,6 +2944,41 @@
+       "VALUE": "Returns the number that a text writes.",
+       "WEEKDAY": "Returns the day of the week of a date, 1 for Monday to 7 for Sunday.",
+       "YEAR": "Returns the year of a date."
++    },
++    "editor": {
++      "hint": "Type a field or a function. Press Ctrl+Space for suggestions.",
++      "suggestions": "Suggestions",
++      "count_one": "{{count}} suggestion",
++      "count_other": "{{count}} suggestions",
++      "kind": {
++        "field": "Field",
++        "system": "System field",
++        "relation": "Related record",
++        "reverse": "Related records",
++        "variable": "Variable",
++        "function": "Function",
++        "option": "Option"
++      },
++      "checking": "Checking…",
++      "correct": "Correct. Result: {{type}}",
++      "place": "Line {{line}}, character {{column}}",
++      "goTo": "Go to the error",
++      "checkFailed": "The formula could not be checked.",
++      "retry": "Check again",
++      "otherIssue": "The formula is not accepted here.",
++      "type": {
++        "text": "Text",
++        "number": "Number",
++        "money": "Money",
++        "boolean": "Yes or no",
++        "date": "Date",
++        "dateTime": "Date and time",
++        "duration": "Duration",
++        "user": "User",
++        "record": "Record",
++        "choice": "Option",
++        "list": "List"
++      }
+     }
+   },
+   "email": {
+@@ -3167,5 +3454,83 @@
+       "dependsOnRefused": "Depends on a change that was not sent.",
+       "idTaken": "A record with this id already exists, so this new record was not saved."
+     }
++  },
++  "views": {
++    "title": "Views",
++    "intro": "A view is a saved filter, sort and set of columns. Blocks on your pages can use it.",
++    "none": "There are no views yet.",
++    "choose": "Choose a view, or create a new one.",
++    "new": "New view",
++    "create": "Create view",
++    "save": "Save",
++    "cancel": "Cancel",
++    "remove": "Remove",
++    "name": "Name",
++    "key": "Short key",
++    "keyHint": "It is chosen once and cannot be changed later.",
++    "type": "Record type",
++    "typeFixed": "The record type of a view cannot be changed.",
++    "columns": "Columns",
++    "columnsHint": "Without columns, each block shows its own.",
++    "filter": "Filter",
++    "sort": "Sort",
++    "sortField": "Field",
++    "sortDir": "Direction",
++    "notIndexed": "With many records, filtering, sorting and grouping work only on fields marked as indexed. Not marked: {{fields}}.",
++    "unsaved": "Not saved yet",
++    "saved": "Saved",
++    "confirmLeave": "The changes to this view are not saved. Leave them?",
++    "confirmRemove": "Remove the view {{name}}?",
++    "confirmRemoveUsed_one": "{{name}} is used on {{count}} page: {{pages}}. Its blocks will say that the view is not available. Remove it?",
++    "confirmRemoveUsed_other": "{{name}} is used on {{count}} pages: {{pages}}. Their blocks will say that the view is not available. Remove it?",
++    "issue": {
++      "name": "Give the view a name.",
++      "key": "The short key needs a letter first, then letters, digits or underscores.",
++      "keyTaken": "This short key is already used.",
++      "type": "Choose a record type.",
++      "field": "Choose a field.",
++      "missing_ref": "A field of this view no longer exists.",
++      "invalid_condition": "The filter does not fit the fields.",
++      "field_of_other_type": "A field belongs to another record type.",
++      "measure_needs_number": "Sum and average need a number or money field.",
++      "not_groupable": "Records cannot be grouped by this field in this way.",
++      "not_sortable": "Records cannot be sorted by this field.",
++      "group_without_measure": "A grouping needs at least one measure.",
++      "other": "This part of the view is not valid."
++    },
++    "groupBy": "Group by",
++    "thenBy": "Then by",
++    "period": "Period",
++    "measures": "Measures",
++    "measureFn": "Measure",
++    "measureField": "Field",
++    "count": "Number of records",
++    "roles": "Only for these roles",
++    "rolesHint": "No role chosen: everyone who may see its fields gets the view.",
++    "json": {
++      "open": "Edit as JSON",
++      "close": "Show as rows",
++      "label": "Filter as JSON"
++    },
++    "preview": {
++      "title": "Preview",
++      "loading": "Loading the preview…",
++      "waiting": "The preview follows when the view is valid.",
++      "none": "There is no preview here.",
++      "type": "The record type is not published yet, or you may not read it.",
++      "field": "The view names a field that is not published yet or that you may not see.",
++      "pageParam": "A page parameter is empty in this preview.",
++      "totals": "Totals",
++      "moreGroups": "Only the first {{count}} groups are shown.",
++      "failed": "The preview could not be loaded.",
++      "refused": {
++        "fieldNotReady": "A calculated field is still being calculated. Try again shortly.",
++        "unknownField": "The view uses a field that cannot be filtered, sorted or grouped, such as one calculated when it is read.",
++        "filter": "The filter is too large or does not fit the fields.",
++        "queryLimit": "There are too many records for this view. Mark a field of the filter as indexed.",
++        "forbidden": "You may not read these records.",
++        "other": "The records could not be loaded."
++      }
++    }
+   }
+ }
+diff --git a/packages/i18n/src/init.ts b/packages/i18n/src/init.ts
+index 6b4761b9d..a56e5b720 100644
+--- a/packages/i18n/src/init.ts
++++ b/packages/i18n/src/init.ts
+@@ -21,6 +21,7 @@ export const NAMESPACES = [
+   'reports',
+   'limits',
+   'offlineQueue',
++  'views',
+ ] as const;
+ 
+ export type InitOptions = {
+diff --git a/packages/i18n/test/i18n.test.ts b/packages/i18n/test/i18n.test.ts
+index a3440d571..c7400446c 100644
+--- a/packages/i18n/test/i18n.test.ts
++++ b/packages/i18n/test/i18n.test.ts
+@@ -38,6 +38,7 @@ describe('catalogs', () => {
+       'knowledge',
+       'limits',
+       'offlineQueue',
++      'views',
+     ]);
+   });
+   it('ar-XB is up to date (run pnpm i18n:test-language)', () => {
+diff --git a/packages/runtime/src/data/RuntimeDataProvider.tsx b/packages/runtime/src/data/RuntimeDataProvider.tsx
+index 6f2c6c204..2eac9d56e 100644
+--- a/packages/runtime/src/data/RuntimeDataProvider.tsx
++++ b/packages/runtime/src/data/RuntimeDataProvider.tsx
+@@ -40,7 +40,7 @@ import {
+ import type { ResolvedDataSource, ResolvedView } from '@erp/config';
+ import { newId } from '@erp/db/id';
+ import type { Scope } from '@erp/records/expr';
+-import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
++import type { RecordRow, ValuesPatch } from '@erp/records/model';
+ import type { ContractRouterClient } from '@orpc/contract';
+ import {
+   type QueryClient,
+@@ -75,7 +75,15 @@ import { createDataSourcesAccess } from './data-sources.ts';
+ import { endedWithoutAnswer, errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
+ import { startFeed } from './feed.ts';
+ import { createFormulasAccess, type FormulasApi } from './formulas.ts';
+-import { labelsKey, ME_KEY, peopleNamesKey, peopleSearchKey, personKey, typeKey } from './keys.ts';
++import {
++  formulasKey,
++  labelsKey,
++  ME_KEY,
++  peopleNamesKey,
++  peopleSearchKey,
++  personKey,
++  typeKey,
++} from './keys.ts';
+ import { watchMoneyChanges } from './money.ts';
+ import {
+   applyPatch,
+@@ -186,7 +194,7 @@ export interface RuntimeExtension {
+ }
+ 
+ export interface RecordChanges {
+-  createRecord(typeId: string, values: Values): Promise<RecordRow>;
++  createRecord(typeId: string, values: ValuesPatch): Promise<RecordRow>;
+   updateRecord(
+     typeId: string,
+     id: string,
+@@ -427,7 +435,9 @@ function useTotalsImpl(
+     ...totalsOptions(api, tenantId, read.query ?? NO_TOTALS, features),
+     enabled: read.error === null,
+   });
+-  if (read.error) return { status: 'error', groups: [], truncated: false, error: read.error };
++  if (read.error) {
++    return { status: 'error', groups: [], truncated: false, error: read.error, refetch: noop };
++  }
+   return {
+     status: mapStatus(q.status),
+     groups: q.data?.groups ?? [],
+@@ -435,6 +445,7 @@ function useTotalsImpl(
+     ...(q.data?.capped ? { capped: true as const } : {}),
+     ...(q.data?.conversion ? { conversion: q.data.conversion } : {}),
+     error: q.error ? toDataError(q.error) : null,
++    refetch: () => void q.refetch(),
+   };
+ }
+ 
+@@ -645,10 +656,13 @@ export function useRecordChanges(): RecordChanges {
+   const { api, tenantId, userId } = useData();
+   const client = useQueryClient();
+ 
+-  // The type's totals are asked fresh for 5 seconds from here (`markFresh`), then re-read.
++  // The type's totals are asked fresh for 5 seconds from here (`markFresh`), then re-read. So are
++  // the computed values of every type: a formula may read records of another one.
++  const computedPrefix = [...formulasKey(tenantId), 'computed'];
+   const settle = (typeId: string) => {
+     markFresh(client, tenantId, typeId);
+     void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
++    void client.invalidateQueries({ queryKey: computedPrefix });
+   };
+   const begin = async (typeId: string): Promise<MutationContext> => {
+     await client.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
+@@ -662,7 +676,7 @@ export function useRecordChanges(): RecordChanges {
+   const create = useMutation<
+     RecordRow,
+     unknown,
+-    { typeId: string; id: string; values: Values; commandId: string },
++    { typeId: string; id: string; values: ValuesPatch; commandId: string },
+     MutationContext
+   >({
+     retry: writeRetry,
+@@ -680,7 +694,7 @@ export function useRecordChanges(): RecordChanges {
+         updatedAt: now,
+         updatedBy: userId,
+         version: 1,
+-        values: v.values,
++        values: applyPatch({}, v.values),
+       });
+       return context;
+     },
+diff --git a/packages/runtime/src/data/errors.ts b/packages/runtime/src/data/errors.ts
+index e6f95a26d..3c6d39310 100644
+--- a/packages/runtime/src/data/errors.ts
++++ b/packages/runtime/src/data/errors.ts
+@@ -1,22 +1,24 @@
+ // The error of a data call as a block sees it: the API error code and message, and on
+ // `CONFLICT` the server's current row and, when it names them, the clashing `fields` and the
+-// `reason`, and on `VALIDATION` the `path` and `code` of its issues (docs/ARCHITECTURE.md section
+-// 9 and 10; design part 03 section 4.9; design part 10 section 4.2).
++// `reason`, and on `VALIDATION` the `path`, `code` and `ruleId` of its issues (docs/ARCHITECTURE.md
++// section 9 and 10; design part 03 section 4.9; design part 10 section 4.2).
+ import type { BlockDataError } from '@erp/blocks';
+ import type { RecordRow } from '@erp/records/model';
+ 
++type Issues = NonNullable<BlockDataError['issues']>;
++
+ /** A `BlockDataError` that is also an `Error`, so it can be thrown and rejected with. */
+ export class RuntimeDataError extends Error implements BlockDataError {
+   readonly code: string;
+   readonly current?: RecordRow;
+   readonly fields?: string[];
+   readonly reason?: string;
+-  readonly issues?: { path: string; code: string }[];
++  readonly issues?: Issues;
+   constructor(
+     code: string,
+     message: string,
+     current?: RecordRow,
+-    detail: { fields?: string[]; reason?: string; issues?: { path: string; code: string }[] } = {},
++    detail: { fields?: string[]; reason?: string; issues?: Issues } = {},
+   ) {
+     super(message);
+     this.name = 'RuntimeDataError';
+@@ -60,13 +62,17 @@ export function toDataError(error: unknown): RuntimeDataError {
+   });
+ }
+ 
+-/** The `path` and `code` of each issue of a `VALIDATION` answer; nothing else of them is kept. */
+-function issuesOf(data: unknown): { path: string; code: string }[] | undefined {
++/**
++ * The `path` and `code` of each issue of a `VALIDATION` answer, and the `ruleId` of a rule that
++ * did not hold; nothing else of them is kept.
++ */
++function issuesOf(data: unknown): Issues | undefined {
+   const raw = (data as { issues?: unknown } | null | undefined)?.issues;
+   if (!Array.isArray(raw)) return undefined;
+   const issues = raw.flatMap((issue: unknown) => {
+-    const { path, code } = (issue ?? {}) as { path?: unknown; code?: unknown };
+-    return typeof path === 'string' && typeof code === 'string' ? [{ path, code }] : [];
++    const { path, code, ruleId } = (issue ?? {}) as Record<string, unknown>;
++    if (typeof path !== 'string' || typeof code !== 'string') return [];
++    return [{ path, code, ...(typeof ruleId === 'string' ? { ruleId } : {}) }];
+   });
+   return issues.length > 0 ? issues : undefined;
+ }
+diff --git a/packages/runtime/test/formulas.test.tsx b/packages/runtime/test/formulas.test.tsx
+index d848617ec..e1fe410e8 100644
+--- a/packages/runtime/test/formulas.test.tsx
++++ b/packages/runtime/test/formulas.test.tsx
+@@ -11,8 +11,11 @@ import {
+   useComputed,
+   useFormulaPlans,
+ } from '@erp/blocks';
++import type { RecordRow } from '@erp/records/model';
+ import { QueryClient } from '@tanstack/react-query';
++import { act } from 'react';
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { toDataError } from '../src/data/errors.ts';
+ import { COMPUTED_CHUNK, COMPUTED_STALE_MS } from '../src/data/formulas.ts';
+ import { plansKey, recordKey } from '../src/data/keys.ts';
+ import {
+@@ -26,12 +29,18 @@ import {
+   wipeAllDeviceCopies,
+ } from '../src/index.ts';
+ import {
++  actions,
++  deferred,
+   FakeApiError,
+   fakeApi,
+   flush,
+   type Mounted,
+   meOf,
+   mountRuntime,
++  Probe,
++  seen as probed,
++  row,
++  TotalsProbe,
+   tick,
+ } from './data/helpers.tsx';
+ import { rawKey } from './device/fake-idb.ts';
+@@ -95,6 +104,7 @@ function withFormulas(
+     formulas: { plans },
+   } as unknown as RuntimeApi;
+   return {
++    ...fake,
+     api,
+     plans,
+     computed: computedFn,
+@@ -295,6 +305,123 @@ describe('BlockRuntime.formulas', () => {
+   });
+ });
+ 
++describe('writes of a form with formulas', () => {
++  beforeEach(() => {
++    vi.useFakeTimers();
++    for (const key of Object.keys(seen)) delete seen[key as keyof typeof seen];
++  });
++  afterEach(async () => {
++    await mounted?.unmount();
++    mounted = undefined;
++    vi.useRealTimers();
++  });
++  const refusal = async (call: Promise<unknown>) => {
++    let error: unknown;
++    await act(async () => {
++      error = await call.then(
++        () => undefined,
++        (e: unknown) => e,
++      );
++    });
++    return error;
++  };
++
++  it('keeps the ruleId of a refused rule, and nothing else of an issue', () => {
++    const error = toDataError(
++      new FakeApiError('VALIDATION', {
++        issues: [
++          { path: '', code: 'rule_failed', ruleId: 'r1', message: 'secret' },
++          { path: 'f1', code: 'rule_error', ruleId: 7 },
++          { path: 'f2', code: 'required' },
++        ],
++      }),
++    );
++    expect(error.issues).toEqual([
++      { path: '', code: 'rule_failed', ruleId: 'r1' },
++      { path: 'f1', code: 'rule_error' },
++      { path: 'f2', code: 'required' },
++    ]);
++  });
++
++  it('gives the ruleId to the block whose save was refused', async () => {
++    const f = withFormulas();
++    const issues = [{ path: 'f1', code: 'rule_failed', ruleId: 'r1' }];
++    f.create.mockRejectedValue(new FakeApiError('VALIDATION', { issues }));
++    f.update.mockRejectedValue(new FakeApiError('VALIDATION', { issues }));
++    mounted = await mountRuntime(f.api, <Probe />);
++    expect(await refusal(actions().createRecord(TYPE, {}))).toMatchObject({ issues });
++    expect(await refusal(actions().updateRecord(TYPE, 'a', 1, {}))).toMatchObject({ issues });
++  });
++
++  it('sends a null in a create and shows the new row without that field', async () => {
++    const f = withFormulas();
++    const answer = deferred<RecordRow>();
++    f.create.mockImplementation(() => answer.promise);
++    mounted = await mountRuntime(f.api, <Probe />);
++    let made!: Promise<RecordRow>;
++    await act(async () => {
++      made = actions().createRecord(TYPE, { title: 'New', discount: null });
++    });
++    await flush();
++    const sent = f.create.mock.calls[0]?.[0] as { id: string };
++    expect(sent).toMatchObject({ typeId: TYPE, values: { title: 'New', discount: null } });
++    const shown = probed.records?.rows.find((r) => r.id === sent.id);
++    expect(shown?.values).toEqual({ title: 'New' });
++    answer.resolve(row(sent.id, { title: 'New' }));
++    await act(async () => {
++      await made;
++    });
++  });
++
++  it.each([
++    ['create', () => actions().createRecord('invoice_line', { title: 'New' })],
++    ['update', () => actions().updateRecord('invoice_line', 'a', 1, { title: 'B' })],
++    ['remove', () => actions().removeRecord('invoice_line', 'a', 1)],
++  ])(
++    'reads the computed values shown again after a %s of any type, not the plans',
++    async (_, write) => {
++      let round = 0;
++      const f = withFormulas({
++        computedAnswer: () => {
++          round += 1;
++          return { a: { total: { value: round, partial: false } } };
++        },
++      });
++      mounted = await mountRuntime(
++        f.api,
++        <>
++          <Probe />
++          <PlansProbe />
++          <ComputedProbe ids={['a']} />
++        </>,
++      );
++      await flush();
++      expect(computed().values.a?.total?.value).toBe(1);
++      await act(async () => {
++        await write();
++      });
++      await flush();
++      expect(f.computed).toHaveBeenCalledTimes(2);
++      expect(computed().values.a?.total?.value).toBe(2);
++      expect(f.plans).toHaveBeenCalledTimes(1);
++    },
++  );
++
++  it('reads the totals again on `refetch`', async () => {
++    const f = withFormulas();
++    mounted = await mountRuntime(f.api, <TotalsProbe />);
++    await flush();
++    expect(f.totals).toHaveBeenCalledTimes(1);
++    f.totals.mockResolvedValue({ groups: [{ key: null, values: [9] }], truncated: false });
++    await act(async () => {
++      probed.totals?.refetch?.();
++    });
++    await flush();
++    expect(f.totals).toHaveBeenCalledTimes(2);
++    expect(probed.totals?.groups).toEqual([{ key: null, values: [9] }]);
++  });
++});
++
+ describe('the device copy', () => {
+   const TENANT = '0190f400-0000-7000-8000-00000000000a';
+   let store: DeviceStore;
+diff --git a/tools/checks/fixtures/imports/blocks-formula-server/expect.txt b/tools/checks/fixtures/imports/blocks-formula-server/expect.txt
+new file mode 100644
+index 000000000..5b70c6087
+--- /dev/null
++++ b/tools/checks/fixtures/imports/blocks-formula-server/expect.txt
+@@ -0,0 +1 @@
++blocks-formula-server
+diff --git a/tools/checks/fixtures/imports/blocks-formula-server/packages/blocks/src/index.ts b/tools/checks/fixtures/imports/blocks-formula-server/packages/blocks/src/index.ts
+new file mode 100644
+index 000000000..abb2f6507
+--- /dev/null
++++ b/tools/checks/fixtures/imports/blocks-formula-server/packages/blocks/src/index.ts
+@@ -0,0 +1,3 @@
++import { plansOf } from '@erp/records/formula/server';
++
++export const plans = plansOf;
+diff --git a/tools/seed/index.mjs b/tools/seed/index.mjs
+index abd89939a..4aada270b 100644
+--- a/tools/seed/index.mjs
++++ b/tools/seed/index.mjs
+@@ -445,6 +445,17 @@ async function main({ storage, target }) {
+       console.log(
+         'seed: acme and globex have builder.role_preview, builder.role_apps and builder.theme',
+       );
++      // Saved views, calculated fields and the builder's AI help: globex only, so that acme shows
++      // each screen without them. No plan has them.
++      await sql.unsafe(
++        `insert into platform.tenant_overrides (tenant_id, features)
++         values ($1::uuid, '{"views.core": true, "records.formulas": true, "ai.builder": true}'::jsonb)
++         on conflict (tenant_id) do update
++           set features = platform.tenant_overrides.features
++             || '{"views.core": true, "records.formulas": true, "ai.builder": true}'::jsonb`,
++        [globex.tenantId],
++      );
++      console.log('seed: globex has views.core, records.formulas and ai.builder');
+     } finally {
+       await sql.end({ timeout: 5 });
+     }

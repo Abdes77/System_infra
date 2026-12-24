@@ -47,19 +47,6 @@ index 000000000..a4591c315
 +Defaults are recorded in four `TUI05S23` lines in `docs/DECISIONS.md`. No text was missing. No package search: this is platform-specific code (rule 14).
 +
 +Skipped: none.
-diff --git a/autobuild/steps/tui05-checks.mjs b/autobuild/steps/tui05-checks.mjs
-index 1a07ce3bb..ee7d1c544 100644
---- a/autobuild/steps/tui05-checks.mjs
-+++ b/autobuild/steps/tui05-checks.mjs
-@@ -198,7 +198,7 @@ const commands = {
-     const out = openSync(log, 'w');
-     const t0 = Date.now();
-     postgres();
--    const code = heavy(['pnpm', 'verify'], { stdio: ['ignore', out, out] });
-+    const code = heavy(['pnpm', 'verify'], { alone: true, stdio: ['ignore', out, out] });
-     if (existsSync(abs('.tmp/verify/vitest.json'))) copyFileSync(abs('.tmp/verify/vitest.json'), json);
-     const last = `exit ${code} in ${Math.round((Date.now() - t0) / 1000)} s`;
-     appendFileSync(log, `\n${last}\n`);
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
 index 325cea62f..d5b3247a3 100644
 --- a/docs/DECISIONS.md

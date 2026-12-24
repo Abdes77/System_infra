@@ -1,28 +1,230 @@
-diff --git a/autobuild/steps/tui05-checks.mjs b/autobuild/steps/tui05-checks.mjs
-index f95f30909..29dea3282 100644
---- a/autobuild/steps/tui05-checks.mjs
-+++ b/autobuild/steps/tui05-checks.mjs
-@@ -198,7 +198,7 @@ const commands = {
-     const out = openSync(log, 'w');
-     const t0 = Date.now();
-     postgres();
--    const code = heavy(['pnpm', 'verify'], { stdio: ['ignore', out, out] });
-+    const code = heavy(['pnpm', 'verify'], { alone: true, stdio: ['ignore', out, out] });
-     if (existsSync(abs('.tmp/verify/vitest.json'))) copyFileSync(abs('.tmp/verify/vitest.json'), json);
-     const last = `exit ${code} in ${Math.round((Date.now() - t0) / 1000)} s`;
-     appendFileSync(log, `\n${last}\n`);
+diff --git a/apps/admin/tailwind.ts b/apps/admin/tailwind.ts
+index 5446dca7c..b1b6812ba 100644
+--- a/apps/admin/tailwind.ts
++++ b/apps/admin/tailwind.ts
+@@ -2,7 +2,7 @@
+ // compiled against the class names the sources use. The official Vite plugin is not among the
+ // pinned packages, so this plugin calls the compiler of `tailwindcss` itself (an MIT package the
+ // UI package already depends on) and scans the sources of the UI package, the blocks, the staff
+-// blocks and this app.
++// blocks, the builder and this app.
+ import { readdirSync, readFileSync } from 'node:fs';
+ import { dirname, join, resolve } from 'node:path';
+ import { compile } from 'tailwindcss';
+@@ -14,6 +14,7 @@ const sourceDirs = [
+   join(uiDir, 'src'),
+   join(packagesDir, 'blocks', 'src'),
+   join(packagesDir, 'blocks-staff', 'src'),
++  join(packagesDir, 'builder', 'src'),
+   join(import.meta.dirname, 'src'),
+ ];
+ 
+diff --git a/apps/client/tailwind.ts b/apps/client/tailwind.ts
+index ddd9c4a5a..065974ac1 100644
+--- a/apps/client/tailwind.ts
++++ b/apps/client/tailwind.ts
+@@ -1,8 +1,8 @@
+ // Tailwind CSS 4 for the build: `@erp/ui/styles.css` imports `tailwindcss`, which has to be
+ // compiled against the class names the sources use. The official Vite plugin is not among the
+ // pinned packages, so this plugin calls the compiler of `tailwindcss` itself (an MIT package the
+-// UI package already depends on) and scans the sources of the UI package, the blocks, the runtime
+-// and this app.
++// UI package already depends on) and scans the sources of the UI package, the blocks, the runtime,
++// the builder and this app.
+ import { readdirSync, readFileSync } from 'node:fs';
+ import { dirname, join, resolve } from 'node:path';
+ import { compile } from 'tailwindcss';
+@@ -14,6 +14,7 @@ const sourceDirs = [
+   join(uiDir, 'src'),
+   join(packagesDir, 'blocks', 'src'),
+   join(packagesDir, 'runtime', 'src'),
++  join(packagesDir, 'builder', 'src'),
+   join(import.meta.dirname, 'src'),
+ ];
+ 
+diff --git a/apps/client/test/design-tokens.test.ts b/apps/client/test/design-tokens.test.ts
+index 518171549..fba75dcb5 100644
+--- a/apps/client/test/design-tokens.test.ts
++++ b/apps/client/test/design-tokens.test.ts
+@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
+ import { dirname, join, resolve } from 'node:path';
+ import { compile } from 'tailwindcss';
+ import { describe, expect, it } from 'vitest';
++import { tailwind } from '../tailwind';
+ 
+ const repoRoot = join(import.meta.dirname, '..', '..', '..');
+ const uiDir = join(repoRoot, 'packages', 'ui');
+@@ -128,6 +129,7 @@ function sourceCandidates(): string[] {
+     join(repoRoot, 'packages', 'blocks', 'src'),
+     join(repoRoot, 'packages', 'blocks-staff', 'src'),
+     join(repoRoot, 'packages', 'runtime', 'src'),
++    join(repoRoot, 'packages', 'builder', 'src'),
+     // An app without `src` (the API-only portal, T20A) compiles no screen source.
+     ...readdirSync(appsDir, { withFileTypes: true })
+       .filter((entry) => entry.isDirectory())
+@@ -220,6 +222,22 @@ describe('the default pack in the compiled stylesheet', async () => {
+   });
+ });
+ 
++describe('the client build (apps/client/tailwind.ts)', () => {
++  it('draws the classes that only the builder uses', async () => {
++    const transform = tailwind().transform as (
++      code: string,
++      id: string,
++    ) => Promise<{ code: string } | null>;
++    const built = await transform(readFileSync(stylesPath, 'utf8'), stylesPath);
++    for (const name of ['md:grid-cols-[14rem_1fr]', 'ps-5']) {
++      // A variant such as `md:` puts its rule inside a media query, so only the selector is asked for.
++      expect(utilitiesLayer(built?.code ?? ''), name).toContain(
++        `.${name.replace(/[^\w-]/g, '\\$&')} {`,
++      );
++    }
++  });
++});
++
+ describe('shadow colour utilities', () => {
+   it('are recognised by the check', async () => {
+     const output = await compileStyles(['shadow-red-500', 'shadow-(--primary)', 'shadow-primary']);
+diff --git a/autobuild/reports/TUI05S01.md b/autobuild/reports/TUI05S01.md
+new file mode 100644
+index 000000000..0e8396df0
+--- /dev/null
++++ b/autobuild/reports/TUI05S01.md
+@@ -0,0 +1,38 @@
++STATUS: DONE
++
++Texts (297 keys), the builder folder in both apps' Tailwind sources, and `views.core`, `records.formulas` and `ai.builder` on in the seeded globex only.
++
++Verify: exit 0 in 2574 s
++
++## Done when
++
++- **Keys.** `node autobuild/steps/tui05-checks.mjs keys` prints `tui05-checks keys: 297 keys`. `pnpm i18n:test-language` run a second time left `ar-XB.json` byte-identical (`cmp`).
++- **Stylesheet test.** New test "draws the classes that only the builder uses" in `apps/client/test/design-tokens.test.ts`; it calls the plugin of `apps/client/tailwind.ts`. With the builder line removed: `1 failed | 9 passed`, `md:grid-cols-[14rem_1fr]` missing. With it: `10 passed`.
++- **Narrow tests.** `pnpm test packages/i18n/test apps/client/test/design-tokens.test.ts apps/client/test/design-swaps.test.ts apps/admin/test/design-switch.test.tsx`: `4 passed` files, `45 passed` tests.
++- **Seed twice, then a query** (in `tui05-iso.sh`, database `erp_e2e`: `tools/e2e/reset.mjs`, then `pnpm seed --target e2e` again; both without an error):
++
++      hostname            | views.core | records.formulas | ai.builder | builder.theme
++      acme.ws.localhost   |            |                  |            | true
++      globex.ws.localhost | true       | true             | true       | true
++      plans with any of the three: 0
++
++- **Browser.** `tui05-checks.mjs heavy bash tui05-iso.sh tui05s01 pnpm test:e2e e2e/builder-theme.spec.ts`: `1 passed`.
++- **`git diff --stat`** shows no file of `packages/ui`, `apps/*/src` or `packages/runtime`: `apps/{admin,client}/tailwind.ts`, `apps/client/test/design-tokens.test.ts`, `docs/DECISIONS.md`, `e2e/README.md`, `packages/i18n/{locales/en.json,locales/ar-XB.json,src/init.ts,test/i18n.test.ts}`, `tools/seed/index.mjs`.
++- **Full verify.** `node autobuild/steps/tui05-checks.mjs verify TUI05S01` (inside `tui05-iso.sh`): `verify: pnpm typecheck ok`, `pnpm lint ok`, `pnpm check ok`, `pnpm test ok`, `exit 0 in 2574 s`.
++
++## Stylesheet size (gzip -9 of the `index-*.css` of `vite build`, without and with the line)
++
++- client: 14,388 B to 14,537 B (+149 B)
++- admin: 14,223 B to 14,363 B (+140 B)
++- The `PuckEditor-*.css` of both is unchanged (14,512 B).
++
++## Notes
++
++- The admin app does not scan `packages/runtime` (out of scope; noted only).
++- The full verify ran in the isolated copy, so its `.tmp/TUI05S01-verify.log` and `-tree.json` lie in `/tmp/tui05-iso-tui05s01/dottmp/`; I copied both into the worktree's `.tmp/`.
++- The full verify took 2,574 s here, well above the 1,000 s the brief names.
++- Existing code (rule 14): nothing generic to build, no search.
++
++Deviations: none.
++
++Skipped: none.
+diff --git a/autobuild/reports/TUI05S04.md b/autobuild/reports/TUI05S04.md
+new file mode 100644
+index 000000000..4113907ab
+--- /dev/null
++++ b/autobuild/reports/TUI05S04.md
+@@ -0,0 +1,59 @@
++STATUS: DONE
++
++# TUI05S04: the formula editor in `@erp/ui/formula-editor`
++
++Built ahead in the worktree. New: `packages/ui/src/formula-editor/{index.ts,types.ts,suggest.ts,FormulaEditor.tsx}`,
++`packages/ui/test/formula-editor/{suggest.test.ts,formula-editor.test.tsx,names.ts}`. Changed: `packages/ui/package.json`
++(`exports` `./formula-editor`, dependency `@erp/i18n`), `pnpm-lock.yaml`, `docs/DECISIONS.md` (four `TUI05S04` lines).
++No catalog text was missing, so `en.json` and `ar-XB.json` are unchanged.
++
++Verify: exit 0 in 2325 s
++
++The run's files (`TUI05S04-verify.log`, `-tree.json`, `-vitest.json` if written) are in `/tmp/tui05-iso-S04/dottmp/`. It was started as
++`bash autobuild/steps/tui05-iso.sh S04 node autobuild/steps/tui05-checks.mjs verify TUI05S04`. The log has
++`verify: pnpm check ok in 169.0 s`, `verify: pnpm test ok in 1862.5 s`, `verify: ok in 1862.7 s`. No file under
++`packages/`, `apps/`, `tools/` or `e2e/` differs from the tree recorded at its start.
++
++## Done when
++
++The narrow command is `bash autobuild/steps/tui05-iso.sh tui05s04 pnpm test packages/ui/test/formula-editor packages/formula/test/messages.test.ts`:
++`Test Files 3 passed (3)`, `Tests 74 passed (74)`.
++
++- One `check` per pause of 300 ms, late answer dropped, empty text not checked (fake timers): the two `QU05.19` tests.
++- Words, paths of two relations, option ids in a literal, nested calls: the table tests of `suggest.test.ts`.
++- Place of an error over several lines and after an emoji: `QU05.20 shows the first error, its place ...` ("Line 2, character 10").
++- Keyboard alone, `aria-invalid`, description, polite status, `dir="ltr"`: the `QU05.21` tests, among them that Escape
++  closes the list and leaves a dialog around it open.
++- Imports, directions, colours, literal text: `pnpm check` ok (`imports`, `logical-css`, `design-colors`, `literal-text`), no new exception.
++- `node autobuild/steps/tui05-checks.mjs titles packages/ui/test/formula-editor/formula-editor.test.tsx 16-21`: `6 requirements in titles`.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: each ok. `tui05-checks.mjs asserts TUI05S04`: ok.
++  `--only check` ran before the last change (the variable rule and its two tests); the full verify ran `check` again on the final tree.
++
++## Use by other modules (workflow editor, TUI04)
++
++The editor imports only `@erp/ui` parts and `@erp/i18n`. Names, functions and either `check` or `issues` come in as props;
++it knows no block, record type, API client or builder. Two component tests use workflow-like names only
++(`trigger.record.amount`, `steps.lookup.total`) with problems handed in through `issues`: suggestions, insertion and the
++place of the first problem work.
++
++To know for TUI04: a namespace such as `trigger` or `steps` is a name of kind `variable` with `children`. The list shows
++the kind word "Variable" for it. A problem's text comes from `formula:issue.<code>`; a code outside that catalog shows
++"The formula is not accepted here." (`message` and `path` of a workflow issue are not read, as A4 types the props).
++
++## Deviations
++
++- The props and types are those of A4, unchanged. For the workflow names one rule in `suggest.ts` had to differ from a
++  plain "one field after a variable": the limit counts from the last variable on the path, so a variable may hold
++  variables. `old.customer.name` is still not offered.
++- After `WHERE` the editor offers the names and option ids of the relation the call reads (not said in A3.3).
++- Escape is stopped by a listener on the window in the capture phase, only while the list is open: dialogs and drawers
++  listen on the document before a handler of the text area would run.
++- `packages/ui/test/formula-editor/names.ts` is a third test file (shared names and functions), beside the two under "Owns".
++- Rule 16 asks for a browser test and `pnpm test:a11y`: no screen uses the editor in this step ("Out of scope": S06 on),
++  so there is none yet. A5 puts the browser scan in `e2e/a11y/formulas.spec.ts` (S11, S31). Not looked at in a browser.
++- Existing code (rule 14): no package was searched for or added. The piece is the product's own suggestion list over its
++  own language; A4 fixes a text area with its own ARIA, and the installed `cmdk` is a list with an input of its own.
++
++## Skipped
++
++None.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 69ae82a00..f37591305 100644
+index 325cea62f..f37591305 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -7846,3 +7846,7 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
- - TUI05S04: a dot is added after a relation only while another reference may be walked (two at most; one field after a reverse relation or the last variable of a path, and a variable may hold variables, as `trigger.record.amount`), so a suggestion does not lead to `relation_too_deep`.
- - TUI05S04: a text of white space only counts as empty and is not checked; when both `check` and `issues` are given, `check` wins.
- - TUI05S04: the place of an error counts characters (an emoji is one), while `setSelectionRange` uses the UTF-16 offsets of the issue.
+@@ -7840,3 +7840,13 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
+ - TUI05 plan: a full `pnpm verify` that ends with exit 1 counts for a step only when `node autobuild/steps/tui05-checks.mjs verified <step>` says so: only `pnpm test` failed, at least 60,000 tests ran without an unhandled error, every failed test is on the list in that script by file and title, none is in a package whose product code the step changed, and each red file passes alone. The list: `inbox/send/window.test.ts` (KINB5, "through the job"), `inbox/ai/kpi.test.ts` (KINB9), `csv/csv-reporting.test.ts`, `ads-wire-tiktok` (`createAdGroup reads … damaged answers`, `harden/files.test.ts` with its 1 s bounds), `runtime/test/feed.test.ts` ("the poller: timing"), `permissions/test/matrix/scopes.test.ts` and `db/test/contract/sql-isolation.test.ts`. The last two only when a time limit was reached, and never in S03, S06, S12, S12b, S23, S24, S27 and S28. Why: these go red under load on this machine without a change of theirs; no test, limit or check is changed.
+ - TUI05 plan: `views.core`, `records.formulas` and `ai.builder` are on in the seeded workspace globex and off in acme, where "without the function" is tested; they stay in no plan. The recalculation of 3,000 records is proven by a server test, not in the browser (QU05.37), because the browser suite has room for 100 s from this track.
+ - TUI05 plan: a starting value in a new record is, first that applies: typed, copied (`copyFrom`), the block's own `defaults`, the formula default (ruling of the chain session, 23 December 2026).
++- TUI05S01: the new groups of texts stand at the end of their parent object in `en.json`, `views` last in the file and in `NAMESPACES`.
++- TUI05S01: the stylesheet test calls the client's own Tailwind plugin (`apps/client/tailwind.ts`), so it fails when a source folder leaves the plugin's list; the seed sets the three features of globex in a statement of its own.
++- TUI05S04: after `WHERE` the editor offers the names (and option ids) of the relation the call reads, as the check resolves them there.
++- TUI05S04: a dot is added after a relation only while another reference may be walked (two at most; one field after a reverse relation or the last variable of a path, and a variable may hold variables, as `trigger.record.amount`), so a suggestion does not lead to `relation_too_deep`.
++- TUI05S04: a text of white space only counts as empty and is not checked; when both `check` and `issues` are given, `check` wins.
++- TUI05S04: the place of an error counts characters (an emoji is one), while `setSelectionRange` uses the UTF-16 offsets of the issue.
 +- TUI05S06: `formulaNames` offers a reference as a plain field, not as a way to its record, when `cross` is false: the check refuses `customer.name` in a default and a show-when condition (`not_allowed_here`), so the editor does not lead there.
 +- TUI05S06: `formulaNames` takes one option more than planned, `systemLabel` (optional): the labels of the six system names come from the catalog (`records:list.system.*`) through the caller, since the function is pure; without it the name itself is shown.
 +- TUI05S06: a field is a formula name when its type is in `FIELD_TYPES` and is not `attachment`, so a type added there later is offered without a change here, and a type this build does not know is left out; `names.test.ts` compares both with `formulaEnv` over every type of the table.
 +- TUI05S06: the function list is asked for by the first control that uses the tools and kept as long as the builder is open; when the call fails the tools work without it and the next control asks again.
+diff --git a/e2e/README.md b/e2e/README.md
+index c1eff853f..01d44ce51 100644
+--- a/e2e/README.md
++++ b/e2e/README.md
+@@ -25,7 +25,7 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
+ | gallery (CRM + `item`, 30 items, has `calendar.view`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
+ | acme and globex | both hosts | `multi@demo.test` (viewer in both) |
+ 
+-acme and globex have the features `builder.role_preview` ("View as" in the builder's preview), `builder.role_apps` (a home page, an order and blocks per role in the builder) and `builder.theme` (a theme the workspace edits: name, colours, logo and app icon) by override; no plan has them.
++acme and globex have the features `builder.role_preview` ("View as" in the builder's preview), `builder.role_apps` (a home page, an order and blocks per role in the builder) and `builder.theme` (a theme the workspace edits: name, colours, logo and app icon) by override; no plan has them. globex alone also has `views.core` (saved views), `records.formulas` (calculated fields) and `ai.builder` (the builder's AI help) by override, so acme shows every screen without them; no plan has them either.
+ 
+ Ten records per record type in acme and globex. The gallery has one page per file in
+ `e2e/fixtures/gallery/`; see the README there.
 diff --git a/packages/builder/src/Builder.tsx b/packages/builder/src/Builder.tsx
 index db68e6638..2aa2bac4f 100644
 --- a/packages/builder/src/Builder.tsx
@@ -1030,6 +1232,1030 @@ index 000000000..3d93c9568
 +    expect(text).toContain("await import('@erp/ui/formula-editor')");
 +  });
 +});
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 459bbbd1d..01a6f47a8 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -400,7 +400,8 @@
+         "sort": "⟦Šöŕţ⟧",
+         "dir": "⟦Ðíŕéçţíöñ⟧",
+         "pageSize": "⟦Ŕöŵš þéŕ þáĝé⟧",
+-        "userFilter": "⟦Ûšéŕš ɱáý ƒíļţéŕ⟧"
++        "userFilter": "⟦Ûšéŕš ɱáý ƒíļţéŕ⟧",
++        "viewId": "⟦Šáṽéð ṽíéŵ⟧"
+       },
+       "system": {
+         "id": "⟦Íð⟧",
+@@ -436,7 +437,8 @@
+         "hasAny": "⟦ĥáš áñý öƒ⟧",
+         "hasAll": "⟦ĥáš áļļ öƒ⟧",
+         "empty": "⟦íš éɱþţý⟧",
+-        "notEmpty": "⟦íš ñöţ éɱþţý⟧"
++        "notEmpty": "⟦íš ñöţ éɱþţý⟧",
++        "in": "⟦íš öñé öƒ⟧"
+       },
+       "csv": {
+         "export": "⟦Éẋþöŕţ⟧",
+@@ -497,7 +499,8 @@
+         "cardFieldIds": "⟦Çáŕð ƒíéļðš⟧",
+         "filter": "⟦Ðéƒáüļţ ƒíļţéŕ⟧",
+         "sumFieldId": "⟦Šüɱ þéŕ çöļüɱñ (ɱöñéý ƒíéļð)⟧",
+-        "pageSize": "⟦Çáŕðš þéŕ þáĝé⟧"
++        "pageSize": "⟦Çáŕðš þéŕ þáĝé⟧",
++        "viewId": "⟦Šáṽéð ṽíéŵ⟧"
+       }
+     },
+     "form": {
+@@ -532,7 +535,11 @@
+         "defaultValue": "⟦Ṽáļüé⟧",
+         "defaultVar": "⟦Þáĝé ṽáŕíáƀļé⟧",
+         "defaultPayload": "⟦Ṁéɱƀéŕ öƒ ţĥé þáýļöáð⟧"
+-      }
++      },
++      "fieldsShown": "⟦Šĥöŵñ: {{names}}⟧",
++      "fieldsHidden": "⟦Ĥíððéñ: {{names}}⟧",
++      "ruleFailed": "⟦Å ŕüļé öƒ ţĥíš ŕéçöŕð ţýþé ðöéš ñöţ ĥöļð, šö ţĥé ŕéçöŕð ŵáš ñöţ šáṽéð.⟧",
++      "ruleError": "⟦Ţĥíš ŕüļé çöüļð ñöţ ƀé çĥéçķéð, šö ţĥé ŕéçöŕð ŵáš ñöţ šáṽéð: {{message}}⟧"
+     },
+     "detail": {
+       "unavailable": "⟦Ţĥíš ṽíéŵ íš ñöţ áṽáíļáƀļé.⟧",
+@@ -615,7 +622,8 @@
+         "measureFn": "⟦Ṁéášüŕé⟧",
+         "measureField": "⟦Ƒíéļð⟧",
+         "label": "⟦Ļáƀéļ⟧",
+-        "format": "⟦Ñüɱƀéŕ ƒöŕɱáţ⟧"
++        "format": "⟦Ñüɱƀéŕ ƒöŕɱáţ⟧",
++        "viewId": "⟦Šáṽéð ṽíéŵ⟧"
+       }
+     },
+     "chart": {
+@@ -632,7 +640,8 @@
+         "groupBy": "⟦Ĝŕöüþ ƀý⟧",
+         "groupField": "⟦Ĝŕöüþ ƀý⟧",
+         "period": "⟦Þéŕíöð⟧",
+-        "kind": "⟦Çĥáŕţ ķíñð⟧"
++        "kind": "⟦Çĥáŕţ ķíñð⟧",
++        "viewId": "⟦Šáṽéð ṽíéŵ⟧"
+       }
+     },
+     "calendar": {
+@@ -909,6 +918,22 @@
+           "orientation": "⟦Öŕíéñţáţíöñ⟧"
+         }
+       }
++    },
++    "computed": {
++      "afterSave": "⟦Çáļçüļáţéð áƒţéŕ šáṽíñĝ⟧",
++      "error": "⟦Ţĥíš ṽáļüé çöüļð ñöţ ƀé çáļçüļáţéð.⟧",
++      "partial": "⟦* Ɓášéð öñļý öñ ţĥé ŕéçöŕðš ýöü ɱáý šéé.⟧",
++      "partialMark": "⟦Ɓášéð öñļý öñ ţĥé ŕéçöŕðš ýöü ɱáý šéé⟧",
++      "stale": "⟦… Ɓéíñĝ çáļçüļáţéð áĝáíñ; ţĥé ļášţ ṽáļüé íš šĥöŵñ.⟧",
++      "staleMark": "⟦Ɓéíñĝ çáļçüļáţéð áĝáíñ⟧",
++      "filling": "⟦Ţĥíš ƒíéļð íš ƀéíñĝ çáļçüļáţéð. Ţĥé ŕéçöŕðš áþþéáŕ ĥéŕé áš šööñ áš íţ íš ŕéáðý.⟧",
++      "fillingShort": "⟦Ɓéíñĝ çáļçüļáţéð⟧",
++      "withoutSort": "⟦Šĥöŵ ŵíţĥöüţ šöŕţíñĝ⟧",
++      "withoutFilter": "⟦Šĥöŵ ŵíţĥöüţ ţĥé ƒíļţéŕ⟧"
++    },
++    "view": {
++      "unavailable": "⟦Ţĥíš ṽíéŵ íš ñöţ áṽáíļáƀļé ţö ýöü⟧",
++      "tooComplex": "⟦Ţĥé ƒíļţéŕ öƒ ţĥíš ṽíéŵ áñð ţĥé ƒíļţéŕ öƒ ţĥíš ƀļöçķ áŕé ţöö ļáŕĝé ţöĝéţĥéŕ.⟧"
+     }
+   },
+   "builder": {
+@@ -931,7 +956,13 @@
+       "removeLanguage": "⟦Ŕéɱöṽé {{lang}}⟧",
+       "expr": {
+         "asJson": "⟦Ţĥíš çöñðíţíöñ çáññöţ ƀé šĥöŵñ áš ŕüļéš. Éðíţ íţ áš ĴŠÖÑ.⟧",
+-        "json": "⟦Çöñðíţíöñ áš ĴŠÖÑ⟧"
++        "json": "⟦Çöñðíţíöñ áš ĴŠÖÑ⟧",
++        "tabs": "⟦Ŵáý ţö ŵŕíţé ţĥé çöñðíţíöñ⟧",
++        "rules": "⟦Ŕüļéš⟧",
++        "formula": "⟦Ƒöŕɱüļá⟧",
++        "formulaLabel": "⟦Çöñðíţíöñ áš á ƒöŕɱüļá⟧",
++        "replaces": "⟦Å çöŕŕéçţ ƒöŕɱüļá ŕéþļáçéš ţĥé çöñðíţíöñ ţĥáţ íš šéţ ñöŵ.⟧",
++        "notCondition": "⟦Ţĥíš ƒöŕɱüļá íš çöŕŕéçţ ƀüţ çáññöţ ƀé üšéð áš á çöñðíţíöñ. Çöɱþáŕé ƒíéļðš ŵíţĥ ƒíẋéð ṽáļüéš öñļý.⟧"
+       },
+       "operand": {
+         "kind": "⟦Ķíñð⟧",
+@@ -989,6 +1020,19 @@
+         "edit": "⟦Éðíţ⟧",
+         "asc": "⟦Åšçéñðíñĝ⟧",
+         "desc": "⟦Ðéšçéñðíñĝ⟧"
++      },
++      "view": {
++        "none": "⟦Ţĥéŕé íš ñö šáṽéð ṽíéŵ öƒ ţĥíš ŕéçöŕð ţýþé ýéţ.⟧",
++        "fromView": "⟦Çöɱéš ƒŕöɱ ţĥé ṽíéŵ⟧"
++      },
++      "valueKind": {
++        "label": "⟦Ṽáļüé ķíñð⟧",
++        "value": "⟦Ṽáļüé⟧",
++        "page": "⟦Þáĝé þáŕáɱéţéŕ⟧",
++        "user": "⟦Ţĥé çüŕŕéñţ üšéŕ⟧",
++        "today": "⟦Ţöðáý⟧",
++        "now": "⟦Ñöŵ⟧",
++        "pageName": "⟦Ñáɱé öƒ ţĥé þáĝé þáŕáɱéţéŕ⟧"
+       }
+     },
+     "title": "⟦Ɓüíļðéŕ⟧",
+@@ -1009,7 +1053,8 @@
+       "data": "⟦Ðáţá⟧",
+       "roles": "⟦Ŕöļéš⟧",
+       "versions": "⟦Ṽéŕšíöñš⟧",
+-      "theme": "⟦Ţĥéɱé⟧"
++      "theme": "⟦Ţĥéɱé⟧",
++      "views": "⟦Ṽíéŵš⟧"
+     },
+     "previewBanner": "⟦Þŕéṽíéŵ öƒ ýöüŕ ðŕáƒţ. Öţĥéŕš šéé ţĥé þüƀļíšĥéð ṽéŕšíöñ üñţíļ ýöü þüƀļíšĥ.⟧",
+     "previewLoading": "⟦Ļöáðíñĝ ţĥé þŕéṽíéŵ…⟧",
+@@ -1199,6 +1244,83 @@
+         "id": "⟦Íð öƒ öþţíöñ {{n}}⟧",
+         "remove": "⟦Ŕéɱöṽé öþţíöñ {{n}}⟧",
+         "add": "⟦Åðð áñ öþţíöñ⟧"
++      },
++      "formula": {
++        "computed": {
++          "title": "⟦Çöɱþüţéð ṽáļüé⟧",
++          "on": "⟦Çáļçüļáţé ţĥíš ƒíéļð⟧",
++          "label": "⟦Ƒöŕɱüļá⟧",
++          "excludes": "⟦Å çáļçüļáţéð ƒíéļð çáññöţ ƀé ŕéɋüíŕéð, üñíɋüé, ñüɱƀéŕéð öŕ ĥáṽé á ðéƒáüļţ. Ţĥéšé šéţţíñĝš áŕé ŕéɱöṽéð ŵĥéñ ýöü šáṽé.⟧",
++          "readOnly": "⟦Ţĥíš ƒíéļð íš çáļçüļáţéð: {{formula}}⟧"
++        },
++        "mode": {
++          "save": "⟦Çáļçüļáţéð ŵĥéñ á ŕéçöŕð íš šáṽéð.⟧",
++          "read": "⟦Çáļçüļáţéð éáçĥ ţíɱé íţ íš šĥöŵñ. Ļíšţš çáññöţ šöŕţ, ƒíļţéŕ öŕ ţöţáļ ƀý íţ.⟧",
++          "job": "⟦Šţöŕéð áñð çáļçüļáţéð áĝáíñ ŵĥéñ ţĥé ŕéļáţéð ŕéçöŕðš çĥáñĝé.⟧"
++        },
++        "stored": {
++          "label": "⟦Šţöŕé ţĥé ŕéšüļţ⟧",
++          "hint": "⟦Ñééðéð ţö šöŕţ, ƒíļţéŕ áñð ţöţáļ ƀý ţĥíš ƒíéļð.⟧",
++          "confirmTitle": "⟦Šţöŕé ţĥé ŕéšüļţ öƒ ţĥíš ƒöŕɱüļá?⟧",
++          "confirm": "⟦Ţĥé ŕéšüļţ íš çáļçüļáţéð ƒŕöɱ áļļ ŕéçöŕðš. Éṽéŕýöñé ŵĥö çáñ šéé ţĥíš ƒíéļð šééš ţĥé ŕéšüļţ, éṽéñ ŵĥéñ šöɱé öƒ ţĥöšé ŕéçöŕðš áŕé ĥíððéñ ƒŕöɱ ţĥéɱ.⟧",
++          "accept": "⟦Šţöŕé ţĥé ŕéšüļţ⟧",
++          "cancel": "⟦Çáñçéļ⟧",
++          "refused": "⟦Ţĥíš ƒöŕɱüļá çáññöţ ƀé šţöŕéð: íţ üšéš ţĥé çüŕŕéñţ ţíɱé öŕ üšéŕ, öŕ á ƒíéļð ţĥáţ íš öñļý çáļçüļáţéð ŵĥéñ šĥöŵñ.⟧"
++        },
++        "default": {
++          "title": "⟦Ðéƒáüļţ ṽáļüé⟧",
++          "on": "⟦Ƒíļļ íñ ñéŵ ŕéçöŕðš⟧",
++          "label": "⟦Ƒöŕɱüļá⟧",
++          "optionHint": "⟦Ĝíṽé ţĥé íð öƒ áñ öþţíöñ íñ ɋüöţéš.⟧"
++        },
++        "showWhen": {
++          "title": "⟦Šĥöŵ ŵĥéñ⟧",
++          "on": "⟦Šĥöŵ ţĥíš ƒíéļð öñļý ŵĥéñ á ƒöŕɱüļá íš ţŕüé⟧",
++          "label": "⟦Ƒöŕɱüļá⟧",
++          "requiredShown": "⟦Å ŕéɋüíŕéð ƒíéļð šţáýš ṽíšíƀļé üñţíļ íţ ĥáš á ṽáļüé.⟧"
++        },
++        "pattern": {
++          "title": "⟦Ñüɱƀéŕ þáţţéŕñ⟧",
++          "on": "⟦Ñüɱƀéŕ ñéŵ ŕéçöŕðš⟧",
++          "label": "⟦Þáţţéŕñ⟧",
++          "hint": "⟦Ûšé {YYYY}, {YY}, {MM} áñð öñé {seq} öŕ {seq:5}. Éẋáɱþļé: ÍÑṼ-{YYYY}-{seq:5}⟧",
++          "invalid": "⟦Ûšé ļéţţéŕš, ðíĝíţš, šþáçéš áñð / _ . -, áñð éẋáçţļý öñé {seq}. Åţ ɱöšţ 60 çĥáŕáçţéŕš.⟧",
++          "example": "⟦Éẋáɱþļé: {{number}}⟧",
++          "dateField": "⟦Ðáţé üšéð⟧",
++          "created": "⟦Ţĥé ðáý ţĥé ŕéçöŕð íš çŕéáţéð⟧",
++          "perField": "⟦Çöüñţ šéþáŕáţéļý ƒöŕ éáçĥ⟧",
++          "oneCounter": "⟦Öñé çöüñţéŕ ƒöŕ áļļ⟧"
++        },
++        "indexed": "⟦Íñðéẋ ţĥíš ƒíéļð (ñééðéð ƀý šţöŕéð çáļçüļáţíöñš öṽéŕ íţ)⟧"
++      },
++      "rules": {
++        "title": "⟦Ŕüļéš⟧",
++        "hint": "⟦Å ŕéçöŕð çáñ öñļý ƀé šáṽéð ŵĥéñ éṽéŕý ŕüļé íš ţŕüé.⟧",
++        "none": "⟦Ñö ŕüļéš ýéţ.⟧",
++        "add": "⟦Åðð á ŕüļé⟧",
++        "full": "⟦Å ŕéçöŕð ţýþé ĥáš áţ ɱöšţ 50 ŕüļéš.⟧",
++        "formula": "⟦Ƒöŕɱüļá ţĥáţ ɱüšţ ƀé ţŕüé⟧",
++        "message": "⟦Ṁéššáĝé ŵĥéñ íţ íš ñöţ⟧",
++        "field": "⟦Šĥöŵ ţĥé ɱéššáĝé áţ⟧",
++        "wholeRecord": "⟦Ţĥé ŵĥöļé ŕéçöŕð⟧",
++        "save": "⟦Šáṽé ŕüļé⟧",
++        "edit": "⟦Çĥáñĝé ŕüļé {{n}}⟧",
++        "remove": "⟦Ŕéɱöṽé ŕüļé {{n}}⟧",
++        "confirmRemove": "⟦Ŕéɱöṽé ţĥíš ŕüļé? Ŕéçöŕðš áŕé ţĥéñ šáṽéð ŵíţĥöüţ ţĥíš çĥéçķ.⟧"
++      },
++      "status": {
++        "filling": "⟦Ɓéíñĝ çáļçüļáţéð: {{done}} öƒ {{total}}⟧",
++        "fillingOpen": "⟦Ɓéíñĝ çáļçüļáţéð⟧",
++        "failed": "⟦Ţĥé çáļçüļáţíöñ ƒáíļéð ({{code}}).⟧",
++        "retry": "⟦Çáļçüļáţé {{name}} áĝáíñ⟧"
++      },
++      "formulaIssue": {
++        "invalid_formula": "⟦Å ƒöŕɱüļá öƒ ţĥíš íţéɱ íš ñöţ çöŕŕéçţ.⟧",
++        "formula_type": "⟦Å ƒöŕɱüļá ĝíṽéš áñöţĥéŕ ţýþé ţĥáñ íţ ɱüšţ.⟧",
++        "formula_cycle": "⟦Ţĥíš ƒíéļð íš çáļçüļáţéð ƒŕöɱ íţšéļƒ, ðíŕéçţļý öŕ ţĥŕöüĝĥ öţĥéŕ ƒíéļðš.⟧",
++        "too_many_formulas": "⟦Ţĥéŕé áŕé ţöö ɱáñý ƒöŕɱüļáš: áţ ɱöšţ 100 íñ á ŕéçöŕð ţýþé áñð 1,000 íñ áļļ.⟧",
++        "needs_index": "⟦Å ŕéƒéŕéñçé ƒíéļð ţĥíš šţöŕéð çáļçüļáţíöñ ƒöļļöŵš ɱüšţ ƀé íñðéẋéð. Çĥáñĝé ţĥáţ ƒíéļð áñð ţüŕñ öñ \"Íñðéẋ ţĥíš ƒíéļð\".⟧",
++        "invalid_setting": "⟦Ţŵö šéţţíñĝš öƒ ţĥíš íţéɱ ðö ñöţ ĝö ţöĝéţĥéŕ.⟧"
+       }
+     },
+     "roles": {
+@@ -1357,6 +1479,130 @@
+       "iconTooLarge": "⟦Ţĥé áþþ íçöñ ɱáðé ƒŕöɱ ţĥíš íɱáĝé íš ļáŕĝéŕ ţĥáñ 512 ķƁ. Ûšé á šíɱþļéŕ íɱáĝé, ƒöŕ éẋáɱþļé öñé ŵíţĥ ƒéŵéŕ çöļöüŕš öŕ ðéţáíļš.⟧",
+       "unreadable": "⟦Ţĥé íɱáĝé çöüļð ñöţ ƀé ŕéáð.⟧",
+       "uploadFailed": "⟦Ţĥé üþļöáð ƒáíļéð áñð ñöţĥíñĝ ŵáš çĥáñĝéð. {{detail}}⟧"
++    },
++    "assist": {
++      "open": "⟦Ðéšçŕíƀé íţ⟧",
++      "title": "⟦Ðéšçŕíƀé ŵĥáţ ýöü ŵáñţ⟧",
++      "badge": "⟦ÅÍ⟧",
++      "loading": "⟦Ļöáðíñĝ…⟧",
++      "help": "⟦Ţĥé ÅÍ þŕöþöšéš çĥáñĝéš ţö ýöüŕ ðŕáƒţ. Ñöţĥíñĝ çĥáñĝéš üñţíļ ýöü áþþļý ţĥéɱ.⟧",
++      "reads": "⟦Íţ ŕéáðš ţĥé þáŕţš öƒ ţĥé ðŕáƒţ ýöü ɱáý çĥáñĝé. Íţ ñéṽéŕ ŕéáðš ýöüŕ ŕéçöŕðš.⟧",
++      "description": "⟦Ŵĥáţ šĥöüļð ƀé ɱáðé öŕ çĥáñĝéð?⟧",
++      "descriptionHint": "⟦Ƒöŕ éẋáɱþļé: á þáĝé ţĥáţ ļíšţš öþéñ ðéáļš ŵíţĥ ţĥéíŕ áɱöüñţ · öŕ: á ƒíéļð \"Þŕíöŕíţý\" öñ çöɱþáñíéš ŵíţĥ ţĥŕéé çĥöíçéš⟧",
++      "counter": "⟦{{count}} öƒ {{max}} çĥáŕáçţéŕš⟧",
++      "focus": {
++        "label": "⟦Ŵĥáţ íš íţ áƀöüţ?⟧",
++        "page": "⟦Þáĝéš áñð ɱéñü⟧",
++        "data": "⟦Ŕéçöŕð ţýþéš áñð ƒíéļðš⟧",
++        "workflow": "⟦Å ŵöŕķƒļöŵ⟧",
++        "any": "⟦Åñýţĥíñĝ⟧"
++      },
++      "onlyPage": "⟦Öñļý ţĥé öþéñ þáĝé: {{title}}⟧",
++      "invalidFirst": "⟦Šöɱé šéţţíñĝš íñ ţĥé ƀüíļðéŕ áŕé ñöţ ṽáļíð ýéţ. Çöŕŕéçţ ţĥéɱ ƒíŕšţ.⟧",
++      "propose": "⟦Þŕöþöšé⟧",
++      "cancel": "⟦Çáñçéļ⟧",
++      "working": "⟦Ţĥé ÅÍ íš ŵöŕķíñĝ öñ íţ. Ţĥíš çáñ ţáķé á ɱíñüţé.⟧",
++      "stop": "⟦Šţöþ ŵáíţíñĝ⟧",
++      "nothing": "⟦Ñöţĥíñĝ ŵáš þŕöþöšéð.⟧",
++      "says": "⟦Ţĥé ÅÍ šáýš:⟧",
++      "proposal": {
++        "title": "⟦Þŕöþöšéð çĥáñĝéš⟧",
++        "changes": "⟦Ŵĥáţ çĥáñĝéš⟧",
++        "problems": "⟦Þŕöƀļéɱš⟧",
++        "discard": "⟦Ðíšçáŕð⟧",
++        "edit": "⟦Çĥáñĝé ţĥé ŕéɋüéšţ⟧",
++        "apply": "⟦Åþþļý ţö ţĥé ðŕáƒţ⟧",
++        "askAgain": "⟦Åšķ áĝáíñ⟧",
++        "askWithProblems": "⟦Åšķ áĝáíñ ŵíţĥ ţĥéšé þŕöƀļéɱš⟧",
++        "detail": "⟦Ţéçĥñíçáļ ðéţáíļ⟧"
++      },
++      "op": {
++        "add": "⟦Åððéð: {{kind}} \"{{name}}\"⟧",
++        "update": "⟦Çĥáñĝéð: {{kind}} \"{{name}}\"⟧",
++        "remove": "⟦Ŕéɱöṽéð: {{kind}} \"{{name}}\"⟧",
++        "restore": "⟦Ɓŕöüĝĥţ ƀáçķ: {{kind}} \"{{name}}\"⟧"
++      },
++      "kind": {
++        "page": "⟦þáĝé⟧",
++        "nav_item": "⟦ɱéñü íţéɱ⟧",
++        "theme": "⟦ţĥéɱé⟧",
++        "record_type": "⟦ŕéçöŕð ţýþé⟧",
++        "field": "⟦ƒíéļð⟧",
++        "workflow": "⟦ŵöŕķƒļöŵ⟧",
++        "view": "⟦šáṽéð ṽíéŵ⟧",
++        "data_source": "⟦ðáţá šöüŕçé⟧",
++        "other": "⟦íţéɱ⟧"
++      },
++      "group": {
++        "stops": "⟦Ţĥéšé šţöþ ţĥé þŕöþöšáļ ƒŕöɱ ƀéíñĝ áþþļíéð⟧",
++        "confirm": "⟦Ŕéáð ţĥíš ƀéƒöŕé ýöü áþþļý⟧",
++        "left": "⟦Ļéƒţ öüţ öƒ ţĥé þŕöþöšáļ⟧",
++        "draft": "⟦Ţĥéšé šţáý áš þŕöƀļéɱš íñ ţĥé ðŕáƒţ áñð šţöþ þüƀļíšĥíñĝ⟧"
++      },
++      "issue": {
++        "block_settings": "⟦{{name}}: ţĥé šéţţíñĝš öƒ ţĥé ƀļöçķ \"{{block}}\" áŕé ñöţ ṽáļíð⟧",
++        "feature_off": "⟦{{name}}: ţĥíš ñééðš á ƒüñçţíöñ ţĥáţ íš šŵíţçĥéð öƒƒ⟧",
++        "tags_removed": "⟦{{name}}: ţĥé ƒíéļð ļöšéš íţš ţáĝš. Ŕöļéš ţĥáţ ĥíðé öŕ ļöçķ íţ ƀý á ţáĝ ñö ļöñĝéŕ ðö.⟧",
++        "kind_not_allowed": "⟦Å çĥáñĝé ýöü ɱáý ñöţ ɱáķé ŵáš ļéƒţ öüţ⟧",
++        "invalid_id": "⟦Å çĥáñĝé ŵíţĥ áñ üñķñöŵñ ţáŕĝéţ ŵáš ļéƒţ öüţ⟧",
++        "too_many_ops": "⟦Ţĥé þŕöþöšáļ ŵáš ţöö ļöñĝ. Åšķ ƒöŕ ļéšš áţ öñçé.⟧",
++        "other": "⟦{{name}}: á ŕüļé öƒ ţĥé çöñƒíĝüŕáţíöñ íš ñöţ ɱéţ ({{code}})⟧",
++        "roles_removed": "⟦{{name}}: ţĥíš íš ñö ļöñĝéŕ ķéþţ ţö çéŕţáíñ ŕöļéš. Éṽéŕýöñé ŵíļļ šéé íţ.⟧",
++        "roles_widened": "⟦{{name}}: ɱöŕé ŕöļéš ŵíļļ šéé ţĥíš: {{roles}}⟧",
++        "stored_result": "⟦{{name}}: ţĥé ŕéšüļţ íš çáļçüļáţéð ƒŕöɱ áļļ ŕéçöŕðš áñð šţöŕéð. Éṽéŕýöñé ŵĥö çáñ šéé ţĥíš ƒíéļð šééš íţ, éṽéñ ŵĥéñ šöɱé öƒ ţĥöšé ŕéçöŕðš áŕé ĥíððéñ ƒŕöɱ ţĥéɱ.⟧"
++      },
++      "confirmTags": "⟦Í ĥáṽé ŕéáð ţĥíš áñð ŵáñţ íţ áñýŵáý⟧",
++      "blocked": "⟦Çáññöţ ƀé áþþļíéð: šéé ţĥé þŕöƀļéɱš.⟧",
++      "preview": {
++        "banner": "⟦Ţĥíš íš á þŕöþöšáļ ƀý ţĥé ÅÍ. Íţ íš ñöţ íñ ýöüŕ ðŕáƒţ ýéţ.⟧",
++        "page": "⟦Þáĝé⟧",
++        "none": "⟦Ţĥíš þŕöþöšáļ çĥáñĝéš ñö þáĝé, šö ţĥéŕé íš ñöţĥíñĝ ţö šĥöŵ ĥéŕé.⟧",
++        "hidden": "⟦Ýöüŕ ŕöļéš ðö ñöţ šéé ţĥíš þáĝé, šö íţ çáññöţ ƀé šĥöŵñ ĥéŕé.⟧",
++        "unlinked": "⟦Ñö ɱéñü íţéɱ öŕ ƀüţţöñ öþéñš ţĥíš þáĝé ýéţ.⟧"
++      },
++      "stale": "⟦Ţĥé ðŕáƒţ ŵáš çĥáñĝéð áƒţéŕ ţĥíš þŕöþöšáļ ŵáš ɱáðé, šö íţ çáññöţ ƀé áþþļíéð.⟧",
++      "refused": "⟦Ţĥé þŕöþöšáļ ŵáš ñöţ áþþļíéð. {{reason}}⟧",
++      "applied": "⟦Åþþļíéð ţö ýöüŕ ðŕáƒţ. Ñöƀöðý éļšé šééš íţ ƀéƒöŕé ýöü þüƀļíšĥ.⟧",
++      "problemsText": "⟦Þŕöƀļéɱš ŵíţĥ ţĥé ļášţ þŕöþöšáļ:⟧",
++      "error": {
++        "off": "⟦ÅÍ ĥéļþ íš ñöţ šŵíţçĥéð öñ ĥéŕé áñý ɱöŕé.⟧",
++        "forbidden": "⟦Ýöü ɱáý ñöţ çĥáñĝé ţĥíš ķíñð öƒ ţĥíñĝ. Çĥööšé šöɱéţĥíñĝ éļšé.⟧",
++        "pageGone": "⟦Ţĥé öþéñ þáĝé íš ñö ļöñĝéŕ íñ ţĥé ðŕáƒţ. Çĥööšé áñöţĥéŕ þáĝé áñð ášķ áĝáíñ.⟧",
++        "dailyLimit": "⟦Ţĥé ÅÍ ŕéɋüéšţš öƒ ţĥíš ŵöŕķšþáçé áŕé üšéð üþ ƒöŕ ţöðáý. Ţŕý áĝáíñ ţöɱöŕŕöŵ.⟧",
++        "quota": "⟦Ţĥíš ŵöŕķšþáçé ĥáš üšéð íţš ÅÍ áļļöŵáñçé ƒöŕ ţĥíš ɱöñţĥ.⟧",
++        "notSetUp": "⟦Ñö ÅÍ íš šéţ üþ ƒöŕ ţĥíš. Ñöţĥíñĝ ŵáš çĥáñĝéð.⟧",
++        "unavailable": "⟦Ţĥé ÅÍ çáññöţ ƀé ŕéáçĥéð ŕíĝĥţ ñöŵ. Ţŕý áĝáíñ íñ á ƒéŵ ɱíñüţéš.⟧",
++        "declined": "⟦Ţĥé ÅÍ ðéçļíñéð ţĥíš ŕéɋüéšţ. Ðéšçŕíƀé íţ íñ áñöţĥéŕ ŵáý.⟧",
++        "busy": "⟦Ţöö ɱüçĥ íš ĝöíñĝ öñ ŕíĝĥţ ñöŵ. Ţŕý áĝáíñ íñ á ɱíñüţé.⟧",
++        "readOnly": "⟦Ţĥíš ŵöŕķšþáçé çáññöţ ƀé çĥáñĝéð üñţíļ ţĥé þáýɱéñţ íš ɱáðé.⟧",
++        "changed": "⟦Ţĥé ðŕáƒţ ķééþš çĥáñĝíñĝ. Ŵáíţ üñţíļ ţĥé öţĥéŕ þéŕšöñ íš ðöñé, ţĥéñ ášķ áĝáíñ.⟧",
++        "tooLong": "⟦Ñö áñšŵéŕ çáɱé íñ ţíɱé. Åšķ ƒöŕ šöɱéţĥíñĝ šɱáļļéŕ.⟧",
++        "failed": "⟦Ţĥé ɋüéšţíöñ çöüļð ñöţ ƀé áñšŵéŕéð. Ţŕý áĝáíñ.⟧"
++      },
++      "parts": {
++        "added": "⟦Åððéð: {{names}}⟧",
++        "changed": "⟦Çĥáñĝéð: {{names}}⟧",
++        "removed": "⟦Ŕéɱöṽéð: {{names}}⟧"
++      },
++      "part": {
++        "name": "⟦ñáɱé⟧",
++        "roles": "⟦ŕöļéš⟧",
++        "filter": "⟦ƒíļţéŕ⟧",
++        "columns": "⟦çöļüɱñš⟧",
++        "sort": "⟦šöŕţ⟧",
++        "groupBy": "⟦ĝŕöüþíñĝ⟧",
++        "measures": "⟦ɱéášüŕéš⟧",
++        "computed": "⟦çáļçüļáţíöñ⟧",
++        "defaultValue": "⟦ðéƒáüļţ ṽáļüé⟧",
++        "showWhen": "⟦šĥöŵ ŵĥéñ⟧",
++        "rules": "⟦ŕüļéš⟧",
++        "tags": "⟦ţáĝš⟧",
++        "options": "⟦öþţíöñš⟧",
++        "required": "⟦ŕéɋüíŕéð⟧",
++        "order": "⟦öŕðéŕ⟧",
++        "other": "⟦öţĥéŕ šéţţíñĝš⟧",
++        "block": "⟦ƀļöçķ \"{{type}}\"⟧"
++      }
+     }
+   },
+   "billing": {
+@@ -1723,7 +1969,12 @@
+         "recordsRefused": "⟦Å ţéɱþļáţé ĥáš ñö ŕéçöŕðš.⟧",
+         "builder": "⟦Ţéɱþļáţé ƀüíļðéŕ⟧",
+         "themeUploadRefused": "⟦Å ţéɱþļáţé'š ţĥéɱé íš éðíţéð ŵíţĥöüţ ƒíļéš. Šéţ ţĥé ñáɱé áñð ţĥé çöļöüŕš ĥéŕé; ţĥé ţéñáñţ áððš íţš öŵñ ļöĝö áñð íçöñ.⟧"
+-      }
++      },
++      "assist": {
++        "reads": "⟦Íţ ŕéáðš ţĥíš ţéɱþļáţé öñļý, ñéṽéŕ ţĥé ðáţá öƒ á çüšţöɱéŕ.⟧",
++        "dailyLimit": "⟦Ýöü ĥáṽé üšéð ýöüŕ 200 ÅÍ ŕéɋüéšţš ƒöŕ ţöðáý. Ţŕý áĝáíñ ţöɱöŕŕöŵ.⟧"
++      },
++      "viewsNote": "⟦Å ŵöŕķšþáçé ñééðš ţĥé ƒüñçţíöñ \"Šáṽéð ṽíéŵš\". Ŵíţĥöüţ íţ, á ƀļöçķ ŵíţĥ á ṽíéŵ šáýš ţĥáţ ţĥé ṽíéŵ íš ñöţ áṽáíļáƀļé.⟧"
+     },
+     "upgradesPage": {
+       "notAllowed": "⟦Ýöüŕ ŕöļé ɱáý ñöţ ŕüñ üþĝŕáðéš.⟧",
+@@ -2619,7 +2870,8 @@
+       "relation_too_deep": "⟦Ţĥé ñáɱé ƒöļļöŵš ɱöŕé ţĥáñ ţŵö ŕéļáţíöñš, ŵĥíçĥ íš ñöţ áļļöŵéð.⟧",
+       "not_allowed_here": "⟦Ţĥíš ƒíéļð, ṽáŕíáƀļé, ƒüñçţíöñ öŕ ŴĤÉŔÉ çöñðíţíöñ çáññöţ ƀé üšéð íñ ţĥíš þļáçé.⟧",
+       "money_needs_round": "⟦Å ɱöñéý ŕéšüļţ ɱüšţ ƀé ŕöüñðéð ŵíţĥ ŔÖÛÑÐ, ŔÖÛÑÐÛÞ öŕ ŔÖÛÑÐÐÖŴÑ.⟧",
+-      "where_not_filterable": "⟦Ţĥé ŴĤÉŔÉ çöñðíţíöñ íš ţöö çöɱþļéẋ ţö ŕüñ áš á ƒíļţéŕ öñ ţĥé ŕéļáţéð ŕéçöŕðš.⟧"
++      "where_not_filterable": "⟦Ţĥé ŴĤÉŔÉ çöñðíţíöñ íš ţöö çöɱþļéẋ ţö ŕüñ áš á ƒíļţéŕ öñ ţĥé ŕéļáţéð ŕéçöŕðš.⟧",
++      "invalid_setting": "⟦Ţĥíš ƒöŕɱüļá çáññöţ ƀé üšéð ŵíţĥ ţĥéšé šéţţíñĝš.⟧"
+     },
+     "error": {
+       "div_zero": "⟦Ţĥé ƒöŕɱüļá ðíṽíðéš ƀý žéŕö.⟧",
+@@ -2692,6 +2944,41 @@
+       "VALUE": "⟦Ŕéţüŕñš ţĥé ñüɱƀéŕ ţĥáţ á ţéẋţ ŵŕíţéš.⟧",
+       "WEEKDAY": "⟦Ŕéţüŕñš ţĥé ðáý öƒ ţĥé ŵééķ öƒ á ðáţé, 1 ƒöŕ Ṁöñðáý ţö 7 ƒöŕ Šüñðáý.⟧",
+       "YEAR": "⟦Ŕéţüŕñš ţĥé ýéáŕ öƒ á ðáţé.⟧"
++    },
++    "editor": {
++      "hint": "⟦Ţýþé á ƒíéļð öŕ á ƒüñçţíöñ. Þŕéšš Çţŕļ+Šþáçé ƒöŕ šüĝĝéšţíöñš.⟧",
++      "suggestions": "⟦Šüĝĝéšţíöñš⟧",
++      "count_one": "⟦{{count}} šüĝĝéšţíöñ⟧",
++      "count_other": "⟦{{count}} šüĝĝéšţíöñš⟧",
++      "kind": {
++        "field": "⟦Ƒíéļð⟧",
++        "system": "⟦Šýšţéɱ ƒíéļð⟧",
++        "relation": "⟦Ŕéļáţéð ŕéçöŕð⟧",
++        "reverse": "⟦Ŕéļáţéð ŕéçöŕðš⟧",
++        "variable": "⟦Ṽáŕíáƀļé⟧",
++        "function": "⟦Ƒüñçţíöñ⟧",
++        "option": "⟦Öþţíöñ⟧"
++      },
++      "checking": "⟦Çĥéçķíñĝ…⟧",
++      "correct": "⟦Çöŕŕéçţ. Ŕéšüļţ: {{type}}⟧",
++      "place": "⟦Ļíñé {{line}}, çĥáŕáçţéŕ {{column}}⟧",
++      "goTo": "⟦Ĝö ţö ţĥé éŕŕöŕ⟧",
++      "checkFailed": "⟦Ţĥé ƒöŕɱüļá çöüļð ñöţ ƀé çĥéçķéð.⟧",
++      "retry": "⟦Çĥéçķ áĝáíñ⟧",
++      "otherIssue": "⟦Ţĥé ƒöŕɱüļá íš ñöţ áççéþţéð ĥéŕé.⟧",
++      "type": {
++        "text": "⟦Ţéẋţ⟧",
++        "number": "⟦Ñüɱƀéŕ⟧",
++        "money": "⟦Ṁöñéý⟧",
++        "boolean": "⟦Ýéš öŕ ñö⟧",
++        "date": "⟦Ðáţé⟧",
++        "dateTime": "⟦Ðáţé áñð ţíɱé⟧",
++        "duration": "⟦Ðüŕáţíöñ⟧",
++        "user": "⟦Ûšéŕ⟧",
++        "record": "⟦Ŕéçöŕð⟧",
++        "choice": "⟦Öþţíöñ⟧",
++        "list": "⟦Ļíšţ⟧"
++      }
+     }
+   },
+   "email": {
+@@ -3167,5 +3454,83 @@
+       "dependsOnRefused": "⟦Ðéþéñðš öñ á çĥáñĝé ţĥáţ ŵáš ñöţ šéñţ.⟧",
+       "idTaken": "⟦Å ŕéçöŕð ŵíţĥ ţĥíš íð áļŕéáðý éẋíšţš, šö ţĥíš ñéŵ ŕéçöŕð ŵáš ñöţ šáṽéð.⟧"
+     }
++  },
++  "views": {
++    "title": "⟦Ṽíéŵš⟧",
++    "intro": "⟦Å ṽíéŵ íš á šáṽéð ƒíļţéŕ, šöŕţ áñð šéţ öƒ çöļüɱñš. Ɓļöçķš öñ ýöüŕ þáĝéš çáñ üšé íţ.⟧",
++    "none": "⟦Ţĥéŕé áŕé ñö ṽíéŵš ýéţ.⟧",
++    "choose": "⟦Çĥööšé á ṽíéŵ, öŕ çŕéáţé á ñéŵ öñé.⟧",
++    "new": "⟦Ñéŵ ṽíéŵ⟧",
++    "create": "⟦Çŕéáţé ṽíéŵ⟧",
++    "save": "⟦Šáṽé⟧",
++    "cancel": "⟦Çáñçéļ⟧",
++    "remove": "⟦Ŕéɱöṽé⟧",
++    "name": "⟦Ñáɱé⟧",
++    "key": "⟦Šĥöŕţ ķéý⟧",
++    "keyHint": "⟦Íţ íš çĥöšéñ öñçé áñð çáññöţ ƀé çĥáñĝéð ļáţéŕ.⟧",
++    "type": "⟦Ŕéçöŕð ţýþé⟧",
++    "typeFixed": "⟦Ţĥé ŕéçöŕð ţýþé öƒ á ṽíéŵ çáññöţ ƀé çĥáñĝéð.⟧",
++    "columns": "⟦Çöļüɱñš⟧",
++    "columnsHint": "⟦Ŵíţĥöüţ çöļüɱñš, éáçĥ ƀļöçķ šĥöŵš íţš öŵñ.⟧",
++    "filter": "⟦Ƒíļţéŕ⟧",
++    "sort": "⟦Šöŕţ⟧",
++    "sortField": "⟦Ƒíéļð⟧",
++    "sortDir": "⟦Ðíŕéçţíöñ⟧",
++    "notIndexed": "⟦Ŵíţĥ ɱáñý ŕéçöŕðš, ƒíļţéŕíñĝ, šöŕţíñĝ áñð ĝŕöüþíñĝ ŵöŕķ öñļý öñ ƒíéļðš ɱáŕķéð áš íñðéẋéð. Ñöţ ɱáŕķéð: {{fields}}.⟧",
++    "unsaved": "⟦Ñöţ šáṽéð ýéţ⟧",
++    "saved": "⟦Šáṽéð⟧",
++    "confirmLeave": "⟦Ţĥé çĥáñĝéš ţö ţĥíš ṽíéŵ áŕé ñöţ šáṽéð. Ļéáṽé ţĥéɱ?⟧",
++    "confirmRemove": "⟦Ŕéɱöṽé ţĥé ṽíéŵ {{name}}?⟧",
++    "confirmRemoveUsed_one": "⟦{{name}} íš üšéð öñ {{count}} þáĝé: {{pages}}. Íţš ƀļöçķš ŵíļļ šáý ţĥáţ ţĥé ṽíéŵ íš ñöţ áṽáíļáƀļé. Ŕéɱöṽé íţ?⟧",
++    "confirmRemoveUsed_other": "⟦{{name}} íš üšéð öñ {{count}} þáĝéš: {{pages}}. Ţĥéíŕ ƀļöçķš ŵíļļ šáý ţĥáţ ţĥé ṽíéŵ íš ñöţ áṽáíļáƀļé. Ŕéɱöṽé íţ?⟧",
++    "issue": {
++      "name": "⟦Ĝíṽé ţĥé ṽíéŵ á ñáɱé.⟧",
++      "key": "⟦Ţĥé šĥöŕţ ķéý ñééðš á ļéţţéŕ ƒíŕšţ, ţĥéñ ļéţţéŕš, ðíĝíţš öŕ üñðéŕšçöŕéš.⟧",
++      "keyTaken": "⟦Ţĥíš šĥöŕţ ķéý íš áļŕéáðý üšéð.⟧",
++      "type": "⟦Çĥööšé á ŕéçöŕð ţýþé.⟧",
++      "field": "⟦Çĥööšé á ƒíéļð.⟧",
++      "missing_ref": "⟦Å ƒíéļð öƒ ţĥíš ṽíéŵ ñö ļöñĝéŕ éẋíšţš.⟧",
++      "invalid_condition": "⟦Ţĥé ƒíļţéŕ ðöéš ñöţ ƒíţ ţĥé ƒíéļðš.⟧",
++      "field_of_other_type": "⟦Å ƒíéļð ƀéļöñĝš ţö áñöţĥéŕ ŕéçöŕð ţýþé.⟧",
++      "measure_needs_number": "⟦Šüɱ áñð áṽéŕáĝé ñééð á ñüɱƀéŕ öŕ ɱöñéý ƒíéļð.⟧",
++      "not_groupable": "⟦Ŕéçöŕðš çáññöţ ƀé ĝŕöüþéð ƀý ţĥíš ƒíéļð íñ ţĥíš ŵáý.⟧",
++      "not_sortable": "⟦Ŕéçöŕðš çáññöţ ƀé šöŕţéð ƀý ţĥíš ƒíéļð.⟧",
++      "group_without_measure": "⟦Å ĝŕöüþíñĝ ñééðš áţ ļéášţ öñé ɱéášüŕé.⟧",
++      "other": "⟦Ţĥíš þáŕţ öƒ ţĥé ṽíéŵ íš ñöţ ṽáļíð.⟧"
++    },
++    "groupBy": "⟦Ĝŕöüþ ƀý⟧",
++    "thenBy": "⟦Ţĥéñ ƀý⟧",
++    "period": "⟦Þéŕíöð⟧",
++    "measures": "⟦Ṁéášüŕéš⟧",
++    "measureFn": "⟦Ṁéášüŕé⟧",
++    "measureField": "⟦Ƒíéļð⟧",
++    "count": "⟦Ñüɱƀéŕ öƒ ŕéçöŕðš⟧",
++    "roles": "⟦Öñļý ƒöŕ ţĥéšé ŕöļéš⟧",
++    "rolesHint": "⟦Ñö ŕöļé çĥöšéñ: éṽéŕýöñé ŵĥö ɱáý šéé íţš ƒíéļðš ĝéţš ţĥé ṽíéŵ.⟧",
++    "json": {
++      "open": "⟦Éðíţ áš ĴŠÖÑ⟧",
++      "close": "⟦Šĥöŵ áš ŕöŵš⟧",
++      "label": "⟦Ƒíļţéŕ áš ĴŠÖÑ⟧"
++    },
++    "preview": {
++      "title": "⟦Þŕéṽíéŵ⟧",
++      "loading": "⟦Ļöáðíñĝ ţĥé þŕéṽíéŵ…⟧",
++      "waiting": "⟦Ţĥé þŕéṽíéŵ ƒöļļöŵš ŵĥéñ ţĥé ṽíéŵ íš ṽáļíð.⟧",
++      "none": "⟦Ţĥéŕé íš ñö þŕéṽíéŵ ĥéŕé.⟧",
++      "type": "⟦Ţĥé ŕéçöŕð ţýþé íš ñöţ þüƀļíšĥéð ýéţ, öŕ ýöü ɱáý ñöţ ŕéáð íţ.⟧",
++      "field": "⟦Ţĥé ṽíéŵ ñáɱéš á ƒíéļð ţĥáţ íš ñöţ þüƀļíšĥéð ýéţ öŕ ţĥáţ ýöü ɱáý ñöţ šéé.⟧",
++      "pageParam": "⟦Å þáĝé þáŕáɱéţéŕ íš éɱþţý íñ ţĥíš þŕéṽíéŵ.⟧",
++      "totals": "⟦Ţöţáļš⟧",
++      "moreGroups": "⟦Öñļý ţĥé ƒíŕšţ {{count}} ĝŕöüþš áŕé šĥöŵñ.⟧",
++      "failed": "⟦Ţĥé þŕéṽíéŵ çöüļð ñöţ ƀé ļöáðéð.⟧",
++      "refused": {
++        "fieldNotReady": "⟦Å çáļçüļáţéð ƒíéļð íš šţíļļ ƀéíñĝ çáļçüļáţéð. Ţŕý áĝáíñ šĥöŕţļý.⟧",
++        "unknownField": "⟦Ţĥé ṽíéŵ üšéš á ƒíéļð ţĥáţ çáññöţ ƀé ƒíļţéŕéð, šöŕţéð öŕ ĝŕöüþéð, šüçĥ áš öñé çáļçüļáţéð ŵĥéñ íţ íš ŕéáð.⟧",
++        "filter": "⟦Ţĥé ƒíļţéŕ íš ţöö ļáŕĝé öŕ ðöéš ñöţ ƒíţ ţĥé ƒíéļðš.⟧",
++        "queryLimit": "⟦Ţĥéŕé áŕé ţöö ɱáñý ŕéçöŕðš ƒöŕ ţĥíš ṽíéŵ. Ṁáŕķ á ƒíéļð öƒ ţĥé ƒíļţéŕ áš íñðéẋéð.⟧",
++        "forbidden": "⟦Ýöü ɱáý ñöţ ŕéáð ţĥéšé ŕéçöŕðš.⟧",
++        "other": "⟦Ţĥé ŕéçöŕðš çöüļð ñöţ ƀé ļöáðéð.⟧"
++      }
++    }
+   }
+ }
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index c435f916b..e1d33a477 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -400,7 +400,8 @@
+         "sort": "Sort",
+         "dir": "Direction",
+         "pageSize": "Rows per page",
+-        "userFilter": "Users may filter"
++        "userFilter": "Users may filter",
++        "viewId": "Saved view"
+       },
+       "system": {
+         "id": "Id",
+@@ -436,7 +437,8 @@
+         "hasAny": "has any of",
+         "hasAll": "has all of",
+         "empty": "is empty",
+-        "notEmpty": "is not empty"
++        "notEmpty": "is not empty",
++        "in": "is one of"
+       },
+       "csv": {
+         "export": "Export",
+@@ -497,7 +499,8 @@
+         "cardFieldIds": "Card fields",
+         "filter": "Default filter",
+         "sumFieldId": "Sum per column (money field)",
+-        "pageSize": "Cards per page"
++        "pageSize": "Cards per page",
++        "viewId": "Saved view"
+       }
+     },
+     "form": {
+@@ -532,7 +535,11 @@
+         "defaultValue": "Value",
+         "defaultVar": "Page variable",
+         "defaultPayload": "Member of the payload"
+-      }
++      },
++      "fieldsShown": "Shown: {{names}}",
++      "fieldsHidden": "Hidden: {{names}}",
++      "ruleFailed": "A rule of this record type does not hold, so the record was not saved.",
++      "ruleError": "This rule could not be checked, so the record was not saved: {{message}}"
+     },
+     "detail": {
+       "unavailable": "This view is not available.",
+@@ -615,7 +622,8 @@
+         "measureFn": "Measure",
+         "measureField": "Field",
+         "label": "Label",
+-        "format": "Number format"
++        "format": "Number format",
++        "viewId": "Saved view"
+       }
+     },
+     "chart": {
+@@ -632,7 +640,8 @@
+         "groupBy": "Group by",
+         "groupField": "Group by",
+         "period": "Period",
+-        "kind": "Chart kind"
++        "kind": "Chart kind",
++        "viewId": "Saved view"
+       }
+     },
+     "calendar": {
+@@ -909,6 +918,22 @@
+           "orientation": "Orientation"
+         }
+       }
++    },
++    "computed": {
++      "afterSave": "Calculated after saving",
++      "error": "This value could not be calculated.",
++      "partial": "* Based only on the records you may see.",
++      "partialMark": "Based only on the records you may see",
++      "stale": "… Being calculated again; the last value is shown.",
++      "staleMark": "Being calculated again",
++      "filling": "This field is being calculated. The records appear here as soon as it is ready.",
++      "fillingShort": "Being calculated",
++      "withoutSort": "Show without sorting",
++      "withoutFilter": "Show without the filter"
++    },
++    "view": {
++      "unavailable": "This view is not available to you",
++      "tooComplex": "The filter of this view and the filter of this block are too large together."
+     }
+   },
+   "builder": {
+@@ -931,7 +956,13 @@
+       "removeLanguage": "Remove {{lang}}",
+       "expr": {
+         "asJson": "This condition cannot be shown as rules. Edit it as JSON.",
+-        "json": "Condition as JSON"
++        "json": "Condition as JSON",
++        "tabs": "Way to write the condition",
++        "rules": "Rules",
++        "formula": "Formula",
++        "formulaLabel": "Condition as a formula",
++        "replaces": "A correct formula replaces the condition that is set now.",
++        "notCondition": "This formula is correct but cannot be used as a condition. Compare fields with fixed values only."
+       },
+       "operand": {
+         "kind": "Kind",
+@@ -989,6 +1020,19 @@
+         "edit": "Edit",
+         "asc": "Ascending",
+         "desc": "Descending"
++      },
++      "view": {
++        "none": "There is no saved view of this record type yet.",
++        "fromView": "Comes from the view"
++      },
++      "valueKind": {
++        "label": "Value kind",
++        "value": "Value",
++        "page": "Page parameter",
++        "user": "The current user",
++        "today": "Today",
++        "now": "Now",
++        "pageName": "Name of the page parameter"
+       }
+     },
+     "title": "Builder",
+@@ -1009,7 +1053,8 @@
+       "data": "Data",
+       "roles": "Roles",
+       "versions": "Versions",
+-      "theme": "Theme"
++      "theme": "Theme",
++      "views": "Views"
+     },
+     "previewBanner": "Preview of your draft. Others see the published version until you publish.",
+     "previewLoading": "Loading the preview…",
+@@ -1199,6 +1244,83 @@
+         "id": "Id of option {{n}}",
+         "remove": "Remove option {{n}}",
+         "add": "Add an option"
++      },
++      "formula": {
++        "computed": {
++          "title": "Computed value",
++          "on": "Calculate this field",
++          "label": "Formula",
++          "excludes": "A calculated field cannot be required, unique, numbered or have a default. These settings are removed when you save.",
++          "readOnly": "This field is calculated: {{formula}}"
++        },
++        "mode": {
++          "save": "Calculated when a record is saved.",
++          "read": "Calculated each time it is shown. Lists cannot sort, filter or total by it.",
++          "job": "Stored and calculated again when the related records change."
++        },
++        "stored": {
++          "label": "Store the result",
++          "hint": "Needed to sort, filter and total by this field.",
++          "confirmTitle": "Store the result of this formula?",
++          "confirm": "The result is calculated from all records. Everyone who can see this field sees the result, even when some of those records are hidden from them.",
++          "accept": "Store the result",
++          "cancel": "Cancel",
++          "refused": "This formula cannot be stored: it uses the current time or user, or a field that is only calculated when shown."
++        },
++        "default": {
++          "title": "Default value",
++          "on": "Fill in new records",
++          "label": "Formula",
++          "optionHint": "Give the id of an option in quotes."
++        },
++        "showWhen": {
++          "title": "Show when",
++          "on": "Show this field only when a formula is true",
++          "label": "Formula",
++          "requiredShown": "A required field stays visible until it has a value."
++        },
++        "pattern": {
++          "title": "Number pattern",
++          "on": "Number new records",
++          "label": "Pattern",
++          "hint": "Use {YYYY}, {YY}, {MM} and one {seq} or {seq:5}. Example: INV-{YYYY}-{seq:5}",
++          "invalid": "Use letters, digits, spaces and / _ . -, and exactly one {seq}. At most 60 characters.",
++          "example": "Example: {{number}}",
++          "dateField": "Date used",
++          "created": "The day the record is created",
++          "perField": "Count separately for each",
++          "oneCounter": "One counter for all"
++        },
++        "indexed": "Index this field (needed by stored calculations over it)"
++      },
++      "rules": {
++        "title": "Rules",
++        "hint": "A record can only be saved when every rule is true.",
++        "none": "No rules yet.",
++        "add": "Add a rule",
++        "full": "A record type has at most 50 rules.",
++        "formula": "Formula that must be true",
++        "message": "Message when it is not",
++        "field": "Show the message at",
++        "wholeRecord": "The whole record",
++        "save": "Save rule",
++        "edit": "Change rule {{n}}",
++        "remove": "Remove rule {{n}}",
++        "confirmRemove": "Remove this rule? Records are then saved without this check."
++      },
++      "status": {
++        "filling": "Being calculated: {{done}} of {{total}}",
++        "fillingOpen": "Being calculated",
++        "failed": "The calculation failed ({{code}}).",
++        "retry": "Calculate {{name}} again"
++      },
++      "formulaIssue": {
++        "invalid_formula": "A formula of this item is not correct.",
++        "formula_type": "A formula gives another type than it must.",
++        "formula_cycle": "This field is calculated from itself, directly or through other fields.",
++        "too_many_formulas": "There are too many formulas: at most 100 in a record type and 1,000 in all.",
++        "needs_index": "A reference field this stored calculation follows must be indexed. Change that field and turn on \"Index this field\".",
++        "invalid_setting": "Two settings of this item do not go together."
+       }
+     },
+     "roles": {
+@@ -1357,6 +1479,130 @@
+       "iconTooLarge": "The app icon made from this image is larger than 512 kB. Use a simpler image, for example one with fewer colours or details.",
+       "unreadable": "The image could not be read.",
+       "uploadFailed": "The upload failed and nothing was changed. {{detail}}"
++    },
++    "assist": {
++      "open": "Describe it",
++      "title": "Describe what you want",
++      "badge": "AI",
++      "loading": "Loading…",
++      "help": "The AI proposes changes to your draft. Nothing changes until you apply them.",
++      "reads": "It reads the parts of the draft you may change. It never reads your records.",
++      "description": "What should be made or changed?",
++      "descriptionHint": "For example: a page that lists open deals with their amount · or: a field \"Priority\" on companies with three choices",
++      "counter": "{{count}} of {{max}} characters",
++      "focus": {
++        "label": "What is it about?",
++        "page": "Pages and menu",
++        "data": "Record types and fields",
++        "workflow": "A workflow",
++        "any": "Anything"
++      },
++      "onlyPage": "Only the open page: {{title}}",
++      "invalidFirst": "Some settings in the builder are not valid yet. Correct them first.",
++      "propose": "Propose",
++      "cancel": "Cancel",
++      "working": "The AI is working on it. This can take a minute.",
++      "stop": "Stop waiting",
++      "nothing": "Nothing was proposed.",
++      "says": "The AI says:",
++      "proposal": {
++        "title": "Proposed changes",
++        "changes": "What changes",
++        "problems": "Problems",
++        "discard": "Discard",
++        "edit": "Change the request",
++        "apply": "Apply to the draft",
++        "askAgain": "Ask again",
++        "askWithProblems": "Ask again with these problems",
++        "detail": "Technical detail"
++      },
++      "op": {
++        "add": "Added: {{kind}} \"{{name}}\"",
++        "update": "Changed: {{kind}} \"{{name}}\"",
++        "remove": "Removed: {{kind}} \"{{name}}\"",
++        "restore": "Brought back: {{kind}} \"{{name}}\""
++      },
++      "kind": {
++        "page": "page",
++        "nav_item": "menu item",
++        "theme": "theme",
++        "record_type": "record type",
++        "field": "field",
++        "workflow": "workflow",
++        "view": "saved view",
++        "data_source": "data source",
++        "other": "item"
++      },
++      "group": {
++        "stops": "These stop the proposal from being applied",
++        "confirm": "Read this before you apply",
++        "left": "Left out of the proposal",
++        "draft": "These stay as problems in the draft and stop publishing"
++      },
++      "issue": {
++        "block_settings": "{{name}}: the settings of the block \"{{block}}\" are not valid",
++        "feature_off": "{{name}}: this needs a function that is switched off",
++        "tags_removed": "{{name}}: the field loses its tags. Roles that hide or lock it by a tag no longer do.",
++        "kind_not_allowed": "A change you may not make was left out",
++        "invalid_id": "A change with an unknown target was left out",
++        "too_many_ops": "The proposal was too long. Ask for less at once.",
++        "other": "{{name}}: a rule of the configuration is not met ({{code}})",
++        "roles_removed": "{{name}}: this is no longer kept to certain roles. Everyone will see it.",
++        "roles_widened": "{{name}}: more roles will see this: {{roles}}",
++        "stored_result": "{{name}}: the result is calculated from all records and stored. Everyone who can see this field sees it, even when some of those records are hidden from them."
++      },
++      "confirmTags": "I have read this and want it anyway",
++      "blocked": "Cannot be applied: see the problems.",
++      "preview": {
++        "banner": "This is a proposal by the AI. It is not in your draft yet.",
++        "page": "Page",
++        "none": "This proposal changes no page, so there is nothing to show here.",
++        "hidden": "Your roles do not see this page, so it cannot be shown here.",
++        "unlinked": "No menu item or button opens this page yet."
++      },
++      "stale": "The draft was changed after this proposal was made, so it cannot be applied.",
++      "refused": "The proposal was not applied. {{reason}}",
++      "applied": "Applied to your draft. Nobody else sees it before you publish.",
++      "problemsText": "Problems with the last proposal:",
++      "error": {
++        "off": "AI help is not switched on here any more.",
++        "forbidden": "You may not change this kind of thing. Choose something else.",
++        "pageGone": "The open page is no longer in the draft. Choose another page and ask again.",
++        "dailyLimit": "The AI requests of this workspace are used up for today. Try again tomorrow.",
++        "quota": "This workspace has used its AI allowance for this month.",
++        "notSetUp": "No AI is set up for this. Nothing was changed.",
++        "unavailable": "The AI cannot be reached right now. Try again in a few minutes.",
++        "declined": "The AI declined this request. Describe it in another way.",
++        "busy": "Too much is going on right now. Try again in a minute.",
++        "readOnly": "This workspace cannot be changed until the payment is made.",
++        "changed": "The draft keeps changing. Wait until the other person is done, then ask again.",
++        "tooLong": "No answer came in time. Ask for something smaller.",
++        "failed": "The question could not be answered. Try again."
++      },
++      "parts": {
++        "added": "Added: {{names}}",
++        "changed": "Changed: {{names}}",
++        "removed": "Removed: {{names}}"
++      },
++      "part": {
++        "name": "name",
++        "roles": "roles",
++        "filter": "filter",
++        "columns": "columns",
++        "sort": "sort",
++        "groupBy": "grouping",
++        "measures": "measures",
++        "computed": "calculation",
++        "defaultValue": "default value",
++        "showWhen": "show when",
++        "rules": "rules",
++        "tags": "tags",
++        "options": "options",
++        "required": "required",
++        "order": "order",
++        "other": "other settings",
++        "block": "block \"{{type}}\""
++      }
+     }
+   },
+   "billing": {
+@@ -1723,7 +1969,12 @@
+         "recordsRefused": "A template has no records.",
+         "builder": "Template builder",
+         "themeUploadRefused": "A template's theme is edited without files. Set the name and the colours here; the tenant adds its own logo and icon."
+-      }
++      },
++      "assist": {
++        "reads": "It reads this template only, never the data of a customer.",
++        "dailyLimit": "You have used your 200 AI requests for today. Try again tomorrow."
++      },
++      "viewsNote": "A workspace needs the function \"Saved views\". Without it, a block with a view says that the view is not available."
+     },
+     "upgradesPage": {
+       "notAllowed": "Your role may not run upgrades.",
+@@ -2619,7 +2870,8 @@
+       "relation_too_deep": "The name follows more than two relations, which is not allowed.",
+       "not_allowed_here": "This field, variable, function or WHERE condition cannot be used in this place.",
+       "money_needs_round": "A money result must be rounded with ROUND, ROUNDUP or ROUNDDOWN.",
+-      "where_not_filterable": "The WHERE condition is too complex to run as a filter on the related records."
++      "where_not_filterable": "The WHERE condition is too complex to run as a filter on the related records.",
++      "invalid_setting": "This formula cannot be used with these settings."
+     },
+     "error": {
+       "div_zero": "The formula divides by zero.",
+@@ -2692,6 +2944,41 @@
+       "VALUE": "Returns the number that a text writes.",
+       "WEEKDAY": "Returns the day of the week of a date, 1 for Monday to 7 for Sunday.",
+       "YEAR": "Returns the year of a date."
++    },
++    "editor": {
++      "hint": "Type a field or a function. Press Ctrl+Space for suggestions.",
++      "suggestions": "Suggestions",
++      "count_one": "{{count}} suggestion",
++      "count_other": "{{count}} suggestions",
++      "kind": {
++        "field": "Field",
++        "system": "System field",
++        "relation": "Related record",
++        "reverse": "Related records",
++        "variable": "Variable",
++        "function": "Function",
++        "option": "Option"
++      },
++      "checking": "Checking…",
++      "correct": "Correct. Result: {{type}}",
++      "place": "Line {{line}}, character {{column}}",
++      "goTo": "Go to the error",
++      "checkFailed": "The formula could not be checked.",
++      "retry": "Check again",
++      "otherIssue": "The formula is not accepted here.",
++      "type": {
++        "text": "Text",
++        "number": "Number",
++        "money": "Money",
++        "boolean": "Yes or no",
++        "date": "Date",
++        "dateTime": "Date and time",
++        "duration": "Duration",
++        "user": "User",
++        "record": "Record",
++        "choice": "Option",
++        "list": "List"
++      }
+     }
+   },
+   "email": {
+@@ -3167,5 +3454,83 @@
+       "dependsOnRefused": "Depends on a change that was not sent.",
+       "idTaken": "A record with this id already exists, so this new record was not saved."
+     }
++  },
++  "views": {
++    "title": "Views",
++    "intro": "A view is a saved filter, sort and set of columns. Blocks on your pages can use it.",
++    "none": "There are no views yet.",
++    "choose": "Choose a view, or create a new one.",
++    "new": "New view",
++    "create": "Create view",
++    "save": "Save",
++    "cancel": "Cancel",
++    "remove": "Remove",
++    "name": "Name",
++    "key": "Short key",
++    "keyHint": "It is chosen once and cannot be changed later.",
++    "type": "Record type",
++    "typeFixed": "The record type of a view cannot be changed.",
++    "columns": "Columns",
++    "columnsHint": "Without columns, each block shows its own.",
++    "filter": "Filter",
++    "sort": "Sort",
++    "sortField": "Field",
++    "sortDir": "Direction",
++    "notIndexed": "With many records, filtering, sorting and grouping work only on fields marked as indexed. Not marked: {{fields}}.",
++    "unsaved": "Not saved yet",
++    "saved": "Saved",
++    "confirmLeave": "The changes to this view are not saved. Leave them?",
++    "confirmRemove": "Remove the view {{name}}?",
++    "confirmRemoveUsed_one": "{{name}} is used on {{count}} page: {{pages}}. Its blocks will say that the view is not available. Remove it?",
++    "confirmRemoveUsed_other": "{{name}} is used on {{count}} pages: {{pages}}. Their blocks will say that the view is not available. Remove it?",
++    "issue": {
++      "name": "Give the view a name.",
++      "key": "The short key needs a letter first, then letters, digits or underscores.",
++      "keyTaken": "This short key is already used.",
++      "type": "Choose a record type.",
++      "field": "Choose a field.",
++      "missing_ref": "A field of this view no longer exists.",
++      "invalid_condition": "The filter does not fit the fields.",
++      "field_of_other_type": "A field belongs to another record type.",
++      "measure_needs_number": "Sum and average need a number or money field.",
++      "not_groupable": "Records cannot be grouped by this field in this way.",
++      "not_sortable": "Records cannot be sorted by this field.",
++      "group_without_measure": "A grouping needs at least one measure.",
++      "other": "This part of the view is not valid."
++    },
++    "groupBy": "Group by",
++    "thenBy": "Then by",
++    "period": "Period",
++    "measures": "Measures",
++    "measureFn": "Measure",
++    "measureField": "Field",
++    "count": "Number of records",
++    "roles": "Only for these roles",
++    "rolesHint": "No role chosen: everyone who may see its fields gets the view.",
++    "json": {
++      "open": "Edit as JSON",
++      "close": "Show as rows",
++      "label": "Filter as JSON"
++    },
++    "preview": {
++      "title": "Preview",
++      "loading": "Loading the preview…",
++      "waiting": "The preview follows when the view is valid.",
++      "none": "There is no preview here.",
++      "type": "The record type is not published yet, or you may not read it.",
++      "field": "The view names a field that is not published yet or that you may not see.",
++      "pageParam": "A page parameter is empty in this preview.",
++      "totals": "Totals",
++      "moreGroups": "Only the first {{count}} groups are shown.",
++      "failed": "The preview could not be loaded.",
++      "refused": {
++        "fieldNotReady": "A calculated field is still being calculated. Try again shortly.",
++        "unknownField": "The view uses a field that cannot be filtered, sorted or grouped, such as one calculated when it is read.",
++        "filter": "The filter is too large or does not fit the fields.",
++        "queryLimit": "There are too many records for this view. Mark a field of the filter as indexed.",
++        "forbidden": "You may not read these records.",
++        "other": "The records could not be loaded."
++      }
++    }
+   }
+ }
+diff --git a/packages/i18n/src/init.ts b/packages/i18n/src/init.ts
+index 6b4761b9d..a56e5b720 100644
+--- a/packages/i18n/src/init.ts
++++ b/packages/i18n/src/init.ts
+@@ -21,6 +21,7 @@ export const NAMESPACES = [
+   'reports',
+   'limits',
+   'offlineQueue',
++  'views',
+ ] as const;
+ 
+ export type InitOptions = {
+diff --git a/packages/i18n/test/i18n.test.ts b/packages/i18n/test/i18n.test.ts
+index a3440d571..c7400446c 100644
+--- a/packages/i18n/test/i18n.test.ts
++++ b/packages/i18n/test/i18n.test.ts
+@@ -38,6 +38,7 @@ describe('catalogs', () => {
+       'knowledge',
+       'limits',
+       'offlineQueue',
++      'views',
+     ]);
+   });
+   it('ar-XB is up to date (run pnpm i18n:test-language)', () => {
 diff --git a/packages/records/src/formula/modes.ts b/packages/records/src/formula/modes.ts
 new file mode 100644
 index 000000000..2750d43a1
@@ -1181,3 +2407,1394 @@ index 000000000..71a1fce8f
 +  expect(pattern && formatPattern(pattern, '2026-12-23', 7)).toBe('INV-2026-00007');
 +  expect(parsePattern('no counter')).toBeNull();
 +});
+diff --git a/packages/ui/package.json b/packages/ui/package.json
+index 4077b5baf..d7e69f26c 100644
+--- a/packages/ui/package.json
++++ b/packages/ui/package.json
+@@ -5,6 +5,7 @@
+   "type": "module",
+   "exports": {
+     ".": "./src/index.ts",
++    "./formula-editor": "./src/formula-editor/index.ts",
+     "./styles.css": "./src/styles.css"
+   },
+   "scripts": {
+@@ -17,6 +18,7 @@
+     "@types/react-dom": "catalog:"
+   },
+   "dependencies": {
++    "@erp/i18n": "workspace:*",
+     "class-variance-authority": "catalog:",
+     "clsx": "catalog:",
+     "cmdk": "catalog:",
+diff --git a/packages/ui/src/formula-editor/FormulaEditor.tsx b/packages/ui/src/formula-editor/FormulaEditor.tsx
+new file mode 100644
+index 000000000..2061cd560
+--- /dev/null
++++ b/packages/ui/src/formula-editor/FormulaEditor.tsx
+@@ -0,0 +1,381 @@
++// The formula editor (docs: A3.3 and A4 of track TUI05): a text area with suggestions, the call's
++// signature and the first error with its place. The caller gives the names, the functions and
++// the check; nothing here knows the builder or a server.
++import { useTranslation } from '@erp/i18n';
++import {
++  type KeyboardEvent,
++  useCallback,
++  useEffect,
++  useId,
++  useLayoutEffect,
++  useRef,
++  useState,
++} from 'react';
++import { Button } from '../components/ui/button';
++import { Label } from '../components/ui/label';
++import { Textarea } from '../components/ui/textarea';
++import { cn } from '../lib/utils';
++import { callAt, type Suggestion, suggestionsAt, wordAt } from './suggest.ts';
++import type { FormulaCheckResult, FormulaEditorProps, FormulaIssueView } from './types.ts';
++
++/** Suggestions drawn at a time. */
++const SHOWN = 8;
++const TYPES = new Set([
++  'text',
++  'number',
++  'money',
++  'boolean',
++  'date',
++  'dateTime',
++  'duration',
++  'user',
++  'record',
++  'choice',
++  'list',
++]);
++
++interface Checked {
++  key: string;
++  result?: FormulaCheckResult;
++  failed?: boolean;
++}
++
++/** Calls `check` once per pause; an answer for an older text is dropped. */
++function useCheck({ value, check, checkKey, onResult, debounceMs = 300 }: FormulaEditorProps) {
++  const [retry, setRetry] = useState(0);
++  const [state, setState] = useState<Checked | null>(null);
++  const latest = useRef({ check, onResult });
++  latest.current = { check, onResult };
++  const checks = check !== undefined;
++  const key = JSON.stringify([value, checkKey ?? null, retry]);
++
++  useEffect(() => {
++    if (!checks) return;
++    latest.current.onResult?.(null);
++    if (value.trim() === '') return;
++    let old = false;
++    const timer = setTimeout(async () => {
++      setState({ key });
++      try {
++        const result = await latest.current.check?.(value);
++        if (old || !result) return;
++        setState({ key, result });
++        latest.current.onResult?.(result);
++      } catch {
++        if (!old) setState({ key, failed: true });
++      }
++    }, debounceMs);
++    return () => {
++      old = true;
++      clearTimeout(timer);
++    };
++  }, [key, checks, value, debounceMs]);
++
++  const current = checks && value.trim() !== '' && state?.key === key ? state : null;
++  return {
++    checking: current !== null && !current.result && !current.failed,
++    result: current?.result,
++    failed: current?.failed === true,
++    retry: () => setRetry((n) => n + 1),
++  };
++}
++
++/** Line and character (counted in characters, not UTF-16 units) and the marked piece of a line. */
++function placeOf(text: string, issue: FormulaIssueView) {
++  if (issue.from === undefined) return null;
++  const from = Math.min(issue.from, text.length);
++  const to = Math.max(from, Math.min(issue.to ?? from, text.length));
++  const start = text.lastIndexOf('\n', from - 1) + 1;
++  const lineStart = from === 0 ? 0 : start;
++  const end = text.indexOf('\n', to);
++  const before = Array.from(text.slice(lineStart, from));
++  return {
++    from,
++    to,
++    line: text.slice(0, from).split('\n').length,
++    column: before.length + 1,
++    before: before.slice(-30).join(''),
++    piece: Array.from(text.slice(from, to)).slice(0, 60).join(''),
++    after: Array.from(text.slice(to, end === -1 ? text.length : end))
++      .slice(0, 30)
++      .join(''),
++  };
++}
++
++export function FormulaEditor(props: FormulaEditorProps) {
++  const { value, onChange, names, functions, maxLength = 4000, disabled } = props;
++  const { t, i18n } = useTranslation('formula');
++  const auto = useId();
++  const id = props.id ?? auto;
++  const [hintId, listId, stateId] = [`${id}-hint`, `${id}-list`, `${id}-state`];
++  const area = useRef<HTMLTextAreaElement>(null);
++  const composing = useRef(false);
++  /** Where the cursor goes once the caller has handed back the accepted text. */
++  const pending = useRef<number | null>(null);
++  const [caret, setCaret] = useState(value.length);
++  const [open, setOpen] = useState(false);
++  const [active, setActive] = useState(0);
++  const { checking, result, failed, retry } = useCheck(props);
++
++  const items =
++    open && !disabled ? suggestionsAt(value, caret, names, functions, i18n.language) : [];
++  const shown = items.length > 0;
++  const index = Math.min(active, Math.max(0, items.length - 1));
++  const first = Math.max(0, Math.min(index - SHOWN + 1, items.length - SHOWN));
++  const optionId = (i: number) => `${listId}-${i}`;
++
++  const close = useCallback(() => setOpen(false), []);
++  const show = () => {
++    setActive(0);
++    setOpen(true);
++  };
++
++  useLayoutEffect(() => {
++    if (pending.current === null || area.current?.value !== value) return;
++    area.current.setSelectionRange(pending.current, pending.current);
++    pending.current = null;
++  });
++
++  // Escape belongs to the open list alone. A drawer or dialog listens on the document while the
++  // event goes down, so it is stopped one step earlier, on the window.
++  useEffect(() => {
++    if (!shown) return;
++    const stop = (event: globalThis.KeyboardEvent) => {
++      if (event.key !== 'Escape' || event.isComposing || event.target !== area.current) return;
++      event.preventDefault();
++      event.stopPropagation();
++      close();
++    };
++    window.addEventListener('keydown', stop, true);
++    return () => window.removeEventListener('keydown', stop, true);
++  }, [shown, close]);
++
++  /** After an edit: a letter, `.` or `"` opens the list; other edits keep or close it. */
++  const follow = (text: string, at: number, typed: boolean) => {
++    const before = typed ? (Array.from(text.slice(0, at)).at(-1) ?? '') : '';
++    const word = wordAt(text, at);
++    if (
++      /\p{L}/u.test(before) ||
++      (before === '.' && word.path.length > 0) ||
++      (before === '"' && word.literal)
++    )
++      show();
++    else if (!(word.literal || word.word || word.path.length)) close();
++    else setActive(0);
++  };
++
++  const accept = (item: Suggestion) => {
++    const next = value.slice(0, item.from) + item.insert + value.slice(item.to);
++    if (next.length > maxLength) return close();
++    const at = item.from + item.cursor;
++    pending.current = at;
++    setCaret(at);
++    setActive(0);
++    setOpen(item.again);
++    onChange(next);
++    area.current?.focus();
++  };
++
++  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
++    if (composing.current || event.nativeEvent.isComposing || disabled) return;
++    if (event.ctrlKey && (event.key === ' ' || event.code === 'Space')) {
++      event.preventDefault();
++      setCaret(event.currentTarget.selectionStart);
++      return show();
++    }
++    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return close();
++    if (!shown) return;
++    const to = (next: number) => {
++      event.preventDefault();
++      setActive(next);
++    };
++    const last = items.length - 1;
++    if (event.key === 'ArrowDown') to(index === last ? 0 : index + 1);
++    else if (event.key === 'ArrowUp') to(index === 0 ? last : index - 1);
++    else if (event.key === 'PageDown') to(Math.min(last, index + SHOWN));
++    else if (event.key === 'PageUp') to(Math.max(0, index - SHOWN));
++    else if (event.key === 'Enter' || event.key === 'Tab') {
++      if (event.shiftKey) return close();
++      event.preventDefault();
++      accept(items[index] as Suggestion);
++    }
++  };
++
++  const issues = props.check ? (result?.ok === false ? result.issues : []) : (props.issues ?? []);
++  const wrong = issues.length > 0 || result?.ok === false;
++  const issue = issues[0];
++  const place = issue ? placeOf(value, issue) : null;
++  const message = () => {
++    if (!issue || !i18n.exists(`formula:issue.${issue.code}`))
++      return t('formula:editor.otherIssue');
++    const covered = place ? value.slice(place.from, place.to).replace(/^"|"$/g, '') : '';
++    return t(`formula:issue.${issue.code}`, { name: issue.name ?? covered });
++  };
++  const type =
++    typeof result?.resultType === 'string'
++      ? result.resultType
++      : Object.keys((result?.resultType as object | undefined) ?? {})[0];
++
++  const call = callAt(value, caret);
++  const fn = call && functions.find((f) => f.name === call.name);
++  const current = fn && call ? Math.min(call.index, fn.params.length - 1) : -1;
++
++  return (
++    <div data-slot="formula-editor" className="flex w-full min-w-0 flex-col gap-1.5">
++      <Label htmlFor={id} className="text-sm font-semibold">
++        {props.label}
++      </Label>
++      <p id={hintId} className="text-[13px] text-muted-foreground">
++        {props.hint ?? t('formula:editor.hint')}
++      </p>
++      <Textarea
++        ref={area}
++        id={id}
++        value={value}
++        disabled={disabled}
++        maxLength={maxLength}
++        dir="ltr"
++        className="text-start font-mono"
++        spellCheck={false}
++        autoCapitalize="off"
++        autoCorrect="off"
++        autoComplete="off"
++        aria-invalid={wrong}
++        aria-describedby={`${hintId} ${stateId}`}
++        aria-autocomplete="list"
++        aria-haspopup="listbox"
++        aria-controls={listId}
++        aria-activedescendant={shown ? optionId(index) : undefined}
++        onChange={(event) => {
++          const { value: next, selectionStart } = event.currentTarget;
++          pending.current = null;
++          setCaret(selectionStart);
++          onChange(next);
++          const kind = (event.nativeEvent as InputEvent).inputType ?? '';
++          if (!composing.current) follow(next, selectionStart, !kind.startsWith('delete'));
++        }}
++        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
++        onCompositionStart={() => {
++          composing.current = true;
++        }}
++        onCompositionEnd={(event) => {
++          composing.current = false;
++          follow(event.currentTarget.value, event.currentTarget.selectionStart, true);
++        }}
++        onKeyDown={onKeyDown}
++        onClick={close}
++        onBlur={close}
++      />
++      <div
++        id={listId}
++        role="listbox"
++        aria-label={t('formula:editor.suggestions')}
++        hidden={!shown}
++        // A press in the list must not take the focus from the text area (mouse and touch).
++        onMouseDown={(event) => event.preventDefault()}
++        className="max-h-60 w-full overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
++      >
++        {items.slice(first, first + SHOWN).map((item, i) => (
++          // The text area keeps the focus and takes the keys: an option is pressed, never focused.
++          // biome-ignore lint/a11y/useKeyWithClickEvents: keys are on the text area
++          <div
++            key={`${item.kind}:${item.name}`}
++            id={optionId(first + i)}
++            role="option"
++            tabIndex={-1}
++            aria-selected={first + i === index}
++            aria-posinset={first + i + 1}
++            aria-setsize={items.length}
++            className={cn(
++              'flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-sm',
++              first + i === index && 'bg-accent text-accent-foreground',
++            )}
++            onClick={() => accept(item)}
++          >
++            <span className="min-w-0 truncate">{item.label}</span>
++            {item.name !== item.label && (
++              <span dir="ltr" className="min-w-0 truncate font-mono text-xs">
++                {item.name}
++              </span>
++            )}
++            <span className="ms-auto shrink-0 text-xs">
++              {t(`formula:editor.kind.${item.kind}`)}
++            </span>
++          </div>
++        ))}
++      </div>
++      <p role="status" className="sr-only">
++        {shown ? t('formula:editor.count', { count: items.length }) : ''}
++      </p>
++      {fn && (
++        <div data-slot="formula-signature" className="text-[13px] text-muted-foreground">
++          <code dir="ltr" className="block text-start font-mono break-words">
++            {`${fn.name}(`}
++            {fn.params.map((param, i) => (
++              <span key={param}>
++                {i > 0 && ', '}
++                {i === current ? (
++                  <strong aria-current="true" className="text-foreground underline">
++                    {param}
++                  </strong>
++                ) : (
++                  param
++                )}
++              </span>
++            ))}
++            {')'}
++          </code>
++          {i18n.exists(`formula:fn.${fn.name}`) && <p>{t(`formula:fn.${fn.name}`)}</p>}
++        </div>
++      )}
++      <div id={stateId} aria-live="polite" className="text-[13px]">
++        {checking && <p className="text-muted-foreground">{t('formula:editor.checking')}</p>}
++        {failed && <p className="text-destructive">{t('formula:editor.checkFailed')}</p>}
++        {result?.ok && type && TYPES.has(type) && (
++          <p className="text-muted-foreground">
++            {t('formula:editor.correct', { type: t(`formula:editor.type.${type}`) })}
++          </p>
++        )}
++        {wrong && (
++          <div className="text-destructive">
++            <p>{message()}</p>
++            {place && (
++              <>
++                <p>{t('formula:editor.place', { line: place.line, column: place.column })}</p>
++                <code
++                  dir="ltr"
++                  className="block text-start font-mono break-all whitespace-pre-wrap"
++                >
++                  {place.before}
++                  <mark className="bg-destructive/20 text-foreground">{place.piece || ' '}</mark>
++                  {place.after}
++                </code>
++              </>
++            )}
++          </div>
++        )}
++      </div>
++      {place && (
++        <Button
++          type="button"
++          variant="outline"
++          className="self-start"
++          disabled={disabled}
++          onClick={() => {
++            close();
++            area.current?.focus();
++            area.current?.setSelectionRange(place.from, place.to);
++            setCaret(place.from);
++          }}
++        >
++          {t('formula:editor.goTo')}
++        </Button>
++      )}
++      {failed && (
++        <Button type="button" variant="outline" className="self-start" onClick={retry}>
++          {t('formula:editor.retry')}
++        </Button>
++      )}
++    </div>
++  );
++}
+diff --git a/packages/ui/src/formula-editor/index.ts b/packages/ui/src/formula-editor/index.ts
+new file mode 100644
+index 000000000..df50985cb
+--- /dev/null
++++ b/packages/ui/src/formula-editor/index.ts
+@@ -0,0 +1,8 @@
++export { FormulaEditor } from './FormulaEditor.tsx';
++export type {
++  FormulaCheckResult,
++  FormulaEditorProps,
++  FormulaFunction,
++  FormulaIssueView,
++  FormulaName,
++} from './types.ts';
+diff --git a/packages/ui/src/formula-editor/suggest.ts b/packages/ui/src/formula-editor/suggest.ts
+new file mode 100644
+index 000000000..37dfecd04
+--- /dev/null
++++ b/packages/ui/src/formula-editor/suggest.ts
+@@ -0,0 +1,221 @@
++// What can be written at the cursor. Pure text work: the editor imports no parser, so this reads
++// only what it needs (words, text literals, brackets). The check of the caller decides what is right.
++import type { FormulaFunction, FormulaName } from './types.ts';
++
++export interface WordAt {
++  /** The piece a suggestion replaces. */
++  from: number;
++  to: number;
++  /** What stands before the cursor in that piece; in a literal, its content without the quote. */
++  word: string;
++  /** The names before the dots: `customer.region.na` has `['customer', 'region']`. */
++  path: string[];
++  /** The cursor is inside a text literal; `from` is then its opening quote. */
++  literal: boolean;
++}
++
++export interface Suggestion {
++  kind: FormulaName['kind'] | 'function' | 'option';
++  label: string;
++  /** The name or the option id. */
++  name: string;
++  from: number;
++  to: number;
++  insert: string;
++  /** Where the cursor goes, counted from `from`. */
++  cursor: number;
++  /** The list opens again after this one (a relation). */
++  again: boolean;
++}
++
++const WORD = /[\p{L}\p{M}\p{N}_]/u;
++const DOTTED_END = /[\p{L}\p{M}\p{N}_.]*$/u;
++const DOTTED_START = /^\s*([\p{L}\p{M}\p{N}_.]+)/u;
++
++interface Literal {
++  from: number;
++  /** The closing quote, or -1 when the literal is not closed. */
++  close: number;
++}
++
++/** The text literals; `""` inside one is a quote, as the language has it. */
++function literals(text: string): Literal[] {
++  const found: Literal[] = [];
++  for (let i = 0; i < text.length; i++) {
++    if (text[i] !== '"') continue;
++    let j = i + 1;
++    while (j < text.length && (text[j] !== '"' || text[j + 1] === '"'))
++      j += text[j] === '"' ? 2 : 1;
++    found.push({ from: i, close: j < text.length ? j : -1 });
++    i = j;
++  }
++  return found;
++}
++
++/** The text with every literal's inside blanked, so that brackets and words in it do not count. */
++function withoutLiterals(text: string): string {
++  let out = text;
++  for (const { from, close } of literals(text)) {
++    const end = close === -1 ? text.length : close;
++    out = out.slice(0, from + 1) + '_'.repeat(end - from - 1) + out.slice(end);
++  }
++  return out;
++}
++
++export function wordAt(text: string, caret: number): WordAt {
++  const literal = literals(text).find(
++    (l) => caret > l.from && (l.close === -1 || caret <= l.close),
++  );
++  if (literal) {
++    return {
++      from: literal.from,
++      to: literal.close === -1 ? caret : literal.close + 1,
++      word: text.slice(literal.from + 1, caret),
++      path: [],
++      literal: true,
++    };
++  }
++  const dotted = DOTTED_END.exec(text.slice(0, caret))?.[0] ?? '';
++  const path = dotted.split('.');
++  const word = path.pop() ?? '';
++  let to = caret;
++  while (to < text.length && WORD.test(text[to] as string)) to++;
++  return { from: caret - word.length, to, word, path, literal: false };
++}
++
++interface Frame {
++  /** The function name, or null for a plain bracket. */
++  name: string | null;
++  open: number;
++  index: number;
++  where: boolean;
++}
++
++/** The brackets still open at the cursor, innermost last. */
++function framesAt(text: string, caret: number): Frame[] {
++  const code = withoutLiterals(text).slice(0, caret);
++  const frames: Frame[] = [];
++  for (const m of code.matchAll(/[(),]|\bWHERE\b/g)) {
++    const top = frames[frames.length - 1];
++    if (m[0] === '(') {
++      const name = /(?<![\p{L}\p{M}\p{N}_.])[A-Z][A-Z0-9_]*$/u.exec(code.slice(0, m.index));
++      frames.push({ name: name?.[0] ?? null, open: m.index, index: 0, where: false });
++    } else if (m[0] === ')') frames.pop();
++    else if (top && m[0] === ',') top.index++;
++    else if (top) top.where = true;
++  }
++  return frames;
++}
++
++/** The call the cursor is in and which of its arguments, counted from 0. */
++export function callAt(text: string, caret: number): { name: string; index: number } | null {
++  const frame = framesAt(text, caret).findLast((f) => f.name !== null);
++  return frame?.name ? { name: frame.name, index: frame.index } : null;
++}
++
++/** The first argument of the call that opens at `open`, when it is a name. */
++const firstArgument = (text: string, open: number): string | null =>
++  DOTTED_START.exec(text.slice(open + 1))?.[1] ?? null;
++
++/**
++ * The name a literal that opens at `literalFrom` is compared with: what stands before `=` or `<>`,
++ * or the first argument of `IN`, or of `SWITCH` for a case.
++ */
++export function choiceAt(text: string, literalFrom: number): string | null {
++  const before = text.slice(0, literalFrom).trimEnd();
++  const compared = /([\p{L}\p{M}\p{N}_.]+)\s*(?:<>|(?<![<>])=)$/u.exec(before);
++  if (compared) return compared[1] as string;
++  if (!/[(,]$/.test(before)) return null;
++  const frame = framesAt(text, literalFrom).at(-1);
++  if (!frame || frame.index === 0) return null;
++  if (frame.name !== 'IN' && !(frame.name === 'SWITCH' && frame.index % 2 === 1)) return null;
++  return firstArgument(text, frame.open);
++}
++
++/** The names that stand at the cursor: after `WHERE`, those of the relation the call reads. */
++function namesAt(text: string, caret: number, names: readonly FormulaName[]) {
++  const frame = framesAt(text, caret).findLast((f) => f.where);
++  if (!frame) return names;
++  const relation = firstArgument(text, frame.open)?.split('.')[0];
++  return names.find((n) => n.name === relation)?.children?.() ?? [];
++}
++
++/**
++ * The names after `path`, and whether a relation among them may be followed further. Two
++ * references are walked at most; a reverse relation takes one field. So does a variable, counted
++ * from the last one on the path: a variable may hold variables (`trigger.record.amount`).
++ */
++function walk(path: readonly string[], names: readonly FormulaName[]) {
++  let list = names;
++  let depth = 2;
++  for (const [i, segment] of path.entries()) {
++    const step = list.find((n) => n.name === segment);
++    if (step?.kind === 'variable') depth = i + 1;
++    else if (i === 0 && step?.kind === 'reverse') depth = 1;
++    // A reverse relation is a name only by itself, never behind a dot.
++    list = i < depth ? (step?.children?.() ?? []).filter((n) => n.kind !== 'reverse') : [];
++  }
++  return { list, deeper: path.length < depth };
++}
++
++export function suggestionsAt(
++  text: string,
++  caret: number,
++  names: readonly FormulaName[],
++  functions: readonly FormulaFunction[],
++  lang: string,
++): Suggestion[] {
++  const at = wordAt(text, caret);
++  const lower = (s: string) => s.toLocaleLowerCase(lang);
++  const word = lower(at.word);
++  const scope = namesAt(text, at.literal ? at.from : caret, names);
++  const { from, to } = at;
++
++  if (at.literal) {
++    const compared = choiceAt(text, from)?.split('.');
++    const last = compared?.pop();
++    const field = compared && walk(compared, scope).list.find((n) => n.name === last);
++    const options = field?.options ?? [];
++    const starts = (o: { id: string; label: string }) =>
++      lower(o.id).startsWith(word) || lower(o.label).startsWith(word);
++    const has = (o: { id: string; label: string }) =>
++      lower(o.id).includes(word) || lower(o.label).includes(word);
++    return [...options.filter(starts), ...options.filter((o) => !starts(o) && has(o))].map((o) => {
++      const insert = `"${o.id.replaceAll('"', '""')}"`;
++      const cursor = insert.length;
++      return { kind: 'option', label: o.label, name: o.id, from, to, insert, cursor, again: false };
++    });
++  }
++
++  if (/^\p{N}/u.test(at.word)) return [];
++  const { list, deeper } = walk(at.path, scope);
++  const named = list.map((n): Suggestion => {
++    // A variable with fields is never used alone, so it is written with its dot.
++    const again =
++      (deeper && n.kind === 'relation') || (n.kind === 'variable' && n.children !== undefined);
++    const insert = again ? `${n.name}.` : n.name;
++    const cursor = insert.length;
++    return { kind: n.kind, label: n.label, name: n.name, from, to, insert, cursor, again };
++  });
++  const called = (at.path.length === 0 ? functions : []).map((f): Suggestion => {
++    const bracket = text[to] === '(';
++    const insert = bracket ? f.name : `${f.name}(`;
++    const cursor = f.name.length + 1;
++    return {
++      kind: 'function',
++      label: f.name,
++      name: f.name,
++      from,
++      to,
++      insert,
++      cursor,
++      again: false,
++    };
++  });
++  const starts = (s: Suggestion) => lower(s.name).startsWith(word);
++  const first = [...named.filter(starts), ...called.filter(starts)];
++  const rest = [...named, ...called].filter(
++    (s) => !starts(s) && (lower(s.name).includes(word) || lower(s.label).includes(word)),
++  );
++  return [...first, ...rest];
++}
+diff --git a/packages/ui/src/formula-editor/types.ts b/packages/ui/src/formula-editor/types.ts
+new file mode 100644
+index 000000000..f32430cd9
+--- /dev/null
++++ b/packages/ui/src/formula-editor/types.ts
+@@ -0,0 +1,50 @@
++/** One problem of a formula; `from` and `to` are UTF-16 offsets in its text. */
++export interface FormulaIssueView {
++  code: string;
++  from?: number;
++  to?: number;
++  name?: string;
++}
++
++export interface FormulaCheckResult {
++  ok: boolean;
++  issues: readonly FormulaIssueView[];
++  resultType?: unknown;
++  mode?: 'save' | 'read' | 'job';
++  expr?: unknown;
++}
++
++export interface FormulaFunction {
++  name: string;
++  params: readonly string[];
++  returns: string;
++  volatile: boolean;
++}
++
++export interface FormulaName {
++  name: string;
++  label: string;
++  kind: 'field' | 'system' | 'relation' | 'reverse' | 'variable';
++  options?: readonly { id: string; label: string }[];
++  children?: () => readonly FormulaName[];
++}
++
++export interface FormulaEditorProps {
++  id?: string;
++  label: string;
++  hint?: string;
++  value: string;
++  onChange(value: string): void;
++  names: readonly FormulaName[];
++  functions: readonly FormulaFunction[];
++  /** Either the editor checks, or the caller hands the issues it has (`issues`). */
++  check?(formula: string): Promise<FormulaCheckResult>;
++  /** Another value checks the same text again (field type, stored). */
++  checkKey?: string;
++  issues?: readonly FormulaIssueView[];
++  /** null while the text is empty, unchecked or being checked. */
++  onResult?(result: FormulaCheckResult | null): void;
++  debounceMs?: number; // 300
++  maxLength?: number; // 4000
++  disabled?: boolean;
++}
+diff --git a/packages/ui/test/formula-editor/formula-editor.test.tsx b/packages/ui/test/formula-editor/formula-editor.test.tsx
+new file mode 100644
+index 000000000..1188df7e7
+--- /dev/null
++++ b/packages/ui/test/formula-editor/formula-editor.test.tsx
+@@ -0,0 +1,439 @@
++import { I18nextProvider, initI18n } from '@erp/i18n';
++import { act, type ReactNode, useState } from 'react';
++import { createRoot, type Root } from 'react-dom/client';
++import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import catalog from '../../../i18n/locales/en.json';
++import { Dialog, DialogContent, DialogTitle } from '../../src';
++import {
++  type FormulaCheckResult,
++  FormulaEditor,
++  type FormulaEditorProps,
++} from '../../src/formula-editor/index.ts';
++import { functions, names } from './names.ts';
++
++(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++
++let i18n: Awaited<ReturnType<typeof initI18n>>;
++let host: HTMLElement;
++let root: Root;
++
++beforeAll(async () => {
++  i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => catalog }) });
++});
++
++beforeEach(() => {
++  vi.useFakeTimers();
++  host = document.createElement('div');
++  document.body.append(host);
++  root = createRoot(host);
++});
++
++afterEach(() => {
++  act(() => root.unmount());
++  host.remove();
++  vi.useRealTimers();
++});
++
++type Given = Partial<FormulaEditorProps>;
++let setValue: (value: string) => void;
++
++function Held({ initial, ...given }: Given & { initial: string }) {
++  const [value, set] = useState(initial);
++  setValue = set;
++  return (
++    <FormulaEditor
++      label="Formula"
++      names={names}
++      functions={functions}
++      {...given}
++      value={value}
++      onChange={set}
++    />
++  );
++}
++
++function render(node: ReactNode) {
++  act(() => root.render(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>));
++}
++const mount = (given: Given = {}, initial = '') => render(<Held initial={initial} {...given} />);
++
++const area = () => document.querySelector('textarea') as HTMLTextAreaElement;
++const options = () =>
++  [...document.querySelectorAll('[role="listbox"]:not([hidden]) [role="option"]')] as HTMLElement[];
++const labels = () => options().map((o) => o.firstElementChild?.textContent);
++const selected = () => options().find((o) => o.getAttribute('aria-selected') === 'true');
++const status = () => document.querySelector('[role="status"]')?.textContent;
++const stateLine = () => document.querySelector('[aria-live="polite"]') as HTMLElement;
++const button = (name: string) =>
++  [...document.querySelectorAll('button')].find((b) => b.textContent === name);
++
++/** As a person typing: the browser's own value setter, the cursor, then the input event. */
++function type(text: string, caret = text.length, inputType = 'insertText') {
++  act(() => {
++    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
++    set?.call(area(), text);
++    area().setSelectionRange(caret, caret);
++    area().dispatchEvent(new InputEvent('input', { bubbles: true, inputType }));
++  });
++}
++
++function press(key: string, more: KeyboardEventInit = {}) {
++  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more });
++  act(() => {
++    area().dispatchEvent(event);
++  });
++  return event;
++}
++
++const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
++const ok = (resultType: unknown = 'number'): FormulaCheckResult => ({
++  ok: true,
++  issues: [],
++  resultType,
++});
++
++describe('suggestions', () => {
++  it('QU05.16 offers fields, relations and functions by name or label and replaces the word', () => {
++    mount();
++    type('gro');
++    expect(labels()).toEqual(['Gross total']);
++    type('1 + s');
++    expect(labels()).toEqual(['Status', 'SUM', 'SWITCH', 'Gross total', 'Customer', 'Tasks']);
++    // A press keeps the focus in the text area (by touch too).
++    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
++    act(() => {
++      options()[1]?.dispatchEvent(down);
++    });
++    expect(down.defaultPrevented).toBe(true);
++    act(() => options()[1]?.click());
++    expect(area().value).toBe('1 + SUM(');
++    expect(area().selectionStart).toBe(8);
++    expect(options()).toHaveLength(0);
++  });
++
++  it('QU05.16 draws at most 8 and pages through the rest', () => {
++    mount();
++    press(' ', { ctrlKey: true });
++    const all = names.length + functions.length;
++    expect(options()).toHaveLength(8);
++    expect(selected()?.getAttribute('aria-posinset')).toBe('1');
++    expect(selected()?.getAttribute('aria-setsize')).toBe(String(all));
++    press('PageDown');
++    expect(selected()?.getAttribute('aria-posinset')).toBe('9');
++    expect(options()).toHaveLength(8);
++    press('PageDown');
++    expect(selected()?.getAttribute('aria-posinset')).toBe(String(all));
++    press('PageUp');
++    expect(selected()?.getAttribute('aria-posinset')).toBe(String(all - 8));
++  });
++
++  it('QU05.17 follows a relation, and inserts an option id in a text literal', () => {
++    mount();
++    type('custom');
++    press('Enter');
++    expect(area().value).toBe('customer.');
++    // The list opens again on the related type's fields.
++    expect(labels()).toEqual(['Name', 'Rank', 'Region']);
++    type('status = "');
++    expect(labels()).toEqual(['Open', 'Done']);
++    type('status = "Do');
++    press('Tab');
++    expect(area().value).toBe('status = "o2"');
++    expect(options()).toHaveLength(0);
++  });
++
++  it('QU05.18 shows the signature of the call, the current parameter marked, and its help', () => {
++    mount();
++    type('IF(total > 0, ROUND(total, ');
++    const signature = () => document.querySelector('[data-slot="formula-signature"]');
++    expect(signature()?.querySelector('code')?.textContent).toBe('ROUND(number, places)');
++    expect(signature()?.querySelector('[aria-current="true"]')?.textContent).toBe('places');
++    expect(signature()?.textContent).toContain(catalog.formula.fn.ROUND);
++    type('1 + 2');
++    expect(signature()).toBeNull();
++  });
++});
++
++describe('checking', () => {
++  it('QU05.19 calls check once per pause of 300 ms and not for an empty text', async () => {
++    const check = vi.fn(async () => ok());
++    mount({ check });
++    await wait(1000);
++    expect(check).not.toHaveBeenCalled();
++    type('1');
++    await wait(299);
++    type('1 +');
++    await wait(299);
++    type('1 + 2');
++    await wait(299);
++    expect(check).not.toHaveBeenCalled();
++    await wait(1);
++    expect(check.mock.calls).toEqual([['1 + 2']]);
++    await wait(1000);
++    expect(check).toHaveBeenCalledTimes(1);
++    type('');
++    await wait(1000);
++    expect(check).toHaveBeenCalledTimes(1);
++    expect(stateLine().textContent).toBe('');
++  });
++
++  it('QU05.19 drops an answer for an older text and checks again for another checkKey', async () => {
++    const answers: ((r: FormulaCheckResult) => void)[] = [];
++    const check = vi.fn(() => new Promise<FormulaCheckResult>((done) => answers.push(done)));
++    const onResult = vi.fn();
++    render(<Held initial="1" check={check} onResult={onResult} checkKey="number" />);
++    await wait(300);
++    expect(stateLine().textContent).toBe('Checking…');
++    type('"a"');
++    await wait(300);
++    await act(async () => answers[1]?.(ok('text')));
++    await act(async () => answers[0]?.(ok('number')));
++    expect(stateLine().textContent).toBe('Correct. Result: Text');
++    expect(onResult.mock.calls.filter(([r]) => r !== null)).toEqual([[ok('text')]]);
++    render(<Held initial="1" check={check} onResult={onResult} checkKey="text" />);
++    expect(stateLine().textContent).toBe('');
++    expect(onResult.mock.lastCall).toEqual([null]);
++    await wait(300);
++    expect(check).toHaveBeenCalledTimes(3);
++  });
++
++  it('QU05.20 shows the first error, its place over several lines and after an emoji', async () => {
++    const text = 'CONCAT("😀",\n  "😀😀" & nope)';
++    const from = text.indexOf('nope');
++    mount({
++      check: async () => ({
++        ok: false,
++        issues: [
++          { code: 'unknown_name', from, to: from + 4, name: 'nope' },
++          { code: 'syntax', from: 0, to: 1 },
++        ],
++      }),
++    });
++    type(text);
++    await wait(300);
++    expect(stateLine().textContent).toContain(
++      '"nope" is not a field, relation or variable you can use here.',
++    );
++    expect(stateLine().textContent).not.toContain(catalog.formula.issue.syntax);
++    // Two emoji are two characters, though four UTF-16 units.
++    expect(stateLine().textContent).toContain('Line 2, character 10');
++    expect(stateLine().querySelector('mark')?.textContent).toBe('nope');
++    act(() => button('Go to the error')?.click());
++    expect(document.activeElement).toBe(area());
++    expect([area().selectionStart, area().selectionEnd]).toEqual([from, from + 4]);
++  });
++
++  it('QU05.20 names the covered text, shows the result type, and knows unknown codes', async () => {
++    let answer: FormulaCheckResult = {
++      ok: false,
++      issues: [{ code: 'unknown_option', from: 9, to: 13 }],
++    };
++    mount({ check: async () => answer });
++    type('status = "zz"');
++    await wait(300);
++    expect(stateLine().textContent).toContain('"zz" is not one of the options');
++    answer = { ok: false, issues: [{ code: 'something_new' }] };
++    type('1');
++    await wait(300);
++    expect(stateLine().textContent).toBe('The formula is not accepted here.');
++    expect(button('Go to the error')).toBeUndefined();
++    answer = ok({ choice: 'x' });
++    type('status');
++    await wait(300);
++    expect(stateLine().textContent).toBe('Correct. Result: Option');
++  });
++
++  it('QU05.20 says when the check failed and checks again on request', async () => {
++    const check = vi.fn<(f: string) => Promise<FormulaCheckResult>>();
++    check.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(ok());
++    const onResult = vi.fn();
++    mount({ check, onResult }, '1');
++    await wait(300);
++    expect(stateLine().textContent).toBe('The formula could not be checked.');
++    expect(area().getAttribute('aria-invalid')).toBe('false');
++    expect(onResult.mock.calls.every(([r]) => r === null)).toBe(true);
++    act(() => button('Check again')?.click());
++    await wait(300);
++    expect(stateLine().textContent).toBe('Correct. Result: Number');
++  });
++
++  it('QU05.20 shows the issues the caller hands in, without checking', () => {
++    mount({ issues: [{ code: 'syntax', from: 3, to: 3 }] }, '1 +');
++    expect(stateLine().textContent).toContain(catalog.formula.issue.syntax);
++    expect(stateLine().textContent).toContain('Line 1, character 4');
++    expect(area().getAttribute('aria-invalid')).toBe('true');
++  });
++});
++
++describe('keyboard and screen reader', () => {
++  it('QU05.21 opens, moves, accepts and closes by keyboard alone', () => {
++    mount();
++    // Closed: Enter and Tab are the browser's.
++    expect(press('Enter').defaultPrevented).toBe(false);
++    expect(press('Tab').defaultPrevented).toBe(false);
++    type('s');
++    expect(selected()?.textContent).toContain('Status');
++    expect(press('ArrowDown').defaultPrevented).toBe(true);
++    expect(selected()?.textContent).toContain('SUM');
++    press('ArrowUp');
++    press('ArrowUp');
++    expect(selected()?.textContent).toContain('Tasks');
++    press('ArrowDown');
++    expect(press('Enter').defaultPrevented).toBe(true);
++    expect(area().value).toBe('status');
++    type('');
++    press(' ', { ctrlKey: true });
++    expect(options().length).toBeGreaterThan(0);
++    press('ArrowLeft');
++    expect(options()).toHaveLength(0);
++    type('s');
++    expect(press('Tab', { shiftKey: true }).defaultPrevented).toBe(false);
++    expect(options()).toHaveLength(0);
++  });
++
++  it('QU05.21 opens on a letter, a dot and a quote only, and not during a composition', () => {
++    mount();
++    for (const text of ['1', '1 ', 'total(', '1.', '"a"']) {
++      type(text);
++      expect(options(), text).toHaveLength(0);
++    }
++    type('tot');
++    type('to', 2, 'deleteContentBackward');
++    expect(labels()).toEqual(['Gross total', 'Customer']);
++    type('', 0, 'deleteContentBackward');
++    expect(options()).toHaveLength(0);
++    act(() => {
++      area().dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
++    });
++    type('s', 1, 'insertCompositionText');
++    expect(options()).toHaveLength(0);
++    expect(press('Enter').defaultPrevented).toBe(false);
++    act(() => {
++      area().dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
++    });
++    expect(options().length).toBeGreaterThan(0);
++  });
++
++  it('QU05.21 Escape closes the list only, so a dialog around it stays open', () => {
++    const onOpenChange = vi.fn();
++    render(
++      <Dialog open onOpenChange={onOpenChange}>
++        <DialogContent aria-describedby={undefined} closeLabel="Close">
++          <DialogTitle>Field</DialogTitle>
++          <Held initial="" />
++        </DialogContent>
++      </Dialog>,
++    );
++    type('s');
++    expect(options().length).toBeGreaterThan(0);
++    press('Escape');
++    expect(options()).toHaveLength(0);
++    expect(onOpenChange).not.toHaveBeenCalled();
++    press('Escape');
++    expect(onOpenChange).toHaveBeenCalledWith(false);
++  });
++
++  it('QU05.21 is a labelled text area with dir ltr, described by its error, politely', async () => {
++    document.documentElement.dir = 'rtl';
++    mount({ check: async () => ({ ok: false, issues: [{ code: 'syntax', from: 0, to: 1 }] }) });
++    const text = area();
++    expect(document.querySelector(`label[for="${text.id}"]`)?.textContent).toBe('Formula');
++    expect(text.getAttribute('dir')).toBe('ltr');
++    expect(text.maxLength).toBe(4000);
++    expect(text.getAttribute('role')).toBeNull();
++    expect(text.getAttribute('aria-expanded')).toBeNull();
++    expect(text.getAttribute('aria-autocomplete')).toBe('list');
++    expect(text.getAttribute('aria-haspopup')).toBe('listbox');
++    const list = document.getElementById(text.getAttribute('aria-controls') ?? '');
++    expect(list?.getAttribute('role')).toBe('listbox');
++    expect(text.getAttribute('aria-activedescendant')).toBeNull();
++    expect(text.getAttribute('aria-invalid')).toBe('false');
++    const described = () =>
++      (text.getAttribute('aria-describedby') ?? '')
++        .split(' ')
++        .map((id) => document.getElementById(id)?.textContent)
++        .join(' ');
++    expect(described()).toContain(catalog.formula.editor.hint);
++
++    type('s');
++    expect(text.getAttribute('aria-activedescendant')).toBe(selected()?.id);
++    expect(status()).toBe('6 suggestions');
++    type('gro');
++    expect(status()).toBe('1 suggestion');
++    press('Escape');
++    expect(status()).toBe('');
++
++    await wait(300);
++    expect(text.getAttribute('aria-invalid')).toBe('true');
++    expect(described()).toContain(catalog.formula.issue.syntax);
++    expect(stateLine().id).not.toBe('');
++    expect(text.getAttribute('aria-describedby')).toContain(stateLine().id);
++    expect(stateLine().querySelector('code')?.getAttribute('dir')).toBe('ltr');
++    document.documentElement.removeAttribute('dir');
++  });
++
++  it('QU05.21 takes a new value from the caller', () => {
++    mount({}, 'total');
++    act(() => setValue('status'));
++    expect(area().value).toBe('status');
++    expect(options()).toHaveLength(0);
++  });
++});
++
++describe('a caller with names and problems of its own', () => {
++  // As a workflow step has them: variables only, no record type, the check is the caller's.
++  const workflow: FormulaEditorProps['names'] = [
++    {
++      name: 'trigger',
++      label: 'Trigger',
++      kind: 'variable',
++      children: () => [
++        {
++          name: 'record',
++          label: 'Started by',
++          kind: 'variable',
++          children: () => [{ name: 'amount', label: 'Amount', kind: 'field' }],
++        },
++      ],
++    },
++    {
++      name: 'steps',
++      label: 'Earlier steps',
++      kind: 'variable',
++      children: () => [
++        {
++          name: 'lookup',
++          label: 'Look up',
++          kind: 'variable',
++          children: () => [{ name: 'total', label: 'Total', kind: 'field' }],
++        },
++      ],
++    },
++  ];
++
++  it('QU05.17 suggests and inserts dotted names of variables', () => {
++    mount({ names: workflow });
++    type('trig');
++    press('Enter');
++    expect(area().value).toBe('trigger.');
++    expect(labels()).toEqual(['Started by']);
++    press('Enter');
++    expect(area().value).toBe('trigger.record.');
++    expect(labels()).toEqual(['Amount']);
++    press('Enter');
++    expect(area().value).toBe('trigger.record.amount');
++    type('trigger.record.amount + steps.lookup.to');
++    press('Tab');
++    expect(area().value).toBe('trigger.record.amount + steps.lookup.total');
++  });
++
++  it('QU05.20 shows the first problem handed in, at its place', () => {
++    const text = 'trigger.record.amount +\n  steps.lookup.totl';
++    const from = text.indexOf('steps');
++    mount({ names: workflow, issues: [{ code: 'unknown_name', from, to: text.length }] }, text);
++    expect(stateLine().textContent).toContain('"steps.lookup.totl" is not a field');
++    expect(stateLine().textContent).toContain('Line 2, character 3');
++    act(() => button('Go to the error')?.click());
++    expect([area().selectionStart, area().selectionEnd]).toEqual([from, text.length]);
++  });
++});
+diff --git a/packages/ui/test/formula-editor/names.ts b/packages/ui/test/formula-editor/names.ts
+new file mode 100644
+index 000000000..3d91a485e
+--- /dev/null
++++ b/packages/ui/test/formula-editor/names.ts
+@@ -0,0 +1,51 @@
++import type { FormulaFunction, FormulaName } from '../../src/formula-editor/index.ts';
++
++const region: FormulaName[] = [
++  { name: 'name', label: 'Name', kind: 'field' },
++  { name: 'country', label: 'Country', kind: 'relation', children: () => [] },
++];
++const customer: FormulaName[] = [
++  { name: 'name', label: 'Name', kind: 'field' },
++  { name: 'status', label: 'Rank', kind: 'field', options: [{ id: 's1', label: 'Gold' }] },
++  { name: 'region', label: 'Region', kind: 'relation', children: () => region },
++];
++const task: FormulaName[] = [
++  { name: 'hours', label: 'Hours', kind: 'field' },
++  {
++    name: 'assignee',
++    label: 'Assignee',
++    kind: 'field',
++    options: [{ id: 'a1', label: 'Ann' }],
++  },
++];
++
++export const names: FormulaName[] = [
++  { name: 'total', label: 'Gross total', kind: 'field' },
++  {
++    name: 'status',
++    label: 'Status',
++    kind: 'field',
++    options: [
++      { id: 'o1', label: 'Open' },
++      { id: 'o2', label: 'Done' },
++    ],
++  },
++  { name: 'customer', label: 'Customer', kind: 'relation', children: () => customer },
++  { name: 'task', label: 'Tasks', kind: 'reverse', children: () => task },
++  {
++    name: 'old',
++    label: 'Before the change',
++    kind: 'variable',
++    children: () => [
++      { name: 'status', label: 'Status', kind: 'field' },
++      { name: 'customer', label: 'Customer', kind: 'relation', children: () => customer },
++    ],
++  },
++];
++
++export const functions: FormulaFunction[] = [
++  { name: 'IF', params: ['condition', 'then', 'else'], returns: 'any', volatile: false },
++  { name: 'ROUND', params: ['number', 'places'], returns: 'number', volatile: false },
++  { name: 'SUM', params: ['value1', 'value2'], returns: 'number', volatile: false },
++  { name: 'SWITCH', params: ['value', 'case1', 'result1'], returns: 'any', volatile: false },
++];
+diff --git a/packages/ui/test/formula-editor/suggest.test.ts b/packages/ui/test/formula-editor/suggest.test.ts
+new file mode 100644
+index 000000000..1274a5bb8
+--- /dev/null
++++ b/packages/ui/test/formula-editor/suggest.test.ts
+@@ -0,0 +1,143 @@
++import { describe, expect, it } from 'vitest';
++import { callAt, choiceAt, suggestionsAt, wordAt } from '../../src/formula-editor/suggest.ts';
++import { functions, names } from './names.ts';
++
++/** `|` marks the cursor. */
++function at(marked: string): [string, number] {
++  return [marked.replace('|', ''), marked.indexOf('|')];
++}
++
++const offered = (marked: string) =>
++  suggestionsAt(...at(marked), names, functions, 'en').map((s) => s.name);
++
++/** The text and cursor after the first suggestion (or the one named) is accepted. */
++function accepted(marked: string, name?: string) {
++  const [text, caret] = at(marked);
++  const all = suggestionsAt(text, caret, names, functions, 'en');
++  const s = name ? all.find((o) => o.name === name) : all[0];
++  if (!s) throw new Error(`nothing to accept in ${marked}`);
++  const next = text.slice(0, s.from) + s.insert + text.slice(s.to);
++  return `${next.slice(0, s.from + s.cursor)}|${next.slice(s.from + s.cursor)}`;
++}
++
++describe('wordAt', () => {
++  it.each([
++    ['1 + tot|al', { from: 4, to: 9, word: 'tot', path: [], literal: false }],
++    ['customer.region.na|', { from: 16, to: 18, word: 'na', path: ['customer', 'region'] }],
++    ['customer.|', { from: 9, to: 9, word: '', path: ['customer'] }],
++    ['status = "in|" & x', { from: 9, to: 13, word: 'in', literal: true }],
++    ['status = "in|', { from: 9, to: 12, word: 'in', literal: true }],
++    ['"a""b|"', { from: 0, to: 6, word: 'a""b', literal: true }],
++    ['"a" & na|', { word: 'na', literal: false }],
++  ])('%s', (marked, expected) => {
++    expect(wordAt(...at(marked))).toMatchObject(expected);
++  });
++});
++
++describe('callAt', () => {
++  it.each([
++    ['SUM(|', { name: 'SUM', index: 0 }],
++    ['IF(a, ROUND(b, |', { name: 'ROUND', index: 1 }],
++    ['IF(a, ROUND(b, 2), |', { name: 'IF', index: 2 }],
++    ['IF((a + 1) * 2, |', { name: 'IF', index: 1 }],
++    ['IF(a, (1 + |', { name: 'IF', index: 1 }],
++    ['IF(a, "x, (y", |', { name: 'IF', index: 2 }],
++    ['IF(a, b)|', null],
++    ['(a|', null],
++    ['total|', null],
++  ])('%s', (marked, expected) => {
++    expect(callAt(...at(marked))).toEqual(expected);
++  });
++});
++
++describe('choiceAt', () => {
++  it.each([
++    ['status = |', 'status'],
++    ['customer.status<>|', 'customer.status'],
++    ['IN(status, "a", |', 'status'],
++    ['SWITCH(status, |', 'status'],
++    ['SWITCH(status, "a", |', null],
++    ['total <= |', null],
++    ['total >= |', null],
++    ['CONCAT(status, |', null],
++  ])('%s', (marked, expected) => {
++    const [text, caret] = at(marked);
++    expect(choiceAt(text, caret)).toBe(expected);
++  });
++});
++
++describe('suggestionsAt', () => {
++  it('orders names that start with the word, then functions, then other matches', () => {
++    expect(offered('s|')).toEqual([
++      'status',
++      'SUM',
++      'SWITCH',
++      // by name or label ("Gross total")
++      'total',
++      'customer',
++      'task',
++    ]);
++    expect(offered('Gross|')).toEqual(['total']);
++    expect(offered('ROU|')).toEqual(['ROUND']);
++  });
++
++  it('offers every name and function on an empty word, and nothing for a number', () => {
++    expect(offered('1 + |')).toEqual([
++      ...names.map((n) => n.name),
++      ...functions.map((f) => f.name),
++    ]);
++    expect(offered('12|')).toEqual([]);
++    expect(offered('1.|')).toEqual([]);
++  });
++
++  it.each([
++    ['customer.|', ['name', 'status', 'region']],
++    ['customer.region.|', ['name', 'country']],
++    ['customer.region.country.|', []],
++    ['old.|', ['status', 'customer']],
++    ['old.customer.|', []],
++    ['task.|', ['hours', 'assignee']],
++    ['task.assignee.|', []],
++    ['nothing.|', []],
++  ])('paths: %s', (marked, expected) => {
++    expect(offered(marked)).toEqual(expected);
++  });
++
++  it.each([
++    ['cust|', 'customer', 'customer.|'],
++    ['customer.reg|', 'region', 'customer.region.|'],
++    // A third reference cannot be followed, so it gets no dot.
++    ['customer.region.cou|', 'country', 'customer.region.country|'],
++    ['ol|', 'old', 'old.|'],
++    ['old.cus|', 'customer', 'old.customer|'],
++    ['COUNT(tas|)', 'task', 'COUNT(task|)'],
++    ['1 + ro|', 'ROUND', '1 + ROUND(|'],
++    ['ro|(x)', 'ROUND', 'ROUND(|x)'],
++    ['to|tal + 1', 'total', 'total| + 1'],
++  ])('inserts: %s', (marked, name, expected) => {
++    expect(accepted(marked, name)).toBe(expected);
++  });
++
++  it.each([
++    ['status = "|', 'o1', 'status = "o1"|'],
++    ['status <> "do|" & 1', 'o2', 'status <> "o2"| & 1'],
++    ['customer.status = "go|', 's1', 'customer.status = "s1"|'],
++    ['IN(status, "o1", "Do|', 'o2', 'IN(status, "o1", "o2"|'],
++    ['SWITCH(status, "op|', 'o1', 'SWITCH(status, "o1"|'],
++    ['COUNT(task WHERE assignee = "An|', 'a1', 'COUNT(task WHERE assignee = "a1"|'],
++  ])('option ids in a literal: %s', (marked, id, expected) => {
++    expect(accepted(marked, id)).toBe(expected);
++  });
++
++  it('offers no option where the literal is compared with no choice field', () => {
++    expect(offered('total = "|')).toEqual([]);
++    expect(offered('"do|')).toEqual([]);
++  });
++
++  it('nested calls: the names at the cursor, after WHERE those of the related type', () => {
++    expect(offered('IF(total > 0, ROUND(SUM(cus|')).toEqual(['customer']);
++    expect(offered('COUNT(task WHERE ho|')).toEqual(['hours']);
++    expect(offered('SUM(task.hours WHERE as|')).toEqual(['assignee']);
++    expect(offered('COUNT(task WHERE hours > 0) + tot|')).toEqual(['total']);
++  });
++});
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 0a20cbda3..001e58482 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -1486,6 +1486,9 @@ importers:
+ 
+   packages/ui:
+     dependencies:
++      '@erp/i18n':
++        specifier: workspace:*
++        version: link:../i18n
+       class-variance-authority:
+         specifier: 'catalog:'
+         version: 0.7.1
+diff --git a/tools/seed/index.mjs b/tools/seed/index.mjs
+index abd89939a..4aada270b 100644
+--- a/tools/seed/index.mjs
++++ b/tools/seed/index.mjs
+@@ -445,6 +445,17 @@ async function main({ storage, target }) {
+       console.log(
+         'seed: acme and globex have builder.role_preview, builder.role_apps and builder.theme',
+       );
++      // Saved views, calculated fields and the builder's AI help: globex only, so that acme shows
++      // each screen without them. No plan has them.
++      await sql.unsafe(
++        `insert into platform.tenant_overrides (tenant_id, features)
++         values ($1::uuid, '{"views.core": true, "records.formulas": true, "ai.builder": true}'::jsonb)
++         on conflict (tenant_id) do update
++           set features = platform.tenant_overrides.features
++             || '{"views.core": true, "records.formulas": true, "ai.builder": true}'::jsonb`,
++        [globex.tenantId],
++      );
++      console.log('seed: globex has views.core, records.formulas and ai.builder');
+     } finally {
+       await sql.end({ timeout: 5 });
+     }
