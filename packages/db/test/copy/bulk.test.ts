@@ -34,6 +34,7 @@ import {
   insertRow,
   rowsByTable,
   rowsOf,
+  SKIPPED_TENANT_TABLES,
   sameRows,
   sameTenant,
   seedEveryTable,
@@ -127,8 +128,8 @@ describe('copyTenant', () => {
     await addMany(pair.source, middle, tenantId, 2);
     await seedEveryTable(pair.source.lane, atSource);
     await seedEveryTable(pair.target.lane, atTarget);
-    for (const name of ['change_log', 'restore_stage', 'records_copy_dirty'] as const) {
-      await add(pair.source, `tenant.${name}`, newRow(`tenant.${name}`, tenantId));
+    for (const name of SKIPPED_TENANT_TABLES) {
+      await add(pair.source, name, newRow(name, tenantId));
     }
     pair.source.db.psql(
       `insert into jobs.due (tenant_id, outbox_id, topic) values ('${tenantId}', '${newId()}', 't');
@@ -165,7 +166,7 @@ describe('copyTenant', () => {
     const rows = await sameTenant(pair.source, pair.target, tenantId);
     for (const table of COPIED_TABLES) expect(rows[table], table).toBeGreaterThan(0);
     expect(progress).toEqual({ done: COPIED_TABLES, rows });
-    // From the policies, so a new `skip` table needs its row above.
+    // From the policies, so a new `skip` table outside schema `tenant` needs its row above.
     const skips = Object.keys(MOVE_POLICIES).filter((name) => !copied.has(name));
     expect(skips.length).toBeGreaterThan(0);
     const counts = `select ${skips
@@ -475,6 +476,7 @@ const IN_INDEX: Record<string, () => Row> = {
   email_senders_default_idx: () => ({ is_default: true, local_part: `s${newId()}` }),
   org_units_code_key: () => ({ code: 'ONE' }),
   user_org_units_primary_key: () => ({ is_primary: true }),
+  experiments_key_key: () => ({ key: 'one' }),
   legal_entities_default_idx: () => ({ is_default: true }),
   inbox_threads_external_idx: () => ({ external_thread_id: 'one' }),
   inbox_messages_external_idx: () => ({ external_id: 'one' }),

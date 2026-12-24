@@ -31,6 +31,7 @@ import {
   signInStaff,
   staffApp,
 } from '../../src/testing.ts';
+import { ROOFING_PLAYBOOK } from '../fixtures/playbooks/documents.ts';
 import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
 import { COMPANY, COMPANY_FIELDS, crmWorkspace, unique, type Workspace } from './support.ts';
 
@@ -73,6 +74,12 @@ const LINK = 'lifecycle.exportLink';
 const ARCHIVE_LINK = 'lifecycle.archiveLink';
 /** Called after every other procedure, in this order: they end the tenant. */
 const LAST = ['tenants.close', 'tenants.delete'];
+
+/** A playbook with a price outside its price norms, which no write accepts. */
+const PRICED_PLAYBOOK = {
+  ...ROOFING_PLAYBOOK,
+  seasonalPatterns: ['A winter check costs $450.'],
+};
 
 const staff = staffApp();
 let ws: Workspace;
@@ -200,6 +207,17 @@ describe('no record data in a staff answer', () => {
       'audit.list': { tenantId },
       'connectorTypes.list': undefined,
       'recordStorage.tenant': { tenantId },
+      // Writes refused without a write: no record type of that id, no rollup of those ids.
+      'totalsRollups.tenant': { tenantId },
+      'totalsRollups.create': {
+        tenantId,
+        typeId: newId(),
+        dateField: null,
+        dims: [],
+        measures: [],
+      },
+      'totalsRollups.rebuild': { tenantId, rollupId: newId() },
+      'totalsRollups.setEnabled': { tenantId, rollupId: newId(), enabled: false },
       'usage.daily': { tenantId, from: '2020-01-01', to: '2030-01-01' },
       'emailOps.domains': {},
       'emailOps.paused': {},
@@ -285,6 +303,16 @@ describe('no record data in a staff answer', () => {
       // other files assert is never written here.
       'design.platformGet': undefined,
       'design.platformSet': { pack: 'no-such-pack' },
+      // Our manager credentials: refused inputs (an unknown platform), so the platform rows other
+      // files hold a lock for are never written here.
+      'advertisingManagers.list': undefined,
+      'advertisingManagers.setCredential': {
+        platform: 'nr-no-such-platform',
+        externalId: '1',
+        billingId: null,
+        refreshToken: 'x',
+      },
+      'advertisingManagers.check': { platform: 'nr-no-such-platform' },
       'limits.report': { days: 7 },
       // Presets of module settings hold no record data; `set` names no declared module and is
       // refused, `remove` of a value that is not there and `assign` succeed.
@@ -301,6 +329,12 @@ describe('no record data in a staff answer', () => {
         key: 'sentinel',
       },
       'staff.settingPresets.assign': { tenantId, preset: null },
+      // Playbooks are platform content; every write is refused before a row is written: no model
+      // to research with, a document that breaks a rule (a price outside the norms), no version.
+      'staff.playbooks.list': { segment: 'sentinel-test' },
+      'staff.playbooks.generate': { segment: 'sentinel-test', name: 'Sentinel test' },
+      'staff.playbooks.edit': { segment: 'sentinel-test', document: PRICED_PLAYBOOK },
+      'staff.playbooks.publish': { segment: 'sentinel-test', version: 1 },
       // Rollouts and change sets hold ids, names, versions, counts and codes: the lists are read,
       // every write is refused (an unpublished version, no rollout or change set of that id, an op
       // `draftOpSchema` refuses), so nothing is created here.
@@ -318,6 +352,37 @@ describe('no record data in a staff answer', () => {
       'changeSets.get': { changeSetId: newId() },
       'changeSets.preview': { changeSetId: newId(), templateIds: [newId()] },
       'changeSets.apply': { changeSetId: newId(), templateIds: [newId()] },
+      // The tests with real visitors hold their own content, never a record: the lists are read, a
+      // test of that id does not exist, and create and the switch are refused, so nothing is written.
+      'experiments.list': { tenantId },
+      'experiments.get': { testId: newId(), tenantId },
+      'experiments.events': { testId: newId(), tenantId },
+      'experiments.create': {
+        kind: 'sentinel.none',
+        subject: 'sentinel test',
+        name: 'sentinel test',
+        versions: [],
+        shares: {},
+        minDays: 1,
+        maxDays: 1,
+      },
+      'experiments.start': { testId: newId(), rev: 1 },
+      'experiments.setShares': { testId: newId(), tenantId, shares: {} },
+      'experiments.stop': { testId: newId(), tenantId, reason: 'sentinel test' },
+      'experiments.switch': { scope: 'nobody', off: true, reason: 'sentinel test' },
+      // Lead finding: public data and changes of the platform; both writes are refused (no release
+      // of that day, no change of that id), so the catalogue every file shares stays as it is.
+      'finder.catalogue.list': {},
+      'finder.catalogue.activate': {
+        release: '2000-01-01.0',
+        content: '0'.repeat(32),
+        reason: 'sentinel test',
+      },
+      'finder.changes.list': {},
+      'finder.changes.undo': { id: newId(), reason: 'sentinel test' },
+      'finder.removals.list': {},
+      // Refused too: a dataset without the id in it.
+      'finder.removals.add': { source: 'meta', reason: 'sentinel test' },
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter(
@@ -418,10 +483,49 @@ describe('no record data in a staff answer', () => {
     }
     expect(refusal('changeSets.create')).toMatchObject({ status: 400 });
     expect(succeeded).toEqual(expect.arrayContaining(['rollouts.list', 'changeSets.list']));
+    // Of the tests the tenant's list succeeded; every write was refused.
+    expect(succeeded).toContain('experiments.list');
+    for (const name of ['get', 'events', 'start', 'setShares', 'stop']) {
+      expect(refusal(`experiments.${name}`), name).toMatchObject({ status: 404 });
+    }
+    expect(refusal('experiments.create')).toMatchObject({
+      status: 422,
+      data: issue('kind', 'unknown_kind'),
+    });
+    expect(refusal('experiments.switch')).toMatchObject({
+      status: 422,
+      data: issue('scope', 'format'),
+    });
     expect(refusal('design.platformSet')).toMatchObject({
       status: 422,
       data: issue('pack', 'unknown_pack'),
     });
+    for (const name of ['finder.catalogue.activate', 'finder.changes.undo']) {
+      expect(refusal(name), name).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    }
+    expect(refusal('finder.removals.add')).toMatchObject({
+      status: 422,
+      data: issue('recordId', 'required'),
+    });
+    expect(succeeded).toEqual(
+      expect.arrayContaining([
+        'finder.catalogue.list',
+        'finder.changes.list',
+        'finder.removals.list',
+      ]),
+    );
+
+    // No playbook was written: each write was refused for the reason pinned by its input.
+    expect(succeeded).toContain('staff.playbooks.list');
+    expect(refusal('staff.playbooks.generate')).toMatchObject({
+      status: 422,
+      data: issue('segment', 'playbook_search_unavailable'),
+    });
+    expect(refusal('staff.playbooks.edit')).toMatchObject({
+      status: 422,
+      data: issue('seasonalPatterns[0]', 'money_outside_price_norms'),
+    });
+    expect(refusal('staff.playbooks.publish')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
 
     // The export is the one way to record data: its answer and its link carry none, the archive
     // behind the link holds the sentinel.

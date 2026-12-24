@@ -3,6 +3,7 @@
 // entry in `MOVE_POLICIES` that fits its columns, and every entry has a table. The list is read
 // from the catalog, never written here.
 import { describe, expect, it } from 'vitest';
+import { PER_TEST_SCHEMAS } from '../../../../tools/tenant-restore/capture.ts';
 import type { SqlRunner } from '../../src/contract.ts';
 import {
   type CatalogTable,
@@ -16,11 +17,11 @@ import {
 import { TENANT_TABLES } from '../../src/tenant-tables.ts';
 import { tenantDatabases, withConn } from '../../src/testing.ts';
 
-// `isolation-probe.test.ts` plants tables with a `tenant_id` column in this schema of a shared
-// test database while it runs, maybe at the same moment as this file; no migration makes it.
-const PROBE_SCHEMA = 'tenant_selftest.';
+// Other test files make schemas of their own in a shared test database while they run, some with
+// tables that have a `tenant_id` column; no migration makes a schema of these names.
+const PER_TEST = new RegExp(`^(${PER_TEST_SCHEMAS.join('|')})[.]`);
 const catalogOf = async (c: SqlRunner): Promise<CatalogTable[]> =>
-  (await catalogTables(c)).filter((t) => !t.name.startsWith(PROBE_SCHEMA));
+  (await catalogTables(c)).filter((t) => !PER_TEST.test(t.name));
 
 const entries = Object.entries(MOVE_POLICIES) as [TableName, MovePolicy][];
 
@@ -66,6 +67,9 @@ describe('MOVE_POLICIES matches the catalog', () => {
 });
 
 const ID = '018f0000-0000-7000-8000-000000000001';
+const AT = '2026-01-01T00:00:00Z';
+const COMING = { state: 'confirmed', ends_at: '9999-01-01T00:00:00Z' };
+const EVENT = { calendar_event_id: 'event' };
 
 describe('the entries', () => {
   // Changes that set no time of the row (`since` misses them): the row as it was before is `open`.
@@ -78,12 +82,29 @@ describe('the entries', () => {
     ['a made file stays', 'tenant.file_objects', { kind: 'print_output' }, false],
     ['a failed upload is dropped', 'tenant.inbox_widget_sessions', { pending_files: [ID] }, true],
     ['a visitor without one stays', 'tenant.inbox_widget_sessions', { pending_files: [] }, false],
+    ['a coming meeting gets its event', 'tenant.schedule_holds', COMING, true],
+    ['one with its event stays', 'tenant.schedule_holds', { ...COMING, ...EVENT }, false],
+    ['its event is refused', 'tenant.schedule_holds', { ...EVENT, calendar_error_code: 'x' }, true],
+    ['its event goes', 'tenant.schedule_holds', { ...EVENT, state: 'cancelled' }, true],
+    ['a cancelled one without stays', 'tenant.schedule_holds', { state: 'cancelled' }, false],
+    [
+      'a meeting that was stays',
+      'tenant.schedule_holds',
+      { state: 'confirmed', ends_at: AT },
+      false,
+    ],
+    ['a decision is changed', 'tenant.ai_proposals', { state: 'proposed', decided_at: AT }, true],
+    ['the last decision stays', 'tenant.ai_proposals', { state: 'failed', decided_at: AT }, false],
+    ['a file is read', 'tenant.assistant_files', { state: 'waiting' }, true],
+    ['a file that was read stays', 'tenant.assistant_files', { state: 'ready' }, false],
+    ['a call is tried again', 'tenant.webhook_deliveries', { status: 'queued' }, true],
+    ['a held one ends', 'tenant.webhook_deliveries', { status: 'held' }, true],
+    ['one that ended stays', 'tenant.webhook_deliveries', { status: 'delivered' }, false],
   ] as const)('%s: open as it should be', async (_, name, change, open) => {
     const policy = MOVE_POLICIES[name];
     const [db] = tenantDatabases();
     if (!db || policy?.policy !== 'append' || !policy.open) throw new Error(`${name}: no open`);
-    const at = '2026-01-01T00:00:00Z';
-    const row = { status: 'clean', finished_at: at, file_id: ID, ...change };
+    const row = { status: 'clean', finished_at: AT, file_id: ID, ...change };
     const found = await withConn('migrator', db.target, (c) =>
       c.query(
         `select (${policy.open}) as open from jsonb_populate_record(null::${name}, $1::text::jsonb)`,

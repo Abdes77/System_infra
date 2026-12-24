@@ -8,14 +8,15 @@
 //   certificate   (`tenants.read`) the deletion certificate of a tenant, `NOT_FOUND` without one.
 //   archives      (`audit.read`) a tenant's retained files not removed, newest period first.
 //   archiveLink   (`tenants.write`) a link valid 15 minutes to one of them; `NOT_FOUND` once it was
-//                 removed. Audited like `exportLink`.
+//                 removed. Audited like `exportLink`, in the tenant's log as `audit_read`.
 //   archiveRuns   (`tenants.read`) the archived months of the tenant databases, newest first.
 //   exportLink    (`tenants.write`) the download of a `done` export: a link of the ops store valid
 //                 15 minutes (`signGet`), the file's size and name. `CONFLICT` `not_ready` while the
 //                 export is queued or running, `CONFLICT` `export_failed` (its code in `fields`)
 //                 once it failed or was cancelled, `NOT_FOUND` `export_expired` once its file was
 //                 removed (`exportExpiry`, 7 days) or is missing; `NOT_FOUND` for an id that is no
-//                 export. Audited: the link opens record data.
+//                 export. Audited: the link opens record data, so the tenant's own log gets its
+//                 `staff_access.export` row first (`logLink`), each time a link is made.
 //   retention     (`tenants.read`) the tenant's `closed_keep_days` and `audit_keep_years` (30 and
 //                 7 without a row), when a closed tenant is deleted, and its open deletion.
 //   setRetention  (`tenants.write`) staff lengthen them on the tenant's request: `closedKeepDays`
@@ -48,6 +49,8 @@ import {
   operationOf,
 } from '../lifecycle/operations.ts';
 import { isRetainedKeyOf, opsStore } from '../lifecycle/ops-store.ts';
+import { type StaffTenantAccess, staffTenantDb } from '../tenant-access.ts';
+import type { AdminContext } from './base.ts';
 import { impl } from './base.ts';
 import { decodeCursor, encodeCursor } from './tenant-restore.ts';
 
@@ -234,6 +237,27 @@ export const lifecycleSetRetention = impl.lifecycle.setRetention.handler(
   },
 );
 
+/**
+ * Writes the tenant's own log row `staff_access.<access>` before a link to a file of its data is
+ * made; it throws when the row cannot be written, so no link leaves without one. False for a
+ * deleted tenant, whose log went with it (`platform.staff_audit` keeps the record). The live
+ * platform row decides: a process knows a tenant's database a while after the tenant is gone, and
+ * a row written there would stay behind.
+ */
+async function logLink(
+  context: AdminContext,
+  tenantId: string,
+  access: StaffTenantAccess,
+): Promise<boolean> {
+  const [tenant] = await authDb('admin').query(
+    'select 1 as found from platform.tenants where id = $1::uuid',
+    [tenantId],
+  );
+  if (!tenant) return false;
+  await staffTenantDb(context, tenantId, access, 'admin');
+  return true;
+}
+
 export const lifecycleExportLink = impl.lifecycle.exportLink.handler(
   async ({ input, context, errors }) => {
     if (!UUID.test(input.operationId)) {
@@ -266,6 +290,8 @@ export const lifecycleExportLink = impl.lifecycle.exportLink.handler(
     if (!store) throw errors.CONFLICT({ data: { reason: 'no_store' } });
     const stat = await store.stat(key);
     if (!stat) throw expired();
+    // The exports of a tenant are removed with it.
+    if (!(await logLink(context, operation.tenantId, 'export'))) throw expired();
     const link = await store.signGet(key, fileName);
     await context.audit.record(undefined, {
       target: `tenant:${operation.tenantId}`,
@@ -454,6 +480,8 @@ export const lifecycleArchiveLink = impl.lifecycle.archiveLink.handler(
     if (!(await store.stat(row.object_key))) throw errors.NOT_FOUND();
     // `audit-2025-03.jsonl.gz`: the kind and the last part of the key.
     const fileName = `${row.kind}-${row.object_key.split('/').at(-1)}`;
+    // The retained files of a deleted tenant outlive it and its log: they are linked all the same.
+    await logLink(context, row.tenant_id, 'audit_read');
     const link = await store.signGet(row.object_key, fileName);
     await context.audit.record(undefined, {
       target: `tenant:${row.tenant_id}`,

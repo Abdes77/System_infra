@@ -482,6 +482,17 @@ export function unsafeDbEnv(kind: 'superuser' | 'owner'): Record<string, string>
   return out;
 }
 
+/**
+ * Environment of a worker entry whose queue is a closed port: it starts and keeps trying, and takes
+ * no job of the shared test database. Merge it over the environment of the entry.
+ */
+export function closedQueueEnv(): Record<string, string> {
+  const names = Object.keys(process.env).filter((name) =>
+    /^DISPATCH_TENANT_DATABASE_URL(_[A-Z0-9_]+)?$/.test(name),
+  );
+  return Object.fromEntries(names.map((name) => [name, 'postgres://nobody:none@127.0.0.1:1/none']));
+}
+
 /** A `withTempObjects` session: `query` sends a statement as it is; `attempt` isolates one. */
 export interface TempConn extends SqlRunner {
   /** One statement inside a savepoint: its rows, or the error, without ending the transaction. */
@@ -494,6 +505,10 @@ export interface TempConn extends SqlRunner {
 /** Statements a `withTempObjects` session refuses: they would end or leave its transaction. */
 const TEMP_SESSION_REFUSED =
   /^\s*(begin|start\s+transaction|commit|end|rollback|abort|savepoint|release|prepare\s+transaction|reset|discard|set\s+(local\s+|session\s+)?session\s+authorization)\b/i;
+
+/** A role of `withTempObjects`; `finder_import`: tenancy.md §1.10. */
+export type TempRole = 'client' | 'admin' | 'dispatch' | 'finder_import';
+export const TEMP_ROLES: readonly TempRole[] = ['client', 'admin', 'dispatch', 'finder_import'];
 
 /**
  * Runs `fn` as the given app role (`erp_<role>`) in one transaction that may create temporary
@@ -524,11 +539,11 @@ const TEMP_SESSION_REFUSED =
  * signed in as a superuser. Tests never send any of these.
  */
 export async function withTempObjects<T>(
-  role: 'client' | 'admin' | 'dispatch',
+  role: TempRole,
   target: DbTarget,
   fn: (conn: TempConn) => Promise<T>,
 ): Promise<T> {
-  if (role !== 'client' && role !== 'admin' && role !== 'dispatch') {
+  if (!TEMP_ROLES.includes(role)) {
     throw new TypeError(`withTempObjects: "${String(role)}" is not an app role`);
   }
   if (role === 'dispatch' && target === 'platform') {

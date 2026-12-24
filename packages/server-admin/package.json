@@ -19,15 +19,20 @@
     "@erp/api-contract-admin": "workspace:*",
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
+    "@erp/experiments": "workspace:*",
     "@erp/jobs": "workspace:*",
+    "@erp/knowledge": "workspace:*",
     "@erp/permissions": "workspace:*",
     "@erp/records": "workspace:*",
     "@erp/server": "workspace:*",
     "@erp/settings-registry": "workspace:*",
     "@orpc/contract": "catalog:",
     "@orpc/server": "catalog:",
+    "ai": "catalog:",
     "better-auth": "catalog:",
-    "hono": "catalog:"
+    "hono": "catalog:",
+    "jose": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "typescript": "catalog:"

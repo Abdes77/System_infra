@@ -24,13 +24,21 @@
       "title": "Service credits of {{month}} are not applied",
       "body": "The service credits of {{month}} were computed but are still not applied 6 days after the month ended. Open the credits in the admin app and apply, hold or waive them."
     },
+    "finder_canary_missing": {
+      "title": "The test file of the place catalogue is missing",
+      "body": "The file t/finder-canary is not in the file store. The monthly import of the place catalogue needs it to prove that its key cannot read the files of tenants. Do not run the import until the file is there again: put it back as item 39.TLFC-1 of docs/HUMAN_TODO.md says, and find out who removed it."
+    },
+    "ads_wrong_account": {
+      "title": "A request for a foreign advertising account was refused",
+      "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account or object that is not this tenant's, and none of them was sent. Check first the row of the tenant's advertising account (its account and manager ids at the platform against what the tenant connected or we opened), then the server's log lines ads.wrong_account of this tenant, which name our id of the account. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."
+    },
     "rollout_paused": {
       "title": "A rollout stopped after wave {{wave}}",
       "body": "Rollout {{rolloutId}} stopped after wave {{wave}} because the check after the wave found a problem ({{reason}}). wave_failures: more tenants of the wave failed to upgrade than allowed. job_failures: an upgraded tenant has background jobs that failed since its upgrade. errors: an upgraded tenant's server errors rose since its upgrade. No more tenants are upgraded until you act. Open the rollout in the admin app, look at the tenants of the wave, then resume the rollout, roll the wave back or cancel the rollout."
     },
     "lifecycle_failed": {
       "title": "A tenant {{kind}} operation failed",
-      "body": "The {{kind}} operation of tenant {{tenantId}} failed with the code {{code}} and no later one has finished. Open the tenant's operations in the admin app, fix the cause, and start the operation again."
+      "body": "The {{kind}} operation of tenant {{tenantId}} failed with the code {{code}} and no later one has finished. no_store: the storage for exports and for the audit logs of deleted tenants is not set up. Open the tenant's operations in the admin app, fix the cause, and start the operation again."
     },
     "archive_refused": {
       "title": "The archive drop of {{month}} was refused",

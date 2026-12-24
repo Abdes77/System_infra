@@ -3,9 +3,10 @@
 // 127.0.0.1 on the port and names the host in the `Host` header, through `node:http` (Node's
 // `fetch` replaces that header with the address it dials).
 import { readdirSync, readFileSync } from 'node:fs';
-import { request } from 'node:http';
+import { Agent, request } from 'node:http';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { newestSignInCode } from '../e2e/sign-in-code.mjs';
 
 /**
  * One request to `127.0.0.1:<port>` as `host`. Resolves to `{ status, headers, text }`; rejects on
@@ -36,6 +37,16 @@ export function hostRequest(port, host, path, options = {}) {
   });
 }
 
+/**
+ * An agent that keeps connections open and never sends on one its server may be closing: that
+ * request would be lost, and counted as a loss of the product. A connection without a request is
+ * dropped after `idleMs`, which must be shorter than the server keeps it, and one second before
+ * the end the server names in its `Keep-Alive` header (Node reads that header only when the agent
+ * has a `timeout`). A request that takes longer than `idleMs` is not cut.
+ */
+export const keepAliveAgent = (maxSockets, idleMs) =>
+  new Agent({ keepAlive: true, maxSockets, timeout: idleMs });
+
 /** Messages of the fake inbox (`FAKE_INBOX_DIR`) for an address, oldest first. */
 export function inboxFor(dir, email) {
   let names = [];
@@ -51,11 +62,10 @@ export function inboxFor(dir, email) {
     .filter((m) => m.to?.toLowerCase() === email.toLowerCase());
 }
 
-/** The six-digit code of the newest message after the first `before` ones, waiting up to 10 s. */
+/** The newest sign-in code mailed after the first `before` messages, waiting up to 10 s. */
 export async function codeFor(dir, email, before) {
   for (let i = 0; i < 100; i++) {
-    const message = inboxFor(dir, email).slice(before).at(-1);
-    const code = `${message?.subject ?? ''} ${message?.text ?? ''}`.match(/\b(\d{6})\b/)?.[1];
+    const code = newestSignInCode(inboxFor(dir, email).slice(before));
     if (code) return code;
     await new Promise((r) => setTimeout(r, 100));
   }

@@ -1,10 +1,11 @@
 // `pnpm worker:staff`: the staff worker (docs/design/part-02.md sections 2.7 and 4, "Processes").
 // It runs the jobs of queue `staff` as the admin role and writes its heartbeat every 10 seconds;
 // it does not dispatch (the client worker sends `staff.*` jobs to its queue). After it started it
-// runs the fleet tick every 30 seconds (part 11, 2.9) and, in a second loop, the rollout tick every
-// 30 seconds (part 11, 2.23), both unless FLEET_TICKS=off, and, in a third loop, the lifecycle tick
-// (part 11, 2.9: deletions, exports, hourly parts) every 30 seconds, unless LIFECYCLE_TICKS=off.
-// Start it with
+// runs the fleet tick every 30 seconds (part 11, 2.9), in a second loop the rollout tick every
+// 30 seconds (part 11, 2.23) and in a third the playbook runner (part 37, M9; without an AI model
+// it says so and the worker goes on), all three unless FLEET_TICKS=off, and in a fourth loop the
+// lifecycle tick (part 11, 2.9: deletions, exports, hourly parts) every 30 seconds, unless
+// LIFECYCLE_TICKS=off. Start it with
 // `node --import tsx`. It refuses to start, with one line on stderr and exit code 1, under a
 // database role that could see across tenants or without the queue's connection URL.
 import { assertSafeDbRole, setDbRole, setTransactionLimitMs, UnsafeDbRoleError } from '@erp/db';
@@ -19,6 +20,7 @@ import {
   runLifecycleTick,
   runRolloutTick,
   startFleetTicks,
+  startPlaybookRunner,
   withFleetTicks,
 } from '@erp/server-admin';
 
@@ -47,10 +49,10 @@ const worker = await startWorker({
   dispatch: false,
   build: process.env.BUILD_ID?.trim() || null,
 });
-// Read once at start: `off` keeps this process from running fleet and rollout work.
-const fleetLoops =
+// Read once at start: `off` keeps this process from running fleet, rollout and playbook work.
+const ticks =
   process.env.FLEET_TICKS?.trim().toLowerCase() === 'off'
-    ? []
+    ? null
     : [
         startFleetTicks(),
         startFleetTicks({
@@ -58,6 +60,7 @@ const fleetLoops =
           everyMs: ROLLOUT_WORKER_EVERY_MS,
           budgetMs: ROLLOUT_WORKER_BUDGET_MS,
         }),
+        startPlaybookRunner(),
       ];
 // Read once at start: `off` keeps this process from running lifecycle work.
 const lifecycleLoop =
@@ -69,4 +72,4 @@ const lifecycleLoop =
         budgetMs: LIFECYCLE_WORKER_BUDGET_MS,
       });
 // One combined handle: the worker stops claiming at once and every loop stops beside it.
-stopOnSignal(withFleetTicks(worker, [...fleetLoops, lifecycleLoop]));
+stopOnSignal(withFleetTicks(worker, [...(ticks ?? []), lifecycleLoop]));

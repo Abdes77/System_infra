@@ -4,7 +4,7 @@
 // let the deletion go on; a row already `canceled` is not sent; a Stripe that answers 500 stops
 // the deletion (`CONFLICT` `stripe_cancel_failed`) with every row and object of the tenant in
 // place, and a second run after it deletes. The tenant's `billing_notices` go, its `trial_uses`
-// stay. The deletion runs as an operation of the lifecycle tick (T11FS05): a call answers
+// stay. Without an ops store the deletion ends `no_store` before Stripe is asked. The deletion runs as an operation of the lifecycle tick (T11FS05): a call answers
 // `{ deleted, operationId }`, and one that did not finish in the request is run to its end here.
 import { existsSync, mkdtempSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -305,6 +305,31 @@ describe('deleting a tenant cancels its subscriptions', () => {
     expect(await statusAt(active)).toBe('canceled');
     expect((await leftOf(t)).tenants).toBe(0);
     expect((await leftOf(t)).objects).toBe(false);
+  });
+
+  it('cancels nothing and removes nothing without an ops store, and a second run deletes', async () => {
+    const active = await stripeSubscription();
+    const t = await closedTenant([{ id: active, status: 'active' }]);
+    const before = await leftOf(t);
+    const since = mock.state.events.length;
+    // Production without OPS_S3_BUCKET has no ops store; APP_ENV stays `test`, so the Stripe
+    // stand-in is still the one asked, and it would take a cancel.
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      const refused = await del(t);
+      expect(refused.status, JSON.stringify(refused.data)).toBe(409);
+      expect(refused.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'no_store' } });
+    } finally {
+      vi.stubEnv('NODE_ENV', 'test');
+    }
+    expect(await statusAt(active)).toBe('active');
+    expect(deletedEvents(since)).toEqual([]);
+    expect(await leftOf(t)).toEqual(before);
+
+    const res = await del(t);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(await statusAt(active)).toBe('canceled');
+    expect((await leftOf(t)).tenants).toBe(0);
   });
 
   it('throws from deleteTenant when Stripe cannot be reached, naming the subscription', async () => {

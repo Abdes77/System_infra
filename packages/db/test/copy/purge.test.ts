@@ -26,6 +26,7 @@ import {
   newRow,
   rowsByTable,
   rowsOf,
+  SKIPPED_TENANT_TABLES,
   scratchMulti,
   seedEveryTable,
   setHosted,
@@ -236,10 +237,8 @@ describe('emptyTenant', () => {
     const tenantId = await plant(SWITCHED, async (db, id) => {
       await seedEveryTable(laneOf(db), id);
       // The tables a move does not copy, too.
-      for (const name of ['change_log', 'restore_stage', 'records_copy_dirty']) {
-        await writeTenant(laneOf(db), id, (tx) =>
-          insertRow(tx, `tenant.${name}`, newRow(`tenant.${name}`, id)),
-        );
+      for (const name of SKIPPED_TENANT_TABLES) {
+        await writeTenant(laneOf(db), id, (tx) => insertRow(tx, name, newRow(name, id)));
       }
       await fiveRows(db, id);
     });

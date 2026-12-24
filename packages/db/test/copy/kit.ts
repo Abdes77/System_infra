@@ -445,6 +445,11 @@ export const COPIED_TABLES = (Object.keys(MOVE_POLICIES) as TableName[])
   .filter((name) => MOVE_POLICIES[name]?.policy !== 'skip')
   .sort();
 
+/** The tables of schema `tenant` a move does not copy. */
+export const SKIPPED_TENANT_TABLES = (Object.keys(MOVE_POLICIES) as TableName[]).filter(
+  (name) => name.startsWith('tenant.') && MOVE_POLICIES[name]?.policy === 'skip',
+);
+
 /** Inserts one row given as JSON (`tenant-rows.ts`); a row whose key exists already stays. */
 export async function insertRow(tx: SqlRunner, table: TableName, row: Row): Promise<void> {
   const into = table.split('.').map(quoteIdent).join('.');

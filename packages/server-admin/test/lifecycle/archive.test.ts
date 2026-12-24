@@ -5,18 +5,21 @@
 // tenants. Runs are created once and only for old audit months; the files hold exactly the
 // tenants' rows of the part and `expected` their counts, whether the copy ran in one slice, was
 // stopped by its budget and by an error, or was made again; a holder that lost its lease stops
-// without a write; files whose years are over are removed. The owner's drop is
-// archive.slow.test.ts and packages/db/test/dated/parts-cli.test.ts.
+// without a write; files whose years are over are removed. The copy rests between its pieces and
+// reads a small tenant once (T11FS15ac): both are counted, on a clock of the test, never timed.
+// The owner's drop is archive.slow.test.ts and packages/db/test/dated/parts-cli.test.ts.
 import { rmSync } from 'node:fs';
 import { AUDIT_TABLES, type DatedPartStatus, datedPartsStatus } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  ARCHIVE_LEASE_MS,
   type ArchiveSeams,
   archiveDue,
   archiveRuns,
   archiveSlice,
+  COPY_REST_MAX_MS,
   createArchiveRuns,
   createArchiveSlice,
   createRetainedExpiry,
@@ -35,6 +38,35 @@ import {
   stubStores,
 } from './delete-support.ts';
 import { sha256Hex } from './support.ts';
+
+/** The read transactions per tenant and the platform statements of the code under test. */
+const seen = vi.hoisted(() => ({ reads: [] as string[], platform: [] as string[] }));
+vi.mock('@erp/db', async (original) => {
+  const db = await original<typeof import('@erp/db')>();
+  return {
+    ...db,
+    getTenantDb: (...args: Parameters<typeof db.getTenantDb>) => {
+      // The handle itself, not a copy: `commitChange` knows the handles it was given.
+      const own = db.getTenantDb(...args);
+      const read = own.read.bind(own);
+      own.read = (fn) => {
+        seen.reads.push(own.tenantId);
+        return read(fn);
+      };
+      return own;
+    },
+    authDb: (...args: Parameters<typeof db.authDb>) => {
+      const own = db.authDb(...args);
+      return {
+        ...own,
+        query: (sql: string, params?: readonly unknown[]) => {
+          seen.platform.push(sql);
+          return own.query(sql, params);
+        },
+      };
+    },
+  };
+});
 
 const LABEL = `t11fa_${newId().replaceAll('-', '').slice(-10)}`;
 const PREFIX = `t11f_arch${newId().replaceAll('-', '').slice(-10)}`;
@@ -162,6 +194,8 @@ beforeAll(async () => {
     configuredIds: () => [LABEL],
     status: async () => parts,
     tenantDatabaseId: () => 'main',
+    // The rests are counted where they matter; no other case waits for one.
+    rest: async () => {},
   };
   const planted = (n: number) =>
     Array.from({ length: n }, () => ({
@@ -542,6 +576,189 @@ describe('the archive of old audit months: the copy (T11FS09)', () => {
       );
     }
   });
+
+  /** One slice alone, on a clock that only the store's writes and the rests move. */
+  const pacedSlice = async (
+    more: ArchiveSeams & { budgetMs: number; now: Date; writeMs: (key: string) => number },
+  ) => {
+    let t = 0;
+    const rests: number[] = [];
+    const { budgetMs, now, writeMs, ...slice } = more;
+    const inner = opsStore() as Extract<OpsStore, { kind: 'local' }>;
+    const report = await createArchiveSlice({
+      ...seams,
+      store: () => ({
+        ...inner,
+        async writePending(key, position, bytes) {
+          await inner.writePending(key, position, bytes);
+          t += writeMs(key);
+        },
+      }),
+      rest: async (ms) => {
+        rests.push(ms);
+        t += ms;
+      },
+      ...slice,
+    })({
+      now,
+      left: () => budgetMs - t,
+      cursorPrefix: PREFIX,
+      tenantIds: [a, b, c],
+      databaseIds: [LABEL],
+    });
+    return { report, rests };
+  };
+
+  it('rests after each tenant as long as its copy took, at most COPY_REST_MAX_MS', async () => {
+    await updateRun(`state = 'queued', expected = '{}', cursor = '{}', copied_at = null`);
+    const { report, rests } = await pacedSlice({
+      budgetMs: 40_000,
+      now: later(10.8 * HOUR),
+      writeMs: (key) => (key === keyOf(a) ? 300 : 7_000),
+    });
+    expect(report.detail).toMatchObject({ copied: 1 });
+    // C has no rows of the month and took no time, so nothing is rested after it.
+    expect([...rests].sort((x, y) => x - y)).toEqual([300, COPY_REST_MAX_MS]);
+    await expectCopied();
+  });
+
+  it('rests between the pages of a tenant, and never past the end of its slice', async () => {
+    await updateRun(`state = 'queued', expected = '{}', cursor = '{}', copied_at = null`);
+    const [inA, inB] = [(await rowsInPart(a)).length, (await rowsInPart(b)).length];
+    const paged = await pacedSlice({
+      budgetMs: 40_000,
+      now: later(10.81 * HOUR),
+      pageSize: 1,
+      writeMs: () => 40,
+    });
+    expect(paged.report.detail).toMatchObject({ copied: 1 });
+    // One rest per page: before the next one, before the look that finds no more, never two.
+    expect(paged.rests).toEqual(Array.from({ length: inA + inB }, () => 40));
+    await expectCopied();
+
+    // A slice leaves a quarter of what it found: of 4 s it may use 1.5 (2.5 are the reserve), so
+    // after a page of 900 ms only 600 are left to rest.
+    await updateRun(`state = 'queued', expected = '{}', cursor = '{}', copied_at = null`);
+    const short = await pacedSlice({
+      budgetMs: 4_000,
+      now: later(10.82 * HOUR),
+      writeMs: () => 900,
+    });
+    expect(short.report.detail).toMatchObject({ stopped: 'budget' });
+    expect(short.rests).toEqual([600]);
+    // The file it finished is counted by the write that ends the slice.
+    const first = [a, b].sort()[0] as string;
+    expect(await runRow()).toMatchObject({
+      state: 'running',
+      expected: { [first]: first === a ? inA : inB },
+      lease: null,
+    });
+    await tick(later(10.83 * HOUR), {});
+    await expectCopied();
+  });
+
+  it('reads a small tenant once and writes to the run once per file', async () => {
+    // A first copy: nothing lies under the keys.
+    for (const id of [a, b]) await opsStore()?.remove(keyOf(id));
+    await updateRun(`state = 'queued', expected = '{}', cursor = '{}', copied_at = null`);
+    seen.reads.length = 0;
+    seen.platform.length = 0;
+    const summary = await tick(later(10.84 * HOUR), {});
+    expect(summary.perTick.archiveSlice).toMatchObject({ units: 2, detail: { copied: 1 } });
+    expect([...seen.reads].sort()).toEqual([a, b, c].sort());
+    // The claim, the page of A, the page of B, and the end with B's count.
+    expect(seen.platform.filter((q) => /update platform\.archive_runs/.test(q))).toHaveLength(4);
+    // A file is registered in one statement.
+    expect(seen.platform.filter((q) => /platform\.retained_archives/.test(q))).toHaveLength(2);
+    await expectCopied();
+  });
+
+  it('a stop after a file was finished and before its rows were noted counts it once', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await updateRun(`state = 'queued', expected = '{}', cursor = '{}', copied_at = null`);
+    for (const id of [a, b]) await opsStore()?.remove(keyOf(id));
+    const [first, second] = [a, b].sort() as [string, string];
+    const inner = opsStore() as Extract<OpsStore, { kind: 'local' }>;
+    const store: OpsStore = {
+      ...inner,
+      async writePending(key, position, bytes) {
+        if (key === keyOf(second)) throw Object.assign(new Error('test'), { code: 'test_stop' });
+        await inner.writePending(key, position, bytes);
+      },
+    };
+    const stopped = await tick(later(10.85 * HOUR), { store: () => store });
+    expect(stopped.perTick.archiveSlice?.detail?.error).toBe('part.archiveSlice:test_stop');
+    // Its file is whole, its rows are not in `expected` yet, and the cursor names it.
+    const finished = await opsStore()?.read(keyOf(first));
+    expect(finished).toBeTruthy();
+    expect(await runRow()).toMatchObject({ expected: {}, cursor: { tenant: first } });
+    seen.reads.length = 0;
+    await tick(later(10.9 * HOUR), {});
+    // Not read or written again: the same object, registered and counted.
+    expect(seen.reads).not.toContain(first);
+    expect(await opsStore()?.read(keyOf(first))).toEqual(finished);
+    await expectCopied();
+  });
+
+  it.each([
+    ['before it starts a file', 'file'],
+    ['in the rest between two pages', 'page'],
+  ] as const)(
+    'a holder that slept past its lease %s leaves the pending file of the next holder alone',
+    async (_name, where) => {
+      const again = `state = 'queued', expected = '{}', cursor = '{}', copied_at = null,
+        lease_until = null`;
+      await updateRun(again);
+      for (const id of [a, b]) await opsStore()?.remove(keyOf(id));
+      const [first, second] = [a, b].sort() as [string, string];
+      const key = keyOf(where === 'file' ? second : first);
+      const inner = opsStore() as Extract<OpsStore, { kind: 'local' }>;
+      const theirs = Buffer.from('what the next holder has written of this file so far, two pages');
+      let t = 0;
+      let slept = false;
+      // The process stands still for longer than the lease; another one takes the run meanwhile.
+      const sleep = async () => {
+        if (slept) return;
+        slept = true;
+        t += ARCHIVE_LEASE_MS + 1_000;
+        await updateRun(`lease_until = '${later(12 * HOUR).toISOString()}'`);
+        await inner.resetPending(key, 0);
+        await inner.writePending(key, 0, theirs);
+      };
+      const report = await createArchiveSlice({
+        ...seams,
+        pageSize: where === 'file' ? 1_000 : 1,
+        store: () => ({
+          ...inner,
+          async stat(k) {
+            const found = await inner.stat(k);
+            if (where === 'file' && k === key) await sleep();
+            return found;
+          },
+          async writePending(k, position, bytes) {
+            await inner.writePending(k, position, bytes);
+            t += 10;
+          },
+        }),
+        rest: async () => {
+          if (where === 'page') await sleep();
+        },
+      })({
+        now: later(10.95 * HOUR),
+        left: () => 40_000 - t,
+        cursorPrefix: PREFIX,
+        tenantIds: [a, b, c],
+        databaseIds: [LABEL],
+      });
+      expect(slept).toBe(true);
+      expect(report.detail).toMatchObject({ stopped: 'lease_lost' });
+      const pending = await inner.read(`${key}${PENDING_SUFFIX}`);
+      expect(Buffer.from(pending ?? []).toString()).toBe(theirs.toString());
+      await updateRun(again);
+      await tick(later(10.97 * HOUR), {});
+      await expectCopied();
+    },
+  );
 
   it('a part that is gone ends the run failed, and without an ops store nothing is claimed', async () => {
     await updateRun(`state = 'queued', expected = '{}', cursor = '{}', copied_at = null`);

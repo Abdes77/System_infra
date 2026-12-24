@@ -10,12 +10,17 @@
 // After the parts of every database it finishes the archive runs of old audit months
 // (`finishArchiveRuns`, T11FS09): the month the lifecycle tick copied into retained files is
 // dropped when those hold exactly its rows, with one line per run; a refusal leaves the part as it
-// is and makes the command exit 1 at its end, so the schedule shows it. Once staff found and fixed
+// is and makes the command exit 1 at its end, so the schedule shows it. A copied month of a database
+// without a migrator URL here (one only the registry names) stays; one line per run says so. Once staff found and fixed
 // the cause, `--retry-archive <database id>:<part>` only puts that failed run back to `queued`: the
 // next ticks copy the month again and the next `pnpm db:parts` drops it.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { finishArchiveRuns, retryArchiveRun } from '../../packages/db/src/archive-drop.ts';
+import {
+  finishArchiveRuns,
+  retryArchiveRun,
+  unreachedArchiveRuns,
+} from '../../packages/db/src/archive-drop.ts';
 import { formatDatedPartAction, maintainDatedPartsOn } from '../../packages/db/src/dated-parts.ts';
 import { commandEnv, loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
@@ -79,6 +84,9 @@ const WAITS = {
   lock: 'waits for a lock',
   other_run: 'waits for another run',
 };
+
+/** What is said of a copied month whose database the command has no URL of. */
+const UNREACHED = 'stays copied, not dropped: no migrator URL of this database here';
 
 /** The line of one archive run: `database <id>: archive <part>: dropped <rows> rows`. */
 export function formatArchiveRun(run) {
@@ -152,6 +160,9 @@ export async function main(argv, io = {}, env = process.env) {
       const failed = run.outcome === 'refused' || run.outcome === 'error';
       if (failed) code = 1;
       (failed ? err : out)(failed ? `db:parts: ${formatArchiveRun(run)}` : formatArchiveRun(run));
+    }
+    for (const { databaseId, part } of await unreachedArchiveRuns(dbEnv)) {
+      out(`database ${databaseId}: archive ${part}: ${UNREACHED}`);
     }
   } catch (e) {
     err(`db:parts: archive runs: ${e instanceof Error ? e.message : String(e)}`);

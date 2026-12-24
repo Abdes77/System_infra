@@ -13,6 +13,7 @@ import { createDeleteRunner, NOTICE_WAIT_MS } from '../../src/lifecycle/delete.t
 import { LIFECYCLE_HOURLY } from '../../src/lifecycle/index.ts';
 import { cancelOperation } from '../../src/lifecycle/operations.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
+import { stubStores } from './delete-support.ts';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -285,6 +286,42 @@ describe('the hourly part autoDeletions', () => {
     expect(row?.status).toBe('active');
   });
 
+  it('makes no deletion and sends no notice without an ops store, and says so; with one it goes on', async () => {
+    const t = await tenant(at(-25 * DAY));
+    const undated = await tenant(null);
+    const since = Date.now();
+    const context = { now: T0, left: () => 60_000, cursorPrefix: 't11fs06' };
+    const report = await createAutoDeletions({ store: () => null })({
+      ...context,
+      tenantIds: [t.id, undated.id],
+    });
+    // The time a closed tenant counts from is still set: it needs no store.
+    expect(report).toEqual({
+      ran: true,
+      units: 0,
+      detail: { closedAtSet: 1, cancelled: 0, skipped: 'no_store' },
+    });
+    expect(await ops(t.id)).toEqual([]);
+    expect(await readFakeInboxSince(t.email as string, since)).toEqual([]);
+
+    // The product's own store: none in production without OPS_S3_BUCKET.
+    vi.stubEnv('OPS_S3_BUCKET', '');
+    vi.stubEnv('APP_ENV', 'production');
+    try {
+      const hosted = await autoDeletions({ ...context, tenantIds: [t.id] });
+      expect(hosted.detail).toEqual({ closedAtSet: 0, cancelled: 0, skipped: 'no_store' });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(await ops(t.id)).toEqual([]);
+    expect(await readFakeInboxSince(t.email as string, since)).toEqual([]);
+
+    const withStore = await run(T0, [t.id]);
+    expect(withStore.detail).toMatchObject({ created: 1, noticesSent: 1 });
+    expect(await ops(t.id)).toHaveLength(1);
+    expect(await readFakeInboxSince(t.email as string, since)).toHaveLength(1);
+  });
+
   it('records no_billing_user for a tenant without a billing user, once', async () => {
     const t = await tenant(at(-23 * DAY), { billing: false });
     const first = await run(T0, [t.id]);
@@ -347,5 +384,143 @@ describe('the check phase of an automatic deletion', () => {
     expect(ended?.error_code).toBe('not_closed');
     const [still] = await sql('select 1 as one from platform.tenants where id = $1::uuid', [t.id]);
     expect(still).toBeDefined();
+  });
+
+  /** Whether the tenant still has its platform row. */
+  const exists = async (id: string): Promise<boolean> =>
+    (await sql('select 1 as one from platform.tenants where id = $1::uuid', [id])).length === 1;
+
+  /** One slice at `now` with the whole deletion's budget, stores in folders of the test. */
+  const slice = (opId: string, tenantId: string, now: Date) =>
+    runOperationInline(opId, 60_000, {
+      now,
+      clock: () => 0,
+      seams: {
+        tenantIds: [tenantId],
+        runners: {
+          delete: createDeleteRunner({ cancelSubscriptions: false, onlyTables: ['file_objects'] }),
+        },
+      },
+    });
+
+  it('goes on by itself once a store exists: one notice, then deleted on its day and not before', async () => {
+    stubStores();
+    try {
+      // Its notice day (23 days after the closing) and its day (30) both pass without a store.
+      const t = await tenant(at(-23 * DAY));
+      const since = Date.now();
+      const noStore = createAutoDeletions({ store: () => null });
+      for (const d of [0, 1, 7, 8]) {
+        const report = await noStore({
+          now: at(d * DAY),
+          left: () => 60_000,
+          cursorPrefix: 't11fs06',
+          tenantIds: [t.id],
+        });
+        expect(report).toMatchObject({ units: 0, detail: { skipped: 'no_store' } });
+      }
+      expect(await ops(t.id)).toEqual([]);
+      expect(await readFakeInboxSince(t.email as string, since)).toEqual([]);
+
+      const back = at(9 * DAY);
+      await run(back, [t.id]);
+      await run(at(9 * DAY + HOUR), [t.id]);
+      const dueAt = new Date(back.getTime() + 7 * DAY);
+      const made = await ops(t.id);
+      expect(made).toHaveLength(1);
+      expect(made[0]).toMatchObject({
+        state: 'queued',
+        notice_sent_at: back.toISOString(),
+        not_before: dueAt.toISOString(),
+      });
+      const mail = await readFakeInboxSince(t.email as string, since);
+      expect(mail).toHaveLength(1);
+      expect(mail[0]?.subject).toContain(day(dueAt));
+
+      const id = made[0]?.id as string;
+      expect(await slice(id, t.id, new Date(dueAt.getTime() - 1))).toBe('queued');
+      expect(await exists(t.id)).toBe(true);
+      expect(await slice(id, t.id, dueAt)).toBe('done');
+      expect(await exists(t.id)).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 30_000);
+
+  it('deletes no tenant without its notice when the store went away before the notice was sent', async () => {
+    stubStores();
+    try {
+      const t = await tenant(at(-23 * DAY));
+      const since = Date.now();
+      const failing = vi.fn(async () => {
+        throw new Error('provider down');
+      }) as unknown as typeof sendEmail;
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      await run(T0, [t.id], failing);
+      vi.mocked(console.error).mockRestore();
+      const [op] = await ops(t.id);
+      const id = op?.id as string;
+
+      // Its day without a store: it waits for the notice, which the hourly part does not send.
+      const due = at(7 * DAY);
+      vi.stubEnv('NODE_ENV', 'production');
+      const hosted = await autoDeletions({
+        now: due,
+        left: () => 60_000,
+        cursorPrefix: 't11fs06',
+        tenantIds: [t.id],
+      });
+      expect(hosted.detail).toMatchObject({ skipped: 'no_store' });
+      expect(await slice(id, t.id, due)).toBe('queued');
+      vi.stubEnv('NODE_ENV', 'test');
+      // With the store back and still no notice it waits too.
+      const back = new Date(due.getTime() + NOTICE_WAIT_MS);
+      expect(await slice(id, t.id, back)).toBe('queued');
+      expect(await exists(t.id)).toBe(true);
+      expect(await readFakeInboxSince(t.email as string, since)).toEqual([]);
+
+      await run(back, [t.id]);
+      const dueAt = new Date(back.getTime() + 7 * DAY);
+      expect(await ops(t.id)).toMatchObject([
+        { id, state: 'queued', not_before: dueAt.toISOString() },
+      ]);
+      const mail = await readFakeInboxSince(t.email as string, since);
+      expect(mail.map((m) => m.subject?.includes(day(dueAt)))).toEqual([true]);
+      expect(await slice(id, t.id, new Date(dueAt.getTime() - 1))).toBe('queued');
+      expect(await exists(t.id)).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('ends no_store on its day when the store went away after the notice, then is announced anew', async () => {
+    stubStores();
+    try {
+      const t = await tenant(at(-23 * DAY));
+      const since = Date.now();
+      await run(T0, [t.id]);
+      const [op] = await ops(t.id);
+      const due = at(7 * DAY);
+      vi.stubEnv('NODE_ENV', 'production');
+      expect(await slice(op?.id as string, t.id, due)).toBe('failed');
+      vi.stubEnv('NODE_ENV', 'test');
+      expect((await ops(t.id))[0]).toMatchObject({ state: 'failed', error_code: 'no_store' });
+      expect(await exists(t.id)).toBe(true);
+
+      // A day after the failure, with a store: a new deletion with a notice and a day of its own.
+      const back = new Date(due.getTime() + DAY + HOUR);
+      await run(back, [t.id]);
+      const dueAt = new Date(back.getTime() + 7 * DAY);
+      expect((await ops(t.id))[1]).toMatchObject({
+        state: 'queued',
+        notice_sent_at: back.toISOString(),
+        not_before: dueAt.toISOString(),
+      });
+      const mail = await readFakeInboxSince(t.email as string, since);
+      expect(mail).toHaveLength(2);
+      expect(mail.filter((m) => m.subject?.includes(day(dueAt)))).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

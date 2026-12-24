@@ -208,11 +208,37 @@ describe('the switch', () => {
     const { moveId, tenantId } = await plantMove(multi.env);
     await setMove(multi.env, moveId, 'notice_hours = 0');
     const before = [await write(tenantId)];
+    // A definition of stored totals goes along, its data does not.
+    const definition = newRow('tenant.totals_rollups', tenantId);
+    await withConn(
+      'migrator',
+      'tenant',
+      (c) =>
+        writeTenant(c, tenantId, async (tx) => {
+          await insertRow(tx, 'tenant.totals_rollups', { ...definition, state: 'live' });
+          for (const name of [
+            'tenant.totals_rollup_rows',
+            'tenant.totals_rollup_members',
+          ] as const) {
+            await insertRow(tx, name, { ...newRow(name, tenantId), rollup_id: definition.id });
+          }
+        }),
+      multi.env,
+    );
     expect(await turn(moveId, { wait: true, now: true, keepDays: 3 })).toMatchObject(switched);
     const { switchedAt, cleanupAfter, windowAt } = await move(moveId);
     expect(Number(cleanupAfter) - Number(switchedAt)).toBe(3 * DAY);
     expect(Number(windowAt)).toBeGreaterThan(Number(switchedAt));
     await onTarget(moveId, tenantId, before);
+    // It names the epoch of before: no answer comes from it, and the upkeep builds it anew.
+    const totals = multi.b.psql(
+      `select state, (select e.epoch from tenant.change_feed_epoch e
+                         where e.tenant_id = r.tenant_id) - r.epoch,
+                (select count(*) from tenant.totals_rollup_rows where rollup_id = r.id),
+                (select count(*) from tenant.totals_rollup_members where rollup_id = r.id)
+           from tenant.totals_rollups r where r.id = '${definition.id}'`,
+    );
+    expect(totals).toBe('live|1|0|0');
   });
 
   it('a run that waits sleeps until the window and opens it', async () => {

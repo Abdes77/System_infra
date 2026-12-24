@@ -114,6 +114,12 @@ describe('db:online', () => {
     expect(steps.map((x) => x.id)).not.toContain('0001_example');
   });
 
+  it('loads one step alone, and none under a name no file has', async () => {
+    const one = await loadSteps(undefined, '0002_search_index');
+    expect(one.map((x) => x.id)).toEqual(['0002_search_index']);
+    expect(await loadSteps(undefined, '0002_search')).toEqual([]);
+  });
+
   it('loads the example from the fixture folder', async () => {
     const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'online');
     expect((await loadSteps(dir)).map((x) => x.id)).toEqual(['0001_example']);

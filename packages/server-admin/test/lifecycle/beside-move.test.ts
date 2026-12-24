@@ -23,15 +23,11 @@ import {
   hasOpenMove,
   MOVE_SETTLE_MS,
 } from '../../src/lifecycle/delete.ts';
-import {
-  createExportRunner,
-  deletionRunning,
-  type ExportSource,
-  exportKeyOf,
-} from '../../src/lifecycle/export.ts';
+import { createExportRunner, type ExportSource, exportKeyOf } from '../../src/lifecycle/export.ts';
 import {
   cancelOperation,
   createOperation,
+  deletionRunning,
   type LifecycleRunner,
   readOperationRow,
 } from '../../src/lifecycle/operations.ts';
@@ -204,6 +200,8 @@ beforeAll(async () => {
   neon = await startNeonMock({ port: 0 });
   vi.stubEnv('NEON_API_URL', neon.apiUrl);
   vi.stubEnv('NEON_PROJECT_ID', 'move-project-1234');
+  // `b` needs a project of its own: `NEON_PROJECT_ID` is the platform's and main's alone.
+  vi.stubEnv('NEON_PROJECT_ID_B', 'move-project-1234');
 }, 60_000);
 
 afterAll(async () => {

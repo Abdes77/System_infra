@@ -45,6 +45,10 @@
   "report.failed.title": "Your report could not be made",
   "report.failed.title.noRecord": "Your report could not be made",
   "report.failed.label": "Report exports that could not be made",
+  "staff.read_tests.title": "Platform staff looked at your tests",
+  "staff.read_tests.title.noRecord": "Platform staff looked at your tests",
+  "staff.read_tests.body": "A member of the platform's staff looked at the tests of your workspace. You are told at most once a day for each member of the staff.",
+  "staff.read_tests.label": "Platform staff looked at the workspace's tests",
   "unknown.title": "You have a notification",
   "actor.unknown": "Someone"
 }

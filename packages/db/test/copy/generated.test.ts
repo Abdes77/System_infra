@@ -193,6 +193,10 @@ describe('a tenant with a placed type', () => {
     rows = [1, 2, 3].map((n) => rowOf(tenantId, plan, n));
     await addRows(pair.source, table, rows);
     before = await rowsOfOthers();
+    // Here and not in the case that copies: the wait depends on the open transactions of every
+    // other test file and may take longer than a case.
+    await horizonPassed(pair.source.lane);
+    from = await readHorizon(pair.source.lane);
   }, 60_000);
 
   it('is not refused for a table only the source has, but when the move resumes', async () => {
@@ -227,8 +231,6 @@ describe('a tenant with a placed type', () => {
   });
 
   it('is copied with its rows, and a change the change log names comes with the next round', async () => {
-    await horizonPassed(pair.source.lane);
-    from = await readHorizon(pair.source.lane);
     const roundStart = Date.now();
     expect(await copyTenant({ ...sides(), tenantId, throttle: FAST, save: async () => {} })).toBe(
       true,

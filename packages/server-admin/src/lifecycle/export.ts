@@ -12,8 +12,9 @@
 //             the list of tables; the manifest's `snapshot` says which source it was. A source
 //             keeps the id of the database it reads in its state.
 //   tables    the tables of schema `tenant` from the catalog in name order, leaving out what is
-//             no tenant content (`DERIVED_TABLES`), what the admin role may not read
-//             (`TRANSIENT_TABLES` of `@erp/db`) and the record table the tenant's layout does
+//             no tenant content (`DERIVED_TABLES`), the `TRANSIENT_TABLES` of `@erp/db` (the working
+//             rows of a restore run, which the admin role may not read, and the stored totals,
+//             which are derived from the records) and the record table the tenant's layout does
 //             not use; keyset pages of EXPORT_PAGE_ROWS rows on the primary key, each page its own
 //             read transaction, into entries `tenant/<table>/<00001>.jsonl` of at most
 //             EXPORT_ENTRY_ROWS rows. An entry is appended and checkpointed as one unit, so it is
@@ -54,7 +55,7 @@ import { jsonLines, LineBuffer } from './jsonl.ts';
 import { switchSettlesAt, WAITING_FOR_MOVE } from './move-settle.ts';
 import {
   type ClaimedOperation,
-  DELETION_BEGUN_SQL,
+  deletionRunning,
   type LifecyclePartContext,
   type LifecyclePartReport,
   type LifecycleRunner,
@@ -318,20 +319,6 @@ async function tenantOf(
  */
 const movedAway = (c: ExportCursor, tenant: { databaseId: string }): boolean =>
   c.source.kind === 'live' && c.source.databaseId !== tenant.databaseId;
-
-/**
- * Whether a deletion of the tenant has begun: it is `running`, or it waits halfway for a move of
- * the tenant (the export then fails `deletion_running`).
- */
-export async function deletionRunning(tenantId: string): Promise<boolean> {
-  const [row] = await authDb('admin').query(
-    `select 1 as one from platform.tenant_operations
-      where tenant_id = $1::uuid and kind = 'delete'
-        and (state = 'running' or (state = 'queued' and ${DELETION_BEGUN_SQL})) limit 1`,
-    [tenantId],
-  );
-  return row !== undefined;
-}
 
 /** The ops store key of an export operation. */
 export const exportKeyOf = (operation: Pick<Operation, 'id' | 'tenantId'>): string =>

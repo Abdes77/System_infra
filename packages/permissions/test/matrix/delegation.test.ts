@@ -13,7 +13,7 @@ import { deepFreeze } from '../../../config/test/gen.ts';
 import { buildAccessPolicy, covers, OWN_RECORDS, type RoleDef } from '../../src/index.ts';
 import { roleSets } from '../contract/matrix-oracle.ts';
 import { ALLOW, DENY, eq, fieldId, OWN, sampleType, USER, when } from '../contract/support.ts';
-import { delegationOracle } from './delegation-oracle.ts';
+import { delegationOracle, type Verdict } from './delegation-oracle.ts';
 
 // ---------- the catalogue ----------
 
@@ -38,6 +38,11 @@ const ownerIn = (name: string): ExprNode => ({
   left: { field: 'ownerId' },
   right: [{ var: name }],
 });
+const COMPANY: ExprNode = {
+  op: 'eq',
+  left: { field: 'id' },
+  right: { var: 'user.portalRecord' },
+};
 const via = (rule: AccessRule, ...fields: string[]): AccessRule => ({
   ...rule,
   via: fields.map((field) => ({ field })),
@@ -112,6 +117,22 @@ const OWN_ROLES: Record<string, Partial<RoleDef>> = {
   'reads what groups own': { rules: { [T]: { read: when(ownerIn('user.groups')) } } },
   'reads what colleagues own, or todo': {
     rules: { [T]: { read: when(or(ownerIn('user.colleagues'), TODO)) } },
+  },
+  // the record a portal user stands for (design part 20, 2.11): null for every actor
+  'reads the own company': { rules: { [T]: { read: when(COMPANY) } } },
+  'reads the own company, the sides swapped': {
+    rules: {
+      [T]: { read: when({ op: 'eq', left: { var: 'user.portalRecord' }, right: { field: 'id' } }) },
+    },
+  },
+  'reads all but the own company, or todo': {
+    rules: { [T]: { read: when(or({ op: 'not', arg: COMPANY }, TODO)) } },
+  },
+  'reads by a link to the own company': {
+    rules: { [T]: { read: via(ALLOW, LINK) }, [U]: { read: when(COMPANY) } },
+  },
+  'reads and approves the own company': {
+    rules: { [T]: { read: ALLOW, actions: { approve: when(COMPANY) } } },
   },
   'updates own records': { rules: { [T]: { read: ALLOW, update: OWN } } },
   'updates the records of one user': {
@@ -220,8 +241,23 @@ const answer = (paths: string[]) =>
   paths.length === 0
     ? { ok: true }
     : { ok: false, reasons: paths.map((path) => ({ path, code: 'exceeds_own_rights' })) };
-const oracle = (actor: readonly string[], target: string) =>
-  delegationOracle(actor.map(roleNamed), roleNamed(target));
+const verdicts = new Map<string, Verdict>();
+/**
+ * What the oracle says, worked out once for all the tests of this file: the oracle is pure and the
+ * catalogue is frozen. The order of the actor's roles counts only for two bodies of one id (§2.14),
+ * so any other actor has one answer in both orders.
+ */
+function oracle(actor: readonly string[], target: string, linked = false): Verdict {
+  const roles = actor.map(roleNamed);
+  const ordered = new Set(roles.map((role) => role.id)).size < roles.length;
+  const key = JSON.stringify([ordered ? actor : [...actor].sort(), target, linked]);
+  let verdict = verdicts.get(key);
+  if (verdict === undefined) {
+    verdict = deepFreeze(delegationOracle(roles, roleNamed(target), linked));
+    verdicts.set(key, verdict);
+  }
+  return verdict;
+}
 
 // ---------- the matrix ----------
 
@@ -234,6 +270,53 @@ describe('delegation matrix: one role held', () => {
       );
     },
   );
+});
+
+describe('delegation matrix: one role held, the target one of several portal roles', () => {
+  it.each(NAMES)('[%s] hands out every role of the catalogue with `linked`', (actor) => {
+    const seen = NAMES.map((target) => [
+      target,
+      covers([roleNamed(actor)], roleNamed(target), { linked: true }),
+    ]);
+    expect(seen).toEqual(
+      NAMES.map((target) => [target, answer(oracle([actor], target, true).paths)]),
+    );
+  });
+
+  it('refuses every link rule and every rule with a variable equal as written, and changes no other answer', () => {
+    // The actor holds the target's rules under another id, so nothing is held "as this very role".
+    const twin = (target: string): RoleDef => ({
+      ...roleNamed(target),
+      id: '0190d700-0000-7000-8000-0000000fffff',
+    });
+    const changed: string[] = [];
+    for (const target of NAMES) {
+      const plain = covers([twin(target)], roleNamed(target));
+      const linked = covers([twin(target)], roleNamed(target), { linked: true });
+      expect(plain).toEqual(answer(delegationOracle([twin(target)], roleNamed(target)).paths));
+      expect(linked).toEqual(
+        answer(delegationOracle([twin(target)], roleNamed(target), true).paths),
+      );
+      if (JSON.stringify(plain) !== JSON.stringify(linked)) changed.push(target);
+    }
+    // The rules on the own company are refused without it too: they name the variable.
+    expect(changed).toEqual([
+      'sales',
+      'sales, changed',
+      'reads by a link to todo',
+      'reads by the second link to todo',
+      'reads by both links to todo',
+      'reads by both links to todo, the second first',
+      'reads by a link',
+      'reads what colleagues own',
+      'reads what groups own',
+      'reads what colleagues own, or todo',
+      'updates own records',
+      'reads and approves own',
+      'reads and approves what colleagues own',
+      'reads both types, deletes in the other',
+    ]);
+  });
 });
 
 describe('delegation matrix: two roles held', () => {
@@ -277,6 +360,33 @@ const BY_HAND: [actor: string[], target: string, paths: string[]][] = [
   [['reads todo or done, written as a list'], 'reads todo', NOT_READ],
   [['reads todo'], 'reads by a link to todo', NOT_READ],
   [['reads what colleagues own'], 'reads what groups own', NOT_READ],
+  // §2.14: the variable of a portal user is held only without a condition, a link beside it too.
+  [['admin'], 'reads the own company', []],
+  [['reads the own company'], 'reads the own company', []],
+  [['reads the own company'], 'reads the own company, the sides swapped', NOT_READ],
+  [['reads the own company, the sides swapped'], 'reads the own company', NOT_READ],
+  [['reads what colleagues own'], 'reads the own company', NOT_READ],
+  [
+    ['reads and approves todo', 'reads by a link', 'reads the other type'],
+    'reads by a link to the own company',
+    [`rules.${T}.actions.export`, `rules.${U}.fields.${U_MONEY}`],
+  ],
+  [
+    ['reads by a link', 'reads both types, deletes in the other'],
+    'reads by a link to the own company',
+    [],
+  ],
+  [
+    ['reads by a link'],
+    'reads by a link to the own company',
+    [...NOT_READ, `rules.${U}.actions.export`, `rules.${U}.read`],
+  ],
+  [
+    ['reads and approves own'],
+    'reads and approves the own company',
+    [`rules.${T}.actions.approve`],
+  ],
+  [['reads and approves'], 'reads and approves the own company', []],
   [['updates the records of one user'], 'updates own records', [`rules.${T}.update`]],
   [['customizer'], 'builder without customize', []],
   [['builder without customize'], 'customizer', ['grants.customize']],
@@ -333,25 +443,36 @@ describe('the oracle and the catalogue', () => {
     expect(new Set(Object.values(CATALOGUE).map((role) => role.id)).size).toBe(NAMES.length - 1);
   });
 
-  it('nearly every role is covered by some other actors and refused to some', () => {
-    const actors = [...NAMES.map((a) => [a]), ...PAIRS.map(([a, b]) => [a, b])];
-    const coveredBy = (target: string) => {
+  // One case per role: the catalogue grows, and one case over all of it came near the time limit.
+  const COVERED_BY_ALL = ['allows nothing'];
+  /** Rights that no two other roles have together, and the targets nobody may hand out. */
+  const COVERED_BY_NONE = [
+    'admin',
+    'customizer',
+    'member manager',
+    'unexpanded tag rules',
+    'unexpanded tags on the other type',
+    'reads and approves',
+    'reads both types, deletes in the other',
+  ];
+
+  it('the roles covered by all or by none are roles of the catalogue, fewer than the others', () => {
+    expect(NAMES.filter((name) => COVERED_BY_ALL.includes(name))).toEqual(COVERED_BY_ALL);
+    expect(NAMES.filter((name) => COVERED_BY_NONE.includes(name))).toEqual(COVERED_BY_NONE);
+    expect(COVERED_BY_ALL.length + COVERED_BY_NONE.length).toBeLessThan(NAMES.length / 2);
+  });
+
+  it.each(NAMES)(
+    'nearly every role is covered by some other actors and refused to some: [%s]',
+    (target) => {
+      const actors = [...NAMES.map((a) => [a]), ...PAIRS.map(([a, b]) => [a, b])];
       const others = actors.filter((actor) => !actor.includes(target));
       const covered = others.filter((actor) => oracle(actor, target).paths.length === 0);
-      return covered.length === 0 ? 'none' : covered.length === others.length ? 'all' : 'some';
-    };
-    expect(NAMES.filter((name) => coveredBy(name) === 'all')).toEqual(['allows nothing']);
-    // Rights that no two other roles have together, and the targets nobody may hand out.
-    expect(NAMES.filter((name) => coveredBy(name) === 'none')).toEqual([
-      'admin',
-      'customizer',
-      'member manager',
-      'unexpanded tag rules',
-      'unexpanded tags on the other type',
-      'reads and approves',
-      'reads both types, deletes in the other',
-    ]);
-  });
+      const by = covered.length === 0 ? 'none' : covered.length === others.length ? 'all' : 'some';
+      const none = COVERED_BY_NONE.includes(target);
+      expect(by).toBe(COVERED_BY_ALL.includes(target) ? 'all' : none ? 'none' : 'some');
+    },
+  );
 
   it('every kind of path occurs', () => {
     const kinds = new Set(NAMES.flatMap((a) => NAMES.flatMap((t) => oracle([a], t).paths)));

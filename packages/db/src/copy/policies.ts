@@ -153,12 +153,20 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   'tenant.record_counter_scopes': { policy: 'append', since: [], open: 'true' },
   // Revoked devices stay.
   'tenant.offline_devices': { policy: 'append', since: ['id', 'last_check_at', 'revoked_at'] },
-  // Every write of these five sets it.
+  // Every write of these four sets it.
   'tenant.inbox_messages': { policy: 'append', since: ['updated_at'] },
   'tenant.inbox_threads': { policy: 'append', since: ['updated_at'] },
   'tenant.inbox_lead_state': { policy: 'append', since: ['updated_at'] },
-  'tenant.schedule_holds': { policy: 'append', since: ['updated_at'] },
   'tenant.knowledge_items': { policy: 'append', since: ['updated_at'] },
+  // The calendar sync sets no time: it notes the event of a coming meeting or why it failed, and
+  // forgets the event of a cancelled one.
+  'tenant.schedule_holds': {
+    policy: 'append',
+    since: ['updated_at'],
+    open: "(state = 'confirmed' and calendar_event_id is null and ends_at > now()) or (state = 'cancelled' and calendar_event_id is not null) or calendar_error_code is not null",
+  },
+  // Renewing an offer sets only `expires_at`, which lies ahead: a round reads every offer that holds.
+  'tenant.schedule_offers': { policy: 'append', since: ['created_at', 'expires_at'] },
   // A failed part has no time of its own; each write of parts sets the message's `updated_at`.
   'tenant.inbox_message_parts': {
     policy: 'append',
@@ -186,6 +194,37 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   'tenant.ai_messages': {
     policy: 'append',
     parent: { table: 'tenant.ai_conversations', column: 'conversation_id' },
+  },
+  // The first decision sets `decided_at`, a later one of the same proposal leaves it; until the last
+  // one it is `proposed`.
+  'tenant.ai_proposals': {
+    policy: 'append',
+    since: ['created_at', 'decided_at'],
+    open: "state = 'proposed'",
+  },
+  // The reading of a file sets no time. The sweep then empties `lines` of a file that is gone, also
+  // without one: a round misses that. A day's rows only.
+  'tenant.assistant_files': { policy: 'append', since: ['created_at'], open: "state = 'waiting'" },
+  // `created_at` is the time of the event, not of the row; every end sets `finished_at`.
+  'tenant.webhook_deliveries': {
+    policy: 'append',
+    since: ['id', 'finished_at'],
+    open: "status in ('queued', 'held')",
+  },
+  // The time the caller saw the unit, noted at once; nothing updates a unit yet.
+  'tenant.experiment_units': { policy: 'append', since: ['seen_at'] },
+  // Never updated.
+  'tenant.experiment_events': { policy: 'append', since: ['id'] },
+  // Every sign-in sets `last_sign_in_at`.
+  'tenant.sso_identities': { policy: 'append', since: ['linked_at', 'last_sign_in_at'] },
+  // Every write of these two sets it, a deletion of a user included.
+  'tenant.directory_users': { policy: 'append', since: ['updated_at'] },
+  'tenant.directory_groups': { policy: 'append', since: ['updated_at'] },
+  // A change of the members sets the group's `updated_at`; the deletion of a user, who then leaves
+  // every group, does not.
+  'tenant.directory_group_members': {
+    policy: 'append',
+    parent: { table: 'tenant.directory_groups', column: 'group_id' },
   },
   // Each change of a run sets `updated_at`.
   'tenant.workflow_runs': { policy: 'append', since: ['id', 'updated_at'], batchRows: 100 },
@@ -229,6 +268,13 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   'tenant.device_settings': whole('one row per tenant'),
   'tenant.signin_policy': whole('one row per tenant'),
   'tenant.network_policy': whole('one row per tenant'),
+  'tenant.sso_domains': whole('at most 20 email domains'),
+  'tenant.sso_connections': whole('one row per identity provider of the tenant'),
+  'tenant.sso_link_codes': whole('one row per person who confirms a first sign-in; minutes valid'),
+  // Copied, or an assertion used before the move would count again after it.
+  'tenant.sso_replay': whole('one row per SAML sign-in of at most the last day'),
+  'tenant.scim_tokens': whole('at most two active ones; a revoked one stays'),
+  'tenant.directory_group_map': whole('at most 500 entries'),
   'tenant.module_settings': whole('one row per setting of a module'),
   'tenant.org_units': whole('one row per unit of the organisation'),
   'tenant.org_unit_closure': whole('one row per unit and unit above it'),
@@ -261,6 +307,16 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   'tenant.notification_prefs': whole('one row per user and notification kind'),
   'tenant.notification_users': whole('one row per user'),
   'tenant.push_subscriptions': whole('one row per browser of a user; dead ones are removed'),
+  'tenant.api_keys': whole(
+    'one row per API key; the limit `api.keys_max` counts the active ones (10 by default), a revoked one stays',
+  ),
+  'tenant.webhook_endpoints': whole('one row per address a member adds for outgoing webhooks'),
+  // Only the platform starts a test, one open one per subject; an ended one stays.
+  'tenant.experiments': whole('one row per test with real visitors or cases'),
+  // The data of a rollup is not copied. The switch raises the epoch of the feed, so no answer comes
+  // from the definitions as they are, and `totals.sync` builds each of them anew.
+  'tenant.totals_rollups': whole('one row per definition of stored totals, at most 24 in use'),
+  'tenant.country_pack_entities': whole('one row per legal entity, which the plan limits'),
   'tenant.legal_entities': whole('one row per legal entity, which the plan limits'),
   'tenant.currencies': whole('one row per enabled currency, at most 50'),
   'tenant.email_senders': whole('one row per sender address'),
@@ -273,10 +329,12 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
     'one row per name and language of the templates of a WhatsApp account, which Meta limits; a sync reads at most 20 pages',
     { batchRows: 100 },
   ),
+  'tenant.knowledge_playbook_overrides': whole('at most nine sections of the one playbook'),
   'tenant.knowledge_sources': whole('one website per tenant'),
   'tenant.knowledge_crawl_pages': whole('at most 300 pages of the one website'),
   'tenant.schedule_settings': whole('one row per tenant'),
   'tenant.schedule_calendly': whole('one row per tenant'),
+  'tenant.schedule_calendars': whole('one row per tenant'),
   'tenant.portal_settings': whole('one row per tenant'),
   'tenant.offline_settings': whole('one row per tenant'),
   'tenant.offline_working_sets': whole('one row per record type'),
@@ -299,6 +357,14 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   'feed.ticks': { policy: 'skip', reason: 'the feed of the target starts empty' },
   'jobs.due': { policy: 'skip', reason: 'rebuilt from the outbox', sequence: 'seq' },
   'jobs.failures': { policy: 'skip', reason: 'evidence of the database it happened in' },
+  'tenant.totals_rollup_rows': {
+    policy: 'skip',
+    reason: 'totals of the records; `totals.sync` builds them again on the target',
+  },
+  'tenant.totals_rollup_members': {
+    policy: 'skip',
+    reason: 'what the stored totals counted; `totals.sync` builds it again on the target',
+  },
   'tenant.restore_stage': {
     policy: 'skip',
     reason: 'working rows of a restore; the preflight refuses a tenant in the middle of one',

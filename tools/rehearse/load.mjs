@@ -26,9 +26,8 @@
 //
 // The marks `drop` and `dropped` (`{ type: 'phase' }` too; no phase of `latencyBy`) give the totals
 // `savesDuringDrop` (`savesBetween`): `pnpm rehearse:archive` takes its longest save from it (KL5).
-import { Agent } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { apiSession } from './lib.mjs';
+import { apiSession, keepAliveAgent } from './lib.mjs';
 
 /** The operations in the order they are issued: 30% list, 20% get, 10% me, 10% configuration
  * (reads), 10% create and 20% update (writes). */
@@ -371,7 +370,8 @@ export function createLoad(states, { rate = 60, label = 'load' } = {}) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const options = JSON.parse(process.argv[2] ?? '{}');
-  const agent = new Agent({ keepAlive: true, maxSockets: 128 });
+  // The switch proxy keeps an idle connection for 65 s.
+  const agent = keepAliveAgent(128, 60_000);
   try {
     const sessions = [];
     for (const { email, host } of options.users) {

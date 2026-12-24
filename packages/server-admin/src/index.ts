@@ -5,6 +5,7 @@ import { registerLifecycleRestoreGuard } from './lifecycle/operations.ts';
 
 registerLifecycleRestoreGuard();
 
+export { API_SERVER_OPTIONS } from '@erp/server/api-server';
 export {
   type AdminDeps,
   createAdminApp,
@@ -256,6 +257,12 @@ export {
   type SliceOutcome,
 } from './lifecycle/tick.ts';
 export { STAFF_ONLY_MARKER } from './marker';
+export {
+  type PlaybookTickOptions,
+  type PlaybookTickResult,
+  runPlaybookTick,
+  startPlaybookRunner,
+} from './playbooks/runner.ts';
 export type { AdminContext } from './procedures/base.ts';
 export { type DeletedTenant, deleteTenant, hasOpenRestoreRun } from './procedures/delete.ts';
 export { procedures } from './procedures/index.ts';

@@ -8,16 +8,21 @@
 //   check    the tenant row is gone and a certificate exists: `done`; not `closed`: `cancelled`
 //            `not_closed`; an automatic deletion (T11FS06) made for an earlier closing: `cancelled`
 //            `not_closed`; one whose notice was not sent (and `progress.notice` does not say why
-//            none can be) or went less than 7 days ago: wait (`notice.ts`); an open restore run:
-//            `failed` `restore_open`; an open move of the tenant: wait (below); an export of it
-//            `running`: wait a minute (`queued` again); then its Stripe subscriptions are cancelled
-//            (a failure: `failed` `stripe_cancel_failed`, nothing removed yet). It fixes the retain
-//            bound (now minus RETAIN_LAG_MS) and the years the audit log is kept.
+//            none can be) or went less than 7 days ago: wait (`notice.ts`); no ops store: `failed`
+//            `no_store`; an open restore run: `failed` `restore_open`; an open move of the tenant:
+//            wait (below); an export of it `running`: wait a minute (`queued` again); then its
+//            Stripe subscriptions are cancelled (a failure: `failed` `stripe_cancel_failed`, nothing
+//            removed yet). It fixes the retain bound (now minus RETAIN_LAG_MS) and the years the
+//            audit log is kept.
+//   Each slice in `retain`, and `objects` right before it removes anything, reads the tenant
+//   again: reopened (or, an automatic deletion, closed again since) it ends `cancelled`
+//   `not_closed`. From `purge` on the rows are going, and the deletion runs to its end.
 //   retain   every audit row of the tenant (both tables, a twin once: `AUDIT_LOG_SOURCE`) older
 //            than the bound, in (at, id) pages of at most `pageSize`, each its own read
 //            transaction, to one retained file per UTC month
 //            `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in
-//            `platform.retained_archives` (`writeRetainedFile`); then each table of
+//            `platform.retained_archives` (`writeRetainedFile`), kept for the years staff have
+//            set by then (`correctExpiry`); then each table of
 //            `RETAINED_ON_DELETION` the same way under its own kind.
 //   objects  the count of the tenant's `tenant.file_objects` rows, then `removeTenant` of the
 //            object store (`t/<tenant>/` only: the ops store's retained files are elsewhere) and
@@ -69,6 +74,7 @@ import { type OpsStore, opsStore } from './ops-store.ts';
 import {
   AUDIT_ROW_SOURCE,
   abortRetainedFile,
+  correctExpiry,
   expiresAfter,
   monthOf,
   newRetainedFile,
@@ -197,6 +203,8 @@ export async function deleteTenant(
     await tx.query('delete from platform.billing_notices where tenant_id = $1::uuid', [tenantId]);
     // OAuth states (TOAUS01): they reference platform.tenants without a cascade.
     await tx.query('delete from platform.oauth_states where tenant_id = $1::uuid', [tenantId]);
+    // API key usage (T09AS01): references platform.tenants without a cascade.
+    await tx.query('delete from platform.api_key_hours where tenant_id = $1::uuid', [tenantId]);
     // Portal names (T20ES01): they reference platform.tenants without a cascade.
     await tx.query('delete from platform.portal_domains where tenant_id = $1::uuid', [tenantId]);
     // Calendly routes (TSCHS03b): they reference platform.tenants without a cascade.
@@ -211,6 +219,16 @@ export async function deleteTenant(
     // Moves between databases (TS6DS01b): they reference platform.tenants without a cascade.
     await tx.query('delete from platform.tenant_moves where tenant_id = $1::uuid', [tenantId]);
     await tx.query('delete from platform.tenants where id = $1::uuid', [tenantId]);
+    // Tests of the tenant (TAB1S03): the staff index and the tenant's off switch, no foreign key. After
+    // the tenant's own row, whose deletion waits for an `experiment_index_put` that is under way and
+    // refuses every later one: an index row written in the meantime is seen here and goes too.
+    for (const table of ['experiment_index', 'experiment_switches']) {
+      await tx.query(`delete from platform.${table} where tenant_id = $1::uuid`, [tenantId]);
+    }
+    // Advertising pacing and alarms (TADHS06): no foreign key. After the tenant's own row, whose
+    // lock `ads_alarm_note` takes: a call under way has ended by now, a later one writes nothing.
+    await tx.query('delete from platform.ads_alarms where tenant_id = $1::uuid', [tenantId]);
+    await tx.query('delete from platform.ads_pace_tenants where tenant_id = $1::uuid', [tenantId]);
     const deleted: DeletedTenant = {
       stripeCustomerId: removed.stripeCustomerId,
       stripeSubscriptionIds: removed.stripeSubscriptionIds,
@@ -444,6 +462,41 @@ async function currentDatabaseId(tenantId: string): Promise<string | null> {
 const isAutomatic = (operation: Operation): boolean =>
   operation.requestedBy === null && operation.reason === AUTOMATIC_REASON;
 
+/** The tenant's platform row as the deletion reads it; null when it is gone. */
+async function readTenant(tenantId: string) {
+  const [row] = await authDb('admin').query<{
+    name: string;
+    subdomain: string;
+    status: string;
+    database_id: string;
+    closed_at: string | null;
+  }>(
+    `select name, subdomain, status, database_id,
+            to_char(closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as closed_at
+       from platform.tenants where id = $1::uuid`,
+    [tenantId],
+  );
+  return row ?? null;
+}
+
+/** Whether the tenant was reopened and closed again after the operation was made. */
+const reclosed = (operation: Operation, closedAt: string | null): boolean =>
+  closedAt !== null && Date.parse(operation.createdAt) < Date.parse(closedAt);
+
+/**
+ * How a deletion ends that finds its tenant reopened (or, an automatic one, closed again since:
+ * that closing has its own days and notice) after its `check`; null while it may go on.
+ */
+async function reopened(operation: Operation): Promise<SliceAnswer | null> {
+  const tenant = await readTenant(operation.tenantId);
+  if (!tenant) return { failed: 'tenant_gone' };
+  if (tenant.status !== 'closed') return { cancelled: 'not_closed' };
+  if (isAutomatic(operation) && reclosed(operation, tenant.closed_at)) {
+    return { cancelled: 'not_closed' };
+  }
+  return null;
+}
+
 /**
  * Whether an automatic deletion may go on (design 2.12, T11FS06): `reclosed` when it was made for
  * an earlier closing (the tenant was reopened and closed again since); a time to wait for when its
@@ -455,9 +508,7 @@ async function noticeState(
   closedAt: string | null,
   now: Date,
 ): Promise<'reclosed' | Date | string | null> {
-  if (closedAt !== null && Date.parse(operation.createdAt) < Date.parse(closedAt)) {
-    return 'reclosed';
-  }
+  if (reclosed(operation, closedAt)) return 'reclosed';
   const [row] = await authDb('admin').query<{ sent: string | null; notice: string | null }>(
     `select to_char(notice_sent_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as sent,
             progress->>'notice' as notice
@@ -571,6 +622,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             return false;
           }
           const done: RetainedFile = answer.done;
+          await correctExpiry(tenantId, done);
           c.retained.push({
             key: done.key,
             kind: done.kind,
@@ -623,18 +675,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       if (!room()) return { more: true };
       switch (c.phase) {
         case 'check': {
-          const [tenant] = await authDb('admin').query<{
-            name: string;
-            subdomain: string;
-            status: string;
-            database_id: string;
-            closed_at: string | null;
-          }>(
-            `select name, subdomain, status, database_id,
-                    to_char(closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as closed_at
-               from platform.tenants where id = $1::uuid`,
-            [tenantId],
-          );
+          const tenant = await readTenant(tenantId);
           if (!tenant) {
             const certificate = await readCertificate(tenantId);
             if (!certificate) return { failed: 'tenant_gone' };
@@ -655,6 +696,8 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             if (notice instanceof Date) return { wait: notice };
             if (notice !== null) c.notice = notice;
           }
+          // Before Stripe is asked: without a store the audit log cannot be kept.
+          if (!opsStore()) return { failed: 'no_store' };
           if (await hasOpenRestoreRun(tenantId)) return { failed: 'restore_open' };
           const until = await moveWait(tenantId, ctx.now);
           if (until) return waitForMove(until);
@@ -692,6 +735,8 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           break;
         }
         case 'retain': {
+          const stop = await reopened(operation);
+          if (stop) return stop;
           const store = opsStore();
           if (!store) return { failed: 'no_store' };
           const sources = [
@@ -704,6 +749,11 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
         }
         case 'objects': {
           if (!c.tenant) return { failed: 'cursor_lost' };
+          // The last look before the first thing that cannot be undone.
+          const stop = await reopened(operation);
+          if (stop) return stop;
+          const store = opsStore();
+          if (!store) return { failed: 'no_store' };
           if (c.filesRemoved === null) {
             const [row] = await getTenantDb(tenantId, 'admin').read((tx) =>
               tx.query<{ n: number }>(
@@ -716,7 +766,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           }
           // Only `t/<tenant>/` of the object store and `exports/<tenant>/` of the ops store.
           await objectStore()?.removeTenant(tenantId.toLowerCase());
-          await opsStore()?.removeExports(tenantId.toLowerCase());
+          await store.removeExports(tenantId.toLowerCase());
           const tables = await tablesToPurge(c.tenant.databaseId);
           c.purge = { tables, index: 0, tail: newRun(), tailDone: false };
           await enter('purge');
@@ -725,6 +775,8 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
         case 'purge': {
           const p = c.purge;
           if (!p) return { failed: 'cursor_lost' };
+          // No row goes while the tail of the audit log could not be kept.
+          if (!p.tailDone && !opsStore()) return { failed: 'no_store' };
           while (p.index < p.tables.length) {
             if (!room()) {
               // The tables found empty count too: without this a slice too short for all of them
@@ -846,7 +898,8 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       if (!file) continue;
       if (file.writer && (await store.stat(file.key))) {
         // Finished before the stop: registered, so it expires like the others.
-        await registerRetainedFile(operation.tenantId, file, null, undefined, store);
+        const kept = await registerRetainedFile(operation.tenantId, file, null, undefined, store);
+        await correctExpiry(operation.tenantId, kept);
       } else {
         await abortRetainedFile(store, file);
       }

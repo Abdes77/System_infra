@@ -120,15 +120,17 @@ export async function exportedCounts(tenantId: string): Promise<Record<string, n
 /**
  * Checks an archive against the database (read from `snapshot`, `live` by default): every table of the export with its count in the
  * manifest equal to the database's and to the lines of its entries, entries numbered from 00001
- * and none over `entryRows` rows, the manifest's entry counts equal to the entries.
+ * and none over `entryRows` rows, the manifest's entry counts equal to the entries. `held` is what
+ * the database held when the export was done, for a caller that wrote to the tenant since.
  */
 export async function checkTables(
   archive: Archive,
   tenantId: string,
   entryRows: number,
   snapshot: 'live' | 'branch' = 'live',
+  held?: Record<string, number>,
 ): Promise<Record<string, number>> {
-  const counts = await exportedCounts(tenantId);
+  const counts = held ?? (await exportedCounts(tenantId));
   const { manifest, names, entries } = archive;
   expect(manifest.format).toBe(2);
   expect(manifest.snapshot).toBe(snapshot);

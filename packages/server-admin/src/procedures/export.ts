@@ -2,17 +2,20 @@
 // everything one tenant has, as a `.tar.gz` of format 2 in the ops store. The procedure checks the
 // tenant as before (an id that is no UUID: `VALIDATION`; an unknown tenant: `NOT_FOUND`), creates
 // an operation of kind `export` requested by the staff member (`CONFLICT` `operation_open` while
-// one of the tenant is queued or running; `CONFLICT` `deletion_running` while its deletion runs),
-// runs it in the request for up to EXPORT_REQUEST_BUDGET_MS (`runOperationInline`; the tick goes on
+// one of the tenant is queued or running; `CONFLICT` `deletion_running` while its deletion runs)
+// after the tenant's own log row `staff_access.export` (`staffTenantDb`, T12GS02: when it cannot be
+// written there is no operation and nothing is read), runs it in the request for up to EXPORT_REQUEST_BUDGET_MS (`runOperationInline`; the tick goes on
 // with a larger tenant) and answers `{ operationId }`.
 // The file is downloaded through `lifecycle.exportLink` once the operation is `done`. What the
 // archive holds and how it is written is the runner's (`../lifecycle/export.ts`). It keeps its
-// staff audit row, which names the operation. Before the operation exists it writes the tenant's
-// own log row (`staff_access.export`, through `staffTenantDb`): when that cannot be written there is
-// no operation, so neither this request nor the tick reads anything of the tenant (fail closed).
+// staff audit row, which names the operation.
 import { authDb } from '@erp/db';
-import { deletionRunning } from '../lifecycle/export.ts';
-import { createOperation, LifecycleError, type Operation } from '../lifecycle/operations.ts';
+import {
+  createOperation,
+  deletionRunning,
+  LifecycleError,
+  type Operation,
+} from '../lifecycle/operations.ts';
 import { runOperationInline } from '../lifecycle/tick.ts';
 import { staffTenantDb } from '../tenant-access.ts';
 import { impl } from './base.ts';
@@ -36,8 +39,8 @@ export const tenantsExport = impl.tenants.export.handler(async ({ input, context
   if (await deletionRunning(tenantId)) {
     throw errors.CONFLICT({ data: { reason: 'deletion_running' } });
   }
-  // The tenant's own log row first. The database it hands out is not used here: the runner opens the
-  // tenant itself, on the same admin role or on a branch, in this request and in later ticks.
+  // Before the operation exists, because the tick may run it at once. The runner opens the tenant
+  // itself (`../lifecycle/export.ts`), also in a later slice without a staff request.
   await staffTenantDb(context, tenantId, 'export', 'admin');
   let operation: Operation;
   try {

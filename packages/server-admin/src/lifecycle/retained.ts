@@ -218,6 +218,11 @@ export interface WriteRetainedFileInput {
   file: RetainedFileCursor;
   /** The next page of rows of the file after `after` (empty when the file has them all). */
   readPage(after: RetainedPosition | null): Promise<RetainedRow[]>;
+  /**
+   * The most rows a page holds, when a page with fewer is always the last: the file is then
+   * finished without one more read that answers nothing.
+   */
+  pageSize?: number;
   /** False when no further page may start (the slice's budget). */
   room(): boolean;
   /** Keeps the file's cursor (the operation's checkpoint); a throw stops the writing. */
@@ -241,9 +246,10 @@ export async function writeRetainedFile(
     return { done: await registerRetainedFile(input.tenantId, file, null, input.db, store) };
   }
   const writer = await openWriter(store, file.key, file.writer ?? undefined);
+  let whole = false;
   for (;;) {
     if (!input.room()) return { more: file };
-    const page = await input.readPage(file.after);
+    const page: RetainedRow[] = whole ? [] : await input.readPage(file.after);
     const last = page[page.length - 1];
     if (!last) {
       // Saved first, so a restart after the finish knows the file as finished.
@@ -262,6 +268,7 @@ export async function writeRetainedFile(
       writer: await writer.checkpoint(),
     };
     await input.save(file);
+    whole = input.pageSize !== undefined && page.length < input.pageSize;
   }
 }
 
@@ -299,7 +306,9 @@ export async function registerRetainedFile(
     if (!store) throw new TypeError('retained: a store is needed to read the file back');
     sum = await hashBack(store, file.key);
   }
-  await db.query(
+  const columns = `id::text as id, object_key, kind, source, ${ISO('period_from')},
+            ${ISO('period_to')}, ${ISO('expires_at')}, rows, bytes, sha256`;
+  const [written] = await db.query<ArchiveRow>(
     `insert into platform.retained_archives
        (id, tenant_id, kind, source, object_key, period_from, period_to, rows, bytes, sha256,
         expires_at)
@@ -309,7 +318,8 @@ export async function registerRetainedFile(
        set period_from = excluded.period_from, period_to = excluded.period_to,
            rows = excluded.rows, bytes = excluded.bytes, sha256 = excluded.sha256,
            expires_at = excluded.expires_at, removed_at = null
-     where retained_archives.source = 'archive'`,
+     where retained_archives.source = 'archive'
+     returning ${columns}`,
     [
       newId(),
       tenantId,
@@ -324,12 +334,13 @@ export async function registerRetainedFile(
       file.expiresAt,
     ],
   );
-  const [row] = await db.query<ArchiveRow>(
-    `select id::text as id, object_key, kind, source, ${ISO('period_from')}, ${ISO('period_to')},
-            ${ISO('expires_at')}, rows, bytes, sha256
-       from platform.retained_archives where object_key = $1`,
-    [file.key],
-  );
+  // Nothing written: a deletion's file that is registered already.
+  const [row] = written
+    ? [written]
+    : await db.query<ArchiveRow>(
+        `select ${columns} from platform.retained_archives where object_key = $1`,
+        [file.key],
+      );
   if (!row) throw new Error('retained: the registered file is missing');
   return {
     id: row.id,
@@ -343,6 +354,32 @@ export async function registerRetainedFile(
     bytes: Number(row.bytes),
     sha256: row.sha256,
   };
+}
+
+/**
+ * Corrects `expires_at` of a file just registered to the years of now: `lifecycle.setRetention`
+ * moves only the files registered when it runs, not one that is being written. Without a
+ * retention row nobody changed the years (or the tenant is gone), and the file keeps its own.
+ * The tenant's row is locked first, as `lifecycle.setRetention` locks it: a change of the years in
+ * progress commits before the years are read here, and one that comes after finds the file
+ * registered, so no file keeps the years of before.
+ */
+export async function correctExpiry(tenantId: string, file: RetainedFile): Promise<void> {
+  await authDb('admin').transaction(async (tx) => {
+    await tx.query('select 1 from platform.tenants where id = $1::uuid for share', [tenantId]);
+    const [row] = await tx.query<{ years: number }>(
+      'select audit_keep_years as years from platform.tenant_retention where tenant_id = $1::uuid',
+      [tenantId],
+    );
+    if (!row) return;
+    const expiresAt = expiresAfter(file.periodTo, Number(row.years));
+    if (expiresAt === file.expiresAt) return;
+    await tx.query(
+      `update platform.retained_archives set expires_at = $2::timestamptz
+        where id = $1::uuid and removed_at is null`,
+      [file.id, expiresAt],
+    );
+  });
 }
 
 /**
