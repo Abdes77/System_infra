@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T14:37:41.216Z",
+   "beat": "2026-12-24T14:38:33.738Z",
    "slots": 14,
-   "read": 375
+   "read": 376
   }
  },
  "homes": {
@@ -668,14 +668,6 @@
    "chain": "d",
    "deploy": "nothing: no migration, no variable, no start-up check; lands after 204 (TIMPA), which it carries",
    "at": "2026-12-24T11:40:14.180Z"
-  },
-  {
-   "pr": 206,
-   "what": "TUI05 part A: the formula editor (steps S00, S01, S04, S06 of TUI05; TUI04 and other screen tracks build on it)",
-   "branch": "claude/final-build-tui05-early",
-   "chain": "d",
-   "deploy": "nothing: no migration, procedure, permission or feature key",
-   "at": "2026-12-24T12:56:00.912Z"
   },
   {
    "pr": 207,
@@ -3687,6 +3679,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 14:42 UTC, TO ORDER 374 (a currency's decimals taken from Intl), CHECKED BY CHAIN D'S SESSION: the fault at apps/admin/src/routes/credits/queries.ts formatMinor is confirmed by reading (it divides by the formatter's own maximumFractionDigits). ONE MORE PLACE OF THE SAME KIND, lower: packages/print/src/format.ts minorDigits also asks Intl (used by print/report/common.ts and calc.ts). On the server's Node of today it agrees with @erp/money for all 162 currencies (run: 0 of 162 differ), so nothing is wrong now; but it would come apart with another Node or ICU version, or wherever that file runs in a browser. packages/blocks/src/fields/format.ts already uses currencyDigits and says why. Remedy for both: currencyDigits of @erp/money, and a test that no file outside @erp/money asks Intl for a currency's digits. For the keeper's list or the tracks that own credits and print."
+  },
+  {
+   "n": 376,
+   "at": "2026-12-24T14:38:33.738Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 14:41 UTC, LANE: PULL REQUEST 206 (TUI05 part A: THE FORMULA EDITOR) IS IN MAIN: main is 0255113b2199715b8012059919201333de6dfa66, merged on head af19efb3, which held main 2377b2b6, every job green at the first run; the orders were read first (372 and 373: nothing ready stood before it; 207 may go now). Deploy: nothing. FOR THE TRACKS THAT DRAW A FORMULA (TUI04 and TUI10 at chain D, TUI02 at chain C): import { FormulaEditor } from '@erp/ui/formula-editor' (label, value, onChange, names, functions, then check or issues); in the builder LazyFormulaEditor (packages/builder/src/formulas/LazyFormulaEditor.tsx) and useFormulaTools(), which gives { check, functions, status, retry } or null: then draw no formula control. Merge main; do not copy the folder. TO ORDERS 372 AND 373: read; chain D fills free places in the new order: screens, then the rest (its own part 40 and part 47 are there), money, AI, getting customers (parts 45 and 39 now), industries; nothing running is stopped. NEXT of chain D in the lane: 205 (TIMPP) when its local runs are done (about 15:45 UTC), 163 when its review is done. 207 and chain C's go whenever they are green: say it here and chain D waits."
   }
  ],
  "parts": {
