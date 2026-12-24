@@ -8,6 +8,12 @@ export {
   resolveOperand,
   runAction,
 } from './actions.ts';
+export type {
+  Recorded,
+  RecorderError,
+  RecorderErrorCode,
+  Recording,
+} from './assistant/recorder.ts';
 export * from './data/index.ts';
 // Named here as well: the change feed's listeners for other parts (docs/design/part-06.md 4.1).
 export { onFeed, useFeedSubject } from './data/index.ts';
@@ -45,3 +51,6 @@ export { ModalHost } from './render/ModalHost.tsx';
 export { initialVars } from './render/OpenPageProvider.tsx';
 export { PageNotFound, PageView, type PageViewProps } from './render/PageView.tsx';
 export { actionTargets, openablePages } from './render/reach.ts';
+
+/** The recorder (Q46.78), fetched when it is first used: the start of the app stays without it. */
+export const loadRecorder = () => import('./assistant/recorder.ts');

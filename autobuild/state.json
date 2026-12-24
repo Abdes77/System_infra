@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T04:11:16Z",
   "runner": "016VpDmnSoJXPSEh7RCBsuvM",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAS3S06",
+    "phase": "review",
+    "attempt": 1,
+    "base": "6d0c57a7d9477966bb73ac87d8f241dbc5e78daf",
+    "issued": false,
+    "issued_at": "2026-12-24T01:26:04Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAS3S01": {
       "status": "done",
@@ -56,7 +65,7 @@
     },
     "TAS3S06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TAS3S07": {
       "status": "todo",
@@ -71,6 +80,10 @@
       "attempts": 0
     },
     "TAS3S10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS3S06b": {
       "status": "todo",
       "attempts": 0
     }
@@ -91,6 +104,5 @@
   ],
   "watchdog": "trig_016aN2F9ndvW7GfLZcbcxY1W",
   "runner_started_at": "2026-12-23T04:11:18Z",
-  "taken_over_at": "2026-12-23T21:50:25Z",
-  "reason": "between steps: merging main and adding the screen step"
+  "taken_over_at": "2026-12-23T21:50:25Z"
 }
