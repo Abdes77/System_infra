@@ -189,3 +189,15 @@ TUI08's (order 289). Chain C's pull request 200 brings the shared table of Strip
 - **Owed**: the stronger-model reading of TUI08's S12a, S12c, S12d, S13a, S13b, S13c before its pull request lands;
   TUI05 S12's commit, TUI09 S06a's and TUI10 S06a's commits, TUP5's forgetPersonalIn, TIMPS1 S08's form: each to the
   board when its track reports it.
+
+## 15. For the briefs of TWS2, TWS3, TWS8, TWS10, TWS17 (from TWS1's steps S04 and S05, board order of 15:15 UTC)
+
+- `recordSiteOutcome` before `changeSiteOutcome` in one change; several outcomes in the order of their ids.
+- TWS3: the erasure's lines run in the order of their keys and the line `outcomes` empties visitor_id and the lead
+  ids, so a line that looks people up there needs a key that sorts before it; a withdrawal of consent locks the
+  visitor's row before the outcomes, and an erasure line must not lock them the other way round (a deadlock was
+  reproduced and repaired in TWS1).
+- TWS10: `eraseSitePerson` returns nothing while Q45.1010 expects "answers kept by law until": settle it in the
+  brief (which function reports what is kept, and until when), not in the track's last step.
+- TWS1 holds TWS18's head 18d94bb5c (chain A's, paused until 29 December; no PDF in its history, checked) and cannot
+  land before TWS18. TWS11's screens stand on chain C's TUI18 (section 14's ruling, board order 379).
