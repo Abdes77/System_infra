@@ -26,12 +26,14 @@
 // of every other host stays the process's own.
 // Each tenant's schedule is bound to the CRM
 // booking type (the shared role reads and writes bookings), has meeting rules with a slot every 30
-// minutes, one meeting its owner booked through `schedule.book`, and a `calendly` connection with
-// its token sealed, not linked (TSCHS09). Each tenant has a customer portal: an enabled
+// minutes, one meeting its owner booked through `schedule.book`, a `google_calendar` connection
+// not signed in (TSCH2S06), and a `calendly` connection with its token sealed, not linked (TSCHS09). Each tenant has a customer portal: an enabled
 // settings row, an invited portal user, and an active one signed in on the tenant's portal host
 // (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
 // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
 // its own (T14ES05, T14ES06).
+// Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
+// and a paused one with a held delivery (T09ES04).
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -64,7 +66,13 @@ import { objectStore } from '../../src/adapters/object-store.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
 import { addOrganizationMember, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
 import { instanceOf } from '../../src/auth/instance.ts';
-import { connectionPin, createConnection, readConnection } from '../../src/connectors/index.ts';
+import {
+  connectionPin,
+  createConnection,
+  googleCalendar,
+  readConnection,
+  sealSecrets,
+} from '../../src/connectors/index.ts';
 import { permissionsVersion } from '../../src/context.ts';
 import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
 import { createChannel } from '../../src/inbox/channels/store.ts';
@@ -81,6 +89,11 @@ import { portalHostFor } from '../../src/portal/domain.ts';
 import { createOutput } from '../../src/print/outputs.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { readScheduleSettings, setScheduleSettings } from '../../src/schedule/settings.ts';
+import { createGroup } from '../../src/scim/groups.ts';
+import { GROUP_SCHEMA } from '../../src/scim/patch.ts';
+import { provisioningHooks } from '../../src/scim/provision.ts';
+import { createScimToken } from '../../src/scim/tokens.ts';
+import { saveSsoConnection } from '../../src/sso/connections.ts';
 import {
   portalSignIn,
   seedTenant,
@@ -88,11 +101,13 @@ import {
   type TestApp,
   type TestSession,
 } from '../../src/testing.ts';
+import { newWebhookSecret } from '../../src/webhooks/sign.ts';
 import { definitionHash } from '../../src/workflows/runs.ts';
 import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
 import { pickSlots, SCHEDULE_WORLD_RULES, slotsAhead } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
+import { catalogTables, type Fingerprint, whole } from './whole.ts';
 
 export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
 export const APP_HOST = `app.${APP_DOMAIN}`;
@@ -889,6 +904,7 @@ async function buildTenant(
     contentType: 'text/plain',
     bytes: keptBytes,
   });
+  const assistantFiles = await seedAssistantFiles(seeded.tenantId, sentinel, user(ownerEmail));
   const platform = platformApi('client');
   const signup = await platform.signup_create({
     id: newId(),
@@ -1046,6 +1062,13 @@ async function buildTenant(
         recordId,
         JSON.stringify({ v: 1, data: `${sentinel} verifier` }),
       ],
+    );
+    // One hour of API key use of the tenant (T09AS01): the key id is the id of its record, the
+    // caller address carries the sentinel, so a read of it would leak.
+    await c.query(
+      `insert into platform.api_key_hours (tenant_id, key_id, hour, calls, addresses)
+       values ($1::uuid, $2::uuid, date_trunc('hour', now(), 'UTC'), 1, array[$3::text])`,
+      [seeded.tenantId, recordId, `${sentinel} address`],
     );
     // The Calendly route of the tenant (TSCHS03b): a key named after the tenant id, held by a
     // connection with the id of its record.
@@ -1206,6 +1229,28 @@ async function buildTenant(
     { table: 'workflow_hooks', values: { id: wf.hookId, workflow_id: own.workflowId } },
     { table: 'workflow_schedules', values: { workflow_id: own.workflowId } },
   ]);
+  // An API key of the owner (T09AS09) and one hour of its use; its name and the caller address
+  // carry the sentinel, so an answer that holds them shows it.
+  const apiKeyId = newId();
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'api_keys',
+      values: {
+        id: apiKeyId,
+        name: `${sentinel} key`,
+        role_id: own.roleId,
+        created_by: ownerId,
+      },
+    },
+  ]);
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.api_key_hours (tenant_id, key_id, hour, calls, addresses)
+       values ($1::uuid, $2::uuid, date_trunc('hour', now(), 'UTC'), 1, array[$3::text])`,
+      [seeded.tenantId, apiKeyId, `${sentinel} caller`],
+    ),
+  );
+  const webhooks = await seedWebhooks(seeded.tenantId, sentinel, shared, recordId);
   // The customer portal's settings (T20AS11): an enabled row (version 1) whose title carries the
   // sentinel, so an answer that holds it shows it.
   await seedWorkflowRows(seeded.tenantId, [
@@ -1404,6 +1449,29 @@ async function buildTenant(
     );
   }
   const aiSpareConversationId = (askedSpare.data as { conversationId: string }).conversationId;
+  // A single sign-on connection (part 12), a draft: no discovery, no event that ends a session.
+  const ssoConnection = await saveSsoConnection(
+    db,
+    actor,
+    {
+      protocol: 'oidc',
+      name: `${sentinel} sign-on`,
+      status: 'draft',
+      oidc: {
+        issuer: `https://idp.${sentinel}.example.com`,
+        clientId: `${sentinel}-client`,
+        clientSecret: `${sentinel}-client-secret`,
+      },
+    },
+    (roleIds) => [...roleIds],
+  );
+  // A directory token (part 12): the second of the two a tenant may have is left to the calls.
+  const scimToken = await createScimToken(db, actor, `${sentinel} directory`);
+  // A group of that directory. It has no members, so no map a call saves changes anybody's access.
+  const directoryGroup = await createGroup(
+    { db, tokenId: scimToken.id, auth: undefined, hooks: provisioningHooks() },
+    { schemas: [GROUP_SCHEMA], displayName: `${sentinel} directory group` },
+  );
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
     host: seeded.host,
@@ -1436,6 +1504,7 @@ async function buildTenant(
     unscannedFileId,
     staleFileId,
     keptFileId,
+    ...assistantFiles,
     staffAccessId,
     connectionId: connection.id,
     oauthConnectionId: oauthConnection.id,
@@ -1493,11 +1562,18 @@ async function buildTenant(
     aiConversationId,
     aiMessageId,
     aiSpareConversationId,
+    scheduleCalendarConnectionId: schedule.calendarConnectionId,
+    scheduleCalendarId: `calendar@${sentinel}.example.test`,
+    ssoConnectionId: ssoConnection.id,
+    scimTokenId: scimToken.id,
+    directoryGroupId: directoryGroup.id,
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
     portalHost,
     portalActiveUserId,
+    apiKeyId,
+    ...webhooks,
   };
   const tenant: Tenant = {
     ids,
@@ -1531,6 +1607,8 @@ async function buildTenant(
       ids.unscannedFileId,
       ids.staleFileId,
       ids.keptFileId,
+      ids.assistantFileId,
+      ids.expiredAssistantFileId,
       ids.staffAccessId,
       ids.connectionId,
       ids.oauthConnectionId,
@@ -1574,8 +1652,16 @@ async function buildTenant(
       ids.aiConversationId,
       ids.aiMessageId,
       ids.aiSpareConversationId,
+      ids.scheduleCalendarConnectionId,
+      ids.ssoConnectionId,
+      ids.scimTokenId,
+      ids.directoryGroupId,
       ids.portalUserId,
       ids.portalActiveUserId,
+      ids.apiKeyId,
+      ids.webhookEndpointId,
+      ids.webhookDeliveryId,
+      ids.webhookPausedEndpointId,
       // The token of the portal session: an answer to A that holds B's shows it.
       portalSession.cookie.slice(portalSession.cookie.indexOf('=') + 1),
     ],
@@ -1587,17 +1673,83 @@ async function buildTenant(
 }
 
 /**
+ * The outgoing webhooks of a tenant (T09ES04), written as rows: two endpoints for the shared type
+ * as the owner's role, their name and address carrying the sentinel, each with a sealed secret of
+ * its own. The first has a `failed` delivery; the second is `paused` and has a `held` one.
+ */
+async function seedWebhooks(
+  tenantId: string,
+  sentinel: string,
+  shared: World['shared'],
+  recordId: string,
+): Promise<Pick<TenantIds, 'webhookEndpointId' | 'webhookDeliveryId' | 'webhookPausedEndpointId'>> {
+  const ids = {
+    webhookEndpointId: newId(),
+    webhookDeliveryId: newId(),
+    webhookPausedEndpointId: newId(),
+  };
+  const host = `hooks.${sentinel}.example.test`;
+  const typeId = shared.sharedTypeId;
+  const endpoint = (id: string, name: string, state: Record<string, unknown> = {}) => ({
+    table: 'webhook_endpoints',
+    values: {
+      id,
+      name: `${sentinel} ${name}`,
+      url: `https://${host}/${sentinel}/${name}`,
+      host,
+      // Wants nothing a suite writes, so the jobs of other cases add no delivery.
+      events: ['webhooktest.nothing'],
+      type_ids: [typeId],
+      role_id: shared.roleId,
+      secret_box: sealSecrets(tenantId, id, { current: newWebhookSecret() }),
+      ...state,
+    },
+  });
+  const about = { topic: 'record.deleted', type_id: typeId, record_id: recordId };
+  await seedWorkflowRows(tenantId, [
+    endpoint(ids.webhookEndpointId, 'receiver'),
+    endpoint(ids.webhookPausedEndpointId, 'paused', {
+      status: 'paused',
+      paused_reason: 'failing',
+    }),
+    {
+      table: 'webhook_deliveries',
+      values: {
+        ...about,
+        id: ids.webhookDeliveryId,
+        endpoint_id: ids.webhookEndpointId,
+        status: 'failed',
+        attempts: 7,
+        last_status: 500,
+        last_code: 'http_500',
+      },
+    },
+    {
+      table: 'webhook_deliveries',
+      values: { ...about, endpoint_id: ids.webhookPausedEndpointId, status: 'held' },
+    },
+  ]);
+  return ids;
+}
+
+/**
  * The schedule of a tenant (TSCHS09): bound to the CRM booking type, `SCHEDULE_WORLD_RULES` saved,
  * one meeting booked by the owner on a day of `slotsAhead`, through `schedule.slots` and `schedule.book` (its title and
  * customer carry the sentinel), and a `calendly` connection with the test token sealed in its box,
- * not linked (the valid calls of `schedule.calendly.*` link it against the fake of Calendly).
- * Answers the booking, a second free slot and the connection.
+ * not linked (the valid calls of `schedule.calendly.*` link it against the fake of Calendly), and a
+ * `google_calendar` connection without tokens, not linked (`schedule.calendars.*`; without a token
+ * no job calls the vendor for it). Answers the booking, a second free slot and the connections.
  */
 async function seedSchedule(
   db: TenantDb,
   as: ReturnType<TestApp['as']>,
   sentinel: string,
-): Promise<{ bookingId: string; slotId: string; calendlyConnectionId: string }> {
+): Promise<{
+  bookingId: string;
+  slotId: string;
+  calendlyConnectionId: string;
+  calendarConnectionId: string;
+}> {
   await bindSchedule(db, actor, await publishedSchema(db.tenantId));
   const { version } = await readScheduleSettings(db);
   await setScheduleSettings(db, actor, SCHEDULE_WORLD_RULES, version);
@@ -1620,7 +1772,25 @@ async function seedSchedule(
     );
   }
   const calendlyConnectionId = await addCalendlyConnection(db, actor);
-  return { bookingId: (booked.data as { id: string }).id, slotId: second.id, calendlyConnectionId };
+  const calendarConnectionId = newId();
+  await createConnection(
+    db,
+    actor,
+    {
+      id: calendarConnectionId,
+      key: `g_${sentinel}`,
+      name: `${sentinel} google calendar`,
+      connector: googleCalendar.key,
+      settings: {},
+    },
+    { features: FEATURE_KEYS },
+  );
+  return {
+    bookingId: (booked.data as { id: string }).id,
+    slotId: second.id,
+    calendlyConnectionId,
+    calendarConnectionId,
+  };
 }
 
 /**
@@ -1656,6 +1826,46 @@ export async function seedKnowledge(
     await c.query('commit');
   });
   return ids;
+}
+
+/**
+ * The files the owner handed to the assistant (TAS9): one read and one whose row is expired. One
+ * statement of plain SQL on the migrator's held connection, no bytes in the store; the same rows
+ * again (`on conflict do nothing`) when a call removed them.
+ */
+export async function seedAssistantFiles(
+  tenantId: string,
+  sentinel: string,
+  ownerId: string,
+  ids: { assistantFileId: string; expiredAssistantFileId: string } = {
+    assistantFileId: newId(),
+    expiredAssistantFileId: newId(),
+  },
+): Promise<{ assistantFileId: string; expiredAssistantFileId: string }> {
+  const { assistantFileId, expiredAssistantFileId } = ids;
+  await onHeld('tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query(
+      `with upload as (
+       insert into tenant.file_objects
+         (tenant_id, id, kind, name, content_type, size, sha256, status, uploaded_by)
+       values ($1::uuid, $2::uuid, 'attachment', $5 || ' offer.txt', 'text/plain', 10,
+               repeat('a', 64), 'clean', $4::uuid)
+       on conflict do nothing)
+     insert into tenant.assistant_files
+       (tenant_id, file_id, user_id, kind, state, sha256, pages, lines, expires_at)
+     values
+       ($1::uuid, $2::uuid, $4::uuid, 'text', 'ready', repeat('a', 64), 1,
+        jsonb_build_array(jsonb_build_array(1, $5 || ' line')), now() + interval '24 hours'),
+       ($1::uuid, $3::uuid, $4::uuid, 'text', 'ready', repeat('b', 64), 1,
+        jsonb_build_array(jsonb_build_array(1, $5 || ' line')), now() - interval '1 hour')
+     on conflict do nothing`,
+      [tenantId, assistantFileId, expiredAssistantFileId, ownerId, sentinel],
+    );
+    await c.query('commit');
+  });
+  return { assistantFileId, expiredAssistantFileId };
 }
 
 /**
@@ -1836,7 +2046,8 @@ export async function refresh(t: Tenant): Promise<void> {
 
 /**
  * The fake code-flow connector of the suite (`connections.oauth.*`) and its client id and secret,
- * so `connections.oauth.start` of A's own connection answers its URL.
+ * so `connections.oauth.start` of A's own connection answers its URL; and the client of the
+ * `google_calendar` connector, for `schedule.calendars.connect`.
  */
 const OAUTH_PROBE = defineFakeOAuthConnector({
   key: 'oauth_probe',
@@ -1844,11 +2055,12 @@ const OAUTH_PROBE = defineFakeOAuthConnector({
   flow: 'code',
 });
 function configureOAuth(): void {
-  const oauth = OAUTH_PROBE.oauth;
-  if (oauth === undefined) throw new Error('the connector oauth_probe has no oauth');
-  // The variables the connector names (`OAUTH_FAKE_OAUTH_PROBE_*`), test values only.
-  process.env[oauth.clientIdEnv] = 'k1-oauth-probe-client';
-  process.env[oauth.clientSecretEnv] = 'k1-oauth-probe-secret';
+  for (const { key, oauth } of [OAUTH_PROBE, googleCalendar]) {
+    if (oauth === undefined) throw new Error(`the connector ${key} has no oauth`);
+    // The variables the connector names (`OAUTH_FAKE_OAUTH_PROBE_*`), test values only.
+    process.env[oauth.clientIdEnv] = 'k1-oauth-probe-client';
+    process.env[oauth.clientSecretEnv] = 'k1-oauth-probe-secret';
+  }
 }
 
 /**
@@ -1960,7 +2172,7 @@ const uuidLiteral = (id: string): string => {
  * organization, members, invitations, subscriptions and sessions, and its platform rows. The
  * request counters (`usage_daily`) are left out: every request to B's host counts, refused or not.
  */
-export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
+async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   const ofTenant = onHeld('tenant', async (c) => {
     await c.query('begin');
@@ -2055,6 +2267,7 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.script_operations x where x.tenant_id = $1::uuid',
     ],
     'platform.oauth_states': ['x::text', 'platform.oauth_states x where x.tenant_id = $1::uuid'],
+    'platform.api_key_hours': ['x::text', 'platform.api_key_hours x where x.tenant_id = $1::uuid'],
     'platform.portal_domains': [
       'x::text',
       'platform.portal_domains x where x.tenant_id = $1::uuid',
@@ -2086,10 +2299,19 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
   return out;
 }
 
-/** The entries of two fingerprints that differ. */
-export function changed(before: Record<string, string>, after: Record<string, string>): string[] {
-  return Object.keys({ ...before, ...after }).filter((k) => before[k] !== after[k]);
-}
+/**
+ * The fingerprint of a tenant (`readFingerprint`), checked against the catalog: it throws, naming
+ * the tables, when it does not hold one entry for every tenant table, or none of the platform rows
+ * (whole.ts).
+ */
+export const fingerprint = (t: Tenant): Promise<Fingerprint> =>
+  whole(
+    () => readFingerprint(t),
+    () => onHeld('tenant', catalogTables),
+    // One entry of each schema the second statement of the reading covers.
+    ['auth.organization', 'platform.tenants'],
+  );
+export { changed, type Fingerprint, partOf } from './whole.ts';
 
 /**
  * What of tenant B an answer holds: B's sentinel anywhere, or an id of B alone other than those

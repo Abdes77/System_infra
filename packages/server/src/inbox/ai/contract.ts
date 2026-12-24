@@ -8,7 +8,9 @@
 //
 // No id of any record is part of what the model sees or returns: the turn knows its conversation
 // from the reply job (TINB3S06), never from the model.
+
 import { z } from 'zod';
+import type { PromptFact } from '../../knowledge/index.ts';
 import type { ChannelCapabilities, ChannelKind } from '../channels/contract.ts';
 import type { InboxAiSettings } from './settings.ts';
 
@@ -59,6 +61,12 @@ export interface TurnInput {
   readonly settings: InboxAiSettings;
   /** True when no AI or member reply was sent in this conversation yet. */
   readonly firstReply: boolean;
+  /**
+   * The business's core facts (`coreFacts` of the knowledge base) when knowledge is on for the
+   * turn (`knowledge.core`); absent or null: knowledge off, and the prompt, the tools and the
+   * guard are what they are without it (TKNW2S01).
+   */
+  readonly coreFacts?: readonly PromptFact[] | null;
 }
 
 /** Why a customer is not a lead. The first four mirror the source's `scoring.auto_disqualify`. */

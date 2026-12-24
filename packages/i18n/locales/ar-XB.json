@@ -579,6 +579,9 @@
         "variable": "⟦Ṽáŕíáƀļé⟧"
       }
     },
+    "screen": {
+      "part": "⟦Þáŕţ {{number}}⟧"
+    },
     "button": {
       "settings": {
         "label": "⟦Ļáƀéļ⟧",
@@ -2378,6 +2381,9 @@
       "import_rows": "⟦Ŕöŵš íñ öñé íɱþöŕţ⟧",
       "datasources_calls_month": "⟦Çáļļš ţö öüţšíðé šýšţéɱš þéŕ ɱöñţĥ⟧",
       "imports_schedules": "⟦Šçĥéðüļéð íɱþöŕţš⟧",
+      "api_calls_month": "⟦Çáļļš ƀý ÅÞÍ ķéý þéŕ ɱöñţĥ⟧",
+      "api_keys_max": "⟦ÅÞÍ ķéýš⟧",
+      "webhooks_deliveries_month": "⟦Çáļļš öƒ öüţĝöíñĝ ŵéƀĥööķš þéŕ ɱöñţĥ⟧",
       "limits_enforce": "⟦Éñƒöŕçé ļíɱíţš (1 ýéš, 0 öñļý çöüñţ)⟧",
       "config_objects": "⟦Çöñƒíĝüŕáţíöñ éñţŕíéš⟧",
       "config_rolesPerItem": "⟦Ŕöļéš íñ öñé áççéšš ļíšţ⟧",
@@ -2682,6 +2688,78 @@
           "platform": "⟦Þļáţƒöŕɱ⟧",
           "name": "⟦Ñáɱé⟧",
           "username": "⟦Ûšéŕ ñáɱé⟧"
+        }
+      }
+    },
+    "google_calendar": {
+      "name": "⟦Ĝööĝļé Çáļéñðáŕ⟧",
+      "operations": {
+        "list_calendars": {
+          "label": "⟦Ļíšţ çáļéñðáŕš⟧"
+        },
+        "free_busy": {
+          "label": "⟦Ŕéáð ƀüšý ţíɱéš⟧"
+        },
+        "create_event": {
+          "label": "⟦Åðð ţĥé éṽéñţ öƒ á ƀööķíñĝ⟧"
+        },
+        "get_event": {
+          "label": "⟦Ŕéáð ţĥé šţáţé öƒ áñ éṽéñţ⟧"
+        },
+        "delete_event": {
+          "label": "⟦Ðéļéţé áñ éṽéñţ⟧"
+        },
+        "fields": {
+          "calendarId": "⟦Çáļéñðáŕ⟧",
+          "timeMin": "⟦Ƒŕöɱ⟧",
+          "timeMax": "⟦Ûñţíļ⟧",
+          "pageToken": "⟦Þáĝé⟧",
+          "nextPageToken": "⟦Ñéẋţ þáĝé⟧",
+          "bookingId": "⟦Ɓööķíñĝ⟧",
+          "title": "⟦Ţíţļé⟧",
+          "description": "⟦Ðéšçŕíþţíöñ⟧",
+          "location": "⟦Þļáçé⟧",
+          "start": "⟦Šţáŕţ⟧",
+          "end": "⟦Éñð⟧",
+          "timeZone": "⟦Ţíɱé žöñé⟧",
+          "eventId": "⟦Éṽéñţ⟧",
+          "status": "⟦Šţáţé⟧"
+        }
+      }
+    },
+    "microsoft_calendar": {
+      "name": "⟦Ṁíçŕöšöƒţ Öüţļööķ Çáļéñðáŕ⟧",
+      "operations": {
+        "list_calendars": {
+          "label": "⟦Ļíšţ çáļéñðáŕš⟧"
+        },
+        "free_busy": {
+          "label": "⟦Ŕéáð ƀüšý ţíɱéš⟧"
+        },
+        "create_event": {
+          "label": "⟦Åðð ţĥé éṽéñţ öƒ á ƀööķíñĝ⟧"
+        },
+        "get_event": {
+          "label": "⟦Ŕéáð ţĥé šţáţé öƒ áñ éṽéñţ⟧"
+        },
+        "delete_event": {
+          "label": "⟦Ðéļéţé áñ éṽéñţ⟧"
+        },
+        "fields": {
+          "calendarId": "⟦Çáļéñðáŕ⟧",
+          "timeMin": "⟦Ƒŕöɱ⟧",
+          "timeMax": "⟦Ûñţíļ⟧",
+          "pageToken": "⟦Þáĝé⟧",
+          "nextPageToken": "⟦Ñéẋţ þáĝé⟧",
+          "bookingId": "⟦Ɓööķíñĝ⟧",
+          "title": "⟦Ţíţļé⟧",
+          "description": "⟦Ðéšçŕíþţíöñ⟧",
+          "location": "⟦Þļáçé⟧",
+          "start": "⟦Šţáŕţ⟧",
+          "end": "⟦Éñð⟧",
+          "timeZone": "⟦Ţíɱé žöñé⟧",
+          "eventId": "⟦Éṽéñţ⟧",
+          "status": "⟦Šţáţé⟧"
         }
       }
     },
@@ -3397,6 +3475,21 @@
       "old": "⟦Ţöö öļð ţö šéñð šáƒéļý. Šéñð íţ áĝáíñ öŕ ðíšçáŕð íţ.⟧",
       "dependsOnRefused": "⟦Ðéþéñðš öñ á çĥáñĝé ţĥáţ ŵáš ñöţ šéñţ.⟧",
       "idTaken": "⟦Å ŕéçöŕð ŵíţĥ ţĥíš íð áļŕéáðý éẋíšţš, šö ţĥíš ñéŵ ŕéçöŕð ŵáš ñöţ šáṽéð.⟧"
+    }
+  },
+  "offline": {
+    "errors": {
+      "unavailable": "⟦Ñöţ áṽáíļáƀļé öƒƒļíñé⟧"
+    },
+    "signOut": {
+      "question_one": "⟦{{count}} çĥáñĝé íš ñöţ šéñţ ýéţ; šíĝñíñĝ öüţ ðéļéţéš íţ. Šíĝñ öüţ?⟧",
+      "question_other": "⟦{{count}} çĥáñĝéš áŕé ñöţ šéñţ ýéţ; šíĝñíñĝ öüţ ðéļéţéš ţĥéɱ. Šíĝñ öüţ?⟧"
+    }
+  },
+  "assistantFiles": {
+    "error": {
+      "picture_not_openable": "⟦Ţĥíš þíçţüŕé çáññöţ ƀé öþéñéð ĥéŕé. Šéñð íţ áš ĴÞÉĜ.⟧",
+      "file_size": "⟦Ţĥíš ƒíļé íš éɱþţý öŕ ļáŕĝéŕ ţĥáñ 25 ṀƁ.⟧"
     }
   },
   "money": {
