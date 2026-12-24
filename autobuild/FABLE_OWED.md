@@ -503,6 +503,7 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TIMPK | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TIMPK/PLAN_REVIEW.md` |
 - TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)
 | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
+| TIMPP | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TIMPP/PLAN_REVIEW.md` |
 | T11F | plan review | completeness and architecture critic of the plan: done on Opus, sufficient by the rule of 22 December 2026 | `autobuild/archive/T11F/PLAN_REVIEW.md` |
 | T11F | T11FS01 (review) | independent isolation review of `purge_order`, `purge_tenant_batch` and tenancy §1.7 and §2.5: done on Opus at high; reviewed on Fable at high on 23 December 2026 at commit 41ba16ad3: no must-fix finding, three findings of the track repaired as C, D and E (`autobuild/archive/T11F/reports/T11F-second-look.md`) | 1cca86991, 22ff24dd4 |
 | T11F | T11FS02 | build attempts 3 and 4, the ladder's Fable tier (the work landed as T11FS02a): done on Opus, sufficient by the rule of 22 December 2026 | b25da0c5d, aad646ecb |

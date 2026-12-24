@@ -20,3 +20,6 @@ before the read; a read adds 160 to 260 MB), else 500,000 cells and 100,000 rows
 - `load.start` in the review of S03. K1's suite is close to its limit of 240 s.
 
 **To write in the report:** Q40.101 half done (see HANDOVER.md); every full verify with its seconds; my merge 981ae1a4e left `uses.test.ts` U-16 red until S07; whether `fingerprint` was changed (no, fixtures only).
+- Verifies of S08: 3,194.3 s, 3,178.8 s (second run; the first had one red outside this track, `packages/records/test/rollup/store-answer.test.ts`, 5 s timeout, passes alone, cause not found), review 3,065.8 s.
+- S08's review repaired one fault: the 8 MB limit of a turn was an estimate, 38.5 MB were read in a skewed case. Left: a later turn may turn round a day/month order a person agreed to; it is then in `taken` and a screen should show it.
+- S08's attempts 1 and 2 failed on our own wrong `fences` check, not on the code.

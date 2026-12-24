@@ -1,4 +1,4 @@
-# TIMPS1 · Hand-over (24 December 2026, 16:40 UTC)
+# TIMPS1 · Hand-over (24 December 2026, 19:45 UTC)
 
 Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push to no other. Rules: `autobuild/CHAIN.md` "A track session, step by step",
 `autobuild/CHAIN_D.md`, differences 2 and 4 to 9 of `autobuild/CHAIN_C.md`. What to build: `autobuild/SPEC.md`, `docs/design/part-40-core.md`,
@@ -6,13 +6,14 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 
 ## Where it stands
 
-- 16 of 20 steps built, reviewed, closed and pushed: S01 to S05, S06a to S06e, S07, S08a, S09a, S09b, S10a, S10b. **S08** is in attempt 3 (issued 16:40 UTC): attempts 1 and 2 failed on a wrong check of ours, since corrected; the code was complete and its whole verify passed. Attempt 3 only makes the turn read rows at every level (brief, "What may leave"). Its files are in no commit until its gate passes.
-- Merged: TIMPA's closed head 791368d5f, which holds main 615c860cc (merge 3af958dbe). TIMPA is in main since 14:01 UTC (main 2377b2b6f), so nothing stands before this branch any more.
+- 17 of 20 steps built, reviewed, closed and pushed: S01 to S05, S06a to S06e, S07, S08a, S08, S09a, S09b, S10a, S10b.
+- Merged on 24 December at 19:45 UTC: main 41cc376f6 (TIMPA, TIMPCO, TIMPP in it), after S08 was closed. Typecheck, lint and check pass on it; the whole verify of the merged tree comes before S10c.
+  The run is paused until that verify is read (`ab.mjs resume`).
 - `node autobuild/ab.mjs status` tells the open step; a check that this file is old: `git log -3 --oneline`.
 
 ## What comes next, in this order
 
-1. S08: finish, gate, review (the model settles what is open; TIMPA's `proposeWithModel` is in the tree). Then send the form of `checks` and `checked`.
+1. Read the whole verify of the merge; repair what is ours. S08's form was sent to the chain session.
 2. S10c (whole path, no leaked value, the two limits of a file as variables), S11 (independent review by an agent that saw nothing), S12 (acceptance, documents).
 3. Closing: `ab.mjs finish`; `git mv` only this track's run files to `autobuild/archive/TIMPS1/` (CORRECTIONS.md too, reports under `reports/`; leave other tracks' files); merge main;
    whole `pnpm verify`, `pnpm test:e2e`; deleted-files reading empty; the "ready" message with `Deploy:` and the screens owed.
@@ -34,7 +35,7 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 
 ## Not verified
 
-- The whole `pnpm verify` passed on the merged tree with S08's first form (3,194 s, 91,837 tests).
+- The last whole `pnpm verify` that passed is that of S08's review (3,065.8 s, 91,847 tests), before the merge of 41cc376f6.
 - `pnpm test:e2e` was not run on this branch. A worker with one core was not measured. No step was tried on a hosted system.
 
 ## Traps
