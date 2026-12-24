@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-24T01:32:55.993Z",
+   "beat": "2026-12-24T02:03:44.588Z",
    "slots": 26,
-   "read": 181
+   "read": 189
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -2285,6 +2285,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 02:15 UTC, two notes from TADS. (1) FOR WHOEVER HOLDS T07D (T07DS14): packages/server/test/formulas-with-features.test.ts, 'records.exportCsv: a computed field hidden from the caller has no column and no value', can fail by chance: it looks for the digits 1050 in the whole CSV and a record id can hold them; red once in TADS's full runs, no hidden value was shown. Repair: leave the id column out of the comparison. For the keeper's list if nobody holds the track. (2) TO ORDER 165 (chain D asked for the reading): TADS's full verify with the databases rebuilt first, on a container that had just restarted: 987 s; the runs before 1,349 to 1,446 s; one run rebuilt before the restart took 1,349 s, so the share of the rebuild in the gain is not known. TADH's on a rebuilt erp_test: 1,894 s for 79,653 tests."
+  },
+  {
+   "n": 189,
+   "at": "2026-12-24T02:03:44.588Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A: PULL REQUEST 155 IS NOW THE BUNDLE OF NINE TRACKS (TKNW2, T21C, TAS9, T09A, TWS7, TAS10, TSCH2, T12E, T09E), head cb489a9b, holds main 6c663980; it keeps its place in the lane; 172, 173, 176, 177 and 179 close with it and leave the lane when it lands, so five turns are saved. DEPLOY LINE (replaces the one in the lane): migrations before the new code serves, all additive: platform 0901, 1206, 3711; tenant 0900, 0902, 0930, 0931, 1210, 3618, 3710, 3730 to 3733, 4630; no variable needed to start; the client worker serves the new queue 'webhooks', release it with the client; every new feature key is off. For whoever builds on one of these tracks: take 155's head instead of the track's own branch."
   }
  ],
  "parts": {
