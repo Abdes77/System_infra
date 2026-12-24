@@ -1,0 +1,153 @@
+// Whom the member talks to, who is responsible, and the state of the conversation (TUI17,
+// QU17.12). The lead is read with `useLead`, which is never polled. "Lead assigned to" is the
+// lead's own assignee, which the list filters by; a conversation's is named as the conversation's.
+import { useTranslation } from '@erp/i18n';
+import { Avatar, AvatarFallback, Skeleton } from '@erp/ui';
+import { type ReactNode, useMemo, useRef } from 'react';
+import { usePageScope } from '../../hooks.ts';
+import { useChangeRight } from '../../inbox/rights.tsx';
+import { LoadError } from '../../inbox/States.tsx';
+import type { InboxAccess, InboxConversationItem, InboxLeadState } from '../../inbox.ts';
+import {
+  ConversationList,
+  Note,
+  Problem,
+  useConversationParts,
+  useWrite,
+} from './ConversationState.tsx';
+import { fieldOf, headerTypes, initials, leadView } from './header-model.ts';
+import { PersonChoice } from './PersonChoice.tsx';
+import { channelsOf } from './timeline-model.ts';
+
+/** As high as the loaded header of a lead with one conversation. */
+function Loading() {
+  return (
+    <div data-slot="inbox-header" aria-hidden="true" className="flex flex-col gap-3">
+      <div className="flex items-center gap-3.5">
+        <Skeleton className="size-12 rounded-full" />
+        <div className="flex flex-col gap-0.5">
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="h-5 w-64" />
+        </div>
+      </div>
+      <Skeleton className="h-9 w-56 max-md:h-11" />
+    </div>
+  );
+}
+
+export interface HeaderProps {
+  inbox: InboxAccess;
+  leadId: string;
+  conversations: readonly InboxConversationItem[];
+  /** Buttons at the end of the header line; without any they take no room. */
+  actions?: ReactNode;
+}
+
+function Loaded({
+  inbox,
+  row,
+  conversations,
+  actions,
+}: Omit<HeaderProps, 'leadId'> & { row: NonNullable<InboxLeadState['row']> }) {
+  const { t } = useTranslation('inbox');
+  const { recordTypes } = usePageScope();
+  const types = useMemo(() => headerTypes(recordTypes), [recordTypes]);
+  const kinds = useMemo(
+    () => (types.conversation ? channelsOf(conversations, types.conversation) : new Map()),
+    [conversations, types],
+  );
+  const lead = leadView(row, types.lead);
+  const right = useChangeRight(types.lead?.typeId ?? '', row);
+  const busy = useRef(false);
+  const assignee = useWrite(lead.assignee, right.refused, busy);
+  const assigneeField = fieldOf(types.lead, 'assignee');
+  const mayAssign = right.may && assigneeField?.readonly !== true;
+  const control = useRef<HTMLButtonElement>(null);
+
+  // One conversation stands in the header itself; several stand in a list below it.
+  const only = conversations.length === 1 ? (conversations[0] ?? null) : null;
+  const parts = useConversationParts(inbox, only, types);
+  const isLeadReadOnly = Boolean(assigneeField && !mayAssign);
+  // One sentence for both, where both are read-only.
+  const isNewNote = assignee.wasRefused || parts.wasRefused;
+
+  return (
+    <div data-slot="inbox-header" className="flex min-w-0 flex-col gap-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-2">
+        {lead.name ? (
+          <Avatar aria-hidden="true" className="size-12">
+            <AvatarFallback className="bg-secondary text-base font-bold text-secondary-foreground">
+              {initials(lead.name)}
+            </AvatarFallback>
+          </Avatar>
+        ) : null}
+        <div className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+            {lead.name === null ? null : (
+              <h2 className="min-w-0 text-[26px] leading-8 font-bold tracking-[-0.02em] wrap-anywhere max-md:text-[20px]">
+                {lead.name || t('list.unknownLead')}
+              </h2>
+            )}
+            {parts.state}
+          </div>
+          {lead.email || lead.phone ? (
+            <p className="flex min-w-0 flex-wrap gap-x-3 text-sm text-muted-foreground">
+              {lead.email ? (
+                <span className="min-w-0 wrap-anywhere">
+                  <span className="sr-only">{t('conversation.email')} </span>
+                  {lead.email}
+                </span>
+              ) : null}
+              {lead.phone ? (
+                <span className="min-w-0 wrap-anywhere">
+                  <span className="sr-only">{t('conversation.phone')} </span>
+                  <bdi dir="ltr">{lead.phone}</bdi>
+                </span>
+              ) : null}
+            </p>
+          ) : null}
+        </div>
+        {actions ? (
+          <div data-slot="inbox-header-actions" className="flex flex-wrap gap-2 max-md:w-full">
+            {actions}
+          </div>
+        ) : null}
+      </div>
+      {parts.stateProblem}
+      {assigneeField ? (
+        <PersonChoice
+          label={t('conversation.leadAssignedTo')}
+          value={assignee.shown}
+          field={assigneeField}
+          may={mayAssign}
+          isBusy={assignee.isPending}
+          control={control}
+          onChoose={(userId) => void assignee.write(userId, () => inbox.assignLead(row, userId))}
+        />
+      ) : null}
+      <Problem problem={assignee.problem} />
+      {parts.assignee}
+      {parts.assigneeProblem}
+      {isLeadReadOnly || parts.isReadOnly ? <Note isNew={isNewNote} /> : null}
+      {conversations.length > 1 ? (
+        <ConversationList inbox={inbox} items={conversations} kinds={kinds} types={types} />
+      ) : null}
+    </div>
+  );
+}
+
+export function Header({ inbox, leadId, conversations, actions }: HeaderProps) {
+  const { row, status, refetch } = inbox.useLead(leadId);
+  if (status === 'pending') return <Loading />;
+  if (status === 'error') return <LoadError onRetry={refetch} />;
+  // Who may not read the lead gets the state of the whole block from the timeline.
+  if (!row) return null;
+  return (
+    <Loaded
+      inbox={inbox}
+      row={row}
+      conversations={conversations}
+      {...(actions ? { actions } : {})}
+    />
+  );
+}

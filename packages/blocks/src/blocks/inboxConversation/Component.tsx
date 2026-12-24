@@ -1,6 +1,6 @@
 // The block `inboxConversation` in the page: everything said with one lead. This file holds the
 // frame, in the order header, slot `subject`, timeline, reply; and the states in which there is
-// nothing to frame. The header (TUI17S09) is not built yet.
+// nothing to frame.
 import { useTranslation } from '@erp/i18n';
 import { Skeleton } from '@erp/ui';
 import { type ReactNode, useMemo } from 'react';
@@ -10,6 +10,7 @@ import { ChangeRights } from '../../inbox/rights.tsx';
 import { Empty, LoadError, MissingFields, NoRight, NotSetUp } from '../../inbox/States.tsx';
 import { type InboxAccess, useInbox } from '../../inbox.ts';
 import { resolveRecordId } from '../form/model.ts';
+import { Header } from './Header.tsx';
 import { ReplyBox } from './ReplyBox.tsx';
 import { ReplyProvider, useReplyState } from './reply-context.ts';
 import type { InboxConversationSettings } from './settings.ts';
@@ -105,6 +106,7 @@ function Conversation({
   return (
     <Block id={id} state={loading ? 'loading' : 'ready'}>
       <div className="flex min-w-0 flex-col gap-4 rounded-[12px] border border-border bg-card p-4 text-card-foreground md:p-5">
+        <Header inbox={inbox} leadId={leadId} conversations={conversations.items} />
         {/* Without content, also when its blocks draw nothing, it takes no room. */}
         <div data-slot="inbox-subject" className="min-w-0 empty:hidden">
           {subject}

@@ -124,8 +124,9 @@ describe('the timeline', () => {
       'Email',
       'WhatsApp',
     ]);
-    // The days are no headings, and neither is anything else yet.
-    expect(host().querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]')).toBe(null);
+    // The days are no headings: the only one is the lead's name in the header.
+    const headings = [...host().querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]')];
+    expect(headings.map((h) => `${h.tagName} ${wordsOf(h)}`)).toEqual(['H2 Ada']);
   });
 
   it('calls yesterday what was today when the day changes', async () => {
@@ -973,7 +974,12 @@ describe('the frame', () => {
 
   it('reads the messages and the conversations, each once, and no record twice', async () => {
     const { s, lead } = withMessages(3);
-    const reads = { 'inbox.leads.timeline': 1, 'inbox.conversations.list': 1 };
+    // The messages, the conversations, and the lead for the header.
+    const reads = {
+      'inbox.leads.timeline': 1,
+      'inbox.conversations.list': 1,
+      'records.get': 1,
+    };
     // For the answer: what the chosen conversation takes, and that the lead was read.
     const reply = { 'inbox.conversations.replyOptions': 1, 'inbox.leads.markRead': 1 };
     await show(s, lead);

@@ -67,7 +67,8 @@ const button = (name: string, within: Element = host()) =>
   [...within.querySelectorAll('button')].find((b) => b.textContent === name);
 const sendButton = () => button('Send') as HTMLButtonElement;
 const alertOf = (within: Element = reply()) => wordsOf(within.querySelector('[role="alert"]'));
-const select = () => host().querySelector('[role="combobox"]') as HTMLButtonElement;
+// Of the reply: the header above it has a choice of its own, the state.
+const select = () => reply().querySelector('[role="combobox"]') as HTMLButtonElement;
 const chosen = () => wordsOf(select());
 const CHOOSE = 'Choose where to answer.';
 const itemOf = (id: string) => host().querySelector(`li[data-message-id="${id}"]`) as HTMLElement;
