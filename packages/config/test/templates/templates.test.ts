@@ -215,7 +215,7 @@ describe('templates', () => {
     ]);
   });
 
-  it('crm has the thirteen record types, json storage, and three roles', () => {
+  it('crm has the sixteen record types, their storage, and three roles', () => {
     const t = readTemplate(folders.find((f) => f.endsWith('/crm')) as string);
     const doc = parseConfigDoc(t.doc);
     const types = doc.objects.filter((o) => o.kind === 'record_type');
@@ -226,6 +226,9 @@ describe('templates', () => {
       'inbox_conversation',
       'inbox_message',
       'interaction',
+      'invoice',
+      'invoice_line',
+      'invoice_tax',
       'lead',
       'note',
       'product',
@@ -234,7 +237,19 @@ describe('templates', () => {
       'schedule_booking',
       'task',
     ]);
-    for (const o of types) expect((o.body as { storage: string }).storage).toBe('json');
+    // The invoice types stand on the document tables (T15IS01b); every other type is `json`.
+    const tables: Record<string, string> = {
+      invoice: 'rt_invoice',
+      invoice_line: 'rt_invoice_line',
+      invoice_tax: 'rt_invoice_tax',
+    };
+    for (const o of types) {
+      const { storage, table } = o.body as { storage: string; table?: string };
+      const expected = tables[o.key];
+      expect([storage, table], o.key).toEqual(
+        expected === undefined ? ['json', undefined] : ['table', expected],
+      );
+    }
     expect(
       doc.objects
         .filter((o) => o.kind === 'role')

@@ -245,12 +245,25 @@ describe('existing documents', () => {
       '0190f200-0000-7000-8000-000000036201': 'cascade',
       // A quote line goes with its quote (step T10DS01, design part 10, 4.5).
       '0190f200-0000-7000-8000-000000011701': 'cascade',
+      // An invoice's lines and tax rows go with it (step T15IS01b, design part 15, 3.2).
+      '01a2a4c9-29a5-77a3-8120-f82fc5ea5637': 'cascade',
+      '01a2a4c9-29a5-77b2-9337-ab8500da4e12': 'cascade',
     },
   };
-  // The number patterns a document sets on purpose: the CRM quote's number (step T10DS01).
+  // The number patterns a document sets on purpose: the CRM quote's number (step T10DS01)
+  // and the invoice's (T15IS01b).
   // Every other field of every document has none.
   const AUTO_NUMBERS: Record<string, Record<string, unknown>> = {
-    'template crm': { '0190f200-0000-7000-8000-000000011601': { pattern: 'Q-{YYYY}-{seq:4}' } },
+    'template crm': {
+      '0190f200-0000-7000-8000-000000011601': { pattern: 'Q-{YYYY}-{seq:4}' },
+      // An invoice's number, taken when it is posted (step T15IS01b).
+      '01a2a4c9-29a4-74a5-9104-b8db567a1f06': {
+        pattern: 'INV-{FY}-{seq:6}',
+        perFieldId: '01a2a4c9-29a4-74a8-8c4a-e8acf8545d5a',
+        dateFieldId: '01a2a4c9-29a5-777e-b7a1-f03194161b72',
+        at: 'post',
+      },
+    },
   };
 
   // The unique fields a document sets on purpose: the CRM product's code (step T15IS01a).

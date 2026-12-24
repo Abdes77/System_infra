@@ -22,8 +22,10 @@ import { describe, expect, it } from 'vitest';
 import { readTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 
 const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
-const full = parseConfigDoc(crm.doc);
 const typeIdOf = (o: ConfigObject): string | undefined => (o.body as { typeId?: string }).typeId;
+/** The types that came after this step (T15IS01b); a line points at `product`, so none is here. */
+const LATER = ['invoice', 'invoice_line', 'invoice_tax'];
+const full = withoutLater(parseConfigDoc(crm.doc));
 const find = (kind: ConfigObject['kind'], key: string, typeId?: string): ConfigObject => {
   const found = full.objects.find(
     (o) => o.kind === kind && o.key === key && (typeId === undefined || typeIdOf(o) === typeId),
@@ -49,6 +51,29 @@ const NEW_FIELDS = COMPANY_FIELDS.map((key) => find('field', key, COMPANY).id);
 
 interface Rules {
   rules: Record<string, { read?: unknown; fields?: Record<string, string> }>;
+}
+
+/** The CRM document as this step left it: without the types of `LATER` and what names them. */
+function withoutLater(doc: ConfigDoc): ConfigDoc {
+  const ids = doc.objects
+    .filter((o) => o.kind === 'record_type' && LATER.includes(o.key))
+    .map((o) => o.id);
+  expect(ids).toHaveLength(LATER.length);
+  return {
+    ...doc,
+    objects: doc.objects
+      .filter((o) => !ids.includes(o.id) && !ids.includes(typeIdOf(o) ?? ''))
+      // The role `finance` and the rules on invoices came with them (T15IS14).
+      .filter((o) => o.kind !== 'role' || o.key !== 'finance')
+      .map((o) => {
+        if (o.kind !== 'role') return o;
+        const body = o.body as Rules;
+        const rules = Object.fromEntries(
+          Object.entries(body.rules).filter(([id]) => !ids.includes(id)),
+        );
+        return { ...o, body: { ...body, rules } } as ConfigObject;
+      }),
+  };
 }
 
 /** The CRM document as it was before this step. */

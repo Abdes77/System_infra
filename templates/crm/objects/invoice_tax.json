@@ -1,0 +1,174 @@
+{
+  "objects": [
+    {
+      "id": "01a2a4c9-29a4-74a4-8390-8472b4460e50",
+      "kind": "record_type",
+      "key": "invoice_tax",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Invoice tax row"
+        },
+        "pluralName": {
+          "en": "Invoice tax rows"
+        },
+        "storage": "table",
+        "table": "rt_invoice_tax",
+        "labelFieldId": "01a2a4c9-29a5-77b3-a71c-cb0659d6a1db"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77b2-9337-ab8500da4e12",
+      "kind": "field",
+      "key": "invoice",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a4-8390-8472b4460e50",
+        "type": "reference",
+        "name": {
+          "en": "Invoice"
+        },
+        "order": 10,
+        "indexed": true,
+        "targetTypeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "onDelete": "cascade",
+        "column": "invoice_id"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77b3-a71c-cb0659d6a1db",
+      "kind": "field",
+      "key": "tax_code",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a4-8390-8472b4460e50",
+        "type": "text",
+        "name": {
+          "en": "Tax code"
+        },
+        "order": 20,
+        "column": "tax_code"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77b4-bb5c-7de759d6c94c",
+      "kind": "field",
+      "key": "category",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a4-8390-8472b4460e50",
+        "type": "text",
+        "name": {
+          "en": "Tax category"
+        },
+        "order": 30,
+        "column": "category"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77b5-8d76-d0846de8618b",
+      "kind": "field",
+      "key": "rate",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a4-8390-8472b4460e50",
+        "type": "number",
+        "name": {
+          "en": "Tax rate (%)"
+        },
+        "order": 40,
+        "column": "rate"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77b6-867b-67faa6abb1f4",
+      "kind": "field",
+      "key": "taxable",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a4-8390-8472b4460e50",
+        "type": "money",
+        "name": {
+          "en": "Taxable amount"
+        },
+        "order": 50,
+        "column": "taxable"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77b7-ad1d-f1d38bb921ce",
+      "kind": "field",
+      "key": "tax",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a4-8390-8472b4460e50",
+        "type": "money",
+        "name": {
+          "en": "Tax"
+        },
+        "order": 60,
+        "column": "tax"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77b8-a63f-83990f9f7e73",
+      "kind": "field",
+      "key": "taxable_base",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a4-8390-8472b4460e50",
+        "type": "money",
+        "name": {
+          "en": "Taxable amount in base currency"
+        },
+        "order": 70,
+        "column": "taxable_base"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77b9-8426-5d43e42e26bf",
+      "kind": "field",
+      "key": "tax_base",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a4-8390-8472b4460e50",
+        "type": "money",
+        "name": {
+          "en": "Tax in base currency"
+        },
+        "order": 80,
+        "column": "tax_base"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77ba-a4fe-95e412a14729",
+      "kind": "field",
+      "key": "exemption_code",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a4-8390-8472b4460e50",
+        "type": "text",
+        "name": {
+          "en": "Exemption code"
+        },
+        "order": 90,
+        "column": "exemption_code"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77bb-98c5-99f2653fb000",
+      "kind": "field",
+      "key": "exemption_text",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a4-8390-8472b4460e50",
+        "type": "longText",
+        "name": {
+          "en": "Exemption text"
+        },
+        "order": 100,
+        "column": "exemption_text"
+      }
+    }
+  ]
+}

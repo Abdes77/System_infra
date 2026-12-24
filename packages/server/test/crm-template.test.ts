@@ -28,7 +28,9 @@ import {
   ValidationError,
   type Values,
 } from '@erp/records';
+import { ensureDefaultEntity } from '@erp/records/entities';
 import { formulaIssues, plansOf } from '@erp/records/formula/server';
+import { columnKindOf, documentTypeOf, fieldOfColumn, typedTable } from '@erp/records/model';
 import { systemPolicy } from '@erp/records/system';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
@@ -717,4 +719,306 @@ describe('product', () => {
       }),
     ).rejects.toMatchObject({ issues: refused });
   });
+});
+
+// ---------- invoices, their lines and their tax rows (step T15IS01b) ----------
+
+describe('invoice types', () => {
+  const TABLES = {
+    invoice: 'rt_invoice',
+    invoice_line: 'rt_invoice_line',
+    invoice_tax: 'rt_invoice_tax',
+  } as const;
+  type Key = keyof typeof TABLES;
+  const KEYS = Object.keys(TABLES) as Key[];
+  const idOf = (key: string): string => {
+    const found = doc.objects.find((o) => o.kind === 'record_type' && o.key === key);
+    if (!found) throw new Error(`the CRM template has no type ${key}`);
+    return found.id;
+  };
+  const bodiesOf = (key: Key) =>
+    doc.objects
+      .filter((o) => o.kind === 'field' && (o.body as { typeId: string }).typeId === idOf(key))
+      .map((o) => ({ key: o.key, body: o.body as Record<string, unknown> & { order: number } }))
+      .sort((a, b) => a.body.order - b.body.order);
+
+  let tenant: TestTenant;
+  let db: TenantDb;
+  beforeAll(async () => {
+    tenant = await createTestTenant();
+    db = getTenantDb(tenant.tenantId);
+  }, 30_000);
+  afterAll(async () => {
+    await purgeTenant(tenant.tenantId);
+  });
+
+  it('stand on their tables, each found by its table, and the stack has no issue', () => {
+    expect(stackIssues(stack)).toEqual([]);
+    for (const key of KEYS) {
+      const type = documentTypeOf(schema, TABLES[key]);
+      expect([type?.id, type?.key, type?.storage], key).toEqual([idOf(key), key, 'table']);
+    }
+    const label = (key: Key) => {
+      const { labelFieldId, ...body } = objectById(idOf(key)).body as { labelFieldId: string };
+      return [objectById(labelFieldId).key, body];
+    };
+    expect(KEYS.map(label)).toEqual([
+      [
+        'number',
+        {
+          name: { en: 'Invoice' },
+          pluralName: { en: 'Invoices' },
+          storage: 'table',
+          table: 'rt_invoice',
+        },
+      ],
+      [
+        'description',
+        {
+          name: { en: 'Invoice line' },
+          pluralName: { en: 'Invoice lines' },
+          storage: 'table',
+          table: 'rt_invoice_line',
+        },
+      ],
+      [
+        'tax_code',
+        {
+          name: { en: 'Invoice tax row' },
+          pluralName: { en: 'Invoice tax rows' },
+          storage: 'table',
+          table: 'rt_invoice_tax',
+        },
+      ],
+    ]);
+  });
+
+  it.each(KEYS)('%s maps every column of its table by one field of a fitting kind', (key) => {
+    const table = typedTable(TABLES[key]);
+    const type = typeOf(idOf(key));
+    const columns = Object.entries(table?.columns ?? {});
+    expect(columns.length).toBeGreaterThan(0);
+    for (const [column, declared] of columns) {
+      const fields = type.fields.filter((f) => f.column === column);
+      expect(fields, column).toHaveLength(1);
+      const field = fieldOfColumn(type, column);
+      expect(field, column).toBe(fields[0]);
+      expect(columnKindOf(field?.type ?? 'text'), column).toBe(declared.kind);
+      if (declared.system) {
+        expect(field?.computed, column).toBeUndefined();
+        expect(field?.defaultValue, column).toBeUndefined();
+      }
+    }
+    // No field without a column: nothing of an invoice is kept in `extra`.
+    expect(type.fields.map((f) => f.column).sort()).toEqual(columns.map(([c]) => c).sort());
+    if (key === 'invoice_line') {
+      expect(fieldOfColumn(type, 'posted_tax_code')).toMatchObject({
+        key: 'posted_tax_code',
+        type: 'text',
+      });
+    }
+  });
+
+  it('have the keys, types, targets and defaults of the design', () => {
+    const shape = (key: Key) =>
+      bodiesOf(key).map((f, i) => {
+        expect(f.body.order, f.key).toBe((i + 1) * 10);
+        expect(Object.keys(f.body.name as object), f.key).toEqual(['en']);
+        const more = [
+          f.body.column === f.key ? '' : String(f.body.column),
+          f.body.required === true ? 'required' : '',
+          f.body.indexed === true ? 'indexed' : '',
+          f.body.targetTypeId === undefined ? '' : objectById(String(f.body.targetTypeId)).key,
+          String(f.body.onDelete ?? ''),
+          (f.body.defaultValue as { formula: string } | undefined)?.formula ?? '',
+        ].filter(Boolean);
+        return [f.key, f.body.type, ...more].join(' ');
+      });
+    expect(shape('invoice')).toEqual([
+      'number text',
+      'kind choice',
+      'status choice',
+      'legal_entity legalEntity legal_entity_id required',
+      'customer reference customer_id indexed company',
+      'credits reference credits_id indexed invoice',
+      'issue_date date TODAY()',
+      'delivery_date date',
+      'due_date date',
+      'currency text',
+      'buyer_reference text',
+      'order_reference text',
+      'note longText',
+      'buyer_name text',
+      'buyer_vat_number text',
+      'buyer_registration_number text',
+      'buyer_country text',
+      'buyer_peppol_id text',
+      'buyer_address longText',
+      'buyer_email email',
+      'seller_name text',
+      'seller_vat_number text',
+      'seller_registration_number text',
+      'seller_country text',
+      'seller_peppol_id text',
+      'payment_account text',
+      'payment_reference text',
+      'seller_address longText',
+      'exchange_rate number',
+      'net_total money',
+      'tax_total money',
+      'total money',
+      'net_total_base money',
+      'tax_total_base money',
+      'total_base money',
+      'paid_amount money',
+      'credited_amount money',
+      'open_amount money',
+      'payment_state choice',
+      'render_state choice',
+      'delivery_state choice',
+      'posted_at dateTime',
+      'posted_by user',
+    ]);
+    expect(shape('invoice_line')).toEqual([
+      'invoice reference invoice_id required indexed invoice cascade',
+      'position number',
+      'product reference product_id product',
+      'description text required',
+      'quantity number required',
+      'unit choice',
+      'unit_price money required',
+      'discount_percent number',
+      'tax_code text',
+      'supply choice "services"',
+      'net_amount money',
+      'net_base money',
+      'tax_category text',
+      'tax_rate number',
+      'posted_tax_code text',
+    ]);
+    expect(shape('invoice_tax')).toEqual([
+      'invoice reference invoice_id indexed invoice cascade',
+      'tax_code text',
+      'category text',
+      'rate number',
+      'taxable money',
+      'tax money',
+      'taxable_base money',
+      'tax_base money',
+      'exemption_code text',
+      'exemption_text longText',
+    ]);
+  });
+
+  it('number an invoice when it is posted: per company, by the year of its issue date', () => {
+    const numbered = KEYS.flatMap((key) =>
+      typeOf(idOf(key)).fields.flatMap((f) => (f.autoNumber ? [[f.key, f.autoNumber]] : [])),
+    );
+    const f = (key: string) => fieldId(idOf('invoice'), key);
+    expect(numbered).toEqual([
+      [
+        'number',
+        {
+          pattern: 'INV-{FY}-{seq:6}',
+          perFieldId: f('legal_entity'),
+          dateFieldId: f('issue_date'),
+          at: 'post',
+        },
+      ],
+    ]);
+  });
+
+  it('offer exactly the options the checks of the tables take, units as on a product', async () => {
+    const options = (id: string) =>
+      (objectById(id).body as { options: { id: string; label: { en: string } }[] }).options;
+    const checks = await db.read((tx) =>
+      tx.query<{ name: string; def: string }>(
+        `select conname::text as name, pg_get_constraintdef(oid) as def from pg_constraint
+          where contype = 'c' and conrelid in ('tenant.rt_invoice'::regclass,
+            'tenant.rt_invoice_line'::regclass, 'tenant.rt_invoice_tax'::regclass)`,
+      ),
+    );
+    let seen = 0;
+    for (const key of KEYS) {
+      for (const f of typeOf(idOf(key)).fields.filter((x) => x.type === 'choice')) {
+        const check = checks.find((c) => c.name === `${TABLES[key]}_${f.column}_check`);
+        const allowed = [...(check?.def ?? '').matchAll(/'([^']+)'::text/g)].map((m) => m[1]);
+        expect(allowed.length, f.key).toBeGreaterThan(1);
+        expect(
+          options(f.id).map((o) => o.id),
+          f.key,
+        ).toEqual(allowed);
+        seen += 1;
+      }
+    }
+    expect(seen).toBe(7);
+    expect(options(fieldId(idOf('invoice_line'), 'unit'))).toEqual(
+      options(fieldId(idOf('product'), 'unit')),
+    );
+  });
+
+  it('take a draft with a line: no number yet, the issue date of today, the services default', async () => {
+    const store = createRecordStore({ db, schema, policy: systemPolicy(), actor: actorOf(USER) });
+    const entity = await ensureDefaultEntity(db, actorOf(USER), {
+      name: 'Harbour AB',
+      baseCurrency: 'SEK',
+    });
+    const INVOICE = idOf('invoice');
+    const LINE = idOf('invoice_line');
+    const f = (key: string) => fieldId(INVOICE, key);
+    const l = (key: string) => fieldId(LINE, key);
+    const company = await store.create(COMPANY, { values: { [fieldId(COMPANY, 'name')]: 'Acme' } });
+    const before = new Date().toISOString().slice(0, 10);
+    const made = await store.create(INVOICE, {
+      values: {
+        [f('legal_entity')]: entity.id,
+        [f('customer')]: company.id,
+        [f('currency')]: 'SEK',
+        // The system's own: a sent number, status or total is dropped.
+        [f('number')]: 'INV-1',
+        [f('status')]: 'posted',
+        [f('total')]: { amount: 1, currency: 'SEK' },
+      },
+    });
+    const after = new Date().toISOString().slice(0, 10);
+    const invoice = await store.get(INVOICE, made.id);
+    expect(invoice.values[f('number')] ?? null).toBeNull();
+    expect(invoice.values[f('total')] ?? null).toBeNull();
+    expect(invoice.values).toMatchObject({
+      [f('kind')]: 'invoice',
+      [f('status')]: 'draft',
+      [f('legal_entity')]: entity.id,
+      [f('customer')]: company.id,
+    });
+    expect([before, after]).toContain(invoice.values[f('issue_date')]);
+    expect(invoice.values[f('due_date')] ?? null).toBeNull();
+
+    const line = await store.create(LINE, {
+      values: {
+        [l('invoice')]: invoice.id,
+        [l('description')]: 'Work',
+        [l('quantity')]: 2,
+        [l('unit')]: 'HUR',
+        [l('unit_price')]: { amount: 95000, currency: 'SEK' },
+      },
+    });
+    const kept = await store.get(LINE, line.id);
+    expect(kept.values).toMatchObject({
+      [l('invoice')]: invoice.id,
+      [l('description')]: 'Work',
+      [l('quantity')]: 2,
+      [l('unit')]: 'HUR',
+      [l('unit_price')]: { amount: 95000, currency: 'SEK' },
+      [l('supply')]: 'services',
+    });
+    for (const key of ['net_amount', 'tax_category', 'tax_rate', 'posted_tax_code']) {
+      expect(kept.values[l(key)] ?? null, key).toBeNull();
+    }
+    // The tax rows are the system's alone.
+    await expect(
+      store.create(idOf('invoice_tax'), {
+        values: { [fieldId(idOf('invoice_tax'), 'invoice')]: invoice.id },
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+  }, 30_000);
 });

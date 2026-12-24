@@ -195,6 +195,21 @@
             "delete": {
               "allow": true
             }
+          },
+          "01a2a4c9-29a4-74a2-b780-eafb8b022a24": {
+            "read": {
+              "allow": true
+            }
+          },
+          "01a2a4c9-29a4-74a3-8200-19f8b537aca8": {
+            "read": {
+              "allow": true
+            }
+          },
+          "01a2a4c9-29a4-74a4-8390-8472b4460e50": {
+            "read": {
+              "allow": true
+            }
           }
         }
       }
