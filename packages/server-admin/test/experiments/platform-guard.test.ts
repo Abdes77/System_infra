@@ -11,4 +11,4 @@ vi.mock('@erp/db', async (importOriginal) => {
 const home = new PlatformGuardHome();
 afterAll(() => home.close());
 
-tellGuardStories(home, 'platform', ['list', 'start', 'arm', 'touch']);
+tellGuardStories(home, 'platform', ['list', 'start', 'arm', 'touch', 'apply']);

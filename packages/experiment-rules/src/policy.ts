@@ -213,6 +213,14 @@ function isNotDropped(verdict: Verdict | null, version: Key): boolean {
   );
 }
 
+/**
+ * Whether an open test is left to staff: its winner waits for them, whatever the mode says by now, or it is in use.
+ * Only a test that runs may be given a winner by anybody `applyRefusal` lets do it.
+ */
+export function leftToStaff(input: { state: CheckedTest['state']; by: Origin }): boolean {
+  return input.state !== 'running' && input.by !== 'staff';
+}
+
 /** May this origin put a version into use? Null: yes. */
 export function applyRefusal(input: {
   by: Origin;
@@ -223,6 +231,8 @@ export function applyRefusal(input: {
   /** The newest one the server holds; null: there is none. */
   verdict: Verdict | null;
   measure: GoalRules['measure'];
+  /** Who watches the test. Left out, a `kind` speaks for a test that it watches itself. */
+  watchedBy?: CheckedTest['watchedBy'];
 }): null | 'staff_only' | 'staff_first' | 'no_winner' | 'leads_differ' {
   const { by, mode, complete, version, verdict, measure } = input;
   if (by === 'staff') return null;
@@ -232,7 +242,8 @@ export function applyRefusal(input: {
   if (!(mode === 'ai_applies' && complete === true)) return 'staff_first';
   if (verdict !== null && !isNotDropped(verdict, version)) return 'no_winner';
   // A kind that watches itself with such a goal may have no verdict of the engine; nothing else may.
-  const watchesItself = by === 'kind' && (measure === 'share' || measure === 'rate');
+  const isItsOwn = by === 'kind' && (input.watchedBy ?? 'kind') === 'kind';
+  const watchesItself = isItsOwn && (measure === 'share' || measure === 'rate');
   const isWinner = verdict?.state === 'winner' && verdict.winner === version;
   if (!watchesItself && !isWinner) return 'no_winner';
   return verdict === null || verdict?.leadsDiffer === false ? null : 'leads_differ';

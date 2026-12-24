@@ -3,16 +3,19 @@
 // `@erp/server/experiments` (moves.ts), for both homes; here is only the SQL. Every move locks the
 // test's row, so a second one waits and decides on what the first one left; it writes the row with
 // a compare-and-set on `rev`, one event, and for the AI and the watch one audit row (a staff
-// procedure writes its own). Whatever throws after the first write must end the transaction.
+// procedure writes its own); a kind leaves one when it changes what is in use. Whatever throws after
+// the first write must end the transaction.
 import { platformApiIn, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Outcome, Stage, TestInput } from '@erp/experiments';
 import {
   type By,
+  blockedStop,
   type Confirm,
   columnsOf,
   createMove,
   ExperimentError,
+  finishMove,
   type GateRun,
   type GateTest,
   gateTestOf,
@@ -32,17 +35,19 @@ import {
   TEST_COLUMNS,
   type TestRow,
   testRowOf,
+  undoMark,
   withConfirmation,
 } from '@erp/server/experiments';
 import { staffAudit } from '../audit.ts';
 import { AUTO_AUDIT } from '../credits/audit.ts';
+import { finishApply, standingApply, takeBack } from './applies.ts';
 import { policyIn, readerOn } from './policy.ts';
 
 const SCOPE = 'platform';
 
 /**
- * The procedure of the staff contract that makes the same move, for the audit row. The last three are
- * moves that only the engine makes.
+ * The procedure of the staff contract that makes the same move, for the audit row. Those named after
+ * no procedure are moves that only the engine makes.
  */
 const PROCEDURES: Readonly<Record<MoveEvent['event'], string>> = {
   created: 'experiments.create',
@@ -53,6 +58,11 @@ const PROCEDURES: Readonly<Record<MoveEvent['event'], string>> = {
   dropped: 'experiments.drop',
   return_wanted: 'experiments.returnWanted',
   rechecked: 'experiments.recheck',
+  waits: 'experiments.waits',
+  declined: 'experiments.decide',
+  applied: 'experiments.decide',
+  returned: 'experiments.undo',
+  finished: 'experiments.finish',
 };
 
 async function find(conn: SqlRunner, testId: string, lock = ''): Promise<TestRow | null> {
@@ -64,10 +74,34 @@ async function find(conn: SqlRunner, testId: string, lock = ''): Promise<TestRow
   return row ? testRowOf(row) : null;
 }
 
-/** The test with its row locked until the caller's transaction ends. */
-async function locked(tx: SqlRunner, testId: string): Promise<TestRow> {
+/** The test with its row locked until the caller's transaction ends. For this folder only. */
+export async function locked(tx: SqlRunner, testId: string): Promise<TestRow> {
   const row = await find(tx, testId, 'for update');
   if (!row) throw new ExperimentError('not_found');
+  return row;
+}
+
+/** What a caller read before he had a lock, and the locked row. */
+interface Locked {
+  row: TestRow;
+  seen: TestRow;
+}
+
+/**
+ * The subject of the test locked, then its row. The caller compares the two with `mustBeAbout`: a
+ * draft may have become one about something else in between.
+ */
+async function lockedWhole(tx: SqlRunner, testId: string): Promise<Locked> {
+  const seen = await find(tx, testId);
+  if (!seen) throw new ExperimentError('not_found');
+  await lockSubject(tx, seen);
+  return { seen, row: await locked(tx, testId) };
+}
+
+/** The test for a move that changes what is in use, or that ends it. For this folder only. */
+export async function lockedForEnd(tx: SqlRunner, testId: string): Promise<TestRow> {
+  const { row, seen } = await lockedWhole(tx, testId);
+  mustBeAbout(row, seen);
   return row;
 }
 
@@ -100,19 +134,53 @@ const gateRun = (tx: SqlRunner, kind: string, by: By): GateRun => ({
 });
 
 /**
- * Whether another test of the subject is open. The caller holds `lockSubject`, so no other start of
- * the subject runs, and this statement sees what the one it waited for has committed.
+ * The open test of the subject, or null. The caller holds `lockSubject`, so no other start of the
+ * subject runs, and this statement sees what the one it waited for has committed. For this folder only.
  * The unique index `experiments_open_idx` holds the same, but its refusal is a failed statement, and
  * the driver never commits a transaction that had one, not even after `rollback to savepoint`.
  */
-async function subjectBusy(tx: SqlRunner, { kind, subject }: TestRow): Promise<boolean> {
-  const [open] = await tx.query(
-    `select 1 from platform.experiments
+export async function openTestIdOf(
+  tx: SqlRunner,
+  { kind, subject }: Pick<TestRow, 'kind' | 'subject'>,
+): Promise<string | null> {
+  const [open] = await tx.query<{ id: string }>(
+    `select id::text as id from platform.experiments
       where kind = $1 and subject = $2 and state in ('running', 'waits', 'watching')`,
     [kind, subject],
   );
-  return open !== undefined;
+  return open?.id ?? null;
 }
+
+/**
+ * The audit row of something that no person did. Codes, numbers and ids only. For this folder only.
+ */
+export async function auditAuto(
+  tx: SqlRunner,
+  {
+    procedure,
+    target,
+    origin,
+    detail,
+  }: { procedure: string; target: string; origin: By['origin']; detail: MoveEvent['detail'] },
+): Promise<void> {
+  const id = newId();
+  await staffAudit(
+    {
+      id,
+      staffId: AUTO_AUDIT.staffId,
+      procedure,
+      target,
+      input: null,
+      requestId: id,
+      detail: { ...detail, source: AUTO_AUDIT.source, origin },
+    },
+    tx,
+  );
+}
+
+/** Whether the move changed what is in use, or tried to. */
+const touchesUse = ({ event, detail }: MoveEvent): boolean =>
+  event === 'applied' || event === 'returned' || 'undone' in detail;
 
 /** The event of a move, and the audit row of a move that no person made. */
 async function record(tx: SqlRunner, testId: string, event: MoveEvent): Promise<void> {
@@ -129,25 +197,20 @@ async function record(tx: SqlRunner, testId: string, event: MoveEvent): Promise<
       event.at,
     ],
   );
-  if (event.origin !== 'ai' && event.origin !== 'watch') return;
-  const id = newId();
-  await staffAudit(
-    {
-      id,
-      staffId: AUTO_AUDIT.staffId,
-      procedure: PROCEDURES[event.event],
-      target: `experiment:${testId}`,
-      input: null,
-      requestId: id,
-      detail: { ...event.detail, source: AUTO_AUDIT.source, origin: event.origin },
-    },
-    tx,
-  );
+  const { origin, detail } = event;
+  if (origin === 'staff' || (origin === 'kind' && !touchesUse(event))) return;
+  const procedure = PROCEDURES[event.event];
+  await auditAuto(tx, { procedure, target: `experiment:${testId}`, origin, detail });
 }
 
-/** Whether a version of this test was applied. There is no table of applies before track TAB3. */
-async function hasApply(_tx: SqlRunner, _testId: string): Promise<boolean> {
-  return false;
+/**
+ * Writes a move of the locked `row` with its event; answers the test as it is then. For this folder
+ * only.
+ */
+export async function makeMove(tx: SqlRunner, row: TestRow, move: Move): Promise<TestRow> {
+  await update(tx, row, move);
+  await record(tx, row.id, move.event);
+  return { ...row, ...move.set };
 }
 
 /** Writes a draft down. A `key` that exists answers the test it already names, unchanged. */
@@ -187,9 +250,7 @@ export async function replacePlatformDraft(
   by: By,
 ): Promise<{ rev: number }> {
   const row = await locked(tx, testId);
-  const move = replaceMove(row, SCOPE, rev, input, by, new Date());
-  await update(tx, row, move);
-  await record(tx, row.id, move.event);
+  await makeMove(tx, row, replaceMove(row, SCOPE, rev, input, by, new Date()));
   return { rev: row.rev + 1 };
 }
 
@@ -208,10 +269,7 @@ export async function startPlatformTest(
   confirm?: Confirm,
   now: Date = new Date(),
 ): Promise<void> {
-  const seen = await find(tx, testId);
-  if (!seen) throw new ExperimentError('not_found');
-  await lockSubject(tx, seen);
-  const row = await locked(tx, testId);
+  const { row, seen } = await lockedWhole(tx, testId);
   const run = { ...gateRun(tx, row.kind, by), ...(confirm ? { confirm } : {}) };
   let question: GateTest;
   try {
@@ -222,7 +280,7 @@ export async function startPlatformTest(
   }
   const answer = await startGate(question, run);
   const move = startMove(row, question, answer, by, now);
-  if (await subjectBusy(tx, row)) throw new ExperimentError('subject_busy');
+  if ((await openTestIdOf(tx, row)) !== null) throw new ExperimentError('subject_busy');
   try {
     await update(tx, row, move);
   } catch (error) {
@@ -250,12 +308,16 @@ export async function setPlatformShares(
   if (question.repeated !== null) return { stage: question.repeated };
   const answer = await stageGate(question.test, question.shares, by, gateRun(tx, row.kind, by));
   const move = sharesMove(row, question.shares, answer, by, now);
-  await update(tx, row, move);
-  await record(tx, row.id, move.event);
+  await makeMove(tx, row, move);
   return { stage: move.stage };
 }
 
-/** Ends an open test. `rev` as in `setPlatformShares`. */
+/**
+ * Ends an open test. `rev` as in `setPlatformShares`. A winner that is in use is taken back first, in
+ * the same transaction; with the outcome `applied` it stays, and the kind is told that the test is
+ * over (`finish`). When something else is in use by now that stays, and the test ends as `blockedStop`
+ * says.
+ */
 export async function stopPlatformTest(
   tx: SqlRunner,
   testId: string,
@@ -264,10 +326,35 @@ export async function stopPlatformTest(
   now: Date = new Date(),
   rev?: number,
 ): Promise<void> {
-  const row = await locked(tx, testId);
-  const move = stopMove(row, why, await hasApply(tx, row.id), by, now, rev);
-  await update(tx, row, move);
-  await record(tx, row.id, move.event);
+  await endPlatformTest(tx, await lockedForEnd(tx, testId), why, by, now, rev);
+}
+
+/** `stopPlatformTest` for the row of `lockedForEnd`. For this folder only. */
+export async function endPlatformTest(
+  tx: SqlRunner,
+  row: TestRow,
+  why: { outcome: Outcome; code: string },
+  by: By,
+  now: Date,
+  rev?: number,
+): Promise<void> {
+  const apply = await standingApply(tx, row.id);
+  // Refuses before anything is taken back or finished.
+  const move = stopMove(row, why, apply !== null, by, now, rev);
+  if (apply === null || row.state !== 'watching') {
+    await makeMove(tx, row, move);
+    return;
+  }
+  if (why.outcome === 'applied') {
+    const finish = finishMove(row, why.code, true, by, now, rev);
+    await finishApply(tx, apply);
+    await makeMove(tx, row, finish);
+    return;
+  }
+  const blocked = blockedStop(why, by);
+  const mark = undoMark(by, why.code);
+  const done = (await takeBack(tx, apply, mark, now, blocked.countsAsUndone)) === 'done';
+  await makeMove(tx, row, stopMove(row, done ? why : blocked.why, true, by, now, rev, done));
 }
 
 /**
@@ -281,9 +368,7 @@ export async function movePlatformTest(
 ): Promise<TestRow> {
   let row = await locked(tx, testId);
   for (const move of decide(row)) {
-    await update(tx, row, move);
-    await record(tx, row.id, move.event);
-    row = { ...row, ...move.set };
+    row = await makeMove(tx, row, move);
   }
   return row;
 }

@@ -31,6 +31,7 @@ export {
   ENGINE_LIMITS,
   engineLimitsHold,
   heldTo,
+  leftToStaff,
   modeInForce,
   recheckEffect,
   touchEffect,

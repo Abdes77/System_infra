@@ -18,6 +18,7 @@ const VALUES = [
   'forecast',
   'heldTo',
   'leadOf',
+  'leftToStaff',
   'limitsComplete',
   'missingCodes',
   'modeInForce',

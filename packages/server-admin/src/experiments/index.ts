@@ -1,4 +1,12 @@
 // The tests about things of the platform (design part 43, 7.4).
+export {
+  applyVersion,
+  declineWinner,
+  endApplied,
+  registerPlatformApply,
+  undoApply,
+  waitForStaff,
+} from './apply.ts';
 export { closeTenantTests } from './close.ts';
 export {
   type KindPolicyRow,
@@ -19,3 +27,4 @@ export {
   stopPlatformTest,
 } from './store.ts';
 export { experimentsPart, PLATFORM_TICK_STEPS, type PlatformTickStep } from './tick.ts';
+export { verdictOfTest } from './verdict.ts';

@@ -137,7 +137,10 @@ describe('the gates', () => {
     vi.stubEnv('VITEST', '');
     vi.stubEnv('NODE_ENV', 'production');
     expect(await both(kind)).toEqual(inTest);
-    expect(Object.keys(gates).sort()).toEqual(['stageGate', 'startGate', 'withConfirmation']);
+    // `useRefusal` lets nothing pass: it is the check of one version, which an apply asks too.
+    expect(Object.keys(gates).sort()).toEqual([
+      ...['stageGate', 'startGate', 'useRefusal', 'withConfirmation'],
+    ]);
   });
 
   it('ask the switch before the kind, then the list, then the open tests', async () => {

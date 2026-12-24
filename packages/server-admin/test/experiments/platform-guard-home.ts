@@ -3,14 +3,24 @@
 // functions of src/experiments, and `recheck`, the step of their tick; the home of a tenant is
 // tenant-guard-home.ts. What a story puts into
 // a state directly is written by SQL as the owner of the tables, past every rule. The group `arm` is
-// here as far as both homes have it; its faults need a test file that wires faulty-db.ts. Whoever
-// connects a further group adds it here: `apply`, `watch`.
-import { authDb, platformApi } from '@erp/db';
+// here as far as both homes have it; its faults need a test file that wires faulty-db.ts. The group
+// `apply` is here for a home that says how it moves (`ApplyMoves`); what is in use are rows of
+// apply-kinds.ts. Whoever connects the group `watch` adds it here.
+import { authDb, platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import type { Key, Origin } from '@erp/experiment-rules';
-import { type Draw, drawArm, type Json, type Stage, type TestInput } from '@erp/experiments';
+import type { Key, Origin, Verdict } from '@erp/experiment-rules';
 import {
+  type Draw,
+  drawArm,
+  type Json,
+  type Stage,
+  type TestInput,
+  type TestVersion,
+  type VersionKey,
+} from '@erp/experiments';
+import {
+  type ApplyFns,
   armFor,
   type By,
   type Confirm,
@@ -28,19 +38,27 @@ import {
   platformUnits,
   storedPlatformTest,
 } from '../../../server/test/experiments/platform-tests.ts';
+import { platformApplies } from '../../src/experiments/applies.ts';
 import {
+  applyVersion,
   createPlatformTest,
+  declineWinner,
   limitHistory,
   listKinds,
   policyIn,
   readPlatformTest,
+  registerPlatformApply,
   replacePlatformDraft,
   saveLimits,
   setMode,
   setPlatformShares,
   startPlatformTest,
+  stopPlatformTest,
+  undoApply,
 } from '../../src/experiments/index.ts';
 import { recheckStep } from '../../src/experiments/steps/recheck.ts';
+import { setVerdictsForTests } from '../../src/experiments/verdict.ts';
+import { type Call, dyingAfter, forgetThings, putThing, swapFns, thingsOf } from './apply-kinds.ts';
 import type * as Home from './guard/home.ts';
 import { deleteTests } from './platform-home.ts';
 import { goal, testInput } from './stories/input.ts';
@@ -53,8 +71,39 @@ const KEYS: readonly Key[] = ['a', 'b', 'c', 'd'];
 interface Things {
   /** By ref. */
   facts: Map<string, Home.Version['facts']>;
-  /** What is in use: the ref by subject. */
-  inUse: Map<string, string>;
+  /** What it was asked when versions were put into use and taken back. */
+  calls: Call[];
+}
+
+/** How a home puts versions into use, for the group `apply`; the clock is the home's. */
+export interface ApplyMoves {
+  register(kind: string, fns: ApplyFns<SqlRunner>): void;
+  unregister(kind: string): void;
+  apply(
+    input: {
+      kind: string;
+      subject: string;
+      testId: string | null;
+      version: VersionKey | TestVersion;
+      reason: string;
+      rev?: number;
+    },
+    by: By,
+    now: Date,
+  ): Promise<{ applyId: string }>;
+  undo(applyId: string, reason: string, by: By, now: Date): Promise<'done' | 'changed_since'>;
+  stop(id: string, by: By, now: Date): Promise<void>;
+  decline(id: string, by: By, now: Date, rev: number): Promise<void>;
+  /** What the server says of its tests from now on; answers the undo. */
+  useVerdicts(verdictOf: (id: string) => Verdict | null): () => void;
+  records(
+    kind: string,
+    subject: string,
+  ): Promise<readonly { id: string; ref: string; by: Origin; undone: boolean }[]>;
+  /** The records whose undo was refused and not made since. */
+  refused(kinds: readonly string[]): Promise<readonly { kind: string; subject: string }[]>;
+  /** The process dies in `fn` after its first write, or once the first transaction that wrote is in. */
+  killed(at: 'write' | 'commit', fn: () => Promise<unknown>): Promise<void>;
 }
 
 const asOwner = (text: string, params: unknown[]) =>
@@ -84,6 +133,10 @@ function asRefusal(error: unknown): never {
   ]);
   throw Object.assign(error, { codes, rev, amounts: Object.fromEntries(shown) });
 }
+
+/** The store calls the end of a test by what somebody did to it. */
+export const storyEvent = (event: string): string =>
+  ['stopped', 'returned', 'finished', 'declined'].includes(event) ? 'ended' : event;
 
 /** A record of what was put into use, for a placed test whose winner is watched. */
 export interface PlacedRecord {
@@ -130,6 +183,11 @@ export abstract class StoredGuardHome implements Home.GuardHome {
     this.passed += ms;
   }
 
+  /** Null: the home has no group `apply`. */
+  protected applyMoves(): ApplyMoves | null {
+    return null;
+  }
+
   private things(kind: string): Things {
     const things = this.kinds.get(kind);
     if (!things) throw new Error(`the kind ${kind} is not of this home`);
@@ -141,7 +199,7 @@ export abstract class StoredGuardHome implements Home.GuardHome {
 
   async kind(spec: Home.KindSpec): Promise<string> {
     const key = `guard.${newId().replaceAll('-', '')}`;
-    const things: Things = { facts: new Map(), inUse: new Map() };
+    const things: Things = { facts: new Map(), calls: [] };
     const { follows, currencies } = spec;
     defineTestKind({
       key,
@@ -157,7 +215,7 @@ export abstract class StoredGuardHome implements Home.GuardHome {
       minDays: 14,
       maxDays: 60,
       current: async (_read, subject) => {
-        const ref = things.inUse.get(subject);
+        const ref = (await thingsOf(key)).get(subject);
         return ref === undefined ? null : { ref, content: contentOf(ref) };
       },
       facts: async (_read, { ref }) => {
@@ -169,10 +227,11 @@ export abstract class StoredGuardHome implements Home.GuardHome {
         const { price, currency } = things.facts.get(ref) as { price: number; currency: string };
         return { lowMinor: price, highMinor: price, currency };
       },
-      subjects: async () => [...things.inUse.keys()],
+      subjects: async () => [...(await thingsOf(key)).keys()],
       ...(currencies ? { currencies: async () => [...currencies()] } : {}),
     });
     this.kinds.set(key, things);
+    this.applyMoves()?.register(key, swapFns(key, things.calls));
     // Before anything is in use, because the story says what is in use whatever the list says of it.
     if (spec.complete) {
       const [row] = (await listKinds(this.db)).filter(({ kind }) => kind === key);
@@ -180,7 +239,7 @@ export abstract class StoredGuardHome implements Home.GuardHome {
     }
     for (const [subject, version] of Object.entries(spec.inUse)) {
       this.know(things, version);
-      things.inUse.set(subject, version.ref);
+      await putThing(key, subject, version.ref);
     }
     return key;
   }
@@ -227,7 +286,7 @@ export abstract class StoredGuardHome implements Home.GuardHome {
     this.tests.push(id);
     if (isWatched) {
       const { a: before, [winner]: after = before } = versions;
-      things.inUse.set(subject, after.ref);
+      await putThing(kind, subject, after.ref);
       const use = (ref: string) => ({ ref, content: contentOf(ref) });
       await this.record({
         testId: id,
@@ -317,14 +376,13 @@ export abstract class StoredGuardHome implements Home.GuardHome {
         reason,
       })),
     inUse: async (kind, subject) => {
-      const ref = this.things(kind).inUse.get(subject);
+      const ref = (await thingsOf(kind)).get(subject);
       if (ref === undefined) throw new Error(`nothing is in use for ${subject}`);
       return ref;
     },
     putInUse: async (kind, subject, version) => {
-      const things = this.things(kind);
-      this.know(things, version);
-      things.inUse.set(subject, version.ref);
+      this.know(this.things(kind), version);
+      await putThing(kind, subject, version.ref);
     },
     unregister: async (kind) => void removeTestKindForTests(kind),
   };
@@ -436,11 +494,81 @@ export abstract class StoredGuardHome implements Home.GuardHome {
     },
   };
 
+  private readonly verdicts = new Map<string, Verdict>();
+  private undoVerdicts = () => {};
+  /** Each name of a story is one staff member. */
+  private readonly staff = new Map<string, string>();
+  private staffNamed(name: Home.Staff): By {
+    const staffId = this.staff.get(name) ?? newId();
+    this.staff.set(name, staffId);
+    return { origin: 'staff', staffId };
+  }
+  private group: Home.ApplyGroup | undefined;
+  get apply(): Home.ApplyGroup | undefined {
+    const moves = this.applyMoves();
+    if (moves && !this.group) {
+      this.undoVerdicts = moves.useVerdicts((id) => this.verdicts.get(id) ?? null);
+      this.group = this.applyGroup(moves);
+    }
+    return this.group;
+  }
+  private applyGroup(moves: ApplyMoves): Home.ApplyGroup {
+    const now = () => new Date(this.now());
+    const reason = 'a story says so';
+    return {
+      apply: async ({ id, kind, subject, version, by }) => {
+        let asked: VersionKey | TestVersion;
+        if (typeof version === 'string') asked = version;
+        else {
+          const { ref } = version;
+          this.know(this.things(kind), version);
+          asked = { key: 'a', ref, content: contentOf(ref), droppedAt: null, dropCode: null };
+        }
+        const input = { kind, subject, testId: id ?? null, version: asked, reason };
+        return (await moves.apply(input, this.byOf(by), now())).applyId;
+      },
+      undo: async (applyId, by) => {
+        const why = by === 'staff' ? reason : 'by_story';
+        // The refusal is an answer: what it writes on the record is committed.
+        const answer = await moves.undo(applyId, why, this.byOf(by), now());
+        if (answer !== 'done') throw new ExperimentError(answer);
+      },
+      stop: (id, staff) => moves.stop(id, this.staffNamed(staff), now()),
+      verdict: async (id, verdict) => void this.verdicts.set(id, verdict),
+      decide: async (id, use, staff) => {
+        // What the staff member sees when he decides; the move compares its `rev`.
+        const { kind, subject, state, rev } = await this.testOf(id);
+        if (state !== 'waits') throw new ExperimentError('wrong_state');
+        const by = this.staffNamed(staff);
+        if (use === 'keep') await moves.decline(id, by, now(), rev);
+        else {
+          const input = { kind, subject, testId: id, version: use, reason, rev };
+          await moves.apply(input, by, now());
+        }
+      },
+      calls: async (kind) => [...this.things(kind).calls],
+      records: (kind, subject) => moves.records(kind, subject),
+      killedAfterFirstWrite: (fn) => moves.killed('write', fn),
+      killedAfterFirstCommit: (fn) => moves.killed('commit', fn),
+      told: async () =>
+        (await moves.refused([...this.kinds.keys()])).map(({ kind, subject }) => ({
+          what: 'undo_refused' as const,
+          kind,
+          subject,
+        })),
+    };
+  }
+
   /** Takes the kinds, with their rows and tests, away again. The rows of the families stay. */
   async close(): Promise<void> {
     const kinds = [...this.kinds.keys()];
-    for (const kind of kinds) removeTestKindForTests(kind);
+    for (const kind of kinds) {
+      removeTestKindForTests(kind);
+      this.applyMoves()?.unregister(kind);
+    }
     this.undoSeam();
+    this.undoVerdicts();
+    await forgetThings(kinds);
     await asOwner('delete from platform.experiment_switches where scope = any($1::text[])', [
       kinds.map((kind) => `kind:${kind}`),
     ]);
@@ -459,16 +587,77 @@ export abstract class StoredGuardHome implements Home.GuardHome {
 export class PlatformGuardHome extends StoredGuardHome {
   readonly name = 'platform';
 
+  /** How a story kills this process, and whether it is dead. */
+  private kill: { at: 'write' | 'commit'; isDead: boolean } | null = null;
+  /** One transaction of this process. */
+  private async moved<T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> {
+    const { kill } = this;
+    if (!kill) return this.db.transaction(fn);
+    if (kill.isDead) throw new Error('the process is dead');
+    let writes = () => 0;
+    const answer = await this.db.transaction(async (tx) => {
+      const dying = dyingAfter(tx, kill.at === 'write' ? 1 : Number.POSITIVE_INFINITY);
+      writes = dying.writes;
+      try {
+        const result = await fn(dying.tx);
+        if (kill.at === 'write' && writes() > 0) throw new Error('the process died before the end');
+        return result;
+      } finally {
+        if (kill.at === 'write') kill.isDead = writes() > 0;
+      }
+    });
+    if (writes() === 0) return answer;
+    kill.isDead = true;
+    throw new Error('the process died after its first commit');
+  }
+  private readonly moves: ApplyMoves = {
+    register: (kind, fns) => registerPlatformApply(kind, fns),
+    unregister: (kind) => void platformApplies.removeForTests(kind),
+    apply: (input, by, now) => this.moved((tx) => applyVersion(tx, input, by, now)),
+    undo: (applyId, reason, by, now) => this.moved((tx) => undoApply(tx, applyId, reason, by, now)),
+    stop: (id, by, now) =>
+      this.moved((tx) =>
+        stopPlatformTest(tx, id, { outcome: 'stopped', code: 'by_staff' }, by, now),
+      ),
+    decline: (id, by, now, rev) => this.moved((tx) => declineWinner(tx, id, by, now, rev)),
+    useVerdicts: (verdictOf) => setVerdictsForTests(async (_conn, id) => verdictOf(id)),
+    records: (kind, subject) =>
+      this.db.query<{ id: string; ref: string; by: Origin; undone: boolean }>(
+        `select id::text as id, after ->> 'ref' as ref, by, undone_at is not null as undone
+           from platform.experiment_applies where kind = $1 and subject = $2`,
+        [kind, subject],
+      ),
+    refused: (kinds) =>
+      this.db.query<{ kind: string; subject: string }>(
+        `select kind, subject from platform.experiment_applies
+          where undone_at is null and undo_refused_at is not null and kind = any($1::text[])`,
+        [kinds],
+      ),
+    killed: async (at, fn) => {
+      const kill = { at, isDead: false };
+      this.kill = kill;
+      await fn()
+        .catch(() => undefined)
+        .finally(() => {
+          this.kill = null;
+        });
+      if (!kill.isDead) throw new Error('nothing was written, so nothing was killed');
+    },
+  };
+  protected override applyMoves(): ApplyMoves {
+    return this.moves;
+  }
+
   protected create = async (input: TestInput, by: By) =>
-    (await this.db.transaction((tx) => createPlatformTest(tx, input, by))).testId;
+    (await this.moved((tx) => createPlatformTest(tx, input, by))).testId;
   protected rewrite = (id: string, rev: number, input: TestInput) =>
-    this.db.transaction((tx) =>
+    this.moved((tx) =>
       replacePlatformDraft(tx, id, rev, input, { origin: 'staff', staffId: this.staffId }),
     );
   protected begin = (id: string, by: By, confirm: Confirm, now: Date) =>
-    this.db.transaction((tx) => startPlatformTest(tx, id, by, confirm, now));
+    this.moved((tx) => startPlatformTest(tx, id, by, confirm, now));
   protected grow = (id: string, shares: Stage['shares'], by: By, now: Date) =>
-    this.db.transaction((tx) => setPlatformShares(tx, id, shares, by, now));
+    this.moved((tx) => setPlatformShares(tx, id, shares, by, now));
   protected stored = (id: string) => readPlatformTest(this.db, id);
   async recheck(): Promise<void> {
     await recheckStep.run({
@@ -484,11 +673,7 @@ export class PlatformGuardHome extends StoredGuardHome {
         where test_id = $1::uuid order by at, id`,
       [id],
     );
-    // The store calls the end of a test by what somebody did to it.
-    return rows.map(({ event, version }) => ({
-      what: event === 'stopped' ? 'ended' : event,
-      version,
-    }));
+    return rows.map(({ event, version }) => ({ what: storyEvent(event), version }));
   }
 
   /** The process that is asked next has not read the tests before this one was there. */

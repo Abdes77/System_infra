@@ -120,6 +120,25 @@ async function isInUse(kind: TestKind, { subject, versions }: GateTest, read: Re
 const missingOf = async (kind: TestKind, { values }: Limits, read: Reader): Promise<string[]> =>
   missingCodes(kind.limits, values, (await kind.currencies?.(read)) ?? []);
 
+/**
+ * The code for which one version may not do the act `use`, or null. `missing`: what `heldTo` says of the
+ * version. Facts that cannot be read refuse it.
+ */
+export async function useRefusal(
+  kind: TestKind,
+  { ref, content }: Pick<TestVersion, 'ref' | 'content'>,
+  limits: Limits,
+  missing: ReturnType<typeof heldTo>,
+  read: Reader,
+): Promise<string | null> {
+  const facts = await (async () => kind.facts(read, { ref, content }, USE, null))().catch(
+    () => null,
+  );
+  if (!facts) return 'fact_missing';
+  const answer = checkFacts(kind.limits, limits, USE, facts, missing);
+  return answer.ok ? null : answer.code;
+}
+
 /** The refusal of the first version that a limit stops in the act `use`, or null. */
 async function versionRefusal(
   kind: TestKind,
@@ -128,15 +147,11 @@ async function versionRefusal(
   waived: readonly string[],
   read: Reader,
 ): Promise<Refused | null> {
-  for (const { key, ref, content } of versions) {
-    const facts = await (async () => kind.facts(read, { ref, content }, USE, null))().catch(
-      () => null,
-    );
-    if (!facts) return { ok: false, code: 'fact_missing', detail: { version: key } };
+  for (const version of versions) {
     // The rules say which version is held to a limit without a value; the test runs once it starts.
-    const missing = heldTo({ state: 'running', winner: null, waived }, key);
-    const answer = checkFacts(kind.limits, limits, USE, facts, missing);
-    if (!answer.ok) return { ok: false, code: answer.code, detail: { version: key } };
+    const missing = heldTo({ state: 'running', winner: null, waived }, version.key);
+    const code = await useRefusal(kind, version, limits, missing, read);
+    if (code !== null) return { ok: false, code, detail: { version: version.key } };
   }
   return null;
 }

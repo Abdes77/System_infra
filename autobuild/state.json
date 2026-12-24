@@ -95,8 +95,12 @@
       "review": "applied"
     },
     "TAB3S08a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:06:26Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TAB3S08b": {
       "status": "todo",
@@ -170,5 +174,5 @@
   ],
   "watchdog": "trig_01V74FcvLWnHNbPN43wxprXj",
   "runner_started_at": "2026-12-23T07:50:22Z",
-  "reason": "after the required review of TAB3S07: fable off, merge TAB1 064940c68"
+  "reason": "look at apply vs changed since after S08a"
 }

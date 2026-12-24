@@ -29,7 +29,7 @@ import {
   plantTest,
 } from '../../../server/test/experiments/planted-tests.ts';
 import type * as Home from './guard/home.ts';
-import { type PlacedRecord, StoredGuardHome } from './platform-guard-home.ts';
+import { type PlacedRecord, StoredGuardHome, storyEvent } from './platform-guard-home.ts';
 
 /** Who acts in a tenant: a staff member, or the system, which says what it is. */
 function actsAs(by: By): { actor: Actor; opts: { by?: 'ai' | 'kind' | 'watch' } } {
@@ -105,11 +105,7 @@ export class TenantGuardHome extends StoredGuardHome {
         [this.tenant.tenantId, id],
       ),
     );
-    // The store calls the end of a test by what somebody did to it.
-    return rows.map(({ event, version }) => ({
-      what: event === 'stopped' ? 'ended' : event,
-      version,
-    }));
+    return rows.map(({ event, version }) => ({ what: storyEvent(event), version }));
   }
 
   /** The process that is asked next has not read the tests before this one was there. */

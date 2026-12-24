@@ -2,6 +2,7 @@
 // is afterwards, and the event that is written with it. Nothing here reads a clock, knows SQL or
 // asks a gate: a home locks and reads the row, asks here, writes `set` with a compare-and-set on
 // `rev` and the event beside it, all in one transaction.
+import { heldTo, leftToStaff } from '@erp/experiment-rules';
 import {
   checkTest,
   type Goal,
@@ -11,6 +12,7 @@ import {
   type Scope,
   type Stage,
   type TestInput,
+  type TestVersion,
   type VersionKey,
 } from '@erp/experiments';
 import { unstorableText } from '../storable-text.ts';
@@ -32,7 +34,12 @@ export interface MoveEvent {
     | 'stopped'
     | 'dropped'
     | 'return_wanted'
-    | 'rechecked';
+    | 'rechecked'
+    | 'waits'
+    | 'declined'
+    | 'applied'
+    | 'returned'
+    | 'finished';
   detail: Readonly<Record<string, Json>>;
   origin: By['origin'];
   staffId: string | null;
@@ -54,6 +61,9 @@ const CHECKED_MS: Readonly<Record<Scope, number>> = {
   platform: 60 * MINUTE_MS,
   tenant: 180 * MINUTE_MS,
 };
+/** The parts of the winner while it is watched, and of `a`, which goes on beside it. */
+const WINNER_PART = 9_000;
+const BESIDE_PART = 1_000;
 /** How many lists and objects the content of a version may hold inside one another. */
 const MAX_DEPTH = 100;
 const STOP_CODE = /^[a-z][a-z0-9_.:]{0,79}$/;
@@ -123,6 +133,32 @@ function check(input: TestInput & Pick<TestRow, 'delivery' | 'watchedBy' | 'stat
   // Only a valid input can be read through.
   const found = issues.length > 0 ? issues : unstorableFields(input);
   if (found.length > 0) throw invalid(...found);
+}
+
+/** A version that staff put into use without a test; `subject` is what it is put into use for. */
+export function versionWithoutTest(
+  subject: string,
+  { ref, content }: Pick<TestVersion, 'ref' | 'content'>,
+): TestVersion {
+  // The rules for a subject and a version are those of a test: ask with one, and look at these two alone.
+  const at = 'versions[1]';
+  const found = checkTest({ subject, versions: [null, { ref, content }] }).filter(
+    ({ path }) => path === 'subject' || path.startsWith(at),
+  );
+  if (found.length === 0) {
+    for (const [path, value] of Object.entries({
+      subject,
+      [`${at}.ref`]: ref,
+      [`${at}.content`]: content,
+    })) {
+      const code = storeFault(value);
+      if (code) found.push({ path, code });
+    }
+  }
+  if (found.length > 0) {
+    throw invalid(...found.map(({ path, code }) => ({ path: path.replace(at, 'version'), code })));
+  }
+  return { key: 'a', ref, content, droppedAt: null, dropCode: null };
 }
 
 /** The registered kind of a test of `scope`, once the whole test holds for a start. */
@@ -197,7 +233,7 @@ export const gateTestOf = (row: TestRow, scope: Scope): GateTest => ({
 });
 
 /** Refuses a caller who saw another `rev` than the row has; one who names none is not asked. */
-function mustHaveSeen(row: TestRow, rev: number | undefined): void {
+export function mustHaveSeen(row: TestRow, rev: number | undefined): void {
   if (rev !== undefined && row.rev !== rev) throw new ExperimentError('changed_since');
 }
 
@@ -309,7 +345,8 @@ export function startMove(
 /**
  * Before the gate: may this test get `shares`? `repeated` is the number of the newest stage when it
  * has them already: nothing is written then. Else the gate is asked with `test` and `shares`. `rev`:
- * the one the caller decided on; another one than the row has is `changed_since`.
+ * the one the caller decided on; another one than the row has is `changed_since`. The part of a version
+ * in use is not taken away here: a stop, an undo or a return brings back the one before.
  */
 export function sharesQuestion(
   row: TestRow,
@@ -328,7 +365,14 @@ export function sharesQuestion(
   if (versions.every(({ key }) => shares[key] === newest.shares[key])) {
     return { repeated: newest.no };
   }
-  const freed = newlyDropped(row, shares).reduce((sum, key) => sum + (newest.shares[key] ?? 0), 0);
+  const dropped = newlyDropped(row, shares);
+  const inUse = dropped.filter(
+    (key) => heldTo({ state, winner: row.winner, waived: row.waived }, key) === 'skip',
+  );
+  if (inUse.length > 0) {
+    throw invalid(...inUse.map((key) => ({ path: `shares.${key}`, code: 'in_use' })));
+  }
+  const freed = dropped.reduce((sum, key) => sum + (newest.shares[key] ?? 0), 0);
   if (freed > 0 && (shares.a ?? 0) < (newest.shares.a ?? 0) + freed) {
     throw invalid({ path: 'shares.a', code: 'dropped_part' });
   }
@@ -368,9 +412,27 @@ export function sharesMove(
   };
 }
 
+/** The end of `row` with this outcome. The code goes into the event, so it is a code and no text. */
+function endOf(
+  row: TestRow,
+  name: MoveEvent['event'],
+  { outcome, code }: { outcome: Outcome; code: string },
+  detail: MoveEvent['detail'],
+  by: By,
+  now: Date,
+): Move {
+  const at = now.toISOString();
+  const rev = row.rev + 1;
+  return {
+    set: { state: 'ended', outcome, outcomeCode: code, endedAt: at, rev, updatedAt: at },
+    event: eventOf(name, { rev, ...detail, code }, by, at),
+  };
+}
+
 /**
- * The end of an open test. `hasApply`: the home holds an apply of this test. `seen`: the `rev` the
- * caller decided on; another one than the row has is `changed_since`.
+ * The end of an open test. `hasApply`: the home holds an apply of this test that stands. `seen`: the
+ * `rev` the caller decided on; another one than the row has is `changed_since`. `undone`: whether the
+ * version before came back, when a winner was in use. The outcome `applied` is `finishMove`.
  */
 export function stopMove(
   row: TestRow,
@@ -379,20 +441,18 @@ export function stopMove(
   by: By,
   now: Date,
   seen?: number,
+  undone?: boolean,
 ): Move {
-  const state = nextState(row.state, 'stop');
-  if (state === null) throw new ExperimentError('wrong_state');
+  if (nextState(row.state, 'stop') === null) throw new ExperimentError('wrong_state');
   mustHaveSeen(row, seen);
-  // The code goes into the event, so it is a code and no text.
   if (!STOP_CODE.test(why.code)) throw invalid({ path: 'code', code: 'format' });
   if (why.outcome === 'applied' && !hasApply) throw new ExperimentError('no_apply');
-  const at = now.toISOString();
-  const rev = row.rev + 1;
-  const { outcome, code } = why;
-  return {
-    set: { state, outcome, outcomeCode: code, endedAt: at, rev, updatedAt: at },
-    event: eventOf('stopped', { rev, from: row.state, outcome, code }, by, at),
+  const detail = {
+    from: row.state,
+    outcome: why.outcome,
+    ...(undone === undefined ? {} : { undone }),
   };
+  return endOf(row, 'stopped', why, detail, by, now);
 }
 
 /** Who takes a version out that a limit stopped. */
@@ -401,6 +461,14 @@ const WATCH: By = { origin: 'watch' };
 /** The time of a move by the watch: never before the newest stage, whose clock may have been ahead. */
 const watchTime = (row: TestRow, now: Date): string =>
   new Date(Math.max(now.getTime(), Date.parse(newestStage(row).from))).toISOString();
+
+/** Version `key` of the test, when it is a challenger that is not dropped. */
+function challengerOf(row: TestRow, key: VersionKey): TestVersion {
+  const found = row.versions.find((version) => version.key === key);
+  if (!found || key === 'a') throw invalid({ path: 'version', code: 'challenger' });
+  if (found.droppedAt !== null) throw new ExperimentError('version_dropped');
+  return found;
+}
 
 /**
  * A challenger is out for good, for the code of a limit: its share goes to `a` in a new stage. The
@@ -415,9 +483,7 @@ export function dropMove(
 ): Move {
   if (!isOpen(row.state)) throw new ExperimentError('wrong_state');
   mustHaveSeen(row, seen);
-  const found = row.versions.find(({ key }) => key === version);
-  if (!found || version === 'a') throw invalid({ path: 'version', code: 'challenger' });
-  if (found.droppedAt !== null) throw new ExperimentError('version_dropped');
+  const found = challengerOf(row, version);
   const at = watchTime(row, now);
   const rev = row.rev + 1;
   const { no, shares } = newestStage(row);
@@ -470,3 +536,117 @@ export function recheckedMove(
     event: eventOf('rechecked', { rev, limitsRev, dropped }, WATCH, at),
   };
 }
+
+/** A test with a winner goes to staff: nobody else puts this one into use any more. */
+export function waitMove(row: TestRow, winner: VersionKey, by: By, now: Date, seen?: number): Move {
+  const state = nextState(row.state, 'decide');
+  if (state === null) throw new ExperimentError('wrong_state');
+  mustHaveSeen(row, seen);
+  challengerOf(row, winner);
+  const at = watchTime(row, now);
+  const rev = row.rev + 1;
+  return {
+    set: { state, winner, rev, updatedAt: at },
+    event: eventOf('waits', { rev, version: winner }, by, at),
+  };
+}
+
+/** The winner that waited is not used: staff keep the old version, or nobody decided in time. */
+export function declineMove(row: TestRow, by: By, now: Date, seen?: number): Move {
+  if (nextState(row.state, 'decline') === null) throw new ExperimentError('wrong_state');
+  mustHaveSeen(row, seen);
+  const code = by.origin === 'staff' ? 'by_staff' : 'not_decided';
+  const end = { outcome: 'declined', code } as const;
+  return endOf(row, 'declined', end, { version: row.winner }, by, now);
+}
+
+/**
+ * Before a limit is asked: the version of this test that may come into use now. A winner that waits
+ * is left to staff.
+ */
+export function applyQuestion(row: TestRow, key: VersionKey, by: By): TestVersion {
+  const { state } = row;
+  const may = nextState(state, 'apply') !== null && isOpen(state);
+  if (!may || leftToStaff({ state, by: by.origin })) throw new ExperimentError('wrong_state');
+  return challengerOf(row, key);
+}
+
+/**
+ * The winner is in use from now on and watched; `a` goes on beside it with a small part, every other
+ * challenger is out. `applyId`: the record of what was put into use.
+ */
+export function applyMove(
+  row: TestRow,
+  scope: Scope,
+  { version, applyId }: { version: VersionKey; applyId: string },
+  by: By,
+  now: Date,
+): Move {
+  const state = nextState(row.state, 'apply');
+  if (state === null) throw new ExperimentError('wrong_state');
+  challengerOf(row, version);
+  const at = watchTime(row, now);
+  const rev = row.rev + 1;
+  const stage = newestStage(row).no + 1;
+  const dropped = row.versions
+    .filter(({ key, droppedAt }) => key !== 'a' && key !== version && droppedAt === null)
+    .map(({ key }) => key);
+  const shares = sharesOf(row.versions, { a: BESIDE_PART, [version]: WINNER_PART });
+  return {
+    set: {
+      state,
+      winner: version,
+      stages: [...row.stages, { no: stage, from: at, shares }],
+      versions: row.versions.map((v) =>
+        dropped.includes(v.key) ? { ...v, droppedAt: at, dropCode: 'shares' } : v,
+      ),
+      watchFrom: now.toISOString(),
+      // It was checked this moment, as at a start.
+      watchedUntil: new Date(now.getTime() + CHECKED_MS[scope]).toISOString(),
+      returnWanted: null,
+      rev,
+      updatedAt: at,
+    },
+    event: eventOf('applied', { rev, from: row.state, stage, version, dropped, applyId }, by, at),
+  };
+}
+
+/** The version before is in use again; `code` says why. */
+export function returnMove(row: TestRow, code: string, by: By, now: Date, seen?: number): Move {
+  if (nextState(row.state, 'return') === null) throw new ExperimentError('wrong_state');
+  mustHaveSeen(row, seen);
+  return endOf(row, 'returned', { outcome: 'returned', code }, { version: row.winner }, by, now);
+}
+
+/**
+ * The winner stays in use and is watched no longer. One that has to go back does not stay:
+ * `wrong_state`, as for a test that is not watched. `hasApply` as in `stopMove`.
+ */
+export function finishMove(
+  row: TestRow,
+  code: string,
+  hasApply: boolean,
+  by: By,
+  now: Date,
+  seen?: number,
+): Move {
+  if (nextState(row.state, 'finish') === null || row.returnWanted !== null) {
+    throw new ExperimentError('wrong_state');
+  }
+  // What a stop with this outcome is refused for.
+  stopMove(row, { outcome: 'applied', code }, hasApply, by, now, seen);
+  return endOf(row, 'finished', { outcome: 'applied', code }, { version: row.winner }, by, now);
+}
+
+/**
+ * How a test ends whose stop could not bring back the version before, because something else is in use.
+ * A kind that watches itself may have put it back just before, so for it the outcome it asked for
+ * stays and the apply counts as undone; for everybody else the test is stopped and staff are told.
+ */
+export const blockedStop = (
+  why: { outcome: Outcome; code: string },
+  by: By,
+): { why: { outcome: Outcome; code: string }; countsAsUndone: boolean } =>
+  by.origin === 'kind'
+    ? { why, countsAsUndone: true }
+    : { why: { outcome: 'stopped', code: 'undo_blocked' }, countsAsUndone: false };

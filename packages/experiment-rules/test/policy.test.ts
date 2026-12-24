@@ -19,6 +19,7 @@ import {
   ENGINE_LIMITS,
   engineLimitsHold,
   heldTo,
+  leftToStaff,
   limitsComplete,
   missingCodes,
   modeInForce,
@@ -562,6 +563,27 @@ describe('heldTo', () => {
   });
 });
 
+describe('leftToStaff', () => {
+  it('leaves a winner that waits, or is in use, to staff alone', () => {
+    const rows = (['running', 'waits', 'watching'] as const).map((state) =>
+      ORIGINS.map((by) => leftToStaff({ state, by })),
+    );
+    // The order of ORIGINS: ai, kind, staff, watch.
+    expect(rows).toEqual([
+      [false, false, false, false],
+      [true, true, false, true],
+      [true, true, false, true],
+    ]);
+  });
+
+  it('leaves to staff what it cannot read', () => {
+    for (const other of junk) {
+      expect(leftToStaff({ state: as(other), by: 'ai' })).toBe(true);
+      expect(leftToStaff({ state: 'waits', by: as(other) })).toBe(true);
+    }
+  });
+});
+
 describe('applyRefusal', () => {
   const VERDICTS: Record<string, Verdict | null> = {
     none: null,
@@ -638,6 +660,21 @@ describe('applyRefusal', () => {
     measure: 'share',
   };
   const itself: ApplyInput = { ...open, by: 'kind', verdict: null };
+
+  it('asks a kind for a verdict when the engine watches the test, also with a share', () => {
+    for (const measure of MEASURES) {
+      expect(applyRefusal({ ...itself, measure, watchedBy: 'engine' })).toBe('no_winner');
+      expect(applyRefusal({ ...open, by: 'kind', measure, watchedBy: 'engine' })).toBeNull();
+    }
+    expect(applyRefusal({ ...itself, watchedBy: 'kind' })).toBeNull();
+    for (const other of junk.filter((one) => one !== undefined && one !== null)) {
+      expect(applyRefusal({ ...itself, watchedBy: as(other) })).toBe('no_winner');
+    }
+    // Nobody else has a test of his own.
+    for (const by of ['ai', 'watch'] as const) {
+      expect(applyRefusal({ ...itself, by, watchedBy: 'kind' })).toBe('no_winner');
+    }
+  });
 
   it('refuses every member that is missing or of another type', () => {
     expect(applyRefusal(open)).toBeNull();

@@ -1,6 +1,20 @@
 // @erp/server/experiments: what both homes of the tests share, and the home of a tenant's own tests
 // (design part 43). Importing it opens no connection and registers no kind.
 export type { Facts, FactValue, LimitSpec } from '@erp/experiment-rules';
+export {
+  type ApplyFns,
+  type ApplyRecord,
+  type ApplyRegistry,
+  applyReason,
+  applyRegistry,
+  mustAllowUndo,
+  putBack,
+  repeatedApply,
+  type UndoMark,
+  undoMark,
+  undoMarkOf,
+  versionToApply,
+} from './apply-fns.ts';
 export { armFor } from './arm.ts';
 export { type By, byOfActor, type SystemOrigin } from './by.ts';
 export { ExperimentError } from './errors.ts';
@@ -18,6 +32,7 @@ export { resendIndexRows } from './index-row.ts';
 export {
   defineTestKind,
   type Family,
+  inSoftwareTest,
   type Proposer,
   type Reader,
   type TestKind,
@@ -26,19 +41,26 @@ export {
 } from './kinds.ts';
 export { lockSubject, mustBeAbout } from './locks.ts';
 export {
+  applyMove,
+  blockedStop,
   createMove,
+  declineMove,
   dropMove,
+  finishMove,
   gateTestOf,
   type Move,
   type MoveEvent,
   recheckedMove,
   replaceMove,
+  returnMove,
   returnWantedMove,
   sharesMove,
   sharesQuestion,
   startMove,
   startQuestion,
   stopMove,
+  versionWithoutTest,
+  waitMove,
 } from './moves.ts';
 export {
   forgetOpenTests,

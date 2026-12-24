@@ -639,8 +639,17 @@ export const experimentApplies = platformSchema.table(
       'experiment_applies_undo_reason_len',
       sql`char_length(${t.undoReason}) between 1 and 500`,
     ),
+    check('experiment_applies_test_by_check', sql`${t.testId} is not null or ${t.by} = 'staff'`),
+    check(
+      'experiment_applies_test_version_check',
+      sql`${t.testId} is null or ${t.version} in ('b', 'c', 'd')`,
+    ),
     uniqueIndex('experiment_applies_test_idx').on(t.testId).where(sql`${t.testId} is not null`),
     index('experiment_applies_subject_idx').on(t.kind, t.subject, t.at.desc()),
+    index('experiment_applies_refused_idx')
+      .on(t.undoRefusedAt)
+      .where(sql`${t.undoneAt} is null and ${t.undoRefusedAt} is not null`),
+    index('experiment_applies_list_idx').on(t.at.desc(), t.id.desc()),
   ],
 );
 

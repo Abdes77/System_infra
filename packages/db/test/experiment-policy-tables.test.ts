@@ -1,5 +1,5 @@
 // The tables of the brake of the test engine (TAB3S02a, design part 43): `platform.experiment_kinds`,
-// `experiment_limit_history`, `experiment_applies` and `experiment_touches` (4320), and
+// `experiment_limit_history`, `experiment_applies` and `experiment_touches` (4320, 4325), and
 // `tenant.experiment_applies` (4322). Each check refuses a value that breaks it alone: the insert
 // names the constraint, and the same row goes into a copy of the table without that constraint.
 // Then the defaults, the unique keys, the rights of both app roles verb by verb, and what the
@@ -174,12 +174,18 @@ const BAD_HISTORY: Bad[] = [
   ],
 ];
 const UNDONE: JsonObject = { undone_at: AT, undone_by: 'watch', undo_code: 'worse' };
+/** Put into use without a test, which staff alone do. */
+const BY_STAFF: JsonObject = { test_id: null, by: 'staff', staff_id: newId() };
 const BAD_APPLIES: Bad[] = [
   ...badKinds('experiment_applies'),
   ['experiment_applies_subject_len', 'an empty subject', { subject: '' }],
   ['experiment_applies_subject_len', 'a subject of 201 characters', { subject: 's'.repeat(201) }],
-  ['experiment_applies_version_len', 'an empty version', { version: '' }],
-  ['experiment_applies_version_len', 'a version of 201 characters', { version: 'v'.repeat(201) }],
+  ['experiment_applies_version_len', 'an empty version', { ...BY_STAFF, version: '' }],
+  [
+    'experiment_applies_version_len',
+    'a version of 201 characters',
+    { ...BY_STAFF, version: 'v'.repeat(201) },
+  ],
   ['experiment_applies_before_size', 'a before of 65,537 bytes', { before: sized(65_537) }],
   ['experiment_applies_after_size', 'an after of 65,537 bytes', { after: sized(65_537) }],
   ['experiment_applies_by_check', 'an unknown by', { by: 'system' }],
@@ -219,6 +225,27 @@ const BAD_APPLIES: Bad[] = [
     { ...UNDONE, undo_reason: 'r'.repeat(501) },
   ],
 ];
+/** The two checks of 4325, which the table of the tenants does not have yet. */
+const PLATFORM_APPLY_CHECKS = [
+  'experiment_applies_test_by_check',
+  'experiment_applies_test_version_check',
+];
+const BAD_PLATFORM_APPLIES: Bad[] = [
+  ...(['ai', 'kind', 'watch'] as const).map(
+    (by): Bad => [
+      'experiment_applies_test_by_check',
+      `an apply without a test by "${by}"`,
+      { test_id: null, by },
+    ],
+  ),
+  ...['a', 'e', 'B', 'ref-1'].map(
+    (version): Bad => [
+      'experiment_applies_test_version_check',
+      `an apply of a test with the version "${version}"`,
+      { version },
+    ],
+  ),
+];
 const BAD_TOUCHES: Bad[] = [
   ...badKinds('experiment_touches'),
   ['experiment_touches_version_check', 'version e', { version: 'e' }],
@@ -230,14 +257,16 @@ const BAD_TOUCHES: Bad[] = [
 const BAD: Record<string, Bad[]> = {
   experiment_kinds: BAD_KINDS,
   experiment_limit_history: BAD_HISTORY,
-  experiment_applies: BAD_APPLIES,
+  experiment_applies: [...BAD_APPLIES, ...BAD_PLATFORM_APPLIES],
   experiment_touches: BAD_TOUCHES,
 };
 
 /** Rows of an applies table that stand at a limit, or show a state the design names. */
 const GOOD_APPLIES: JsonObject[] = [
   {},
-  { kind: 'k'.repeat(80), subject: 's'.repeat(200), version: 'v'.repeat(200) },
+  { ...BY_STAFF, kind: 'k'.repeat(80), subject: 's'.repeat(200), version: 'v'.repeat(200) },
+  { version: 'c' },
+  { version: 'd', by: 'staff', staff_id: newId() },
   { before: sized(65_536), after: sized(65_536), reason: 'r'.repeat(500) },
   { by: 'kind' },
   { by: 'watch' },
@@ -380,13 +409,7 @@ describe('the keys of the platform tables', () => {
     const test_id = newId();
     const got = await onPlatform('admin', async (c) => {
       const out: string[] = [];
-      for (const over of [
-        { test_id },
-        { test_id },
-        { test_id: newId() },
-        { test_id: null },
-        { test_id: null },
-      ]) {
+      for (const over of [{ test_id }, { test_id }, { test_id: newId() }, BY_STAFF, BY_STAFF]) {
         out.push(await insert(c, 'platform.experiment_applies', valid('experiment_applies', over)));
       }
       return out;
@@ -427,7 +450,10 @@ describe('the keys of the platform tables', () => {
   it('are the indexes of the design; no table has a foreign key', async () => {
     const { defs, keys } = await indexesOf('platform', 'platform');
     expect(defs).toEqual({
+      experiment_applies_list_idx: 'btree (at DESC, id DESC)',
       experiment_applies_pkey: 'UNIQUE btree (id)',
+      experiment_applies_refused_idx:
+        'btree (undo_refused_at) WHERE ((undone_at IS NULL) AND (undo_refused_at IS NOT NULL))',
       experiment_applies_subject_idx: 'btree (kind, subject, at DESC)',
       experiment_applies_test_idx: 'UNIQUE btree (test_id) WHERE (test_id IS NOT NULL)',
       experiment_kinds_pkey: 'UNIQUE btree (kind)',
@@ -484,7 +510,7 @@ describe('tenant.experiment_applies', () => {
     ...over,
   });
 
-  it('has the columns, types, defaults and checks of the platform’s table', async () => {
+  it('has the columns, types, defaults and checks of the platform’s table but the two of 4325', async () => {
     const shape = (target: DbTarget, schema: string) =>
       withConn('migrator', target, async (c) => ({
         columns: await c.query(
@@ -503,6 +529,9 @@ describe('tenant.experiment_applies', () => {
       }));
     const platform = await shape('platform', 'platform');
     expect(platform.columns).toHaveLength(17);
+    const isOwn = ({ name }: { name?: unknown }) => PLATFORM_APPLY_CHECKS.includes(String(name));
+    expect(platform.checks.filter(isOwn)).toHaveLength(2);
+    platform.checks = platform.checks.filter((check) => !isOwn(check));
     for (const { id, target } of tenantDatabases()) {
       expect(await shape(target, 'tenant'), id).toEqual(platform);
     }
@@ -538,7 +567,7 @@ describe('tenant.experiment_applies', () => {
         inTenant('migrator', target, tenant, async (c) => {
           // Both tenants' rows in one transaction: the first tenant's stand while the second writes.
           const out: string[] = [];
-          for (const over of [{ test_id }, { test_id }, { test_id: null }, { test_id: null }]) {
+          for (const over of [{ test_id }, { test_id }, BY_STAFF, BY_STAFF]) {
             out.push(await insert(c, T, tenantRow(tenant, over)));
           }
           await c.query(`select set_config('app.tenant_id', $1, true)`, [b]);
