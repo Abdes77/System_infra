@@ -5608,7 +5608,12 @@ Licences: nothing was copied and no package was added; `@erp/server` now depends
 Not verified: no offer was ever made from a real import plan (track TIMPL makes them), and all offers of the tests
 are made up. No staff member has reviewed one, and there is no screen. No migration was run on a hosted database.
 Whether a deleted text is also gone from backups and from dead rows in PostgreSQL's files was not examined.
-`pnpm test:e2e` was not run in this step (the track has no screen). GitHub's checks run on the pull request. The Fable review of S06 is
+`pnpm test:e2e` was not run in this step (the closing below ran it). GitHub's checks run on the pull request. The Fable review of S06 is
 owed.
+
+**Closing, 24 December 2026, on the merge of main 0f71ee659.** `pnpm verify`: the first run stopped after 6.9 s at `pnpm lint`, because the
+tests removed `node_modules/.vitest-cache` while lint was reading it (a race in the tooling, not repaired here); the second run
+exit 0 in 2,106.3 s (77,839 tests passed, 51 skipped, 0 failed). `pnpm test:e2e`: 190 passed (35.7 min), 0 failed. K1: 0 leaks, 3,070 cases. K2: 19,063 of
+19,063. The two `--reviewed` checks passed. No file deleted but the track's spec folder, which is in the archive. K4 was not measured again on this merge.
 
 Screens owed: Staff: offered and published profiles: review with unfamiliar words marked; publish, reject, rename, retire (`staff.intakeProfiles.offers`, `.offer`, `.publish`, `.reject`, `.list`, `.get`, `.rename`, `.retire`).
