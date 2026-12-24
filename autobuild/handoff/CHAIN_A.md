@@ -1,22 +1,22 @@
 # Chain A: hand-over before its pause (written 05:34 UTC, 24 December 2026)
 
-The owner's 80 % rule is due at about 08:30 UTC; chain A is then away until Tuesday 29 December 16:00 UTC. Every track pushes, writes its hand-over and parks. The table was written again at 08:35 UTC; the details per track are in the last section and in the hand-over on each branch.
+The owner's 80 % rule is due at about 08:30 UTC; chain A is then away until Tuesday 29 December 16:00 UTC. Every track pushes, writes its hand-over and parks. The table was written again at 10:36 UTC; the details per track are in the last section and in the hand-over on each branch.
 
 A track is continued on a copy of its branch by its own session's rules: `node autobuild/ab.mjs takeover`, then carry on. Order for whoever takes over: the screens first (TUI01 part A before all others: TUI02, TUI04, TUI10 wait for it), then tracks nearly finished, then the rest.
 
 | Track | Branch | Head | Steps done | Next step |
 | --- | --- | --- | --- | --- |
-| TUI01 | claude/final-build-tui01 | d67d88710 | 4 of 9 | TUI01S05 (todo) The buttons of a page, the main one above the bottom bar on the phone, |
-| TUI02 | claude/final-build-tui02 | 42590f3c7 | 5 of 26 | TUI02S04a (todo)  |
-| TUI04 | claude/final-build-tui04 | 8ce110329 | 3 of 22 | TUI04S03 (todo) Inputs: formulas, texts with placeholders, author texts |
-| TUI10 | claude/final-build-tui10 | 39119680a | 5 of 20 | TUI10S06 (todo) Document block: the safe preview frame, record search and Download PDF |
+| TUI01 | claude/final-build-tui01 | 7c5d249eb | 4 of 9 | TUI01S05 (todo) The buttons of a page, the main one above the bottom bar on the phone, |
+| TUI02 | claude/final-build-tui02 | c60056b79 | 5 of 26 | TUI02S04a (todo)  |
+| TUI04 | claude/final-build-tui04 | 39e22cfb6 | 4 of 23 | TUI04S04 (todo) Trigger forms, and whose rights a workflow runs with |
+| TUI10 | claude/final-build-tui10 | 6efd06208 | 6 of 21 | TUI10S07 (todo) E-mail block, and the inner print blocks for the builder |
 | TUI16 | claude/final-build-tui16 | 40166ccaa | 3 of 17 | TUI16S01 (todo)  |
 | TPO9 | claude/final-build-tpo9 | 15099cef5 | 12 of 14 | TPO9S09 (todo) Measuring |
 | TPO10 | claude/final-build-tpo10 | d343c16fc | 3 of 15 | TPO10S03 (todo) Errors |
 | TSI1-A | claude/final-build-tsi1-a | e55695406 | 4 of 16 | TSI1S06 (todo) Picking a version, and the record of what it did |
 | TAB2 | claude/final-build-tab2 | a1d5588d9 | 26 of 27 | TAB2S12 (todo) Acceptance and documents |
 | TAB3 | claude/final-build-tab3 | 3a404fee0 | 15 of 23 | TAB3S10a (todo) Staff procedures: modes, limits, start with confirmation, decide, undo |
-| TWS5 | claude/final-build-tws5 | f172136d3 | 15 of 17 | TWS5S15 (todo) Acceptance of the track |
+| TWS5 | claude/final-build-tws5 | d5c240799 | 15 of 17 | TWS5S15 (todo) Acceptance of the track |
 | TWS9 | claude/final-build-tws9 | 729bacfda | 19 of 22 | TWS9S10 (todo) Acceptance: the full runs and the readings |
 | TWS18 | claude/final-build-tws18 | 18d94bb5c | 16 of 25 | TWS18S07 (todo)  |
 | T20B | claude/final-build-t20b | fb4b23306 | see log | - |
@@ -74,13 +74,13 @@ In main or named as open: the guard of protected files (`ab.mjs`) and the guard 
 - TS9B: 19 of 19, in pull request 199. `totals.rollups` stays off until the online step 0250_records_split is finished. TS9C: its spec's KT1 and KT2 are TS9B-KT1 and TS9B-KT2.
 - T20B: in pull request 199 with its last commit fb4b23306.
 - TVSP2: the planted leak was shown red with its undo blocks (187, 2 and 12 cases); K1 0 of 3,384, K2 100 % on 486ce89d9.
-- TUI10: 6 of 21 closed, head ad5cd9e64, `autobuild/handoff/TUI10.md`; next S06a (order 306), a draft in `autobuild/handoff/TUI10S06a.wip.patch`.
+- TUI10: 6 of 21 closed, head 6efd06208, `autobuild/handoff/TUI10.md`; next S06a (order 306), its draft is the last commit, marked wip.
 - TS10B: 15 of 41, `autobuild/RUN.md`; before TS10BS14 merge main and correct the plan of TS10BS15 (an index on left(f, 200) or a numeric column is never used under row security; md5(f) is). Check-in trig_01XGAMALkeciT2pgLJJo4RUY.
 - TUI01: part A 4 of 9, head 7c5d249eb, main f1fd90d20 merged (84,218 passed) but that merge is NOT reviewed (its permissions code first); `autobuild/handoff/TUI01/HANDOVER.md`; next: that review, order 311 into S05, S05. TUI02, TUI04, TUI10 wait for part A.
 - TWS9: 19 of 22, head 729bacfda, `autobuild/handoff/TWS9.md`; S18 reviewed, its repairs are in a commit marked wip, the review's gate did not pass (`kpi:k1` stopped at 240 s, no case failed); next: that gate, S10, S10b, closing.
 - TS6C: 17 of 17 built and reviewed, head dd8ffdab6 (main 3dc414200), `autobuild/PAUSED.md`; left: merge main, verify, `test:e2e` (never run on this branch), touched KPIs, pull request. Deploy: platform 3020 to 3023, additive.
 - TAB3: 15 of 23, head 3a404fee0, `autobuild/steps/TAB3-handover.md`; first a repair step: the platform tick 2,457 ms of 2,000 with its watch, one round of the watch 6 minutes of 5. Its red full verify (prune-test-tenants, 120 s) is main's fault repaired in 188: merge main, do not search.
-- TUI02: 5 of 25 closed, TUI02S04b built and NOT reviewed (bb608ad6e), head 42590f3c7, `autobuild/handover/README.md`; main not merged (measure the first load right after the merge).
+- TUI02: 5 of 25 closed, S04b built and its review half done (`autobuild/handover/TUI02S04b-review-wip.patch`), head 092424c30, `autobuild/handover/README.md`; next: finish that review, merge main, S05.
 - TSI1: 4 of 16 closed, S06 built, gated and NOT reviewed, branch claude/final-build-tsi1-a, head e55695406, `autobuild/handoff/TSI1.md`; next: that review, then S08. Check-in trig_019QS6XVwMWvhkh9p3WTEVso.
 - TS6D: 17 of 35, all reviewed, head c674e675f, `autobuild/handoff/TS6D.md`; next TS6DS07d; main not merged.
 - TUI16: 3 of 16 closed, S04 half built (2 tests red) as `autobuild/wip/TUI16S04.patch`, head 40166ccaa, `autobuild/HANDOVER.md`; the reviewer of S04 judges the added import in packages/blocks/test/standard.test.ts.

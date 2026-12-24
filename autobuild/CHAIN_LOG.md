@@ -525,3 +525,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 10:32 UTC: 202 red in one file, a true join: api-keys/leak.test.ts expected the old streamed export; repaired (reads the operation's file, its answers and link), pushed.
 - 2026-12-24 10:34 UTC: 0.80 READ AT 10:33: TUI01, TUI02, TUI04, TUI10 told to stop; 196 left the lane; only 202 may still land if its running check is green.
 - 2026-12-24 10:35 UTC: TUI01 (7c5d249eb), TUI04 (39e22cfb6) and TUI10 (ad5cd9e64) parked again; the leak test's repair reviewed (may land).
+- 2026-12-24 10:35 UTC: TUI02 parked (092424c30). Every track of chain A stands still; hand-over table of 10:36 UTC.
