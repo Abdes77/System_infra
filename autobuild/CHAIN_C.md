@@ -1177,5 +1177,39 @@ check-in it created itself).
   T15DS08b (migration 1516); T15I maps it (key servicePlace) and builds the product's
   field in T15IS16b after pull request 201 is in main. TADK is at 24 of 28, not closing
   yet.
+- 24 December 2026, 13:20 UTC: **pull request 184 (TADH) is green on head e4ed12e78,
+  which holds main 615c860c, and is NOT merged: the chain session's own permission
+  system refused its merge command at 12:53 UTC; the chain session does not get it done
+  another way and has asked the account's owner in its conversation.** The lane is given
+  free (order 355); when the yes is there: wake TADH with "at the head, merge main" (its
+  session waits unarchived, check-in off), one push, merge on green, then 200 and 201 the
+  same way. TADS, TADI and TADM's remaining steps wait for 184 in main. 184 brings a
+  stricter K1: `whole.ts` refuses a platform or auth table that names a tenant and has
+  neither a fingerprint entry nor a reason in `NOT_COMPARED` (order 338). **The keeper's
+  repairs 2 are started**: `claude/keeper-repairs-2-c` from main 615c860cc, session
+  `session_01Mqro9623zLr4EbWRXhXeeB`: the time of K1, K2 and the selftest by cause with
+  the same cases (order 327; no limit changed, a proposal comes to the board if needed);
+  after 184 a test that holds `NOT_COMPARED`'s reasons by machine; rollup isolation test
+  (332); billing-policies test (343); KINB9 measured only; the two-users-one-browser test
+  (305, corrected by 325: the client shell already keys the runtime by tenant and user).
+  **The keeper's repairs 1** got one more item (order 344: a JSON parameter stored as a
+  JSON string on authDb and the shared pool; the map of every cast and a guard; trials
+  and plans stay chain D's TUI08) and answered order 313: **a tenant restore lets a
+  record's version come back and a stale save is accepted (measured by one session, not
+  yet reviewed)**. That and order 334 (audit rows replayed by begin time) are the keeper's
+  repairs 3, the tenant restore, after batch 2. Owners given on the board today: the CSV
+  import's empty cell on create (349, TINB4's holder, else the keeper from Saturday);
+  three inbox server faults found by TUI18 (356, the same); TUI17 adds `senderProven` to
+  `inbox.leads.timeline` itself (326). Rulings: a suite that misses only on time at an
+  acceptance step is run to its end and reported as not met on time; no gate is changed
+  (T15K's session refused to change its own, rightly; T15KS09b stays open on K2's time
+  if its third attempt misses). Review rule of order 330 (what a form sends when nothing
+  is touched) given to TUI01, TUI06, TUI17, TUI18; TUI06 and TUI18 looked back: no form
+  of theirs stores over the server's defaults. JSON casts looked at by T15D, T15I, T15K,
+  TADK, TADY, TADM: none stored wrongly (TADM moved two to the safe form, c48cfa693).
+  TUI01's inherited merge is reviewed (approved, 43 planted, six tests added). Working
+  now, twelve: T15D, T15I, T15K, TADK, TADY, TADM (parks after its merge review), TUI06,
+  TUI17, TUI18, TUI01, keeper's repairs 1 and 2. Next places: TUI02, the design session,
+  T16C and T18L back.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
