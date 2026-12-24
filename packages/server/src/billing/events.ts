@@ -670,7 +670,9 @@ async function subscriptionChanged(
   const record = (token: string | null, missing = false) =>
     api.billing_event_applied(event.id, { subscriptionId, eventAt: at, token, missing });
   const customerOf = async () =>
-    idOf(told?.customer) ?? (await endedRow(subscriptionId, at, deps.db))?.stripe_customer_id ?? null;
+    idOf(told?.customer) ??
+    (await endedRow(subscriptionId, at, deps.db))?.stripe_customer_id ??
+    null;
   let state = before;
   for (let round = 0; round < ROUNDS; round += 1) {
     if (round > 0) state = await api.billing_event_state(event.id, subscriptionId, at);

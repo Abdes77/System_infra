@@ -171,23 +171,26 @@ describe('a cancellation and a change', () => {
   it.each([
     ['its event here', false],
     ['its event still on its way', true],
-  ])('the cancellation while the amount is asked for, %s: that is what the customer hears', async (_, late) => {
-    const ws = await workspace();
-    const terms = await ws.agreed();
-    const asked = onUpdate((ask) => ask());
-    const cancel = () => rig.mock.cancel(ws.subscriptionId);
-    beforeAsking(() => (late ? rig.hold(cancel) : cancel()), 1);
-    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
-    // Stripe refuses the second preview: it computes nothing for an ended subscription.
-    expect(heard(await ws.change(terms))).toBe('changed_meanwhile');
-    quiet.mockRestore();
-    expect(asked).not.toHaveBeenCalled();
-    expect(charges(ws)).toBe(0);
-    expect(await audited(ws)).toEqual([]);
-    await expectBoth(ws, 'canceled', 2, 'standard');
-    expect(await deliverHeld()).toBe(late ? 1 : 0);
-    await expectBoth(ws, 'canceled', 2, 'standard');
-  });
+  ])(
+    'the cancellation while the amount is asked for, %s: that is what the customer hears',
+    async (_, late) => {
+      const ws = await workspace();
+      const terms = await ws.agreed();
+      const asked = onUpdate((ask) => ask());
+      const cancel = () => rig.mock.cancel(ws.subscriptionId);
+      beforeAsking(() => (late ? rig.hold(cancel) : cancel()), 1);
+      const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+      // Stripe refuses the second preview: it computes nothing for an ended subscription.
+      expect(heard(await ws.change(terms))).toBe('changed_meanwhile');
+      quiet.mockRestore();
+      expect(asked).not.toHaveBeenCalled();
+      expect(charges(ws)).toBe(0);
+      expect(await audited(ws)).toEqual([]);
+      await expectBoth(ws, 'canceled', 2, 'standard');
+      expect(await deliverHeld()).toBe(late ? 1 : 0);
+      await expectBoth(ws, 'canceled', 2, 'standard');
+    },
+  );
 
   it('the change first: the cancellation is not undone, and the change made is on record', async () => {
     const ws = await workspace();

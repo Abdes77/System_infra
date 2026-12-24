@@ -264,26 +264,22 @@ describe('several events', () => {
     expect(['applied', 'older']).toContain(await outcomeOf(older));
   });
 
-  it.each([
-    [[0, 1, 2]],
-    [[0, 2, 1]],
-    [[1, 0, 2]],
-    [[1, 2, 0]],
-    [[2, 0, 1]],
-    [[2, 1, 0]],
-  ])('three in the order %j: the row says the newest state after each', async (order) => {
-    const { sub, tenantId } = await attached();
-    const events = [
-      at(await seats(sub, 3), -30),
-      at(await seats(sub, 5), -20),
-      at(await seats(sub, 6), -10),
-    ];
-    for (const index of order) {
-      expect(await rig.post(events[index])).toBe(200);
-      expect(await rowOf(tenantId), `after event ${index}`).toEqual([['active', 6]]);
-    }
-    expect(await lastOf(sub)).toEqual(named(events[2] as Stripe.Event));
-  });
+  it.each([[[0, 1, 2]], [[0, 2, 1]], [[1, 0, 2]], [[1, 2, 0]], [[2, 0, 1]], [[2, 1, 0]]])(
+    'three in the order %j: the row says the newest state after each',
+    async (order) => {
+      const { sub, tenantId } = await attached();
+      const events = [
+        at(await seats(sub, 3), -30),
+        at(await seats(sub, 5), -20),
+        at(await seats(sub, 6), -10),
+      ];
+      for (const index of order) {
+        expect(await rig.post(events[index])).toBe(200);
+        expect(await rowOf(tenantId), `after event ${index}`).toEqual([['active', 6]]);
+      }
+      expect(await lastOf(sub)).toEqual(named(events[2] as Stripe.Event));
+    },
+  );
 
   it('one is applied while Stripe answers for another, and leaves the row as it was: the older answer is not written over it', async () => {
     const { sub, tenantId } = await attached();
@@ -470,57 +466,63 @@ describe('the read at Stripe', () => {
       (event: Stripe.Event) =>
         ({ ...event, data: { object: { id: (event.data.object as { id: string }).id } } }) as never,
     ],
-  ])('says there is no such subscription, with a key that knows the customer%s: it is ended, and the record says so', async (_, shape) => {
-    const { sub, tenantId } = await attached();
-    const event = shape(at(await seats(sub, 6), -20));
-    rig.mock.state.subscriptions.delete(sub);
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(await rig.post(event)).toBe(200);
-    // Ended as it was: nothing of the event is saved.
-    expect(await rowOf(tenantId)).toEqual([['canceled', 1]]);
-    expect(await subscriptionSeats(tenantId)).toBeNull();
-    expect(await outcomeOf(event)).toBe('missing');
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining(sub));
-    const before = await everythingOf(tenantId);
-    expect(await rig.post(event)).toBe(200);
-    expect(await everythingOf(tenantId)).toEqual(before);
-  });
+  ])(
+    'says there is no such subscription, with a key that knows the customer%s: it is ended, and the record says so',
+    async (_, shape) => {
+      const { sub, tenantId } = await attached();
+      const event = shape(at(await seats(sub, 6), -20));
+      rig.mock.state.subscriptions.delete(sub);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect(await rig.post(event)).toBe(200);
+      // Ended as it was: nothing of the event is saved.
+      expect(await rowOf(tenantId)).toEqual([['canceled', 1]]);
+      expect(await subscriptionSeats(tenantId)).toBeNull();
+      expect(await outcomeOf(event)).toBe('missing');
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(sub));
+      const before = await everythingOf(tenantId);
+      expect(await rig.post(event)).toBe(200);
+      expect(await everythingOf(tenantId)).toEqual(before);
+    },
+  );
 
   it.each([
     ['the older answer is saved first', [0, 1]],
     ['the newer answer is saved first', [1, 0]],
-  ])('two events of the same second ask at the same moment, %s: the newer answer stays', async (_, order) => {
-    const { sub, tenantId } = await attached();
-    const events = [at(await seats(sub, 5), -20), at(await seats(sub, 6), -20)];
-    const item = subscriptionAt(rig, sub).items.data[0] as Stripe.SubscriptionItem;
-    const { subscriptions } = rig.stripe;
-    const retrieve = subscriptions.retrieve.bind(subscriptions);
-    const gates = [gate(), gate()];
-    const answered = [gate(), gate()];
-    let calls = 0;
-    asked().mockImplementation((async (id: string) => {
-      const n = calls;
-      calls += 1;
-      const answer = await retrieve(id);
-      answered[n]?.open();
-      await gates[n]?.opened;
-      return answer;
-    }) as never);
-    // Both read the state before either saves; the first is answered 5, the second 6.
-    const posts: Promise<number>[] = [];
-    for (const [n, quantity] of [5, 6].entries()) {
-      item.quantity = quantity;
-      posts.push(rig.post(events[n]));
-      await answered[n]?.opened;
-    }
-    const seen: unknown[] = [];
-    for (const n of order) {
-      gates[n]?.open();
-      expect(await posts[n]).toBe(200);
-      seen.push((await rowOf(tenantId))[0]?.[1]);
-    }
-    // The one that comes second is refused under the lock, whichever it is, and asks again.
-    expect(seen).toEqual(order[0] === 0 ? [5, 6] : [6, 6]);
-    expect(calls).toBe(3);
-  });
+  ])(
+    'two events of the same second ask at the same moment, %s: the newer answer stays',
+    async (_, order) => {
+      const { sub, tenantId } = await attached();
+      const events = [at(await seats(sub, 5), -20), at(await seats(sub, 6), -20)];
+      const item = subscriptionAt(rig, sub).items.data[0] as Stripe.SubscriptionItem;
+      const { subscriptions } = rig.stripe;
+      const retrieve = subscriptions.retrieve.bind(subscriptions);
+      const gates = [gate(), gate()];
+      const answered = [gate(), gate()];
+      let calls = 0;
+      asked().mockImplementation((async (id: string) => {
+        const n = calls;
+        calls += 1;
+        const answer = await retrieve(id);
+        answered[n]?.open();
+        await gates[n]?.opened;
+        return answer;
+      }) as never);
+      // Both read the state before either saves; the first is answered 5, the second 6.
+      const posts: Promise<number>[] = [];
+      for (const [n, quantity] of [5, 6].entries()) {
+        item.quantity = quantity;
+        posts.push(rig.post(events[n]));
+        await answered[n]?.opened;
+      }
+      const seen: unknown[] = [];
+      for (const n of order) {
+        gates[n]?.open();
+        expect(await posts[n]).toBe(200);
+        seen.push((await rowOf(tenantId))[0]?.[1]);
+      }
+      // The one that comes second is refused under the lock, whichever it is, and asks again.
+      expect(seen).toEqual(order[0] === 0 ? [5, 6] : [6, 6]);
+      expect(calls).toBe(3);
+    },
+  );
 });

@@ -6,10 +6,10 @@ import { markInTransaction } from './connection-failure.ts';
 import type {
   BillingAdvance,
   BillingDuplicate,
+  BillingEventApplied,
   BillingNotice,
   BillingNoticeKind,
   BillingStage,
-  BillingEventApplied,
   BillingState,
   BillingStateName,
   Branding,
