@@ -104,10 +104,10 @@ const keysOf = async (name: string) => (await openStore(env().BACKUP_STORE).list
 
 beforeAll(async () => {
   assertPgDumpMatchesServer();
-  dbs.dropLeftovers();
-  one = dbs.create('one');
-  two = dbs.create('two');
-  target = dbs.create('target', { empty: true });
+  await dbs.dropLeftovers();
+  one = await dbs.create('one');
+  two = await dbs.create('two');
+  target = await dbs.create('target', { empty: true });
   psql('create table public.only_in_two (id int primary key)', { db: two });
   if (!createFromScratchTemplate(platform, (sql) => psql(sql))) {
     psql(`create database ${platform} owner erp_migrator`);
@@ -127,9 +127,9 @@ beforeAll(async () => {
   first = await run();
 }, 120_000);
 
-afterAll(() => {
+afterAll(async () => {
   folder?.remove();
-  dbs.dropLeftovers();
+  await dbs.dropLeftovers();
 }, 60_000);
 
 describe('the registry form of the copy tools', () => {

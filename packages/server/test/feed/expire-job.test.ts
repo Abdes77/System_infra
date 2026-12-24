@@ -3,13 +3,15 @@
 // call at all; the cursor `feed.expire` lets one expiry in 10 minutes through across processes;
 // one failing database is logged on one line and the others still run; the tenant id reaches no
 // call and no line. Every case takes a fresh memory, a clock, a cursor store and the database ids
-// of its own (no process memory is touched); the last case runs the real `feed.expire()` on this
-// run's databases, which any file may do at any moment (docs: T06A tests, rule 2).
+// of its own (no process memory is touched); the last case runs the real `feed.expire()` with the
+// job's defaults, on a database of its own (packages/db/test/feed-copy.ts).
 // The case about sleep (TS6CS09b) gives the rule of @erp/jobs a list of databases, a switch and a
 // note of its own (`platform`); every other case asks the run's real platform.
 import type { DatabaseEntry } from '@erp/db';
 import { tenantDatabases } from '@erp/db/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { SCRATCH_TIMEOUT_MS } from '../../../db/test/dated/scratch.ts';
+import { type FeedCopy, feedCopies } from '../../../db/test/feed-copy.ts';
 import type { Budget } from '../../src/cron.ts';
 import { jobs } from '../../src/cron.ts';
 import {
@@ -49,6 +51,12 @@ afterEach(() => {
 const TENANT = '0a1b2c3d-0000-4000-8000-00000000abcd';
 const MINUTE = 60_000;
 const T0 = Date.parse('2026-12-17T10:00:00.000Z');
+
+const copies = feedCopies('erp_feedjob_');
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const budget = (ms = 50_000): Budget => ({ remainingMs: () => ms, expired: () => ms <= 0 });
 
@@ -373,8 +381,18 @@ describe('feedExpireJob', () => {
     await worker(cursorStore(), expired, { databaseIds: () => ids, asleep }).at(T0);
     expect(expired).toEqual(['ded', 'main']);
   });
+});
 
-  it("expires this run's databases with the real feed.expire()", async () => {
+describe('feedExpireJob with the real feed.expire()', () => {
+  let copy: FeedCopy;
+  beforeAll(async () => {
+    copy = await copies.make();
+    copy.fill();
+  }, SCRATCH_TIMEOUT_MS);
+
+  it("expires the environment's database: four parts are emptied, and no failure is logged", async () => {
+    copy.stubOnly();
+    expect(copy.filled()).toHaveLength(20);
     const lines: string[] = [];
     const store = cursorStore();
     await feedExpireJob({
@@ -385,5 +403,9 @@ describe('feedExpireJob', () => {
     }).run(TENANT, budget());
     expect(store.calls).toHaveLength(2);
     expect(lines).toEqual([]);
+    // Two days and two hours ahead (which ones: packages/db/test/feed-roles.test.ts).
+    const left = copy.filled();
+    expect(left.filter((part) => part.startsWith('change_log_'))).toHaveLength(14);
+    expect(left.filter((part) => part.startsWith('ticks_'))).toHaveLength(2);
   });
 });

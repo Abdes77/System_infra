@@ -1,6 +1,6 @@
-// The five alert rules of track T11D (docs/design/part-11.md section 2.21, Q11.44,
+// The alert rules of the fleet tick: five of track T11D (docs/design/part-11.md section 2.21, Q11.44,
 // autobuild/steps/T11D-contract.md section 6), `database_last_open` of track TS6C
-// (autobuild/SPEC.md Q30.43) and the `rules` part of the fleet tick.
+// (autobuild/archive/TS6C/SPEC.md Q30.43) and the `rules` part of the fleet tick.
 //
 //   tenant_bad        warning, tenant     900 s   an active tenant's snapshot is `bad`
 //   worker_down       critical, database   60 s   a worker kind seen in 24 hours, not in 5 minutes
@@ -9,6 +9,8 @@
 //   credits_pending   info, platform     3600 s   a computed month not applied 6 days after its end
 //   database_last_open warning, database  300 s   the last shared database of a region that takes
 //                                                 new tenants is 90 % full
+//
+// and `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s).
 //
 // The rules read platform tables only (`tenant_health` joined to the active tenants,
 // `isolation_checks`, `uptime_months`) and, through the staff process's queue opener (as
@@ -46,6 +48,7 @@ import {
   tenantsPerDatabase,
 } from '../databases/capacity.ts';
 import { closeRefusedQueue, closeUnservedQueues, jobsQueueOf } from '../procedures/jobs.ts';
+import { ADS_WRONG_ACCOUNT_RULE } from './ads-rules.ts';
 import {
   type AlertCondition,
   type AlertDeps,
@@ -56,6 +59,7 @@ import {
   fitsParamKind,
 } from './alerts.ts';
 import { claimSlot } from './cursors.ts';
+import { FINDER_CANARY_RULE } from './finder-canary.ts';
 import { mapLimit } from './health.ts';
 import { HEALTH_RULES, type HealthReason, type HealthReasonCode } from './rules.ts';
 import {
@@ -459,7 +463,7 @@ export const DATABASE_LAST_OPEN_RULE: AlertRule = defineAlertRule({
   },
 });
 
-/** The rules of this track, in the order the part evaluates them. */
+/** The rules, in the order the part evaluates them. */
 export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   TENANT_BAD_RULE,
   WORKER_DOWN_RULE,
@@ -467,6 +471,8 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   ISOLATION_DEFECT_RULE,
   CREDITS_PENDING_RULE,
   DATABASE_LAST_OPEN_RULE,
+  FINDER_CANARY_RULE,
+  ADS_WRONG_ACCOUNT_RULE,
 ]);
 
 /** Seams of the `rules` part (contract section 3); the product passes none. */

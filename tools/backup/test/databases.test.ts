@@ -19,18 +19,18 @@ const NOW = () => new Date('2026-12-07T02:00:00.000Z');
 const PASSWORD = 'S3cret-Pw-%40-9917';
 const URL_A = `postgres://u:${PASSWORD}@h.example/a`;
 
-beforeAll(() => {
+beforeAll(async () => {
   assertPgDumpMatchesServer();
-  dbs.dropLeftovers();
-  db = dbs.create('source');
-  target = dbs.create('target', { empty: true });
+  await dbs.dropLeftovers();
+  db = await dbs.create('source');
+  target = await dbs.create('target', { empty: true });
   const t = tempFolder('databases');
   dir = t.dir;
   remove = t.remove;
 }, 60_000);
-afterAll(() => {
+afterAll(async () => {
   remove();
-  dbs.dropLeftovers();
+  await dbs.dropLeftovers();
 }, 60_000);
 
 const lost = (env: Record<string, string>) => async () => ({
