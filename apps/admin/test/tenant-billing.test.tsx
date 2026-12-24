@@ -6,7 +6,12 @@ import type { Overrides } from '@erp/api-contract-admin';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BillingTab } from '../src/views/tenants/billing';
-import { stageAfter, stageToAsk } from '../src/views/tenants/billing-facts';
+import {
+  billingState,
+  canExtendTrial,
+  stageAfter,
+  stageToAsk,
+} from '../src/views/tenants/billing-facts';
 import {
   accessProblems,
   button,
@@ -50,8 +55,12 @@ const POLICIES = [
   { key: 'default', name: 'Standard terms', graceDays: 14, shutDays: 30, plans: ['basic'] },
   { key: 'strict', name: 'Strict terms', graceDays: 2, shutDays: 60, plans: [] },
   { key: 'long', name: 'Long terms', graceDays: 60, shutDays: 90, plans: [] },
+  { key: 'early', name: 'Early shut', graceDays: 14, shutDays: 18, plans: [] },
 ].map((p) => ({ ...p, trialReadonlyDays: 30 }));
 
+/** The policies as the server has them now, and the one of the customer's plan. */
+let policies = POLICIES;
+let planPolicy = 'default';
 let server: {
   policy: string | null;
   graceDays: number | null;
@@ -66,8 +75,8 @@ let server: {
 };
 
 function billing(): Overrides['billing'] {
-  const policyKey = server.policy ?? 'default';
-  const rules = POLICIES.find((p) => p.key === policyKey) ?? POLICIES[0];
+  const policyKey = server.policy ?? planPolicy;
+  const rules = policies.find((p) => p.key === policyKey) ?? policies[0];
   if (!rules) throw new Error('no policy');
   const graceDays = server.graceDays ?? rules.graceDays;
   const shutDays = server.shutDays ?? rules.shutDays;
@@ -139,7 +148,9 @@ async function answer(path: string, input: unknown): Promise<unknown> {
     case 'tenants.get':
       return { id: 't1', name: 'Globex Holdings' };
     case 'billingPolicies.list':
-      return { policies: structuredClone(POLICIES) };
+      return {
+        policies: policies.map((p) => ({ ...p, plans: p.key === planPolicy ? ['basic'] : [] })),
+      };
     case 'overrides.get':
       return overrides();
     case 'overrides.setStage': {
@@ -191,6 +202,8 @@ const trial = (days: number) => {
 
 beforeEach(() => {
   server = paying();
+  policies = POLICIES;
+  planPolicy = 'default';
   permissions = ['tenants.read', 'billing.override'];
   link.sent = [];
   link.answer = answer;
@@ -296,7 +309,7 @@ describe('what the tab says', () => {
   it('names the zone of its dates', async () => {
     overdue(3);
     await draw();
-    expect(slot('billing-lock-at')).toMatch(/UTC|GMT|[A-Z]{2,5}$/);
+    expect(slot('billing-lock-at')).toMatch(/[AP]M\s\S+$/);
   });
 
   it("says whether the policy is the plan's or this customer's own", async () => {
@@ -320,10 +333,39 @@ describe('what the tab says', () => {
     expect(slot('billing-last-change')).toContain('Robin Vale');
     expect(slot('billing-last-change')).not.toContain('a staff member');
   });
+
+  it('says that no reason was given', async () => {
+    server.override = { reason: null, by: 's2', at: inDays(-1) };
+    await draw();
+    expect(slot('billing-last-change')).toContain(tx('billingTab.noReason'));
+  });
+
+  it('a payment that is due makes it no trial, whatever dates are there', () => {
+    overdue(20);
+    const due = { ...billing(), trialEndsAt: inDays(-30) };
+    expect(billingState(due)).toBe('restricted');
+    expect(canExtendTrial(due)).toBe(false);
+  });
+
+  it.each([
+    ['FORBIDDEN', () => tx('pageParts.notAllowed')],
+    ['NOT_FOUND', () => tx('billingTab.failed')],
+  ])('takes the facts away when a later read answers %s', async (code, words) => {
+    await draw();
+    link.answer = async () => {
+      throw refusal(code);
+    };
+    await act(async () => page?.client.invalidateQueries({ queryKey: ['tenants', 'overrides'] }));
+    await settle();
+    expect(slot('billing-state')).toBeNull();
+    expect(host().querySelector('[role="alert"]')?.textContent).toBe(words());
+  });
 });
 
 describe('the stage form', () => {
-  const at = () => Math.floor(Date.now() / 60_000) * 60_000 + 40 * DAY;
+  // One moment for the whole file: a minute that passes between typing and comparing moves nothing.
+  const soon = Math.floor(Date.now() / 60_000) * 60_000 + 40 * DAY;
+  const at = () => soon;
 
   it.each([
     ['the policy', async () => choose('long'), () => ({ policy: 'long' })],
@@ -349,6 +391,22 @@ describe('the stage form', () => {
     expect(stages()).toEqual([{ tenantId: 't1', ...wanted(), reason: 'Agreed by phone' }]);
     expect(dialogs()).toBe(0);
     expect(slot('billing-said')).toBe(tx('billingTab.saved'));
+  });
+
+  it('says that the days left as they are move with another policy, where they may be its', async () => {
+    server.shutDays = 45;
+    await draw();
+    await openForm();
+    const help = (key: string) =>
+      dialog().querySelector(`#${input(key).id}-help`)?.textContent ?? '';
+    const move = tx('billingTab.daysMove', { days: '60', now: '14' });
+    expect(help('graceDaysInput')).not.toContain(move);
+    await choose('long');
+    expect(help('graceDaysInput')).toContain(move);
+    // 45 is not the number of the present policy, so it is this customer's own and stays.
+    expect(help('shutDaysInput')).toBe(tx('billingTab.daysHelp'));
+    await fill('graceDaysInput', '20');
+    expect(help('graceDaysInput')).toBe(tx('billingTab.daysHelp'));
   });
 
   it('gives a field back to the policy with null', async () => {
@@ -423,17 +481,17 @@ describe('the stage form', () => {
     expect(refusalAt(input('graceUntil'))).toBe(tx('billingTab.issue.invalid_date'));
   });
 
-  it('says a refusal that names no field', async () => {
+  it.each(['FORBIDDEN', 'NOT_FOUND'])('says a refusal that names no field: %s', async (code) => {
     await draw();
     await openForm();
     link.answer = async (path, value) => {
-      if (path === 'overrides.setStage') throw refusal('FORBIDDEN');
+      if (path === 'overrides.setStage') throw refusal(code);
       return answer(path, value);
     };
     await fill('shutDaysInput', '45');
     await because();
     await save();
-    expect(formProblem()).toBe(tx('pageParts.issue.forbidden'));
+    expect(formProblem()).toBe(tx(`pageParts.issue.${code.toLowerCase()}`));
   });
 
   it('takes an old refusal away before the next try begins', async () => {
@@ -503,6 +561,148 @@ describe('the stage form', () => {
     expect(dialog().textContent).toContain(tx('pageParts.newest', { value: '50' }));
     await save();
     expect(stages()).toEqual([{ tenantId: 't1', shutDays: 45, reason: 'Agreed by phone' }]);
+  });
+
+  it.each([
+    ['the policy', () => ({ policy: 'long' })],
+    ['the days until read-only', () => ({ graceDays: 21 })],
+    ['the days until shut', () => ({ shutDays: 50 })],
+    ['the fixed lock date', () => ({ graceUntil: inDays(5) })],
+    ['the fixed shut date', () => ({ shutUntil: inDays(50) })],
+    ['the payment', () => ({ pastDueSince: null })],
+  ])('sends nothing when only %s changed since it opened', async (_, theirs) => {
+    overdue(3);
+    server.graceDays = 14;
+    server.shutDays = 30;
+    await draw();
+    await openForm();
+    await fill('shutDaysInput', '45');
+    await because();
+    Object.assign(server, theirs());
+    await save();
+    expect(stages()).toEqual([]);
+    expect(formProblem()).toContain(tx('billingTab.issue.stale'));
+  });
+
+  it('keeps what was typed through a second change by somebody else', async () => {
+    overdue(3);
+    await draw();
+    await openForm();
+    await fill('graceDaysInput', '21');
+    await fill('shutDaysInput', '45');
+    await because();
+    // The first one saves the very number that was typed, the second one another.
+    server.shutDays = 45;
+    await save();
+    server.shutDays = 50;
+    await save();
+    expect(input('shutDaysInput').value).toBe('45');
+    await save();
+    expect(stages()).toEqual([
+      { tenantId: 't1', graceDays: 21, shutDays: 45, reason: 'Agreed by phone' },
+    ]);
+  });
+
+  it('adds the days to the lock date a colleague moved, and shows that date first', async () => {
+    overdue(3);
+    await draw();
+    await openForm();
+    await fill('extendBy', '7');
+    await because();
+    server.graceDays = 21;
+    await save();
+    const wanted = Date.parse(billing().lockAt as string) + 7 * DAY;
+    expect(stages()).toEqual([]);
+    expect(input('graceUntil').value).toBe(local(wanted));
+    await save();
+    expect(stages()).toEqual([
+      { tenantId: 't1', graceUntil: iso(wanted), reason: 'Agreed by phone' },
+    ]);
+  });
+
+  it('takes the newest values instead of the typed ones when asked to', async () => {
+    overdue(3);
+    await draw();
+    await openForm();
+    await fill('shutDaysInput', '45');
+    await because();
+    server.shutDays = 50;
+    await save();
+    await click(button(dialog(), tx('pageParts.takeNewest')));
+    expect(input('shutDaysInput').value).toBe('50');
+    expect(formProblem()).toBeNull();
+    await save();
+    expect(formProblem()).toBe(tx('billingTab.issue.nothing'));
+    expect(stages()).toEqual([]);
+  });
+
+  it('a date typed by hand takes the place of "Days to add"', async () => {
+    overdue(3);
+    await draw();
+    await openForm();
+    await fill('extendBy', '7');
+    await fill('graceUntil', local(at()));
+    expect(input('extendBy').value).toBe('');
+    await because();
+    await save();
+    expect(stages()).toEqual([
+      { tenantId: 't1', graceUntil: iso(at()), reason: 'Agreed by phone' },
+    ]);
+  });
+
+  it.each([
+    ['graceDaysInput', '1.5', 'not_whole'],
+    ['extendBy', 'two', 'not_whole'],
+    ['extendBy', '9007199254740991', 'out_of_range'],
+  ])('refuses %s with "%s" at its field and sends no other change', async (key, value, code) => {
+    overdue(3);
+    await draw();
+    await openForm();
+    await fill('shutDaysInput', '45');
+    await fill(key, value);
+    await because();
+    await save();
+    expect(stages()).toEqual([]);
+    expect(refusalAt(input(key))).toBe(tx(`pageParts.issue.${code}`));
+  });
+
+  it('asks before it closes with something typed, and draws a policy that is gone', async () => {
+    server.policy = 'gone';
+    await draw();
+    await openForm();
+    expect(input('policy').value).toBe('gone');
+    await because();
+    await press('Escape');
+    expect(dialogs()).toBe(2);
+    expect(dialog().textContent).toContain(tx('pageParts.discardTitle'));
+  });
+
+  it('takes the old "Saved." away when it is opened again', async () => {
+    await draw();
+    await openForm();
+    await fill('shutDaysInput', '45');
+    await because();
+    await save();
+    expect(slot('billing-said')).toBe(tx('billingTab.saved'));
+    await openForm();
+    expect(slot('billing-said')).toBe('');
+  });
+
+  it('reads the customer anew, past a read that began before a colleague saved', async () => {
+    overdue(3);
+    await draw();
+    await openForm();
+    await fill('shutDaysInput', '45');
+    await because();
+    const release = hold('overrides.get');
+    await act(async () => {
+      void page?.client.invalidateQueries({ queryKey: ['tenants', 'overrides'] });
+    });
+    server.shutDays = 50;
+    await save();
+    await release();
+    expect(stages()).toEqual([]);
+    expect(formProblem()).toContain(tx('billingTab.issue.stale'));
   });
 
   it('writes nothing over what changed while the question was open', async () => {
@@ -587,6 +787,59 @@ describe('an answer that got lost', () => {
   });
 });
 
+describe('a lost answer when something else is stored', () => {
+  const by = (who: string, reason: string) => ({ reason, by: who, at: iso(Date.now() + ++writes) });
+  /** The answer is lost, and by then `stored` is what the server holds. */
+  const loseTo = (stored: () => Partial<typeof server>) => {
+    link.answer = async (path, value) => {
+      if (path !== 'overrides.setStage' && path !== 'trials.extend') return answer(path, value);
+      Object.assign(server, stored());
+      throw new Error('connection reset');
+    };
+  };
+
+  it.each([
+    ['of somebody else', { shutDays: 45 }, () => by('s2', 'Agreed by phone')],
+    ['for another reason', { shutDays: 45 }, () => by('s1', 'Another reason')],
+    ['with other days', { shutDays: 46 }, () => by('s1', 'Agreed by phone')],
+  ])('is not "saved" for a change %s', async (_, values, override) => {
+    await draw();
+    await openForm();
+    await fill('shutDaysInput', '45');
+    await because();
+    loseTo(() => ({ ...values, override: override() }));
+    await save();
+    expect(formProblem()).toBe(tx('billingTab.issue.unchecked'));
+    expect(slot('billing-said')).toBe('');
+  });
+
+  it.each([
+    ['policy', async () => choose('long')],
+    ['fixed date', async () => fill('shutUntil', local(Date.now() + 40 * DAY))],
+  ])('is not "saved" when the %s that was sent is not stored', async (_, change) => {
+    await draw();
+    await openForm();
+    await change();
+    await because();
+    loseTo(() => ({ override: by('s1', 'Agreed by phone') }));
+    await save();
+    expect(formProblem()).toBe(tx('billingTab.issue.unchecked'));
+  });
+
+  it('is not "saved" for a trial that ends at another moment', async () => {
+    trial(5);
+    await draw();
+    await openTrial();
+    await because();
+    loseTo(() => ({ trialEndsAt: inDays(9), override: by('s2', 'Agreed by phone') }));
+    await click(button(dialog(), tx('billingTab.extendTrial')));
+    expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(
+      tx('billingTab.issue.unchecked'),
+    );
+    expect(slot('billing-said')).toBe('');
+  });
+});
+
 describe('a change that could not be checked and was stored after all', () => {
   /** Stores the next change; its answer and every read after it are lost until `back` is called. */
   const vanish = () => {
@@ -656,6 +909,38 @@ describe('a change that could not be checked and was stored after all', () => {
     expect(slot('billing-said')).toBe(tx('billingTab.saved'));
   });
 
+  it.each([
+    ['somebody else', { by: 's2' }],
+    ['this person for another reason', { reason: 'Another reason' }],
+  ])('does not call the end its own that %s stored', async (_, other) => {
+    trial(5);
+    await draw();
+    await openTrial();
+    await because();
+    vanish();
+    await click(confirm());
+    if (server.override) server.override = { ...server.override, ...other };
+    back();
+    await click(confirm());
+    expect(extensions()).toHaveLength(1);
+    expect(alerts()).toContain('Someone else changed the end of the trial');
+    expect(slot('billing-said')).toBe('');
+  });
+
+  it('says so when another reason was typed for the trial since', async () => {
+    trial(5);
+    await draw();
+    await openTrial();
+    await because();
+    vanish();
+    await click(confirm());
+    back();
+    await because('Agreed in writing');
+    await click(confirm());
+    expect(extensions()).toHaveLength(1);
+    expect(alerts()).toBe(tx('billingTab.issue.arrived'));
+  });
+
   it('says so when other days were typed for the trial since, and asks for the days anew', async () => {
     trial(5);
     await draw();
@@ -707,6 +992,77 @@ describe('the question before read-only and shut', () => {
     expect(stages()).toEqual([]);
     await click(confirmButton());
     expect(stages()).toEqual([{ tenantId: 't1', policy: 'strict', reason: 'Agreed by phone' }]);
+  });
+
+  it("asks when the policy goes back to the plan's, which is a stricter one", async () => {
+    overdue(3);
+    server.policy = 'long';
+    planPolicy = 'strict';
+    await draw();
+    await openForm();
+    await choose('');
+    await because();
+    await save();
+    expect(dialog().textContent).toContain(questionTitle('restricted'));
+    await click(confirmButton());
+    expect(stages()).toEqual([{ tenantId: 't1', policy: null, reason: 'Agreed by phone' }]);
+  });
+
+  it('asks about the days until shut of another policy', async () => {
+    overdue(20);
+    await draw();
+    await openForm();
+    await choose('early');
+    await because();
+    await save();
+    expect(dialog().textContent).toContain(questionTitle('shut'));
+  });
+
+  it('asks by the policies as they are when "Save" is clicked', async () => {
+    overdue(3);
+    await draw();
+    await openForm();
+    await choose('long');
+    await because();
+    policies = POLICIES.map((p) => (p.key === 'long' ? { ...p, graceDays: 1 } : p));
+    await save();
+    expect(dialog().textContent).toContain(questionTitle('restricted'));
+    expect(stages()).toEqual([]);
+  });
+
+  it('sends nothing when the customer cannot be read after the answer', async () => {
+    overdue(20);
+    await draw();
+    await openForm();
+    await fill('shutDaysInput', '18');
+    await because();
+    await save();
+    link.answer = async () => {
+      throw new Error('offline');
+    };
+    await click(confirmButton());
+    expect(stages()).toEqual([]);
+    expect(dialogs()).toBe(1);
+    expect(formProblem()).toBe(tx('billingTab.issue.unread'));
+  });
+
+  it.each([
+    ['a lock date in the past', 'extendBy', '-12', 'graceUntil', 'graceUntil', 'not_future'],
+    ['a number below 0', 'graceDaysInput', '-1', 'graceDaysInput', 'graceDays', 'out_of_range'],
+  ])('does not ask about %s: the server refuses it', async (_, typed, value, at, path, code) => {
+    overdue(3);
+    await draw();
+    await openForm();
+    link.answer = async (name, sending) => {
+      if (name !== 'overrides.setStage') return answer(name, sending);
+      throw refusal('VALIDATION', { issues: [{ path, code }] });
+    };
+    await fill(typed, value);
+    await because();
+    await save();
+    expect(stages()).toHaveLength(1);
+    expect(dialogs()).toBe(1);
+    expect(refusalAt(input(at))).toBeTruthy();
   });
 
   it.each([
@@ -797,6 +1153,18 @@ describe('a trial', () => {
     expect(slot('billing-said')).toBe(tx('billingTab.saved'));
   });
 
+  it('shows the new end after it, and names no way to leave the end empty', async () => {
+    trial(5);
+    await draw();
+    const before = slot('billing-trial-ends');
+    await openTrial();
+    expect(dialog().textContent).toContain(tx('billingTab.endHelp', { zone: 'UTC' }).slice(0, 15));
+    expect(dialog().textContent).not.toContain('Leave empty');
+    await because();
+    await click(button(dialog(), tx('billingTab.extendTrial')));
+    expect(slot('billing-trial-ends')).not.toBe(before);
+  });
+
   it('is not offered to a card trial, which says when the card is charged', async () => {
     trial(5);
     server.card = true;
@@ -883,12 +1251,28 @@ describe('a trial', () => {
     expect(confirm().disabled).toBe(false);
   });
 
-  it('sends nothing when the customer began to pay while the dialog was open', async () => {
+  it('sends nothing when the customer cannot be read', async () => {
     trial(5);
     await draw();
     await openTrial();
     await because();
-    server.trialEndsAt = null;
+    link.answer = async () => {
+      throw new Error('offline');
+    };
+    await click(button(dialog(), tx('billingTab.extendTrial')));
+    expect(extensions()).toEqual([]);
+    expect(said()).toBe(tx('billingTab.issue.unread'));
+  });
+
+  it.each([
+    ['began to pay', () => ({ trialEndsAt: null })],
+    ['added a card', () => ({ card: true })],
+  ])('sends nothing when the customer %s while the dialog was open', async (_, since) => {
+    trial(5);
+    await draw();
+    await openTrial();
+    await because();
+    Object.assign(server, since());
     await click(button(dialog(), tx('billingTab.extendTrial')));
     expect(extensions()).toEqual([]);
     expect(said()).toBe(tx('billingTab.issue.no_trial'));
