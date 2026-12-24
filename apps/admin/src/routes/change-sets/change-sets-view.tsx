@@ -2,6 +2,7 @@
 // Everything comes by props (QU19.20), so that it can become the block `console.changeSets`.
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
+import { useEffect, useRef } from 'react';
 import { PageState } from '../../views/page-parts';
 import { useFormat } from '../operations/format';
 import { ChangeSetForm, type ChangeSetFormProps } from './form';
@@ -36,6 +37,17 @@ export function ChangeSetsView(props: ChangeSetsViewProps) {
   const { t } = useTranslation('admin');
   const { when } = useFormat();
   const { list, more, onNew } = props;
+  // "Load more" goes away with the last page: the focus then goes on at the first new change set.
+  const rows = useRef<HTMLUListElement>(null);
+  const before = useRef<number | null>(null);
+  const count = list.data?.length ?? 0;
+  useEffect(() => {
+    const first = before.current;
+    if (first === null || count <= first) return;
+    before.current = null;
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    rows.current?.children[first]?.querySelector('a')?.focus();
+  }, [count]);
   return (
     <>
       {props.readOnly === null ? null : (
@@ -59,6 +71,7 @@ export function ChangeSetsView(props: ChangeSetsViewProps) {
       >
         {(items) => (
           <ul
+            ref={rows}
             aria-label={t('changeSets.listLabel')}
             className="m-0 flex list-none flex-col gap-3 p-0"
           >
@@ -93,7 +106,11 @@ export function ChangeSetsView(props: ChangeSetsViewProps) {
             variant="outline"
             aria-disabled={more.busy || undefined}
             aria-busy={more.busy}
-            onClick={() => (more.busy ? undefined : more.onLoad())}
+            onClick={() => {
+              if (more.busy) return;
+              before.current = count;
+              more.onLoad();
+            }}
           >
             {t('changeSets.more')}
           </Button>

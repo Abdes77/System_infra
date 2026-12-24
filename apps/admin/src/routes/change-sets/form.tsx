@@ -46,13 +46,22 @@ const own = (code: string, values?: Record<string, unknown>): Refusal => ({
   ...(values ? { values } : {}),
 });
 
-/** Typed into the box or the builder and not yet in the list: it would be left out silently. */
-const notAdded = ({ paste, builder }: FormValues) =>
+/** The fields that the builder draws for each operation. */
+const DRAWN: Record<Builder['op'], readonly BuilderField[]> = {
+  add: ['key', 'body'],
+  update: ['id', 'body'],
+  remove: ['id'],
+  restore: ['id'],
+};
+
+/**
+ * The field with something typed that is not yet in the list: it would be left out silently. Only
+ * a field that is drawn: nobody could clear one that the chosen operation does not show.
+ */
+const notAdded = ({ paste, builder }: FormValues): 'paste' | BuilderField | null =>
   paste.trim() !== ''
     ? 'paste'
-    : builder.key.trim() !== '' || builder.id.trim() !== '' || builder.body.trim() !== ''
-      ? 'body'
-      : null;
+    : (DRAWN[builder.op].find((field) => builder[field].trim() !== '') ?? null);
 
 export function checkForm(values: FormValues): FormErrors {
   const errors: FormErrors = {};

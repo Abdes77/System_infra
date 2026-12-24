@@ -124,7 +124,11 @@ function Body(props: ChangeSetViewProps & { set: SetDetail }) {
   const { t } = useTranslation('admin');
   const { when } = useFormat();
   const { set, preview, results, applicable } = props;
-  const shown = new Set(results?.map((r) => r.templateId));
+  // A template that was skipped as already applied keeps its earlier run: only that one names the
+  // version and leads to its waves.
+  const shown = new Set(
+    results?.filter((r) => r.code !== 'already_applied').map((r) => r.templateId),
+  );
   const earlier = set.runs.filter((run) => !shown.has(run.templateId));
   return (
     <>

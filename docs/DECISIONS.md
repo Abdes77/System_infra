@@ -10427,3 +10427,5 @@ Where the design leaves the first cut or the build report; all decisions with th
 - TUI19S07: a change of the chosen templates drops the shown preview, so that applying names exactly the templates of the preview on screen; a template answered with `no_published_version` or `not_found` is left out of the apply.
 - TUI19S07: a failed `changeSets.apply` without an answer says that some templates may have a new version, not that nothing was saved, because each template is applied on its own.
 - TUI19S07: `apps/admin/test/waves.test.tsx` listed the tabs of "Upgrades" exactly; it now expects the third tab "Change sets" (offered with `templates.read`).
+- TUI19S07 review: the form of a change set refuses to save for what stands in a field of the builder that is drawn, not for one that the chosen operation hides (a body typed before "Remove" was chosen), because nobody could see or clear it; and an issue at `ops.1` is called "operation 2", the number the list on the page gives it.
+- TUI19S07: packages/records/test/rollup/store-answer.test.ts hit its time limit under load, 3 of 3 alone.

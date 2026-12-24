@@ -258,6 +258,26 @@ describe('making a change set', () => {
     expect(staff.count('changeSets.create')).toBe(0);
   });
 
+  it('refuses what stands in the builder at a field that is drawn, and nothing hidden', async () => {
+    const { staff } = await openForm();
+    await type(input('changeSets.form.name'), 'Mine');
+    await paste(REMOVE);
+    await choose(select('changeSets.form.op'), 'update');
+    await type(input('changeSets.form.id'), 'object-3');
+    await save();
+    expect(refusalAt(input('changeSets.form.id'))).toBe(tx('changeSets.form.issue.not_added'));
+    expect(document.activeElement).toBe(input('changeSets.form.id'));
+    await type(input('changeSets.form.id'), '');
+    await type(input('changeSets.form.body'), '{}');
+    await save();
+    expect(refusalAt(input('changeSets.form.body'))).toBe(tx('changeSets.form.issue.not_added'));
+    expect(staff.count('changeSets.create')).toBe(0);
+    // "Remove" draws no body: nobody could clear it there.
+    await choose(select('changeSets.form.op'), 'remove');
+    await save();
+    expect(staff.inputs('changeSets.create')).toEqual([{ name: 'Mine', ops: [REMOVE] }]);
+  });
+
   it('holds at most 200 operations', async () => {
     await openForm();
     await paste(Array.from({ length: 201 }, () => REMOVE));
@@ -438,6 +458,29 @@ describe('the list of change sets', () => {
     expect(tabs?.querySelector('[aria-current="page"]')?.textContent).toBe(tx('changeSets.tab'));
   });
 
+  it('says that more could not be loaded, and goes on at the first new one', async () => {
+    let fail = true;
+    await visit('/upgrades/change-sets', {
+      'changeSets.list': ({ cursor }: { cursor?: string }) => {
+        if (!cursor) return { items: [SET], nextCursor: 'next' };
+        if (fail) throw refusal('ERROR');
+        return { items: [{ ...SET, id: 's2', name: 'Second' }], nextCursor: null };
+      },
+    });
+    await until(() => expect(text()).toContain('Rename the app'));
+    const more = () => button(document.body, tx('changeSets.more'));
+    more().focus();
+    await click(more());
+    await until(() => expect(text()).toContain(tx('changeSets.moreFailed')));
+    expect(text()).toContain('Rename the app');
+    fail = false;
+    await click(more());
+    await until(() => expect(text()).toContain('Second'));
+    // The button is gone with the last page: the focus is not lost with it.
+    expect(buttonsIn(document.body, tx('changeSets.more'))).toHaveLength(0);
+    expect(document.activeElement).toBe(document.querySelector('[data-change-set="s2"] a'));
+  });
+
   it('has its loading, error and empty states', async () => {
     const held = gate();
     let fail = true;
@@ -529,6 +572,21 @@ describe('the preview', () => {
     expect(applyButtons().map((b) => b.textContent)).toEqual([
       tx('changeSets.one.apply', { count: 3 }),
     ]);
+  });
+
+  it('names the operation of an issue by the number that the list gives it', async () => {
+    await openSet({
+      'changeSets.preview': {
+        results: [previewRow(T1, { ok: false, issues: [{ path: 'ops.1', code: 'not_found' }] })],
+      },
+    });
+    await previewOf('CRM');
+    // The second operation is number 2 in the list above, and `ops.1` for the server.
+    expect(document.querySelectorAll('[data-op] > p')[1]?.textContent).toMatch(/^2\. /);
+    expect(previewText(T1)).toContain(
+      `${tx('wave.issue.not_found')} (${tx('changeSets.ops.place', { number: 2 })})`,
+    );
+    expect(previewText(T1)).not.toContain('ops.1');
   });
 
   it('offers no apply for a template without a published version alone', async () => {
@@ -734,6 +792,40 @@ describe('reading one change set', () => {
     expect(startLinks().map((a) => a.getAttribute('href'))).toEqual([
       `/upgrades/waves?new=1&template=${T1}&version=4`,
     ]);
+  });
+
+  it('keeps it also after a second apply that was skipped as already applied', async () => {
+    await openSet({
+      'changeSets.get': detailOf({ runs: RUNS }),
+      'changeSets.apply': {
+        results: [{ templateId: T1, state: 'skipped', code: 'already_applied' }],
+      },
+    });
+    await previewOf('CRM');
+    await askApply(1);
+    await confirmApply();
+    await until(() => expect(resultText(T1)).toContain(tx('changeSets.one.alreadyApplied')));
+    expect(document.querySelector(`[data-run="${T1}"]`)?.textContent).toContain(
+      tx('changeSets.one.newVersion', { version: 4 }),
+    );
+    expect(startLinks()).toHaveLength(1);
+  });
+
+  it('says that what it shows may be old when it cannot be read again', async () => {
+    let reads = 0;
+    await openSet({
+      'changeSets.get': () => {
+        reads += 1;
+        if (reads > 1) throw refusal('ERROR');
+        return detailOf();
+      },
+    });
+    expect(text()).not.toContain(tx('changeSets.one.stale'));
+    await previewOf('CRM');
+    await askApply(1);
+    await confirmApply();
+    await until(() => expect(text()).toContain(tx('changeSets.one.stale')));
+    expect(resultText(T1)).toContain(tx('changeSets.one.newVersion', { version: 4 }));
   });
 
   it('has its loading, not-found and error states', async () => {

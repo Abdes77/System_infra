@@ -3092,6 +3092,7 @@
         "update": "Change the object {{id}}",
         "remove": "Remove the object {{id}}",
         "restore": "Restore the object {{id}}",
+        "place": "operation {{number}}",
         "asJson": "Operation {{number}} as JSON",
         "up": "Move up",
         "upN": "Move operation {{number}} up",

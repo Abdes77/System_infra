@@ -42,7 +42,7 @@ export function Issues({
   return (
     <ul aria-label={label} className="m-0 flex list-disc flex-col gap-1 ps-5 text-sm break-words">
       {issues.map((issue, at) => {
-        const place = issuePlace(issue.path);
+        const place = issuePlace(issue.path, t);
         return (
           <li key={at}>
             {issueWords(issue.code, t)}
