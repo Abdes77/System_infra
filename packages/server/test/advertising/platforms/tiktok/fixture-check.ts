@@ -9,6 +9,7 @@ import type {
   WireRequest,
   WireResponse,
 } from '../../../../../ads-wire-tiktok/src/wire.ts';
+import { OWN_COLUMNS } from './lead-file.ts';
 import { createTiktokSpeaker, type SpeakerPart, type SpeakerWorld } from './speaker.ts';
 import type { Heard, Json, Speaker } from './speaker-types.ts';
 
@@ -82,6 +83,24 @@ export function requestOf({ request }: Fixture): WireRequest {
     url: parts.length ? `${rest.url}?${parts.join('&')}` : rest.url,
     ...(sent === undefined ? {} : { body: sent }),
   };
+}
+
+const headerOf = (csv: string) => csv.split('\n')[0]!.split(',');
+
+/**
+ * A file has no members: its header row starts with TikTok's own columns as a recorded one does.
+ * The questions after them are those of the leads, so a file without a lead may have none.
+ */
+function checkFile(operation: string, said: string, wrong: (what: string) => void): void {
+  const recorded = filesOf(operation)
+    .filter((f) => f.startsWith('answer'))
+    .map((f) => load(`${operation}/${f}`).response.bodyText)
+    .filter((text) => text !== undefined)
+    .map((text) => headerOf(text).slice(0, OWN_COLUMNS.length));
+  const own = headerOf(said).slice(0, OWN_COLUMNS.length);
+  if (!recorded.some((columns) => isDeepStrictEqual(columns, own))) {
+    wrong(`no recorded file begins with ${own.join(',')}`);
+  }
 }
 
 /** Every path of member names with the type found there. */
@@ -202,16 +221,17 @@ export function checkPart(
       };
       const wrong = (what: string) => problems.push(`${name}: ${what}`);
       try {
+        const then = part.recorded?.(fixture) ?? part;
         if (file.startsWith('build')) {
           checked.push(name);
-          checkBuild(part, make, operation, name, fixture, wrong);
+          checkBuild(then, make, operation, name, fixture, wrong);
           continue;
         }
         if (file.startsWith('error') && !/^(\d+|error_list)$/.test(fixture.error.code)) continue;
         checked.push(name);
         const request = operationOf(operation).build(ctx, input);
         const byHand = !new URL(request.url).pathname.includes('/smart_plus/');
-        const speaker = make(world(byHand), [part]);
+        const speaker = make(world(byHand), [then]);
         const heard = speaker.hear(request, { asPage: null });
         let response: WireResponse;
         if (file.startsWith('error')) {
@@ -233,7 +253,12 @@ export function checkPart(
         if (!parsed.ok || !isDeepStrictEqual(parsed.value, fixture.value)) {
           wrong(`another value: ${JSON.stringify(parsed.ok ? parsed.value : parsed.error)}`);
         }
-        const said = JSON.parse(new TextDecoder().decode(response.body)) as unknown;
+        const text = new TextDecoder().decode(response.body);
+        if (response.headers['content-type'] === 'text/csv') {
+          checkFile(operation, text, wrong);
+          continue;
+        }
+        const said = JSON.parse(text) as unknown;
         for (const path of shapeOf(said)) {
           if (!known.has(path)) wrong(`no recorded answer has ${path}`);
         }
@@ -288,7 +313,7 @@ function asSaid(operation: string, heard: Heard, fixture: Fixture): Json {
   const body = fixture.response.body as {
     data?: { page_info?: { page: number; total_page: number } };
   };
-  const info = body.data?.page_info;
+  const info = body?.data?.page_info;
   const nextCursor = info && info.page < info.total_page ? String(info.page + 1) : null;
   return { ...value, nextCursor } as Json;
 }

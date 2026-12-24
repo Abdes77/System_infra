@@ -77,6 +77,8 @@ export function envelopeOf(request: WireRequest): Envelope {
   if (headers['Access-Token'] !== TOKEN) fail(path, 'Access-Token is not the token placeholder');
   if (secrets.length !== 1 || secrets[0] !== 'oauthAccessToken') fail(path, 'secrets');
   for (const name of Object.keys(headers)) {
+    // The region of a task of leads stands in a header; the part reads it.
+    if (name === 'x-lead-region' && path.startsWith('/page/lead/task/')) continue;
     if (name !== 'Access-Token' && name !== 'Content-Type') fail(path, `header ${name}`);
   }
   const raw: Record<string, Json> = {};

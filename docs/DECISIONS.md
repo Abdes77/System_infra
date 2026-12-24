@@ -6131,3 +6131,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADT2S03b: the stand-in reads `marker` from the end of the name instead of naming it unheard.
 - TADT2S03b: the stand-in is stricter than TikTok where `Heard` cannot express TikTok's default (automatic budget increase, other placements, audience suggestions, organic posts, video fixing).
 - TADT2S03b (review): the TikTok stand-in takes only the language codes of TikTok's page 1737174886619138 and refuses custom targeting without `age_groups`, because TikTok promises adults for some ad groups only (doc 1788755983247362); the stand-in's check also fails for a dotted or per-fixture name of `unheard` that is sent or heard all the same.
+- TADT2S04: the TikTok stand-in takes a `lost` CRM event, because the wire's recorded request sends one.
+- TADT2S04: a key the stand-in rejects refuses the whole request (40002), or gives 20001 with `partlyRejected`, because no page of TikTok shows an answer that names an event.
+- TADT2S04: the stand-in hears `from` of a lead list as 1970 and requires the whole form in one list, because TikTok's file holds every lead.
+- TADT2S04: the stand-in's check compares a CSV answer by TikTok's ten own columns, and a part may give the state a recorded request presumes (`recorded`).

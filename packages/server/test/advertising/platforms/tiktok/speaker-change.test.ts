@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { wire } from '../../../../../ads-wire-tiktok/src/index.ts';
 import type { WireContext, WireRequest } from '../../../../../ads-wire-tiktok/src/wire.ts';
 import { checkPart, filesOf, load, type MakeSpeaker, requestOf } from './fixture-check.ts';
-import { createTiktokSpeaker, PARTS, type SpeakerPart, type SpeakerWorld } from './speaker.ts';
+import { createTiktokSpeaker, type SpeakerPart, type SpeakerWorld } from './speaker.ts';
 import { changeParts, type Traits } from './speaker-change.ts';
+import { readPart } from './speaker-read.ts';
 import type { Json } from './speaker-types.ts';
 
 const WORLD: SpeakerWorld = {
@@ -50,7 +51,9 @@ const id = { id: '7300000000000000009' };
 describe('the eighteen operations', () => {
   it('hears each of them from a request of the fixtures', () => {
     const heard = new Set<string>();
-    for (const operation of PARTS.flatMap((part) => part.operations)) {
+    // Those of the parts for reading and changing; the leads part adds its own five.
+    const these = [readPart, ...changeParts()];
+    for (const operation of these.flatMap((part) => part.operations)) {
       for (const file of filesOf(operation).filter((f) => f.startsWith('build'))) {
         const fixture = load(`${operation}/${file}`);
         const { currency, currencyDigits: digits, timeZone } = fixture.ctx;

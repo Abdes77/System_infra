@@ -2,6 +2,7 @@
 // what a request on them asks and how TikTok answers. A later step adds a file and a line in PARTS.
 import type { WireRequest, WireResponse } from '../../../../../ads-wire-tiktok/src/wire.ts';
 import { changeParts } from './speaker-change.ts';
+import { leadParts, type Recorded } from './speaker-leads.ts';
 import { readPart } from './speaker-read.ts';
 import { envelopeOf, fail, fieldsOf, type PathRule } from './speaker-request.ts';
 import type { Heard, Json, Speaker } from './speaker-types.ts';
@@ -22,6 +23,8 @@ export interface Asked {
   path: string;
   fields: Readonly<Record<string, Json>>;
   headers: Readonly<Record<string, string>>;
+  /** Of the body as it came. */
+  bytes: number;
 }
 
 export interface SpeakerPart {
@@ -40,9 +43,21 @@ export interface SpeakerPart {
   unheard: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** Fixtures that another operation sends in the same words: `<operation>/<file>` -> the operation heard. */
   twins?: Readonly<Record<string, string>>;
+  /** For the check: the part as it stood when a recorded request of the wire was made. */
+  recorded?(fixture: Recorded): SpeakerPart;
+  /** What the part has counted. */
+  seen?(): Partial<Seen>;
 }
 
-export const PARTS: readonly SpeakerPart[] = [readPart, ...changeParts()];
+/** For the pace (KAD30) and for "each once": pages of forms, tasks, files and events counted. */
+export interface Seen {
+  forms: number;
+  tasks: number;
+  files: number;
+  events: number;
+}
+
+export const PARTS: readonly SpeakerPart[] = [readPart, ...changeParts(), ...leadParts()];
 
 const ID_OF_KIND: Readonly<Record<string, string>> = {
   campaign: 'campaign_id',
@@ -53,7 +68,7 @@ const ID_OF_KIND: Readonly<Record<string, string>> = {
 export function createTiktokSpeaker(
   world: SpeakerWorld,
   parts: readonly SpeakerPart[] = PARTS,
-): Speaker {
+): Speaker & { seen(): Seen } {
   const saying = new Map<string, SpeakerPart['says'][string]>();
   for (const part of parts) {
     for (const [operation, say] of Object.entries(part.says)) {
@@ -79,6 +94,7 @@ export function createTiktokSpeaker(
           path: envelope.path,
           fields,
           headers: envelope.headers,
+          bytes: new TextEncoder().encode(String(request.body ?? '')).length,
         };
       } catch (error) {
         refused ??= error;
@@ -130,6 +146,15 @@ export function createTiktokSpeaker(
   return {
     platform: 'tiktok',
     hear,
+    seen() {
+      const all: Seen = { forms: 0, tasks: 0, files: 0, events: 0 };
+      for (const part of parts) {
+        for (const [name, count] of Object.entries(part.seen?.() ?? {})) {
+          all[name as keyof Seen] += count;
+        }
+      }
+      return all;
+    },
     say(heard, result) {
       if (!result.ok) return sayError(heard, result.code);
       const say = saying.get(heard.operation);
