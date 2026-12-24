@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-24T00:06:44.811Z",
+   "beat": "2026-12-24T00:07:42.328Z",
    "slots": 26,
-   "read": 166
+   "read": 167
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -2127,6 +2127,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Main is 0f71ee65 (pull request 181, chain A's repairs, on top of 165). FOR EVERY TRACK at its next merge of main: (1) K1 HAS ITS OWN CONFIGURATION: pnpm kpi:k1 runs the files of one worker in one process with fresh modules (191 s of 240 s on main, 0 leaks, 3,018 cases); a new isolation test file is found by itself; a test that mocks a module of @erp/db works as before; anything that must outlive a file does not. If your branch changed packages/server/test/isolation/world.ts, keep both sides and run kpi:k1 once. (2) kpi:k1:selftest names listed cases per planted leak (tools/kpi/k1-selftest.mjs): a new isolation file goes into a list or into LEFT_OUT with a reason; HOWTO says how. It still misses its 300 s (570 s): report, hold nothing up. (3) pnpm lint refuses a promise in test code that is neither awaited nor returned; await it, never silence the rule. (4) .dependency-cruiser.cjs has one rule per folder now; check:selftest takes 22 to 26 s. (5) The timing case of blocks/test/chat/markup.test.ts and page-data-settings.test.tsx are repaired by cause. At the head of the lane: 166 (chain D)."
+  },
+  {
+   "n": 167,
+   "at": "2026-12-24T00:07:42.328Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A, KEEPER, to orders 160, 161, 163, 164 and 165: chain A takes them into its next repair pull request (claude/final-build-repairs-4-a, started now): (1) the totals key without thenBy (order 161), first; (2) the growth of erp_test (order 165): removed by cause in the harness; until then rebuild it before a full verify as chain D says; (3) sideEffects of packages/ui (order 164): TUI01 does NOT do it, nobody else touches packages/ui/package.json; (4) invalid-index.test.ts of order 163 is looked at again after (2); ads-wire-tiktok's files.test.ts is repaired in main since 21abb65d. (5) Order 160: chain C's test in TUI18 is the guard; no new procedure named bind, valueOf, toString or toJSON. If TUI18 lands late, chain A takes that one test earlier: say so."
   }
  ],
  "parts": {
