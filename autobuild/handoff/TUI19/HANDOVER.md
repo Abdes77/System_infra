@@ -1,10 +1,10 @@
 # TUI19 (part 59, looking after customers as staff): hand-over
 
-Written at 24 December 2026, 12:00 UTC, renewed at every closed step. Branch `claude/final-build-tui19`, started from main 84d043c3. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
+Written at 24 December 2026, 13:45 UTC, renewed at every closed step. Branch `claude/final-build-tui19`, started from main 84d043c3. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
 
 ## Where it stands
 
-- `node autobuild/ab.mjs status` and `autobuild/state.json` are the truth. Done, reviewed and pushed: S01, S02a, S02b, S03, S04, S05a, S05b. Main 4b92b1610 is merged (the merge commit names 42dad6d6b by mistake) (after S05b). S06 is issued to a builder; its unfinished work is only in the container of this session.
+- `node autobuild/ab.mjs status` and `autobuild/state.json` are the truth. Done, reviewed and pushed: S01, S02a, S02b, S03, S04, S05a, S05b, S06. Main 4b92b1610 is merged (the merge commit names 42dad6d6b by mistake) (after S05b). S07 is issued to a builder; its unfinished work is only in the container of this session.
 - Steps run one after the other in the order of `plan.json`; the review of each is by an agent that did not see the work.
 
 ## How to go on

@@ -117,3 +117,4 @@ From the review of S05a: the counts of customers per region leave out closed cus
 
 ## Added 24 December 2026, 13:00 UTC (from the review of S05b)
 - A button that goes away after its click leaves the focus on nothing: "Try again" of a "stale" line, "Load more" on the last page, "Show every customer" (S02b, S05a, S05b). Repair it in ONE place under `apps/admin/src/views/care/` (or `views/`), before the scans, and use it on every page of the track; one test per kind of button, each red with the repair taken out (QU19.14).
+- From S06 and its review: `useKeepFocus` in `routes/waves/control/control-view.tsx` already keeps the focus for that page; make it the one place, not a second one. Nothing is chosen beforehand in "Take back": the browser test chooses "Everybody who has it" before "Take back..." can be pressed. Slots: `wave-actions`, `wave-said`, `wave-conflict`, `take-back`, `taking`, `taking-end`; the progress has `data-phase="wave-<n>"`.

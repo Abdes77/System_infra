@@ -112,3 +112,8 @@ Correction (04:47 UTC): a `billing_duplicate` closed by hand never opens again a
 ## Added 24 December 2026, 11:16 UTC (chain session, from TUI08's review of S12d)
 - "Close with a note": the note cannot be erased later. Beside the field stands a short hint from the catalogue: no name, e-mail address or card number in the note.
 - When Stripe refuses our cancelling of a second subscription and staff cancel it by hand at Stripe, that alert stays on the list: it can only be marked as seen, the system does not close it. Say so in the alert's text and give it no button that promises more (the button follows `resolvable`, never the kind).
+
+**Every form of this step (chain session, 24 December 2026, 12:02 UTC).** The builder tests it, the reviewer asks it again AND RUNS it, and both write the answers in their report:
+1. Opened and saved without touching anything: what exactly is sent, and is it what the server does by itself for a record made without the form? (Read the server's own defaults, not the test's expectation.)
+2. An edit saved untouched changes nothing: no field written, no default over a stored value, no empty over a limit, setting or filter.
+3. Does the procedure read a missing or empty member as "none", "all" or "unlimited"? Then the form never sends or leaves out that member by accident (an empty choice is refused, not sent as "everybody").
