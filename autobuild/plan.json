@@ -35,12 +35,13 @@
       "TAB3S11": "the package",
       "TAB3S12": "the package",
       "TAB3S13": "the package",
-      "TAB3S14": "the package",
+      "TAB3S14a": "the package",
+      "TAB3S14b": "the package",
       "TAB3S15": "the package",
       "TAB3S16": "the package"
     },
     "needs_tab1": {
-      "_": "steps: the parts of TAB1 whose committed code tab3-checks.mjs needs asks for (its table MERGED). TAB1S08c stands for everything up to b8be7dfb; TAB1S09a and S09 came with 5e7165d3, TAB1S10 with 09d8a15a6, TAB1S11 and S12 with 854f2429d. Still to come: TAB1S12b and TAB1S13.",
+      "_": "steps: the parts of TAB1 whose committed code tab3-checks.mjs needs asks for (its table MERGED). TAB1S08c stands for everything up to b8be7dfb; TAB1S09a and S09 came with 5e7165d3, TAB1S10 with 09d8a15a6, TAB1S11 and S12 with 854f2429d, TAB1S12b with 936058acf. Still to come: TAB1S13, with TAB1's merge into main.",
       "TAB3S02c": {
         "steps": [
           "TAB1S08c"
@@ -153,9 +154,19 @@
           "TAB1S11",
           "TAB1S12"
         ],
-        "uses": "the attack suite and permissions.test.ts with their required review, KTB 3; TAB1S12b is not needed"
+        "uses": "the attack suite and permissions.test.ts with their required review, KTB 3"
       },
-      "TAB3S14": {
+      "TAB3S14a": {
+        "steps": [
+          "TAB1S09",
+          "TAB1S10",
+          "TAB1S11",
+          "TAB1S12",
+          "TAB1S12b"
+        ],
+        "uses": "all code of TAB1, so that nothing but documents changes after this review; the rule of TAB1S12b goes into kept.ts, which this review reads"
+      },
+      "TAB3S14b": {
         "steps": [
           "TAB1S09",
           "TAB1S10",
@@ -173,7 +184,7 @@
           "TAB1S12",
           "TAB1S12b"
         ],
-        "uses": "the same, and KTB 4, which misses its target with fresh before TAB1S12b; the review reports that the record lines in docs/DECISIONS.md name"
+        "uses": "the same, and KTB 4; the review reports that the record lines in docs/DECISIONS.md name"
       },
       "TAB3S16": {
         "steps": [
@@ -183,13 +194,28 @@
         "uses": "its sections in ARCHITECTURE, HOWTO, BUILD_REPORT and UI_DEFERRED"
       }
     },
+    "needs_tab2": {
+      "_": "TAB2 up to 4d5f72dd1 (TAB2S01a to S10c and the review of S09), merged and its figures connected in verdict.ts and tenant-verdict.ts; what the merge decided stands in autobuild/reports/TAB3-merge-TAB2.md. Still to come: its steps S11, S11b (migration 4313, walk.ts, steps/mend-index.ts) and S12, as one more merge, best before TAB3S14a (autobuild/steps/TAB3-session.md, point 1).",
+      "TAB3S10b": "the alert experiment_figures_missing beside which the seven rules stand (figures.ts, FLEET_RULES, en.json, the tests that list the rules)",
+      "TAB3S10a": "the procedures report and forecast in the same group and handlers file; staff-tools.ts and faulty-record.ts",
+      "TAB3S11": "putPlatformTotals, putTenantTotals, keepVerdict, keepTenantVerdict and the connected readers of a verdict: KTB 7 with stored figures; the harness as TAB2S10c left it (PART_KPIS)",
+      "TAB3S12": "the same for KTB 8",
+      "TAB3S13": "everything a tenant can hand in or read of the figures; experiment-tools.ts and the attacks 1 to 9 of TAB2, which are not repeated",
+      "TAB3S14a": "the figures by which a version is applied and returned",
+      "TAB3S14b": "the merge resolutions and the locks of the slices, the totals and the verdicts beside those of this track",
+      "TAB3S15": "the final code of the merged tree; KTB2-results, and KTB4-tick once TAB2S11 has built it",
+      "TAB3S16": "the figures in the documents of this track: where the verdict comes from"
+    },
     "session_file": "autobuild/steps/TAB3-session.md: the pauses, the switch of the two required reviews and what to do when they fail, for every check-in. The check-in prompt names it beside COORDINATION.md and CHAIN.md.",
     "required_reviews": {
       "guard": "TAB3S07",
-      "whole": "TAB3S14"
+      "whole": [
+        "TAB3S14a",
+        "TAB3S14b"
+      ]
     },
     "pauses": [
-      "With 854f2429d merged no step up to TAB3S13 waits. The first wait is before TAB3S14 (TAB1S12b): pause while the reviewer of TAB3S13 works, unless TAB1S12b is merged by then. Then S16 (TAB1S13): TAB3-session.md, point 1. A gate that fails while paused: resume, run the attempt, pause again."
+      "With TAB1S12b and TAB2 (4d5f72dd1) merged no step up to TAB3S13 waits. Before TAB3S14a: main with the rule staffTenantDb and TAB1S13, and TAB2S11b, when they are there; pause while the reviewer of TAB3S13 works (TAB3-session.md, point 1). S16 waits for TAB1S13. A gate that fails while paused: resume, run the attempt, pause again."
     ],
     "after_merge": [
       "Resolve by CHAIN.md, \"Rules that keep parallel tracks from colliding\"; both sides of every shared list stay. Counts are not lists: in packages/db/test/tenant-tables.test.ts the number of `keep` tables is what the merged side has plus one (TAB1 has 41 and 39, so 42 and 40; TAB2 adds its own).",
@@ -198,10 +224,12 @@
       "Before `resume`: typecheck, lint, check; `pnpm test packages/db packages/server/test/isolation packages/server/test/experiments packages/server-admin/test/experiments packages/server-admin/test/restore packages/server-admin/test/export-delete`. A failure the merge caused is repaired there by one opus agent at high, not by the next step.",
       "After the first part of TAB1 the briefs TAB3S02c to S16 and tab3-checks.mjs were compared with the code (23 December 2026), after TAB1S09 (5e7165d3) those it concerns, after TAB1S10 to S12 (854f2429d) the briefs TAB3S08a to S16 (24 December 2026). After each further part: autobuild/steps/TAB3-after-tab1.md, \"Each further part of TAB1\"; then `node autobuild/ab.mjs validate`.",
       "A later migration of TAB1 (4306 to 4309) that touches `experiments_open` or the columns of `experiments` meets 4323: TAB3-after-tab1.md, point 3 of the second part.",
-      "TAB1S12b changes the cache in open.ts, which is kept.ts on this branch: open.ts keeps this branch's side, the rule goes into kept.ts in one place, KTB 4 is measured once after it (TAB3-after-tab1.md, \"The part to come\")."
+      "TAB1S12b changes the cache in open.ts, which is kept.ts on this branch: open.ts keeps this branch's side, the rule goes into kept.ts in one place, KTB 4 is measured once after it (TAB3-after-tab1.md, \"The part to come\").",
+      "TAB2 (4d5f72dd1), merged and compared with the briefs TAB3S10a to S16 on 24 December 2026: autobuild/reports/TAB3-merge-TAB2.md has the resolutions, which the two required reviews of `whole` read. The files TAB2 answers for are TAB2_FILES in tab3-checks.mjs; `tab2-files <step>` holds them to the merge.",
+      "Main brings `staffTenantDb` (11f972ad9 shows it on TAB1's procedures): TAB3S10a writes its procedures so that only `opened` and `lookInto` change; then packages/server-admin/test/tenant-access/logged.test.ts gets a line for each way of this track that opens a tenant (report of TAB3S10a, `For later steps:`)."
     ],
     "outline": [
-      "Steps S11 of the outline is S11, S12 and S14 here, its S12 is S12 and S13, its S13 is S15 and S16. TAB3S07 and TAB3S14 carry the two required reviews (design section 9 names them TAB3S07 and TAB3S11).",
+      "Steps S11 of the outline is S11, S12, S14a and S14b here, its S12 is S12 and S13, its S13 is S15 and S16. TAB3S07 and TAB3S14a with S14b carry the two required reviews (design section 9 names them TAB3S07 and TAB3S11).",
       "S02 is cut in two: S02a (4320 to 4322) names nothing of TAB1 and is built now; S02c (return_wanted, experiment_touch, 4323 and 4324) alters its tables. The spec put return_wanted into 4320 and 4322.",
       "S03 is cut in three: S03a adds the missing rules to packages/experiment-rules (the spec: \"a missing rule is added there first\"), S03b reads (packages/server), S03c writes (packages/server-admin). S03a comes before the stories, whose reference home asks these rules.",
       "S05 and S06 of the outline changed places: the check before an act calls the report of a touch. The check, applying and the watch are cut by home (a, b), as TAB1 did: the platform first, the tenant after its example.",
@@ -209,10 +237,11 @@
       "The attack step and all measurements come before the review of the whole, so that nothing but documents changes after the second required review.",
       "Early work is small on purpose: 1 of 23 steps. TAB3S03a and S01 can follow at once since TAB7 is merged. Everything else reads kinds, moves or units of TAB1. A pure policy module or adapters written now would need stand-ins for their types and be redone after the merge.",
       "S10b stands before S10a, and the check of KTB 1 and KTB 2 moved from S04 to S11, so that 13 steps are built before TAB1S09 and S10 come. No step builds on a later one, and both required reviews keep their place.",
-      "Since 5e7165d3 (TAB1S09) S10a needs no wait; S10b keeps its place before it, because nothing is gained by turning them round."
+      "Since 5e7165d3 (TAB1S09) S10a needs no wait; S10b keeps its place before it, because nothing is gained by turning them round.",
+      "TAB3S14 was cut in two on 24 December 2026, after TAB2 was merged: what puts a version into use and takes it back (S14a, attacks 40 to 50), and what is given out, what staff reach and the merges (S14b, attacks 51 to 58). Both reviews are required and on Fable; the second also reads what changed in the files of the first since that was reviewed (its line `Since TAB3S14a:`), so `reviewed whole` asks for both and `same-as-reviewed whole` compares with the second."
     ],
     "models": {
-      "rule": "plan.models has no fable, so no retry, third review or rescue can reach it (ladder() and reviewer() of ab.mjs climb to the strongest model of this list). The reviews of TAB3S07 and TAB3S14 stand as opus until they are due; `needs`, the first check of every later step, refuses while fable is switched on or a required review was not made.",
+      "rule": "plan.models has no fable, so no retry, third review or rescue can reach it (ladder() and reviewer() of ab.mjs climb to the strongest model of this list). The reviews of TAB3S07, TAB3S14a and TAB3S14b stand as opus until they are due; `needs`, the first check of every later step, refuses while fable is switched on or a required review was not made.",
       "how": "autobuild/steps/TAB3-session.md points 3 to 6; the commands are `opus`, `fable on|skip|off`, `reviewed`, `same-as-reviewed` of tab3-checks.mjs.",
       "sonnet_steps": [
         "TAB3S03a",
@@ -224,9 +253,9 @@
         "TAB3S07": 0.15
       }
     },
-    "lock_order": "One list for every transaction, in TAB3-common.md; the briefs of S02c, S03c, S04, S05, S08a, S08b, S09a and S10a point to it. TAB1's start takes the row before the subject; TAB3S04 turns it round before anything else takes both.",
-    "gates": "No step runs plan.verify in its gate: a full run takes longer than 1,000 s, and the limit is never raised. **Every step runs one full `pnpm verify` to its end before it reports, those that add only tests, tools or documents too** (CLAUDE.md: \"Run `pnpm verify` before you report a step\"; asked for in the plan review, C10, and not cut). tab3-verify.sh compacts a bloated erp_test first, and `tab3-checks.mjs verified <step>` compares exit code, seconds, number of test files and the code that run saw. The two required reviews run it again when they changed code. The full run is also part of TAB3S15 and of closing.",
-    "kpi_readings": "The gates of TAB3S11, S12, S14 and S15 measure KTB 7 to KTB 9 again themselves; KTB 3 and KTB 4 are read from the record in docs/acceptance/experiments.json. The last readings in autobuild/kpi.json are those of the gate of TAB3S15, and TAB3S16 copies from there.",
+    "lock_order": "One list for every transaction, in TAB3-common.md; the briefs of S02c, S03c, S04, S05, S08a, S08b, S09a and S10a point to it. TAB1's start takes the row before the subject; TAB3S04 turns it round before anything else takes both. The slices, handed-in totals and kept verdicts of TAB2 take the test's row and nothing of this list after it but their own rows.",
+    "gates": "No step runs plan.verify in its gate: a full run takes longer than 1,000 s, and the limit is never raised. **Every step runs one full `pnpm verify` to its end before it reports, those that add only tests, tools or documents too** (CLAUDE.md: \"Run `pnpm verify` before you report a step\"; asked for in the plan review, C10, and not cut). tab3-verify.sh compacts a bloated erp_test first, and `tab3-checks.mjs verified <step>` compares exit code, seconds, number of test files and the code that run saw. The required reviews run it again when they changed code. The full run is also part of TAB3S15 and of closing.",
+    "kpi_readings": "The gates of TAB3S11, S12, S14a, S14b and S15 measure KTB 7 to KTB 9 themselves, KTB 7 and KTB 8 with stored figures; KTB 3, KTB 4 and KTB4-tick are read from the record in docs/acceptance/experiments.json. KTB 5, KTB 10 and what TAB2 adds to the acceptance list are TAB2's: this track changes nothing they measure. The last readings in autobuild/kpi.json are those of the gate of TAB3S15, and TAB3S16 copies from there.",
     "protect": "A path that does not exist makes ab.mjs protect nothing at all (git add fails for the whole list), so a step protects only paths that are there when it starts; files of other tracks that may be missing are watched by `tab3-checks.mjs untouched`.",
     "differences": [
       {
@@ -347,7 +376,7 @@
       },
       {
         "what": "Design 5.1, line 8, gives nothing when `a` is refused; a list for the tenants' kinds is not held against their tests when it is saved, so a unit of `a` could get nothing for the 14 days in which an allowed winner is watched (open finding 5 of TAB3S07).",
-        "briefs": "S09b, taken by default (a line in docs/DECISIONS.md): the watched winner stands in for an old version that a limit refuses, in chooseVersion, never while the test is off, returning or paused; no test ends early, so the watch and the return stay. S10b words the alert for it, S11 judges it, S14 reviews it."
+        "briefs": "S09b, taken by default (a line in docs/DECISIONS.md): the watched winner stands in for an old version that a limit refuses, in chooseVersion, never while the test is off, returning or paused; no test ends early, so the watch and the return stay. S10b words the alert for it, S11 judges it, S14b reviews it."
       },
       {
         "what": "modeKeyOf takes the family of a key automation:… from the key, and defineTestKind lets such a kind name another family (review of TAB3S07).",
@@ -355,24 +384,29 @@
       },
       {
         "what": "Low findings that stay open after TAB3S07 and TAB1S11: 10 seconds twice, a late note; a platform count under a tenant's test, no limit on what a tenant's process can write.",
-        "briefs": "S14 judges the first two, S13 the others: a repair with a case, or a line in autobuild/FINDINGS.md."
+        "briefs": "S14b judges the first two, S13 the others: a repair with a case, or a line in autobuild/FINDINGS.md."
+      },
+      {
+        "what": "Alerts of a tenant's failing job: jobs_failing opens from 20 open failures on, so a tenant's winner that a limit stops at the apply (its run fails every hour) is heard by nobody at first.",
+        "briefs": "S10b says so in the file and the report; S14a judges whether that is enough."
       }
     ],
     "acceptance_list": "KTB 7 to KTB 9 stay out of tools/accept/suites.json, as KTB 1 to KTB 4: with extras it stands at 16,200 of 16,200 s.",
-    "kpi_times": "KTB 7 aims at about a minute (limit three), KTB 8 and 9 together at about 100 s, of which 60 are the outage the target names; they run side by side in processes of their own.",
+    "kpi_times": "KTB 7 aims at one to two minutes (deadline 600 s), KTB 8 and 9 together at about 100 s, of which 60 are the outage the target names; they run side by side in processes of their own.",
     "validate_warning": "\"The last step should be kind accept\": acceptance comes before the documents on purpose; TAB3S16 changes no code and its gate proves it.",
-    "tab2": "Neither track waits. Whichever merges second connects verdictOfTest and tenantVerdictOfTest (one marked line per home) and runs KTB 7 and KTB 8 with --figures stored. `reportOf` is asked inside the transaction of an apply: it takes the connection as an argument.",
+    "tab2": "TAB2 is merged (4d5f72dd1), so this track is the second one: the merge connects verdictOfTest and tenantVerdictOfTest to reportOf and tenantReportOf, over the connection and with the clock of the move, and KTB 7 and KTB 8 run with stored figures, which is their default; `--figures given` is for a look by hand and records nothing.",
     "tab1_parts": {
-      "here": "854f2429d (TAB1S01 to S12). Buildable with it, in the order of plan.steps: every step up to TAB3S13.",
-      "waits": "S14 and S15 for TAB1S12b; S16 for TAB1S13.",
-      "reviews": "TAB3S07 needs none of the waiting parts and keeps its place. What a later merge of TAB1 changes in the files it reviewed is read by the required review of TAB3S14, whose brief says how; so all code of TAB1 is merged before that step begins.",
-      "run_files": "autobuild/steps/TAB1*, tab1-* and autobuild/reports/TAB1* stay on this branch until TAB1's closing commit moves them (TAB3-session.md, point 8)."
+      "here": "936058acf (TAB1S01 to S12b).",
+      "waits": "S16 for TAB1S13.",
+      "reviews": "What a merge changes in the files TAB3S07 reviewed is read by the required reviews of TAB3S14a and S14b; so all code of TAB1, TAB2 and main is best merged before TAB3S14a begins.",
+      "run_files": "autobuild/steps/TAB1*, tab1-*, TAB2*, tab2-* and autobuild/reports/TAB1*, TAB2* stay on this branch until the closing commit of their track moves them (TAB3-session.md, point 8)."
     },
     "connections": "TAB3-common.md, \"Connections, and `rev`\": authDb and platformApi of one role share a pool of 4 without a time limit, so a platform transaction that asks a kind over a second connection hangs for ever when three others wait for its lock. TAB3S03c makes platformApiIn(tx), and every helper takes its connection.",
     "failed_attempts": {
       "TAB3S03b": "Attempt 1 failed because the track session itself committed a change of a brief while the step was issued, which the gate counted as the builder's; the builder made no fault. TAB3-session.md says how to avoid it."
     },
-    "rules_open": "Every builder of TAB3S05, S06a, S06b and of TAB3S08a to S10b, and TAB3S13, may add a missing rule in packages/experiment-rules (src/policy.ts, src/index.ts and their two tests), as TAB3-common.md and Q43 ask; every other file of the package stays protected one by one, and the gate runs its tests, KTB6 and the planted faults. TAB3S09b also opens src/guard.ts, src/contract.ts, test/guard.test.ts, test/cases-run.ts, test/cases/guard.json and test/histories.json for the one line it adds to chooseVersion; tab3-checks.mjs added-only shows that no existing case changed. The reviews TAB3S07 and TAB3S14 may repair the whole package. In S11, S12, S15 and S16 it is closed. Attempt 1 of TAB3S05 failed because the plan protected the whole folder: a fault of the plan. The session put the builder's own edits back from its transcript."
+    "rules_open": "Every builder of TAB3S05, S06a, S06b and of TAB3S08a to S10b, and TAB3S13, may add a missing rule in packages/experiment-rules (src/policy.ts, src/index.ts and their two tests), as TAB3-common.md and Q43 ask; every other file of the package stays protected one by one, and the gate runs its tests, KTB6 and the planted faults. TAB3S09b also opens src/guard.ts, src/contract.ts, test/guard.test.ts, test/cases-run.ts, test/cases/guard.json and test/histories.json for the one line it adds to chooseVersion; tab3-checks.mjs added-only shows that no existing case changed. The steps and reviews TAB3S07, TAB3S14a and TAB3S14b may repair the whole package. In S11, S12, S15 and S16 it is closed. Attempt 1 of TAB3S05 failed because the plan protected the whole folder: a fault of the plan. The session put the builder's own edits back from its transcript.",
+    "migrations": "4320 to 4328 are taken. Each SQL repair of TAB3S11 to S14b is a new file: 4329 first, then 4380 to 4389, the reserve of this track in part 43 (TAB3-common.md, Rules). An applied migration is never edited."
   },
   "requirements": {
     "Q43.301": "Tables of modes, limits with history, applies and touches, return_wanted on both experiments tables; the client role reads only through experiment_policy and reports through experiment_touch",
@@ -393,14 +427,14 @@
       "id": "KTB7",
       "name": "The eight rules of design 5.7 with database, two ticks and killed processes",
       "target": "0 broken in 1,000 histories; 12 of 12 planted faults found",
-      "how": "node tools/kpi/experiments.mjs --only KTB7 --gate; --only KTB7 --fault all",
+      "how": "node tools/kpi/experiments.mjs --only KTB7 --gate (stored figures); --only KTB7 --fault all",
       "step": "TAB3S11"
     },
     {
       "id": "KTB8",
       "name": "Touch to old version for all; worse figure to undo; in use after an undo",
       "target": "<= 1 s with fresh, <= 10 s for the others; <= 5 min; 100 % as before",
-      "how": "node tools/kpi/experiments.mjs --only KTB8 --gate",
+      "how": "node tools/kpi/experiments.mjs --only KTB8 --gate (stored figures)",
       "step": "TAB3S12"
     },
     {
@@ -421,7 +455,7 @@
       "id": "KTB4",
       "name": "Asking for a version at 10,000,000 units, again on this track's cache (kept.ts)",
       "target": "p95 <= 10 ms with the kept list and with a fresh one",
-      "how": "node tools/kpi/experiments.mjs --only KTB4 --part ask --gate (after the merge of TAB1S12b; a miss is reported as a miss)",
+      "how": "node tools/kpi/experiments.mjs --only KTB4 --part ask --gate (a miss is reported as a miss)",
       "step": "TAB3S15"
     },
     {
@@ -461,7 +495,7 @@
     },
     {
       "id": "M4",
-      "title": "Applying, the watch, alerts; then, as TAB1S09 to S12 come, staff procedures, measurements and the second required review"
+      "title": "Applying, the watch, alerts, staff procedures; then with the figures of TAB2 the measurements and the second required review, in two parts"
     },
     {
       "id": "M5",
@@ -2309,7 +2343,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/figures.ts' 'packages/server/src/experiments/measure.ts' 'packages/server/src/experiments/totals.ts' 'packages/server/src/experiments/report.ts' 'packages/server/src/experiments/baseline.ts' 'packages/server/src/experiments/goals/**' 'packages/server-admin/src/experiments/figures.ts' 'packages/server-admin/src/experiments/measure.ts' 'packages/server-admin/src/experiments/totals.ts' 'packages/server-admin/src/experiments/report.ts' 'packages/server-admin/src/experiments/baseline.ts' 'packages/server-admin/src/experiments/goals/**' 'packages/server/src/billing/revenue.ts' 'packages/server/src/billing/events.ts' 'packages/db/migrations/*/431*'",
+          "cmd": "node autobuild/steps/tab3-checks.mjs tab2-files TAB3S10b",
           "timeout_s": 60
         },
         {
@@ -2368,6 +2402,10 @@
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
         "packages/db/migrations/platform/4323_experiment_touch.sql",
         "packages/db/migrations/tenant/4324_tenant_experiment_return.sql",
+        "packages/db/migrations/platform/4325_experiment_applies_checks.sql",
+        "packages/db/migrations/platform/4326_experiment_applies_refused_idx.sql",
+        "packages/db/migrations/platform/4327_experiment_applies_list_idx.sql",
+        "packages/db/migrations/tenant/4328_tenant_experiment_applies_checks.sql",
         "packages/server-admin/test/experiments/guard",
         "packages/server-admin/test/experiments/stories",
         "packages/server-admin/test/experiments/memory-home.ts",
@@ -2418,7 +2456,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Procedures over two packages and two homes that hold the permission on the hard limits: \"across packages\" is opus at high in COORDINATION.md section 13, which stands above the outline's sonnet; an opus agent that did not see it reviews it at high, and the required review of TAB3S14 reads it again.",
+      "why": "Procedures over two packages and two homes that hold the permission on the hard limits: \"across packages\" is opus at high in COORDINATION.md section 13, which stands above the outline's sonnet; an opus agent that did not see it reviews it at high, and the required review of TAB3S14b reads it again.",
       "depends_on": [
         "TAB3S09b"
       ],
@@ -2445,7 +2483,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/figures.ts' 'packages/server/src/experiments/measure.ts' 'packages/server/src/experiments/totals.ts' 'packages/server/src/experiments/report.ts' 'packages/server/src/experiments/baseline.ts' 'packages/server/src/experiments/goals/**' 'packages/server-admin/src/experiments/figures.ts' 'packages/server-admin/src/experiments/measure.ts' 'packages/server-admin/src/experiments/totals.ts' 'packages/server-admin/src/experiments/report.ts' 'packages/server-admin/src/experiments/baseline.ts' 'packages/server-admin/src/experiments/goals/**' 'packages/server/src/billing/revenue.ts' 'packages/server/src/billing/events.ts' 'packages/db/migrations/*/431*'",
+          "cmd": "node autobuild/steps/tab3-checks.mjs tab2-files TAB3S10a",
           "timeout_s": 60
         },
         {
@@ -2504,6 +2542,10 @@
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
         "packages/db/migrations/platform/4323_experiment_touch.sql",
         "packages/db/migrations/tenant/4324_tenant_experiment_return.sql",
+        "packages/db/migrations/platform/4325_experiment_applies_checks.sql",
+        "packages/db/migrations/platform/4326_experiment_applies_refused_idx.sql",
+        "packages/db/migrations/platform/4327_experiment_applies_list_idx.sql",
+        "packages/db/migrations/tenant/4328_tenant_experiment_applies_checks.sql",
         "packages/server-admin/test/experiments/guard",
         "packages/server-admin/test/experiments/stories",
         "packages/server-admin/test/experiments/memory-home.ts",
@@ -2554,7 +2596,7 @@
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "A judge that knows after a kill what may and may not be true, and faults that prove it, is judgment on concurrency, so opus at high; the next independent agent (TAB3S14) and the required review both read it, so it has no review of its own.",
+      "why": "A judge that knows after a kill what may and may not be true, and faults that prove it, is judgment on concurrency, so opus at high; the next independent agent (TAB3S14a) and the required review both read it, so it has no review of its own.",
       "depends_on": [
         "TAB3S09b"
       ],
@@ -2571,6 +2613,10 @@
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KTB_STEP=TAB3S11 node tools/kpi/experiments.mjs --only KTB1,KTB2 --gate",
           "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/experiments.mjs --only KTB2 --part results --fault two-transactions",
+          "timeout_s": 600
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KTB_STEP=TAB3S11 node tools/kpi/experiments.mjs --only KTB7 --gate",
@@ -2609,7 +2655,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/figures.ts' 'packages/server/src/experiments/measure.ts' 'packages/server/src/experiments/totals.ts' 'packages/server/src/experiments/report.ts' 'packages/server/src/experiments/baseline.ts' 'packages/server/src/experiments/goals/**' 'packages/server-admin/src/experiments/figures.ts' 'packages/server-admin/src/experiments/measure.ts' 'packages/server-admin/src/experiments/totals.ts' 'packages/server-admin/src/experiments/report.ts' 'packages/server-admin/src/experiments/baseline.ts' 'packages/server-admin/src/experiments/goals/**' 'packages/server/src/billing/revenue.ts' 'packages/server/src/billing/events.ts' 'packages/db/migrations/*/431*'",
+          "cmd": "node autobuild/steps/tab3-checks.mjs tab2-files TAB3S11",
           "timeout_s": 60
         },
         {
@@ -2629,7 +2675,7 @@
           "timeout_s": 300
         },
         {
-          "cmd": "node autobuild/steps/tab3-checks.mjs report TAB3S11 'Rule 14:' 'Settled details:' 'For later steps:' 'KTB1:' 'KTB2:' 'KTB7:' 'Faults:' 'Repaired:' 'Found:'",
+          "cmd": "node autobuild/steps/tab3-checks.mjs report TAB3S11 'Rule 14:' 'Settled details:' 'For later steps:' 'KTB1:' 'KTB2:' 'KTB2-results:' 'KTB7:' 'Figures:' 'Faults:' 'Repaired:' 'Found:'",
           "timeout_s": 120
         }
       ],
@@ -2653,6 +2699,10 @@
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
         "packages/db/migrations/platform/4323_experiment_touch.sql",
         "packages/db/migrations/tenant/4324_tenant_experiment_return.sql",
+        "packages/db/migrations/platform/4325_experiment_applies_checks.sql",
+        "packages/db/migrations/platform/4326_experiment_applies_refused_idx.sql",
+        "packages/db/migrations/platform/4327_experiment_applies_list_idx.sql",
+        "packages/db/migrations/tenant/4328_tenant_experiment_applies_checks.sql",
         "packages/server-admin/test/experiments/guard",
         "packages/server-admin/test/experiments/stories",
         "packages/server-admin/test/experiments/memory-home.ts",
@@ -2731,7 +2781,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/figures.ts' 'packages/server/src/experiments/measure.ts' 'packages/server/src/experiments/totals.ts' 'packages/server/src/experiments/report.ts' 'packages/server/src/experiments/baseline.ts' 'packages/server/src/experiments/goals/**' 'packages/server-admin/src/experiments/figures.ts' 'packages/server-admin/src/experiments/measure.ts' 'packages/server-admin/src/experiments/totals.ts' 'packages/server-admin/src/experiments/report.ts' 'packages/server-admin/src/experiments/baseline.ts' 'packages/server-admin/src/experiments/goals/**' 'packages/server/src/billing/revenue.ts' 'packages/server/src/billing/events.ts' 'packages/db/migrations/*/431*'",
+          "cmd": "node autobuild/steps/tab3-checks.mjs tab2-files TAB3S12",
           "timeout_s": 60
         },
         {
@@ -2751,7 +2801,7 @@
           "timeout_s": 300
         },
         {
-          "cmd": "node autobuild/steps/tab3-checks.mjs report TAB3S12 'Rule 14:' 'Settled details:' 'For later steps:' 'KTB8:' 'KTB9:' 'Faults:' 'Repaired:' 'Found:'",
+          "cmd": "node autobuild/steps/tab3-checks.mjs report TAB3S12 'Rule 14:' 'Settled details:' 'For later steps:' 'KTB8:' 'KTB9:' 'Figures:' 'Faults:' 'Repaired:' 'Found:'",
           "timeout_s": 120
         }
       ],
@@ -2778,6 +2828,10 @@
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
         "packages/db/migrations/platform/4323_experiment_touch.sql",
         "packages/db/migrations/tenant/4324_tenant_experiment_return.sql",
+        "packages/db/migrations/platform/4325_experiment_applies_checks.sql",
+        "packages/db/migrations/platform/4326_experiment_applies_refused_idx.sql",
+        "packages/db/migrations/platform/4327_experiment_applies_list_idx.sql",
+        "packages/db/migrations/tenant/4328_tenant_experiment_applies_checks.sql",
         "packages/server-admin/test/experiments/guard",
         "packages/server-admin/test/experiments/stories",
         "packages/server-admin/test/experiments/memory-home.ts",
@@ -2802,7 +2856,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Finding what is missing between tenants and staff roles is judgment, so opus at high by an agent that did not see the work, and a second opus agent at high looks for the attack that is missing; its repairs lie before the required review of TAB3S14.",
+      "why": "Finding what is missing between tenants and staff roles is judgment, so opus at high by an agent that did not see the work, and a second opus agent at high looks for the attack that is missing; its repairs lie before the required review of TAB3S14a and S14b.",
       "depends_on": [
         "TAB3S10a",
         "TAB3S10b",
@@ -2824,7 +2878,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab3-checks.mjs attacks 20 30 packages/server/test/isolation/experiments-guard.test.ts packages/server-admin/test/experiments/permissions.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab3-checks.mjs attacks 20 33 packages/server/test/isolation/experiments-guard.test.ts packages/server-admin/test/experiments/permissions.test.ts",
           "timeout_s": 900
         },
         {
@@ -2848,7 +2902,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/figures.ts' 'packages/server/src/experiments/measure.ts' 'packages/server/src/experiments/totals.ts' 'packages/server/src/experiments/report.ts' 'packages/server/src/experiments/baseline.ts' 'packages/server/src/experiments/goals/**' 'packages/server-admin/src/experiments/figures.ts' 'packages/server-admin/src/experiments/measure.ts' 'packages/server-admin/src/experiments/totals.ts' 'packages/server-admin/src/experiments/report.ts' 'packages/server-admin/src/experiments/baseline.ts' 'packages/server-admin/src/experiments/goals/**' 'packages/server/src/billing/revenue.ts' 'packages/server/src/billing/events.ts' 'packages/db/migrations/*/431*'",
+          "cmd": "node autobuild/steps/tab3-checks.mjs tab2-files TAB3S13",
           "timeout_s": 60
         },
         {
@@ -2907,6 +2961,10 @@
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
         "packages/db/migrations/platform/4323_experiment_touch.sql",
         "packages/db/migrations/tenant/4324_tenant_experiment_return.sql",
+        "packages/db/migrations/platform/4325_experiment_applies_checks.sql",
+        "packages/db/migrations/platform/4326_experiment_applies_refused_idx.sql",
+        "packages/db/migrations/platform/4327_experiment_applies_list_idx.sql",
+        "packages/db/migrations/tenant/4328_tenant_experiment_applies_checks.sql",
         "packages/server-admin/test/experiments/guard",
         "packages/server-admin/test/experiments/stories",
         "packages/server-admin/test/experiments/memory-home.ts",
@@ -2950,13 +3008,13 @@
       "skip_verify": true
     },
     {
-      "id": "TAB3S14",
-      "title": "Review of the whole, from the version to its return: attacks, repairs, and Review F",
+      "id": "TAB3S14a",
+      "title": "Review of the way into use and back: apply, undo, the watch, closing, the figures they decide by; attacks, repairs, and Review F, first part",
       "milestone": "M4",
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "Whether a bad version can stay in use is judgment over two homes and three processes, so opus at high by an agent that did not see S08a to S13; the review is point 3 of the list that requires Fable at high (COORDINATION.md section 13). The plan says opus until that review is due, see notes.models.",
+      "why": "Whether a bad version can stay in use is judgment over two homes and three processes, so opus at high by an agent that did not see S08a to S13. The review is point 3 of the list that requires Fable at high (COORDINATION.md section 13); since TAB2 is merged the code is too much for one agent (about 360 KB of product code), so it is cut in two, and both parts are required. The plan says opus until each is due, see notes.models.",
       "depends_on": [
         "TAB3S08a",
         "TAB3S08b",
@@ -2971,12 +3029,11 @@
       "covers": [
         "Q43.308",
         "Q43.309",
-        "Q43.310",
-        "Q43.311"
+        "Q43.310"
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/tab3-checks.mjs needs TAB3S14",
+          "cmd": "node autobuild/steps/tab3-checks.mjs needs TAB3S14a",
           "timeout_s": 60
         },
         {
@@ -2984,7 +3041,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab3-checks.mjs attacks 40 50 packages/server-admin/test/experiments/whole-path.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab3-checks.mjs attacks 40 50 packages/server-admin/test/experiments/into-use-and-back.test.ts",
           "timeout_s": 900
         },
         {
@@ -3000,11 +3057,11 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/isolation/experiments-guard.test.ts packages/server-admin/test/fleet",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/isolation/experiments-guard.test.ts packages/server/test/isolation/experiment-figures.test.ts packages/server/test/isolation/jobs.test.ts",
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KTB_STEP=TAB3S14 node tools/kpi/experiments.mjs --only KTB7,KTB8,KTB9 --gate",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KTB_STEP=TAB3S14a node tools/kpi/experiments.mjs --only KTB7,KTB8 --gate",
           "timeout_s": 1200
         },
         {
@@ -3012,11 +3069,11 @@
           "timeout_s": 900
         },
         {
-          "cmd": "node autobuild/steps/tab3-checks.mjs review-f TAB3S14",
+          "cmd": "node autobuild/steps/tab3-checks.mjs review-f TAB3S14a",
           "timeout_s": 60
         },
         {
-          "cmd": "node autobuild/steps/tab3-checks.mjs found TAB3S14",
+          "cmd": "node autobuild/steps/tab3-checks.mjs found TAB3S14a",
           "timeout_s": 60
         },
         {
@@ -3028,7 +3085,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/figures.ts' 'packages/server/src/experiments/measure.ts' 'packages/server/src/experiments/totals.ts' 'packages/server/src/experiments/report.ts' 'packages/server/src/experiments/baseline.ts' 'packages/server/src/experiments/goals/**' 'packages/server-admin/src/experiments/figures.ts' 'packages/server-admin/src/experiments/measure.ts' 'packages/server-admin/src/experiments/totals.ts' 'packages/server-admin/src/experiments/report.ts' 'packages/server-admin/src/experiments/baseline.ts' 'packages/server-admin/src/experiments/goals/**' 'packages/server/src/billing/revenue.ts' 'packages/server/src/billing/events.ts' 'packages/db/migrations/*/431*'",
+          "cmd": "node autobuild/steps/tab3-checks.mjs tab2-files TAB3S14a",
           "timeout_s": 60
         },
         {
@@ -3056,11 +3113,11 @@
           "timeout_s": 900
         },
         {
-          "cmd": "node autobuild/steps/tab3-checks.mjs verified TAB3S14",
+          "cmd": "node autobuild/steps/tab3-checks.mjs verified TAB3S14a",
           "timeout_s": 300
         },
         {
-          "cmd": "node autobuild/steps/tab3-checks.mjs report TAB3S14 'Rule 14:' 'Settled details:' 'Found:' 'KTB7:' 'KTB8:' 'KTB9:' 'Attacks:' 'Path:' 'Findings:' 'Planted:' 'Plan changes needed:'",
+          "cmd": "node autobuild/steps/tab3-checks.mjs report TAB3S14a 'Rule 14:' 'Settled details:' 'Found:' 'KTB7:' 'KTB8:' 'Attacks:' 'Judged:' 'Path:' 'Findings:' 'Planted:' 'For TAB3S14b:' 'Plan changes needed:'",
           "timeout_s": 120
         }
       ],
@@ -3087,6 +3144,152 @@
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
         "packages/db/migrations/platform/4323_experiment_touch.sql",
         "packages/db/migrations/tenant/4324_tenant_experiment_return.sql",
+        "packages/db/migrations/platform/4325_experiment_applies_checks.sql",
+        "packages/db/migrations/platform/4326_experiment_applies_refused_idx.sql",
+        "packages/db/migrations/platform/4327_experiment_applies_list_idx.sql",
+        "packages/db/migrations/tenant/4328_tenant_experiment_applies_checks.sql",
+        "packages/server-admin/test/experiments/guard",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB3S14b",
+      "title": "Review of what is given out and what staff reach: guard, caches, page, procedures, alerts, the merges; attacks, repairs, and Review F, second part",
+      "milestone": "M4",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "The second part of the same required review (COORDINATION.md section 13, point 3): the check before a version acts as TAB3S09b, TAB1S12b and the merges changed it, and who may write the hard limits. Attacked by opus at high that did not see the work; its reviewer also reads what the first part changed. The plan says opus until the review is due, see notes.models.",
+      "depends_on": [
+        "TAB3S14a"
+      ],
+      "covers": [
+        "Q43.303",
+        "Q43.305",
+        "Q43.306",
+        "Q43.307",
+        "Q43.311"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs needs TAB3S14b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab3-checks.mjs attacks 51 58 packages/server-admin/test/experiments/given-out.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab3-checks.mjs told platform list,start,arm,touch,apply,watch packages/server-admin/test/experiments/platform-guard.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab3-checks.mjs told tenant start,arm,touch,apply,watch packages/server-admin/test/experiments/tenant-guard.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments packages/server-admin/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/isolation/experiments-guard.test.ts packages/server/test/isolation/experiment-figures.test.ts packages/server/test/isolation/jobs.test.ts packages/server-admin/test/fleet packages/api-contract-admin packages/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KTB_STEP=TAB3S14b node tools/kpi/experiments.mjs --only KTB7,KTB8,KTB9 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/experiments.mjs --only KTB7 --fault all",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs review-f TAB3S14b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs found TAB3S14b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm check:frozen",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/findings.mjs --report",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs tab2-files TAB3S14b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/experiment-rules",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --only KTB6 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --plant all --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs verified TAB3S14b",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs report TAB3S14b 'Rule 14:' 'Settled details:' 'Found:' 'KTB7:' 'KTB8:' 'KTB9:' 'Attacks:' 'Judged:' 'Merges:' 'Findings:' 'Planted:' 'Plan changes needed:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab3-checks.mjs",
+        "autobuild/steps/tab3-verify.sh",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
+        "packages/db/migrations/platform/4320_experiment_policy.sql",
+        "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
+        "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
+        "packages/db/migrations/platform/4323_experiment_touch.sql",
+        "packages/db/migrations/tenant/4324_tenant_experiment_return.sql",
+        "packages/db/migrations/platform/4325_experiment_applies_checks.sql",
+        "packages/db/migrations/platform/4326_experiment_applies_refused_idx.sql",
+        "packages/db/migrations/platform/4327_experiment_applies_list_idx.sql",
+        "packages/db/migrations/tenant/4328_tenant_experiment_applies_checks.sql",
         "packages/server-admin/test/experiments/guard",
         "packages/server-admin/test/experiments/stories",
         "packages/server-admin/test/experiments/memory-home.ts",
@@ -3103,7 +3306,7 @@
       "effort": "medium",
       "why": "Runs named commands and copies readings, with every code path protected so that it cannot repair or weaken anything, so sonnet at medium; the gate runs the KPIs again and checks the record of the full verify.",
       "depends_on": [
-        "TAB3S14"
+        "TAB3S14b"
       ],
       "covers": [
         "Q43.301",
@@ -3137,6 +3340,10 @@
           "timeout_s": 1200
         },
         {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KTB_STEP=TAB3S15 node tools/kpi/experiments.mjs --only KTB2 --part results --gate",
+          "timeout_s": 1200
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/experiments.mjs --only KTB7 --fault all",
           "timeout_s": 900
         },
@@ -3154,6 +3361,14 @@
         },
         {
           "cmd": "node autobuild/steps/tab3-checks.mjs reading TAB3S15 KTB4",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs reading TAB3S15 KTB4-tick",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs tab2-files TAB3S15",
           "timeout_s": 60
         },
         {
@@ -3197,7 +3412,7 @@
           "timeout_s": 300
         },
         {
-          "cmd": "for k in KTB3 KTB4 KTB7 KTB8 KTB9; do node tools/checks/kpi-log.mjs $k || exit 1; done",
+          "cmd": "for k in KTB3 KTB4 KTB7 KTB8 KTB9 KTB2-results; do node tools/checks/kpi-log.mjs $k || exit 1; done",
           "timeout_s": 120
         },
         {
@@ -3217,7 +3432,7 @@
           "timeout_s": 300
         },
         {
-          "cmd": "node autobuild/steps/tab3-checks.mjs report TAB3S15 'Rule 14:' 'Settled details:' 'Found:' 'KTB3:' 'KTB4:' 'KTB7:' 'KTB8:' 'KTB9:' 'K1:' 'K2:' 'K4:' 'Deploy:' 'Not verified:'",
+          "cmd": "node autobuild/steps/tab3-checks.mjs report TAB3S15 'Rule 14:' 'Settled details:' 'Found:' 'KTB1:' 'KTB2:' 'KTB2-results:' 'KTB3:' 'KTB4:' 'KTB4-tick:' 'KTB7:' 'KTB8:' 'KTB9:' 'K1:' 'K2:' 'K4:' 'Deploy:' 'Not verified:'",
           "timeout_s": 120
         }
       ],

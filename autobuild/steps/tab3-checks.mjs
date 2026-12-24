@@ -1,13 +1,15 @@
 // The gate commands of track TAB3 that no package script covers (after tab1-checks.mjs of track TAB1).
 //   node autobuild/steps/tab3-checks.mjs needs <step>
-//     fails unless what the step needs from the tracks TAB1 and TAB7 (plan.json, notes.needs_…; TAB1 step by step)
-//     is committed on this branch, every required review before the step was made (`reviewed`), and Fable is
+//     fails unless what the step needs from the tracks TAB1, TAB2 and TAB7 (plan.json, notes.needs_…; TAB1 step by
+//     step) is committed on this branch, every required review before the step was made (`reviewed`), and Fable is
 //     switched off.
 //     The track session asks it before it resumes a paused run; every gate asks it first.
 //   … reviewed guard|whole
 //     fails unless that required review was applied (state.json), its report names its model, and an Opus one
 //     has its recorded reading of the week's Fable usage (70 % or more, or unreadable) and its FABLE_OWED line.
-//   … same-as-reviewed whole           the code is still the code that review left behind
+//     `whole` is two steps: each must have its review, and the second report must say what changed in the files of
+//     the first since that one was reviewed (`Since TAB3S14a: …`).
+//   … same-as-reviewed whole           the code is still the code that the last of those reviews left behind
 //   … found <step>                     no open finding of the KPI harness (.tmp/experiments-found), and the report
 //     line `Found:` names each closed one
 //   … told <home> <groups> <test file>
@@ -16,19 +18,24 @@
 //   … report <step> '<Line:>' …          the report has a line that starts with each text
 //   … passed <min> <test file or folder> …   runs the tests: at least <min> passed, none skipped or todo
 //   … untouched <path> …                 the uncommitted work changes nothing there (paths may be missing, globs work)
+//   … tab2-files <step>
+//     every file of track TAB2 (TAB2_FILES below) is as its merge left it, but for those a step of this track repaired
+//     and named: a line `TAB2 file: <path>: <why>` in the report of that step or of its review. Looks at the working
+//     tree and at every commit of a step since the merge. Only TAB3S13, the two steps of `whole` and a reviewer may.
 //   … names <file> <text> …              the file holds each text
 //   … attacks <first> <last> <test file> …   each `TAB3 attack <n>:` from first to last has a passed case
 //   … verified <step>
 //     one full `pnpm verify` (tab3-verify.sh) ended with exit 0, the report has its line with the same seconds,
 //     and in the build phase the code is the code that run saw. In the review phase of the two required reviews
 //     changed code needs a second full run, `<step>.review`.
-//   … reading <step> KTB3|KTB4            docs/acceptance/experiments.json holds a complete reading of this step,
+//   … reading <step> KTB3|KTB4|KTB4-tick  docs/acceptance/experiments.json holds a complete reading of this step,
 //     equal to autobuild/kpi.json and to the report line. A miss with its figures passes, a false verdict does not;
-//     KTB4 may also say with its reason that it was not measured (it needs 15 GB of free disk).
+//     KTB4 and KTB4-tick may also say with their reason that they were not measured (15 GB of free disk). While
+//     track TAB2 has not built the part `tick`, the report says `KTB4-tick: not built`.
 //   … review-f <step>                     in the review phase of a required review: the report names the model it ran on
 //   … added-only <base step> <file> …     since the first commit of <base step> only lines were added to the files
-// Every step and run named here is one of TAB3: the run files of TAB1 lie in the same folders until TAB1 closes and
-// are read by `needs` alone.
+// Every step and run named here is one of TAB3: the run files of TAB1 and TAB2 lie in the same folders until those
+// tracks close; those of TAB1 are read by `needs` alone, those of TAB2 by nothing.
 // Which steps carry the required reviews stands in plan.json, notes.required_reviews: a step that replaces one
 // takes its place there.
 // For the track session only (TAB3-session.md): `opus <step>`, `fable on <step> <usage %>`,
@@ -56,12 +63,24 @@ const GROUPS = {
 const NOT_IN = { memory: [], platform: ['GS43'], tenant: ['GS13', 'GS14'] };
 /** From this usage of the week on, the review runs on Opus (COORDINATION.md section 13: "only … under 70 %"). */
 const FABLE_CEILING = 70;
-/** What is there once a track, or a step of TAB1, is merged: committed files, some with a text in them. */
+/**
+ * What is there once a track, or a step of TAB1, is merged: committed files, some with a text in them. `{ not }`: a
+ * text that must be gone.
+ */
 const MERGED = {
   TAB7: [
     ['packages/experiment-rules/src/index.ts', 'chooseVersion'],
     ['packages/experiment-rules/src/index.ts', 'nextMove'],
     ['tools/kpi/experiment-rules.mjs'],
+  ],
+  // Merged at 4d5f72dd1, and its figures connected: the two readers of a verdict answer no longer null for everything.
+  TAB2: [
+    ['packages/server-admin/src/experiments/report.ts', 'reportOf'],
+    ['packages/server/src/experiments/tenant-report.ts', 'tenantReportOf'],
+    ['packages/db/migrations/platform/4310_experiment_totals.sql'],
+    ['packages/server-admin/src/experiments/verdict.ts', { not: 'async () => null' }],
+    ['packages/server/src/experiments/tenant-verdict.ts', { not: 'async () => null' }],
+    ['autobuild/reports/TAB3-merge-TAB2.md'],
   ],
   // Everything up to b8be7dfb.
   TAB1S08c: [
@@ -108,6 +127,25 @@ const MERGED = {
     ['docs/HOWTO.md', '## Make a thing testable'],
   ],
 };
+/**
+ * What track TAB2 built and answers for: product files, its frozen stories, its measurement of revenue. Shared lists
+ * (index.ts, tick.ts, tenant-tick.ts, moves.ts, both stores, the contract) are not here: both tracks have lines there.
+ */
+const TAB2_FILES = [
+  'packages/server/src/experiments/{baseline,figures,measure,reading,start-forecast,stored-figures}.ts',
+  'packages/server/src/experiments/{tenant-baseline,tenant-measure,tenant-report,totals}.ts',
+  'packages/server/src/experiments/goals/**',
+  'packages/server-admin/src/experiments/{baseline,figures,measure,report,totals}.ts',
+  'packages/server-admin/src/revenue/**',
+  'packages/server/src/billing/{events,revenue,revenue-amounts,revenue-window}.ts',
+  'packages/db/migrations/*/431*',
+  'packages/server/test/billing/revenue-stories/**',
+  'packages/server-admin/test/experiments/figure-stories/**',
+  'tools/kpi/{revenue.mjs,revenue-run.ts,revenue-histories.ts}',
+  'tools/billing/revenue.mjs',
+];
+/** A file whose adding tells which commit brought TAB2 here. */
+const TAB2_CAME_WITH = 'packages/server/src/experiments/stored-figures.ts';
 /** Where the reports of TAB1 lie: beside ours until its closing commit moves them. */
 const TAB1_REPORTS = ['autobuild/reports', 'autobuild/archive/TAB1/reports'];
 /** The step of TAB1 whose review the merge of that track needs (TAB1S11.md, "For the reviewer"). */
@@ -129,7 +167,10 @@ function missingPart(part) {
   if (!Object.hasOwn(MERGED, part)) return `the plan names ${part}, which MERGED does not know`;
   for (const [file, has] of MERGED[part]) {
     const content = committed(file);
-    if (content === null || (has && !content.includes(has))) return `HEAD has no ${file}${has ? ` with ${has}` : ''}`;
+    if (content === null) return `HEAD has no ${file}`;
+    if (has?.not !== undefined) {
+      if (content.includes(has.not)) return `HEAD still has "${has.not}" in ${file}`;
+    } else if (has && !content.includes(has)) return `HEAD has no ${file} with ${has}`;
   }
   if (!part.startsWith('TAB1')) return null;
   const read = (name) => TAB1_REPORTS.map((dir) => committed(`${dir}/${name}`)).find((t) => t !== null);
@@ -188,8 +229,10 @@ function codeTree() {
 const json = (file) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null);
 const text = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
 const planOf = () => json('autobuild/plan.json') ?? fail('autobuild/plan.json is missing');
-/** The reviews that COORDINATION.md section 13 wants on Fable: `{ guard, whole }`, step ids. */
-const required = () => planOf().notes.required_reviews;
+/** The reviews that COORDINATION.md section 13 wants on Fable: `{ guard, whole }`, each a list of step ids in order. */
+const required = () =>
+  Object.fromEntries(Object.entries(planOf().notes.required_reviews).map(([name, ids]) => [name, [ids].flat()]));
+const requiredSteps = () => Object.values(required()).flat();
 const current = () => json('autobuild/state.json')?.current ?? null;
 const inReviewOf = (step) => current()?.id === step && current()?.phase === 'review';
 
@@ -207,6 +250,47 @@ function fullRun(run, report) {
   const line = /^Verify: exit 0 in ([0-9]+) s/m.exec(text(report));
   if (Number(line?.[1]) !== r.seconds) fail(`${report} lacks "Verify: exit 0 in ${r.seconds} s"`);
   return r.tree;
+}
+
+/** The files one brace pattern of TAB2_FILES stands for: git globs know no braces. */
+const spread = (path) => {
+  const [, before, names, after] = /^(.*)\{([^}]*)\}(.*)$/.exec(path) ?? [];
+  return names === undefined ? [path] : names.split(',').map((name) => `${before}${name}${after}`);
+};
+
+/** What steps of this track changed in the files of TAB2 since its merge, each with the report that has to name it. */
+function checkTab2Files(step) {
+  const paths = TAB2_FILES.flatMap(spread).map((p) => `:(top,glob)${p}`);
+  const lines = (out) => out.split('\n').filter(Boolean);
+  const [came] = lines(
+    git(['log', '--first-parent', '-m', '--diff-filter=A', '--format=%H', 'HEAD', '--', TAB2_CAME_WITH]),
+  );
+  if (!came) fail('track TAB2 is not merged');
+  const changes = [];
+  for (const hash of lines(git(['rev-list', '--first-parent', '--no-merges', `${came}..HEAD`]))) {
+    const by = /^(TAB3S[0-9]{2}[a-z]?): /.exec(git(['show', '-s', '--format=%s', hash]))?.[1];
+    if (!by) continue;
+    const files = lines(git(['diff-tree', '-r', '--no-commit-id', '--name-only', hash, '--', ...paths]));
+    changes.push(...files.map((file) => ({ by, file })));
+  }
+  const now = [
+    ...lines(git(['diff', '--name-only', '--no-renames', 'HEAD', '--', ...paths])),
+    ...lines(git(['ls-files', '--others', '--exclude-standard', '--', ...paths])),
+  ];
+  if (now.length > 0 && !inReviewOf(step) && !['TAB3S13', ...required().whole].includes(step)) {
+    fail(`files of track TAB2, which ${step} may not change (a real fault there is STATUS: BLOCKED):\n${now.join('\n')}`);
+  }
+  changes.push(...now.map((file) => ({ by: step, file })));
+  const silent = changes.filter(({ by, file }) => {
+    const told = text(`autobuild/reports/${by}.md`) + '\n' + text(`autobuild/reports/${by}.review.md`);
+    return !told.split('\n').some((l) => l.startsWith(`TAB2 file: ${file}: `) && l.length > file.length + 25);
+  });
+  if (silent.length > 0) {
+    fail(
+      `changed without a line "TAB2 file: <path>: <why>" in the report of the step:\n${silent.map(({ by, file }) => `${by} ${file}`).join('\n')}`,
+    );
+  }
+  console.log(`tab3-checks: the files of TAB2 are as merged, but for ${changes.length} repairs, each named`);
 }
 
 /** What is wrong with the figures of a reading, or null; the limits are those of tools/kpi/experiments.mjs. */
@@ -230,18 +314,25 @@ const READINGS = {
       return short.length > 0 ? `less than ${short.map(([k, n]) => `${n} ${k}`).join(', ')}` : null;
     },
   },
+  // Built and judged by track TAB2 (its step TAB2S11): the verdict of the record stands, here it is only compared.
+  'KTB4-tick': { mayBeUnmeasured: true, notBuilt: /later: \{[^}]*tick/, fault: () => null },
 };
 
-/** A reading of KTB 3 or KTB 4 by the command of track TAB1 (docs/acceptance/experiments.json). */
+/** A reading of KTB 3 or KTB 4 by tools/kpi/experiments.mjs (docs/acceptance/experiments.json). */
 function checkReading(step, kpi) {
   if (!Object.hasOwn(READINGS, kpi)) fail(`no such reading: ${kpi}`);
-  const { most, mayBeUnmeasured = false, fault } = READINGS[kpi];
+  const { most, mayBeUnmeasured = false, notBuilt, fault } = READINGS[kpi];
+  const lines = text(`autobuild/reports/${step}.md`).split('\n');
+  if (notBuilt?.test(text('tools/kpi/experiments.mjs'))) {
+    if (!lines.some((l) => l.startsWith(`${kpi}: not built`))) fail(`the report needs a line "${kpi}: not built …"`);
+    console.log(`tab3-checks: ${kpi} is not built yet`);
+    return;
+  }
   const file = 'docs/acceptance/experiments.json';
   const r = json(file)?.[kpi] ?? fail(`${file} has no ${kpi}`);
   const kept = json('autobuild/kpi.json')?.[kpi] ?? fail(`autobuild/kpi.json has no ${kpi}`);
   if (kept.value !== r.value || kept.pass !== r.pass) fail(`${kpi}: kpi.json and ${file} differ`);
   if (r.step !== step) fail(`${kpi} was measured by ${r.step}, not ${step}: KTB_STEP=${step}`);
-  const lines = text(`autobuild/reports/${step}.md`).split('\n');
   if (mayBeUnmeasured && r.value === null) {
     if (r.pass !== false || String(r.reason ?? '').length < 15) fail(`${kpi}: not measured, and no reason`);
     if (!lines.some((l) => l.startsWith(`${kpi}: not measured`))) fail(`the report needs a line "${kpi}: not measured …"`);
@@ -251,13 +342,21 @@ function checkReading(step, kpi) {
   if (!(Number.isFinite(r.value) && r.value > 0)) fail(`${kpi}: not measured (${r.reason ?? r.value})`);
   const wrong = fault(r);
   if (wrong) fail(`${kpi}: ${wrong}`);
-  if (r.pass !== r.value <= most) fail(`${kpi}: pass is ${r.pass} at ${r.value}`);
+  if (most !== undefined && r.pass !== r.value <= most) fail(`${kpi}: pass is ${r.pass} at ${r.value}`);
   const verdict = r.pass ? 'target met' : 'target missed';
   const line = lines.find((l) => l.startsWith(`${kpi}: ${r.value} `));
   if (!line?.includes(verdict)) fail(`the report needs a line "${kpi}: ${r.value} …" that says "${verdict}"`);
   console.log(`tab3-checks: ${kpi} ${r.value}, ${verdict} (${r.at})`);
 }
 
+/** Why the review of `step`, the second or later one of its list, does not close the gap to the one before; or null. */
+function sinceFault(step) {
+  const ids = Object.values(required()).find((list) => list.includes(step)) ?? [];
+  const before = ids[ids.indexOf(step) - 1];
+  if (!before) return null;
+  const told = new RegExp(`^Since ${before}: .{20,}`, 'm').test(text(`autobuild/reports/${step}.review.md`));
+  return told ? null : `autobuild/reports/${step}.review.md lacks the line "Since ${before}: <what changed in the files it reviewed, and whether that is right>"`;
+}
 /** Why the required review of `step` does not stand, or null. */
 function reviewFault(step) {
   const x = json('autobuild/state.json')?.steps?.[step];
@@ -265,6 +364,8 @@ function reviewFault(step) {
   if (x.review !== 'applied') return `the required review of ${step} was not made (state.json says "${x.review}")`;
   const model = /^Model: (fable|opus)\b/m.exec(text(`autobuild/reports/${step}.review.md`))?.[1];
   if (!model) return `autobuild/reports/${step}.review.md has no line "Model: …"`;
+  const gap = sinceFault(step);
+  if (gap) return gap;
   return model === 'opus' ? opusFault(step) : null;
 }
 /** Why Opus may not stand in for Fable in the review of `step`, or null. */
@@ -319,9 +420,9 @@ function editPlan(allowed, change, idle = false) {
 }
 
 const [command, ...args] = process.argv.slice(2);
-// TAB1's plan, reports and records may lie in the same folders: nothing of them is ever taken for ours.
+// The plans, reports and records of TAB1 and TAB2 may lie in the same folders: nothing of them is ever taken for ours.
 if (
-  ['needs', 'report', 'verify-run', 'verified', 'reading', 'review-f', 'added-only', 'opus', 'found'].includes(command) &&
+  ['needs', 'report', 'verify-run', 'verified', 'reading', 'review-f', 'added-only', 'tab2-files', 'opus', 'found'].includes(command) &&
   !/^TAB3S[0-9]{2}[a-z]?(\.review)?$/.test(args[0] ?? '')
 ) {
   fail(`${command} is asked for a step of TAB3, not for "${args[0] ?? ''}"`);
@@ -331,17 +432,18 @@ if (command === 'needs') {
   const { notes, steps } = planOf();
   if (!steps.some((s) => s.id === step)) fail(`no step ${step}`);
   const place = (id) => steps.findIndex((s) => s.id === id);
-  for (const id of Object.values(required())) {
+  for (const id of requiredSteps()) {
     if (place(id) < 0) fail(`notes.required_reviews names ${id}, which is no step`);
     const fault = place(id) < place(step) ? reviewFault(id) : null;
     if (fault) fail(`${step} may not be built yet: ${fault}`);
   }
   const c = current();
-  const isDue = c?.phase === 'review' && Object.values(required()).includes(c.id);
+  const isDue = c?.phase === 'review' && requiredSteps().includes(c.id);
   if (planOf().models.includes('fable') && !isDue) fail('Fable is still switched on: tab3-checks.mjs fable off <step>');
   const wants = [
     ...(Object.hasOwn(notes.needs_tab7, step) ? ['TAB7'] : []),
     ...(Object.hasOwn(notes.needs_tab1, step) ? notes.needs_tab1[step].steps : []),
+    ...(Object.hasOwn(notes.needs_tab2, step) ? ['TAB2'] : []),
   ];
   if (wants.length === 0 && !Object.hasOwn(notes.early_steps, step)) fail(`the plan does not say what ${step} needs`);
   for (const part of wants) {
@@ -377,6 +479,8 @@ if (command === 'needs') {
   const changed = git(['status', '--porcelain', '-uall', '--', ...args.map((p) => `:(top,glob)${p}`)]);
   if (changed) fail(`not a file of this step:\n${changed}`);
   console.log(`tab3-checks: nothing changed under ${args.length} paths of others`);
+} else if (command === 'tab2-files') {
+  checkTab2Files(args[0]);
 } else if (command === 'names') {
   const [file, ...words] = args;
   const have = text(file);
@@ -435,7 +539,7 @@ if (command === 'needs') {
   else {
     const changed = git(['diff-tree', '-r', '--name-only', seen, now]);
     if (!inReviewOf(step)) fail(`code changed after the full verify, run it again:\n${changed}`);
-    if (!Object.values(required()).includes(step)) {
+    if (!requiredSteps().includes(step)) {
       console.log(`tab3-checks: changed by the review, covered by the next full run:\n${changed}`);
     } else if (fullRun(`${step}.review`, `autobuild/reports/${step}.review.md`) !== now) {
       fail(`code changed after the full verify of the review, run it again:\n${changed}`);
@@ -445,16 +549,18 @@ if (command === 'needs') {
   checkReading(...args);
 } else if (command === 'review-f') {
   const [step] = args;
-  if (!Object.values(required()).includes(step)) fail(`${step} has no required review`);
+  if (!requiredSteps().includes(step)) fail(`${step} has no required review`);
   if (!inReviewOf(step)) console.log(`tab3-checks: not in the review of ${step}`);
   else {
     const report = text(`autobuild/reports/${step}.review.md`);
     for (const frozen of ['packages/db/test/contract/platform-api.test.ts', 'docs/contracts/tenancy.md']) {
-      if (step === required().guard && !report.includes(frozen)) fail(`the review report does not name ${frozen}`);
+      if (required().guard.includes(step) && !report.includes(frozen)) fail(`the review report does not name ${frozen}`);
     }
     if (!/^Own fault: .{20,}/m.test(report)) fail('the review report lacks "Own fault: <what was planted, what saw it>"');
     const model = /^Model: (fable|opus)\b/m.exec(report)?.[1];
     if (!model) fail('the review report lacks the line "Model: fable" or "Model: opus"');
+    const gap = sinceFault(step);
+    if (gap) fail(gap);
     const planned = planOf().steps.find((x) => x.id === step).review.model;
     if (model !== planned) fail(`the report says ${model}, the plan ran the review on ${planned}`);
     const fault = model === 'opus' ? opusFault(step) : null;
@@ -477,12 +583,16 @@ if (command === 'needs') {
     (plan) => Object.assign(plan.steps.find((x) => x.id === id), { model: 'opus', effort: 'high' }),
   );
 } else if (command === 'reviewed') {
-  const step = required()[args[0]] ?? fail(`usage: reviewed ${Object.keys(required()).join('|')}`);
-  const fault = reviewFault(step);
-  if (fault) fail(fault);
-  console.log(`tab3-checks: the required review of ${step} was made`);
+  const steps = required()[args[0]] ?? fail(`usage: reviewed ${Object.keys(required()).join('|')}`);
+  for (const step of steps) {
+    const fault = reviewFault(step);
+    if (fault) fail(fault);
+  }
+  console.log(`tab3-checks: the required review of ${steps.join(' and ')} was made`);
 } else if (command === 'same-as-reviewed') {
-  const step = required()[args[0]] ?? fail(`usage: same-as-reviewed ${Object.keys(required()).join('|')}`);
+  const steps = required()[args[0]] ?? fail(`usage: same-as-reviewed ${Object.keys(required()).join('|')}`);
+  // The last one read what had changed since the one before it (`sinceFault`).
+  const step = steps.at(-1);
   const seen = [`${step}.review`, step].map((run) => json(`autobuild/reports/${run}.verify.json`)?.tree);
   const now = codeTree();
   if (!seen.includes(now)) {
@@ -502,8 +612,8 @@ if (command === 'needs') {
 } else if (command === 'fable') {
   const [way, step, usage] = args;
   const isReading = /^[0-9]{1,3}(\.[0-9]+)?$/.test(usage ?? '');
-  if (!['on', 'skip', 'off'].includes(way) || !Object.values(required()).includes(step)) {
-    fail(`usage: fable on|skip|off ${Object.values(required()).join('|')} [usage %|unreadable]`);
+  if (!['on', 'skip', 'off'].includes(way) || !requiredSteps().includes(step)) {
+    fail(`usage: fable on|skip|off ${requiredSteps().join('|')} [usage %|unreadable]`);
   }
   if (way === 'on' && !(isReading && Number(usage) < FABLE_CEILING)) fail(`fable on needs a reading under ${FABLE_CEILING}`);
   if (way === 'skip' && usage !== 'unreadable' && !(isReading && Number(usage) >= FABLE_CEILING)) {
@@ -528,6 +638,6 @@ if (command === 'needs') {
   );
 } else {
   fail(
-    'commands: needs, reviewed, same-as-reviewed, found, told, report, passed, untouched, names, attacks, verified, reading, review-f, added-only, opus, fable',
+    'commands: needs, reviewed, same-as-reviewed, found, told, report, passed, untouched, tab2-files, names, attacks, verified, reading, review-f, added-only, opus, fable',
   );
 }
