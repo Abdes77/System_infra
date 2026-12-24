@@ -1377,6 +1377,7 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
    - Confirm: `pnpm test:live intake-<vendor>` passes.
 12.TIMP-4 (after item 5.5, the AI key) **Run the live AI evaluations of the import**: `pnpm ai:eval --task intake.map --live`, later `--task intake.extract --live`. Without a model key their figures are marked "not live".
    - Confirm: the reports are under `docs/ai-eval/`, and `intake.ai` is switched on only after them.
+   - If answers of `intake.map` take over 20 s, lower `MAX_COLUMNS_ASKED` first (12, to 8; `packages/server/src/intake/ai-map-request.ts`: shorter answers, more calls); after the run `node tools/kpi/intake-map.mjs --step <id> --report <file>` writes KIMP2.
 12.TIMP-5 **The vendors' documentation sites cannot be reached from the build machines.** Before a connection is switched on, someone who can open them checks what its note marks as not read at the source, or the live check of 12.TIMP-3 proves it.
    - Confirm: the open points of the vendor's note are ticked or corrected.
 12.TIMP-6 (Claude, before `intake.files` is switched on for customers) **Check the files of an import once with a real export bundle** (12.TIMP-2) and the live scanner (item 2.13); for each connected platform, download one file with the test account.
@@ -1385,6 +1386,7 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
    - Confirm: no value typed here was lost, and the vendor's settings no longer list the access.
 12.TIMP-8 (**owner, with the privacy notice**) **Add two sentences for the import**: column names, never contents, may be shared as a learned profile if an administrator allows it; and a trial period reads the old system on a schedule. The other lines for the notice are in `docs/design/part-40.md`, section 11.
    - Confirm: both sentences are in the published notice.
+   - For the privacy note, mapping a file: column names (and table names and the kinds of columns) and at most 5 example values a column go to the AI provider, with counts and formats read off them; 20 whole rows a sheet only if an administrator allows it (`rows`); nothing of the cells with `names`; nothing at all when switched off. The administrator's setting `ai.sends` is the import core's (TIMPS1) and not built yet.
 12.TIMP-9 (**owner**) **Decide how hostile documents are read** (question D12 of `docs/OPEN_QUESTIONS.md`): allow one named file to start a separate process, run a separate small service, or leave documents and photos out for now. Imports from files and from connected platforms do not wait for this.
    - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. Until then `intake.documents` stays off.
 
