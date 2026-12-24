@@ -36,6 +36,7 @@ export interface PageOptions {
   baseUrl?: string;
   key?: string;
   random?: () => number;
+  nameRequired?: boolean;
   /** Stands between the page and the server. */
   through?: (handle: Handle) => Handle;
 }
@@ -142,6 +143,7 @@ export function createWorld() {
       fetch,
       clock,
       ...(options.random ? { random: options.random } : {}),
+      ...(options.nameRequired === undefined ? {} : { nameRequired: options.nameRequired }),
     });
     const told: { messages: readonly WidgetMessage[]; status: WidgetStatus }[] = [];
     client.onMessages((messages, status) => told.push({ messages, status }));

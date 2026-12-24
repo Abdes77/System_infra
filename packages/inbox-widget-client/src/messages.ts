@@ -59,6 +59,10 @@ export interface MessageList {
   remove(own: OwnMessage): void;
   /** A page of the list; `more` when it says there is more to ask. True if it holds a new id. */
   take(items: readonly WidgetListItem[], more: boolean): boolean;
+  /** Everything listed so far was shown to the visitor. */
+  show(): void;
+  /** Something by the team or the assistant was listed since. */
+  unread(): boolean;
   /** A new session: the server's messages of the old one are out of reach. */
   forget(): void;
   /** Perhaps another session: the next page tells whether the list goes on or is replaced. */
@@ -72,6 +76,8 @@ export function createMessageList(): MessageList {
   const ownIds = new Set<string>();
   let locals = 0;
   let tick = 0;
+  /** The tick of the last `show`. */
+  let shown = 0;
   /** Counts the sessions, as far as the client can tell them apart. */
   let session = 0;
   /** Messages sent to a session before this one cannot appear in the list any more. */
@@ -172,6 +178,10 @@ export function createMessageList(): MessageList {
       match();
       return news;
     },
+    show() {
+      shown = tick;
+    },
+    unread: () => [...listed.values()].some((e) => e.tick > shown && e.item.author !== 'customer'),
     forget() {
       doubtful = false;
       reachable = ++session;

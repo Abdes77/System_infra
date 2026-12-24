@@ -47,6 +47,8 @@ export interface ContractTarget {
   fillMessages(token: string, count: number): Promise<void>;
   /** Closes the conversation that holds this message. */
   closeConversation(messageId: string): Promise<void>;
+  /** How many sessions the server has made so far. */
+  sessions(): Promise<number>;
 }
 
 export interface ContractCase {
@@ -839,6 +841,24 @@ async function closedCase(t: ContractTarget): Promise<void> {
   equal((await list(t, resumed.token)).ids, [next], 'the list after the resume');
 }
 
+async function lookCase(t: ContractTarget): Promise<void> {
+  const s = await session(t);
+  const first = await stored(t, s.token, 'before the cursor');
+  const { cursor } = await list(t, s.token);
+  const reply = await t.reply(first, 'after the cursor', 'member', 'sent');
+  const before = await t.sessions();
+  check(before > 0, 'the sessions to be counted', before);
+  for (let i = 0; i < 2; i++) {
+    equal((await list(t, s.token, cursor)).ids, [reply.id], 'the list after the cursor');
+  }
+  equal(await t.sessions(), before, 'the number of sessions after a list');
+  advance(t, TOKEN_TTL_MS + 60_000);
+  const path = listPath(`?${new URLSearchParams({ after: cursor })}`);
+  const late = await send(t, { method: 'GET', path, token: s.token });
+  await refused(late, 'a list after the cursor with an ended token');
+  equal(await t.sessions(), before, 'the number of sessions after a refused list');
+}
+
 const contract = (id: string, title: string, run: ContractCase['run']): ContractCase => ({
   id,
   title,
@@ -865,4 +885,5 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
   contract('W17', 'body over 2 MiB', tooLargeCase),
   contract('W18', 'the limiter in memory', addressLimitCase),
   contract('W19', 'a closed conversation', closedCase),
+  contract('W20', 'a list after a cursor makes no session', lookCase),
 ];

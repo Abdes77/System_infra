@@ -3,6 +3,7 @@ export {
   type WidgetClient,
   type WidgetClientOptions,
   type WidgetListener,
+  type WidgetPeek,
   type WidgetStart,
   type WidgetStatus,
 } from './client.ts';

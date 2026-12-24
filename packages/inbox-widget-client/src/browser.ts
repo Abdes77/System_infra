@@ -1,4 +1,5 @@
-// The entry of the script a customer's website loads (tools/build/widget.mjs): the client with the
+// The entry of the script a customer's website loads (tools/build/widget.mjs), and
+// `@erp/inbox-widget-client/browser` for the chat that bundles the client: the client with the
 // page's own storage, fetch, timers, clock and chance. It is the only file of the package that
 // names a global, and it does nothing until the page calls `createClient`.
 
@@ -31,10 +32,18 @@ function pageStorage(): StoragePort {
   };
 }
 
-export function createClient({ baseUrl, key }: { baseUrl: string; key: string }): WidgetClient {
+export interface CreateClientOptions {
+  baseUrl: string;
+  key: string;
+  /** No conversation begins without a name (`WidgetClientOptions`). */
+  nameRequired?: boolean;
+}
+
+export function createClient({ baseUrl, key, nameRequired }: CreateClientOptions): WidgetClient {
   return createWidgetClient({
     baseUrl,
     key,
+    nameRequired: nameRequired === true,
     storage: pageStorage(),
     fetch: (url, init) => page.fetch(url, init),
     clock: {

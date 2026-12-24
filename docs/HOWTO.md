@@ -2187,6 +2187,13 @@ A failed `start` leaves the status `idle`, or `refused`.
 
 **8. When a contract test goes red** (`pnpm test packages/inbox-widget-client packages/server/test/inbox/widget/client-contract.test.ts`), the server and the client differ. Decide which is meant. If the server's change is meant, change in this order: the case (`src/testing/contract-cases.ts`), the fake (`src/testing/fake-server.ts`), the client (`src/`), and write a `contract drift:` line in `docs/DECISIONS.md`. Never loosen a case to get a pass.
 
+**9. Look without a session, and require a name** (TUI18S13). Both are optional; without them nothing above changes.
+
+- `chat.hasStoredSession()` says whether this visitor was here before; it makes no call. `await chat.peek()` makes at most one `GET` and never a session, and answers `{ alive, unread }`. It never rejects: a refusal and being offline both answer `false` for both. During a conversation it answers from memory. Call it for an unread mark before the chat is opened.
+- What counts as read is what was listed while the client was visible. A client starts visible, so call `setVisible(false)` while the chat is closed.
+- `createClient({ baseUrl, key, nameRequired: true })`: where a new session would begin without a name, the status becomes `profile` (a `start` then resolves with `resumed: false`). Nothing is sent, listed or timed until `start({ name, ... })`; then the waiting messages go out in order. `start` without a name is `invalid_input`, field `name`. Such a pair costs two of the 10 new sessions an hour.
+- Code with a bundler takes this `createClient` from `@erp/inbox-widget-client/browser`.
+
 **Known limits.**
 
 - While one message is stuck on its way the server repeats the ones after it; the client drops the repeats, but more than 100 newer messages do not show until it is settled.

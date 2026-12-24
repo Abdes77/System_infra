@@ -2,6 +2,11 @@
 // site a refusal cannot be told from being offline (autobuild/archive/TWEM/steps/TWEM-wire.md, section 3), so
 // failed lists lead to a session check, whose answer says whether the session still lives.
 //
+// Resuming goes through `POST session`, and with an ended token the server starts a new session
+// instead, without a name; a name can only be given when a session begins. A page that wants one
+// (`nameRequired`) therefore pays such a visitor twice: the empty session, thrown away, and the one
+// with the start form. That is two of the 10 new sessions an hour an address has.
+//
 // Ported from the owner's repository Abdes77/customer-support, branch claude/autobuild, commit
 // 5e75fe36b576617e6b0c1c77781239d5c18196c1, packages/widget-embed/src/browser/main.ts
 // (`startSession`, `schedule`, `poll`, `post` and `sendText` in `boot`).
@@ -19,9 +24,23 @@ import { createMessageList, type OwnMessage, type WidgetMessage } from './messag
 import type { ClockPort, FetchPort, StoragePort } from './ports.ts';
 import { createTokenStore } from './store.ts';
 import { createTransport, type Outcome } from './transport.ts';
-import { AFTER_MAX, type ListResponse, type PostResponse, type SessionResponse } from './wire.ts';
+import {
+  AFTER_MAX,
+  LIST_LIMIT,
+  type ListResponse,
+  type PostResponse,
+  type SessionResponse,
+} from './wire.ts';
 
-export type WidgetStatus = 'idle' | 'starting' | 'live' | 'reconnecting' | 'refused' | 'stopped';
+/** `profile`: only with `nameRequired`; the conversation waits for a `start` with a name. */
+export type WidgetStatus =
+  | 'idle'
+  | 'starting'
+  | 'live'
+  | 'reconnecting'
+  | 'profile'
+  | 'refused'
+  | 'stopped';
 
 export interface WidgetClientOptions {
   /** The origin of the API. */
@@ -33,6 +52,11 @@ export interface WidgetClientOptions {
   clock: ClockPort;
   /** 0 to 1: spreads each backoff by 20 % either way. Without it nothing is spread. */
   random?: () => number;
+  /**
+   * No conversation begins without a name: where a new session would, the status is `profile` and
+   * everything waits for `start` with one.
+   */
+  nameRequired?: boolean;
 }
 
 export interface WidgetStart {
@@ -42,9 +66,21 @@ export interface WidgetStart {
   profileTaken: boolean;
 }
 
+export interface WidgetPeek {
+  /** The stored session answered. A refusal and a lost connection look alike: both are false. */
+  alive: boolean;
+  /** Something by the team or the assistant came that the visitor was not shown. */
+  unread: boolean;
+}
+
 export type WidgetListener = (messages: readonly WidgetMessage[], status: WidgetStatus) => void;
 
 export interface WidgetClient {
+  /** This visitor was here before, as far as the storage knows. Makes no call. */
+  hasStoredSession(): boolean;
+  /** Looks once whether something new came in, and never makes a session. It never rejects. */
+  peek(): Promise<WidgetPeek>;
+  /** With `nameRequired` it may end in the status `profile`: then it is called again with a name. */
   start(profile?: WidgetProfile): Promise<WidgetStart>;
   send(text: string): Promise<{ messageId: string }>;
   /** Sends a `failed` message again, as a new send in its place. */
@@ -112,6 +148,8 @@ interface Job {
 interface Run {
   /** The first session call was good. */
   started: boolean;
+  /** Nothing goes out until `start` is called with a name. */
+  held: boolean;
   abort: AbortController;
   jobs: Job[];
   posting: boolean;
@@ -184,7 +222,7 @@ function errorOf(
 }
 
 export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
-  const { key, clock, random = () => 0.5 } = options;
+  const { key, clock, random = () => 0.5, nameRequired = false } = options;
   const origin = parseBaseUrl(options.baseUrl);
   if (!isWidgetKey(key)) throw new TypeError('invalid_key');
   const store = createTokenStore({ storage: options.storage, origin, key });
@@ -200,10 +238,15 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
   let profile: WidgetProfile = {};
   let token: string | null = null;
   let cursor = '';
+  /** The walk through the list has reached its end at `cursor`, unless that is empty again. */
+  let caughtUp = false;
+  /** The stored entry of that moment: when it differs, another tab may have been further since. */
+  let storedThen = '';
   /** When the last session call was good. */
   let sessionAt = 0;
   /** A new session no messages call has worked with yet: until one does, no check may make another. */
   let unproven = false;
+  let peeking: { answer: Promise<WidgetPeek>; abort: AbortController } | null = null;
 
   // --- The listeners ---------------------------------------------------------------------------
 
@@ -284,11 +327,50 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
 
   // --- The session -----------------------------------------------------------------------------
 
-  const askSession = (r: Run, offered: string | null): Promise<Outcome<SessionResponse>> =>
-    transport.session(
-      { key, ...(offered === null ? {} : { token: offered }), ...profile },
+  interface Asked {
+    outcome: Outcome<SessionResponse>;
+    /** The start form that went with it. */
+    sent: WidgetProfile;
+    /** A new session without the name the page wants. */
+    nameless: boolean;
+  }
+
+  async function askSession(r: Run, offered: string | null): Promise<Asked> {
+    const sent = profile;
+    const outcome = await transport.session(
+      { key, ...(offered === null ? {} : { token: offered }), ...sent },
       r.abort.signal,
     );
+    const nameless =
+      nameRequired && outcome.kind === 'ok' && !outcome.value.resumed && sent.name === undefined;
+    // The name came during the call.
+    if (nameless && profile.name !== undefined) return askSession(r, null);
+    return { outcome, sent, nameless };
+  }
+
+  const storedNow = (): string => `${store.read()} ${store.seen()}`;
+
+  /** Nothing of a nameless new session is used: everything waits for a `start` with a name. */
+  const hold = (r: Run, greeting: string, offered: string | null): SessionInfo => {
+    // The token offered is dead; one another tab has stored since is not ours to take away.
+    if (store.read() === offered) store.clear();
+    // A send under way with the old token must not lead to a session check.
+    token = null;
+    info = null;
+    list.forget();
+    cursor = '';
+    // The other two pauses ended with the check.
+    r.pollHold.clear();
+    r.held = true;
+    r.recovering = false;
+    r.renewing = false;
+    r.owed = false;
+    r.failures = 0;
+    r.unreachable = 0;
+    r.checks = 0;
+    status = 'profile';
+    return { greeting, resumed: false, stored: null };
+  };
 
   /** A good session call: which conversation goes on, and from where. */
   const accept = (
@@ -307,7 +389,8 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
       cursor = '';
     }
     token = value.token;
-    store.write(token);
+    store.write(token, resumed ? store.seen() : null);
+    r.held = false;
     sessionAt = clock.now();
     r.unlisted = true;
     status = 'live';
@@ -317,22 +400,28 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     return info;
   };
 
-  /** The first session call of a run. */
+  /** The first session call of a run, and the one that ends the wait for a name. */
   async function open(r: Run): Promise<SessionInfo> {
     const offered = store.read();
-    const sent = profile;
-    const outcome = await askSession(r, offered);
+    const { outcome, sent, nameless } = await askSession(r, offered);
     if (run !== r) throw new WidgetClientError('stopped');
     starting = null;
+    if (r.held) status = 'profile';
     if (outcome.kind !== 'ok') {
-      run = null;
-      status = outcome.kind === 'refused' ? 'refused' : 'idle';
+      if (outcome.kind === 'refused') end(r, 'refused');
+      else if (!r.held) {
+        run = null;
+        status = 'idle';
+      }
       publish();
       throw errorOf(outcome);
     }
-    const answer = accept(r, outcome.value, offered, sent);
+    const answer = nameless
+      ? hold(r, outcome.value.greeting, offered)
+      : accept(r, outcome.value, offered, sent);
     r.started = true;
     poll(r);
+    pump(r);
     publish();
     return answer;
   }
@@ -353,8 +442,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     endList(r);
     // Another tab may have a newer session.
     const offered = store.read() ?? token;
-    const sent = profile;
-    const outcome = await askSession(r, offered);
+    const { outcome, sent, nameless } = await askSession(r, offered);
     if (run !== r) return;
     r.checking = false;
     r.checkedAt = clock.now();
@@ -365,6 +453,10 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     }
     const soon = r.checkSoon && outcome.kind !== 'ok';
     r.checkSoon = false;
+    if (outcome.kind === 'ok' && nameless) {
+      hold(r, outcome.value.greeting, offered);
+      return publish();
+    }
     let wait: number;
     if (outcome.kind === 'limited') wait = Math.max(outcome.retryAfterMs, CHECK_BACKOFF.first);
     else {
@@ -423,7 +515,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
 
   /** Asks for the list now, or as soon as it may. */
   function poll(r: Run): void {
-    if (run !== r || r.recovering || r.checking) return;
+    if (run !== r || r.held || r.recovering || r.checking) return;
     if (r.listing || r.pollHold.running) {
       r.askAgain = true;
       return;
@@ -458,6 +550,11 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     cursor = lengthOf(given) > AFTER_MAX ? asked : given;
     const moved = cursor !== asked;
     const news = list.take(items, moved);
+    caughtUp = !moved || items.length < LIST_LIMIT;
+    // A page closed on the way must not leave an older place than the one stored.
+    if (visible) list.show();
+    if (visible && caughtUp) store.see(cursor);
+    if (caughtUp) storedThen = storedNow();
     // Repeats behind a message that is stuck are no reason to ask without a pause.
     r.pages = moved && (items.length === 0 || news) ? r.pages + 1 : 0;
     if (r.askAgain || (r.pages > 0 && r.pages <= PAGES_AT_ONCE)) poll(r);
@@ -497,7 +594,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
   /** Sends the first waiting message, unless one is under way or the session has to come first. */
   function pump(r: Run): void {
     const job = r.jobs[0];
-    if (run !== r || !job || r.posting || r.recovering || r.checking) return;
+    if (run !== r || !job || r.held || r.posting || r.recovering || r.checking) return;
     if (renewDue()) renew(r);
     else void post(r, job, token as string);
   }
@@ -546,18 +643,41 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
       publish();
     });
 
+  // --- A look without a session ----------------------------------------------------------------
+
+  /** During a conversation; null without one. */
+  const remembered = (): WidgetPeek | null =>
+    run?.started && !run.held
+      ? { alive: true, unread: store.seen() !== cursor && list.unread() }
+      : null;
+
+  async function look(signal: AbortSignal): Promise<WidgetPeek> {
+    const bearer = store.read();
+    if (bearer === null) return { alive: false, unread: false };
+    const outcome = await transport.list(bearer, store.seen() ?? '', signal);
+    // A conversation that began meanwhile knows better.
+    const known = remembered();
+    if (known) return known;
+    if (outcome.kind !== 'ok') return { alive: false, unread: false };
+    return { alive: true, unread: outcome.value.items.some((i) => i.author !== 'customer') };
+  }
+
   // --- What the page calls ---------------------------------------------------------------------
 
   async function begin(given: WidgetProfile | undefined): Promise<WidgetStart> {
     const checked = checkProfile(given);
+    if (run?.held && !starting && checked.name === undefined) {
+      throw new WidgetClientError('invalid_input', { field: 'name' });
+    }
     if (!isEmpty(checked)) profile = checked;
     const mine = profile;
-    let answer = run?.started ? info : null;
+    let answer = run?.started && !run.held ? info : null;
     if (!answer) {
       let shared = starting;
       if (!shared) {
-        run = {
+        run ??= {
           started: false,
+          held: false,
           abort: new AbortController(),
           jobs: [],
           posting: false,
@@ -592,6 +712,24 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
   }
 
   return {
+    hasStoredSession: () => store.read() !== null,
+    async peek() {
+      const known = remembered();
+      if (known) return known;
+      if (!peeking) {
+        const abort = new AbortController();
+        const mine = {
+          abort,
+          answer: look(abort.signal)
+            .catch(() => ({ alive: false, unread: false }))
+            .finally(() => {
+              if (peeking === mine) peeking = null;
+            }),
+        };
+        peeking = mine;
+      }
+      return peeking.answer;
+    },
     async start(given) {
       const before = run;
       try {
@@ -640,6 +778,8 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
       const r = run;
       if (!r?.started) return;
       if (value) {
+        list.show();
+        if (caughtUp && storedNow() === storedThen) store.see(cursor);
         if (r.recovering || r.checking) hurry(r);
         else poll(r);
       } else if (!same && r.pollPause.running) {
@@ -647,6 +787,8 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
       }
     },
     stop() {
+      peeking?.abort.abort();
+      peeking = null;
       if (run) end(run, 'stopped');
       status = 'stopped';
       publish();

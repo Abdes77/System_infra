@@ -392,6 +392,7 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
     async closeConversation(messageId) {
       holding(messageId).conversation.closed = true;
     },
+    sessions: async () => sessions.length,
     messages: () => all.map(({ id, author, body }) => ({ id, author, body })),
     setOffline(value) {
       offline = value;

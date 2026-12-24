@@ -17,9 +17,9 @@ describe('the contract against the fake', () => {
   // One server for all cases, as TWEMS05 has one real server.
   const fake = createFakeWidgetServer();
 
-  it('has the 19 cases in order', () => {
+  it('has the 20 cases in order', () => {
     expect(CONTRACT_CASES.map((c) => c.id)).toEqual(
-      Array.from({ length: 19 }, (_, i) => `W${String(i + 1).padStart(2, '0')}`),
+      Array.from({ length: 20 }, (_, i) => `W${String(i + 1).padStart(2, '0')}`),
     );
   });
 
@@ -353,6 +353,18 @@ const MUTANTS: [string, string, Mutant][] = [
           return all ? { ...body, items: [...known.values()] } : body;
         });
       };
+    },
+  ],
+  [
+    'a list that starts a session when it is asked after a cursor',
+    'W20',
+    (inner, fake) => async (request) => {
+      if (request.method === 'GET' && new URL(request.url).searchParams.has('after')) {
+        const headers = { origin: request.headers.get('origin') ?? '' };
+        const body = JSON.stringify({ key: fake.key });
+        await inner(new Request(`${fake.base}${SESSION_PATH}`, { method: 'POST', headers, body }));
+      }
+      return inner(request);
     },
   ],
 ];

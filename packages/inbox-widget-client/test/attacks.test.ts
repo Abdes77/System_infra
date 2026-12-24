@@ -376,7 +376,7 @@ describe('a poisoned storage', () => {
     expect(storage.entries.size).toBe(foreign.size + 1);
   });
 
-  it('attack-storage: only the token is ever stored', async () => {
+  it('attack-storage: only the token and the opaque cursor are ever stored', async () => {
     const w = createWorld();
     const inner = memoryStorage();
     const written: [string, string][] = [];
@@ -388,8 +388,8 @@ describe('a poisoned storage', () => {
       },
     };
     const p = w.page({ storage });
-    await p.open({ name: 'Ada', email: 'ada@example.com', phone: '+31 6 1234' });
-    await p.say('hello');
+    await p.open({ name: 'Adaline-Byron', email: 'ada@example.com', phone: '+31 6 1234' });
+    await p.say('hello-there');
     p.wire.via = lost;
     await rejection(p.client.send('failed words'));
     p.wire.via = passOn;
@@ -400,11 +400,27 @@ describe('a poisoned storage', () => {
     expect(written.length).toBeGreaterThan(3);
     for (const [name, value] of written) {
       expect(name).toBe(nameOf(w));
-      expect(JSON.parse(value)).toEqual({
+      const kept = JSON.parse(value);
+      expect(kept).toEqual({
         v: 1,
         token: expect.stringMatching(/^[A-Za-z0-9._-]+$/),
+        ...('seen' in kept ? { seen: expect.stringMatching(/^[A-Za-z0-9_-]{1,200}$/) } : {}),
       });
+      const typed = [
+        'Adaline-Byron',
+        'ada@example.com',
+        '+31 6 1234',
+        'hello-there',
+        'failed words',
+      ];
+      for (const word of typed) {
+        expect(value).not.toContain(word);
+      }
     }
+    // Both forms were written: a new session's without a cursor, a shown one's with it.
+    expect(new Set(written.map(([, value]) => 'seen' in JSON.parse(value)))).toEqual(
+      new Set([false, true]),
+    );
   });
 
   it('attack-storage: a storage that answers with something else than text does not crash', async () => {

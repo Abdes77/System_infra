@@ -1,6 +1,6 @@
 // The website chat's contract against the real routes and database (track TWEM, step TWEMS05). The
 // browser package `@erp/inbox-widget-client` was built against a fake of these routes. This file
-// runs its 19 contract cases, which the fake passes too, on the real ones, compares its constants
+// runs its 20 contract cases, which the fake passes too, on the real ones, compares its constants
 // and its rules for texts and the start form with the server's own, and lets the client itself talk
 // to them through a browser's CORS rules. Red here means that the contract moved: the case, the
 // fake and the client change together, so that both servers still pass the same cases.
@@ -97,6 +97,17 @@ async function conversationOf(messageId: string): Promise<string> {
   return row.id;
 }
 
+/** The rows of sessions the channel has. */
+async function sessionsOfChannel(): Promise<number> {
+  const [row] = await rows<{ n: number }>(
+    t,
+    `select count(*)::int as n from tenant.inbox_widget_sessions
+      where tenant_id = $1::uuid and channel_id = $2::uuid`,
+    [ch.id],
+  );
+  return row?.n as number;
+}
+
 /** The real app over the tenant's database, with a clock of its own for tokens and sessions. */
 function realTarget(): ContractTarget {
   let moved = 0;
@@ -158,6 +169,7 @@ function realTarget(): ContractTarget {
         ),
       );
     },
+    sessions: sessionsOfChannel,
   };
 }
 
@@ -285,7 +297,12 @@ describe('the client on a website', () => {
    * One load of the page: the client behind `browserFetch`, with a clock whose timers run when the
    * test lets time pass. The visitor's clock knows nothing of what `advance` does to the server's.
    */
-  function openPage(server: ContractTarget, entries: Map<string, string>, ip: string) {
+  function openPage(
+    server: ContractTarget,
+    entries: Map<string, string>,
+    ip: string,
+    nameRequired = false,
+  ) {
     let now = Date.now();
     let nextId = 1;
     let underWay = 0;
@@ -332,6 +349,7 @@ describe('the client on a website', () => {
       storage,
       fetch,
       clock,
+      nameRequired,
     });
     let messages: readonly WidgetMessage[] = [];
     let status: WidgetStatus = 'idle';
@@ -369,16 +387,6 @@ describe('the client on a website', () => {
       },
     };
   }
-
-  const sessionsOfChannel = async (): Promise<number> => {
-    const [row] = await rows<{ n: number }>(
-      t,
-      `select count(*)::int as n from tenant.inbox_widget_sessions
-        where tenant_id = $1::uuid and channel_id = $2::uuid`,
-      [ch.id],
-    );
-    return row?.n as number;
-  };
 
   it('client-real: start, send, a reply, a reload with the token, and one new session after the end', async () => {
     const server = realTarget();
@@ -439,5 +447,96 @@ describe('the client on a website', () => {
     ]);
     expect(await sessionsOfChannel()).toBe(before + 2);
     second.client.stop();
+  });
+
+  it('client-real: a look says what is new, and makes no session, also with an ended token', async () => {
+    const server = realTarget();
+    const entries = new Map<string, string>();
+    const ip = address();
+    const nobody = openPage(server, entries, ip);
+    expect(await nobody.client.peek()).toEqual({ alive: false, unread: false });
+    expect(nobody.calls).toEqual([]);
+
+    const first = openPage(server, entries, ip);
+    await first.client.start({ name: 'Grace Hopper' });
+    const { messageId } = await first.client.send('hello');
+    await server.store(messageId);
+    await first.pass(4 * SECOND);
+    first.client.stop();
+    const stored = () => JSON.parse([...entries.values()][0] as string) as Record<string, string>;
+    expect(stored()).toEqual({
+      v: 1,
+      token: expect.any(String),
+      seen: expect.stringMatching(/^[A-Za-z0-9_-]{1,200}$/),
+    });
+
+    const held = stored();
+    const before = await sessionsOfChannel();
+    const look = async () => {
+      const page = openPage(server, entries, ip);
+      const answer = await page.client.peek();
+      return { answer, calls: page.calls };
+    };
+    expect(await look()).toEqual({
+      answer: { alive: true, unread: false },
+      calls: ['GET messages 200'],
+    });
+    await server.reply(messageId, 'good morning', 'ai', 'sent');
+    expect(await look()).toEqual({
+      answer: { alive: true, unread: true },
+      calls: ['GET messages 200'],
+    });
+    expect(stored()).toEqual(held);
+
+    const shows = openPage(server, entries, ip);
+    await shows.client.start();
+    await shows.settle();
+    expect(shows.shown().map((m) => m.body)).toEqual(['hello', 'good morning']);
+    shows.client.stop();
+    expect((await look()).answer).toEqual({ alive: true, unread: false });
+
+    server.advance(wire.TOKEN_TTL_MS + 60 * SECOND);
+    const kept = stored();
+    expect(await look()).toEqual({
+      answer: { alive: false, unread: false },
+      calls: ['GET messages TypeError'],
+    });
+    expect(stored()).toEqual(kept);
+    expect(await sessionsOfChannel()).toBe(before);
+  });
+
+  it('client-real: with an ended token and a name required, one empty session and one with the name', async () => {
+    const server = realTarget();
+    const entries = new Map<string, string>();
+    const ip = address();
+    const first = openPage(server, entries, ip, true);
+    await first.client.start({ name: 'Grace Hopper' });
+    first.client.stop();
+    server.advance(wire.TOKEN_TTL_MS + 60 * SECOND);
+    const before = await sessionsOfChannel();
+
+    const page = openPage(server, entries, ip, true);
+    expect(await page.client.start()).toMatchObject({ resumed: false, profileTaken: false });
+    expect(page.status()).toBe('profile');
+    expect(entries.size).toBe(0);
+    const sent = page.client.send('are you there?');
+    await page.pass(60 * SECOND);
+    expect(page.calls).toEqual(['POST session 200']);
+    expect(await sessionsOfChannel()).toBe(before + 1);
+
+    await page.client.start({ name: 'Grace Hopper' });
+    const { messageId } = await sent;
+    await server.store(messageId);
+    await page.pass(4 * SECOND);
+    expect(page.shown().map((m) => m.body)).toEqual(['are you there?']);
+    expect(await sessionsOfChannel()).toBe(before + 2);
+    const names = await rows<{ name: string | null }>(
+      t,
+      `select profile ->> 'name' as name from tenant.inbox_widget_sessions
+        where tenant_id = $1::uuid and channel_id = $2::uuid order by id desc limit 2`,
+      [ch.id],
+    );
+    expect(names.map((row) => row.name)).toEqual(['Grace Hopper', null]);
+    page.client.stop();
   });
 });

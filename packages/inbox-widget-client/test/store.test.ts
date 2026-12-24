@@ -82,6 +82,68 @@ describe('token store', () => {
     expect(data.has(entry)).toBe(false);
   });
 
+  it('store-seen: the cursor stands beside the token and goes with another one', () => {
+    const { data, storage } = memoryStorage();
+    const store = createTokenStore({ storage, origin, key });
+    expect(store.seen()).toBeNull();
+    store.see('early');
+    expect(data.size).toBe(0);
+    store.write('a.b');
+    store.see('c_-1');
+    expect(data.get(entry)).toBe('{"v":1,"token":"a.b","seen":"c_-1"}');
+    expect([store.read(), store.seen()]).toEqual(['a.b', 'c_-1']);
+    store.write('c.d', store.seen());
+    expect(data.get(entry)).toBe('{"v":1,"token":"c.d","seen":"c_-1"}');
+    store.write('e.f');
+    expect(data.get(entry)).toBe('{"v":1,"token":"e.f"}');
+    expect(store.seen()).toBeNull();
+  });
+
+  it('store-seen: goes to the token another tab stored, and the same cursor is written once', () => {
+    const { data, storage } = memoryStorage();
+    const writes: string[] = [];
+    const store = createTokenStore({
+      storage: {
+        ...storage,
+        setItem: (k, v) => {
+          writes.push(v);
+          storage.setItem(k, v);
+        },
+      },
+      origin,
+      key,
+    });
+    store.write('a.b');
+    createTokenStore({ storage, origin, key }).write('other.tab');
+    store.see('c1');
+    store.see('c1');
+    expect(data.get(entry)).toBe('{"v":1,"token":"other.tab","seen":"c1"}');
+    expect(writes).toHaveLength(2);
+  });
+
+  it('store-seen: 200 characters are kept, and what is no cursor changes nothing', () => {
+    const { data, storage } = memoryStorage();
+    const store = createTokenStore({ storage, origin, key });
+    store.write('a.b');
+    store.see('s'.repeat(200));
+    expect(store.seen()).toBe('s'.repeat(200));
+    const kept = data.get(entry);
+    for (const bad of ['', 's'.repeat(201), 'a b', '<b>', 'c1\n', 'a.b', 'é']) {
+      store.see(bad);
+      expect(data.get(entry), bad).toBe(kept);
+    }
+    store.write('a.b', '<b>');
+    expect(data.get(entry)).toBe('{"v":1,"token":"a.b"}');
+  });
+
+  it('store-seen: with a storage that throws both live in memory', () => {
+    const { storage } = memoryStorage(['get', 'set', 'remove']);
+    const store = createTokenStore({ storage, origin, key });
+    store.write('a.b');
+    store.see('c1');
+    expect([store.read(), store.seen()]).toEqual(['a.b', 'c1']);
+  });
+
   it('store-broken: a storage that throws on every call keeps the token in memory', () => {
     const { storage } = memoryStorage(['get', 'set', 'remove']);
     const store = createTokenStore({ storage, origin, key });

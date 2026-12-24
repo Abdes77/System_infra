@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T21:47:07Z",
   "runner": "01Mqro96RYMy5BxbNMWA2ouj",
   "lean": false,
-  "current": null,
+  "current": {
+    "id": "TUI18S13",
+    "phase": "review",
+    "attempt": 1,
+    "base": "312a8f963d4b90f516b0e2bdefc93928353fbce6",
+    "issued": false,
+    "issued_at": "2026-12-24T19:03:18Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI18S01": {
       "status": "done",
@@ -104,7 +113,10 @@
     },
     "TUI18S13": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/inbox-widget-client packages/server/test/inbox/widget tools/build/test/widget.test.ts"
+      ]
     },
     "TUI18S14": {
       "status": "todo",
@@ -192,6 +204,5 @@
     "TUI18S25"
   ],
   "watchdog": "trig_01FeMPbbYJnvxAbN4YsPQzWF",
-  "runner_started_at": "2026-12-23T21:47:10Z",
-  "reason": "notes for S22 and S24, and one open point of S08"
+  "runner_started_at": "2026-12-23T21:47:10Z"
 }

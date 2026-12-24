@@ -20,7 +20,7 @@ import {
 import { bundleWidget } from '../widget.mjs';
 
 interface Script {
-  createClient(options: { baseUrl: string; key: string }): WidgetClient;
+  createClient(options: { baseUrl: string; key: string; nameRequired?: boolean }): WidgetClient;
 }
 
 let code: string;
@@ -171,6 +171,37 @@ describe('the script of pnpm build:widget', () => {
     expect(texts()).toEqual(['hello (sent)']);
     expect(server.messages().map((m) => m.body)).toEqual(['hello']);
     client.stop();
+  });
+
+  it('bundle-peek: a look at the stored conversation is one list, and a name can be required', async () => {
+    const server = createFakeWidgetServer();
+    const page = createPage(server);
+    const script = page.load();
+    const { client } = await open(server, script);
+    const { messageId } = await client.send('hello');
+    await server.store(messageId);
+    await page.pass(3000);
+    client.stop();
+    await server.reply(messageId, 'good day', 'member', 'sent');
+    const options = { baseUrl: server.base, key: server.key, nameRequired: true };
+    const back = script.createClient(options);
+    page.calls.length = 0;
+    expect(back.hasStoredSession()).toBe(true);
+    expect({ ...(await back.peek()) }).toEqual({ alive: true, unread: true });
+    expect(page.calls.filter((c) => c.includes('/api/'))).toEqual([
+      'GET /api/inbox/widget/messages',
+    ]);
+    server.advance(25 * 60 * 60 * 1000);
+    let status = '';
+    back.onMessages((_messages, latest) => {
+      status = latest;
+    });
+    await back.start();
+    expect(status).toBe('profile');
+    expect(page.entries.size).toBe(0);
+    await back.start({ name: 'Ada' });
+    expect(status).toBe('live');
+    back.stop();
   });
 
   it('bundle-quiet: loading and createClient make no call of the page', async () => {
