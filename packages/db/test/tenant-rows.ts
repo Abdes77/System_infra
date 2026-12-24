@@ -35,6 +35,30 @@ function aiConversationRow(tenantId: string): JsonObject & { id: string } {
   };
 }
 
+/** A new website of `tenantId`: status `new`, nothing approved. */
+function siteRow(tenantId: string): JsonObject & { id: string } {
+  return { tenant_id: tenantId, id: newId(), name: 'Example Plumbing' };
+}
+
+/** A new website of `tenantId` with its first version, a row each. */
+function siteWithVersion(tenantId: string): {
+  site: JsonObject & { id: string };
+  version: JsonObject & { id: string };
+} {
+  const site = siteRow(tenantId);
+  const doc = { format: 1, name: `Example Plumbing ${site.id}` };
+  const version = {
+    tenant_id: tenantId,
+    id: newId(),
+    site_id: site.id,
+    number: 1,
+    origin: 'person',
+    doc,
+    sha256: createHash('sha256').update(JSON.stringify(doc)).digest('hex'),
+  };
+  return { site, version };
+}
+
 export const tenantRows: Record<string, TenantRowFactory> = {
   audit_log: (tenantId) => ({
     row: {
@@ -788,4 +812,91 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       rows: [{ tenant_id: tenantId, id: newId(), type_id: newId() }],
     },
   }),
+  // Websites (TWS1, migrations 4502 to 4508). The migrator inserts these past the triggers, so each
+  // row is one the app could write too: a site without pointers, an approval that is a feedback.
+  sites: (tenantId) => ({ row: siteRow(tenantId) }),
+  site_versions: (tenantId) => {
+    const { site, version } = siteWithVersion(tenantId);
+    return { parents: [{ table: 'sites', row: site }], row: version };
+  },
+  site_approvals: (tenantId) => {
+    const { site, version } = siteWithVersion(tenantId);
+    return {
+      parents: [
+        { table: 'sites', row: site },
+        { table: 'site_versions', row: version },
+      ],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        site_id: site.id,
+        version_id: version.id,
+        decision: 'feedback',
+        feedback: 'Please show the opening hours first.',
+        user_id: newId(),
+      },
+    };
+  },
+  site_previews: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      token_hash: createHash('sha256').update(newId()).digest('hex'),
+      version_id: newId(),
+      expires_at: '2030-01-01T00:00:00Z',
+    },
+  }),
+  site_outcomes: (tenantId) => {
+    const { site, version } = siteWithVersion(tenantId);
+    return {
+      parents: [
+        { table: 'sites', row: site },
+        { table: 'site_versions', row: version },
+      ],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        site_id: site.id,
+        version_id: version.id,
+        page_key: 'home',
+        section_id: 'contact',
+        via: 'form',
+        source_id: newId(),
+        kind: 'lead',
+        consent: 'unknown',
+      },
+    };
+  },
+  site_images: (tenantId) => {
+    const site = siteRow(tenantId);
+    return {
+      parents: [{ table: 'sites', row: site }],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        site_id: site.id,
+        sha256: createHash('sha256').update(newId()).digest('hex'),
+        width: 1600,
+        height: 900,
+        sizes: [{ width: 800, fileId: newId(), bytes: 48_000 }],
+        source: 'upload',
+      },
+    };
+  },
+  site_flags: (tenantId) => {
+    const { site, version } = siteWithVersion(tenantId);
+    return {
+      parents: [
+        { table: 'sites', row: site },
+        { table: 'site_versions', row: version },
+      ],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        site_id: site.id,
+        version_id: version.id,
+        codes: ['asks_card_number'],
+        source: 'saved',
+      },
+    };
+  },
 };

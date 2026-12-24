@@ -58,6 +58,8 @@ const UNUSED = { legacy: 'records_v2', split: 'records' } as const;
 const STAGE = ['restore_stage'];
 /** The ids noted while a type moves to its own table (part 33, `transient`): left out too. */
 const MOVE_NOTES = ['record_type_move_dirty'];
+/** The hashes of private links to a website's version (TWS1, `transient`): left out too. */
+const PREVIEWS = ['site_previews'];
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
@@ -385,7 +387,7 @@ describe('tenant export and deletion', () => {
     };
     expect(manifest.tenantId).toBe(tenantId);
     const all = await tenantCounts(tenantId);
-    const left = [...DERIVED, ...STAGE, ...MOVE_NOTES, UNUSED[layout]];
+    const left = [...DERIVED, ...STAGE, ...MOVE_NOTES, ...PREVIEWS, UNUSED[layout]];
     for (const t of left) expect(all[t], t).toBeGreaterThan(0);
     const counts = Object.fromEntries(Object.entries(all).filter(([t]) => !left.includes(t)));
     for (const t of left) {

@@ -2352,3 +2352,264 @@ export const countryPackEntities = tenantSchema.table(
     check('country_pack_entities_parts_check', sql`jsonb_typeof(${t.parts}) = 'object'`),
   ],
 );
+
+// ---------- websites (TWS1, migrations 4502 to 4508) ----------
+//
+// The triggers `tenant_fn.sites_guard`, `site_versions_guard`, `site_approvals_guard` and
+// `site_flags_guard` refuse what is not allowed with SQLSTATE 42501 and one of the words
+// SITE_NO_YES, SITE_STOPPED, SITE_FLAGGED, SITE_ROW_FIXED, SITE_STAFF_ONLY, SITE_VERSION_LIVE.
+
+/** A website. `liveApprovalId` names the yes whose version visitors see; the trigger checks it. */
+export const sites = tenantSchema.table(
+  'sites',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    name: text('name').notNull(),
+    status: text('status').notNull().default('new'),
+    liveApprovalId: uuid('live_approval_id'),
+    previousApprovalId: uuid('previous_approval_id'),
+    /** Set exactly while the site is `stopped`. */
+    stoppedCode: text('stopped_code'),
+    rev: integer('rev').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('sites_name_len', sql`char_length(${t.name}) between 1 and 120`),
+    check('sites_status_check', sql`${t.status} in ('new', 'live', 'paused', 'stopped')`),
+    check('sites_live_approval', sql`${t.status} <> 'live' or ${t.liveApprovalId} is not null`),
+    check(
+      'sites_stopped_code_set',
+      sql`(${t.status} = 'stopped') = (${t.stoppedCode} is not null)`,
+    ),
+    check('sites_stopped_code_check', sql`${t.stoppedCode} ~ '^[a-z][a-z0-9_]{0,63}$'`),
+    check('sites_rev_check', sql`${t.rev} >= 1`),
+  ],
+);
+
+/** A whole website as one document; never changed. `sha256` is the hash a yes names. */
+export const siteVersions = tenantSchema.table(
+  'site_versions',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    siteId: uuid('site_id').notNull(),
+    number: integer('number').notNull(),
+    origin: text('origin').notNull(),
+    doc: jsonb('doc').notNull(),
+    sha256: text('sha256').notNull(),
+    /** The version this one was made from, which may be deleted. */
+    basedOn: uuid('based_on'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'site_versions_site_fkey',
+      columns: [t.tenantId, t.siteId],
+      foreignColumns: [sites.tenantId, sites.id],
+    }),
+    unique('site_versions_number_key').on(t.tenantId, t.siteId, t.number),
+    check('site_versions_number_check', sql`${t.number} >= 1`),
+    check('site_versions_origin_check', sql`${t.origin} in ('automation', 'person', 'test')`),
+    check('site_versions_doc_check', sql`jsonb_typeof(${t.doc}) = 'object'`),
+    check('site_versions_doc_size', sql`octet_length(${t.doc}::text) <= 1048576`),
+    check('site_versions_sha256_hex', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+/** A decision about a version; only added. The trigger sets `at`: later than every one before. */
+export const siteApprovals = tenantSchema.table(
+  'site_approvals',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    siteId: uuid('site_id').notNull(),
+    versionId: uuid('version_id').notNull(),
+    /** With a `yes` only, and equal to the version's. */
+    sha256: text('sha256'),
+    decision: text('decision').notNull(),
+    purpose: text('purpose'),
+    feedback: text('feedback'),
+    userId: uuid('user_id'),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'site_approvals_site_fkey',
+      columns: [t.tenantId, t.siteId],
+      foreignColumns: [sites.tenantId, sites.id],
+    }),
+    foreignKey({
+      name: 'site_approvals_version_fkey',
+      columns: [t.tenantId, t.versionId],
+      foreignColumns: [siteVersions.tenantId, siteVersions.id],
+    }),
+    check(
+      'site_approvals_decision_check',
+      sql`${t.decision} in ('yes', 'feedback', 'withdrawn', 'staff_cleared')`,
+    ),
+    check('site_approvals_purpose_check', sql`${t.purpose} in ('go_live', 'test')`),
+    check('site_approvals_sha256_hex', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check('site_approvals_feedback_len', sql`char_length(${t.feedback}) between 1 and 4000`),
+    check('site_approvals_yes_purpose', sql`(${t.decision} = 'yes') = (${t.purpose} is not null)`),
+    check('site_approvals_yes_sha256', sql`(${t.decision} = 'yes') = (${t.sha256} is not null)`),
+    check('site_approvals_yes_user', sql`${t.decision} <> 'yes' or ${t.userId} is not null`),
+    check(
+      'site_approvals_feedback_text',
+      sql`(${t.decision} = 'feedback') = (${t.feedback} is not null)`,
+    ),
+    index('site_approvals_site_idx').on(t.tenantId, t.siteId, t.at),
+    index('site_approvals_version_idx').on(t.tenantId, t.versionId, t.at),
+  ],
+);
+
+/** A private link to one version; only the hash of its token is stored. */
+export const sitePreviews = tenantSchema.table(
+  'site_previews',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    versionId: uuid('version_id').notNull(),
+    expiresAt: at('expires_at').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.tokenHash] }),
+    check('site_previews_token_hash_hex', sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
+    index('site_previews_version_idx').on(t.tenantId, t.versionId),
+  ],
+);
+
+/** What a visit led to, one row per form, booking, order or chat (`via`, `sourceId`). */
+export const siteOutcomes = tenantSchema.table(
+  'site_outcomes',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    siteId: uuid('site_id').notNull(),
+    versionId: uuid('version_id').notNull(),
+    pageKey: text('page_key').notNull(),
+    sectionId: text('section_id').notNull(),
+    via: text('via').notNull(),
+    sourceId: uuid('source_id').notNull(),
+    kind: text('kind').notNull(),
+    at: at('at').notNull().defaultNow(),
+    visitorId: uuid('visitor_id'),
+    /** Null for a sale: `recordId` is then the id of the order. */
+    typeId: uuid('type_id'),
+    recordId: uuid('record_id'),
+    leadTypeId: uuid('lead_type_id'),
+    leadRecordId: uuid('lead_record_id'),
+    amountMinor: bigint('amount_minor', { mode: 'number' }),
+    currency: text('currency'),
+    landing: text('landing'),
+    consent: text('consent').notNull(),
+    state: text('state').notNull().default('counted'),
+    customerAt: at('customer_at'),
+    customerMinor: bigint('customer_minor', { mode: 'number' }),
+    customerCurrency: text('customer_currency'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'site_outcomes_site_fkey',
+      columns: [t.tenantId, t.siteId],
+      foreignColumns: [sites.tenantId, sites.id],
+    }),
+    unique('site_outcomes_source_key').on(t.tenantId, t.via, t.sourceId),
+    check('site_outcomes_page_key_len', sql`char_length(${t.pageKey}) between 1 and 100`),
+    check('site_outcomes_section_id_len', sql`char_length(${t.sectionId}) between 1 and 100`),
+    check('site_outcomes_via_check', sql`${t.via} in ('form', 'booking', 'shop', 'chat')`),
+    check('site_outcomes_kind_check', sql`${t.kind} in ('lead', 'booking', 'sale')`),
+    check('site_outcomes_consent_check', sql`${t.consent} in ('granted', 'denied', 'unknown')`),
+    check('site_outcomes_state_check', sql`${t.state} in ('counted', 'taken_back')`),
+    check('site_outcomes_landing_len', sql`char_length(${t.landing}) <= 2000`),
+    check('site_outcomes_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('site_outcomes_customer_currency_check', sql`${t.customerCurrency} ~ '^[A-Z]{3}$'`),
+    check('site_outcomes_amount', sql`(${t.amountMinor} is null) = (${t.currency} is null)`),
+    check(
+      'site_outcomes_customer_amount',
+      sql`(${t.customerMinor} is null) = (${t.customerCurrency} is null)`,
+    ),
+    index('site_outcomes_site_idx').on(t.tenantId, t.siteId, t.at),
+    index('site_outcomes_record_idx').on(t.tenantId, t.typeId, t.recordId),
+    index('site_outcomes_lead_idx').on(t.tenantId, t.leadTypeId, t.leadRecordId),
+    index('site_outcomes_visitor_idx').on(t.tenantId, t.visitorId),
+  ],
+);
+
+/** A picture of a website, once per site under the hash of its content. */
+export const siteImages = tenantSchema.table(
+  'site_images',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    siteId: uuid('site_id').notNull(),
+    sha256: text('sha256').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    /** The stored files: a list of `{ width, fileId, bytes }`. */
+    sizes: jsonb('sizes').notNull(),
+    source: text('source').notNull(),
+    sourceUrl: text('source_url'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'site_images_site_fkey',
+      columns: [t.tenantId, t.siteId],
+      foreignColumns: [sites.tenantId, sites.id],
+    }),
+    unique('site_images_sha256_key').on(t.tenantId, t.siteId, t.sha256),
+    check('site_images_sha256_hex', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check('site_images_width_check', sql`${t.width} >= 1`),
+    check('site_images_height_check', sql`${t.height} >= 1`),
+    check('site_images_sizes_check', sql`jsonb_typeof(${t.sizes}) = 'array'`),
+    check('site_images_source_check', sql`${t.source} ~ '^[a-z][a-z_]{0,39}$'`),
+    check('site_images_source_url_len', sql`char_length(${t.sourceUrl}) between 1 and 2000`),
+  ],
+);
+
+/** What the look at suspicious websites found in a version; only added. */
+export const siteFlags = tenantSchema.table(
+  'site_flags',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    siteId: uuid('site_id').notNull(),
+    versionId: uuid('version_id').notNull(),
+    codes: text('codes').array().notNull(),
+    source: text('source').notNull(),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'site_flags_site_fkey',
+      columns: [t.tenantId, t.siteId],
+      foreignColumns: [sites.tenantId, sites.id],
+    }),
+    foreignKey({
+      name: 'site_flags_version_fkey',
+      columns: [t.tenantId, t.versionId],
+      foreignColumns: [siteVersions.tenantId, siteVersions.id],
+    }),
+    check(
+      'site_flags_codes_check',
+      sql`cardinality(${t.codes}) >= 1 and array_position(${t.codes}, null) is null`,
+    ),
+    check('site_flags_codes_size', sql`octet_length(array_to_string(${t.codes}, ',')) <= 4000`),
+    check('site_flags_source_check', sql`${t.source} in ('saved', 'nightly')`),
+    index('site_flags_site_idx').on(t.tenantId, t.siteId, t.at),
+    index('site_flags_version_idx').on(t.tenantId, t.versionId, t.at),
+  ],
+);

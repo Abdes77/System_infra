@@ -161,6 +161,14 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // TWS1: a stop, a withdrawal, a flag or an outcome of a website is never rewound, and a kept
+  // version keeps its approvals and pictures.
+  sites: { restore: 'keep' },
+  site_versions: { restore: 'keep' },
+  site_approvals: { restore: 'keep' },
+  site_outcomes: { restore: 'keep' },
+  site_images: { restore: 'keep' },
+  site_flags: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.
@@ -178,6 +186,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   restore_stage: { restore: 'transient' },
   records_copy_dirty: { restore: 'transient' },
   record_type_move_dirty: { restore: 'transient' },
+  // TWS1: private links to a version of a website; old ones are gone after a restore.
+  site_previews: { restore: 'transient' },
 };
 
 /** The tables of kind `transient`: neither restored nor exported. */
