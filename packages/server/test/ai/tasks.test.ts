@@ -20,7 +20,7 @@ afterEach(() => {
 
 describe('the task settings', () => {
   it('start with chat, workflow.step and builder.propose on the default model at high effort, with 1024 output tokens for the first two', () => {
-    expect(AI_TASKS).toEqual(['chat', 'workflow.step', 'builder.propose']);
+    expect(AI_TASKS).toEqual(['chat', 'workflow.step', 'builder.propose', 'knowledge.playbook']);
     expect(AI_TASK_SETTINGS.chat).toEqual({
       model: 'default',
       effort: 'high',
@@ -49,6 +49,21 @@ describe('the task settings', () => {
       maxOutputTokens: 4096,
     });
     expect(taskSettings('chat')).toEqual(AI_TASK_SETTINGS.chat);
+  });
+
+  it('give knowledge.playbook the default model at high effort and 16000 output tokens (TKNW2S05)', () => {
+    expect(AI_TASK_SETTINGS['knowledge.playbook']).toEqual({
+      model: 'default',
+      effort: 'high',
+      maxOutputTokens: 16_000,
+    });
+    vi.stubEnv('AI_TASK_OVERRIDES', '{"knowledge.playbook":{"effort":"medium"}}');
+    expect(taskSettings('knowledge.playbook')).toEqual({
+      model: 'default',
+      effort: 'medium',
+      maxOutputTokens: 16_000,
+    });
+    expect(taskSettings('builder.propose')).toEqual(AI_TASK_SETTINGS['builder.propose']);
   });
 
   it('merge the task entry of AI_TASK_OVERRIDES over the row, field by field', () => {

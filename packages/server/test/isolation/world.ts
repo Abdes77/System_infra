@@ -17,14 +17,23 @@
 // own (a button on the shared type, run as the person who clicks, one `notify` step) and, written
 // with the row factories of packages/db/test/tenant-rows.ts, its definition row, a run with one
 // queued step run, an open approval of that run with the owner as its assignee, an incoming-call
-// hook and a schedule row of the workflow (T08ES03). Each tenant's schedule is bound to the CRM
+// hook and a schedule row of the workflow (T08ES03). Each tenant also has, made the way
+// `inbox.channels.create` makes them (TINB2S10), a WhatsApp channel through a `whatsapp_cloud`
+// connection of its own (its number and business account proven against the world's fake Graph
+// API, both routes claimed), a second `whatsapp_cloud` connection of a number no channel uses yet
+// (the valid `inbox.channels.create`), and a widget channel (its key and signing secret made by
+// the server, its route claimed). The fake Graph API answers only `graph.facebook.com`: the gate
+// of every other host stays the process's own.
+// Each tenant's schedule is bound to the CRM
 // booking type (the shared role reads and writes bookings), has meeting rules with a slot every 30
-// minutes, one meeting its owner booked through `schedule.book`, and a `calendly` connection with
-// its token sealed, not linked (TSCHS09). Each tenant has a customer portal: an enabled
+// minutes, one meeting its owner booked through `schedule.book`, a `google_calendar` connection
+// not signed in (TSCH2S06), and a `calendly` connection with its token sealed, not linked (TSCHS09). Each tenant has a customer portal: an enabled
 // settings row, an invited portal user, and an active one signed in on the tenant's portal host
 // (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
 // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
 // its own (T14ES05, T14ES06).
+// Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
+// and a paused one with a held delivery (T09ES04).
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -34,6 +43,7 @@ import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@
 import { commitChange, getTenantDb, platformApi, type SqlRunner, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { createTestEgress, startTestServer } from '@erp/egress/testing';
 import {
   listGroups,
   listOrgUnits,
@@ -50,18 +60,29 @@ import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed
 import { insertSql } from '../../../db/test/contract/support.ts';
 import { heldConn } from '../../../db/test/held-conn.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
+import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
 import { storeFile } from '../../src/adapters/files.ts';
 import { type MockFixture, setMockFixtures } from '../../src/adapters/model.ts';
+import { objectStore } from '../../src/adapters/object-store.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
-import { findOrCreateUser } from '../../src/auth/index.ts';
-import { createConnection } from '../../src/connectors/index.ts';
+import { addOrganizationMember, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
+import { instanceOf } from '../../src/auth/instance.ts';
+import {
+  connectionPin,
+  createConnection,
+  googleCalendar,
+  readConnection,
+  sealSecrets,
+} from '../../src/connectors/index.ts';
 import { permissionsVersion } from '../../src/context.ts';
 import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
 import { createChannel } from '../../src/inbox/channels/store.ts';
 import { INBOX_INGEST_JOB, ingestStaged } from '../../src/inbox/ingest.ts';
+import { GRAPH_HOST } from '../../src/inbox/meta/graph.ts';
 import { queueOutbound } from '../../src/inbox/outbound.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import { INBOX_MESSAGE_STAGED, stageInbound } from '../../src/inbox/stage.ts';
+import { INTAKE_FILE_KIND } from '../../src/kept-files/keep.ts';
 import { setRate } from '../../src/money/manual-rates.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
@@ -69,6 +90,11 @@ import { portalHostFor } from '../../src/portal/domain.ts';
 import { createOutput } from '../../src/print/outputs.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { readScheduleSettings, setScheduleSettings } from '../../src/schedule/settings.ts';
+import { createGroup } from '../../src/scim/groups.ts';
+import { GROUP_SCHEMA } from '../../src/scim/patch.ts';
+import { provisioningHooks } from '../../src/scim/provision.ts';
+import { createScimToken } from '../../src/scim/tokens.ts';
+import { saveSsoConnection } from '../../src/sso/connections.ts';
 import {
   portalSignIn,
   seedTenant,
@@ -76,9 +102,10 @@ import {
   type TestApp,
   type TestSession,
 } from '../../src/testing.ts';
+import { newWebhookSecret } from '../../src/webhooks/sign.ts';
 import { definitionHash } from '../../src/workflows/runs.ts';
 import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
-import { SCHEDULE_WORLD_RULES } from '../isolation-inputs/schedule.ts';
+import { pickSlots, SCHEDULE_WORLD_RULES, slotsAhead } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
 
@@ -88,6 +115,80 @@ export const APP_HOST = `app.${APP_DOMAIN}`;
 export const PLAN = 'isolation';
 
 const actor = { userId: null, staffId: null, requestId: 'k1-isolation-seed' };
+
+// ---- the world's fake Graph API (TINB2S10) ----
+
+/** The numbers each WhatsApp business account of the world lists. */
+const graphNumbers = new Map<string, string[]>();
+let graphReady: Promise<void> | null = null;
+
+/** A Graph id (digits) of its own for each call. */
+const graphId = (): string =>
+  `7${Date.now().toString().slice(-8)}${Math.floor(Math.random() * 1e6)
+    .toString()
+    .padStart(6, '0')}`;
+
+/**
+ * Starts the world's fake Graph API once per process and sends only `graph.facebook.com` to it:
+ * a business account's numbers (`/{waba}/phone_numbers`) and an empty template list. Every other
+ * host goes through the gate the process had before.
+ */
+function useWorldGraph(): Promise<void> {
+  graphReady ??= (async () => {
+    const server = await startTestServer((req) => {
+      const path = req.path.replace(/^\/v\d+\.\d+/, '');
+      const listed = /^\/(\d+)\/phone_numbers$/.exec(path);
+      const body = listed
+        ? { data: (graphNumbers.get(listed[1] as string) ?? []).map((id) => ({ id })) }
+        : /^\/\d+\/message_templates$/.test(path)
+          ? { data: [] }
+          : null;
+      return {
+        status: body === null ? 400 : 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body ?? { error: { message: 'Unknown path', code: 100 } }),
+      };
+    });
+    const fake = createTestEgress({
+      resolve: { [GRAPH_HOST]: ['127.0.0.1'] },
+      allowAddresses: ['127.0.0.1'],
+      connect: { [GRAPH_HOST]: { address: '127.0.0.1', port: server.port } },
+    });
+    const previous = egress();
+    setEgressForTests({
+      check: (url, policy) => previous.check(url, policy),
+      request: (req, policy) =>
+        new URL(req.url).hostname === GRAPH_HOST
+          ? fake.request(req, policy)
+          : previous.request(req, policy),
+    });
+  })();
+  return graphReady;
+}
+
+/** A `whatsapp_cloud` connection of the tenant for a number of `waba` the fake lists. */
+async function whatsappConnection(
+  db: TenantDb,
+  sentinel: string,
+  waba: string,
+): Promise<{ id: string; phone: string }> {
+  const phone = graphId();
+  graphNumbers.set(waba, [...(graphNumbers.get(waba) ?? []), phone]);
+  const created = await createConnection(
+    db,
+    actor,
+    {
+      id: newId(),
+      key: `x_${sentinel}_wa_${hex(6)}`,
+      name: `${sentinel} whatsapp connection`,
+      connector: 'whatsapp_cloud',
+      settings: { phoneNumberId: phone, businessAccountId: waba },
+      secrets: { accessToken: `${sentinel}-whatsapp-token` },
+    },
+    { features: FEATURE_KEYS },
+  );
+  return { id: created.id, phone };
+}
 const hex = (n: number): string => newId().replaceAll('-', '').slice(-n);
 const en = (text: string) => ({ en: text });
 /** The inbox's record types of the CRM template (docs/design/part-36.md 4.2 and 13 L1). */
@@ -155,15 +256,15 @@ async function ensurePlan(): Promise<void> {
       'insert into platform.plans (key, name) values ($1, $1) on conflict (key) do nothing',
       [PLAN],
     );
-    for (const key of features) {
-      await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
-        key,
-      ]);
-      await c.query(
-        'insert into platform.plan_features (plan_key, feature_key) values ($1, $2) on conflict do nothing',
-        [PLAN, key],
-      );
-    }
+    await c.query(
+      'insert into platform.features (key) select unnest($1::text[]) on conflict do nothing',
+      [features],
+    );
+    await c.query(
+      `insert into platform.plan_features (plan_key, feature_key)
+       select $1, unnest($2::text[]) on conflict do nothing`,
+      [PLAN, features],
+    );
   });
 }
 
@@ -349,6 +450,24 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
         key: 'x_own_workflow',
         rev: 1,
         body: workflowBody(shared, own, sentinel),
+      },
+      {
+        id: own.dataSourceId,
+        kind: 'data_source',
+        key: 'x_own_source',
+        rev: 1,
+        body: {
+          name: en(`${sentinel} source`),
+          kind: 'connector',
+          connectionKey: `x_${sentinel}`,
+          operation: 'request',
+          input: { method: 'GET', path: `/${sentinel}/orders` },
+          params: [],
+          rows: { format: 'json', pointer: '/items' },
+          columns: [
+            { key: 'number', name: en(`${sentinel} number`), type: 'text', from: '/number' },
+          ],
+        },
       },
       {
         id: own.printPageId,
@@ -553,7 +672,7 @@ export async function asTableOwner(
   sql: string,
   params: unknown[] = [],
 ): Promise<Record<string, unknown>[]> {
-  return withConn('migrator', 'tenant', async (c) => {
+  return onHeld('tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
     const rows = await c.query(sql, params);
@@ -612,11 +731,21 @@ async function crmPin(): Promise<Pin> {
   return { templateId: crm.id, version: seeded.version };
 }
 
+/** The member of both tenants: created once, the address proven as `seedTenant` proves one. */
+async function dualUser(email: string): Promise<string> {
+  const userId = await findOrCreateUser(email);
+  const context = await instanceOf(createAuth()).$context;
+  await context.internalAdapter.updateUser(userId, { emailVerified: true });
+  return userId;
+}
+
 interface TenantPlan {
   sentinel: string;
   /** Published versions besides the first. */
   extraVersions: number;
-  dualEmail: string;
+  /** What both tenants use, made once before either is built. */
+  crm: Pin;
+  dualId: string;
   /** The tenant's manual USD to SEK `spot` rate: its day (different per tenant) and value. */
   manualRate: { day: string; rate: string };
 }
@@ -646,21 +775,21 @@ function proposalFixture(shared: World['shared'], sentinel: string): MockFixture
 async function buildTenant(
   app: TestApp,
   shared: World['shared'],
-  crm: Pin,
   plan: TenantPlan,
-): Promise<{ tenant: Tenant; draftTypeId: string; dualId: string }> {
+): Promise<Tenant> {
   const { sentinel } = plan;
   const email = (who: string) => `${who}.${sentinel}@example.test`;
   const ownerEmail = email('owner');
   const seeded = await seedTenant({
     subdomain: sentinel,
     plan: PLAN,
-    users: [ownerEmail, email('member'), email('spare'), plan.dualEmail],
+    users: [ownerEmail, email('member'), email('spare')],
   });
+  await addOrganizationMember(seeded.tenantId, plan.dualId);
   const db = getTenantDb(seeded.tenantId);
   const user = (address: string) => seeded.users[address] as string;
   // The owner pays: `billing.portal` is theirs. Written before any request reads the tenant.
-  await withConn('migrator', 'platform', (c) =>
+  await onHeld('platform', (c) =>
     c.query(
       `insert into platform.tenant_billing (tenant_id, billing_user_id) values ($1::uuid, $2::uuid)
        on conflict (tenant_id) do update set billing_user_id = excluded.billing_user_id`,
@@ -677,11 +806,12 @@ async function buildTenant(
     printPageId: newId(),
     printEmailPageId: newId(),
     reportPageId: newId(),
+    dataSourceId: newId(),
   };
   await commitVersion(db, actor, {
     source: 'provision',
     expectedVersion: null,
-    pins: [crm],
+    pins: [plan.crm],
     doc: provisionDoc(shared, own, sentinel),
     storage: 2,
   });
@@ -700,9 +830,19 @@ async function buildTenant(
   const draft = await getDraft(db);
   await applyDraftOps(db, actor, { expectedRev: draft?.rev ?? 0, ops: [draftType.op] });
 
-  for (const address of [ownerEmail, email('member'), email('spare'), plan.dualEmail]) {
-    await setUserRoles(db, actor, user(address), [shared.roleId]);
+  const members = [ownerEmail, email('member'), email('spare')].map(user);
+  for (const userId of [...members, plan.dualId]) {
+    await setUserRoles(db, actor, userId, [shared.roleId]);
   }
+  // The logo before the first request too: the app keeps the tenant a request resolved, its branding
+  // included, for a few seconds (`workspaceResolver`), so a logo set later would be missing from
+  // the answers until then.
+  const fileId = await storeFile(db, actor, {
+    kind: 'logo',
+    contentType: 'image/png',
+    bytes: logoBytes(sentinel),
+  });
+  await platformApi('admin').branding_set(seeded.tenantId, { logoFileId: fileId });
   const owner = await signInAs(ownerEmail, seeded.host);
   const ownerApp = await signInAs(ownerEmail, APP_HOST);
   const as = app.as(owner, seeded.host);
@@ -723,11 +863,6 @@ async function buildTenant(
   if (invited.status !== 200) throw new Error(`world: members.invite answered ${invited.status}`);
   const invitationId = (invited.data as { id: string }).id;
 
-  const fileId = await storeFile(db, actor, {
-    kind: 'logo',
-    contentType: 'image/png',
-    bytes: logoBytes(sentinel),
-  });
   const attachmentFileId = await uploadAttachment(app, owner, seeded.host, sentinel);
   // The record holds the attachment: the save claims the file for the attachment field.
   const attached = await as.call('records.update', {
@@ -763,8 +898,36 @@ async function buildTenant(
       where id = $1::uuid`,
     [staleFileId],
   );
+  // A file kept for the owner by a job (part 40): clean, held by no record, bytes stored.
+  const keptFileId = newId();
+  const keptBytes = new TextEncoder().encode(`${sentinel} kept`);
+  await asTableOwner(
+    seeded.tenantId,
+    `insert into tenant.file_objects
+       (tenant_id, id, kind, name, content_type, size, sha256, status, uploaded_by,
+        created_at, scanned_at)
+     values ($1::uuid, $2::uuid, $3, $4, 'text/plain', $5, $6, 'clean', $7::uuid,
+             now() - interval '10 minutes', now() - interval '9 minutes')`,
+    [
+      seeded.tenantId,
+      keptFileId,
+      INTAKE_FILE_KIND,
+      `${sentinel} kept.txt`,
+      keptBytes.byteLength,
+      createHash('sha256').update(keptBytes).digest('hex'),
+      user(ownerEmail),
+    ],
+  );
+  const keptStore = objectStore();
+  if (!keptStore) throw new Error('world: no object store');
+  await keptStore.write({
+    tenantId: seeded.tenantId,
+    fileId: keptFileId,
+    contentType: 'text/plain',
+    bytes: keptBytes,
+  });
+  const assistantFiles = await seedAssistantFiles(seeded.tenantId, sentinel, user(ownerEmail));
   const platform = platformApi('client');
-  await platformApi('admin').branding_set(seeded.tenantId, { logoFileId: fileId });
   const signup = await platform.signup_create({
     id: newId(),
     email: ownerEmail,
@@ -814,8 +977,33 @@ async function buildTenant(
   const inbox = await seedInbox(db, seeded.tenantId, sentinel, inboxChannel.id);
   const schedule = await seedSchedule(db, as, sentinel);
   const knowledge = await seedKnowledge(seeded.tenantId, sentinel);
+  // A WhatsApp channel and a widget channel made by `inbox.channels.create`'s store (TINB2S10),
+  // and a spare connection of another number of the same business account.
+  await useWorldGraph();
+  const waba = graphId();
+  const waConnection = await whatsappConnection(db, sentinel, waba);
+  const waSpare = await whatsappConnection(db, sentinel, waba);
+  const waChannel = await createChannel(
+    db,
+    actor,
+    {
+      kind: 'whatsapp',
+      name: `${sentinel} whatsapp channel`,
+      externalId: waConnection.phone,
+      connectionId: waConnection.id,
+    },
+    { features: FEATURE_KEYS },
+  );
+  const widgetChannel = await createChannel(db, actor, {
+    kind: 'widget',
+    name: `${sentinel} widget channel`,
+    settings: {
+      allowedOrigins: [`https://${sentinel}.example.test`],
+      greeting: `Hello from ${sentinel}`,
+    },
+  });
   const subscriptionId = newId();
-  const memberRowId = await withConn('migrator', 'platform', async (c) => {
+  const memberRowId = await onHeld('platform', async (c) => {
     await c.query(
       `insert into auth.subscription (id, plan, reference_id, status, seats)
        values ($1::uuid, $2, $3::uuid, 'active', 100)`,
@@ -843,6 +1031,13 @@ async function buildTenant(
       `insert into platform.inbox_routes (kind, external_id, tenant_id, channel_id)
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-route-${seeded.tenantId}`, seeded.tenantId, recordId],
+    );
+    // A type move of the tenant's own type (TS10AS02), with a staff request; never ddl_pending.
+    await c.query(
+      `insert into platform.record_type_moves
+         (tenant_id, type_id, state, live_count, requested_at, requested_by)
+       values ($1::uuid, $2::uuid, 'flagged', 30000, now(), $3::uuid)`,
+      [seeded.tenantId, own.typeId, recordId],
     );
     // The script of the tenant (T19AS10): key `k1_script`, its name the sentinel, an `active`
     // version whose code holds the sentinel too, and a live deployment of that version.
@@ -890,6 +1085,13 @@ async function buildTenant(
         JSON.stringify({ v: 1, data: `${sentinel} verifier` }),
       ],
     );
+    // One hour of API key use of the tenant (T09AS01): the key id is the id of its record, the
+    // caller address carries the sentinel, so a read of it would leak.
+    await c.query(
+      `insert into platform.api_key_hours (tenant_id, key_id, hour, calls, addresses)
+       values ($1::uuid, $2::uuid, date_trunc('hour', now(), 'UTC'), 1, array[$3::text])`,
+      [seeded.tenantId, recordId, `${sentinel} address`],
+    );
     // The Calendly route of the tenant (TSCHS03b): a key named after the tenant id, held by a
     // connection with the id of its record.
     await c.query(
@@ -903,7 +1105,7 @@ async function buildTenant(
   // tenant's host, and a sign-in code row named by the tenant id, its value the sentinel.
   const verificationId = newId();
   const verificationIdentifier = `k1-code:${seeded.tenantId}`;
-  const sessionToken = await withConn('migrator', 'platform', async (c) => {
+  const sessionToken = await onHeld('platform', async (c) => {
     await c.query(
       `insert into auth.verification (id, identifier, value, expires_at)
        values ($1::uuid, $2, $3, now() + interval '1 day')`,
@@ -1049,6 +1251,28 @@ async function buildTenant(
     { table: 'workflow_hooks', values: { id: wf.hookId, workflow_id: own.workflowId } },
     { table: 'workflow_schedules', values: { workflow_id: own.workflowId } },
   ]);
+  // An API key of the owner (T09AS09) and one hour of its use; its name and the caller address
+  // carry the sentinel, so an answer that holds them shows it.
+  const apiKeyId = newId();
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'api_keys',
+      values: {
+        id: apiKeyId,
+        name: `${sentinel} key`,
+        role_id: own.roleId,
+        created_by: ownerId,
+      },
+    },
+  ]);
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.api_key_hours (tenant_id, key_id, hour, calls, addresses)
+       values ($1::uuid, $2::uuid, date_trunc('hour', now(), 'UTC'), 1, array[$3::text])`,
+      [seeded.tenantId, apiKeyId, `${sentinel} caller`],
+    ),
+  );
+  const webhooks = await seedWebhooks(seeded.tenantId, sentinel, shared, recordId);
   // The customer portal's settings (T20AS11): an enabled row (version 1) whose title carries the
   // sentinel, so an answer that holds it shows it.
   await seedWorkflowRows(seeded.tenantId, [
@@ -1172,6 +1396,26 @@ async function buildTenant(
       },
     },
   ]);
+  // A paused scheduled import of the owner (T09FS07b) over the connection above.
+  const importScheduleId = newId();
+  const outside = await readConnection(db, connection.id);
+  if (!outside) throw new Error('world: the connection is gone');
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'import_schedules',
+      values: {
+        id: importScheduleId,
+        name: `${sentinel} schedule`,
+        connection_id: connection.id,
+        connection_pin: connectionPin(outside),
+        rows: { format: 'json', pointer: '/items' },
+        mapping: [{ from: '/name', fieldId: shared.nameFieldId }],
+        type_id: shared.sharedTypeId,
+        owner_user_id: user(ownerEmail),
+        status: 'paused',
+      },
+    },
+  ]);
   // Offline use allowed for every member (part 21) and one active device of the owner, its label
   // the sentinel's, written as `offline.settingsSet` and `offline.enroll` write them.
   const offlineDeviceId = newId();
@@ -1236,6 +1480,29 @@ async function buildTenant(
     );
   }
   const aiSpareConversationId = (askedSpare.data as { conversationId: string }).conversationId;
+  // A single sign-on connection (part 12), a draft: no discovery, no event that ends a session.
+  const ssoConnection = await saveSsoConnection(
+    db,
+    actor,
+    {
+      protocol: 'oidc',
+      name: `${sentinel} sign-on`,
+      status: 'draft',
+      oidc: {
+        issuer: `https://idp.${sentinel}.example.com`,
+        clientId: `${sentinel}-client`,
+        clientSecret: `${sentinel}-client-secret`,
+      },
+    },
+    (roleIds) => [...roleIds],
+  );
+  // A directory token (part 12): the second of the two a tenant may have is left to the calls.
+  const scimToken = await createScimToken(db, actor, `${sentinel} directory`);
+  // A group of that directory. It has no members, so no map a call saves changes anybody's access.
+  const directoryGroup = await createGroup(
+    { db, tokenId: scimToken.id, auth: undefined, hooks: provisioningHooks() },
+    { schemas: [GROUP_SCHEMA], displayName: `${sentinel} directory group` },
+  );
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
     host: seeded.host,
@@ -1267,11 +1534,21 @@ async function buildTenant(
     uploadingFileId,
     unscannedFileId,
     staleFileId,
+    keptFileId,
+    ...assistantFiles,
     staffAccessId,
     connectionId: connection.id,
     oauthConnectionId: oauthConnection.id,
+    dataSourceId: own.dataSourceId,
+    importScheduleId,
+    importScheduleVersion: 1,
     inboxChannelId: inboxChannel.id,
     inboxChannelVersion: inboxChannel.version,
+    inboxWaChannelId: waChannel.id,
+    inboxWaSpareConnectionId: waSpare.id,
+    inboxWaSpareNumber: waSpare.phone,
+    inboxWidgetChannelId: widgetChannel.id,
+    inboxWidgetChannelVersion: widgetChannel.version,
     inboxLeadId: inbox.leadId,
     inboxConversationId: inbox.conversationId,
     inboxConversationVersion: 0,
@@ -1318,11 +1595,18 @@ async function buildTenant(
     aiSpareConversationId,
     aiProposalId,
     aiSpareProposalId,
+    scheduleCalendarConnectionId: schedule.calendarConnectionId,
+    scheduleCalendarId: `calendar@${sentinel}.example.test`,
+    ssoConnectionId: ssoConnection.id,
+    scimTokenId: scimToken.id,
+    directoryGroupId: directoryGroup.id,
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
     portalHost,
     portalActiveUserId,
+    apiKeyId,
+    ...webhooks,
   };
   const tenant: Tenant = {
     ids,
@@ -1355,10 +1639,20 @@ async function buildTenant(
       ids.uploadingFileId,
       ids.unscannedFileId,
       ids.staleFileId,
+      ids.keptFileId,
+      ids.assistantFileId,
+      ids.expiredAssistantFileId,
       ids.staffAccessId,
       ids.connectionId,
       ids.oauthConnectionId,
+      ids.dataSourceId,
+      ids.importScheduleId,
       ids.inboxChannelId,
+      ids.inboxWaChannelId,
+      waConnection.id,
+      ids.inboxWaSpareConnectionId,
+      ids.inboxWidgetChannelId,
+      widgetChannel.externalId,
       ids.inboxLeadId,
       ids.inboxConversationId,
       ids.inboxMessageId,
@@ -1393,8 +1687,16 @@ async function buildTenant(
       ids.aiSpareConversationId,
       ids.aiProposalId,
       ids.aiSpareProposalId,
+      ids.scheduleCalendarConnectionId,
+      ids.ssoConnectionId,
+      ids.scimTokenId,
+      ids.directoryGroupId,
       ids.portalUserId,
       ids.portalActiveUserId,
+      ids.apiKeyId,
+      ids.webhookEndpointId,
+      ids.webhookDeliveryId,
+      ids.webhookPausedEndpointId,
       // The token of the portal session: an answer to A that holds B's shows it.
       portalSession.cookie.slice(portalSession.cookie.indexOf('=') + 1),
     ],
@@ -1402,27 +1704,93 @@ async function buildTenant(
     portal: { cookie: portalSession.cookie, portalUserId: portalActiveUserId, email: portalEmail },
   };
   await refresh(tenant);
-  return { tenant, draftTypeId: draftType.id, dualId: user(plan.dualEmail) };
+  return tenant;
+}
+
+/**
+ * The outgoing webhooks of a tenant (T09ES04), written as rows: two endpoints for the shared type
+ * as the owner's role, their name and address carrying the sentinel, each with a sealed secret of
+ * its own. The first has a `failed` delivery; the second is `paused` and has a `held` one.
+ */
+async function seedWebhooks(
+  tenantId: string,
+  sentinel: string,
+  shared: World['shared'],
+  recordId: string,
+): Promise<Pick<TenantIds, 'webhookEndpointId' | 'webhookDeliveryId' | 'webhookPausedEndpointId'>> {
+  const ids = {
+    webhookEndpointId: newId(),
+    webhookDeliveryId: newId(),
+    webhookPausedEndpointId: newId(),
+  };
+  const host = `hooks.${sentinel}.example.test`;
+  const typeId = shared.sharedTypeId;
+  const endpoint = (id: string, name: string, state: Record<string, unknown> = {}) => ({
+    table: 'webhook_endpoints',
+    values: {
+      id,
+      name: `${sentinel} ${name}`,
+      url: `https://${host}/${sentinel}/${name}`,
+      host,
+      // Wants nothing a suite writes, so the jobs of other cases add no delivery.
+      events: ['webhooktest.nothing'],
+      type_ids: [typeId],
+      role_id: shared.roleId,
+      secret_box: sealSecrets(tenantId, id, { current: newWebhookSecret() }),
+      ...state,
+    },
+  });
+  const about = { topic: 'record.deleted', type_id: typeId, record_id: recordId };
+  await seedWorkflowRows(tenantId, [
+    endpoint(ids.webhookEndpointId, 'receiver'),
+    endpoint(ids.webhookPausedEndpointId, 'paused', {
+      status: 'paused',
+      paused_reason: 'failing',
+    }),
+    {
+      table: 'webhook_deliveries',
+      values: {
+        ...about,
+        id: ids.webhookDeliveryId,
+        endpoint_id: ids.webhookEndpointId,
+        status: 'failed',
+        attempts: 7,
+        last_status: 500,
+        last_code: 'http_500',
+      },
+    },
+    {
+      table: 'webhook_deliveries',
+      values: { ...about, endpoint_id: ids.webhookPausedEndpointId, status: 'held' },
+    },
+  ]);
+  return ids;
 }
 
 /**
  * The schedule of a tenant (TSCHS09): bound to the CRM booking type, `SCHEDULE_WORLD_RULES` saved,
- * one meeting booked by the owner through `schedule.slots` and `schedule.book` (its title and
+ * one meeting booked by the owner on a day of `slotsAhead`, through `schedule.slots` and `schedule.book` (its title and
  * customer carry the sentinel), and a `calendly` connection with the test token sealed in its box,
- * not linked (the valid calls of `schedule.calendly.*` link it against the fake of Calendly).
- * Answers the booking, a second free slot and the connection.
+ * not linked (the valid calls of `schedule.calendly.*` link it against the fake of Calendly), and a
+ * `google_calendar` connection without tokens, not linked (`schedule.calendars.*`; without a token
+ * no job calls the vendor for it). Answers the booking, a second free slot and the connections.
  */
 async function seedSchedule(
   db: TenantDb,
   as: ReturnType<TestApp['as']>,
   sentinel: string,
-): Promise<{ bookingId: string; slotId: string; calendlyConnectionId: string }> {
+): Promise<{
+  bookingId: string;
+  slotId: string;
+  calendlyConnectionId: string;
+  calendarConnectionId: string;
+}> {
   await bindSchedule(db, actor, await publishedSchema(db.tenantId));
   const { version } = await readScheduleSettings(db);
   await setScheduleSettings(db, actor, SCHEDULE_WORLD_RULES, version);
-  const offered = await as.call('schedule.slots', { days: 2 });
+  const offered = await as.call('schedule.slots', slotsAhead());
   const slots = (offered.data as { slots?: { id: string }[] }).slots ?? [];
-  const [first, second] = slots;
+  const [first, second] = pickSlots(slots);
   if (offered.status !== 200 || !first || !second) {
     throw new Error(`world: schedule.slots answered ${offered.status} with ${slots.length} slots`);
   }
@@ -1439,7 +1807,25 @@ async function seedSchedule(
     );
   }
   const calendlyConnectionId = await addCalendlyConnection(db, actor);
-  return { bookingId: (booked.data as { id: string }).id, slotId: second.id, calendlyConnectionId };
+  const calendarConnectionId = newId();
+  await createConnection(
+    db,
+    actor,
+    {
+      id: calendarConnectionId,
+      key: `g_${sentinel}`,
+      name: `${sentinel} google calendar`,
+      connector: googleCalendar.key,
+      settings: {},
+    },
+    { features: FEATURE_KEYS },
+  );
+  return {
+    bookingId: (booked.data as { id: string }).id,
+    slotId: second.id,
+    calendlyConnectionId,
+    calendarConnectionId,
+  };
 }
 
 /**
@@ -1454,7 +1840,7 @@ export async function seedKnowledge(
   ids: { sourceId: string; itemId: string } = { sourceId: newId(), itemId: newId() },
 ): Promise<{ sourceId: string; itemId: string }> {
   const host = `www.${sentinel}.example.com`;
-  await withConn('migrator', 'tenant', async (c) => {
+  await onHeld('tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
     await c.query(
@@ -1475,6 +1861,46 @@ export async function seedKnowledge(
     await c.query('commit');
   });
   return ids;
+}
+
+/**
+ * The files the owner handed to the assistant (TAS9): one read and one whose row is expired. One
+ * statement of plain SQL on the migrator's held connection, no bytes in the store; the same rows
+ * again (`on conflict do nothing`) when a call removed them.
+ */
+export async function seedAssistantFiles(
+  tenantId: string,
+  sentinel: string,
+  ownerId: string,
+  ids: { assistantFileId: string; expiredAssistantFileId: string } = {
+    assistantFileId: newId(),
+    expiredAssistantFileId: newId(),
+  },
+): Promise<{ assistantFileId: string; expiredAssistantFileId: string }> {
+  const { assistantFileId, expiredAssistantFileId } = ids;
+  await onHeld('tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query(
+      `with upload as (
+       insert into tenant.file_objects
+         (tenant_id, id, kind, name, content_type, size, sha256, status, uploaded_by)
+       values ($1::uuid, $2::uuid, 'attachment', $5 || ' offer.txt', 'text/plain', 10,
+               repeat('a', 64), 'clean', $4::uuid)
+       on conflict do nothing)
+     insert into tenant.assistant_files
+       (tenant_id, file_id, user_id, kind, state, sha256, pages, lines, expires_at)
+     values
+       ($1::uuid, $2::uuid, $4::uuid, 'text', 'ready', repeat('a', 64), 1,
+        jsonb_build_array(jsonb_build_array(1, $5 || ' line')), now() + interval '24 hours'),
+       ($1::uuid, $3::uuid, $4::uuid, 'text', 'ready', repeat('b', 64), 1,
+        jsonb_build_array(jsonb_build_array(1, $5 || ' line')), now() - interval '1 hour')
+     on conflict do nothing`,
+      [tenantId, assistantFileId, expiredAssistantFileId, ownerId, sentinel],
+    );
+    await c.query('commit');
+  });
+  return { assistantFileId, expiredAssistantFileId };
 }
 
 /**
@@ -1582,37 +2008,42 @@ async function seedInbox(
 
 /**
  * Reads the live values of a tenant again: draft rev, newest version, the versions of the
- * record, the inbox channel, the inbox conversation, the schedule settings, the org unit, the
- * group and the legal entity.
+ * record, the inbox channel, the inbox conversation, the schedule settings, the scheduled import,
+ * the org unit, the group and the legal entity.
  */
 export async function refresh(t: Tenant): Promise<void> {
-  // Read at once: this runs before every valid call of the suite.
-  const [orgUnits, groups, entity, { records }] = await Promise.all([
-    listOrgUnits(t.db),
-    listGroups(t.db),
-    getEntity(t.db, t.ids.entityId),
+  // Separate reads that depend on nothing of each other, so they run at the same time.
+  const [versions, { records }, units, groups, entity] = await Promise.all([
+    listVersions(t.db),
     // The record table of the tenant's own storage state (the seam of @erp/records/testing): the
     // run's layout for the world's tenants, and still right for a tenant moved to the other one.
     recordTablesOf(t.db),
+    listOrgUnits(t.db),
+    listGroups(t.db),
+    getEntity(t.db, t.ids.entityId),
   ]);
+  t.ids.latestVersion = Math.max(0, ...versions.map((v) => v.version));
   const [row] = await onHeld('tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
+    // One statement: the record's version (no row when it is not there) and beside it the others.
+    // The draft's rev alone, not `getDraft`: that builds and checks the draft's whole document,
+    // which took most of a refresh.
     const rows = await c.query(
-      `select version,
+      `select r.version,
               (select version from tenant.inbox_channels where id = $2::uuid) as "channelVersion",
               (select version from ${records} where id = $3::uuid) as "conversationVersion",
-              (select version from tenant.schedule_settings
-                where tenant_id = $4::uuid) as "scheduleVersion",
-              (select version from tenant.knowledge_sources
-                where id = $5::uuid) as "knowledgeSourceVersion",
-              (select version from tenant.knowledge_items
-                where id = $6::uuid) as "knowledgeItemVersion",
-              (select draft_rev from tenant.config_state
-                where tenant_id = $4::uuid) as "draftRev",
-              (select max(version) from tenant.config_versions
-                where tenant_id = $4::uuid) as "latestVersion"
-         from ${records} where id = $1::uuid`,
+              (select version from tenant.schedule_settings where tenant_id = $4::uuid)
+                as "scheduleVersion",
+              (select version from tenant.knowledge_sources where id = $5::uuid)
+                as "knowledgeSourceVersion",
+              (select version from tenant.knowledge_items where id = $6::uuid)
+                as "knowledgeItemVersion",
+              (select version from tenant.inbox_channels where id = $7::uuid) as "widgetVersion",
+              (select version from tenant.import_schedules where id = $8::uuid)
+                as "importScheduleVersion",
+              (select draft_rev from tenant.config_state where tenant_id = $4::uuid) as "draftRev"
+         from ${records} r where r.id = $1::uuid`,
       [
         t.ids.recordId,
         t.ids.inboxChannelId,
@@ -1620,6 +2051,8 @@ export async function refresh(t: Tenant): Promise<void> {
         t.ids.tenantId,
         t.ids.knowledgeSourceId,
         t.ids.knowledgeItemId,
+        t.ids.inboxWidgetChannelId,
+        t.ids.importScheduleId,
       ],
     );
     await c.query('commit');
@@ -1631,14 +2064,15 @@ export async function refresh(t: Tenant): Promise<void> {
     throw new Error(`refresh: ${records} holds no row ${t.ids.recordId} of tenant A`);
   }
   t.ids.draftRev = Number(row.draftRev ?? 0);
-  t.ids.latestVersion = Number(row.latestVersion ?? 0);
   t.ids.recordVersion = Number(row.version);
   t.ids.inboxChannelVersion = Number(row.channelVersion ?? 1);
+  t.ids.inboxWidgetChannelVersion = Number(row.widgetVersion ?? 1);
   t.ids.inboxConversationVersion = Number(row.conversationVersion ?? 1);
   t.ids.scheduleSettingsVersion = Number(row.scheduleVersion ?? 0);
   t.ids.knowledgeSourceVersion = Number(row.knowledgeSourceVersion ?? 1);
   t.ids.knowledgeItemVersion = Number(row.knowledgeItemVersion ?? 1);
-  const unit = orgUnits.find((u) => u.id === t.ids.orgUnitId);
+  t.ids.importScheduleVersion = Number(row.importScheduleVersion ?? 1);
+  const unit = units.find((u) => u.id === t.ids.orgUnitId);
   const group = groups.find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;
   t.ids.groupVersion = group?.version ?? 1;
@@ -1647,7 +2081,8 @@ export async function refresh(t: Tenant): Promise<void> {
 
 /**
  * The fake code-flow connector of the suite (`connections.oauth.*`) and its client id and secret,
- * so `connections.oauth.start` of A's own connection answers its URL.
+ * so `connections.oauth.start` of A's own connection answers its URL; and the client of the
+ * `google_calendar` connector, for `schedule.calendars.connect`.
  */
 const OAUTH_PROBE = defineFakeOAuthConnector({
   key: 'oauth_probe',
@@ -1655,11 +2090,12 @@ const OAUTH_PROBE = defineFakeOAuthConnector({
   flow: 'code',
 });
 function configureOAuth(): void {
-  const oauth = OAUTH_PROBE.oauth;
-  if (oauth === undefined) throw new Error('the connector oauth_probe has no oauth');
-  // The variables the connector names (`OAUTH_FAKE_OAUTH_PROBE_*`), test values only.
-  process.env[oauth.clientIdEnv] = 'k1-oauth-probe-client';
-  process.env[oauth.clientSecretEnv] = 'k1-oauth-probe-secret';
+  for (const { key, oauth } of [OAUTH_PROBE, googleCalendar]) {
+    if (oauth === undefined) throw new Error(`the connector ${key} has no oauth`);
+    // The variables the connector names (`OAUTH_FAKE_OAUTH_PROBE_*`), test values only.
+    process.env[oauth.clientIdEnv] = 'k1-oauth-probe-client';
+    process.env[oauth.clientSecretEnv] = 'k1-oauth-probe-secret';
+  }
 }
 
 /**
@@ -1692,39 +2128,33 @@ export async function createWorld(app: TestApp): Promise<World> {
     attachmentFieldId: newId(),
     roleId: newId(),
   };
+  // What A and B share, once and before either: the plan above, the CRM template and the user who
+  // is a member of both. Everything in `buildTenant` after that is the tenant's own (its rows, its
+  // addresses, its platform rows by its id), so the two are built at once.
+  const crm = await crmPin();
   const dualEmail = `dual.k1${run}@example.test`;
-  const plans: [TenantPlan, TenantPlan] = [
-    {
+  const dualId = await dualUser(dualEmail);
+  const [a, b] = await Promise.all([
+    buildTenant(app, shared, {
       sentinel: `k1a${run}`,
       extraVersions: 0,
-      dualEmail,
+      crm,
+      dualId,
       manualRate: { day: '2026-01-05', rate: '10.5' },
-    },
-    {
+    }),
+    buildTenant(app, shared, {
       sentinel: `k1b${run}`,
       extraVersions: 2,
-      dualEmail,
+      crm,
+      dualId,
       manualRate: { day: '2026-01-06', rate: '99' },
-    },
-  ];
-  // The two tenants are built at once: 30 test files wait for a world. What both use is made
-  // before (the user of both, the template) or set for both (the stand-in model's fixtures).
-  await findOrCreateUser(dualEmail);
-  const crm = await crmPin();
-  setMockFixtures(plans.map((plan) => proposalFixture(shared, plan.sentinel)));
-  const [a, b] = await Promise.all([
-    buildTenant(app, shared, crm, plans[0]),
-    buildTenant(app, shared, crm, plans[1]),
-  ]).finally(() => setMockFixtures([]));
-  const onA = await signInAs(dualEmail, a.tenant.ids.host);
-  const outsider = await signInAs(`outsider.k1${run}@example.test`, b.tenant.ids.host);
-  return {
-    a: a.tenant,
-    b: b.tenant,
-    dual: { userId: a.dualId, email: dualEmail, onA },
-    outsider,
-    shared,
-  };
+    }),
+  ]);
+  const [onA, outsider] = await Promise.all([
+    signInAs(dualEmail, a.ids.host),
+    signInAs(`outsider.k1${run}@example.test`, b.ids.host),
+  ]);
+  return { a, b, dual: { userId: dualId, email: dualEmail, onA }, outsider, shared };
 }
 
 /**
@@ -1749,6 +2179,32 @@ export async function tenantTables(): Promise<string[]> {
   return rows.map((r) => String(r.name));
 }
 
+/** The names of the statements prepared on each held connection, by their text. */
+const prepared = new WeakMap<SqlRunner, Map<string, string>>();
+
+/**
+ * Runs `text` (no parameters) on `c` as a prepared statement, prepared at its first run on that
+ * connection: PostgreSQL plans a statement over every tenant table once and not at every call,
+ * which took longer than running it. Every call reads the rows as they are then.
+ */
+async function queryPrepared<R extends Record<string, unknown>>(c: SqlRunner, text: string) {
+  const names = prepared.get(c) ?? new Map<string, string>();
+  prepared.set(c, names);
+  let name = names.get(text);
+  if (name === undefined) {
+    name = `k1_${names.size + 1}`;
+    await c.query(`prepare ${name} as ${text}`);
+    names.set(text, name);
+  }
+  return c.query<R>(`execute ${name}`);
+}
+
+/** An id as an SQL literal, for the text of a prepared statement. */
+const uuidLiteral = (id: string): string => {
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) throw new Error(`no uuid: ${id}`);
+  return `'${id}'`;
+};
+
 /**
  * Everything of tenant B a caller could change, as text: its rows in every tenant table, its
  * organization, members, invitations, subscriptions and sessions, and its platform rows. The
@@ -1763,32 +2219,29 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
 /** The rows of `t` in every table of schema `tenant`: per table their count and hash. */
 async function tenantPart(t: Tenant): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  await onHeld('tenant', async (c) => {
+  const ofTenant = onHeld('tenant', async (c) => {
     await c.query('begin');
     try {
-      await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
       // The statement below spans every table: PostgreSQL would start parallel workers for it,
       // which takes longer than reading one tenant's rows. The result is the same either way.
-      await c.query('set local max_parallel_workers_per_gather = 0');
-      const tables = (await c.query(TENANT_TABLES_SQL)).map((r) => String(r.name));
+      await c.query(
+        `select set_config('app.tenant_id', $1, true),
+                set_config('max_parallel_workers_per_gather', '0', true)`,
+        [t.ids.tenantId],
+      );
+      const tables = (await queryPrepared(c, TENANT_TABLES_SQL)).map((r) => String(r.name));
       // One statement for all tables: per table the same count and hash as a query of its own.
-      const text = tables
-        .map(
-          (table, i) =>
-            `select ${i} as i, count(*)::int as n,
-                    coalesce(md5(string_agg(x::text, '|' order by x::text)), '') as h
-               from tenant."${table}" x`,
-        )
-        .join('\nunion all\n');
-      // Prepared once per connection: planning it (every table and partition) takes twice as long
-      // as running it. PostgreSQL plans it again by itself when a table changes.
-      if (fingerprintOn.get(c) !== text) {
-        if (fingerprintOn.has(c)) await c.query('deallocate k1_fingerprint');
-        await c.query(`prepare k1_fingerprint as ${text}`);
-        fingerprintOn.set(c, text);
-      }
-      await c.query('set local plan_cache_mode = force_generic_plan');
-      const rows = await c.query<{ i: number; n: number; h: string }>('execute k1_fingerprint');
+      const rows = await queryPrepared<{ i: number; n: number; h: string }>(
+        c,
+        tables
+          .map(
+            (table, i) =>
+              `select ${i} as i, count(*)::int as n,
+                      coalesce(md5(string_agg(x::text, '|' order by x::text)), '') as h
+                 from tenant."${table}" x`,
+          )
+          .join('\nunion all\n'),
+      );
       for (const row of rows) out[`tenant.${tables[Number(row.i)]}`] = `${row.n}:${row.h}`;
     } finally {
       await c.query('commit');
@@ -1843,6 +2296,10 @@ async function platformPart(t: Tenant): Promise<Record<string, string>> {
       'platform.email_tenant_state x where x.tenant_id = $1::uuid',
     ],
     'platform.inbox_routes': ['x::text', 'platform.inbox_routes x where x.tenant_id = $1::uuid'],
+    'platform.record_type_moves': [
+      'x::text',
+      'platform.record_type_moves x where x.tenant_id = $1::uuid',
+    ],
     'platform.scripts': ['x::text', 'platform.scripts x where x.tenant_id = $1::uuid'],
     'platform.script_versions': [
       'x::text',
@@ -1861,6 +2318,7 @@ async function platformPart(t: Tenant): Promise<Record<string, string>> {
       'platform.script_operations x where x.tenant_id = $1::uuid',
     ],
     'platform.oauth_states': ['x::text', 'platform.oauth_states x where x.tenant_id = $1::uuid'],
+    'platform.api_key_hours': ['x::text', 'platform.api_key_hours x where x.tenant_id = $1::uuid'],
     'platform.portal_domains': [
       'x::text',
       'platform.portal_domains x where x.tenant_id = $1::uuid',
@@ -1870,26 +2328,22 @@ async function platformPart(t: Tenant): Promise<Record<string, string>> {
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
     ],
   };
-  // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are
-  // renumbered to its place in the list.
+  // One statement for all entries, the ids in its text.
   const entries = Object.entries(platform);
-  const params: string[] = [];
+  const tenantId = uuidLiteral(t.ids.tenantId);
+  const ownerId = uuidLiteral(t.ids.ownerId);
   const selects = entries.map(([, [expr, from, key]], i) => {
-    const own =
-      key === 'owner'
-        ? [t.ids.ownerId]
-        : from.includes('$2')
-          ? [t.ids.tenantId, t.ids.ownerId]
-          : [t.ids.tenantId];
-    const at = params.length;
-    params.push(...own);
-    const renumbered = from.replace(/\$([12])\b/g, (_, n: string) => `$${at + Number(n)}`);
+    const first = key === 'owner' ? ownerId : tenantId;
+    const filled = from.replace(/\$([12])\b/g, (_, n: string) => (n === '1' ? first : ownerId));
     return `select ${i} as i, (select coalesce(string_agg(${expr}, '|' order by ${expr}), '')
-              from ${renumbered}) as v`;
+              from ${filled}) as v`;
   });
-  const rows = await onHeld('platform', (c) =>
-    c.query<{ i: number; v: string | null }>(selects.join('\nunion all\n'), params),
-  );
+  const [rows] = await Promise.all([
+    onHeld('platform', (c) =>
+      queryPrepared<{ i: number; v: string | null }>(c, selects.join('\nunion all\n')),
+    ),
+    ofTenant,
+  ]);
   for (const row of rows) {
     out[(entries[Number(row.i)] as [string, unknown])[0]] = String(row.v ?? '');
   }
