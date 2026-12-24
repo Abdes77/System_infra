@@ -8,7 +8,10 @@ import {
   type DetermineInput,
   type DetermineResult,
   determineTax,
+  isServicePlace,
+  type ServicePlace,
   type TaxCodeInfo,
+  type TaxWarning,
 } from './determine.ts';
 
 export type DetermineReason = Extract<DetermineResult, { ok: true }>['reason'];
@@ -33,6 +36,8 @@ export interface SaleTaxInput {
   };
   item: {
     supply: 'goods' | 'services';
+    /** As in `DetermineInput`; the caller sets it, the tax class does not. */
+    servicePlace?: ServicePlace | undefined;
     taxClass: string | null;
     regionHasSalesTax?: boolean;
   };
@@ -41,7 +46,13 @@ export interface SaleTaxInput {
 }
 
 export type SaleTaxResult =
-  | { ok: true; engine: 'pack'; code: TaxCodeInfo; reason: DetermineReason }
+  | {
+      ok: true;
+      engine: 'pack';
+      code: TaxCodeInfo;
+      reason: DetermineReason;
+      warnings?: TaxWarning[];
+    }
   | {
       ok: true;
       engine: 'provider';
@@ -133,6 +144,11 @@ export function checkSaleInput(input: SaleTaxInput): void {
   // 7: the supply.
   if (item.supply !== 'goods' && item.supply !== 'services') {
     throw new RangeError(`supply must be goods or services: ${String(item.supply)}`);
+  }
+  if (!isServicePlace(item.servicePlace)) {
+    throw new RangeError(
+      `servicePlace must be absent, supplier or customer: ${String(item.servicePlace)}`,
+    );
   }
   // 8: the tax class.
   if (
@@ -241,8 +257,8 @@ function readSaleInput(input: SaleTaxInput): SaleTaxInput {
   }
   let itemRead: unknown = item;
   if (isObject(item)) {
-    const { supply, taxClass, regionHasSalesTax } = item;
-    itemRead = { supply, taxClass, regionHasSalesTax };
+    const { supply, servicePlace, taxClass, regionHasSalesTax } = item;
+    itemRead = { supply, servicePlace, taxClass, regionHasSalesTax };
   }
   return {
     seller: sellerRead,
@@ -258,7 +274,7 @@ function readSaleInput(input: SaleTaxInput): SaleTaxInput {
  * (`checkSaleInput`). For regime `eu_vat` it answers through `determineTax` unchanged, on the seller's registrations without the `us_sales_tax`
  * ones, each as `{ country, scheme }`; `determineTax`'s answer and throws pass through, with the
  * very `code` object `find` gave. The tax class, the region and the postal code change nothing
- * there: the caller sets `item.supply` from the tax class. For regime `us_sales_tax` it answers
+ * there: the caller sets `item.supply` and `item.servicePlace` from the tax class. For regime `us_sales_tax` it answers
  * as contract 2.3 says (`determineUsSale`). Never changes its input.
  */
 export function determineSaleTax(given: SaleTaxInput): SaleTaxResult {
@@ -276,12 +292,11 @@ export function determineSaleTax(given: SaleTaxInput): SaleTaxResult {
       seller: { country: seller.country, registrations },
       buyer: { country: buyer.country, vatNumber: buyer.vatNumber, vatValid: buyer.vatValid },
       supply: item.supply,
+      servicePlace: item.servicePlace,
       chosen,
       find,
     });
-    return answer.ok
-      ? { ok: true, engine: 'pack', code: answer.code, reason: answer.reason }
-      : { ok: false, issue: answer.issue };
+    return answer.ok ? { engine: 'pack', ...answer } : { ok: false, issue: answer.issue };
   }
 
   return determineUsSale(input);

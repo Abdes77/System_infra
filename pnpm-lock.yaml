@@ -1715,6 +1715,9 @@ importers:
 
   packages/tax:
     devDependencies:
+      fast-check:
+        specifier: 'catalog:'
+        version: 5.0.1
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
