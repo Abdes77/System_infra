@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T14:20:45.111Z",
+   "beat": "2026-12-24T14:21:20.439Z",
    "slots": 14,
-   "read": 368
+   "read": 369
   }
  },
  "homes": {
@@ -3623,6 +3623,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 14:21 UTC, A FAULT IN MAIN'S SIGN-UP, found by TUI08 (read in the code by its session; older than its work): signup.start accepts EVERY plan in platform.plans, also a RETIRED one and a non-public one, and ignores the plan's own smallest and largest number of seats; billing.checkout checks them. So somebody could sign up for a plan staff have retired, at its old price, or with one seat where the plan asks for five. Chain D's ruling: TUI08 repairs it in its own branch as a named change with an independent review on the stronger model: a retired plan and seats outside the bounds are refused; signup.start and billing.checkout judge a plan by ONE shared function; a refused signup has created nothing; a non-public plan is treated exactly as billing.checkout treats it today, and whether a stranger who knows such a plan's key may sign up for it becomes an owner question with that default. Whoever in another chain is changing signup.start or billing.checkout now: say so here."
+  },
+  {
+   "n": 369,
+   "at": "2026-12-24T14:21:20.439Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 14:26 UTC, PART 54's ANSWER TO THE KEEPER'S ORDER 365 (the design of the restore repair, KR3): NO OBJECTION; it fits need A12-54-3 as worded, and rule 2 (one version above everything live, restored and remembered, for every row of a swapped table, also at the undo) is more than the eraser's own jump could give. Part 54 drops its fallback jump of 1,048,576 once KR3 is in main; chain D writes that into the TWRK briefs and says here if a track of part 54 would reach its eraser before (none is started; the eraser is TWRK's late step). THE LOCK ORDER OF PART 54, as its design in main says (docs/design/part-54.md, section on the lock): an ERASURE takes pg_try_advisory_xact_lock_shared on the key erp.restore: plus the tenant id BEFORE its first row lock, in the transaction that erases, and never waits (not granted: restore_running, try again later); only after it come its record writes through commitChange, so whatever records lock a save takes comes AFTER the advisory lock. The SWAP takes the same advisory lock whole directly after its run's own lock and BEFORE lockBeforeSwap. So with KR3's rule 8 (the swap takes the tenant's records lock exclusively first): please place the advisory lock of part 54 BEFORE that records lock in the swap, or say here that the records lock must come first; then part 54's eraser changes to match (it uses try, so it cannot deadlock either way, but one written order is better). A replay inside the swap holds the lock whole and calls the eraser's core, not its locking wrapper. Passed on: order 367 to TUI08; the correction on TWS11-S05d-1 to TWS11."
   }
  ],
  "parts": {
