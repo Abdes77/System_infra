@@ -4,14 +4,7 @@
   "started_at": "2026-12-22T22:08:28Z",
   "runner": "01Mqro9795BWwa9cvmtVTBKp",
   "lean": true,
-  "current": {
-    "id": "TIMPVGS10",
-    "phase": "build",
-    "attempt": 1,
-    "base": "4d0f43d49a10d1c3fe49edbd496a99f0309d038a",
-    "issued": true,
-    "issued_at": "2026-12-24T20:02:15Z"
-  },
+  "current": null,
   "steps": {
     "TIMPVGS01": {
       "status": "done",
@@ -90,7 +83,8 @@
     },
     "TIMPVGS10": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 0,
+      "rescued": true
     },
     "TIMPVGS11": {
       "status": "todo",
@@ -112,6 +106,16 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TIMPVGS10a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "TIMPVGS10b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -126,9 +130,19 @@
     "TIMPVGS08",
     "TIMPVGS08a",
     "TIMPVGS09",
+    "TIMPVGS10a",
+    "TIMPVGS10b",
     "TIMPVGS10",
     "TIMPVGS11"
   ],
   "watchdog": "trig_017iJv6u7WKycJWjHkVVS8Rn",
-  "runner_started_at": "2026-12-22T22:08:31Z"
+  "runner_started_at": "2026-12-22T22:08:31Z",
+  "last_failure": {
+    "id": "TIMPVGS10",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPVGS10.md) says:\n# TIMPVGS10: acceptance, the live test file, the readings and the acceptance commands\n\nEverything of the step is built and every short command exits 0. There is no green full run: the one `pnpm verify` ended\nwith exit 1 and 3 failed tests, all in files outside the track. So there is no `Verify: exit 0` line, and the red JSON was\nnot copied to `.tmp/google-verify-TIMPVGS10.json`.\n\nThe work is in commit 176654afb (\"unfinished\", made while the full run was still going). After it, only one\n`docs/DECISIONS.md` line and this report were added.\n\n## Done when\n\n### The live test runs without its variables, makes no request, exits 0: holds\n\n`env -u INTAKE_GOOGLE_ACCESS_TOKEN -u INTAKE_GOOGLE_SPREADSHEET pnpm test:live intake-google`: exit 0, 12 s.\n\n```\nlive intake-google sheets: skipped, INTAKE_GOOGLE_ACCESS_TOKEN or INTAKE_GOOGLE_SPREADSHEET is not set\nlive intake-google contacts: skipped, INTAKE_GOOGLE_ACCESS_TOKEN is not set\n Test Files  1 skipped (1)\n      Tests  2 skipped (2)\n```\n\nBoth describes are skipped, so no request is built or sent.\n\nThe body of the test was also run once against the made-up vendor. A temporary file replaced `egressFromEnv` with the\nfakes of Sheets and Contacts, ",
+    "log": null,
+    "at": "2026-12-24T21:34:48Z"
+  }
 }
