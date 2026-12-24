@@ -42,7 +42,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T19:15:05.187Z",
+   "beat": "2026-12-24T19:20:19.221Z",
    "slots": 14,
    "read": 422
   }
@@ -663,6 +663,14 @@
    "chain": "c",
    "deploy": "nothing",
    "at": "2026-12-24T18:33:31.814Z"
+  },
+  {
+   "pr": 210,
+   "what": "chain D repairs 1: three time-dependent tests of part 40 repaired by cause (ai-map-limits, decide/speed, ai-map 'settles'; order 405)",
+   "branch": "claude/chain-d-repairs-1",
+   "chain": "d",
+   "deploy": "nothing",
+   "at": "2026-12-24T19:20:19.221Z"
   }
  ],
  "laneHeadSince": "2026-12-24T18:05:36.044Z",

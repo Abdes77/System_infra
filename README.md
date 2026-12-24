@@ -436,6 +436,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 5. Pull request 201, repair of order 263: VAT rule 4 (services under OSS), packages/tax only, chain c. Deploy: nothing
 6. Pull request 208, T15K: tax settings per legal entity, tax registrations and VAT number checks (part 15); feature finance.tax off, chain c. Deploy: tenant migrations 1500_tax_entity_settings, 1501_tax_registrations, 1502_tax_vat_checks (additive); no variable, no start-up check, no online step; with VIES_SOURCE unset a hosted app asks VIES on a call only
 7. Pull request 209, keeper's repairs 1: tests of main red by chance repaired by cause (reports, knowledge-playbooks, feed.expire, backup, storage-default), CI database image from mirror.gcr.io pinned by digest; no product code, chain c. Deploy: nothing
+8. Pull request 210, chain D repairs 1: three time-dependent tests of part 40 repaired by cause (ai-map-limits, decide/speed, ai-map 'settles'; order 405), chain d. Deploy: nothing
 
 ## Who builds what
 
@@ -520,7 +521,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - a: last heard from 2026-12-24T10:58Z, orders read 322 of 422; marked away until 2026-12-29T16:00Z; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 422; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-24T19:02Z, orders read 420 of 422; 12 places
-- d: last heard from 2026-12-24T19:15Z, orders read 422 of 422; 14 places
+- d: last heard from 2026-12-24T19:20Z, orders read 422 of 422; 14 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 422; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
