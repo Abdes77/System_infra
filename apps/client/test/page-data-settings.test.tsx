@@ -86,6 +86,21 @@ const ANSWERS: Record<string, unknown> = {
     ],
     limit: 5,
   },
+  'money.currencies.list': { enabled: ['NOK'], usable: ['NOK'] },
+  'money.context': {
+    entities: [],
+    defaultEntityId: null,
+    baseCurrency: 'USD',
+    currencies: ['NOK'],
+  },
+  'money.rates.table': {
+    base: 'USD',
+    day: '2026-12-01',
+    rateType: 'spot',
+    rates: {},
+    missing: ['NOK'],
+  },
+  'money.rates.list': { rates: [], nextCursor: null },
   'billing.status': {
     plan: { key: 'gold', name: PLAN },
     seats: { used: 2, limit: 5 },
@@ -176,7 +191,7 @@ const meOf = (over: Record<string, unknown> = {}) => ({
   tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
   roles: [],
   grants: GRANTS,
-  features: ['core', 'org.units', 'device.copy', 'money.entities'],
+  features: ['core', 'org.units', 'device.copy', 'money.entities', 'money.currencies'],
   permissionsVersion: 1,
   configVersion: 1,
   billingAlert: null,
@@ -193,7 +208,10 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
   };
   device: { loading: string; loadFailed: string };
   billing: { page: { loading: string; loadFailed: string } };
-  money: { entities: { loading: string; loadFailed: string } };
+  money: {
+    entities: { loading: string; loadFailed: string };
+    currencies: { loading: string; loadFailed: string };
+  };
 };
 
 type PageSpec = {
@@ -260,6 +278,16 @@ const PAGES: PageSpec[] = [
     hasData: (host) => host.textContent?.includes(COMPANY) === true,
     loading: en.money.entities.loading,
     failed: en.money.entities.loadFailed,
+    pending: { role: null, className: 'text-sm text-muted-foreground' },
+  },
+  {
+    name: 'currencies',
+    path: '/settings/currencies',
+    call: 'money.currencies.list',
+    page: (host) => host.querySelector('[data-slot="currencies-page"]'),
+    hasData: (host) => host.querySelector('[data-currency="NOK"]') !== null,
+    loading: en.money.currencies.loading,
+    failed: en.money.currencies.loadFailed,
     pending: { role: null, className: 'text-sm text-muted-foreground' },
   },
 ];
@@ -421,6 +449,7 @@ async function restart(setup: () => void = () => {}): Promise<void> {
   // ahead, so that a case never counts turns of the event loop against the time a module takes to
   // be transformed (`page-data-chunks.test.tsx` holds the chunk back and proves it is one).
   await import('../src/views/settings/legal-entities.tsx');
+  await import('../src/views/settings/currencies.tsx');
 }
 
 beforeEach(async () => {

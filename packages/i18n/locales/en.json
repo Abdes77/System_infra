@@ -3184,7 +3184,27 @@
     "converted": "≈ {{amount}}",
     "rateFrom": "rate from {{day}}",
     "currencies": {
-      "menu": "Currencies"
+      "menu": "Currencies",
+      "title": "Currencies",
+      "help": "The currencies of this workspace and their exchange rates.",
+      "loading": "Loading currencies…",
+      "loadFailed": "The currencies could not be loaded.",
+      "used": "Currencies in use",
+      "usedHelp": "Amounts can be entered in these currencies, in this order.",
+      "empty": "No currency is chosen yet.",
+      "name": "{{name}} ({{code}})",
+      "alwaysUsable": "Always usable",
+      "up": "Move up",
+      "down": "Move down",
+      "remove": "Remove",
+      "addLabel": "Add a currency",
+      "choose": "Choose a currency",
+      "add": "Add",
+      "errors": {
+        "too_many": "The list holds at most 50 currencies.",
+        "unknown_currency": "Choose a currency from the list.",
+        "duplicate": "This currency is already in the list."
+      }
     },
     "entities": {
       "menu": "Company",
@@ -3293,6 +3313,64 @@
         "locked": "The rules of this country are applied, so it cannot change.",
         "not_in_pack": "The rules of this country do not allow the company's first month of the fiscal year. Edit the company first.",
         "version": "Someone else changed this. The state was read again.",
+        "general": "That did not work. Try again."
+      }
+    },
+    "rates": {
+      "against": "Rates are kept against {{base}}",
+      "today": "Today's rates",
+      "todayHelp": "What one unit of each currency is worth today.",
+      "todayEmpty": "There is no other currency to convert.",
+      "todayFailed": "Today's rates could not be loaded.",
+      "columns": {
+        "currency": "Currency",
+        "rate": "Rate",
+        "day": "Day",
+        "source": "Source",
+        "note": "Note",
+        "actions": "Actions"
+      },
+      "reads": "1 {{base}} = {{rate}} {{quote}}",
+      "old": "Old",
+      "byHand": "Entered by hand",
+      "ecb": "European Central Bank",
+      "none": "No rate",
+      "enter": "Enter a rate",
+      "hand": "Rates entered by hand",
+      "which": "The latest day wins. On one day a rate entered by hand beats the bank's.",
+      "filter": {
+        "base": "From",
+        "quote": "To",
+        "any": "Any currency"
+      },
+      "handEmpty": "No rate has been entered by hand.",
+      "noMatch": "No rate matches these currencies.",
+      "listFailed": "The rates could not be loaded.",
+      "more": "Load more",
+      "moreFailed": "The next rates could not be loaded. Try again.",
+      "add": "Add rate",
+      "addHelp": "One unit of the first currency is worth this many of the second.",
+      "fields": {
+        "base": "From",
+        "quote": "To",
+        "day": "Day",
+        "rate": "Rate",
+        "note": "Note"
+      },
+      "added": "The rate from {{base}} to {{quote}} was saved.",
+      "remove": "Remove",
+      "removeTitle": "Remove this rate?",
+      "removeText": "{{rate}}, {{day}}. Amounts are then converted with another rate, if there is one.",
+      "removed": "The rate from {{base}} to {{quote}} was removed.",
+      "errors": {
+        "ambiguous": "Is this 1.234 or 1234? Type it without a group sign.",
+        "unknown_currency": "Choose a currency from the list.",
+        "same_currency": "Choose two different currencies.",
+        "invalid_day": "Choose a day from 1990 to 2100.",
+        "invalid_rate": "Type a rate above 0, with at most 12 digits before and after the decimal sign.",
+        "too_long": "This text is too long.",
+        "invalid_value": "This value cannot be used.",
+        "invalid_cursor": "The list had changed, so it was read again.",
         "general": "That did not work. Try again."
       }
     }

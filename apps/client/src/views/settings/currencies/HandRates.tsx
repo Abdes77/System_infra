@@ -1,0 +1,415 @@
+// The rates entered by hand (`money.rates.list`): filtered by two currencies, loaded page by page,
+// added in a drawer and removed after a question. A rate means 1 base = rate quote.
+import { useTranslation } from '@erp/i18n';
+import { CURRENCY_CODES, isRate } from '@erp/money';
+import { MONEY_MUTATION } from '@erp/runtime';
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  Label,
+} from '@erp/ui';
+import { useInfiniteQuery, useMutation } from '@tanstack/react-query';
+import { useEffect, useId, useRef, useState } from 'react';
+import { api, queryClient } from '../../../api';
+import { currencyOptions } from '../parts/countries';
+import { FormDrawer } from '../parts/FormDrawer';
+import { type PageState, PageStateView } from '../parts/PageFrame';
+import { useReturnFocus } from '../parts/return-focus';
+import { NO_FILTER, RATES_KEY, type RateFilter, ratesQuery, TABLE_KEY } from './queries';
+import { Rows } from './Rows';
+import { formatRate, parseRate } from './rate-input';
+import {
+  cursorRefused,
+  dayText,
+  type RateField,
+  rateErrorKey,
+  rateRefusal,
+  SECTION_HELP,
+  SECTION_TITLE,
+  SELECT_CLASS,
+} from './texts';
+
+type Rate = Awaited<ReturnType<typeof api.money.rates.list>>['rates'][number];
+
+const keyOf = (r: Rate) => `${r.rateType}:${r.base}:${r.quote}:${r.day}`;
+
+const refreshRates = () =>
+  Promise.all(
+    [RATES_KEY, TABLE_KEY].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+  );
+
+/** A select of every currency; `blank` is its first, empty option. */
+function CurrencySelect({ blank, ...props }: React.ComponentProps<'select'> & { blank: string }) {
+  const { t, i18n } = useTranslation('money');
+  return (
+    <select {...props} className={SELECT_CLASS}>
+      <option value="">{blank}</option>
+      {currencyOptions(CURRENCY_CODES, i18n.language).map((o) => (
+        <option key={o.value} value={o.value}>
+          {t('currencies.name', { name: o.label, code: o.value })}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function HandRates({
+  allowed,
+  onAdd,
+  notice,
+}: {
+  allowed: boolean;
+  onAdd: () => void;
+  /** What to say after a rate was added; takes the focus when its opener is gone. */
+  notice: React.ReactNode;
+}) {
+  const { t, i18n } = useTranslation('money');
+  const lang = i18n.language;
+  const ids = useId();
+  const [filter, setFilter] = useState<RateFilter>(NO_FILTER);
+  const listing = useInfiniteQuery(
+    {
+      ...ratesQuery(filter),
+      enabled: allowed,
+      // The first page came with the route; a changed filter reads by itself.
+      refetchOnMount: false,
+      retryOnMount: false,
+    },
+    queryClient,
+  );
+  const [restarted, setRestarted] = useState(false);
+  const [asked, setAsked] = useState<Rate | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [removed, setRemoved] = useState<string | null>(null);
+  const askFocus = useReturnFocus();
+  const list = useRef<HTMLDivElement>(null);
+  const said = useRef<HTMLParagraphElement>(null);
+  const moreUsed = useRef(false);
+
+  const remove = useMutation({
+    mutationKey: [MONEY_MUTATION, 'rates', 'remove'],
+    mutationFn: ({ rateType, base, quote, day }: Rate) =>
+      api.money.rates.remove({ rateType, base, quote, day }),
+    onSuccess: async (gone) => {
+      await refreshRates();
+      setAsking(false);
+      setRemoved(t('rates.removed', { base: gone.base, quote: gone.quote }));
+    },
+    onError: () => refreshRates(),
+  });
+  const refusal = remove.error ? rateRefusal(remove.error) : null;
+
+  const rates = listing.data?.pages.flatMap((page) => page.rates);
+  const filtered = filter.base !== '' || filter.quote !== '';
+  const state: PageState = rates
+    ? rates.length === 0
+      ? { kind: 'empty', text: t(filtered ? 'rates.noMatch' : 'rates.handEmpty') }
+      : { kind: 'ready' }
+    : listing.isError
+      ? { kind: 'error', text: t('rates.listFailed'), onRetry: () => void listing.refetch() }
+      : { kind: 'loading' };
+
+  // The row the question was opened from is gone: the focus goes to what says so.
+  useEffect(() => {
+    if (removed && !asking) said.current?.focus();
+  }, [removed, asking]);
+
+  // "Load more" goes with the last page: the person goes on at the list.
+  useEffect(() => {
+    if (listing.hasNextPage || !moreUsed.current) return;
+    moreUsed.current = false;
+    if (document.activeElement === document.body) list.current?.focus();
+  }, [listing.hasNextPage]);
+
+  async function more() {
+    if (listing.isFetchingNextPage) return;
+    setRestarted(false);
+    moreUsed.current = true;
+    const result = await listing.fetchNextPage();
+    if (result.isError && cursorRefused(result.error)) {
+      setRestarted(true);
+      await listing.refetch();
+    }
+  }
+
+  const choose = (side: keyof RateFilter, code: string) => {
+    setRestarted(false);
+    setRemoved(null);
+    setFilter((f) => ({ ...f, [side]: code }));
+  };
+
+  const reads = (r: Rate) =>
+    t('rates.reads', { base: r.base, rate: formatRate(r.rate, lang), quote: r.quote });
+
+  return (
+    <section
+      data-slot="hand-rates"
+      aria-labelledby={`${ids}-title`}
+      className="flex flex-col gap-3"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h2 id={`${ids}-title`} className={SECTION_TITLE}>
+            {t('rates.hand')}
+          </h2>
+          <p className={SECTION_HELP}>{t('rates.which')}</p>
+        </div>
+        <Button type="button" onClick={onAdd}>
+          {t('rates.add')}
+        </Button>
+      </div>
+      {notice}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {(['base', 'quote'] as const).map((side) => (
+          <div key={side} className="flex flex-col gap-1.5">
+            <Label htmlFor={`${ids}-${side}`}>{t(`rates.filter.${side}`)}</Label>
+            <CurrencySelect
+              id={`${ids}-${side}`}
+              name={`filter-${side}`}
+              blank={t('rates.filter.any')}
+              value={filter[side]}
+              onChange={(event) => choose(side, event.target.value)}
+            />
+          </div>
+        ))}
+      </div>
+      <div ref={list} tabIndex={-1} className="flex flex-col items-start gap-3 outline-none">
+        <div className="w-full">
+          <PageStateView state={state}>
+            <Rows
+              label={t('rates.hand')}
+              columns={[
+                t('rates.columns.rate'),
+                t('rates.columns.day'),
+                t('rates.columns.note'),
+                t('rates.columns.actions'),
+              ]}
+              rows={(rates ?? []).map((r) => ({
+                key: keyOf(r),
+                head: <bdi>{reads(r)}</bdi>,
+                cells: [
+                  dayText(r.day, lang),
+                  r.note === '' ? null : (
+                    <span className="break-words text-muted-foreground">{r.note}</span>
+                  ),
+                  <Button
+                    key="remove"
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    aria-label={`${t('rates.remove')}: ${reads(r)}, ${dayText(r.day, lang)}`}
+                    onClick={() => {
+                      remove.reset();
+                      setRemoved(null);
+                      setAsked(r);
+                      setAsking(true);
+                    }}
+                  >
+                    {t('rates.remove')}
+                  </Button>,
+                ],
+              }))}
+            />
+          </PageStateView>
+        </div>
+        {restarted ? (
+          <p role="status" className="text-sm">
+            {t(rateErrorKey('invalid_cursor'))}
+          </p>
+        ) : null}
+        {listing.isFetchNextPageError && !restarted ? (
+          <Alert variant="destructive">
+            <AlertDescription>{t('rates.moreFailed')}</AlertDescription>
+          </Alert>
+        ) : null}
+        {listing.hasNextPage ? (
+          <Button
+            type="button"
+            variant="outline"
+            aria-disabled={listing.isFetchingNextPage || undefined}
+            className="aria-disabled:opacity-50"
+            onClick={() => void more()}
+          >
+            {t('rates.more')}
+          </Button>
+        ) : null}
+      </div>
+      {removed ? (
+        <p ref={said} role="status" tabIndex={-1} className="text-sm">
+          {removed}
+        </p>
+      ) : null}
+      <Dialog open={asking} onOpenChange={(open) => (remove.isPending ? null : setAsking(open))}>
+        <DialogContent
+          closeLabel={t('common:close')}
+          // The shared dialog starts at the logical middle but shifts to the physical left.
+          className="bg-card rtl:translate-x-1/2"
+          {...askFocus}
+        >
+          <DialogHeader>
+            <DialogTitle>{t('rates.removeTitle')}</DialogTitle>
+            <DialogDescription>
+              {asked
+                ? t('rates.removeText', { rate: reads(asked), day: dayText(asked.day, lang) })
+                : null}
+            </DialogDescription>
+          </DialogHeader>
+          {refusal?.general ? (
+            <Alert variant="destructive">
+              <AlertDescription>{t(refusal.general)}</AlertDescription>
+            </Alert>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setAsking(false)}>
+              {t('common:cancel')}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              aria-disabled={remove.isPending || undefined}
+              className="aria-disabled:opacity-50"
+              onClick={() => {
+                if (asked && !remove.isPending) remove.mutate(asked);
+              }}
+            >
+              {t('rates.remove')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
+
+export type RateStart = { base: string; quote: string };
+
+export function RateDrawer({
+  open,
+  start,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  /** The currencies the form opens with. */
+  start: RateStart;
+  onClose: () => void;
+  onSaved: (base: string, quote: string) => void;
+}) {
+  const { t, i18n } = useTranslation('money');
+  const lang = i18n.language;
+  const ids = useId();
+  const [initial] = useState(() => ({
+    ...start,
+    day: new Date().toISOString().slice(0, 10),
+    rate: '',
+    note: '',
+  }));
+  const [values, setValues] = useState(initial);
+  /** The rate field is judged once the person has left it or tried to save. */
+  const [judged, setJudged] = useState(false);
+
+  const save = useMutation({
+    mutationKey: [MONEY_MUTATION, 'rates', 'set'],
+    mutationFn: ({ note, ...input }: typeof initial) =>
+      api.money.rates.set(note.trim() === '' ? input : { ...input, note }),
+    onSuccess: async (saved) => {
+      await refreshRates();
+      onSaved(saved.base, saved.quote);
+    },
+  });
+  const refusal = save.error ? rateRefusal(save.error) : { fields: {}, general: null };
+  const parsed = parseRate(values.rate, lang);
+  const own = judged && 'issue' in parsed ? rateErrorKey(parsed.issue) : undefined;
+
+  function set(field: RateField, value: string) {
+    if (field === 'rate') setJudged(false);
+    if (!save.isPending) save.reset();
+    setValues((v) => ({ ...v, [field]: value }));
+  }
+
+  function submit() {
+    setJudged(true);
+    if ('rate' in parsed) save.mutate({ ...values, rate: parsed.rate });
+  }
+
+  function field(name: RateField, control: (props: object) => React.ReactNode) {
+    const id = `${ids}-${name}`;
+    const errorKey = (name === 'rate' ? own : undefined) ?? refusal.fields[name];
+    const reading =
+      name === 'rate' && 'rate' in parsed && isRate(parsed.rate) && values.base && values.quote
+        ? t('rates.reads', {
+            base: values.base,
+            rate: formatRate(parsed.rate, lang),
+            quote: values.quote,
+          })
+        : null;
+    return (
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <Label htmlFor={id}>{t(`rates.fields.${name}`)}</Label>
+        {control({
+          id,
+          name,
+          value: values[name],
+          'aria-invalid': errorKey ? true : undefined,
+          'aria-describedby':
+            [errorKey ? `${id}-error` : '', reading ? `${id}-reads` : ''].join(' ').trim() ||
+            undefined,
+          onChange: (event: { target: { value: string } }) => set(name, event.target.value),
+        })}
+        {reading ? (
+          <p id={`${id}-reads`} data-slot="rate-reads" className="text-[13px] font-semibold">
+            <bdi>{reading}</bdi>
+          </p>
+        ) : null}
+        {errorKey ? (
+          <p id={`${id}-error`} role="alert" className="text-[13px] text-destructive">
+            {t(errorKey)}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  const currency = (name: 'base' | 'quote') =>
+    field(name, (props) => <CurrencySelect {...props} blank={t('currencies.choose')} />);
+
+  return (
+    <FormDrawer
+      open={open}
+      title={t('rates.add')}
+      description={t('rates.addHelp')}
+      dirty={Object.entries(values).some(([k, v]) => v !== initial[k as RateField])}
+      saving={save.isPending}
+      problem={refusal.general ? t(refusal.general) : undefined}
+      onSubmit={submit}
+      onClose={onClose}
+    >
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {currency('base')}
+        {currency('quote')}
+      </div>
+      {field('day', (props) => (
+        <Input {...props} type="date" />
+      ))}
+      {field('rate', (props) => (
+        <Input
+          {...props}
+          inputMode="decimal"
+          autoComplete="off"
+          onBlur={() => setJudged(values.rate !== '')}
+        />
+      ))}
+      {field('note', (props) => (
+        <Input {...props} autoComplete="off" />
+      ))}
+    </FormDrawer>
+  );
+}

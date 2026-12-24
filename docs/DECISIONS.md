@@ -7859,3 +7859,10 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI06S03: an apply refused with `not_in_pack` has no field in the dialog, so its text says to edit the company first; in the drawer `not_in_pack` and `locked` stand at their field.
 - TUI06S03: a tax regime without a catalog text is shown by its code; an archived company shows "Update to" and "Choose a country first" as text.
 - TUI06S03 (review): the apply dialog does not close while the pack is being applied (as the form drawer while it saves), and it names the country its state was read for, because that is the one the server applies.
+- TUI06S04: `money.currencies.set` has no version, so each change waits for the one before (mutation scope), reads the stored list again and applies itself to it; another person's change is kept, and only one made between that read and the write is lost (last write wins).
+- TUI06S04: a base currency that is in the list can still be moved but not removed; one outside the list stands above it with no buttons; a base currency is not offered in the "Add" select.
+- TUI06S04: "Rates are kept against {{base}}" shows without `money.entities` or while `money.context` has no default company.
+- TUI06S04: group signs must stand in groups of three also when both signs are present ("1,2.5" is refused); the Arabic decimal sign is read as ".".
+- TUI06S04: the rate field is judged when the person leaves it or saves, not at every key; the server judges length and zero (`invalid_rate`).
+- TUI06S04: "Enter a rate" on a currency without one opens the form with from = that currency and to = the base of today's table; "Add rate" opens with to = the base currency and the day of today in UTC.
+- TUI06S04: below 640 px the two rate tables are cards (`currencies/Rows.tsx`, one file more than the brief names).

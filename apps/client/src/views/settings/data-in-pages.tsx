@@ -35,3 +35,23 @@ export const entitiesPage = {
     component: () => (isAppHost() ? <NotFound /> : <EntitiesChunk />),
   },
 } as const;
+
+const CurrenciesChunk = pageChunk(
+  () => import('./currencies'),
+  (m) => m.CurrenciesPage,
+);
+const CURRENCIES_PATH = '/settings/currencies';
+
+export const currenciesPage = {
+  path: CURRENCIES_PATH,
+  labelKey: 'money:currencies.menu',
+  feature: 'money.currencies',
+  grant: 'customize',
+  route: {
+    path: CURRENCIES_PATH,
+    gcTime: 0,
+    loader: () => CurrenciesChunk.load(),
+    pendingComponent: chunkPending('money', 'currencies.loading'),
+    component: () => (isAppHost() ? <NotFound /> : <CurrenciesChunk />),
+  },
+} as const;

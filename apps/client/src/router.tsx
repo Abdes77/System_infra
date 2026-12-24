@@ -23,7 +23,7 @@ import { NotFound } from './views/not-found';
 import { TenantPicker } from './views/picker';
 import { Root } from './views/root';
 import { AcceptInvitationPage } from './views/settings/accept-invitation';
-import { entitiesPage } from './views/settings/data-in-pages';
+import { currenciesPage, entitiesPage } from './views/settings/data-in-pages';
 import {
   DesignSettingsPage,
   DesignSettingsPending,
@@ -270,6 +270,10 @@ const connectionsRoute = createRoute({
 });
 
 const entitiesRoute = createRoute({ getParentRoute: () => authRoute, ...entitiesPage.route });
+const currenciesRoute = createRoute({
+  getParentRoute: () => authRoute,
+  ...currenciesPage.route,
+});
 
 const billingRoute = createRoute({
   getParentRoute: () => authRoute,
@@ -340,6 +344,7 @@ export const router = createRouter({
       emailRoute,
       connectionsRoute,
       entitiesRoute,
+      currenciesRoute,
       deviceRoute,
       billingRoute,
     ]),
