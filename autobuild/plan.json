@@ -1144,13 +1144,13 @@
       ]
     },
     {
-      "id": "TWS18S13a",
-      "title": "KWS9 (e): a reading that does not pass or miss by chance",
+      "id": "TWS18S13c",
+      "title": "KWS9 (e): what the door costs the sign-in, and one sure reading of it",
       "milestone": "M6",
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "Where a spread comes from and which estimate settles a ratio of 1.05 is measuring work over processes that one attempt already left open: opus at high, opus review at high.",
+      "why": "TWS18S13a built the method and stopped at an open reading; what is left is a question of database cost at the public door and of honest statistics: opus at high, opus review at high.",
       "depends_on": [
         "TWS18S13"
       ],
@@ -1165,7 +1165,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "node autobuild/steps/tws18-checks.mjs verified TWS18S13a",
+          "cmd": "node autobuild/steps/tws18-checks.mjs verified TWS18S13c",
           "timeout_s": 120
         },
         {
@@ -1189,15 +1189,19 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS18S13a node tools/kpi/sites.mjs --only KWS9 --gate",
-          "timeout_s": 3600
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS18S13c node tools/kpi/sites.mjs --only KWS9 --gate --parts abcd",
+          "timeout_s": 900
         },
         {
-          "cmd": "node autobuild/steps/tws18-checks.mjs load",
+          "cmd": "node autobuild/steps/tws18-checks.mjs says TWS18S13c 'KWS9 (e):'",
           "timeout_s": 60
         },
         {
-          "cmd": "node autobuild/steps/tws18-checks.mjs kpi KWS9",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/door packages/server/test/isolation/sites-door.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs kept",
           "timeout_s": 60
         }
       ],
@@ -1224,7 +1228,7 @@
       "effort": "medium",
       "why": "Only a move with its imports, behaviour unchanged and proven by the tests against the real door: sonnet at medium although it touches two packages, an opus review at high.",
       "depends_on": [
-        "TWS18S13a"
+        "TWS18S13c"
       ],
       "covers": [
         "Q45.1802",
