@@ -3183,11 +3183,85 @@
   "money": {
     "converted": "≈ {{amount}}",
     "rateFrom": "rate from {{day}}",
-    "company": {
-      "menu": "Company"
-    },
     "currencies": {
       "menu": "Currencies"
+    },
+    "entities": {
+      "menu": "Company",
+      "title": "Company",
+      "help": "The companies of this workspace.",
+      "loading": "Loading companies…",
+      "loadFailed": "The companies could not be loaded.",
+      "empty": "There is no company yet.",
+      "add": "Add company",
+      "addFirst": "Add your company",
+      "addTitle": "Add company",
+      "editTitle": "Edit {{name}}",
+      "columns": {
+        "name": "Name",
+        "code": "Code",
+        "country": "Country",
+        "baseCurrency": "Base currency",
+        "actions": "Actions"
+      },
+      "default": "Default",
+      "archived": "Archived",
+      "showArchived": "Show archived",
+      "edit": "Edit",
+      "makeDefault": "Make default",
+      "archive": "Archive",
+      "restore": "Restore",
+      "currencyName": "{{name}} ({{code}})",
+      "archiveTitle": "Archive {{name}}?",
+      "archiveText": "The company is kept, with everything that points to it, and is no longer offered for new entries. You can restore it later.",
+      "fields": {
+        "name": "Name",
+        "code": "Code",
+        "legalName": "Legal name",
+        "country": "Country",
+        "registrationNumber": "Registration number",
+        "vatNumber": "VAT number",
+        "line1": "Address line 1",
+        "line2": "Address line 2",
+        "postalCode": "Postal code",
+        "city": "City",
+        "region": "Region",
+        "baseCurrency": "Base currency",
+        "fiscalYearStartMonth": "First month of the fiscal year",
+        "timeZone": "Time zone"
+      },
+      "address": "Address",
+      "noCountry": "No country",
+      "chooseCurrency": "Choose a currency",
+      "nothing": "Nothing",
+      "currencyLocked": "Amounts are already kept in this currency.",
+      "changed": "Someone else changed this company. What you typed is kept; the saved values are shown under the fields. Save again to keep yours.",
+      "stored": "Now saved: {{value}}",
+      "done": {
+        "added": "{{name}} was added.",
+        "saved": "{{name}} was saved.",
+        "default": "{{name}} is now the default company.",
+        "archived": "{{name}} was archived.",
+        "restored": "{{name}} was restored."
+      },
+      "errors": {
+        "required": "Fill in this field.",
+        "invalid_code": "Use 1 to 8 capital letters and digits.",
+        "code_taken": "Another company already has this code.",
+        "too_long": "This text is too long.",
+        "invalid_value": "This value cannot be used.",
+        "invalid_country": "Choose a country from the list.",
+        "invalid_vat_number": "A VAT number has 4 to 20 capital letters and digits.",
+        "unknown_currency": "Choose a currency from the list.",
+        "locked_baseCurrency": "Amounts are already kept in this currency, so it cannot change.",
+        "locked_country": "The rules of this country are applied, so it cannot change.",
+        "invalid_time_zone": "Choose a time zone from the list.",
+        "not_in_pack": "The rules of this country do not allow this first month.",
+        "is_default": "The default company cannot be archived. Make another one the default first.",
+        "archived": "An archived company cannot be the default.",
+        "too_many": "You can have {{limit}} companies.",
+        "general": "That did not work. Try again."
+      }
     }
   },
   "datasources": {},

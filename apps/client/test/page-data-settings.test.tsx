@@ -1,4 +1,4 @@
-// The organisation, staff access, device and billing pages open ready (QNAV2.1 to QNAV2.4): the
+// The organisation, staff access, device, billing and legal-entities pages open ready (QNAV2.1 to QNAV2.4): the
 // real client router of `src/router.tsx` (set up as in page-data-builder.test.tsx: the API client
 // is a fake, the host is a flag) is rendered with the real shell. The fake API's calls wait for
 // gates the test opens; the organisation page's chunk is held the same way. While a page's data
@@ -42,6 +42,7 @@ const NOW = '2026-12-01T10:00:00.000Z';
 const UNIT = 'Head office';
 const STAFF = 'Sam Staff';
 const PLAN = 'Gold plan';
+const COMPANY = 'Acme AB';
 /** What each data call answers. */
 const ANSWERS: Record<string, unknown> = {
   'org.unitsList': {
@@ -62,6 +63,29 @@ const ANSWERS: Record<string, unknown> = {
     nextCursor: null,
   },
   'device.settingsGet': { mode: 'device' },
+  'money.entities.list': {
+    entities: [
+      {
+        id: 'e1',
+        code: 'ACME',
+        name: COMPANY,
+        legalName: '',
+        country: 'SE',
+        registrationNumber: '',
+        vatNumber: '',
+        address: {},
+        baseCurrency: 'SEK',
+        rateType: 'spot',
+        fiscalYearStartMonth: 1,
+        timeZone: 'UTC',
+        isDefault: true,
+        archivedAt: null,
+        currencyLockedAt: null,
+        version: 1,
+      },
+    ],
+    limit: 5,
+  },
   'billing.status': {
     plan: { key: 'gold', name: PLAN },
     seats: { used: 2, limit: 5 },
@@ -107,12 +131,19 @@ function fakeApi(): unknown {
         throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
     }
   };
+  // `api.<group>.<procedure>()` and `api.<group>.<sub>.<procedure>()`.
+  const call = (name: string): unknown =>
+    new Proxy(() => {}, {
+      apply: () => answer(name),
+      get: (_, part) =>
+        typeof part === 'string' && part !== 'then' ? call(`${name}.${part}`) : undefined,
+    });
   const group = (groupName: string) =>
     new Proxy(
       {},
       {
         get: (_, procedure) =>
-          typeof procedure === 'string' ? () => answer(`${groupName}.${procedure}`) : undefined,
+          typeof procedure === 'string' ? call(`${groupName}.${procedure}`) : undefined,
       },
     );
   return new Proxy(
@@ -145,7 +176,7 @@ const meOf = (over: Record<string, unknown> = {}) => ({
   tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
   roles: [],
   grants: GRANTS,
-  features: ['core', 'org.units', 'device.copy'],
+  features: ['core', 'org.units', 'device.copy', 'money.entities'],
   permissionsVersion: 1,
   configVersion: 1,
   billingAlert: null,
@@ -162,6 +193,7 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
   };
   device: { loading: string; loadFailed: string };
   billing: { page: { loading: string; loadFailed: string } };
+  money: { entities: { loading: string; loadFailed: string } };
 };
 
 type PageSpec = {
@@ -219,6 +251,16 @@ const PAGES: PageSpec[] = [
     loading: en.billing.page.loading,
     failed: en.billing.page.loadFailed,
     pending: { role: 'status', className: 'text-muted-foreground' },
+  },
+  {
+    name: 'legal entities',
+    path: '/settings/legal-entities',
+    call: 'money.entities.list',
+    page: (host) => host.querySelector('[data-slot="entities-page"]'),
+    hasData: (host) => host.textContent?.includes(COMPANY) === true,
+    loading: en.money.entities.loading,
+    failed: en.money.entities.loadFailed,
+    pending: { role: null, className: 'text-sm text-muted-foreground' },
   },
 ];
 const CALLS = PAGES.map((p) => p.call);
@@ -375,6 +417,10 @@ async function restart(setup: () => void = () => {}): Promise<void> {
   fake.emit = null;
   holdAll();
   setup();
+  // The legal-entities page's route asks for its data only once its chunk is in. The chunk is read here
+  // ahead, so that a case never counts turns of the event loop against the time a module takes to
+  // be transformed (`page-data-chunks.test.tsx` holds the chunk back and proves it is one).
+  await import('../src/views/settings/legal-entities.tsx');
 }
 
 beforeEach(async () => {
@@ -393,10 +439,10 @@ afterEach(async () => {
   window.history.replaceState(null, '', '/');
 });
 
-/** The calls of the four pages and the chunk, made so far: `[call, count]` of those made. */
+/** The calls of the five pages and the chunk, made so far: `[call, count]` of those made. */
 const dataCalls = () => Object.entries(fake.counts).filter(([call]) => CALLS.includes(call));
 
-describe('the organisation, staff access, device and billing routes load their data first', () => {
+describe('the organisation, staff access, device, billing and legal-entities routes load their data first', () => {
   it("keeps the previous page visible until the next page's data has loaded", async () => {
     for (const spec of PAGES) {
       await restart();
@@ -459,6 +505,8 @@ describe('the organisation, staff access, device and billing routes load their d
       { spec: PAGES[1], name: 'no manageMembers', me: meOf({ grants: noGrant('manageMembers') }) },
       { spec: PAGES[2], name: 'feature off', me: meOf({ features: ['core', 'org.units'] }) },
       { spec: PAGES[2], name: 'no customize', me: meOf({ grants: noGrant('customize') }) },
+      { spec: PAGES[4], name: 'feature off', me: meOf({ features: ['core'] }) },
+      { spec: PAGES[4], name: 'no customize', me: meOf({ grants: noGrant('customize') }) },
     ] as { spec: PageSpec; name: string; me: unknown }[];
     for (const user of refused) {
       const label = `${user.spec.name}: ${user.name}`;
