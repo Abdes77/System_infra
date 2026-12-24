@@ -226,6 +226,19 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
 
 ## Release migrations 5980 and 5981 (tracks TUI08S12a and TUI08S12c)
 
+**The whole release of track TUI08 in its order.** The reasons and details stand below.
+
+1. Apply the platform migrations 5980 to 5986 (`pnpm db:migrate`). First, because the new code calls their
+   functions; without 5986, for example, a signup that names a plan that is not public gets an error (500).
+2. Add `invoice.voided` to the events of the webhook endpoint in the Stripe dashboard (Developers, Webhooks, the
+   endpoint; `docs/HUMAN_TODO.md`, item 5.3). No script does this. The old code ignores the event. If it is forgotten,
+   a customer who paid can stay locked after staff void an older invoice.
+3. Deploy the new code everywhere: all applications and the job worker.
+4. Stop every server of the old version.
+5. Run `pnpm db:repair-5984` with the address of the database it is meant for; without one it refuses.
+6. Run the two read-only queries below ("Look yourself"): no row, except a description that is plain text. The next
+   day, run step 5 and these two once more, and the queries for "one day after the release".
+
 The rule: **migrations 5980 and 5981 first, then the new code; once they are applied, no server of
 the old version keeps running.** The new code calls the functions of both, so it fails without them.
 The old code runs on the migrated database exactly as before, so nothing breaks in the minutes
