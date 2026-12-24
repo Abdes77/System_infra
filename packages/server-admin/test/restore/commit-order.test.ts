@@ -14,6 +14,7 @@
 // One capture (tag `admin-restore-commit-order`), dropped in `afterAll`.
 import {
   type Actor,
+  AUDIT_LOG_SOURCE,
   commitChange,
   getTenantDb,
   type JsonObject,
@@ -206,8 +207,8 @@ const byBeginTime = (t: RestoreTestTenant): Promise<string[]> =>
   onTenant(t.tenantId, async (q) =>
     (
       await q(
-        `select detail ->> 'mode' as mode from tenant.audit_log
-          where tenant_id = $1::uuid and action = $2 order by at, id`,
+        `select a.detail ->> 'mode' as mode from ${AUDIT_LOG_SOURCE} a
+          where a.tenant_id = $1::uuid and a.action = $2 order by a.at, a.id`,
         [t.tenantId, SET],
       )
     ).map((r) => String(r.mode)),
@@ -447,7 +448,7 @@ describe('a replay hook that keeps the stricter of what is in force and what was
     'a change that straddles the point is not in the snapshot and still counts as in force',
     async () => {
       const [row] = await onTenant(j.tenantId, (q) =>
-        q('select at from tenant.audit_log where tenant_id = $1::uuid and action = $2', [
+        q(`select a.at from ${AUDIT_LOG_SOURCE} a where a.tenant_id = $1::uuid and a.action = $2`, [
           j.tenantId,
           SET,
         ]),

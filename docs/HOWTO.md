@@ -1219,7 +1219,9 @@ it (design part 38, 2.4). Do all of this in the same change:
    (`expectedVersion`): the swap gives every row of the table a new version above all earlier
    ones, without an entry anywhere (docs/DECISIONS.md KR3-1). Add the table to `VERSIONED` in
    `packages/server-admin/test/restore/swap-support.ts`. Give such a column another name when it
-   means something else, and never read a meaning (new, edited twice) from its value.
+   means something else, and never read a meaning (new, edited twice) from its value. When the
+   product deletes rows of the table for good, its audit entry names the row's last `version`, and
+   the table and that action go into `REMOVALS` of `packages/server-admin/src/restore/versions.ts`.
 
 ## Add a table that names a tenant outside schema tenant
 

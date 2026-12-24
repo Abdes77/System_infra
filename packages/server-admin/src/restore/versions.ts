@@ -6,6 +6,8 @@
 // - One number per table answers for a row on both sides, for one the restore removes (its version
 //   is below the number, which the swap's entry remembers, so it comes back above it later) and
 //   for one that had been deleted live (a deleted row keeps its version).
+// - A row deleted for good leaves no version in its table; the audit entry of the change that
+//   deleted it names the last one (`REMOVALS`).
 // - No history row is written for it: a save that is behind is merged only over a complete history
 //   (`mergePlan` of `@erp/records`), so one based on a version from before the swap is refused.
 // - The swap must hold the tenant's records lock exclusively (`LOCK_WRITERS`) from before
@@ -21,12 +23,22 @@ type Query = (text: string, params?: readonly unknown[]) => Promise<Row[]>;
  */
 export const LOCK_WRITERS = `select pg_advisory_xact_lock(hashtextextended('erp.records:' || ($1::uuid)::text, 0))`;
 
+/**
+ * The tables of `versionedTables` whose rows the product deletes for good, and the audit action of
+ * the change that does it. Its entry carries the row's last version as `detail.version`.
+ */
+export const REMOVALS: Readonly<Record<string, string>> = {
+  import_schedules: 'import_schedule.remove',
+  knowledge_playbook_overrides: 'knowledge.playbook.reset',
+  knowledge_sources: 'knowledge.source.remove',
+};
+
 /** Per table of schema `tenant`, a version of its rows. */
 export type TableVersions = Map<string, number>;
 
 /**
- * The tables among `replaced` (the manifest's kind `restore`) whose rows carry a version a client can hold: a whole-number column
- * `version` outside the primary key. In a key it is history (`record_versions`,
+ * The tables among `replaced` (the manifest's kind `restore`) whose rows carry a version a client
+ * can hold: a whole-number column `version` outside the primary key. In a key it is history (`record_versions`,
  * `config_versions`). The old record table of a `split` tenant is left out: nobody reads it and
  * its guard refuses the write.
  */
@@ -75,8 +87,9 @@ async function greatest(
 
 /**
  * Before the rows are replaced, under `LOCK_WRITERS`: per table, the greatest version a client can
- * hold. That is the greatest live one, or the one an earlier swap of the tenant gave: its rows may
- * all be gone since (a restore to a time before the first record).
+ * hold. That is the greatest live one, the one an earlier swap of the tenant gave (its rows may all
+ * be gone since: a restore to a time before the first record), or the last one of a row that was
+ * deleted for good.
  */
 export async function liveVersions(
   q: Query,
@@ -96,6 +109,18 @@ export async function liveVersions(
       const before = out.get(table);
       if (before !== undefined) out.set(table, Math.max(before, Number(given) || 0));
     }
+  }
+  const removed = await q(
+    `select a.action, max((a.detail ->> 'version')::int) as v from ${AUDIT_LOG_SOURCE} a
+      where a.tenant_id = $1::uuid and a.action = any($2::text[])
+        and jsonb_typeof(a.detail -> 'version') = 'number'
+      group by a.action`,
+    [tenantId, Object.values(REMOVALS)],
+  );
+  for (const [table, action] of Object.entries(REMOVALS)) {
+    const last = Number(removed.find((r) => r.action === action)?.v ?? 0);
+    const before = out.get(table);
+    if (before !== undefined) out.set(table, Math.max(before, last));
   }
   return out;
 }

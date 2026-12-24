@@ -15,8 +15,12 @@
 //   table is empty before the last swap, so only the entries of the earlier ones know the version;
 // - F: the stale save touches another field than the change it missed. Such a save is merged
 //   without a restore (the control) and refused after one: what it was based on is gone;
-// - W: a write is under way when the swap begins; its version counts too.
+// - W: a write is under way when the swap begins; its version counts too;
+// - G: rows the product deletes for good (a schedule of imports, a section of the playbook, a
+//   website source), which leave no version in their table: they come back above it too.
 // Three captures (tag `admin-restore-record-version`), dropped in `afterAll`.
+import { globSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
@@ -30,6 +34,9 @@ import {
 import { systemPolicy } from '@erp/records/system';
 import { sampleSchema } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { removeSchedule } from '../../../server/src/import-schedules/store.ts';
+import { resetOverride } from '../../../server/src/knowledge/playbooks.ts';
+import { removeSource } from '../../../server/src/knowledge/sources.ts';
 import {
   type AdvanceOptions,
   advanceRun,
@@ -37,6 +44,7 @@ import {
   type RestoreRun,
   requestRun,
 } from '../../src/restore/engine.ts';
+import { REMOVALS } from '../../src/restore/versions.ts';
 import {
   type RestoreStaff,
   type RestoreTestTenant,
@@ -44,7 +52,7 @@ import {
   restoreStaffOwner,
   seedRestoreTenant,
 } from './support.ts';
-import { appliedEntries, backendOf, waiterOf } from './swap-support.ts';
+import { appliedEntries, backendOf, onTenant, VERSIONED, waiterOf } from './swap-support.ts';
 
 const kit = restoreKit('admin-restore-record-version');
 const HOOK_MS = 120_000;
@@ -183,6 +191,61 @@ let l: Case;
 let e: Case;
 let f: Case;
 let w: Case;
+let g: RestoreTestTenant;
+const [scheduleId, sourceId] = [newId(), newId()];
+/** G's three rows as a client may hold them: table, version and content. */
+const removable = (): Promise<Record<string, unknown>[]> =>
+  onTenant(g.tenantId, (q) =>
+    q(
+      `select 'import_schedules' as t, version::int as version, name as content
+         from tenant.import_schedules where tenant_id = $1::uuid
+       union all select 'knowledge_playbook_overrides', version::int, content #>> '{}'
+         from tenant.knowledge_playbook_overrides where tenant_id = $1::uuid
+       union all select 'knowledge_sources', version::int, status
+         from tenant.knowledge_sources where tenant_id = $1::uuid
+       order by 1`,
+      [g.tenantId],
+    ),
+  );
+async function seedRemovable(): Promise<void> {
+  await onTenant(g.tenantId, async (q) => {
+    await q(
+      `insert into tenant.import_schedules (tenant_id, id, name, connection_id, connection_pin,
+         operation, input, rows, mapping, type_id, schedule, owner_user_id, status)
+       values ($1::uuid, $2::uuid, 'at the point', $3::uuid, '1:x', 'request',
+         '{"method":"GET","path":"/items"}', '{"format":"json","pointer":"/items"}',
+         jsonb_build_array(jsonb_build_object('from', '/name', 'fieldId', $3::text)),
+         $3::uuid, '{"every":"day","hour":2,"minute":30,"timeZone":"UTC"}', $4::uuid, 'paused')`,
+      [g.tenantId, scheduleId, newId(), g.ownerId],
+    );
+    await q(
+      `insert into tenant.knowledge_playbook_overrides (tenant_id, section, content)
+       values ($1::uuid, 'objections', '["at the point"]')`,
+      [g.tenantId],
+    );
+    await q(
+      `insert into tenant.knowledge_sources (tenant_id, id, kind, url, host, status)
+       values ($1::uuid, $2::uuid, 'website', 'https://a.example/', 'a.example', 'ready')`,
+      [g.tenantId, sourceId],
+    );
+  });
+}
+/** Two changes of each row, then the product's own ways to delete it for good. */
+async function changeAndRemove(): Promise<void> {
+  await onTenant(g.tenantId, async (q) => {
+    for (const table of Object.keys(REMOVALS)) {
+      await q(`update tenant.${table} set version = version + 2 where tenant_id = $1::uuid`, [
+        g.tenantId,
+      ]);
+    }
+  });
+  const db = getTenantDb(g.tenantId);
+  const actor = { userId: g.ownerId, staffId: null, requestId: newId() };
+  await removeSchedule({ db, actor } as Parameters<typeof removeSchedule>[0], scheduleId);
+  await resetOverride(db, actor, { section: 'objections' });
+  await removeSource(db, actor, { id: sourceId, expectedVersion: 3 });
+}
+
 /** What each client read at version N+1, before any restore. */
 const kept = new Map<Case, Seen>();
 
@@ -198,12 +261,15 @@ beforeAll(async () => {
     seedRestoreTenant('ve'),
     seedRestoreTenant('vf'),
     seedRestoreTenant('vw'),
+    seedRestoreTenant('vg'),
   ]);
   staff = owner;
   const now = Date.now();
   emptyPoint = new Date(now - 210_000);
   await kit.capture(new Date(now - 240_000));
   const [tl, ...others] = tenants;
+  g = others.pop() as RestoreTestTenant;
+  await seedRemovable();
   [a, b, u, d, e, f, w] = (await Promise.all(others.map(caseOf))) as [
     Case,
     Case,
@@ -232,6 +298,7 @@ beforeAll(async () => {
   }
   await kit.capture(new Date(now - 120_000));
   await d.remove();
+  await changeAndRemove();
 }, HOOK_MS);
 
 afterAll(async () => {
@@ -392,4 +459,31 @@ describe('a save with a version read before a tenant restore', () => {
     },
     RUN_CASE_MS,
   );
+
+  it(
+    'a row the product deleted for good comes back above every version it had',
+    async () => {
+      expect(await removable()).toEqual([]);
+      const given = await restoreTo(g, point);
+      const back = await removable();
+      expect(back.map((r) => [r.t, r.version])).toEqual(
+        Object.keys(REMOVALS).map((table) => [table, 4]),
+      );
+      for (const table of Object.keys(REMOVALS)) expect([table, given[table]]).toEqual([table, 4]);
+    },
+    RUN_CASE_MS,
+  );
+
+  it('every table whose rows the product deletes for good is in `REMOVALS`', () => {
+    const packages = join(import.meta.dirname, '../../../');
+    const found = new Set<string>();
+    for (const file of globSync('*/src/**/*.ts', { cwd: packages })) {
+      const text = readFileSync(join(packages, file), 'utf8');
+      for (const [, table] of text.matchAll(/delete\s+from\s+(?:only\s+)?tenant\.([a-z0-9_]+)/gi)) {
+        if (VERSIONED.includes(table as string)) found.add(table as string);
+      }
+    }
+    // The two record tables: the move between the old and the new one, never a record's end.
+    expect([...found].sort()).toEqual([...Object.keys(REMOVALS), 'records', 'records_v2'].sort());
+  });
 });

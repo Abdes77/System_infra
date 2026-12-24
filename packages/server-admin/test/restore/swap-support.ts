@@ -3,6 +3,7 @@
 // the migrator (the tenant set), reads the capture of a tenant's database through the admin
 // role's snapshot handle, and compares the two.
 import {
+  AUDIT_LOG_SOURCE,
   closeSnapshot,
   getTenantDb,
   type JsonObject,
@@ -300,8 +301,9 @@ export async function appliedEntries(tenantId: string, runId: string): Promise<u
   return onTenant(tenantId, async (q) =>
     (
       await q(
-        `select detail from tenant.audit_log
-          where tenant_id = $1::uuid and object_id = $2 and action = 'tenant.restore.applied'`,
+        `select a.detail from ${AUDIT_LOG_SOURCE} a
+          where a.tenant_id = $1::uuid and a.object_id = $2
+            and a.action = 'tenant.restore.applied'`,
         [tenantId, runId],
       )
     ).map((r) => r.detail),
