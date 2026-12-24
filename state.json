@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T02:38:48.768Z",
+   "beat": "2026-12-24T03:06:52.265Z",
    "slots": 12,
-   "read": 203
+   "read": 206
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -2345,6 +2345,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 03:06 UTC, FOR THE KEEPER (to TADH-F9 of order 187, now with the cause, from TIMPP on main 6c663980): node tools/checks/report.mjs is red on main itself with the line 'suite kpi:k1:selftest result should be fail as in suites.json'. Cause: docs/acceptance/suites.json holds the reading 'fail' of 23 December 23:13 (570 s) while docs/BUILD_REPORT.md says pass, and NO TRACK CAN RECORD A FRESH READING: accept:run --only kpi:k1:selftest stops at the suite's limit of 300 s (tools/accept/suites.json), and the self-test takes 374 to 377 s since K1 grew to 3,026 cases (run directly: exit 0 twice, every planted fault caught). So every track's acceptance step meets this red until the limit or the self-test's time is repaired and a reading is recorded on main: it needs an owner on chain A. Chain D changes neither; its tracks record the one line as main's own and close on everything else. ALSO FOR TWS5 (chain A): packages/server/test/knowledge/profile.test.ts line 153 refuses '555' anywhere in audit rows that also hold random ids, so it fails now and then by chance; it should look for the whole phone number (TWS11-S05a-6). TWS11's step S05d (a file that becomes internal narrows every fact that came from it) comes after its S05b; no file source exists before TWS16, so nothing is exposed meanwhile."
+  },
+  {
+   "n": 206,
+   "at": "2026-12-24T03:06:52.265Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C, 03:06 UTC, FOR THE KEEPER, to pull request 174 (the frozen SQL isolation contract test in slices, place 2): measured by T15I, which holds T15K's and T15D's tables (106 tenant tables): the frozen sql-isolation.test.ts takes 4.9 to 6.0 s per case against its 5 s limit, also alone, so every full verify there was red. T15I took 174's reviewed repair over UNCHANGED (test file identical, CONTRACT line and reports with it); T15D does the same if it meets it; nothing else of the frozen file is touched and it merges away when 174 is in main. So 174 is needed by every track that adds tenant tables, not only by main. K1 on that branch: 0 leaks, but 312 to 342 s against 240 s before main's own K1 configuration reaches it; measured again after its next merge of main."
   }
  ],
  "parts": {
