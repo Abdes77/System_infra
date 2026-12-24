@@ -325,6 +325,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TINB4: chain a, since 2026-12-22T16:13Z
 - TLFC: chain d, since 2026-12-23T18:06Z
 - TLFR: chain e, since 2026-12-23T02:05Z
+- TPO10: chain a, since 2026-12-24T05:27Z
 - TPO9: chain a, since 2026-12-24T00:47Z
 - TS10B: chain a, since 2026-12-22T23:11Z
 - TS10S: chain a, since 2026-12-22T21:17Z
@@ -358,7 +359,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T05:25Z, orders read 256 of 256; 26 places
+- a: last heard from 2026-12-24T05:27Z, orders read 256 of 256; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 256; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-24T04:41Z, orders read 247 of 256; 12 places
 - d: last heard from 2026-12-24T04:50Z, orders read 254 of 256; 14 places
