@@ -12,5 +12,15 @@ export {
 } from './decide.ts';
 export { type FoundAction, findActions } from './find.ts';
 export { type AssistantMode, assistantMode } from './mode.ts';
+export {
+  type NameResult,
+  namesIn,
+  PermitAnswer,
+  type PermitOptions,
+  type PermitSchema,
+  type PermitWords,
+  readPermit,
+} from './permit.ts';
+export { resolveName, resolveNames, resolvePerson } from './resolve.ts';
 export type { CardRow, CardValue, Grounds } from './rules/index.ts';
 export { type ActionResult, type Approval, forModel, type RunDeps, runAction } from './run.ts';

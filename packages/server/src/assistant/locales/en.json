@@ -455,6 +455,11 @@
       "update": "To be saved: {{what}}.",
       "remove": "To be deleted: {{what}}.",
       "other": "To be done: {{what}}."
+    },
+    "words": {
+      "this": "this",
+      "filler": "please,can,could,you,set,change,update,make,mark,move,put,the,a,an,to,as,of,on,for,in,into,with,and,also,record,field,value,now,thanks,thank",
+      "minus": "minus,negative"
     }
   }
 }
