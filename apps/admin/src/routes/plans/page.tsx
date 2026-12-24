@@ -315,7 +315,8 @@ function PlanContent({
                     </span>
                   </TableCell>
                   <TableCell className="text-end">
-                    <span className="inline-flex items-center justify-end max-md:min-h-11">
+                    {/* biome-ignore lint/a11y/noLabelWithoutControl: the switch is the control inside; its name is the label of the first column. */}
+                    <label className="inline-flex items-center justify-end max-md:min-h-11 max-md:min-w-11">
                       <Switch
                         id={id}
                         checked={on}
@@ -333,7 +334,7 @@ function PlanContent({
                           else void send(change);
                         }}
                       />
-                    </span>
+                    </label>
                   </TableCell>
                 </TableRow>
               );

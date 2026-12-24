@@ -821,6 +821,22 @@ describe('the tab in the address', () => {
     await vi.waitFor(() => expect(chosen()).toBe('overview'));
   });
 
+  it.each([
+    ['of the customer', false],
+    ['of a customer that is gone', true],
+  ])('"All tenants" on the page %s is 44 px high on a phone', async (_name, gone) => {
+    link.answer = async (path, input) => {
+      if (gone && path === 'tenants.get') throw refusal('NOT_FOUND');
+      return answer(path, input);
+    };
+    const { host } = await open('/tenants/t1');
+    await vi.waitFor(() => {
+      const back = [...host.querySelectorAll('a')].find((a) => a.textContent === tx('tenant.back'));
+      expect(back?.classList).toContain('max-md:min-h-11');
+      expect(back?.closest('[role="alert"]') !== null).toBe(gone);
+    });
+  });
+
   it('a click on a tab replaces the address', async () => {
     const { host, router, chosen } = await open('/tenants/t1');
     await vi.waitFor(() => expect(chosen()).toBe('overview'));

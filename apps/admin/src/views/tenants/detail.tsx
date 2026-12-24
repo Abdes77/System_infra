@@ -40,7 +40,10 @@ export function TenantPage({ tenantId, tab }: { tenantId: string; tab?: Tab | un
     return (
       <section role="alert" className="flex flex-col gap-2">
         <h1 className="text-xl font-semibold">{t('tenant.notFound')}</h1>
-        <Link to="/tenants" className="underline">
+        <Link
+          to="/tenants"
+          className="inline-flex items-center self-start underline max-md:min-h-11"
+        >
           {t('tenant.back')}
         </Link>
       </section>
@@ -68,7 +71,7 @@ export function TenantPage({ tenantId, tab }: { tenantId: string; tab?: Tab | un
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <Button asChild variant="link" className="px-0">
+        <Button asChild variant="link" className="px-0 max-md:min-h-11">
           <Link to="/tenants">{t('tenant.back')}</Link>
         </Button>
       </div>
