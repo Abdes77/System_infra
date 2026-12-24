@@ -629,3 +629,44 @@ describe('a subscription that is not current any more is paid beside the one the
     ]);
   });
 });
+
+describe('a second subscription whose alert staff closed by hand', () => {
+  it('its late events open no alert, write nothing and cancel nothing', async () => {
+    const workspace = await paidWorkspace();
+    const { tenantId, sub } = workspace;
+    const id = await workspaceSession(rig, workspace);
+    const sent = await rig.hold(() => rig.mock.pay(id));
+    expect(await rig.post(ofType(sent, COMPLETED))).toBe(200);
+    const [trace] = await tracesOf(tenantId);
+    expect(trace).toMatchObject({ params: { state: 'cancelled' }, resolved: false });
+    // As `alerts.resolve` leaves it (packages/server-admin, which this package never imports).
+    await platformSql(
+      `update platform.alerts set resolved_at = now(),
+              params = params || '{"resolvedBy": "staff"}'::jsonb where key = $1`,
+      [trace?.key],
+    );
+    // `xmin` changes with any write of the row, also one that leaves every value as it was.
+    const alertRows = () =>
+      platformSql('select xmin::text as version, a.* from platform.alerts a where key = $1', [
+        trace?.key,
+      ]);
+    const [everything, rows] = [await everythingOf(tenantId), await alertRows()];
+    expect(rows).toHaveLength(1);
+    const cancelled = everything.audit.filter((r) => r.action === 'billing.duplicate_cancelled');
+    expect(cancelled).toHaveLength(1);
+    const cancel = vi.spyOn(rig.stripe.subscriptions, 'cancel');
+    // Its session under two new event ids, and its paid invoice, which was not delivered before.
+    for (const event of [
+      await sessionEvent(rig, id),
+      await sessionEvent(rig, id, DELAYED),
+      ofType(sent, 'invoice.paid'),
+    ]) {
+      expect(await rig.post(event), event.type).toBe(200);
+      expect(await recorded(event.id), event.type).toBe(true);
+      expect(await alertRows(), event.type).toEqual(rows);
+      expect(await everythingOf(tenantId), event.type).toEqual(everything);
+    }
+    expect(cancel).not.toHaveBeenCalled();
+    expect(await currentOf(tenantId)).toEqual([sub]);
+  });
+});

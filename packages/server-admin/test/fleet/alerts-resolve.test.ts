@@ -495,12 +495,26 @@ describe('the same condition again', () => {
   const states = async (key: string) =>
     (await alertsOf(key)).map((a) => [a.params.state ?? a.params.reason, a.resolved]);
 
-  it('billing_duplicate: closed by hand, the event again opens nothing', async () => {
+  it('billing_duplicate: closed by hand, the event again opens nothing and writes nothing', async () => {
     const trace = await duplicate('cancelled');
     expect((await close(trace.id)).status).toBe(200);
+    // Every column, and `xmin`, which any write of the row changes. The event itself, with the
+    // workspace's audit log, is in packages/server/test/billing/events-again.test.ts.
+    const written = async () => ({
+      alerts: await sql(
+        'select xmin::text as version, a.* from platform.alerts a where a.key = $1',
+        [trace.key],
+      ),
+      audit: await auditOf(trace.id),
+    });
+    const before = await written();
+    expect(before.alerts).toHaveLength(1);
+    expect(before.audit).toHaveLength(1);
     expect(await trace.fire()).toMatchObject({ state: 'cancelled' });
-    expect(await api().billing_duplicate_settle(trace.sub, 'cancelled')).toBe(false);
-    expect(await states(trace.key)).toEqual([['cancelled', true]]);
+    for (const state of ['cancelled', 'kept'] as const) {
+      expect(await api().billing_duplicate_settle(trace.sub, state)).toBe(false);
+    }
+    expect(await written()).toEqual(before);
   });
 
   it('billing_duplicate: after `kept` a new not_cancelled_yet opens anew, and only it is closed', async () => {

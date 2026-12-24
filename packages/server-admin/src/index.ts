@@ -72,7 +72,6 @@ export {
   listAlerts,
   raiseAlert,
   resolveAlert,
-  resolveAlertByHand,
 } from './fleet/alerts.ts';
 export {
   claimPage,

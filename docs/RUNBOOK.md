@@ -1845,17 +1845,21 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   waive them. It resolves when the month is applied or waived.
 
 **Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
-open alert as seen, with who and when; it does not close it. An alert closes only when its rule no
-longer finds the condition (the times above); a resolved alert is never reopened: if the condition
-returns, a new alert is opened and a new email is sent. While an alert stays open and unchanged, no
-second email is sent. If an email failed, the next evaluation sends it again.
+open alert as seen, with who and when; it does not close it. Apart from the payment alerts below, an
+alert closes only when its rule no longer finds the condition (the times above); a resolved alert is
+never reopened: if the condition returns, a new alert is opened and a new email is sent. While an
+alert stays open and unchanged, no second email is sent. If an email failed, the next evaluation sends
+it again.
 
 **Close by hand.** `alerts.resolve` (permission `alerts.manage`) closes the alerts about a payment that
 only a person can settle, once you did what the alert says in Stripe, with a note of what you did (3 to
 500 characters, kept in the staff audit log only): `billing_duplicate` and `billing_duplicate_late` in
 state `cancelled`, `billing_unattached`, and `billing_unprovisioned` with reason `address_taken`. Every
 other alert answers `not_allowed`: it closes when its cause is gone. The same condition does not open the
-alert again, so do not close one while the subscription still charges.
+alert again (migration `5982`, applied before the new code like the others), so do not close one while
+the subscription still charges. The staff app has no page for alerts yet (TUI19 builds it, with the
+button); until then the call needs a signed-in staff session, and an alert that is dealt with may stay
+open until the page is there.
 
 **Read a tenant's health.** `tenants.list` shows `health: { state, reasons }` for each tenant (`null`
 before its first snapshot, at most 15 minutes after the tenant is created) and takes the filter
