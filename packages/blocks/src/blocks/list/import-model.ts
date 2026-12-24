@@ -38,6 +38,15 @@ const WHOLE: ReadonlySet<string> = new Set([
 /** Codes a single row can have too: they speak of the whole import up to the header row (1). */
 const WHOLE_UP_TO_HEADER: ReadonlySet<string> = new Set(['not_found', 'forbidden']);
 
+/** Each message once: a column listed three times is refused twice with the same words. */
+const distinct = (messages: Message[]): Message[] => {
+  const seen = new Set<string>();
+  return messages.filter((m) => {
+    const id = JSON.stringify([m.key, m.values?.column]);
+    return !seen.has(id) && seen.add(id);
+  });
+};
+
 const isWhole = (e: ImportRowError): boolean =>
   WHOLE.has(e.message) || (WHOLE_UP_TO_HEADER.has(e.message) && e.row <= 1);
 
@@ -56,7 +65,7 @@ export function importReasons(
     return e.field === null ? { key } : { key, values: { column: e.field } };
   });
   return {
-    reasons: reasons.length > 0 ? reasons : [{ key: 'records:list.csv.reason.other' }],
+    reasons: reasons.length > 0 ? distinct(reasons) : [{ key: 'records:list.csv.reason.other' }],
     rows: errors.filter((e) => !isWhole(e)),
   };
 }
@@ -97,7 +106,11 @@ const BY_CODE: Record<string, Message> = {
   FORBIDDEN: { key: 'records:list.csv.forbidden' },
   RATE_LIMITED: { key: 'limits:rate.write' },
   IMPORT_RUNNING: key('importRunning'),
+  // The API or the host in front of it did not read a request of this size; nor will a start.
+  PAYLOAD_TOO_LARGE: key('tooLargeToSend'),
 };
+/** The codes that the same file meets again. */
+const FINAL: ReadonlySet<string> = new Set(['FORBIDDEN', 'QUOTA_EXCEEDED', 'PAYLOAD_TOO_LARGE']);
 
 export function refusalOf(error: unknown, step: 'check' | 'run'): Refusal {
   const { code, issues = [] } = (error ?? {}) as Partial<BlockDataError>;
@@ -107,7 +120,7 @@ export function refusalOf(error: unknown, step: 'check' | 'run'): Refusal {
       issues.some((i) => i.path === 'csv' && ['too_large', 'too_many_rows'].includes(i.code));
     const messages = uncheckable
       ? [key('cannotCheck')]
-      : issues.flatMap((i) => validationMessage(i, step) ?? []);
+      : distinct(issues.flatMap((i) => validationMessage(i, step) ?? []));
     return {
       messages: messages.length > 0 ? messages : [{ key: 'records:list.csv.failed' }],
       uncheckable,
@@ -118,7 +131,7 @@ export function refusalOf(error: unknown, step: 'check' | 'run'): Refusal {
   return {
     messages: [known ?? { key: 'records:list.csv.failed' }],
     uncheckable: false,
-    retry: code !== 'FORBIDDEN' && code !== 'QUOTA_EXCEEDED',
+    retry: code === undefined || !FINAL.has(code),
   };
 }
 

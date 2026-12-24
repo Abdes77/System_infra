@@ -122,7 +122,6 @@ export function PackDialog({
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : close())}>
       <DialogContent
         closeLabel={t('common:close')}
-        // The shared dialog starts at the logical middle but shifts to the physical left.
         className="max-h-[90dvh] overflow-y-auto bg-card"
         {...focus}
       >

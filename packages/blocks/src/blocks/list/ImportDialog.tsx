@@ -262,6 +262,8 @@ function FileStep({
             aria-disabled={frozen}
             onClick={(e) => {
               if (frozen) e.preventDefault();
+              // The same file, corrected, is a change only for an empty input.
+              else e.currentTarget.value = '';
             }}
             onChange={(e) => void onFile(e)}
           />

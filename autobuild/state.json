@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:03:24Z",
   "runner": "01Mqro9796BervUwNWzyvAFH",
   "lean": true,
-  "current": {
-    "id": "TUI06S08",
-    "phase": "review",
-    "attempt": 2,
-    "base": "00b7cf667a218e9974176a321e002b7f1bf5e090",
-    "issued": false,
-    "issued_at": "2026-12-24T11:31:41Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI06S01a": {
       "status": "done",
@@ -85,9 +76,13 @@
       "review": "applied"
     },
     "TUI06S08": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-24T11:47:21Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI06S09": {
       "status": "todo",
@@ -168,12 +163,5 @@
   ],
   "watchdog": "trig_01FhgpWdUhHwoDhnSHDiDizK",
   "runner_started_at": "2026-12-23T21:03:28Z",
-  "last_failure": {
-    "id": "TUI06S08",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"grep -q '^Import timing:' autobuild/reports/TUI06S08.md\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/TUI06S08.build.1.log",
-    "at": "2026-12-24T11:31:41Z"
-  }
+  "reason": "S08's open point"
 }

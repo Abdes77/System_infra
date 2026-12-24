@@ -344,12 +344,7 @@ export function EntitiesPage() {
       ) : null}
 
       <Dialog open={archiveOpen} onOpenChange={setArchiveOpen}>
-        <DialogContent
-          closeLabel={t('common:close')}
-          // The shared dialog starts at the logical middle but shifts to the physical left.
-          className="bg-card"
-          {...archiveFocus}
-        >
+        <DialogContent closeLabel={t('common:close')} className="bg-card" {...archiveFocus}>
           <DialogHeader>
             <DialogTitle>{t('entities.archiveTitle', { name: archiving?.name })}</DialogTitle>
             <DialogDescription>{t('entities.archiveText')}</DialogDescription>

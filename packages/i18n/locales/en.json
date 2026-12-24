@@ -526,6 +526,7 @@
         "exportFailed": "The export could not be made.",
         "refusal": {
           "tooLarge": "The file is larger than 5 MB.",
+          "tooLargeToSend": "This file is too large to be sent. Split it into smaller files.",
           "cannotCheck": "This file is too large to be checked first.",
           "tooManyRows": "This workspace allows fewer rows in one import than the file has.",
           "useImportStart": "This file has too many rows to be imported here. Split it into smaller files.",

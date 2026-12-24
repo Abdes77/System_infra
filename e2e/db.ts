@@ -242,8 +242,8 @@ export async function setStripeCustomer(tenantId: string, customerId: string): P
 
 /**
  * Removes (marks deleted, as the store does) every record of the type in the workspace whose text
- * field `fieldId` starts with `prefix`, and their index rows: the cleanup of a test that made too
- * many records to remove one by one. Answers how many there were.
+ * field `fieldId` starts with `prefix`, and their index and search rows: the cleanup of a test
+ * that made too many records to remove one by one. Answers how many there were.
  */
 export async function removeRecordsStarting(
   subdomain: string,
@@ -271,6 +271,10 @@ export async function removeRecordsStarting(
         await tx`
           delete from ${tx(`tenant.${index}`)}
            where tenant_id = ${tenantId}::uuid and record_id = any(${rows.map((r) => r.id)}::uuid[])`;
+        await tx`
+          delete from tenant.search_index
+           where tenant_id = ${tenantId}::uuid and type_id = ${typeId}::uuid
+             and record_id = any(${rows.map((r) => r.id)}::uuid[])`;
       }
       return removed;
     }),

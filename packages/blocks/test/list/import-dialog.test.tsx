@@ -227,6 +227,36 @@ describe('import dialog: file and check', () => {
     expect(imports.mock.calls.map(([r]) => r.mode)).toEqual(['upsert']);
   });
 
+  it('takes the same file again once it was corrected', async () => {
+    await open();
+    await choose();
+    const input = q('[data-slot="csv-file"]') as HTMLInputElement;
+    // A browser tells of a chosen file only when it differs from the value the input holds.
+    const values: string[] = [];
+    Object.defineProperty(input, 'value', {
+      set: (v: string) => values.push(v),
+      get: () => 'C:\\fakepath\\in.csv',
+      configurable: true,
+    });
+    await click(input);
+    expect(values).toEqual(['']);
+    expect(q('[data-slot="csv-counts"]')).not.toBeNull();
+    await choose('x_title\r\nB\r\n');
+    expect(imports.mock.calls.map(([r]) => r.csv)).toEqual([
+      'x_title\r\nA\r\n',
+      'x_title\r\nB\r\n',
+    ]);
+  });
+
+  it('says that a file too large for one request cannot be sent, and offers nothing', async () => {
+    imports.mockRejectedValue(refused('PAYLOAD_TOO_LARGE'));
+    await open();
+    await choose();
+    expect(alerts()).toEqual(['This file is too large to be sent. Split it into smaller files.']);
+    expect(q('[data-slot="csv-retry"]')).toBeNull();
+    expect(q('[data-slot="csv-unchecked"]')).toBeNull();
+  });
+
   it('offers to try again after a refused check, keeping the file and the mode', async () => {
     imports.mockRejectedValueOnce(refused('UNKNOWN'));
     await open();
@@ -368,6 +398,17 @@ describe('import dialog: refusals of the start', () => {
   it.each([
     [invalid('duplicate_column', 'csv.header.x_title'), 'The column x_title is listed twice.'],
     [invalid('unknown_column', 'csv.header.nope'), 'The column nope is not known.'],
+    [
+      refused('VALIDATION', [
+        { path: 'csv.header.x_title', code: 'duplicate_column' },
+        { path: 'csv.header.x_title', code: 'duplicate_column' },
+      ]),
+      'The column x_title is listed twice.',
+    ],
+    [
+      refused('PAYLOAD_TOO_LARGE'),
+      'This file is too large to be sent. Split it into smaller files.',
+    ],
     [refused('QUOTA_EXCEEDED'), 'This workspace has reached its record limit.'],
     [refused('FORBIDDEN'), 'You may not import into this list.'],
     [refused('RATE_LIMITED'), 'Too many requests: try again in a few seconds.'],
@@ -523,6 +564,17 @@ describe('import dialog: a job', () => {
       expect(text()).not.toMatch(/created|updated/);
     },
   );
+
+  it('names every refused column of the whole import, each once', async () => {
+    const twice = { row: 1, field: 'x_title', message: 'duplicate_column' };
+    const errors = [twice, twice, { row: 1, field: 'gone', message: 'unknown_column' }];
+    await openJob({ status: 'failed', failed: 1, errors });
+    expect(all('[data-slot="csv-job"] [role="alert"] p').map((p) => p.textContent)).toEqual([
+      'The column x_title is listed twice.',
+      'The column gone is not known.',
+    ]);
+    expect(q('[data-slot="csv-errors"]')).toBeNull();
+  });
 
   it('keeps not_found and forbidden of a row in the table, and has a general reason', async () => {
     await openJob({

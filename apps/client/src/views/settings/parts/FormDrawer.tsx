@@ -149,7 +149,6 @@ export function FormDrawer({
       <Dialog open={open && asking} onOpenChange={setAsking}>
         <DialogContent
           closeLabel={t('close')}
-          // The shared dialog starts at the logical middle but shifts to the physical left.
           className="bg-card"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
