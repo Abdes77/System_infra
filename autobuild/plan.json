@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TS10S",
-  "branch": "claude/final-build-ts10s",
+  "branch": "claude/final-build-ts10s-f",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
