@@ -151,6 +151,8 @@ describe('the gate', () => {
       'credits.setSchedule',
       'credits.setUptime',
       'credits.waive',
+      'databases.list',
+      'databases.update',
       'design.platformGet',
       'design.platformSet',
       'emailOps.domains',

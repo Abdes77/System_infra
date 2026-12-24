@@ -18,7 +18,7 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, lifecycle, rollouts and changeSets', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, databases, design, lifecycle, rollouts and changeSets', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'alerts',
@@ -27,6 +27,7 @@ describe('staff contract', () => {
         'changeSets',
         'connectorTypes',
         'credits',
+        'databases',
         'design',
         'emailOps',
         'fleet',
@@ -328,6 +329,64 @@ describe('the fleet groups (T11DS04)', () => {
       expect(list.safeParse({ limit: 101 }).success).toBe(false);
       expect(list.safeParse({ limit: 1.5 }).success).toBe(false);
     }
+  });
+});
+
+describe('the databases group (TS6BS13)', () => {
+  const meta = (path: string) =>
+    contractToJson(adminContract).procedures.find((p) => p.path === path)?.meta;
+  const input = inputOf(adminContract.databases.update);
+  const takes = (change: Record<string, unknown>) =>
+    input.safeParse({ id: 'main', ...change }).success;
+
+  it('has list (databases.read) and update (databases.manage) of design part 30, 4.2', () => {
+    expect(Object.keys(adminContract.databases).sort()).toEqual(['list', 'update']);
+    expect(meta('databases.list')).toEqual({
+      feature: 'admin.core',
+      permission: 'databases.read',
+    });
+    expect(meta('databases.update')).toEqual({
+      feature: 'admin.core',
+      permission: 'databases.manage',
+    });
+  });
+
+  it('the two names stand after fleet.read and alerts.manage and are held by owner only', () => {
+    const from = STAFF_PERMISSIONS.indexOf('fleet.read');
+    expect(STAFF_PERMISSIONS.slice(from, from + 4)).toEqual([
+      'fleet.read',
+      'alerts.manage',
+      'databases.read',
+      'databases.manage',
+    ]);
+    for (const name of ['databases.read', 'databases.manage']) {
+      expect(STAFF_ROLES.owner, name).toContain(name);
+      expect(STAFF_ROLES.support, name).not.toContain(name);
+    }
+  });
+
+  it('update takes an id and at least one change', () => {
+    expect(takes({})).toBe(false);
+    expect(takes({ note: undefined })).toBe(false);
+    expect(input.safeParse({ acceptsNew: true }).success).toBe(false);
+    expect(takes({ acceptsNew: false })).toBe(true);
+    expect(takes({ note: '' })).toBe(true);
+  });
+
+  it('update takes three states and the limits and note within their bounds', () => {
+    for (const state of ['active', 'draining', 'disabled']) expect(takes({ state })).toBe(true);
+    for (const state of ['preparing', 'retired', 'x']) expect(takes({ state })).toBe(false);
+    for (const [name, max] of [
+      ['maxTenants', 2_147_483_647],
+      ['maxBytes', Number.MAX_SAFE_INTEGER],
+    ] as const) {
+      for (const n of [1, max]) expect(takes({ [name]: n }), `${name} ${n}`).toBe(true);
+      for (const n of [0, -1, 1.5, max + 1, '5', null]) {
+        expect(takes({ [name]: n }), `${name} ${n}`).toBe(false);
+      }
+    }
+    expect(takes({ note: 'n'.repeat(500) })).toBe(true);
+    expect(takes({ note: 'n'.repeat(501) })).toBe(false);
   });
 });
 

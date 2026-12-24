@@ -281,6 +281,9 @@ describe('no record data in a staff answer', () => {
       'alerts.acknowledge': { id: newId() },
       'isolation.checks': { limit: 5 },
       'isolation.run': undefined,
+      // The registry of databases holds no tenant data; the change is refused (an unknown id).
+      'databases.list': undefined,
+      'databases.update': { id: 'nr-no-such-database', acceptsNew: false },
       // The platform default is read; the change is refused (an unknown key), so the shared row
       // other files assert is never written here.
       'design.platformGet': undefined,

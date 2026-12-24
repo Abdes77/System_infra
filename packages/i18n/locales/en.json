@@ -2093,6 +2093,14 @@
         "label": "Manage alerts",
         "description": "Acknowledge alerts and run the isolation check now."
       },
+      "databases.read": {
+        "label": "Read databases",
+        "description": "See the tenant databases with their state, limits, size and schema version."
+      },
+      "databases.manage": {
+        "label": "Manage databases",
+        "description": "Change the state, the limits and the note of a tenant database."
+      },
       "staff.manage": {
         "label": "Manage staff",
         "description": "Create and change staff roles and staff users."

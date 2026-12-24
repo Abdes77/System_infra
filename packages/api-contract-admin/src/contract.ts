@@ -1418,6 +1418,71 @@ const isolation = {
   run: adminProcedure('alerts.manage').output(isolationCheckSchema),
 };
 
+// The registry of tenant databases (docs/design/part-30.md 2.13 and 4.2, Q30.30): each row of
+// `platform.databases` with its number of tenants and what the last migration left there. Never a
+// credential, and never the reference the host gave the database.
+export const databaseEntrySchema = z.object({
+  id: z.string(),
+  kind: z.enum(['shared', 'dedicated', 'restore']),
+  host: z.enum(['neon', 'postgres', 'local']),
+  region: z.string(),
+  state: z.enum(['preparing', 'active', 'draining', 'disabled', 'retired']),
+  /** Whether new tenants are placed on it (while it is `active`). */
+  acceptsNew: z.boolean(),
+  maxTenants: z.number(),
+  maxBytes: z.number(),
+  /** The tenants on it, closed ones included. */
+  tenants: z.number(),
+  /** Null until it was measured; `sizeMeasuredAt` is the ISO time of that. */
+  sizeBytes: z.number().nullable(),
+  sizeMeasuredAt: z.string().nullable(),
+  /** ISO time of its last activity; null when none was noted. */
+  touchedAt: z.string().nullable(),
+  /**
+   * Its migrations against those of the database that has the most: the same files (`ok`), fewer
+   * (`behind`) or others (`changed`). Null when no migration run noted its version.
+   */
+  schema: z
+    .object({
+      status: z.enum(['ok', 'behind', 'changed']),
+      applied: z.number(),
+      latest: z.string(),
+      migratedAt: z.string(),
+    })
+    .nullable(),
+  note: z.string().nullable(),
+});
+export type DatabaseEntry = z.infer<typeof databaseEntrySchema>;
+
+export const databaseUpdateInputSchema = z
+  .object({
+    id: z.string(),
+    acceptsNew: z.boolean().optional(),
+    state: z.enum(['active', 'draining', 'disabled']).optional(),
+    maxTenants: z.number().int().min(1).max(2_147_483_647).optional(),
+    maxBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
+    note: z.string().max(500).optional(),
+  })
+  .refine(({ id: _, ...changes }) => Object.values(changes).some((v) => v !== undefined), {
+    message: 'Name at least one change',
+  });
+export type DatabaseUpdateInput = z.infer<typeof databaseUpdateInputSchema>;
+
+const databases = {
+  /** Every database of the registry, by id, whatever its state. */
+  list: adminProcedure('databases.read').output(z.object({ rows: z.array(databaseEntrySchema) })),
+  /**
+   * Changes the given settings of one row, with a staff audit row of what they were and are. An id
+   * that is not there is `VALIDATION` `unknown_database`. `CONFLICT` with `DATABASE_IN_USE` (disabling
+   * a database that has tenants), `DATABASE_NOT_READY` (a change of state, or accepting tenants, of
+   * a database that is `preparing` or `retired`; `preparing` to `disabled` is allowed) or
+   * `DATABASE_BEHIND` (taking a `disabled` one back into use while its schema is not `ok`).
+   */
+  update: adminProcedure('databases.manage')
+    .input(databaseUpdateInputSchema)
+    .output(z.object({ ok: z.literal(true) })),
+};
+
 // The platform's default design pack (QDSN.3, QDSN.6; track TDSNS): the pack every workspace
 // shows unless it has its own choice and the feature `design.packs`. Every role that can open the
 // admin app reads it; `design.manage` changes it.
@@ -1880,6 +1945,7 @@ export const adminContract = {
   fleet,
   alerts,
   isolation,
+  databases,
   design,
   lifecycle,
   rollouts,
