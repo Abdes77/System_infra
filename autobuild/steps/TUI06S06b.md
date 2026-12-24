@@ -70,6 +70,14 @@ Write `Plan changes needed:` with the changes later steps need, or `none`.
   add (Playwright's own times, not the start of the stack) and write `Browser seconds: <number>` at the start of a line.
 - This step may add **16 s** to the browser suite and no more; the whole track has 60 (`autobuild/SPEC.md` section 4). Measure the test's own time before and after your change. Over it: fewer page loads, data through the API, no wait for a time. A scan is never dropped and an existing test never shortened; if it still does not fit, end `STATUS: BLOCKED` with the numbers.
 - Reviewer: run the plan's checks and the tests of the files you changed; no full `pnpm verify` (this replaces that sentence of your prompt; chain C, difference 8).
+- Before the full `pnpm verify`, and before a time-limit failure is called "load" (orders 165, 166): with no test run or server active, rebuild the
+  LOCAL test database (drop the local `erp_test`, `pnpm db:setup`, `pnpm db:migrate`); it grows with every run and slows the tests. The report says how
+  long verify took after it (without a rebuild: 2,033 to 2,123 s here). Do not start verify when it would run across midnight UTC: `packages/db/test/registry/sealed-path.test.ts` 5b fails then.
+- Every promise in test code is awaited or returned (main's lint refuses others); the rule is never silenced.
+- A procedure whose last name is `bind`, `valueOf`, `toString` or `toJSON` is never sent by the oRPC client (`api.x.bind()` looks like success): none of ours may be called so.
+- Every `@erp/ui` part a lazy page uses lands in the first load today; chain A repairs it (`packages/ui/package.json` stays untouched). When you use a part that no
+  page used before, name it in the report with the bytes `pnpm kpi:k6` shows for it (copy `autobuild/kpi.json` before and put it back after).
+- `DialogContent` of `@erp/ui` sits off centre in right-to-left: a dialog of yours takes the class `rtl:translate-x-1/2` as `views/settings/legal-entities.tsx` has it (said in the report; the shared part is not changed here).
 
 ## Out of scope
 

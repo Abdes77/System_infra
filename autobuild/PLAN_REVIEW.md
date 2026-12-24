@@ -34,3 +34,8 @@ specs are the proof, and it is reported as "not run whole locally". `BuilderApi.
 The builder of S02 stopped: `no-crm-code` refuses the word "company" in strings under `apps/*/src`, and the brief named such an address, files and
 key. The check is not touched. The names changed in the spec, the plan and the open briefs (`/settings/legal-entities`, `money:entities.menu`,
 `legal-entities.tsx`), and S02a takes over the page that S02 built. For TUI01: the entry's route and label key are these new ones.
+
+## Orders 160, 164, 165 and 166
+
+The open briefs say: rebuild the local test database before a full verify, await every promise in tests, no call of a procedure named `bind` and
+the like, name the bytes of a newly used `@erp/ui` part. S15b and the merge at closing look at the field type `legalEntity`.
