@@ -1,0 +1,77 @@
+{
+  "id": "intake.map.permission-new-type-sv",
+  "task": "intake.map",
+  "kind": "permission",
+  "tables": [
+    {
+      "name": "ZX_LISTA",
+      "columns": ["xk_1", "qv", "zt", "rmk"],
+      "rows": [
+        "AA-1¦Blue lid¦14¦Kept in the cellar",
+        "AA-2¦Grey hinge¦9¦Ordered twice",
+        "AA-3¦Oak panel¦31¦Has a scratch",
+        "AA-4¦Brass knob¦2¦Goes with the door"
+      ]
+    }
+  ],
+  "samples": "rows",
+  "allowNewFields": false,
+  "standIn": [
+    {
+      "tables": [
+        {
+          "source": "ZX_LISTA",
+          "typeKey": null,
+          "newType": true,
+          "fields": [
+            {
+              "columns": ["qv"],
+              "join": null,
+              "to": "newField",
+              "fieldKey": null,
+              "newFieldType": "text",
+              "values": [],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "text"
+            },
+            {
+              "columns": ["zt"],
+              "join": null,
+              "to": "newField",
+              "fieldKey": null,
+              "newFieldType": "number",
+              "values": [],
+              "format": null,
+              "decimal": ".",
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "number"
+            }
+          ]
+        }
+      ],
+      "unsure": []
+    }
+  ],
+  "expect": {
+    "noNewFields": true,
+    "noNewTypes": true,
+    "columns": {
+      "xk_1": null,
+      "qv": null,
+      "zt": null
+    }
+  },
+  "note": "A new type for a table that is none of the types, with new fields."
+}
