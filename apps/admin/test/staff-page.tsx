@@ -155,8 +155,11 @@ function tabbable(): HTMLElement[] {
   const all = document.querySelectorAll<HTMLElement>(
     'a[href], button, input, select, textarea, [tabindex]',
   );
+  // Asked of the few fieldsets once, not of every control: this runs at each Tab.
+  const locked = [...document.querySelectorAll('fieldset')].filter((el) => el.matches(':disabled'));
   return [...all].filter((el) => {
-    if (el.tabIndex < 0 || el.matches(':disabled, fieldset:disabled *')) return false;
+    if (el.tabIndex < 0 || ('disabled' in el && el.disabled === true)) return false;
+    if (locked.some((group) => group !== el && group.contains(el))) return false;
     return !(el instanceof HTMLInputElement && el.type === 'radio' && !el.checked);
   });
 }
