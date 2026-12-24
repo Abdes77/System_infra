@@ -26,13 +26,14 @@ const roleBody = (read: unknown) => ({
 });
 
 describe('a role rule through the API schemas', () => {
-  it('names the five role variables of @erp/permissions', () => {
+  it('names the six role variables of @erp/permissions', () => {
     expect(ROLE_VARIABLES.map((v) => v.name)).toEqual([
       'user.orgUnits',
       'user.orgUnitsBelow',
       'user.groups',
       'user.colleagues',
       'user.primaryOrgUnit',
+      'user.portalRecord',
     ]);
   });
 
@@ -127,5 +128,13 @@ describe('the rule of a policy and the field body', () => {
     expect(schemas.resolvedFieldSchema.parse(resolved)).toEqual(resolved);
     const other = { ...body, orgUnitDefault: 'owner' };
     expect(schemas.fieldBodySchema.safeParse(other).success).toBe(false);
+  });
+
+  it('a field body of type legalEntity passes the API schemas as it is (T14FS01)', () => {
+    const body = { typeId: TYPE, type: 'legalEntity', name: { en: 'Company' }, order: 1 };
+    expect(schemas.fieldBodySchema.parse(body)).toEqual(body);
+    expect(schemas.objectBodySchema.parse(body)).toEqual(body);
+    const resolved = { ...body, id: FIELD, key: 'x_company', readonly: false };
+    expect(schemas.resolvedFieldSchema.parse(resolved)).toEqual(resolved);
   });
 });

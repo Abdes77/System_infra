@@ -90,6 +90,32 @@ describe('helpers', () => {
     expect(la).toContain('Dec 31');
   });
 
+  it('names a company as the screen does: a known id, an unknown id and no lookup', () => {
+    const opts = { lang: 'en', timeZone: zone, empty: '—', yes: 'Yes', no: 'No' };
+    const field = { id: 'f', key: 'company', type: 'legalEntity' };
+    const entity = (id: string) => (id === 'e1' ? 'Acme GmbH' : undefined);
+    const ctx = (lookup?: typeof entity) =>
+      ({
+        lang: 'en',
+        t: (k: string) => (k === 'money:unknownEntity' ? 'Unknown company' : k),
+        ...(lookup ? { entity: lookup } : {}),
+      }) as unknown as PrintContext;
+    for (const [id, lookup, want] of [
+      ['e1', entity, 'Acme GmbH'],
+      ['e2', entity, 'Unknown company'],
+      ['e1', undefined, 'e1'],
+    ] as const) {
+      expect(printValue(field as never, id, ctx(lookup))).toBe(want);
+      expect(
+        formatValue(field, id, {
+          ...opts,
+          unknownEntity: 'Unknown company',
+          ...(lookup ? { entity: lookup } : {}),
+        }),
+      ).toBe(want);
+    }
+  });
+
   it('uses person for a user and falls back without throwing', () => {
     const opts = { lang: 'en', timeZone: zone, empty: '—', yes: 'Yes', no: 'No' };
     const person = (id: string) => (id === 'u1' ? 'Ada Lovelace' : undefined);
