@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016VpDmkVzyDBEM6K7ZZEBwp",
   "lean": true,
-  "current": {
-    "id": "TS10BS12",
-    "phase": "review",
-    "attempt": 1,
-    "base": "c4627be8464eff2fd5349b7ea2e9dcd96d7c283e",
-    "issued": false,
-    "issued_at": "2026-12-24T02:33:50Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS10BS01": {
       "status": "done",
@@ -98,8 +89,12 @@
       "review": "applied"
     },
     "TS10BS12": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T05:05:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS10BS13": {
       "status": "todo",
@@ -283,5 +278,6 @@
     "TS10BS36"
   ],
   "watchdog": "trig_01XGAMALkeciT2pgLJJo4RUY",
-  "runner_started_at": "2026-12-23T00:09:32Z"
+  "runner_started_at": "2026-12-23T00:09:32Z",
+  "reason": "chain A, board order 240: a new step for the restore rule (site tables refused by name) goes in before TS10BS13"
 }

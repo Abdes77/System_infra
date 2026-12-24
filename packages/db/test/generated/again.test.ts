@@ -1,8 +1,11 @@
 // TS10BS12: a type that was cancelled or moved back is prepared a second time (design
 // docs/design/part-33.md 2.6, 2.10, 2.11): the phase keeps its table, adds what the plan has and the
 // table lacks, and leaves every column row `live`; it makes no table beyond
-// `max_tables_per_database`. On `moved`, with tenants of this file alone. What other files could
-// meet there (a table without its policy, an old snapshot, a lower cap) runs on a scratch database.
+// `max_tables_per_database`. On a scratch database of `moved`, never in `erp_moved_tenant` itself:
+// what other files could meet there (a table without its policy, an old snapshot, a lower cap) is one
+// reason; the index builds of nearly every case are the other. A build waits for the transactions
+// other files hold open there while it holds the lock those files' phase waits for: both stand
+// still until the build gives up, after more than the time limit of a test.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DbTarget, SqlRunner } from '../../src/contract.ts';
 import type { Env } from '../../src/env.ts';
@@ -13,9 +16,8 @@ import { newId } from '../../src/id.ts';
 import { withConn } from '../../src/testing.ts';
 import {
   asMovedTenant,
-  deleteMovedRows,
   deleteMovedTenants,
-  dropGeneratedTables,
+  dropStaleGeneratedTables,
   ensureMoved,
   generatedTablesIn,
   movedEnv,
@@ -29,6 +31,8 @@ import {
 } from './support.ts';
 
 const SCRATCH_PREFIX = 'erp_t10a_again_';
+/** The target of the replay; neither prefix begins with the other. */
+const REPLAY_PREFIX = 'erp_t10a_againto_';
 
 /** Where a type lives: a tenant database, and the variables that lead the phase to it. */
 interface Place {
@@ -40,15 +44,15 @@ interface Place {
   ownPlatform?: boolean;
 }
 
-const MAIN: Place = { target: 'tenant', env: movedEnv(), databaseId: 'main' };
 let db: ScratchTenantDatabase | undefined;
-const scratch = (): Place => {
-  const { target, env, id } = db as ScratchTenantDatabase;
+let replayDb: ScratchTenantDatabase | undefined;
+const scratch = (of = db): Place => {
+  const { target, env, id } = of as ScratchTenantDatabase;
   return { target, env, databaseId: id };
 };
 /** The scratch database as a deployment of its own, whose cap concerns no other test file. */
-const scratchUrl = (): string => {
-  const { env, id } = db as ScratchTenantDatabase;
+const scratchUrl = (of = db): string => {
+  const { env, id } = of as ScratchTenantDatabase;
   return String(env[`MIGRATOR_TENANT_DATABASE_URL_${id.toUpperCase()}`]);
 };
 const alone = (): Place => ({
@@ -62,7 +66,6 @@ const alone = (): Place => ({
 });
 
 const tenants: string[] = [];
-const tables: string[] = [];
 
 type Column = TypeTablePlan['columns'][number];
 const col = (kind: Column['kind'], indexed = false, text = false): Column => ({
@@ -92,7 +95,7 @@ const onPlatform = (place: Place, text: string, params: unknown[] = []) =>
 const asTenant = <T>(type: Type, fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
   asMovedTenant(type.tenantId, fn, type.place.target, type.place.env);
 
-async function newTenant(place = MAIN): Promise<string> {
+async function newTenant(place = scratch()): Promise<string> {
   const id = await movedTenant(place.databaseId);
   tenants.push(id);
   if (place.ownPlatform) {
@@ -124,14 +127,17 @@ async function pending(type: Type, state: string): Promise<void> {
   );
 }
 
-async function planned(tenantId: string, columns: Column[], place = MAIN): Promise<Type> {
+async function planned(tenantId: string, columns: Column[], place = scratch()): Promise<Type> {
   const plan: TypeTablePlan = { v: 1, typeId: newId(), columns };
   const table = await seedPlanned(tenantId, plan, place.target, place.env);
-  if (place === MAIN) tables.push(table);
   const type = { place, tenantId, typeId: plan.typeId, plan, table };
   if (place.ownPlatform) await pending(type, 'planned');
   return type;
 }
+
+/** Writes `plan` on the placement and asks for what it adds, where the type lives. */
+const changePlan = (type: Type, plan = type.plan) =>
+  requestPlanChange(type.tenantId, plan, type.place.target, type.place.env);
 
 const run = (
   types: Type[],
@@ -149,7 +155,7 @@ const run = (
 const IMPATIENT = { lockTimeoutMs: 300, retries: 0 };
 const NOTHING = { applied: [], failed: [] };
 
-async function created(tenantId: string, columns: Column[], place = MAIN): Promise<Type> {
+async function created(tenantId: string, columns: Column[], place = scratch()): Promise<Type> {
   const type = await planned(tenantId, columns, place);
   expect(await run([type])).toEqual({ applied: [`g_${type.table}_create_1`], failed: [] });
   return type;
@@ -174,7 +180,7 @@ const MOVED = ['copying', 'ready', 'switching', 'moved'];
 async function plannedAgain(type: Type, columns = type.plan.columns): Promise<Type> {
   const plan = { ...type.plan, columns };
   await walk(type, 'flagged');
-  await requestPlanChange(type.tenantId, plan, type.place.target, type.place.env);
+  await changePlan(type, plan);
   await asTenant(type, async (c) => {
     for (const { fieldId, indexed } of columns) {
       if (!indexed) continue;
@@ -284,12 +290,12 @@ const whileHolding = <T>(
  * A type whose table grew after its `create`: a column with an index of its own, and a system
  * column by parity. Its ledger: `create_1`, `columns_2`, `index_3`, `parity_4`.
  */
-async function grown(tenantId: string, place = MAIN): Promise<Type> {
+async function grown(tenantId: string, place = scratch()): Promise<Type> {
   let type = await created(tenantId, [col('text', true, true), col('money', true)], place);
   const plan = { ...type.plan, columns: [...type.plan.columns, col('numeric', true)] };
-  await requestPlanChange(tenantId, plan, place.target, place.env);
+  await changePlan(type, plan);
   // The helper asks the index of a field it knows already.
-  await requestPlanChange(tenantId, plan, place.target, place.env);
+  await changePlan(type, plan);
   type = { ...type, plan };
   await pending(type, 'created');
   // As if the records table had gained this column since.
@@ -302,13 +308,13 @@ async function grown(tenantId: string, place = MAIN): Promise<Type> {
 beforeAll(async () => {
   await ensureMoved();
   db = await scratchTenantDatabase(SCRATCH_PREFIX);
+  replayDb = await scratchTenantDatabase(REPLAY_PREFIX);
 }, 120_000);
 
 afterAll(async () => {
-  await dropGeneratedTables(tables);
-  await deleteMovedRows(tenants);
   await deleteMovedTenants(tenants);
   await db?.drop();
+  await replayDb?.drop();
 }, 60_000);
 
 describe('a type is prepared a second time', () => {
@@ -317,7 +323,7 @@ describe('a type is prepared a second time', () => {
     const before = { oid: await oid(type), at: (await placement(type))?.table_created_at };
     await walk(type, 'cancelled');
     // Meanwhile the records table gained another column, and the type two fields.
-    await sql(MAIN, `alter table tenant."${type.table}" drop column updated_at`);
+    await sql(type.place, `alter table tenant."${type.table}" drop column updated_at`);
     type = await plannedAgain(type, [...type.plan.columns, col('money', true), col('jsonb')]);
     expect(await run([type])).toEqual({
       applied: ['columns_5', 'index_6', 'parity_7'].map((x) => `g_${type.table}_${x}`),
@@ -356,7 +362,7 @@ describe('a type is prepared a second time', () => {
     await walk(type, ...MOVED);
     const [added, filling] = [col('date'), col('text', false, true)];
     type = { ...type, plan: { ...type.plan, columns: [...type.plan.columns, added, filling] } };
-    await requestPlanChange(type.tenantId, type.plan);
+    await changePlan(type);
     expect((await run([type])).applied).toEqual([`g_${type.table}_columns_2`]);
     await asTenant(type, (c) =>
       c.query(`update tenant.record_type_columns set state = 'filling' where field_id = $1`, [
@@ -380,7 +386,7 @@ describe('a type is prepared a second time', () => {
   it('a column that was asked for and never made before the cancel is made and live', async () => {
     let type = await created(await newTenant(), [col('numeric')]);
     type = { ...type, plan: { ...type.plan, columns: [...type.plan.columns, col('uuid', true)] } };
-    await requestPlanChange(type.tenantId, type.plan);
+    await changePlan(type);
     await walk(type, 'cancelled');
     type = await plannedAgain(type);
     expect((await run([type])).applied).toEqual([
@@ -465,7 +471,7 @@ describe('a type is prepared a second time', () => {
         { ...second, indexed: asks === 'an index' },
         ...(asks === 'a column' ? [col('uuid')] : []),
       ];
-      await requestPlanChange(tenantId, { ...type.plan, columns: wrong });
+      await changePlan(type, { ...type.plan, columns: wrong });
       const result = await run([type]);
       expect(result.applied, asks).toEqual([]);
       expect(
@@ -495,7 +501,7 @@ describe('a type is prepared a second time', () => {
     expect(await rowsOf(made)).toEqual(['text+ live none']);
     const later = col('text', false, true);
     const plan = { ...made.plan, columns: [...made.plan.columns, later] };
-    await requestPlanChange(made.tenantId, plan);
+    await changePlan(made, plan);
     await wrong(made, later.fieldId);
     expect((await run([made])).failed).toEqual([]);
     expect(await rowsOf({ ...made, plan })).toEqual(['text+ live none', 'text+ added none']);
@@ -622,7 +628,7 @@ describe('a type is prepared a second time', () => {
   it('the ledger of a type prepared twice replays on another database', async () => {
     let type = await created(await newTenant(), [col('text', true, true), col('money', true)]);
     const wider = { ...type.plan, columns: [...type.plan.columns, col('numeric', true)] };
-    await requestPlanChange(type.tenantId, wider);
+    await changePlan(type, wider);
     expect((await run([type])).failed).toEqual([]);
     await walk(type, 'cancelled');
     type = await plannedAgain({ ...type, plan: wider }, [...wider.columns, col('money', true)]);
@@ -631,15 +637,15 @@ describe('a type is prepared a second time', () => {
     expect(await ledger(type)).toEqual(twice);
     const replayed = await replayGeneratedMigrations({
       tenantId: type.tenantId,
-      from: movedEnv(),
-      to: scratchUrl(),
+      from: scratchUrl(),
+      to: scratchUrl(replayDb),
       log: () => {},
     });
     expect(replayed).toEqual({
       applied: twice.map((x) => `g_${type.table}_${x}`),
       present: [],
     });
-    expect(await shape({ ...type, place: scratch() })).toEqual(await shape(type));
+    expect(await shape({ ...type, place: scratch(replayDb) })).toEqual(await shape(type));
   });
 
   it('a missing index of a kept table is built and only then ready', async () => {
@@ -688,6 +694,41 @@ describe('a type is prepared a second time', () => {
     expect(await indexesOf(type)).toEqual(['i1', 'i1u', 'i2', 'i3']);
     expect((await rowsOf(type)).map((x) => x?.split(' ')[2])).toEqual(['ready', 'ready', 'ready']);
     expect(await mirror(type)).toMatchObject({ ddl_pending: false, last_error: null });
+  });
+
+  it('an index of a kept table that a killed build left invalid is built anew, never called ready as it is', async () => {
+    let type = await created(await newTenant(), [col('numeric', true)]);
+    const index = `${type.table}_i1`;
+    const column = fieldColumn((type.plan.columns[0] as Column).fieldId);
+    await sql(type.place, `drop index tenant."${index}"`);
+    // Two rows with one value: a unique build of that name fails and leaves its index behind.
+    await asTenant(type, async (c) => {
+      for (let i = 0; i < 2; i++) {
+        await c.query(
+          `insert into tenant."${type.table}" (tenant_id, id, type_id, "${column}")
+           values ($1, $2, $3, 7)`,
+          [type.tenantId, newId(), type.typeId],
+        );
+      }
+    });
+    await expect(
+      sql(
+        type.place,
+        `create unique index concurrently "${index}" on tenant."${type.table}" ("${column}")`,
+      ),
+    ).rejects.toMatchObject({ code: '23505' });
+    const [left] = await sql(
+      type.place,
+      `select indisvalid as valid from pg_index where indexrelid = ('tenant.' || $1)::regclass`,
+      [index],
+    );
+    expect(left?.valid).toBe(false);
+    await walk(type, 'cancelled');
+    type = await plannedAgain(type);
+    expect(await run([type])).toEqual({ applied: [`g_${type.table}_index_2`], failed: [] });
+    expect(await indexesOf(type)).toEqual(['i1']);
+    expect(await rowsOf(type)).toEqual(['numeric live ready']);
+    expect(await mirror(type)).toEqual({ state: 'created', ddl_pending: false, last_error: null });
   });
 
   it('an index that is no longer asked for is not built, and one given up is no error any more', async () => {
@@ -860,6 +901,19 @@ describe('the cap on generated tables', () => {
     for (const type of [kept, adopted]) {
       expect(await placement(type)).toMatchObject({ state: 'created', last_error: null });
     }
+  });
+
+  it('the tables a killed test run left do not fill the database for the next one', async () => {
+    const place = scratch();
+    const type = await created(await newTenant(), [col('numeric')]);
+    const left = `rt_m_${'0'.repeat(40)}`;
+    const old = '01900000-0000-7000-8000-000000000000';
+    await sql(place, `create table tenant."${left}" (id int)`);
+    await sql(place, `comment on table tenant."${left}" is '{"tenantId":"${old}"}'`);
+    expect(await dropStaleGeneratedTables(place.target, place.env)).toEqual([left]);
+    const there = await withConn('migrator', place.target, generatedTablesIn, place.env);
+    expect(there).not.toContain(left);
+    expect(there).toContain(type.table);
   });
 
   it('a second run at the cap leaves rev as it is', async () => {

@@ -61,9 +61,14 @@ export async function movedMissingMigrations(): Promise<string[]> {
 /**
  * Makes sure both databases of `moved` answer and hold every migration. It migrates only when
  * not, through the migrator, which takes its advisory lock: a second process waits and then finds
- * every file recorded, so two processes never race.
+ * every file recorded, so two processes never race. Then the tables of killed runs go.
  */
 export async function ensureMoved(): Promise<void> {
+  await migrateMoved();
+  await dropStaleGeneratedTables();
+}
+
+async function migrateMoved(): Promise<void> {
   if ((await movedMissingMigrations()).length === 0) return;
   // The files alone: a test runs the generated phase for its own tenants only.
   await migrate({ env: movedEnv(), log: () => {}, retryPauseMs: 50, generated: 'skip' });
@@ -169,6 +174,41 @@ export async function dropGeneratedTables(
       }),
     env,
   );
+}
+
+/** Longer than any test run takes: a generated table of an older tenant has no test any more. */
+const STALE_TABLE_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * Drops the generated tables a killed run left behind: it never came to its `afterAll`, and the
+ * phase makes no table once a database holds `max_tables_per_database` of them (TS10BS12), so
+ * leftovers would end every later run. The age is that of the tenant in the table's comment (its id
+ * holds the time it was made); a table without one is left. Answers the names dropped.
+ */
+export async function dropStaleGeneratedTables(
+  target: DbTarget = 'tenant',
+  env: Env = movedEnv(),
+): Promise<string[]> {
+  const rows = await withConn(
+    'migrator',
+    target,
+    (conn) =>
+      conn.query<{ name: string; tenant: string }>(
+        `select c.relname::text as name,
+                substring(obj_description(c.oid, 'pg_class')
+                          from '"tenantId":"([0-9a-f-]{36})"') as tenant
+           from pg_class c join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'tenant' and c.relkind = 'r' and c.relname ~ '^rt_m_[0-9a-f]{40}$'
+            and obj_description(c.oid, 'pg_class') ~ '"tenantId":"[0-9a-f-]{36}"'`,
+      ),
+    env,
+  );
+  const madeAt = (id: string) => Number.parseInt(id.replaceAll('-', '').slice(0, 12), 16);
+  const stale = rows
+    .filter((row) => madeAt(row.tenant) < Date.now() - STALE_TABLE_MS)
+    .map((row) => row.name);
+  await dropGeneratedTables(stale, target, env);
+  return stale;
 }
 
 /**
