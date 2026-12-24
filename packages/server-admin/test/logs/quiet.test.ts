@@ -2,7 +2,14 @@
 // has every row a tenant's own readers do not get, and the row of a restore whole; the totals of a
 // dry run count the members' own things for staff only, in the staff log and never in the row in
 // the tenant's log, which no reader could cut later.
-import { getTenantDb, type Json, type JsonObject, readAuditPage, type TestTenant } from '@erp/db';
+import {
+  getTenantDb,
+  type Json,
+  type JsonObject,
+  OUTBOX_SOURCE,
+  readAuditPage,
+  type TestTenant,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -230,6 +237,14 @@ describe('the totals of a dry run', () => {
       readAuditPage(tx, { action: 'tenant.restore.previewed' }, null, 10, { reader: 'staff' }),
     );
     expect(page.rows.map((r) => r.detail)).toEqual([want]);
+    const events = await getTenantDb(t.tenantId, 'admin').read((tx) =>
+      tx.query<{ payload: Json }>(
+        `select o.payload from ${OUTBOX_SOURCE} o
+          where o.tenant_id = $1::uuid and o.topic = 'tenant.restore.previewed'`,
+        [tx.tenantId],
+      ),
+    );
+    expect(events.map((e) => e.payload)).toEqual([want]);
     const [logged] = await withConn('admin', 'platform', (c) =>
       c.query<{ detail: { totals: unknown } }>(
         `select detail from platform.staff_audit
