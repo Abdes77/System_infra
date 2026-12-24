@@ -1083,7 +1083,10 @@
         "packages/db/migrations/tenant/1510_documents_guards.sql",
         "packages/db/migrations/tenant/1511_period_locks.sql",
         "packages/db/migrations/tenant/1512_invoicing_tables.sql",
-        "packages/db/migrations/tenant/1513_document_renders.sql"
+        "packages/db/migrations/tenant/1513_document_renders.sql",
+        "packages/db/migrations/tenant/1514_invoice_line_posted_tax_code.sql",
+        "packages/db/migrations/tenant/1515_documents_repair.sql",
+        "packages/db/migrations/tenant/1516_invoice_line_service_place.sql"
       ],
       "review": {
         "model": "opus",
@@ -1160,7 +1163,10 @@
         "tools/contract-frozen.json",
         "packages/records/test/store",
         "packages/records/test/numbering",
-        "packages/db"
+        "packages/db",
+        "packages/db/migrations/tenant/1514_invoice_line_posted_tax_code.sql",
+        "packages/db/migrations/tenant/1515_documents_repair.sql",
+        "packages/db/migrations/tenant/1516_invoice_line_service_place.sql"
       ],
       "review": {
         "model": "opus",
@@ -1206,7 +1212,7 @@
       ],
       "checks": [
         "node autobuild/steps/t15d-checks.mjs waits T14FS05+review T14NS01+review T14NS02",
-        "node autobuild/steps/t15d-checks.mjs lines T15DS13 'Before (start):' 'Accept check:' 'KD1:' 'KD2:' 'Cases:' 'K1:' 'Typed check:' 'Frozen files:' 'Deploy:' 'UI deferred:' 'Acceptance verify:' 'Settled details:' 'For the chain session:'",
+        "node autobuild/steps/t15d-checks.mjs lines T15DS13 'Before (start):' 'Accept check:' 'KD1:' 'KD2:' 'Cases:' 'K1:' 'K2:' 'Typed check:' 'Frozen files:' 'Deploy:' 'UI deferred:' 'Acceptance verify:' 'Settled details:' 'For the chain session:'",
         "node autobuild/steps/t15d-checks.mjs surface",
         "node autobuild/steps/t15d-checks.mjs verified T15DS13",
         {
@@ -1218,8 +1224,8 @@
           "timeout_s": 1800
         },
         {
-          "cmd": "pnpm accept:run --only kpi:k2 --strict",
-          "timeout_s": 300
+          "cmd": "node autobuild/steps/t15d-checks.mjs k2 T15DS13",
+          "timeout_s": 1800
         },
         {
           "cmd": "K5_STEP=T15DS13 K6_STEP=T15DS13 pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7 --strict",
