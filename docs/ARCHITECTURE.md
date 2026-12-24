@@ -9118,12 +9118,14 @@ Deleting a workspace deletes its offers. A profile made from them stays publishe
 left behind it, because it holds nothing of the workspace. A restore of a workspace changes neither table
 (`RESTORE_OUTSIDE` says `keep`), so it never brings a withdrawn text back. Offers are not in the export of a
 workspace.
+That list names the offers only: the table of profiles names no workspace, so a restore has nothing to do with it.
 
 ### What TIMPL has to call, and when
 
 1. **Before an offer is shown to the person**: `headerIssue` on every column of the table as the file has it, also those
    that are not used; then `readLearnedBody` on the body it made. Its own rules of L4 (cells, members, the
    workspace's name) are not in this code.
+   Nor is its rule that no two headers of a table may become equal once normalized.
 2. **To send**: `unfamiliarHeaders` with the template's labels and keys, then
    `platformApi().intake_profile_offer` with each signature of the body once; `publish` refuses an offer whose
    signatures are not exactly those of its body. The same offer id may be sent again after a failure.

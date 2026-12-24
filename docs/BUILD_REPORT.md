@@ -5422,7 +5422,8 @@ profiles (track TIMPL1)", and in the runbook, "Review an offered profile (track 
 Deploy: three additive platform migrations (4030, 4031, 4032), no variable
 
 `4032` builds its index outside a transaction (`create index concurrently`). If that build breaks off
-halfway, the invalid index has to be dropped by hand before the migration runs again, as with 1100 and 1101.
+halfway, the invalid index has to be dropped by hand before the migration runs again, as with 1100 and 1101:
+`drop index concurrently platform.intake_profile_offers_profile_idx;`
 
 | Step | Title | Built on | Status |
 | --- | --- | --- | --- |
@@ -5441,7 +5442,7 @@ Every step from S01 to S06 was reviewed by another agent on Opus at high. No Fab
 | --- | --- |
 | `pnpm test packages/server/test/intake/learned/format.test.ts packages/server-admin/test/intake-profiles/publish-check.test.ts` | exit 0, 2 files and 70 tests passed |
 | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | exit 0 each |
-| `K4_STEP=TIMPL1S07 pnpm kpi:k4 --gate` | first run exit 1 (one request failed), second run exit 0 |
+| `K4_STEP=TIMPL1S07 pnpm kpi:k4 --gate` | first run exit 1 (one request failed), second run exit 0; run again by the step's gate and by its review on 24 December, exit 0 both times |
 | `node tools/checks/frozen.mjs --reviewed` | exit 0, 53 frozen files match the manifest and are reviewed; the track changed none |
 | `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
 | `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'` | no deleted file |
@@ -5453,7 +5454,7 @@ Every step from S01 to S06 was reviewed by another agent on Opus at high. No Fab
 | KIMP54, no value fits the format, the shape | every text of the schema is a header, a key, a signature, a table id or of a fixed list; 5,000 seeded wrong bodies all refused by the schema and by `publish` | 5,000 of 5,000 refused by `readLearnedBody` and 5,000 of 5,000 by `checkPublish`, the function `publish` calls (seed 40, 42 kinds); of one body of each kind, 40 refused by the procedure `publish` itself and 2 by the table, which cannot hold them | met |
 | K1 tenant isolation | 0 leaks | 0 leaks, 3,063 cases; tenant tables 106 of 106, procedures 250 of 250, jobs 54 of 54 | met |
 | K2 permissions | 100 % | 19,052 of 19,052 matrix cases | met |
-| K4 upgrade under load | 0 failed requests of at least 5,000, no job lost or run twice | first run 1 failed of 5,104 (missed), second run 0 failed of 5,106; 1,531 job events in each, 0 lost, 0 twice; `4030_intake_profiles.sql`, `4031_intake_profiles_fix.sql` and `4032_intake_profile_offers_profile_idx.sql` were held back and applied under load in both | met on the second run; the failed request was a read of `me` that the rehearsal's proxy answered with 502 (`ECONNRESET` from build B) about 31 s after the migrations, as seen in T06C and TINB2S13; cause not traced |
+| K4 upgrade under load | 0 failed requests of at least 5,000, no job lost or run twice | first run 1 failed of 5,104 (missed), second run 0 failed of 5,106; 1,531 job events in each, 0 lost, 0 twice; `4030_intake_profiles.sql`, `4031_intake_profiles_fix.sql` and `4032_intake_profile_offers_profile_idx.sql` were held back and applied under load in both; two later runs on 24 December 0 failed of 5,109 and of 5,116 | met on the second run; the failed request was a read of `me` that the rehearsal's proxy answered with 502 (`ECONNRESET` from build B) about 31 s after the migrations, as seen in T06C and TINB2S13; cause not traced |
 
 **What the reviews found.** The independent review (TIMPL1S06) found no way for one workspace to read, change or
 delete another's offers and none to publish without the permission. It repaired eight low findings with
@@ -5461,6 +5462,19 @@ tests: headers with letters nobody sees or digits of other scripts, entries of a
 another spelling, names of profiles with invisible signs or a phone number, the unused name of a joining
 offer, no limit on the number of offers (`4031`), and a withdrawal that read the whole table while it
 held the lock (`4032`). Its own review repaired one more: a phone number beside a year in the name of a profile.
+
+**What failed or was run again.**
+
+- TIMPL1S04: work on the step was broken off by a pause and went on in a new container. Its first full `pnpm verify` failed in one
+  of 64,557 tests, `packages/server/test/isolation/cross-cutting.test.ts` (workspace B's branding came without its logo). The
+  file alone and every full run since passed. TIMPL1S06 read the test and names a likely cause, a workspace kept for two
+  seconds by its hostname while the test sets the logo; it was not reproduced and nothing was changed.
+- The review of TIMPL1S04: `pnpm test packages/server-admin packages/api-contract-admin` failed once in two tests of
+  `packages/server-admin/test/fleet/alert-rules.test.ts` and passed when run again, with no change in between. It is a race known from
+  other tracks and is not repaired.
+- TIMPL1S07: the first run of K4 missed (table above). The acceptance run of `verify` was stopped at its limit twice. Only the last lines of
+  the second stopped run are kept, so it is not known whether a test had failed in either before the limit; the full run after them had
+  no failed test.
 
 **What stays open** (`docs/THREAT_MODEL.md`, row `CF-8 (TIMPL1S06)`, seven points). A header of ordinary words, a
 person's name for example, passes the format, and only the staff member who confirms it stops it. A signature is 64
@@ -5474,6 +5488,7 @@ Licences: nothing was copied and no package was added; `@erp/server` now depends
 
 Not verified: no offer was ever made from a real import plan (track TIMPL makes them), and all offers of the tests
 are made up. No staff member has reviewed one, and there is no screen. No migration was run on a hosted database.
+Whether a deleted text is also gone from backups and from dead rows in PostgreSQL's files was not examined.
 `pnpm test:e2e` was not run in this step (the track has no screen). GitHub's checks run on the pull request. The Fable review of S06 is
 owed.
 
