@@ -42,6 +42,23 @@ export function stateColumns(type: RecordTypeDef): string {
 }
 
 /**
+ * ` and …` for a query over the alias `r` of `type`'s table: only rows that are not fixed. A row is
+ * fixed when it is a document that is not a draft, or a line of one; a deleted draft is still a
+ * draft. Empty on every other table, so the text of such a query is what it is without it.
+ */
+export function notFixed(type: RecordTypeDef): string {
+  const table = typedTableOf(type);
+  if (table?.document) return ` and r.status = 'draft'`;
+  if (!table?.parent) return '';
+  return ` and exists (select from tenant.${quoted(table.parent.table)} d
+             where d.tenant_id = r.tenant_id and d.id = r.${quoted(table.parent.column)}
+               and d.status = 'draft')`;
+}
+
+/** True when rows of `type` can be fixed: its table is a document table or a line table. */
+export const canBeFixed = (type: RecordTypeDef): boolean => notFixed(type) !== '';
+
+/**
  * Locks the documents `ids` that lines of `type` belong to `for share`, deleted ones too, in id
  * order and in one statement; answers their state. An id that names no document of the tenant is
  * not in the answer. A type on no line table locks nothing and sends no statement.
@@ -126,4 +143,19 @@ export async function lockWithParents(
     }
     await tx.query(`rollback to savepoint ${SAVEPOINT}`);
   }
+}
+
+/**
+ * Locks the live rows `ids` of a type that `canBeFixed` as `lockWithParents` does and answers those
+ * that are not fixed, in id order: what the background writes (the delete rules, `writeComputed`)
+ * may change. The answer is final: a posting now waits for this transaction.
+ */
+export async function lockDrafts(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  ids: readonly string[],
+): Promise<LockedRow[]> {
+  const { rows, parents } = await lockWithParents(tx, type, ids);
+  const line = typedTableOf(type)?.parent !== undefined;
+  return rows.filter((r) => (line ? parents.get(r.doc_parent ?? '') : r.doc_status) === 'draft');
 }

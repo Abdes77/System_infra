@@ -364,7 +364,17 @@ describe('where the system reads can be reached', () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 
   it("system read 7: the package's root does not export it", () => {
-    expect(Object.keys(system).sort()).toEqual(['systemPolicy', 'systemReads']);
+    expect(Object.keys(system).sort()).toEqual([
+      'forCaller',
+      'insertSystemRows',
+      'lockDocument',
+      'readChildren',
+      'replaceSystemRows',
+      'systemPolicy',
+      'systemReads',
+      'takePostingNumber',
+      'writeSystemColumns',
+    ]);
     expect(root).toHaveProperty('createRecordStore');
     for (const name of ['systemReads', 'systemReader', 'systemPolicy']) {
       expect(root).not.toHaveProperty(name);

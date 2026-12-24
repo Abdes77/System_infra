@@ -2,8 +2,24 @@
 // `company` json type and one type on each invoice table, every column mapped. `invoiceSchema`
 // gives them as the record store takes them, `invoiceDoc` as the objects of a configuration
 // document. Only a template may bring these types (configuration.md §4.2): a test that publishes
-// puts `invoiceDoc()` into a template layer, never into the tenant's own document.
+// puts `invoiceDoc()` into a template layer, never into the tenant's own document. Below them:
+// `documentWorld`, a tenant with a legal entity and these types, and two connections that wait for
+// each other (`hold`, `untilBlockedBy`), for the tests of the writes on documents. Last, a posting
+// with its number (`numberAt`, `postNumbered`).
+import { commitChange, getTenantDb, type TenantWriteTx, type TestTenant } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { createTestTenant } from '@erp/db/testing';
+import { inTenant } from '../../../db/test/contract/support.ts';
+import { newEntity, OK, postOutcome } from '../../../db/test/documents/support.ts';
 import type { FieldDef, RecordTypeDef, SchemaView } from '../../src/contract.ts';
+import { createRecordStore } from '../../src/index.ts';
+import {
+  lockDocument,
+  type SystemCtx,
+  systemPolicy,
+  takePostingNumber,
+  writeSystemColumns,
+} from '../../src/system.ts';
 
 export interface InvoiceTypeIds {
   company: string;
@@ -188,3 +204,253 @@ export function fieldOf(type: RecordTypeDef, key: string): FieldDef {
   if (!field) throw new Error(`no field ${key} on ${type.key}`);
   return field;
 }
+
+export type Sent = Record<string, unknown>;
+/** Values by field key as values by field id. */
+export const byId = (type: RecordTypeDef, values: Sent): never =>
+  Object.fromEntries(Object.entries(values).map(([k, v]) => [fieldOf(type, k).id, v])) as never;
+
+/** Who writes in `documentWorld` and in `asSystem`. */
+export const actor = { userId: newId(), staffId: null, requestId: 'test.documents' };
+/** The date of the invoices of `documentWorld`. */
+export const ISSUED = '2026-03-15';
+
+/**
+ * A new tenant, noted in `tenants` for the caller to purge, with a legal entity and the invoice
+ * types, `change` applied to their schema; the makers write through the record store as the system.
+ */
+export async function documentWorld(
+  tenants: TestTenant[],
+  change: (schema: SchemaView) => void = () => {},
+) {
+  const tenant = await createTestTenant();
+  tenants.push(tenant);
+  const db = getTenantDb(tenant.tenantId);
+  const schema = invoiceSchema();
+  change(schema);
+  const [company, invoice, line, tax] = ['company', 'invoice', 'invoice_line', 'invoice_tax'].map(
+    (k) => typeByKey(schema, k),
+  ) as [RecordTypeDef, RecordTypeDef, RecordTypeDef, RecordTypeDef];
+  /** As the owner of the tables: a second connection, committed. */
+  const owner = <T>(fn: Parameters<typeof inTenant<T>>[3]) =>
+    inTenant('admin', tenant.target, tenant.tenantId, fn, true);
+  const entity = await owner((c) => newEntity(c, tenant.tenantId));
+  const store = createRecordStore({ db, schema, policy: systemPolicy(), actor });
+  const newCompany = async () => (await store.create(company.id, { values: {} })).id;
+  // The first write of a tenant adds its row in `hosting.tenants`, on which every other write waits
+  // until it is committed.
+  await newCompany();
+  return {
+    tenant,
+    db,
+    schema,
+    company,
+    invoice,
+    line,
+    tax,
+    entity,
+    owner,
+    store,
+    newCompany,
+    draft: async (values: Sent = {}) =>
+      (
+        await store.create(invoice.id, {
+          values: byId(invoice, { legal_entity: entity, issue_date: ISSUED, ...values }),
+        })
+      ).id,
+    addLine: async (invoiceId: string, values: Sent = {}) =>
+      (
+        await store.create(line.id, {
+          values: byId(line, {
+            invoice: invoiceId,
+            description: 'Work',
+            quantity: 1,
+            unit_price: { amount: 100, currency: 'EUR' },
+            ...values,
+          }),
+        })
+      ).id,
+    /** Posts a draft as the system does. */
+    post: async (id: string): Promise<void> => {
+      const got = await owner((c) => postOutcome(c, id));
+      if (got !== OK) throw new Error(`the draft was not posted: ${got}`);
+    },
+    /** What the database holds of a record: the row, its history, its audit rows and its links. */
+    everything: (type: RecordTypeDef, id: string) =>
+      owner(async (c) => ({
+        row: (
+          await c.query<{ row: Sent }>(
+            `select to_jsonb(r) as row from tenant.${type.table} r where id = $1`,
+            [id],
+          )
+        )[0]?.row,
+        history: await c.query(
+          `select version, action, changes from tenant.record_versions where record_id = $1
+            order by version`,
+          [id],
+        ),
+        audit: await c.query(
+          `select count(*)::int as n from (
+             select object_id from tenant.audit_log union all
+             select object_id from tenant.audit_log_v2) a where object_id = $1::text`,
+          [id],
+        ),
+        links: await c.query(
+          `select field_id::text, to_record_id::text from tenant.record_links
+            where from_record_id = $1 order by 1`,
+          [id],
+        ),
+      })),
+  };
+}
+export type DocumentWorld = Awaited<ReturnType<typeof documentWorld>>;
+
+/** A transaction of the system on a connection of its own, held open between two steps. */
+export async function hold(
+  w: DocumentWorld,
+  first: (tx: TenantWriteTx) => Promise<unknown>,
+  second: (tx: TenantWriteTx) => Promise<unknown> = async () => {},
+) {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  let ready: (pid: number) => void = () => {};
+  const started = new Promise<number>((r) => {
+    ready = r;
+  });
+  const done = commitChange(w.db, {
+    actor,
+    action: 'test.hold',
+    object: { kind: 'test', id: newId() },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await first(tx);
+      const [me] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
+      ready(Number(me?.pid));
+      await gate;
+      await second(tx);
+    },
+    audit: () => ({}),
+    events: () => [{ topic: 'test.hold', payload: {} }],
+  });
+  const pid = await Promise.race([started, done.then(() => Promise.reject(new Error('ended')))]);
+  return {
+    pid,
+    /** Lets the holder go on, and answers when it is committed. */
+    commit: () => {
+      release();
+      return done;
+    },
+  };
+}
+
+/** Waits until a backend of the app's role waits for a lock that backend `pid` holds. */
+export async function untilBlockedBy(w: DocumentWorld, pid: number): Promise<void> {
+  const until = Date.now() + 4_000;
+  while (Date.now() < until) {
+    // As the role of the writes: `pg_stat_activity` shows a role its own backends only.
+    const [row] = await inTenant('client', w.tenant.target, null, (c) =>
+      c.query<{ n: number }>(
+        `select count(*)::int as n from pg_stat_activity
+          where wait_event_type = 'Lock' and $1::int = any(pg_blocking_pids(pid))`,
+        [pid],
+      ),
+    );
+    if ((row?.n ?? 0) > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error('nothing ever waited for the holder');
+}
+
+/** One change of `w` whose `apply` is `fn`, with what a system write (store/documents.ts) takes. */
+export const asSystem = <T>(
+  w: DocumentWorld,
+  fn: (c: SystemCtx) => Promise<T>,
+  over: Partial<SystemCtx> = {},
+): Promise<T> =>
+  commitChange(w.db, {
+    actor,
+    action: 'test.system',
+    object: { kind: 'test', id: newId() },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: (tx) => fn({ tx, schema: w.schema, actor, ...over }),
+    audit: () => ({}),
+    events: () => [{ topic: 'test.system', payload: {} }],
+  });
+
+type AutoNumber = NonNullable<FieldDef['autoNumber']>;
+/** An `autoNumber` that names the fields it counts by with their keys. */
+export type Numbering = Omit<AutoNumber, 'dateFieldId' | 'perFieldId'> & {
+  date?: string;
+  per?: string;
+};
+/** A number at posting, by company and fiscal year of the issue date. */
+export const BY_FISCAL_YEAR: Numbering = {
+  at: 'post',
+  pattern: 'INV-{FY}-{seq:6}',
+  date: 'issue_date',
+  per: 'legal_entity',
+};
+
+/** `numbering` as the `autoNumber` of a field of `type`. */
+export const autoNumberOf = (
+  type: RecordTypeDef,
+  { date, per, ...rest }: Numbering,
+): AutoNumber => ({
+  ...rest,
+  ...(date === undefined ? {} : { dateFieldId: fieldOf(type, date).id }),
+  ...(per === undefined ? {} : { perFieldId: fieldOf(type, per).id }),
+});
+
+/** A change of the schema that numbers the invoices as `numbering` says. */
+export const numberAt =
+  (numbering: Numbering) =>
+  (schema: SchemaView): void => {
+    const invoice = typeByKey(schema, 'invoice');
+    fieldOf(invoice, 'number').autoNumber = autoNumberOf(invoice, numbering);
+  };
+
+/**
+ * Posts a draft in one change as a posting does: the document locked, its number taken, the system
+ * columns written; answers the number. `before` runs when the number is taken and not written yet;
+ * `schema` is the published one of the posting, default the world's.
+ */
+export const postNumbered = (
+  w: DocumentWorld,
+  id: string,
+  opts: { schema?: SchemaView; before?: (value: string) => unknown } = {},
+): Promise<string> =>
+  asSystem(
+    w,
+    async (c) => {
+      const row = await lockDocument(c, w.invoice.id, id);
+      if (row === null) throw new Error('no such document');
+      const taken = await takePostingNumber(c, w.invoice.id, row);
+      await opts.before?.(taken.value);
+      await writeSystemColumns(c, w.invoice.id, id, {
+        ...byId(w.invoice, {
+          status: 'posted',
+          posted_at: `${ISSUED}T10:00:00.000Z`,
+          posted_by: actor.userId,
+        }),
+        [taken.fieldId]: taken.value,
+      });
+      return taken.value;
+    },
+    { schema: opts.schema ?? w.schema },
+  );
+
+/** The counters of number patterns the tenant has: scope to next value. */
+export const scopesOf = async (w: DocumentWorld): Promise<Record<string, number>> =>
+  Object.fromEntries(
+    (
+      await w.owner((c) =>
+        c.query<{ scope: string; next: number }>(
+          'select scope, next_value::int as next from tenant.record_counter_scopes',
+        ),
+      )
+    ).map((r) => [r.scope, Number(r.next)]),
+  );

@@ -139,7 +139,7 @@ function columnOf(field: FieldDef): string | null {
  * (`split`) the long-text values of a `json` type go to `long` instead, and a `null` of one is
  * listed in `cleared` (design part-02 2.20).
  */
-function splitValues(type: RecordTypeDef, values: ValuesPatch, split: boolean) {
+export function splitValues(type: RecordTypeDef, values: ValuesPatch, split: boolean) {
   const cols: { column: string; cast: string; value: unknown }[] = [];
   const json: Record<string, unknown> = {};
   const long: Record<string, unknown> = {};
@@ -173,6 +173,67 @@ function splitValues(type: RecordTypeDef, values: ValuesPatch, split: boolean) {
     }
   }
   return { cols, json, long, cleared, jsonColumn: type.storage === 'json' ? 'data' : 'extra' };
+}
+
+/** A row to insert: its id and its values by field id, in stored form. */
+export interface NewRow {
+  id: string;
+  values: ValuesPatch;
+}
+
+/**
+ * Inserts `rows` of `type` in one statement and answers them as stored, in the order of `rows`:
+ * made and owned by `userId`, version 1, at `at` (default: the time of the transaction). A column
+ * that only some of the rows name takes the table's own default in the others. It writes the rows
+ * alone: the caller goes on with `afterSave` for each.
+ */
+export async function insertRows(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  userId: string | null,
+  rows: readonly NewRow[],
+  at: string | null = null,
+): Promise<RawRow[]> {
+  const [first] = rows;
+  if (!first) return [];
+  const split = tx.storage.records === 'split';
+  const params: unknown[] = [tx.tenantId, first.id, type.id, userId];
+  const mark = (value: unknown, cast: string): string => {
+    params.push(value);
+    return `$${params.length}::${cast}`;
+  };
+  const time = at === null ? 'now()' : mark(at, 'timestamptz');
+  const marks = rows.map(({ id, values }): Map<string, string> => {
+    const { cols, json, long, jsonColumn } = splitValues(type, values, split);
+    const row = new Map([
+      ['tenant_id', '$1::uuid'],
+      ['id', id === first.id ? '$2::uuid' : mark(id, 'uuid')],
+      ['type_id', '$3::uuid'],
+      ['owner_id', '$4::uuid'],
+      ['created_at', time],
+      ['created_by', '$4::uuid'],
+      ['updated_at', time],
+      ['updated_by', '$4::uuid'],
+      ['version', '1'],
+      [jsonColumn, mark(JSON.stringify(json), 'jsonb')],
+    ]);
+    for (const c of cols) row.set(c.column, mark(c.value, c.cast));
+    if (split && type.storage === 'json') row.set('data_long', mark(JSON.stringify(long), 'jsonb'));
+    return row;
+  });
+  const names = [...new Set(marks.flatMap((row) => [...row.keys()]))];
+  const lists = marks.map((row) => `(${names.map((n) => row.get(n) ?? 'default').join(', ')})`);
+  const stored = await tx.query<RawRow & Record<string, unknown>>(
+    `insert into ${tableOf(type)} as r (${names.join(', ')}) values ${lists.join(', ')}
+           returning ${rowColumns(type)}`,
+    params,
+  );
+  const byId = new Map(stored.map((r) => [r.id, r]));
+  return rows.map(({ id }) => {
+    const raw = byId.get(id);
+    if (!raw) throw new Error('record insert returned no row');
+    return raw;
+  });
 }
 
 const asJson = (changes: Changes): Json => changes as unknown as Json;
@@ -385,54 +446,10 @@ export async function create(
         // A rule that does not hold refuses the create; nothing is written (design 2.24, 4.7).
         if (ruled) await checkRules(ctx, tx, type, newRow(values));
       }
-      const { cols, json, long, jsonColumn } = splitValues(
-        type,
-        values,
-        tx.storage.records === 'split',
-      );
-      const names = [
-        'tenant_id',
-        'id',
-        'type_id',
-        'owner_id',
-        'created_at',
-        'created_by',
-        'updated_at',
-        'updated_by',
-        'version',
-        jsonColumn,
-      ];
-      const marks = [
-        '$1::uuid',
-        '$2::uuid',
-        '$3::uuid',
-        '$4::uuid',
-        'now()',
-        '$4::uuid',
-        'now()',
-        '$4::uuid',
-        '1',
-        '$5::jsonb',
-      ];
-      const params: unknown[] = [tx.tenantId, id, type.id, ctx.actor.userId, JSON.stringify(json)];
-      for (const c of cols) {
-        params.push(c.value);
-        names.push(c.column);
-        marks.push(`$${params.length}::${c.cast}`);
-      }
-      if (tx.storage.records === 'split' && type.storage === 'json') {
-        params.push(JSON.stringify(long));
-        names.push('data_long');
-        marks.push(`$${params.length}::jsonb`);
-      }
       const [raw] = await written(
         ctx,
         type,
-        tx.query<RawRow & Record<string, unknown>>(
-          `insert into ${tableOf(type)} as r (${names.join(', ')}) values (${marks.join(', ')})
-           returning ${rowColumns(type)}`,
-          params,
-        ),
+        insertRows(tx, type, ctx.actor.userId, [{ id, values }]),
       );
       if (!raw) throw new Error('record insert returned no row');
       const allowed = access as WriteAccess;

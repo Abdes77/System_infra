@@ -136,6 +136,8 @@ export const autoNumberSchema = z.object({
   pattern: z.string().optional(),
   dateFieldId: z.string().optional(),
   perFieldId: z.string().optional(),
+  // Part 15 (configuration.md §2.3): when the number is taken.
+  at: z.enum(['create', 'post']).optional(),
 });
 /**
  * Every member of configuration.md §2.3, so that a body read with `builder.draftGet` comes back

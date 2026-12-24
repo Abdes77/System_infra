@@ -1860,7 +1860,7 @@
         "grep '^- CONTRACT ' docs/DECISIONS.md | grep -F 'system-importers.allow.json' | grep -qF 'T18LS07b' || { echo \"docs/DECISIONS.md has no - CONTRACT line of T18LS07b for system-importers.allow.json\"; exit 1; }",
         "grep '^- CONTRACT ' docs/DECISIONS.md | grep -F 'system-importers.test.ts' | grep -qF 'T18LS07b' || { echo \"docs/DECISIONS.md has no - CONTRACT line of T18LS07b for system-importers.test.ts\"; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t18l-checks.mjs beside packages/server/test/ledger packages/server/test/packs packages/permissions/test/contract",
+          "cmd": "node autobuild/steps/t18l-checks.mjs beside packages/server/test/ledger packages/server/test/packs packages/permissions/test/contract packages/records/test/ledger packages/records/test/documents",
           "timeout_s": 1800
         },
         "! grep -rn \"publishedSchema(\" packages/server/src/ledger"

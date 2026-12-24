@@ -84,3 +84,8 @@ Written by the orchestrator from each closed step's report and review; read by T
 - Order 250: after the merge, before any run: `git diff <merged head> origin/main --stat`, and for every file that was in conflict read what was removed from main's side; explain each line in the merge note or put it back.
 - Order 261: `packages/server/test/sso/entry.test.ts` "the code is mailed only once the answer has been sent" is red by chance on main; main's own, not ours.
 - Order 270 (main cc4631227): a real merge commit between two steps. New `ab.mjs` (protect path by path; changes of protected files in a review are named; "nothing decided" = run the same gate again). `world.ts`: main's version whole, `fingerprint` is wrapped by `whole.ts` and throws when a table is missing; add only our fixtures and platform tables. `pnpm check`: a test named in `docs/security/findings.json` must exist, unskipped. Red after this merge is a finding, tell the chain session: `sso/entry.test.ts`, `tools/test/e2e-shards.test.ts`, the reply test's, alert-rules and snapshot races. Actions pinned to commit ids. Lint on promises nobody waits for holds for all code; the local test database rebuilds itself at the start of a run.
+
+## Merge of T15D at 20fa276b6 (T15DS07 to T15DS09, 24 December)
+- Both sides kept in `links.ts`, `numbering.ts`, `system-fields.ts`, `system.ts` (T15D's `system.mts` holds `systemPolicy`), `computed.ts`. Ours on top: `formulasOf` in `documents.ts` uses `computedPatch`; needs a test (empty formula result on a not-null column in a system write).
+- Found: `insertSystemRows` refuses `rt_ledger_account` (`typeOn`): one change in T18LS07b, told to T15D.
+- To rerun after it: the attack tests of T18LS03 against 1515 and 1804 together.

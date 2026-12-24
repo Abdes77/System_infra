@@ -220,6 +220,15 @@ export async function clearedToDefaults(
 }
 
 /**
+ * Switches the setting of the system's own writes, which lets a system column of a draft change (the
+ * guards of migration 1510). On directly before the writing statement, off directly after it; a
+ * transaction that failed between the two is rolled back and the setting with it.
+ */
+export async function systemWriteSetting(tx: TenantWriteTx, on: boolean): Promise<void> {
+  await tx.query(`select set_config('erp.document_write', $1, true)`, [on ? 'on' : 'off']);
+}
+
+/**
  * What the guard triggers of the migrations 1510 and 1802 raise, as SQLSTATE P0001 and the whole
  * message. `ACCOUNT_IN_USE` is not here: its path is the field that changed (`inUseIssues`).
  */
