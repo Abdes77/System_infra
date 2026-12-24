@@ -638,10 +638,6 @@
           "timeout_s": 900
         },
         {
-          "cmd": "node autobuild/steps/tsi1-checks.mjs static",
-          "timeout_s": 900
-        },
-        {
           "cmd": "node autobuild/steps/tsi1-checks.mjs verified TSI1S10",
           "timeout_s": 120
         },
@@ -650,7 +646,7 @@
           "timeout_s": 1800
         },
         {
-          "cmd": "pnpm kpi:k2 --gate",
+          "cmd": "node autobuild/steps/tsi1-checks.mjs static & s=$!; pnpm kpi:k2 --gate; k=$?; wait $s; s=$?; echo \"static exit $s, k2 exit $k\"; [ $s -eq 0 ] && [ $k -eq 0 ]",
           "timeout_s": 900
         }
       ],
@@ -713,10 +709,6 @@
           "timeout_s": 30
         },
         {
-          "cmd": "node autobuild/steps/tsi1-checks.mjs static",
-          "timeout_s": 900
-        },
-        {
           "cmd": "node autobuild/steps/tsi1-checks.mjs verified TSI1S11",
           "timeout_s": 120
         },
@@ -725,7 +717,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm kpi:k2 --gate",
+          "cmd": "node autobuild/steps/tsi1-checks.mjs static & s=$!; pnpm kpi:k2 --gate; k=$?; wait $s; s=$?; echo \"static exit $s, k2 exit $k\"; [ $s -eq 0 ] && [ $k -eq 0 ]",
           "timeout_s": 900
         }
       ],

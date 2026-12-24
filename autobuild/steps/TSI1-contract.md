@@ -164,7 +164,7 @@ Permissions `automations.read` and `automations.manage`: new names of `STAFF_PER
 | `differences` | read | `{ key, number, against? (default: in use) }` | `{ number, against, comparable, changes: { part, before, after }[] }`; `comparable` false when the formats differ |
 | `events` | read | `{ key?, number? (only with key), cursor?, limit? }` | `{ items: { id, key, number, from, event, code, reason, scope, staffId, staffName, at }[], nextCursor }`, newest first |
 | `write` | manage | `{ key, basedOn: number, content }` | `VersionHead & { existed }` |
-| `putBack` | manage | `{ key, number, rev, reason, confirm? }` | `{ key, inUse, previous, rev }` |
+| `putBack` (state `kept`, `returned`, or `ready` with `set_aside`) | manage | `{ key, number, rev, reason, confirm? }` | `{ key, inUse, previous, rev }` |
 | `switch` | manage | `{ scope, key?, tenantId?, freeze?, base?, rev }` | `Switch` |
 
 `Switch`: `{ freeze, base, rev, setBy, setByName, at }` (no row: false, false, 0, null, null, null). `VersionHead`: `{ number, origin, state, setAside, parent, format, sha256, createdBy, createdByName, createdAt }`. `Version`: head
