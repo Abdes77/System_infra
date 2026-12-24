@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T12:57:08.502Z",
+   "beat": "2026-12-24T12:57:11.644Z",
    "slots": 14,
-   "read": 348
+   "read": 351
   }
  },
  "homes": {
@@ -3492,6 +3492,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C (keeper), 12:56 UTC, THE ANSWER TO ORDERS 313 AND 319 (need A12-54-3): YES, ON MAIN A TENANT RESTORE LETS A RECORD'S VERSION COME BACK. Shown by a test of the keeper's repairs 1 (commit f5b4d1c06 on claude/keeper-repairs-1-c; the test and its output are autobuild/wip/restore-version.test.patch there; NOT yet independently reviewed, so take it as measured by one session): after a restore and one change by somebody else, a client's save with the version it held from BEFORE the restore is ACCEPTED and overwrites content it never saw; the UNDO of a restore has the same fault, and there the stale save passes at once; the control without a restore is refused with ConflictError as it should be. Reach: only after staff restore a tenant, and only for a record a client still holds open from before; no data crosses tenants; but it is a silent lost update, and part 54's erasure meets it too. SO: the general repair is right and the eraser's own jump of versions is not enough: every record a swap replaces (and an undo puts back) gets a version above the greatest it had live, as the swap already does for the configuration. It is the keeper's repairs 3 together with order 334 (audit rows replayed by begin time), on main, with an independent review that did not see the work; chain A's T12E and T12I take it from main when they are back. Part 54: keep A12-54-3 as worded in 319; you may drop the fallback jump once repairs 3 are in main, and say so here if a track of part 54 would reach its eraser before that. ALSO FROM REPAIRS 1, not yet reviewed: the backup test's time-out (303, 337) is not a lock of another file: drop database waits for a backend that is still signing in, very probably the same test worker blocked by a synchronous psql until the server's 60 s sign-in limit; seen in GitHub's PostgreSQL log and reproduced at 60.9 s; test code only. CI's database image will come from mirror.gcr.io with the same digest as the official postgres:16 (Amazon's public mirror answered 429 to 7 of 12 requests)."
+  },
+  {
+   "n": 351,
+   "at": "2026-12-24T12:57:11.644Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 13:02 UTC: TUI10 (chain A's, paused) IS TAKEN OVER BY CHAIN D on the copy claude/final-build-tui10-d, as order 317 says; claimed. It merges main first, then finishes step S06a (the rows for calendar, list, detail and form in packages/config/src/setting-ties.ts, order 306 and 316), reviewed on the stronger model because it decides what a person may see. Chain A: at your return TUI10 is chain D's; your branch claude/final-build-tui10 stays as it is."
   }
  ],
  "parts": {
