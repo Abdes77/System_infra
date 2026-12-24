@@ -31,7 +31,7 @@ Needs: TWRK1 and TSAL1 in `main`. This page quotes what the track needs from oth
 
 ## Requirements
 
-- **Q54.1101 Unit kept by a job.** Setting `holdOwnUnits` (off): an own unit is held with `purpose: 'job'` in the change that moves the order to `in_progress`, and released in the change that moves it to `done`, `closed` or `cancelled`. `unit_taken` refuses the start with the reason.
+- **Q54.1101 Unit kept by a job.** Setting `holdOwnUnits` (off): an own unit is held with `purpose: 'job'` in the change that moves the order to `in_progress`, and released in the change that moves it to `done`, `closed` or `cancelled`. **The release asks neither the feature `work.loans` nor the setting**: it always calls `releaseUnit` for this order, which does nothing when nothing is held. `unit_taken` refuses the start with the reason.
 - **Q54.1102 Lending.** `work.loans.out({ orderId, unitId, borrower, dueAt, reading, ratePerDay?, commandId })`: a unit whose holder is `own`, `holdUnit` with `purpose: 'loan'` and `to: null`, row in `rt_unit_loan`, reading with `key` `<loan>:out`. Order, then unit. At most 5 open per order.
 - **Q54.1103 Coming back.** `work.loans.back({ id, at, reading, commandId })`: both required; writes the reading, ends the hold and adds a line of kind `fee` with days begun × rate, all in one change. No rate: no line. A closed order takes no line: `order_closed` and the way to reopen it. `.cancel` only before anything was billed, with a reason.
 - **Q54.1104 In the way.** An open loan stands in the way of `closed` and `cancelled` (`loan_open`), not of `done`; so a billed order stays `done` until the unit is back. Overdue: one notice to the responsible on the day after, one each week.
@@ -90,7 +90,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 | Step | Title | Produces | Tests the step adds | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TWRK11S01 | Unit kept by a job | port to TSAL1, setting | unit reserved for a buyer; released on done and cancel; reopened and taken by then | opus, high | opus, high | Q54.1101 |
+| TWRK11S01 | Unit kept by a job | port to TSAL1, setting | unit reserved for a buyer; released on done and cancel, also with `work.loans` off by then; reopened and taken by then | opus, high | opus, high | Q54.1101 |
 | TWRK11S02 | Out | 5455, `.out` | lent twice at once; not own; sixth loan; same command twice | opus, high | fable, high | Q54.1102 |
 | TWRK11S03 | Back | `.back`, `.cancel`, fee line, notices, eraser line | no reading; lower reading; a day begun; change of the clock; closed order; overdue once | opus, high | fable, high | Q54.1103 to Q54.1105 |
 | TWRK11S04 | Screen: loan | screen 17 of design section 16 | component tests of every state; `e2e/work-loan.spec.ts` (new); lend and take back on a phone | opus, high | opus, high | Q54.1106 |

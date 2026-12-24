@@ -27,10 +27,10 @@ Verdict: **not ready to build as written**. 14 MUST, 9 SHOULD, 3 NOTE. All 26 we
 | 17 | SHOULD | *Book it today* and an entry changed by hand had no exact rule | New amount = target less the other rows; *Leave it as it is* (6.7) |
 | 18 | SHOULD | Steps said to be buildable before part 48 needed its system writes | TWRK1S02 brings them if TIP2S01 has not (section 15) |
 | 19 | SHOULD | It was not said with whose rights a stock move is made | System store for stock types after our own checks (6.6) |
-| 20 | SHOULD | A job for every saved record of every company | Only deleted records and posted documents; measured in KWRK10 (6.9) |
+| 20 | SHOULD | A job for every saved record of every company | Only deleted records and posted documents; measured in KWRK10 (6.11) |
 | 21 | SHOULD | K1 has no time left | A00-54-1, and TWRK1 measures |
 | 22 | SHOULD | An order billed early never closed | A move to `done` asks for `billing` too (6.3) |
-| 23 | SHOULD | Nothing carried approved hours onto the bill | `work.time.toLine` and the warning `hours_not_billed` (6.4) |
+| 23 | SHOULD | Nothing carried approved hours onto the bill | `work.time.toLine` and the warning `hours_not_billed` (6.5) |
 | 24 | NOTE | `unitsJobChange` is only on the board | Said so; TWRK5S02 looks first (section 5) |
 | 25 | NOTE | The answer to an estimate must run from a link's change | A core with `tx` and an actor (TWRK2, TWRK7) |
 | 26 | NOTE | Browser time per track is not measured | Each track's measuring step measures it; no figure is promised |
@@ -38,3 +38,41 @@ Verdict: **not ready to build as written**. 14 MUST, 9 SHOULD, 3 NOTE. All 26 we
 Looked at beside the findings, asked for by the chain session: what is caught up when a feature comes back after months, and what is not (table in 4.4); a restore while a feature is off (section 13, KWRK11); the list of replays in `guards.test.ts` (TWRK1S14).
 
 Not looked at in this round, by the reviewer's own word: the mock-ups and the wording of the screens; parts 52 and 55 in their own designs; the scripts that measure; the code of T12I; the classes of part 46; every line of `docs/REQUIREMENTS.md` section 24; TWRK6 and TWRK9 in depth; an invoice credited in part and billed again through TFIN9; fractions; units on consignment on a customer's order.
+
+## Round 2 (24 December 2026, on `afd8e8f85`, a second fresh reviewer)
+
+Verdict: **not ready to build as written**. 10 MUST, 11 SHOULD, 8 NOTE. Of the 26 repairs of round 1 it confirmed 16 (three of them with a remark), found 6 good in part and 4 not solved (4, 10, 17, 19). All 29 findings were accepted.
+
+| No. | Weight | Finding | Repair |
+| --- | --- | --- | --- |
+| 1 | MUST | The follower that ends links held the order and waited for the link, while a customer's answer does the opposite | `links` runs with `lock: 'none'`; making a link locks no order (4.4, 6.2, TWRK7S07, S09) |
+| 2 | MUST | A missing checklist rolled back what part 50 had written down to finish the step later | It counts as done, with a note, no rollback (6.7, TWRK5S04) |
+| 3 | MUST | `block` on every reference stopped the deletion of a draft invoice | Each reference is listed; invoice, invoice line, estimate and origin are plain ids (4.3, TWRK1S01, S08) |
+| 4 | MUST | TWRK1 could not publish types that point at types of later tracks | `product` and `rate` are optional and mapped by TWRK2 (4.2, TWRK2S01, S07) |
+| 5 | MUST | A receipt has only a price per unit in whole cents, so an exact share cannot be booked | A value on the receipt's line: A16-54-3, migration 5442 (6.6, TWRK4S06) |
+| 6 | MUST | The customer was billed for parts that came back | `part_quantity_differs` must be accepted, or put right with one button (6.6, TWRK4S07) |
+| 7 | MUST | *Leave it as it is* booked the whole cost again | An accepted row is never changed again; the difference is a new row (6.7, TWRK5S03) |
+| 8 | MUST | Parts picked by a mechanic had no price and no cost | Written by the module's own stores; `part_cost` is a system column (4.2, 6.6, TWRK4S02) |
+| 9 | MUST | The guard could not tell a recompute from a person's change in `extra` | The store marks its own recompute with `erp.computed_write` (4.3, TWRK1S02, S08) |
+| 10 | MUST | The one limited store forbade reading invoices and moving stock | Three limited stores, reviewed once (section 20, TWRK1S03) |
+| 11 | SHOULD | 500 rows an hour are too few after months | The sweep goes on until a page is not full, with `skip locked` (4.4) |
+| 12 | SHOULD | `stopped` could swallow a wish | Same condition as for `done` (4.4) |
+| 13 | SHOULD | `settle`: jump to `done` from work, two reads of a moved draft, several credit notes | Only from `closed`; one statement; posted credit notes added up (6.3, TWRK2S09) |
+| 14 | SHOULD | TWRK2 and TWRK8 use each other and neither says so | `defineBillingCheck`, and whoever comes second connects (TWRK2, TWRK8) |
+| 15 | SHOULD | Hours covered by a fixed price could be billed again | Fixed-price lines count with their planned minutes; rounding stated (6.5, TWRK8) |
+| 16 | SHOULD | The feed's subject was not valid | `{ subject: 'messages', userId }` (TWRK6) |
+| 17 | SHOULD | A unit kept by a job stayed held when lending was switched off | The release asks no feature (TWRK11S01) |
+| 18 | SHOULD | Nothing could remove a system row | `removeSystemRows` (A48-54-10, TWRK1S02) |
+| 19 | SHOULD | A changed reminder rule needed a job per saved record | The daily job compares the rule's version (TWRK10S03) |
+| 20 | SHOULD | Admins saw why somebody is ill | Tag `absence_reason`, hidden from the admins' role (section 7, TWRK3) |
+| 21 | SHOULD | "When the feature came back" is known nowhere | `due_on` before today is never sent to a customer (4.4, TWRK10) |
+| 22 | NOTE | Steps of retry without a counter; a change without an event | The queue's own repeats, then the sweep; event `work.followed` (4.4) |
+| 23 | NOTE | A new wish made an old cost look new | `wanted_at` is that of the oldest open wish (4.4) |
+| 24 | NOTE | A count that finds less than is held could not be posted | Counts and adjustments pass (A16-54-1, TWRK4S04) |
+| 25 | NOTE | Ticks did not work offline from the order's page | The page uses the ordinary procedures wherever the person's own rights reach (section 7) |
+| 26 | NOTE | `settle` had no row for `not_billed` | Added (6.3) |
+| 27 | NOTE | Tag of the estimate's file; a reader of readings | Tag `price` (TWRK2); A48-54-11 |
+| 28 | NOTE | Tracks of parts 49, 53 and 57 are not in the catalogue yet | Said in section 15; TWRK2 waits until part 53's list is in `main` |
+| 29 | NOTE | TWRK6 carried rules about files it does not own | A sentence in its spec |
+
+**What no reviewer saw:** part 52's own design (reserving a unit, signatures, `mayContact` are taken from its needs table only); part 49 and part 55 beyond their references to this part; the mock-ups; whether the measuring scripts can fill 1,000,000 orders and 5,000,000 lines in the time given; T12I's code; the classes of part 46; webhooks and workflows as readers of the new topics; TWRK9 against TIP7's real interface; what part 48 answers for a consigned unit on a customer's order (asked in A48-54-11). The repairs of round 2 themselves were read by no independent reviewer. Nothing was run but `pnpm check`: there is no code yet.

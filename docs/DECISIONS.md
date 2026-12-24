@@ -9670,3 +9670,4 @@ Where the design leaves the first cut or the build report; all decisions with th
 - Messages between staff are not records: an admin can give themself any right on a record type. A restore does not rewind them. "Shared mailboxes" of the report are left to the inbox and to mentions of groups.
 - Public holidays are typed or imported: the library `date-holidays` is partly CC BY-SA, which the licence rule does not allow.
 - One frozen clause will change, in TWRK1: `docs/contracts/permissions.md` 6.1 gets one importer of the system store, `packages/server/src/work/system.ts` (section 20 of the design).
+- After the second review: the follower that ends links never holds an order; the ids of invoice and estimate on a line are plain ids, no references; the module's system file gives three limited stores (its own types, invoices read only, stock), reviewed once in TWRK1; a return needs a value on the receipt's line (A16-54-3); admins do not see why somebody is away.

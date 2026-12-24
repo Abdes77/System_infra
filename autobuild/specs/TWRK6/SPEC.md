@@ -30,6 +30,8 @@ Needs: TUI01 in `main` (one line in the menu and one in the settings). This page
 - A step's protect list names only paths that `git ls-files` shows when the step starts. Paths in this page marked "new" exist only after their step.
 - Gate of a build step: its own tests and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; the report carries `Verify: exit 0`. Closing: `pnpm verify`, `pnpm test:e2e`, `pnpm test:a11y`, the KPIs below, K1, K2 and, with migrations, K4, with the current `main` merged in.
 
+**In this track** the rules on orders, `work_follow`, `work/ports.ts` and `work/system.ts` do not apply: it may be built before TWRK1 and owns none of these files. Its system writes are own tables, its neighbours stand in `packages/server/src/messages/ports.ts`.
+
 ## Requirements
 
 - **Q54.601 The stop.** `defineModuleStop({ key: 'messages', title, features: ['messages.staff'], reading: 'goes_on' })` in `packages/server/src/messages/stops.ts`. No switch of our own. While it is on, writing answers `MODULE_STOPPED`; erasing, keeping time and restore go on.
@@ -40,7 +42,7 @@ Needs: TUI01 in `main` (one line in the menu and one in the settings). This page
 - **Q54.606 Mentions.** Only members of the conversation; anybody else's id stays plain text without a name. A mention gives a notice also when muted; other messages give a notice unless muted, with the author and conversation, never with text in e-mail.
 - **Q54.607 Links to records.** `#[typeId/recordId]`, at most 20. `messages.list` returns for each the name from the **reader's** `store.labels` or `null`; the client shows "a record you cannot open". Sending checks nothing about the reader and tells the author nothing.
 - **Q54.608 Files.** `messages.file({ messageId, fileId })`: member, message visible to them, file belongs to that message, status `clean`; a link of 60 seconds. A file is taken with `takeFiles` in the change that sends; only the author's own, unattached upload can be taken. The tables are registered with `registerFileHolder`, so no sweep removes a file in use.
-- **Q54.609 Live.** `messages.sent` has the feed subject `messages:<userId>` for each member. An open conversation asks every 5 seconds while it is visible; elsewhere the feed.
+- **Q54.609 Live.** `messages.sent` goes out once per member as `feed: { subject: 'messages', userId }` (a subject may hold only small letters, digits, dot and underscore: `packages/db/src/write-path.ts`). An open conversation asks every 5 seconds while it is visible; elsewhere the feed.
 - **Q54.610 Privacy.** No admin procedure, role, support session, preview as another person, search or assistant memory shows a conversation to a non-member. Audit rows hold ids only. The settings page says that the export of the whole company contains messages.
 - **Q54.614 Keeping, erasing, restoring.** The three tables are `keep`: a restore neither takes away nor brings back a message (D21). `messages.sweep`, daily: older than `keepDays`; files released whose message is gone; files of a restored `file_objects` that no message holds. `registerMemberEraser`'s line of design 4.5: text and files of the person's messages erased, places stay. A message whose file row a restore took away says "This file is no longer there".
 - **Q54.615 Screens.** Messages (screen 22); new conversation, members and settings (screen 23).

@@ -32,7 +32,7 @@ Needs: TWRK1 in `main`. TSAL7 is not waited for: S05 is built by whichever of th
 ## Requirements
 
 - **Q54.1001 Rules.** Record type `work_reminder_rule`: name, order types, classes of unit, months (1 to 60) and/or usage, days of notice (0 to 90), who is told (`responsible`, a group, `customer`), active. Rules from a pack arrive switched off.
-- **Q54.1002 Planning, pure.** `nextDue(rule, finishedAt, readings)`: months are added to the local date; a shorter month gives its last day. By usage: average per day from at least two readings 30 days apart, else months only; the earlier of both counts.
+- **Q54.1002 Planning, pure.** `nextDue(rule, finishedAt, readings)`, the readings from `unitReadings` (A48-54-11): months are added to the local date; a shorter month gives its last day. By usage: average per day from at least two readings 30 days apart, else months only; the earlier of both counts.
 - **Q54.1003 One per visit.** `tenant.work_reminders`; partial unique index (company, rule, subject type, subject) where `planned`. The follower `reminders` marks the old row `replaced` and writes the new one in one change; unique also on (rule, order). An older visit written down later does not replace a newer one. A cancelled order's row is settled.
 - **Q54.1004 Due.** `work.reminders.due`, daily, pages of 200 by the index on date: lock the row, look again: rule active, unit still with this customer, no open order of that type for the unit; then `told`, `sent` or `refused` with the reason, in the change that queues the notice or mail. The mail's key is the row's id, looked up in the sent mail first, so a restore sends nothing twice.
 - **Q54.1005 To customers.** Only if the rule says `customer` and `mayContact` agrees; words from the rule in the customer's language; one mail per customer and day even for several units. Otherwise staff are told. Without TSAL7 a rule cannot say `customer`.
@@ -43,8 +43,8 @@ Needs: TWRK1 in `main`. TSAL7 is not waited for: S05 is built by whichever of th
 ## Questions answered
 
 - **Q54.1007 Without a unit?** The subject is the customer or contact; the rule applies per customer.
-- **Q54.1008 What happens to planned rows when a rule changes?** They are worked out again when the rule is saved, by a job in pages of 200.
-- **Q54.1009 After the feature was off for months, do all old ones go out?** No. Rows whose date had passed when the feature came back are `told` to staff in one notice with the number, never sent to customers. A visit caught up later plans only dates to come; a past one is `settled`, `past`.
+- **Q54.1008 What happens to planned rows when a rule changes?** The daily job works them out again: each row keeps the version of the rule it was made with, and rows with another version come first, in pages of 200. No job listens to saved records.
+- **Q54.1009 After the feature was off for months, do all old ones go out?** No. Rows whose `due_on` is before today in the legal entity's zone, for whatever reason, are `told` to staff in one notice with the number, never sent to customers. A visit caught up later plans only dates to come; a past one is `settled`, `past`.
 
 ## KPIs of this track
 
@@ -94,7 +94,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | --- | --- | --- | --- | --- | --- | --- |
 | TWRK10S01 | Rules and dates, pure | type, `nextDue` | 31 January plus one month; leap day; one reading; usage that falls | sonnet, medium | opus, high | Q54.1001, Q54.1002 |
 | TWRK10S02 | Table | 5490, indexes, eraser line | two planned refused by the database; erased and restored | opus, high | opus, high | Q54.1003, Q54.1010 |
-| TWRK10S03 | Planning | follower `reminders`, rule changed | caught up after 200 days: past dates settled; wanted twice; older visit later; no unit; cancelled | opus, high | opus, high | Q54.1003 |
+| TWRK10S03 | Planning | follower `reminders`, rule changed (by its version) | caught up after 200 days: past dates settled; wanted twice; older visit later; no unit; cancelled | opus, high | opus, high | Q54.1003 |
 | TWRK10S04 | Due, to staff | daily job | sold unit; open order; 31 days late | opus, high | opus, high | Q54.1004 |
 | TWRK10S05 | Due, to customers | port to TSAL7, against its stand-in until it is in `main`; mail | said no; two units one mail; language; restore after sending; no TSAL7: not offered | opus, high | opus, high | Q54.1005 |
 | TWRK10S06 | By hand | `.list`, `.settle` | rights; settled is not told | sonnet, medium | opus, high | Q54.1006 |
