@@ -8,6 +8,7 @@
     "./auth": "./src/auth/index.ts",
     "./testing": "./src/testing.ts",
     "./adapters": "./src/adapters/index.ts",
+    "./api-server": "./src/api-server.ts",
     "./auth/adapter": "./src/auth/adapter.ts",
     "./auth/code-refusal": "./src/auth/code-refusal.ts",
     "./auth/rate-limit": "./src/auth/rate-limit.ts",

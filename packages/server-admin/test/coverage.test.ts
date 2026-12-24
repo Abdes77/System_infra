@@ -120,6 +120,7 @@ describe('support is held to its permissions', () => {
       'templates.write',
       'tenants.restore',
       'tenants.write',
+      'totals.manage',
       'upgrades.run',
     ]);
     // Every procedure is on one side or the other.

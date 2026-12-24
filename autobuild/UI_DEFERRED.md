@@ -173,6 +173,12 @@ staff role), T19W (the staff workspace app). Their specs keep their steps for th
 | T20B | T20BS08 (part), T20BS09 | Portal app draws pages: `apps/portal/src/registry.ts` (blocks whose audiences include `portal`), `runtime-api.ts` (`me.get` from `portal.me`, `records.*` and file procedures to `portal.*`, others `NOT_FOUND`), `AppRuntime` on `/p/$pageId`, home redirect, navigation in the shell, "nothing shared" text | `portal.config`, `portal.me`, `portal.records.list` and the other `portal.records.*`, `portal.files.info`, `portal.files.download` |
 | T20B | T20BS10 | Builder with feature `portal`: "Audience" choice when a role is created (read-only afterwards), no grants section for a portal role, the scope "The portal user's own record", portal roles marked in the role pickers of pages, navigation items and block nodes, notes in the page and navigation editors | `builder.draftApply` (refusals `portal_role_grant`, `audience_changed`) |
 | T20B | T20BS11 | `e2e/portal/data.spec.ts` (two portal users see only their own invoices, a ticket a member then sees, never a members-only page), `e2e/builder-portal-roles.spec.ts`, the portal pages in `e2e/a11y/portal.spec.ts` | as above |
+| T20B | T20BS01, T20BS03, T20BS06a | Texts for `portal_role`, `not_portal_role`, `portal_role_grant`, `audience_changed` and `exceeds_own_rights` of portal users where they are shown (also `out_of_range` at portal roles); a choice of audience in the role editor, and portal roles left out of the role lists and pickers for members; the role dialog of the members page leaves out a portal role a member has through a raw row | `portalUsers.invite`, `portalUsers.update`, `members.setRoles`, `members.invite`, `builder.draftApply`, `builder.publish`, `config.resolved` (`roles[].audience`) |
+| T20B | T20BS05c | Portal forms to create and change a record and to remove one, the conflict answer, a text for `402 QUOTA_EXCEEDED` without numbers; the files of a record with a download link and the states "being checked" and "blocked" | `portal.records.create`, `.update`, `.remove`, `portal.files.info`, `portal.files.download` |
+| T20B | T20BS05b | Computed values shown while someone types come from the server, because `formulas.plans` has no portal form | `portal.records.computed` |
+| T20B | T20BS09b | Warning in the field editor when the field's type is read by a portal role ("customers see this field unless the role hides it"), and in the role editor when a portal role may write a unique field | `builder.draftGet`, `builder.draftApply` |
+| T20B | T20BS01 | The page and view editors tell that views need a portal role for the portal and then hide from members whose role is not named | `builder.draftApply` |
+| T20B | T20BS08 | KP5: the size of the portal's shell with `bundle:report -- --app portal` and the marker check, measured with the portal app's screens | none (`pnpm bundle:report`, `pnpm check:markers`) |
 | T20C | T20CS03 | Portal app answers limits: retries of a refused read after `retryAfterSeconds` (twice at most) in `apps/portal/src/api.ts`, `portal:limits.rateWrite` on a write, `portal:limits.rateSignIn` on the sign-in page; `limits:quota.portal.users` on the client's portal settings page on `QUOTA_EXCEEDED`; a case in `e2e/portal/signin.spec.ts` with a stubbed `429` | every `portal.*` procedure (answers `RATE_LIMITED`, `TENANT_BUSY`), `portalUsers.invite` (`QUOTA_EXCEEDED`) |
 | T20D | T20DS05 | Portal link page `/l/$token` → `/l` (token in `sessionStorage`, header `x-portal-link`), draws the link's page for the record through `AppRuntime` without navigation and person menu; "This link has ended" | `portal.linkOpen`, `portal.records.*` with `x-portal-link` |
 | T20D | T20DS06 | Client `/settings/portal/links` (feature `portal.links`, design 4.8): list, new link, address shown once with a copy button, revoke; a link from the portal settings page | `portalLinks.list`, `portalLinks.create`, `portalLinks.revoke` |
@@ -417,3 +423,14 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TSCH2 (owner rul
 | TSCH2 | TSCH2S06 | In the lead view: meetings the AI booked, with cancel | `schedule.bookings.upcoming`, `schedule.cancel` |
 
 The calendar screen also shows the calendars that may only be read, not selectable (`canWrite`), the last sync and the error (report of TSCH2S06).
+
+### Track TIMPV1 (reading from a connected platform), added by TIMPV1S10a
+
+The "Screens for later" of `autobuild/SPEC.md` of track TIMPV1 (design section 8). No procedure of these exists yet.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TIMPV1 | TIMPV1S10a | Platform picker: the platforms whose feature is on, and which way each is connected | TIMPS's and TIMPVW's, not built yet |
+| TIMPV1 | TIMPV1S10a | Token field with a help text per vendor: where to find the token, that it can write and that the app only reads; test the connection, "sign in again" when it is refused | TIMPS's and TIMPVW's, not built yet |
+| TIMPV1 | TIMPV1S10a | The objects of the platform with counts where the vendor tells them (Pipedrive tells none) and a choice of what to import, under catalog names | TIMPS's and TIMPVW's, not built yet |
+| TIMPV1 | TIMPV1S10a | Progress of a read per object: rows so far, waiting with the reason (rate limit, daily quota, vendor unavailable), stopped with the reason and what was left out, resume | TIMPS's and TIMPVW's, not built yet |

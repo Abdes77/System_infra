@@ -1,7 +1,8 @@
 // K1, the portal (T20AS14, docs/design/part-20.md 5.2, track T20A; tenancy §6.7). Every procedure
 // of the portal contract, generated from the contract and `portalProcedures` of
 // packages/server/test/isolation-inputs/portal.ts: the valid call as A's signed-in portal user on
-// A's portal host, and A's portal session on B's portal host (401). Then the attack cases of T20A:
+// A's portal host, A's portal session on B's portal host (401), and per `swap` entry B's record,
+// type or field in place of A's (the answer of an unknown id). Then the attack cases of T20A:
 // the two identities never mix (a portal cookie on a workspace host, a member cookie on a portal
 // host), the paths of one API do not exist on the other, `portalUsers.*` of A never reaches B's
 // portal users or records, a challenge never crosses tenants or users, a disabled user's session
@@ -33,6 +34,7 @@ import {
   portalHostFor,
 } from '../../src/portal/index.ts';
 import { portalApp, portalSignIn, seedPortalUser, testApp } from '../../src/testing.ts';
+import type { IdKind, ProcedureEntry } from '../isolation-inputs/types.ts';
 import { type Answer, callAs, sentIds } from './api.ts';
 import {
   entryOf,
@@ -261,6 +263,19 @@ const asOwner = (path: string, input?: unknown) =>
 const asPortalUser = (path: string, input?: unknown) =>
   callAs(portal, { host: w.a.ids.portalHost, cookie: w.a.portal.cookie }, path, input);
 
+/**
+ * The valid call of a portal procedure as A's portal user, as `validCall` of procedures.test.ts makes
+ * it: A's live versions are read again and the entry's `prepare` runs first.
+ */
+async function validAsPortalUser(path: string, entry: ProcedureEntry): Promise<Answer> {
+  await refresh(w.a);
+  if (entry.prepare) {
+    await entry.prepare((p, input) => asPortalUser(p, input), w.a.ids);
+    await refresh(w.a);
+  }
+  return asPortalUser(path, entry.input(w.a.ids));
+}
+
 /** Tenants of this file whose portal is off, closed or without the feature, each with a session. */
 const own: { tenant: TestTenant; host: string; email: string; cookie: string }[] = [];
 
@@ -292,7 +307,7 @@ describe('the portal API', () => {
     }
     const valid = entry.valid ?? [200];
     it(`tenant procedure ${path}: the valid call as A's portal user answers ${valid.join(' or ')} and holds nothing of B`, async () => {
-      const answer = await asPortalUser(path, entry.input(w.a.ids));
+      const answer = await validAsPortalUser(path, entry);
       expect(valid, JSON.stringify(answer.data)).toContain(answer.status);
       expect(leaksOf(answer.data, w.b)).toEqual([]);
       await expectBUnchanged();
@@ -310,7 +325,48 @@ describe('the portal API', () => {
       expect(leaksOf(answer.data, w.b, sentIds(input))).toEqual([]);
       await expectBUnchanged();
     });
+    for (const [from, to] of Object.entries(entry.swap) as [IdKind, IdKind][]) {
+      it(`tenant procedure ${path}: A's portal user with B's ${to} in place of A's ${from}: the answer of an unknown id, nothing of B, B unchanged`, async () => {
+        const theirs = String(w.b.ids[to]);
+        const unknown = newId();
+        const input = entry.input({ ...w.a.ids, [from]: theirs });
+        expect(JSON.stringify(input), 'the input carries the swapped id').toContain(theirs);
+        const answer = await asPortalUser(path, input);
+        const shown = JSON.stringify(answer);
+        expect(answer.status, shown).toBeLessThan(500);
+        expect(leaksOf(answer.data, w.b, sentIds(input)), shown).toEqual([]);
+        const ofUnknown = await asPortalUser(path, entry.input({ ...w.a.ids, [from]: unknown }));
+        expect(shown.replaceAll(theirs, unknown)).toBe(JSON.stringify(ofUnknown));
+        await expectBUnchanged();
+      });
+    }
   }
+
+  it("tenant portal: the reads as A's portal user show A's record of their own and no other record of A or B", async () => {
+    const { portalRecordId, spareRecordId } = w.a.ids;
+    const read = async (path: string, more?: Record<string, unknown>) => {
+      const answer = await asPortalUser(path, more && { typeId: w.a.ids.sharedTypeId, ...more });
+      expect(answer.status, JSON.stringify(answer.data)).toBe(200);
+      expect(leaksOf(answer.data, w.b)).toEqual([]);
+      return answer.data;
+    };
+    const label = `${w.a.sentinel} record`;
+    const ids = [portalRecordId, spareRecordId, w.b.ids.portalRecordId];
+    const { rows } = (await read('portal.records.list', {})) as { rows: { id: string }[] };
+    expect(rows.map((r) => r.id)).toEqual([portalRecordId]);
+    expect(await read('portal.records.totals', { measures: [{ fn: 'count' }] })).toMatchObject({
+      groups: [{ values: [1] }],
+    });
+    expect(await read('portal.records.labels', { ids })).toEqual({ [portalRecordId]: label });
+    expect(await read('portal.records.computed', { ids })).toEqual({ [portalRecordId]: {} });
+    // `callAs` gives the whole body of an answer that is null.
+    expect(await read('portal.records.get', { id: spareRecordId })).toEqual({ json: null });
+    expect(await read('portal.me')).toMatchObject({
+      record: { typeId: w.a.ids.sharedTypeId, id: portalRecordId, label },
+    });
+    expect(await read('portal.config')).toMatchObject({ heldRoleIds: [w.a.ids.portalRoleId] });
+    await expectBUnchanged();
+  });
 });
 
 describe('the identities never mix', () => {
@@ -836,7 +892,7 @@ describe("B's rows of the portal tables never reach A", () => {
   async function answersToA(): Promise<[string, Answer][]> {
     const out: [string, Answer][] = [];
     for (const [path, entry] of portalProcedureList()) {
-      out.push([path, await asPortalUser(path, entry.input(w.a.ids))]);
+      out.push([path, await validAsPortalUser(path, entry)]);
     }
     const boot = await send(
       portal,
