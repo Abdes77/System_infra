@@ -13,11 +13,11 @@
 // - `tools/test/count-baseline.json`: written by exactly one step, TVSP2S05b. Before that step it is
 //   TVSP2S01's; after it, that step's, or the one of the last commit
 //   `TVSP2: count baseline refreshed after merge of main …` (autobuild/checks/baseline-refresh.mjs).
-// Exceptions, open only while its step runs and guarded again once that step is done:
-// - `packages/db/test/contract/sql-isolation.test.ts` (TVSP2S05d), with its hash (and no other) in
-//   `tools/contract-frozen.json`. Since the merge of main cc4631227 it is main's version (its cases in
-//   slices of 20 tables), which passes too.
-// One more of the same kind (OPEN_FILES, replanned 23 December 2026):
+// - `packages/db/test/contract/sql-isolation.test.ts`: main's version, with its hash in
+//   `tools/contract-frozen.json`. TVSP2S05d had changed it; since the merge of main cc4631227 main has a
+//   version of its own (its cases in slices of 20 tables), and only that one passes.
+// One exception, open only while its step runs and guarded again once that step is done (OPEN_FILES,
+// replanned 23 December 2026):
 // - `packages/server/src/middleware/rpc.ts` (TVSP2S06c: path and meta without the JSON Schemas).
 //   Before its step such a file is the merged main's; once the step is done, the track's change of it
 //   (its added and removed lines) stays exactly that step's, also when a later merge of main brings
@@ -36,7 +36,6 @@ import { changedSince, planBase, stepCommits, stepPhase } from './base.mjs';
 const git = (args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 26 });
 
 export const CONTRACT_TEST = 'packages/db/test/contract/sql-isolation.test.ts';
-export const CONTRACT_STEP = 'TVSP2S05d';
 /** Guarded files that exactly one step may change, and that step. */
 export const OPEN_FILES = {
   'packages/server/src/middleware/rpc.ts': 'TVSP2S06c',
@@ -185,15 +184,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
 
   // The one frozen contract test, and its hash in the manifest.
-  const contract = stepPhase(CONTRACT_STEP);
-  const last = contract === 'done' ? stepCommits(CONTRACT_STEP)[0] : base;
-  // Main's own version of it, brought by a merge, has main's record line and main's review.
-  if (contract !== 'open' && last && changedSince(last, [CONTRACT_TEST]).length && changedSince(base, [CONTRACT_TEST]).length)
-    problems.push(`${CONTRACT_TEST} is frozen; only ${CONTRACT_STEP} changes it, with its record line and its review`);
+  // Main has its own version since cc4631227: that one alone, no longer the one of TVSP2S05d.
+  if (changedSince(base, [CONTRACT_TEST]).length)
+    problems.push(`${CONTRACT_TEST} is frozen and main's: it differs from the merged main (${at(base)})`);
   const then = JSON.parse(git(['show', `${base}:${MANIFEST}`]));
   const now = JSON.parse(readFileSync(MANIFEST, 'utf8'));
   for (const f of new Set([...Object.keys(then.files), ...Object.keys(now.files)]))
-    if (then.files[f] !== now.files[f] && (f !== CONTRACT_TEST || contract === 'before'))
+    if (then.files[f] !== now.files[f])
       problems.push(`${MANIFEST}: the hash of ${f} differs from the merged main (${at(base)})`);
 
   if (!/^export const LIMIT_MS = 5000;$/m.test(readFileSync('tools/test/under-load.mjs', 'utf8')))
@@ -204,6 +201,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(1);
   }
   console.log(
-    `guards ok against the merged main ${at(base)}: count tool, limits, CI, contracts, sensitive sources; baseline (${BASELINE_STEP} ${writer}), sql-isolation (${CONTRACT_STEP} ${contract}), ${Object.entries(OPEN_FILES).map(([f, step]) => `${f.split('/').at(-1)} (${step} ${stepPhase(step)})`).join(', ')}`,
+    `guards ok against the merged main ${at(base)}: count tool, limits, CI, contracts, sensitive sources; baseline (${BASELINE_STEP} ${writer}), sql-isolation main's, ${Object.entries(OPEN_FILES).map(([f, step]) => `${f.split('/').at(-1)} (${step} ${stepPhase(step)})`).join(', ')}`,
   );
 }

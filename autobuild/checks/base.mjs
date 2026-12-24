@@ -2,26 +2,36 @@
 // last `main` merged into this branch, so only the track's own changes are judged (replanned on
 // 22 December 2026; before it was the plan commit, and every change of main counted as the
 // track's). It is the merge base of HEAD and origin/main. When origin/main has moved but is not
-// merged, the merge base stays where it was; after the next merge of main it moves with it. When
-// the local ref origin/main is older than what was merged (or missing), the merged parent of the
-// last merge commit of main is taken instead.
+// merged, the merge base stays where it was; after the next merge of main it moves with it. A commit
+// titled as a merge of main whose second parent is not on origin/main is refused.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 
 const git = (args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28 });
-const first = (args) => git(args).split('\n').filter(Boolean)[0];
 const isAncestor = (a, b) => spawnSync('git', ['merge-base', '--is-ancestor', a, b]).status === 0;
 
-/** The last merge commit of main into this branch: `{ merge, main }` (its second parent), or null. */
-export function lastMainMerge() {
-  const line = first([
-    'log', '--first-parent', '--merges', '--extended-regexp', '--format=%H %P',
-    "--grep=^Merge (remote-tracking branch 'origin/main'|branch 'main'|origin/main)", '-1',
-  ]);
-  if (!line) return null;
-  const [merge, , main] = line.split(' ');
-  return { merge, main };
+/**
+ * The merges of main into this branch, oldest first (`range`: only those of it): `{ merge, branch, main }`,
+ * the commit and its two parents. The title alone proves nothing: what was merged must be a commit of
+ * main, an ancestor of origin/main. So a local ref origin/main older than the last merge must be fetched.
+ */
+export function mainMerges(range = 'HEAD') {
+  return git([
+    'log', '--first-parent', '--merges', '--reverse', '--extended-regexp', '--format=%H %P',
+    "--grep=^Merge (remote-tracking branch 'origin/main'|branch 'main'|origin/main)", range,
+  ])
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => l.split(' '))
+    .map(([merge, branch, main, ...more]) => {
+      if (!main || more.length || !isAncestor(main, 'origin/main'))
+        throw new Error(`base: ${merge.slice(0, 12)} is titled as a merge of main, but what it merged is not on origin/main`);
+      return { merge, branch, main };
+    });
 }
+
+/** The last merge commit of main into this branch: `{ merge, main }` (its second parent), or null. */
+export const lastMainMerge = () => mainMerges().at(-1) ?? null;
 
 let base = null;
 /** The last merged main (the name is kept from the plan this replaces). */

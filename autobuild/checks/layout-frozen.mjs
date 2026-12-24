@@ -16,6 +16,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { mainMerges } from './base.mjs';
 
 /** The conflicts in these files, by the main merged (its commit) and the file: sha256 of the resolution. */
 const RESOLVED = {
@@ -66,17 +67,11 @@ const here = (f) => {
 const short = (rev) => rev.slice(0, 12);
 const bad = [];
 
-// The merges of main since TVSP2S06, oldest first: `<merge> <branch> <main>`.
-const merges = git([
-  'log', '--first-parent', '--merges', '--reverse', '--extended-regexp', '--format=%H %P',
-  "--grep=^Merge (remote-tracking branch 'origin/main'|branch 'main'|origin/main)", `${s06}..HEAD`,
-])
-  .split('\n')
-  .filter(Boolean)
-  .map((l) => l.split(' '));
+// The merges of main since TVSP2S06, oldest first; base.mjs proves that what they merged is main.
+const merges = mainMerges(`${s06}..HEAD`);
 
 let reference = s06;
-for (const [merge, branch, main] of merges) {
+for (const { merge, branch, main } of merges) {
   const r = spawnSync('git', ['merge-tree', '--write-tree', '--name-only', branch, main], { encoding: 'utf8', maxBuffer: 1 << 26 });
   if (r.status !== 0 && r.status !== 1) {
     bad.push(`git merge-tree ${short(branch)} ${short(main)} failed: ${r.stderr}`);
@@ -112,5 +107,5 @@ if (bad.length) {
   process.exit(1);
 }
 console.log(
-  `layout-frozen ok: the layout of TVSP2S06 (${short(s06)})${merges.length ? `, with main's own changes up to ${merges.map((m) => short(m[2])).at(-1)} (merge ${short(reference)})` : ''}`,
+  `layout-frozen ok: the layout of TVSP2S06 (${short(s06)})${merges.length ? `, with main's own changes up to ${short(merges.at(-1).main)} (merge ${short(reference)})` : ''}`,
 );

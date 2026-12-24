@@ -14,6 +14,10 @@
 // main's own change exactly when that list does not hold it either (file, whole name and how often),
 // not when its last title is missing from main's text, which a longer title or a renamed `describe`
 // answers wrongly; and every test of that list must be in the new baseline: none of main's is lost.
+// The report must hold every test file of the merged main that a run collects (all but the slow, the
+// standby and the pending contract tests), each with at least one test: an empty or partial one fails.
+// Names skipped now that the old baseline did not have as skipped are listed, main's new ones too: a
+// report that only collects cannot say what main skips.
 // Prints every difference it accepts, then `baseline-refresh ok: …`; exits 1 on a loss.
 //
 // After a later merge of main: run the tests, `node tools/test/count.mjs --write
@@ -70,6 +74,15 @@ if (mains) {
     }
     mains.set(parts.slice(at).join('/'), names);
   }
+  const pending = JSON.parse(git(['show', `${base}:tools/contract-pending.json`]).stdout);
+  const wanted = [...tracked].filter(
+    (f) =>
+      /^(packages|apps|tools)\/.*\.test\.tsx?$/.test(f) &&
+      !/\.(slow|replica)\.test\.tsx?$/.test(f) &&
+      !pending.some((x) => f === x || f.startsWith(`${x}/`)),
+  );
+  if (!wanted.length) lost.push(`--main: no test file found in ${base.slice(0, 12)}`);
+  for (const f of wanted) if (!mains.get(f)?.size) lost.push(`--main: the report has no test of ${f}`);
   for (const [f, names] of mains)
     for (const [name, n] of names)
       if ((now.files[f]?.names[name]?.[0] ?? 0) < n) lost.push(`a test of main is missing: ${f} > ${name}`);
@@ -93,6 +106,9 @@ for (const [f, was] of Object.entries(old.files)) {
   }
 }
 for (const a of accepted) console.log(a);
+for (const [f, is] of Object.entries(now.files))
+  for (const [name, [, skipped]] of Object.entries(is.names))
+    if (skipped > (old.files[f]?.names[name]?.[1] ?? 0)) console.log(`skipped, not in the old baseline: ${f} > ${name}`);
 if (lost.length) {
   console.error(`baseline-refresh: the new baseline would hide ${lost.length} lost tests:\n  ${lost.join('\n  ')}`);
   process.exit(1);
