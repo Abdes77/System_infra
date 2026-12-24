@@ -1,0 +1,239 @@
+{
+  "network": "tiktok",
+  "rev": 1,
+  "text": {
+    "max": 2200,
+    "count": "utf16",
+    "advised": null,
+    "hashtags": null,
+    "mentions": null,
+    "refused": []
+  },
+  "title": null,
+  "link": {
+    "text": "none",
+    "picture": "none",
+    "pictures": "none",
+    "video": "none"
+  },
+  "linkTitle": null,
+  "pictures": null,
+  "video": {
+    "formats": ["mp4"],
+    "codecs": null,
+    "bytes": null,
+    "secondsFrom": null,
+    "secondsTo": null,
+    "minWidth": null,
+    "minHeight": null,
+    "ratioFrom": null,
+    "ratioTo": null,
+    "parts": {
+      "least": 5000000,
+      "most": 6291456,
+      "step": 1,
+      "rest": "in_last"
+    },
+    "by": "bytes"
+  },
+  "mediaNeeded": true,
+  "aiMark": {
+    "picture": "field",
+    "video": "field"
+  },
+  "automatic": "needs_yes",
+  "planAhead": false,
+  "once": {
+    "text": "look",
+    "picture": "look",
+    "pictures": "look",
+    "video": "look"
+  },
+  "edit": "none",
+  "remove": "by_hand",
+  "comments": "none",
+  "commentTextHours": null,
+  "commentNameHours": null,
+  "figures": [],
+  "figureDays": null,
+  "perDay": {
+    "text": null,
+    "picture": null,
+    "pictures": null,
+    "video": 15
+  },
+  "perDayOf": "account",
+  "phoneInText": true,
+  "price": null,
+  "choices": [
+    {
+      "key": "visibility",
+      "type": "one",
+      "of": ["everyone", "friends", "followers", "only_me"],
+      "max": null,
+      "required": true,
+      "when": null
+    },
+    {
+      "key": "comment",
+      "type": "one",
+      "of": ["on", "off"],
+      "max": null,
+      "required": true,
+      "when": null
+    },
+    {
+      "key": "duet",
+      "type": "one",
+      "of": ["on", "off"],
+      "max": null,
+      "required": true,
+      "when": null
+    },
+    {
+      "key": "stitch",
+      "type": "one",
+      "of": ["on", "off"],
+      "max": null,
+      "required": true,
+      "when": null
+    },
+    {
+      "key": "advertising",
+      "type": "one",
+      "of": ["none", "own", "partner"],
+      "max": null,
+      "required": true,
+      "when": null
+    },
+    {
+      "key": "music_declared",
+      "type": "one",
+      "of": ["yes"],
+      "max": null,
+      "required": true,
+      "when": null
+    }
+  ],
+  "sources": [
+    {
+      "what": "text.max",
+      "page": "https://developers.tiktok.com/doc/content-posting-api-reference-direct-post",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "text.count",
+      "page": "https://developers.tiktok.com/doc/content-posting-api-reference-direct-post",
+      "read": "2026-12-23",
+      "confirmed": false,
+      "note": "the page names no way of counting; UTF-16 never counts less than characters"
+    },
+    {
+      "what": "link",
+      "page": "https://developers.tiktok.com/doc/content-posting-api-reference-direct-post",
+      "read": "2026-12-23",
+      "confirmed": false,
+      "note": "the page names no field for a link; none is built"
+    },
+    {
+      "what": "video.formats",
+      "page": "https://developers.tiktok.com/doc/content-posting-api-media-transfer-guide",
+      "read": "2026-12-23",
+      "confirmed": false,
+      "note": "the list of formats was not confirmed; MP4 is built"
+    },
+    {
+      "what": "video.by",
+      "page": "https://developers.tiktok.com/doc/content-posting-api-media-transfer-guide",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.parts.least",
+      "page": "https://developers.tiktok.com/doc/content-posting-api-media-transfer-guide",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.parts.most",
+      "page": "https://developers.tiktok.com/doc/content-posting-api-media-transfer-guide",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "aiMark.picture",
+      "page": "https://developers.tiktok.com/doc/content-posting-api-reference-direct-post",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "aiMark.video",
+      "page": "https://developers.tiktok.com/doc/content-posting-api-reference-direct-post",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "once",
+      "page": "https://developers.tiktok.com/doc/content-posting-api-reference-direct-post",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "edit",
+      "page": "https://developers.tiktok.com/doc/content-posting-api-reference-direct-post",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "remove",
+      "page": "https://developers.tiktok.com/doc/content-posting-api-reference-direct-post",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "automatic",
+      "page": "https://developers.tiktok.com/doc/content-sharing-guidelines",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "planAhead",
+      "page": "https://developers.tiktok.com/doc/content-sharing-guidelines",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "perDay.video",
+      "page": "https://developers.tiktok.com/doc/content-sharing-guidelines",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "choices",
+      "page": "https://developers.tiktok.com/doc/content-sharing-guidelines",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "comments",
+      "page": "https://business-api.tiktok.com/portal/docs",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": "another interface, for accounts of businesses, has comments; none are built; the page was not fetched"
+    }
+  ]
+}

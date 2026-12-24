@@ -12,14 +12,28 @@ const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const VALUES = [
   'FIGURE_KEYS',
+  'NEEDS_YES_HOURS',
   'NETWORKS',
   'NOTHING_PREPARED',
   'NO_ACCOUNT_FACTS',
   'OUR_LIMITS',
+  'POST_KINDS',
   'POST_ISSUE_CODES',
   'POST_STATES',
   'TARGET_MOVES',
   'TARGET_STATES',
+  'checkPost',
+  'checkPostKind',
+  'countText',
+  'fitText',
+  'formOf',
+  'needsYesMark',
+  'nextTarget',
+  'normalText',
+  'partsOf',
+  'postState',
+  'rulesOf',
+  'shapesFor',
 ];
 
 const TYPES = [
@@ -137,8 +151,12 @@ describe('the public surface of @erp/posts', () => {
     expect(pkg.exports).toEqual({ '.': './src/index.ts' });
   });
 
-  it('depends on no workspace package', () => {
-    expect(pkg).not.toHaveProperty('dependencies');
+  it('depends on no workspace package, and at run time on these three alone', () => {
+    expect(pkg.dependencies).toEqual({
+      'emoji-regex': 'catalog:',
+      tlds: 'catalog:',
+      zod: 'catalog:',
+    });
     expect(pkg).not.toHaveProperty('peerDependencies');
     expect(Object.keys(pkg.devDependencies).filter((name) => name.startsWith('@erp/'))).toEqual([]);
   });

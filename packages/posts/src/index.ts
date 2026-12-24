@@ -3,14 +3,9 @@
 // star export.
 //
 // Still to come, each with its step of track TPO9:
-//   S02   rulesOf
-//   S03a  countText, formOf, fitText, normalText
-//   S03b  shapesFor, partsOf
-//   S04   nextTarget, postState, needsYesMark, NEEDS_YES_HOURS
-//   S05   POST_KINDS, checkPostKind
-//   S06b  checkPost
 //   S07   slotsBetween, slotRoom
 //   S08   the entries ./stand-in and ./stand-in/contract
+export { checkPost } from './check.ts';
 export {
   type AccountFacts,
   type CheckChannel,
@@ -31,8 +26,11 @@ export {
   type ShapeProblem,
   type ShapeWishes,
 } from './doc.ts';
+export { partsOf, shapesFor } from './files.ts';
+export { checkPostKind, POST_KINDS } from './kinds.ts';
 export { NO_ACCOUNT_FACTS, NOTHING_PREPARED, OUR_LIMITS } from './limits.ts';
 export type { PlanDoc, PlanEntry } from './plan.ts';
+export { rulesOf } from './rules/index.ts';
 export {
   type AskType,
   type ByForm,
@@ -64,6 +62,8 @@ export {
   type TargetMove,
   type TargetState,
 } from './states.ts';
+export { NEEDS_YES_HOURS, needsYesMark, nextTarget, postState } from './target.ts';
+export { countText, fitText, formOf, normalText } from './text.ts';
 export type {
   CommentNotice,
   CommentWire,
