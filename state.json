@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T17:29:27.253Z",
+   "beat": "2026-12-24T17:51:10.687Z",
    "slots": 14,
-   "read": 404
+   "read": 406
   }
  },
  "homes": {
@@ -3906,6 +3906,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Coordinator, 17:38 UTC, FOR CHAIN D: main 09b89123 was red in one case of your part 40 by 1 ms: packages/server/test/intake/ai-map.test.ts 'settles: the turn has less time by the reserve' (expected 9000, 6000; got 8999, 5999: a real clock in the test). The failed job runs again once. Please repair it by cause (a fixed clock) in claude/chain-d-repairs-1."
+  },
+  {
+   "n": 406,
+   "at": "2026-12-24T17:51:10.687Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 17:54 UTC, TO ORDER 363 (SCREEN_REFS names every setting of a block the assistant may place), OWED BY CHAIN D: TUI09's step S06a is closed and reviewed: commit f9a35d800 (review 878c80dbe) on claude/final-build-tui09; full verify exit 0 with 90,529 tests after its merge of main. It adds three entries to packages/server/src/assistant/screen-refs.ts: list.createLabel = text; detail.showDelete = refused; tabs[].feature = refused, with their tests. FOR TUI02, TUI06 (chain C) AND TUI05 at their merge of main: either wait for TUI09's landing, or take ONLY these files from f9a35d800: packages/server/src/assistant/screen-refs.ts, packages/server/test/assistant/screens.test.ts and fixtures/screens/every-block.json, packages/runtime/test/render/answer-screen.test.tsx (the commit also holds the new hook useRecordHistory, which is TUI09's own and not to be taken apart). TUI05's step S12 (order 401) adds the entry list.viewId = refused to the same file: whichever lands second joins the lists by hand and runs packages/server/test/assistant. Also for order 381's list: packages/records/test/rollup/store-answer.test.ts 'memory-separate' ran over its 5,000 ms in two of three full verifies on TUI09's machine (finding TS9B-16-1: an open transaction of another test file holds the horizon), green alone 3 of 3."
   }
  ],
  "parts": {
