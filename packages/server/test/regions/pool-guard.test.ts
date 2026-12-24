@@ -4,7 +4,7 @@
 // stages refuse a tenant of another region before that, so the tenant of this file lies in `na1`
 // while its row is set to region `eu` by hand; the webhook's tenant comes from a provider's id and
 // needs no such trick. A list of databases that cannot be read stays `503 SERVICE_UNAVAILABLE`.
-import { WrongRegionError } from '@erp/db';
+import { platformApi, WrongRegionError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Router } from '@orpc/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +15,9 @@ import {
   twoRegions,
 } from '../../../db/test/regions/two-regions.ts';
 import { mintApiKey } from '../../src/api-keys/format.ts';
+import { OAUTH_CALLBACK_PATH, OAUTH_FINISH_PATH } from '../../src/connectors/oauth/redirect.ts';
+import { newState, stateHash } from '../../src/connectors/oauth/state.ts';
+import { platformAppHost } from '../../src/domain.ts';
 import type { PortalContext } from '../../src/portal/context.ts';
 import { portalDomain } from '../../src/portal/domain.ts';
 import { portalImpl } from '../../src/portal/rpc.ts';
@@ -32,6 +35,7 @@ import {
 } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { unique } from '../request-path/support.ts';
+import { clientSessions } from './support.ts';
 
 vi.mock('@erp/db/testing', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db/testing')>();
@@ -254,6 +258,37 @@ describe('a database of another region is an unknown host', () => {
     // The same event in the region that serves the tenant is taken.
     deploy('na');
     expect((await postFakeEmailEvent('delivered', providerId, { app })).status).toBe(204);
+  });
+});
+
+describe('the OAuth callback of the app host, which is the control plane’s alone', () => {
+  it('hands every code on to the tenant’s own host and reads nothing of its database', async () => {
+    await rowSays('na');
+    const app = testApp({ reportError: reported });
+    const appHost = platformAppHost();
+    const state = newState();
+    await platformApi().oauth_state_put(stateHash(state), tenantId, newId(), { v: 1 });
+    vi.mocked(Date.now).mockRestore();
+    const at = async (query: string) => {
+      const path = `${OAUTH_CALLBACK_PATH}?state=${state}${query}`;
+      const answer = await app.fetch(request(appHost, 'GET', path));
+      expect(answer.status, query).toBe(302);
+      const to = new URL(answer.headers.get('location') ?? '');
+      expect([to.host, to.pathname]).toEqual([host, OAUTH_FINISH_PATH]);
+      expect(to.searchParams.get('state')).toBe(state);
+      to.searchParams.delete('state');
+      return Object.fromEntries(to.searchParams);
+    };
+    const sessions = clientSessions(regions.naDatabase);
+    // The finish knows the connector and takes the one name it uses (`codeOf`).
+    expect(await at('&code=a&auth_code=b')).toEqual({ code: 'a', auth_code: 'b' });
+    expect(await at('&auth_code=b')).toEqual({ auth_code: 'b' });
+    expect(await at('&code=a&auth_code=b&auth_code=c')).toEqual({ code: 'a' });
+    expect(await at('&code=a')).toEqual({ code: 'a' });
+    expect(await at('&auth_code=b&error=access_denied')).not.toHaveProperty('auth_code');
+    // No connection there was opened or used (one left by an earlier case may have ended).
+    expect(sessions).toEqual(expect.arrayContaining(clientSessions(regions.naDatabase)));
+    expect(reported).not.toHaveBeenCalled();
   });
 });
 

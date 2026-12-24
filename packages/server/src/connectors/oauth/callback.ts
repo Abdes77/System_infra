@@ -20,7 +20,7 @@
 // Nothing here returns, throws or logs the state, its hash, the code, the verifier, a token or the
 // vendor's own text: the answers are codes of `^[a-z0-9_]{1,60}$` and the finish URL the browser
 // carries on (which holds the state and the code by design, on the tenant's host only).
-import { type Actor, getTenantDb, platformApi } from '@erp/db';
+import { type Actor, getTenantDb, platformApi, WrongRegionError } from '@erp/db';
 import { EgressError } from '@erp/egress';
 import { egress } from '../../adapters/egress.ts';
 import { accessFor } from '../../context.ts';
@@ -106,6 +106,34 @@ function codeOf(
   };
 }
 
+/**
+ * What hop 1 forwards of the code. The state's connection is read only for a query with an
+ * `auth_code`. When another region's deployment serves the tenant (the app host belongs to the
+ * control plane alone; `@erp/db` refuses its database here), both names go on as they came: they
+ * go to that tenant's own host, whose finish reads the connection and takes the one name.
+ */
+async function forwardedCodes(
+  query: OAuthQuery,
+  row: { tenantId: string; connectionId: string },
+): Promise<[name: 'code' | 'auth_code', code: string | undefined][]> {
+  let connector: string | undefined;
+  if (query.authCodes !== undefined) {
+    try {
+      connector = (await readConnection(getTenantDb(row.tenantId), row.connectionId))?.connector;
+    } catch (error) {
+      if (!(error instanceof WrongRegionError)) throw error;
+      // Of more than one `auth_code` none goes on, as in `codeOf`.
+      const only = query.authCodes.length === 1 ? query.authCodes[0] : undefined;
+      return [
+        ['code', query.code],
+        ['auth_code', only],
+      ];
+    }
+  }
+  const { name, code } = codeOf(query, connector);
+  return [[name, code]];
+}
+
 /** Whether a code is one the token request may carry: 1 to 2048 characters, no control character. */
 function codeOk(code: string | undefined): code is string {
   return (
@@ -146,7 +174,8 @@ async function sealedHost(tenantId: string, host: string | undefined): Promise<s
  * (`400`) for a state that is unknown, used, expired or of a tenant that is not active. Consumes
  * nothing. A vendor `error` is forwarded as a code only, never as its text; a code that could
  * never be exchanged is not forwarded (the finish answers `oauth_bad_code`). The state's connection
- * is read only for a query with an `auth_code`, to learn whether its connector uses that name.
+ * is read only for a query with an `auth_code`, to learn whether its connector uses that name
+ * (`forwardedCodes`).
  */
 export async function oauthForward(query: OAuthQuery): Promise<string | null> {
   if (!isStateShape(query.state)) return null;
@@ -162,12 +191,9 @@ export async function oauthForward(query: OAuthQuery): Promise<string | null> {
   params.set('state', query.state);
   if (query.error !== undefined) params.set('error', vendorErrorCode(query.error));
   else {
-    const connection =
-      query.authCodes === undefined
-        ? null
-        : await readConnection(getTenantDb(row.tenantId), row.connectionId);
-    const { name, code } = codeOf(query, connection?.connector);
-    if (codeOk(code)) params.set(name, code);
+    for (const [name, code] of await forwardedCodes(query, row)) {
+      if (codeOk(code)) params.set(name, code);
+    }
   }
   return `https://${host}${OAUTH_FINISH_PATH}?${params.toString()}`;
 }
