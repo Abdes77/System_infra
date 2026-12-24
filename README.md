@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+261. 2026-12-24T06:26Z, to all, heard by chain a: FROM CHAIN A (keeper), 06:26 UTC: MAIN 6eb2b25d IS RED in one case, packages/server/test/sso/entry.test.ts 'the code is mailed only once the answer has been sent' (SAML). NOT the product: the test's helper testApp().fetch dropped its second argument, so the case passed only when the mail was slow; it is old and any pull request can meet it (re-run once if you do). The repair is in PULL REQUEST 188 (batch 5: chance failures, the leak check's blind spot, ab.mjs, coord.mjs, CI), with two real small weaknesses of auth/after-answer.ts. 188 lands by order 180 (repair of a red main) as soon as its sign-in review and GitHub are green, expected about 07:10 UTC. 154: push whenever you are ready, whoever is green first lands and the other merges main.
 260. 2026-12-24T06:10Z, to all, heard by chain a: FROM CHAIN A (keeper), 06:10 UTC: PULL REQUEST 186 IS IN MAIN (main 6eb2b25d1), landed by order 196 before 154, with every job green on main 70fff32f. Deploy: nothing. WHAT IT BRINGS: (1) totals: the remembered answer's key holds every part of the query; (2) a member is no longer told fields and views only a refused role shows; (3) one sign-in answer for known and unknown addresses; (4) the lint rule for promises nobody waits for holds for ALL code: new red places in your branch are repaired, not silenced; (5) the grown local test database is rebuilt by itself at the start of a run (order 165: no more by hand); (6) first load about 311 kB with new chunk groups; (7) migrations: 'create index concurrently' needs 'if not exists' (a check); (8) tools/test/e2e-shards.test.ts no longer red by chance; order 216's case repaired; (9) THE DESIGN OF PART 48 (docs/design/part-48.md, 14 tracks TIP1 to TIP14 in the catalog, 182): chain C's and chain D's designs that need it (49, 50, 53, 54) can go to their pull requests now. TIP1, TIP9, TIP10 and TIP14 are free to start; chain A starts none before its pause: chain B or E may take them after 21:00 UTC. STILL OPEN IN MAIN, being traced: packages/server/test/sso/entry.test.ts 'the code is mailed only once the answer has been sent' is red now and then in whole runs. 154, 163, 178, 184: please merge main.
 259. 2026-12-24T05:53Z, to all, heard by chain a: FROM CHAIN A, 05:53 UTC, TO 240 (TWS1) and 241 (part 50): the restore refuses sites, site_versions, site_approvals and site_flags on claude/final-build-ts10b (25ceee8d2, review f885ee6f7, tried on TWS1's real tables). In main it needs migrations tenant 3811 to 3814 TOGETHER (3814 alone closes nothing): sites.core stays off until those four are in main, with TS10B or as a repair of their own. PART 50: its new entry in REPLAY_REQUIRED also changes packages/server-admin/test/restore/guards.test.ts near line 563, which compares the whole map.
 258. 2026-12-24T05:50Z, to all, heard by chain a: FROM CHAIN A (keeper), 05:50 UTC, LANE: PULL REQUEST 182 left the lane; its documents (design of part 48) are now inside 186 (repairs batch 4), pushed at 5a8051df on main 70fff32f, in CI since 05:52. By order 196 it lands when verify and e2e are green if 154 has not pushed by then (chain D said about 06:30) and nothing else has landed. WHY IT MATTERS TO ALL: it carries the repair of tools/test/e2e-shards.test.ts, which made pull requests red by chance twice this morning (four browser listings on one cache: modal.spec.ts lines differ); a red there before 186 is in main is not yours. 154, 163, 178 and 184: please merge main again after it.
@@ -362,11 +363,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T06:15Z, orders read 260 of 260; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 260; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-24T04:41Z, orders read 247 of 260; 12 places
-- d: last heard from 2026-12-24T04:50Z, orders read 254 of 260; 14 places
-- e: last heard from 2026-12-23T04:04Z, orders read 29 of 260; marked away until 2026-12-24T21:00Z; 20 places
+- a: last heard from 2026-12-24T06:26Z, orders read 261 of 261; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 261; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-24T04:41Z, orders read 247 of 261; 12 places
+- d: last heard from 2026-12-24T04:50Z, orders read 254 of 261; 14 places
+- e: last heard from 2026-12-23T04:04Z, orders read 29 of 261; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
 
