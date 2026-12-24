@@ -2,11 +2,17 @@
 // the shared test databases: the columns with their types and defaults, and the arguments of the
 // guard triggers (which columns are the system's, which still change after posting).
 import type { SqlRunner } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { tenantDatabases, withConn } from '@erp/db/testing';
 import { describe, expect, it } from 'vitest';
 import { guardArgs } from '../../../db/test/documents/support.ts';
 import type { ColumnKind } from '../../src/contract.ts';
-import { TYPED_TABLES, type TypedTableDef } from '../../src/model/index.ts';
+import {
+  schemaIssues,
+  TYPED_TABLES,
+  type TypedTableDef,
+  typedTable,
+} from '../../src/model/index.ts';
 import { invoiceSchema } from './support.ts';
 
 /** The ten columns every record table starts with, and the values of fields without a column. */
@@ -14,6 +20,13 @@ const COMMON = [
   ...['tenant_id', 'id', 'type_id', 'owner_id', 'created_at', 'created_by'],
   ...['updated_at', 'updated_by', 'version', 'deleted_at', 'extra'],
 ];
+/**
+ * The record tables no type can name yet: migrations 1602 and 1603 made them, step T16CS02b enters
+ * them in the registry with their columns (docs/design/part-16.md 3.1) and empties this list. The
+ * case below holds that they are closed until then. The first case compares the exact lists, so any
+ * other table without an entry fails it, and so does an entry for one of these.
+ */
+const NOT_YET_REGISTERED = ['rt_stock_balance', 'rt_stock_entry', 'rt_stock_reorder'];
 const SQL_TYPE: Record<ColumnKind, string> = {
   text: 'text',
   numeric: 'numeric',
@@ -51,6 +64,16 @@ const columnsOf = (c: SqlRunner, table: string) =>
     [table],
   );
 
+describe('a record table that is not in the registry yet', () => {
+  it.each(NOT_YET_REGISTERED)('registry triggers: a type on %s is invalid_storage', (table) => {
+    expect(typedTable(table)).toBeNull();
+    const id = newId();
+    const fields = [{ id: newId(), key: 'note', type: 'text' as const, column: 'note' }];
+    const issues = schemaIssues({ types: [{ id, key: 'stock', storage: 'table', table, fields }] });
+    expect(issues.map((i) => `${i.path} ${i.code}`)).toEqual([`types.${id} invalid_storage`]);
+  });
+});
+
 for (const db of tenantDatabases()) {
   const run = (fn: (c: SqlRunner) => Promise<void>) => withConn('migrator', db.target, fn);
 
@@ -62,7 +85,9 @@ for (const db of tenantDatabases()) {
             where relnamespace = 'tenant'::regnamespace and relkind in ('r', 'p')
               and relname like 'rt\\_%'`,
         );
-        expect(rows.map((r) => r.name).sort()).toEqual(TYPED_TABLES.map((t) => t.table).sort());
+        expect(rows.map((r) => r.name).sort()).toEqual(
+          [...TYPED_TABLES.map((t) => t.table), ...NOT_YET_REGISTERED].sort(),
+        );
       }));
 
     it('registry triggers: the declared columns are those of the table, with their types', () =>
