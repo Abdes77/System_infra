@@ -54,7 +54,11 @@ type Action =
   | 'declined'
   | 'applied'
   | 'returned'
-  | 'ended';
+  | 'ended'
+  | 'dropped'
+  | 'off'
+  | 'on'
+  | 'worse';
 
 /** Who may move a tenant's test: staff and the system (a job), no person of the tenant. */
 export function mustBeAllowed(actor: Actor): void {
@@ -174,6 +178,8 @@ async function addEvent(
 interface Written {
   /** In their order; none when no test moves. */
   moves: readonly Move[];
+  /** An event that moves nothing: the row of the test stays as it is. */
+  note?: MoveEvent;
   /** For the audit row and the outbox entry: ids and codes only. */
   about?: Readonly<Record<string, Json>>;
 }
@@ -200,12 +206,13 @@ export const testObject = (testId: string): Change<unknown>['object'] => ({
 });
 
 /** Makes the change: `commitChange`, or `ctx.commit` of a job, which refuses a run that was cut off. */
-type Commit = <T>(change: Change<T>) => Promise<T>;
+export type Commit = <T>(change: Change<T>) => Promise<T>;
 
 /**
  * One change with its audit row and outbox entry, then the index row of a test that moved; answers the
  * test as it is now. `decide` runs in `validate`, in the transaction of the change: it takes the locks
- * and refuses. The audit row holds the detail of the last move. For this folder only.
+ * and refuses. The audit row holds the detail of the last move, or of the note. `isIndexLater`: the
+ * caller sees to the index row, so that nothing here waits for the platform. For this folder only.
  */
 export async function commitMove(
   db: TenantDb,
@@ -214,10 +221,11 @@ export async function commitMove(
   object: Change<unknown>['object'],
   decide: (tx: TenantWriteTx) => Promise<Decided>,
   commit: Commit = (change) => commitChange(db, change),
+  { isIndexLater = false }: { isIndexLater?: boolean } = {},
 ): Promise<TestRow | null> {
   const name = `experiments.${action}`;
   let decided: Decided | undefined;
-  const { after, moved } = await commit({
+  const { after, isMoved } = await commit({
     actor,
     action: name,
     object,
@@ -227,7 +235,7 @@ export async function commitMove(
     },
     apply: async (tx) => {
       const { before, write } = decided as Decided;
-      const { moves, about = {} } = await write(tx);
+      const { moves, note, about = {} } = await write(tx);
       let after = before;
       for (const move of moves) {
         after = after
@@ -235,11 +243,13 @@ export async function commitMove(
           : await insert(tx, db.tenantId, move);
         await addEvent(tx, db.tenantId, after.id, move.event);
       }
-      return { after, moved: moves.at(-1)?.event.detail, about };
+      if (note && after) await addEvent(tx, db.tenantId, after.id, note);
+      const { detail } = moves.at(-1)?.event ?? note ?? {};
+      return { after, isMoved: moves.length > 0, detail, about };
     },
     // Codes and numbers only, as the event holds them.
-    audit: ({ after, moved, about }) => ({
-      ...moved,
+    audit: ({ after, detail, about }) => ({
+      ...detail,
       ...(after ? { state: after.state } : {}),
       ...about,
     }),
@@ -253,7 +263,7 @@ export async function commitMove(
       },
     ],
   });
-  if (after && moved) await putIndexRow(db, after, actor.requestId);
+  if (after && isMoved && !isIndexLater) await putIndexRow(db, after, actor.requestId);
   return after;
 }
 
@@ -318,6 +328,10 @@ const gateRun = (tx: TenantWriteTx, tenantId: string, kind: string, by: By): Gat
 /** `by`: what a process of the system moves the test as; staff are staff whatever it says. */
 export interface ActsAs {
   by?: SystemOrigin;
+}
+/** The same for a move that a job may make: `commit` is then how that job makes a change. */
+export interface ActsInJob extends ActsAs {
+  commit?: Commit | undefined;
 }
 
 async function testOfKey(db: TenantDb, key: string): Promise<{ testId: string } | null> {
@@ -473,13 +487,18 @@ export async function stopTenantTest(
   actor: Actor,
   testId: string,
   why: { outcome: Outcome; code: string },
-  opts: ActsAs & { now?: Date; rev?: number } = {},
+  opts: ActsInJob & { now?: Date; rev?: number } = {},
 ): Promise<void> {
   const { now = new Date(), rev } = opts;
   const by = byOfActor(actor, opts.by);
   const action = why.outcome === 'applied' ? 'ended' : 'stop';
-  await commitMove(db, actor, action, testObject(testId), async (tx) =>
-    endOf(tx, await lockedForUse(tx, db.tenantId, testId), why, { by, now, rev }),
+  await commitMove(
+    db,
+    actor,
+    action,
+    testObject(testId),
+    async (tx) => endOf(tx, await lockedForUse(tx, db.tenantId, testId), why, { by, now, rev }),
+    opts.commit,
   );
 }
 

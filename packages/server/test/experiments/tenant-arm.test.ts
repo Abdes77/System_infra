@@ -35,7 +35,9 @@ import {
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TestKind } from '../../src/experiments/kinds.ts';
 import { policySeamForTests } from '../../src/experiments/policy.ts';
+import { recheckStep } from '../../src/experiments/steps/recheck.ts';
 import { dbFaults } from './faulty-db.ts';
+import { jobContext } from './job-context.ts';
 import { asTenantOwner, deleteIndexRows, plantTest, unitCounts } from './planted-tests.ts';
 import { forgetPricedKinds, priced, pricedKind, saveList, touchesOf } from './priced-kinds.ts';
 
@@ -687,5 +689,83 @@ describe('what a page reports', { timeout: 20_000 }, () => {
     expect(onPage(answer, null)).toMatchObject({ version: 'a', counts: null });
     expect((await readTenantTest(A.db, test.id))?.returnWanted).toBe('price_floor');
     expect(await page(A, test)).toMatchObject({ stages: [], current: 'a' });
+  });
+});
+
+describe('a new list stops the old version while the winner is watched', {
+  timeout: 60_000,
+}, () => {
+  /** What the server gives, once it is seen that a page gives the same. */
+  async function same(t: Tenant, test: OpenTest, unit: string | null, no?: number) {
+    const server = await ask(t, test, unit, no);
+    const answer = await page(t, test);
+    expect(onPage(answer, unit === null ? null : { unit, stage: no })).toEqual(asPage(server));
+    return [server.version, server.counts, server.stage];
+  }
+  /** `a` costs 400 and `b` 900, `c` is out; then staff ask for `floor` in place of 300. */
+  async function stoppedBy(floor: number) {
+    // The recheck looks at every open test of the tenant.
+    const t = await newTenant();
+    const kind = pricedKind('tenant');
+    const limitsRev = await saveList(kind, { price_floor: 300, discount_most: 50 });
+    const versions = priced({ price: 400 }, { price: 900 }, {}).map((one) =>
+      one.key === 'c' ? { ...one, droppedAt: at(-1_000), dropCode: 'shares' } : one,
+    );
+    const stages = [
+      stage(1, { a: 3_000, b: 4_000, c: 3_000 }),
+      stage(2, { a: 1_000, b: 9_000, c: 0 }),
+    ];
+    const test = await makeTest(t, {
+      ...{ kind, limitsRev, versions, stages, state: 'watching', winner: 'b' },
+    });
+    const units = {
+      a: visitorOf(test, 'a'),
+      b: visitorOf(test, 'b'),
+      c: visitorOf(test, 'c', 1),
+    };
+    const everybody = async () => ({
+      a: await same(t, test, units.a),
+      b: await same(t, test, units.b),
+      c: await same(t, test, units.c, 1),
+      nobody: await same(t, test, null),
+    });
+    expect(await everybody()).toEqual({
+      a: ['a', 'a', 2],
+      b: ['b', 'b', 2],
+      c: ['a', 'c', 1],
+      nobody: ['b', null, null],
+    });
+    await saveList(kind, { price_floor: floor, discount_most: 50 });
+    now += 10_001;
+    const none = ['none', null, null];
+    expect(await everybody(), 'nothing is checked against this list yet').toEqual({
+      ...{ a: none, b: none, c: none, nobody: none },
+    });
+    await recheckStep().run(jobContext(t.tenantId).ctx, new Date(now));
+    now += 10_001;
+    return { t, test, everybody };
+  }
+
+  it('the winner is given to all, each counted where it was drawn', async () => {
+    const { t, test, everybody } = await stoppedBy(500);
+    expect(await everybody()).toEqual({
+      a: ['b', 'a', 2],
+      b: ['b', 'b', 2],
+      c: ['b', 'c', 1],
+      nobody: ['b', null, null],
+    });
+    const row = await readTenantTest(t.db, test.id);
+    expect(row).toMatchObject({ state: 'watching', returnWanted: null });
+    expect(row?.stages).toEqual(test.stages);
+    // Staff are told of the old version, and nothing is said against the winner.
+    const versions = (await touchesOf(test.kind)).map(({ version }) => version);
+    expect(new Set(versions)).toEqual(new Set(['a']));
+  });
+
+  it('nothing is given when it stops both, and the winner goes back', async () => {
+    const { t, test, everybody } = await stoppedBy(950);
+    const none = ['none', null, null];
+    expect(await everybody()).toEqual({ a: none, b: none, c: none, nobody: none });
+    expect((await readTenantTest(t.db, test.id))?.returnWanted).toBe('price_floor');
   });
 });

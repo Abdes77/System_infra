@@ -171,6 +171,8 @@ describe('beside the other steps', () => {
         object_id: id,
         detail: { rev: 4, limitsRev: limitsRev + 1, dropped: ['b'], state: 'running' },
       },
+      // The step `watch` of the same run confirmed what was checked.
+      { action: 'experiments.confirm', object_id: t.tenantId, detail: { confirmed: 1 } },
     ]);
     await tenantTick(jobContext(t.tenantId).ctx);
     expect((await indexOf(t.tenantId))[id]).toEqual({ state: 'running', outcome: null, rev: 4 });

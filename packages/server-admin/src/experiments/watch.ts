@@ -2,28 +2,32 @@
 // say the next move (`nextMove`), and it is made in a transaction of its own with the `rev` that was
 // read. The steps `returns` and `watch` of the tick (steps/) say which tests are looked at, and when.
 import { authDb, type Row, type SqlRunner } from '@erp/db';
-import { type Move, nextMove, refusalsToJudge } from '@erp/experiment-rules';
+import { type Move, refusalsToJudge } from '@erp/experiment-rules';
 import type { VersionKey } from '@erp/experiments';
 import {
+  BY_FIGURES,
   type By,
+  CHANGED_MEANWHILE,
+  type CodedEvent,
   type CountedTouch,
   dropMove,
   ExperimentError,
-  hasMovedOn,
+  eventsLike,
   isInUse,
-  type MoveEvent,
-  moveInputOf,
-  type NotedEvent,
+  type Looked,
+  lookAtTest,
+  noteAfter,
   type Policy,
   policyOf,
   stateSince,
   stopMove,
-  switchNoteOf,
   type TestKind,
   type TestRow,
   testKind,
   UNDO_BLOCKED,
-  watchNote,
+  WATCHED_EVENTS,
+  type Watched,
+  type WatchMoves,
 } from '@erp/server/experiments';
 import { standingApplies } from './applies.ts';
 import { applyVersion, declineWinner, endApplied, undoApply, waitForStaff } from './apply.ts';
@@ -42,24 +46,6 @@ import { answerOf } from './walk.ts';
 
 const WATCH: By = { origin: 'watch' };
 const AI: By = { origin: 'ai' };
-/** The events the watch decides by; those of one note are compared with each other. */
-const SWITCH: readonly string[] = ['off', 'on'];
-const WORSE: readonly string[] = ['worse'];
-const READ_EVENTS: readonly string[] = ['waits', ...SWITCH, ...WORSE];
-/** An apply is refused so when the figures or the mode changed since the watch read them. */
-const DECIDED_ANEW: readonly string[] = ['no_winner', 'leads_differ', 'staff_first'];
-
-/** An event with the code in its detail. */
-type CodedEvent = NotedEvent & { code: string | null };
-
-/** What the watch knows of an open test beside its row. */
-export interface Watched {
-  /** The apply that stands. */
-  apply: { id: string; by: By['origin']; winner: VersionKey } | null;
-  events: readonly CodedEvent[];
-  touches: readonly CountedTouch[];
-  units: Readonly<Partial<Record<VersionKey, number>>>;
-}
 
 /** The rows of each test, in the order they came. */
 function byTest<T extends { testId: string }>(rows: readonly T[]): Map<string, T[]> {
@@ -100,7 +86,7 @@ export async function readWatched(
 ): Promise<(test: TestRow) => Watched> {
   const ids = tests.map(({ id }) => id);
   const applies = await standingApplies(conn, ids);
-  const events = byTest(await eventsOf(conn, ids, READ_EVENTS));
+  const events = byTest(await eventsOf(conn, ids, WATCHED_EVENTS));
   const days = tests.flatMap((test) => {
     const since = stateSince(test, events.get(test.id) ?? []);
     return since ? [{ ...test, day: since.day }] : [];
@@ -144,12 +130,7 @@ export async function readWatched(
 
 const move = <T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> => authDb('admin').transaction(fn);
 
-/**
- * Puts the version before the winner back and ends the test as `returned`. When something else is in
- * use by now that stays, the record says that the undo was refused, and the test ends as `stopped`:
- * else every tick would try again, and `a`, which may be in use no more, would go on being given.
- * Without a `rev` it goes back whatever else moved the test.
- */
+/** As `WatchMoves` says; without a `rev` it goes back whatever else moved the test. */
 export async function bringBack(
   testId: string,
   applyId: string | null,
@@ -165,136 +146,47 @@ export async function bringBack(
   });
 }
 
-/**
- * Writes a note of the watch, unless the newest one of `among` says the same already: two ticks may
- * run at once, so it is read again under the lock of the row.
- */
-async function note(
-  test: TestRow,
-  event: Parameters<typeof watchNote>[1],
-  detail: MoveEvent['detail'],
-  among: readonly string[],
-  now: Date,
-): Promise<void> {
-  await move(async (tx) => {
-    const row = await locked(tx, test.id);
-    const last = (await eventsOf(tx, [test.id], among)).at(-1);
-    // Never before the note it follows, whose clock may have been ahead.
-    const at = new Date(Math.max(now.getTime(), last ? Date.parse(last.at) : 0));
-    const noted = watchNote(row, event, detail, at, test.rev);
-    if (last?.event === event && last.code === (detail.code ?? null)) return;
-    await record(tx, test.id, noted);
-  });
-}
+const MOVES: WatchMoves = {
+  verdict: ({ id }) => answerOf(verdictOfTest(authDb('admin'), id)),
+  note: (test, event, detail, now) =>
+    move(async (tx) => {
+      const row = await locked(tx, test.id);
+      const last = (await eventsOf(tx, [test.id], eventsLike(event))).at(-1);
+      const noted = noteAfter(row, last, { event, detail, seen: test.rev }, now);
+      if (noted !== null) await record(tx, test.id, noted);
+    }),
+  drop: ({ id, rev }, out, now) =>
+    move((tx) => movePlatformTest(tx, id, (row) => [dropMove(row, out, now, rev)])),
+  waitForStaff: ({ id, rev }, winner, now) =>
+    move((tx) => waitForStaff(tx, id, winner, WATCH, now, rev)),
+  apply: ({ id, kind, subject, rev }, version, now) => {
+    const input = { kind, subject, testId: id, rev, version, reason: BY_FIGURES };
+    return move((tx) => applyVersion(tx, input, AI, now));
+  },
+  endOverChange: (kind, { id, rev }, now) =>
+    move(async (tx) => {
+      const row = await lockedForEnd(tx, id);
+      if (await isInUse(kind, row, readerOn(tx))) return false;
+      await endPlatformTest(tx, row, CHANGED_MEANWHILE, WATCH, now, rev);
+      return true;
+    }),
+  bringBack: ({ id, rev }, applyId, code, now) => bringBack(id, applyId, code, now, rev),
+  end: ({ id, rev }, as, now) =>
+    move(async (tx) => {
+      if (as === 'applied') await endApplied(tx, id, WATCH, now, rev);
+      else if (as === 'declined') await declineWinner(tx, id, WATCH, now, rev);
+      else await stopPlatformTest(tx, id, { outcome: as, code: as }, WATCH, now, rev);
+    }),
+};
 
-/**
- * An apply was refused with `changed_since`. When that is because somebody changed what is in use
- * during the test, the test is over. False: `a` is still in use, so the test itself moved; when both
- * happened the end is refused, by the `rev`.
- */
-async function endOverChange(kind: TestKind, test: TestRow, now: Date): Promise<boolean> {
-  return move(async (tx) => {
-    const row = await lockedForEnd(tx, test.id);
-    if (await isInUse(kind, row, readerOn(tx))) return false;
-    const why = { outcome: 'stopped', code: 'changed_since' } as const;
-    await endPlatformTest(tx, row, why, WATCH, now, test.rev);
-    return true;
-  });
-}
-
-/** Makes the move the rules answered; answers what was done. */
-async function carryOut(
-  next: Move,
-  kind: TestKind,
-  test: TestRow,
-  { apply }: Watched,
-  now: Date,
-): Promise<Move['do']> {
-  const { id, rev, subject } = test;
-  switch (next.do) {
-    case 'stay':
-      break;
-    case 'drop': {
-      const out = { version: next.key, code: next.code };
-      await move((tx) => movePlatformTest(tx, id, (row) => [dropMove(row, out, now, rev)]));
-      break;
-    }
-    case 'wait_for_staff':
-      await move((tx) => waitForStaff(tx, id, next.winner, WATCH, now, rev));
-      break;
-    case 'apply': {
-      const about = { kind: kind.key, subject, testId: id, rev };
-      const input = { ...about, version: next.winner, reason: 'winner_by_figures' };
-      try {
-        await move((tx) => applyVersion(tx, input, AI, now));
-      } catch (error) {
-        const isChanged = error instanceof ExperimentError && error.code === 'changed_since';
-        if (isChanged && (await endOverChange(kind, test, now))) return 'end';
-        throw error;
-      }
-      break;
-    }
-    case 'return':
-      await bringBack(id, apply?.id ?? null, next.code, now, rev);
-      break;
-    case 'warn': {
-      const detail = { version: apply?.winner ?? null, code: next.code };
-      await note(test, 'worse', detail, WORSE, now);
-      break;
-    }
-    case 'end': {
-      const { as } = next;
-      if (as === 'applied') await move((tx) => endApplied(tx, id, WATCH, now, rev));
-      else if (as === 'declined') await move((tx) => declineWinner(tx, id, WATCH, now, rev));
-      else {
-        const why = { outcome: as, code: as };
-        await move((tx) => stopPlatformTest(tx, id, why, WATCH, now, rev));
-      }
-    }
-  }
-  return next.do;
-}
-
-/** What became of one look at a test. `isLost`: somebody else moved it since it was read. */
-interface Looked {
-  did: Move['do'];
-  isLost: boolean;
-}
-
-/**
- * One look at an open test that the engine watches, by what was read of it before. A move that lost to
- * somebody else, or whose figures or mode changed since, writes nothing: the next look decides anew.
- */
-export async function lookAt(
+/** `lookAtTest` for a test of the platform. */
+export const lookAt = (
   kind: TestKind,
   test: TestRow,
   watched: Watched,
-  { mode, limits, off }: Policy,
+  policy: Policy,
   now: Date,
-): Promise<Looked> {
-  try {
-    // Before anything that may fail, so that the time without testing is known to one tick.
-    const changed = switchNoteOf(watched.events, off);
-    if (changed !== null) await note(test, changed, {}, SWITCH, now);
-    // A return that is wanted hangs on no figure, so none may hold it up.
-    const verdict =
-      test.returnWanted === null ? await answerOf(verdictOfTest(authDb('admin'), test.id)) : null;
-    const next = nextMove(
-      moveInputOf({
-        ...{ test, verdict, mode, limits, off, applied: watched.apply, now },
-        ...{ events: watched.events, touches: watched.touches, units: watched.units },
-        limitsOfKind: kind.limits,
-      }),
-    );
-    return { did: await carryOut(next, kind, test, watched, now), isLost: false };
-  } catch (error) {
-    if (hasMovedOn(error)) return { did: 'stay', isLost: true };
-    if (error instanceof ExperimentError && DECIDED_ANEW.includes(error.code)) {
-      return { did: 'stay', isLost: false };
-    }
-    throw error;
-  }
-}
+): Promise<Looked> => lookAtTest(MOVES, kind, test, watched, policy, now);
 
 /** Mode, limits and switch of a kind, read now. */
 export const policyNow = (kind: string): Promise<Policy> =>

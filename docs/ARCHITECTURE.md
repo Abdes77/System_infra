@@ -7921,7 +7921,7 @@ How it is proven:
 - `node tools/kpi/experiment-rules.mjs` (`--gate`; rows, limits and seed in `tools/kpi/experiment-rules/`):
   KTB5 measures with real chance how often `verdictOf` is wrong, how often it finds a version half again as good,
   and how true the lead is; KTB6 plays 100,000 random histories and lets a judge hold each event against the
-  rules of design 5.7 (1, 2, 4, 5, 7, 8 and the guard's part of 3). `--plant all` shows that each of 24 planted
+  rules of design 5.7 (1, 2, 4, 5, 7, 8 and the guard's part of 3). `--plant all` shows that each of 26 planted
   faults is found, and `--fault half-bound` that a bound half as wide fails.
 
 To add a case: put `name`, `why` (section and line of the rule), `input` and `expect` into the file of its group

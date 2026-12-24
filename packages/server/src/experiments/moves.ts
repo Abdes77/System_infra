@@ -59,11 +59,14 @@ export interface Move {
 const KEYS: readonly VersionKey[] = ['a', 'b', 'c', 'd'];
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
-/** How long the check of a start holds without a watcher: the tick of the home comes more often. */
+/** How long a check or a look of the watch holds without another: the tick of the home comes more often. */
 const CHECKED_MS: Readonly<Record<Scope, number>> = {
   platform: 60 * MINUTE_MS,
   tenant: 180 * MINUTE_MS,
 };
+/** Until when a test that was looked at now counts as watched; from then on everybody gets `a`. */
+export const watchedUntil = (scope: Scope, now: Date): string =>
+  new Date(now.getTime() + CHECKED_MS[scope]).toISOString();
 /** The parts of the winner while it is watched, and of `a`, which goes on beside it. */
 const WINNER_PART = 9_000;
 const BESIDE_PART = 1_000;
@@ -343,7 +346,7 @@ export function startMove(
       startedAt: at,
       intakeUntil: new Date(now.getTime() + row.maxDays * DAY_MS).toISOString(),
       // The versions were checked this moment, so nobody has to wait for the first tick.
-      watchedUntil: new Date(now.getTime() + CHECKED_MS[question.scope]).toISOString(),
+      watchedUntil: watchedUntil(question.scope, now),
       rev,
       updatedAt: at,
     },
@@ -628,7 +631,7 @@ export function applyMove(
       ),
       watchFrom: now.toISOString(),
       // It was checked this moment, as at a start.
-      watchedUntil: new Date(now.getTime() + CHECKED_MS[scope]).toISOString(),
+      watchedUntil: watchedUntil(scope, now),
       returnWanted: null,
       rev,
       updatedAt: at,

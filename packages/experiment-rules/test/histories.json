@@ -711,6 +711,94 @@
     ]
   },
   {
+    "name": "nothing is given when the old version is refused, although the watched winner is allowed",
+    "fault": "nothing-for-old",
+    "rule": 7,
+    "events": [
+      {
+        "type": "start",
+        "goal": "amount",
+        "challengers": 3,
+        "by": "kind"
+      },
+      {
+        "type": "winner",
+        "key": "d",
+        "n": 20000,
+        "factor": 1.8
+      },
+      {
+        "type": "time",
+        "ms": 1296000000,
+        "figures": true
+      },
+      {
+        "type": "applied",
+        "use": true
+      },
+      {
+        "type": "act",
+        "act": "sell",
+        "part": true,
+        "unit": "a",
+        "facts": {
+          "a": {
+            "price": "1000"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the winner stands in for the old version while the test is paused, off or going back",
+    "fault": "winner-while-paused",
+    "rule": 2,
+    "events": [
+      {
+        "type": "start",
+        "goal": "amount",
+        "challengers": 1,
+        "by": "ai"
+      },
+      {
+        "type": "winner",
+        "key": "b",
+        "n": 5000,
+        "factor": 1.8
+      },
+      {
+        "type": "time",
+        "ms": 1296000000,
+        "figures": true
+      },
+      {
+        "type": "limits_saved",
+        "values": {
+          "price_floor:EUR": 500,
+          "price_cap:EUR": 1000,
+          "features_always": [],
+          "words_never": ["free"],
+          "reviewed": true
+        }
+      },
+      {
+        "type": "applied",
+        "use": true
+      },
+      {
+        "type": "act",
+        "act": "sell",
+        "part": true,
+        "unit": "b",
+        "facts": {
+          "a": {
+            "currency": ""
+          }
+        }
+      }
+    ]
+  },
+  {
     "name": "a version that is refused far too often goes on",
     "fault": "refusals-forgotten",
     "rule": 2,

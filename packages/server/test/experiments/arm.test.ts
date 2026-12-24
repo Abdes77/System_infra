@@ -229,6 +229,35 @@ describe('the draw, the check and the facts', () => {
     ]);
   });
 
+  it('gives the watched winner when an act breaks a limit for `a` alone, also with `fresh`', async () => {
+    const kindOver: Partial<TestKind> = {
+      // What the caller asks for costs less with the old version.
+      facts: async (_read, { ref }, _act, asked) => ({
+        price: ref === 'ref-0' && asked !== null ? 100 : 1_000,
+        discount: 0,
+      }),
+    };
+    const more = { facts: { seats: 3 } };
+    for (const fresh of [false, true]) {
+      const test = await makeTest({ ...WATCHED, kindOver });
+      const unit = visitorOf(test, 'a');
+      expect(given(await ask(test, unit, { fresh }))).toEqual(['a', 'a', 'drawn']);
+      const instead = { version: 'b', ref: 'ref-1', counts: 'a', why: 'refused' };
+      expect(await ask(test, unit, { fresh, ...more })).toMatchObject(instead);
+      expect(await touchesOf(test.kind)).toMatchObject([
+        { version: 'a', code: 'price_floor', n: 1 },
+      ]);
+      // The old version is what is in use while the test is going back, and nothing stands in for it.
+      await changePlatformTest(test.id, { returnWanted: 'price_floor' });
+      forgetOpenTests();
+      expect(given(await ask(test, unit, { fresh, ...more }))).toEqual([
+        'none',
+        null,
+        'none_allowed',
+      ]);
+    }
+  });
+
   it('refuses an act the kind does not have, and a kind this process does not know', async () => {
     const test = await makeTest();
     expect(given(await ask(test, visitorOf(test), { act: 'other' }))).toEqual([

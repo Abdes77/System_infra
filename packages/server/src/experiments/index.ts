@@ -65,6 +65,7 @@ export {
   UNDO_BLOCKED,
   WATCHED,
   waitMove,
+  watchedUntil,
   watchNote,
 } from './moves.ts';
 export {
@@ -112,12 +113,23 @@ export {
 } from './tenant-tick.ts';
 export { noteTenantUnits } from './tenant-units.ts';
 export { tenantVerdictOfTest } from './tenant-verdict.ts';
+export { watchTenantTest } from './tenant-watch.ts';
 export { reportTouch, type Touch } from './touch.ts';
 export {
+  BY_FIGURES,
+  CHANGED_MEANWHILE,
+  type CodedEvent,
   type CountedTouch,
+  eventsLike,
+  type Looked,
+  lookAtTest,
   moveInputOf,
   type NotedEvent,
+  noteAfter,
   stateSince,
   switchNoteOf,
+  WATCHED_EVENTS,
+  type Watched,
+  type WatchMoves,
 } from './watch-input.ts';
 export { oldUnitsBefore, removeUnits, TESTS_SLICE, type TenantWork, tenantWork } from './work.ts';

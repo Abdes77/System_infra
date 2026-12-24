@@ -1,0 +1,118 @@
+// The step `watch` of the hourly job (../tenant-tick.ts; design part 43, 5.6 and 7.6): the next move of
+// each open test of the tenant that the engine watches, and then the confirmation that somebody watches
+// it. Without one the guard gives every unit the old version, so a job that does not run, or a platform
+// that cannot be read, brings it back within 3 hours. A run that is cut goes on at the next with the
+// oldest confirmation.
+import type { VersionKey } from '@erp/experiments';
+import { DeadlineError } from '../../deadline.ts';
+import { testKind } from '../kinds.ts';
+import type { TenantTickStep } from '../tenant-tick.ts';
+import {
+  commitIn,
+  confirmTenantTests,
+  lookAtTenantTest,
+  type TenantPolicy,
+  tellBlocked,
+  tenantPolicyNow,
+  untoldBefore,
+} from '../tenant-watch.ts';
+import { reportUnknown } from './recheck.ts';
+
+/** The step looks at no further test after this long: the others need their share of the 20 seconds. */
+const RUN_MS = 3_000;
+const HOUR = 3_600_000;
+/** A test confirmed until later than this was looked at in this hour: it does not make the job go on. */
+const LOOKED_AT_MS = 2.5 * HOUR;
+/** For how long a blocked undo that nobody told is looked for. */
+const TELL_MS = 48 * HOUR;
+
+type Listed = {
+  id: string;
+  kind: string;
+  winner: VersionKey | null;
+  watchedUntil: Date | null;
+  /** The day on which the test ended with an undo that was blocked; null for an open one. */
+  blockedOn: string | null;
+};
+
+/** `forMs` is another time for a test. */
+export function watchStep({ forMs = RUN_MS }: { forMs?: number } = {}): TenantTickStep {
+  return {
+    name: 'watch',
+    async run({ db, actor, signal: run }, now) {
+      const commit = commitIn({ db, signal: run });
+      const signal = AbortSignal.any([run, AbortSignal.timeout(forMs)]);
+      const listed = await db.read((tx) =>
+        tx.query<Listed>(
+          `select e.id::text as id, e.kind, e.winner, e.watched_until as "watchedUntil",
+                  case when e.state = 'ended'
+                    then to_char(e.ended_at at time zone 'UTC', 'YYYY-MM-DD') end as "blockedOn"
+             from tenant.experiments e
+            where e.tenant_id = $1::uuid
+              and ((e.state in ('running', 'waits', 'watching') and e.watched_by = 'engine')
+                or (e.state = 'ended' and e.outcome_code = 'undo_blocked'
+                    and e.ended_at between $2::timestamptz and $3::timestamptz
+                    and exists (
+                      select 1 from tenant.experiment_events v
+                       where v.tenant_id = e.tenant_id and v.test_id = e.id
+                         and v.event = 'stopped' and v.origin = 'watch')))
+            order by e.watched_until nulls first, e.id`,
+          [
+            db.tenantId,
+            new Date(now.getTime() - TELL_MS).toISOString(),
+            untoldBefore(now).toISOString(),
+          ],
+        ),
+      );
+      /** By kind; one whose platform or figures do not answer is not waited for a second time. */
+      const policies = new Map<string, Promise<TenantPolicy>>();
+      const policy = (kind: string): Promise<TenantPolicy> => {
+        const known = policies.get(kind) ?? tenantPolicyNow(kind, db.tenantId);
+        policies.set(kind, known);
+        return known;
+      };
+      const failures: unknown[] = [];
+      const lookedAt: { id: string; limitsRev: number }[] = [];
+      let left: readonly Listed[] = [];
+      // `tickTenantTest` of design 7.3: once track TAB2 is here, its figures of a test are made in this
+      // loop, before the look that decides by them.
+      for (const [i, test] of listed.entries()) {
+        if (signal.aborted) {
+          left = listed.slice(i);
+          break;
+        }
+        const { id, kind, blockedOn } = test;
+        if (!testKind(kind)) {
+          if (blockedOn === null) reportUnknown('watch', kind);
+          continue;
+        }
+        try {
+          if (blockedOn !== null) await tellBlocked(db.tenantId, test, blockedOn);
+          else {
+            const look = await lookAtTenantTest({ db, actor, commit, policy }, id, now);
+            // Another process moved it: the next run looks at what it is now, and confirms that.
+            if (!look.isLost && look.limitsRev !== null) {
+              lookedAt.push({ id, limitsRev: look.limitsRev });
+            }
+          }
+        } catch (error) {
+          failures.push(error);
+          if (error instanceof DeadlineError) {
+            const silent = Promise.reject(error);
+            silent.catch(() => {});
+            policies.set(kind, silent);
+          }
+        }
+      }
+      // A run that was cut may write nothing more.
+      const confirmed = run.aborted
+        ? 0
+        : await confirmTenantTests({ db, actor, commit }, lookedAt, now);
+      // The run fails, so the queue tries it again before the next hour.
+      if (failures.length > 0) throw failures[0];
+      const isDue = ({ watchedUntil }: Listed) =>
+        watchedUntil === null || watchedUntil.getTime() < now.getTime() + LOOKED_AT_MS;
+      return { again: confirmed > 0 && left.some(isDue) };
+    },
+  };
+}

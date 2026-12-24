@@ -122,12 +122,13 @@ export interface GuardInput {
   limitsRev: number;
   /** Called only when 5.1 reaches a draw; null: intake is over and the unit has no row. */
   draw: () => Key | null;
-  /** Asked at most twice. For a version in use without staff values, for a challenger with its waived codes. */
+  /** Asked at most twice: for the version that is due, and when that is refused for `a`, or for the watched winner in use
+   *  when `a` was due. For a version in use without staff values, for a challenger with its waived codes. */
   check: (key: Key) => LimitAnswer;
 }
 export interface GuardAnswer {
   give: Key | 'none';
-  /** The version the unit belongs to in the figures: the drawn one, also when `a` was given for a refusal. Null: not counted. */
+  /** The version the unit belongs to in the figures: the drawn one, also when another one was given for a refusal. Null: not counted. */
   counts: Key | null;
   why:
     | 'no_test'

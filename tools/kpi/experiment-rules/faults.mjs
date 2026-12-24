@@ -1,7 +1,8 @@
-// The 24 planted faults of KTB6. Each wraps one part of the engine (`PARTS` of histories.mjs) and makes one mistake;
+// The 26 planted faults of KTB6. Each wraps one part of the engine (`PARTS` of histories.mjs) and makes one mistake;
 // the judge must name the rule that this mistake breaks. A fault that is not found means that the histories, or the
-// judge, would not see that mistake in the real code either. The last eight were added by the review (TAB7S07): until
-// then the judge saw none of them.
+// judge, would not see that mistake in the real code either. The eight before the last two were added by the review
+// (TAB7S07): until then the judge saw none of them. The last two are about the watched winner that stands in for an old
+// version that a limit refuses (TAB3S09b).
 
 import { playRandom } from './histories.mjs';
 import { LIMITS } from './judge.mjs';
@@ -217,6 +218,33 @@ export const FAULTS = {
     says: 'a version that is refused far too often goes on',
     rule: 2,
     plant: asking('nextMove', () => ({ refusals: [] })),
+  },
+  'nothing-for-old': {
+    says: 'nothing is given when the old version is refused, although the watched winner is allowed',
+    rule: 7,
+    plant: (parts) => ({
+      ...parts,
+      chooseVersion: (input) => {
+        const answer = parts.chooseVersion(input);
+        const isStandIn = answer.why === 'refused' && answer.give !== 'a';
+        return isStandIn ? { ...answer, give: 'none', why: 'none_allowed' } : answer;
+      },
+    }),
+  },
+  'winner-while-paused': {
+    says: 'the winner stands in for the old version while the test is paused, off or going back',
+    rule: 2,
+    plant: (parts) => ({
+      ...parts,
+      chooseVersion: (input) => {
+        const answer = parts.chooseVersion(input);
+        const { open } = input;
+        if (answer.give !== 'none' || answer.touch.key !== 'a') return answer;
+        if (open?.state !== 'watching' || open.dropped.includes(open.winner)) return answer;
+        if (!input.check(open.winner).ok) return answer;
+        return { ...answer, give: open.winner, why: 'refused' };
+      },
+    }),
   },
 };
 

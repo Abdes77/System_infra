@@ -157,6 +157,23 @@ describe('chooseVersion', () => {
     });
   });
 
+  it('while watching gives nothing only when no version that may stand in is allowed', () => {
+    const seen = new Set<string>();
+    holds((s, { got }) => {
+      const isGoing = s.isOpen && !s.off && !s.returnWanted && !isPaused(s);
+      if (!isGoing || s.state !== 'watching' || !s.winner || s.dropped.includes(s.winner)) return;
+      const refused = (asked: Key) => !s.answers[asked].ok;
+      const drawn = got.counts;
+      if (got.give === s.winner && refused('a') && drawn !== s.winner) seen.add(`for ${drawn}`);
+      if (got.give !== 'none') return;
+      const isLeft = drawn !== null && drawn !== s.winner && !s.dropped.includes(drawn);
+      const isOther = isLeft && drawn !== 'a';
+      expect(refused('a') && refused(isOther ? drawn : s.winner)).toBe(true);
+    });
+    // The unit of `a`, of a challenger that is out, and nobody.
+    expect([...seen].sort()).toEqual(['for a', 'for b', 'for c', 'for d', 'for null']);
+  });
+
   it('reports the first refusal, and only a refusal', () => {
     holds((s, { got, checked }) => {
       const refused = checked.find((asked) => !s.answers[asked].ok);

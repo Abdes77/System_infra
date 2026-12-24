@@ -28,7 +28,7 @@ export const ANSWER_MS = 1_500;
  * that hangs does not take it away too. With `fresh` nothing is given then, so nothing is kept back.
  */
 const FOR_OLD_MS = 400;
-/** Draw, the facts of the drawn version, those of `a`: the fourth time the rules have all they ask for. */
+/** Draw, the facts of the version that is due, those of the one after it: the fourth time all is there. */
 const ROUNDS = 4;
 
 const NAME = 'experiments.arm';
@@ -286,7 +286,8 @@ async function run(kind: TestKind, ask: GuardAsk, home: GuardHome): Promise<Arm>
   const who: Who = { off: seen.off, takesPart: seen.takesPart };
   let answer = await choose(who);
   if (answer.touch) {
-    // Nothing was given, so `a` was refused too: staff are warned by its touches.
+    // Nothing was given, so `a` was refused too: staff are warned by its touches. So they are when the
+    // watched winner acts in its place.
     const refused = new Set([answer.touch.key, ...(answer.give === 'none' ? ['a' as const] : [])]);
     await Promise.all([...refused].map(report));
     // The report took its time, and what was read may be too old by now.
@@ -323,7 +324,7 @@ async function runForPage(kind: TestKind, ask: GuardAsk, home: GuardHome): Promi
   const inUse = await choose({ ...who, takesPart: false });
 
   const mayGive = (key: VersionKey) => last.get(key)?.give === key;
-  // Without `a` a page has nothing for whoever is refused; what is in use goes on all the same.
+  // Without `a` only the watched winner goes on, and `pageArm` gives it to the units of the others too.
   const allowed = [...versions].flatMap(([version, { ref, content }]) =>
     mayGive(version) && (mayGive('a') || inUse.give === version) ? { version, ref, content } : [],
   );

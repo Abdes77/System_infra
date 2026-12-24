@@ -48,6 +48,8 @@ const WATCHING = { current: 'b' } as const;
 const NOBODY = { allowed: allow('a'), stages: [], newUnitsUntil: null } as const;
 const BC = unitOf('b', 'c');
 const DC = unitOf('d', 'c');
+const AA = unitOf('a', 'a');
+const ONLY_WINNER = { ...WATCHING, allowed: allow('b') } as const;
 
 type Case = [
   name: string,
@@ -108,6 +110,21 @@ const CASES: readonly Case[] = [
   ['nothing is allowed', { allowed: [] }, { unit: BC, stage: 1 }, 0, 'none', 'b', 1],
   ['nothing is allowed, no unit', { allowed: [] }, null, 0, 'none', null, null],
   ['nothing is allowed, too late', { allowed: [] }, null, 10_001, 'none', null, null],
+  // A limit stops `a`, and the watched winner may be given.
+  ['`a` is stopped: its unit has the winner', ONLY_WINNER, { unit: AA }, 0, 'b', 'a', 2],
+  ['`a` is stopped: so has a unit of one that is out', ONLY_WINNER, { unit: DC }, 0, 'b', 'c', 2],
+  ['`a` is stopped: the unit of the winner', ONLY_WINNER, { unit: BC, stage: 1 }, 0, 'b', 'b', 1],
+  ['`a` is stopped: nobody is known', ONLY_WINNER, null, 0, 'b', null, null],
+  ['`a` is stopped, too late', ONLY_WINNER, { unit: AA }, 10_001, 'none', null, null],
+  [
+    '`a` and the version in use are stopped',
+    { ...ONLY_WINNER, allowed: allow('c') },
+    { unit: DC, stage: 1 },
+    0,
+    'none',
+    'd',
+    1,
+  ],
 ];
 
 export function registerPageTests(windowType: 'object' | 'undefined'): void {

@@ -3067,6 +3067,403 @@
     }
   },
   {
+    "name": "watching, a is refused for its own unit: the winner in use",
+    "why": "section 8, line 8, as TAB3S09b changed it: the watched winner in use stands in for a refused a",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "a",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "b",
+        "counts": "a",
+        "why": "refused",
+        "touch": {
+          "key": "a",
+          "code": "floor"
+        }
+      },
+      "draws": 1,
+      "checked": ["a", "b"]
+    }
+  },
+  {
+    "name": "watching, a dropped version was drawn and a is refused: the winner in use",
+    "why": "section 8, line 8, as TAB3S09b changed it: the watched winner in use stands in for a refused a",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": ["c"],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "c",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        },
+        "b": {
+          "ok": true
+        },
+        "c": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "b",
+        "counts": "c",
+        "why": "refused",
+        "touch": {
+          "key": "a",
+          "code": "floor"
+        }
+      },
+      "draws": 1,
+      "checked": ["a", "b"]
+    }
+  },
+  {
+    "name": "watching, a and the winner are refused: nothing, and the touch names a",
+    "why": "section 8, line 8, as TAB3S09b changed it: the watched winner in use stands in for a refused a, when the limits allow it this act",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "a",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        },
+        "b": {
+          "ok": false,
+          "code": "code_of_b",
+          "kind": "never"
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": "a",
+        "why": "none_allowed",
+        "touch": {
+          "key": "a",
+          "code": "floor"
+        }
+      },
+      "draws": 1,
+      "checked": ["a", "b"]
+    }
+  },
+  {
+    "name": "watching, a is refused and the winner is dropped: nothing",
+    "why": "section 8, line 8, as TAB3S09b changed it: the watched winner in use stands in for a refused a, unless it is out",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": ["b"],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "a",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": "a",
+        "why": "none_allowed",
+        "touch": {
+          "key": "a",
+          "code": "floor"
+        }
+      },
+      "draws": 1,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "watching and off, a is refused: nothing, not the winner",
+    "why": "section 8, line 2: the winner may not be given then",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": true,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "a",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": null,
+        "why": "none_allowed",
+        "touch": {
+          "key": "a",
+          "code": "floor"
+        }
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "a return is wanted and a is refused: nothing, not the winner",
+    "why": "section 8, line 3: the winner may not be given then",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": true,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "a",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": null,
+        "why": "none_allowed",
+        "touch": {
+          "key": "a",
+          "code": "floor"
+        }
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "watching and paused by a newer list, a is refused: nothing, not the winner",
+    "why": "section 8, line 4: the winner may not be given then",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 5,
+      "drawn": "a",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": null,
+        "why": "none_allowed",
+        "touch": {
+          "key": "a",
+          "code": "floor"
+        }
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "a winner that waits does not stand in for a refused a",
+    "why": "section 8, last line: only a winner in use",
+    "input": {
+      "open": {
+        "state": "waits",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "a",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": "a",
+        "why": "none_allowed",
+        "touch": {
+          "key": "a",
+          "code": "floor"
+        }
+      },
+      "draws": 1,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "watching, another challenger that is not out and a are refused: no third version is asked",
+    "why": "section 8, line 8: check is asked at most twice",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "c",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        },
+        "b": {
+          "ok": true
+        },
+        "c": {
+          "ok": false,
+          "code": "code_of_c",
+          "kind": "never"
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": "c",
+        "why": "none_allowed",
+        "touch": {
+          "key": "c",
+          "code": "code_of_c"
+        }
+      },
+      "draws": 1,
+      "checked": ["c", "a"]
+    }
+  },
+  {
     "name": "the winner in use with an empty list goes on",
     "why": "section 8, line 5; current, with an empty list",
     "input": {

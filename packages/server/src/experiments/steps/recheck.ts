@@ -120,16 +120,16 @@ async function recheckTest(
   return true;
 }
 
-/** Nobody here can say whether the versions keep the list, so the tests stay with the old version. */
-function reportUnknown(kind: string): void {
+/** Nobody here can check, move or take back such a test, so it stays with the old version. */
+export function reportUnknown(step: string, kind: string): void {
   throttledReport(
     reportError,
-    `experiments.recheck:unknown_kind:${kind}`,
+    `experiments.${step}:unknown_kind:${kind}`,
     reportableError(
       new Error(),
       `experiments: open tests of the kind "${kind}" stay paused, this process does not know it`,
     ),
-    { requestId: 'experiments.recheck' },
+    { requestId: `experiments.${step}` },
   );
 }
 
@@ -151,7 +151,7 @@ export async function recheckTests(
     if (old.length === 0) return true;
     const kind = testKind(key);
     if (!kind) {
-      reportUnknown(key);
+      reportUnknown('recheck', key);
       return true;
     }
     for (const test of old) {

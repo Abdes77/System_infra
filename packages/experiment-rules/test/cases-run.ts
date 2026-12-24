@@ -492,10 +492,13 @@ function guardSelf(c: Case): string[] {
   if (answer.counts !== (draws === 1 ? input.drawn : null)) {
     lines.push('expect.answer.counts: is not what draw answered');
   }
-  if (![1, 2].includes(checked.length) || (checked.length === 2 && checked[1] !== 'a')) {
-    lines.push('expect.checked: expected one version, or one and then a');
+  const { state, winner, dropped } = input.open ?? {};
+  const inUse = state === 'watching' && !dropped.includes(winner) ? winner : null;
+  const second = checked[0] === 'a' ? inUse : 'a';
+  if (checked.length !== 1 && !(checked.length === 2 && second && checked[1] === second)) {
+    lines.push('expect.checked: expected one version, one and then a, or a and then the winner');
   }
-  if (checked.at(-1) !== (answer.give === 'none' ? 'a' : answer.give)) {
+  if (answer.give === 'none' ? !checked.includes('a') : checked.at(-1) !== answer.give) {
     lines.push('expect.checked: does not end with the version given');
   }
   if (refused.length !== checked.length - (answer.give === 'none' ? 0 : 1)) {

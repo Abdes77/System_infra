@@ -9,7 +9,8 @@
 // - rule 3: a unit is given the version it drew unless the judge sees why not, and is counted in it all the same;
 // - rule 4: without staff only a clean winner is applied (enough units, ahead, its two leads agree), and what waits for
 //   staff is moved by staff only;
-// - rule 7: a version is stopped, and a test or a watch ends, only for a cause that the judge sees too;
+// - rule 7: a version is stopped, and a test or a watch ends, only for a cause that the judge sees too; and where the
+//   old version is due and refused, the watched winner acts, unless it is refused or may not be given;
 // - rule 8: a return that is wanted is done by the next tick, also while switched off.
 
 export const HOUR = 3_600_000;
@@ -355,6 +356,9 @@ export class Judge {
     const isWinnerInUse = !why && test.state === 'watching' && !test.dropped.includes(test.winner);
     let wanted = drawn ?? (isWinnerInUse ? test.winner : 'a');
     if (test?.dropped.includes(wanted)) wanted = 'a';
+    if (give === 'none' && wanted === 'a' && isWinnerInUse && isFine(test.winner)) {
+      return broken(7, `${test.winner} is in use and no limit refuses it, but nothing is given`);
+    }
     const touched = isFine(wanted) ? null : wanted;
     if (give !== wanted && !touched) return broken(3, `${wanted} is due, but ${give} is given`);
     if ((answer.touch?.key ?? null) !== touched) {

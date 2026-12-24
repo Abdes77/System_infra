@@ -6,6 +6,7 @@ import { newId } from '@erp/db/id';
 import { grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
 import type { Key, LimitSpec, Origin } from '@erp/experiment-rules';
 import type { Draw, Stage, TestInput } from '@erp/experiments';
+import type { JobContext } from '@erp/jobs';
 import {
   applyTenantVersion,
   type By,
@@ -26,7 +27,10 @@ import {
   undoTenantApply,
 } from '@erp/server/experiments';
 import { recheckStep } from '../../../server/src/experiments/steps/recheck.ts';
+import { returnsStep } from '../../../server/src/experiments/steps/returns.ts';
+import { watchStep } from '../../../server/src/experiments/steps/watch.ts';
 import { tenantApplies } from '../../../server/src/experiments/tenant-applies.ts';
+import { tenantTick } from '../../../server/src/experiments/tenant-tick.ts';
 import { setTenantVerdictsForTests } from '../../../server/src/experiments/tenant-verdict.ts';
 import { dbFaults } from '../../../server/test/experiments/faulty-db.ts';
 import { jobContext } from '../../../server/test/experiments/job-context.ts';
@@ -35,6 +39,7 @@ import {
   deleteIndexRows,
   plantTest,
 } from '../../../server/test/experiments/planted-tests.ts';
+import { closeTenantTests } from '../../src/experiments/close.ts';
 import { dyingAfter } from './apply-kinds.ts';
 import type * as Home from './guard/home.ts';
 import {
@@ -42,7 +47,11 @@ import {
   type PlacedRecord,
   StoredGuardHome,
   storyEvent,
+  type WatchMoves,
 } from './platform-guard-home.ts';
+
+/** The steps that look at open tests, with time for all that the stories before left open. */
+const STEPS = [returnsStep, recheckStep, watchStep].map((step) => step({ forMs: 60_000 }));
 
 /** Who acts in a tenant: a staff member, or the system, which says what it is. */
 function actsAs(by: By): { actor: Actor; opts: { by?: 'ai' | 'kind' | 'watch' } } {
@@ -127,6 +136,15 @@ export class TenantGuardHome extends StoredGuardHome {
             and kind = any($2::text[])`,
         [this.tenant.tenantId, kinds],
       ),
+    warned: (kinds) =>
+      asTenantOwner<{ kind: string; subject: string }>(
+        this.tenant,
+        `select distinct e.kind, e.subject
+           from tenant.experiment_events v
+           join tenant.experiments e on e.tenant_id = v.tenant_id and e.id = v.test_id
+          where v.tenant_id = $1::uuid and v.event = 'worse' and e.kind = any($2::text[])`,
+        [this.tenant.tenantId, kinds],
+      ),
     killed: async (at, fn) => {
       let isDead = false;
       dbFaults.change = (change) => ({
@@ -156,6 +174,29 @@ export class TenantGuardHome extends StoredGuardHome {
   };
   protected override applyMoves(): ApplyMoves {
     return this.moves;
+  }
+
+  private hasFeature = true;
+  /** The hourly job, which runs only for a tenant with the feature; else the platform's tick closes. */
+  protected override watchMoves(): WatchMoves {
+    const { tenantId } = this.tenant;
+    const commit = (change: Parameters<typeof commitChange>[1]) =>
+      commitChange(this.ofStaff, change);
+    return {
+      tick: async () => {
+        const now = new Date(this.now());
+        if (!this.hasFeature) return void (await closeTenantTests(tenantId, now));
+        const { ctx } = jobContext(tenantId, {
+          db: this.ofStaff,
+          commit: commit as JobContext['commit'],
+        });
+        await tenantTick(ctx, { now, steps: STEPS });
+      },
+      loseFeature: async () => {
+        await this.takeFeature();
+        this.hasFeature = false;
+      },
+    };
   }
 
   protected create = async (input: TestInput, by: By) => {
@@ -241,21 +282,24 @@ export class TenantGuardHome extends StoredGuardHome {
       ? { ...this.own, read: () => Promise.reject(new Error('the tenant is away')) }
       : this.own;
 
-  /** Without the feature: this tenant loses it for one ask of a process that has read nothing. */
-  private async withoutFeature<T>(fn: () => Promise<T>): Promise<T> {
-    const { tenantId } = this.tenant;
+  /** This tenant loses the feature, and the process has read nothing. */
+  private async takeFeature(): Promise<void> {
     await withConn('migrator', 'platform', (c) =>
       c.query(
         `update platform.tenant_overrides set features = features - 'experiments.core'
           where tenant_id = $1::uuid`,
-        [tenantId],
+        [this.tenant.tenantId],
       ),
     );
     this.setSeam();
+  }
+  /** For one ask alone. */
+  private async withoutFeature<T>(fn: () => Promise<T>): Promise<T> {
+    await this.takeFeature();
     try {
       return await fn();
     } finally {
-      await grantTenantFeature(tenantId, 'experiments.core');
+      await grantTenantFeature(this.tenant.tenantId, 'experiments.core');
       this.setSeam();
     }
   }

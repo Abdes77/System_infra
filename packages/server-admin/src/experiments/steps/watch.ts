@@ -2,13 +2,17 @@
 // the engine watches, and then the confirmation that somebody watches it. Without one the guard gives
 // every unit the old version, so a watch that stops working brings it back within 60 minutes.
 import { authDb, type SqlRunner } from '@erp/db';
-import { type Policy, TEST_COLUMNS, testKind, testRowOf } from '@erp/server/experiments';
+import {
+  type Policy,
+  TEST_COLUMNS,
+  testKind,
+  testRowOf,
+  watchedUntil,
+} from '@erp/server/experiments';
 import { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET } from '../../fleet/budget.ts';
 import type { PlatformTickStep } from '../tick.ts';
 import { kindsOf, NO_ANSWER, reportFailure, reportUnknownKinds } from '../walk.ts';
 import { lookAt, policyNow, readWatched } from '../watch.ts';
-
-const CONFIRMED_MS = 60 * 60_000;
 
 /**
  * Confirms the tests that were looked at, in one statement, which asks each row whether the steps before
@@ -33,7 +37,7 @@ async function confirm(conn: SqlRunner, testIds: readonly string[], now: Date): 
         set watched_until = $2::timestamptz
        from looked_at
       where e.id = looked_at.id`,
-    [testIds, new Date(now.getTime() + CONFIRMED_MS).toISOString()],
+    [testIds, watchedUntil('platform', now)],
   );
 }
 

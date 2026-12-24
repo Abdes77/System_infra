@@ -31,11 +31,15 @@ type TenantTx = SqlRunner & { readonly tenantId: string };
 const COLUMNS = `id::text as id, test_id::text as "testId", kind, subject, version, before, after, by,
   undone_at is not null as "isUndone"`;
 
-/** The apply of this test that was not undone, or null; its row stays locked. */
-export async function standingApply(tx: TenantTx, testId: string): Promise<ApplyRecord | null> {
+/** The apply of this test that was not undone, or null; its row stays locked, unless `lock` is empty. */
+export async function standingApply(
+  tx: TenantTx,
+  testId: string,
+  lock: '' | 'for update' = 'for update',
+): Promise<ApplyRecord | null> {
   const [row] = await tx.query<Row & ApplyRecord>(
     `select ${COLUMNS} from tenant.experiment_applies
-      where tenant_id = $1::uuid and test_id = $2::uuid and undone_at is null for update`,
+      where tenant_id = $1::uuid and test_id = $2::uuid and undone_at is null ${lock}`,
     [tx.tenantId, testId],
   );
   return row ?? null;

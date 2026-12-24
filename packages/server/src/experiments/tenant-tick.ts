@@ -6,6 +6,8 @@ import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName }
 import { purgeUnitsStep } from './steps/purge-units.ts';
 import { recheckStep } from './steps/recheck.ts';
 import { resendIndexStep } from './steps/resend-index.ts';
+import { returnsStep } from './steps/returns.ts';
+import { watchStep } from './steps/watch.ts';
 import { tenantWork } from './work.ts';
 
 export const EXPERIMENTS_TENANT_TICK_JOB = 'experiments.tenant-tick';
@@ -20,11 +22,14 @@ export interface TenantTickStep {
 }
 
 /**
- * Every step of the job, in the order they run. What takes a version out comes before the index
- * rows, which take 8 of the 20 seconds and fail while the platform is away.
+ * Every step of the job, in the order they run. A wanted return comes first of all, because it needs
+ * nothing of the platform. What takes a version out, and the watch that confirms what was checked,
+ * come before the index rows, which take 8 of the 20 seconds and fail while the platform is away.
  */
 export const TENANT_TICK_STEPS: readonly TenantTickStep[] = [
+  returnsStep(),
   recheckStep(),
+  watchStep(),
   resendIndexStep(),
   purgeUnitsStep,
 ];

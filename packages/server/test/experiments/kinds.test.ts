@@ -283,6 +283,8 @@ describe('@erp/server/experiments', () => {
     expect(open()).toBe(before);
     expect(index.testKinds()).toEqual([]);
     expect(Object.keys(index).sort()).toEqual([
+      'BY_FIGURES',
+      'CHANGED_MEANWHILE',
       'EXPERIMENTS_TENANT_TICK_JOB',
       'ExperimentError',
       'STAFF_READ_ACTION',
@@ -291,6 +293,7 @@ describe('@erp/server/experiments', () => {
       'TEST_COLUMNS',
       'UNDO_BLOCKED',
       'WATCHED',
+      'WATCHED_EVENTS',
       'allowApply',
       'allowUndo',
       'applyReason',
@@ -308,6 +311,7 @@ describe('@erp/server/experiments', () => {
       'dropMove',
       'endOfTest',
       'endTenantApplied',
+      'eventsLike',
       'forgetOpenTests',
       'gateTestOf',
       'hasMovedOn',
@@ -319,9 +323,11 @@ describe('@erp/server/experiments', () => {
       'kindOfHome',
       'limitsOf',
       'lockSubject',
+      'lookAtTest',
       'modeKeyOf',
       'moveInputOf',
       'mustBeAbout',
+      'noteAfter',
       'noteTenantUnits',
       'oldUnitsBefore',
       'openTenantTests',
@@ -369,6 +375,8 @@ describe('@erp/server/experiments', () => {
       'waitMove',
       'waitTenantTest',
       'watchNote',
+      'watchTenantTest',
+      'watchedUntil',
       'withConfirmation',
     ]);
     const source = readFileSync('packages/server/src/experiments/index.ts', 'utf8');

@@ -30,7 +30,7 @@ export interface PageAnswer {
   testId: string | null;
   /**
    * The versions that may be given, `a` first. When a limit stops `a`: the watched winner alone, if
-   * there is one and it may be given, else empty.
+   * there is one and it may be given, for the units of `a` too; else empty.
    */
   allowed: readonly { version: VersionKey; ref: string; content: Json }[];
   /** Empty while nobody is drawn. */
@@ -44,7 +44,7 @@ export interface PageAnswer {
 }
 
 export interface PageArm {
-  /** The one of `allowed` to give. `none`: `allowed` is empty, nothing may be given. */
+  /** The one of `allowed` to give. `none`: nothing of it may be given. */
   version: VersionKey | 'none';
   /** The version the unit belongs to in the figures, not always the one given. Null: not counted. */
   counts: VersionKey | null;
@@ -54,23 +54,24 @@ export interface PageArm {
 
 /**
  * The version a page gives at `now`, by the clock of a server. The only place that says what happens
- * to a version that is not in `allowed`: `a` is given, and the unit still counts in the one it was
- * drawn into. `testUnit` null: nobody is known, or gave no consent.
+ * to a version that is not in `allowed`: `a` is given, or when a limit stops that too the version in
+ * use, and the unit still counts in the one it was drawn into. `testUnit` null: nobody is known, or
+ * gave no consent.
  */
 export function pageArm(answer: PageAnswer, testUnit: TestUnit | null, now: Date): PageArm {
   const { testId, allowed, stages, current, newUnitsUntil, validUntil } = answer;
   const mayGive = (key: VersionKey) => allowed.some(({ version }) => version === key);
-  const orOld = (key: VersionKey) => (mayGive(key) ? key : mayGive('a') ? 'a' : 'none');
+  const firstOf = (...keys: VersionKey[]) => keys.find(mayGive) ?? 'none';
 
   const at = now.getTime();
   // Said as what must hold: a time that cannot be read is over.
-  if (!(at <= Date.parse(validUntil))) return { version: orOld('a'), counts: null, stage: null };
+  if (!(at <= Date.parse(validUntil))) return { version: firstOf('a'), counts: null, stage: null };
 
   const takesNew = newUnitsUntil !== null && at < Date.parse(newUnitsUntil);
   const draw =
     testUnit === null || testId === null || stages.length === 0
       ? null
       : drawTestUnit({ id: testId, stages }, testUnit, takesNew);
-  if (!draw) return { version: orOld(current), counts: null, stage: null };
-  return { version: orOld(draw.version), counts: draw.version, stage: draw.stage };
+  if (!draw) return { version: firstOf(current, 'a'), counts: null, stage: null };
+  return { version: firstOf(draw.version, 'a', current), counts: draw.version, stage: draw.stage };
 }

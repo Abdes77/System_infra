@@ -20,11 +20,20 @@ import { type By, byOfActor } from './by.ts';
 import { ExperimentError } from './errors.ts';
 import { clockNow, KEPT_MS } from './kept.ts';
 import { lockSubject } from './locks.ts';
-import { declineMove, isFinished, kindOfHome, WATCHED, waitMove } from './moves.ts';
+import {
+  declineMove,
+  isFinished,
+  kindOfHome,
+  stopMove,
+  UNDO_BLOCKED,
+  WATCHED,
+  waitMove,
+} from './moves.ts';
 import { limitsKept, type Policy, policyOf } from './policy.ts';
+import type { TestRow } from './row.ts';
 import { applyOf, insertApply, standingApply, takeBack, tenantApplies } from './tenant-applies.ts';
 import {
-  type ActsAs,
+  type ActsInJob,
   commitMove,
   endOf,
   locked,
@@ -44,7 +53,9 @@ const SCOPE = 'tenant';
 /** The locks of the tenant are held while the platform is asked: one that hangs counts as away. */
 const PLATFORM_MS = 3_000;
 
-type ActsAt = ActsAs & { now?: Date; rev?: number };
+/** What a change locks, refuses and writes. */
+type Decide = Parameters<typeof commitMove>[4];
+type ActsAt = ActsInJob & { now?: Date; rev?: number | undefined };
 
 /** What an apply without a test, and its undo, are about. */
 const applyObject = (applyId: string) => ({ kind: 'experiment_apply', id: applyId });
@@ -92,7 +103,7 @@ function answerOf<T>(error: unknown): T {
 export async function applyTenantVersion(
   db: TenantDb,
   actor: Actor,
-  input: ApplyInput & ActsAs,
+  input: ApplyInput & ActsInJob,
   now: Date = new Date(),
 ): Promise<{ applyId: string }> {
   mustBeAllowed(actor);
@@ -104,7 +115,7 @@ export async function applyTenantVersion(
   const applyId = newId();
   const object = input.testId === null ? applyObject(applyId) : testObject(input.testId);
   try {
-    await commitMove(db, actor, 'applied', object, async (tx) => {
+    const decide: Decide = async (tx) => {
       await lockSubject(tx, about, db.tenantId);
       const read = readerOver(tx);
       const allowed = await allowApply(kind, input, rowsOf(tx), {
@@ -123,7 +134,8 @@ export async function applyTenantVersion(
           return { moves: move === null ? [] : [move], about: { applyId } };
         },
       };
-    });
+    };
+    await commitMove(db, actor, 'applied', object, decide, input.commit);
     return { applyId };
   } catch (error) {
     return answerOf(error);
@@ -144,6 +156,32 @@ export async function undoTenantApply(
   reason: string,
   opts: ActsAt = {},
 ): Promise<'done' | 'changed_since'> {
+  return undo(db, actor, applyId, reason, opts, false);
+}
+
+/**
+ * The way back of the watch, whose winner goes back for `code`: as `undoTenantApply`, but when
+ * something else is in use by now the test ends in the same change as `stopped`, code `undo_blocked`.
+ * With `isIndexLater` nothing here waits for the platform: the caller sees to the index row.
+ */
+export function returnTenantTest(
+  db: TenantDb,
+  actor: Actor,
+  applyId: string,
+  code: string,
+  opts: ActsAt & { isIndexLater?: boolean } = {},
+): Promise<'done' | 'changed_since'> {
+  return undo(db, actor, applyId, code, { ...opts, by: 'watch' }, true);
+}
+
+async function undo(
+  db: TenantDb,
+  actor: Actor,
+  applyId: string,
+  reason: string,
+  opts: ActsAt & { isIndexLater?: boolean },
+  isOfWatch: boolean,
+): Promise<'done' | 'changed_since'> {
   mustBeAllowed(actor);
   const { now = new Date(), rev } = opts;
   const by = byOfActor(actor, opts.by);
@@ -152,7 +190,7 @@ export async function undoTenantApply(
   const object = seen.testId === null ? applyObject(seen.id) : testObject(seen.testId);
   let answer: 'done' | 'changed_since' = 'done';
   try {
-    await commitMove(db, actor, 'returned', object, async (tx) => {
+    const decide: Decide = async (tx) => {
       await lockSubject(tx, seen, db.tenantId);
       const allowed = await allowUndo(seen, rowsOf(tx), { reason, by, now, rev });
       if (allowed === null) throw new NothingToWrite(answer);
@@ -162,14 +200,14 @@ export async function undoTenantApply(
         async write(tx) {
           answer = await takeBack(tx, apply, mark, now);
           const undone = answer === 'done';
-          const code = undone ? mark.code : answer;
-          return {
-            moves: undone && move !== null ? [move] : [],
-            about: { applyId: apply.id, undone, code },
-          };
+          const about = { applyId: apply.id, undone };
+          if (undone) return { moves: move ? [move] : [], about: { ...about, code: mark.code } };
+          if (!isOfWatch || !own) return { moves: [], about: { ...about, code: answer } };
+          return { moves: [stopMove(own, UNDO_BLOCKED, true, by, now, rev, false)], about };
         },
       };
-    });
+    };
+    await commitMove(db, actor, 'returned', object, decide, opts.commit, opts);
     return answer;
   } catch (error) {
     return answerOf(error);
@@ -189,11 +227,12 @@ export async function endTenantApplied(
   const { now = new Date(), rev } = opts;
   const by = byOfActor(actor, opts.by);
   try {
-    await commitMove(db, actor, 'ended', testObject(testId), async (tx) => {
+    const decide: Decide = async (tx) => {
       const row = await lockedForUse(tx, db.tenantId, testId);
       if (isFinished(row)) throw new NothingToWrite(undefined);
       return endOf(tx, row, WATCHED, { by, now, rev });
-    });
+    };
+    await commitMove(db, actor, 'ended', testObject(testId), decide, opts.commit);
   } catch (error) {
     return answerOf(error);
   }
@@ -212,7 +251,8 @@ export async function waitTenantTest(
 ): Promise<void> {
   const { now = new Date(), rev } = opts;
   const by = byOfActor(actor, opts.by);
-  await moveStored(db, actor, 'waits', testId, (row) => waitMove(row, winner, by, now, rev));
+  const decide = (row: TestRow) => waitMove(row, winner, by, now, rev);
+  await moveStored(db, actor, 'waits', testId, decide, opts.commit);
 }
 
 /** The winner that waits is not put into use: the test ends as `declined`, and `a` stays. */
@@ -224,9 +264,10 @@ export async function declineTenantTest(
 ): Promise<void> {
   const { now = new Date(), rev } = opts;
   const by = byOfActor(actor, opts.by);
-  await commitMove(db, actor, 'declined', testObject(testId), async (tx) => {
+  const decide: Decide = async (tx) => {
     const row = await lockedForUse(tx, db.tenantId, testId);
     const move = declineMove(row, by, now, rev);
     return { before: row, write: () => ({ moves: [move] }) };
-  });
+  };
+  await commitMove(db, actor, 'declined', testObject(testId), decide, opts.commit);
 }
