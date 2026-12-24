@@ -32,9 +32,10 @@ The figures of a above are wall time inside the test's own clock. By the chain s
 - First independent review: accepted, no difference in results; the test gaps it named are closed, but for two that are left: `<` for `<=` at exactly 10,000 cells in `provenSigns`, and `NaN`, which no stored value is.
 - Test a in CPU time. The reviewer's second look: accepted, the change of the test signed, the 14 faults that nothing caught are red now.
 
+- Test database pruned (316 tenants before, 40 after) and vacuumed; then at 9fed47c2 the full `pnpm verify`: exit 0 in 2,483 s, 2,263 files and 91,246 tests passed, 34 files and 63 tests skipped (a 516 ms, b 811 ms of CPU in it); `pnpm kpi:k1 --gate`: exit 0 in 285 s, 0 leaks in 3,614 cases. After that commit only this file changed.
+
 ## Next
 
-1. Prune the local test database, `vacuum analyze`, one full `pnpm verify`, `pnpm kpi:k1 --gate`.
-2. Report "ready".
+The chain session opens the pull request and lands it. Nothing runs here.
 
 Not ours to repair, only to report: `decide/pure.test.ts:16` still allows `sameValue` of `@erp/settings-registry`, which nothing in `decide` imports now.
