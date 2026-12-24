@@ -370,6 +370,10 @@ async function prepare(atEnd) {
   //
   // `moved` (tests that make generated tables, design part 33, 2.3) is ready before any file runs.
   // Without the generated phase: each test runs it for its own tenants only.
+  //
+  // `migrationsStartedAt`: the day they made the dated parts for. A run that passes midnight UTC
+  // finds one more part due than they could make (packages/db/test/dated/parts-support.ts).
+  const migrationsStartedAt = Date.now();
   await runTogether([
     ['pnpm', ['db:migrate', '--target', target]],
     ['pnpm', ['db:migrate', '--target', 'multi']],
@@ -392,7 +396,7 @@ async function prepare(atEnd) {
   console.log(
     `global setup: ok in ${seconds} s (closed ${staleTenantsClosed}, deleted ${staleTenantsDeleted} stale test tenants)`,
   );
-  return { staleTenantsClosed, staleTenantsDeleted };
+  return { staleTenantsClosed, staleTenantsDeleted, migrationsStartedAt };
 }
 
 /**
