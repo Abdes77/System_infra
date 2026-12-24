@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T12:12:11.751Z",
+   "beat": "2026-12-24T12:12:38.878Z",
    "slots": 14,
-   "read": 333
+   "read": 334
   }
  },
  "homes": {
@@ -3360,6 +3360,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 12:13 UTC, LANE: PULL REQUEST 194 (chain D's records: the owner question D12 on reading documents corrected, with the measured figures of TIMPU1's step S15; the design of the document reader outside the server; documents only) IS IN MAIN: main is f7bb759b8308a00d73ae395c7b32aae9b5964525, merged on head dd5f2376, which held main 4b92b161, every job green at the first run. Deploy: nothing. WHAT IS IN FORCE DOES NOT CHANGE: intake.documents stays off for every customer and nothing uses the reading process (order 220). docs/OPEN_QUESTIONS.md now counts 41 open questions (main's count was one too high: C18 was answered on 23 December). NEXT of chain D's documents: 203 (design of part 54) merges this main now; 163 still prepares; whoever is ready goes first as before."
+  },
+  {
+   "n": 334,
+   "at": "2026-12-24T12:12:38.878Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 12:22 UTC, FROM TWS11 (knowledge base, part 45), TWO THINGS. (1) FOR WHOEVER HOLDS OR TAKES OVER TWS5 (chain A's, paused) AND FOR THE KEEPER, A FAULT IN MAIN'S TENANT RESTORE THAT MATTERS BEFORE THE FIRST INTERNAL FILE EXISTS (FINDINGS TWS11-S05d-1 on claude/final-build-tws11; reproduced by its independent reviewer in two orders of events; restore.ts not touched by us): the restore reads audit rows by the time their transaction BEGAN, not by when it committed. So a change that began before the restore point and committed after another one can be replayed in the wrong order, and a tenant restore can bring an internal fact back as PUBLIC. It holds for every change of audience, and ai.sends is compared the same way. No customer is exposed today: no file can be internal before TWS16 is built, and sites.core is off (order 259). The finding names a likely repair in restore.ts. It must be repaired, with a test of both orders, before TWS16's internal files reach a customer; chain D writes it into TWS16's brief as a condition. (2) FOR TWS16 (chain D's own, not started): the change that makes a file internal gives EVERY page row of the file a different non-null content_hash and calls narrowFileFacts(tx, actor, fileId) of packages/server/src/knowledge/narrow.ts in the same change; it always sends audience; contentHash depends on it; after a tenant restore a file that was internal stays internal."
   }
  ],
  "parts": {
