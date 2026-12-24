@@ -1,22 +1,22 @@
 # TWS11 hand-over (ways into the knowledge base, part 45)
 
-Written 24 December 2026, 08:25 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 10); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
+Written 24 December 2026, 12:20 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 10); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
 
 ## Where it stands
-- Done, reviewed, pushed (10 of 23): S01a, S01c, S01, S01b, S02, S03, S04, S04z, S05a, S05b. Last review commit 4ca1d7f2d, plan 5bf57af97.
-- Issued: S05d (build, attempt 1), a builder is on it. Its work is NOT on the branch until its gate has passed. If it is lost, build it again from its brief.
-- Not verified: S05b's full `pnpm verify` (exit 0, 2,364 s) ran before its review's repairs; on those only the gate's checks ran. S05d's full verify covers them.
+- Done, reviewed, pushed (11 of 23): S01a, S01c, S01, S01b, S02, S03, S04, S04z, S05a, S05b, S05d. Last review commit dda390d0.
+- Issued: S05c (build, attempt 1), a builder is on it. Its work is NOT on the branch until its gate has passed. If it is lost, build it again from its brief.
+- Last full `pnpm verify`: S05d, exit 0 in 2,359 s, before its review (which changed a comment, tests and findings; the gate's checks ran on those).
 
 ## What comes next, in order
-1. S05d: gate, independent review, gate.
-2. S05c, S06, S07b, S07, S10a, S08; then **merge main** (below); S09, S09b, S09c, S10b; S11a, S11b; closing (CHAIN.md step 6).
-- After the review of S05b nothing stops the run by itself: the plan is changed only while no step is issued (`gate` issues the next one at once).
+1. S05c: gate, independent review, gate.
+2. S06, S07b, S07, S10a, S08; then **merge main** (below); S09, S09b, S09c, S10b; S11a, S11b; closing (CHAIN.md step 6).
+- Nothing stops the run by itself: the plan is changed only while no step is issued (`gate` issues the next one at once).
 - S10a: an agent that built or reviewed none of S01 to S05c. S11a: one that saw none of the work, starting with a holdout.
 - S11b (acceptance) needs TWS5 S12 to S16 and TWS18 S14 to S16 in main. At 06:40 UTC: TWS5 had S15, S16 and the review of S14a open; TWS18 had S07, S11, S13b, S14, S14b, S15, S16 open; chain A pauses until 29 December. S11a may start and name the gap.
 
 ## Rulings of the chain session (24 December 2026) not yet built
-- Finding TWS11-S05a-2 is a must for part 45: "a file event whose audience is narrower than before narrows EVERY fact that came from that file, in the same transaction, whatever version made it; a missing `audience` … never widens". It is S05d.
-- For TWS16 (told to the chain session): in the same change that makes a file internal, narrow its facts (S05d's function) and give its page rows another, non-null `content_hash`; always send `audience`; `contentHash` depends on the audience.
+- Finding TWS11-S05a-2 is a must for part 45: "a file event whose audience is narrower than before narrows EVERY fact that came from that file, in the same transaction, whatever version made it; a missing `audience` … never widens". Our side is built (S05d); the rest is TWS16's, (a) to (e) of the finding, and stays a must.
+- For TWS16 (told to the chain session): in the same change that makes a file internal, narrow its facts (`narrowFileFacts` of `narrow.ts`) and give ALL its page rows another, non-null `content_hash`; always send `audience`; `contentHash` depends on the audience.
 - Every review runs the step's tests, tries to break them, follows each change to all callers, lists what it ran and read. One that ran nothing on who may read which fact is done again.
 - No browser screens where our spec says "no screen yet": S11b lists the screens owed (S05a, S05b: none).
 - Commit and push after every closed step; this file is written again each time. No new scope.
@@ -30,7 +30,8 @@ Written 24 December 2026, 08:25 UTC. Branch `claude/final-build-tws11`; everythi
 - Red on main, not ours: `tools/checks/report.mjs`, line `kpi:k1:selftest`. `sql-isolation.test.ts` over 5 s: do not touch, tell the chain session. `pnpm kpi:k1` only with `--gate`.
 
 ## Owed
-- Fable: the TWS11 row in `autobuild/FABLE_OWED.md` (S05a, S05b); add each later step's commits.
+- Fable: the TWS11 row in `autobuild/FABLE_OWED.md` (S05a, S05b, S05d); add each later step's commits.
+- For TWS5, told to the chain session: TWS11-S05d-1 (`restore.ts` reads audit rows by the start of their transaction; before the first internal file).
 - Told to others already: TWS5 places `public` facts after `website` (TWS11-S05a-1; TWS5 S14a does it); the `555` test (S05a-6, keeper); the half character pair in main's `crawl-job.ts` (board order 294, our commit 4ca1d7f2d).
 
 ## Traps
