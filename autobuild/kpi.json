@@ -12,10 +12,10 @@
     "detail": "13039 of 13039 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5259)"
   },
   "K3": {
-    "value": 59.9,
+    "value": 34.7,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 47.7 ms, grouped total 553.3 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 44.5 ms; page 21 p95 47.7 ms; count and money sum by status 553.3 ms; count by month 432.2 ms; pages found by walk1 231)"
+    "detail": "list p95 34.7 ms, grouped total 502 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 34.7 ms; page 21 p95 34.6 ms; count and money sum by status 502 ms; count by month 382.8 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 80.3,
-      "shellKb": 319.71
+      "navP95Ms": 53.7,
+      "shellKb": 319.7
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 80.3 ms (visited 80.3 ms over 60, hovered 46.9 ms over 20, 7 pages); shell 319.71 kB gzip (production build)"
+    "detail": "navigation p95 53.7 ms (visited 53.7 ms over 60, hovered 34.3 ms over 20, 7 pages); shell 319.7 kB gzip (production build)"
   },
   "K7": {
     "value": 100,

@@ -145,5 +145,10 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.tax_entity_settings",
   "SELECT, INSERT, UPDATE, DELETE on tenant.tax_registrations",
   "SELECT, INSERT on tenant.tax_vat_checks",
+  "SELECT, INSERT, UPDATE on tenant.period_locks",
+  "SELECT, INSERT, UPDATE on tenant.rt_invoice",
+  "SELECT, INSERT, UPDATE on tenant.rt_invoice_line",
+  "SELECT, INSERT, UPDATE on tenant.rt_invoice_tax",
+  "SELECT, INSERT on tenant.document_renders",
   "SELECT, INSERT, UPDATE, DELETE on tenant.invoicing_settings"
 ]

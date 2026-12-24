@@ -2227,6 +2227,286 @@ export const taxVatChecks = tenantSchema.table(
   ],
 );
 
+// The closed periods of each legal entity (part 15, migration 1511_period_locks); the guards of
+// posted documents read them.
+export const periodLocks = tenantSchema.table(
+  'period_locks',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    area: text('area').notNull(),
+    lockedThrough: date('locked_through').notNull(),
+    reason: text('reason').notNull().default(''),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.legalEntityId, t.area] }),
+    check('period_locks_area_check', sql`${t.area} ~ '^[a-z][a-z_]{0,19}$'`),
+    check('period_locks_reason_length', sql`char_length(${t.reason}) <= 500`),
+    check('period_locks_version_check', sql`${t.version} >= 1`),
+  ],
+);
+
+const taxRate = customType<{ data: string; driverData: string }>({
+  dataType: () => 'numeric(7,4)',
+});
+
+// Invoices, their lines and their tax rows (part 15, migration 1512_invoicing_tables), and the
+// stored files of posted documents (1513_document_renders). Triggers guard the first three: a
+// posted invoice, its lines and its tax rows never change, but for the operational columns.
+export const rtInvoice = tenantSchema.table(
+  'rt_invoice',
+  {
+    ...systemColumns,
+    kind: text('kind').notNull().default('invoice'),
+    status: text('status').notNull().default('draft'),
+    number: text('number'),
+    legalEntityId: uuid('legal_entity_id'),
+    customerId: uuid('customer_id'),
+    creditsId: uuid('credits_id'),
+    issueDate: date('issue_date'),
+    deliveryDate: date('delivery_date'),
+    dueDate: date('due_date'),
+    currency: text('currency'),
+    buyerReference: text('buyer_reference'),
+    orderReference: text('order_reference'),
+    note: text('note'),
+    buyerName: text('buyer_name'),
+    buyerVatNumber: text('buyer_vat_number'),
+    buyerRegistrationNumber: text('buyer_registration_number'),
+    buyerCountry: text('buyer_country'),
+    buyerPeppolId: text('buyer_peppol_id'),
+    buyerAddress: text('buyer_address'),
+    buyerEmail: text('buyer_email'),
+    sellerName: text('seller_name'),
+    sellerVatNumber: text('seller_vat_number'),
+    sellerRegistrationNumber: text('seller_registration_number'),
+    sellerCountry: text('seller_country'),
+    sellerPeppolId: text('seller_peppol_id'),
+    paymentAccount: text('payment_account'),
+    paymentReference: text('payment_reference'),
+    sellerAddress: text('seller_address'),
+    exchangeRate: rate('exchange_rate'),
+    netTotal: bigint('net_total', { mode: 'number' }),
+    netTotalCurrency: text('net_total_currency'),
+    taxTotal: bigint('tax_total', { mode: 'number' }),
+    taxTotalCurrency: text('tax_total_currency'),
+    total: bigint('total', { mode: 'number' }),
+    totalCurrency: text('total_currency'),
+    netTotalBase: bigint('net_total_base', { mode: 'number' }),
+    netTotalBaseCurrency: text('net_total_base_currency'),
+    taxTotalBase: bigint('tax_total_base', { mode: 'number' }),
+    taxTotalBaseCurrency: text('tax_total_base_currency'),
+    totalBase: bigint('total_base', { mode: 'number' }),
+    totalBaseCurrency: text('total_base_currency'),
+    paidAmount: bigint('paid_amount', { mode: 'number' }),
+    paidAmountCurrency: text('paid_amount_currency'),
+    creditedAmount: bigint('credited_amount', { mode: 'number' }),
+    creditedAmountCurrency: text('credited_amount_currency'),
+    openAmount: bigint('open_amount', { mode: 'number' }),
+    openAmountCurrency: text('open_amount_currency'),
+    paymentState: text('payment_state'),
+    renderState: text('render_state'),
+    deliveryState: text('delivery_state'),
+    postedAt: at('posted_at'),
+    postedBy: uuid('posted_by'),
+    extra: jsonb('extra').notNull().default({}),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('rt_invoice_version_min', sql`${t.version} >= 1`),
+    check('rt_invoice_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
+    check('rt_invoice_kind_check', sql`${t.kind} in ('invoice', 'credit_note')`),
+    check('rt_invoice_status_check', sql`${t.status} in ('draft', 'posted', 'reversed')`),
+    check('rt_invoice_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('rt_invoice_payment_state_check', sql`${t.paymentState} in ('open', 'partial', 'paid')`),
+    check('rt_invoice_render_state_check', sql`${t.renderState} in ('pending', 'done', 'failed')`),
+    check(
+      'rt_invoice_delivery_state_check',
+      sql`${t.deliveryState} in ('sending', 'sent', 'delivered', 'failed')`,
+    ),
+    check(
+      'rt_invoice_net_total_pair',
+      sql`(${t.netTotal} is null) = (${t.netTotalCurrency} is null)`,
+    ),
+    check(
+      'rt_invoice_tax_total_pair',
+      sql`(${t.taxTotal} is null) = (${t.taxTotalCurrency} is null)`,
+    ),
+    check('rt_invoice_total_pair', sql`(${t.total} is null) = (${t.totalCurrency} is null)`),
+    check(
+      'rt_invoice_net_total_base_pair',
+      sql`(${t.netTotalBase} is null) = (${t.netTotalBaseCurrency} is null)`,
+    ),
+    check(
+      'rt_invoice_tax_total_base_pair',
+      sql`(${t.taxTotalBase} is null) = (${t.taxTotalBaseCurrency} is null)`,
+    ),
+    check(
+      'rt_invoice_total_base_pair',
+      sql`(${t.totalBase} is null) = (${t.totalBaseCurrency} is null)`,
+    ),
+    check(
+      'rt_invoice_paid_amount_pair',
+      sql`(${t.paidAmount} is null) = (${t.paidAmountCurrency} is null)`,
+    ),
+    check(
+      'rt_invoice_credited_amount_pair',
+      sql`(${t.creditedAmount} is null) = (${t.creditedAmountCurrency} is null)`,
+    ),
+    check(
+      'rt_invoice_open_amount_pair',
+      sql`(${t.openAmount} is null) = (${t.openAmountCurrency} is null)`,
+    ),
+    index('rt_invoice_type_idx').on(t.tenantId, t.typeId, t.id).where(sql`${t.deletedAt} is null`),
+    index('rt_invoice_owner_idx')
+      .on(t.tenantId, t.typeId, t.ownerId)
+      .where(sql`${t.deletedAt} is null`),
+    uniqueIndex('rt_invoice_number_key')
+      .on(t.tenantId, t.legalEntityId, t.number)
+      .where(sql`${t.number} is not null`),
+    index('rt_invoice_credits_idx')
+      .on(t.tenantId, t.creditsId)
+      .where(sql`${t.creditsId} is not null`),
+    index('rt_invoice_open_idx')
+      .on(t.tenantId, t.legalEntityId, t.dueDate)
+      .where(sql`${t.status} = 'posted' and ${t.deletedAt} is null`),
+  ],
+);
+
+export const rtInvoiceLine = tenantSchema.table(
+  'rt_invoice_line',
+  {
+    ...systemColumns,
+    invoiceId: uuid('invoice_id'),
+    position: numeric('position'),
+    productId: uuid('product_id'),
+    description: text('description'),
+    quantity: numeric('quantity'),
+    unit: text('unit'),
+    unitPrice: bigint('unit_price', { mode: 'number' }),
+    unitPriceCurrency: text('unit_price_currency'),
+    discountPercent: numeric('discount_percent'),
+    taxCode: text('tax_code'),
+    supply: text('supply').default('services'),
+    netAmount: bigint('net_amount', { mode: 'number' }),
+    netAmountCurrency: text('net_amount_currency'),
+    netBase: bigint('net_base', { mode: 'number' }),
+    netBaseCurrency: text('net_base_currency'),
+    taxCategory: text('tax_category'),
+    taxRate: taxRate('tax_rate'),
+    extra: jsonb('extra').notNull().default({}),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('rt_invoice_line_version_min', sql`${t.version} >= 1`),
+    check('rt_invoice_line_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
+    check(
+      'rt_invoice_line_unit_check',
+      sql`${t.unit} in ('C62', 'HUR', 'DAY', 'MON', 'KGM', 'MTR', 'LTR', 'KWH')`,
+    ),
+    check('rt_invoice_line_supply_check', sql`${t.supply} in ('goods', 'services')`),
+    check(
+      'rt_invoice_line_unit_price_pair',
+      sql`(${t.unitPrice} is null) = (${t.unitPriceCurrency} is null)`,
+    ),
+    check(
+      'rt_invoice_line_net_amount_pair',
+      sql`(${t.netAmount} is null) = (${t.netAmountCurrency} is null)`,
+    ),
+    check(
+      'rt_invoice_line_net_base_pair',
+      sql`(${t.netBase} is null) = (${t.netBaseCurrency} is null)`,
+    ),
+    index('rt_invoice_line_type_idx')
+      .on(t.tenantId, t.typeId, t.id)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_invoice_line_owner_idx')
+      .on(t.tenantId, t.typeId, t.ownerId)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_invoice_line_parent_idx')
+      .on(t.tenantId, t.invoiceId)
+      .where(sql`${t.deletedAt} is null`),
+  ],
+);
+
+export const rtInvoiceTax = tenantSchema.table(
+  'rt_invoice_tax',
+  {
+    ...systemColumns,
+    invoiceId: uuid('invoice_id'),
+    taxCode: text('tax_code'),
+    category: text('category'),
+    rate: taxRate('rate'),
+    taxable: bigint('taxable', { mode: 'number' }),
+    taxableCurrency: text('taxable_currency'),
+    tax: bigint('tax', { mode: 'number' }),
+    taxCurrency: text('tax_currency'),
+    taxableBase: bigint('taxable_base', { mode: 'number' }),
+    taxableBaseCurrency: text('taxable_base_currency'),
+    taxBase: bigint('tax_base', { mode: 'number' }),
+    taxBaseCurrency: text('tax_base_currency'),
+    exemptionCode: text('exemption_code'),
+    exemptionText: text('exemption_text'),
+    extra: jsonb('extra').notNull().default({}),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('rt_invoice_tax_version_min', sql`${t.version} >= 1`),
+    check('rt_invoice_tax_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
+    check(
+      'rt_invoice_tax_taxable_pair',
+      sql`(${t.taxable} is null) = (${t.taxableCurrency} is null)`,
+    ),
+    check('rt_invoice_tax_tax_pair', sql`(${t.tax} is null) = (${t.taxCurrency} is null)`),
+    check(
+      'rt_invoice_tax_taxable_base_pair',
+      sql`(${t.taxableBase} is null) = (${t.taxableBaseCurrency} is null)`,
+    ),
+    check(
+      'rt_invoice_tax_tax_base_pair',
+      sql`(${t.taxBase} is null) = (${t.taxBaseCurrency} is null)`,
+    ),
+    index('rt_invoice_tax_type_idx')
+      .on(t.tenantId, t.typeId, t.id)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_invoice_tax_owner_idx')
+      .on(t.tenantId, t.typeId, t.ownerId)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_invoice_tax_parent_idx')
+      .on(t.tenantId, t.invoiceId)
+      .where(sql`${t.deletedAt} is null`),
+  ],
+);
+
+export const documentRenders = tenantSchema.table(
+  'document_renders',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    documentId: uuid('document_id').notNull(),
+    kind: text('kind').notNull(),
+    fileId: uuid('file_id').notNull(),
+    contentType: text('content_type').notNull(),
+    bytes: bigint('bytes', { mode: 'number' }).notNull(),
+    sha256: text('sha256').notNull(),
+    pdfa: boolean('pdfa'),
+    usedFieldIds: uuid('used_field_ids').array().notNull().default(sql`'{}'::uuid[]`),
+    issues: jsonb('issues').notNull().default([]),
+    renderedBy: uuid('rendered_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    unique('document_renders_document_kind_key').on(t.tenantId, t.documentId, t.kind),
+    check('document_renders_kind_check', sql`${t.kind} ~ '^[a-z][a-z0-9_]{0,19}$'`),
+    check('document_renders_bytes_check', sql`${t.bytes} >= 0`),
+  ],
+);
+
 // Invoicing settings, one row per legal entity (part 15, design 3.3, migration
 // 1521_invoicing_settings). An entity without a row has the defaults.
 export const invoicingSettings = tenantSchema.table(

@@ -239,6 +239,54 @@ async function guardTableChanged(ctx: RestoreGuardContext, table: string): Promi
   })) as boolean;
 }
 
+/**
+ * The rows of the `guard` tables as the swap finds them, each table's rows locked first so that no
+ * change of them commits until the swap ends. A table the role may not update has no lock: no
+ * app role changes its rows.
+ */
+export async function lockedGuardPrints(
+  query: Query,
+  tables: readonly string[],
+  tenantId: string,
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const table of tables) {
+    if (!TABLE.test(table)) throw new TypeError(`lockedGuardPrints: "${table}" is not a name`);
+    const [may] = await query(
+      `select has_table_privilege(to_regclass(format('tenant.%I', $1::text)), 'UPDATE') as lock`,
+      [table],
+    );
+    if (may?.lock === true) {
+      await query(
+        `select count(*)::int as n
+           from (select 1 from tenant."${table}" t where t.tenant_id = $1::uuid
+                  order by t.ctid for update) l`,
+        [tenantId],
+      );
+    }
+    out.set(table, await fingerprint(query, table, tenantId, []));
+  }
+  return out;
+}
+
+/**
+ * The first `guard` table that a swap did not leave exactly as `before` had it, or null. A row
+ * written after `before` was read and then deleted by the swap shows in `deleted`, the rows the
+ * swap deleted per table.
+ */
+export async function guardTableRewound(
+  query: Query,
+  before: ReadonlyMap<string, string>,
+  deleted: (table: string) => number,
+  tenantId: string,
+): Promise<string | null> {
+  for (const [table, print] of before) {
+    if (deleted(table) !== Number(print.split(':', 1)[0])) return table;
+    if ((await fingerprint(query, table, tenantId, [])) !== print) return table;
+  }
+  return null;
+}
+
 /** The refusal of a run whose tenant's records are being moved to the split table. */
 export const RECORDS_COPYING = 'records_copying';
 
