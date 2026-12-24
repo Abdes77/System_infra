@@ -246,7 +246,7 @@ interface Seen {
   at: number;
   /** The user menu's text; null while the shell is not drawn. */
   menu: string | null;
-  /** The email of the shell's `me`, and of the watched runtime's own `me`. */
+  /** Whom the shell's `me` names (by email; staff by role), and the watched runtime's own `me`. */
   shell: string | null;
   runtime: string | null;
   /** The words of the first person in the watched part of the page, and in the runtime's cache. */
@@ -269,7 +269,7 @@ async function watch(page: Page, words: string[], where: typeof SHELL): Promise<
   await page.evaluate(
     async ({ words, where }) => {
       type Query = { queryKey: unknown[]; state: { data: unknown } };
-      type Known = { user?: { email: string }; email?: string };
+      type Known = { user?: { email: string }; roleKey?: string };
       type Client = {
         getQueryData(key: string[]): Known | undefined;
         getQueryCache(): { getAll(): Query[]; subscribe(listener: () => void): void };
@@ -288,10 +288,10 @@ async function watch(page: Page, words: string[], where: typeof SHELL): Promise<
         }
         return null;
       };
-      // The app's `me` names a `user`; the staff console's is the staff member.
-      const emailOf = (client?: Client | null) => {
+      // The app's `me` names a `user`; the staff console's has the role, another for each of the two.
+      const nameOf = (client?: Client | null) => {
         const me = client?.getQueryData(['me']);
-        return me?.user?.email ?? me?.email ?? null;
+        return me?.user?.email ?? me?.roleKey ?? null;
       };
       const wordsIn = (text: string) => words.filter((word) => text.includes(word));
       const started = Date.now();
@@ -308,8 +308,8 @@ async function watch(page: Page, words: string[], where: typeof SHELL): Promise<
         return {
           at: Date.now() - started,
           menu: document.querySelector('[data-slot="user-menu"]')?.textContent ?? null,
-          shell: emailOf(queryClient),
-          runtime: emailOf(client),
+          shell: nameOf(queryClient),
+          runtime: nameOf(client),
           shown: wordsIn(document.querySelector(where.text)?.textContent ?? ''),
           held: wordsIn(JSON.stringify(rows.map((q) => q.state.data ?? null))),
         };
@@ -642,7 +642,7 @@ test('the staff console: another staff member signs in, and nothing of the first
   await signInStaff(second, 'support');
   await second.close();
   expect(await seenNow(page)).toMatchObject({
-    shell: STAFF.owner.email,
+    shell: 'owner',
     shown: [STAFF.owner.email],
     held: [STAFF.owner.email],
   });
@@ -654,9 +654,9 @@ test('the staff console: another staff member signs in, and nothing of the first
     .first()
     .getByRole('link', { name: 'Tenants', exact: true })
     .click();
-  await expect.poll(async () => (await seenNow(page)).shell).toBe(STAFF.support.email);
+  await expect.poll(async () => (await seenNow(page)).shell).toBe('support');
   await expect(page.getByRole('heading', { name: 'Tenants' })).toBeVisible();
   await expect(page.locator('[data-slot="sidebar"]').first()).toBeVisible();
-  await neverPainted(page, STAFF.support.email);
+  await neverPainted(page, 'support');
   expect(await seenNow(page)).toMatchObject({ shown: [], held: [] });
 });
