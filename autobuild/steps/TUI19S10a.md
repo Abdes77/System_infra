@@ -83,3 +83,15 @@ A change set goes through a real server into a template, out to a customer in wa
 ## Before the full verify (chain D, 24 December 2026)
 
 The local test database `erp_test` grows with every run and makes cases hit their time limits (`autobuild/FINDINGS.md` line 194). Directly before every full `pnpm verify`, builder and reviewer alike, with no test run and no server of this container still running, under `flock /tmp/erp-test.lock`: drop the database `erp_test` (only this one: it holds nothing but leftovers of test runs), then `pnpm db:setup` and `pnpm db:migrate`. Do it also before a red time limit is called "load". Nothing else runs beside a verify. The report gives the seconds of the verify.
+
+## The alert of a double subscription (chain D, 24 December 2026, from TUI08S12a)
+
+TUI08 adds a kind of row to `platform.alerts`, shown by the existing `alerts.list`: rule and code `billing_duplicate`, key `billing_duplicate:<subscription id>`, subject the tenant, params `tenantId`, `keptSubscriptionId`, `duplicateSubscriptionId`, `invoiceId` (or `none`), `state`: `not_cancelled_yet` (critical), `cancelled` (warning; open until staff have refunded), `kept` (resolved: the second became the subscription because the first had ended). When this was written it was not reviewed: before you start, read the newest names in `git show origin/claude/final-build-tui08` (after `git fetch origin claude/final-build-tui08`); if they are not there, build on the names above and say so under "For the chain session".
+
+- The alerts page and the customer's health tab say what staff have to DO, per state, from the catalog, for example: refund invoice <id> in Stripe, then acknowledge. `invoiceId` `none` has a sentence of its own and never shows the word "none" as an invoice.
+- Both subscription ids and the invoice id can be copied by mouse and keyboard, and a screen reader hears that they were copied.
+- Staff can only acknowledge it. The page sends nothing to Stripe and offers no refund button.
+- An unknown state shows the state as it is, never an empty row.
+- Component tests: each state, `none`, an unknown state, copying. No browser seconds for it.
+
+TUI08 brings three kinds, not one (chain D, 03:28 UTC); the rules above hold for each, with their own sentence of what to do: `billing_duplicate` (as above), `billing_unattached` (critical: a customer pays and has nothing for it; the platform does not cancel it) and `billing_unprovisioned` (a paid signup whose workspace could not be made; closed once it exists). Take their exact fields from TUI08's branch or from the lines the orchestrator adds here.
