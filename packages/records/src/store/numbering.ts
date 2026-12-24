@@ -38,7 +38,7 @@ import { OPTION_ID } from '../model/schema.ts';
 import { fieldSql } from '../sql/field-sql.ts';
 import { afterSave, type WriteChanges } from './after-write.ts';
 import {
-  changedComputed,
+  computedPatch,
   computedSets,
   computeStored,
   hasStored,
@@ -378,7 +378,9 @@ function numberChange(
       // 4.7), and written in this change.
       const stored: Values = before.vals ?? {};
       const computed = hasStored(ctx.schema, type)
-        ? changedComputed(
+        ? await computedPatch(
+            tx,
+            type,
             stored,
             computeStored(
               { schema: ctx.schema, now, actor },

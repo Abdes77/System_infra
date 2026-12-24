@@ -6,7 +6,7 @@
 // can plant an error, and so an account gets its pack: no caller sends `pack_id`, and the step that
 // fills it in a save comes later (T18LS08b).
 import type { Change, TenantDb, TenantWriteTx, TestTenant } from '@erp/db';
-import { getTenantDb, ValidationError } from '@erp/db';
+import { commitChange, getTenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -20,16 +20,20 @@ import {
   newBooksEntity,
   POST,
 } from '../../../db/test/ledger/support.ts';
+import type { FieldDef } from '../../src/contract.ts';
 import {
   type AccessPolicy,
+  applyDeleteRules,
   createRecordStore,
   databaseRefusal,
   dropSystem,
+  fillNumbers,
   type RecordTypeDef,
   type SchemaView,
   type TypePolicy,
+  writeComputed,
 } from '../../src/index.ts';
-import { isSystemField } from '../../src/model/index.ts';
+import { isSystemField, schemaIssues } from '../../src/model/index.ts';
 import { systemPolicy } from '../../src/system.ts';
 import { fieldOf, typeByKey } from '../documents/support.ts';
 import { ledgerSchema } from './support.ts';
@@ -626,6 +630,69 @@ describe('a cleared column that takes no null', () => {
     expect(none('rt_ledger_account', 'number')?.issues).toEqual(
       refused(w.at('number'), 'required'),
     );
+  });
+
+  it('ledger cleared: an empty result of a formula is the default, in a save and in each system write', async () => {
+    const [serial, partner] = [newId(), newId()];
+    const w = await world((schema) => {
+      const { fields } = typeByKey(schema, 'ledger_account');
+      const sru = fields.find((f) => f.key === 'sru_code') as FieldDef;
+      sru.computed = { formula: 'IF(tax_code = "X", "7281", "")' };
+      const targetTypeId = typeByKey(schema, 'company').id;
+      fields.push({ id: serial, key: 'serial', type: 'text' });
+      fields.push({ id: partner, key: 'partner', type: 'reference', targetTypeId });
+    });
+    expect(schemaIssues(w.schema)).toEqual([]);
+    const sru = w.at('sru_code');
+    const company = typeByKey(w.schema, 'company').id;
+    const target = await w.store.create(company, { values: {} });
+    const { id } = await w.store.create(w.account.id, {
+      values: { ...(w.accountOf({ tax_code: 'X' }) as Sent), [partner]: target.id } as never,
+    });
+    expect((await w.rowOf(id))?.sru_code).toBe('7281');
+    // The save of a person that empties the result, and one that leaves it empty.
+    expect((await w.change(id, { tax_code: 'Y' })).values[sru]).toBe('');
+    expect((await w.change(id, { name: 'Cash' }, 2)).values[sru]).toBe('');
+    // The recalculation: a value goes, an empty one is no change.
+    const stale = () =>
+      w.owner((c) =>
+        must(c, `update tenant.rt_ledger_account set sru_code = '7281' where id = $1::uuid`, [id]),
+      );
+    await stale();
+    const recalc = () =>
+      commitChange(w.db, {
+        actor,
+        action: 'test.recalc',
+        object: { kind: 'type', id: w.account.id },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: (tx) => writeComputed(tx, w.account, [{ id, values: { [sru]: null } }]),
+        audit: () => null,
+        events: () => [{ topic: 'test.recalc', payload: {} }],
+      });
+    expect(await recalc()).toEqual([id]);
+    expect((await w.rowOf(id))?.sru_code).toBe('');
+    expect(await recalc()).toEqual([]);
+    // The number of an older record.
+    await stale();
+    const numbered = structuredClone(w.schema);
+    const field = typeByKey(numbered, 'ledger_account').fields.find((f) => f.id === serial);
+    (field as FieldDef).autoNumber = { prefix: 'A-' };
+    const filled = await fillNumbers({ db: w.db, schema: numbered }, { fieldId: serial, limit: 5 });
+    expect(filled.handled).toBe(1);
+    expect(await w.rowOf(id)).toMatchObject({ sru_code: '', version: 4 });
+    // A deleted record the account points at.
+    await stale();
+    await w.store.remove(company, target.id, { expectedVersion: 1 });
+    await applyDeleteRules(
+      { db: w.db, schema: w.schema },
+      { typeId: company, recordId: target.id, limit: 5 },
+    );
+    expect(await w.rowOf(id)).toMatchObject({
+      sru_code: '',
+      version: 5,
+      extra: { [serial]: 'A-00001' },
+    });
   });
 
   it('ledger cleared: an update that clears nothing reads no defaults', async () => {

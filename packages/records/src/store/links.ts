@@ -23,7 +23,7 @@ import type {
   Values,
 } from '../contract.ts';
 import { afterRemove, afterSave } from './after-write.ts';
-import { changedComputed, computedSets, computeStored, hasStored, systemRow } from './computed.ts';
+import { computedPatch, computedSets, computeStored, hasStored, systemRow } from './computed.ts';
 import { rowColumns, tableOf, type toRow, UUID } from './get.ts';
 import type { VersionRow } from './history.ts';
 
@@ -402,7 +402,9 @@ function clearChange(
       const at = sys.now().toISOString();
       // A `save` field that reads a cleared reference is computed again on the new row.
       const computed = hasStored(sys.schema, p.from)
-        ? changedComputed(
+        ? await computedPatch(
+            tx,
+            p.from,
             vals,
             computeStored(sys, p.from, systemRow(p.from, before, patch, at), { system: true }),
           )

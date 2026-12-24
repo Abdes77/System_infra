@@ -194,8 +194,9 @@ export async function tableDefaults(tx: TenantWriteTx, type: RecordTypeDef): Pro
  * The patch of an update with the column's default for each field it clears whose column takes no
  * null: no value there is the default, as on a create that names none (records.md §6.9). A column
  * without a default keeps the null, which the database refuses (`required`, below). Asked before
- * the merge rule, so it, the formulas, the rules and the history see the value that is stored. No
- * statement unless a field of a typed table is cleared; a money column is never `not null`.
+ * the merge rule, so it, the formulas, the rules and the history see the value that is stored; and
+ * for the empty results of computed fields (`computedPatch`). No statement unless a field of a typed
+ * table is cleared; a money column is never `not null`.
  */
 export async function clearedToDefaults(
   tx: TenantWriteTx,

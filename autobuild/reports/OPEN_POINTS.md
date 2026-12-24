@@ -60,3 +60,9 @@ Written by the orchestrator from each closed step's report and review; read by T
 ## From the chain session, 24 December 00:26 UTC (orders 165, 166)
 - Orchestrator: rebuild `erp_test` in the gap before each build and review (drop, `pnpm db:setup`, `pnpm db:migrate --target test`), nothing running meanwhile. Note whether the full verify gets shorter (before: 1,250 to 1,700 s).
 - At the next merge of main: await every promise in test code, never silence the lint rule; a new isolation test file (T18LS15) goes into a list of `tools/kpi/k1-selftest.mjs` or `LEFT_OUT` with a reason; `.dependency-cruiser.cjs` keeps main's structure, our entries in the folder's rule; run ALL of packages/server's tests (field types hold `legalEntity`).
+
+## T18LS04
+- For T18LS08b (brief): until it fills `pack_id`, a `create` of an account through the store ends in a raw 23502.
+- For T18LS09 and T18LS10 (briefs): `DOCUMENT_TRANSITION` is NOT mapped; T15D throws it on as a raw error. Their own checks must refuse a wrong state first; a race has to end in a clean code.
+- `packages/builder/src/schema-editor/model.ts` keeps an equal copy of the option-id pattern `OPTION_ID` (for T18LS21).
+- Next merge of main (from the chain session, 02:27 UTC; main 3dc414200 or later, never in the middle of a step): new required input `calendarBusy` in tests that call the audit or schedule procedures; main's restore kinds are 56 restore, 59 keep, 2 counters, 3 transient, 3 guard, ours are added to them (3 restore, 2 guard, with T15D's 1 keep and 4 guard); `connectors/uses.ts` names every table with a `connection_id`; a fake that a test closes gives the shared one back; tenancy.md has 6.8 and 6.9; `afterAnswer()` for every sign-in mail; a stored import line carries only commandId, cells and version. Then the whole of packages/server's tests on a rebuilt `erp_test`.

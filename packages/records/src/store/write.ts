@@ -41,8 +41,8 @@ import { afterRemove, afterSave, type WriteChanges } from './after-write.ts';
 import { withCommand } from './commands.ts';
 import {
   applyDefaults,
-  changedComputed,
   checkRules,
+  computedPatch,
   computeStored,
   dropComputed,
   hasRules,
@@ -639,7 +639,8 @@ export async function update(
         });
         if (hasStored(ctx.schema, type)) {
           const computed = computeStored(ctx, type, merged(plan.apply));
-          patch = dropSystem(type, { ...plan.apply, ...changedComputed(stored, computed) });
+          const changed = await computedPatch(tx, type, stored, computed);
+          patch = dropSystem(type, { ...plan.apply, ...changed });
         }
         // The rules hold on the merged row with its computed values, a stored value the patch
         // did not send included; one that does not refuses the update, the row unchanged.

@@ -75,6 +75,7 @@ import type { SystemWriteContext } from './links.ts';
 import { list } from './list.ts';
 import { sameValue } from './merge.ts';
 import { syncSearchIndexMany } from './search.ts';
+import { clearedToDefaults } from './system-fields.ts';
 import { totals } from './totals.ts';
 
 /** Where a query names a field that is not ready (records.md §2.4). */
@@ -592,7 +593,7 @@ export function systemRow(
  * The values of `computed` that differ from the stored values `stored` (a removal only where a
  * value is stored), as a patch.
  */
-export function changedComputed(
+function changedComputed(
   stored: Values,
   computed: Record<string, FieldValue | null>,
 ): Record<string, FieldValue | null> {
@@ -601,6 +602,20 @@ export function changedComputed(
     if (!sameValue(stored[fieldId] ?? null, value)) out[fieldId] = value;
   }
   return out;
+}
+
+/**
+ * `changedComputed` as a write of a row of `type` stores it: an empty result for a column that
+ * takes no null is the default of the column (records.md §6.9).
+ */
+export async function computedPatch(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  stored: Values,
+  computed: Record<string, FieldValue | null>,
+): Promise<Record<string, FieldValue | null>> {
+  const changed = changedComputed(stored, computed);
+  return changedComputed(stored, await clearedToDefaults(tx, type, changed));
 }
 
 const SET_IDENT = /^[a-z][a-z0-9_]{0,62}$/;
@@ -720,6 +735,16 @@ export async function writeComputed(
     [type.id, [...new Set(wanted.map((c) => c.id))]],
   );
   const stored = new Map<string, Values>(rows.map((r) => [r.id, r.vals ?? {}]));
+  // An empty result for a column that takes no null is its default (`computedPatch`), asked once
+  // for all the changes.
+  const empty: ComputedChange['values'] = {};
+  for (const { values } of wanted) {
+    for (const [fieldId, value] of Object.entries(values))
+      if (value === null) empty[fieldId] = null;
+  }
+  const defaults = await clearedToDefaults(tx, type, empty);
+  const storedForm = (values: ComputedChange['values']) =>
+    Object.fromEntries(Object.entries(values).map(([f, v]) => [f, v ?? defaults[f] ?? null]));
   const copying = type.storage === 'json' && currentTenantStorage().records === 'copying';
   // The changes in rounds that name each record once: a record named by several changes gets
   // them one after another, each over the values the one before it left. Each round is one
@@ -743,7 +768,7 @@ export async function writeComputed(
     for (const { change, at } of round) {
       const before = stored.get(change.id);
       if (before === undefined) continue;
-      const patch = changedComputed(before, change.values);
+      const patch = changedComputed(before, storedForm(change.values));
       if (Object.keys(patch).length > 0) patches.push({ id: change.id, at, patch });
     }
     if (patches.length === 0) continue;
