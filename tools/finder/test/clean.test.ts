@@ -3,6 +3,7 @@
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { type DeleteObjectsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { connect } from '../../../packages/db/src/migrate.ts';
 import {
@@ -205,6 +206,63 @@ describe('cleanReleases', () => {
     await expect(result).rejects.toThrow(FinderLockLostError);
     expect(lines).toEqual([]);
     for (const release of REMOVED.slice(1)) isWhole(release);
+  });
+});
+
+describe('a clean-up that loses the lock between two lots of the bucket', () => {
+  /** A bucket that lists 2,500 files of a release and tells of every lot that is removed. */
+  function bucket(onLot: (lot: number) => Promise<void>) {
+    const files = new Set<string>();
+    let lots = 0;
+    const client = {
+      async send(command: unknown) {
+        if (command instanceof ListObjectsV2Command)
+          return { Contents: [...files].map((Key) => ({ Key })) };
+        const { Delete } = (command as DeleteObjectsCommand).input;
+        for (const { Key } of Delete?.Objects ?? []) files.delete(Key as string);
+        lots += 1;
+        await onLot(lots);
+        return {};
+      },
+    };
+    const env = {
+      FINDER_S3_BUCKET: 'b',
+      FINDER_S3_ACCESS_KEY_ID: 'k',
+      FINDER_S3_SECRET_ACCESS_KEY: 's',
+    };
+    return { files, lots: () => lots, store: openFinderStore(env, { client }) };
+  }
+
+  it('removes no file of an import of that release that began meanwhile', async () => {
+    const release = '2000-01-01.0';
+    await imported(release);
+    await imported('2000-02-01.0');
+    await usedInTurn('2000-02-01.0');
+    const names = Array.from({ length: 2500 }, (_, i) => `p/finder/places/${release}/SE/${i}`);
+    const own = bucket(async (lot) => {
+      if (lot > 1) return;
+      await cutLock(admin);
+      await lockIsFree(admin);
+      // Another run takes the lock and brings the release anew, under the same names.
+      await withFinderLock(connection(), async () => {
+        await put(release, 'importing');
+        for (const name of names) own.files.add(name);
+        await put(release, 'ready');
+      });
+    });
+    for (const name of names) own.files.add(name);
+    const lines: string[] = [];
+    await expect(
+      cleanReleases({
+        sql: connection(),
+        store: own.store,
+        log: (line: string) => lines.push(line),
+      }),
+    ).rejects.toThrow(FinderLockLostError);
+    expect(own.lots()).toBe(1);
+    expect(own.files.size).toBe(names.length);
+    expect(lines).toEqual([]);
+    expect(await rowOf(admin, release)).toMatchObject({ state: 'ready', cleaned_at: null });
   });
 });
 

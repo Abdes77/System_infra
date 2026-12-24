@@ -71,6 +71,9 @@ function checkPut(key, bytes, sha256) {
  * The store of the import. With `FINDER_S3_BUCKET` the bucket, else (never in production) the
  * folder `FILES_DIR` or `.tmp/objects`, in the layout the app's local store reads.
  *
+ * `removeRelease(release, before)` waits for `before` ahead of every request that removes files (in
+ * the folder: once), also of one that is tried again. When it throws, nothing more is removed.
+ *
  * @param {Record<string, string | undefined>} env
  * @param {{ client?: { send(command: unknown): Promise<unknown> } }} [options]
  */
@@ -151,10 +154,11 @@ function folderStore(dir) {
         await rm(temp, { force: true });
       }
     },
-    async removeRelease(release) {
+    async removeRelease(release, before = () => {}) {
       const folder = join(dir, releasePrefix(release));
       const entries = await readdir(folder, { recursive: true, withFileTypes: true }).catch(absent);
       if (!entries) return 0;
+      await before();
       await rm(folder, { recursive: true, force: true });
       // A `.part` is what a stopped put left behind, not a file of the release.
       return entries.filter((e) => !e.isDirectory() && !e.name.endsWith('.part')).length;
@@ -197,10 +201,11 @@ const wait = (tried) => new Promise((done) => setTimeout(done, WAIT_MS * tried))
 function s3Store(bucket, client) {
   /**
    * Sends and reads the answer, at most `TRIES` times for a passing reason. A function as command
-   * makes a new one for every try.
+   * makes a new one for every try. What `before` throws ends it, as it is.
    */
-  const send = async (action, command, answer = (out) => out) => {
+  const send = async (action, command, answer = (out) => out, before = () => {}) => {
     for (let tried = 1; ; tried += 1) {
+      await before();
       try {
         return await answer(await client.send(typeof command === 'function' ? command() : command));
       } catch (e) {
@@ -221,7 +226,7 @@ function s3Store(bucket, client) {
   };
 
   /** One lot, at most `TRIES` requests in all; files that failed for a passing reason go again. */
-  const removeLot = async (keys) => {
+  const removeLot = async (keys, before) => {
     let left = keys;
     await send(
       'remove',
@@ -240,6 +245,7 @@ function s3Store(bucket, client) {
         const first = errors.find((e) => !PASSING_NAMES.includes(e.Code)) ?? errors[0];
         throw Object.assign(new Error('delete answer'), { name: first.Code });
       },
+      before,
     );
   };
 
@@ -290,7 +296,7 @@ function s3Store(bucket, client) {
         }),
       );
     },
-    async removeRelease(release) {
+    async removeRelease(release, before) {
       const prefix = releasePrefix(release);
       const keys = [];
       let token;
@@ -310,7 +316,8 @@ function s3Store(bucket, client) {
         token = out?.IsTruncated ? out.NextContinuationToken : undefined;
         if (out?.IsTruncated && !token) throw failure('list', 'NoContinuationToken');
       } while (token);
-      for (let at = 0; at < keys.length; at += LOT) await removeLot(keys.slice(at, at + LOT));
+      for (let at = 0; at < keys.length; at += LOT)
+        await removeLot(keys.slice(at, at + LOT), before);
       return keys.length;
     },
   };

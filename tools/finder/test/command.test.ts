@@ -489,6 +489,43 @@ describe('the settings', () => {
       });
   });
 
+  it('never join the real bucket and an address of this machine', async () => {
+    const asked: string[] = [];
+    const refused = (address: string) => {
+      asked.push(address);
+      throw new Error('a test asked for a database');
+    };
+    for (const address of [
+      url,
+      'postgres://erp:hidden@127.0.0.2/erp',
+      'postgres://erp:hidden@[::1]:5432/erp',
+      'postgres://erp:hidden@db.invalid/erp?host=localhost',
+    ])
+      for (const argv of [importing(), ['--clean'], ['--clean', '--dry-run']])
+        expect(
+          await command(argv, {
+            env: { ...workflow(), MIGRATOR_PLATFORM_DATABASE_URL: address },
+            seams: { client: undefined, connect: refused },
+          }),
+        ).toMatchObject({
+          code: 1,
+          out: [],
+          err: [
+            expect.stringMatching(/FINDER_S3_BUCKET is set, but MIGRATOR_PLATFORM_DATABASE_URL/),
+          ],
+        });
+    expect(asked).toEqual([]);
+    // Nor a folder and a hosted database that only the driver's `?host=` names.
+    const env = {
+      ...localEnv,
+      MIGRATOR_PLATFORM_DATABASE_URL: 'postgres://erp:hidden@localhost/erp?host=db.invalid',
+    };
+    expect(await command(['--clean'], { env, seams: { connect: refused } })).toMatchObject({
+      code: 1,
+      err: ['finder:import: FINDER_S3_BUCKET is missing, and the database is not a local one'],
+    });
+  });
+
   it('name no host when the database cannot be reached or is a pooler', async () => {
     const at = (address: string) => ({
       env: { ...workflow(), MIGRATOR_PLATFORM_DATABASE_URL: address },
@@ -501,6 +538,9 @@ describe('the settings', () => {
         out: [],
         err: ['finder:import: failed with ECONNREFUSED'],
       });
+    expect((await command(importing(), at('postgres//erp:hidden@db/erp'))).err).toEqual([
+      'finder:import: MIGRATOR_PLATFORM_DATABASE_URL is not a valid address',
+    ]);
     const pooler = at('postgres://erp:hidden@db-pooler.invalid/erp');
     expect((await command(importing(), pooler)).err).toEqual([
       expect.stringMatching(/MIGRATOR_PLATFORM_DATABASE_URL is the address of a pooler/),

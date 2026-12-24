@@ -55,7 +55,6 @@ const RELEASE = /^20\d\d-\d\d-\d\d\.\d{1,3}$/;
 
 /** Takes up to 12 GB while a release is read; always the same, so that a killed run is tidied up. */
 const WORK_DIR = '.tmp/finder-import';
-const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]', ''];
 const BROKEN_SHOWN = 20;
 
 const LOCKED = 'the release is in use, or was and may be again; it is not imported anew';
@@ -239,6 +238,14 @@ function failedReport({ release, countries, finished, why }) {
 
 // ---------- what is done ----------
 
+/** Whether the server is on this machine. The driver takes `?host=` before the host of the address. */
+function isLocal(platformUrl) {
+  if (!URL.canParse(platformUrl)) refuse('MIGRATOR_PLATFORM_DATABASE_URL is not a valid address');
+  const { hostname, searchParams } = new URL(platformUrl);
+  const host = searchParams.get('host') || hostname;
+  return /^(|localhost|127\.[\d.]+|0\.0\.0\.0|\[?::1\]?|\/.*)$/i.test(host);
+}
+
 /** The address of the database and the store that belongs to it; `store` is null for a dry run. */
 function settings({ target, dryRun }, env, { client, store }) {
   const dbEnv = commandEnv(target, env);
@@ -251,9 +258,15 @@ function settings({ target, dryRun }, env, { client, store }) {
         'set MIGRATOR_PLATFORM_DATABASE_URL and leave --target out, or unset the bucket',
     );
   const { platformUrl } = loadDbEnv('migrator', dbEnv);
+  const local = isLocal(platformUrl);
+  // The same when the address itself is of this machine. Only a test's stand-in may be beside it.
+  if (bucket && local && !client)
+    refuse(
+      'FINDER_S3_BUCKET is set, but MIGRATOR_PLATFORM_DATABASE_URL is an address of this machine: ' +
+        'set the one of the hosted database, or unset the bucket',
+    );
   if (dryRun) return { platformUrl, store: null };
   // And the other way round: a hosted database would call files ready that lie on this machine.
-  const local = !URL.canParse(platformUrl) || LOCAL_HOSTS.includes(new URL(platformUrl).hostname);
   if (!bucket && !local) refuse('FINDER_S3_BUCKET is missing, and the database is not a local one');
   return { platformUrl, store: store ?? openFinderStore(env, { client }) };
 }

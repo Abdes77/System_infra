@@ -6386,3 +6386,5 @@ Settled while planning (23 December 2026); the steps add their lines below as `-
 - TLFCS13: `--if-new` does nothing with a `ready` or `old` release whose files were removed; it is not new, and importing it again is asked for by leaving the flag out. One that was still `importing` is imported.
 - TLFCS13: a report file is written only when an import began, also when it failed; `--dry-run` only prints it.
 - TLFCS13: `--clean --dry-run` reads by the same rule instead of calling `finder_catalogue_clean` in a transaction that is rolled back, so that it writes nothing and blocks nobody; a test compares the two.
+- TLFCS13: the import also refuses the bucket when the database's address is of this machine, a tunnel included; rejected: trusting that the address is the hosted one.
+- TLFCS13: the clean asks the database on the lock's connection before every delete request, also a retry, so that a run that lost its lock removes nothing more. One request already on its way (at most 1,000 files) still lands; the import's last check of its files finds that, unless it lands later still.

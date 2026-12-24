@@ -272,6 +272,29 @@ describe('the bucket', () => {
     expect(deletes).toBe(3);
   });
 
+  it('waits for `before` ahead of every delete, and removes nothing more once it throws', async () => {
+    const lost = new Error('the lock is lost');
+    const keys = Array.from({ length: 2500 }, (_, i) => `${PREFIX}NO/${i}`);
+    for (const passing of [false, true])
+      for (const allowed of [0, 1, 2]) {
+        const client = recording((command) => {
+          if (command instanceof ListObjectsV2Command)
+            return { Contents: keys.map((Key) => ({ Key })) };
+          // The same lot again and again, or one lot after the other.
+          if (passing) throw s3Error('SlowDown', 503);
+          return {};
+        });
+        let asked = 0;
+        const before = async () => {
+          asked += 1;
+          if (asked > allowed) throw lost;
+        };
+        await expect(open(client).removeRelease(RELEASE, before)).rejects.toBe(lost);
+        const deletes = client.sent.filter((c) => c instanceof DeleteObjectsCommand);
+        expect(deletes).toHaveLength(allowed);
+      }
+  });
+
   it('gives up on a delete after three tries', async () => {
     const client = listing(() => [{ Key: `${PREFIX}NO/b`, Code: 'InternalError' }]);
     await expect(open(client).removeRelease(RELEASE)).rejects.toThrow('InternalError');
@@ -384,6 +407,11 @@ describe('the folder', () => {
     await put(longer, 'd');
     mkdirSync(join(dir, 't/tenant'), { recursive: true });
     writeFileSync(join(dir, 't/tenant/file'), 'tenant');
+    const before = async () => {
+      throw new Error('the lock is lost');
+    };
+    await expect(local().removeRelease(RELEASE, before)).rejects.toThrow('the lock is lost');
+    expect(existsSync(join(dir, PREFIX))).toBe(true);
     expect(await local().removeRelease(RELEASE)).toBe(2);
     expect(existsSync(join(dir, PREFIX))).toBe(false);
     expect(await local().get(other)).toEqual(bytes('c'));

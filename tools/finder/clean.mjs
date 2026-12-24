@@ -14,7 +14,9 @@ import { FinderLockLostError, withFinderLock } from './lock.mjs';
  *
  * @param {{
  *   sql: import('postgres').Sql,
- *   store: { removeRelease(release: string): Promise<number> },
+ *   store: {
+ *     removeRelease(release: string, before: () => Promise<void>): Promise<number>,
+ *   },
  *   log?: (line: string) => void,
  * }} options `sql` from `connect` of `@erp/db`, as the owner of the tables
  * @returns {Promise<Cleaned[]>}
@@ -22,6 +24,13 @@ import { FinderLockLostError, withFinderLock } from './lock.mjs';
 export async function cleanReleases({ sql, store, log = () => {} }) {
   return withFinderLock(sql, async (held) => {
     const cleaned = [];
+    // Without the lock an import of the same release may have begun, whose files must stay. So the
+    // database answers before every lot that is removed, and no older answer counts.
+    const stillHeld = async () => {
+      await held.unsafe('select 1').catch((error) => {
+        throw new FinderLockLostError(error?.code);
+      });
+    };
     const rows = await held.unsafe(
       `select release from platform.finder_catalogues order by release collate "C"`,
     );
@@ -33,11 +42,9 @@ export async function cleanReleases({ sql, store, log = () => {} }) {
         [release],
       );
       if (answer?.may_go !== true) continue;
-      const files = await store.removeRelease(release);
-      // Without the lock an import of this release may have begun meanwhile: then it is not clean.
-      await held.unsafe('select 1').catch((error) => {
-        throw new FinderLockLostError(error?.code);
-      });
+      const files = await store.removeRelease(release, stillHeld);
+      // Lost during the last lot: then it is not known to be clean.
+      await stillHeld();
       cleaned.push({ release, files });
       log(`${release}: ${files} files removed`);
     }
