@@ -18,6 +18,25 @@ export const EDITED_KEYS = [
   'persona.aiDisclosure',
   'persona.aiDisclosureWording',
   'persona.aiQuestionAnswer',
+  'business.name',
+  'business.description',
+  'business.languages',
+  'business.timeZone',
+  'playbook.trade',
+  'playbook.usePriceNorms',
+  'prices',
+  // One key for each day, so a conflict and a refusal stand at the day they are about.
+  'hours.weekly.monday',
+  'hours.weekly.tuesday',
+  'hours.weekly.wednesday',
+  'hours.weekly.thursday',
+  'hours.weekly.friday',
+  'hours.weekly.saturday',
+  'hours.weekly.sunday',
+  'hours.usFederalHolidays',
+  'hours.holidays',
+  'hours.afterHoursMode',
+  'hours.afterHoursMessage',
 ] as const;
 export type EditedKey = (typeof EDITED_KEYS)[number];
 

@@ -3327,7 +3327,13 @@
       "invalid_value": "Choose one of the options.",
       "invalid_type": "This value is not valid here.",
       "invalid_format": "This is not written the way it has to be.",
-      "unrecognized_keys": "These settings hold something the server does not know. Reload the page and try again."
+      "unrecognized_keys": "These settings hold something the server does not know. Reload the page and try again.",
+      "close_before_open": "Closing must be later than opening.",
+      "overlap": "This period begins before the one above it ends.",
+      "invalid_date": "This is not a date.",
+      "date_missing": "Enter a date.",
+      "time_missing": "Enter a time.",
+      "amount_invalid": "Enter an amount as a number, with no more decimals than the currency has."
     },
     "conflict": {
       "reading": "Someone else changed this in the meantime. Reading the current version…",
@@ -3903,7 +3909,9 @@
       "intro": "Whether an AI answers your customers, on which channels, and how it presents itself.",
       "tabs": {
         "onOff": "On and off",
-        "manner": "Manner"
+        "manner": "Manner",
+        "business": "Your business",
+        "hours": "Opening hours"
       },
       "issues_one": "{{count}} problem",
       "issues_other": "{{count}} problems",
@@ -3999,6 +4007,125 @@
         "bot_name": "Insert the AI’s name",
         "business_name": "Insert the business name",
         "insertNamed": "{{variable}}: {{field}}"
+      }
+    },
+    "business": {
+      "name": {
+        "label": "Business name",
+        "help": "The name the AI speaks for. At most 100 characters."
+      },
+      "description": {
+        "label": "What you do",
+        "help": "What the business does and where, in your own words. At most 1,200 characters."
+      },
+      "languages": {
+        "label": "Languages",
+        "help": "The languages your business works in. Between 1 and 10.",
+        "pick": "Choose a language",
+        "add": "Add language",
+        "remove": "Remove {{language}}",
+        "last": "At least one language stays.",
+        "full": "10 languages is the most."
+      },
+      "timeZone": {
+        "label": "Time zone",
+        "help": "Your opening hours are read in this time zone."
+      },
+      "trade": {
+        "label": "Trade",
+        "help": "It chooses the general knowledge of your kind of work that the AI has. With no trade or one not in the list, it has general knowledge.",
+        "none": "No particular trade",
+        "roofing": "Roofing",
+        "hvac": "Heating and cooling",
+        "plumbing": "Plumbing",
+        "electrical": "Electrical work",
+        "remodeling": "Remodeling",
+        "other": "Another trade",
+        "name": "Name of your trade"
+      },
+      "priceNorms": {
+        "label": "Let the AI quote the trade’s typical price ranges",
+        "builtIn": "The built-in knowledge of a trade holds no prices, so this switch has no effect today. Your choice is kept.",
+        "published": "Where the published knowledge of your trade has typical price ranges, the AI may quote them as general figures, not as your prices."
+      },
+      "prices": {
+        "title": "Your prices",
+        "help": "Prices the AI may quote, at most 50.",
+        "empty": "No prices yet.",
+        "row": "Price {{n}}",
+        "label": "What it is for",
+        "amount": "Amount",
+        "currency": "Currency",
+        "add": "Add price",
+        "remove": "Remove",
+        "removeNamed": "Remove price {{n}}",
+        "full": "50 prices is the most."
+      }
+    },
+    "hours": {
+      "zone": "Times are in {{zone}}.",
+      "changeZone": "Change the time zone",
+      "week": "Your week",
+      "overnight": "A period cannot run past midnight. End the day at 23:59 and begin the next day at 00:00.",
+      "closed": "Closed",
+      "closedAllDay": "Closed all day",
+      "nth": {
+        "0": "first",
+        "1": "second",
+        "2": "third",
+        "3": "fourth"
+      },
+      "open": "{{day}}, {{nth}} period, opens",
+      "close": "{{day}}, {{nth}} period, closes",
+      "removePeriod": "Remove {{day}}, {{nth}} period",
+      "addPeriod": "Add opening hours",
+      "addPeriodTo": "Add opening hours: {{day}}",
+      "fullDay": "4 periods is the most.",
+      "copy": "Copy to the other weekdays",
+      "copyFrom": "Copy to the other weekdays: {{day}}",
+      "copied": "{{day}} was copied to the other weekdays, Monday to Friday.",
+      "federal": {
+        "label": "Closed on US federal holidays",
+        "help": "A holiday you list below counts instead on its date."
+      },
+      "holidays": "Holidays and special days",
+      "holidaysHelp": "On these dates the hours here count instead of your week. With no hours the day is closed. At most 120.",
+      "holiday": "Holiday {{n}}",
+      "date": "Date",
+      "name": "Name",
+      "remove": "Remove",
+      "removeHoliday": "Remove holiday {{n}}",
+      "addHoliday": "Add holiday",
+      "fullHolidays": "120 holidays is the most.",
+      "noHolidays": "No holidays to come.",
+      "past_one": "{{count}} past holiday",
+      "past_other": "{{count}} past holidays",
+      "mode": {
+        "label": "While you are closed",
+        "normal": {
+          "label": "Answer as usual",
+          "help": "The customer gets an answer as at any other time."
+        },
+        "set_expectations": {
+          "label": "Answer and say when you reply",
+          "help": "The customer gets an answer and is told that your team responds when you open."
+        },
+        "take_message": {
+          "label": "Take a message",
+          "help": "The customer is asked for the essentials and told that your team picks it up when you open."
+        },
+        "auto_reply": {
+          "label": "Send your message only",
+          "help": "The customer gets your message below, once each time you are closed, and nothing else."
+        },
+        "silent": {
+          "label": "Stay silent",
+          "help": "The customer gets no answer while you are closed."
+        }
+      },
+      "message": {
+        "label": "Your after-hours message",
+        "help": "At most 500 characters."
       }
     }
   }

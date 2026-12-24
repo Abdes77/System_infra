@@ -140,6 +140,10 @@ function afterConflict(state: State, fresh: AiAnswer): State {
   return { loaded: fresh, form, kept };
 }
 
+/** What the tabs themselves refuse to send. */
+const problemsOf = (form: AiForm): Refusal[] =>
+  TABS.flatMap((tab) => ('check' in tab ? tab.check(form) : []));
+
 function AiSettingsForm({ me, stored }: { me: PageMe; stored: AiAnswer }) {
   const { t } = useTranslation('channels');
   const base = useId();
@@ -179,13 +183,21 @@ function AiSettingsForm({ me, stored }: { me: PageMe; stored: AiAnswer }) {
   // The refusal last seen, with the form as it stood when it came.
   const [refused, setRefused] = useState<{ error: unknown; form: AiForm } | null>(null);
   const refusals = clash ? [] : refusalsOf(saving.error);
-  const atFields = new Map<EditedKey, Refusal>();
-  for (const refusal of refusals) {
-    const key = refusal.path === undefined ? undefined : keyOfPath(refusal.path);
-    if (key !== undefined && !atFields.has(key)) atFields.set(key, refusal);
-  }
-  const refusalOf = (key: EditedKey) =>
-    sent?.values[key] === state.form.values[key] ? atFields.get(key) : undefined;
+  // What the form itself found when "Save" was last pressed; 0: nothing was held back.
+  const [held, setHeld] = useState(0);
+  const problems = held > 0 ? problemsOf(state.form) : [];
+  // Everything that stands at a field now: a refusal of the server until that field is changed.
+  const standing = [
+    ...problems,
+    ...refusals.filter(({ path }) => {
+      const key = path === undefined ? undefined : keyOfPath(path);
+      return key !== undefined && sent?.values[key] === state.form.values[key];
+    }),
+  ];
+  const refusalsUnder = (key: EditedKey) =>
+    standing.filter(({ path }) => path !== undefined && keyOfPath(path) === key);
+  const refusalOf = (key: EditedKey): Refusal | undefined => refusalsUnder(key)[0];
+  const refusalAt = (path: string) => standing.find((refusal) => refusal.path === path);
   // What stands at a field, until the field is changed. A field that was changed while the save was
   // on its way holds another value than the refused one: that refusal stands beside "Save".
   const shown = new Set(
@@ -199,10 +211,7 @@ function AiSettingsForm({ me, stored }: { me: PageMe; stored: AiAnswer }) {
     }),
   );
   const issuesOf = (id: TabId) =>
-    refusals.filter(({ path }) => {
-      const key = path === undefined ? undefined : keyOfPath(path);
-      return key !== undefined && refusalOf(key) !== undefined && tabOfPath(path ?? '') === id;
-    }).length;
+    standing.filter(({ path }) => tabOfPath(path ?? '') === id).length;
 
   // After a refusal the first tab with an issue opens, and the first refused field takes the focus.
   if (saving.error !== (refused?.error ?? null)) {
@@ -211,13 +220,30 @@ function AiSettingsForm({ me, stored }: { me: PageMe; stored: AiAnswer }) {
     if (first !== undefined) setTab(first.id);
   }
   useEffect(() => {
-    if (refused === null) return;
+    if (refused === null && held === 0) return;
     const field = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
     (field?.querySelector<HTMLElement>('input:checked') ?? field)?.focus();
-  }, [refused]);
+  }, [refused, held]);
+
+  // A tab opened by a link in another one, and the field in it that the link is for.
+  const [goTo, setGoTo] = useState<{ selector: string } | null>(null);
+  useEffect(() => {
+    if (goTo !== null) form.current?.querySelector<HTMLElement>(goTo.selector)?.focus();
+  }, [goTo]);
 
   const save = () => {
     const { form: sending, loaded } = state;
+    // Nothing is sent while the form itself sees a problem: its first tab opens.
+    const found = problemsOf(sending);
+    if (found.length > 0) {
+      saving.clear();
+      setDone(null);
+      setHeld((times) => times + 1);
+      const first = TABS.find(({ id }) => found.some(({ path }) => tabOfPath(path ?? '') === id));
+      if (first !== undefined) setTab(first.id);
+      return;
+    }
+    setHeld(0);
     const settings = toSettings(sending);
     setSent(sending);
     setDone(null);
@@ -233,6 +259,7 @@ function AiSettingsForm({ me, stored }: { me: PageMe; stored: AiAnswer }) {
   };
   const discard = () => {
     saving.clear();
+    setHeld(0);
     setState(start(state.loaded));
     setDone('discarded');
   };
@@ -249,6 +276,12 @@ function AiSettingsForm({ me, stored }: { me: PageMe; stored: AiAnswer }) {
       setState((now) => ({ ...now, form: withEdit(now.form, key, value) }));
     },
     refusalOf,
+    refusalAt,
+    refusalsUnder,
+    openTab: (id, selector) => {
+      setTab(id as TabId);
+      setGoTo({ selector });
+    },
     kept: Object.fromEntries(touched.map((key) => [key, state.kept[key]])),
     readOnlyId,
   };

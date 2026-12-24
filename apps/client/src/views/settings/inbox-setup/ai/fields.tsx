@@ -2,7 +2,7 @@
 // why the server refused it, and, after a conflict, that it was kept.
 import { useTranslation } from '@erp/i18n';
 import { Input, Switch, Textarea } from '@erp/ui';
-import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { PageMe } from '../../../../page-chunk';
 import { ActionButton } from '../parts/action-button';
 import { type Refusal, useErrorText } from '../parts/error-text';
@@ -16,6 +16,12 @@ export interface TabProps {
   edit: (key: EditedKey, value: Value) => void;
   /** Why the server refused this field as it stands now. */
   refusalOf: (key: EditedKey) => Refusal | undefined;
+  /** The same for one input inside a list, by its path (`settings.prices.0.label`). */
+  refusalAt: (path: string) => Refusal | undefined;
+  /** Every refusal at or below a field. */
+  refusalsUnder: (key: EditedKey) => Refusal[];
+  /** Opens another tab and gives the focus to what `selector` finds there. */
+  openTab: (id: string, selector: string) => void;
   /** The fields a conflict kept as the person entered them. */
   kept: Partial<Record<EditedKey, Kept>>;
   /** The id of the sentence on why nothing can be changed; undefined where it can. */
@@ -28,9 +34,22 @@ interface FieldProps {
   label: string;
 }
 
+/** The look of a native select beside an input. */
+export const SELECT =
+  'h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 max-md:h-11 md:text-sm';
+
+/** Gives the focus to what `selector` finds, once the change that draws it is on the screen. */
+export function useFocusSoon(): (selector: string) => void {
+  const [wanted, setWanted] = useState<{ selector: string } | null>(null);
+  useLayoutEffect(() => {
+    if (wanted !== null) document.querySelector<HTMLElement>(wanted.selector)?.focus();
+  }, [wanted]);
+  return (selector) => setWanted({ selector });
+}
+
 const idsOf = (...ids: (string | undefined)[]) => ids.filter(Boolean).join(' ') || undefined;
 
-function KeptNote({ of, name }: Pick<FieldProps, 'of' | 'name'>) {
+export function KeptNote({ of, name }: Pick<FieldProps, 'of' | 'name'>) {
   const { t } = useTranslation('channels');
   const kept = of.kept[name];
   if (kept === undefined) return null;
@@ -51,9 +70,30 @@ function RefusalNote({ id, refusal }: { id: string; refusal: Refusal | undefined
   );
 }
 
+/** The refusals of a field or a list that none of its inputs shows. */
+export function Rest({
+  of,
+  name,
+  drawn = new Set(),
+}: {
+  of: TabProps;
+  name: EditedKey;
+  drawn?: ReadonlySet<string>;
+}) {
+  const errorText = useErrorText();
+  return of
+    .refusalsUnder(name)
+    .filter(({ path }) => !drawn.has(path ?? ''))
+    .map(({ code, path }) => (
+      <p key={`${path}-${code}`} role="alert" className="m-0 text-[13px] text-destructive">
+        {errorText(code, path)}
+      </p>
+    ));
+}
+
 export type Variable = 'bot_name' | 'business_name';
 
-/** A required text. `rows` makes it an area; `variables` are offered as buttons that insert them. */
+/** A text, required unless `optional`. `rows` makes it an area; `variables` are offered as buttons that insert them. */
 export function TextField({
   of,
   name,
@@ -61,7 +101,15 @@ export function TextField({
   help,
   rows,
   variables,
-}: FieldProps & { help: string; rows?: number; variables?: readonly Variable[] }) {
+  optional = false,
+  maxLength,
+}: FieldProps & {
+  help: string;
+  rows?: number;
+  variables?: readonly Variable[];
+  optional?: boolean;
+  maxLength?: number;
+}) {
   const { t } = useTranslation('channels');
   const area = useRef<HTMLTextAreaElement>(null);
   const value = String(of.form.values[name] ?? '');
@@ -90,7 +138,7 @@ export function TextField({
     <div data-setting={name} className="flex flex-col gap-2">
       <Field
         label={label}
-        required
+        required={!optional}
         refusal={of.refusalOf(name)}
         help={
           <>
@@ -104,6 +152,7 @@ export function TextField({
             <Input
               {...control}
               autoComplete="off"
+              maxLength={maxLength}
               className="max-md:h-11"
               readOnly={of.readOnlyId !== undefined}
               value={value}
@@ -114,6 +163,7 @@ export function TextField({
               {...control}
               ref={area}
               rows={rows}
+              maxLength={maxLength}
               onFocus={() => {
                 visited.current = true;
               }}

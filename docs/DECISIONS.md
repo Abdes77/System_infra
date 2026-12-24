@@ -9664,3 +9664,10 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI18S08 (review): every tab stays drawn and the closed ones are hidden, so a channel's change on its way still says at its row what became of it after another tab was opened (S09 and S10: what a field holds besides the form also survives a change of tab).
 - TUI18S08 (review): a refusal of a field that was changed again while the save was on its way stands beside "Save", because the field no longer holds the refused value.
 - TUI18S08 (review): "for whom the AI acts" stands between what the modes mean and the list of channels, so that it is read before a mode is chosen.
+- TUI18S09: each day of the week is its own key of the form (`hours.weekly.monday` to `.sunday`), so a conflict and a server refusal stand at the day they are about.
+- TUI18S09: what the form itself refuses (hours, a price without a name or with no readable amount) holds "Save" back and shows at its input once "Save" was pressed, not while the person is still typing.
+- TUI18S09: an amount is read as the reader's language writes it, grouping in the wrong places is refused (never "1,5" as 15); a new price starts in the currency of the last one, else USD.
+- TUI18S09: "copy to the other weekdays" means Monday to Friday; the button stands on those five days only.
+- TUI18S09: the client takes the currency codes and `localDay` from `@erp/money` (new workspace dependency of `apps/client`).
+- TUI18S09: the languages offered are a fixed list of common ones, named by `Intl.DisplayNames`; a stored tag outside it is shown and kept.
+- TUI18S09: a holiday is folded away as past (before today in the business's time zone) when the page first shows it, and stays where it is while it is edited.
