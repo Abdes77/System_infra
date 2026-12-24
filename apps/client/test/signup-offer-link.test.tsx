@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -44,6 +44,17 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
   billing: { signup: Record<string, string> };
 };
 const words = en.billing.signup;
+
+beforeAll(async () => {
+  // The first import of the app and of its signup chunk compiles them, which takes most of a test's
+  // time limit when nothing is cached (as in page-data-settings.test.tsx).
+  vi.stubGlobal('__BUILD_ID__', 'test');
+  vi.stubGlobal('__APP_ENV__', 'production');
+  await import('react-dom/client');
+  await import('../src/router.tsx');
+  await import('../src/views/track-pages.ts');
+  vi.unstubAllGlobals();
+}, 30_000);
 
 let mounted: { root: Root; host: HTMLElement } | null = null;
 
@@ -147,6 +158,15 @@ describe('signup through the app', () => {
     });
   }
 
+  it('drops what the address may not name', async () => {
+    const host = await mountApp(`/signup?offer=${'x'.repeat(41)}&plan=a%20b&seats=0`);
+    expect(host.querySelector('#offer')).toBeNull();
+    await toCodeStep(host);
+    expect(sent('signup.start')).toEqual([
+      { workspaceName: 'Acme Ltd', subdomain: 'acme-ltd', seats: 1 },
+    ]);
+  });
+
   it('sends one request for the code and leads on only after its answer', async () => {
     let answer: (value: unknown) => void = () => {};
     fake.verify = new Promise((resolve) => {
@@ -170,5 +190,38 @@ describe('signup through the app', () => {
     expect(window.location.pathname).toBe('/signup/done');
     expect(sent('signup.verify')).toHaveLength(1);
     expect(sent('signup.status')[0]).toEqual({ signupId: 's1' });
+  });
+});
+
+describe('the search of every other address', () => {
+  // What the routes of the app read, and what a page may keep there: the router's own JSON values.
+  const SEARCHES: Record<string, unknown>[] = [
+    {},
+    { cancelled: true },
+    { signupId: '0191d0f2-7c1e-7c3a-9a44-1f2e3d4c5b6a' },
+    { checkout: 'done' },
+    { id: '12345678901234567890' },
+    { id: '1e10', plan: 'pro', seats: 2 },
+    { view: 'true', page: 3, open: false, none: null, gone: undefined },
+    { filter: { and: [{ field: 'name', op: 'eq', value: 'a&b=c d+é' }] }, sort: ['-at', 'name'] },
+    { empty: '', text: '{not json', quoted: '"x"' },
+  ];
+
+  it('is written and read as the router itself does it', async () => {
+    const { defaultParseSearch, defaultStringifySearch } = await import('@tanstack/react-router');
+    const { router } = await import('../src/router.tsx');
+    const { parseSearch, stringifySearch } = router.options;
+    for (const search of SEARCHES) {
+      const written = defaultStringifySearch(search);
+      expect(stringifySearch?.(search)).toBe(written);
+      expect(parseSearch?.(written)).toEqual(defaultParseSearch(written));
+      // Beside an offer too: only `offer` itself is plain text.
+      const beside = stringifySearch?.({ ...search, offer: '1.50' }) ?? '';
+      expect(parseSearch?.(beside)).toEqual({ ...defaultParseSearch(written), offer: '1.50' });
+      expect(new URLSearchParams(beside).get('offer')).toBe('1.50');
+    }
+    for (const typed of ['?a=1&a=2&b=%5B1%5D', '?x=007&y=1.50', 'q=a+b', '?=1&z']) {
+      expect(parseSearch?.(typed)).toEqual(defaultParseSearch(typed));
+    }
   });
 });

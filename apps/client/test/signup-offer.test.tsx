@@ -19,12 +19,14 @@ const stub = vi.hoisted(() => ({
   status: vi.fn(),
   sendCode: vi.fn(),
   verifyCode: vi.fn(),
+  emitAppEvent: vi.fn(),
 }));
 
 vi.mock('../src/api', () => ({
   api: { signup: { start: stub.start, verify: stub.verify, status: stub.status } },
   sendCode: stub.sendCode,
   verifyCode: stub.verifyCode,
+  emitAppEvent: stub.emitAppEvent,
 }));
 const app = vi.hoisted(() => ({ env: 'production' }));
 vi.mock('../src/views/login', () => ({
@@ -190,6 +192,9 @@ describe('what the address asks for', () => {
     expect(askedOf({ offer: 'x'.repeat(41), plan: 'a b', seats: 1.5 })).toEqual({});
     expect(askedOf({ offer: true, plan: {}, seats: 0 })).toEqual({});
     expect(askedOf({ seats: -2 })).toEqual({});
+    // The server's own upper bound.
+    expect(askedOf({ seats: 100_000 })).toEqual({ seats: 100_000 });
+    expect(askedOf({ seats: 100_001 })).toEqual({});
   });
 
   it('gives the next step for each answer, and none for one that fits no way', () => {
@@ -201,6 +206,9 @@ describe('what the address asks for', () => {
     expect(nextStepOf({ ...withCard, checkoutUrl: undefined }, true)).toBeNull();
     expect(nextStepOf({ ...withCode, verify: false }, true)).toBeNull();
     expect(nextStepOf({ ...paid, verify: true }, false)).toBeNull();
+    // A code and a payment page at once is no way either.
+    expect(nextStepOf({ ...withCard, verify: true }, true)).toBeNull();
+    expect(nextStepOf({ ...withCode, checkoutUrl: PAY }, true)).toBeNull();
   });
 });
 
@@ -256,7 +264,10 @@ describe('the four ways after the workspace step', () => {
     stub.start.mockResolvedValue(paid);
     await open({ offer: 'old' });
     await send();
-    expect(alerts()).toEqual([tx('offerGone')]);
+    // The server says only that there is no trial: not that the code was ever good, or for which plan.
+    expect(alerts()).toEqual([
+      'This offer cannot be used for this signup. You can go on without it.',
+    ]);
     expect(assign).not.toHaveBeenCalled();
     await click(tx('continueWithoutOffer'));
     expect(assign).toHaveBeenCalledWith(PAY);
@@ -367,6 +378,16 @@ describe('the code of a trial without a card', () => {
     expect(stub.verify).not.toHaveBeenCalled();
   });
 
+  it('says that self-signup was switched off meanwhile, and asks nothing more', async () => {
+    await toCode();
+    stub.verify.mockRejectedValue(refused('signup', 'self_signup_off'));
+    await type('trial-code', '123456');
+    await click(tx('startTrial'));
+    expect(alerts()).toEqual([tx('selfSignupOff')]);
+    expect(stub.status).not.toHaveBeenCalled();
+    expect(verified).not.toHaveBeenCalled();
+  });
+
   it('cannot be left while an answer is awaited', async () => {
     await toCode();
     let answer: (value: { ok: boolean }) => void = () => {};
@@ -391,6 +412,50 @@ describe('the code of a trial without a card', () => {
     expect(alerts()).toEqual([tx('generic')]);
     expect(input('trial-code').value).toBe('123456');
     expect(document.activeElement).toBe(input('trial-code'));
+  });
+
+  describe('the answer to the right code is lost on the way', () => {
+    const waiting = { status: 'started', host: null, handoffUrl: null };
+    async function lose(...answers: unknown[]) {
+      await toCode();
+      stub.verify.mockRejectedValueOnce(new Error('down')).mockResolvedValue({ ok: false });
+      for (const answer of answers) stub.status.mockResolvedValueOnce(answer);
+      await type('trial-code', '123456');
+      await click(tx('startTrial'));
+    }
+
+    it('goes on when the server took the code', async () => {
+      await lose({ ...waiting, status: 'trial' });
+      expect(stub.status).toHaveBeenCalledWith({ signupId: 's1' });
+      expect(verified).toHaveBeenCalledWith('s1');
+      expect(alerts()).toEqual([]);
+    });
+
+    it('goes on when the server took the code and refused the trial', async () => {
+      await lose({ ...waiting, checkoutUrl: PAY });
+      expect(verified).toHaveBeenCalledWith('s1');
+    });
+
+    it('stays at the code while the server has not taken it, and asks again after the next try', async () => {
+      await lose(waiting, waiting, { ...waiting, status: 'provisioned' });
+      expect(alerts()).toEqual([tx('generic')]);
+      expect(verified).not.toHaveBeenCalled();
+      await click(tx('startTrial'));
+      expect(refusalAt('trial-code')).toBe(tx('codeRefused'));
+      expect(verified).not.toHaveBeenCalled();
+      await type('trial-code', '123456');
+      await click(tx('startTrial'));
+      expect(verified).toHaveBeenCalledWith('s1');
+    });
+
+    it('a code that is refused leads nowhere and asks nothing more', async () => {
+      await toCode();
+      stub.verify.mockResolvedValue({ ok: false });
+      await type('trial-code', '123456');
+      await click(tx('startTrial'));
+      expect(stub.status).not.toHaveBeenCalled();
+      expect(verified).not.toHaveBeenCalled();
+    });
   });
 
   it('sends a new code, not within 30 seconds, and checks it against the new signup', async () => {
@@ -536,8 +601,13 @@ describe('the values of the link', () => {
     expect(alerts()).toEqual([tx('paymentFailed')]);
     expect(input('offer').value).toBe('spring');
     expect(input('seats').value).toBe('4');
+    // The server takes no longer code.
+    expect(input('offer').maxLength).toBe(40);
     await send();
     expect(stub.start.mock.calls[1]?.[0]).toMatchObject({ offer: 'spring', planKey: 'pro' });
+    // The terms of the new try do not stand beside the failure of the one before.
+    expect(text()).toContain(tx('termsCard'));
+    expect(alerts()).toEqual([]);
   });
 
   it('give way to an address that names its own', async () => {
@@ -579,6 +649,19 @@ describe('the values of the link', () => {
 });
 
 describe('/signup/done', () => {
+  it('follows the hand-off into the workspace, once', async () => {
+    const waiting = { status: 'trial', host: null, handoffUrl: null };
+    const ready = { status: 'provisioned', host: 'acme.test', handoffUrl: 'https://acme.test/in' };
+    stub.status.mockResolvedValueOnce(waiting).mockResolvedValue(ready);
+    await render(<SignupDonePage signupId="s1" />);
+    expect(assign).not.toHaveBeenCalled();
+    await act(async () => new Promise((r) => setTimeout(r, 1300)));
+    await settle();
+    expect(assign.mock.calls).toEqual([['https://acme.test/in']]);
+    // The hand-off is valid once: it is not asked for again.
+    expect(stub.status).toHaveBeenCalledTimes(2);
+  });
+
   it('says that a trial was refused and offers the payment page', async () => {
     stub.status.mockResolvedValue({
       status: 'started',
@@ -654,6 +737,22 @@ describe('/signup/done', () => {
     expect(stub.status.mock.calls.length).toBeGreaterThan(asked);
   });
 
+  it('after the payment or the code a failure offers no second signup', async () => {
+    for (const status of ['paid', 'trial']) {
+      stub.status.mockReset();
+      stub.status.mockResolvedValueOnce({ status, host: null, handoffUrl: null });
+      stub.status.mockRejectedValue(new Error('down'));
+      await render(<SignupDonePage key={status} signupId="s1" />);
+      expect(text()).toContain(tx('settingUp'));
+      await vi.waitFor(async () => {
+        await settle();
+        expect(alerts()).toEqual([tx('generic')]);
+      }, 4000);
+      expect(button(tx('tryAgain')).disabled).toBe(false);
+      expect(text()).not.toContain(tx('backToSignup'));
+    }
+  });
+
   it('a refusal with its reason is said and not asked for again by itself', async () => {
     stub.status.mockRejectedValue(refused('planKey', 'no_price'));
     await render(<SignupDonePage signupId="s1" />);
@@ -664,6 +763,11 @@ describe('/signup/done', () => {
     await act(async () => new Promise((r) => setTimeout(r, 700)));
     expect(stub.status).toHaveBeenCalledTimes(asked);
     expect(alerts()).toEqual([tx('planUnpayable')]);
+    stub.status.mockRejectedValue(refused('signup', 'self_signup_off'));
+    await click(tx('tryAgain'));
+    await act(async () => new Promise((r) => setTimeout(r, 1100)));
+    await settle();
+    expect(alerts()).toEqual([tx('selfSignupOff')]);
   });
 });
 
@@ -724,6 +828,20 @@ describe('states of /signup', () => {
     await open();
     expect(host.querySelector('#email')).not.toBeNull();
     expect(host.querySelector('#workspace-name')).toBeNull();
+  });
+
+  it('a session that must sign in again gets the sign-in step, not a dead end', async () => {
+    session.mockResolvedValue({ ok: false, status: 403 });
+    await open();
+    expect(host.querySelector('#email')).not.toBeNull();
+    expect(host.querySelector('#workspace-name')).toBeNull();
+  });
+
+  it('a page older than the server accepts asks for the refresh', async () => {
+    session.mockResolvedValue({ ok: false, status: 409 });
+    await open();
+    expect(stub.emitAppEvent).toHaveBeenCalledWith('refresh-required');
+    expect(alerts()).toEqual([tx('loadFailed')]);
   });
 
   it('read-only: with self-signup off the fields are disabled with the reason', async () => {
