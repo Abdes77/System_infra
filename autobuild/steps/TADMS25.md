@@ -16,7 +16,7 @@ the customer's money become tasks.
 - with `req`: Q41.1262, Q41.1260, Q41.1266 (the row `invoices.*`)
 - `packages/server/src/advertising/funds/index.ts` and the files it exports (`ledgerSpendOf`, `setFundsAlarm`); TADY's
   `funds.compare` in `packages/server-admin/src/procedures/advertising/funds.ts`
-- `packages/db/migrations/platform/4122_ads_tasks.sql` (`ads_invoice_lines`)
+- `packages/db/migrations/platform/4123_ads_daily_look.sql` (`ads_invoice_lines`)
 - `packages/server/src/advertising/managed/{connect,tasks}.ts`, `packages/server-admin/src/procedures/advertising/managed.ts`
 
 ## Owns

@@ -81,3 +81,5 @@ tenant B through the look of tenant A. A reviewer does not run the full `pnpm ve
 - TADMS05a (review): a transaction that writes several tasks writes them in a fixed order (by code, then subject), and calls `ads_slot_take` before them. Tasks without a tenant have no tenant's row to lock, so there the order is all there is.
 - TADMS06a (review): pass only `Object.keys(PLATFORM_RULES)` to `ads_slots_waiting`; it answers 0 for any other name, which would end the staff task.
 - TADMS12a (review): put and end `center_empty` with `tenantId` null and no id in `params`; anything else throws.
+- TADMS05b (review): `account_gone` is put for `staff` only; one for the tenant stops the look of its platform until it is ended.
+- TADMS05b (review): `ads_need_sum` adds needs without asking for their currency; it is right only where all are in the wallet's currency, as at TikTok (Q41.1244).

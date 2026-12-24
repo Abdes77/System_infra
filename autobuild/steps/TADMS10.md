@@ -64,3 +64,7 @@ functions and the door, and has written down what worked.
 
 None of its own: this step is the review. The orchestrator starts it on Fable at high effort (contract section 1), by an agent that
 did not see the work. What it finds is mended and reviewed in the next step.
+
+## From steps that were built before
+
+- TADMS05b (review): a definer function that writes a caller's value into a table with checks must refuse a bad value itself: PostgreSQL's error detail prints the whole row to the caller.
