@@ -76,16 +76,18 @@ export function Problem({ problem }: { problem: { text: string; nth: number } | 
 
 /**
  * The sentence of a missing right. One that comes with a refusal is read out, and takes the focus
- * that the control left behind.
+ * that the control left behind. `refusals` counts them where one sentence stands for several
+ * controls: a later one takes its control away too.
  */
-export function Note({ isNew }: { isNew: boolean }) {
+export function Note({ isNew, refusals = 0 }: { isNew: boolean; refusals?: number }) {
   const { t } = useTranslation('inbox');
   const note = useRef<HTMLDivElement>(null);
+  // `refusals` is not read, but each new one can lose the focus.
   useLayoutEffect(() => {
     if (isNew && document.activeElement === document.body) {
       note.current?.querySelector('p')?.focus();
     }
-  }, [isNew]);
+  }, [isNew, refusals]);
   return (
     <div ref={note} role={isNew ? 'alert' : undefined}>
       <RightNote>{t('conversation.readOnlyRights')}</RightNote>
@@ -182,7 +184,7 @@ export function useConversationParts(
             </SelectTrigger>
             <SelectContent position="popper">
               {CONVERSATION_STATES.map((status) => (
-                <SelectItem key={status} value={status}>
+                <SelectItem key={status} value={status} className="max-md:min-h-11">
                   {t(`conversation.state.${status}`)}
                 </SelectItem>
               ))}
@@ -242,7 +244,9 @@ function ConversationRow({
         <span id={id} className="flex min-w-0 items-center gap-2 text-sm">
           <ChannelIcon kind={kind} />
           <span className="font-semibold">{channelName(t, kind)}</span>
-          <span className="min-w-0 text-muted-foreground wrap-anywhere">{detail}</span>
+          {/* In its own direction: a phone number would be turned round in a page read from right
+              to left. */}
+          <bdi className="min-w-0 text-muted-foreground wrap-anywhere">{detail}</bdi>
         </span>
         {parts.state}
       </div>

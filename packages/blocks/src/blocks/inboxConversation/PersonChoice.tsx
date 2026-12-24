@@ -68,7 +68,7 @@ export function PersonChoice({
   if (!may || !canLookUp) {
     return (
       <p data-slot="inbox-person" className="min-w-0 text-sm wrap-anywhere">
-        <span className="text-muted-foreground">{label}</span> <span>{name}</span>
+        <span className="text-muted-foreground">{label}</span> <bdi>{name}</bdi>
       </p>
     );
   }
@@ -125,21 +125,23 @@ export function PersonChoice({
           aria-expanded={isOpen}
           aria-disabled={isBusy}
           aria-controls={isOpen ? panelId : undefined}
-          className="h-auto min-h-9 max-w-full min-w-0 wrap-anywhere whitespace-normal aria-disabled:opacity-50 max-md:min-h-11"
+          className="h-auto min-h-9 max-w-full min-w-0 py-[7px] wrap-anywhere whitespace-normal aria-disabled:opacity-50 max-md:min-h-11"
           onClick={() => setOpen(!isOpen && !isBusy)}
         >
-          {name}
+          <bdi>{name}</bdi>
         </Trigger>
       </div>
       {isOpen ? (
         <div
           id={panelId}
           data-slot="inbox-person-choices"
-          className="flex w-full max-w-72 flex-col gap-2 rounded-[8px] border border-border bg-popover p-3 text-popover-foreground"
+          // The input and its found people are the forms' own, which are lower than a finger needs.
+          className="flex w-full max-w-72 flex-col gap-2 rounded-[8px] border border-border bg-popover p-3 text-popover-foreground max-md:[&_[role=option]]:py-3 max-md:[&_input]:h-11"
         >
           <div className="flex flex-wrap gap-2">
             {me ? option(me, t('list.filter.me')) : null}
-            {option(null, t('list.filter.nobody'))}
+            {/* The server refuses to empty a field that must have a value. */}
+            {field.required ? null : option(null, t('list.filter.nobody'))}
           </div>
           <Label htmlFor={searchId}>{t('list.filter.search')}</Label>
           {/* For a `user` field this is the person picker of the forms. */}

@@ -26,7 +26,10 @@ function Loading() {
       <div className="flex items-center gap-3.5">
         <Skeleton className="size-12 rounded-full" />
         <div className="flex flex-col gap-0.5">
-          <Skeleton className="h-8 w-48" />
+          {/* The state beside the name is higher than the name. */}
+          <div className="flex h-9 items-center max-md:h-11">
+            <Skeleton className="h-8 w-48" />
+          </div>
           <Skeleton className="h-5 w-64" />
         </div>
       </div>
@@ -69,7 +72,8 @@ function Loaded({
   const parts = useConversationParts(inbox, only, types);
   const isLeadReadOnly = Boolean(assigneeField && !mayAssign);
   // One sentence for both, where both are read-only.
-  const isNewNote = assignee.wasRefused || parts.wasRefused;
+  const hasNote = isLeadReadOnly || parts.isReadOnly;
+  const refusals = [assignee.wasRefused, parts.wasRefused].filter(Boolean).length;
 
   return (
     <div data-slot="inbox-header" className="flex min-w-0 flex-col gap-3">
@@ -85,7 +89,8 @@ function Loaded({
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             {lead.name === null ? null : (
               <h2 className="min-w-0 text-[26px] leading-8 font-bold tracking-[-0.02em] wrap-anywhere max-md:text-[20px]">
-                {lead.name || t('list.unknownLead')}
+                {/* In its own direction: the marks at its end stay at its end. */}
+                <bdi>{lead.name || t('list.unknownLead')}</bdi>
               </h2>
             )}
             {parts.state}
@@ -128,7 +133,7 @@ function Loaded({
       <Problem problem={assignee.problem} />
       {parts.assignee}
       {parts.assigneeProblem}
-      {isLeadReadOnly || parts.isReadOnly ? <Note isNew={isNewNote} /> : null}
+      {hasNote ? <Note isNew={refusals > 0} refusals={refusals} /> : null}
       {conversations.length > 1 ? (
         <ConversationList inbox={inbox} items={conversations} kinds={kinds} types={types} />
       ) : null}

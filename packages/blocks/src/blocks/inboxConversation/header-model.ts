@@ -50,14 +50,12 @@ export function leadView(row: RecordRow, lead: KeyedType | null): LeadView {
   };
 }
 
-/** The first letter of the first and of the last word, in capitals. */
+/** The first letter of the first and of the last word, in capitals: "Ada (Sales)" is "AS". */
 export function initials(name: string): string {
-  const words = name.split(/\s+/u).filter(Boolean);
-  const last = words.length > 1 ? words.at(-1) : undefined;
-  return [words[0], last]
-    .map((word) => Array.from(word ?? '')[0] ?? '')
-    .join('')
-    .toLocaleUpperCase();
+  // The first letter or digit of each word; a word of marks alone has none.
+  const letters = name.split(/\s+/u).flatMap((word) => word.match(/[\p{L}\p{N}]/u)?.[0] ?? []);
+  const last = letters.length > 1 ? letters.at(-1) : undefined;
+  return `${letters[0] ?? Array.from(name.trim())[0] ?? ''}${last ?? ''}`.toLocaleUpperCase();
 }
 
 const STATES: readonly InboxConversationStatus[] = ['open', 'pending', 'closed'];

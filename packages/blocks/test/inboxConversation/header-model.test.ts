@@ -77,6 +77,15 @@ describe('initials', () => {
     expect(initials('')).toBe('');
   });
 
+  it('takes letters, not the marks around a word', () => {
+    expect(initials('Ada (Sales)')).toBe('AS');
+    expect(initials('"Bob" Smith -')).toBe('BS');
+    expect(initials('مريم (المبيعات)!')).toBe('ما');
+    expect(initials('+31 6 1234')).toBe('31');
+    // Nothing but a picture: that.
+    expect(initials('🌸')).toBe('🌸');
+  });
+
   it('keeps a character outside the basic plane whole', () => {
     expect(initials('𝔸da')).toBe('𝔸');
   });

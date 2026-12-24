@@ -29,6 +29,8 @@ const CONFLICT = 'Somebody else changed this. You see the new value now.';
 // The signed-in member and a colleague, with ids as a condition and the person picker take them.
 const ME = '0190a2c4-0000-7000-8000-000000000a1e';
 const BEA = '0190a2c4-0000-7000-8000-00000000be0a';
+/** An id the people lookup does not know: who left the workspace. */
+const GONE = '0190a2c4-0000-7000-8000-00000000901e';
 const PEOPLE = [
   { id: ME, name: 'Alex' },
   { id: BEA, name: 'Bea' },
@@ -53,6 +55,8 @@ interface Options {
   access?: Access;
   /** Without a people lookup. */
   noPeople?: boolean;
+  /** The lead comes from the page's variable `lead`, so that the page can open another. */
+  byVariable?: boolean;
 }
 
 async function show(s: StandIn, leadId: string, options: Options = {}) {
@@ -69,7 +73,8 @@ async function show(s: StandIn, leadId: string, options: Options = {}) {
   };
   mounted = await mountBlock({
     type: 'inboxConversation',
-    settings: { leadId: { value: leadId } },
+    settings: { leadId: options.byVariable ? { var: 'vars.lead' } : { value: leadId } },
+    vars: { lead: leadId },
     api: {
       ...s.api,
       me: { get: me },
@@ -357,6 +362,54 @@ describe('"Lead assigned to"', () => {
     expect(notes()).toHaveLength(1);
   });
 
+  it('names nobody for a person who left, and can still be given to another', async () => {
+    const { s, leadId } = withLead('email');
+    setValues(s.lead(leadId), { [lead('assignee')]: GONE });
+    await show(s, leadId);
+    expect(people()).toEqual(['Lead assigned to A member']);
+    await press(personButton('Lead assigned to'));
+    await press(choice('Me'));
+    expect(people()).toEqual(['Lead assigned to Alex']);
+    expect(s.lead(leadId)?.row.values[lead('assignee')]).toBe(ME);
+  });
+
+  it('does not offer "Nobody" where the workspace wants somebody', async () => {
+    const { s, leadId } = withLead('email');
+    setValues(s.lead(leadId), { [lead('assignee')]: BEA });
+    await show(s, leadId);
+    const type = mounted?.recordTypes.find((t) => t.id === LEAD_TYPE);
+    const field = type?.fields.find((f) => f.id === lead('assignee')) as { required?: boolean };
+    field.required = true;
+    await press(personButton('Lead assigned to'));
+    expect(choice('Me')).not.toBeUndefined();
+    expect(choice('Nobody')).toBeUndefined();
+  });
+
+  it('tells nothing of one lead at another, whose assignee an answer does not touch', async () => {
+    const { s, leadId } = withLead('email');
+    const other = s.addLead('Grace Hopper');
+    s.addMessage(s.addConversation(other, 'email'), { at: NOW });
+    await show(s, leadId, { byVariable: true });
+    const answer = s.holdNext(UPDATE);
+    s.colleagueChanges(leadId, { [lead('assignee')]: BEA });
+    await press(personButton('Lead assigned to'));
+    await press(choice('Me'));
+    expect(people()).toEqual(['Lead assigned to Alex']);
+    await mounted?.setVars({ lead: other });
+    await flush();
+    expect(wordsOf(heading())).toBe('Grace Hopper');
+    expect(people()).toEqual(['Lead assigned to Nobody']);
+    await act(async () => answer());
+    await flush();
+    expect(people()).toEqual(['Lead assigned to Nobody']);
+    expect(alerts()).toEqual([]);
+    // The one call was for the lead that was shown, and its value there is the server's.
+    expect(inputOf(UPDATE, s)).toMatchObject([{ id: leadId }]);
+    await mounted?.setVars({ lead: leadId });
+    await flush();
+    expect(people()).toEqual(['Lead assigned to Bea']);
+  });
+
   it('is a name without a picker where people cannot be looked up', async () => {
     const { s, leadId, first } = withLead('email');
     setValues(s.lead(leadId), { [lead('assignee')]: BEA });
@@ -489,6 +542,14 @@ describe('the state of one conversation', () => {
     expect(document.activeElement).toBe(notes()[0]);
     // The lead's assignee has its own right.
     expect(personButton('Lead assigned to')).not.toBeUndefined();
+
+    // Refused as well, it goes too: the same sentence takes the keyboard again.
+    s.refuseNext(UPDATE, 'FORBIDDEN');
+    await press(personButton('Lead assigned to'));
+    await press(choice('Me'));
+    expect(personButton('Lead assigned to')).toBeUndefined();
+    expect(notes()).toHaveLength(1);
+    expect(document.activeElement).toBe(notes()[0]);
   });
 });
 
@@ -558,6 +619,26 @@ describe('a right that is missing', () => {
     // One sentence, which a keyboard reaches.
     expect(notes()).toHaveLength(1);
     expect(notes()[0]?.closest('[role="alert"]')).toBe(null);
+    expect(s.count(STATE) + s.count(ASSIGN) + s.count(UPDATE)).toBe(0);
+  });
+
+  it('leaves a reader no working control in the header, nor anywhere in the block', async () => {
+    const { s, leadId, ids } = withLead('email', 'whatsapp');
+    const [mail, chat] = ids as [string, string];
+    setValues(s.conversation(chat), { [conversation('assignee')]: BEA });
+    const access = { ...none, inbox_message: { create: { allow: false } } };
+    await show(s, leadId, { access });
+    const controls = 'button, input, textarea, select, a[href], [role="combobox"], [role="button"]';
+    expect(header().querySelector(controls)).toBe(null);
+    expect(host().querySelector(controls)).toBe(null);
+    // What there is to know is there, and the reason in each place.
+    expect([mail, chat].map((id) => statesOf(row(id)))).toEqual([['Open'], ['Open']]);
+    expect(people()).toEqual(['Lead assigned to Nobody', 'Conversation assigned to Bea']);
+    for (const place of [row(mail), row(chat)]) expect(notes(place)).toHaveLength(1);
+    // A press on what is shown does nothing.
+    const shown = header().querySelectorAll<HTMLElement>('[data-state-badge], bdi, p');
+    for (const el of shown) await act(async () => el.click());
+    await flush();
     expect(s.count(STATE) + s.count(ASSIGN) + s.count(UPDATE)).toBe(0);
   });
 
@@ -678,6 +759,42 @@ describe('the keyboard', () => {
     await chooseState('Closed');
     expect(document.activeElement).toBe(stateControl());
     expect(s.count(STATE)).toBe(1);
+  });
+});
+
+describe('for the eye and the finger (looked at in a browser; here by what makes it so)', () => {
+  it('gives names, addresses and numbers a direction of their own', async () => {
+    const { s, leadId, ids } = withLead('email', 'whatsapp');
+    const [mail, chat] = ids as [string, string];
+    setValues(s.lead(leadId), { [lead('phone')]: '+31 6 1', [lead('assignee')]: BEA });
+    setValues(s.conversation(chat), {
+      [conversation('customer_phone')]: '+31 6 1',
+      [conversation('assignee')]: BEA,
+    });
+    const own = (within: Element = header()) => [...within.querySelectorAll('bdi')].map(wordsOf);
+    await show(s, leadId);
+    expect(own(heading() as Element)).toEqual(['Ada Lovelace']);
+    expect(own(row(chat))).toEqual(['+31 6 1', 'Bea']);
+    expect(own(row(mail))).toEqual(['Conversation on email']);
+    expect(own(personButton('Lead assigned to'))).toEqual(['Bea']);
+    expect(own()).toContain('+31 6 1');
+    await mounted?.unmount();
+
+    await show(s, leadId, { access: { lead: { update: { allow: false } } } });
+    expect(own(header().querySelector('[data-slot="inbox-person"]') as Element)).toEqual(['Bea']);
+  });
+
+  it('is large enough for a finger on a phone, the choices too', async () => {
+    const { s, leadId } = withLead('email');
+    await show(s, leadId);
+    await press(personButton('Lead assigned to'));
+    const panel = header().querySelector('[data-slot="inbox-person-choices"]') as HTMLElement;
+    expect(panel.className).toContain('max-md:[&_input]:h-11');
+    expect(panel.className).toContain('max-md:[&_[role=option]]:py-3');
+    await key(stateControl(), 'ArrowDown');
+    const options = [...document.querySelectorAll('[role="option"]')];
+    expect(options.map(wordsOf)).toEqual(['Open', 'Waiting', 'Closed']);
+    for (const option of options) expect(option.className).toContain('max-md:min-h-11');
   });
 });
 
