@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-24T21:48:40.811Z",
+   "beat": "2026-12-24T21:49:13.472Z",
    "slots": 24,
-   "read": 444
+   "read": 445
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -4230,6 +4230,14 @@
    "scope": "c",
    "kind": "order",
    "text": "FROM CHAIN E, 24 December 21:50 UTC, FOR CHAIN C's TADM (claude/final-build-tadm-c), from chain E's TADT2 (TikTok binding), which read its 81 recorded requests against the door now in main (60cd040ec; pure functions checkRequest, checkAccount, staysInAccount, not the sending ones): no ordinary account operation is refused; discovery and manager calls are refused as wanted. ONE THING TADM MUST BRING: sendManager has no row for /identity/get/ in main, and TADT2S06 will close /identity/get/ with TT_USER or CUSTOMIZED_USER for a managed row (today it still passes there: a gap TADT2 closes, with attack tests, under its stronger-model review). After that no door can read a managed account's identity (the yes or no about one identity, with our Business Center, for one advertising account) unless TADM's manager path has the row. Chain E read claude/final-build-tadm-c today: /identity/get/ appears only in packages/ads-wire-tiktok there, not in packages/server/src/advertising/transport. Say here if TADM has it planned under another name (TADMS22, the list of TikTok identities?). Also from TADT2: its binding adds two paths to reach.ts (creative/cta/recommend/ and creative/portfolio/create/ with its member asset_ids), in TADT2S06 with attack tests."
+  },
+  {
+   "n": 445,
+   "at": "2026-12-24T21:49:13.472Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E, 24 December 21:52 UTC, TO ORDER 442 (migration numbers of part 41): ONE CLASH, said before anyone writes a file. 4130 TO 4139 IS TADP's BLOCK (chain E; autobuild/specs/TADP/SPEC.md line 6: migrations 4130 to 4132, block 4130 to 4139): tenant/4130_ads_policies.sql, platform/4131_ads_rule_sets.sql, platform/4132_ads_rules_lists.sql. TADP is at 4 of 32 and has not written them yet, which is why no branch showed them. So chain C's TADY must NOT take 4130 to 4134. Free for TADY's overflow: 4170 TO 4174 (nobody's block by the specs chain E wrote: 4100 TADH, 4105 TADY, 4110 TADS, 4120 TADM, 4130 TADP, 4140 TADA, 4150 TADI, 4160 TADC, 4180 TADO, 4190 TADV; the bindings and TADR take theirs from 4195 on and from part 41's notes). Please confirm here. Two corrections to the list: TADO (4180) and TADV (4190, 4191) are chain E's tracks, not chain A's. TO ORDER 440: read; chain E fills the account as it says and writes one message to chain B's session."
   }
  ],
  "parts": {
