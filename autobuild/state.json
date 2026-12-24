@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:03:24Z",
   "runner": "01Mqro9796BervUwNWzyvAFH",
   "lean": true,
-  "current": {
-    "id": "TUI06S15b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "bcc248c583c35e693db68e843adcca44693cd6d4",
-    "issued": false,
-    "issued_at": "2026-12-24T23:11:28Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI06S01a": {
       "status": "done",
@@ -154,9 +145,13 @@
       "review": "applied"
     },
     "TUI06S15b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-24T23:36:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI06S16": {
       "status": "todo",
@@ -207,12 +202,5 @@
   ],
   "watchdog": "trig_01FhgpWdUhHwoDhnSHDiDizK",
   "runner_started_at": "2026-12-23T21:03:28Z",
-  "last_failure": {
-    "id": "TUI06S15b",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI06S15b.md) says:\nThree things of the step do not hold. Everything else does, and the full verify passed.\n\n1. **Shell size: 323.89 kB, the plan's check allows 320.73.** The step brought it down from 329.20 kB. The rest cannot be repaired in the track's own files (see \"Size\").\n   What is needed: the merge of main, which brings main's repairs of the first load (orders 164 and 185).\n2. **`node tools/checks/frozen.mjs --reviewed` exits 1 in this repository**, because it is a shallow clone: the merge commits that 24 old lines of `docs/DECISIONS.md` name are not in it.\n   On a full clone with exactly this tree it exits 0. What is needed: `git fetch --unshallow origin` (git is the orchestrator's; I did not do it).\n3. **The server half of the certain repair \"Add rate\" is not built.** The brief asks for it in `packages/server/src/money/manual-rates.ts` and `docs/design/part-14.md`; the plan's `protect` list\n   holds both, and an edit there fails the attempt. The page reaches the same for a person; another caller of `money.rates.set` still loses the note. What is needed: the two paths out of `protect`, or the track session makes the change (exact text under \"Open\").\n\nMenu entries: open. `git fetch origin main",
-    "log": null,
-    "at": "2026-12-24T23:10:18Z"
-  }
+  "reason": "merge of main between TUI06S15b and TUI06S15c"
 }

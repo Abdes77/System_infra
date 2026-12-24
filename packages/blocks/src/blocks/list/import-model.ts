@@ -143,8 +143,15 @@ const NO_ANSWER: ReadonlySet<string> = new Set([
   'GATEWAY_TIMEOUT',
   'MALFORMED_ORPC_ERROR_RESPONSE',
 ]);
-/** The codes of a server that failed on the way. */
-const BROKE_OFF: ReadonlySet<string> = new Set(['INTERNAL_SERVER_ERROR', 'SERVICE_UNAVAILABLE']);
+/**
+ * The codes of a server that failed on the way. `TENANT_BUSY` is one: each row takes its own place
+ * on the database, so a row can be refused after others were written.
+ */
+const BROKE_OFF: ReadonlySet<string> = new Set([
+  'INTERNAL_SERVER_ERROR',
+  'SERVICE_UNAVAILABLE',
+  'TENANT_BUSY',
+]);
 
 /**
  * Whether rows may have been written although the import ended with an error: it had no answer, or

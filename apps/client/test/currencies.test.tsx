@@ -629,6 +629,33 @@ describe('the rates entered by hand', () => {
       ]);
     });
 
+    it('shows the note of another rate after one was emptied, so that it is not erased unseen', async () => {
+      await mount();
+      await click(button(text.add, section('hand-rates')));
+      await fill('USD', 'SEK', '2026-12-05', '10.75');
+      await type(noteField(), 'x');
+      await type(noteField(), '');
+      await type(control('day'), '2026-12-02');
+      expect(noteField().value).toBe('from the bank');
+      await save();
+      expect(made('money.rates.set').at(-1)).toMatchObject({ note: 'from the bank' });
+    });
+
+    it('shows the note of a rate that appeared meanwhile, also after one was emptied', async () => {
+      await mount();
+      await click(button(text.add, section('hand-rates')));
+      await fill('USD', 'SEK', '2026-12-05', '10.75');
+      await type(noteField(), 'x');
+      await type(noteField(), '');
+      fake.rates.unshift(stored({ base: 'USD', day: '2026-12-05', rate: '9.5', note: 'theirs' }));
+      await save();
+      expect(noteField().value).toBe('theirs');
+      await save();
+      expect(made('money.rates.set')).toEqual([
+        { base: 'USD', quote: 'SEK', day: '2026-12-05', rate: '10.75', note: 'theirs' },
+      ]);
+    });
+
     it('writes nothing when it cannot read whether there is one', async () => {
       await mount();
       await click(button(text.add, section('hand-rates')));

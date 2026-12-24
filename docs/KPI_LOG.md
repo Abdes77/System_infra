@@ -2014,3 +2014,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TWEMS07 | KW2 | 5638 bytes gzip | target met; limit 15360; pnpm build:widget |
 | 2026-12-24 | TUI06S15b | K6 | navigation p95 75 ms; shell 323.89 kB gzip | target met; visited p95 75 ms, hovered p95 40.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-24 | S081 | K6 | navigation p95 62 ms; shell 323.88 kB gzip | target met; visited p95 62 ms, hovered p95 38 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | S081 | K6 | navigation p95 58.2 ms; shell 323.89 kB gzip | target met; visited p95 58.2 ms, hovered p95 38.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | S081 | K6 | navigation p95 54.5 ms; shell 323.89 kB gzip | target met; visited p95 54.5 ms, hovered p95 29.2 ms; browser test e2e/perf/navigation.spec.ts |

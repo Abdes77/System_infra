@@ -346,7 +346,10 @@ export function RateDrawer({
   const [values, setValues] = useState(initial);
   /** The rate field is judged once the person has left it or tried to save. */
   const [judged, setJudged] = useState(false);
-  /** The person typed in the note: it is theirs, also when it is empty now. */
+  /**
+   * The person typed in the note: it is theirs, also when it is empty now. An empty one speaks only
+   * of the rate it was emptied for: another rate shows its own note, or it would go unseen.
+   */
   const [noted, setNoted] = useState(false);
 
   const save = useMutation({
@@ -370,6 +373,9 @@ export function RateDrawer({
     onSuccess: async (saved) => {
       await refreshRates();
       onSaved(saved.base, saved.quote);
+    },
+    onError: (error, { input }) => {
+      if (error instanceof RateNotShown && input.note === '') setNoted(false);
     },
   });
   const { base, quote, day } = values;
@@ -395,6 +401,7 @@ export function RateDrawer({
   function set(field: RateField, value: string) {
     if (field === 'rate') setJudged(false);
     if (field === 'note') setNoted(true);
+    else if (field !== 'rate' && values.note === '') setNoted(false);
     if (!save.isPending) save.reset();
     setValues((v) => ({ ...v, [field]: value }));
   }

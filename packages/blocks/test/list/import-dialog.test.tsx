@@ -450,7 +450,7 @@ describe('import dialog: an import without a clear answer', () => {
     expect(runs()).toHaveLength(2);
   });
 
-  it.each(['INTERNAL_SERVER_ERROR', 'SERVICE_UNAVAILABLE', 'GATEWAY_TIMEOUT'])(
+  it.each(['INTERNAL_SERVER_ERROR', 'SERVICE_UNAVAILABLE', 'TENANT_BUSY', 'GATEWAY_TIMEOUT'])(
     'holds for %s too: rows are written one by one',
     async (code) => {
       failing(refused(code));
@@ -472,6 +472,18 @@ describe('import dialog: an import without a clear answer', () => {
     await confirm();
     expect(q('[data-slot="csv-again-ask"]')).toBeNull();
     expect(runs()).toHaveLength(2);
+  });
+
+  it('takes a refused start of a job as an answer: it writes all or nothing', async () => {
+    imports.mockRejectedValue(invalid('too_many_rows'));
+    fake.jobs.start.mockRejectedValue(refused('TENANT_BUSY'));
+    await open();
+    await choose();
+    await click(q('[data-slot="csv-unchecked"]'));
+    await wait(10);
+    expect(alerts()).not.toContain(UNKNOWN);
+    await click(q('[data-slot="csv-unchecked"]'));
+    expect(fake.jobs.start).toHaveBeenCalledTimes(2);
   });
 
   it('asks also when the start of a job had no answer', async () => {
