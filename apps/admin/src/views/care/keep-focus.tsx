@@ -1,15 +1,21 @@
 // The one place where the care pages keep the focus when what had it goes away (QU19.14): "Try
 // again" of an old answer, "Load more" on the last page, "Show every customer" of an empty choice,
-// an action that a newer state no longer offers. A browser then leaves the focus on nothing, and
-// whoever works by keyboard or screen reader starts again at the top of the page.
+// an action that a newer state no longer offers, "Next page" that stays and is disabled on the last
+// page. A browser then leaves the focus on nothing, and whoever works by keyboard or screen reader
+// starts again at the top of the page.
 import { Button, cn } from '@erp/ui';
 import { type FocusEvent, type RefObject, useEffect, useRef } from 'react';
 
-const nowhere = () => document.activeElement === null || document.activeElement === document.body;
+/** On the page and not disabled: a browser takes the focus from a button that becomes disabled. */
+const usable = (el: Element) => el.isConnected && !el.matches(':disabled');
+const nowhere = () => {
+  const now = document.activeElement;
+  return now === null || now === document.body || !usable(now);
+};
 
 /**
  * Spread what it answers on the element around the buttons, in a component that is drawn again when
- * one of them goes. The focus then goes to `next()`, else to the closest part around the button that
+ * one of them goes or is disabled. The focus then goes to `next()`, else to the closest part around the button that
  * still stands and takes the focus by program (`tabIndex={-1}`: the box of a list, a section), else
  * to the page's title. A dialog or drawer that is drawn elsewhere on the page keeps its own focus.
  */
@@ -17,7 +23,7 @@ export function useKeepFocus(next?: () => HTMLElement | null | undefined) {
   const last = useRef<{ el: HTMLElement; around: HTMLElement[] } | null>(null);
   useEffect(() => {
     const gone = last.current;
-    if (gone === null || gone.el.isConnected) return;
+    if (gone === null || usable(gone.el)) return;
     last.current = null;
     const title = document.querySelector<HTMLElement>('[data-slot="page-title"]');
     for (const to of [next?.(), ...gone.around, title]) {
@@ -36,7 +42,7 @@ export function useKeepFocus(next?: () => HTMLElement | null | undefined) {
       last.current = { el: target, around };
     },
     onBlur: () => {
-      if (last.current?.el.isConnected) last.current = null;
+      if (last.current && usable(last.current.el)) last.current = null;
     },
   };
 }

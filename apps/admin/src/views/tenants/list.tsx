@@ -22,6 +22,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { errorCode, meQuery, plansQuery, type TenantsFilter, tenantsQuery } from '../../api';
+import { useKeepFocus } from '../care/keep-focus';
 import { TOUCH } from '../touch';
 import { CreateTenant } from './create';
 
@@ -161,6 +162,9 @@ export function TenantsPage() {
     placeholderData: keepPreviousData,
   });
   const page = useRef<HTMLDivElement>(null);
+  // "Next page" is disabled on the last page and "First page" on the first: the focus then goes to
+  // the list, where the new page begins.
+  const keepFocus = useKeepFocus();
   const nextCursor = list.data?.nextCursor ?? null;
   const canCreate = me.data?.permissions.includes('tenants.write') === true;
   const seesFleet = me.data?.permissions.includes('fleet.read') === true;
@@ -186,7 +190,9 @@ export function TenantsPage() {
   return (
     <div ref={page} tabIndex={-1} className={cn('flex min-w-0 flex-col gap-4 outline-none', TOUCH)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">{t('tenants')}</h1>
+        <h1 data-slot="page-title" tabIndex={-1} className="text-xl font-semibold outline-none">
+          {t('tenants')}
+        </h1>
         {canCreate ? <CreateTenant /> : null}
       </div>
       {seesFleet ? (
@@ -294,110 +300,118 @@ export function TenantsPage() {
           </select>
         </div>
       </div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t('tenantsList.name')}</TableHead>
-            <TableHead>{t('tenantsList.subdomain')}</TableHead>
-            <TableHead>{t('tenantsList.plan')}</TableHead>
-            <TableHead className="max-md:hidden">{t('tenantsList.status')}</TableHead>
-            <TableHead className="max-md:hidden">{t('tenantsList.healthColumn')}</TableHead>
-            <TableHead>{t('tenantsList.created')}</TableHead>
-            <TableHead>{t('tenantsList.lastActive')}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {list.data?.tenants.map((tenant) => (
-            <TableRow key={tenant.id} data-tenant={tenant.subdomain}>
-              <TableCell>
-                <Link
-                  to="/tenants/$tenantId"
-                  params={{ tenantId: tenant.id }}
-                  className="font-medium underline-offset-4 hover:underline max-md:flex max-md:min-h-11 max-md:items-center"
-                >
-                  {tenant.name}
-                </Link>
-                {/* On a phone the columns of status and health stand here, beside the name. */}
-                <div data-slot="phone-state" className="flex flex-wrap gap-1 md:hidden">
-                  <StatusBadge status={tenant.status} />
-                  <HealthBadge state={tenant.health?.state ?? null} />
-                </div>
-              </TableCell>
-              <TableCell>{tenant.subdomain}</TableCell>
-              <TableCell>{tenant.planKey}</TableCell>
-              <TableCell className="max-md:hidden">
-                <StatusBadge status={tenant.status} />
-              </TableCell>
-              <TableCell className="max-md:hidden">
-                <HealthBadge state={tenant.health?.state ?? null} />
-              </TableCell>
-              <TableCell>
-                {tenant.createdAt ? date.format(new Date(tenant.createdAt)) : ''}
-              </TableCell>
-              <TableCell>{tenant.lastActiveDay ?? ''}</TableCell>
-            </TableRow>
-          ))}
-          {list.data && list.data.tenants.length === 0 ? (
+      <section
+        {...keepFocus}
+        tabIndex={-1}
+        aria-label={t('tenants')}
+        data-slot="tenants-list"
+        className="flex min-w-0 flex-col gap-4 outline-none"
+      >
+        <Table>
+          <TableHeader>
             <TableRow>
-              <TableCell colSpan={7} className="text-center text-muted-foreground">
-                {t('tenantsList.none')}
-              </TableCell>
+              <TableHead>{t('tenantsList.name')}</TableHead>
+              <TableHead>{t('tenantsList.subdomain')}</TableHead>
+              <TableHead>{t('tenantsList.plan')}</TableHead>
+              <TableHead className="max-md:hidden">{t('tenantsList.status')}</TableHead>
+              <TableHead className="max-md:hidden">{t('tenantsList.healthColumn')}</TableHead>
+              <TableHead>{t('tenantsList.created')}</TableHead>
+              <TableHead>{t('tenantsList.lastActive')}</TableHead>
             </TableRow>
-          ) : null}
-          {/* A list that was not read is never drawn as an empty one. */}
-          {list.data ? null : (
-            <TableRow>
-              <TableCell colSpan={7} className="whitespace-normal">
-                {errorCode(list.error) === 'FORBIDDEN' ? (
-                  <p role="alert" className="m-0">
-                    {t('pageParts.notAllowed')}
-                  </p>
-                ) : list.isError ? (
-                  <div role="alert" className="flex flex-wrap items-center gap-3">
-                    <p className="m-0 text-destructive">{t('tenantsList.failed')}</p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => {
-                        // The button goes away while the page asks again; the focus stays here.
-                        page.current?.focus();
-                        void list.refetch();
-                      }}
-                    >
-                      {t('pageParts.retry')}
-                    </Button>
+          </TableHeader>
+          <TableBody>
+            {list.data?.tenants.map((tenant) => (
+              <TableRow key={tenant.id} data-tenant={tenant.subdomain}>
+                <TableCell>
+                  <Link
+                    to="/tenants/$tenantId"
+                    params={{ tenantId: tenant.id }}
+                    className="font-medium underline-offset-4 hover:underline max-md:flex max-md:min-h-11 max-md:items-center"
+                  >
+                    {tenant.name}
+                  </Link>
+                  {/* On a phone the columns of status and health stand here, beside the name. */}
+                  <div data-slot="phone-state" className="flex flex-wrap gap-1 md:hidden">
+                    <StatusBadge status={tenant.status} />
+                    <HealthBadge state={tenant.health?.state ?? null} />
                   </div>
-                ) : (
-                  <span role="status" className="text-muted-foreground">
-                    {t('common:loading')}
-                  </span>
-                )}
-              </TableCell>
-            </TableRow>
-          )}
-        </TableBody>
-      </Table>
-      <div className="flex items-center justify-between gap-2 text-sm">
-        <span>{list.data ? t('tenantsList.total', { count: list.data.total }) : null}</span>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={address.cursor === undefined}
-            onClick={() => goTo(undefined)}
-          >
-            {t('tenantsList.firstPage')}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={nextCursor === null}
-            onClick={() => goTo(nextCursor ?? undefined)}
-          >
-            {t('tenantsList.nextPage')}
-          </Button>
+                </TableCell>
+                <TableCell>{tenant.subdomain}</TableCell>
+                <TableCell>{tenant.planKey}</TableCell>
+                <TableCell className="max-md:hidden">
+                  <StatusBadge status={tenant.status} />
+                </TableCell>
+                <TableCell className="max-md:hidden">
+                  <HealthBadge state={tenant.health?.state ?? null} />
+                </TableCell>
+                <TableCell>
+                  {tenant.createdAt ? date.format(new Date(tenant.createdAt)) : ''}
+                </TableCell>
+                <TableCell>{tenant.lastActiveDay ?? ''}</TableCell>
+              </TableRow>
+            ))}
+            {list.data && list.data.tenants.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={7} className="text-center text-muted-foreground">
+                  {t('tenantsList.none')}
+                </TableCell>
+              </TableRow>
+            ) : null}
+            {/* A list that was not read is never drawn as an empty one. */}
+            {list.data ? null : (
+              <TableRow>
+                <TableCell colSpan={7} className="whitespace-normal">
+                  {errorCode(list.error) === 'FORBIDDEN' ? (
+                    <p role="alert" className="m-0">
+                      {t('pageParts.notAllowed')}
+                    </p>
+                  ) : list.isError ? (
+                    <div role="alert" className="flex flex-wrap items-center gap-3">
+                      <p className="m-0 text-destructive">{t('tenantsList.failed')}</p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          // The button goes away while the page asks again; the focus stays here.
+                          page.current?.focus();
+                          void list.refetch();
+                        }}
+                      >
+                        {t('pageParts.retry')}
+                      </Button>
+                    </div>
+                  ) : (
+                    <span role="status" className="text-muted-foreground">
+                      {t('common:loading')}
+                    </span>
+                  )}
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <span>{list.data ? t('tenantsList.total', { count: list.data.total }) : null}</span>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={address.cursor === undefined}
+              onClick={() => goTo(undefined)}
+            >
+              {t('tenantsList.firstPage')}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={nextCursor === null}
+              onClick={() => goTo(nextCursor ?? undefined)}
+            >
+              {t('tenantsList.nextPage')}
+            </Button>
+          </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

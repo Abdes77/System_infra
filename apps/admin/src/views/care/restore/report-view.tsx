@@ -18,6 +18,8 @@ const listOf = (value: unknown): string[] | null =>
 const ACCESS = [
   'membersRemoved',
   'membersNotRestored',
+  // Not the server's word: the start's question, for people whose return is not certain.
+  'membersMayReturn',
   'membersRestored',
   'rolesLowered',
   'rolesRaised',

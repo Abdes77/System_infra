@@ -2579,7 +2579,7 @@
         },
         "unknownCause": "Reason: {{cause}}.",
         "state": {
-          "not_cancelled_yet": "The second subscription is not cancelled yet and can be charged again. Look in Stripe whether it still runs, and cancel it there if it does.",
+          "not_cancelled_yet": "The second subscription is not cancelled yet and can be charged again. Look in Stripe whether it still runs, and cancel it there if it does. The platform does not close this alert when it is cancelled there by hand: it stays open and can only be acknowledged.",
           "cancelled": "The second subscription was cancelled.",
           "kept": "The first subscription had ended, so the second one is now the customer's subscription.",
           "other": "State: {{state}}. Look at both subscriptions in Stripe first."
@@ -3375,6 +3375,7 @@
         "access": {
           "membersRemoved": "Lose access",
           "membersNotRestored": "Stay removed",
+          "membersMayReturn": "Members then, not now",
           "membersRestored": "Get access back",
           "rolesLowered": "Role goes down",
           "rolesRaised": "Role goes up",
@@ -3401,6 +3402,8 @@
         "membersRemoved_other": "These people joined later and lose access.",
         "membersNotRestored_one": "This person was removed later and stays removed.",
         "membersNotRestored_other": "These people were removed later and stay removed.",
+        "membersMayReturn_one": "If this person still has an account, they get their access back. A deleted or erased account does not come back.",
+        "membersMayReturn_other": "Whoever still has an account gets their access back. A deleted or erased account does not come back.",
         "membersRestored_one": "This person gets their access back.",
         "membersRestored_other": "These people get their access back.",
         "rolesLowered_one": "Their role goes down.",
@@ -3508,7 +3511,7 @@
         "moment": "Just before the data was exchanged: {{local}} ({{zone}}), {{utc}} UTC",
         "text": "A new restore to this moment brings back what was there before this one. It begins with a preview, like every restore.",
         "fill": "Restore to this moment to undo it",
-        "filled": "The moment is filled in above. Nothing was sent yet."
+        "filled": "The moment is filled into the form. Nothing was sent yet."
       },
       "past": {
         "title": "Past restores",

@@ -206,8 +206,9 @@ function People({
       membersRemoved: found.membersRemoved,
       rolesLowered: found.rolesLowered,
       tenantRolesChanged: found.tenantRolesChanged,
-      // The preview was made without the box: with it they get back what they had.
-      [removed ? 'membersRestored' : 'membersNotRestored']: found.membersNotRestored,
+      // The preview was made without the box: with it they get back what they had. Of the people
+      // who are gone only those who still have an account do, and the preview does not say who.
+      [removed ? 'membersMayReturn' : 'membersNotRestored']: found.membersNotRestored,
       [removed ? 'rolesRaised' : 'rolesKeptLive']: found.rolesKeptLive,
     }).filter(([, ids]) => Array.isArray(ids) && ids.length > 0),
   );

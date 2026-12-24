@@ -504,15 +504,55 @@ describe('the start', () => {
     expect(people()).toContain('Ann Member');
     expect(people()).toContain('Bo Member');
     expect(people()).toContain(tx('restore.report.membersNotRestored', { count: 1 }));
-    // With the first box the same people get their access back.
+    // With the first box the people who are gone may come back.
     await tick('restoreRun.start.removed');
-    expect(people()).toContain(tx('restore.report.membersRestored', { count: 1 }));
+    expect(people()).toContain(tx('restore.report.membersMayReturn', { count: 1 }));
     expect(people()).not.toContain(tx('restore.report.membersNotRestored', { count: 1 }));
     // Something was changed: the refusal is gone, and the next answer is asked for anew.
     expect(refusalAt(review())).toBeUndefined();
     await tick('restoreRun.start.review');
     await click(startButton());
     expect(staff.count('tenantRestore.start')).toBe(2);
+  });
+
+  it('promises no access to people who are gone: the preview does not say who has an account', async () => {
+    const gone = ['gone', 'erased'];
+    await open(answersOf(preview({ report: { access: { membersNotRestored: gone } } })));
+    await askStart();
+    const part = (key: string) =>
+      dialog().querySelector(`[data-slot="start-people"] [data-access="${key}"]`);
+    const former = `${tx('restore.report.formerMember')}`.repeat(2);
+    const said = (key: string) =>
+      `${tx(`restore.report.access.${key}`)}${tx(`restore.report.${key}`, { count: 2 })}${former}`;
+
+    // Nobody of them is a member today, so nobody has a name here.
+    expect(part('membersNotRestored')?.textContent).toBe(said('membersNotRestored'));
+    expect(part('membersMayReturn')).toBeNull();
+    await tick('restoreRun.start.removed');
+    expect(part('membersMayReturn')?.textContent).toBe(said('membersMayReturn'));
+    expect(part('membersMayReturn')?.textContent).toBe(
+      `Members then, not nowWhoever still has an account gets their access back. A deleted or erased account does not come back.${former}`,
+    );
+    expect(part('membersNotRestored')).toBeNull();
+    expect(part('membersRestored')).toBeNull();
+    // The help at the box stays.
+    expect(dialog().textContent).toContain(tx('restoreRun.start.removedHelp'));
+    await tick('restoreRun.start.removed');
+    expect(part('membersNotRestored')?.textContent).toBe(said('membersNotRestored'));
+  });
+
+  it('says of a finished restore exactly who got their access back', async () => {
+    const access = { membersRestored: ['back'], membersNotRestored: ['erased'] };
+    await open(answersOf(run({ state: 'done', finishedAt: ago(HOUR), report: { access } })));
+    const part = (key: string) => one(`[data-slot="restore-report"] [data-access="${key}"]`);
+    const former = tx('restore.report.formerMember');
+    expect(part('membersRestored')).toBe(
+      `Get access back${tx('restore.report.membersRestored', { count: 1 })}${former}`,
+    );
+    expect(part('membersNotRestored')).toBe(
+      `Stay removed${tx('restore.report.membersNotRestored', { count: 1 })}${former}`,
+    );
+    expect(part('membersMayReturn')).toBeNull();
   });
 
   it.each([

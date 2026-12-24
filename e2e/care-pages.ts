@@ -25,7 +25,7 @@ export const fullRun = FULL || PICTURES;
  * The states that the suites too read in all four combinations, as many as the seconds of section 8
  * allow; each costs about 1.7 s more than two readings.
  */
-export const fourTimes: ReadonlySet<string> = new Set<string>([]);
+export const fourTimes: ReadonlySet<string> = new Set<string>(['restore-start']);
 
 /** Reads the state `name` as it stands, twice or four times; an open dialog stays open. */
 export async function scanned(page: Page, name: string): Promise<void> {
@@ -141,6 +141,21 @@ export async function versionOf(page: Page, own: OwnTemplate): Promise<number | 
   const { config } = await staffCall(page, 'tenants.get', { tenantId: own.tenantId });
   const pins: { templateId: string; version: number }[] = config.pins;
   return pins.find((pin) => pin.templateId === own.templateId)?.version;
+}
+
+/** The state of a restore run, as the server holds it. */
+export async function restoreStateOf(page: Page, runId: string): Promise<string> {
+  return (await staffCall(page, 'tenantRestore.get', { runId })).state;
+}
+
+/** A moment as the fields for a date and a time show it, in the zone that the browser runs in. */
+export function typedAs(moment: Date): { date: string; time: string } {
+  const two = (n: number) => String(n).padStart(2, '0');
+  const seconds = moment.getSeconds();
+  return {
+    date: `${moment.getFullYear()}-${two(moment.getMonth() + 1)}-${two(moment.getDate())}`,
+    time: `${two(moment.getHours())}:${two(moment.getMinutes())}${seconds ? `:${two(seconds)}` : ''}`,
+  };
 }
 
 /** Closes a customer that a test made. */

@@ -312,3 +312,202 @@ export async function removeChangeSets(name: string): Promise<void> {
     await sql`delete from platform.change_sets where name = ${name}`;
   });
 }
+
+/** The calendar day (UTC) `days` days ago, as `yyyy-mm-dd`. */
+export const dayAgo = (days: number): string =>
+  new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * A measurement that says the customer `tenantId` is in trouble, as the fleet tick writes it (the
+ * browser's stack runs none), and numbers for every third of the last 90 days. Take them away with
+ * `removeHealth`.
+ */
+export async function seedHealth(tenantId: string): Promise<void> {
+  const reasons = [
+    { code: 'errors_high', value: 412 },
+    { code: 'near_limit', metric: 'records', value: 46_000, limit: 50_000 },
+  ];
+  await asMigrator(async (sql) => {
+    await sql`
+      insert into platform.tenant_health
+        (tenant_id, refreshed_at, state, reasons, last_active_day, api_calls_7d, api_errors_7d,
+         emails_30d, ai_tokens_30d, records, seats, storage_bytes, config_version)
+      values (${tenantId}::uuid, now(), 'bad', ${sql.json(reasons)}, ${dayAgo(1)}::date, 18200, 412,
+              960, 1250000, 46000, 12, 7340032000, 3)`;
+    await sql`
+      insert into platform.usage_daily (tenant_id, day, metric, value)
+      select ${tenantId}::uuid, (now() at time zone 'UTC')::date - ago, metric,
+             (first + (90 - ago) * step)::bigint
+        from generate_series(0, 87, 3) as ago,
+             (values ('api_calls', 900, 20), ('api_errors', 2, 1), ('records', 28000, 200))
+               as m (metric, first, step)`;
+  });
+}
+
+/** Takes the measurement and the numbers of `seedHealth` away again. */
+export async function removeHealth(tenantId: string): Promise<void> {
+  await asMigrator(async (sql) => {
+    await sql`delete from platform.usage_daily where tenant_id = ${tenantId}::uuid`;
+    await sql`delete from platform.tenant_health where tenant_id = ${tenantId}::uuid`;
+  });
+}
+
+/** The restores of a customer that `seedRestores` wrote. */
+export interface SeededRestores {
+  /** A finished preview of a few minutes ago, from which a restore can be started. */
+  previewId: string;
+  /** A restore that was finished two days ago. */
+  pastId: string;
+  /** The moment that undoes it, to the second. */
+  undoAt: Date;
+}
+
+const HOUR = 3_600_000;
+const spent = (...phases: string[]) => Object.fromEntries(phases.map((phase) => [phase, 1200]));
+
+/** Writes one row of `platform.tenant_restore_runs`, asked for by the staff member `email`. */
+async function writeRestoreRun(
+  sql: Sql,
+  email: string,
+  run: {
+    tenantId: string;
+    at: Date;
+    previewId: string | null;
+    state: string;
+    report: Record<string, unknown>;
+    /** When it was asked for; the copy stood half a minute later. */
+    createdAt: Date;
+    swappedAt?: Date;
+    finishedAt?: Date;
+  },
+): Promise<string> {
+  const id = randomUUID();
+  const started = new Date(run.createdAt.getTime() + 30_000);
+  const rows = await sql`
+    insert into platform.tenant_restore_runs
+      (id, tenant_id, at, dry_run, preview_id, reason, requested_by, via, state, source_kind,
+       report, created_at, started_at, swapped_at, finished_at)
+    select ${id}::uuid, ${run.tenantId}::uuid, ${run.at}, ${run.previewId === null},
+           ${run.previewId}::uuid, 'A wrong import changed the repairs', s.id, 'api', ${run.state},
+           'neon', ${sql.json(run.report as Parameters<Sql['json']>[0])}, ${run.createdAt},
+           ${started}, ${run.swappedAt ?? null}, ${run.finishedAt ?? null}
+      from staff."user" s where s.email = ${email}
+    returning id`;
+  if (rows.length === 0) throw new Error(`e2e/db.ts: no staff member ${email}`);
+  return id;
+}
+
+/** What the counting phase leaves in a report; `typeId` is a record type of the customer. */
+const countedReport = (typeId: string) => ({
+  tables: {
+    comments: { kind: 'restore', removed: 3, added: 1, kept: 58 },
+    record_counters: { kind: 'counter', removed: 0, added: 0, kept: 2 },
+    record_links: { kind: 'restore', removed: 0, added: 0, kept: 0 },
+    records: { kind: 'restore', removed: 12, added: 4, kept: 230 },
+  },
+  records: { [typeId]: { live: 242, snapshot: 234, removed: 12, added: 4 } },
+  keepLive: { audit_log: 1804, email_sends: 96 },
+  outbox: { setAside: 2, byTopic: {}, ids: [] },
+  access: {
+    membersRemoved: [],
+    membersNotRestored: [randomUUID(), randomUUID()],
+    membersRestored: [],
+    rolesLowered: [],
+    rolesRaised: [],
+    rolesKeptLive: [],
+    tenantRolesChanged: [randomUUID()],
+    invitationsRemoved: [],
+    sessionsEnded: [],
+  },
+  objects: { checked: true, missing: 0, missingIds: [], newerKept: 1, newerIds: [] },
+  schema: { migrationsSince: [], onlineStepsSince: [] },
+});
+
+/**
+ * The restores of the customer `tenantId` as the staff worker would have left them, asked for by the
+ * staff member `email`: an old preview with the restore made from it, and a new preview. The
+ * browser's stack has no source for copies, so no run gets anywhere there. The customer, just made
+ * by the test, becomes 100 days old, because no moment before its making can be restored. Take the
+ * runs away with `removeRestores`.
+ */
+export async function seedRestores(
+  tenantId: string,
+  typeId: string,
+  email: string,
+): Promise<SeededRestores> {
+  const now = Date.now();
+  const swappedAt = new Date(now - 48 * HOUR);
+  swappedAt.setUTCSeconds(18, 0);
+  const undoAt = new Date(swappedAt.getTime() - 1000);
+  const before = ['requested', 'snapshot', 'checking', 'counting'];
+  const report = countedReport(typeId);
+  return asMigrator(async (sql) => {
+    await sql`
+      update platform.tenants set created_at = now() - interval '100 days'
+       where id = ${tenantId}::uuid`;
+    const old = await writeRestoreRun(sql, email, {
+      tenantId,
+      at: new Date(now - 72 * HOUR),
+      previewId: null,
+      state: 'done',
+      report: { ...report, durations: spent(...before, 'finishing') },
+      createdAt: new Date(now - 50 * HOUR),
+      finishedAt: new Date(now - 49.9 * HOUR),
+    });
+    const pastId = await writeRestoreRun(sql, email, {
+      tenantId,
+      at: new Date(now - 72 * HOUR),
+      previewId: old,
+      state: 'done',
+      report: {
+        ...report,
+        durations: spent(...before, 'staging', 'swapping', 'auth', 'finishing'),
+        undoAt: undoAt.toISOString(),
+      },
+      createdAt: new Date(now - 48.1 * HOUR),
+      swappedAt,
+      finishedAt: new Date(swappedAt.getTime() + 60_000),
+    });
+    const previewId = await writeRestoreRun(sql, email, {
+      tenantId,
+      at: new Date(now - 24 * HOUR),
+      previewId: null,
+      state: 'done',
+      report: { ...report, durations: spent(...before, 'finishing') },
+      createdAt: new Date(now - HOUR / 10),
+      finishedAt: new Date(now - HOUR / 12),
+    });
+    return { previewId, pastId, undoAt };
+  });
+}
+
+/** A restore under way from the preview `previewId`, before its data is exchanged. */
+export async function seedRunningRestore(
+  tenantId: string,
+  previewId: string,
+  email: string,
+): Promise<string> {
+  return asMigrator(async (sql) => {
+    const [preview] = await sql<{ at: Date; report: Record<string, unknown> }[]>`
+      select at, report from platform.tenant_restore_runs where id = ${previewId}::uuid`;
+    if (!preview) throw new Error(`e2e/db.ts: no preview ${previewId}`);
+    return writeRestoreRun(sql, email, {
+      tenantId,
+      at: preview.at,
+      previewId,
+      state: 'staging',
+      report: {
+        ...preview.report,
+        durations: spent('requested', 'snapshot', 'checking', 'counting'),
+      },
+      createdAt: new Date(Date.now() - 60_000),
+    });
+  });
+}
+
+/** Takes every restore of a customer that a test made away again. */
+export async function removeRestores(tenantId: string): Promise<void> {
+  await asMigrator(
+    (sql) => sql`delete from platform.tenant_restore_runs where tenant_id = ${tenantId}::uuid`,
+  );
+}

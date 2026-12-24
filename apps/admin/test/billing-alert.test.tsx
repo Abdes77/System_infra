@@ -110,6 +110,14 @@ describe('an alert about a payment', () => {
     },
   );
 
+  it('that staff cancel by hand in Stripe says that it stays open', async () => {
+    const stays = 'it stays open and can only be acknowledged';
+    await draw(duplicate({ state: 'not_cancelled_yet' }));
+    expect(slot('billing-what')).toContain(stays);
+    await draw(duplicate({ state: 'cancelled' }));
+    expect(slot('billing-what')).not.toContain(stays);
+  });
+
   it('shows an unknown state and an unknown reason as they are', async () => {
     await draw(duplicate({ state: 'brand_new', kind: 'other_way' }));
     expect(slot('billing-what')).toBe(

@@ -308,6 +308,25 @@ describe('useKeepFocus and LoadMore', () => {
     expect(at()).toBe(find('[data-slot="page-title"]'));
   });
 
+  it('counts a button that stays and is disabled as gone, and one that has the focus still as not', async () => {
+    function Pager() {
+      const [left, setLeft] = useState(2);
+      const keepFocus = useKeepFocus();
+      return (
+        <section {...keepFocus} tabIndex={-1} data-slot="part">
+          <button type="button" disabled={left === 0} onClick={() => setLeft(left - 1)}>
+            Next
+          </button>
+        </section>
+      );
+    }
+    page = await mount(<Pager />);
+    await click(button(document.body, 'Next'));
+    expect(at()).toBe(button(document.body, 'Next'));
+    await click(button(document.body, 'Next'));
+    expect(at()).toBe(find('[data-slot="part"]'));
+  });
+
   it('leaves alone what had the focus in a dialog, which gives it back itself', async () => {
     const elsewhere = document.createElement('div');
     document.body.append(elsewhere);

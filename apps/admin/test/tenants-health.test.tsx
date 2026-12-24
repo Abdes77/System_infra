@@ -270,6 +270,33 @@ describe('health in the list', () => {
     expect(healthFilter(host).value).toBe('');
   });
 
+  it('keeps the focus at the list when the last or the first page disables the button', async () => {
+    const { host } = await open('/tenants', ALL, {
+      'tenants.list': ({ cursor }: { cursor?: string }) => ({
+        tenants: cursor ? ROWS.slice(2) : ROWS.slice(0, 2),
+        total: ROWS.length,
+        nextCursor: cursor ? null : 'c2',
+      }),
+    });
+    const list = host.querySelector('[data-slot="tenants-list"]');
+    await click(button(host, tx('tenantsList.nextPage')));
+    await until(() => expect(button(host, tx('tenantsList.nextPage')).disabled).toBe(true));
+    expect(host.querySelector('[data-tenant="fresh"]')).not.toBeNull();
+    expect(document.activeElement).toBe(list);
+
+    await click(button(host, tx('tenantsList.firstPage')));
+    await until(() => expect(host.querySelector('[data-tenant="well"]')).not.toBeNull());
+    expect(button(host, tx('tenantsList.firstPage')).disabled).toBe(true);
+    expect(document.activeElement).toBe(list);
+  });
+
+  it('leaves the focus at "Next page" while there is one', async () => {
+    const { host } = await open('/tenants');
+    await click(button(host, tx('tenantsList.nextPage')));
+    await until(() => expect(button(host, tx('tenantsList.firstPage')).disabled).toBe(false));
+    expect(document.activeElement).toBe(button(host, tx('tenantsList.nextPage')));
+  });
+
   it('reads the filter from the address and counts any other value as none', async () => {
     const first = await open('/tenants?health=ok');
     expect(healthFilter(first.host).value).toBe('ok');

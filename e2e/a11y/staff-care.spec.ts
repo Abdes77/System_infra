@@ -5,24 +5,33 @@
 // `unique()` names or rows of its own, compares with those only, and takes them away again.
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { ADMIN, signInStaff } from '../admin/helpers';
+import { ADMIN, STAFF, signInStaff } from '../admin/helpers';
 import {
   closeCustomer,
   fullRun,
   ownTemplate,
   picture,
   planned,
+  restoreStateOf,
   scanned,
   tabTo,
   tickRollout,
+  typedAs,
   versionOf,
 } from '../care-pages';
 import {
+  dayAgo,
   removeAlert,
   removeChangeSets,
+  removeHealth,
   removeIsolationCheck,
+  removeRestores,
   removeRollouts,
   seedAlert,
+  seedHealth,
+  seedRestores,
+  seedRunningRestore,
+  setFeatureOverride,
   tenantIdOf,
 } from '../db';
 
@@ -218,6 +227,160 @@ test('staff look after customers', async ({ page }) => {
       await expect(ask).toBeHidden();
       await expect(page.locator('[data-slot="page-title"]')).toBeFocused();
       expect(await versionOf(page, own)).toBe(1);
+    });
+
+    await test.step('customers: from a figure to the customer', async () => {
+      undo.push(() => removeHealth(own.tenantId));
+      await seedHealth(own.tenantId);
+      await page.getByRole('link', { name: 'Tenants', exact: true }).click();
+      const figure = page.locator('[data-figure="bad"]').getByRole('link');
+      await expect(figure).toContainText('Customers in trouble');
+      await expect(page.locator('[data-tenant]').first()).toBeVisible();
+      await scanned(page, 'tenants');
+      await picture(page, 'tenants');
+
+      await figure.click();
+      await page.waitForURL(/\/tenants\?health=bad$/);
+      await expect(page.getByLabel('Health', { exact: true })).toHaveValue('bad');
+      const row = page.locator(`[data-tenant="${own.subdomain}"]`);
+      await expect(row).toContainText('In trouble');
+      await row.getByRole('link', { name: own.customer }).click();
+      await expect(page.getByRole('heading', { level: 1, name: own.customer })).toBeVisible();
+    });
+
+    await test.step('health: 90 days', async () => {
+      await page.getByRole('tab', { name: 'Health' }).click();
+      await expect(page.locator('[data-reason="errors_high"]')).toContainText('412');
+      // Two months ago: outside the 30 days that stand first.
+      const older = page.locator(`rect[data-day="${dayAgo(60)}"]`);
+      await expect(page.locator(`rect[data-day="${dayAgo(3)}"]`)).toHaveCount(3);
+      await expect(older).toHaveCount(0);
+      await page.getByRole('button', { name: 'Last 90 days' }).click();
+      await expect(older).toHaveCount(3);
+      expect(new URL(page.url()).searchParams.get('days')).toBe('90');
+      await scanned(page, 'health');
+      await picture(page, 'health');
+    });
+
+    const { email } = STAFF.owner;
+    undo.push(() => setFeatureOverride(own.subdomain, 'tenant_restore', false));
+    undo.push(() => removeRestores(own.tenantId));
+    const runs = await seedRestores(own.tenantId, own.typeId, email);
+    const stop = page.getByRole('button', { name: 'Stop allowing' });
+    const said = page.locator('[data-slot="restore-said"]');
+    const run = page.locator('[data-slot="restore-run"]');
+    const state = page.locator('[data-slot="run-state"]');
+
+    await test.step('restore: allowed, a preview asked for', async () => {
+      await page.getByRole('tab', { name: 'Restore' }).click();
+      await page.getByRole('button', { name: 'Allow restoring for this customer' }).click();
+      const allow = page.getByRole('dialog', { name: 'Allow restoring?' });
+      await expect(allow.getByText(own.customer)).toBeVisible();
+      await allow.getByRole('button', { name: 'Allow restoring for this customer' }).click();
+      await expect(said).toHaveText(`Restoring is now allowed for ${own.customer}.`);
+      await expect(stop).toBeVisible();
+
+      const moment = typedAs(new Date(`${dayAgo(3)}T10:30:00Z`));
+      await page.getByLabel('Date', { exact: true }).fill(moment.date);
+      await page.getByLabel('Time', { exact: true }).fill(moment.time);
+      await page.getByLabel('Reason').fill('A wrong import');
+      await page.getByRole('button', { name: 'Show what would change' }).click();
+      const ask = page.getByRole('dialog', { name: 'Show what would change?' });
+      await expect(ask).toContainText(`${dayAgo(3)} 10:30 UTC`);
+      await ask.getByRole('button', { name: 'Show what would change' }).click();
+      // The stack has no source for copies: the server's own refusal, at the moment.
+      await expect(page.locator('#restore-at-error')).toHaveText(
+        'No copy can be made at the moment. Nothing was changed.',
+      );
+      await expect(ask).toBeHidden();
+    });
+
+    await test.step('restore: a past run and its undo point', async () => {
+      await page.locator(`[data-past="${runs.pastId}"]`).getByRole('link').click();
+      await expect(run).toBeFocused();
+      await page.getByRole('button', { name: 'Restore to this moment to undo it' }).click();
+      const moment = typedAs(runs.undoAt);
+      await expect(page.getByLabel('Date', { exact: true })).toHaveValue(moment.date);
+      await expect(page.getByLabel('Time', { exact: true })).toHaveValue(moment.time);
+      await expect(page.getByLabel('Date', { exact: true })).toBeFocused();
+    });
+
+    await test.step('restore: the report of a preview', async () => {
+      await page.locator(`[data-past="${runs.previewId}"]`).getByRole('link').click();
+      await expect(state).toHaveText('Finished');
+      const report = page.locator('[data-slot="restore-report"]');
+      await expect(report.locator(`[data-type="${own.typeId}"]`)).toContainText('Repairs');
+      await expect(report.locator('[data-table="records"]')).toContainText(
+        '12 rows made after this moment go.',
+      );
+      await scanned(page, 'restore');
+      await picture(page, 'restore');
+    });
+
+    const running = await test.step('restore: started', async () => {
+      const sent: unknown[] = [];
+      let started = '';
+      // Only this answer comes from the test: with it stands the run that the worker would work on.
+      await page.route('**/api/rpc/tenantRestore/start', async (route) => {
+        sent.push(route.request().postDataJSON());
+        started = await seedRunningRestore(own.tenantId, runs.previewId, email);
+        await route.fulfill({ json: { json: { runId: started } } });
+      });
+      await page.getByRole('button', { name: 'Restore the customer...' }).click();
+      const ask = page.getByRole('dialog', { name: 'Restore this customer?' });
+      await expect(ask.getByText(own.customer)).toBeVisible();
+      const confirm = ask.getByRole('button', { name: 'Restore the customer' });
+      await expect(confirm).toBeDisabled();
+      await ask.getByLabel(`Type the subdomain ${own.subdomain} to confirm`).fill(own.subdomain);
+      await ask.getByRole('checkbox', { name: 'Give removed people their access back' }).click();
+      await ask.getByRole('checkbox', { name: 'I have read who loses or gets access' }).click();
+      await expect(ask.locator('[data-access="membersMayReturn"]')).toBeVisible();
+      await scanned(page, 'restore-start');
+      await picture(page, 'restore-start');
+      await confirm.click();
+      await expect(said).toHaveText(
+        `The restore of ${own.customer} was asked for. How far it is stands below.`,
+      );
+      await expect(ask).toBeHidden();
+      expect(sent).toEqual([
+        {
+          json: {
+            previewRunId: runs.previewId,
+            confirmSubdomain: own.subdomain,
+            restoreRemovedAccess: true,
+            confirmAccessChanges: true,
+          },
+        },
+      ]);
+      expect(new URL(page.url()).searchParams.get('run')).toBe(started);
+      return started;
+    });
+
+    await test.step('restore: under way over a reload, cancelled', async () => {
+      await page.reload();
+      await expect(state).toHaveText('Preparing the data');
+      await expect(page.locator('[data-phase="staging"]')).toHaveAttribute('data-state', 'current');
+      // While it is open restoring cannot be switched off.
+      await expect(page.locator('[data-slot="guard"]')).toContainText('is not finished');
+      await expect(stop).toHaveCount(0);
+      await scanned(page, 'restore-run');
+      await picture(page, 'restore-run');
+
+      await page.getByRole('button', { name: 'Cancel the run' }).click();
+      const ask = page.getByRole('dialog', { name: 'Cancel this restore?' });
+      await expect(ask.getByText(own.customer)).toBeVisible();
+      await ask.getByRole('button', { name: 'Cancel it now' }).click();
+      await expect(state).toHaveText('Cancelled');
+      expect(await restoreStateOf(page, running)).toBe('cancelled');
+    });
+
+    await test.step('restore: switched off again', async () => {
+      await stop.click();
+      const ask = page.getByRole('dialog', { name: 'Stop allowing restoring?' });
+      await expect(ask.getByText(own.customer)).toBeVisible();
+      await ask.getByRole('button', { name: 'Stop allowing' }).click();
+      await expect(said).toHaveText(`Restoring is now switched off for ${own.customer}.`);
+      await expect(page.getByText('Restoring is switched off', { exact: true })).toBeVisible();
     });
   } finally {
     // Each by itself: one that fails is said, keeps none of the others and hides no earlier error.
