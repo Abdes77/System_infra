@@ -195,11 +195,14 @@ function failure(action, name, status) {
 const wait = (tried) => new Promise((done) => setTimeout(done, WAIT_MS * tried));
 
 function s3Store(bucket, client) {
-  /** Sends and reads the answer, at most `TRIES` times for a passing reason. */
+  /**
+   * Sends and reads the answer, at most `TRIES` times for a passing reason. A function as command
+   * makes a new one for every try.
+   */
   const send = async (action, command, answer = (out) => out) => {
     for (let tried = 1; ; tried += 1) {
       try {
-        return await answer(await client.send(command));
+        return await answer(await client.send(typeof command === 'function' ? command() : command));
       } catch (e) {
         if (tried < TRIES && isPassing(e)) {
           await wait(tried);
@@ -217,27 +220,27 @@ function s3Store(bucket, client) {
     throw e;
   };
 
-  /** One lot; keys that failed for a passing reason are sent again. */
+  /** One lot, at most `TRIES` requests in all; files that failed for a passing reason go again. */
   const removeLot = async (keys) => {
     let left = keys;
-    for (let tried = 1; ; tried += 1) {
-      const out = await send(
-        'remove',
+    await send(
+      'remove',
+      () =>
         new DeleteObjectsCommand({
           Bucket: bucket,
           Delete: { Objects: left.map((Key) => ({ Key })), Quiet: true },
         }),
-      );
-      const errors = out?.Errors ?? [];
-      if (!errors.length) return;
-      const lasting = errors.find((e) => !PASSING_NAMES.includes(e.Code));
-      if (lasting || tried >= TRIES) throw failure('remove', (lasting ?? errors[0]).Code);
-      const failed = new Set(errors.map((e) => e.Key));
-      const again = left.filter((key) => failed.has(key));
-      // An error that names none of the keys sent: the whole lot again.
-      if (again.length) left = again;
-      await wait(tried);
-    }
+      (out) => {
+        const errors = out?.Errors ?? [];
+        if (!errors.length) return;
+        const failed = new Set(errors.map((e) => e.Key));
+        // An error that names no key sent may be about any of them: then all go again.
+        const known = new Set(left);
+        if ([...failed].every((key) => known.has(key))) left = [...failed];
+        const first = errors.find((e) => !PASSING_NAMES.includes(e.Code)) ?? errors[0];
+        throw Object.assign(new Error('delete answer'), { name: first.Code });
+      },
+    );
   };
 
   return {

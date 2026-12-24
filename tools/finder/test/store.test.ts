@@ -190,7 +190,11 @@ describe('the bucket', () => {
 
   it('lists 2,500 files by pages and deletes them in lots of 1,000', async () => {
     const keys = Array.from({ length: 2500 }, (_, i) => `${PREFIX}NO/index-${i + 1}.json.gz`);
-    const foreign = ['t/tenant/file', 'p/finder/places/2026-11-19.0/NO/index.json.gz'];
+    const foreign = [
+      't/tenant/file',
+      'p/finder/places/2026-11-19.0/NO/index.json.gz',
+      `p/finder/places/${RELEASE}1/NO/index.json.gz`,
+    ];
     const client = recording((command) => {
       if (!(command instanceof ListObjectsV2Command)) return {};
       const at = Number(command.input.ContinuationToken ?? 0);
@@ -243,6 +247,29 @@ describe('the bucket', () => {
       Objects: [{ Key: `${PREFIX}NO/b` }],
       Quiet: true,
     });
+  });
+
+  it('sends the whole lot again when an error does not name its file', async () => {
+    const client = listing((at) =>
+      at === 1 ? [{ Key: `${PREFIX}NO/b`, Code: 'SlowDown' }, { Code: 'InternalError' }] : [],
+    );
+    expect(await open(client).removeRelease(RELEASE)).toBe(2);
+    expect(client.sent[2]?.input.Delete).toEqual({
+      Objects: [{ Key: `${PREFIX}NO/a` }, { Key: `${PREFIX}NO/b` }],
+      Quiet: true,
+    });
+  });
+
+  it('counts failed requests and failed files of a delete together: three tries', async () => {
+    let deletes = 0;
+    const client = recording((command) => {
+      if (command instanceof ListObjectsV2Command) return { Contents: [{ Key: `${PREFIX}NO/a` }] };
+      deletes += 1;
+      if (deletes % 2) throw s3Error('SlowDown', 503);
+      return { Errors: [{ Key: `${PREFIX}NO/a`, Code: 'InternalError' }] };
+    });
+    await expect(open(client).removeRelease(RELEASE)).rejects.toThrow('remove failed: SlowDown');
+    expect(deletes).toBe(3);
   });
 
   it('gives up on a delete after three tries', async () => {
@@ -352,11 +379,15 @@ describe('the folder', () => {
     await put(KEY, 'a');
     await put(cityPartKey(RELEASE, 'US', 1), 'b');
     await put(other, 'c');
+    // A name that begins with the name of the removed release.
+    const longer = indexFileKey(`${RELEASE}1`, 'NO');
+    await put(longer, 'd');
     mkdirSync(join(dir, 't/tenant'), { recursive: true });
     writeFileSync(join(dir, 't/tenant/file'), 'tenant');
     expect(await local().removeRelease(RELEASE)).toBe(2);
     expect(existsSync(join(dir, PREFIX))).toBe(false);
     expect(await local().get(other)).toEqual(bytes('c'));
+    expect(await local().get(longer)).toEqual(bytes('d'));
     expect(existsSync(join(dir, 't/tenant/file'))).toBe(true);
     expect(await local().removeRelease(RELEASE)).toBe(0);
   });
