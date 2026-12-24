@@ -1,5 +1,5 @@
 {
-  "about": "What each error of LinkedIn means and what follows (Q41.1590, Q41.1596, Q41.1597, Q41.1599; Q41.1155 of TADS). given.answer is what LinkedIn sends: status, code, message and the header retry-after, null where there is none; given.error is how the wire must read it. given.operations is a list where one line holds for several operations. expect.verdict is what `onError` answers (null: the core's own rule); expect.change the state of the change afterwards (`unfinished`: tried again later, neither applied nor ended); expect.resent whether the same request may leave again. The error of a class LinkedIn's wire never gives has no answer.",
+  "about": "What each error of LinkedIn means and what follows (Q41.1590, Q41.1596, Q41.1597, Q41.1599; Q41.1155 of TADS). given.answer is what LinkedIn sends: status, code, message and the header retry-after, null where there is none; given.error is how the wire must read it. given.operations is a list where one line holds for several operations. expect.verdict is what `onError` answers (null: the core's own rule); expect.change the state of the change afterwards (`unfinished`: tried again later, neither applied nor ended); expect.resent whether the same request may leave again. The error of a class LinkedIn's wire never gives has no answer. uploadImage reads the status alone, because no page shows the body of an error there: its code is always the status. NOT_FOUND at getObject and readState is the value null and no error, so it stands in more-TADL2S04b.json.",
   "cases": [
     {
       "id": "errors-1",
@@ -380,7 +380,7 @@
         },
         "error": {
           "class": "invalid",
-          "code": "FIELD_VALUE_TOO_LOW",
+          "code": "400",
           "outcome": "not_applied",
           "retryAfterMs": null
         }
@@ -747,7 +747,6 @@
           "setBudget",
           "setEndDay",
           "setBid",
-          "uploadImage",
           "startImageUpload",
           "listLeadForms",
           "createLeadForm",
@@ -1018,7 +1017,6 @@
           "setBudget",
           "setEndDay",
           "setBid",
-          "uploadImage",
           "startImageUpload",
           "readState",
           "setRun",
@@ -1098,7 +1096,6 @@
           "setBudget",
           "setEndDay",
           "setBid",
-          "uploadImage",
           "startImageUpload",
           "listLeadForms",
           "createLeadForm",
@@ -1153,7 +1150,6 @@
           "setBudget",
           "setEndDay",
           "setBid",
-          "uploadImage",
           "startImageUpload",
           "listLeadForms",
           "createLeadForm",
@@ -1208,7 +1204,6 @@
           "setBudget",
           "setEndDay",
           "setBid",
-          "uploadImage",
           "startImageUpload",
           "listLeadForms",
           "createLeadForm",
@@ -1307,7 +1302,6 @@
           "getAccount",
           "listIdentities",
           "listObjects",
-          "getObject",
           "findByMarker",
           "findTargets",
           "readFigures",
@@ -1318,7 +1312,6 @@
           "setBudget",
           "setEndDay",
           "setBid",
-          "uploadImage",
           "startImageUpload",
           "listLeadForms",
           "createLeadForm",
@@ -1326,7 +1319,6 @@
           "listConversions",
           "createConversion",
           "sendResults",
-          "readState",
           "setRun",
           "deleteDraft",
           "setGroupTotal",
@@ -1373,7 +1365,6 @@
           "setBudget",
           "setEndDay",
           "setBid",
-          "uploadImage",
           "startImageUpload",
           "listLeadForms",
           "createLeadForm",
@@ -1428,7 +1419,6 @@
           "setBudget",
           "setEndDay",
           "setBid",
-          "uploadImage",
           "startImageUpload",
           "listLeadForms",
           "createLeadForm",
@@ -1483,7 +1473,6 @@
           "setBudget",
           "setEndDay",
           "setBid",
-          "uploadImage",
           "startImageUpload",
           "listLeadForms",
           "createLeadForm",
@@ -3356,6 +3345,270 @@
       "expect": {
         "pairTied": false,
         "tiedAgain": true
+      }
+    },
+    {
+      "id": "errors-111",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "CONDITIONAL_VALUE_TOO_LOW at uploadImage is read by its status alone",
+      "given": {
+        "operation": "uploadImage",
+        "answer": {
+          "status": 400,
+          "code": "CONDITIONAL_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "400",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-112",
+      "step": "TADL2S06a",
+      "from": "Q41.1597",
+      "title": "403 at uploadImage is read by its status alone, and counts for the account",
+      "given": {
+        "operation": "uploadImage",
+        "answer": {
+          "status": 403,
+          "code": "ACCESS_DENIED",
+          "message": "Not enough permissions to access the account",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "permission",
+          "code": "403",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-113",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "INVALID_VALUE_FOR_FIELD at uploadImage is read by its status alone",
+      "given": {
+        "operation": "uploadImage",
+        "answer": {
+          "status": 400,
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "message": "The value is not allowed",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "400",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-114",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "DATE_TOO_EARLY at uploadImage is read by its status alone",
+      "given": {
+        "operation": "uploadImage",
+        "answer": {
+          "status": 400,
+          "code": "DATE_TOO_EARLY",
+          "message": "/Campaign/runSchedule/start value 1797847200000 must be no earlier than 1797847201250",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "400",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-115",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "ONLY_DRAFT_CAMPAIGNS_ALLOWED_IN_DRAFT_CAMPAIGN_GROUPS at uploadImage is read by its status alone",
+      "given": {
+        "operation": "uploadImage",
+        "answer": {
+          "status": 400,
+          "code": "ONLY_DRAFT_CAMPAIGNS_ALLOWED_IN_DRAFT_CAMPAIGN_GROUPS",
+          "message": "Only draft campaigns are allowed in draft campaign groups",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "400",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-116",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "429 at uploadImage is read by its status alone",
+      "given": {
+        "operation": "uploadImage",
+        "answer": {
+          "status": 429,
+          "code": "TOO_MANY_REQUESTS",
+          "message": "Too many requests",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "rate",
+          "code": "429",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-117",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "BILLING_HOLD at uploadImage is a plain 400: the wire reads no body there",
+      "given": {
+        "operation": "uploadImage",
+        "answer": {
+          "status": 400,
+          "code": "BILLING_HOLD",
+          "message": "The account is on BILLING_HOLD",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "400",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-118",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "409 at uploadImage is read by its status alone",
+      "given": {
+        "operation": "uploadImage",
+        "answer": {
+          "status": 409,
+          "code": "CONFLICT",
+          "message": "Conflict",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "conflict",
+          "code": "409",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-119",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "404 at uploadImage is read by its status alone",
+      "given": {
+        "operation": "uploadImage",
+        "answer": {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "message": "Not found",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "notFound",
+          "code": "404",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-120",
+      "step": "TADL2S06a",
+      "from": "Q41.1597",
+      "title": "a bad token at uploadImage is read by its status alone",
+      "given": {
+        "operation": "uploadImage",
+        "answer": {
+          "status": 401,
+          "code": "INVALID_ACCESS_TOKEN",
+          "message": "Invalid access token",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "auth",
+          "code": "401",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-121",
+      "step": "TADL2S06a",
+      "from": "Q41.1599",
+      "title": "a used-up day at uploadImage is a plain 429: the wire reads no body there",
+      "given": {
+        "operation": "uploadImage",
+        "answer": {
+          "status": 429,
+          "code": "TOO_MANY_REQUESTS",
+          "message": "Resource level throttle DAILY limit is reached",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "rate",
+          "code": "429",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
       }
     }
   ]

@@ -396,26 +396,36 @@ const errorCases = casesOf('errors').flatMap(({ id, given }) => {
   const code = answer ? codeOf(answer) : 'unreadable';
   return (operations ?? [String(operation)]).map((name) => ({ id, code, error, operation: name }));
 });
-/** The cases name no operation of the manager. What every operation can answer, these can too. */
-const everywhere = casesOf('errors')
-  .filter(({ given }) => (given.operations as unknown[] | undefined)?.length === 30)
-  .map(({ id }) => id);
+/** The cases name no operation of the manager. What LinkedIn can answer `getAccount`, these get too. */
 const errors = [
   ...errorCases,
   ...[...byName.keys()]
     .filter((name) => name.startsWith('manager.'))
     .flatMap((operation) =>
       errorCases
-        .filter((one) => everywhere.includes(one.id) && one.operation === 'getAccount')
+        .filter((one) => one.operation === 'getAccount')
         .map((one) => ({ ...one, operation })),
     ),
 ];
+
+/** What `errors.json` has no place for: `request` names another build fixture than `build`. */
+const beside = casesFor('TADL2S04b').flatMap(({ id, given, expect: read }) => {
+  const { operation, operations, codes, request } = given as {
+    operation?: string;
+    operations?: string[];
+    codes: string[];
+    request?: string;
+  };
+  return (operations ?? [String(operation)]).flatMap((name) =>
+    codes.map((code) => ({ id, operation: name, code, request, read })),
+  );
+});
 
 const answers: Answers = {
   say: speaker.say,
   wire: byName,
   given: GIVEN,
-  errors,
+  errors: [...errors, ...beside],
   lost: list('lost'),
 };
 const subject: Subject & { answers: Answers } = {
@@ -459,31 +469,14 @@ const wireReads = (operation: string, code: string, request = 'build', traits: T
   return byName.get(operation)?.parse(asked.ctx, asked.input, answer);
 };
 
-/** Where the wire reads another thing than `errors.json` says for all operations. */
-const elsewhere = casesFor('TADL2S04b').flatMap(({ id, given, expect: read }) => {
-  const { operation, operations, codes, request } = given as {
-    operation?: string;
-    operations?: string[];
-    codes: string[];
-    request?: string;
-  };
-  return (operations ?? [String(operation)]).flatMap((name) =>
-    codes.map((code) => ({ id, operation: name, code, request, read })),
-  );
-});
-
 describe('every code of cases/errors.json', () => {
   it.each([...new Set(errors.map(({ code }) => code))])('%s is read as its cases say', (code) => {
     for (const { id, operation, error } of errors.filter((one) => one.code === code)) {
-      const other = elsewhere.some(
-        (one) => one.operation === operation && one.code === code && !one.request,
-      );
-      if (other) continue;
       expect(wireReads(operation, code), `${id} ${operation}`).toMatchObject({ ok: false, error });
     }
   });
 
-  it.each(elsewhere)('$code at $operation is read as $id says', (one) => {
+  it.each(beside)('$code at $operation is read as $id says', (one) => {
     expect(wireReads(one.operation, one.code, one.request)).toMatchObject(one.read);
   });
 
@@ -804,7 +797,7 @@ describe('the check finds a broken speaker', () => {
     const but = <T extends { operation: string }>(all: readonly T[]) =>
       all.filter(({ operation }) => operation !== 'imageState');
     expect(problemsOf({ given: but(GIVEN) })).toEqual(['imageState has no value']);
-    expect(problemsOf({ errors: but(errors) })).toEqual(['imageState has no error']);
+    expect(problemsOf({ errors: but(answers.errors) })).toEqual(['imageState has no error']);
   });
 });
 

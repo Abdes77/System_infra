@@ -1,9 +1,10 @@
 // The cases are the judge of every later step, so this test is about the data itself: nothing is
 // missing, nothing is named that does not exist, and nothing raises before the last request.
 import { readdirSync, readFileSync } from 'node:fs';
-import { wire } from '@erp/ads-wire-linkedin';
+import { linkedinAds, wire } from '@erp/ads-wire-linkedin';
 import { describe, expect, it } from 'vitest';
 import { type Case, casesFor, casesOf, EXTRAS } from './cases.ts';
+import { type AnyOperation, buildFixtures } from './fixture-check.ts';
 
 const FILES = ['order', 'start', 'killed', 'end-days', 'bids', 'errors', 'attacks'];
 const MORE = /^more-TADL2S\d\d[a-z]?$/;
@@ -396,10 +397,12 @@ describe('errors.json', () => {
   });
 
   it('has a verdict for every operation at the two codes and at a missing right', () => {
+    // What LinkedIn says, not what the wire reads: of an upload the wire reads the status alone.
+    const codeIn = ({ code, status }: Json) => code ?? `${status}`;
     const at = (code: string, verdict: string | null) =>
       cases
         .filter(({ step, given: { error } }) => step === 'TADL2S06a' && isJson(error))
-        .filter(({ given: { error } }) => (error as Json).code === code)
+        .filter(({ given: { answer } }) => isJson(answer) && codeIn(answer) === code)
         .filter(({ expect: out }) => (isJson(out.verdict) ? out.verdict.kind : null) === verdict)
         .flatMap(({ given: { operation, operations } }) => operations ?? [operation]);
     expect(at('FIELD_VALUE_TOO_LOW', 'plan_limit').sort()).toEqual(['createAdGroup', 'setBudget']);
@@ -412,15 +415,13 @@ describe('errors.json', () => {
   });
 
   it('names each answer as the real wire reads it', () => {
-    const ctx = JSON.parse(
-      readFileSync(
-        new URL(
-          '../../../../../ads-wire-linkedin/test/fixtures/context.json',
-          new URL('./cases.ts', import.meta.url),
-        ),
-        'utf8',
-      ),
-    );
+    const fixtures = new URL('../../../../../ads-wire-linkedin/test/fixtures/', import.meta.url);
+    // A request for each operation: `build.json` comes last of its folder.
+    const asked = new Map(buildFixtures(fixtures).map((one) => [one.operation, one]));
+    const operationOf = new Map([
+      ...Object.entries(wire.operations),
+      ...Object.entries(linkedinAds),
+    ] as [string, AnyOperation][]);
     let read = 0;
     for (const { given, id } of cases) {
       if (!isJson(given.answer)) continue;
@@ -430,17 +431,19 @@ describe('errors.json', () => {
         ...(message === null ? {} : { message }),
         status,
       };
-      // The class does not depend on the operation; only a create misses an id in a 201.
-      const operation = status === 201 ? wire.operations.createCampaign : wire.operations.setBudget;
-      const answer = operation.parse(ctx, {} as never, {
-        status: status as number,
-        headers: retryAfter === null ? {} : { 'retry-after': `${retryAfter}` },
-        body: new TextEncoder().encode(JSON.stringify(body)),
-      });
-      expect(answer, id).toMatchObject({ ok: false, error: given.error });
-      read += 1;
+      for (const name of (given.operations ?? [given.operation]) as string[]) {
+        const one = asked.get(name);
+        if (!one) throw new Error(`${id}: no fixture of ${name}`);
+        const answer = operationOf.get(name)?.parse(one.ctx, one.input, {
+          status: status as number,
+          headers: retryAfter === null ? {} : { 'retry-after': `${retryAfter}` },
+          body: new TextEncoder().encode(JSON.stringify(body)),
+        });
+        expect(answer, `${id} ${name}`).toMatchObject({ ok: false, error: given.error });
+        read += 1;
+      }
     }
-    expect(read).toBeGreaterThan(80);
+    expect(read).toBeGreaterThan(380);
   });
 });
 

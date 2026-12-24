@@ -2,7 +2,7 @@
   "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
   "read": "2026-12-24",
   "confirmed": false,
-  "note": "Not confirmed: the status 200. The body is example 2 of the page with an error of its table that has no details: they \"may be absent in certain cases\".",
+  "note": "Not confirmed: the status 200, and this error in a batch. The body is example 2 of the page with the page's 404, which has no details: they \"may be absent in certain cases\".",
   "ctx": {},
   "input": {
     "campaignId": "610000001",
@@ -18,14 +18,14 @@
       "results": {},
       "errors": {
         "140000001": {
-          "message": "Delete is allowed only in draft state",
-          "status": 400,
-          "code": "DELETE_ALLOWED_ONLY_FOR_DRAFT_STATUS"
+          "message": "Not Found",
+          "status": 404,
+          "code": "NOT_FOUND"
         },
         "140000002": {
-          "message": "Delete is allowed only in draft state",
-          "status": 400,
-          "code": "DELETE_ALLOWED_ONLY_FOR_DRAFT_STATUS"
+          "message": "Not Found",
+          "status": 404,
+          "code": "NOT_FOUND"
         }
       }
     }
@@ -33,9 +33,9 @@
   "expected": {
     "ok": false,
     "error": {
-      "class": "invalid",
-      "code": "DELETE_ALLOWED_ONLY_FOR_DRAFT_STATUS",
-      "message": "Delete is allowed only in draft state",
+      "class": "notFound",
+      "code": "NOT_FOUND",
+      "message": "Not Found",
       "retryAfterMs": null,
       "field": "140000001",
       "outcome": "unknown"

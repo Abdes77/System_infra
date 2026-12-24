@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T01:07:56Z",
   "runner": "01LiNex18MJ3X4Rco3E1UZYv",
   "lean": true,
-  "current": {
-    "id": "TADL2S04b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "f64d89233e52075e0612e023c0754b58e282c58c",
-    "issued": false,
-    "issued_at": "2026-12-24T21:23:40Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADL2S01": {
       "status": "done",
@@ -48,8 +39,12 @@
       "review": "applied"
     },
     "TADL2S04b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T22:17:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADL2S06a": {
       "status": "done",
@@ -154,5 +149,6 @@
     "TADL2S21"
   ],
   "watchdog": "trig_01FpsggM1cqB1oJDf6SttMmc",
-  "runner_started_at": "2026-12-23T01:07:58Z"
+  "runner_started_at": "2026-12-23T01:07:58Z",
+  "reason": "merge of main after the free steps"
 }

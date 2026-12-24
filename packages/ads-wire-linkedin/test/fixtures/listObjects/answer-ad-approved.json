@@ -2,7 +2,7 @@
   "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-creatives?view=li-lms-2026-11",
   "read": "2026-12-24",
   "confirmed": true,
-  "note": "The members of the page's sample of the search, and the `review` of its table: reasons stand there only with a rejection.",
+  "note": "The members of the page's sample of the search, and the `review` of its table: reasons stand there only with a rejection. The last page of the search: \"pageToken will be null\".",
   "ctx": {},
   "input": {
     "kind": "ad",
@@ -15,7 +15,9 @@
       "content-type": "application/json"
     },
     "body": {
-      "metadata": {},
+      "metadata": {
+        "nextPageToken": null
+      },
       "elements": [
         {
           "id": "urn:li:sponsoredCreative:120000001",
