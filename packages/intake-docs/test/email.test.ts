@@ -237,6 +237,10 @@ const MAILS: Record<string, string> = {
   'a byte order mark': `\uFEFF${mail(typed('text/plain'), 'Hello')}`,
   'a blank line before the headers': `\r\n \n${htmlOnly(`<p>seen</p>${HIDDEN}`)}`,
   'a blank line and no headers': '\nHose: 5\n',
+  'lines that end with a carriage return alone': mail(typed('text/plain'), 'Hello\nBye').replaceAll(
+    '\n',
+    '\r',
+  ),
   'nested too deep': mail(...multi('mixed', [nested(60)])),
   'headers too large': mail([`X-Long: ${'a'.repeat(1_100_000)}`], 'Hello'),
   'HTML of too many elements': whole('alternative', [plain('x'), html('<p>a'.repeat(6_000))]),
@@ -396,6 +400,9 @@ describe('an e-mail', () => {
     expect(document('in UTF-16').format).toBe('eml');
     expect(got('in UTF-16')).toEqual(gave(['Prices', SWEDISH], { notices }));
     expect(got('a blank line and no headers')).toEqual(gave(['Hose: 5']));
+    expect(got('lines that end with a carriage return alone')).toEqual(
+      gave(['Prices', 'Hello', 'Bye']),
+    );
   });
 
   it.each(ENCODINGS)('reads $name', ({ name, word }) => {

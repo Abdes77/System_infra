@@ -28,6 +28,8 @@ export interface PageRead {
   hidden: number;
   /** Pictures on the page, those that cannot be shown included. */
   pictures: number;
+  /** Text on the page could not be read, because its font is damaged. */
+  unread?: true;
 }
 
 export const RUN_RULES = Object.freeze({
@@ -45,6 +47,9 @@ export const RUN_RULES = Object.freeze({
   /** How far letters reach over and under the baseline. */
   above: 0.82,
   below: 0.24,
+  /** The least width of a run, in text heights. A font can say that its letters take no room: they
+   * are drawn on each other, and their box would have nothing in it. */
+  wide: 0.1,
   /** Fewer visible characters on a page with pictures over this part of it: a picture page. */
   pictureChars: 20,
   pictureShare: 0.5,
@@ -200,7 +205,10 @@ export function joinGlyphs(glyphs: readonly Glyph[]): TextRun[] {
       const { letters } = joined;
       const { b, size } = letters.reduce((most, one) => (one.size > most.size ? one : most));
       const start = (letters[0] as Letter).a0;
-      const end = letters.reduce((last, { a1 }) => Math.max(last, a1), start);
+      const end = letters.reduce(
+        (last, { a1 }) => Math.max(last, a1),
+        start + RUN_RULES.wide * size,
+      );
       const corners = [start, end].flatMap((a) =>
         [b - above * size, b + below * size].map((down) => [
           a * cos - down * sin,
@@ -239,7 +247,11 @@ export async function lookAtPage(
       OPS,
       base: transform as Matrix,
       page: { x0: 0, y0: 0, x1: width, y1: height },
-      fontOf: (id) => (page.commonObjs.has(id) ? (page.commonObjs.get(id) as PageFont) : undefined),
+      fontOf: (id) => {
+        const font: unknown = page.commonObjs.has(id) ? page.commonObjs.get(id) : undefined;
+        // In place of a font that it could not load, pdf.js has the words of the error.
+        return typeof font === 'string' ? 'failed' : (font as PageFont | undefined);
+      },
       layerOn: (layer) => layers.isVisible(layer),
     });
     const pixels = await decoded(page, drawn.pictures);
@@ -254,10 +266,12 @@ export async function lookAtPage(
     const few = seen < RUN_RULES.pictureChars;
     const picture = few && pictureShare(shown, { width, height }) >= RUN_RULES.pictureShare;
     // Only a page with next to nothing on it is worth a second look for a picture that is too large.
-    const lost = few && !picture && (await pdf.leftOut(number, operators.fnArray.length));
+    const unread = drawn.lost && { unread: true as const };
+    const lost =
+      few && !picture && !unread && (await pdf.leftOut(number, operators.fnArray.length));
     const kind = picture ? 'picture' : seen + shown.length > 0 ? 'text' : 'empty';
     const pictures = onPage.length + (lost ? 1 : 0);
-    return { width, height, kind, runs, hidden, pictures, why };
+    return { width, height, kind, runs, hidden, pictures, ...unread, why };
   } finally {
     page.cleanup();
   }
@@ -271,8 +285,9 @@ export async function readPage(pdf: OpenPdf, page: number): Promise<PageRead> {
 
 /** What the reader of a document says about a page: what was not given and how much, never what. */
 export function pageNotices(page: number, read: PageRead): DocNotice[] {
-  const { hidden, kind, pictures } = read;
+  const { hidden, kind, pictures, unread } = read;
   return [
+    ...(unread ? [{ code: 'page_unread' as const, page }] : []),
     ...(hidden > 0 ? [{ code: 'hidden_text' as const, page, count: hidden }] : []),
     // The pictures of a picture page are read; those of other pages, and one too large, are not.
     ...(pictures > 0 && kind !== 'picture'

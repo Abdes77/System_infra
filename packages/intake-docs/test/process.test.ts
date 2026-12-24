@@ -9,6 +9,7 @@ import type { DocLimits } from '../src/limits.ts';
 import { documentBytes, madeUpDocuments } from '../src/testing/index.ts';
 import type { DocResult } from '../src/types.ts';
 import { nodeRunner } from './node-runner.ts';
+import { PdfWriter, write } from './pdf-write.ts';
 import { readMany } from './read-many.ts';
 
 /** docs/DECISIONS.md, "Tests that start an entry": the machine may be slow to start a process. */
@@ -133,6 +134,21 @@ describe('the entry of the package', { timeout: SPAWN_TIMEOUT }, () => {
     expect(new TextDecoder().decode(first.subarray(8))).toBe('{"type":"ready"}');
     one.kill();
     await expect(ended).resolves.toEqual({ reason: 'ended' });
+  });
+
+  it('goes on when a promise fails that pdf.js no longer waits for', async () => {
+    // Of a font whose list of letters is none, and whose table of texts nobody knows.
+    const writer = new PdfWriter();
+    const how = '/ToUnicode /Unknown /Encoding << /Differences [65 (A)] >>';
+    const bad = writer.add(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica ${how} >>`);
+    const content = `${write('seen', 20, 100)}BT /Bad 12 Tf 20 150 Td (Total) Tj ET`;
+    writer.page(content, { fonts: { F: writer.font(), Bad: bad } });
+    const runner = nodeRunner();
+    const inputs = [{ bytes: writer.bytes() }, { bytes: bytes('after') }];
+    const [pdf, after] = await readMany(inputs, { runner, limits: PATIENT });
+    expect([texts(pdf), texts(after)]).toEqual([['seen'], ['after']]);
+    expect(pdf).toMatchObject({ document: { notices: [{ code: 'page_unread', page: 1 }] } });
+    expect(runner.pids).toHaveLength(1);
   });
 });
 

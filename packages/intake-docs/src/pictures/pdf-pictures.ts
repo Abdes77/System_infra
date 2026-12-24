@@ -211,12 +211,13 @@ class End {
   other: End | null = null;
   readonly #listeners = new Set<Listener>();
 
-  postMessage(message: Message, transfer: Transferable[] = []): void {
+  /** `transfer` is null for a picture that pdf.js could not decode. */
+  postMessage(message: Message, transfer?: Transferable[] | null): void {
     const from = holders(message);
     const carried = from.map((holder) => holder.bitmap);
     for (const holder of from) holder.bitmap = null;
     const data: Message = structuredClone(message, {
-      transfer: transfer.filter((one) => !bitmaps.has(one)),
+      transfer: transfer?.filter((one) => !bitmaps.has(one)) ?? [],
     });
     holders(data).forEach((holder, i) => {
       holder.bitmap = carried[i];

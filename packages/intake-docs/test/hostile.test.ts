@@ -21,7 +21,14 @@ const names = Object.keys(ATTACKS);
 const ends = new Map<string, { answer: string; text: string; watched: Watched[] }>();
 const errors: string[] = [];
 const pids: number[] = [];
-let wentOut: string[][] = [];
+/** The ways out of fixtures/goes-out.ts, by the text that it reads, and the call each one is. */
+const WAYS_OUT = {
+  'ask for an address': 'dns.lookup',
+  connect: 'net.Socket.connect',
+  'send a packet': 'dgram.Socket.send',
+};
+/** By the same texts: the calls that were seen, of each process. */
+const wentOut: Record<string, string[][]> = {};
 /** Of `CASES`, below. */
 let results: Record<string, DocResult> = {};
 
@@ -39,7 +46,7 @@ async function inLanes(work: (() => Promise<void>)[]): Promise<void> {
   await Promise.all(lanes);
 }
 
-beforeAll(async () => {
+async function readAttacks(): Promise<void> {
   // Made before the clock of this process runs: what holds it then is the package.
   const files = Object.entries(ATTACKS).map(([name, one]) => ({ name, one, bytes: one.make() }));
   // Those that wait for a clock of the package come early, so that the others run beside them.
@@ -65,7 +72,7 @@ beforeAll(async () => {
     }
     pids.push(...runner.pids);
   });
-  await inLanes([...attacks, readCases, goOut]);
+  await inLanes([...attacks, readCases]);
   tick();
   clearInterval(timer);
 
@@ -91,15 +98,22 @@ beforeAll(async () => {
       `peak ${most(({ peak }) => (peak === null ? [] : [peak]))} MB; ` +
       `host held at most ${Math.ceil(held)} ms`,
   );
-}, SPAWN_TIMEOUT);
+}
 
-/** A reader that asks for the address of a host, connects and sends a packet while it reads. */
-async function goOut(): Promise<void> {
+let reading: Promise<void> | undefined;
+/** Reads the attacks and the cases once, for the groups of tests below that need them. */
+function read(): Promise<void> {
+  reading ??= readAttacks();
+  return reading;
+}
+
+/** A reader that goes out in one way while it reads. */
+async function goOut(way: string): Promise<void> {
   const reader = new URL('./fixtures/goes-out.ts', import.meta.url).href;
   const runner = watchedRunner(['--import', reader]);
-  const bytes = utf8('seen');
+  const bytes = utf8(way);
   await attack({ answer: '', make: () => bytes }, bytes, runner);
-  wentOut = runner.watched.map(({ calls }) => calls);
+  wentOut[way] = runner.watched.map(({ calls }) => calls);
   pids.push(...runner.pids);
 }
 
@@ -114,6 +128,8 @@ function isRight(name: string): boolean {
 }
 
 describe('an attack', () => {
+  beforeAll(read, SPAWN_TIMEOUT);
+
   it.each(names)('%s', (name) => {
     const { answer, holds = '' } = ATTACKS[name] as (typeof ATTACKS)[string];
     expect(ends.get(name)?.answer).toBe(answer);
@@ -133,12 +149,21 @@ describe('an attack', () => {
     expect(calls.filter(([, tried]) => tried?.length)).toEqual([]);
   });
 
-  it('would be seen going out, also by a reader that catches the error', () => {
-    expect(wentOut).toEqual([['dns.lookup', 'net.Socket.connect', 'dgram.Socket.send']]);
-  });
-
   it('of slow pages costs three processes, over two calls', () => {
     expect(ends.get('PDF: four slow pages')?.watched).toHaveLength(3);
+  });
+});
+
+// With a hook of its own: this test, run by itself, does not wait for the attacks.
+describe('a call of a reader', () => {
+  beforeAll(async () => {
+    await Promise.all(Object.keys(WAYS_OUT).map(goOut));
+  }, SPAWN_TIMEOUT);
+
+  it('would be seen going out, also by a reader that catches the error', () => {
+    // Of each way one process, which made its one call.
+    const each = Object.entries(WAYS_OUT).map(([way, call]) => [way, [[call]]]);
+    expect(wentOut).toEqual(Object.fromEntries(each));
   });
 });
 
@@ -205,6 +230,8 @@ async function readCases(): Promise<void> {
 }
 
 describe('a document of the kind an attack is made of', () => {
+  beforeAll(read, SPAWN_TIMEOUT);
+
   const no = (code: string) => ({ ok: false, code });
   const documentOf = (name: string) => {
     const result = results[name];

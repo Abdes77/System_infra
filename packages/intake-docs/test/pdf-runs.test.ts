@@ -243,6 +243,22 @@ describe('text a person cannot see', () => {
     expect([...new Set(tried)].sort()).toEqual([...HIDDEN_FORMS].sort());
   });
 
+  it('is not the same as text in a damaged font, of which nothing is known', async () => {
+    const writer = new PdfWriter();
+    const type = '/Type /Font /Subtype /Type1 /BaseFont /Helvetica';
+    const fonts = { F: writer.font(), Bad: writer.add(`<< ${type} /ToUnicode /Unknown >>`) };
+    const bad = 'BT /Bad 12 Tf 20 150 Td (Total) Tj ET';
+    const read = await look(SEEN + bad, { fonts }, writer);
+    expect([read.texts, read.hidden]).toEqual([['Seen'], 0]);
+    expect(pageNotices(3, read)).toEqual([{ code: 'page_unread', page: 3 }]);
+    // What a scanner read, which nobody sees anyway.
+    const page = new PdfWriter();
+    const other = { F: page.font(), Bad: page.add(`<< ${type} /ToUnicode /Unknown >>`) };
+    expect(pageNotices(3, await look(`${SEEN}q 3 Tr ${bad} Q`, { fonts: other }, page))).toEqual(
+      expect.not.arrayContaining([expect.objectContaining({ code: 'page_unread' })]),
+    );
+  });
+
   it('is told by page and count, never by its words', async () => {
     const { runs: _, ...read } = await look(SEEN + write('Planted text', 100, 100, '3 Tr'));
     const notices = pageNotices(4, { runs: [], ...read });
@@ -353,6 +369,18 @@ describe('runs', () => {
     const [run] = read.runs as [TextRun];
     expect([run.height, run.baseline].map((value) => Math.round(value * 10) / 10)).toEqual([
       12, 200,
+    ]);
+  });
+
+  it('whose font says that its letters take no room have a box around them', async () => {
+    const writer = new PdfWriter();
+    const font = writer.type3({ A: '0 0 0 0 500 700 d1 0 0 500 700 re f' }, { width: 0 });
+    const content = 'BT /F 20 Tf 60 100 Td (A) Tj 0 1 -1 0 200 100 Tm (AA) Tj ET';
+    const read = await look(content, { fonts: { F: font } }, writer);
+    expect(read.texts).toEqual(['A', 'A']);
+    expect(read.runs.map(({ box }) => rounded(box))).toEqual([
+      [60, 184, 62, 205],
+      [184, 198, 205, 200],
     ]);
   });
 

@@ -376,10 +376,15 @@ for (const format of ['jpeg', 'png'] as const) {
   drawn.add(`60,000 by 60,000, ${format}`, { bytes, page: 1 });
   read.add(`60,000 by 60,000, ${format}`, { bytes });
 }
-drawn.add('a picture that is none', {
-  bytes: scan(latin1('no JPEG'), sized(300, 200, JPEG)),
-  page: 1,
+const NO_PICTURE = sized(300, 200, JPEG);
+drawn.add('a picture that is none', { bytes: scan(latin1('no JPEG'), NO_PICTURE), page: 1 });
+const beside = new PdfWriter();
+const none = beside.stream(`/Type /XObject /Subtype /Image ${NO_PICTURE}`, 'no JPEG');
+beside.page('q 100 0 0 50 0 0 cm /P Do Q 0 0 1 rg 200 0 100 50 re f', {
+  box: [0, 0, 300, 100],
+  resources: `/XObject << /P ${none} >>`,
 });
+drawn.add('one beside a blue shape', { bytes: beside.bytes(), page: 1, width: 300 });
 
 const whole = encode(600, 800, [[0, 600, 600, 100, BLACK]]);
 const progressive = fixture('progressive.jpg');
@@ -393,6 +398,29 @@ const CUT: Record<string, Uint8Array> = {
   'a WebP cut off': encode(600, 800, [[9, 9, 99, 99, RED]], 'webp').subarray(0, 200),
 };
 for (const [name, bytes] of Object.entries(CUT)) {
+  drawn.add(name, { bytes, page: 1 });
+  read.add(name, { bytes });
+}
+
+/** A GIF that says it has 40 by 40 pixels, with frames of other sizes, each with its own colours. */
+function gif(...frames: [width: number, height: number][]): Uint8Array {
+  const sizes = (...all: number[]) => all.flatMap((n) => [n & 255, n >> 8]);
+  const colours = [255, 255, 255, 0, 0, 0];
+  // A remark, then the frame with one pixel in it.
+  const parts = frames.flatMap(([width, height]) => [
+    ...[0x21, 0xfe, 2, 0x2c, 0x2c, 0],
+    ...[0x2c, ...sizes(0, 0, width, height), 0x80, ...colours, 2, 2, 0x44, 1, 0],
+  ]);
+  const head = [...latin1('GIF89a'), ...sizes(40, 40), 0x80, 0, 0, ...colours];
+  return new Uint8Array([...head, ...parts, 0x3b]);
+}
+const GIFS: Record<string, [bytes: Uint8Array, code: string]> = {
+  'a GIF': [gif([40, 40], [20, 20]), 'ok'],
+  'a GIF with a frame of 480 megapixels': [gif([24_000, 20_000]), 'picture_too_large'],
+  'a GIF whose second frame has them': [gif([40, 40], [24_000, 20_000]), 'picture_too_large'],
+  'a GIF without an end': [gif([40, 40]).subarray(0, 25), 'corrupt'],
+};
+for (const [name, [bytes]] of Object.entries(GIFS)) {
   drawn.add(name, { bytes, page: 1 });
   read.add(name, { bytes });
 }
@@ -662,6 +690,9 @@ describe('pictures in a PDF', () => {
 
   it('that cannot be decoded is no white page', () => {
     expect(code(drawn.get('a picture that is none'))).toBe('corrupt');
+    // The rest of a page is drawn.
+    const pixels = look(image(drawn.get('one beside a blue shape')).jpeg);
+    expect(has(pixels, 250, 75, BLUE) && has(pixels, 50, 75, WHITE)).toBe(true);
   });
 });
 
@@ -716,6 +747,10 @@ describe('a photo', () => {
       expect(code(read.get(`60,000 by 60,000, ${format}`))).toBe('picture_too_large');
       expect(code(drawn.get(`60,000 by 60,000, ${format}`))).toBe('picture_too_large');
     }
+  });
+
+  it.each(Object.entries(GIFS))('%s is told by its frames', (name, [, wanted]) => {
+    expect([code(read.get(name)), code(drawn.get(name))]).toEqual([wanted, wanted]);
   });
 
   it('that comes in passes is drawn when it is whole', () => {

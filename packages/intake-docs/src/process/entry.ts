@@ -60,6 +60,9 @@ function close(): void {
 /** Runs `tasks` until standard input closes. */
 export async function serve(tasks: Tasks): Promise<void> {
   close();
+  // When two things in a font are wrong, pdf.js goes on after the first and lets a promise fail that
+  // nobody waits for any more. A browser only notes that; Node would end, and the page with it.
+  process.on('unhandledRejection', () => {});
   const send = (head: object, bytes?: Uint8Array): Promise<void> =>
     new Promise((sent, failed) => {
       const pieces = writeFrame(head, bytes);

@@ -209,7 +209,7 @@ interface State {
   scale: number;
   leading: number;
   rise: number;
-  font: PageFont | undefined;
+  font: PageFont | 'failed' | undefined;
   size: number;
 }
 
@@ -227,6 +227,8 @@ export interface Drawn {
   ink: Box | null;
   /** A colour is set. */
   colored: boolean;
+  /** Text is shown in a font that pdf.js could not load: it gives no glyph of it. */
+  lost: boolean;
 }
 
 /**
@@ -245,11 +247,12 @@ export function walk(
     OPS: Ops;
     base: Matrix;
     page: Box;
-    fontOf: (id: string) => PageFont | undefined;
+    /** `failed`: pdf.js could not load it. */
+    fontOf: (id: string) => PageFont | 'failed' | undefined;
     layerOn: (layer: unknown) => boolean;
   },
 ): Drawn {
-  const out: Drawn = { glyphs: [], pictures: [], ink: null, colored: false };
+  const out: Drawn = { glyphs: [], pictures: [], ink: null, colored: false, lost: false };
   const begin = (ctm: Matrix): State => ({
     ctm,
     text: IDENTITY,
@@ -330,6 +333,11 @@ export function walk(
 
   const show = (items: unknown, order: number) => {
     const { font, scale, size } = s;
+    if (font === 'failed') {
+      // Not when it is neither filled nor outlined, as what a scanner read is.
+      out.lost ||= s.mode % 4 !== 3;
+      return;
+    }
     const vertical = font?.vertical === true;
     const type3 = font?.isType3Font ? type3Of(font, OPS) : null;
     const unit = Math.abs(number(font?.fontMatrix?.[0], 0.001)) || 0.001;

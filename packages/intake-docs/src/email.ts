@@ -116,9 +116,9 @@ async function parse(bytes: Uint8Array): Promise<{ email: Email; bodies: Body[] 
 }
 
 /**
- * The message as the parser needs it: in single bytes, with the first header at its start. After a
- * byte order mark or a blank line it takes the headers, and the HTML source with what is hidden in
- * it, for a plain body, while `kindOf` looks past both.
+ * The message as the parser needs it: in single bytes and in lines, with the first header at its
+ * start. After a byte order mark or a blank line it takes the headers, and the HTML source with
+ * what is hidden in it, for a plain body, while `kindOf` looks past both.
  */
 async function fromFirstHeader(bytes: Uint8Array): Promise<Uint8Array> {
   let message = bytes;
@@ -126,6 +126,8 @@ async function fromFirstHeader(bytes: Uint8Array): Promise<Uint8Array> {
   if ((a === 0xff && b === 0xfe) || (a === 0xfe && b === 0xff)) {
     message = new TextEncoder().encode(decodeText(bytes).text);
   } else if (a === 0xef && b === 0xbb && c === 0xbf) message = bytes.subarray(3);
+  // Lines that end with a carriage return alone are none to the parser, and `kindOf` knows them.
+  if (!message.includes(10)) message = message.map((byte) => (byte === 13 ? 10 : byte));
   const start = message.findIndex((byte) => byte !== 32 && (byte < 9 || byte > 13));
   if (start <= 0) return message;
   // Without headers the blank line is the one before the body.
