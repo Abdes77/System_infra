@@ -392,6 +392,20 @@ describe('matching', () => {
   });
 
   it.each([
+    // A number and a comma, then a small letter: the sentence goes on behind the full stop.
+    'Open since 1998. 5, 6 and 7 are ours. Ask us',
+    'Closed at noon. (5): then open. Ask us',
+    // Two words of capitals round a full stop are one, as in "U.S.A".
+    'FROM TAMPA.FLORIDA to you. Ask us',
+    'From Tampa.Florida to you. Ask us',
+    'We came! 5, 6 and 7 stayed. “Good.” Ask us',
+  ])('cuts %j where the rules of Unicode do', (line) => {
+    const segmenter = new Intl.Segmenter('en', { granularity: 'sentence' });
+    const want = [...segmenter.segment(line)].map(({ segment }) => segment.trim());
+    expect(sentencesOf(line).map(({ from, to }) => line.slice(from, to))).toEqual(want);
+  });
+
+  it.each([
     ['Acme and Acme Plumbing, Acme\n Plumbing', ['Acme', 'Acme Plumbing']],
     ['O’Prieto, Prieto’s, xPrieto Prietox Prieto5 5Prieto', ['Prieto', 'O’Prieto']],
     ['A\t1 A 1 A1 A  12', ['A 1']],
