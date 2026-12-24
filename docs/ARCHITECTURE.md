@@ -3216,6 +3216,12 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   `overrides.setGrace` with `shutDays` (days after the start of the overdue payment, 0 to 3650)
   or `shutUntil` (a date, or null to clear it); `overrides.get` returns `shutDays`, `shutUntil`,
   `stage`, `restrictedAt` and `shutAt` inside `billing`.
+  A fixed date (`grace_until`, `shut_until`) belongs to one debt: the triggers
+  `tenant_billing_clock_turned` and `tenant_billing_clock_begun` (migration
+  `platform/5985_billing_fixed_dates_settled.sql`, TUI08S07b) clear both when the clock stops, and
+  those before the start of the new debt when it starts, whoever writes the clock. The day counts and
+  the policy stay, and so do the shut date of a trial that ended unpaid and a date given in advance.
+  Without it a later failed payment met a date in the past and had no grace period.
 - Service credits (track T11C; `packages/server-admin/src/credits/`): a month that falls below a
   band of `platform.credit_schedule` earns each paying tenant a credit, applied as a negative
   Stripe customer balance that Stripe takes off the next invoice.

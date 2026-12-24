@@ -369,6 +369,8 @@ export const overridesSetGrace = impl.overrides.setGrace.handler(
  * the policy's) or clears a date. A date needs a reason and lies in the future. The reason, the
  * staff id and the time are stored with the change (`override_reason`, `override_by`,
  * `override_at`); an omitted reason is stored as null.
+ * Both dates are cleared when the overdue payment is settled, and a date that passed before the
+ * next one began does not count for it (migration 5985); the rest stays.
  */
 export const overridesSetStage = impl.overrides.setStage.handler(
   async ({ input, context, errors }) => {
