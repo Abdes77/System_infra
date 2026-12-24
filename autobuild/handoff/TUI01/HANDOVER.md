@@ -1,3 +1,26 @@
+# TUI01: hand-over on 24 December 2026, about 21:20 UTC (chain C, branch `claude/final-build-tui01-c`)
+
+This part is current; chain A's hand-over of the morning follows below it and is history except its "Traps" and part B.
+
+**Why:** this container gives a green full `pnpm verify` too rarely (1 of 6 for S05), each time red in other files the step does not touch (`autobuild/reports/TUI01-chance-reds.md`). By the keeper's rule no third run was started; a fresh container goes on.
+
+## Where it stands
+- Part A: S01 to S04 done. The merge of main f1fd90d20 is reviewed (both halves approved, `autobuild/reports/TUI01-merge1-*.review.md`).
+- **S05** is built and committed (e2ecd0c1e), its build gate passed. Its independent review is done: four problems found and repaired. The review's changes are NOT committed as code: they are `S05-review.wip.patch` here (with the report `TUI01S05.review.md` in it).
+- What is missing for S05: one full `pnpm verify` with exit 0 on that code, then the line `Verify: exit 0` in the review report, with all three runs named (R1 and R2 red, the new one), then the gate.
+
+## Next commands (not tried in this order; read what `ab.mjs` prints)
+1. Set-up as in the chain's prompt; new Claude-Session line in `plan.json`; `node autobuild/ab.mjs takeover`.
+2. `git apply autobuild/handoff/TUI01/S05-review.wip.patch`. Then `node autobuild/ab.mjs next`: it prints the review of S05 again. The review is done: start NO reviewer; run `pnpm verify` alone on the machine. If the keeper's repair of KINB9 is there, take it first, as its own commit.
+3. Exit 0: add the line and the runs to the report, `node autobuild/ab.mjs gate --wait 540`.
+4. Then, before S06, with `ab.mjs` between two steps: everything in `between-steps.md`. First `git am autobuild/handoff/TUI01/settings-back.wip.patch` (two approved commits, already on S05's code; 106 tests and the typecheck passed there; the review's change of S05 touches other files), then run `e2e/navigation.spec.ts` for it: no browser has seen that repair. Then the new step S05b (`TUI01S05b.brief.md`) into the plan, S07 depends on it; order 330 into S09's brief.
+5. Then S06 to S09. Delete each patch here once it is applied.
+
+## Not verified
+The Settings repair in a real browser; `pnpm test:pwa` and `pnpm test:perf` on S05.
+
+---
+
 # TUI01: hand-over at chain A's pause of 24 December 2026
 
 Pause: from about 08:30 UTC on 24 December until Tuesday 29 December 16:00 UTC (owner's 80 % rule, order 66; chain A's message of 07:11 UTC).
