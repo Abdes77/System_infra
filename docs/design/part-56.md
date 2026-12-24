@@ -159,9 +159,10 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | platform 5651 | `platform.market_days` | `listing_id`, `day`, `views`, `enquiries` | keep | TSHO6 |
 | platform 5657 | `platform.market_requests`, `market_request_people`, `market_request_links`, `market_request_mails`, `market_request_pictures`, `market_request_offers` | a private person's unit, his contact details apart from the facts, the companies' offers | keep | TSHO16 |
 | tenant 5663 | `tenant.showroom_days`, `tenant.showroom_searches`, `tenant.showroom_chat_days` | sums per day: views, opened pictures, favourites, enquiries per unit; filters, count, without a hit; questions of the chat by subject, answered or handed over | keep | TSHO10 |
-| tenant 5670 | `tenant.work_bookings` | `id`, `service_id`, `order_id`, `token_hash`, `starts_at`, `ends_at`, `branch_id`, `entry_id`, `state` | keep | TSHO11 |
+| tenant 5670 | `tenant.work_bookings` | `id`, `service_id`, `order_id`, `token_hashes` (at most 3), `cancel_until`, `price`, `starts_at`, `ends_at`, `branch_id`, `entry_id`, `state`, `key`, `version` | keep | TSHO11 |
+| tenant 5674 | `tenant.rt_job_request` (record type `job_request`) | section 4.4 | keep | TSHO12 |
 
-`bookable_service` (TSHO11) and `job_request` (TSHO12) are ordinary record types (`json`) in the layer `work` of part 54, so that a company without units has them. Blocks: TSHO1 5600 to 5603, TSHO2 5604 to 5606, TSHO3 5607 to 5609, TSHO13 5610 and 5611, TSHO5 5612 to 5617, TSHO9 5618 and 5619, TSHO7 5620 to 5629, TSHO14 5630 to 5635, TSHO15 5636 to 5641, TSHO17 5642 to 5649, TSHO6 5650 to 5656, TSHO16 5657 to 5662, TSHO10 5663 to 5666, TSHO11 5670 to 5673, TSHO12 5674 to 5676; 5667 to 5669 and 5677 to 5699 are spare.
+`bookable_service` (TSHO11) is an ordinary record type (`json`), `job_request` (TSHO12) a typed one, both in the layer `work` of part 54, so that a company without units has them. Blocks: TSHO1 5600 to 5603, TSHO2 5604 to 5606, TSHO3 5607 to 5609, TSHO13 5610 and 5611, TSHO5 5612 to 5617, TSHO9 5618 and 5619, TSHO7 5620 to 5629, TSHO14 5630 to 5635, TSHO15 5636 to 5641, TSHO17 5642 to 5649, TSHO6 5650 to 5656, TSHO16 5657 to 5662, TSHO10 5663 to 5666, TSHO11 5670 to 5673, TSHO12 5674 to 5676; 5667 to 5669 and 5677 to 5699 are spare.
 
 **D42. The same unit offered by two companies.** At publishing the server sends `unit_mark`, a keyed hash (HMAC with `MARKET_MARK_KEY`) of the normalised main identifier. The publisher is told so. It is compared at publishing; a second live listing with the same mark by another member is *held* until staff have looked. The mark is never in an answer to a company, and only "same unit" is shown to staff, not the identifier.
 
@@ -210,9 +211,9 @@ Part `offer_unit`: what (class, the fields of the pack's section `buying`), usag
 
 ### 4.4 Offers, bookings, partners (TSHO4, TSHO11, TSHO12)
 
-- **TSHO4.** Signed in, for offers whose customer is the portal user's record: `portal.offers.list`, `.get` (`offerForCustomer` of part 52, never a cost, a margin or an approval), `.answer` (`answerOffer` with `how: 'portal'`; refusals `offer_replaced`, `offer_over`, `offer_answered`, `unit_taken`), `.file`. A declined offer offers reasons from a list; "I want something changed" is a comment and leaves the offer open.
-- **TSHO11.** `bookable_service`: name, text, picture, `work_job`, minutes, price as shown (`fixed`, `from`, `on request`), branches, who (`everybody`, `customers`, `partners`), earliest and latest booking, questions. `packages/server/src/work/outside.ts`: `freeWorkTimes(db, { minutes, branchId, from, to }): Promise<string[]>` (starts only, at most 60), `bookWork(c, { serviceId, branchId, startsAt, customer, unit?, answers, key }): Promise<{ orderId, bookingId } | { refused: 'taken' | 'not_offered' }>` under a lock per place and day. The order gets the lines of the ready-made job and the price shown; the customer a mail with a link to cancel until the service's limit.
-- **TSHO12.** `job_request`: partner (company), service or free text, unit described, wanted day, files, state (`new`, `accepted`, `refused`, `withdrawn`), reason, order. Accepting: `work.requests.accept` opens the order with the member's own rights. The partner's page has the company's name and logo, as the portal has.
+- **TSHO4.** Signed in, for offers whose customer is the portal user's record: `portal.offers.list`, `.get` (`offerForCustomer` of part 52, never a cost, a margin or an approval), `.answer` (`answerOffer` with `how: 'portal'`; refusals `offer_replaced`, `offer_over`, `offer_answered`, `unit_taken`), `.file`. A declined offer offers reasons from a list; "I want something changed" (`portal.offers.ask`) is a message on the sale and leaves the offer open; `terms_changed` is a refusal too (a part payment). No portal role may read the type `offer`, else drafts would show: the two roles `offer_company` and `offer_person` read three fields of the sale, and the server gives the offer.
+- **TSHO11.** `bookable_service`: name, text, picture, `work_job`, minutes, price as shown (`fixed`, `from`, `on request`), branches, who (`everybody`, `partners`), earliest and latest booking, questions. `packages/server/src/work/outside.ts`: `freeWorkTimes(db, { minutes, branchId, from, to }): Promise<string[]>` (starts only, at most 60), `bookWork(c, { serviceId, branchId, startsAt, customer, unit?, answers, key }): Promise<{ orderId, bookingId } | { refused: 'taken' | 'not_offered' }>` under a lock per place and day; `work/outside.ts` calls `work/system.ts`, the only file there that may write as the system, which gets `openOrderAsSystem`, `applyJobAsSystem`, `saveSlotAsSystem` and `moveOrderAsSystem`. What an outsider learns is start times and one empty answer for every cause; where one person works, the gaps show when he is busy, which the settings say. Two bookings never get one person; a slot that staff save in the same second may overlap and is marked as everywhere in the plan. The order gets the lines of the ready-made job and the price shown; the customer a mail with a link to cancel until the service's limit.
+- **TSHO12.** `job_request`, a typed table (5674), because its state must be written by the system only: partner (company), service or free text, unit described, wanted day, files, state (`new`, `accepted`, `refused`, `withdrawn`), reason, order. Accepting: `work.requests.accept` opens the order with the member's own rights. Pictures come by a new upload of the portal (`portal/uploads.ts`, reviewed on Fable). The services he may choose come from the server with a closed list of fields. The partner's page has the company's name and logo, as the portal has.
 
 ### 4.5 Ordering a unit online (TSHO5, TSHO13)
 
@@ -337,7 +338,7 @@ What changes: for the first time a company sees something of another one, on pur
 | `docs/contracts/tenancy.md`, deviations | a trigger on `platform.market_members` judges by the session's role | D29 | TSHO7 |
 | `docs/contracts/permissions.md` 5.2 | one paragraph: the showroom's index may give a visitor numbers, facets and an order, because it holds only what the public policy returned | D1 | TSHO1 |
 | `docs/contracts/permissions.md` 5.2 | one paragraph: a listing published to other companies is not a copy in the sense of this clause but a document its company released; it may hold only what its publisher could read; it is never joined, searched or counted with records | D32, D39 | TSHO7 |
-| `docs/contracts/permissions.md` 6.1, 6.2 | importers of the system policy: `market/`, `online-orders/`, `work/outside.ts` | | each |
+| `docs/contracts/permissions.md` 6.1, 6.2 | importers of the system policy: `market/`, `online-orders/` | | each |
 | `CLAUDE.md`, Data | one line: "What companies show each other is a published copy in `platform.market_*`, reached only through `packages/server/src/market/door.ts`." | | TSHO7 |
 
 Each with its line in `docs/DECISIONS.md` and an independent review. `packages/site` is not frozen; its strict page schema grows by `item`.
@@ -396,7 +397,7 @@ registerUnitChannel({ key, title, keepsOn?, close(c: JobContext, i: { unitId; re
 freeWorkTimes, bookWork;                                                   // packages/server/src/work/outside.ts
 ```
 
-- Events in the own tenant: `showroom.unit.shown`, `showroom.unit.left` `{ unitId }`; `unit.channel.changed { unitId, channel }`; `online_order.changed { orderId, from, to }`; `work.booking.made { bookingId, orderId }`; `job_request.changed { requestId }`; `market.deal.agreed { dealId }`, `market.deal.changed { dealId }` (jobs of the platform only). None holds an amount, a name or an identifier.
+- Events in the own tenant: `showroom.unit.shown`, `showroom.unit.left` `{ unitId }`; `unit.channel.changed { unitId, channel }`; `online_order.changed { orderId, from, to }`; `work.booking.made`, `work.booking.cancelled { bookingId, orderId }`; `work.slot.changed { slotId, orderId }`; `job_request.changed { requestId }`; `market.deal.agreed { dealId }`, `market.deal.changed { dealId }` (jobs of the platform only). None holds an amount, a name or an identifier.
 - Panel places used: `unit` (*Showroom* 45, *Where it is offered* 47, *Market* 48), `purchase` and `sale` (*Deal* 60).
 - **Part 57** may count online orders and own deals as it counts sales. **It may not read the market.** The same holds for TBUY2's values.
 - **Part 58**: `showroomAddress` for the link of a post about a unit.
@@ -431,7 +432,7 @@ freeWorkTimes, bookWork;                                                   // pa
 4. 01.04 (live updates, two edits of one record) is in `main` (T06A, T03) and in no track here.
 5. The inventory's rows "moderation" and "settlement" are tracks of their own because nothing between companies may be switched on without the first (D41).
 
-**Files two tracks touch**, one line per entry in order of the key: `packages/config/src/features.ts`, `packages/server/src/jobs/index.ts`, `packages/db/src/{tenant-tables,platform-api}.ts`, `packages/site/src/parts/index.ts`, `packages/server/src/sites/register.ts`, `apps/site/server/routes/index.ts`, `packages/blocks/src/standard.ts`, `packages/i18n/locales/en.json` (namespaces `showroom`, `online_orders`, `market`; each track its own group), `docs/contracts/tenancy.md`, the K1 and K2 lists, `packages/server/src/market/door.ts` (TSHO7 makes it; TSHO6, 14 to 17 add functions at its end), `templates/modules/showroom/` (made by TSHO1, rank 80; TSHO2 and TSHO5 add files), `templates/modules/market/` (made by TSHO7; TSHO14, 15 and 16 add files), `templates/modules/work/` (part 54's; TSHO11 and TSHO12 add a type each).
+**Files two tracks touch**, one line per entry in order of the key: `packages/config/src/{features,portal}.ts`, `packages/server/src/jobs/index.ts`, `packages/db/src/{tenant-tables,platform-api}.ts`, `packages/site/src/parts/index.ts`, `packages/server/src/sites/register.ts`, `apps/site/server/routes/index.ts`, `packages/blocks/src/standard.ts`, `packages/i18n/locales/en.json` (namespaces `showroom`, `online_orders`, `market`; each track its own group), `docs/contracts/tenancy.md`, the K1 and K2 lists, `packages/server/src/market/door.ts` (TSHO7 makes it; TSHO6, 14 to 17 add functions at its end), `templates/modules/showroom/` (made by TSHO1, rank 80; TSHO2 and TSHO5 add files), `templates/modules/market/` (made by TSHO7; TSHO14, 15 and 16 add files), `templates/modules/work/` (part 54's; TSHO11 and TSHO12 add a type each).
 
 ## 12. What this part assumes of others
 
@@ -454,7 +455,8 @@ freeWorkTimes, bookWork;                                                   // pa
 | A56-45-3 | TWS10 | its withdrawal page takes other kinds of order (`registerWithdrawal`) | TSHO5 adds it |
 | A56-53-1 | TFIN6 | `requestAdvanceInChange` beside `requestAdvance` | TSHO5 takes the inside out, tests of TFIN6 unchanged |
 | A56-48-1 | TIP1, TIP8 | `market` in the list of modules, marked "by consent only"; refused in packs, signup links and staff installs | TSHO7 adds the mark |
-| A56-54-1 | part 54 | additive types in the layer `work`; `work/outside.ts` inside its folder | TSHO11 adds them |
+| A56-54-1 | part 54 | additive types in the layer `work`; `work/outside.ts` inside its folder; four functions in `work/system.ts`; the event `work.slot.changed` | TSHO11 adds them |
+| A56-52-9 | TSAL17 | its message of a customer on a sale is a function that the portal may call | TSHO4 adds it |
 | A56-59-1 | TUI23 | the customer portal's pages have a place for *Offers* and *Requests* | those two steps wait |
 
 
@@ -512,6 +514,8 @@ A screen is built with its feature (rule 16 of `autobuild/RULES.md`); none is le
 
 **12. Services to book** (TSHO11; `LeadsDesktop`, `BlockForm`), on *Settings: work orders*: the services with price, minutes, places; "This service has no ready-made job yet". `e2e/bookable-services.spec.ts`.
 
+**12a. Booked online** (TSHO11) and **13a. The request behind an order** (TSHO12): two small panels on `work_order` with whom to call, what was asked and the files. In the browser files of 12 and 13.
+
 **13. Requests of partners** (TSHO12; `LeadsDesktop`, `BlockDetail`): list, one request, *Accept* (opens the order), *Refuse* with a reason. `e2e/job-requests.spec.ts`.
 
 ### 13.4 In the app: trade with other companies
@@ -544,7 +548,7 @@ Nothing here holds up building. Each line goes into `docs/HUMAN_TODO.md` under *
 
 | Id | What | Until then |
 | --- | --- | --- |
-| 12.TSHO-1 | A lawyer reads: counting views without consent (D9), the cookie of the favourites (D10), the lowest price of 30 days (D8), ordering at a distance and the right of withdrawal for one single unit (D20), the texts beside a monthly cost | counting views off; the rest built the strict way |
+| 12.TSHO-1 | A lawyer reads: counting views without consent (D9), the cookie of the favourites (D10), the lowest price of 30 days (D8), ordering at a distance and the right of withdrawal for one single unit (D20), the words beside *Accept* and *Book* for a private buyer, the texts beside a monthly cost | counting views off; the rest built the strict way |
 | 12.TSHO-2 | A lawyer reads the terms of the market, how reports and appeals work (EU rules for online platforms and for platforms with business users), what an operator must know about its sellers | `market.*` in no plan (D41) |
 | 12.TSHO-3 | A tax adviser says whether deals must be reported (EU rule on platform operators) and who does it | the figures are kept, nothing is sent |
 | 12.TSHO-4 | An address for the public marketplace (`MARKET_HOST`) and its name | the marketplace does not exist |
