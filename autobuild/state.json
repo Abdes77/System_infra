@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T21:15:29Z",
   "runner": "01Mqro99HeRzV6vraUPcnS3H",
   "lean": true,
-  "current": {
-    "id": "TUI17S16",
-    "phase": "rescue",
-    "attempt": 2,
-    "base": "cb4a934bf863197d5762706f814efa7a65a57626",
-    "issued": false,
-    "issued_at": "2026-12-24T12:54:08Z",
-    "idle": 0,
-    "rescue_reason": "blocked_report"
-  },
+  "current": null,
   "steps": {
     "TUI17S01": {
       "status": "done",
@@ -161,7 +152,7 @@
     },
     "TUI17S16": {
       "status": "todo",
-      "attempts": 2,
+      "attempts": 0,
       "rescued": true
     },
     "TUI17S17a": {
@@ -187,6 +178,11 @@
     "TUI17S21": {
       "status": "todo",
       "attempts": 0
+    },
+    "TUI17S16a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -208,6 +204,7 @@
     "TUI17S14",
     "TUI17S15a",
     "TUI17S15b",
+    "TUI17S16a",
     "TUI17S16",
     "TUI17S17a",
     "TUI17S17b",
