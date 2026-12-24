@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "2562 cases, 0 failed; tenant tables covered 99 of 99; tenant procedures covered 225 of 225; tenant jobs covered 50 of 50"
+    "detail": "2590 cases, 0 failed; tenant tables covered 99 of 99; tenant procedures covered 225 of 225; tenant jobs covered 50 of 50"
   },
   "K2": {
     "value": 100,
@@ -216,18 +216,30 @@
     "value": 0,
     "target": "0 of 1,000,000 units change; at most 5 of 1,000 tests fail a chi-square at 0.001 (random shares, >= 5,000 units each)",
     "pass": true,
-    "detail": "0 of 1,000,000 units of 200 tests changed (321,377, 356,065, 322,558 drawn in the three stages; 355,741 would get another version if drawn anew), 0 of 10,000 asked through the database; 2 of 1,000 splits fail at 0.001 (at least 5,000 units each)"
+    "detail": "0 of 1,000,000 units of 200 tests changed (318,776, 358,557, 322,667 drawn in the three stages; 353,427 would get another version if drawn anew), 0 of 10,000 asked through the database; 1 of 1,000 splits fail at 0.001 (at least 5,003 units each)"
   },
   "KTB2": {
     "value": 0,
     "target": "0 lost, 0 doubled, 0 with two versions in 1,000 histories of two processes at once, >= 200 of them with a kill inside a call",
     "pass": true,
-    "detail": "0 lost, 0 doubled, 0 with two versions in 1,000 histories (0 broken); 39,239 acknowledged units compared, 81,923 answers, 24,439 units asked by both processes at the same moment, 3,869 visitors became persons, 2,002 new stages; 389 kills, one inside a call in 299 histories (8 units stored without an answer)"
+    "detail": "0 lost, 0 doubled, 0 with two versions in 1,000 histories (0 broken); 40,153 acknowledged units compared, 83,655 answers, 24,940 units asked by both processes at the same moment, 3,718 visitors became persons, 2,017 new stages; 396 kills, one inside a call in 298 histories (4 units stored without an answer)"
   },
   "KTB2-results": {
     "value": 0,
     "target": "0 results counted twice or lost in 1,000 histories with killed ticks and two at once",
     "pass": true,
     "detail": "0 counted twice, 0 lost, 0 otherwise wrong in 1,000 histories (0 broken); 256,769 results of 107,759 units compared, 25,676 of them never came and 39,234 came after they were asked for in vain; 67,127 slices ended, 58,279 of them had read a unit that a slice of the other process held at the same time, 30,318 moved fewer units than they had read, 910 were refused by the kind; 27,625 verdicts, 3,000 totals handed in; 365 kills, one inside a slice in 300 histories (91 while it read, 31 while it asked the kind, 178 while it wrote), 78 results stored by slices whose end nobody heard"
+  },
+  "KTB3": {
+    "value": 1.0149,
+    "target": "p95 of a list and of the home page with 200 open platform tests and 20 of the tenant at most 1.05 times that with none; 0 statements added; a planted import is found, none stands outside the list",
+    "pass": true,
+    "detail": "list 1.0148 (p95 42.48 ms with, 41.86 ms without; p50 31.11 ms and 31.08 ms; 27.03 and 27.03 statements a timed call), home 1.0138 (p95 103.35 ms with, 101.94 ms without; p50 81.64 ms and 81.31 ms; 180.31 and 180.31 statements a timed call); 208 statements for a list and a home page (8 requests) without open tests, 208 with (0 that came only then); 5,000 deals, 200 platform tests, 20 of the tenant, 40 blocks, 2,000 calls per state and load; 0 imports outside the list, a planted one found"
+  },
+  "KTB4": {
+    "value": 25.87,
+    "target": "ask: p95 at most 10 ms with 5,000 tenants, 10,000 tenant tests, 200 open platform tests and 10,000,000 units, with the kept list and with a fresh one",
+    "pass": false,
+    "detail": "ask, 8 at a time: kept list p95 3.41 ms (p50 1.41 ms, longest 10.03 ms), fresh list p95 25.86 ms (p50 14.55 ms, longest 200.49 ms), of which the list alone p95 12.87 ms; a tenant's tests p95 14.56 ms (p50 8.63 ms, longest 43.55 ms); 5,000 tenants, 10,000 tenant tests, 200 open platform tests, 10,000,000 units (3.05 GB with indexes, written in 128 s); one unit is found by Index Scan on experiment_units_pkey, 5 pages, 0.048 ms"
   }
 }

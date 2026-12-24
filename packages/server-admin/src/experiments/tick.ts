@@ -8,6 +8,7 @@ import { type CursorDbOption, releaseLease, takeLease } from '../fleet/cursors.t
 import type { FleetPart, FleetPartReport } from '../fleet/tick.ts';
 import { closingStep } from './close.ts';
 import { dueUnitsStep, verdictsStep } from './figures.ts';
+import { mendIndexStep } from './steps/mend-index.ts';
 import { purgeUnitsStep } from './steps/purge-units.ts';
 import { upkeepStep } from './steps/upkeep.ts';
 import { reportFailure } from './walk.ts';
@@ -32,7 +33,8 @@ export interface PlatformTickStep {
 
 /**
  * The steps in the order they run: returns wanted (track TAB3); closing; watch and confirm (TAB3);
- * due units, then verdicts (TAB2); old units; the upkeep of tenants without the feature.
+ * due units, then verdicts (TAB2); old units; the upkeep of tenants without the feature; the
+ * index rows of every tenant put right.
  */
 export const PLATFORM_TICK_STEPS: readonly PlatformTickStep[] = [
   closingStep,
@@ -40,6 +42,7 @@ export const PLATFORM_TICK_STEPS: readonly PlatformTickStep[] = [
   verdictsStep,
   purgeUnitsStep,
   upkeepStep,
+  mendIndexStep,
 ];
 
 /**

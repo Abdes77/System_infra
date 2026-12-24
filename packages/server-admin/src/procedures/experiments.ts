@@ -10,7 +10,8 @@
 //
 // A move of a platform test and its `platform.staff_audit` row are one transaction. A move of a
 // tenant's test is one change in the tenant, whose audit row names the staff member; the staff audit
-// row follows it. The content of a version is in neither (`REDACTED_INPUT`).
+// row follows it. The content of a version is in neither, and the words of a test (name, subject, key)
+// are not in the staff audit (`REDACTED_INPUT`).
 import { type Actor, authDb, getTenantDb, platformApi, type Row, type SqlRunner } from '@erp/db';
 import type { Goal, TestInput } from '@erp/experiments';
 import {
