@@ -1,8 +1,8 @@
 {
- "taken": "2026-12-24T06:59:38.725Z",
- "commit": "65bc6cdea",
+ "taken": "2026-12-24T07:33:43.965Z",
+ "commit": "a5aeb8c6e",
  "sources": [
-  ".tmp/verify"
+  ".tmp/tvsp2/merge2-reports"
  ],
  "rerun": null,
  "rerunFiles": [],
@@ -184,6 +184,24 @@
      0
     ],
     "admin pages load their data before they show > sends a cold start to the sign-in page when the page's data call answers UNAUTHENTICATED": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/admin/test/reserved-client-names.test.ts": {
+   "tests": 3,
+   "skipped": 0,
+   "names": {
+    "the names of the admin contract’s procedures > finds every procedure of the contract": [
+     1,
+     0
+    ],
+    "the names of the admin contract’s procedures > has none that the client cannot call": [
+     1,
+     0
+    ],
+    "the names of the admin contract’s procedures > catches a made-up contract with such a name, at any depth": [
      1,
      0
     ]
@@ -958,7 +976,7 @@
    }
   },
   "apps/client/test/email-page.test.tsx": {
-   "tests": 17,
+   "tests": 18,
    "skipped": 0,
    "names": {
     "DMARC advice > suggests p=none, with a copy button, when the record is missing": [
@@ -998,6 +1016,10 @@
      0
     ],
     "errors > shows the text of a refused domain": [
+     1,
+     0
+    ],
+    "removing a domain > keeps the buttons off until the list was read again": [
      1,
      0
     ],
@@ -1766,6 +1788,24 @@
      0
     ],
     "refusesUser > nor does what is no answer": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/client/test/reserved-client-names.test.ts": {
+   "tests": 3,
+   "skipped": 0,
+   "names": {
+    "the names of the contract’s procedures > finds the procedures of the contract": [
+     1,
+     0
+    ],
+    "the names of the contract’s procedures > has only the two known names that the client cannot call": [
+     1,
+     0
+    ],
+    "the names of the contract’s procedures > catches a made-up contract with such a name, at any depth": [
      1,
      0
     ]
@@ -57325,6 +57365,40 @@
     ]
    }
   },
+  "packages/config/test/member-policy.test.ts": {
+   "tests": 7,
+   "skipped": 0,
+   "names": {
+    "the configuration within the policy of a member > the member of too many colleagues is refused the role that names them (the premise)": [
+     1,
+     0
+    ],
+    "the configuration within the policy of a member > names no field, type, view or page part that the policy of the member hides": [
+     1,
+     0
+    ],
+    "the configuration within the policy of a member > is that of the roles for a member whose policy opens as much": [
+     1,
+     0
+    ],
+    "the configuration within the policy of a member > holds no attribute of a member": [
+     1,
+     0
+    ],
+    "the configuration within the policy of a member > has one shape for every member with the rights of the roles, another for less": [
+     1,
+     0
+    ],
+    "the configuration within the policy of a member > holds in a preview too, for what is drawn and for what the server works with": [
+     1,
+     0
+    ],
+    "the configuration within the policy of a member > keeps named actions within the policy of the member": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/config/test/merge-laws.test.ts": {
    "tests": 10,
    "skipped": 0,
@@ -58312,6 +58386,24 @@
      0
     ],
     "KF9b > every fixture converted with 0 differing objects": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/config/test/server/member-policy.test.ts": {
+   "tests": 3,
+   "skipped": 0,
+   "names": {
+    "names nothing to a member that their policy hides, in any order of asking": [
+     1,
+     0
+    ],
+    "members with the rights of their roles share one result": [
+     1,
+     0
+    ],
+    "holds in every preview": [
      1,
      0
     ]
@@ -76200,26 +76292,126 @@
    }
   },
   "packages/db/test/contract/sql-isolation.test.ts": {
-   "tests": 5,
+   "tests": 30,
    "skipped": 0,
    "names": {
     "plain SQL on schema tenant > covers every table of the catalog, the four base tables among them (§2.3, R28)": [
      1,
      0
     ],
-    "plain SQL on schema tenant > with no tenant set, on a fresh connection, only rows of that tenant are reached (§2.4, R29)": [
+    "plain SQL on schema tenant > with no tenant set, on a fresh connection, only rows of that tenant are reached (§2.4, R29), tables 1 to 20": [
      1,
      0
     ],
-    "plain SQL on schema tenant > with no tenant set, on a connection that just served a tenant, only rows of that tenant are reached (§2.4, R29)": [
+    "plain SQL on schema tenant > with no tenant set, on a fresh connection, only rows of that tenant are reached (§2.4, R29), tables 21 to 40": [
      1,
      0
     ],
-    "plain SQL on schema tenant > with tenant A set, only rows of that tenant are reached (§2.4, R29)": [
+    "plain SQL on schema tenant > with no tenant set, on a fresh connection, only rows of that tenant are reached (§2.4, R29), tables 41 to 60": [
      1,
      0
     ],
-    "plain SQL on schema tenant > with a tenant without rows set, only rows of that tenant are reached (§2.4, R29)": [
+    "plain SQL on schema tenant > with no tenant set, on a fresh connection, only rows of that tenant are reached (§2.4, R29), tables 61 to 80": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with no tenant set, on a fresh connection, only rows of that tenant are reached (§2.4, R29), tables 81 to 100": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with no tenant set, on a fresh connection, only rows of that tenant are reached (§2.4, R29), tables 101 to 120": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with no tenant set, on a fresh connection, only rows of that tenant are reached (§2.4, R29), tables 121 to 140": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with no tenant set, on a connection that just served a tenant, only rows of that tenant are reached (§2.4, R29), tables 1 to 20": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with no tenant set, on a connection that just served a tenant, only rows of that tenant are reached (§2.4, R29), tables 21 to 40": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with no tenant set, on a connection that just served a tenant, only rows of that tenant are reached (§2.4, R29), tables 41 to 60": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with no tenant set, on a connection that just served a tenant, only rows of that tenant are reached (§2.4, R29), tables 61 to 80": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with no tenant set, on a connection that just served a tenant, only rows of that tenant are reached (§2.4, R29), tables 81 to 100": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with no tenant set, on a connection that just served a tenant, only rows of that tenant are reached (§2.4, R29), tables 101 to 120": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with no tenant set, on a connection that just served a tenant, only rows of that tenant are reached (§2.4, R29), tables 121 to 140": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with tenant A set, only rows of that tenant are reached (§2.4, R29), tables 1 to 20": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with tenant A set, only rows of that tenant are reached (§2.4, R29), tables 21 to 40": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with tenant A set, only rows of that tenant are reached (§2.4, R29), tables 41 to 60": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with tenant A set, only rows of that tenant are reached (§2.4, R29), tables 61 to 80": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with tenant A set, only rows of that tenant are reached (§2.4, R29), tables 81 to 100": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with tenant A set, only rows of that tenant are reached (§2.4, R29), tables 101 to 120": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with tenant A set, only rows of that tenant are reached (§2.4, R29), tables 121 to 140": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with a tenant without rows set, only rows of that tenant are reached (§2.4, R29), tables 1 to 20": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with a tenant without rows set, only rows of that tenant are reached (§2.4, R29), tables 21 to 40": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with a tenant without rows set, only rows of that tenant are reached (§2.4, R29), tables 41 to 60": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with a tenant without rows set, only rows of that tenant are reached (§2.4, R29), tables 61 to 80": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with a tenant without rows set, only rows of that tenant are reached (§2.4, R29), tables 81 to 100": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with a tenant without rows set, only rows of that tenant are reached (§2.4, R29), tables 101 to 120": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > with a tenant without rows set, only rows of that tenant are reached (§2.4, R29), tables 121 to 140": [
+     1,
+     0
+    ],
+    "plain SQL on schema tenant > the slices of every context are every seeded table as both roles, each once (§2.4, R29)": [
      1,
      0
     ]
@@ -76332,6 +76524,28 @@
      0
     ],
     "commitChange > the client with another tenant set reads none of the audit rows of this tenant in audit_log (§5.3, §2.4)": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/db/test/dated/made-too-late.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "madeTooLate > on the day of the migrations every part made is too late": [
+     1,
+     0
+    ],
+    "madeTooLate > after midnight UTC only the one day that became due may be made": [
+     1,
+     0
+    ],
+    "madeTooLate > after midnight on the first of a month the month that became due too": [
+     1,
+     0
+    ],
+    "madeTooLate > throws without the time of the migrations": [
      1,
      0
     ]
@@ -79320,7 +79534,7 @@
    }
   },
   "packages/db/test/migrate/online.test.ts": {
-   "tests": 8,
+   "tests": 9,
    "skipped": 0,
    "names": {
     "db:online > resumes an interrupted step from its saved state": [
@@ -79336,6 +79550,10 @@
      0
     ],
     "db:online > loads the step files of packages/db/online in order": [
+     1,
+     0
+    ],
+    "db:online > loads one step alone, and none under a name no file has": [
      1,
      0
     ],
@@ -83520,10 +83738,14 @@
    }
   },
   "packages/db/test/snapshot.test.ts": {
-   "tests": 11,
+   "tests": 12,
    "skipped": 0,
    "names": {
     "snapshotTenantDb on a copy > reads the copy, only its tenant, as it was at the capture": [
+     1,
+     0
+    ],
+    "snapshotTenantDb on a copy > holds every schema of the database but those tests make for themselves": [
      1,
      0
     ],
@@ -188449,8 +188671,70 @@
     ]
    }
   },
+  "packages/records/test/totals-key.test.ts": {
+   "tests": 14,
+   "skipped": 0,
+   "names": {
+    "the key of the totals memory > has a variant for every member of TotalsQuery": [
+     1,
+     0
+    ],
+    "the key of the totals memory > has a variant for every member of the scope of a query": [
+     1,
+     0
+    ],
+    "the key of the totals memory > knows the only option of a total: `fresh`, which never takes from the memory": [
+     1,
+     0
+    ],
+    "the key of the totals memory > differs with typeId": [
+     1,
+     0
+    ],
+    "the key of the totals memory > differs with filter": [
+     1,
+     0
+    ],
+    "the key of the totals memory > differs with groupBy": [
+     1,
+     0
+    ],
+    "the key of the totals memory > differs with thenBy": [
+     1,
+     0
+    ],
+    "the key of the totals memory > differs with measures": [
+     1,
+     0
+    ],
+    "the key of the totals memory > differs with scope": [
+     1,
+     0
+    ],
+    "the key of the totals memory > differs with exactCount": [
+     1,
+     0
+    ],
+    "the key of the totals memory > differs with moneyCounts": [
+     1,
+     0
+    ],
+    "the key of the totals memory > differs with the tenant, the version, the read rule and the hidden fields": [
+     1,
+     0
+    ],
+    "the key of the totals memory > differs with the moment when the query names it, and only then": [
+     1,
+     0
+    ],
+    "the key of the totals memory > holds every part of the statement, one added later too": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/records/test/totals-memory.test.ts": {
-   "tests": 21,
+   "tests": 22,
    "skipped": 0,
    "names": {
     "the totals memory alone > keeps an entry for at most ttlMs": [
@@ -188514,6 +188798,10 @@
      0
     ],
     "the totals memory through record stores > does not share a capped and an exact count": [
+     1,
+     0
+    ],
+    "the totals memory through record stores > does not share totals that differ only in the second grouping": [
      1,
      0
     ],
@@ -197426,7 +197714,7 @@
    }
   },
   "packages/server-admin/test/auth/sign-in.test.ts": {
-   "tests": 9,
+   "tests": 10,
    "skipped": 0,
    "names": {
     "staff sign-in > needs both steps: the email code alone gives no session": [
@@ -197458,6 +197746,10 @@
      0
     ],
     "a staff user without an authenticator > a session from before enrolment stays worthless after it": [
+     1,
+     0
+    ],
+    "a staff user without an authenticator > a wrong code is refused in the same way for a staff address and for an unknown one": [
      1,
      0
     ],
@@ -211124,7 +211416,7 @@
    }
   },
   "packages/server/test/auth/after-answer.test.ts": {
-   "tests": 6,
+   "tests": 16,
    "skipped": 0,
    "names": {
     "afterAnswer > on a Node server begins the work only once the answer has been sent": [
@@ -211132,6 +211424,30 @@
      0
     ],
     "afterAnswer > does the work also when the client went away before its answer": [
+     1,
+     0
+    ],
+    "afterAnswer > when the answer ends the connection, begins the work once the client has seen its end": [
+     1,
+     0
+    ],
+    "afterAnswer > on a connection that stays open begins the work without waiting for its end": [
+     1,
+     0
+    ],
+    "afterAnswer > waits for the open answers and says so when the request was not bound": [
+     1,
+     0
+    ],
+    "afterAnswer > waits for the open answers and says so when the context is lost": [
+     1,
+     0
+    ],
+    "afterAnswer > a long answer of another request that has begun does not hold untied work back": [
+     1,
+     0
+    ],
+    "afterAnswer > the app of the tests hands the response of a listener on, as the product does": [
      1,
      0
     ],
@@ -211148,6 +211464,22 @@
      0
     ],
     "afterAnswer > logs a failure without the address, also one thrown before the first await": [
+     1,
+     0
+    ],
+    "afterAnswer > looks at the connection only after the listener of Node that ends it": [
+     1,
+     0
+    ],
+    "afterAnswer > a response without a connection that never says it was sent holds the work for a while only": [
+     1,
+     0
+    ],
+    "afterAnswer > untied work is held by an answer that never begins for a while only": [
+     1,
+     0
+    ],
+    "afterAnswer > does the work of answers queued behind another one when the client leaves": [
      1,
      0
     ]
@@ -212412,7 +212744,7 @@
    }
   },
   "packages/server/test/auth/signin-reset-order.test.ts": {
-   "tests": 7,
+   "tests": 8,
    "skipped": 0,
    "names": {
     "a password code asked for a known and for an unknown address > runs the same statements before the answer; the unused code is deleted after it": [
@@ -212420,6 +212752,10 @@
      0
     ],
     "a password code asked for a known and for an unknown address > a failed look-up of the tenant is logged once, scrubbed, and does not hold the mail back": [
+     1,
+     0
+    ],
+    "a wrong password code given for a known and for an unknown address > is refused in the same way over every try, and once the code has expired": [
      1,
      0
     ],
@@ -242391,6 +242727,44 @@
     ]
    }
   },
+  "packages/server/test/isolation/whole.test.ts": {
+   "tests": 8,
+   "skipped": 0,
+   "names": {
+    "fingerprint holds every tenant table > passes with an entry for each, and two of them are compared": [
+     1,
+     0
+    ],
+    "fingerprint holds every tenant table > throws when it returns before the tenant tables are read, naming them": [
+     1,
+     0
+    ],
+    "fingerprint holds every tenant table > throws when one table is missing, naming it": [
+     1,
+     0
+    ],
+    "fingerprint holds every tenant table > throws when the catalog names no table": [
+     1,
+     0
+    ],
+    "fingerprint holds every tenant table > throws when the platform rows are not read": [
+     1,
+     0
+    ],
+    "fingerprint holds every tenant table > does not ask for a table another file dropped while it was read": [
+     1,
+     0
+    ],
+    "changed compares checked fingerprints only > throws for entries nothing checked, on either side": [
+     1,
+     0
+    ],
+    "changed compares checked fingerprints only > takes a part of a checked one, with at least one entry": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/isolation/workflows.test.ts": {
    "tests": 6,
    "skipped": 0,
@@ -243432,7 +243806,7 @@
    }
   },
   "packages/server/test/kept-files/storage.test.ts": {
-   "tests": 24,
+   "tests": 25,
    "skipped": 0,
    "names": {
     "storageLeft against the limit > without a limit there is room for anything, in both modes": [
@@ -243463,67 +243837,71 @@
      1,
      0
     ],
-    "the sum > a kept file still uploading": [
-     1,
-     0
-    ],
-    "the sum > a kept file being scanned": [
-     1,
-     0
-    ],
-    "the sum > a clean kept file": [
-     1,
-     0
-    ],
-    "the sum > an infected kept file whose bytes are there": [
-     1,
-     0
-    ],
-    "the sum > a failed kept file": [
-     1,
-     0
-    ],
-    "the sum > a deleted kept file": [
-     1,
-     0
-    ],
-    "the sum > a deleted uploading kept file": [
-     1,
-     0
-    ],
-    "the sum > a hand upload still uploading": [
-     1,
-     0
-    ],
-    "the sum > a hand upload being scanned": [
-     1,
-     0
-    ],
-    "the sum > an attachment": [
-     1,
-     0
-    ],
-    "the sum > a failed attachment": [
-     1,
-     0
-    ],
-    "the sum > a deleted attachment": [
-     1,
-     0
-    ],
-    "the sum > a logo": [
-     1,
-     0
-    ],
-    "the sum > a print output": [
-     1,
-     0
-    ],
     "the sum > is read each time: two calls in one minute see the file kept between them": [
      1,
      0
     ],
     "the sum > does not come from a cache of the caller, which gets no answer of ours either": [
+     1,
+     0
+    ],
+    "the files in the sum > a kept file still uploading": [
+     1,
+     0
+    ],
+    "the files in the sum > a kept file being scanned": [
+     1,
+     0
+    ],
+    "the files in the sum > a clean kept file": [
+     1,
+     0
+    ],
+    "the files in the sum > an infected kept file whose bytes are t…": [
+     1,
+     0
+    ],
+    "the files in the sum > a failed kept file": [
+     1,
+     0
+    ],
+    "the files in the sum > a deleted kept file": [
+     1,
+     0
+    ],
+    "the files in the sum > a deleted uploading kept file": [
+     1,
+     0
+    ],
+    "the files in the sum > a hand upload still uploading": [
+     1,
+     0
+    ],
+    "the files in the sum > a hand upload being scanned": [
+     1,
+     0
+    ],
+    "the files in the sum > an attachment": [
+     1,
+     0
+    ],
+    "the files in the sum > a failed attachment": [
+     1,
+     0
+    ],
+    "the files in the sum > a deleted attachment": [
+     1,
+     0
+    ],
+    "the files in the sum > a logo": [
+     1,
+     0
+    ],
+    "the files in the sum > a print output": [
+     1,
+     0
+    ],
+    "the files in the sum > are those and nothing else": [
      1,
      0
     ],
@@ -255623,6 +256001,28 @@
     ]
    }
   },
+  "packages/server/test/request-path/api-server.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "an API server > of client outlasts the proxy": [
+     1,
+     0
+    ],
+    "an API server > of admin outlasts the proxy": [
+     1,
+     0
+    ],
+    "an API server > of portal outlasts the proxy": [
+     1,
+     0
+    ],
+    "an API server > closes its idle connections at once when it stops": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/request-path/app-domain.test.ts": {
    "tests": 2,
    "skipped": 0,
@@ -259548,7 +259948,7 @@
    }
   },
   "packages/server/test/sso/entry.test.ts": {
-   "tests": 18,
+   "tests": 20,
    "skipped": 0,
    "names": {
     "from outside the workspace's networks > OpenID Connect: 403, nobody is made and nothing used up; from inside it signs in": [
@@ -259572,6 +259972,14 @@
      0
     ],
     "from outside the workspace's networks > SAML: the code is mailed only once the answer has been sent": [
+     1,
+     0
+    ],
+    "from outside the workspace's networks > OpenID Connect: the same through the listener of the product": [
+     1,
+     0
+    ],
+    "from outside the workspace's networks > SAML: the same through the listener of the product": [
      1,
      0
     ],
@@ -324322,7 +324730,7 @@
    }
   },
   "tools/autobuild/ab-replan.test.ts": {
-   "tests": 5,
+   "tests": 56,
    "skipped": 0,
    "names": {
     "ab.mjs replan and the plan guard > replan corrects an issued rescue child that has not passed (adds skip_verify) and re-issues it": [
@@ -324344,11 +324752,215 @@
     "ab.mjs replan and the plan guard > the gate still restores a plan edit made without replan (ordinary step and corrected rescue child)": [
      1,
      0
+    ],
+    "ab.mjs protected paths of a step > a path that does not exist does not switch the guard off for the others": [
+     1,
+     0
+    ],
+    "ab.mjs protected paths of a step > a glob that matches nothing does not switch the guard off for the others": [
+     1,
+     0
+    ],
+    "ab.mjs protected paths of a step > a protected file that is already gone from the working tree does not switch the guard off": [
+     1,
+     0
+    ],
+    "ab.mjs protected paths of a step > creating a protected path that was absent is caught and undone": [
+     1,
+     0
+    ],
+    "ab.mjs protected paths of a step > deleting a protected path is caught and undone": [
+     1,
+     0
+    ],
+    "ab.mjs protected paths of a step > a protected path an ignore rule names is guarded, committed or not": [
+     1,
+     0
+    ],
+    "ab.mjs protected paths of a step > a step that leaves its protected paths alone passes": [
+     1,
+     0
+    ],
+    "ab.mjs protected paths of a step > an error of git stops the step from being issued without a guard": [
+     1,
+     0
+    ],
+    "ab.mjs protected paths of a step > a path written as ./a or a//b is guarded like any other": [
+     1,
+     0
+    ],
+    "ab.mjs protected paths of a step > a symbolic link in place of the folder of a protected file, which git cannot add, fails the step and does not end the gate": [
+     1,
+     0
+    ],
+    "ab.mjs protected paths of a step > a new empty repository in a protected folder, which git cannot add, fails the step and does not end the gate": [
+     1,
+     0
+    ],
+    "ab.mjs protected paths of a step > a guard written by an older version of the script is compared with the commit": [
+     1,
+     0
+    ],
+    "ab.mjs protected paths of a step > validate warns for a protected path that does not exist now, and only for that": [
+     1,
+     0
+    ],
+    "ab.mjs protected paths in the review > a correction of the reviewer stays, and the report, the state and the output name each file": [
+     1,
+     0
+    ],
+    "ab.mjs protected paths in the review > a change made in a first review try that failed is named as well": [
+     1,
+     0
+    ],
+    "ab.mjs protected paths in the review > a review that leaves the protected paths alone adds nothing": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > with a guard of this version, what it brought is not the work of the agent and stays": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > with a guard of an older version, what it brought is not the work of the agent and stays": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > an edit on top of it is caught, and the file is put back as the merge brought it": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a merge does not excuse the change: a branch the remote does not have as its default": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a merge does not excuse the change: a remote-tracking ref the agent moved": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a merge does not excuse the change: a local branch and a tag called origin/main": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a merge does not excuse the change: a remote the agent added": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > an edit made in the merge commit itself is caught": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a merge that drops what the default branch changed is caught, and that is put back": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a fast-forward to the default branch is left alone like a merge": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > decides nothing while the remote cannot be read": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > an edit the agent committed itself is put back from before it": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > asks no remote when no guarded file differs and nothing was merged, whatever was committed": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > asks no remote for an edit without a commit: only a merge can bring something": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > another address decides nothing, names both without sign-in, and there is a way on": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a project that moved goes on with --accept-origin": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a remote whose address the agent changed excuses nothing, and the edit is caught at the old one": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a local proxy with a new port and token is the same remote, and its token is never shown": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a guard that holds the hash of the address and no given files still works": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > excuses a merge when the default branch took the commit of the issue in the meantime": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > excuses two merges when the default branch took the branch between them": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a shallow checkout fetches the history it needs": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a shallow checkout whose history cannot be completed decides nothing": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a plan and a brief that a clean merge brought stay": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > an edit of a brief is caught beside such a merge, committed or not": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a plan of the default branch without the step in progress ends with a way on": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a file in conflict stays when it is as the default branch has it, and only then": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a conflict settled in the merge commit stays and is named; an edit after it or beside it is caught": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a guard of an older version knows how the protected files were at its issue, not only at the start of the step": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a state the default branch brought is put back without blaming the agent": [
+     1,
+     0
+    ],
+    "ab.mjs and a merge of the default branch during a step > a merge that is not finished decides nothing": [
+     1,
+     0
+    ],
+    "ab.mjs keeps what the gate replaces > a protected file, a new one, the plan and the state, in a commit the output names": [
+     1,
+     0
+    ],
+    "ab.mjs keeps what the gate replaces > a new repository git cannot add is moved, not deleted": [
+     1,
+     0
+    ],
+    "ab.mjs keeps what the gate replaces > a brief that was not committed at the issue is put back as it was then": [
+     1,
+     0
+    ],
+    "ab.mjs keeps what the gate replaces > nothing is replaced when it cannot be saved": [
+     1,
+     0
     ]
    }
   },
   "tools/autobuild/coord.test.ts": {
-   "tests": 35,
+   "tests": 37,
    "skipped": 0,
    "names": {
     "homes and the first state > gives chain b the tracks the catalog names for it, chain c accounting, chain a the rest": [
@@ -324392,6 +325004,14 @@
      0
     ],
     "holds > are set and lifted only by an order, and stop a claim": [
+     1,
+     0
+    ],
+    "holds > keep work a chain left behind out of next, as claim refuses it": [
+     1,
+     0
+    ],
+    "holds > next never offers what claim refuses, for every chain and state of the tracks": [
      1,
      0
     ],
@@ -325311,6 +325931,24 @@
     ]
    }
   },
+  "tools/bundle/test/ui-side-effects.test.ts": {
+   "tests": 3,
+   "skipped": 0,
+   "names": {
+    "@erp/ui on import > finds a statement with an effect": [
+     1,
+     0
+    ],
+    "@erp/ui on import > no module does anything": [
+     1,
+     0
+    ],
+    "@erp/ui on import > package.json names every stylesheet and no module": [
+     1,
+     0
+    ]
+   }
+  },
   "tools/checks/fixtures/record-tables/mixed/packages/server/test/a.test.ts": {
    "tests": 1,
    "skipped": 0,
@@ -325322,7 +325960,7 @@
    }
   },
   "tools/checks/test/ci-workflow/ci-workflow.test.ts": {
-   "tests": 113,
+   "tests": 122,
    "skipped": 0,
    "names": {
     "the check > passes the workflows as they are": [
@@ -325393,15 +326031,19 @@
      1,
      0
     ],
-    "the copies > ci.yml: refuses, after \"tests:\", \"    steps:\\n\" changed to \"    steps:\\n      - uses: actions/checkout@v4\\n        with:\\n          ref: main\\n\"": [
+    "the copies > name the version tag of every pinned action in the line above it": [
      1,
      0
     ],
-    "the copies > ci.yml: refuses, after \"tests:\", \"pnpm/action-setup@v4\" changed to \"someone/action-setup@v4\"": [
+    "the copies > ci.yml: refuses, after \"tests:\", \"    steps:\\n\" changed to \"    steps:\\n      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262\\n        with:\\n          ref: main\\n\"": [
      1,
      0
     ],
-    "the copies > ci.yml: refuses, after \"tests:\", \"pnpm/action-setup@v4\" changed to \"pnpm/action-setup@main\"": [
+    "the copies > ci.yml: refuses, after \"tests:\", \"pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1\" changed to \"someone/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1\"": [
+     1,
+     0
+    ],
+    "the copies > ci.yml: refuses, after \"tests:\", \"pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1\" changed to \"pnpm/action-setup@main\"": [
      1,
      0
     ],
@@ -325465,7 +326107,7 @@
      1,
      0
     ],
-    "the copies > ci.yml: refuses, after \"browser:\", \"actions/checkout@v4\\n\" changed to \"actions/checkout@v4\\n        with:\\n          ref: main\\n\"": [
+    "the copies > ci.yml: refuses, after \"browser:\", \"actions/checkout@11d5960a326750d5838078e36cf38b85af677262\\n\" changed to \"actions/checkout@11d5960a326750d5838078e36cf38b85af677262\\n        with:\\n          ref: main\\n\"": [
      1,
      0
     ],
@@ -325505,7 +326147,7 @@
      1,
      0
     ],
-    "the copies > ci.yml: refuses, after \"migrate:\", \"actions/checkout@v4\\n\" changed to \"actions/checkout@v4\\n        with:\\n          ref: x\\n\"": [
+    "the copies > ci.yml: refuses, after \"migrate:\", \"actions/checkout@11d5960a326750d5838078e36cf38b85af677262\\n\" changed to \"actions/checkout@11d5960a326750d5838078e36cf38b85af677262\\n        with:\\n          ref: x\\n\"": [
      1,
      0
     ],
@@ -325701,6 +326343,26 @@
      1,
      0
     ],
+    "the copies > ci.yml: \"every action ...\" is broken, after \"tests:\", by \"pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1\" changed to \"pnpm/action-setup@v4\"": [
+     1,
+     0
+    ],
+    "the copies > ci.yml: \"every action ...\" is broken, after \"deploy:\", by \"actions/checkout@11d5960a326750d5838078e36cf38b85af677262\" changed to \"actions/checkout@main\"": [
+     1,
+     0
+    ],
+    "the copies > ci.yml: \"every action ...\" is broken, after \"browser:\", by \"actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830\" changed to \"actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc3983\"": [
+     1,
+     0
+    ],
+    "the copies > ci.yml: \"each step ...\" is broken, after \"browser:\", by \"timeout --kill-after=10 240 pnpm\" changed to \"pnpm\"": [
+     1,
+     0
+    ],
+    "the copies > ci.yml: \"each step ...\" is broken, after \"browser:\", by \"timeout --kill-after=10 240 node_modules\" changed to \"node_modules\"": [
+     1,
+     0
+    ],
     "the copies > ci.yml: \"no secret ...\" is broken, after \"browser:\", by \"      PGHOST\" changed to \"      A: ${{ secrets.A }}\\n      PGHOST\"": [
      1,
      0
@@ -325745,6 +326407,10 @@
      1,
      0
     ],
+    "the copies > generated-migrations.yml: \"every action ...\" is broken by \"actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020\" changed to \"actions/setup-node@v4\"": [
+     1,
+     0
+    ],
     "the copies > generated-migrations.yml: \"the hourly gate ...\" is broken by \"[ -n \\\"$MIGRATOR_PLATFORM_DATABASE_URL\\\" ]\" changed to \"[ true ]\"": [
      1,
      0
@@ -325770,6 +326436,14 @@
      0
     ],
     "the copies > let the step of verify pass only when every part is a success": [
+     1,
+     0
+    ],
+    "the copies > cut a hanging try of \"Install the system packages of Chromium\", make it again, and fail after three": [
+     1,
+     0
+    ],
+    "the copies > cut a hanging try of \"Install Chromium for Playwright\", make it again, and fail after three": [
      1,
      0
     ],
@@ -326314,7 +326988,7 @@
    }
   },
   "tools/checks/test/findings/findings.test.ts": {
-   "tests": 42,
+   "tests": 57,
    "skipped": 0,
    "names": {
     "findings --schema > passes on the valid sample": [
@@ -326370,6 +327044,66 @@
      0
     ],
     "findings --schema > fails without the findings file": [
+     1,
+     0
+    ],
+    "the proofs a finding names > pass when the file and every named case are there": [
+     1,
+     0
+    ],
+    "the proofs a finding names > fail when the test file is gone, of closedBy or of the text": [
+     1,
+     0
+    ],
+    "the proofs a finding names > fail when a named case is gone: its number is part of another": [
+     1,
+     0
+    ],
+    "the proofs a finding names > fail when a named case is gone: only a comment is left": [
+     1,
+     0
+    ],
+    "the proofs a finding names > fail when a named case is gone: it is skipped": [
+     1,
+     0
+    ],
+    "the proofs a finding names > fail when a named case is gone: its group is skipped": [
+     1,
+     0
+    ],
+    "the proofs a finding names > fail when a named case is gone: it is x-ed out": [
+     1,
+     0
+    ],
+    "the proofs a finding names > fail when a named case is gone: it is skipped with a table": [
+     1,
+     0
+    ],
+    "the proofs a finding names > fail when a named case is gone: it is in a comment after code": [
+     1,
+     0
+    ],
+    "the proofs a finding names > fail when a named case is gone: it is in a block of comment without stars": [
+     1,
+     0
+    ],
+    "the proofs a finding names > fail when a named case is gone: one of two cases is gone": [
+     1,
+     0
+    ],
+    "the proofs a finding names > fail when a named case is gone: a quoted title has changed": [
+     1,
+     0
+    ],
+    "the proofs a finding names > pass when a string before the case looks like a comment, or a skipped case stands before it": [
+     1,
+     0
+    ],
+    "the proofs a finding names > fail when the id is left in a comment alone and no case is named": [
+     1,
+     0
+    ],
+    "the proofs a finding names > are all there in this repository": [
      1,
      0
     ],
@@ -326488,7 +327222,7 @@
    }
   },
   "tools/checks/test/floating-promises.test.ts": {
-   "tests": 4,
+   "tests": 7,
    "skipped": 0,
    "names": {
     "refuses a floating property in packages/x/test/a.test.ts, also behind a helper": [
@@ -326500,6 +327234,18 @@
      0
     ],
     "refuses a floating property in e2e/a.spec.ts, also behind a helper": [
+     1,
+     0
+    ],
+    "refuses a floating property in packages/x/src/a.ts, also behind a helper": [
+     1,
+     0
+    ],
+    "refuses a floating property in apps/x/src/a.ts, also behind a helper": [
+     1,
+     0
+    ],
+    "refuses a floating property in tools/a.ts, also behind a helper": [
      1,
      0
     ],
@@ -327290,7 +328036,7 @@
    }
   },
   "tools/db/global-setup.test.ts": {
-   "tests": 27,
+   "tests": 19,
    "skipped": 0,
    "names": {
     "runTogether > runs the commands at the same time, waits for all and names each one that failed": [
@@ -327333,39 +328079,7 @@
      1,
      0
     ],
-    "the setup runs once for every project of a process > ends what the work left open once, with the last teardown": [
-     1,
-     0
-    ],
-    "the cure of a grown test database > has a threshold above what one run leaves and at most 20 seconds, and never queues long": [
-     1,
-     0
-    ],
-    "the cure of a grown test database > compacts a database above the threshold: the mostly empty tables, with every row kept": [
-     1,
-     0
-    ],
-    "the cure of a grown test database > leaves a database below the threshold alone": [
-     1,
-     0
-    ],
-    "the cure of a grown test database > leaves a database in use alone, and does not wait for it: a connection, a run or a delete": [
-     1,
-     0
-    ],
-    "the cure of a grown test database > makes a run that starts meanwhile wait in its setup, until the compaction is over": [
-     1,
-     0
-    ],
-    "the cure of a grown test database > goes on past a table that fails, and stops at its time limit": [
-     1,
-     0
-    ],
-    "the cure of a grown test database > refuses what is not local, and a refusal or a failure is logged and never fails the run": [
-     1,
-     0
-    ],
-    "the cure of a grown test database > holds one connection for the length of the run, and none after its release": [
+    "the setup runs once for every project of a process > ends what the work left for the end once, at the last teardown": [
      1,
      0
     ],
@@ -327688,6 +328402,96 @@
      0
     ],
     "the global setup deleted stale tenants > and how many old rows": [
+     1,
+     0
+    ]
+   }
+  },
+  "tools/db/rebuild-grown.test.ts": {
+   "tests": 21,
+   "skipped": 0,
+   "names": {
+    "rebuildGrown > leaves databases up to the limit alone": [
+     1,
+     0
+    ],
+    "rebuildGrown > moves a grown database away, drops it and has it made again": [
+     1,
+     0
+    ],
+    "rebuildGrown > moves the databases of the split target together, in one statement string": [
+     1,
+     0
+    ],
+    "rebuildGrown > changes nothing while a session is in the database, and never forces one out": [
+     1,
+     0
+    ],
+    "rebuildGrown > drops what a stopped rebuild left, and no other database": [
+     1,
+     0
+    ],
+    "rebuildGrown > refuses another host before any statement": [
+     1,
+     0
+    ],
+    "rebuildGrown > refuses another database before any statement": [
+     1,
+     0
+    ],
+    "rebuildGrown > refuses psql pointed elsewhere before any statement": [
+     1,
+     0
+    ],
+    "rebuildGrown > refuses production before any statement": [
+     1,
+     0
+    ],
+    "rebuildGrown > refuses another port before any statement": [
+     1,
+     0
+    ],
+    "rebuildGrown > refuses another user before any statement": [
+     1,
+     0
+    ],
+    "rebuildGrown > changes nothing on a server that is not the local one with the lock": [
+     1,
+     0
+    ],
+    "rebuildGrown > changes nothing when another vitest runs on the machine": [
+     1,
+     0
+    ],
+    "rebuildGrown > changes nothing when a session is there": [
+     1,
+     0
+    ],
+    "rebuildGrown > changes nothing when a session came and went while it watched": [
+     1,
+     0
+    ],
+    "rebuildGrown > knows the test targets only": [
+     1,
+     0
+    ],
+    "otherVitests > are those of another run: not this one, what started it nor what it started": [
+     1,
+     0
+    ],
+    "on a server > empties a grown database, and leaves one with a session in it": [
+     1,
+     0
+    ],
+    "on a server > the proof holds for the backend with the lock alone, and for no other": [
+     1,
+     0
+    ],
+    "on a server > keeps the lock of a run whose rebuild was refused, in any environment": [
+     1,
+     0
+    ],
+    "on a server > runs the work alone only while no other run holds the databases": [
      1,
      0
     ]
@@ -329341,8 +330145,26 @@
     ]
    }
   },
+  "tools/kpi/test/k1-verdict.test.ts": {
+   "tests": 3,
+   "skipped": 0,
+   "names": {
+    "the last line of kpi:k1 > says red, and that exit code 0 does not, for a failed case and for a file that did not run": [
+     1,
+     0
+    ],
+    "the last line of kpi:k1 > says red beside exit code 1 with --gate": [
+     1,
+     0
+    ],
+    "the last line of kpi:k1 > is the reading itself when it is green": [
+     1,
+     0
+    ]
+   }
+  },
   "tools/kpi/test/k1.test.ts": {
-   "tests": 17,
+   "tests": 18,
    "skipped": 0,
    "names": {
     "K1 > reads the cases and the files that failed to run from a report": [
@@ -329394,6 +330216,10 @@
      0
     ],
     "K1 > runs the isolation suite and refuses fewer than 40 cases": [
+     1,
+     0
+    ],
+    "K1 > is red when the runner ends badly although no case failed": [
      1,
      0
     ],
@@ -331480,7 +332306,7 @@
    }
   },
   "tools/rehearse/test/switch.test.ts": {
-   "tests": 7,
+   "tests": 9,
    "skipped": 0,
    "names": {
     "switch proxy > serves the files of the active build, the start page for client routes": [
@@ -331491,7 +332317,15 @@
      1,
      0
     ],
+    "switch proxy > opens a new connection instead of using one the API is about to close": [
+     1,
+     0
+    ],
     "switch proxy > keeps every request inside the build folder": [
+     1,
+     0
+    ],
+    "keepAliveAgent > uses a connection again, drops an idle one, and cuts no slow request": [
      1,
      0
     ],
@@ -333521,6 +334355,28 @@
     ]
    }
   },
+  "tools/tenant-restore/capture.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "the schemas a capture leaves out > are the ones test files make": [
+     1,
+     0
+    ],
+    "the schemas a capture leaves out > are none of the product, and none of an unknown name": [
+     1,
+     0
+    ],
+    "the schemas a capture leaves out > mean the same to pg_dump, whose patterns read . * ? and $ in another way": [
+     1,
+     0
+    ],
+    "the schemas a capture leaves out > do not take the schema a caller asks to keep, and still take the others": [
+     1,
+     0
+    ]
+   }
+  },
   "tools/tenant-restore/cli-read.test.ts": {
    "tests": 3,
    "skipped": 0,
@@ -334336,6 +335192,6 @@
    }
   }
  },
- "tests": 83957,
+ "tests": 84153,
  "skipped": 62
 }
