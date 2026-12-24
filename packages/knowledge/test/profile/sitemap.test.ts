@@ -366,27 +366,29 @@ describe('hostile input', () => {
     ).join('');
     return `<!DOCTYPE urlset [<!ENTITY lol0 "lol">${declarations}]><urlset>${fill(url('&lol9;'), size)}</urlset>`;
   };
-  const cases: readonly (readonly [string, number, (size: number) => unknown])[] = [
-    ['<a>', 2 * MIB, (n) => read(fill('<a>', n))],
-    ['<a> inside a urlset', 2 * MIB, (n) => read(`<urlset>${fill('<a>', n)}`)],
-    ['<url> never closed', 2 * MIB, (n) => read(`<urlset>${fill('<url>', n)}`)],
-    ['one loc', 2 * MIB, (n) => read(urlset(url(own(`/${'a'.repeat(n)}`))))],
-    ['one loc of entities', 2 * MIB, (n) => read(urlset(url(fill('&amp;', n))))],
+  type Build = (size: number) => string;
+  const ask = (robots: string) => sitemapsToAsk(robots, SITE);
+  const cases: readonly (readonly [string, number, Build, (input: string) => unknown])[] = [
+    ['<a>', 2 * MIB, (n) => fill('<a>', n), read],
+    ['<a> inside a urlset', 2 * MIB, (n) => `<urlset>${fill('<a>', n)}`, read],
+    ['<url> never closed', 2 * MIB, (n) => `<urlset>${fill('<url>', n)}`, read],
+    ['one loc', 2 * MIB, (n) => urlset(url(own(`/${'a'.repeat(n)}`))), read],
+    ['one loc of entities', 2 * MIB, (n) => urlset(url(fill('&amp;', n))), read],
     [
       'attributes',
       2 * MIB,
-      (n) => read(`<urlset ${Array.from({ length: n / 8 }, (_, i) => `a${i}`).join(' ')}>`),
+      (n) => `<urlset ${Array.from({ length: n / 8 }, (_, i) => `a${i}`).join(' ')}>`,
+      read,
     ],
-    ['billion laughs', MIB, (n) => read(laughs(n))],
-    ['foreign addresses', MIB, (n) => read(urlset(fill(url('https://other.example/a'), n)))],
-    ['lines', MIB, (n) => read(fill('https://other.example/a\n', n))],
-    [
-      'Sitemap: lines',
-      MIB,
-      (n) => sitemapsToAsk(fill('Sitemap: https://other.example/s\n', n), SITE),
-    ],
-    ['Sitemap: colons', MIB, (n) => sitemapsToAsk(`Sitemap:${fill(' #:', n)}`, SITE)],
+    ['billion laughs', MIB, laughs, read],
+    ['foreign addresses', MIB, (n) => urlset(fill(url('https://other.example/a'), n)), read],
+    ['lines', MIB, (n) => fill('https://other.example/a\n', n), read],
+    ['Sitemap: lines', MIB, (n) => fill('Sitemap: https://other.example/s\n', n), ask],
+    ['Sitemap: colons', MIB, (n) => `Sitemap:${fill(' #:', n)}`, ask],
   ];
+
+  /** The input as one flat string: a repeated or joined one is put together at its first reading. */
+  const flat = (text: string): string => Buffer.from(text).toString();
 
   /** Best of three, in processor time. */
   const cost = (run: () => unknown): number => {
@@ -400,9 +402,11 @@ describe('hostile input', () => {
     return best;
   };
 
-  it.each(cases)('ends in time for %s', { timeout: 30_000 }, (_name, size, run) => {
-    run(1024);
-    const [small, large] = [cost(() => run(size)), cost(() => run(size * 2))];
+  it.each(cases)('ends in time for %s', { timeout: 30_000 }, (_name, size, build, run) => {
+    // Built before the clock starts: only the reader is timed.
+    const [warm, once, twice] = [flat(build(1024)), flat(build(size)), flat(build(size * 2))];
+    run(warm);
+    const [small, large] = [cost(() => run(once)), cost(() => run(twice))];
     expect(small).toBeLessThan(500);
     expect(large).toBeLessThan(500);
     if (small > 20) expect(large).toBeLessThan(small * 3);

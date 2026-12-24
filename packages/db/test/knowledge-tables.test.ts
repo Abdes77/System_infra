@@ -1,5 +1,5 @@
 // The tables of the knowledge base (TKNWS03, docs/design/part-37.md section 3 and M3): the three
-// tenant tables of migrations 3700 to 3702 and what 4540 and 4543 changed on the facts, written as
+// tenant tables of migrations 3700 to 3702 and what 4540, 4543 and 4545 to 4548 changed, written as
 // erp_client inside a tenant context. Each table takes its factory row, each check refuses a bad
 // value, each unique index holds per tenant and not across tenants, and the generated `search` of a
 // fact follows its title and content.
@@ -32,6 +32,15 @@ const CATEGORIES = [
   'other',
 ];
 const HEX = 'a'.repeat(64);
+const NOT_VALID_AT_FIRST = [
+  'knowledge_crawl_pages_found_size',
+  'knowledge_crawl_pages_pictures_size',
+  'knowledge_items_audience_check',
+  'knowledge_items_file_page_check',
+  'knowledge_items_origin_check',
+  'knowledge_sources_found_by_check',
+  'knowledge_sources_kind_check',
+];
 
 /** The factory's valid row of `table` for `tenant`, with `over` set on it. */
 const rowOf = (table: string, tenant: string, over: JsonObject = {}): JsonObject => {
@@ -79,11 +88,12 @@ describe('the knowledge tables', () => {
         return {
           source: await one(
             `select kind, status, pages_found, version, crawl_started_at, last_crawl_at,
-                    last_error_code from tenant.knowledge_sources`,
+                    last_error_code, confirmed_at, confirmed_by, found_by, declined_at
+               from tenant.knowledge_sources`,
           ),
           item: await one(
             `select source_id, pinned, archived_at, edited_by, position, version, quote, key,
-                    audience, taken_at
+                    audience, taken_at, file_id, file_page
                from tenant.knowledge_items`,
           ),
           page: await one(
@@ -100,6 +110,10 @@ describe('the knowledge tables', () => {
           crawl_started_at: null,
           last_crawl_at: null,
           last_error_code: null,
+          confirmed_at: null,
+          confirmed_by: null,
+          found_by: null,
+          declined_at: null,
         },
         item: {
           source_id: null,
@@ -110,9 +124,11 @@ describe('the knowledge tables', () => {
           version: 1,
           quote: null,
           key: null,
-          // The factory row names neither column, as app code older than 4540 does.
+          // The factory row names none of these, as app code older than 4540 and 4545 does.
           audience: 'public',
           taken_at: null,
+          file_id: null,
+          file_page: null,
         },
         page: { state: 'queued', depth: 0, fetched_at: null, content_hash: null, error_code: null },
       });
@@ -135,6 +151,8 @@ describe('the checks of the knowledge tables', () => {
       { last_error_code: 'e'.repeat(65) },
     ],
     ['knowledge_sources', 'pages_found below 0', { pages_found: -1 }],
+    ['knowledge_sources', 'an unknown found_by', { found_by: 'guess' }],
+    ['knowledge_items', 'page 0 of a file', { file_id: newId(), file_page: 0 }],
     ['knowledge_items', 'an unknown origin', { origin: 'crawl' }],
     ['knowledge_items', 'an unknown audience', { audience: 'members' }],
     ['knowledge_items', 'an empty audience', { audience: '' }],
@@ -171,6 +189,9 @@ describe('the checks of the knowledge tables', () => {
     ['knowledge_crawl_pages', 'a depth of 4', { depth: 4 }],
     ['knowledge_crawl_pages', 'a content_hash that is not hex', { content_hash: 'z'.repeat(64) }],
     ['knowledge_crawl_pages', 'an error_code of 65 characters', { error_code: 'e'.repeat(65) }],
+    // As text a JSON string has its two quotes.
+    ['knowledge_crawl_pages', 'a found of 65,537 bytes', { found: 'f'.repeat(65535) }],
+    ['knowledge_crawl_pages', 'pictures of 32,769 bytes', { pictures: 'p'.repeat(32767) }],
   ];
   it.each(bad)('%s refuses %s', async (table, _what, over) => {
     const tenant = newTenantId();
@@ -220,6 +241,18 @@ describe('the checks of the knowledge tables', () => {
           }),
         );
         await ok('knowledge_sources', source({ host: 'é.example.test' }));
+        for (const found_by of ['website', 'tenant', 'search']) {
+          await ok(
+            'knowledge_sources',
+            source({
+              kind: 'public_page',
+              found_by,
+              confirmed_at: '2026-12-23T08:00:00Z',
+              confirmed_by: newId(),
+              declined_at: '2026-12-23T09:00:00Z',
+            }),
+          );
+        }
         const item = (over: JsonObject) => rowOf('knowledge_items', tenant, over);
         for (const category of CATEGORIES) await ok('knowledge_items', item({ category }));
         for (const origin of ['import', 'file', 'public', 'answer']) {
@@ -228,6 +261,7 @@ describe('the checks of the knowledge tables', () => {
         for (const audience of ['public', 'internal']) {
           await ok('knowledge_items', item({ audience, taken_at: '2026-12-23T08:00:00Z' }));
         }
+        await ok('knowledge_items', item({ origin: 'file', file_id: newId(), file_page: 1 }));
         await ok('knowledge_items', websiteFact(tenant));
         await ok(
           'knowledge_items',
@@ -250,29 +284,32 @@ describe('the checks of the knowledge tables', () => {
           page({ url: 'u'.repeat(300), content_hash: HEX, error_code: 'e'.repeat(64) }),
         );
         await ok('knowledge_crawl_pages', page({ url: 'u' }));
+        await ok(
+          'knowledge_crawl_pages',
+          page({ found: 'f'.repeat(65534), pictures: 'p'.repeat(32766), says: [] }),
+        );
+        await ok('knowledge_crawl_pages', page({ found: null, pictures: null, says: null }));
         return out;
       });
       expect(done, id).toEqual(done.map(() => 1));
-      expect(done.length, id).toBe(7 + CATEGORIES.length + 9 + 6 + 2 + 2);
+      expect(done.length, id).toBe(10 + CATEGORIES.length + 10 + 6 + 2 + 4);
     }
   });
 });
 
-describe('the checks 4540 added without a scan', () => {
-  it('are validated by 4543', async () => {
+describe('the checks 4540 and 4545 added without a scan', () => {
+  it('are validated by 4543 and 4548', async () => {
     for (const { id, target } of tenantDatabases()) {
       const rows = await withConn('migrator', target, (c) =>
         c.query(
           `select conname, convalidated from pg_constraint
-            where conrelid = 'tenant.knowledge_items'::regclass
-              and conname in ('knowledge_items_audience_check', 'knowledge_items_origin_check')
-            order by conname`,
+            where conname = any($1::text[]) order by conname collate "C"`,
+          [NOT_VALID_AT_FIRST],
         ),
       );
-      expect(rows, id).toEqual([
-        { conname: 'knowledge_items_audience_check', convalidated: true },
-        { conname: 'knowledge_items_origin_check', convalidated: true },
-      ]);
+      expect(rows, id).toEqual(
+        NOT_VALID_AT_FIRST.map((conname) => ({ conname, convalidated: true })),
+      );
     }
   });
 });
@@ -296,7 +333,7 @@ describe('the unique indexes of the knowledge tables', () => {
     return [...own, theirs];
   };
 
-  it('refuse a second source with one host of one tenant, not of another', async () => {
+  it('refuse a second website with one host of one tenant, not of another', async () => {
     const [a, b] = [newTenantId(), newTenantId()];
     for (const { id, target } of tenantDatabases()) {
       const same = { url: 'https://plumber.example.test/', host: 'plumber.example.test' };
@@ -313,6 +350,28 @@ describe('the unique indexes of the knowledge tables', () => {
         rowOf('knowledge_sources', b, same),
       );
       expect(codes, id).toEqual([1, UNIQUE, 1, 1]);
+    }
+  });
+
+  it('take two public pages on one host, also the host of the website; refuse one address twice', async () => {
+    const [a, b] = [newTenantId(), newTenantId()];
+    for (const { id, target } of tenantDatabases()) {
+      const host = 'plumber.example.test';
+      const page = { kind: 'public_page', url: `https://${host}/about`, host };
+      const codes = await codesOf(
+        target,
+        a,
+        'knowledge_sources',
+        [
+          rowOf('knowledge_sources', a, { url: `https://${host}/`, host }),
+          rowOf('knowledge_sources', a, page),
+          rowOf('knowledge_sources', a, { ...page, url: `https://${host}/team` }),
+          rowOf('knowledge_sources', a, page),
+        ],
+        b,
+        rowOf('knowledge_sources', b, page),
+      );
+      expect(codes, id).toEqual([1, 1, 1, UNIQUE, 1]);
     }
   });
 

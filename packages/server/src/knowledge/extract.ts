@@ -59,6 +59,7 @@ import {
   lockActiveItems,
   MAX_ACTIVE_ITEMS,
 } from './items.ts';
+import { readAiSends } from './may-leave.ts';
 import {
   askForFacts,
   EXTRACTION_TIMEOUT_MS,
@@ -73,12 +74,16 @@ export const KNOWLEDGE_EXTRACT_JOB = 'knowledge.extract';
 export const KNOWLEDGE_PAGE_EXTRACTED = 'knowledge.page.extracted';
 /** The most active facts a tenant keeps from websites. */
 export const MAX_WEBSITE_FACTS = 80;
+/** The most active facts a tenant keeps from public pages. */
+export const MAX_PUBLIC_FACTS = 40;
 /** The prefix of every website fact's key. */
 export const WEBSITE_KEY_PREFIX = 'website:';
 /** The page codes of the extraction (`knowledge_crawl_pages.error_code`). */
 export const EXTRACT_FAILED = 'knowledge_extract_failed';
 export const EXTRACT_AI_LIMIT = 'knowledge_ai_limit';
 export const EXTRACT_SPEND_PAUSED = 'knowledge_spend_paused';
+/** An internal page while `ai.sends` is not `all`: `AI_OFF` of extract-gate.ts, which imports this file. */
+export const EXTRACT_AI_OFF = 'ai_off';
 /**
  * The longest one model call may take before the run stops waiting: the adapter's own timeout
  * plus a margin. With the reads before it and the store after it, a run fits the runner's 20 s.
@@ -99,8 +104,23 @@ export const extractHooks: {
 
 const sharedRuntime = runtimeReader();
 
+/** Where the facts of a page come from and who may know them; `page` is the page in the file. */
+export interface FactSource {
+  origin: 'website' | 'public' | 'file';
+  audience: 'public' | 'internal';
+  fileId: string | null;
+  page: number | null;
+}
+
+/** Per origin: the origins whose public facts win by category and title, and the most active facts. */
+const RULES: Record<FactSource['origin'], { outrankedBy: readonly string[]; most: number }> = {
+  website: { outrankedBy: ['manual', 'import', 'answer'], most: MAX_WEBSITE_FACTS },
+  public: { outrankedBy: ['manual', 'import', 'answer', 'website'], most: MAX_PUBLIC_FACTS },
+  file: { outrankedBy: ['manual', 'import', 'answer'], most: MAX_ACTIVE_ITEMS },
+};
+
 /** The payload of `knowledge.page.changed` as the crawl writes it. */
-export interface ChangedPage {
+export interface ChangedPage extends FactSource {
   sourceId: string;
   urlHash: string;
   contentHash: string;
@@ -118,6 +138,19 @@ const MAX_PAGE_URL = 300;
 const textOrNull = (value: unknown): value is string | null =>
   value === null || typeof value === 'string';
 
+/** The source a payload names; an event of an older build names none: the public website. */
+function factSourceOf(p: Record<string, unknown>): FactSource | null {
+  const { origin = 'website', audience = 'public', fileId = null, page = null } = p;
+  if (origin !== 'website' && origin !== 'public' && origin !== 'file') return null;
+  if (audience !== 'public' && audience !== 'internal') return null;
+  if (!textOrNull(fileId) || (page !== null && typeof page !== 'number')) return null;
+  // Only a file has an id and pages, and only a file can be internal.
+  if (origin === 'file' ? !UUID.test(fileId ?? '') : fileId !== null || page !== null) return null;
+  if (origin !== 'file' && audience === 'internal') return null;
+  if (page !== null && !(Number.isInteger(page) && page >= 1 && page < 2 ** 31)) return null;
+  return { origin, audience, fileId: fileId?.toLowerCase() ?? null, page };
+}
+
 /** The page the event names, or null for a payload that is not the crawl's. */
 export function changedPageOf(payload: Json | undefined): ChangedPage | null {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
@@ -128,6 +161,8 @@ export function changedPageOf(payload: Json | undefined): ChangedPage | null {
   if (typeof contentHash !== 'string' || !HASH.test(contentHash)) return null;
   if (typeof url !== 'string' || typeof text !== 'string') return null;
   if (!textOrNull(title) || !textOrNull(description)) return null;
+  const source = factSourceOf(p);
+  if (source === null) return null;
   return {
     sourceId: sourceId.toLowerCase(),
     urlHash,
@@ -136,6 +171,7 @@ export function changedPageOf(payload: Json | undefined): ChangedPage | null {
     title: title ?? null,
     description: description ?? null,
     text,
+    ...source,
   };
 }
 
@@ -254,18 +290,21 @@ type KeyedRow = {
   page_url: string | null;
   archived_at: Date | null;
   edited_by: string | null;
+  audience: string;
+  file_id: string | null;
+  file_page: number | null;
 };
 
 /**
  * The change that stores the checked facts of one page by the source's ranking rules, and gives
  * the page its hash back with no error code:
- * - a fact is not stored when a public `manual` or `import` fact has the same category and title
- *   (compared loosely), or any other active fact the same content;
- * - nor when its quote is the quote of an internal fact of the same source, archived or not: what
- *   a person marked internal does not come back as a public fact under another key;
- * - a website fact of the same source and key that a person edited or archived is left alone;
- * - otherwise the source's fact of that key is updated in place (title, content, quote, page
- *   URL), or a new one is created within `MAX_ACTIVE_ITEMS` and `MAX_WEBSITE_FACTS`.
+ * - a fact is not stored when a public fact of an origin that outranks the page's (`RULES`) has the
+ *   same category and title (compared loosely), or any other active fact the same content;
+ * - nor, from a public page, when its quote is the quote of an internal fact of the same source,
+ *   archived or not: it does not come back as a public fact under another key;
+ * - a fact of the same source and key that a person edited or archived is left alone;
+ * - otherwise the source's fact of that key is updated in place (an internal one stays internal, an
+ *   archived one is active again) or a new one is made; new and revived ones within the limits.
  * The event `knowledge.item.changed { id }` names each fact created or updated.
  */
 export function storeWebsiteFacts(
@@ -304,22 +343,25 @@ export function storeWebsiteFacts(
             [tx.tenantId],
           )
         ).map((r) => ({ ...r, text: comparable(r.content) }));
-        // What outranks the website: a public manual or imported fact by category and title.
+        const texts = new Map(active.map((r) => [r.id, r.text]));
+        // What outranks the page: a public fact of a better origin, by category and title.
+        const { outrankedBy, most } = RULES[page.origin];
         const better = new Set(
           active
-            .filter((r) => r.origin !== 'website' && r.audience === 'public')
+            .filter((r) => outrankedBy.includes(r.origin) && r.audience === 'public')
             .map((r) => `${r.category}:${comparable(r.title)}`),
         );
         let activeCount = await activeItemCount(tx);
         const [web] = await tx.query<{ n: number }>(
           `select count(*)::int as n from tenant.knowledge_items
-            where tenant_id = $1::uuid and origin = 'website' and archived_at is null`,
-          [tx.tenantId],
+            where tenant_id = $1::uuid and origin = $2 and archived_at is null`,
+          [tx.tenantId, page.origin],
         );
         let websiteCount = Number(web?.n ?? 0);
         const keys = [...new Set(facts.map(websiteKey))];
         const existing = await tx.query<KeyedRow>(
-          `select id::text, key, title, content, quote, page_url, archived_at, edited_by::text
+          `select id::text, key, title, content, quote, page_url, archived_at, edited_by::text,
+                  audience, file_id::text, file_page
              from tenant.knowledge_items
             where tenant_id = $1::uuid and source_id = $2::uuid and key = any($3::text[])`,
           [tx.tenantId, page.sourceId, keys],
@@ -335,7 +377,7 @@ export function storeWebsiteFacts(
         const handled = new Set<string>();
 
         for (const fact of facts) {
-          if (internalQuotes.has(comparable(fact.quote))) {
+          if (page.audience === 'public' && internalQuotes.has(comparable(fact.quote))) {
             counts.kept += 1;
             continue;
           }
@@ -351,13 +393,21 @@ export function storeWebsiteFacts(
           const text = comparable(fact.content);
           if (
             better.has(`${fact.category}:${comparable(fact.title)}`) ||
-            active.some((r) => r.id !== current?.id && r.text === text)
+            [...texts].some(([id, other]) => id !== current?.id && other === text)
           ) {
             counts.kept += 1;
             continue;
           }
-          if (current !== undefined) {
+          const full = activeCount >= MAX_ACTIVE_ITEMS || websiteCount >= most;
+          // An archived fact that comes back needs room like a new one.
+          const revived = current !== undefined && current.archived_at !== null;
+          if (current !== undefined && !(revived && full)) {
             if (
+              !revived &&
+              // A page that is internal now takes the fact back, word for word the same or not.
+              (page.audience === 'public' || current.audience === 'internal') &&
+              current.file_id === page.fileId &&
+              current.file_page === page.page &&
               current.title === fact.title &&
               current.content === fact.content &&
               current.quote === fact.quote &&
@@ -371,7 +421,9 @@ export function storeWebsiteFacts(
             const updated = await tx.query<{ id: string }>(
               `update tenant.knowledge_items
                   set title = $3, content = $4, quote = $5, page_url = $6, updated_by = $7::uuid,
-                      version = version + 1, updated_at = now()
+                      origin = $8, file_id = $10::uuid, file_page = $11::int, taken_at = now(),
+                      audience = case when audience = 'internal' then audience else $9 end,
+                      archived_at = null, version = version + 1, updated_at = now()
                 where tenant_id = $1::uuid and id = $2::uuid and edited_by is null
                 returning id::text`,
               [
@@ -382,33 +434,27 @@ export function storeWebsiteFacts(
                 fact.quote,
                 pageUrl,
                 ctx.actor.userId,
+                ...sourceValues(page),
               ],
             );
             if (updated.length === 0) {
               counts.kept += 1;
               continue;
             }
-            const row = active.find((r) => r.id === current.id);
-            if (row !== undefined) row.text = text;
+            texts.set(current.id, text);
+            activeCount += revived ? 1 : 0;
+            websiteCount += revived ? 1 : 0;
             changed.push(current.id);
             counts.updated += 1;
             continue;
           }
-          if (activeCount >= MAX_ACTIVE_ITEMS || websiteCount >= MAX_WEBSITE_FACTS) {
+          if (full) {
             counts.overLimit += 1;
             continue;
           }
           const id = newId();
-          await insertFact(tx, id, page.sourceId, key, fact, pageUrl, ctx.actor.userId);
-          active.push({
-            id,
-            origin: 'website',
-            category: fact.category,
-            title: fact.title,
-            content: fact.content,
-            audience: 'public',
-            text,
-          });
+          await insertFact(tx, id, page, key, fact, pageUrl, ctx.actor.userId);
+          texts.set(id, text);
           activeCount += 1;
           websiteCount += 1;
           changed.push(id);
@@ -430,10 +476,12 @@ export function storeWebsiteFacts(
   };
 }
 
+const sourceValues = (page: FactSource) => [page.origin, page.audience, page.fileId, page.page];
+
 async function insertFact(
   tx: TenantWriteTx,
   id: string,
-  sourceId: string,
+  page: ChangedPage,
   key: string,
   fact: ExtractedFact,
   pageUrl: string,
@@ -442,14 +490,16 @@ async function insertFact(
   const category: KnowledgeCategory = fact.category;
   await tx.query(
     `insert into tenant.knowledge_items (tenant_id, id, source_id, origin, category, title,
-       content, quote, page_url, key, position, created_by, updated_by)
-     values ($1::uuid, $2::uuid, $3::uuid, 'website', $4, $5, $6, $7, $8, $9,
+       content, quote, page_url, key, position, created_by, updated_by,
+       audience, file_id, file_page, taken_at)
+     values ($1::uuid, $2::uuid, $3::uuid, $11, $4, $5, $6, $7, $8, $9,
        (select coalesce(max(position) + 1, 0) from tenant.knowledge_items
-         where tenant_id = $1::uuid and category = $4), $10::uuid, $10::uuid)`,
+         where tenant_id = $1::uuid and category = $4), $10::uuid, $10::uuid,
+       $12, $13::uuid, $14::int, now())`,
     [
       tx.tenantId,
       id,
-      sourceId,
+      page.sourceId,
       category,
       fact.title,
       fact.content,
@@ -457,6 +507,7 @@ async function insertFact(
       pageUrl,
       key,
       userId,
+      ...sourceValues(page),
     ],
   );
 }
@@ -519,6 +570,10 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
   const commit = commitOf(ctx);
 
   try {
+    // The gate lets a page through at `public` too; internal text leaves only at `all`.
+    if (page.audience === 'internal' && (await ctx.db.read(readAiSends)) !== 'all') {
+      return await ctx.commit(markPage(ctx, page, EXTRACT_AI_OFF));
+    }
     const state = await (extractHooks.runtime ?? sharedRuntime).get(ctx.tenantId);
     if (state === null) return;
     const stage = state.billing.stage;

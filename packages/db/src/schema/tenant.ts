@@ -1813,12 +1813,16 @@ export const scheduleCalendly = tenantSchema.table(
   ],
 );
 
-// Knowledge base (TKNW, migrations 3700 to 3702, docs/design/part-37.md section 3).
+// Knowledge base (TKNW, migrations 3700 to 3702, docs/design/part-37.md section 3; TWS11, 4545 to
+// 4548).
 const tsvector = customType<{ data: string; driverData: string }>({
   dataType: () => 'tsvector',
 });
 
-/** A website the crawl reads; `host` is lower case as entered, one source per host. */
+/**
+ * A website the crawl reads, one per host, or a public page about the business (`public_page`),
+ * one per address; `host` is lower case as entered.
+ */
 export const knowledgeSources = tenantSchema.table(
   'knowledge_sources',
   {
@@ -1838,10 +1842,18 @@ export const knowledgeSources = tenantSchema.table(
     updatedAt: at('updated_at').notNull().defaultNow(),
     createdBy: uuid('created_by'),
     updatedBy: uuid('updated_by'),
+    /** When, and who said, that the source is the business's own. */
+    confirmedAt: at('confirmed_at'),
+    confirmedBy: uuid('confirmed_by'),
+    /** What proposed the source: `website`, `tenant` or `search`. */
+    foundBy: text('found_by'),
+    /** When the tenant said that the source is not theirs. */
+    declinedAt: at('declined_at'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
-    check('knowledge_sources_kind_check', sql`${t.kind} in ('website')`),
+    check('knowledge_sources_kind_check', sql`${t.kind} in ('website', 'public_page')`),
+    check('knowledge_sources_found_by_check', sql`${t.foundBy} in ('website', 'tenant', 'search')`),
     check('knowledge_sources_url_https', sql`${t.url} like 'https://%'`),
     check('knowledge_sources_url_len', sql`char_length(${t.url}) between 1 and 300`),
     check('knowledge_sources_host_lower', sql`${t.host} = lower(${t.host})`),
@@ -1852,7 +1864,12 @@ export const knowledgeSources = tenantSchema.table(
     ),
     check('knowledge_sources_error_len', sql`char_length(${t.lastErrorCode}) <= 64`),
     check('knowledge_sources_pages_found_check', sql`${t.pagesFound} >= 0`),
-    uniqueIndex('knowledge_sources_host_idx').on(t.tenantId, t.host),
+    uniqueIndex('knowledge_sources_website_idx')
+      .on(t.tenantId, t.host)
+      .where(sql`${t.kind} = 'website'`),
+    uniqueIndex('knowledge_sources_public_idx')
+      .on(t.tenantId, t.url)
+      .where(sql`${t.kind} = 'public_page'`),
   ],
 );
 
@@ -1889,6 +1906,9 @@ export const knowledgeItems = tenantSchema.table(
     updatedBy: uuid('updated_by'),
     audience: text('audience').notNull().default('public'),
     takenAt: at('taken_at'),
+    /** The file of a fact of origin `file` and the page in it, from 1. */
+    fileId: uuid('file_id'),
+    filePage: integer('file_page'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
@@ -1896,6 +1916,7 @@ export const knowledgeItems = tenantSchema.table(
       'knowledge_items_origin_check',
       sql`${t.origin} in ('manual', 'website', 'import', 'file', 'public', 'answer')`,
     ),
+    check('knowledge_items_file_page_check', sql`${t.filePage} >= 1`),
     check('knowledge_items_audience_check', sql`${t.audience} in ('public', 'internal')`),
     check(
       'knowledge_items_category_check',
@@ -1993,6 +2014,12 @@ export const knowledgeCrawlPages = tenantSchema.table(
     contentHash: text('content_hash'),
     /** A crawl code or an extraction code. */
     errorCode: text('error_code'),
+    /** What the page gives for the business profile. */
+    found: jsonb('found'),
+    /** The page's candidate pictures and what became of them. */
+    pictures: jsonb('pictures'),
+    /** The facts of the source the page states now. */
+    says: uuid('says').array(),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.sourceId, t.urlHash] }),
@@ -2005,6 +2032,8 @@ export const knowledgeCrawlPages = tenantSchema.table(
     check('knowledge_crawl_pages_depth_check', sql`${t.depth} between 0 and 3`),
     check('knowledge_crawl_pages_content_hash_check', sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
     check('knowledge_crawl_pages_error_len', sql`char_length(${t.errorCode}) <= 64`),
+    check('knowledge_crawl_pages_found_size', sql`octet_length(${t.found}::text) <= 65536`),
+    check('knowledge_crawl_pages_pictures_size', sql`octet_length(${t.pictures}::text) <= 32768`),
     index('knowledge_crawl_pages_state_idx').on(t.tenantId, t.sourceId, t.state),
   ],
 );
