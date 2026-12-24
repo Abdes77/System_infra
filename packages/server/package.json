@@ -22,7 +22,9 @@
     "./portal": "./src/portal/index.ts",
     "./shutdown": "./src/shutdown.ts",
     "./sites": "./src/sites/index.ts",
-    "./sso/secrets": "./src/sso/secrets.ts"
+    "./sso/secrets": "./src/sso/secrets.ts",
+    "./sites/door": "./src/sites/door/index.ts",
+    "./images": "./src/images/safe.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
@@ -52,8 +54,13 @@
     "@erp/workflow": "workspace:*",
     "file-type": "catalog:",
     "@orpc/openapi": "catalog:",
+    "@jsquash/jpeg": "catalog:",
+    "@jsquash/png": "catalog:",
+    "@jsquash/resize": "catalog:",
+    "@jsquash/webp": "catalog:",
     "@orpc/server": "catalog:",
     "ai": "catalog:",
+    "altcha-lib": "catalog:",
     "better-auth": "catalog:",
     "csv-parse": "catalog:",
     "hono": "catalog:",

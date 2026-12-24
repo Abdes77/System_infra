@@ -10,6 +10,7 @@ import { emailDailyJob } from './email/daily.ts';
 import { feedExpireJob } from './feed/expire-job.ts';
 import { fxFetchJob } from './money/fx-fetch.ts';
 import { siteDomainRules } from './sites/domains.ts';
+import { doorCleanJob } from './sites/door/clean-job.ts';
 import { SSO_METHOD } from './sso/connections.ts';
 import { staffAccessStarted } from './staff-access.ts';
 import { usageSweepJob } from './usage-sweep.ts';
@@ -90,6 +91,7 @@ export const jobs: readonly CronJob[] = [
   domainRecheckJob({ more: siteDomainRules() }),
   emailDailyJob(),
   billingAdvanceJob(),
+  doorCleanJob(),
   // The rates fetch stays the last entry (packages/server/test/money/fx-fetch.test.ts).
   feedExpireJob(),
   fxFetchJob(),

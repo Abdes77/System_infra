@@ -889,3 +889,18 @@ export const siteSwitch = platformSchema.table(
   },
   (t) => [check('site_switch_one_row', sql`${t.id} = 1`)],
 );
+
+/**
+ * The counters of strangers and the used tickets of the public sites' door (track TWS18, migration
+ * 4578): a key is a counter's hash or a ticket's id, so a row names no person and no tenant. No
+ * role holds a privilege on it: erp_client reaches it only through `platform_api.door_*`.
+ */
+export const doorMarks = platformSchema.table(
+  'door_marks',
+  {
+    key: text('key').primaryKey(),
+    count: integer('count').notNull(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [index('door_marks_expires_idx').on(t.expiresAt)],
+);

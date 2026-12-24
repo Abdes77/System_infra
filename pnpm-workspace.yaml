@@ -118,6 +118,13 @@ catalog:
   "@types/papaparse": 5.5.2
   "@types/yauzl": 3.4.0
   "fast-check": 5.0.1
+  # The sum the browser solves at the door of the websites (TWS18S02; MIT, no dependencies).
+  "altcha-lib": 2.10.0
+  # Decodes, shrinks and encodes foreign pictures again (TWS18S03; Apache-2.0, WebAssembly).
+  "@jsquash/jpeg": 1.6.0
+  "@jsquash/png": 3.1.1
+  "@jsquash/resize": 2.1.1
+  "@jsquash/webp": 1.5.0
   # Bundles the hosted function of each app (tools/build/functions.mjs, TDEPS01; MIT).
   esbuild: 0.28.2
   # Vercel's own route merging, used by tools/build/test to emulate `vercel build` (TDEPS01; Apache-2.0).
