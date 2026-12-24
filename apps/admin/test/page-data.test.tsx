@@ -25,6 +25,8 @@ const CALLS = [
   'templates.get',
   'templates.versions',
   'billingPolicies.list',
+  'trials.offers.list',
+  'plans.list',
 ] as const;
 type Call = (typeof CALLS)[number];
 
@@ -46,9 +48,15 @@ const fake = vi.hoisted(() => ({
 function fakeApi(): unknown {
   const groups: Record<string, Record<string, (input?: unknown) => Promise<unknown>>> = {};
   for (const name of CALLS) {
-    const [group, procedure] = name.split('.') as [string, string];
-    groups[group] ??= {};
-    groups[group][procedure] = async () => {
+    // `group.procedure`, or `group.part.procedure`.
+    const path = name.split('.');
+    const procedure = path.pop() as string;
+    let group = groups as unknown as Record<string, unknown>;
+    for (const part of path) {
+      group[part] ??= {};
+      group = group[part] as Record<string, unknown>;
+    }
+    group[procedure] = async () => {
       fake.counts[name] = (fake.counts[name] ?? 0) + 1;
       // An answer comes from the network: never in the same task as the call.
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -197,6 +205,29 @@ const ANSWERS: Record<Call, unknown> = {
       },
     ],
   },
+  'trials.offers.list': {
+    offers: [
+      {
+        id: 'o1',
+        scope: 'campaign',
+        code: 'spring-offer',
+        planKey: 'pro',
+        email: null,
+        days: 30,
+        cardRequired: false,
+        featuresOff: [],
+        limits: {},
+        maxUses: null,
+        uses: 0,
+        validUntil: null,
+        status: 'active',
+        createdBy: 'staff-1',
+        createdAt: '2026-01-02T03:04:05.000Z',
+        version: 'v1',
+      },
+    ],
+  },
+  'plans.list': { plans: [] },
 };
 
 const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as {
@@ -219,7 +250,8 @@ type Page = {
     | 'tenant-plan'
     | 'tenant-billing'
     | 'template'
-    | 'billing-policies';
+    | 'billing-policies'
+    | 'trials';
   path: string;
   /** The tab of the tenant page this entry opens after the page, if any. */
   tab?: 'plan' | 'billing';
@@ -297,6 +329,14 @@ const PAGES: Page[] = [
     failing: 'billingPolicies.list',
     failedText: tx('policiesPage.failed'),
     hasData: (host) => has(host, 'Standard terms'),
+  },
+  {
+    name: 'trials',
+    path: '/trials',
+    calls: ['trials.offers.list', 'plans.list'],
+    failing: 'trials.offers.list',
+    failedText: tx('trialsPage.failed'),
+    hasData: (host) => has(host, 'spring-offer'),
   },
 ];
 

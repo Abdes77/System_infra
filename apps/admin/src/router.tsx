@@ -1,6 +1,6 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
 // `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
-// `/operations`, `/billing-policies`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
+// `/operations`, `/billing-policies`, `/trials`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import {
   createRootRoute,
@@ -31,6 +31,7 @@ import { TemplatePage } from './routes/templates/detail';
 import { EditPage } from './routes/templates/edit';
 import { LibraryPage } from './routes/templates/library';
 import { templateQuery, templateVersionsQuery } from './routes/templates/queries';
+import { offersQuery, validateTrialsSearch } from './routes/trials/queries';
 import { UpgradesPage } from './routes/upgrades/page';
 import { ReviewPage } from './routes/upgrades/review';
 import { LoginPage } from './views/login';
@@ -232,6 +233,25 @@ const billingPoliciesRoute = createRoute({
   ),
 });
 
+const trialsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/trials',
+  // Typed as no search of its own: the router's types merge the search of every route, and
+  // `status` of the offers is not the `status` of the tenants list. The page reads it through
+  // `validateTrialsSearch`.
+  validateSearch: validateTrialsSearch as (raw: Record<string, unknown>) => object,
+  gcTime: 0,
+  // On entry only: a filter that is chosen on the page is asked for by the page.
+  loader: ({ cause, location }) =>
+    cause === 'stay'
+      ? undefined
+      : loadAll([
+          loadFresh(offersQuery(validateTrialsSearch(location.search as Record<string, unknown>))),
+          loadFresh(plansListQuery()),
+        ]),
+  component: lazyRouteComponent(() => import('./routes/trials/page'), 'TrialsPage'),
+});
+
 const operationsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/operations',
@@ -301,6 +321,7 @@ export const router = createRouter({
       designRoute,
       planRoute,
       billingPoliciesRoute,
+      trialsRoute,
       operationsRoute,
       creditsRoute,
       creditsMonthRoute,
