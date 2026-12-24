@@ -15,9 +15,9 @@ import {
   Label,
 } from '@erp/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
-import { api, issuesOf } from '../../api';
+import { api, errorCode, issuesOf } from '../../api';
 
 /** Downloads the archive of a tenant: the answer of `tenants.export` is a `.tar.gz` stream. */
 async function downloadArchive(tenantId: string, fallbackName: string): Promise<void> {
@@ -47,6 +47,35 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
       <dt className="text-sm text-muted-foreground">{label}</dt>
       <dd>{children}</dd>
     </div>
+  );
+}
+
+/** Why the deletion was refused; advertising money that is not settled has texts of its own. */
+function DeletionRefused({ error, tenantId }: { error: unknown; tenantId: string }) {
+  const { t } = useTranslation('admin');
+  const reason =
+    errorCode(error) === 'CONFLICT'
+      ? (error as { data?: { reason?: unknown } }).data?.reason
+      : undefined;
+  const text = issuesOf(error).some((i) => i.code === 'subdomain_mismatch')
+    ? t('delete.mismatch')
+    : reason === 'advertising_not_settled'
+      ? t('delete.advertisingOpen')
+      : reason === 'advertising_refund_open'
+        ? t('delete.advertisingRefund')
+        : t('delete.failed');
+  return (
+    <p role="alert" className="text-sm text-destructive">
+      {text}
+      {reason === 'advertising_refund_open' ? (
+        <>
+          {' '}
+          <Link to="/money/$tenantId" params={{ tenantId }} className="underline">
+            {t('delete.advertisingLink')}
+          </Link>
+        </>
+      ) : null}
+    </p>
   );
 }
 
@@ -179,11 +208,7 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
                     onChange={(event) => setTyped(event.target.value)}
                   />
                   {remove.isError ? (
-                    <p role="alert" className="text-sm text-destructive">
-                      {issuesOf(remove.error).some((i) => i.code === 'subdomain_mismatch')
-                        ? t('delete.mismatch')
-                        : t('delete.failed')}
-                    </p>
+                    <DeletionRefused error={remove.error} tenantId={tenant.id} />
                   ) : null}
                 </div>
                 <DialogFooter>

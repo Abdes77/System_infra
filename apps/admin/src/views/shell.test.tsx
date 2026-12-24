@@ -107,6 +107,7 @@ describe('the sidebar of the admin app', () => {
   it.each([
     ['jobs.read', '/operations'],
     ['credits.read', '/credits'],
+    ['advertising.read', '/money'],
     ['staff.manage', '/staff'],
   ])('offers the entry of %s, and only that one, to a role that holds it', async (name, href) => {
     expect(await entries([name])).toEqual([...ALWAYS, href]);

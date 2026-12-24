@@ -1661,7 +1661,10 @@
       "cancel": "Cancel",
       "confirm": "Delete tenant",
       "mismatch": "The subdomain does not match.",
-      "failed": "The tenant was not deleted."
+      "failed": "The tenant was not deleted.",
+      "advertisingOpen": "The advertising money is not settled yet. Collecting has been ended. Try again later, at the latest after 35 days.",
+      "advertisingRefund": "Advertising money is on its way back, or a refund failed.",
+      "advertisingLink": "Open the money of this workspace"
     },
     "members": {
       "none": "This tenant has no members.",
@@ -2302,6 +2305,233 @@
         "topbar": "Top bar"
       },
       "readOnly": "Changing the platform default needs the permission to manage the design."
+    },
+    "money": "Money",
+    "moneyPage": {
+      "title": "Money",
+      "tenantTitle": "Money of {{name}}",
+      "back": "Money",
+      "notAllowed": "Your role may not see advertising money.",
+      "failed": "The money could not be loaded.",
+      "stale": "The data could not be read again and may be out of date. Reload the page.",
+      "askFirst": "Check what changes, then confirm.",
+      "cancel": "Cancel",
+      "none": "None",
+      "notSet": "not set",
+      "pct": "{{value}} %",
+      "code": "Code: {{code}}",
+      "loadMore": "Load more",
+      "refusal": {
+        "belowZero": "This would take out more than is left. Nothing was changed.",
+        "spendOpen": "Spending may still come in, or lead finding is still running. Nothing was paid back; try again later.",
+        "unknownPlan": "This plan does not exist.",
+        "validation": "The server did not accept the input.",
+        "notFound": "There is no such workspace.",
+        "other": "It did not work. The data was read again."
+      },
+      "fees": {
+        "title": "Fees per plan",
+        "plan": "Plan",
+        "fee": "Fee",
+        "actions": "Actions",
+        "edit": "Edit",
+        "editName": "Edit the fee of plan {{plan}}",
+        "editTitle": "Fee of plan {{plan}}",
+        "subject": "plan {{plan}}",
+        "empty": "There are no plans.",
+        "failed": "The fees could not be loaded."
+      },
+      "fee": {
+        "label": "Fee in percent",
+        "help": "From 0 to 100, with up to two decimals.",
+        "change": "The fee of {{subject}} changes from {{old}} to {{new}}.",
+        "untouched": "Charges that exist keep their fee.",
+        "confirm": "Set fee",
+        "saved": "The fee of {{subject}} is now {{fee}}.",
+        "subject": "workspace {{name}}",
+        "edit": "Edit fee",
+        "title": "Fee of {{name}}",
+        "back": "Back to the plan's fee",
+        "backTitle": "Return {{name}} to the fee of its plan?",
+        "backDone": "{{name}} has the fee of its plan again.",
+        "ofPlan": "the fee of its plan"
+      },
+      "find": {
+        "title": "Find a workspace",
+        "name": "Name of the workspace",
+        "search": "Search",
+        "none": "No workspace found.",
+        "failed": "The search did not work.",
+        "more": "There are more. Type more of the name.",
+        "id": "Workspace id",
+        "open": "Open"
+      },
+      "compare": {
+        "title": "Compare with platform invoices",
+        "lines": "Invoice lines",
+        "help": "One line for each account and month: workspace id, account id, month (YYYY-MM), invoiced amount, currency. Split by commas, semicolons or tabs; at most 500 lines.",
+        "run": "Compare",
+        "badLine": "Line {{line}} cannot be read.",
+        "noLines": "Paste at least one line.",
+        "tooMany": "At most {{max}} lines at a time.",
+        "workspace": "Workspace",
+        "account": "Account",
+        "month": "Month",
+        "invoiced": "Invoiced",
+        "ledger": "In our ledger",
+        "difference": "Difference (ledger less invoice)",
+        "share": "Of the invoice",
+        "noShare": "No invoiced amount",
+        "result": "Result",
+        "ok": "Agrees",
+        "off": "Differs"
+      },
+      "budget": {
+        "title": "Budget",
+        "now": "Budget now",
+        "wanted": "Budget asked for",
+        "next": "Next budget",
+        "nextFrom": "{{amount}} from {{month}}",
+        "currency": "Currency",
+        "fee": "Fee",
+        "feeFrom": {
+          "tenant": "{{fee}}, own fee",
+          "plan": "{{fee}}, from the plan"
+        },
+        "agreed": "Agreed on",
+        "renewal": "Renewal",
+        "renews": "Renews each month",
+        "noRenewal": "Does not renew",
+        "stopped": "Stopped on {{time}}",
+        "refundAfter": "Rest goes back after"
+      },
+      "totals": {
+        "title": "Totals of the ledger",
+        "empty": "No money has been booked yet.",
+        "received": "Came in (spent and left)",
+        "spent": "Spent",
+        "left": "Left",
+        "absorbed": "Carried by us",
+        "fee": "Our fee",
+        "tax": "Tax"
+      },
+      "charges": {
+        "title": "Charges not finished",
+        "empty": "No charge is open.",
+        "created": "Made",
+        "state": "Charge",
+        "budget": "Budget",
+        "parts": "Charged parts",
+        "tries": "Tries",
+        "invoice": "Stripe invoice",
+        "through": "Pays up to {{month}}",
+        "media": "Advertising: {{amount}}",
+        "fee": "Fee: {{amount}} ({{fee}})",
+        "tax": "Tax: {{amount}}",
+        "noTax": "Tax: not worked out yet",
+        "next": "Next try: {{time}}",
+        "triesSoFar_one": "{{count}} try",
+        "triesSoFar_other": "{{count}} tries",
+        "purpose": {
+          "first": "First charge",
+          "renewal": "Renewal",
+          "raise": "Raise"
+        },
+        "stateName": {
+          "draft": "draft",
+          "open": "open",
+          "paid": "paid",
+          "failed": "failed",
+          "void": "void"
+        }
+      },
+      "refunds": {
+        "title": "Refunds waiting and failed",
+        "empty": "No refund is waiting or failed.",
+        "created": "Made",
+        "state": "Refund",
+        "parts": "Paid back parts",
+        "goes": "Where it goes",
+        "stripe": "Stripe ids",
+        "actions": "Actions",
+        "fee": "Fee: {{amount}}",
+        "card": "To the card: {{amount}}",
+        "balance": "To the credit balance: {{amount}}",
+        "again": "Try again",
+        "againName": "Try again: refund of {{amount}} made {{time}}",
+        "nothingWaits": "No money is waiting to be paid back.",
+        "stateName": {
+          "sending": "Being sent",
+          "waiting": "Waiting",
+          "done": "Done",
+          "failed": "Failed"
+        },
+        "cause": {
+          "stopped": "Collection ended",
+          "asked": "Asked by the workspace",
+          "staff": "Started by staff",
+          "deleted": "Workspace being deleted"
+        },
+        "via": {
+          "credit_note": "Credit note",
+          "refund": "Refund"
+        }
+      },
+      "ledger": {
+        "title": "Ledger",
+        "empty": "The ledger is empty.",
+        "failed": "The ledger could not be loaded.",
+        "booked": "Booked",
+        "day": "Day",
+        "kind": "Kind",
+        "media": "Advertising",
+        "fee": "Fee",
+        "tax": "Tax",
+        "account": "Account",
+        "note": "Reason or code",
+        "marker": "Note"
+      },
+      "kind": {
+        "received": "Payment",
+        "spent": "Spent",
+        "corrected": "Spending corrected",
+        "refunded": "Paid back",
+        "disputed": "Dispute",
+        "absorbed": "Carried by us",
+        "adjusted": "Correction",
+        "shared": "Lead finding"
+      },
+      "correct": {
+        "open": "Correct",
+        "title": "Correct the money of {{name}}",
+        "currency": "Currency",
+        "chooseCurrency": "Choose a currency",
+        "currencyRefused": "The server did not accept this currency.",
+        "direction": "Direction",
+        "up": "Put money in",
+        "down": "Take money out",
+        "amount": "Amount",
+        "amountIn": "Amount in {{currency}}",
+        "reason": "Reason (3 to 500 characters)",
+        "change": {
+          "up": "{{amount}} ({{currency}}) is added to the advertising money of {{name}}.",
+          "down": "{{amount}} ({{currency}}) is taken out of the advertising money of {{name}}."
+        },
+        "ledgerOnly": "A correction is booked in our ledger. No card is charged or refunded.",
+        "confirm": "Book correction",
+        "done": "Correction booked. Left now: {{amount}}.",
+        "unknown": "No answer came back. The correction may have been booked: check the ledger before you correct again."
+      },
+      "payBack": {
+        "open": "Pay back what is left",
+        "title": "Pay back the money of {{name}}?",
+        "change": "{{amount}} ({{currency}}) of advertising money, with the fee and tax that belong to it, goes from us back to {{name}}. Refunds that failed are tried again.",
+        "confirm": "Pay back",
+        "resend": "No new money is paid back. Refunds to {{name}} whose answer was lost are sent again.",
+        "nothing": "Nothing is left to pay back.",
+        "nothingNew": "No new money was to be paid back.",
+        "done": "{{amount}} of advertising money is being paid back."
+      }
     }
   },
   "emails": {

@@ -1,6 +1,6 @@
 // The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades, Email, Connectors,
-// Plans and Design for roles that hold `tenants.read`, Operations for roles that hold `jobs.read`, Service credits for roles that hold `credits.read`, and
-// Staff for staff holding `staff.manage`), the user menu with sign-out, and the content area. Staff
+// Plans and Design for roles that hold `tenants.read`, Operations for roles that hold `jobs.read`, Service credits for roles that hold `credits.read`, Money for
+// roles that hold `advertising.read`, and Staff for staff holding `staff.manage`), the user menu with sign-out, and the content area. Staff
 // roles are rows that staff edit, so a role may hold neither `jobs.read` nor `credits.read`.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AppShell, BrandWordmark, useDesign } from '@erp/ui';
@@ -88,6 +88,9 @@ export function StaffShell() {
                     active: section('/credits'),
                   },
                 ]
+              : []),
+            ...(me.data.permissions.includes('advertising.read')
+              ? [{ key: 'money', label: t('money'), href: '/money', active: section('/money') }]
               : []),
             ...(canManageStaff
               ? [{ key: 'staff', label: t('staff'), href: '/staff', active: section('/staff') }]

@@ -1,6 +1,6 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
 // `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
-// `/operations`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
+// `/operations`, `/credits`, `/credits/<month>`, `/money`, `/money/<tenant id>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
 import {
@@ -17,6 +17,8 @@ import { CreditsMonthPage } from './routes/credits/month';
 import { CreditsPage } from './routes/credits/page';
 import { DesignPage, platformGetQuery } from './routes/design/page';
 import { EmailPage } from './routes/email/page';
+import { MoneyPage } from './routes/money/page';
+import { MoneyTenantPage } from './routes/money/tenant';
 import { OperationsPage } from './routes/operations/page';
 import { PlanPage, PlansPage } from './routes/plans/page';
 import { planQuery, plansListQuery } from './routes/plans/queries';
@@ -234,6 +236,22 @@ const creditsMonthRoute = createRoute({
   },
 });
 
+const moneyRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/money',
+  component: MoneyPage,
+});
+
+const moneyTenantRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/money/$tenantId',
+  component: function MoneyTenant() {
+    const { tenantId } = moneyTenantRoute.useParams();
+    // A page per workspace: no dialog or message of another one carries over.
+    return <MoneyTenantPage key={tenantId} tenantId={tenantId} />;
+  },
+});
+
 const staffRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/staff',
@@ -284,6 +302,8 @@ export const router = createRouter({
       operationsRoute,
       creditsRoute,
       creditsMonthRoute,
+      moneyRoute,
+      moneyTenantRoute,
       staffRoute.addChildren([staffIndexRoute, staffRolesRoute, staffUsersRoute]),
     ]),
   ]),
