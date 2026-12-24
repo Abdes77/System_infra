@@ -13,7 +13,9 @@
 // - Q: Q38.16, a source failing with a URL and the reason; then its records moving to the split
 //   table after the check (`records_copying` at the swap);
 // - U: its record layout changed to another settled one after the check (`changed_since:
-//   storage_state` at the swap, after the rows were replaced and rolled back).
+//   storage_state` at the swap, after the rows were replaced and rolled back);
+// - S (TSCH2S07b): a bound schedule with one hold; bookings written with the real `writeHold`
+//   while the swap runs, three real runs of one dry run.
 // Captures and copies are dropped in `afterAll`.
 import {
   applyDraftOps,
@@ -28,6 +30,7 @@ import {
   commitChange,
   getTenantDb,
   type JsonObject,
+  RESTORE_SWAP_SQL,
   restoreStagePut,
   TENANT_TABLES,
   type TenantTableInfo,
@@ -35,14 +38,19 @@ import {
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
 import { pollUntil, withConn } from '@erp/db/testing';
-import { defineJob, onEvent } from '@erp/jobs';
+import { defineJob, enqueueJob, onEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRecordStore } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { sampleSchema } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { insertSql } from '../../../db/test/contract/support.ts';
+import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { formatCursor } from '../../../server/src/feed/cursor.ts';
 import { changesSince } from '../../../server/src/feed/since.ts';
+import { webhooksCleanupRun } from '../../../server/src/jobs/webhooks-cleanup.ts';
+import { type HoldResult, writeHold } from '../../../server/src/schedule/holds.ts';
+import { redeliver } from '../../../server/src/webhooks/store.ts';
 import {
   type AdvanceOptions,
   advanceRun,
@@ -63,15 +71,20 @@ import {
 } from './support.ts';
 import {
   appliedEntries,
+  backendOf,
   type Compare,
   captureOf,
   fillTables,
   liveRows,
   onTenant,
+  SEEDED_HOLD,
+  seedSchedule,
   snapshotRows,
   stagePages,
   stateDiff,
+  targetOf,
   tenantState,
+  waiterOf,
 } from './swap-support.ts';
 
 const kit = restoreKit('admin-restore-swap');
@@ -113,6 +126,7 @@ let r: RestoreTestTenant;
 let t: RestoreTestTenant;
 let q: RestoreTestTenant;
 let u: RestoreTestTenant;
+let s: RestoreTestTenant;
 let takenAt: Date;
 let at: Date;
 let captures: string[] = [];
@@ -121,6 +135,9 @@ let bBefore: Awaited<ReturnType<typeof tenantState>>;
 
 /** R's import, `running` at the restore point. */
 const R_IMPORT = newId();
+
+/** S's one hold at the restore point. */
+let sHold = '';
 
 /** A's prepared rows and what the configuration looked like. */
 const A = {
@@ -137,6 +154,7 @@ const A = {
   y: newId(),
   w: newId(),
   z: newId(),
+  hook: { id: '', jobId: '' },
   /** The loader's answer once warm at version 2. */
   warm: { version: 0, ids: [] as string[] },
 };
@@ -325,6 +343,40 @@ async function writeMail(tenant: RestoreTestTenant): Promise<string> {
   });
 }
 
+/** A webhook delivery that waits for its job, as the fan-out leaves one, and its endpoint. */
+async function queueWebhook(tenant: RestoreTestTenant): Promise<{ id: string; jobId: string }> {
+  const { tenantId } = tenant;
+  const endpoint = { ...tenantRows.webhook_endpoints?.(tenantId).row, id: newId() };
+  const id = newId();
+  const jobId = await commitChange(getTenantDb(tenantId), {
+    actor: actorOf(tenant),
+    action: 'swaptest.webhook',
+    object: { kind: 'test', id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: (tx) => enqueueJob(tx, 'webhooks.deliver', { deliveryId: id }),
+    audit: () => ({}),
+    events: () => [{ topic: 'swaptest.webhook', payload: {} }],
+  });
+  const delivery = {
+    ...tenantRows.webhook_deliveries?.(tenantId).row,
+    id,
+    endpoint_id: endpoint.id,
+    next_at: new Date().toISOString(),
+    outbox_id: jobId,
+  };
+  await onTenant(tenantId, async (qt) => {
+    for (const [table, row] of [
+      ['webhook_endpoints', endpoint],
+      ['webhook_deliveries', delivery],
+    ] as const) {
+      const { text, params } = insertSql(table, row);
+      await qt(text, params);
+    }
+  });
+  return { id, jobId };
+}
+
 const insertEvent = (
   qq: (t: string, p?: unknown[]) => Promise<unknown>,
   tenantId: string,
@@ -369,7 +421,7 @@ beforeAll(async () => {
   await kit.cleanUp();
   txLimitBefore = process.env.TENANT_TX_LIMIT_MS;
   // The staff member and the tenants are independent of each other: made side by side.
-  [staff, a, b, r, t, q, u] = await Promise.all([
+  [staff, a, b, r, t, q, u, s] = await Promise.all([
     restoreStaffOwner(),
     seedRestoreTenant('a'),
     seedRestoreTenant('b'),
@@ -377,6 +429,7 @@ beforeAll(async () => {
     seedRestoreTenant('t'),
     seedRestoreTenant('q'),
     seedRestoreTenant('u'),
+    seedRestoreTenant('s'),
   ]);
   takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
@@ -422,6 +475,7 @@ beforeAll(async () => {
       [r.tenantId, R_IMPORT, JSON.stringify([{ commandId: newId(), cells: ['x'] }])],
     );
   });
+  sHold = await seedSchedule(s.tenantId);
 
   captures = await kit.capture(takenAt);
 
@@ -457,6 +511,8 @@ beforeAll(async () => {
   const warm = await loadConfigInput(a.tenantId);
   A.warm = { version: warm.version, ids: idsOf(warm.doc) };
   A.e2 = await writeMail(a);
+  // A webhook delivery that waits for its job, queued after the point.
+  A.hook = await queueWebhook(a);
   // B: a pending mail event, which stays pending.
   await writeMail(b);
   bBefore = await tenantState(b.tenantId);
@@ -672,6 +728,46 @@ describe('A real run of A', () => {
     onEvent(MAIL_TOPIC, job);
     await runJobsUntilIdle({ tenantIds: [a.tenantId] });
     expect(delivered).toEqual([A.e1]);
+  });
+
+  it('T09ES07: a webhook delivery that waited has no job left: stuck at the next cleanup, then sent again', async () => {
+    const db = getTenantDb(a.tenantId);
+    const delivery = async () => {
+      const [row] = await onTenant(a.tenantId, (qa) =>
+        qa(
+          `select status, attempts, last_code, outbox_id::text as job from tenant.webhook_deliveries
+            where tenant_id = $1::uuid and id = $2::uuid`,
+          [a.tenantId, A.hook.id],
+        ),
+      );
+      return row;
+    };
+    const clean = (now: Date) =>
+      webhooksCleanupRun(
+        {
+          job: 'webhooks.cleanup',
+          tenantId: a.tenantId,
+          attempt: 1,
+          lastAttempt: false,
+          signal: new AbortController().signal,
+          db,
+          actor: actorOf(a),
+          idempotencyKey: newId(),
+          commit: (change) => commitChange(db, change),
+        },
+        { now },
+      );
+    // Kept as it was; its job is among the events set aside, so nothing will take it up.
+    expect((run.report.outbox as { ids: string[] }).ids).toContain(A.hook.jobId);
+    expect(await delivery()).toMatchObject({ status: 'queued', job: A.hook.jobId });
+    await clean(new Date());
+    expect(await delivery()).toMatchObject({ status: 'queued' });
+    await clean(new Date(Date.now() + 25 * 3_600_000));
+    expect(await delivery()).toMatchObject({ status: 'expired', last_code: 'stuck', job: null });
+    await redeliver(db, actorOf(a), A.hook.id);
+    const again = await delivery();
+    expect(again).toMatchObject({ status: 'queued', attempts: 0, job: expect.any(String) });
+    expect(again?.job).not.toBe(A.hook.jobId);
   });
 
   it('T06AS04b: writes one feed.all subject row in the swap transaction; an old cursor answers all', async () => {
@@ -1071,6 +1167,320 @@ describe('a record layout change between the check and the swap', () => {
   );
 });
 
+describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
+  it('restore_swap puts back a placement in created with its table and a live column row, exactly', async () => {
+    const tenantId = t.tenantId;
+    const typeId = newId();
+    const fieldId = newId();
+    const table = `rt_m_${newId().replaceAll('-', '')}${'0'.repeat(8)}`;
+    const PLACEMENTS = 'record_type_placements';
+    const COLUMNS = 'record_type_columns';
+    const rowsOf = (qq: (text: string, params?: unknown[]) => Promise<unknown[]>, name: string) =>
+      qq(
+        `select to_jsonb(x) as row from tenant.${name} x
+          where x.tenant_id = $1::uuid order by x.type_id, to_jsonb(x)::text`,
+        [tenantId],
+      ) as Promise<{ row: JsonObject }[]>;
+    const columnsOf = (row: JsonObject | undefined) => Object.keys(row ?? {});
+    // The snapshot's rows, written as the generated-migrations phase leaves them (the migrator).
+    const snapshot = await onTenant(tenantId, async (qt) => {
+      await qt(
+        `insert into tenant.record_type_placements
+           (tenant_id, type_id, state, table_name, plan, progress, flagged_at, planned_at,
+            table_created_at)
+         values ($1::uuid, $2::uuid, 'created', $3, '{"columns":1}', '{"cursor":null}',
+           now() - interval '2 hours', now() - interval '1 hour', now())`,
+        [tenantId, typeId, table],
+      );
+      await qt(
+        `insert into tenant.record_type_columns
+           (tenant_id, type_id, field_id, kind, text_class, state, index_state, index_attempts)
+         values ($1::uuid, $2::uuid, $3::uuid, 'text', true, 'live', 'ready', 1)`,
+        [tenantId, typeId, fieldId],
+      );
+      return { placements: await rowsOf(qt, PLACEMENTS), columns: await rowsOf(qt, COLUMNS) };
+    });
+    expect(snapshot.placements.map((x) => [x.row.state, x.row.rev])).toEqual([['created', 2]]);
+    expect(snapshot.columns.map((x) => x.row.state)).toEqual(['live']);
+    // Live since: the placement cancelled without its table, its column row gone, another type
+    // flagged with a requested column row.
+    await onTenant(tenantId, async (qt) => {
+      await qt(`delete from tenant.record_type_columns where tenant_id = $1::uuid`, [tenantId]);
+      await qt(
+        `update tenant.record_type_placements set state = 'cancelled', table_name = null
+          where tenant_id = $1::uuid and type_id = $2::uuid`,
+        [tenantId, typeId],
+      );
+      const other = newId();
+      await qt(
+        `insert into tenant.record_type_placements (tenant_id, type_id, state)
+         values ($1::uuid, $2::uuid, 'flagged')`,
+        [tenantId, other],
+      );
+      await qt(
+        `insert into tenant.record_type_columns (tenant_id, type_id, field_id, kind, state)
+         values ($1::uuid, $2::uuid, $3::uuid, 'numeric', 'requested')`,
+        [tenantId, other, newId()],
+      );
+    });
+    // Staged as the engine stages them, swapped in its order (the manifest's names, sorted).
+    const runId = newId();
+    for (const [name, rows] of [
+      [COLUMNS, snapshot.columns],
+      [PLACEMENTS, snapshot.placements],
+    ] as const) {
+      const cols = columnsOf(rows[0]?.row);
+      await restoreStagePut(tenantId, runId, name, 0, cols, JSON.stringify(rows.map((x) => x.row)));
+    }
+    const result = await withConn('admin', await targetOf(tenantId), async (conn) => {
+      await conn.query('begin');
+      const [row] = await conn.query(RESTORE_SWAP_SQL, [
+        tenantId,
+        runId,
+        [COLUMNS, PLACEMENTS].sort(),
+        '{}',
+      ]);
+      await conn.query('commit');
+      return row?.result;
+    });
+    expect(result).toEqual({
+      [COLUMNS]: { deleted: 1, inserted: 1 },
+      [PLACEMENTS]: { deleted: 2, inserted: 1 },
+    });
+    // Every value as it was, `rev` and `updated_at` included; the stage is gone.
+    const after = await onTenant(tenantId, async (qt) => ({
+      placements: await rowsOf(qt, PLACEMENTS),
+      columns: await rowsOf(qt, COLUMNS),
+    }));
+    expect(after).toEqual(snapshot);
+    expect(await stagePages(tenantId, runId)).toBe(0);
+    // Test cleanup: the rows go again (the migrator may delete a placement in any state).
+    await onTenant(tenantId, async (qt) => {
+      await qt(`delete from tenant.record_type_columns where tenant_id = $1::uuid`, [tenantId]);
+      await qt(`delete from tenant.record_type_placements where tenant_id = $1::uuid`, [tenantId]);
+    });
+  });
+});
+
+describe('TSCH2S07b: bookings written while the swap of S runs', () => {
+  const SCHEDULE = { schedule_holds: {}, schedule_settings: {} };
+  let preview: string | undefined;
+
+  /** A real run of S (all of them of one dry run), taken to its swap. */
+  async function toSwapping(): Promise<string> {
+    const runId = await realRun(s, preview);
+    preview ??= String((await loadRestoreRun(runId))?.previewId);
+    await stepUntil(runId, (x) => x.state === 'swapping');
+    return runId;
+  }
+
+  /** The rest of a run whose swap is done. */
+  async function finish(runId: string): Promise<void> {
+    const ended = await runToEnd(runId);
+    expect([ended.state, ended.errorCode]).toEqual(['done', null]);
+    expect(await appliedEntries(s.tenantId, runId)).toHaveLength(1);
+  }
+
+  /** The bookings that hold `SEEDED_HOLD`'s time live. */
+  const booked = () =>
+    onTenant(s.tenantId, async (qs) =>
+      (
+        await qs(
+          `select booking_id::text as id from tenant.schedule_holds
+            where tenant_id = $1::uuid and state <> 'cancelled'
+              and starts_at < $3::timestamptz and ends_at > $2::timestamptz`,
+          [s.tenantId, SEEDED_HOLD.startsAt.toISOString(), SEEDED_HOLD.endsAt.toISOString()],
+        )
+      ).map((row) => String(row.id)),
+    );
+
+  /** S's schedule equals the snapshot's: its one hold, and no other beside it. */
+  async function expectScheduleRestored(): Promise<void> {
+    const capture = await captureOf(s.tenantId, captures);
+    expect(await liveRows(s.tenantId, SCHEDULE)).toEqual(
+      await snapshotRows(s.tenantId, capture, SCHEDULE),
+    );
+    expect(await booked()).toEqual([sHold]);
+  }
+
+  /** A booking of `SEEDED_HOLD`'s time; `held` runs in its transaction once the hold is written. */
+  const book = (held: (pid: number) => Promise<void> = async () => {}): Promise<HoldResult> =>
+    commitChange(getTenantDb(s.tenantId), {
+      actor: actorOf(s),
+      action: 'swaptest.book',
+      object: { kind: 'test', id: newId() },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        const result = await writeHold(
+          tx,
+          { bookingId: newId(), typeId: newId(), ...SEEDED_HOLD, state: 'held', source: 'manual' },
+          {
+            rules: {
+              timeZone: 'UTC',
+              bufferBeforeMinutes: 0,
+              bufferAfterMinutes: 0,
+              maxPerDay: null,
+            },
+            refuseOverlap: true,
+            dayLimit: false,
+          },
+        );
+        await held(await backendOf((text, params) => tx.query(text, params ?? [])));
+        return result;
+      },
+      audit: () => ({}),
+      events: () => [{ topic: 'swaptest.booked', payload: {} }],
+    });
+
+  it(
+    'TSCH2S07b: the swap waits for a booking being written, which is then rewound with the rest',
+    async () => {
+      const runId = await toSwapping();
+      // Since the point the hold was cancelled, so its time is free for another booking.
+      await onTenant(s.tenantId, (qs) =>
+        qs(`update tenant.schedule_holds set state = 'cancelled' where tenant_id = $1::uuid`, [
+          s.tenantId,
+        ]),
+      );
+      let release = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let booking: Promise<HoldResult> | undefined;
+      const written = new Promise<number>((resolve, reject) => {
+        booking = book(async (pid) => {
+          resolve(pid);
+          await released;
+        });
+        booking.catch(reject);
+      });
+      let swap: ReturnType<typeof step> | undefined;
+      let waiting: Awaited<ReturnType<typeof waiterOf>> | undefined;
+      try {
+        const writer = await written;
+        swap = step(runId);
+        // The swap waits for the booking.
+        waiting = await waiterOf(s.tenantId, writer);
+      } finally {
+        release();
+        await Promise.allSettled([booking, swap]);
+      }
+      expect(await booking).toEqual({ written: true });
+      expect((await swap)?.state).toBe('finishing');
+      await expectScheduleRestored();
+      // While it waited it had not replaced a row of any table.
+      expect(waiting?.written).toEqual([]);
+      await finish(runId);
+    },
+    RUN_CASE_MS,
+  );
+
+  it(
+    'TSCH2S07b: a booking begun inside the swap waits for it and never overlaps a restored hold',
+    async () => {
+      const runId = await toSwapping();
+      let booking: Promise<PromiseSettledResult<HoldResult>[]> | undefined;
+      const off = registerRestoreReplay({
+        name: 'test.swap.books',
+        run: async (tx, ctx) => {
+          if (ctx.tenantId !== s.tenantId) return;
+          const swap = await backendOf((text, params) => tx.query(text, params ?? []));
+          booking = Promise.allSettled([book()]);
+          await waiterOf(s.tenantId, swap);
+        },
+      });
+      try {
+        expect((await step(runId)).state).toBe('finishing');
+      } finally {
+        off();
+      }
+      // The settings row it waited for is gone: it fails closed, and a retry meets the restored
+      // hold.
+      expect(await booking).toEqual([
+        { status: 'rejected', reason: expect.objectContaining({ code: 'schedule_not_bound' }) },
+      ]);
+      expect(await book()).toEqual({ refused: 'schedule_slot_taken' });
+      await expectScheduleRestored();
+      await finish(runId);
+    },
+    RUN_CASE_MS,
+  );
+
+  // Added by the review TSCH2S08b: the case above passes without the swap's lock too (the booking
+  // then waits for the settings row the swap has deleted). This one begins the booking after the
+  // swap has taken its lock and before it has replaced the holds, which only the lock decides.
+  it(
+    'TSCH2S08b: a booking begun after the swap took its lock and before the holds are replaced waits for it and leaves no hold beside the restored one',
+    async () => {
+      const runId = await toSwapping();
+      // Since the point the hold was cancelled, so its time is free for another booking.
+      await onTenant(s.tenantId, (qs) =>
+        qs(`update tenant.schedule_holds set state = 'cancelled' where tenant_id = $1::uuid`, [
+          s.tenantId,
+        ]),
+      );
+      // Another transaction holds the hold's row, so the swap stops where it deletes the holds:
+      // after its lock, before a hold is replaced.
+      let release = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let blocker: Promise<void> | undefined;
+      const blocking = new Promise<number>((resolve, reject) => {
+        blocker = onTenant(s.tenantId, async (qs) => {
+          await qs('select 1 from tenant.schedule_holds where tenant_id = $1::uuid for update', [
+            s.tenantId,
+          ]);
+          resolve(await backendOf(qs));
+          await released;
+        });
+        blocker.catch(reject);
+      });
+      let swap: ReturnType<typeof step> | undefined;
+      let booking: Promise<PromiseSettledResult<HoldResult>[]> | undefined;
+      try {
+        const holder = await blocking;
+        swap = step(runId);
+        const swapping = await waiterOf(s.tenantId, holder);
+        booking = Promise.allSettled([book()]);
+        // The booking waits for the swap; without the lock it would be written at once.
+        await Promise.race([waiterOf(s.tenantId, swapping.pid), booking]);
+      } finally {
+        release();
+        await Promise.allSettled([blocker, swap, booking]);
+      }
+      expect((await swap)?.state).toBe('finishing');
+      // The settings row it waited for is gone: it fails closed, and nothing of it is left.
+      expect(await booking).toEqual([
+        { status: 'rejected', reason: expect.objectContaining({ code: 'schedule_not_bound' }) },
+      ]);
+      await expectScheduleRestored();
+      await finish(runId);
+    },
+    RUN_CASE_MS,
+  );
+
+  it(
+    'TSCH2S07b: a table marked `lockBeforeSwap` that does not exist live is skipped',
+    async () => {
+      const marked = Object.keys(TENANT_TABLES).filter((n) => TENANT_TABLES[n]?.lockBeforeSwap);
+      expect(marked).toEqual(['schedule_settings']);
+      const runId = await toSwapping();
+      const swapped = await step(runId, {
+        manifest: {
+          ...TENANT_TABLES,
+          swaptest_not_live: { restore: 'restore', lockBeforeSwap: true },
+        },
+      });
+      expect(swapped.state).toBe('finishing');
+      await expectScheduleRestored();
+      await finish(runId);
+    },
+    RUN_CASE_MS,
+  );
+});
+
 describe('B, never run', () => {
   it('keeps every row of every tenant table: key, xmin and hash', async () => {
     const diff = stateDiff(bBefore, await tenantState(b.tenantId));
@@ -1079,6 +1489,6 @@ describe('B, never run', () => {
   });
 
   it('the stage of every tenant is empty after done, failed and cancelled', async () => {
-    for (const tenant of [a, b, r, t, q, u]) expect(await stagePages(tenant.tenantId)).toBe(0);
+    for (const tenant of [a, b, r, t, q, u, s]) expect(await stagePages(tenant.tenantId)).toBe(0);
   });
 });

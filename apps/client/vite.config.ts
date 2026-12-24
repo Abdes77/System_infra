@@ -128,7 +128,17 @@ export default defineConfig(({ command }) => ({
   },
   build: {
     target: 'es2023',
-    rollupOptions: { output: { chunkFileNames: chunkName } },
+    rollupOptions: {
+      output: {
+        chunkFileNames: chunkName,
+        // The lazy `AnswerScreen` shares code with the runtime's index, so the bundler would cut the
+        // runtime in two files that compress worse. This keeps the index and what it imports
+        // statically, all of it needed at the start, in one chunk; dynamic imports stay lazy.
+        codeSplitting: {
+          groups: [{ name: 'runtime', test: /\/packages\/runtime\/src\/index\.ts$/ }],
+        },
+      },
+    },
   },
   server: { port: 3000, proxy: { '/api': 'http://localhost:3001' } },
 }));

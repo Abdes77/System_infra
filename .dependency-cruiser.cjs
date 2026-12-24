@@ -14,6 +14,7 @@ const folders = [
   'packages/ai-evals',
   'packages/api-contract',
   'packages/api-contract-admin',
+  'packages/automations',
   'packages/blocks',
   'packages/blocks-staff',
   'packages/builder',
@@ -22,8 +23,12 @@ const folders = [
   'packages/db',
   'packages/egress',
   'packages/einvoice',
+  'packages/experiment-rules',
   'packages/formula',
   'packages/i18n',
+  'packages/intake-files',
+  'packages/inbox-widget-client',
+  'packages/intake',
   'packages/jobs',
   'packages/knowledge',
   'packages/ledger',
@@ -40,6 +45,7 @@ const folders = [
   'packages/server',
   'packages/server-admin',
   'packages/settings-registry',
+  'packages/site',
   'packages/stock',
   'packages/tax',
   'packages/ui',
@@ -65,14 +71,19 @@ const any = {};
 const T = (name, opts = any) => [p(name), opts];
 const allowed = {
   'packages/ads-signals': [],
+  'packages/experiment-rules': [T('ads-signals')],
   'packages/ads-wire-meta': [],
+  // The website chat in a visitor's browser (TWEM): no dependency at all.
+  'packages/inbox-widget-client': [],
   // Pure evaluation package (TEVLS01): only the pure HTML escaping of the print package.
   'packages/ai-evals': [T('print', { subs: ['html'] })],
+  'packages/automations': [],
   'packages/ads-wire-tiktok': [],
   'packages/db': [],
   'packages/egress': [],
   'packages/einvoice': [],
-  'packages/knowledge': [],
+  // The currency check of the price norms (TKNW2S03), in `src/playbooks/` only.
+  'packages/knowledge': [T('money')],
   'packages/formula': [],
   'packages/i18n': [],
   'packages/money': [],
@@ -83,9 +94,14 @@ const allowed = {
   // Pure stock valuation (T16V): imports nothing; T16C lets server and blocks import it.
   'packages/stock': [],
   'packages/ads-wire-linkedin': [],
+  // Reads customer files, Node only (part 40, TIMPR): imports no folder; TIMPS lets server
+  // import it.
+  'packages/intake-files': [],
   'packages/tax': [],
   'packages/country-packs': [T('money'), T('tax')],
   'packages/ledger': [],
+  // Understanding tables (TIMPKS01): browser-safe; only the currency and zone helpers of money.
+  'packages/intake': [T('money')],
   'packages/scheduling': [T('formula', { subs: ['dates'] })],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
@@ -182,6 +198,7 @@ const allowed = {
     T('scheduling'),
     T('knowledge'),
     T('ledger'),
+    T('site'),
     T('stock'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
@@ -198,11 +215,19 @@ const allowed = {
     T('script-sandbox'),
     T('settings-registry'),
     T('regions'),
+    T('knowledge'),
   ],
   'packages/blocks-staff': [T('blocks')],
   // Browser-safe settings declarations (design part 37, M6): money, and only the canonical JSON
   // of workflow.
   'packages/settings-registry': [T('money'), T('workflow', { subs: ['canonical'] })],
+  // Tenant websites as data (TWS7S01): pure, and rendered on the server only.
+  'packages/site': [
+    T('blocks', { subs: ['blocks/text/markdown'] }),
+    T('config', { subs: ['design'] }),
+    T('i18n', { subs: ['text'] }),
+    T('workflow', { subs: ['canonical'] }),
+  ],
   'packages/workflow': [],
   // The client worker runs the product's jobs: it reaches the queue, the jobs and the server.
   'apps/worker': [T('db'), T('jobs'), T('server')],
@@ -224,6 +249,8 @@ const serverOnly = [
   'packages/script-sandbox',
   'packages/ai-evals',
   'packages/regions',
+  'packages/site',
+  'packages/intake-files',
 ];
 for (const f of folders) {
   if (f === 'apps/client') {
@@ -254,6 +281,10 @@ for (const f of folders) {
   if (f === 'packages/script-sdk') continue;
   // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
   if (f === 'packages/stock') continue;
+  // @erp/intake-files imports no workspace package either (part 40, 14.2).
+  if (f === 'packages/intake-files') continue;
+  // @erp/intake imports @erp/money and nothing else of the workspace (Q40.1).
+  if (f === 'packages/intake') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 
@@ -262,20 +293,25 @@ const fromPattern = (f) => (f.startsWith('apps/') ? `^${esc(f)}/` : `^${esc(f)}/
 const forbidden = [];
 for (const f of folders) {
   const rules = new Map((allowed[f] ?? []).map(([t, o]) => [t, o]));
+  // One rule per folder for everything it may not import at all, not one per pair, in one short
+  // expression: at each start the tool parses the expressions of all rules, which took most of a
+  // small run. tools/checks/imports.mjs names the pair (`not-allowed:ui->db`) with `folderOf`.
+  const closed = folders.filter((t) => t !== f && !rules.has(t));
+  if (closed.length > 0) {
+    forbidden.push({
+      name: `not-allowed:${short(f)}`,
+      comment: `${f} may not import these folders (ARCHITECTURE section 2)`,
+      severity: 'error',
+      from: { path: fromPattern(f) },
+      to: { path: `^(@erp|apps|packages)/(${closed.map((t) => esc(short(t))).join('|')})(/|$)` },
+    });
+  }
   for (const t of folders) {
-    if (t === f) continue;
     const opts = rules.get(t);
+    if (t === f || !opts) continue;
     const to = { path: `^${inFolder(t)}` };
     const from = { path: fromPattern(f) };
-    if (opts === undefined) {
-      forbidden.push({
-        name: `not-allowed:${short(f)}->${short(t)}`,
-        comment: `${f} may not import ${t} (ARCHITECTURE section 2)`,
-        severity: 'error',
-        from,
-        to,
-      });
-    } else if (opts.subs) {
+    if (opts.subs) {
       forbidden.push({
         name: `subpath:${short(f)}->${short(t)}`,
         comment: `${f} reaches ${t} only through /${opts.subs.join(' and /')}`,
@@ -463,5 +499,9 @@ const ruleSet = {
   },
 };
 
+/** The folder a module belongs to, by the pattern the rules use (`inFolder`), or undefined. */
+const folderOf = (module) => folders.find((f) => new RegExp(`^${inFolder(f)}`).test(module));
+
 module.exports = { ...ruleSet };
 Object.defineProperty(module.exports, 'folders', { value: folders, enumerable: false });
+Object.defineProperty(module.exports, 'folderOf', { value: folderOf, enumerable: false });

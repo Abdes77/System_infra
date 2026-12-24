@@ -1,0 +1,1359 @@
+{
+  "version": 1,
+  "project": "erp-final-TINB2",
+  "branch": "claude/final-build-tinb2",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmneYyxFyhp4iuMspVL",
+  "requirements": {
+    "QINB.20": "Tenant migrations 3610 inbox_widget_sessions, 3611 inbox_wa_templates (checks, protect, Drizzle, row factories, client-role lines, restore manifest) and 3612 widening connector_calls.source to inbox; ConnectorCallSource gains 'inbox'",
+    "QINB.21": "Feature keys inbox.whatsapp, inbox.meta, inbox.widget off by default; catalog texts in namespace inbox for kinds, errors, the widget greeting and the window refusal",
+    "QINB.22": "Meta shared code ported (signature with constant-time X-Hub-Signature-256 and handshake, Graph error classes, media helpers, Graph request builders sent only through callConnector); meta.test.ts cases pass",
+    "QINB.23": "Connectors whatsapp_cloud and meta_messaging (fixed Graph and media hosts, settings, write-only secrets, operations), registered, feature keys, catalog labels, tests on the test egress",
+    "QINB.24": "WhatsApp adapter ported: webhook to NormalizedInbound, statuses and signals; text and template sends through callConnector with source inbox and the part's idempotency key; text limit 4,096",
+    "QINB.25": "Job inbox.whatsapp.templates.sync fills tenant.inbox_wa_templates; inbox.messages.send accepts a template for a WhatsApp conversation; a template not APPROVED is refused",
+    "QINB.26": "The 24-hour window: WhatsApp free text refused outside it (inbox_window_closed with the template hint); Messenger HUMAN_AGENT tag only for a member's message within 7 days; Instagram refused; re-checked before each part",
+    "QINB.27": "Messenger and Instagram adapter ported: messages, postbacks, reactions, story replies, echoes with the app id test, delivery and read watermarks, sends through callConnector; limits 2,000 and 1,000",
+    "QINB.28": "GET/POST /api/inbox/hooks/meta: handshake, 1 MiB body, signature before anything, each entry mapped to its own tenant by route, unknown entries dropped, 200; signals connection_revoked, watermarks, human_agent_replied",
+    "QINB.29": "Job inbox.media.fetch: staged media of any channel downloaded (at most 25 MiB), scanned and stored through the object store and tenant.file_objects, added to the message record's attachments field; refusals leave a catalog note",
+    "QINB.30": "Widget public key and sealed signing secret (rotated by inbox.widget.rotateKey, which revokes every session); token <payload>.<signature>, HMAC-SHA256 domain-separated, 24 hours, valid only with a live session row and its allowed origin",
+    "QINB.31": "Widget routes POST session, POST messages, GET messages?after=; CORS only for the channel's origins; limits through countRequest (10 sessions an hour per address and key, 30 messages a minute per session); polling",
+    "QINB.32": "Channel create and update for whatsapp, messenger, instagram (own active connection of the same connector) and widget; route claim on the account id; inbox.whatsapp.templates.list, .sync; inbox.widget.rotateKey; effect and isolation inputs",
+    "QINB.33": "Attack cases of the Meta and widget routes, connections and jobs in the isolation suites; part-36.test.ts extended; whole-track independent review",
+    "QINB.34": "No screen and no browser test; every ported file recorded in THIRD_PARTY.md; screens written to UI_DEFERRED.md",
+    "QINB.35": "Every channel resolves to the lead with the keys it proves (WhatsApp phone, widget email or phone confirmed by the first message, Messenger and Instagram none); one person on WhatsApp, email and the widget has one lead with three channels",
+    "QINB.36": "Must-close 1: no route is claimed before ownership is proven: an email address by a platform verification message found by the mailbox's own poll, a WhatsApp number, page or Instagram account by the connection's own token at Meta",
+    "QINB.37": "Must-close 2 and 3: routes of suspended or closed tenants are refused like unknown ones; refusals for known and unknown accounts do the same work and take the same time",
+    "QINB.38": "Must-close 4, 5, 6: a route is released only while it still names the channel (platform migration 3610); the email poll leaves inbox_route_taken; the outbound command_id lookup has its index",
+    "QINB.39": "Must-close 7 and 8: KINB1 lets no job end other than done (the index fill waits out its rule in the test); the cause of the stored-record p95 rise after merging main is found, recorded and repaired where it is the inbox's"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks; inbox_widget_sessions and inbox_wa_templates, the new inbox procedures and inbox.media.fetch, inbox.whatsapp.templates.sync covered; the Meta and widget routes proven by TINB2 attack cases",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TINB2S13b"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TINB2S13b"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade",
+      "target": "passes with tenant 3610-3614 and platform 3610",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TINB2S13b"
+    },
+    {
+      "id": "K3-K7",
+      "name": "K3, K5, K6, K7",
+      "target": "not worse than main",
+      "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+      "step": "TINB2S13b"
+    },
+    {
+      "id": "KINB1",
+      "name": "Ingest (TINB, must-close 7 and 8)",
+      "target": "600 messages: 0 lost, 0 duplicates, 0 in a wrong tenant, every job run done; webhook p95 <= 150 ms; stored p95 <= 5 s, the cause of 4,305 ms named",
+      "how": "INBOX_KPI=1 pnpm test packages/server/test/inbox/kpi.test.ts",
+      "step": "TINB2S17"
+    },
+    {
+      "id": "KINB4",
+      "name": "Meta ingest",
+      "target": "every recorded source fixture parsed to the source's result; 300 mixed webhooks over 3 tenants: 0 lost, 0 duplicates, 0 in a wrong tenant; answer p95 <= 150 ms",
+      "how": "INBOX_KPI=1 pnpm test packages/server/test/inbox/meta/kpi.test.ts",
+      "step": "TINB2S06"
+    },
+    {
+      "id": "KINB5",
+      "name": "Window",
+      "target": "0 free-text sends outside the window in the window test set",
+      "how": "pnpm test packages/server/test/inbox/send/window.test.ts",
+      "step": "TINB2S07"
+    },
+    {
+      "id": "KINB6",
+      "name": "Widget tokens",
+      "target": "0 accepted requests among forged, expired, revoked and wrong-origin token cases",
+      "how": "pnpm test packages/server/test/inbox/widget/tokens.test.ts",
+      "step": "TINB2S18"
+    },
+    {
+      "id": "KINB13",
+      "name": "Cross-channel leads",
+      "target": "every person on several channels with a proven shared key has one lead",
+      "how": "pnpm test packages/server/test/inbox/leads-channels.test.ts",
+      "step": "TINB2S11"
+    },
+    {
+      "id": "KE2E",
+      "name": "Browser suite",
+      "target": "0 new tests; 2,100 s cap untouched",
+      "how": "git diff --stat origin/main -- e2e is empty",
+      "step": "TINB2S13b"
+    },
+    {
+      "id": "KVER",
+      "name": "Verify time",
+      "target": "pnpm verify under the 1,000 s gate of tools/accept/suites.json; no limit raised",
+      "how": "pnpm accept:run --only verify --strict",
+      "step": "TINB2S13b"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Tables and route safety"
+    },
+    {
+      "id": "M2",
+      "title": "Mailbox proof, KINB1, Meta shared code"
+    },
+    {
+      "id": "M3",
+      "title": "Meta connectors and adapters"
+    },
+    {
+      "id": "M4",
+      "title": "Meta route, window and templates"
+    },
+    {
+      "id": "M5",
+      "title": "Media and attachments"
+    },
+    {
+      "id": "M6",
+      "title": "Widget and procedures"
+    },
+    {
+      "id": "M7",
+      "title": "Hardening, independent review, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TINB2S01",
+      "title": "Tables: widget sessions, WhatsApp templates, connector call source inbox",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Three additive migrations on a known pattern (TINB's 3600-3606) with a precise column list in the brief, so opus at medium; an independent opus review at high because new tenant tables are tenant isolation (Fable owed).",
+      "depends_on": [],
+      "covers": [
+        "QINB.20"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm db:migrate",
+        "pnpm db:migrate --target test && pnpm db:migrate --target test",
+        "pnpm check:migrations",
+        "pnpm test packages/db/test/inbox-tables-2.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/inbox-tables.test.ts packages/server/test/connectors/call.test.ts",
+        "pnpm test:contract packages/db/test/contract/client-role.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "K4_STEP=TINB2S01 pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TINB2S15a",
+      "title": "Route functions: suspended and shut tenants refused, channel-checked release, command_id index",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Must-close points 3, 4 and 6: a platform definer migration, a concurrent index and the release race need judgment about SQL definer rules and races, so opus at high; independent opus review at high because it is the route lookup's tenant isolation (Fable owed).",
+      "depends_on": [
+        "TINB2S01"
+      ],
+      "covers": [
+        "QINB.37",
+        "QINB.38"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm db:migrate",
+        "pnpm db:migrate --target test && pnpm db:migrate --target test",
+        "pnpm check:migrations",
+        "pnpm test packages/db/test/inbox-routes-2.test.ts packages/db/test/inbox-tables.test.ts packages/server/test/inbox/reconcile.test.ts packages/server/test/inbox/outbound.test.ts packages/server/test/inbox/hooks-test.test.ts packages/server/test/procedures/inbox-admin.test.ts",
+        "pnpm test packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "K4_STEP=TINB2S15a pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TINB2S15b",
+      "title": "Uniform refusals of the hooks and the poll keeping inbox_route_taken",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Must-close points 2 and 5: making refusals of an open route equal in work and time is a side-channel problem, so opus at high; independent opus review at high because it is the open route's isolation (Fable owed).",
+      "depends_on": [
+        "TINB2S15a"
+      ],
+      "covers": [
+        "QINB.37",
+        "QINB.38"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/inbox/hooks-timing.test.ts packages/server/test/inbox/hooks-test.test.ts packages/server/test/inbox/email/poll.test.ts packages/server/test/inbox/kpi.test.ts",
+        {
+          "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/hooks-timing.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TINB2S16",
+      "title": "Mailbox ownership proof before an email route is claimed",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Must-close point 1: a verification message from the platform found by the mailbox's own poll changes the channel lifecycle, the poll and a procedure, with existing tests to move onto the verified path; opus at high, and an independent opus review at high because it decides which tenant may hold an address (Fable owed).",
+      "depends_on": [
+        "TINB2S15b"
+      ],
+      "covers": [
+        "QINB.36"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm db:migrate",
+        "pnpm db:migrate --target test && pnpm db:migrate --target test",
+        "pnpm check:migrations",
+        "pnpm test packages/server/test/inbox/email/ownership.test.ts packages/server/test/inbox/email/poll.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/api-contract/test/contract.test.ts",
+        "pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "K4_STEP=TINB2S16 pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TINB2S17",
+      "title": "KINB1: the index-fill exception removed, the cause of the p95 rise found",
+      "milestone": "M2",
+      "kind": "optimize",
+      "model": "opus",
+      "effort": "high",
+      "why": "Must-close points 7 and 8: measuring where the stored-record time goes and telling a cause from a coincidence is diagnosis, so opus at high; reviewed by opus at medium because the evidence is in the readings and no isolation code changes.",
+      "depends_on": [
+        "TINB2S15b"
+      ],
+      "covers": [
+        "QINB.39"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/inbox/kpi.test.ts",
+        {
+          "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/kpi.test.ts",
+          "timeout_s": 1500
+        },
+        "! grep -n \"outcome === 'again'\" packages/server/test/inbox/kpi.test.ts",
+        "grep -q 'TINB2S17' docs/KPI_LOG.md && grep -q 'TINB2S17' docs/DECISIONS.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "TINB2S02",
+      "title": "Feature keys, catalog and the Meta shared code (signature, errors, media, Graph requests)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "A port of small pure modules with their tests onto the connector call, so opus at medium; reviewed by opus at high because signature.ts handles META_APP_SECRET and the webhook proof (Fable owed).",
+      "depends_on": [
+        "TINB2S01"
+      ],
+      "covers": [
+        "QINB.21",
+        "QINB.22"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/inbox/meta/meta.test.ts packages/config/test/loader packages/config/test/templates",
+        "test $(grep -cE '^\\s*(it|test)(\\.each\\([^)]*\\))?\\(' packages/server/test/inbox/meta/meta.test.ts) -ge 18",
+        "grep -q '^META_APP_SECRET=' .env.example && grep -q '^META_WEBHOOK_VERIFY_TOKEN=' .env.example && grep -q '^META_APP_ID=' .env.example"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TINB2S03",
+      "title": "Connectors whatsapp_cloud and meta_messaging, with error detail and byte answers in callConnector",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first Meta integration through the outgoing-call gate and an additive change to the shared callConnector; opus at high, and an independent opus review at high because it touches the gate and connection secrets (Fable owed).",
+      "depends_on": [
+        "TINB2S02"
+      ],
+      "covers": [
+        "QINB.23"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/connectors",
+        "node tools/checks/egress-only.mjs",
+        "env -u META_LIVE_ACCESS_TOKEN -u META_LIVE_PHONE_NUMBER_ID -u META_LIVE_BUSINESS_ACCOUNT_ID pnpm test:live inbox-meta 2>&1 | grep -q 'live inbox-meta: skipped'",
+        {
+          "cmd": "pnpm test:live inbox-meta",
+          "needs_env": [
+            "META_LIVE_ACCESS_TOKEN",
+            "META_LIVE_PHONE_NUMBER_ID",
+            "META_LIVE_BUSINESS_ACCOUNT_ID"
+          ]
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TINB2S04",
+      "title": "WhatsApp adapter: webhook parsing, sends through the connector, phone keys",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A port of a large adapter whose parsing decides what is staged and whose send must be exactly-once through the connector, so opus at high; reviewed by opus at high because it adds the connector transport to the shared send job (Fable owed).",
+      "depends_on": [
+        "TINB2S03"
+      ],
+      "covers": [
+        "QINB.24",
+        "QINB.35"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/inbox/whatsapp packages/server/test/inbox/send/job.test.ts",
+        "test $(grep -cE '^\\s*(it|test)(\\.each\\([^)]*\\))?\\(' packages/server/test/inbox/whatsapp/adapter.test.ts) -ge 17",
+        "pnpm check:no-crm-code"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TINB2S05",
+      "title": "Messenger and Instagram adapter: parsing, echoes, watermarks, sends",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The second Meta adapter, larger in cases (echoes, watermarks, story replies) and with a profile call from the ingest, so opus at high; reviewed by opus at high, who checks the ingest call never blocks or fails the ingest.",
+      "depends_on": [
+        "TINB2S04"
+      ],
+      "covers": [
+        "QINB.27",
+        "QINB.35"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/inbox/messenger packages/server/test/inbox/ingest.test.ts",
+        "test $(grep -cE '^\\s*(it|test)(\\.each\\([^)]*\\))?\\(' packages/server/test/inbox/messenger/adapter.test.ts) -ge 30",
+        "pnpm check:no-crm-code"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TINB2S06",
+      "title": "The Meta webhook route, the Meta signals and the human-reply event",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "An open route that proves a platform signature and maps each entry of one body to its own tenant, plus account events and revocations; opus at high, and an independent opus review at high because it is the webhook-to-tenant mapping (Fable owed).",
+      "depends_on": [
+        "TINB2S05",
+        "TINB2S15b"
+      ],
+      "covers": [
+        "QINB.28"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/inbox/meta packages/server/test/inbox/hooks-test.test.ts packages/server/test/inbox/send/job.test.ts",
+        {
+          "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/meta/kpi.test.ts",
+          "timeout_s": 1500
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TINB2S07",
+      "title": "The 24-hour window and WhatsApp templates",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Send rules that must never let a free text through a closed window (KINB5) plus a sync job that fans out over every tenant, so opus at high; reviewed by opus at high.",
+      "depends_on": [
+        "TINB2S06"
+      ],
+      "covers": [
+        "QINB.25",
+        "QINB.26"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/inbox/send/window.test.ts packages/server/test/inbox/whatsapp/templates.test.ts packages/server/test/inbox/send/job.test.ts packages/server/test/procedures/inbox.test.ts packages/server/test/inbox/binding.test.ts packages/config/test/templates",
+        "pnpm test packages/server/test/isolation/jobs.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TINB2S08a",
+      "title": "System-written attachments: the records.md clause, claimFiles and one system-file writer",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A frozen contract clause of the record store and the one writer every later file path uses; small but decisive, so opus at high, with an independent opus review at high for the frozen contract (Fable owed).",
+      "depends_on": [
+        "TINB2S01"
+      ],
+      "covers": [
+        "QINB.29"
+      ],
+      "checks": [
+        "pnpm test packages/records/test/attachments packages/server/test/files packages/server/test/inbox/system-file.test.ts packages/server/test/inbox/contract.test.ts",
+        "pnpm test packages/server/test/isolation/part-03.test.ts",
+        "node tools/checks/frozen.mjs"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TINB2S08b",
+      "title": "Media: inbox.media.fetch, the attachments field, the poll's references",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Downloads through the connector, scanning, the record's attachment field and the poll's change need judgment about retries and limits, so opus at high; reviewed by opus at high.",
+      "depends_on": [
+        "TINB2S07",
+        "TINB2S08a",
+        "TINB2S16"
+      ],
+      "covers": [
+        "QINB.29"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/inbox/media.test.ts packages/server/test/inbox/email/poll.test.ts packages/server/test/inbox/binding.test.ts packages/config/test/templates packages/server/test/files",
+        "pnpm test packages/server/test/isolation/jobs.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TINB2S09",
+      "title": "Widget tokens, origins and sessions (service and adapter)",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Signed visitor tokens with domain separation, session rows and origins are the widget's only credential; opus at high, and an independent opus review at high because a forged or replayed token crosses a tenant (Fable owed).",
+      "depends_on": [
+        "TINB2S01",
+        "TINB2S15b",
+        "TINB2S02"
+      ],
+      "covers": [
+        "QINB.30",
+        "QINB.35"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/inbox/widget/units.test.ts packages/server/test/inbox/widget/service.test.ts",
+        "test $(grep -cE '^\\s*(it|test)(\\.each\\([^)]*\\))?\\(' packages/server/test/inbox/widget/units.test.ts) -ge 8",
+        "pnpm check:no-crm-code"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TINB2S18",
+      "title": "Widget routes: session, messages in and out, CORS, the origin-guard exemption, limits, signed uploads",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Open routes with CORS, a narrow exemption from the platform's origin guard, per-address limits and signed uploads on top of the S09 service; opus at high, and an independent opus review at high because they are reachable by anyone on the internet (Fable owed).",
+      "depends_on": [
+        "TINB2S09",
+        "TINB2S08b"
+      ],
+      "covers": [
+        "QINB.31"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/inbox/widget packages/server/test/security/F-08-origin.test.ts packages/server/test/files"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TINB2S10",
+      "title": "Procedures: channel kinds whatsapp, messenger, instagram, widget with account proof; templates; rotateKey",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Administrator procedures that bind channels to a tenant's connections and claim routes only after the provider proves the account; opus at high, and an independent opus review at high for permissions and route claims (Fable owed).",
+      "depends_on": [
+        "TINB2S07",
+        "TINB2S18",
+        "TINB2S16"
+      ],
+      "covers": [
+        "QINB.32",
+        "QINB.36"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/procedures/inbox-channels-2.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/api-contract/test/contract.test.ts packages/server/test/inbox/reconcile.test.ts",
+        "pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TINB2S11",
+      "title": "Hardening: attack cases, permission matrix, leads across channels (KINB13)",
+      "milestone": "M7",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writing attacks that fail for the right reason and repairing the seams between the build steps is judgment, so opus at high; reviewed by opus at medium because the independent whole-track review follows.",
+      "depends_on": [
+        "TINB2S10"
+      ],
+      "covers": [
+        "QINB.33",
+        "QINB.35"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/isolation/inbox.test.ts packages/permissions/test/matrix/part-36.test.ts packages/server/test/inbox/leads-channels.test.ts",
+        "test $(grep -cE \"it\\\\(['\\\"]TINB2 attack\" packages/server/test/isolation/inbox.test.ts) -ge 15",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1500
+        },
+        "node tools/checks/findings.mjs --schema"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "TINB2S12",
+      "title": "Independent isolation review of the whole track",
+      "milestone": "M7",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The review docs/REQUIREMENTS.md section 12 requires, by an agent that saw none of the work, on opus at high under the owner's rule (Fable owed); its own repairs get a second opus review at high.",
+      "depends_on": [
+        "TINB2S11"
+      ],
+      "covers": [
+        "QINB.33",
+        "QINB.36",
+        "QINB.37"
+      ],
+      "checks": [
+        "node tools/checks/findings.mjs --closed TINB2S12",
+        "node tools/checks/findings.mjs --schema",
+        "node tools/checks/findings.mjs --report",
+        "env -u INBOX_KPI pnpm test packages/server/test/isolation/inbox.test.ts packages/server/test/inbox",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "grep -q '| TINB2 | TINB2S12 |' autobuild/FABLE_OWED.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TINB2S13a",
+      "title": "Staff Connectors page: long host and operation lists wrap",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two table cells on one existing page, the change already tested by the acceptance run, so sonnet at medium; reviewed by opus at medium.",
+      "depends_on": [
+        "TINB2S12",
+        "TINB2S17"
+      ],
+      "covers": [
+        "QINB.23"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test:e2e e2e/admin/connectors.spec.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "packages/server/test/isolation/inbox.test.ts",
+        "packages/permissions/test/matrix/part-36.test.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/routes/inbox-hooks.ts",
+        "packages/server/src/procedures/inbox.ts",
+        "packages/server/src/connectors",
+        "packages/records/src",
+        "packages/db/migrations",
+        "packages/server/src/app.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TINB2S13b",
+      "title": "Acceptance: CHAIN finish commands, K1-K7, KINB1, KINB4-6, KINB13, verify under 1,000 s",
+      "milestone": "M7",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Runs the measurements and records them; no design left, so opus at medium; no review because it only re-runs the gates and may make small test repairs, which its checks prove.",
+      "depends_on": [
+        "TINB2S13a"
+      ],
+      "covers": [
+        "QINB.20",
+        "QINB.21",
+        "QINB.22",
+        "QINB.23",
+        "QINB.24",
+        "QINB.25",
+        "QINB.26",
+        "QINB.27",
+        "QINB.28",
+        "QINB.29",
+        "QINB.30",
+        "QINB.31",
+        "QINB.32",
+        "QINB.33",
+        "QINB.34",
+        "QINB.35",
+        "QINB.36",
+        "QINB.37",
+        "QINB.38",
+        "QINB.39"
+      ],
+      "checks": [
+        "grep -q '^Verify: exit 0' autobuild/reports/TINB2S13b.md",
+        "head -1 autobuild/reports/TINB2.merge.review.md | grep -q '^VERDICT: PASS'",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm accept:run --only test:e2e --strict",
+          "timeout_s": 3000
+        },
+        {
+          "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed,egress:attacks,connectors:leak,kpi:k1,kpi:k2 --strict",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "K4_STEP=TINB2S13b pnpm accept:run --only kpi:k4 --strict",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "K3_STEP=TINB2S13b K5_STEP=TINB2S13b K6_STEP=TINB2S13b pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "for f in kpi.test.ts meta/kpi.test.ts send/window.test.ts widget/tokens.test.ts leads-channels.test.ts; do INBOX_KPI=1 pnpm test packages/server/test/inbox/$f || exit 1; done",
+          "timeout_s": 3600
+        },
+        "test -z \"$(git diff --stat origin/main -- e2e)\"",
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/findings.mjs --schema",
+        "for i in 01 15a 15b 16 02 03 04 06 08a 09 18 10 12; do test -s autobuild/reports/TINB2S$i.review.md && grep -q \"| TINB2 | TINB2S$i |\" autobuild/FABLE_OWED.md || { echo \"missing review of TINB2S$i\"; exit 1; }; done"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "packages/server/test/isolation/inbox.test.ts",
+        "packages/permissions/test/matrix/part-36.test.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/routes/inbox-hooks.ts",
+        "packages/server/src/procedures/inbox.ts",
+        "packages/server/src/connectors",
+        "packages/records/src",
+        "packages/db/migrations",
+        "packages/server/src/app.ts"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TINB2S14",
+      "title": "Documents: architecture, how-to, runbook, human to-do, build report, UI_DEFERRED, THIRD_PARTY",
+      "milestone": "M7",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writing down what the code and the reports already say, against a precise list, so sonnet at medium; reviewed by opus at medium that the documents match the code.",
+      "depends_on": [
+        "TINB2S13b"
+      ],
+      "covers": [
+        "QINB.34"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^## Connect a Meta channel' docs/HOWTO.md && grep -q '^## Final build, track TINB2' docs/BUILD_REPORT.md",
+        "grep -q 'inbox.widget.rotateKey' docs/ARCHITECTURE.md && grep -q 'inbox.thread.human_replied' docs/ARCHITECTURE.md && grep -q 'inbox.whatsapp.templates.list' autobuild/UI_DEFERRED.md",
+        "grep -q 'test:live inbox-meta' docs/HUMAN_TODO.md",
+        "pnpm test packages/api-contract/test/contract.test.ts",
+        "node tools/checks/report.mjs --extras",
+        "node tools/checks/owner-docs.mjs",
+        "node tools/checks/findings.mjs --report",
+        "pnpm check:licences",
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md | awk '$2 != 0 {bad=1} END {exit bad}'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages",
+        "apps",
+        "tools",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    }
+  ]
+}

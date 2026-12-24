@@ -57,6 +57,7 @@ const STATUSES: Record<ObjectKind, string[]> = {
   theme: ['tenant', 'both'],
   workflow: ['tenant', 'both', 'gone'],
   view: ['tenant', 'both'],
+  data_source: ['tenant', 'both'],
 };
 
 const body = (b: Obj) => b as unknown as ObjectBody;

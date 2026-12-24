@@ -12,7 +12,7 @@
 import type { JsonObject } from '@erp/config';
 import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { egress } from '../adapters/egress.ts';
-import { isPlatformHost, resolveWorkspace } from '../domain.ts';
+import { isOwnHost } from '../domain.ts';
 import {
   type ConnectorDef,
   ConnectorInputError,
@@ -107,6 +107,31 @@ export async function readConnection(db: TenantDb, id: string): Promise<Connecti
     const row = rows[0];
     return row ? toConnection(row) : null;
   });
+}
+
+/** One connection of this tenant by its key, or null (also for a malformed key). */
+export async function readConnectionByKey(
+  db: TenantDb,
+  key: string,
+): Promise<ConnectionRow | null> {
+  if (typeof key !== 'string' || !KEY_PATTERN.test(key)) return null;
+  return db.read(async (tx) => {
+    const rows = await tx.query<ConnectionSqlRow>(`${SELECT_CONNECTION} where key = $1`, [key]);
+    const row = rows[0];
+    return row ? toConnection(row) : null;
+  });
+}
+
+/**
+ * What a kept answer of a connection depends on: it changes with every `updateConnection` and with
+ * a connection removed and made again under the same id (which starts at version 1 again). It does
+ * not change with an OAuth token refresh, nor when somebody signs an OAuth connection in to another
+ * account (`storeTokens` of `oauth/store.ts` raises no version). That is harmless while only the
+ * `http` connector gives rows; the first OAuth connector with `ConnectorOperation.rows` must pin
+ * the sign-in here too.
+ */
+export function connectionPin(row: ConnectionRow): string {
+  return `${row.version}:${row.createdAt.toISOString()}`;
 }
 
 /**
@@ -324,9 +349,7 @@ async function hostIssues(def: ConnectorDef, settings: JsonObject): Promise<Conn
     const checked = egress().check(String(settings.baseUrl), policyFor(def, settings));
     if (!checked.ok) return [{ path, code: 'host', message: checked.code }];
   }
-  // A workspace's host or custom domain, or (test hosting) one of the platform's own hosts.
-  const host = hostOf(def, settings);
-  if (isPlatformHost(host) || (await resolveWorkspace(host)) !== null) {
+  if (await isOwnHost(hostOf(def, settings))) {
     return [{ path, code: 'host', message: 'self_host' }];
   }
   return [];

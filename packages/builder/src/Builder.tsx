@@ -45,6 +45,7 @@ export function Builder({
   const store = useDraftStore(own);
   const [features, setFeatures] = useState<readonly string[]>([]);
   const [pageId, setPageId] = useState<string | null>(null);
+  const [newBlockType, setNewBlockType] = useState('');
   const [sectionKey, setSectionKey] = useState(sections[0]?.key ?? '');
   const [previewing, setPreviewing] = useState(false);
   const previewApi = useMemo(
@@ -108,6 +109,8 @@ export function Builder({
         features,
         pageId,
         setPageId,
+        newBlockType,
+        setNewBlockType,
         keyPrefix: own.keyPrefix,
       }}
     >
