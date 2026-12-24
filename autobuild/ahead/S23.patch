@@ -7,6 +7,46 @@ index 5ed362af4..c6c1b12f7 100644
  | TINB2 | TINB2S12 review | review of the whole-track isolation review's repairs done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S12'`: 5a202a54 (and this review's commit, made by the orchestrator) |
  | TINB2 | whole track | DONE on Fable at high, 22 December 2026: one independent review of the merge, its repairs and the isolation surface of every step above (two rounds, PASS); it is the second look owed in the TINB2 rows about tenant isolation and permissions | `autobuild/archive/TINB2/reports/TINB2.merge.review.md` |
 +| TUI05 | TUI05S23 (used by TUI05S24) | rights of the reader of a proposed page (`resolveProposed` against configuration.md 8.3): NOT REVIEWED YET when the builder wrote this row; the independent review on Opus at high is still to come (`autobuild/reports/TUI05S23.review.md`), and a Fable second look is owed after it | `git log --oneline --grep '^TUI05S23'` |
+diff --git a/autobuild/reports/TUI05S23.md b/autobuild/reports/TUI05S23.md
+new file mode 100644
+index 000000000..a4591c315
+--- /dev/null
++++ b/autobuild/reports/TUI05S23.md
+@@ -0,0 +1,34 @@
++STATUS: DONE
++
++`resolveProposed` and `ProposedInput` are added to `packages/config/src/resolve.ts` and exported from `@erp/config`. No existing function changed.
++
++Verify: exit 0 in 6704 s
++(waiting for both heavy places included; 72,669 tests passed, 50 skipped. The three changed code files still have the hashes of `TUI05S23-tree.json`. Log, tree and vitest files: `/tmp/tui05-iso-S23/dottmp/`.)
++
++## Done when
++
++- **Oracle of C5.** `packages/config/test/resolve-proposed.test.ts`, 35 tests, compares with `resolvePreview(proposed).drawn`: 21 named cases equal in record types, pages, menu, views, roles and grants; 5 x 150 random drafts and proposals never show a field, a name on a page or a view the server leaves out. The named differences have their own tests ("difference 1", "difference 2"); in both the answer shows less. Difference 1 is not the one the SPEC describes, and there is a third case where the answer shows more: see Deviations 1 and 2.
++- **A hidden field never comes back.** Cases "a hidden field made again under another id", "a hidden template field removed in the draft and brought back" (`restore`), "... named by a page and made again", "the id of a hidden field the draft removed without a trace, used again". One gap: Deviation 2.
++- **Own access, grants or roles change nothing.** Test "its own access, grants and roles change nothing in the answer", for a draft whose role is open and one whose role is closed. Rules of the proposal that hide a proposed field do hide it, as the server's do.
++- **`pnpm bundle:report`** exit 0. Shell now: 321.27 kB (limit 350). Shell before: 321.27 kB, the track's recorded baseline (`BASE` in `tui05-checks.mjs`, main 507155d4f); I did not build the commit under this step again to measure it. The formula parser is not in the shell.
++- **Step's commands.**
++  - `pnpm test` with resolve-proposed, resolve-preview, resolve-roles, resolve-computed and test/contract: 9 files, 427 tests passed
++  - `titles ... 83`: exit 0; `asserts TUI05S23`: exit 0 (no `fc.assert` used)
++  - `verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each. After them only a comment in `resolve.ts` changed; the full verify ran on the final files
++  - `git diff --quiet HEAD -- docs/contracts`: exit 0; `grep -q TUI05S23 autobuild/FABLE_OWED.md`: exit 0
++  - `verified TUI05S23` was not run here: it needs the three files in `.tmp/`, which the orchestrator brings in
++
++Five deliberate faults in `resolveProposed` (removed fields not hidden, fields of unread types named, known id taken as new, key ignored, `rev` ignored) each turned tests red.
++
++Deviations:
++
++1. **C4 rule 2 is stricter here.** As written it names the fields of a published type hidden from the person when the role of the draft or the proposal shows that type. That is more than configuration.md 8.3 allows and contradicts "never more". Here the block stays and none of its fields is named, unless the type and field are new in the proposal or the server's own pages of the draft name the field. So that case now equals the server, and difference 1 is another one: a type only the draft has, which no page of the draft names, loses its field names. Fields the draft removed are hidden on pages too; C4 names only live ones.
++2. **A third difference, where the answer shows more than the server's preview.** A field of the workspace's own that is published, hidden from the person and removed in the draft leaves no entry the browser holds. If a proposal then makes a new field with the same key, that new field is drawn, marked and empty; the server would leave it out. Nothing of the hidden field is shown and its id is not named. For the same reason a page naming the id of such a removed field keeps that id. The first has its own test ("cannot see a hidden field ..."); the second has none. Closing it needs the server to say which ids and keys are taken. The reviewer should judge this.
++3. C4 rule 1: a proposed field may take the key of a field the server's answer lists; an unknown id with `rev` above 1 is not new. Fields only the draft has follow the proposal when it changes or removes them.
++4. A person who may not publish also sees the field a proposal adds, marked; the server's preview draws no unpublished field for them.
++5. **The row in `autobuild/FABLE_OWED.md` differs from the brief's wording.** The brief wants "independent review done on Opus at high". That review has not happened yet, so the row says it is still to come. A first call that held the brief's wording, together with other edits and a bundle comparison, was refused by the permission system ("Undermining Oversight") and did nothing; which part caused it was not said. The row must be updated after the review.
++6. `autobuild/steps/tui05-checks.mjs` shows as changed in this worktree (`alone: true` for verify). The orchestrator did that, not this step.
++
++Defaults are recorded in four `TUI05S23` lines in `docs/DECISIONS.md`. No text was missing. No package search: this is platform-specific code (rule 14).
++
++Skipped: none.
 diff --git a/autobuild/steps/tui05-checks.mjs b/autobuild/steps/tui05-checks.mjs
 index 1a07ce3bb..ee7d1c544 100644
 --- a/autobuild/steps/tui05-checks.mjs

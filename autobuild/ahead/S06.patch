@@ -734,16 +734,15 @@ index 000000000..a375d93a2
 +});
 diff --git a/packages/builder/test/formulas/tools.test.tsx b/packages/builder/test/formulas/tools.test.tsx
 new file mode 100644
-index 000000000..09b716c28
+index 000000000..3d93c9568
 --- /dev/null
 +++ b/packages/builder/test/formulas/tools.test.tsx
-@@ -0,0 +1,293 @@
+@@ -0,0 +1,292 @@
 +// The formula tools of the builder: who gets them, what they ask of the API and when, and that the
 +// editor's code is behind one dynamic import.
 +import { readdirSync, readFileSync } from 'node:fs';
 +import { createRequire } from 'node:module';
 +import { join } from 'node:path';
-+import { pathToFileURL } from 'node:url';
 +import { createRegistry, registerStandardBlocks } from '@erp/blocks';
 +import type { GrantKey, Grants } from '@erp/config';
 +import { act, useState } from 'react';
@@ -851,10 +850,10 @@ index 000000000..09b716c28
 +  it('works through the client the app really has, with only its link faked', async () => {
 +    // The app's own oRPC client: `api.formulas` and its procedures are proxies, not plain functions.
 +    const app = createRequire(join(import.meta.dirname, '../../../../apps/client/package.json'));
-+    const { createORPCClient } = (await import(
-+      /* @vite-ignore */ pathToFileURL(app.resolve('@orpc/client')).href
-+    )) as {
-+      createORPCClient(link: { call(path: readonly string[], input: unknown): unknown }): unknown;
++    const { createORPCClient } = app('@orpc/client') as {
++      createORPCClient(link: {
++        call(path: readonly string[], input: unknown): Promise<unknown>;
++      }): unknown;
 +    };
 +    const sent: [string, unknown][] = [];
 +    let refuse = false;
