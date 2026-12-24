@@ -890,8 +890,9 @@ describe('a type the model settles', () => {
   });
 
   it('settles: the turn has less time by the reserve, for the rules run after it', async () => {
-    const clock = performance.now();
-    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    // The clock stands still on a whole millisecond, as in `ai-map-limits.test.ts`: from a real start,
+    // which has a fraction, `start + 9000 - start` can be 8999.999… and lose a millisecond.
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
     for (const tables of [[people()], [stuff()]]) {
       await propose({ tables, goOn: { plan: rulesOf(tables).plan }, timeLimitMs: 9_000 });
     }

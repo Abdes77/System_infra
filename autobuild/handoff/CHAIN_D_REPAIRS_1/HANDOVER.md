@@ -1,0 +1,33 @@
+# Chain D repairs 1
+
+Branch `claude/chain-d-repairs-1`, from main 1a4435b2. Reports to the chain session session_01Mqro95Ett8VU4D2ZEMwCTN. No pull request from here. The task: three tests of `packages/server/test/intake`, repaired by cause; no limit raised, no assertion loosened.
+
+## Causes and changes
+
+- a) `ai-map-limits.test.ts`, 12 columns of 100,000 amounts (limit 2 s of wall time): `packages/server/src/intake/ai-map-answer.ts`, `provenSigns` and the new `signedCells`: one index per column instead of two, pairs only for the cells that are read.
+- b) `decide/speed.test.ts` (Q40.614, limit 2 s of CPU time, best of three): `decide/fields.ts` writes each value once and only where needed; `decide/candidates.ts` does not look a record up twice for one row.
+- c) `ai-map.test.ts` "settles: the turn has less time by the reserve": the clock was already still; its start had a fraction, and rounding lost a millisecond (12.6 % of random starts). It stands on 1000 now.
+
+## Figures (this container: 4 CPUs, Xeon 2.30 GHz, node 22.24; 3e8-step loop 303 to 313 ms; load below 2)
+
+| | old | new |
+|---|---|---|
+| a, quiet | 1,055, 1,163 ms | 435, 574, 581 ms |
+| a, one CPU (`taskset -c 0`) | not measured | 497, 517, 714, 876 ms |
+| a, half a CPU (the same beside a busy loop on CPU 0) | 3,012, 3,340 ms | 949, 962, 1,001, 1,048, 1,121, 1,293, 1,331, 1,611, 2,064 ms |
+| b, quiet | 930 to 1,071 ms (5 runs), 961 ms | 685, 702, 703 ms |
+| b, one CPU | not measured | 690, 752 ms |
+| b, half a CPU | 982, 1,075 ms | 717, 734, 763, 828, 884, 1,071 ms |
+
+The figures of a are those inside the test's own clock. At half a CPU one run of nine of a was still over 2 s: it measures wall time, so another process on its CPU counts. What is left of a is mostly the set of 100,000 different texts of each column, which the rule of 10,000 different cells needs.
+
+## Done
+
+- Causes found, code changed, old and new compared on generated data (all the same), decision written, 987 tests of `ai-map*` and `decide` green, typecheck of `@erp/server` green.
+
+## Next
+
+1. The chain session's answer on how a is measured (nothing is changed without it).
+2. Independent review, its repairs, a second look.
+3. Prune the local test database, `vacuum analyze`, one full `pnpm verify`, `pnpm kpi:k1 --gate`.
+4. Report "ready".
