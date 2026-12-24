@@ -227,7 +227,7 @@ Before acceptance the set is held through TSAL1, so two offers cannot both win i
 
 **D27. One stop for all** is TBUY6's (`moduleStopped(key)`, `moduleStops.set`). We ask it with the keys `recurring`, `rental` and `storage`: jobs and changing procedures stop within 10 seconds, reading goes on.
 
-**D28. Three modules.** `billing` (rank 45) holds the pages "Repeating invoices" (TRNT2) and "Costs to pass on" (TRNT6), and those of TFIN6 and TFIN9; it has no record type and requires nothing, so a company with neither units nor rental has them. The first of these tracks to merge makes its `module.json`; each adds its own file of objects, its keys and its tables.
+**D28. Three modules.** `billing` (rank 45) holds the pages "Repeating invoices" (TRNT2) and "Costs to pass on" (TRNT6), those of TFIN6 and TFIN9, and the bank pages of TFIN11; it has no record type and requires nothing, so a company with neither units nor rental has them. The first of these tracks to merge makes its `module.json`; each adds its own file of objects, its keys and its tables.
 `rental` (rank 60) requires `billing` and `unit`. `storage` (rank 70) requires nothing: under `when` stand the sets, pieces, stays and counts (`unit`) and the agreements (`unit` and `billing`), so a company without units still has places, their labels, the usual place of a product and counting products by scan.
 
 **D29. Renting never writes the unit's state, holder or `received_on`.** A unit that is out with a customer stays ours, in stock and at its age; that it is out is TSAL1's answer. Only our own units are rented (`not_ours`). One that is ordered and not here yet can be offered; `rental.start` refuses it until it has come (`not_arrived`).

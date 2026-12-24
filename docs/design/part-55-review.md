@@ -1,6 +1,6 @@
 # Review of the design of part 55: rental and storage
 
-Reviewed by an independent agent that did not see the design being made, 23 December 2026). Read at commit `2f0aba085`: `docs/design/part-55.md`, `autobuild/specs/TRNT1` to `TRNT6`, `autobuild/tracks/part-55.json` and the part's lines for shared documents. Checked against `main`, the branches `final-build-t15d` (at `2f92b16ce`) and `final-build-t15i` (at `df7ac8a90`), `docs/design/part-15.md` and `part-16.md`, and the catalogs of parts 48, 50, 52 and 54. Every example of design section 4 was recomputed by a script of my own; all of them are right. The numbers in the findings come from the same script.
+Reviewed by an independent agent that did not see the design being made, 23 December 2026. Read at commit `2f0aba085`: `docs/design/part-55.md`, `autobuild/specs/TRNT1` to `TRNT6`, `autobuild/tracks/part-55.json` and the part's lines for shared documents. Checked against `main`, the branches `final-build-t15d` (at `2f92b16ce`) and `final-build-t15i` (at `df7ac8a90`), `docs/design/part-15.md` and `part-16.md`, and the catalogs of parts 48, 50, 52 and 54. Every example of design section 4 was recomputed by a script of my own; all of them are right. The numbers in the findings come from the same script.
 
 Counts: 7 MUST, 15 SHOULD. After the repairs the part can be built.
 

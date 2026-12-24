@@ -1,6 +1,6 @@
 # Review of the design of part 57: figures and advice
 
-Reviewed by an independent agent that did not see the design being made. Model Fable, high effort, 23 December 2026. Read: commit `79425560e` (`docs/design/part-57.md`, `autobuild/specs/TFIG1` to `TFIG9`, `autobuild/tracks/part-57.json`) and the part's lines for the shared documents. Checked against the code of `main` as merged into the design branch (`afa17777f`), the branches of TS9B and T18R, and the designs of parts 17, 49 and 55. Every worked number of section 4.6 was recomputed by a script.
+Reviewed by an independent agent that did not see the design being made. 23 December 2026. Read: commit `79425560e` (`docs/design/part-57.md`, `autobuild/specs/TFIG1` to `TFIG9`, `autobuild/tracks/part-57.json`) and the part's lines for the shared documents. Checked against the code of `main` as merged into the design branch (`afa17777f`), the branches of TS9B and T18R, and the designs of parts 17, 49 and 55. Every worked number of section 4.6 was recomputed by a script.
 
 Result: 7 MUST, 15 SHOULD. The part can be built after the MUST repairs. None of them changes the cut into tracks.
 
