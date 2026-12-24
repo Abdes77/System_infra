@@ -21,6 +21,12 @@
 // (c) a table without its ledger row: recorded without DDL when it matches what the plan renders,
 // otherwise the item fails and nothing is run.
 //
+// A type that is prepared again (`planned` after a cancel or a move back) keeps the table its
+// `create` in the ledger made: what the plan has and the table lacks is added, nothing is dropped,
+// and every column row of the plan ends `live`, because the copy fills exactly those. Beyond
+// `max_tables_per_database` no table is made: the type waits in `planned` with `table_cap`, which
+// is no failure of the run.
+//
 // The platform row mirrors the placement as it is after the work, read and written under the lock
 // every writer of the mirror takes (mirror.ts). An item's error is written to its placement, where
 // the reports find it, and goes when the item succeeds; one that is only a wait is only logged.
@@ -52,6 +58,7 @@ import {
 } from '../migrate.ts';
 import { mirrorLock, readPlacementNow, runnerOf, writeMirror } from './mirror.ts';
 import {
+  fieldColumn,
   GeneratedPlanError,
   generatedTableName,
   parseTypeTablePlan,
@@ -155,6 +162,8 @@ export interface LockedSession {
 /** The settings of a tenant database's part of the run, under its lock. */
 type Locked = Settings &
   LockedSession & {
+    /** The most generated tables staff allow in one database (`max_tables_per_database`). */
+    maxTables: number;
     /** Set once an index build of this database gave up waiting: the others would wait as long. */
     builds: { gaveUp: boolean };
   };
@@ -177,6 +186,8 @@ interface Placement {
 
 interface ColumnRow {
   field_id: string;
+  kind: string;
+  text_class: boolean;
   state: string;
   index_state: string;
   index_attempts: number;
@@ -349,6 +360,37 @@ export async function indexOf(q: postgres.Sql | Tx, name: string): Promise<Index
   return row ? { valid: row.valid === true, def: String(row.def) } : null;
 }
 
+interface TableIndex extends IndexInfo {
+  name: string;
+}
+
+/** Every index of a table of schema `tenant`, by name. */
+async function indexesOf(tx: Tx, table: string): Promise<TableIndex[]> {
+  const rows = await tx.unsafe(
+    `select c.relname::text as name, pg_get_indexdef(i.indexrelid) as def, i.indisvalid as valid
+       from pg_index i
+       join pg_class c on c.oid = i.indexrelid
+       join pg_class t on t.oid = i.indrelid
+       join pg_namespace n on n.oid = t.relnamespace
+      where n.nspname = 'tenant' and t.relname = $1
+      order by c.relname`,
+    [table],
+  );
+  return rows.map((r) => ({ name: String(r.name), def: String(r.def), valid: r.valid === true }));
+}
+
+/** The generated tables of this database, by the catalog (schema `tenant`, `rt_m_<40 hex>`). */
+async function generatedTables(q: postgres.Sql | Tx): Promise<string[]> {
+  const rows = await q.unsafe(
+    `select c.relname::text as name
+       from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'tenant' and c.relkind in ('r', 'p')
+        and c.relname ~ '^rt_m_[0-9a-f]{40}$'
+      order by 1`,
+  );
+  return rows.map((r) => String(r.name));
+}
+
 // ---------------------------------------------------------------------------------------------
 // "Matches": what the rendered SQL makes, as the catalog shows it
 
@@ -449,45 +491,8 @@ function expectedOfCreate(m: RenderedMigration): {
   };
 }
 
-/**
- * Why the existing table differs from what `m` (a rendered `create`) makes, or null when it
- * matches: the same columns (name, type, not null, default, in order), the same constraints and
- * indexes (each valid, same definition), the same comment (tenant, type and plan hash), owned by
- * the migrator, row security enabled and forced, with exactly the one policy `tenant_fn.protect`
- * makes; logged, without a trigger or a rule, and granted as `tenant.record_type_placements` is
- * (the default privileges of the schema), with no grant on a column.
- */
-async function tableDifference(tx: Tx, m: RenderedMigration): Promise<string | null> {
-  const table = m.tableName;
-  const want = expectedOfCreate(m);
-  const have = await columnsOf(tx, table);
-  if (JSON.stringify(have) !== JSON.stringify(want.columns)) return 'columns';
-  const indexes = await tx.unsafe(
-    `select c.relname::text as name, pg_get_indexdef(i.indexrelid) as def, i.indisvalid as valid
-       from pg_index i
-       join pg_class c on c.oid = i.indexrelid
-       join pg_class t on t.oid = i.indrelid
-       join pg_namespace n on n.oid = t.relnamespace
-      where n.nspname = 'tenant' and t.relname = $1
-      order by c.relname`,
-    [table],
-  );
-  const haveIndexes = indexes.map((r) => ({ name: String(r.name), def: String(r.def) }));
-  haveIndexes.sort(byName);
-  if (indexes.some((r) => r.valid !== true)) return 'indexes';
-  if (JSON.stringify(haveIndexes) !== JSON.stringify(want.indexes)) return 'indexes';
-  // Not-null constraints have rows here from PostgreSQL 18 on; the columns above cover them.
-  const constraints = await tx.unsafe(
-    `select r.conname::text as name, pg_get_constraintdef(r.oid) as def
-       from pg_constraint r
-       join pg_class c on c.oid = r.conrelid
-       join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = 'tenant' and c.relname = $1 and r.contype <> 'n'`,
-    [table],
-  );
-  const haveConstraints = constraints.map((r) => ({ name: String(r.name), def: String(r.def) }));
-  haveConstraints.sort(byName);
-  if (JSON.stringify(haveConstraints) !== JSON.stringify(want.constraints)) return 'constraints';
+/** What the catalog says of a table itself; `same_policy`, `same_grants` as the placements' are. */
+async function relationOf(tx: Tx, table: string) {
   const [rel] = await tx.unsafe(
     `select obj_description(c.oid, 'pg_class') as comment, c.relrowsecurity as rls,
             c.relforcerowsecurity as forced, pg_get_userbyid(c.relowner)::text as owner,
@@ -513,11 +518,55 @@ async function tableDifference(tx: Tx, m: RenderedMigration): Promise<string | n
       where n.nspname = 'tenant' and c.relname = $1`,
     [table],
   );
-  if (rel?.comment !== want.comment) return 'comment';
+  return rel;
+}
+
+/**
+ * What no generated table may lack: row security enabled and forced, exactly the one policy
+ * `tenant_fn.protect` makes, the migrator as its owner, and logged (a publication takes no other).
+ */
+function guardDifference(rel: Awaited<ReturnType<typeof relationOf>>): string | null {
   if (rel?.rls !== true || rel?.forced !== true) return 'row security';
   if (rel?.policies !== 1 || rel?.same_policy !== 1) return 'policy';
   if (rel?.owner !== 'erp_migrator') return 'owner';
   if (rel?.logged !== true) return 'persistence';
+  return null;
+}
+
+/**
+ * Why the existing table differs from what `m` (a rendered `create`) makes, or null when it
+ * matches: the same columns (name, type, not null, default, in order), the same constraints and
+ * indexes (each valid, same definition), the same comment (tenant, type and plan hash), owned by
+ * the migrator, row security enabled and forced, with exactly the one policy `tenant_fn.protect`
+ * makes; logged, without a trigger or a rule, and granted as `tenant.record_type_placements` is
+ * (the default privileges of the schema), with no grant on a column.
+ */
+async function tableDifference(tx: Tx, m: RenderedMigration): Promise<string | null> {
+  const table = m.tableName;
+  const want = expectedOfCreate(m);
+  const have = await columnsOf(tx, table);
+  if (JSON.stringify(have) !== JSON.stringify(want.columns)) return 'columns';
+  const indexes = await indexesOf(tx, table);
+  const haveIndexes = indexes.map(({ name, def }) => ({ name, def }));
+  haveIndexes.sort(byName);
+  if (indexes.some((index) => !index.valid)) return 'indexes';
+  if (JSON.stringify(haveIndexes) !== JSON.stringify(want.indexes)) return 'indexes';
+  // Not-null constraints have rows here from PostgreSQL 18 on; the columns above cover them.
+  const constraints = await tx.unsafe(
+    `select r.conname::text as name, pg_get_constraintdef(r.oid) as def
+       from pg_constraint r
+       join pg_class c on c.oid = r.conrelid
+       join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'tenant' and c.relname = $1 and r.contype <> 'n'`,
+    [table],
+  );
+  const haveConstraints = constraints.map((r) => ({ name: String(r.name), def: String(r.def) }));
+  haveConstraints.sort(byName);
+  if (JSON.stringify(haveConstraints) !== JSON.stringify(want.constraints)) return 'constraints';
+  const rel = await relationOf(tx, table);
+  if (rel?.comment !== want.comment) return 'comment';
+  const guard = guardDifference(rel);
+  if (guard !== null) return guard;
   if (rel?.triggers !== 0 || rel?.rules !== false) return 'triggers or rules';
   if (rel?.same_grants !== true || rel?.column_grants !== 0) return 'grants';
   return null;
@@ -550,6 +599,16 @@ async function recorded(
   return row?.found === true;
 }
 
+/** Whether the ledger holds the `create` of the type's table: the phase made it, and never drops one. */
+async function madeBefore(tx: Tx, s: Settings, tenantId: string, typeId: string) {
+  const [row] = await tx.unsafe(
+    `select exists (select from ${quoteIdent(s.schema)}.generated_migrations
+                     where tenant_id = $1 and type_id = $2 and kind = 'create') as found`,
+    [tenantId, typeId],
+  );
+  return row?.found === true;
+}
+
 async function record(
   tx: Tx,
   s: Settings,
@@ -570,7 +629,8 @@ async function record(
 
 const PLACEMENT = `select tenant_id::text as tenant_id, type_id::text as type_id, state, table_name, plan
     from tenant.record_type_placements where type_id = $1`;
-const COLUMN_ROWS = `select field_id::text as field_id, state, index_state, index_attempts
+const COLUMN_ROWS = `select field_id::text as field_id, kind, text_class, state, index_state,
+         index_attempts
     from tenant.record_type_columns where type_id = $1 order by field_id`;
 
 async function readPlacement(tx: Tx, typeId: string, tenant: string): Promise<Placement | null> {
@@ -588,6 +648,53 @@ function planOf(p: Placement, tenant: string): { plan: TypeTablePlan; table: str
     throw new GeneratedApplyError('plan_type_mismatch', 'the plan names another type');
   }
   return { plan, table: generatedTableName(tenant, plan.typeId) };
+}
+
+/**
+ * The column rows of a type, held against its plan before anything is rendered from it: each is a
+ * field of the plan, and one whose column was made (it left `requested`) has the plan's kind and
+ * text flag, for a column never changes.
+ */
+async function readColumnRows(tx: Tx, plan: TypeTablePlan): Promise<ColumnRow[]> {
+  const rows = (await tx.unsafe(COLUMN_ROWS, [plan.typeId])) as unknown as ColumnRow[];
+  const planned = new Map(plan.columns.map((c) => [c.fieldId, c]));
+  for (const row of rows) {
+    const c = planned.get(row.field_id);
+    if (!c) {
+      throw new GeneratedApplyError('plan_mismatch', 'a column outside the plan', row.field_id);
+    }
+    if (row.state !== 'requested' && (c.kind !== row.kind || c.text !== row.text_class)) {
+      throw new GeneratedApplyError(
+        'plan_mismatch',
+        'the plan differs from a made column',
+        row.field_id,
+      );
+    }
+  }
+  return rows;
+}
+
+/** Sets the column rows of `fields` whose column was just made, or found, from the plan. */
+async function columnsMade(
+  tx: Tx,
+  plan: TypeTablePlan,
+  fields: readonly string[],
+  state: 'added' | 'live',
+): Promise<void> {
+  const made = plan.columns.filter((c) => fields.includes(c.fieldId));
+  await tx.unsafe(
+    `update tenant.record_type_columns r
+        set state = $5, kind = c.kind, text_class = r.field_id::text = any ($4::text[])
+       from unnest($2::text[], $3::text[]) as c (field_id, kind)
+      where r.type_id = $1 and r.state = 'requested' and r.field_id::text = c.field_id`,
+    [
+      plan.typeId,
+      made.map((c) => c.fieldId),
+      made.map((c) => c.kind),
+      made.filter((c) => c.text).map((c) => c.fieldId),
+      state,
+    ],
+  );
 }
 
 /** The table of a placement that has one: the name must be the transaction tenant's. */
@@ -641,11 +748,138 @@ const INDEXED_KINDS = new Set(['text', 'numeric', 'money', 'date', 'timestamptz'
 type Step =
   | { kind: 'no placement' }
   | { kind: 'no table'; state: string }
+  | { kind: 'at the cap'; tables: number }
   | { kind: 'table'; applied: string | null; adopted: boolean };
 
+/** The rendered indexes of a field that is `indexed` in the plan (2.5): one, or two for a text. */
+function indexVariants(tenantId: string, plan: TypeTablePlan, fieldId: string) {
+  const c = plan.columns.find((x) => x.fieldId === fieldId);
+  const input = { tenantId, plan, fieldId, n: 1 };
+  const variants = [renderIndex(input)];
+  if (c?.kind === 'text' && c.text) variants.push(renderIndex({ ...input, variant: 'sort' }));
+  return variants;
+}
+
+/** The name and the `pg_get_indexdef` text of the index an `index` migration builds. */
+function expectedOfIndex(m: RenderedMigration): { name: string; def: string } {
+  const want = expectedIndexDef(m.sql.split('\n').slice(1).join('\n').replace(/;\s*$/, ''));
+  if (!want || want.name !== indexNameOf(m)) {
+    throw new GeneratedApplyError('index_mismatch', 'rendered index outside the pattern');
+  }
+  return want;
+}
+
 /**
- * `create` (placement `planned`), in the transaction `tx`: the ledger name written, if any, and
- * whether the table was there already.
+ * The table of a type that is prepared again, made by the `create` the ledger holds (`m` is what
+ * the plan would create now: the types of its columns come from there). It must still be what
+ * `guardDifference` asks, with the key `(tenant_id, id)`, and a column of the plan it has must have
+ * the plan's type; then the columns it lacks are added by one `columns` migration. Answers the
+ * ledger name written, if any, and the `indexed` fields that lack an index: those are built later,
+ * as any other. Nothing is dropped, and what the table has beyond the plan stays.
+ */
+async function keepTable(
+  tx: Tx,
+  s: Locked,
+  tenant: string,
+  plan: TypeTablePlan,
+  m: RenderedMigration,
+  n: number,
+  indexed: readonly string[],
+): Promise<{ applied: string | null; unindexed: string[] }> {
+  const table = m.tableName;
+  const differs = (why: string, fieldId?: string): never => {
+    throw new GeneratedApplyError('table_mismatch', `the kept table differs (${why})`, fieldId);
+  };
+  if (!(await tableExists(tx, table))) {
+    throw new GeneratedApplyError('table_missing', 'the ledger has a table that does not exist');
+  }
+  const guard = guardDifference(await relationOf(tx, table));
+  if (guard !== null) differs(guard);
+  const have = await indexesOf(tx, table);
+  const [key] = await tx.unsafe(
+    `select pg_get_constraintdef(r.oid) as def
+       from pg_constraint r
+       join pg_class c on c.oid = r.conrelid
+       join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'tenant' and c.relname = $1 and r.contype = 'p'`,
+    [table],
+  );
+  if (key?.def !== 'PRIMARY KEY (tenant_id, id)') differs('primary key');
+
+  const types = new Map((await columnsOf(tx, table)).map((c) => [c.name, c.type]));
+  const wanted = expectedOfCreate(m).columns;
+  const missing: string[] = [];
+  for (const { fieldId } of plan.columns) {
+    const column = fieldColumn(fieldId);
+    // One column, or two for money: all there, or none.
+    const own = wanted.filter((c) => c.name === column || c.name === `${column}_currency`);
+    if (own.every((c) => !types.has(c.name))) missing.push(fieldId);
+    else if (own.some((c) => types.get(c.name) !== c.type)) differs('columns', fieldId);
+  }
+  const unindexed: string[] = [];
+  for (const fieldId of indexed) {
+    for (const variant of indexVariants(tenant, plan, fieldId)) {
+      const want = expectedOfIndex(variant);
+      const found = have.find((index) => index.name === want.name);
+      // An index is named by its field's place in the plan: one of another field has the name.
+      if (found?.valid && found.def !== want.def) {
+        throw new GeneratedApplyError('index_mismatch', 'an index of that name differs', fieldId);
+      }
+      if (!found?.valid && !unindexed.includes(fieldId)) unindexed.push(fieldId);
+    }
+  }
+  if (missing.length === 0) return { applied: null, unindexed };
+  const columns = renderColumns({ tenantId: tenant, plan, fieldIds: missing, n });
+  if (columns.tableName !== table) differs('rendered table');
+  await tx.unsafe(columns.sql).simple();
+  await record(tx, s, tenant, plan.typeId, columns);
+  return { applied: columns.name, unindexed };
+}
+
+/**
+ * The column rows of a type whose table was just made or kept: every one of the plan ends `live`.
+ * One that an earlier move left `added` or `filling` goes there in the steps 3301 allows. An index
+ * the table has is `ready`, one it lacks (`unindexed`) `requested` with new attempts, and a request
+ * left by an earlier plan for a field that this one does not index is taken back.
+ */
+async function settleRows(
+  tx: Tx,
+  plan: TypeTablePlan,
+  indexed: readonly string[],
+  unindexed: readonly string[],
+): Promise<void> {
+  const fields = plan.columns.map((c) => c.fieldId);
+  await columnsMade(tx, plan, fields, 'live');
+  for (const [from, to] of [
+    ['added', 'filling'],
+    ['filling', 'live'],
+  ] as const) {
+    await tx.unsafe(
+      `update tenant.record_type_columns set state = $3 where type_id = $1 and state = $2`,
+      [plan.typeId, from, to],
+    );
+  }
+  const setIndex = (to: string, from: readonly string[], ids: readonly string[]) =>
+    tx.unsafe(
+      `update tenant.record_type_columns
+          set index_state = $2, index_attempts = case when $2 = 'requested' then 0 else index_attempts end
+        where type_id = $1 and index_state = any ($3::text[]) and field_id::text = any ($4::text[])`,
+      [plan.typeId, to, [...from], [...ids]],
+    );
+  const others = fields.filter((id) => !indexed.includes(id));
+  const there = indexed.filter((id) => !unindexed.includes(id));
+  await setIndex('ready', ['none', 'requested', 'failed'], there);
+  await setIndex('failed', ['ready'], unindexed);
+  await setIndex('requested', ['none', 'requested', 'failed'], unindexed);
+  await setIndex('requested', ['failed'], others);
+  await setIndex('none', ['requested'], others);
+}
+
+/**
+ * `create` (placement `planned`), in the transaction `tx`: makes the table, or keeps the one an
+ * earlier preparation made (`keepTable`), then sets the states. Answers the ledger name written, if
+ * any, and whether the table was there without a ledger row; or that the database is at its cap,
+ * which is written on the placement and leaves everything else as it is.
  */
 async function applyCreate(
   tx: Tx,
@@ -657,43 +891,53 @@ async function applyCreate(
 ): Promise<Step> {
   const { plan, table } = planOf(p, tenant);
   const n = await nextN(tx, s, table);
-  item.name = `g_${table}_create_${n}`;
+  const kept = await madeBefore(tx, s, tenant, plan.typeId);
+  item.name = `g_${table}_${kept ? 'columns' : 'create'}_${n}`;
   if (!base) throw new GeneratedApplyError('records_table_missing', 'no json records table');
+  const rows = await readColumnRows(tx, plan);
+  const rowless = plan.columns.find((c) => !rows.some((row) => row.field_id === c.fieldId));
+  if (rowless) {
+    // The copy fills the columns that have a `live` row: this one would stay empty unseen.
+    throw new GeneratedApplyError('plan_mismatch', 'a field without a row', rowless.fieldId);
+  }
   const m = renderCreate({ tenantId: tenant, plan, base, n });
   if (m.tableName !== table) throw new GeneratedApplyError('table_mismatch', 'rendered table');
-  const adopted = await tableExists(tx, table);
-  if (adopted) {
-    // Stop point (c): a table without its ledger row.
-    const why = await tableDifference(tx, m);
-    if (why !== null) {
-      throw new GeneratedApplyError('table_mismatch', `the existing table differs (${why})`);
-    }
-  } else {
-    await tx.unsafe(m.sql).simple();
-  }
-  const known = await recorded(tx, s, tenant, plan.typeId, m.sql);
-  if (!known) await record(tx, s, tenant, plan.typeId, m);
-  await tx.unsafe(
-    `update tenant.record_type_placements
-        set state = 'created', table_name = $2, table_created_at = now()
-      where type_id = $1`,
-    [plan.typeId, table],
-  );
-  const fields = plan.columns.map((c) => c.fieldId);
   const indexed = plan.columns
     .filter((c) => c.indexed && INDEXED_KINDS.has(c.kind))
     .map((c) => c.fieldId);
+  let applied: string | null = m.name;
+  let adopted = false;
+  let unindexed: string[] = [];
+  if (kept) {
+    ({ applied, unindexed } = await keepTable(tx, s, tenant, plan, m, n, indexed));
+  } else {
+    adopted = await tableExists(tx, table);
+    if (adopted) {
+      // Stop point (c): a table without its ledger row.
+      const why = await tableDifference(tx, m);
+      if (why !== null) {
+        throw new GeneratedApplyError('table_mismatch', `the existing table differs (${why})`);
+      }
+    } else {
+      // Under the lock of the database, so no other phase makes one between the count and this.
+      const tables = (await generatedTables(tx)).length;
+      if (tables >= s.maxTables) {
+        await keepError(tx, plan.typeId, { code: 'table_cap' });
+        return { kind: 'at the cap', tables };
+      }
+      await tx.unsafe(m.sql).simple();
+    }
+    await record(tx, s, tenant, plan.typeId, m);
+  }
   await tx.unsafe(
-    `update tenant.record_type_columns set state = 'live'
-      where type_id = $1 and state = 'requested' and field_id::text = any ($2::text[])`,
-    [plan.typeId, fields],
+    `update tenant.record_type_placements
+        set state = 'created', table_name = $2,
+            table_created_at = case when $3 then coalesce(table_created_at, now()) else now() end
+      where type_id = $1`,
+    [plan.typeId, table, kept],
   );
-  await tx.unsafe(
-    `update tenant.record_type_columns set index_state = 'ready'
-      where type_id = $1 and index_state <> 'ready' and field_id::text = any ($2::text[])`,
-    [plan.typeId, indexed],
-  );
-  return { kind: 'table', applied: known ? null : m.name, adopted };
+  await settleRows(tx, plan, indexed, unindexed);
+  return { kind: 'table', applied, adopted };
 }
 
 /**
@@ -711,14 +955,11 @@ async function applyColumns(
   const { plan, table } = await existingTable(tx, p, tenant);
   const n = await nextN(tx, s, table);
   item.name = `g_${table}_columns_${n}`;
+  await readColumnRows(tx, plan);
   const m = renderColumns({ tenantId: tenant, plan, fieldIds: requested, n });
   await tx.unsafe(m.sql).simple();
   await record(tx, s, tenant, plan.typeId, m);
-  await tx.unsafe(
-    `update tenant.record_type_columns set state = 'added'
-      where type_id = $1 and state = 'requested' and field_id::text = any ($2::text[])`,
-    [plan.typeId, requested],
-  );
+  await columnsMade(tx, plan, requested, 'added');
   return m.name;
 }
 
@@ -735,18 +976,14 @@ async function indexWork(sql: postgres.Sql, s: Locked, row: PendingRow): Promise
     if (!p || p.table_name === null || p.state === 'planned') return [];
     const { plan } = await existingTable(tx, p, tenant);
     const columns = (await tx.unsafe(COLUMN_ROWS, [row.typeId])) as unknown as ColumnRow[];
+    const asked = columns.filter((c) => c.index_state === 'requested' && c.state !== 'requested');
+    if (asked.length === 0) return [];
+    await readColumnRows(tx, plan);
     const work: IndexWork[] = [];
-    for (const c of columns) {
-      if (c.index_state !== 'requested' || c.state === 'requested') continue;
-      const planned = plan.columns.find((x) => x.fieldId === c.field_id);
-      const variants: RenderedMigration[] = [];
+    for (const c of asked) {
+      let variants: RenderedMigration[];
       try {
-        variants.push(renderIndex({ tenantId: tenant, plan, fieldId: c.field_id, n: 1 }));
-        if (planned?.kind === 'text' && planned.text) {
-          variants.push(
-            renderIndex({ tenantId: tenant, plan, fieldId: c.field_id, n: 1, variant: 'sort' }),
-          );
-        }
+        variants = indexVariants(tenant, plan, c.field_id);
       } catch (e) {
         if (e instanceof GeneratedPlanError) {
           throw new GeneratedApplyError(e.code, e.message, c.field_id);
@@ -790,10 +1027,7 @@ export async function runAlone(sql: postgres.Sql, session: LockedSession, text: 
  */
 async function buildIndex(sql: postgres.Sql, s: Locked, m: RenderedMigration): Promise<boolean> {
   const name = indexNameOf(m);
-  const want = expectedIndexDef(m.sql.split('\n').slice(1).join('\n').replace(/;\s*$/, ''));
-  if (!want || want.name !== name) {
-    throw new GeneratedApplyError('index_mismatch', 'rendered index outside the pattern');
-  }
+  const want = expectedOfIndex(m);
   let have = await indexOf(sql, name);
   if (!have?.valid) {
     await retrying(s, m.name, async () => {
@@ -889,8 +1123,10 @@ async function applyIndexes(
       try {
         name = `g_${variant.tableName}_index_${await nextN(sql, s, variant.tableName)}`;
         const done = await recorded(sql, s, row.tenantId, row.typeId, variant.sql);
-        building = !done;
-        const valid = done || (await buildIndex(sql, s, variant));
+        // Also one the ledger has: an index that is gone since is built again (`buildIndex` leaves
+        // one that is there), and its row says `ready` only when it stands.
+        building = true;
+        const valid = await buildIndex(sql, s, variant);
         building = false;
         if (!valid) {
           const { attempts, failed } = await indexFailed(sql, s, row, item.fieldId);
@@ -1026,7 +1262,12 @@ async function applyOne(
     }
   } else if (step) {
     const why = step.kind === 'no table' ? `placement ${step.state}` : step.kind;
-    s.log(`migrate: generated ${label} skipped: ${why}`);
+    s.log(
+      step.kind === 'at the cap'
+        ? `migrate: generated ${label} waits: its database has ${step.tables} generated tables, ` +
+            `${s.maxTables} are allowed`
+        : `migrate: generated ${label} skipped: ${why}`,
+    );
   }
   // The platform row, as the migrator, after the tenant's work committed (stop point (a)). It only
   // mirrors the tenant's rows, so no lock is waited for twice here: the next run writes it.
@@ -1066,6 +1307,21 @@ async function applyOne(
   return metLock;
 }
 
+/**
+ * The most generated tables staff allow in one database. Without the row of the settings nothing is
+ * allowed: no table is made until it is there again.
+ */
+async function maxTablesOf(platform: postgres.Sql, s: Settings): Promise<number> {
+  const [row] = await retrying(s, 'platform read', () =>
+    onPlatform(platform, s, (tx) =>
+      tx.unsafe(
+        'select max_tables_per_database as max from platform.record_type_move_settings where id = 1',
+      ),
+    ),
+  );
+  return Number(row?.max ?? 0);
+}
+
 /** The name an item that failed before rendering is known by. */
 function nameOf(tenantId: string, typeId: string): string {
   try {
@@ -1077,18 +1333,6 @@ function nameOf(tenantId: string, typeId: string): string {
 
 // ---------------------------------------------------------------------------------------------
 // System-column parity (2.5, last paragraph; 2.6 kind `parity`)
-
-/** The generated tables of this database, by the catalog (schema `tenant`, `rt_m_<40 hex>`). */
-async function generatedTables(sql: postgres.Sql): Promise<string[]> {
-  const rows = await sql.unsafe(
-    `select c.relname::text as name
-       from pg_class c join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = 'tenant' and c.relkind in ('r', 'p')
-        and c.relname ~ '^rt_m_[0-9a-f]{40}$'
-      order by 1`,
-  );
-  return rows.map((r) => String(r.name));
-}
 
 /**
  * The tenants of this database whose tables parity looks at: those with a row in
@@ -1244,12 +1488,13 @@ async function applyDatabase(
   const sql = connect(url);
   try {
     await withTryLock(sql, `erp:migrate:${s.schema}`, async (lockHolder) => {
-      const locked: Locked = { ...s, lockHolder, builds: { gaveUp: false } };
       await ensureMetaTables(sql, s.schema);
       if (!(await tableExistsIn(sql, 'tenant', 'record_type_placements'))) {
         s.log(`migrate: generated: ${database} has no placements table; ${rows.length} skipped`);
         return;
       }
+      const maxTables = rows.length > 0 ? await maxTablesOf(platform, s) : 0;
+      const locked: Locked = { ...s, lockHolder, maxTables, builds: { gaveUp: false } };
       const base = await readBaseColumns(sql);
       const metLock = new Set<string>();
       for (const row of rows) {
