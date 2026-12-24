@@ -5,8 +5,9 @@ Branch `claude/final-build-timpvg`; push to no other. Spec `autobuild/SPEC.md`, 
 ## Where it stands
 
 - Steps 01 to 06 and 05a (7 of 12): built, each reviewed by an agent that did not see the build, gate passed, pushed. Nothing is unreviewed; no agent is running when this is written.
-- Merged on 24 December: TIMPV1 8858454a1, which holds main f1fd90d20 (`f90d80f1b`). After it: typecheck, lint, check 0; 1,127 tests of the sources pass; K1 with `--gate` 0 leaks.
-  `intake/decide/speed.test.ts` (another track) was red once in a wide run (2.7 s of 2 s CPU time) and passed alone twice.
+- TIMPVGS07 is issued and half built; its first builder was stopped by the account's limit. What it left is on the branch only once its gate passes.
+- Merged on 24 December: TIMPV1 8858454a1 (`f90d80f1b`), then main 42dad6d6b, which holds TIMPV1 (pull request 154). After it: typecheck, lint, check 0; 4,116 tests of
+  connectors, intake, contract, config and i18n pass; K1 with `--gate` 0 leaks, 3,490 cases.
 
 ## Next, in order
 
@@ -17,7 +18,7 @@ Branch `claude/final-build-timpvg`; push to no other. Spec `autobuild/SPEC.md`, 
 ## Rulings not yet built (chain session)
 
 - "intake.google_sheets and intake.google_contacts are granted to no workspace before TIMPVH is in main": in HUMAN_TODO `12.TIMPVG-1` and DECISIONS (S05a), and once more in the Deploy line of "ready".
-- "do NOT merge main until TIMPV1 is in main" is written to us; before that merge only TIMPV1's branch `claude/final-build-timpv1`, when the chain sends its head.
+- TIMPV1 is in main. Main is merged again only when the chain asks, between two steps.
 - No sixth full run on the old machine: if the shared run is red again only in files outside the track that pass alone, report the figures (`uptime`, `free -m`, `df -h /`,
   databases, tenants, own processes); the place goes to a fresh session on this branch.
 - "ready" goes to the chain with a Deploy line; then no merge and no push until it writes "at the head, merge main". No pull request by the track, no hosted migration, no key, no live call.
