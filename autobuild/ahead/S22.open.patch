@@ -1,13 +1,547 @@
-diff --git a/autobuild/steps/tui05-iso-inner.sh b/autobuild/steps/tui05-iso-inner.sh
-index 7a5b215e9..793cb849e 100644
---- a/autobuild/steps/tui05-iso-inner.sh
-+++ b/autobuild/steps/tui05-iso-inner.sh
-@@ -18,6 +18,8 @@ try:
-     fcntl.ioctl(s,0x8916,struct.pack('16sHH4s8x',b'away0',2,0,socket.inet_aton('10.99.0.2')))
- except OSError as e: print('iso: only lo:',e)
- P
-+# A name is refused at once, as with `lo` alone: nothing listens on this port of the namespace.
-+mkdir -p "$ISO_DIR"; echo "nameserver 127.0.0.1" > "$ISO_DIR/resolv.conf"; mount --bind "$ISO_DIR/resolv.conf" "$(readlink -f /etc/resolv.conf)"
- rm -rf "$ISO_DIR/up" "$ISO_DIR/work"; mkdir -p "$ISO_DIR/up" "$ISO_DIR/work" "$ISO_DIR/tmp"
- mount -t overlay overlay -o "lowerdir=$repo,upperdir=$ISO_DIR/up,workdir=$ISO_DIR/work" $repo
- mkdir -p "$ISO_DIR/dottmp" $repo/.tmp; mount --bind "$ISO_DIR/dottmp" $repo/.tmp
+diff --git a/autobuild/reports/TUI05S22b.review.md b/autobuild/reports/TUI05S22b.review.md
+new file mode 100644
+index 000000000..f66234ed3
+--- /dev/null
++++ b/autobuild/reports/TUI05S22b.review.md
+@@ -0,0 +1,3 @@
++TUI05S22b review (R22b): in progress
++
++Verify: shared run, not run yet
+diff --git a/packages/builder/src/Builder.tsx b/packages/builder/src/Builder.tsx
+index fdd441507..a0cf20c9f 100644
+--- a/packages/builder/src/Builder.tsx
++++ b/packages/builder/src/Builder.tsx
+@@ -249,8 +249,17 @@ export function Builder({
+               roles={draftRoles}
+               colors={themeColors}
+             />
+-          ) : section ? (
+-            <section.Component />
++          ) : null}
++          {section && !(previewing && previewApi) ? (
++            // Out of sight and reach behind a proposal, but not gone: what is half typed in one of
++            // its forms is there again after "Discard".
++            <div
++              data-slot="builder-section"
++              hidden={proposed}
++              className={proposed ? '' : 'contents'}
++            >
++              <section.Component />
++            </div>
+           ) : null}
+           {assist.drawer}
+         </div>
+diff --git a/packages/builder/src/assist/ProposalView.tsx b/packages/builder/src/assist/ProposalView.tsx
+index 550858479..8f6afc0d2 100644
+--- a/packages/builder/src/assist/ProposalView.tsx
++++ b/packages/builder/src/assist/ProposalView.tsx
+@@ -8,7 +8,7 @@ import { useEffect, useId, useRef } from 'react';
+ import { useBuilder } from '../context.tsx';
+ import type { OpenProposal } from './AssistPanel.tsx';
+ import { type ChangedPart, changesOf, type ProposedChange } from './changes.ts';
+-import { uncovers } from './issues.ts';
++import { atObjects, uncovers } from './issues.ts';
+ import { Issues, useBlockName, useSentence } from './parts.tsx';
+ import { settingsIssues } from './validate.ts';
+ 
+@@ -38,7 +38,7 @@ export default function ProposalView({ open, onEdit, onDiscard }: ProposalViewPr
+   const changes = changesOf(proposal.ops, base, proposal.doc as OpenProposal['base']['doc']);
+   // The server's problems, the blocks its schema cannot judge and what would be uncovered.
+   const issues = [
+-    ...proposal.issues,
++    ...atObjects(proposal.issues, proposal.ops),
+     ...settingsIssues(registry, base, proposal),
+     ...uncovers(proposal.ops, base, proposal.doc as OpenProposal['base']['doc']),
+   ];
+@@ -89,22 +89,19 @@ export default function ProposalView({ open, onEdit, onDiscard }: ProposalViewPr
+           {changes.map((change, i) => (
+             // The operations of one proposal never change their places.
+             <li key={i} data-op={change.op} data-kind={change.kind} className="break-words">
+-              <span dir="auto">{said(change)}</span>
+-              {change.oldName ? (
+-                <p
+-                  data-slot="assist-old-name"
+-                  dir="auto"
+-                  className="m-0 text-sm text-muted-foreground"
+-                >
++              <span>{said(change)}</span>
++              {/* The same when only its name in another language changes: then nothing is said. */}
++              {change.oldName && shownName(change.oldName) !== shownName(change.name) ? (
++                <p data-slot="assist-old-name" className="m-0 text-sm text-muted-foreground">
+                   {sentence('assist.op.oldName', { name: shownName(change.oldName) })}
+                 </p>
+               ) : null}
+-              {change.parts ? (
++              {change.parts && LISTS.some((list) => change.parts?.[list].length) ? (
+                 <ul data-slot="assist-parts" className="m-0 ps-5 text-sm text-muted-foreground">
+                   {LISTS.map((list) => {
+                     const parts = change.parts?.[list] ?? [];
+                     return parts.length > 0 ? (
+-                      <li key={list} data-list={list} dir="auto">
++                      <li key={list} data-list={list}>
+                         {t(`assist.parts.${list}`, { names: parts.map(partName).join(', ') })}
+                       </li>
+                     ) : null;
+diff --git a/packages/builder/src/assist/entry.tsx b/packages/builder/src/assist/entry.tsx
+index cfef8ad79..92dc597da 100644
+--- a/packages/builder/src/assist/entry.tsx
++++ b/packages/builder/src/assist/entry.tsx
+@@ -95,14 +95,18 @@ export function useAssist(entry: AssistEntry) {
+   const owner = useRef<string | null>(null);
+   const button = useRef<HTMLButtonElement>(null);
+ 
+-  /** Takes note of who is signed in; false: another one than before, and all of theirs is gone. */
++  /**
++   * Takes note of who is signed in; false: another one than before, and all of theirs is gone. What
++   * was kept while it was not known who that was goes too: it may be somebody else's.
++   */
+   const see = useCallback((id: string | null): boolean => {
+     if (id === null) return true;
+     const before = owner.current;
+     owner.current = id;
+-    if (before === null || before === id) return true;
++    if (before === id) return true;
+     setKept(null);
+     setAnswer(null);
++    if (before === null) return true;
+     setDrawer(null);
+     return false;
+   }, []);
+@@ -127,7 +131,12 @@ export function useAssist(entry: AssistEntry) {
+   useEffect(() => {
+     if (!holds) return;
+     const back = () => {
+-      if (document.visibilityState !== 'hidden') void stillMine();
++      if (document.visibilityState === 'hidden') return;
++      const unknown = owner.current === null;
++      void stillMine().then(() => {
++        // Words in an open drawer that nobody is known to have typed.
++        if (unknown && owner.current !== null) setDrawer(null);
++      });
+     };
+     window.addEventListener('focus', back);
+     document.addEventListener('visibilitychange', back);
+@@ -143,9 +152,7 @@ export function useAssist(entry: AssistEntry) {
+   const openDrawer = async () => {
+     // What was kept is shown only to the one who typed it: not when it was not known by then who
+     // that was.
+-    const unknown = owner.current === null;
+-    if (kept || unknown) await stillMine();
+-    if (unknown && owner.current !== null) setKept(null);
++    if (kept || owner.current === null) await stillMine();
+     returnTo.current = button.current;
+     setDrawer({ Panel });
+   };
+diff --git a/packages/builder/src/assist/issues.ts b/packages/builder/src/assist/issues.ts
+index 1d84207e9..2cbe6beb7 100644
+--- a/packages/builder/src/assist/issues.ts
++++ b/packages/builder/src/assist/issues.ts
+@@ -1,7 +1,7 @@
+ // The problems of a proposal that the server does not report, and the group each problem is shown
+ // in. What uncovers something is found on the effective objects, before and after.
+ import type { ConfigDoc, DraftOp } from '@erp/config';
+-import type { DraftState } from '../source.ts';
++import type { DraftIssue, DraftState } from '../source.ts';
+ import {
+   alikeBlocks,
+   type HeldBlock,
+@@ -177,3 +177,23 @@ const GROUPS: ReadonlyMap<string, IssueGroup> = new Map([
+ export function issueGroup(code: string): IssueGroup {
+   return GROUPS.get(code) ?? 'draft';
+ }
++
++/**
++ * The issues with `ops.<n>` turned into the object that operation is about. The server counts in
++ * the list the model wrote: the operations it left out of `ops` are counted too, and each of them
++ * has an issue of its own at its place (group `left`), which stays as it is.
++ */
++export function atObjects(issues: readonly DraftIssue[], ops: readonly DraftOp[]): DraftIssue[] {
++  const at = ({ path }: DraftIssue): number => {
++    const n = /^ops\.(\d+)(?:\.|$)/.exec(path)?.[1];
++    return n === undefined ? -1 : Number(n);
++  };
++  const left = new Set(issues.filter((i) => issueGroup(i.code) === 'left').map(at));
++  return issues.map((issue) => {
++    const n = at(issue);
++    if (n < 0 || left.has(n)) return issue;
++    const op: unknown = ops[n - [...left].filter((l) => l >= 0 && l < n).length];
++    const id = isObject(op) ? (isObject(op.object) ? op.object.id : op.id) : undefined;
++    return typeof id === 'string' ? { ...issue, path: `objects.${id}` } : issue;
++  });
++}
+diff --git a/packages/builder/src/assist/parts.tsx b/packages/builder/src/assist/parts.tsx
+index 5b0f661a8..590337e2b 100644
+--- a/packages/builder/src/assist/parts.tsx
++++ b/packages/builder/src/assist/parts.tsx
+@@ -9,6 +9,7 @@ import { type IssueGroup, issueGroup } from './issues.ts';
+ import { blocksOf, type Entry, liveObjects, nameOf, textOf } from './objects.ts';
+ 
+ const GROUPS: readonly IssueGroup[] = ['stops', 'confirm', 'left', 'draft'];
++
+ /** The name of an object as the proposal or the draft has it, else its key; '' for neither. */
+ function calledBy(entry: Entry | undefined, language: string): string {
+   if (!entry) return '';
+@@ -71,7 +72,7 @@ export function Issues({ issues, base, doc }: IssuesProps) {
+     const [, id = '', , node = ''] = issue.path.split('.');
+     const entry = after.get(id) ?? before.get(id);
+     const block = blocksOf(entry?.body).get(node)?.node;
+-    const type = block ? blockName(textOf(block.type)) : '';
++    const type = blockName(textOf(block?.type));
+     const named = (of: Entry | undefined) => calledBy(of, i18n.language) || t('assist.kind.other');
+     // A problem of one block says which: only its own sentence names it already.
+     const where =
+@@ -83,7 +84,8 @@ export function Issues({ issues, base, doc }: IssuesProps) {
+         named(entry)
+       );
+     // The problem carries role ids; a person reads names, and the id of a role nobody has.
+-    const roles = 'roles' in issue && Array.isArray(issue.roles) ? (issue.roles as string[]) : [];
++    const roles =
++      'roles' in issue && Array.isArray(issue.roles) ? [...new Set(issue.roles.map(String))] : [];
+     // Every code that `issues.ts` puts into a group of its own has a text of its own.
+     const own = issueGroup(issue.code) === 'draft' ? 'other' : issue.code;
+     return sentence(`assist.issue.${own}`, {
+diff --git a/packages/builder/test/assist/panel.test.tsx b/packages/builder/test/assist/panel.test.tsx
+index 2b4185f9f..182526461 100644
+--- a/packages/builder/test/assist/panel.test.tsx
++++ b/packages/builder/test/assist/panel.test.tsx
+@@ -15,7 +15,7 @@ import {
+   type PageBody,
+ } from '@erp/config';
+ import { I18nextProvider, initI18n } from '@erp/i18n';
+-import { act, type ReactNode, useEffect } from 'react';
++import { act, type ReactElement, type ReactNode, useEffect } from 'react';
+ import { createRoot } from 'react-dom/client';
+ import { afterEach, describe, expect, it, vi } from 'vitest';
+ import {
+@@ -870,7 +870,10 @@ describe('the words and the answer belong to the person who asked', () => {
+ 
+   it('the answer the builder keeps goes with the person who asked', async () => {
+     const me = { id: 'user-a' };
+-    const seen: { answer?: unknown } = {};
++    type Drawn = ReactElement<{ children: ReactElement<{ open: unknown }> }>;
++    const seen: { proposal?: Drawn | null } = {};
++    /** What the element in place of the section is drawn from. */
++    const drawnFrom = () => seen.proposal?.props.children.props.open;
+     const state = { layers: [layer], doc: answerOf().doc, grants: allGrants() };
+     const proposal = { proposal: PROPOSAL, base: state };
+     const api = { me: { get: async () => ({ user: { id: me.id } }) } } as unknown as BuilderApi;
+@@ -887,7 +890,7 @@ describe('the words and the answer belong to the person who asked', () => {
+         openPageId: null,
+       });
+       useEffect(() => {
+-        seen.answer = assist.answer;
++        seen.proposal = assist.proposal as Drawn | null;
+       });
+       return (
+         <BuilderProvider value={{ store, api, source, features: ON } as never}>
+@@ -916,13 +919,17 @@ describe('the words and the answer belong to the person who asked', () => {
+     await type(o, 'x');
+     await press(propose(o));
+     expect(panel()).toBeNull();
+-    expect(seen.answer).toMatchObject({ proposal: PROPOSAL, request: { description: 'x' } });
++    expect(drawnFrom()).toMatchObject({
++      proposal: PROPOSAL,
++      base: state,
++      request: { description: 'x' },
++    });
+     me.id = 'user-b';
+     await act(async () => {
+       window.dispatchEvent(new Event('focus'));
+     });
+     await settle();
+-    expect(seen.answer).toBeNull();
++    expect(seen.proposal).toBeNull();
+   });
+ 
+   it('words typed while it was not known who is signed in are not shown once it is', async () => {
+@@ -940,6 +947,28 @@ describe('the words and the answer belong to the person who asked', () => {
+     expect(textbox(o).value).toBe('');
+   });
+ 
++  it.each([
++    ['closed', false],
++    ['open', true],
++  ])(
++    'the same for a drawer that is %s when somebody comes back to this tab',
++    async (_name, stays) => {
++      const o = await open({ meDown: true });
++      await describeIt(o);
++      await type(o, 'Words of A');
++      if (!stays) await press(get('button', o.t('assist.cancel')));
++      o.me.down = false;
++      o.me.id = 'user-b';
++      await act(async () => {
++        window.dispatchEvent(new Event('focus'));
++      });
++      await settle();
++      expect(panel()).toBeNull();
++      await describeIt(o);
++      expect(textbox(o).value).toBe('');
++    },
++  );
++
+   it('who is signed in cannot be asked: the words stay', async () => {
+     const o = await open();
+     await describeIt(o);
+diff --git a/packages/builder/test/assist/proposal.test.tsx b/packages/builder/test/assist/proposal.test.tsx
+index 4a1f8b0a7..eeaf0e062 100644
+--- a/packages/builder/test/assist/proposal.test.tsx
++++ b/packages/builder/test/assist/proposal.test.tsx
+@@ -10,7 +10,7 @@ import { I18nextProvider, initI18n } from '@erp/i18n';
+ import { act } from 'react';
+ import { createRoot } from 'react-dom/client';
+ import { afterEach, describe, expect, it, vi } from 'vitest';
+-import { allGrants, Builder, type BuilderApi, type PreviewApi } from '../../src';
++import { allGrants, Builder, type BuilderApi, type PreviewApi, tenantSource } from '../../src';
+ import { i18n as english } from '../forms/helpers.tsx';
+ 
+ const loads = vi.hoisted(() => ({ view: 0, fail: false }));
+@@ -102,6 +102,8 @@ const retitle = (title: string, more: object = {}) => ({
+ interface Given {
+   lang?: I18n;
+   previewApi?: PreviewApi;
++  /** `me.get` fails from the start; the source then says its features itself. */
++  meDown?: boolean;
+ }
+ type Question = {
+   input: Record<string, unknown>;
+@@ -127,7 +129,7 @@ const settle = async (ms = 0) => {
+ };
+ 
+ async function open(given: Given = {}) {
+-  const me = { id: 'user-a' as string };
++  const me = { id: 'user-a', down: given.meDown === true };
+   const questions: Question[] = [];
+   const called: string[] = [];
+   const app = createRequire(join(import.meta.dirname, '../../../../apps/client/package.json'));
+@@ -141,6 +143,7 @@ async function open(given: Given = {}) {
+       const name = path.join('.');
+       called.push(name);
+       if (name === 'me.get') {
++        if (me.down) throw new TypeError('Failed to fetch');
+         return {
+           features: ['core', 'builder', 'ai.builder', 'workflows.core'],
+           grants: allGrants(),
+@@ -180,6 +183,14 @@ async function open(given: Given = {}) {
+           api={api as unknown as BuilderApi}
+           registry={registry}
+           {...(given.previewApi ? { previewApi: given.previewApi } : {})}
++          {...(given.meDown
++            ? {
++                source: tenantSource(api as unknown as BuilderApi, {
++                  features: ['ai.builder'],
++                  grants: allGrants(),
++                }),
++              }
++            : {})}
+         />
+       </I18nextProvider>,
+     );
+@@ -239,6 +250,19 @@ const slot = (name: string) =>
+   document.querySelector(`[data-slot="${name}"]`) as HTMLElement | null;
+ const view = () => slot('assist-proposal') as HTMLElement;
+ const panel = () => slot('assist-panel');
++/** Whether the editor of the open section can be seen and used: behind a proposal it is kept hidden. */
++const editorShown = () => {
++  const editor = document.querySelector('[data-page-key="deals"]');
++  expect(editor).not.toBeNull();
++  return editor?.closest('[hidden]') === null;
++};
++const write = async (el: HTMLElement, value: string) => {
++  await act(async () => {
++    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
++    Object.getOwnPropertyDescriptor(proto.prototype, 'value')?.set?.call(el, value);
++    el.dispatchEvent(new Event('input', { bubbles: true }));
++  });
++};
+ const press = async (el: HTMLElement) => {
+   await act(async () => el.click());
+   await settle(5);
+@@ -255,11 +279,7 @@ async function describeIt(o: Opened) {
+ /** In the open drawer: types `said`, presses "Propose" and gives the answer. */
+ async function send(o: Opened, said: string, answer: Answer) {
+   const before = o.questions.length;
+-  await act(async () => {
+-    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+-    set?.call(textbox(o), said);
+-    textbox(o).dispatchEvent(new Event('input', { bubbles: true }));
+-  });
++  await write(textbox(o), said);
+   await press(get('button', o.t('assist.propose')));
+   await vi.waitFor(() => expect(o.questions.length).toBe(before + 1));
+   await (o.questions[before] as Question).answer(answer);
+@@ -327,7 +347,7 @@ describe('the proposal view', () => {
+     ).toEqual([true, true]);
+     await press(get('button', o.t('assist.proposal.discard')));
+     expect(slot('assist-not-loaded')).toBeNull();
+-    expect(document.querySelector('[data-page-key="deals"]')).not.toBeNull();
++    expect(editorShown()).toBe(true);
+     loads.fail = false;
+     await proposed(o, answerOf([retitle('Sales')]));
+     expect(slot('assist-not-loaded')).toBeNull();
+@@ -335,18 +355,21 @@ describe('the proposal view', () => {
+ 
+   it('QU05.77 an answer with operations takes the place of the open section, and its view takes the focus', async () => {
+     const o = await open();
+-    expect(document.querySelector('[data-page-key="deals"]')).not.toBeNull();
++    expect(editorShown()).toBe(true);
+     await describeIt(o);
+     await send(o, 'Rename it', answerOf([retitle('Sales')]));
+     await vi.waitFor(() => expect(view()).not.toBeNull());
+     expect(panel()).toBeNull();
+-    expect(document.querySelector('[data-page-key="deals"]')).toBeNull();
++    expect(editorShown()).toBe(false);
++    expect(view().closest('[hidden]')).toBeNull();
+     const heading = get('heading', o.t('assist.proposal.title'));
+     expect(document.activeElement).toBe(heading);
+     expect(view().getAttribute('aria-labelledby')).toBe(heading.id);
+     expect(view().querySelector('[data-variant="signal"]')?.textContent).toBe(o.t('assist.badge'));
+     expect(slot('assist-summary')?.textContent).toBe('I did it.');
+     expect(slot('assist-summary')?.getAttribute('dir')).toBe('auto');
++    // The sentences of the catalog follow the language of the screen, not their first letter.
++    expect(view().querySelectorAll('[dir="auto"]')).toHaveLength(1);
+     expect(view().textContent).toContain(o.t('assist.proposal.changes'));
+     expect(get('button', o.t('assist.proposal.discard'))).toBeTruthy();
+     expect(get('button', o.t('assist.proposal.edit'))).toBeTruthy();
+@@ -381,7 +404,7 @@ describe('the proposal view', () => {
+     await press(get('button', o.t('assist.proposal.discard')));
+     expect(view()).toBeNull();
+     expect(o.called.slice(calls)).toEqual([]);
+-    expect(document.querySelector('[data-page-key="deals"]')).not.toBeNull();
++    expect(editorShown()).toBe(true);
+     expect(document.activeElement).toBe(get('button', o.t('assist.open')));
+     expect(
+       header(o)
+@@ -405,6 +428,52 @@ describe('the proposal view', () => {
+     expect(document.body.textContent).not.toContain('For A');
+   });
+ 
++  it('QU05.77 another person comes back to the tab: the proposal and its words are gone at once', async () => {
++    const o = await open();
++    await proposed(o, answerOf([retitle('Sales')], { summary: 'For A' }));
++    const back = async () => {
++      await act(async () => {
++        window.dispatchEvent(new Event('focus'));
++      });
++      await settle();
++    };
++    await back();
++    expect(slot('assist-summary')?.textContent).toBe('For A');
++    o.me.id = 'user-b';
++    await back();
++    expect(view()).toBeNull();
++    expect(editorShown()).toBe(true);
++    await describeIt(o);
++    expect(textbox(o).value).toBe('');
++  });
++
++  it('QU05.77 a proposal that came while it was not known who is signed in goes once it is', async () => {
++    const o = await open({ meDown: true });
++    await proposed(o, answerOf([retitle('Sales')], { summary: 'For A' }));
++    o.me.down = false;
++    o.me.id = 'user-b';
++    await act(async () => {
++      window.dispatchEvent(new Event('focus'));
++    });
++    await settle();
++    expect(view()).toBeNull();
++    await describeIt(o);
++    expect(textbox(o).value).toBe('');
++  });
++
++  it('QU05.80 what is half typed in a form of the section is there again after "Discard"', async () => {
++    const o = await open();
++    await press(get('button', o.t('sections.navigation')));
++    const typed = () =>
++      document.querySelector('[data-slot="nav-add"] input:not([type])') as HTMLInputElement;
++    await write(typed(), 'Half typed');
++    await proposed(o, answerOf([retitle('Sales')]));
++    expect(typed().closest('[hidden]')).not.toBeNull();
++    await press(get('button', o.t('assist.proposal.discard')));
++    expect(typed().closest('[hidden]')).toBeNull();
++    expect(typed().value).toBe('Half typed');
++  });
++
+   it('QU05.78 a change the summary does not mention is in the list', async () => {
+     const o = await open();
+     await proposed(
+@@ -496,6 +565,23 @@ describe('the proposal view', () => {
+     expect(slot('assist-summary')).toBeNull();
+   });
+ 
++  it('QU05.78 a name that changes in another language only claims no other name now, and a change of nothing lists nothing', async () => {
++    const o = await open();
++    const ops = [
++      { op: 'update', id: PAGE, body: { ...body, title: { en: 'Deals', nl: 'Kansen' } } },
++      { op: 'update', id: NAV, body: { label: { en: 'Menu' }, order: 1, roles: [SALES] } },
++    ];
++    await proposed(o, answerOf(ops));
++    expect(lines().map(({ was, parts }) => ({ was, parts }))).toEqual([
++      {
++        was: undefined,
++        parts: [o.t('assist.parts.changed', { names: o.t('assist.part.name') })],
++      },
++      { was: undefined, parts: [] },
++    ]);
++    expect(view().querySelectorAll('[data-slot="assist-parts"]')).toHaveLength(1);
++  });
++
+   const HOSTILE = [
+     '<img src=x onerror=alert(1)>',
+     '[x](javascript:alert(1))',
+@@ -531,8 +617,8 @@ describe('the proposal view', () => {
+     await proposed(o, answerOf([retitle('Sales')]));
+     expect(header(o).map((b) => b.disabled)).toEqual([true, true, true]);
+     expect(sections(o).map((b) => b.disabled)).toEqual(sections(o).map(() => true));
+-    // No editor of a section is on the screen: nothing of the draft can be typed over.
+-    expect(document.querySelector('[data-page-key]')).toBeNull();
++    // No editor of a section can be seen or used: nothing of the draft can be typed over.
++    expect(editorShown()).toBe(false);
+     const calls = o.called.length;
+     for (const b of [...header(o), ...sections(o)]) await press(b);
+     expect(o.called.slice(calls)).toEqual([]);
+@@ -624,6 +710,44 @@ describe('the proposal view', () => {
+   });
+ });
+ 
++describe('QU05.81 problems the server gives by the place of an operation', () => {
++  it('are said with the name of the object, counted in the list the AI wrote', async () => {
++    const o = await open();
++    const nav = { label: { en: 'Menu' }, order: 2, roles: [SALES] };
++    const added = object(MORE, 'view', 'x_mine', { name: { en: 'My view' }, typeId: TYPE });
++    const ops = [
++      retitle('Sales'),
++      { op: 'update', id: NAV, body: nav },
++      { op: 'add', object: added },
++    ];
++    await proposed(o, {
++      ops,
++      summary: '',
++      doc: answerOf(ops).doc,
++      // The AI wrote five operations; the first and the fourth were left out.
++      issues: [
++        { path: 'ops.0', code: 'kind_not_allowed' },
++        { path: 'ops.3', code: 'invalid_id' },
++        { path: 'ops.1', code: 'feature_off' },
++        { path: 'ops.2', code: 'tags_removed', message: 'the field loses it' },
++        { path: 'ops.4', code: 'feature_off' },
++        { path: 'ops.9', code: 'tags_removed' },
++      ],
++    });
++    expect(problems()).toEqual({
++      stops: [
++        o.t('assist.issue.feature_off', { name: 'Sales' }),
++        o.t('assist.issue.feature_off', { name: 'My view' }),
++      ],
++      confirm: [
++        o.t('assist.issue.tags_removed', { name: 'Menu' }),
++        o.t('assist.issue.tags_removed', { name: o.t('assist.kind.other') }),
++      ],
++      left: [o.t('assist.issue.kind_not_allowed'), o.t('assist.issue.invalid_id')],
++    });
++  });
++});
++
+ describe.each([
+   ['en', english],
+   ['ar-XB', arabic],

@@ -1,27 +1,29 @@
-From aa640cfbbc0b63a50c05a1c4febc9f6917600fa1 Mon Sep 17 00:00:00 2001
+From 0a57409a2a22b9cbacedd6ab23e514db6185e0a7 Mon Sep 17 00:00:00 2001
 From: tui05 <noreply@anthropic.com>
-Date: Thu, 24 Dec 2026 18:13:25 +0000
-Subject: [PATCH] local only: S15 built ahead
+Date: Thu, 24 Dec 2026 23:00:25 +0000
+Subject: [PATCH] local only: S15
 
 ---
- autobuild/reports/TUI05S15.md                 |  52 +++
- docs/DECISIONS.md                             |   3 +
+ autobuild/reports/TUI05S15.md                 |  52 ++
+ autobuild/reports/TUI05S15.review.md          |  59 ++
+ docs/DECISIONS.md                             |   5 +
  packages/builder/src/Builder.tsx              |   4 +
  packages/builder/src/context.tsx              |   2 +
- packages/builder/src/forms/SettingsForm.tsx   |  95 ++++-
+ packages/builder/src/forms/SettingsForm.tsx   | 101 +++-
  packages/builder/src/forms/context.tsx        |  15 +
  packages/builder/src/forms/index.ts           |   3 +
- packages/builder/src/forms/pickers.tsx        |  50 +++
+ packages/builder/src/forms/pickers.tsx        |  50 ++
  packages/builder/src/forms/schema.ts          |   2 +
  .../builder/src/page-editor/PageEditor.tsx    |   9 +-
  packages/builder/src/page-editor/lookups.ts   |  16 +-
  packages/builder/src/puck/PuckEditor.tsx      |  23 +-
  .../builder/test/forms/settings-form.test.tsx |  15 +
- .../builder/test/forms/view-widget.test.tsx   | 370 ++++++++++++++++++
+ .../builder/test/forms/view-widget.test.tsx   | 534 ++++++++++++++++++
  .../builder/test/page-editor/raise.test.tsx   |  32 +-
  packages/builder/test/puck/session.tsx        |   4 +-
- 16 files changed, 658 insertions(+), 37 deletions(-)
+ 17 files changed, 889 insertions(+), 37 deletions(-)
  create mode 100644 autobuild/reports/TUI05S15.md
+ create mode 100644 autobuild/reports/TUI05S15.review.md
  create mode 100644 packages/builder/test/forms/view-widget.test.tsx
 
 diff --git a/autobuild/reports/TUI05S15.md b/autobuild/reports/TUI05S15.md
@@ -82,19 +84,86 @@ index 000000000..b45f9ec14
 +## Skipped
 +
 +None.
+diff --git a/autobuild/reports/TUI05S15.review.md b/autobuild/reports/TUI05S15.review.md
+new file mode 100644
+index 000000000..e50c10552
+--- /dev/null
++++ b/autobuild/reports/TUI05S15.review.md
+@@ -0,0 +1,59 @@
++# TUI05S15 review
++
++Verdict: good after two small mends in `packages/builder/src/forms/SettingsForm.tsx`; every "Done when" item holds, apart from the full verify, which is the shared run.
++
++Verify: shared run, not run yet
++
++## Found and mended
++
++1. **Middle. Own columns of another record type stayed, hidden.** A block that names a view of type A while it stands on type B, changed to type A: from then on the view supplies columns, sort or grouping, but the block's old ones (fields of type B) stayed stored behind "Comes from the view", out of sight. `SettingsForm` now treats that as choosing the view and removes them.
++2. **Small. A page held back without a reason.** A setting that comes from the view hid the error of a value still stored for it (for example a sum without a field, after the view was given measures). The row now shows the error; clearing the view brings the editor back.
++3. **Guards without a test.** The error of a bad view id shown twice, and the hint "no saved view" before a type is chosen, could go without a red (run). A view of another type supplying settings too, by reading: the old test's view of another type held no settings. Tests added.
++4. Tests added besides: both editors store the same block for the same choices (versions 1 and 2) and Puck's undo brings the removed values back; the canvas follows a view that is changed, names an unknown field or is removed, gets no `roles`, and gets no new list while a person types.
++
++Two lines `- TUI05S15 review:` in `docs/DECISIONS.md`. No frozen contract file changed; nothing copied (THIRD_PARTY.md needs no row).
++
++## The questions asked
++
++- **Removed on choosing:** exactly the settings that then read "Comes from the view", in the same edit as the view. Their values are not named beforehand, and clearing the view does not bring them back. The visual editor's undo does (run). The tree editor has no undo: there only "Discard" of the draft does. This is what QU05.48 asks.
++- **Same view again, open and save untouched:** the native select sends nothing for the same choice; opening, selecting and Save write nothing (tree and visual, run). What stood stored beside a view stays until a view is chosen or the type changes.
++- **Record type changed:** a known view of another type goes; one that is gone, or any view without `views.core`, stays and is shown.
++- **Names without a right:** no. Without `views.core` the lookups hold no views, so the picker says "This view is not available to you" and never a name. With it, the picker offers the draft's views, also those limited to roles. `builder.draftGet` already gives whoever edits the draft the whole of it, so nothing new is shown.
++- **Staff template:** the template source answers every feature key, so the views are offered; `viewsNote` is not passed yet (S26).
++- **Version 1 block without a view:** opens unwritten. Given a view it is stored as version 2.
++- **Both editors:** the same block. For a version 1 block the visual editor writes the defaults out (`columns: []`, `sort: []`) where the tree editor may leave them out, because Puck keeps the old version; read through the block's schema both are equal.
++- **Draft views to the canvas:** recomputed only when the lookups change, not on a key stroke (run with the guards taken out).
++- **`test/page-editor/raise.test.tsx`:** every expectation still stands: nothing sent while the settings are invalid, then one save, version 2, with the `viewId`; `pageSize` is asserted in addition. What makes the settings invalid changed from half an id to 500 rows a page, because an id can no longer be typed. Not weakened.
++- **SPEC B7, 3 (a block's own stale grouping):** not a fault of this step. The brief asks for removal when a view is chosen, and SPEC lists the case under Risks: no data leaks, the block is missing for that reader. The view changes in the Views tab, not in the block's form, and removing on opening would write without an edit. Not mended. Way out for a person: clear the view and choose it again.
++
++## Form rule
++
++1. A new block saved untouched is `emptySettings`, without `viewId`, as before the step. 2. An untouched save of a stored block changes nothing (run). 3. No procedure is behind this form but `draftApply`, unchanged; a missing `viewId` means "no view". Client state between users: none is kept.
++
++## Guards taken out one at a time
++
++31 faults in a throw-away copy, against `view-widget.test.tsx` and `settings-form.test.tsx`: `SettingsForm` 10, `ViewPicker` 9, `lookupsOf` 2, `PageEditor` 2, `PuckEditor` 6, `Builder` 1, `schema.ts` 1. All 31 are red now; two (error twice, hint without a type) only after the tests of point 3.
++
++## Ran (all through `heavy` and `tui05-iso.sh R15`)
++
++- `pnpm test packages/builder/test/forms packages/builder/test/page-editor packages/builder/test/puck`: exit 0, 18 files, 330 tests (before the last test was added; the next line holds the final tree)
++- `pnpm test packages/builder apps/client/test apps/admin/test packages/i18n/test`: exit 0, 96 files, 1164 tests
++- `pnpm test:e2e e2e/builder-page.spec.ts`, spec unchanged: exit 0, 2 passed
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each
++- `tui05-checks.mjs titles … view-widget.test.tsx 47 48`, `asserts TUI05S15`: exit 0 each
++- `git grep` for `fc.assert` in the three test folders: no hit in a file of this step
++- One earlier run was red: my own new test compared the two editors to the letter; it now compares version 1 blocks as the block reads them (see "Both editors").
++
++## Read
++
++- `autobuild/RULES.md`, the brief, the report, SPEC sections 2, B2 (.40 to .59), B3.1, B3.2, B4, B5, B6, B7
++- `packages/builder/src`: `Builder.tsx`, `context.tsx`, `store.ts`, `sections.ts`, `source.ts` (part), `forms/{SettingsForm,pickers,context,schema,parts,index}`, `page-editor/{PageEditor,BlockPanel,lookups,raise}`, `puck/{PuckEditor,env,config,save}`; the changed tests, `test/puck/session.tsx`, `test/forms/helpers.tsx`
++- `packages/blocks/src/blocks`: `view.ts`, `figure/ViewGate.tsx`, `list/Component.tsx` (part), the four `settings.ts`
++- `packages/config/src`: `contract.ts`, `format/schema.ts`, `resolve.ts` (the views); `packages/server/src/procedures/builder.ts` and `config-edit-rules.ts` (part); `apps/admin/src/routes/templates/{edit.tsx,source.ts}` (part), `apps/admin/src/views/tenants/configuration.tsx` (part)
++
++## Open
++
++- The shared full verify.
++- Nobody passes `viewsNote` yet (S26); browser and accessibility suites of the views are S19's.
++- SPEC B7, 3, as above.
++- `autobuild/steps/tui05-iso-inner.sh` shows as changed in this worktree. That is not mine: the same change (a second network interface) appeared at 18:51:21 UTC in several worktrees at once. Left as it is. My last runs (point 3's faults, browser spec, wide run, checks) may have started before or after it.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index f974e1395..97a0c8d0b 100644
+index baf7f8a18..b18a6bcb2 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -10669,3 +10669,6 @@ Where the design leaves the first cut or the build report; all decisions with th
- - TUI05S12b: `figureText` takes `t` as a fourth argument (the capped count is a catalog text).
- - TUI05S12b review: a chart also gives "Unnamed (n)" to records whose label is hidden from the reader (`records.labels` answers `''`) and to an id in a field type it does not know; the value of a text field stays as it is, also when it looks like an id.
- - TUI05S12b review: the month or year of a period is written in the Gregorian calendar in every language, because the server cuts the periods by it.
+@@ -11245,3 +11245,8 @@ Settled while planning (23 December 2026); the steps add their lines below as `-
+ - TUI05S11b: when a version is published between the start of the request and the check, no draft-only type is added for that request (the answer is the one of before); the next request answers.
+ - TUI05S11b review: in `formulas.check` a field that the published configuration hides from the caller stays hidden wherever the draft moved it, also to another published type the caller reads, and also when the draft rewrote the formula that made it hidden; with and without the feature `builder`. It only ever hides more. A field that a workspace had removed from a template type and takes back in the draft on the same type answers as before.
+ - TUI05S11b review: when a version is published between the start of the request and the check, a field that the version does not hold is not shown for that request either (it could be a hidden one the version dropped); the next request answers.
 +- TUI05S15: a stored `viewId` without `views.core` reads "This view is not available to you" in the picker (`records:view.unavailable`), a gone view or one of another type "(not found)"; neither is removed but by a person, or (a known view of another type) by a change of the record type.
 +- TUI05S15: a stored view of another record type supplies nothing in the form, so every setting keeps its editor; a change of the record type keeps a view whose type the builder cannot know.
 +- TUI05S15: `PickerView` holds the view's `key` besides `{id, name, typeId, body}`, so the visual editor can hand the draft's views to the canvas from the lookups.
++- TUI05S15 review: a change of the record type to the type of the view the block already names counts as choosing that view: the values it supplies are removed, so no column or grouping of the former type stays behind "Comes from the view".
++- TUI05S15 review: a setting that comes from the view shows no editor, but still shows the error of a value the block holds for it, because that value holds the page back.
 diff --git a/packages/builder/src/Builder.tsx b/packages/builder/src/Builder.tsx
-index 2aa2bac4f..fd368d003 100644
+index b39915a18..8f2f2bdbf 100644
 --- a/packages/builder/src/Builder.tsx
 +++ b/packages/builder/src/Builder.tsx
 @@ -31,6 +31,8 @@ export interface BuilderProps {
@@ -136,7 +205,7 @@ index 731497a60..18386ca8b 100644
  
  const Context = createContext<BuilderContextValue | null>(null);
 diff --git a/packages/builder/src/forms/SettingsForm.tsx b/packages/builder/src/forms/SettingsForm.tsx
-index ccf9675d2..c9010b2cd 100644
+index ccf9675d2..fe84762fe 100644
 --- a/packages/builder/src/forms/SettingsForm.tsx
 +++ b/packages/builder/src/forms/SettingsForm.tsx
 @@ -15,6 +15,7 @@ import {
@@ -190,16 +259,20 @@ index ccf9675d2..c9010b2cd 100644
    return (
      <Row label={label} htmlFor={id} errors={own ? [] : errors} errorId={errorId}>
        {control}
-@@ -409,6 +428,25 @@ function Node(props: NodeProps) {
+@@ -409,6 +428,29 @@ function Node(props: NodeProps) {
    );
  }
  
-+/** A setting the chosen view supplies: its name, and no editor. */
++/**
++ * A setting the chosen view supplies: its name, and no editor. A value the block still holds for it
++ * can be refused and hold the page back, so its errors are shown.
++ */
 +function FromView({ schema, name }: { schema: Schema; name: string }) {
 +  const { t } = useTranslation('builder');
 +  const labelOf = useLabelOf();
++  const errors = useErrors([name], true);
 +  return (
-+    <Row label={labelOf(schema, name)} errors={[]}>
++    <Row label={labelOf(schema, name)} errors={errors}>
 +      <p data-slot="from-view" className="text-sm text-muted-foreground">
 +        {t('forms.view.fromView')}
 +      </p>
@@ -216,7 +289,7 @@ index ccf9675d2..c9010b2cd 100644
  /** A union of single-property objects: each branch with its own label, one at a time. */
  function OperandNode({
    schema,
-@@ -459,24 +497,45 @@ export function SettingsForm({
+@@ -459,24 +501,47 @@ export function SettingsForm({
    const schema = useMemo(() => settingsJsonSchema(def) as Schema, [def]);
    const errors = useMemo(() => errorMap(def.settings.safeParse(value).error), [def, value]);
    const types = useMemo(() => ({ ...STANDARD_FIELD_TYPES, ...fieldTypes }), [fieldTypes]);
@@ -229,13 +302,15 @@ index ccf9675d2..c9010b2cd 100644
 +    const next = { ...value };
 +    if (v === undefined) delete next[name];
 +    else next[name] = v;
-+    if (name === 'viewId') {
-+      for (const p of properties) if (supplies(viewOf(v), p.schema)) delete next[p.name];
-+    }
-+    if (name === 'typeId') {
-+      // A view that is not known stays, to be seen and replaced by a person.
++    if (name === 'viewId' || name === 'typeId') {
 +      const held = viewOf(next.viewId);
-+      if (held && held.typeId !== next.typeId) delete next.viewId;
++      if (held && held.typeId !== next.typeId) {
++        // Of another record type. A view that is not known stays, for a person to see and replace.
++        delete next.viewId;
++      } else {
++        // Chosen now, or of the record type chosen now: from here on it supplies these.
++        for (const p of properties) if (supplies(held, p.schema)) delete next[p.name];
++      }
 +    }
 +    onChange(next, { valid: def.settings.safeParse(next).success });
 +  };
@@ -585,19 +660,26 @@ index 978d93e3d..ab4f2ba00 100644
    });
 diff --git a/packages/builder/test/forms/view-widget.test.tsx b/packages/builder/test/forms/view-widget.test.tsx
 new file mode 100644
-index 000000000..b1d845ef5
+index 000000000..4a0228f06
 --- /dev/null
 +++ b/packages/builder/test/forms/view-widget.test.tsx
-@@ -0,0 +1,370 @@
+@@ -0,0 +1,534 @@
 +// The saved view of a block in the settings form, and on the way there through both editors of the
 +// builder: chosen by name, the settings it supplies named as such, and nothing written or dropped
 +// that a person did not change.
-+import { type AnyBlockDefinition, createRegistry, registerStandardBlocks } from '@erp/blocks';
++import {
++  type AnyBlockDefinition,
++  BlockRuntimeContext,
++  createRegistry,
++  registerStandardBlocks,
++} from '@erp/blocks';
 +import type { BlockNode, ConfigDoc, LiveObject, PageBody, ViewBody } from '@erp/config';
-+import { act, useState } from 'react';
++import { act, useContext, useState } from 'react';
 +import { afterEach, describe, expect, it, vi } from 'vitest';
++import { type BuilderContextValue, useBuilder } from '../../src/context.tsx';
 +import { Builder, type BuilderApi, type FormLookups, SettingsForm } from '../../src/index.tsx';
 +import { lookupsOf } from '../../src/page-editor/lookups.ts';
++import { PageEditor } from '../../src/page-editor/PageEditor.tsx';
 +import { memorySource } from '../puck/session.tsx';
 +import {
 +  byLabel,
@@ -719,6 +801,9 @@ index 000000000..b1d845ef5
 +    expect(host.textContent).toContain(none);
 +    const other = await show('list', LIST);
 +    expect(other.host.textContent).not.toContain(none);
++    // Before a record type is chosen there is nothing to say of it.
++    const untyped = await show('list', {});
++    expect(untyped.host.textContent).not.toContain(none);
 +  });
 +
 +  it('QU05.47: keeps a view that is gone or of another type visible, and can clear it', async () => {
@@ -736,6 +821,12 @@ index 000000000..b1d845ef5
 +      expect(seen.at(-1)?.value).toStrictEqual({ ...LIST, pageSize: 10 });
 +      expect(seen.at(-1)?.valid).toBe(true);
 +    }
++  });
++
++  it('QU05.47: says once that a stored view is no id', async () => {
++    const { host } = await show('list', { ...LIST, viewId: 'open' });
++    expect(picker(host)?.getAttribute('aria-invalid')).toBe('true');
++    expect(host.querySelectorAll('[data-slot="field-errors"]')).toHaveLength(1);
 +  });
 +
 +  it('QU05.47: without saved views there is no row, unless a view is stored', async () => {
@@ -821,6 +912,28 @@ index 000000000..b1d845ef5
 +    expect(offered(host)).toEqual(['Choose…', 'Contacts by name']);
 +  });
 +
++  it('QU05.48: a change to the record type of the stored view takes what that view supplies', async () => {
++    const { host, seen } = await show('list', { ...LIST, typeId: OTHER_TYPE, viewId: FULL });
++    expect(fromView(host)).toEqual([]);
++    await setValue(byLabel(host, 'Record type'), TYPE);
++    expect(seen.at(-1)).toStrictEqual({
++      value: { typeId: TYPE, viewId: FULL, pageSize: 25, userFilter: true },
++      valid: true,
++    });
++    expect(fromView(host)).toEqual(['Columns', 'Sort']);
++  });
++
++  it('QU05.48: a refused value under a setting of the view says so', async () => {
++    const stored = { typeId: TYPE, kind: 'bar', viewId: FULL };
++    const errors = () => mounted?.host.querySelectorAll('[data-slot="field-errors"]').length;
++    await show('chart', stored);
++    expect(errors()).toBe(0);
++    const { host, seen } = await show('chart', { ...stored, measure: { fn: 'sum' } });
++    expect(fromView(host)).toEqual(['Group by', 'Measure']);
++    expect(host.textContent).toContain('sum and avg need a field');
++    expect(seen).toEqual([]);
++  });
++
 +  it('QU05.48: changing the record type keeps a view nobody can tell the type of', async () => {
 +    for (const [viewId, forms] of [
 +      [GONE, withViews],
@@ -895,8 +1008,16 @@ index 000000000..b1d845ef5
 +      await new Promise((r) => setTimeout(r, ms));
 +    });
 +
-+  async function open(features: string[], viewsNote?: string) {
-+    const source = memorySource(page, objects);
++  let builder: BuilderContextValue;
++  /** The page editor, with the builder's store in reach of the test. */
++  function Pages() {
++    builder = useBuilder();
++    return <PageEditor />;
++  }
++  const sections = [{ key: 'pages', Component: Pages, grant: 'config.edit.pages' as const }];
++
++  async function open(features: string[], viewsNote?: string, body = page, blocks = registry) {
++    const source = memorySource(body, objects);
 +    const api = {
 +      me: { get: vi.fn(async () => ({ features: ['core', 'builder', ...features] })) },
 +      builder: {},
@@ -905,8 +1026,9 @@ index 000000000..b1d845ef5
 +    await mounted.render(
 +      <Builder
 +        api={api}
-+        registry={registry}
++        registry={blocks}
 +        source={source}
++        sections={sections}
 +        {...(viewsNote ? { viewsNote } : {})}
 +      />,
 +    );
@@ -958,331 +1080,6 @@ index 000000000..b1d845ef5
 +    await settle();
 +    expect(source.calls).toHaveLength(0);
 +  });
-+});
-diff --git a/packages/builder/test/page-editor/raise.test.tsx b/packages/builder/test/page-editor/raise.test.tsx
-index ca9fd0a08..b90b76c54 100644
---- a/packages/builder/test/page-editor/raise.test.tsx
-+++ b/packages/builder/test/page-editor/raise.test.tsx
-@@ -40,10 +40,14 @@ const settle = (ms = 400) =>
-     await new Promise((r) => setTimeout(r, ms));
-   });
- 
--async function open(body: PageBody = page) {
--  const source = memorySource(body);
-+async function open(
-+  body: PageBody = page,
-+  more: { features?: string[]; objects?: Parameters<typeof memorySource>[1] } = {},
-+) {
-+  const source = memorySource(body, more.objects);
-+  const features = ['core', 'builder', 'editor.visual', ...(more.features ?? [])];
-   const api = {
--    me: { get: vi.fn(async () => ({ features: ['core', 'builder', 'editor.visual'] })) },
-+    me: { get: vi.fn(async () => ({ features })) },
-     builder: {},
-   } as unknown as BuilderApi;
-   view = mount();
-@@ -115,16 +119,28 @@ describe('the tree editor', () => {
-     expect(source.stored().root.v).toBe(1);
-   });
- 
--  it('QU05.49: a block given a view waits for the whole id and is stored in version 2', async () => {
--    const { host, source } = await open();
-+  it('QU05.49: a block given a view waits for valid settings and is stored in version 2', async () => {
-+    const { host, source } = await open(page, {
-+      features: ['views.core'],
-+      objects: [
-+        {
-+          id: VIEW,
-+          kind: 'view',
-+          key: 'x_open',
-+          rev: 1,
-+          body: { name: { en: 'Open' }, typeId: id(900) },
-+        },
-+      ],
-+    });
-     await select(host, 2);
--    await setValue(byLabel(host, 'Saved view'), VIEW.slice(0, 8));
-+    await setValue(byLabel(host, 'Rows per page'), '500');
-+    await setValue(byLabel(host, 'Saved view'), VIEW);
-     await settle();
-     expect(source.calls).toHaveLength(0);
--    await setValue(byLabel(host, 'Saved view'), VIEW);
-+    await setValue(byLabel(host, 'Rows per page'), '10');
-     await settle();
-     expect(source.calls).toHaveLength(1);
--    expect(nodes(source)[0]).toMatchObject({ v: 2, settings: { viewId: VIEW } });
-+    expect(nodes(source)[0]).toMatchObject({ v: 2, settings: { viewId: VIEW, pageSize: 10 } });
-   });
- 
-   it('QU05.49: a block type without a newer version keeps its version', async () => {
-diff --git a/packages/builder/test/puck/session.tsx b/packages/builder/test/puck/session.tsx
-index cf1b16db4..021fa2c40 100644
---- a/packages/builder/test/puck/session.tsx
-+++ b/packages/builder/test/puck/session.tsx
-@@ -29,13 +29,13 @@ export const registry = createRegistry();
- registerStandardBlocks(registry);
- const standard = registry;
- 
--export function memorySource(page: PageBody) {
-+export function memorySource(page: PageBody, more: ConfigDoc['objects'] = []) {
-   const layer: ConfigLayer = {
-     templateId: TEMPLATE,
-     version: 1,
-     doc: {
-       schemaVersion: 1,
--      objects: [{ id: PAGE_ID, kind: 'page', key: 'sample', rev: 1, body: page }],
-+      objects: [{ id: PAGE_ID, kind: 'page', key: 'sample', rev: 1, body: page }, ...more],
-     } satisfies ConfigDoc,
-   };
-   let state: DraftState = {
--- 
-2.43.0
-
-From 198b9b75ea14de4c58bbf4b19433fe1a7f91298f Mon Sep 17 00:00:00 2001
-From: tui05 <noreply@anthropic.com>
-Date: Thu, 24 Dec 2026 19:11:13 +0000
-Subject: [PATCH] local only: S15 review
-
----
- autobuild/reports/TUI05S15.review.md          |  59 ++++++
- docs/DECISIONS.md                             |   2 +
- packages/builder/src/forms/SettingsForm.tsx   |  22 ++-
- .../builder/test/forms/view-widget.test.tsx   | 174 +++++++++++++++++-
- 4 files changed, 244 insertions(+), 13 deletions(-)
- create mode 100644 autobuild/reports/TUI05S15.review.md
-
-diff --git a/autobuild/reports/TUI05S15.review.md b/autobuild/reports/TUI05S15.review.md
-new file mode 100644
-index 000000000..e50c10552
---- /dev/null
-+++ b/autobuild/reports/TUI05S15.review.md
-@@ -0,0 +1,59 @@
-+# TUI05S15 review
-+
-+Verdict: good after two small mends in `packages/builder/src/forms/SettingsForm.tsx`; every "Done when" item holds, apart from the full verify, which is the shared run.
-+
-+Verify: shared run, not run yet
-+
-+## Found and mended
-+
-+1. **Middle. Own columns of another record type stayed, hidden.** A block that names a view of type A while it stands on type B, changed to type A: from then on the view supplies columns, sort or grouping, but the block's old ones (fields of type B) stayed stored behind "Comes from the view", out of sight. `SettingsForm` now treats that as choosing the view and removes them.
-+2. **Small. A page held back without a reason.** A setting that comes from the view hid the error of a value still stored for it (for example a sum without a field, after the view was given measures). The row now shows the error; clearing the view brings the editor back.
-+3. **Guards without a test.** The error of a bad view id shown twice, and the hint "no saved view" before a type is chosen, could go without a red (run). A view of another type supplying settings too, by reading: the old test's view of another type held no settings. Tests added.
-+4. Tests added besides: both editors store the same block for the same choices (versions 1 and 2) and Puck's undo brings the removed values back; the canvas follows a view that is changed, names an unknown field or is removed, gets no `roles`, and gets no new list while a person types.
-+
-+Two lines `- TUI05S15 review:` in `docs/DECISIONS.md`. No frozen contract file changed; nothing copied (THIRD_PARTY.md needs no row).
-+
-+## The questions asked
-+
-+- **Removed on choosing:** exactly the settings that then read "Comes from the view", in the same edit as the view. Their values are not named beforehand, and clearing the view does not bring them back. The visual editor's undo does (run). The tree editor has no undo: there only "Discard" of the draft does. This is what QU05.48 asks.
-+- **Same view again, open and save untouched:** the native select sends nothing for the same choice; opening, selecting and Save write nothing (tree and visual, run). What stood stored beside a view stays until a view is chosen or the type changes.
-+- **Record type changed:** a known view of another type goes; one that is gone, or any view without `views.core`, stays and is shown.
-+- **Names without a right:** no. Without `views.core` the lookups hold no views, so the picker says "This view is not available to you" and never a name. With it, the picker offers the draft's views, also those limited to roles. `builder.draftGet` already gives whoever edits the draft the whole of it, so nothing new is shown.
-+- **Staff template:** the template source answers every feature key, so the views are offered; `viewsNote` is not passed yet (S26).
-+- **Version 1 block without a view:** opens unwritten. Given a view it is stored as version 2.
-+- **Both editors:** the same block. For a version 1 block the visual editor writes the defaults out (`columns: []`, `sort: []`) where the tree editor may leave them out, because Puck keeps the old version; read through the block's schema both are equal.
-+- **Draft views to the canvas:** recomputed only when the lookups change, not on a key stroke (run with the guards taken out).
-+- **`test/page-editor/raise.test.tsx`:** every expectation still stands: nothing sent while the settings are invalid, then one save, version 2, with the `viewId`; `pageSize` is asserted in addition. What makes the settings invalid changed from half an id to 500 rows a page, because an id can no longer be typed. Not weakened.
-+- **SPEC B7, 3 (a block's own stale grouping):** not a fault of this step. The brief asks for removal when a view is chosen, and SPEC lists the case under Risks: no data leaks, the block is missing for that reader. The view changes in the Views tab, not in the block's form, and removing on opening would write without an edit. Not mended. Way out for a person: clear the view and choose it again.
-+
-+## Form rule
-+
-+1. A new block saved untouched is `emptySettings`, without `viewId`, as before the step. 2. An untouched save of a stored block changes nothing (run). 3. No procedure is behind this form but `draftApply`, unchanged; a missing `viewId` means "no view". Client state between users: none is kept.
-+
-+## Guards taken out one at a time
-+
-+31 faults in a throw-away copy, against `view-widget.test.tsx` and `settings-form.test.tsx`: `SettingsForm` 10, `ViewPicker` 9, `lookupsOf` 2, `PageEditor` 2, `PuckEditor` 6, `Builder` 1, `schema.ts` 1. All 31 are red now; two (error twice, hint without a type) only after the tests of point 3.
-+
-+## Ran (all through `heavy` and `tui05-iso.sh R15`)
-+
-+- `pnpm test packages/builder/test/forms packages/builder/test/page-editor packages/builder/test/puck`: exit 0, 18 files, 330 tests (before the last test was added; the next line holds the final tree)
-+- `pnpm test packages/builder apps/client/test apps/admin/test packages/i18n/test`: exit 0, 96 files, 1164 tests
-+- `pnpm test:e2e e2e/builder-page.spec.ts`, spec unchanged: exit 0, 2 passed
-+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each
-+- `tui05-checks.mjs titles … view-widget.test.tsx 47 48`, `asserts TUI05S15`: exit 0 each
-+- `git grep` for `fc.assert` in the three test folders: no hit in a file of this step
-+- One earlier run was red: my own new test compared the two editors to the letter; it now compares version 1 blocks as the block reads them (see "Both editors").
-+
-+## Read
-+
-+- `autobuild/RULES.md`, the brief, the report, SPEC sections 2, B2 (.40 to .59), B3.1, B3.2, B4, B5, B6, B7
-+- `packages/builder/src`: `Builder.tsx`, `context.tsx`, `store.ts`, `sections.ts`, `source.ts` (part), `forms/{SettingsForm,pickers,context,schema,parts,index}`, `page-editor/{PageEditor,BlockPanel,lookups,raise}`, `puck/{PuckEditor,env,config,save}`; the changed tests, `test/puck/session.tsx`, `test/forms/helpers.tsx`
-+- `packages/blocks/src/blocks`: `view.ts`, `figure/ViewGate.tsx`, `list/Component.tsx` (part), the four `settings.ts`
-+- `packages/config/src`: `contract.ts`, `format/schema.ts`, `resolve.ts` (the views); `packages/server/src/procedures/builder.ts` and `config-edit-rules.ts` (part); `apps/admin/src/routes/templates/{edit.tsx,source.ts}` (part), `apps/admin/src/views/tenants/configuration.tsx` (part)
-+
-+## Open
-+
-+- The shared full verify.
-+- Nobody passes `viewsNote` yet (S26); browser and accessibility suites of the views are S19's.
-+- SPEC B7, 3, as above.
-+- `autobuild/steps/tui05-iso-inner.sh` shows as changed in this worktree. That is not mine: the same change (a second network interface) appeared at 18:51:21 UTC in several worktrees at once. Left as it is. My last runs (point 3's faults, browser spec, wide run, checks) may have started before or after it.
-diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 97a0c8d0b..58629a839 100644
---- a/docs/DECISIONS.md
-+++ b/docs/DECISIONS.md
-@@ -10672,3 +10672,5 @@ Where the design leaves the first cut or the build report; all decisions with th
- - TUI05S15: a stored `viewId` without `views.core` reads "This view is not available to you" in the picker (`records:view.unavailable`), a gone view or one of another type "(not found)"; neither is removed but by a person, or (a known view of another type) by a change of the record type.
- - TUI05S15: a stored view of another record type supplies nothing in the form, so every setting keeps its editor; a change of the record type keeps a view whose type the builder cannot know.
- - TUI05S15: `PickerView` holds the view's `key` besides `{id, name, typeId, body}`, so the visual editor can hand the draft's views to the canvas from the lookups.
-+- TUI05S15 review: a change of the record type to the type of the view the block already names counts as choosing that view: the values it supplies are removed, so no column or grouping of the former type stays behind "Comes from the view".
-+- TUI05S15 review: a setting that comes from the view shows no editor, but still shows the error of a value the block holds for it, because that value holds the page back.
-diff --git a/packages/builder/src/forms/SettingsForm.tsx b/packages/builder/src/forms/SettingsForm.tsx
-index c9010b2cd..fe84762fe 100644
---- a/packages/builder/src/forms/SettingsForm.tsx
-+++ b/packages/builder/src/forms/SettingsForm.tsx
-@@ -428,12 +428,16 @@ function Node(props: NodeProps) {
-   );
- }
- 
--/** A setting the chosen view supplies: its name, and no editor. */
-+/**
-+ * A setting the chosen view supplies: its name, and no editor. A value the block still holds for it
-+ * can be refused and hold the page back, so its errors are shown.
-+ */
- function FromView({ schema, name }: { schema: Schema; name: string }) {
-   const { t } = useTranslation('builder');
-   const labelOf = useLabelOf();
-+  const errors = useErrors([name], true);
-   return (
--    <Row label={labelOf(schema, name)} errors={[]}>
-+    <Row label={labelOf(schema, name)} errors={errors}>
-       <p data-slot="from-view" className="text-sm text-muted-foreground">
-         {t('forms.view.fromView')}
-       </p>
-@@ -506,13 +510,15 @@ export function SettingsForm({
-     const next = { ...value };
-     if (v === undefined) delete next[name];
-     else next[name] = v;
--    if (name === 'viewId') {
--      for (const p of properties) if (supplies(viewOf(v), p.schema)) delete next[p.name];
--    }
--    if (name === 'typeId') {
--      // A view that is not known stays, to be seen and replaced by a person.
-+    if (name === 'viewId' || name === 'typeId') {
-       const held = viewOf(next.viewId);
--      if (held && held.typeId !== next.typeId) delete next.viewId;
-+      if (held && held.typeId !== next.typeId) {
-+        // Of another record type. A view that is not known stays, for a person to see and replace.
-+        delete next.viewId;
-+      } else {
-+        // Chosen now, or of the record type chosen now: from here on it supplies these.
-+        for (const p of properties) if (supplies(held, p.schema)) delete next[p.name];
-+      }
-     }
-     onChange(next, { valid: def.settings.safeParse(next).success });
-   };
-diff --git a/packages/builder/test/forms/view-widget.test.tsx b/packages/builder/test/forms/view-widget.test.tsx
-index b1d845ef5..4a0228f06 100644
---- a/packages/builder/test/forms/view-widget.test.tsx
-+++ b/packages/builder/test/forms/view-widget.test.tsx
-@@ -1,12 +1,19 @@
- // The saved view of a block in the settings form, and on the way there through both editors of the
- // builder: chosen by name, the settings it supplies named as such, and nothing written or dropped
- // that a person did not change.
--import { type AnyBlockDefinition, createRegistry, registerStandardBlocks } from '@erp/blocks';
-+import {
-+  type AnyBlockDefinition,
-+  BlockRuntimeContext,
-+  createRegistry,
-+  registerStandardBlocks,
-+} from '@erp/blocks';
- import type { BlockNode, ConfigDoc, LiveObject, PageBody, ViewBody } from '@erp/config';
--import { act, useState } from 'react';
-+import { act, useContext, useState } from 'react';
- import { afterEach, describe, expect, it, vi } from 'vitest';
-+import { type BuilderContextValue, useBuilder } from '../../src/context.tsx';
- import { Builder, type BuilderApi, type FormLookups, SettingsForm } from '../../src/index.tsx';
- import { lookupsOf } from '../../src/page-editor/lookups.ts';
-+import { PageEditor } from '../../src/page-editor/PageEditor.tsx';
- import { memorySource } from '../puck/session.tsx';
- import {
-   byLabel,
-@@ -128,6 +135,9 @@ describe('the view picker', () => {
-     expect(host.textContent).toContain(none);
-     const other = await show('list', LIST);
-     expect(other.host.textContent).not.toContain(none);
-+    // Before a record type is chosen there is nothing to say of it.
-+    const untyped = await show('list', {});
-+    expect(untyped.host.textContent).not.toContain(none);
-   });
- 
-   it('QU05.47: keeps a view that is gone or of another type visible, and can clear it', async () => {
-@@ -147,6 +157,12 @@ describe('the view picker', () => {
-     }
-   });
- 
-+  it('QU05.47: says once that a stored view is no id', async () => {
-+    const { host } = await show('list', { ...LIST, viewId: 'open' });
-+    expect(picker(host)?.getAttribute('aria-invalid')).toBe('true');
-+    expect(host.querySelectorAll('[data-slot="field-errors"]')).toHaveLength(1);
-+  });
-+
-   it('QU05.47: without saved views there is no row, unless a view is stored', async () => {
-     const { host } = await show('list', LIST, lookups);
-     expect(picker(host)).toBeNull();
-@@ -230,6 +246,28 @@ describe('what the view supplies', () => {
-     expect(offered(host)).toEqual(['Choose…', 'Contacts by name']);
-   });
- 
-+  it('QU05.48: a change to the record type of the stored view takes what that view supplies', async () => {
-+    const { host, seen } = await show('list', { ...LIST, typeId: OTHER_TYPE, viewId: FULL });
-+    expect(fromView(host)).toEqual([]);
-+    await setValue(byLabel(host, 'Record type'), TYPE);
-+    expect(seen.at(-1)).toStrictEqual({
-+      value: { typeId: TYPE, viewId: FULL, pageSize: 25, userFilter: true },
-+      valid: true,
-+    });
-+    expect(fromView(host)).toEqual(['Columns', 'Sort']);
-+  });
-+
-+  it('QU05.48: a refused value under a setting of the view says so', async () => {
-+    const stored = { typeId: TYPE, kind: 'bar', viewId: FULL };
-+    const errors = () => mounted?.host.querySelectorAll('[data-slot="field-errors"]').length;
-+    await show('chart', stored);
-+    expect(errors()).toBe(0);
-+    const { host, seen } = await show('chart', { ...stored, measure: { fn: 'sum' } });
-+    expect(fromView(host)).toEqual(['Group by', 'Measure']);
-+    expect(host.textContent).toContain('sum and avg need a field');
-+    expect(seen).toEqual([]);
-+  });
-+
-   it('QU05.48: changing the record type keeps a view nobody can tell the type of', async () => {
-     for (const [viewId, forms] of [
-       [GONE, withViews],
-@@ -304,8 +342,16 @@ describe('in the builder', () => {
-       await new Promise((r) => setTimeout(r, ms));
-     });
- 
--  async function open(features: string[], viewsNote?: string) {
--    const source = memorySource(page, objects);
-+  let builder: BuilderContextValue;
-+  /** The page editor, with the builder's store in reach of the test. */
-+  function Pages() {
-+    builder = useBuilder();
-+    return <PageEditor />;
-+  }
-+  const sections = [{ key: 'pages', Component: Pages, grant: 'config.edit.pages' as const }];
-+
-+  async function open(features: string[], viewsNote?: string, body = page, blocks = registry) {
-+    const source = memorySource(body, objects);
-     const api = {
-       me: { get: vi.fn(async () => ({ features: ['core', 'builder', ...features] })) },
-       builder: {},
-@@ -314,8 +360,9 @@ describe('in the builder', () => {
-     await mounted.render(
-       <Builder
-         api={api}
--        registry={registry}
-+        registry={blocks}
-         source={source}
-+        sections={sections}
-         {...(viewsNote ? { viewsNote } : {})}
-       />,
-     );
-@@ -367,4 +414,121 @@ describe('in the builder', () => {
-     await settle();
-     expect(source.calls).toHaveLength(0);
-   });
 +
 +  /** The visual editor with block `n` chosen: Puck shows its settings. */
 +  async function visual(host: HTMLElement, n: number) {
@@ -1400,7 +1197,83 @@ index b1d845ef5..4a0228f06 100644
 +    expect(block()).toContain('This view is not available to you');
 +    expect(picker(host)?.value).toBe(FULL);
 +  });
- });
++});
+diff --git a/packages/builder/test/page-editor/raise.test.tsx b/packages/builder/test/page-editor/raise.test.tsx
+index ca9fd0a08..b90b76c54 100644
+--- a/packages/builder/test/page-editor/raise.test.tsx
++++ b/packages/builder/test/page-editor/raise.test.tsx
+@@ -40,10 +40,14 @@ const settle = (ms = 400) =>
+     await new Promise((r) => setTimeout(r, ms));
+   });
+ 
+-async function open(body: PageBody = page) {
+-  const source = memorySource(body);
++async function open(
++  body: PageBody = page,
++  more: { features?: string[]; objects?: Parameters<typeof memorySource>[1] } = {},
++) {
++  const source = memorySource(body, more.objects);
++  const features = ['core', 'builder', 'editor.visual', ...(more.features ?? [])];
+   const api = {
+-    me: { get: vi.fn(async () => ({ features: ['core', 'builder', 'editor.visual'] })) },
++    me: { get: vi.fn(async () => ({ features })) },
+     builder: {},
+   } as unknown as BuilderApi;
+   view = mount();
+@@ -115,16 +119,28 @@ describe('the tree editor', () => {
+     expect(source.stored().root.v).toBe(1);
+   });
+ 
+-  it('QU05.49: a block given a view waits for the whole id and is stored in version 2', async () => {
+-    const { host, source } = await open();
++  it('QU05.49: a block given a view waits for valid settings and is stored in version 2', async () => {
++    const { host, source } = await open(page, {
++      features: ['views.core'],
++      objects: [
++        {
++          id: VIEW,
++          kind: 'view',
++          key: 'x_open',
++          rev: 1,
++          body: { name: { en: 'Open' }, typeId: id(900) },
++        },
++      ],
++    });
+     await select(host, 2);
+-    await setValue(byLabel(host, 'Saved view'), VIEW.slice(0, 8));
++    await setValue(byLabel(host, 'Rows per page'), '500');
++    await setValue(byLabel(host, 'Saved view'), VIEW);
+     await settle();
+     expect(source.calls).toHaveLength(0);
+-    await setValue(byLabel(host, 'Saved view'), VIEW);
++    await setValue(byLabel(host, 'Rows per page'), '10');
+     await settle();
+     expect(source.calls).toHaveLength(1);
+-    expect(nodes(source)[0]).toMatchObject({ v: 2, settings: { viewId: VIEW } });
++    expect(nodes(source)[0]).toMatchObject({ v: 2, settings: { viewId: VIEW, pageSize: 10 } });
+   });
+ 
+   it('QU05.49: a block type without a newer version keeps its version', async () => {
+diff --git a/packages/builder/test/puck/session.tsx b/packages/builder/test/puck/session.tsx
+index cf1b16db4..021fa2c40 100644
+--- a/packages/builder/test/puck/session.tsx
++++ b/packages/builder/test/puck/session.tsx
+@@ -29,13 +29,13 @@ export const registry = createRegistry();
+ registerStandardBlocks(registry);
+ const standard = registry;
+ 
+-export function memorySource(page: PageBody) {
++export function memorySource(page: PageBody, more: ConfigDoc['objects'] = []) {
+   const layer: ConfigLayer = {
+     templateId: TEMPLATE,
+     version: 1,
+     doc: {
+       schemaVersion: 1,
+-      objects: [{ id: PAGE_ID, kind: 'page', key: 'sample', rev: 1, body: page }],
++      objects: [{ id: PAGE_ID, kind: 'page', key: 'sample', rev: 1, body: page }, ...more],
+     } satisfies ConfigDoc,
+   };
+   let state: DraftState = {
 -- 
 2.43.0
 

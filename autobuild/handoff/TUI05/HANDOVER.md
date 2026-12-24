@@ -2,11 +2,11 @@
 
 Track TUI05, part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/final-build-tui05` only. Read CLAUDE.md, autobuild/CHAIN.md ("A track session, step by step"), CHAIN_D.md, then this file. Plan: autobuild/plan.json (35 steps, order as listed), briefs autobuild/steps/, spec autobuild/SPEC.md. Chain session D: `session_01Mqro95Ett8VU4D2ZEMwCTN`.
 
-## Where it stands (22:00 UTC)
-- Closed (gated, reviewed, pushed; 16 of 36): S00, S01, S04, S06, S03, S01b, S20, S05, S08, S10, S07, S09, S23, S07b, S12, S14. The run is PAUSED. Main 60cd040ec is merged in.
-- Built and reviewed: S12b, S11, S11b (wt-V7, one commit each, shared full verify V7 running on main 60cd040ec), S15, S21, S22 (own worktrees, older base). In the build: S22b.
+## Where it stands (23:25 UTC)
+- Closed (gated, reviewed, pushed; 19 of 37): S00, S01, S04, S06, S03, S01b, S20, S05, S08, S10, S07, S09, S23, S07b, S12, S14, S12b, S11, S11b. The run is PAUSED. Main 60cd040ec is merged in.
+- Built and reviewed: S15, S21 (wt-V8, full verify V8 running), S22 (wt-V9). In review: S11c (wt-S11c), S22b (wt-V9, last commit). In the build: S24 (wt-S24).
 - Not begun: S15, S21, S22, S22b, S24, S25, S30, S31, S13, S16-S19, S26-S29.
-- Then: gates of V7 (close.sh), `kpi:k1 --gate` after prune and vacuum for S11b, V8 (S15, S21), V9 (S22), V10 (S22b): S11, S15, S22, S22b share Builder.tsx, so they cannot share one verify.
+- Then: gates of V8 (close.sh), V9 (S11c, S22), V10 (S22b), V11 (S24); `kpi:k1 --gate` once S11c is in; S15, S22, S22b, S24 share Builder.tsx, so each needs a verify of its own.
 
 ## Where the unfinished work lies: autobuild/ahead/
 `<step>.patch` = its local commits (built, each review) for `git am -3`; made on main 6eb2b25d1 and later; `<step>.open.patch` = uncommitted work of a running agent. Reports lie in the patches. `tools.tar.gz` = scripts and all notes (`todo-between-steps.md`: read it), newest briefs (`plan-draft`). Order to apply: S01b, S20, S05, S08, S10, S07, S09, S23, S07b, S12.

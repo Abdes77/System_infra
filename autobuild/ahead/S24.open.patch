@@ -1,0 +1,2229 @@
+diff --git a/packages/builder/src/Builder.tsx b/packages/builder/src/Builder.tsx
+index fdd441507..c16a0b1af 100644
+--- a/packages/builder/src/Builder.tsx
++++ b/packages/builder/src/Builder.tsx
+@@ -110,6 +110,12 @@ export function Builder({
+     saving: store.saving,
+     openPageId: section?.key === 'pages' ? pageId : null,
+     texts: assistTexts,
++    onApplied(firstPageId) {
++      if (firstPageId === null || !shown.some((s) => s.key === 'pages')) return;
++      setPreviewing(false);
++      setSectionKey('pages');
++      setPageId(firstPageId);
++    },
+   });
+ 
+   // While a proposal is open nothing else of the builder is usable: an edit on its way would
+@@ -193,6 +199,7 @@ export function Builder({
+               </>
+             ) : null}
+           </header>
++          {assist.status}
+ 
+           {section && shown.length > 1 ? (
+             <nav aria-label={t('sections.label')} className="flex flex-wrap gap-1">
+@@ -212,7 +219,7 @@ export function Builder({
+             </nav>
+           ) : null}
+ 
+-          {store.error ? (
++          {store.error && !assist.saysError ? (
+             <p role="alert" data-slot="builder-error" className="text-sm text-destructive">
+               {store.error}
+             </p>
+diff --git a/packages/builder/src/assist/ProposalView.tsx b/packages/builder/src/assist/ProposalView.tsx
+index 550858479..c66e0e126 100644
+--- a/packages/builder/src/assist/ProposalView.tsx
++++ b/packages/builder/src/assist/ProposalView.tsx
+@@ -1,27 +1,38 @@
+ // The proposal as a person reads it before anything has changed (SPEC C3.3): the AI's summary,
+ // the list of changes worked out from the operations, never from the summary, and the problems.
+-// Every word of the model is data: React text only, never markup, a link or code. Nothing here
+-// writes: "Apply to the draft", its tick and the proposed page come with S24.
++// Every word of the model is data: React text only, never markup, a link or code. Under them stands
++// the proposed page; "Apply to the draft" is in apply.tsx, the only place that writes.
+ import { text, useTranslation } from '@erp/i18n';
+-import { Badge, Button } from '@erp/ui';
+-import { useEffect, useId, useRef } from 'react';
++import { Badge, Button, Checkbox, Label } from '@erp/ui';
++import { useEffect, useId, useMemo, useRef } from 'react';
+ import { useBuilder } from '../context.tsx';
+ import type { OpenProposal } from './AssistPanel.tsx';
++import { type ApplyInput, ApplyNotes, useApply } from './apply.tsx';
+ import { type ChangedPart, changesOf, type ProposedChange } from './changes.ts';
+-import { uncovers } from './issues.ts';
+-import { Issues, useBlockName, useSentence } from './parts.tsx';
++import { issueGroup, uncovers } from './issues.ts';
++import { liveObjects } from './objects.ts';
++import { ProposedPage } from './ProposedPage.tsx';
++import { Issues, plainText, useBlockName, useIssueLine, useSentence } from './parts.tsx';
++import { proposedPages } from './proposed-api.ts';
+ import { settingsIssues } from './validate.ts';
+ 
+-export interface ProposalViewProps {
+-  open: OpenProposal;
+-  /** "Change the request": the drawer with the same words. */
+-  onEdit(): void;
++export interface ProposalViewProps extends Omit<ApplyInput, 'issues' | 'onApplied'> {
++  /** Who asked. */
++  userId: string | null;
++  /** "Change the request": the drawer with the same words, or with these. */
++  onEdit(description?: string): void;
+   onDiscard(): void;
++  /** `firstPageId`: the first page the proposal adds or changes. */
++  onApplied(firstPageId: string | null): void;
+ }
+ 
++/** The longest description the server takes. */
++const MAX = 2000;
++
+ const LISTS = ['added', 'changed', 'removed'] as const;
+ 
+-export default function ProposalView({ open, onEdit, onDiscard }: ProposalViewProps) {
++export default function ProposalView(props: ProposalViewProps) {
++  const { open, userId, phase, onEdit, onDiscard, onApplied } = props;
+   const { t, i18n } = useTranslation('builder');
+   const { registry } = useBuilder();
+   const blockName = useBlockName();
+@@ -35,14 +46,40 @@ export default function ProposalView({ open, onEdit, onDiscard }: ProposalViewPr
+     heading.current?.focus();
+   }, []);
+ 
+-  const changes = changesOf(proposal.ops, base, proposal.doc as OpenProposal['base']['doc']);
++  const doc = proposal.doc as OpenProposal['base']['doc'];
++  const changes = useMemo(() => changesOf(proposal.ops, base, doc), [proposal, base, doc]);
+   // The server's problems, the blocks its schema cannot judge and what would be uncovered.
+-  const issues = [
+-    ...proposal.issues,
+-    ...settingsIssues(registry, base, proposal),
+-    ...uncovers(proposal.ops, base, proposal.doc as OpenProposal['base']['doc']),
++  const issues = useMemo(
++    () => [
++      ...proposal.issues,
++      ...settingsIssues(registry, base, proposal),
++      ...uncovers(proposal.ops, base, doc),
++    ],
++    [registry, proposal, base, doc],
++  );
++  const applying = useApply({
++    ...props,
++    issues,
++    onApplied: () =>
++      onApplied(proposedPages(changes, liveObjects(base.layers, doc))[0]?.id ?? null),
++  });
++  const { busy } = applying;
++  const why = [
++    ...(applying.stale || applying.stops ? [`${ids}-why`] : []),
++    ...(applying.confirms && !applying.ticked ? [`${ids}-tick-label`] : []),
+   ];
+ 
++  const issueLine = useIssueLine(base, doc);
++  /** The words of the question with the problems under them; the person may change them. */
++  const askWithProblems = () => {
++    const lines = (['stops', 'draft'] as const).flatMap((group) =>
++      issues.filter((i) => issueGroup(i.code) === group).map((i) => `- ${plainText(issueLine(i))}`),
++    );
++    const words = [open.request.description, '', t('assist.problemsText'), ...lines].join('\n');
++    // Not in the middle of a character of two units.
++    onEdit(words.slice(0, MAX).replace(/[\uD800-\uDBFF]$/, ''));
++  };
++
+   const shownName = (name: ProposedChange['name']) => (name ? text(name, i18n.language) : '');
+   const said = (change: ProposedChange) =>
+     sentence(`assist.op.${change.op}`, {
+@@ -66,15 +103,32 @@ export default function ProposalView({ open, onEdit, onDiscard }: ProposalViewPr
+         </h2>
+         <Badge variant="signal">{t('assist.badge')}</Badge>
+         <div className="flex w-full flex-col gap-2 sm:ms-auto sm:w-auto sm:flex-row">
+-          <Button type="button" variant="outline" onClick={onDiscard}>
++          <Button type="button" variant="outline" disabled={busy} onClick={onDiscard}>
+             {t('assist.proposal.discard')}
+           </Button>
+-          <Button type="button" variant="ghost" onClick={onEdit}>
++          <Button type="button" variant="ghost" disabled={busy} onClick={() => onEdit()}>
+             {t('assist.proposal.edit')}
+           </Button>
++          <Button
++            ref={applying.button}
++            type="button"
++            disabled={!applying.ready}
++            aria-describedby={why.length > 0 ? why.join(' ') : undefined}
++            onClick={() => void applying.apply()}
++          >
++            {t('assist.proposal.apply')}
++          </Button>
+         </div>
+       </div>
+ 
++      <ApplyNotes
++        applying={applying}
++        phase={phase}
++        id={`${ids}-why`}
++        onAskAgain={() => onEdit(open.request.description)}
++        onAskWithProblems={askWithProblems}
++      />
++
+       {proposal.summary ? (
+         <p data-slot="assist-summary" dir="auto" className="m-0 break-words whitespace-pre-wrap">
+           {proposal.summary}
+@@ -117,6 +171,22 @@ export default function ProposalView({ open, onEdit, onDiscard }: ProposalViewPr
+       </div>
+ 
+       <Issues issues={issues} base={base} doc={proposal.doc} />
++
++      {applying.confirms ? (
++        <div className="flex items-center gap-2">
++          <Checkbox
++            id={`${ids}-tick`}
++            checked={applying.ticked}
++            disabled={busy}
++            onCheckedChange={(on) => applying.setTicked(on === true)}
++          />
++          <Label id={`${ids}-tick-label`} htmlFor={`${ids}-tick`} className="leading-normal">
++            {t('assist.confirmTags')}
++          </Label>
++        </div>
++      ) : null}
++
++      <ProposedPage open={open} changes={changes} userId={userId} />
+     </section>
+   );
+ }
+diff --git a/packages/builder/src/assist/ProposedPage.tsx b/packages/builder/src/assist/ProposedPage.tsx
+new file mode 100644
+index 000000000..db4771cf9
+--- /dev/null
++++ b/packages/builder/src/assist/ProposedPage.tsx
+@@ -0,0 +1,149 @@
++// The proposed page in the builder's own preview, read-only: which one, who opens it, and what is
++// not shown. What may be drawn is decided by the server's answer for this person and the server's
++// check of every record (`resolveProposed`, proposed-api.ts); nothing here works out a right.
++import { type LiveObject, type ResolvedConfig, resolveProposed } from '@erp/config';
++import { text, useTranslation } from '@erp/i18n';
++import { openablePages } from '@erp/runtime';
++import { Label } from '@erp/ui';
++import { useId, useMemo, useState } from 'react';
++import { useBuilder } from '../context.tsx';
++import { selectClass } from '../forms/parts.tsx';
++import { Preview } from '../preview/Preview.tsx';
++import { themeColorsOf } from '../theme-editor/model.ts';
++import type { OpenProposal } from './AssistPanel.tsx';
++import type { ProposedChange } from './changes.ts';
++import { type Entry, liveObjects, nameOf } from './objects.ts';
++import { useSentence } from './parts.tsx';
++import { isOpened, proposedApi, proposedPages } from './proposed-api.ts';
++
++export interface ProposedPageProps {
++  open: OpenProposal;
++  changes: readonly ProposedChange[];
++  /** Who asked, and so reads the page. */
++  userId: string | null;
++}
++
++/** What the answer for a page said. */
++interface Seen {
++  /** The page is not among those the person sees. */
++  hidden: boolean;
++  /** The person's preview has the fields and views as they are published. */
++  published: boolean;
++}
++
++export function ProposedPage({ open, changes, userId }: ProposedPageProps) {
++  const { t, i18n } = useTranslation('builder');
++  const { previewApi, registry, features } = useBuilder();
++  const sentence = useSentence();
++  const ids = useId();
++  const { proposal, base } = open;
++  const { objects, pages, colors } = useMemo(() => {
++    const after = liveObjects(base.layers, proposal.doc as OpenProposal['base']['doc']);
++    return {
++      objects: after,
++      pages: proposedPages(changes, after),
++      colors: themeColorsOf([...after.values()] as unknown as LiveObject[]),
++    };
++  }, [base, proposal, changes]);
++  const [chosen, setChosen] = useState<string | null>(null);
++  const page = pages.find((p) => p.id === chosen) ?? pages[0];
++  const pageId = page?.id ?? null;
++  const [seen, setSeen] = useState<Record<string, Seen>>({});
++  const at = pageId ?? '';
++
++  const client = useMemo(() => {
++    if (!previewApi) return undefined;
++    return proposedApi(previewApi, async (): Promise<ResolvedConfig> => {
++      const { config: drawn } = await previewApi.config.resolved();
++      const config = resolveProposed({
++        drawn,
++        layers: base.layers,
++        doc: base.doc,
++        proposed: proposal.doc as OpenProposal['base']['doc'],
++        features,
++        user: { id: userId },
++        ...(pageId ? { openPageId: pageId } : {}),
++      });
++      const hidden = pageId
++        ? !config.pages.some((p) => p.id === pageId)
++        : openablePages(config).size === 0;
++      const published = !config.grants['config.publish'];
++      setSeen((all) => ({ ...all, [at]: { hidden, published } }));
++      return config;
++    });
++  }, [previewApi, base, proposal, features, userId, pageId, at]);
++
++  if (!client) return null;
++  const nameOfPage = (entry: Entry) => {
++    const name = nameOf(entry.body);
++    return (name ? text(name, i18n.language) : '') || entry.key || t('pages.untitled');
++  };
++  const themed = changes.some((c) => c.kind === 'theme');
++  if (!page && !themed) {
++    return (
++      <p data-slot="assist-no-page" className="m-0 text-sm text-muted-foreground">
++        {t('assist.preview.none')}
++      </p>
++    );
++  }
++  const now = seen[at];
++  const feature = page?.body.feature;
++  const off = typeof feature === 'string' && !features.includes(feature);
++  const notes = [
++    ...(page && !isOpened(objects, page.id) ? ['unlinked'] : []),
++    ...(now?.published && changes.some((c) => c.kind === 'field' || c.kind === 'view')
++      ? ['unpublished']
++      : []),
++    'less',
++  ];
++  return (
++    <div data-slot="assist-page" className="flex min-w-0 flex-col gap-3">
++      {pages.length > 1 ? (
++        <div className="flex flex-col gap-1.5 sm:max-w-80">
++          <Label htmlFor={`${ids}-page`}>{t('assist.preview.page')}</Label>
++          <select
++            id={`${ids}-page`}
++            className={selectClass}
++            value={at}
++            onChange={(e) => setChosen(e.target.value)}
++          >
++            {pages.map((p) => (
++              <option key={p.id} value={p.id}>
++                {nameOfPage(p)}
++              </option>
++            ))}
++          </select>
++        </div>
++      ) : null}
++      {now?.hidden ? (
++        <p role="status" data-slot="assist-no-page" className="m-0 text-sm text-muted-foreground">
++          {page
++            ? off
++              ? sentence('assist.issue.feature_off', { name: nameOfPage(page) })
++              : t('assist.preview.hidden')
++            : t('assist.preview.none')}
++        </p>
++      ) : (
++        <>
++          {notes.map((note) => (
++            <p key={note} data-note={note} className="m-0 text-sm text-muted-foreground">
++              {t(`assist.preview.${note}`)}
++            </p>
++          ))}
++          <div className="min-w-0 overflow-x-auto">
++            {/* It reads its page only when it is mounted: another page is another preview. */}
++            <Preview
++              key={at}
++              api={client}
++              registry={registry}
++              pageId={pageId}
++              rev={base.rev}
++              colors={colors}
++              banner={t('assist.preview.banner')}
++            />
++          </div>
++        </>
++      )}
++    </div>
++  );
++}
+diff --git a/packages/builder/src/assist/apply.tsx b/packages/builder/src/assist/apply.tsx
+new file mode 100644
+index 000000000..4db0e5c65
+--- /dev/null
++++ b/packages/builder/src/assist/apply.tsx
+@@ -0,0 +1,191 @@
++// "Apply to the draft": the one place where something of a proposal is written, and only from the
++// person's own press. Before anything is sent it is asked who is signed in; the store then writes
++// only on the draft the proposal was made on, in one call, all of it or nothing.
++import { useTranslation } from '@erp/i18n';
++import { Alert, AlertDescription, Button } from '@erp/ui';
++import { type RefObject, useEffect, useRef, useState } from 'react';
++import { useBuilder } from '../context.tsx';
++import { type DraftIssue, sameDocument } from '../source.ts';
++import type { OpenProposal } from './AssistPanel.tsx';
++import { issueGroup } from './issues.ts';
++import { useSentence } from './parts.tsx';
++import { raiseOps } from './raise-ops.ts';
++
++/**
++ * Where a proposal stands: `unasked` could not be sent, because nobody answered who is signed in;
++ * `stale` was made on another draft; `refused` was not taken, or no answer said that it was.
++ */
++export type ApplyPhase = 'open' | 'applying' | 'unasked' | 'stale' | 'refused';
++
++export interface ApplyInput {
++  open: OpenProposal;
++  /** Everything that is wrong with the proposal, or to be read first. */
++  issues: readonly DraftIssue[];
++  phase: ApplyPhase;
++  onPhase(phase: ApplyPhase): void;
++  /**
++   * Asks who is signed in: true, still the one who asked; false, another one, and the proposal is
++   * dropped; null, no answer.
++   */
++  isAsker(): Promise<boolean | null>;
++  /** The proposal is in the draft. */
++  onApplied(): void;
++}
++
++export interface Applying {
++  /** Something stops it: "Apply" stays off whatever is ticked. */
++  stops: boolean;
++  /** Something is uncovered: it needs the tick. */
++  confirms: boolean;
++  ticked: boolean;
++  setTicked(on: boolean): void;
++  busy: boolean;
++  /** The draft is another one by now: this proposal can never be applied. */
++  stale: boolean;
++  /** The draft may hold the proposal although no answer said so. */
++  unsure: boolean;
++  ready: boolean;
++  apply(): Promise<void>;
++  /** "Apply", and "Ask again": where the focus goes when an apply did not work. */
++  button: RefObject<HTMLButtonElement | null>;
++  again: RefObject<HTMLButtonElement | null>;
++}
++
++export function useApply(input: ApplyInput): Applying {
++  const { open, issues, phase, onPhase, isAsker, onApplied } = input;
++  const { store, source, registry } = useBuilder();
++  const { base, proposal } = open;
++  const [ticked, setTicked] = useState(false);
++  const [unsure, setUnsure] = useState(false);
++  const pressed = useRef(false);
++  const button = useRef<HTMLButtonElement>(null);
++  const again = useRef<HTMLButtonElement>(null);
++
++  // Dropped (another person, a newer answer, the builder left): nothing more is sent or said.
++  const here = useRef(false);
++  useEffect(() => {
++    here.current = true;
++    return () => {
++      here.current = false;
++    };
++  }, []);
++
++  const busy = phase === 'applying';
++  const stops = issues.some((i) => issueGroup(i.code) === 'stops');
++  const confirms = issues.some((i) => issueGroup(i.code) === 'confirm');
++  // An apply on its way changes the draft itself: that is no "changed since".
++  const stale = !busy && (phase === 'stale' || store.state !== base);
++  const ready = !stops && (!confirms || ticked) && !stale && !busy && !store.saving;
++
++  // The button that had the focus was off while the answer was awaited.
++  const wasBusy = useRef(busy);
++  useEffect(() => {
++    if (wasBusy.current && !busy) (stale ? again : button).current?.focus();
++    wasBusy.current = busy;
++  }, [busy, stale]);
++
++  /** Whether the stored draft is still the one the proposal was made on; false: not known. */
++  const untouched = () =>
++    source.load().then(
++      (now) => now.rev === base.rev && sameDocument(now.doc, base.doc),
++      () => false,
++    );
++
++  const send = async (): Promise<ApplyPhase | null> => {
++    const asker = await isAsker();
++    if (asker === null) return 'unasked';
++    if (!asker || !here.current) return null;
++    const ops = raiseOps(registry, proposal.ops, base);
++    const answer = await store.applyProposal({ ops, base });
++    if (!here.current) return null;
++    if (answer === 'applied') {
++      onApplied();
++      return null;
++    }
++    // A write whose answer was lost is refused here too, and the draft holds it.
++    if (answer === 'refused') setUnsure(!(await untouched()));
++    return answer;
++  };
++
++  const apply = async () => {
++    if (!ready || pressed.current) return;
++    pressed.current = true;
++    onPhase('applying');
++    try {
++      const next = await send();
++      if (next && here.current) onPhase(next);
++    } finally {
++      pressed.current = false;
++    }
++  };
++
++  return { stops, confirms, ticked, setTicked, busy, stale, unsure, ready, apply, button, again };
++}
++
++export interface ApplyNotesProps {
++  applying: Applying;
++  phase: ApplyPhase;
++  /** The id of the reason why "Apply" is off. */
++  id: string;
++  onAskAgain(): void;
++  onAskWithProblems(): void;
++}
++
++/** Why it cannot be applied, or was not; nothing when it can. */
++export function ApplyNotes({
++  applying,
++  phase,
++  id,
++  onAskAgain,
++  onAskWithProblems,
++}: ApplyNotesProps) {
++  const { t } = useTranslation(['builder', 'common']);
++  const { store } = useBuilder();
++  const sentence = useSentence();
++  const { busy, stale, unsure, stops } = applying;
++  const reason = phase === 'unasked' ? t('common:serviceUnavailable') : (store.error ?? '');
++  if (busy) return null;
++  if (stale) {
++    return (
++      <Alert variant="destructive" data-slot="assist-stale">
++        <AlertDescription id={id}>
++          <p className="m-0">{t('assist.stale')}</p>
++          {unsure ? <p className="m-0">{t('assist.unsure')}</p> : null}
++          <Button ref={applying.again} type="button" variant="outline" onClick={onAskAgain}>
++            {t('assist.proposal.askAgain')}
++          </Button>
++        </AlertDescription>
++      </Alert>
++    );
++  }
++  return (
++    <>
++      {phase === 'refused' || phase === 'unasked' ? (
++        <Alert variant="destructive" data-slot="assist-refused">
++          <AlertDescription className="break-words">
++            {phase === 'refused' && unsure ? (
++              <>
++                <p className="m-0">{t('assist.unsure')}</p>
++                <p dir="auto" className="m-0">
++                  {reason}
++                </p>
++              </>
++            ) : (
++              <p className="m-0">{sentence('assist.refused', { reason })}</p>
++            )}
++          </AlertDescription>
++        </Alert>
++      ) : null}
++      {stops ? (
++        <div data-slot="assist-blocked" className="flex flex-wrap items-center gap-2 text-sm">
++          <p id={id} className="m-0 text-destructive">
++            {t('assist.blocked')}
++          </p>
++          <Button type="button" variant="outline" size="sm" onClick={onAskWithProblems}>
++            {t('assist.proposal.askWithProblems')}
++          </Button>
++        </div>
++      ) : null}
++    </>
++  );
++}
+diff --git a/packages/builder/src/assist/entry.tsx b/packages/builder/src/assist/entry.tsx
+index cfef8ad79..7279ba9c8 100644
+--- a/packages/builder/src/assist/entry.tsx
++++ b/packages/builder/src/assist/entry.tsx
+@@ -14,6 +14,7 @@ import {
+ } from 'react';
+ import type { BuilderApi, DraftSource, DraftState } from '../source.ts';
+ import type { AssistPanelProps, AssistTexts, KeptRequest, OpenProposal } from './AssistPanel.tsx';
++import type { ApplyPhase } from './apply.tsx';
+ import { focusesOf } from './focus.ts';
+ import type { ProposalViewProps } from './ProposalView.tsx';
+ 
+@@ -75,10 +76,12 @@ export interface AssistEntry {
+   /** The page open in the Pages section. */
+   openPageId: string | null;
+   texts?: Partial<AssistTexts> | undefined;
++  /** A proposal is in the draft; `firstPageId`: the first page it adds or changes. */
++  onApplied?(firstPageId: string | null): void;
+ }
+ 
+ export function useAssist(entry: AssistEntry) {
+-  const { api, source, state, features, userId, saving, openPageId, texts } = entry;
++  const { api, source, state, features, userId, saving, openPageId, texts, onApplied } = entry;
+   const { t } = useTranslation('builder');
+   // The panel's component is picked when the drawer opens: it stays the same while it is open.
+   const [drawer, setDrawer] = useState<{ Panel: typeof Panel } | null>(null);
+@@ -88,7 +91,11 @@ export function useAssist(entry: AssistEntry) {
+     View: typeof View;
+     /** A newer answer is another view: it starts anew. */
+     n: number;
++    /** Who asked, as `me.get` said then. */
++    userId: string | null;
+   } | null>(null);
++  const [phase, setPhase] = useState<ApplyPhase>('open');
++  const [applied, setApplied] = useState(false);
+   const answers = useRef(0);
+   /** Where the focus goes when the drawer closes: nowhere when the view takes it. */
+   const returnTo = useRef<HTMLButtonElement | null>(null);
+@@ -104,22 +111,44 @@ export function useAssist(entry: AssistEntry) {
+     setKept(null);
+     setAnswer(null);
+     setDrawer(null);
++    setApplied(false);
+     return false;
+   }, []);
+   useEffect(() => {
+     see(userId);
+   }, [see, userId]);
+ 
+-  const stillMine = useCallback(
+-    async () =>
+-      see(
+-        await api.me.get().then(
+-          (me) => me.user?.id ?? null,
+-          () => null,
+-        ),
++  /** The one signed in now; null: no answer. */
++  const signedIn = useCallback(
++    () =>
++      api.me.get().then(
++        (me) => me.user?.id ?? null,
++        () => null,
+       ),
+-    [api, see],
++    [api],
+   );
++  const stillMine = useCallback(async () => see(await signedIn()), [signedIn, see]);
++  /** For a write, no answer is not enough: `null` then, and nothing is sent. */
++  const isAsker = async (): Promise<boolean | null> => {
++    const id = await signedIn();
++    if (id === null) return null;
++    if (see(id) && id === answer?.userId) return true;
++    setKept(null);
++    setAnswer(null);
++    return false;
++  };
++
++  // Published or discarded: "nobody else sees it" is over.
++  useEffect(() => {
++    if (state && !state.open) setApplied(false);
++  }, [state]);
++  // After an apply the button is on again only once the store has said that it is done.
++  const toButton = useRef(false);
++  useEffect(() => {
++    if (!toButton.current || saving || answer) return;
++    toButton.current = false;
++    button.current?.focus();
++  });
+ 
+   // Another one signs in in another tab: asked again as soon as somebody comes back to this one,
+   // so that what is on the screen or kept does not wait for the app to notice.
+@@ -140,12 +169,16 @@ export function useAssist(entry: AssistEntry) {
+   const offered =
+     source.propose !== undefined && state !== null && focusesOf(state.grants, features).length > 0;
+ 
+-  const openDrawer = async () => {
++  const openDrawer = async (words?: string) => {
+     // What was kept is shown only to the one who typed it: not when it was not known by then who
+     // that was.
+     const unknown = owner.current === null;
+-    if (kept || unknown) await stillMine();
++    const mine = kept || unknown ? await stillMine() : true;
+     if (unknown && owner.current !== null) setKept(null);
++    else if (mine && words !== undefined) {
++      setKept((k) => k && { ...k, request: { ...k.request, description: words } });
++    }
++    setApplied(false);
+     returnTo.current = button.current;
+     setDrawer({ Panel });
+   };
+@@ -163,7 +196,18 @@ export function useAssist(entry: AssistEntry) {
+         <answer.View
+           key={answer.n}
+           open={answer.open}
+-          onEdit={() => void openDrawer()}
++          userId={answer.userId}
++          phase={phase}
++          onPhase={setPhase}
++          isAsker={isAsker}
++          onApplied={(firstPageId) => {
++            setAnswer(null);
++            setKept(null);
++            setApplied(true);
++            toButton.current = true;
++            onApplied?.(firstPageId);
++          }}
++          onEdit={(words) => void openDrawer(words)}
+           onDiscard={() => {
+             setAnswer(null);
+             button.current?.focus();
+@@ -177,12 +221,24 @@ export function useAssist(entry: AssistEntry) {
+         type="button"
+         variant="outline"
+         data-slot="assist-open"
+-        disabled={saving}
++        disabled={saving || (answer !== null && phase === 'applying')}
+         onClick={() => void openDrawer()}
+       >
+         {t('assist.open')}
+       </Button>
+     ) : null,
++    /** Kept in the page, so that what appears in it is announced. */
++    status: offered ? (
++      <p
++        role="status"
++        data-slot="assist-status"
++        className={applied ? 'm-0 text-sm text-muted-foreground' : 'sr-only'}
++      >
++        {applied ? t('assist.applied') : null}
++      </p>
++    ) : null,
++    /** The view says the store's error itself. */
++    saysError: answer !== null && (phase === 'refused' || phase === 'stale'),
+     // Stays while open even if the button goes (a right taken away): the refusal is said there.
+     drawer: drawer ? (
+       <Suspense
+@@ -202,7 +258,8 @@ export function useAssist(entry: AssistEntry) {
+             returnTo.current = null;
+             answers.current += 1;
+             setKept(keep);
+-            setAnswer({ open: p, View, n: answers.current });
++            setPhase('open');
++            setAnswer({ open: p, View, n: answers.current, userId: owner.current });
+             setDrawer(null);
+           }}
+           onClose={(keep) => {
+diff --git a/packages/builder/src/assist/parts.tsx b/packages/builder/src/assist/parts.tsx
+index 5b0f661a8..91ae181a9 100644
+--- a/packages/builder/src/assist/parts.tsx
++++ b/packages/builder/src/assist/parts.tsx
+@@ -2,7 +2,7 @@
+ // object, and the words for names and block types that the proposal's view shares. Every name,
+ // code and message comes from a model or a server: text only, never markup.
+ import { text, useTranslation } from '@erp/i18n';
+-import { Fragment, type ReactNode } from 'react';
++import { Fragment, isValidElement, type ReactNode, useMemo } from 'react';
+ import { useBuilder } from '../context.tsx';
+ import type { DraftIssue, DraftState, Proposal } from '../source.ts';
+ import { type IssueGroup, issueGroup } from './issues.ts';
+@@ -53,20 +53,19 @@ export function useBlockName(): (type: string) => string {
+     registry.get(type) ? t(`pages.block.${type}`, { defaultValue: type }) : t('assist.unknownType');
+ }
+ 
+-export interface IssuesProps {
+-  issues: readonly DraftIssue[];
+-  base: DraftState;
+-  doc: Proposal['doc'];
+-}
+-
+-export function Issues({ issues, base, doc }: IssuesProps) {
++/** A problem in words, with the name of its object. */
++export function useIssueLine(
++  base: DraftState,
++  doc: Proposal['doc'],
++): (issue: DraftIssue) => ReactNode {
+   const { t, i18n } = useTranslation('builder');
+   const blockName = useBlockName();
+   const sentence = useSentence();
+-  if (issues.length === 0) return null;
+-  const before = liveObjects(base.layers, base.doc);
+-  const after = liveObjects(base.layers, doc as DraftState['doc']);
+-  const line = (issue: DraftIssue) => {
++  const [before, after] = useMemo(
++    () => [liveObjects(base.layers, base.doc), liveObjects(base.layers, doc as DraftState['doc'])],
++    [base, doc],
++  );
++  return (issue) => {
+     // `objects.<id>` or `objects.<page>.nodes.<node>`
+     const [, id = '', , node = ''] = issue.path.split('.');
+     const entry = after.get(id) ?? before.get(id);
+@@ -98,6 +97,25 @@ export function Issues({ issues, base, doc }: IssuesProps) {
+       )),
+     });
+   };
++}
++
++/** The words of a line without its elements, for a text field. */
++export function plainText(node: ReactNode): string {
++  if (Array.isArray(node)) return node.map(plainText).join('');
++  if (isValidElement<{ children?: ReactNode }>(node)) return plainText(node.props.children);
++  return typeof node === 'string' || typeof node === 'number' ? String(node) : '';
++}
++
++export interface IssuesProps {
++  issues: readonly DraftIssue[];
++  base: DraftState;
++  doc: Proposal['doc'];
++}
++
++export function Issues({ issues, base, doc }: IssuesProps) {
++  const { t } = useTranslation('builder');
++  const line = useIssueLine(base, doc);
++  if (issues.length === 0) return null;
+   return (
+     <div data-slot="assist-issues" className="flex flex-col gap-2">
+       <p className="m-0 font-medium">{t('assist.proposal.problems')}</p>
+diff --git a/packages/builder/src/assist/proposed-api.ts b/packages/builder/src/assist/proposed-api.ts
+new file mode 100644
+index 000000000..1f22a60db
+--- /dev/null
++++ b/packages/builder/src/assist/proposed-api.ts
+@@ -0,0 +1,54 @@
++// What the preview of a proposal is drawn from. The configuration is worked out in the browser
++// (`resolveProposed`) over the server's own answer for this person; every other call, so every
++// record, goes to the preview client as it is: the server decides what may be read and refuses
++// each write.
++import type { ResolvedConfig } from '@erp/config';
++import { openablePages } from '@erp/runtime';
++import type { PreviewApi } from '../preview/Preview.tsx';
++import type { ProposedChange } from './changes.ts';
++import { type Entry, isObject } from './objects.ts';
++
++/** `api` that answers `config.resolved` with `config`; it is an oRPC proxy and cannot be spread. */
++export function proposedApi(api: PreviewApi, config: () => Promise<ResolvedConfig>): PreviewApi {
++  const own: PreviewApi['config'] = {
++    resolved: async () => ({ version: 0, config: await config() }),
++  };
++  return new Proxy(api, {
++    get: (from, key) => (key === 'config' ? own : Reflect.get(from, key)),
++  });
++}
++
++/** The pages the proposal adds or changes that are there after it, in its order, each once. */
++export function proposedPages(
++  changes: readonly ProposedChange[],
++  after: ReadonlyMap<string, Entry>,
++): Entry[] {
++  const ids = new Set(changes.map((change) => change.id));
++  return [...ids].flatMap((id) => {
++    const entry = after.get(id);
++    return entry?.kind === 'page' ? [entry] : [];
++  });
++}
++
++/**
++ * Whether something opens the page for anybody: a menu item, a role's home page, or a button of a
++ * page that opens. Judged on the proposal itself, not on what this person sees of it.
++ */
++export function isOpened(objects: ReadonlyMap<string, Entry>, pageId: string): boolean {
++  const all = [...objects.values()];
++  const starts = all.flatMap(({ kind, body }) =>
++    kind === 'nav_item' ? [body.pageId] : kind === 'role' ? [body.homePageId] : [],
++  );
++  const linked = {
++    navigation: starts.map((id) => ({ pageId: id, children: [] })),
++    pages: all.flatMap(({ id, kind, body }) =>
++      kind === 'page' && isObject(body.root) ? [{ id, root: body.root }] : [],
++    ),
++  };
++  try {
++    return openablePages(linked as unknown as ResolvedConfig).has(pageId);
++  } catch {
++    // An action of a shape this build cannot read: nothing is claimed.
++    return true;
++  }
++}
+diff --git a/packages/builder/src/assist/raise-ops.ts b/packages/builder/src/assist/raise-ops.ts
+new file mode 100644
+index 000000000..a2052f71a
+--- /dev/null
++++ b/packages/builder/src/assist/raise-ops.ts
+@@ -0,0 +1,57 @@
++// What a proposal sends to the draft: its operations, with every block it adds or edits in its
++// block's current version (`raiseNode`), as the editors store a block a person edits. An older
++// client then shows its placeholder for the block, never a list without the view it was given.
++import type { BlockRegistry } from '@erp/blocks';
++import type { BlockNode, DraftOp } from '@erp/config';
++import { raiseNode } from '../page-editor/raise.ts';
++import type { DraftState } from '../source.ts';
++import {
++  blocksOf,
++  isObject,
++  liveObjects,
++  type Members,
++  type Placed,
++  same,
++  textOf,
++} from './objects.ts';
++
++/** A block with everything in it. One that says the same in the draft keeps its version. */
++function raised(registry: BlockRegistry, old: Map<string, Placed>, node: unknown): unknown {
++  if (!isObject(node)) return node;
++  const inside = (list: unknown) =>
++    Array.isArray(list) ? list.map((child) => raised(registry, old, child)) : list;
++  const was = old.get(textOf(node.id))?.node;
++  const says = ({ type, v, settings }: Members) => [type, v, settings];
++  const def = registry.get(textOf(node.type));
++  const own =
++    def && !(was && same(says(was), says(node)))
++      ? (raiseNode(def, node as unknown as BlockNode) as unknown as Members)
++      : node;
++  return {
++    ...own,
++    ...(own.children === undefined ? {} : { children: inside(own.children) }),
++    ...(isObject(own.slots)
++      ? { slots: Object.fromEntries(Object.entries(own.slots).map(([k, v]) => [k, inside(v)])) }
++      : {}),
++  };
++}
++
++/** The operations to apply; everything but the blocks of a page is as the proposal has it. */
++export function raiseOps(
++  registry: BlockRegistry,
++  ops: readonly DraftOp[],
++  base: DraftState,
++): DraftOp[] {
++  const before = liveObjects(base.layers, base.doc);
++  // Only the body of a page has a `root`: an update does not say the kind of its object.
++  const bodyOf = (id: unknown, body: unknown): unknown =>
++    isObject(body) && isObject(body.root)
++      ? { ...body, root: raised(registry, blocksOf(before.get(textOf(id))?.body), body.root) }
++      : body;
++  return ops.map((op) => {
++    if (op.op === 'update') return { ...op, body: bodyOf(op.id, op.body) } as DraftOp;
++    if (op.op !== 'add') return op;
++    const { object } = op;
++    return { ...op, object: { ...object, body: bodyOf(object.id, object.body) } } as DraftOp;
++  });
++}
+diff --git a/packages/builder/src/preview/Preview.tsx b/packages/builder/src/preview/Preview.tsx
+index 82a4105c2..efa5470b2 100644
+--- a/packages/builder/src/preview/Preview.tsx
++++ b/packages/builder/src/preview/Preview.tsx
+@@ -12,7 +12,7 @@
+ import type { BlockRegistry } from '@erp/blocks';
+ import type { LocalizedText, ResolvedConfig } from '@erp/config';
+ import { text, useTranslation } from '@erp/i18n';
+-import { AppRuntime, type RuntimeApi } from '@erp/runtime';
++import { AppRuntime, openablePages, type RuntimeApi } from '@erp/runtime';
+ import { Label, Switch, type ThemeColors, themeVariables } from '@erp/ui';
+ import { type CSSProperties, useEffect, useId, useMemo, useState } from 'react';
+ import { RolePicker } from '../forms/RolePicker.tsx';
+@@ -63,6 +63,8 @@ export interface PreviewProps {
+    * published colours.
+    */
+   colors?: ThemeColors | undefined;
++  /** What the banner says; by default that this is the draft. */
++  banner?: string | undefined;
+ }
+ 
+ export function Preview({
+@@ -75,6 +77,7 @@ export function Preview({
+   features = [],
+   roles = [],
+   colors,
++  banner,
+ }: PreviewProps) {
+   const { t, i18n } = useTranslation('builder');
+   const liveId = useId();
+@@ -114,6 +117,13 @@ export function Preview({
+   const answered = config ? viewing.filter((r) => config.heldRoleIds.includes(r.id)) : [];
+   const ignored = config ? viewing.filter((r) => !config.heldRoleIds.includes(r.id)) : [];
+ 
++  // The runtime draws no page at `/`: without a page to open first it is the home page, or, when no
++  // role names one, the first page that opens.
++  const home = useMemo(() => {
++    const first = config ? (config.homePageId ?? [...openablePages(config)][0]) : undefined;
++    return first === undefined ? '/' : `/p/${first}`;
++  }, [config]);
++
+   useEffect(() => {
+     let current = true;
+     setConfig(null);
+@@ -134,7 +144,7 @@ export function Preview({
+         data-slot="preview-banner"
+         className="m-0 rounded-md border border-ring bg-accent px-3 py-2 text-sm"
+       >
+-        {t('previewBanner')}
++        {banner ?? t('previewBanner')}
+       </p>
+       <div data-slot="preview-bar" className="flex flex-wrap items-center gap-3 text-sm">
+         {isLive ? (
+@@ -200,7 +210,7 @@ export function Preview({
+             config={config}
+             registry={registry}
+             api={client}
+-            location={href}
++            location={href === '/' ? home : href}
+             navigate={setHref}
+           />
+         </div>
+diff --git a/packages/builder/test/assist/apply.test.tsx b/packages/builder/test/assist/apply.test.tsx
+new file mode 100644
+index 000000000..6780584a0
+--- /dev/null
++++ b/packages/builder/test/assist/apply.test.tsx
+@@ -0,0 +1,1197 @@
++// The proposed page in the preview and the one way a proposal reaches the draft: the person's own
++// press on "Apply to the draft". The builder is mounted whole. Its client and the preview's are the
++// app's real oRPC clients with only their link faked; behind the link stands one stored draft with
++// revisions, changed by the real `applyOps`. Every write of every test is counted.
++import { readdirSync, readFileSync } from 'node:fs';
++import { createRequire } from 'node:module';
++import { join } from 'node:path';
++import { createRegistry, registerStandardBlocks } from '@erp/blocks';
++import {
++  applyOps,
++  type ConfigDoc,
++  type ConfigLayer,
++  type DraftOp,
++  resolveConfig,
++} from '@erp/config';
++import { I18nextProvider, initI18n } from '@erp/i18n';
++import { act } from 'react';
++import { createRoot } from 'react-dom/client';
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import {
++  allGrants,
++  Builder,
++  type BuilderApi,
++  type DraftState,
++  type PreviewApi,
++  tenantSource,
++} from '../../src';
++import { raiseOps } from '../../src/assist/raise-ops.ts';
++import { i18n as english } from '../forms/helpers.tsx';
++
++const arabic = await initI18n({
++  lang: 'ar-XB',
++  fetcher: async () => ({
++    ok: true,
++    json: async () => JSON.parse(readFileSync('packages/i18n/locales/ar-XB.json', 'utf8')),
++  }),
++});
++type I18n = typeof english;
++
++const id = (n: number) => `0190f200-0000-7000-8000-${String(n).padStart(12, '0')}`;
++const [DEALS, HOME, NEW_PAGE, NEW_PAGE_2] = [id(1), id(2), id(3), id(4)];
++const [NAV, NAV_HOME, TYPE, NAME, AMOUNT, NEW_FIELD] = [id(5), id(6), id(7), id(8), id(9), id(10)];
++const [SALES, OFFICE, VIEW, THEME, TOTAL] = [id(11), id(12), id(13), id(14), id(15)];
++const [ROOT, HELLO, TABLE] = [id(20), id(21), id(22)];
++const FEATURES = [
++  'core',
++  'builder',
++  'ai.builder',
++  'views.core',
++  'workflows.core',
++  'builder.theme',
++  'builder.role_preview',
++];
++
++const words = (nodeId: string, value: string, more: object = {}) => ({
++  id: nodeId,
++  type: 'text',
++  v: 1,
++  settings: { text: { en: value } },
++  ...more,
++});
++const list = (nodeId: string, settings: object, v = 1) => ({
++  id: nodeId,
++  type: 'list',
++  v,
++  settings: { typeId: TYPE, ...settings },
++});
++const TABS = { variable: 'tab', tabs: [{ id: 'a', label: { en: 'A' } }] };
++/** Blocks one under the other, in the slot of a tab. */
++const stack = (nodeId: string, ...children: object[]) => ({
++  id: nodeId,
++  type: 'tabs',
++  v: 1,
++  settings: TABS,
++  slots: { a: children },
++});
++const pageOf = (title: string, root: object, more: object = {}) => ({
++  title: { en: title },
++  params: [],
++  vars: [{ name: 'tab', type: 'text', initial: 'a' }],
++  root,
++  ...more,
++});
++const object = (objectId: string, kind: string, key: string, body: object) => ({
++  id: objectId,
++  kind,
++  key,
++  rev: 1,
++  body,
++});
++const allow = { allow: true };
++const rules = { [TYPE]: { read: allow, create: allow, update: allow, delete: allow } };
++const grants = Object.fromEntries(Object.keys(allGrants()).map((key) => [key, true]));
++const dealsBody = pageOf(
++  'Deals',
++  stack(ROOT, words(HELLO, 'All deals'), list(TABLE, { columns: [{ field: NAME }] })),
++  { roles: [SALES] },
++);
++const nameField = { typeId: TYPE, type: 'text', name: { en: 'Name' }, order: 1 };
++
++interface Role {
++  publishes?: boolean;
++}
++const layerOf = ({ publishes = true }: Role): ConfigLayer =>
++  ({
++    templateId: id(90),
++    version: 1,
++    doc: {
++      schemaVersion: 1,
++      objects: [
++        object(TYPE, 'record_type', 'deal', {
++          name: { en: 'Deal' },
++          pluralName: { en: 'Deals' },
++          storage: 'json',
++        }),
++        object(NAME, 'field', 'name', nameField),
++        object(AMOUNT, 'field', 'amount', {
++          ...nameField,
++          type: 'number',
++          name: { en: 'Amount' },
++          tags: ['secret'],
++        }),
++        object(DEALS, 'page', 'deals', dealsBody),
++        object(HOME, 'page', 'home', pageOf('Welcome', words(id(30), 'Good morning'))),
++        object(NAV_HOME, 'nav_item', 'home_item', {
++          label: { en: 'Home' },
++          order: 1,
++          pageId: HOME,
++        }),
++        object(NAV, 'nav_item', 'deals_item', { label: { en: 'Deals' }, order: 2, pageId: DEALS }),
++        object(SALES, 'role', 'sales', {
++          name: { en: 'Sales people' },
++          // `customize` implies `config.publish`.
++          grants: { ...grants, customize: publishes, 'config.publish': publishes },
++          rules,
++        }),
++        object(OFFICE, 'role', 'office', { name: { en: 'Office' }, grants: {}, rules: {} }),
++      ],
++    },
++  }) as unknown as ConfigLayer;
++
++const registry = createRegistry();
++registerStandardBlocks(registry);
++
++const empty: ConfigDoc = { schemaVersion: 1, objects: [] };
++const after = (layer: ConfigLayer, doc: ConfigDoc, ops: unknown[]): ConfigDoc =>
++  applyOps({ owner: 'tenant', layers: [layer], base: empty, doc }, ops as DraftOp[]);
++
++const refusal = (code: string, data: object = {}) =>
++  Object.assign(new Error(code), { code, status: 400, defined: true, data });
++
++interface Call {
++  name: string;
++  input: Record<string, unknown>;
++}
++
++/** One stored draft behind both clients, and what each client asked. */
++function server(role: Role = {}) {
++  const layer = layerOf(role);
++  const s = {
++    layer,
++    rev: 1,
++    doc: empty,
++    features: FEATURES,
++    me: { id: 'user-a', down: false },
++    calls: [] as Call[],
++    preview: [] as Call[],
++    /** What the next `propose` answers beside the operations. */
++    next: { ops: [] as unknown[], summary: 'I did it.', issues: [] as unknown[] },
++    /** Runs before a write does anything. */
++    beforeApply: async () => {},
++    /** Runs after a write is stored, before its answer. */
++    afterApply: async () => {},
++    /** Runs before the draft is read. */
++    beforeLoad: async () => {},
++    /** Runs before `me.get` answers. */
++    beforeMe: async () => {},
++    /** Another window or another person changes the draft. */
++    elsewhere(title = 'Elsewhere') {
++      const body = { ...dealsBody, title: { en: title } };
++      s.doc = after(layer, s.doc, [{ op: 'update', id: DEALS, body }]);
++      s.rev += 1;
++    },
++    writes: () => s.calls.filter((c) => c.name === 'builder.draftApply'),
++    asked: () => s.calls.filter((c) => c.name === 'aiBuilder.propose'),
++  };
++  const draft = () => ({
++    open: s.rev > 1,
++    baseVersion: 1,
++    rev: s.rev,
++    doc: structuredClone(s.doc),
++    issues: [],
++  });
++  const whoAmI = async () => {
++    await s.beforeMe();
++    if (s.me.down) throw new TypeError('Failed to fetch');
++    return {
++      user: { id: s.me.id, name: s.me.id, email: `${s.me.id}@example.test` },
++      tenant: { id: 't', name: 'T', subdomain: 't' },
++      roles: [],
++      grants: { ...allGrants(), 'config.publish': role.publishes ?? true },
++      features: s.features,
++      permissionsVersion: 1,
++      configVersion: 1,
++      billingAlert: null,
++      locked: false,
++      support: null,
++    };
++  };
++  const answer = async (name: string, input: Record<string, unknown>): Promise<unknown> => {
++    s.calls.push({ name, input: structuredClone(input) });
++    if (name === 'me.get') return whoAmI();
++    if (name === 'builder.draftGet') {
++      await s.beforeLoad();
++      return { draft: draft(), layers: [layer] };
++    }
++    if (name === 'builder.draftApply') {
++      await s.beforeApply();
++      if (input.expectedRev !== s.rev) throw refusal('CONFLICT', { reason: 'draft_rev' });
++      s.doc = after(layer, s.doc, input.ops as unknown[]);
++      s.rev += 1;
++      await s.afterApply();
++      return draft();
++    }
++    if (name === 'aiBuilder.propose') {
++      if (input.draftRev !== s.rev) throw refusal('CONFLICT', { reason: 'draft_rev' });
++      return structuredClone({ ...s.next, doc: after(layer, s.doc, s.next.ops) });
++    }
++    if (name === 'builder.draftDiscard') {
++      s.doc = empty;
++      return { ...draft(), open: false };
++    }
++    if (name === 'members.list') return { members: [] };
++    throw new Error(`unexpected call ${name}`);
++  };
++  const at = '2030-01-01T00:00:00.000Z';
++  const row = {
++    id: id(80),
++    typeId: TYPE,
++    ownerId: null,
++    createdAt: at,
++    createdBy: 'u1',
++    updatedAt: at,
++    updatedBy: 'u1',
++    version: 1,
++    values: { [NAME]: 'Acme order' },
++  };
++  const answerPreview = async (name: string, input: Record<string, unknown>): Promise<unknown> => {
++    s.preview.push({ name, input: structuredClone(input ?? {}) });
++    if (name === 'me.get') return whoAmI();
++    if (name === 'config.resolved') {
++      const held = { layers: [layer], doc: s.doc, features: s.features };
++      return { version: 1, config: resolveConfig(held, [SALES], { id: s.me.id }) };
++    }
++    if (name === 'records.list') return { rows: [row], nextCursor: null };
++    if (name === 'records.totals') return { groups: [], truncated: false };
++    if (name === 'formulas.plans') return { types: {} };
++    throw refusal('FORBIDDEN');
++  };
++  return { state: s, answer, answerPreview };
++}
++type Server = ReturnType<typeof server>['state'];
++
++const app = createRequire(join(import.meta.dirname, '../../../../apps/client/package.json'));
++const { createORPCClient } = app('@orpc/client') as {
++  createORPCClient(link: {
++    call(path: readonly string[], input: unknown): Promise<unknown>;
++  }): unknown;
++};
++const clientOf = (answer: (name: string, input: Record<string, unknown>) => Promise<unknown>) =>
++  createORPCClient({
++    call: (path, input) => answer(path.join('.'), input as Record<string, unknown>),
++  });
++
++let cleanup: (() => void) | undefined;
++afterEach(() => {
++  cleanup?.();
++  cleanup = undefined;
++});
++
++const settle = async (ms = 0) => {
++  for (let i = 0; i < 4; i++) {
++    await act(async () => {
++      await new Promise((r) => setTimeout(r, ms));
++    });
++  }
++};
++
++interface Given extends Role {
++  lang?: I18n;
++  /** Without a preview client. */
++  blind?: boolean;
++  /** With a source of the app's own, and nobody answers who is signed in. */
++  unknown?: boolean;
++}
++
++async function open(given: Given = {}) {
++  const { state: s, answer, answerPreview } = server(given);
++  const api = clientOf(answer) as BuilderApi;
++  const previewApi = clientOf(answerPreview) as PreviewApi;
++  const source = tenantSource(api, { features: FEATURES, grants: allGrants() });
++  s.me.down = given.unknown === true;
++  // The client app hands on both: a proposal may never ask for another kind of preview.
++  const previewApiFor = vi.fn(() => previewApi);
++  const lang = given.lang ?? english;
++  const host = document.createElement('div');
++  document.body.append(host);
++  const rootNode = createRoot(host);
++  const render = () =>
++    act(async () => {
++      rootNode.render(
++        <I18nextProvider i18n={lang}>
++          <Builder
++            api={api}
++            registry={registry}
++            {...(given.unknown ? { source } : {})}
++            {...(given.blind ? {} : { previewApi, previewApiFor })}
++          />
++        </I18nextProvider>,
++      );
++    });
++  await render();
++  let mounted = true;
++  const leave = () => {
++    if (mounted) act(() => rootNode.unmount());
++    mounted = false;
++  };
++  cleanup = () => {
++    leave();
++    host.remove();
++    document.body.replaceChildren();
++  };
++  await settle();
++  const fixed = lang.getFixedT(null, 'builder');
++  const t = (key: string, values: object = {}): string =>
++    String(fixed(key, values as Record<string, string | number>));
++  const common = (key: string) => String(lang.getFixedT(null, 'common')(key));
++  return { host, t, common, s, render, leave, previewApiFor };
++}
++type Opened = Awaited<ReturnType<typeof open>>;
++
++// --- a `getByRole`: the role and the accessible name of an element.
++
++const CONTROLS = 'button, select, textarea, summary, h2, [role]';
++function roleOf(el: Element): string {
++  const byTag: Record<string, string> = {
++    BUTTON: 'button',
++    SELECT: 'combobox',
++    TEXTAREA: 'textbox',
++    H2: 'heading',
++    SUMMARY: 'summary',
++  };
++  return el.getAttribute('role') ?? byTag[el.tagName] ?? '';
++}
++function nameOf(el: Element): string {
++  const label = el.getAttribute('aria-label');
++  if (label) return label;
++  const forIt = el.id ? document.querySelector(`label[for="${el.id}"]`) : null;
++  return ((forIt ?? el).textContent ?? '').trim();
++}
++const all = (role: string, name: string) =>
++  [...document.body.querySelectorAll(CONTROLS)].filter(
++    (el) => roleOf(el) === role && nameOf(el) === name,
++  ) as HTMLButtonElement[];
++function get(role: string, name: string): HTMLButtonElement {
++  const found = all(role, name);
++  if (found.length !== 1) throw new Error(`${found.length} of ${role} "${name}"`);
++  return found[0] as HTMLButtonElement;
++}
++
++const slot = (name: string) =>
++  document.querySelector(`[data-slot="${name}"]`) as HTMLElement | null;
++const view = () => slot('assist-proposal') as HTMLElement;
++const press = async (el: HTMLElement) => {
++  await act(async () => el.click());
++  await settle(5);
++};
++const applyButton = (o: Opened) => get('button', o.t('assist.proposal.apply'));
++const tick = (o: Opened) => get('checkbox', o.t('assist.confirmTags'));
++const description = (o: Opened) =>
++  get('textbox', o.t('assist.description')) as unknown as HTMLTextAreaElement;
++/** What the reader is told about a control. */
++const described = (el: Element) =>
++  (el.getAttribute('aria-describedby') ?? '')
++    .split(' ')
++    .filter(Boolean)
++    .map((x) => document.getElementById(x)?.textContent)
++    .join(' ');
++
++async function change(el: HTMLElement, value: string) {
++  const proto = el.tagName === 'SELECT' ? HTMLSelectElement : HTMLTextAreaElement;
++  await act(async () => {
++    Object.getOwnPropertyDescriptor(proto.prototype, 'value')?.set?.call(el, value);
++    el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
++  });
++  await settle(5);
++}
++
++/** Describes, proposes, and waits for the proposal. */
++async function propose(o: Opened, ops: unknown[], issues: unknown[] = [], said = 'Make it') {
++  o.s.next = { ops, issues, summary: 'I did it.' };
++  await press(get('button', o.t('assist.open')));
++  await until(() => expect(slot('assist-panel')).not.toBeNull());
++  await change(description(o), said);
++  await press(get('button', o.t('assist.propose')));
++  await until(() => expect(view()).not.toBeNull());
++  await settle(5);
++}
++/** Waits until `check` holds: blocks are loaded when they are first drawn. */
++async function until(check: () => void) {
++  for (let i = 0; i < 100; i++) {
++    try {
++      check();
++      return;
++    } catch {
++      await settle(5);
++    }
++  }
++  check();
++}
++
++const addPage = (pageId: string, title: string, root: object, more: object = {}) => ({
++  op: 'add',
++  object: {
++    id: pageId,
++    kind: 'page',
++    key: `x_page_${pageId.slice(-2)}`,
++    body: pageOf(title, root, more),
++  },
++});
++const addNav = (n: number, pageId: string) => ({
++  op: 'add',
++  object: {
++    id: id(n),
++    kind: 'nav_item',
++    key: `x_nav_${n}`,
++    body: { label: { en: `Item ${n}` }, order: n, pageId },
++  },
++});
++const retitle = (title: string, more: object = {}) => ({
++  op: 'update',
++  id: DEALS,
++  body: { ...dealsBody, title: { en: title }, ...more },
++});
++const addTheme = {
++  op: 'add',
++  object: {
++    id: THEME,
++    kind: 'theme',
++    key: 'x_theme',
++    body: { colors: { primary: '#123456' } },
++  },
++};
++/** A list with neither columns nor a view: only the block itself refuses it. */
++const BAD_LIST = addPage(NEW_PAGE, 'Bad', list(id(40), {}, 2));
++
++const previewPage = () => slot('preview-page');
++const resolvedCalls = (s: Server) => s.preview.filter((c) => c.name === 'config.resolved').length;
++const notes = () =>
++  [...document.querySelectorAll('[data-note]')].map((n) => n.getAttribute('data-note'));
++
++describe('the proposed page', () => {
++  it('QU05.82 is drawn in the preview, read-only, under a banner that says it is a proposal', async () => {
++    const o = await open();
++    await propose(o, [addPage(NEW_PAGE, 'Offers', words(id(41), 'Open offers'))]);
++    await until(() => expect(previewPage()?.textContent).toContain('Open offers'));
++    expect(previewPage()?.querySelector('h1')?.textContent).toBe('Offers');
++    expect(slot('preview-banner')?.textContent).toBe(o.t('assist.preview.banner'));
++    expect(slot('preview-read-only')).not.toBeNull();
++    // Holder of `config.publish`, with roles and the feature: still neither is offered.
++    expect(document.querySelector('[role="switch"]')).toBeNull();
++    expect(slot('preview-view-as')).toBeNull();
++    // Only ever the person's own read-only preview.
++    for (const args of o.previewApiFor.mock.calls) expect(args).toEqual([{}]);
++    expect(o.s.writes()).toEqual([]);
++  });
++
++  it('QU05.83 the rights are those of the server: a proposed field is drawn empty and never asked for', async () => {
++    const o = await open();
++    const field = { ...nameField, name: { en: 'Priority' }, order: 3 };
++    const filter = {
++      v: 1,
++      root: { op: 'eq', left: { field: NEW_FIELD }, right: { value: 'high' } },
++    };
++    await propose(o, [
++      { op: 'add', object: { id: NEW_FIELD, kind: 'field', key: 'x_priority', body: field } },
++      addPage(
++        NEW_PAGE,
++        'Offers',
++        stack(
++          id(42),
++          list(id(43), { columns: [{ field: NAME }, { field: NEW_FIELD }] }, 2),
++          list(id(44), { columns: [{ field: NAME }], filter }, 2),
++        ),
++      ),
++    ]);
++    await until(() => expect(previewPage()?.textContent).toContain('Acme order'));
++    expect(previewPage()?.textContent).toContain('Priority');
++    const asked = o.s.preview.filter((c) => c.name.startsWith('records.'));
++    expect(asked.length).toBeGreaterThan(0);
++    expect(JSON.stringify(asked)).not.toContain(NEW_FIELD);
++    expect(notes()).toEqual(['unlinked', 'less']);
++  });
++
++  it('QU05.83 who may not publish is told that new fields and views are not shown', async () => {
++    const o = await open({ publishes: false });
++    const field = { ...nameField, name: { en: 'Priority' }, order: 3 };
++    await propose(o, [
++      { op: 'add', object: { id: NEW_FIELD, kind: 'field', key: 'x_priority', body: field } },
++      retitle('Sales', {
++        root: list(TABLE, { columns: [{ field: NAME }, { field: NEW_FIELD }] }, 2),
++      }),
++    ]);
++    await until(() => expect(previewPage()?.textContent).toContain('Acme order'));
++    expect(previewPage()?.textContent).not.toContain('Priority');
++    expect(notes()).toEqual(['unpublished', 'less']);
++    expect(view().textContent).toContain(o.t('assist.preview.unpublished'));
++    expect(view().textContent).toContain(o.t('assist.preview.less'));
++  });
++
++  it('QU05.84 every record is read through the preview client, through a proposed view too, and nothing is written', async () => {
++    const o = await open();
++    const filter = { v: 1, root: { op: 'eq', left: { field: NAME }, right: { value: 'Acme' } } };
++    const calls = o.s.calls.length;
++    await propose(o, [
++      {
++        op: 'add',
++        object: {
++          id: VIEW,
++          kind: 'view',
++          key: 'x_mine',
++          body: { name: { en: 'Mine' }, typeId: TYPE, filter, columns: [NAME] },
++        },
++      },
++      addPage(NEW_PAGE, 'Offers', list(id(45), { viewId: VIEW }, 2)),
++    ]);
++    await until(() => expect(previewPage()?.textContent).toContain('Acme order'));
++    const lists = o.s.preview.filter((c) => c.name === 'records.list');
++    expect(lists[0]?.input).toMatchObject({ typeId: TYPE, filter });
++    // The builder's own client carries no preview header: it reads no record.
++    expect(o.s.calls.slice(calls).filter((c) => c.name.startsWith('records.'))).toEqual([]);
++    const reads = ['me.get', 'config.resolved', 'records.list', 'records.totals', 'formulas.plans'];
++    expect(o.s.preview.filter((c) => !reads.includes(c.name))).toEqual([]);
++    expect(o.s.writes()).toEqual([]);
++  });
++
++  it('QU05.85 choosing another page draws it, with one `config.resolved` call per page and none on a render', async () => {
++    const o = await open();
++    await propose(o, [
++      addPage(NEW_PAGE, 'Offers', words(id(41), 'Open offers')),
++      addPage(NEW_PAGE_2, 'Orders', words(id(46), 'Open orders')),
++      addNav(60, NEW_PAGE_2),
++    ]);
++    await until(() => expect(previewPage()?.textContent).toContain('Open offers'));
++    const choice = get('combobox', o.t('assist.preview.page')) as unknown as HTMLSelectElement;
++    expect([...choice.options].map((x) => x.textContent)).toEqual(['Offers', 'Orders']);
++    expect(notes()).toEqual(['unlinked', 'less']);
++    expect(resolvedCalls(o.s)).toBe(1);
++    await change(choice, NEW_PAGE_2);
++    await until(() => expect(previewPage()?.textContent).toContain('Open orders'));
++    // A menu item of the proposal opens this one.
++    expect(notes()).toEqual(['less']);
++    expect(resolvedCalls(o.s)).toBe(2);
++    await o.render();
++    await settle(5);
++    expect(resolvedCalls(o.s)).toBe(2);
++  });
++
++  it('QU05.85 one proposed page has no choice, and a button of a page that opens counts as opening it', async () => {
++    const o = await open();
++    const on = { click: { do: 'openPage', pageId: NEW_PAGE } };
++    await propose(o, [
++      addPage(NEW_PAGE, 'Offers', words(id(41), 'Open offers')),
++      { op: 'update', id: HOME, body: pageOf('Welcome', words(id(30), 'Good morning', { on })) },
++      { op: 'remove', id: NAV },
++    ]);
++    await until(() => expect(previewPage()?.textContent).toContain('Open offers'));
++    expect(notes()).toEqual(['less']);
++    const choice = get('combobox', o.t('assist.preview.page')) as unknown as HTMLSelectElement;
++    expect([...choice.options].map((x) => x.textContent)).toEqual(['Offers', 'Welcome']);
++    await press(get('button', o.t('assist.proposal.discard')));
++    await propose(o, [retitle('Sales')]);
++    expect(all('combobox', o.t('assist.preview.page'))).toEqual([]);
++  });
++
++  it('QU05.85 a page the person may not see, and a proposal without a page, show words in its place', async () => {
++    const o = await open();
++    await propose(o, [
++      addPage(NEW_PAGE, 'Books', words(id(41), 'For the office'), { roles: [OFFICE] }),
++    ]);
++    await until(() => expect(slot('assist-no-page')).not.toBeNull());
++    expect(slot('assist-no-page')?.textContent).toBe(o.t('assist.preview.hidden'));
++    expect(slot('preview')).toBeNull();
++    expect(slot('assist-page')?.textContent).not.toContain('For the office');
++    await press(get('button', o.t('assist.proposal.discard')));
++    // Not for want of a role: its function is off.
++    await propose(o, [
++      addPage(NEW_PAGE, 'Books', words(id(41), 'For the office'), { feature: 'records.csv' }),
++    ]);
++    await until(() =>
++      expect(slot('assist-no-page')?.textContent).toBe(
++        o.t('assist.issue.feature_off', { name: 'Books' }),
++      ),
++    );
++    await press(get('button', o.t('assist.proposal.discard')));
++    await propose(o, [{ op: 'remove', id: NAV }]);
++    expect(slot('assist-no-page')?.textContent).toBe(o.t('assist.preview.none'));
++    expect(slot('preview')).toBeNull();
++  });
++
++  it('QU05.85 a proposed theme is seen in the preview, with a page and alone on the home page', async () => {
++    const o = await open();
++    await propose(o, [addTheme, addPage(NEW_PAGE, 'Offers', words(id(41), 'Open offers'))]);
++    await until(() => expect(previewPage()?.textContent).toContain('Open offers'));
++    expect(previewPage()?.style.getPropertyValue('--primary')).toBe('#123456');
++    await press(get('button', o.t('assist.proposal.discard')));
++    await propose(o, [addTheme]);
++    await until(() => expect(previewPage()?.textContent).toContain('Good morning'));
++    expect(previewPage()?.style.getPropertyValue('--primary')).toBe('#123456');
++    expect(slot('assist-no-page')).toBeNull();
++  });
++
++  it('QU05.85 without a preview client, or when it fails, the rest stays usable', async () => {
++    const o = await open({ blind: true });
++    await propose(o, [retitle('Sales')]);
++    expect(slot('assist-page')).toBeNull();
++    expect(applyButton(o).disabled).toBe(false);
++    cleanup?.();
++    const failing = await open();
++    await propose(failing, [retitle('Sales')]);
++    failing.s.me.down = true;
++    await press(applyButton(failing));
++    expect(failing.s.writes()).toEqual([]);
++    failing.s.me.down = false;
++    await press(applyButton(failing));
++    expect(failing.s.writes()).toHaveLength(1);
++  });
++});
++
++describe('Apply', () => {
++  it('QU05.86 one press writes once, on the revision the proposal was made on', async () => {
++    const o = await open();
++    const ops = [retitle('Sales'), { op: 'remove', id: NAV }];
++    await propose(o, ops);
++    expect(o.s.writes()).toEqual([]);
++    await press(applyButton(o));
++    expect(o.s.writes().map((c) => c.input.expectedRev)).toEqual([1]);
++    expect(o.s.writes()[0]?.input.ops).toMatchObject([{ op: 'update', id: DEALS }, ops[1]]);
++    expect(o.s.rev).toBe(2);
++  });
++
++  it('QU05.86 a proposed list of version 1 with a view reaches the draft as version 2; an untouched block stays', async () => {
++    const o = await open();
++    const proposed = list(id(47), { viewId: VIEW });
++    await propose(o, [
++      retitle('Deals', {
++        root: stack(
++          ROOT,
++          words(HELLO, 'All deals'),
++          list(TABLE, { columns: [{ field: NAME }] }),
++          proposed,
++        ),
++      }),
++    ]);
++    await press(applyButton(o));
++    const [op] = (o.s.writes()[0]?.input.ops ?? []) as {
++      body: { root: { slots: { a: Record<string, unknown>[] } } };
++    }[];
++    expect(op?.body.root.slots.a.map((n) => [n.id, n.v])).toEqual([
++      [HELLO, 1],
++      [TABLE, 1],
++      [id(47), 2],
++    ]);
++    expect(op?.body.root.slots.a[2]).toMatchObject({ settings: { typeId: TYPE, viewId: VIEW } });
++  });
++
++  it('QU05.86 blocks in slots and in new pages are raised; what cannot be is sent as it is', () => {
++    const base = {
++      layers: [layerOf({})],
++      doc: empty,
++    } as unknown as DraftState;
++    const old = list(id(47), { viewId: VIEW });
++    const bad = list(id(48), {});
++    const odd = { id: id(49), type: 'hologram', v: 1, settings: { x: 1 } };
++    const tabs = {
++      id: id(50),
++      type: 'tabs',
++      v: 1,
++      settings: TABS,
++      slots: { a: [old, bad, odd] },
++    };
++    const rename = { op: 'rename', id: NAV };
++    const ops = [addPage(NEW_PAGE, 'New', tabs), { op: 'remove', id: NAV }, rename];
++    const before = structuredClone(ops);
++    const [first, ...rest] = raiseOps(registry, ops as unknown as DraftOp[], base);
++    const body = (first as unknown as { object: { body: { root: typeof tabs } } }).object.body;
++    expect(body.root.slots.a.map((n) => n.v)).toEqual([2, 1, 1]);
++    expect(body.root.slots.a.slice(1)).toEqual([bad, odd]);
++    expect(rest).toEqual([{ op: 'remove', id: NAV }, rename]);
++    // The proposal itself, which is on the screen, is not touched.
++    expect(ops).toEqual(before);
++  });
++
++  it('QU05.86 no other code of the AI help writes', () => {
++    const folder = 'packages/builder/src/assist';
++    const writers = readdirSync(folder).flatMap((file) => {
++      const source = readFileSync(`${folder}/${file}`, 'utf8').replace(
++        /^\s*(\/\/|\/?\*).*$|'[^'\n]*'/gm,
++        '',
++      );
++      const found = source.match(
++        /\b(applyProposal|applyOps|editPage|draftApply|aiApply|publish|draftDiscard|rollback|records)\b\s*\(|\.\s*(applyProposal|applyOps|editPage|draftApply|apply|publish|discard|rollback|records|create|remove|update)\b/g,
++      );
++      return (found ?? []).map((text) => `${file} ${text.replace(/\s/g, '')}`);
++    });
++    // The press on the button, and the one call it leads to.
++    expect(writers).toEqual(['ProposalView.tsx .apply', 'apply.tsx .applyProposal']);
++  });
++
++  it('QU05.86 two presses at once write once, and never say that the draft was changed', async () => {
++    const o = await open();
++    await propose(o, [retitle('Sales')]);
++    const said: string[] = [];
++    const watch = new MutationObserver(() => {
++      if (slot('assist-stale')) said.push('stale');
++    });
++    watch.observe(document.body, { childList: true, subtree: true });
++    const button = applyButton(o);
++    await act(async () => {
++      button.click();
++      button.click();
++    });
++    await settle(5);
++    watch.disconnect();
++    expect(o.s.writes()).toHaveLength(1);
++    expect(said).toEqual([]);
++    expect(view()).toBeNull();
++    expect(slot('assist-status')?.textContent).toBe(o.t('assist.applied'));
++  });
++
++  it('QU05.86 nothing is written when somebody else has signed in meanwhile, and the proposal is gone', async () => {
++    const o = await open();
++    await propose(o, [retitle('Sales')]);
++    o.s.me.id = 'user-b';
++    await press(applyButton(o));
++    expect(o.s.writes()).toEqual([]);
++    expect(view()).toBeNull();
++    expect(slot('assist-status')?.textContent).toBe('');
++    await press(get('button', o.t('assist.open')));
++    await until(() => expect(slot('assist-panel')).not.toBeNull());
++    expect(description(o).value).toBe('');
++  });
++
++  it('QU05.86 nothing is written when it was never known who asked', async () => {
++    const o = await open({ unknown: true });
++    await propose(o, [retitle('Sales')]);
++    o.s.me.down = false;
++    await press(applyButton(o));
++    expect(o.s.writes()).toEqual([]);
++    expect(view()).toBeNull();
++    // Now it is known: the same person asks again and applies.
++    await propose(o, [retitle('Sales')]);
++    await press(applyButton(o));
++    expect(o.s.writes()).toHaveLength(1);
++  });
++
++  it('QU05.86 nothing is written while nobody answers who is signed in; the next press works', async () => {
++    const o = await open();
++    await propose(o, [retitle('Sales')]);
++    o.s.me.down = true;
++    await press(applyButton(o));
++    expect(o.s.writes()).toEqual([]);
++    expect(slot('assist-refused')?.textContent).toBe(
++      o.t('assist.refused', { reason: o.common('serviceUnavailable') }),
++    );
++    expect(document.activeElement).toBe(applyButton(o));
++    o.s.me.down = false;
++    await press(applyButton(o));
++    expect(o.s.writes()).toHaveLength(1);
++    expect(view()).toBeNull();
++  });
++
++  it('QU05.86 leaving the builder while it is asked who is signed in writes nothing', async () => {
++    const o = await open();
++    await propose(o, [retitle('Sales')]);
++    let answer: () => void = () => {};
++    o.s.beforeMe = () =>
++      new Promise((resolve) => {
++        answer = resolve;
++      });
++    await press(applyButton(o));
++    o.leave();
++    answer();
++    await settle(5);
++    expect(o.s.writes()).toEqual([]);
++  });
++
++  it('QU05.86 QU05.80 while it is on its way nothing else of the builder is usable', async () => {
++    const o = await open();
++    await propose(o, [retitle('Sales')]);
++    let answer: () => void = () => {};
++    o.s.beforeApply = () =>
++      new Promise((resolve) => {
++        answer = resolve;
++      });
++    await press(applyButton(o));
++    expect(o.s.writes()).toHaveLength(1);
++    expect(slot('draft-state')?.textContent).toBe(o.t('saving'));
++    const nav = document.querySelector(`nav[aria-label="${o.t('sections.label')}"]`);
++    const others = [
++      ...(nav?.querySelectorAll('button') ?? []),
++      ...['preview', 'discard', 'publish', 'assist.open'].map((k) => get('button', o.t(k))),
++      ...['apply', 'discard', 'edit'].map((k) => get('button', o.t(`assist.proposal.${k}`))),
++    ];
++    expect(others.length).toBeGreaterThan(8);
++    expect(others.map((b) => b.disabled)).toEqual(others.map(() => true));
++    // No editor is on the screen, so no page can be typed over.
++    expect(document.querySelector('[data-page-key]')).toBeNull();
++    answer();
++    await settle(5);
++    expect(view()).toBeNull();
++    expect(o.s.writes()).toHaveLength(1);
++  });
++
++  it.each([
++    ['the server', 'block_settings', [retitle('Sales')], `objects.${DEALS}.nodes.${TABLE}`],
++    ['the browser', '', [BAD_LIST], ''],
++    ['a function that is off', 'feature_off', [retitle('Sales')], `objects.${DEALS}`],
++  ])(
++    'QU05.87 it is off for what does not pass by %s, with the reason',
++    async (_by, code, ops, path) => {
++      const o = await open();
++      await propose(o, ops as unknown[], code ? [{ path, code }] : []);
++      const button = applyButton(o);
++      expect(button.disabled).toBe(true);
++      expect(described(button)).toBe(o.t('assist.blocked'));
++      expect(view().querySelector('[data-group="stops"] li')?.textContent).toContain(
++        code ? 'Sales' : 'Bad',
++      );
++      await press(button);
++      expect(o.s.writes()).toEqual([]);
++    },
++  );
++
++  it('QU05.87 a tick does not turn it on while something stops it', async () => {
++    const o = await open();
++    await propose(o, [BAD_LIST], [{ path: `objects.${AMOUNT}`, code: 'tags_removed' }]);
++    await press(tick(o));
++    expect(tick(o).getAttribute('aria-checked')).toBe('true');
++    expect(applyButton(o).disabled).toBe(true);
++    await press(applyButton(o));
++    expect(o.s.writes()).toEqual([]);
++  });
++
++  it('QU05.87 "Ask again with these problems" writes them under the words and asks nothing by itself', async () => {
++    const o = await open();
++    await propose(o, [BAD_LIST], [{ path: `objects.${DEALS}`, code: 'something_new' }]);
++    await press(get('button', o.t('assist.proposal.askWithProblems')));
++    await until(() => expect(slot('assist-panel')).not.toBeNull());
++    const block = o.t('pages.block.list');
++    expect(description(o).value).toBe(
++      [
++        'Make it',
++        '',
++        o.t('assist.problemsText'),
++        `- ${o.t('assist.issue.block_settings', { name: 'Bad', block })}`,
++        `- ${o.t('assist.issue.other', { name: 'Deals', code: 'something_new' })}`,
++      ].join('\n'),
++    );
++    expect(o.s.asked()).toHaveLength(1);
++    // Still there until another answer comes.
++    expect(view()).not.toBeNull();
++  });
++
++  it('QU05.87 those words are cut at 2,000 characters, never inside one', async () => {
++    const o = await open();
++    const name = '\u{1F600}'.repeat(100);
++    const said = 'w'.repeat(1900);
++    await propose(o, [addPage(NEW_PAGE, name, list(id(40), {}, 2))], [], said);
++    await press(get('button', o.t('assist.proposal.askWithProblems')));
++    await until(() => expect(slot('assist-panel')).not.toBeNull());
++    const { value } = description(o);
++    expect(value.startsWith(`${said}\n`)).toBe(true);
++    expect(value.length).toBeGreaterThan(1998);
++    expect(value.length).toBeLessThanOrEqual(2000);
++    expect(value).not.toMatch(/[\uD800-\uDBFF]$/);
++    await press(get('button', o.t('assist.propose')));
++    expect(o.s.asked()[1]?.input.description).toBe(value);
++  });
++
++  it('QU05.88 a draft changed by somebody else is not written; the view says so and "Ask again" keeps the words', async () => {
++    const o = await open();
++    await propose(o, [retitle('Sales')]);
++    o.s.elsewhere();
++    await press(applyButton(o));
++    // The one call named the old revision, so the server wrote nothing.
++    expect(o.s.writes().map((c) => c.input.expectedRev)).toEqual([1]);
++    expect(o.s.rev).toBe(2);
++    expect(JSON.stringify(o.s.doc)).not.toContain('Sales"');
++    expect(slot('assist-stale')?.textContent).toContain(o.t('assist.stale'));
++    expect(slot('assist-stale')?.textContent).not.toContain(o.t('assist.unsure'));
++    expect(slot('assist-refused')).toBeNull();
++    expect(applyButton(o).disabled).toBe(true);
++    expect(described(applyButton(o))).toContain(o.t('assist.stale'));
++    await press(applyButton(o));
++    expect(o.s.writes()).toHaveLength(1);
++    const again = get('button', o.t('assist.proposal.askAgain'));
++    expect(document.activeElement).toBe(again);
++    await press(again);
++    await until(() => expect(slot('assist-panel')).not.toBeNull());
++    expect(description(o).value).toBe('Make it');
++    expect(o.s.asked()).toHaveLength(1);
++    // The new question is on the draft as it is now, and its answer can be applied.
++    await press(get('button', o.t('assist.propose')));
++    await until(() => expect(slot('assist-stale')).toBeNull());
++    expect(o.s.asked()[1]?.input.draftRev).toBe(2);
++    await press(applyButton(o));
++    expect(o.s.rev).toBe(3);
++    expect(view()).toBeNull();
++  });
++
++  it('QU05.88 a draft found changed by another question is said before any press', async () => {
++    const o = await open();
++    await propose(o, [retitle('Sales')]);
++    o.s.elsewhere();
++    // The question finds the draft changed and loads it; its answer proposes nothing, so the old
++    // proposal stays.
++    o.s.next = { ops: [], issues: [], summary: 'No idea' };
++    await press(get('button', o.t('assist.proposal.edit')));
++    await until(() => expect(slot('assist-panel')).not.toBeNull());
++    await press(get('button', o.t('assist.propose')));
++    await until(() => expect(slot('assist-nothing')).not.toBeNull());
++    await press(get('button', o.t('assist.cancel')));
++    expect(slot('assist-stale')).not.toBeNull();
++    expect(applyButton(o).disabled).toBe(true);
++    await press(applyButton(o));
++    expect(o.s.writes()).toEqual([]);
++  });
++
++  const stored = {
++    ...nameField,
++    type: 'number',
++    name: { en: 'Total' },
++    order: 4,
++    computed: { formula: 'amount * 2', stored: true },
++  };
++  it.each([
++    [
++      'lost tags',
++      [{ op: 'update', id: AMOUNT, body: { ...nameField, type: 'number' } }],
++      [{ path: `objects.${AMOUNT}`, code: 'tags_removed' }],
++    ],
++    ['roles taken away', [retitle('Deals', { roles: undefined })], []],
++    ['more roles', [retitle('Deals', { roles: [SALES, OFFICE] })], []],
++    [
++      'a newly stored result',
++      [{ op: 'add', object: { id: TOTAL, kind: 'field', key: 'x_total', body: stored } }],
++      [],
++    ],
++  ])('QU05.89 %s needs the tick', async (_what, ops, issues) => {
++    const o = await open();
++    await propose(o, JSON.parse(JSON.stringify(ops)), issues);
++    expect(view().querySelectorAll('[data-group="confirm"] li').length).toBeGreaterThan(0);
++    expect(tick(o).getAttribute('aria-checked')).toBe('false');
++    expect(applyButton(o).disabled).toBe(true);
++    expect(described(applyButton(o))).toBe(o.t('assist.confirmTags'));
++    await press(applyButton(o));
++    expect(o.s.writes()).toEqual([]);
++    await press(tick(o));
++    expect(applyButton(o).disabled).toBe(false);
++    // Taken back, it is off again.
++    await press(tick(o));
++    expect(applyButton(o).disabled).toBe(true);
++    await press(tick(o));
++    await press(applyButton(o));
++    expect(o.s.writes()).toHaveLength(1);
++    expect(view()).toBeNull();
++  });
++
++  it('QU05.89 there is no tick when nothing is uncovered, and a new proposal starts without one', async () => {
++    const o = await open();
++    const open2 = [retitle('Deals', { roles: [SALES, OFFICE] })];
++    await propose(o, open2);
++    await press(tick(o));
++    o.s.next = { ...o.s.next, ops: open2 };
++    await press(get('button', o.t('assist.proposal.edit')));
++    await until(() => expect(slot('assist-panel')).not.toBeNull());
++    await press(get('button', o.t('assist.propose')));
++    await until(() => expect(slot('assist-panel')).toBeNull());
++    expect(tick(o).getAttribute('aria-checked')).toBe('false');
++    expect(applyButton(o).disabled).toBe(true);
++    await press(get('button', o.t('assist.proposal.discard')));
++    await propose(o, [retitle('Sales')]);
++    expect(all('checkbox', o.t('assist.confirmTags'))).toEqual([]);
++    expect(applyButton(o).disabled).toBe(false);
++    expect(applyButton(o).getAttribute('aria-describedby')).toBeNull();
++  });
++
++  it('QU05.90 the first proposed page is open in the Pages section, and a status says what happened', async () => {
++    const o = await open();
++    const nav = () => document.querySelector(`nav[aria-label="${o.t('sections.label')}"]`);
++    const current = () => nav()?.querySelector('[aria-current="page"]')?.textContent;
++    // From another section, with the preview open: after an apply the page is what is open.
++    const other = [...(nav()?.querySelectorAll('button') ?? [])].find(
++      (b) => b.getAttribute('aria-current') !== 'page',
++    ) as HTMLButtonElement;
++    await press(other);
++    await press(get('button', o.t('preview')));
++    expect(slot('draft-state')?.textContent).toBe(o.t('stateClean'));
++    expect(slot('assist-status')?.textContent).toBe('');
++    await propose(o, [
++      { op: 'remove', id: NAV },
++      addPage(NEW_PAGE, 'Offers', words(id(41), 'Open offers')),
++      addPage(NEW_PAGE_2, 'Orders', words(id(46), 'Open orders')),
++    ]);
++    await press(applyButton(o));
++    expect(view()).toBeNull();
++    expect(current()).toBe(o.t('sections.pages'));
++    expect(slot('preview')).toBeNull();
++    expect(
++      document.querySelector('[data-page-key][aria-current]')?.getAttribute('data-page-key'),
++    ).toBe(`x_page_${NEW_PAGE.slice(-2)}`);
++    expect(slot('draft-state')?.textContent).toBe(o.t('stateOpen'));
++    const status = slot('assist-status');
++    expect(status?.getAttribute('role')).toBe('status');
++    expect(status?.textContent).toBe(o.t('assist.applied'));
++    expect(document.activeElement).toBe(get('button', o.t('assist.open')));
++    // One write into the draft and nothing published.
++    expect(o.s.calls.filter((c) => c.name === 'builder.publish')).toEqual([]);
++    expect(o.s.writes()).toHaveLength(1);
++    // The words belonged to that proposal.
++    await press(get('button', o.t('assist.open')));
++    await until(() => expect(slot('assist-panel')).not.toBeNull());
++    expect(description(o).value).toBe('');
++    expect(slot('assist-status')?.textContent).toBe('');
++  });
++
++  it('QU05.90 the status goes when the draft it speaks of is gone', async () => {
++    const o = await open();
++    await propose(o, [retitle('Sales')]);
++    await press(applyButton(o));
++    expect(slot('assist-status')?.textContent).toBe(o.t('assist.applied'));
++    await press(get('button', o.t('discard')));
++    expect(slot('draft-state')?.textContent).toBe(o.t('stateClean'));
++    expect(slot('assist-status')?.textContent).toBe('');
++  });
++
++  it('QU05.91 a refused proposal stays on the screen with its reason, and can be applied again', async () => {
++    const o = await open();
++    await propose(o, [retitle('Sales')]);
++    o.s.beforeApply = async () => {
++      throw refusal('VALIDATION', { issues: [{ path: 'ops.0', code: 'x$t(common:close)' }] });
++    };
++    await press(applyButton(o));
++    expect(o.s.rev).toBe(1);
++    expect(view()).not.toBeNull();
++    const alert = slot('assist-refused');
++    expect(alert?.getAttribute('role')).toBe('alert');
++    expect(alert?.textContent).toBe(
++      o
++        .t('assist.refused', { reason: 'REASON' })
++        .replace('REASON', 'VALIDATION (ops.0: x$t(common:close))'),
++    );
++    // Said once, here.
++    expect(slot('builder-error')).toBeNull();
++    expect(slot('assist-stale')).toBeNull();
++    expect(slot('assist-status')?.textContent).toBe('');
++    expect(document.activeElement).toBe(applyButton(o));
++    o.s.beforeApply = async () => {};
++    await press(applyButton(o));
++    expect(o.s.rev).toBe(2);
++    expect(view()).toBeNull();
++  });
++
++  it('QU05.91 when the write arrived and its answer did not, nothing says that it was not applied, and nothing is written twice', async () => {
++    const o = await open();
++    await propose(o, [retitle('Sales')]);
++    o.s.afterApply = async () => {
++      throw new TypeError('Failed to fetch');
++    };
++    await press(applyButton(o));
++    expect(o.s.rev).toBe(2);
++    const said = slot('assist-stale')?.textContent;
++    expect(said).toContain(o.t('assist.stale'));
++    expect(said).toContain(o.t('assist.unsure'));
++    expect(slot('assist-refused')).toBeNull();
++    expect(applyButton(o).disabled).toBe(true);
++    await press(applyButton(o));
++    expect(o.s.writes()).toHaveLength(1);
++  });
++
++  it('QU05.91 the same when the draft cannot be read either: the next press finds out and writes nothing', async () => {
++    const o = await open();
++    await propose(o, [retitle('Sales')]);
++    const lost = async () => {
++      throw new TypeError('Failed to fetch');
++    };
++    o.s.afterApply = lost;
++    o.s.beforeLoad = lost;
++    await press(applyButton(o));
++    expect(slot('assist-refused')?.textContent).toBe(`${o.t('assist.unsure')}Failed to fetch`);
++    o.s.beforeLoad = async () => {};
++    await press(applyButton(o));
++    expect(o.s.rev).toBe(2);
++    expect(slot('assist-stale')?.textContent).toContain(o.t('assist.unsure'));
++    expect(applyButton(o).disabled).toBe(true);
++  });
++
++  it('QU05.92 "Discard" and leaving the builder send nothing and leave the revision', async () => {
++    const o = await open();
++    await propose(o, [retitle('Sales')]);
++    const calls = o.s.calls.length;
++    await press(get('button', o.t('assist.proposal.discard')));
++    expect(o.s.calls.slice(calls)).toEqual([]);
++    expect(view()).toBeNull();
++    expect(slot('assist-status')?.textContent).toBe('');
++    await propose(o, [retitle('Sales')]);
++    o.leave();
++    await settle(5);
++    expect(o.s.writes()).toEqual([]);
++    expect(o.s.rev).toBe(1);
++  });
++});
++
++describe.each([
++  ['en', english],
++  ['ar-XB', arabic],
++])(
++  'QU05.95 the proposed page and Apply by keyboard alone, by role and name, in %s',
++  (code, lang) => {
++    /** What the keyboard reaches in the view before the page's own controls, in order. */
++    const order = () =>
++      [...view().querySelectorAll<HTMLButtonElement>('button, summary, select, textarea, a')]
++        .filter((el) => !el.closest('[data-slot="preview"]') && !el.disabled)
++        .map((el) => `${roleOf(el)} ${nameOf(el)}`);
++    const uncovering = [
++      retitle('Deals', { roles: [SALES, OFFICE] }),
++      addPage(NEW_PAGE, 'Offers', words(id(41), 'Open offers')),
++    ];
++
++    it('tick, choice of page, Apply', async () => {
++      const o = await open({ lang: lang as I18n });
++      if (code === 'ar-XB') {
++        expect(o.t('assist.proposal.apply')).not.toBe('Apply to the draft');
++        expect(o.t('assist.unsure')).not.toContain('It is not certain');
++      }
++      await propose(o, uncovering);
++      const [discard, edit, apply] = ['discard', 'edit', 'apply'].map(
++        (k) => `button ${o.t(`assist.proposal.${k}`)}`,
++      );
++      const rest = [
++        `checkbox ${o.t('assist.confirmTags')}`,
++        `combobox ${o.t('assist.preview.page')}`,
++      ];
++      expect(order()).toEqual([discard, edit, ...rest]);
++      // Native buttons and a native select: Space, Enter and the arrows are the browser's.
++      tick(o).focus();
++      expect(document.activeElement).toBe(tick(o));
++      await press(tick(o));
++      expect(order()).toEqual([discard, edit, apply, ...rest]);
++      const choice = get('combobox', o.t('assist.preview.page'));
++      choice.focus();
++      await change(choice, NEW_PAGE);
++      expect(document.activeElement).toBe(choice);
++      await until(() => expect(previewPage()?.textContent).toContain('Open offers'));
++      applyButton(o).focus();
++      await press(applyButton(o));
++      expect(o.s.writes()).toHaveLength(1);
++      expect(document.activeElement).toBe(get('button', o.t('assist.open')));
++      expect(all('status', o.t('assist.applied'))).toHaveLength(1);
++    });
++
++    it('Apply off for wrong settings, and the stale proposal', async () => {
++      const o = await open({ lang: lang as I18n });
++      await propose(o, [BAD_LIST]);
++      expect(applyButton(o).disabled).toBe(true);
++      expect(described(applyButton(o))).toBe(o.t('assist.blocked'));
++      expect(order()).toEqual(
++        ['discard', 'edit', 'askWithProblems'].map((k) => `button ${o.t(`assist.proposal.${k}`)}`),
++      );
++      await press(get('button', o.t('assist.proposal.discard')));
++
++      await propose(o, [retitle('Sales')]);
++      o.s.elsewhere();
++      applyButton(o).focus();
++      await press(applyButton(o));
++      expect(o.s.rev).toBe(2);
++      expect(document.activeElement).toBe(get('button', o.t('assist.proposal.askAgain')));
++      expect(order()).toEqual(
++        ['discard', 'edit', 'askAgain'].map((k) => `button ${o.t(`assist.proposal.${k}`)}`),
++      );
++      await press(get('button', o.t('assist.proposal.discard')));
++      expect(view()).toBeNull();
++      expect(document.activeElement).toBe(get('button', o.t('assist.open')));
++    });
++  },
++);
+diff --git a/packages/builder/test/assist/proposal.test.tsx b/packages/builder/test/assist/proposal.test.tsx
+index 4a1f8b0a7..8099b3cf9 100644
+--- a/packages/builder/test/assist/proposal.test.tsx
++++ b/packages/builder/test/assist/proposal.test.tsx
+@@ -350,8 +350,8 @@ describe('the proposal view', () => {
+     expect(view().textContent).toContain(o.t('assist.proposal.changes'));
+     expect(get('button', o.t('assist.proposal.discard'))).toBeTruthy();
+     expect(get('button', o.t('assist.proposal.edit'))).toBeTruthy();
+-    // Nothing to apply in this build, and no problems: no heading for them.
+-    expect(all('button', o.t('assist.proposal.apply'))).toHaveLength(0);
++    // "Apply" is offered (apply.test.tsx), and no problems: no heading for them.
++    expect(all('button', o.t('assist.proposal.apply'))).toHaveLength(1);
+     expect(slot('assist-issues')).toBeNull();
+   });
+ 
+@@ -655,6 +655,7 @@ describe.each([
+     expect(order()).toEqual([
+       `button ${o.t('assist.proposal.discard')}`,
+       `button ${o.t('assist.proposal.edit')}`,
++      `button ${o.t('assist.proposal.apply')}`,
+       `summary ${o.t('assist.proposal.detail')}`,
+     ]);
+ 
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 4f40c48d2..abcd511d1 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -1603,10 +1603,13 @@
+         "page": "⟦Þáĝé⟧",
+         "none": "⟦Ţĥíš þŕöþöšáļ çĥáñĝéš ñö þáĝé, šö ţĥéŕé íš ñöţĥíñĝ ţö šĥöŵ ĥéŕé.⟧",
+         "hidden": "⟦Ýöüŕ ŕöļéš ðö ñöţ šéé ţĥíš þáĝé, šö íţ çáññöţ ƀé šĥöŵñ ĥéŕé.⟧",
+-        "unlinked": "⟦Ñö ɱéñü íţéɱ öŕ ƀüţţöñ öþéñš ţĥíš þáĝé ýéţ.⟧"
++        "unlinked": "⟦Ñö ɱéñü íţéɱ öŕ ƀüţţöñ öþéñš ţĥíš þáĝé ýéţ.⟧",
++        "unpublished": "⟦Ñéŵ öŕ çĥáñĝéð ƒíéļðš áñð šáṽéð ṽíéŵš öƒ ţĥíš þŕöþöšáļ áŕé ñöţ šĥöŵñ ĥéŕé. Öñļý šöɱéöñé ŵĥö ɱáý þüƀļíšĥ šééš ţĥéɱ ƀéƒöŕé ţĥéý áŕé þüƀļíšĥéð.⟧",
++        "less": "⟦Ţĥíš çáñ šĥöŵ ļéšš ţĥáñ ţĥé þŕéṽíéŵ öƒ ýöüŕ ðŕáƒţ ŵíļļ šĥöŵ áƒţéŕ ýöü áþþļý.⟧"
+       },
+       "stale": "⟦Ţĥé ðŕáƒţ ŵáš çĥáñĝéð áƒţéŕ ţĥíš þŕöþöšáļ ŵáš ɱáðé, šö íţ çáññöţ ƀé áþþļíéð.⟧",
+       "refused": "⟦Ţĥé þŕöþöšáļ ŵáš ñöţ áþþļíéð. {{reason}}⟧",
++      "unsure": "⟦Íţ íš ñöţ çéŕţáíñ ŵĥéţĥéŕ ţĥé þŕöþöšáļ ŵáš áþþļíéð. Ýöüŕ ðŕáƒţ ɱáý áļŕéáðý ĥöļð íţ.⟧",
+       "applied": "⟦Åþþļíéð ţö ýöüŕ ðŕáƒţ. Ñöƀöðý éļšé šééš íţ ƀéƒöŕé ýöü þüƀļíšĥ.⟧",
+       "problemsText": "⟦Þŕöƀļéɱš ŵíţĥ ţĥé ļášţ þŕöþöšáļ:⟧",
+       "unknownType": "⟦üñķñöŵñ ţýþé⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 0f08971d8..565d00a82 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -1603,10 +1603,13 @@
+         "page": "Page",
+         "none": "This proposal changes no page, so there is nothing to show here.",
+         "hidden": "Your roles do not see this page, so it cannot be shown here.",
+-        "unlinked": "No menu item or button opens this page yet."
++        "unlinked": "No menu item or button opens this page yet.",
++        "unpublished": "New or changed fields and saved views of this proposal are not shown here. Only someone who may publish sees them before they are published.",
++        "less": "This can show less than the preview of your draft will show after you apply."
+       },
+       "stale": "The draft was changed after this proposal was made, so it cannot be applied.",
+       "refused": "The proposal was not applied. {{reason}}",
++      "unsure": "It is not certain whether the proposal was applied. Your draft may already hold it.",
+       "applied": "Applied to your draft. Nobody else sees it before you publish.",
+       "problemsText": "Problems with the last proposal:",
+       "unknownType": "unknown type",
