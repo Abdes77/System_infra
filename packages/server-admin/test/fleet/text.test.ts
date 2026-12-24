@@ -16,6 +16,14 @@ const RULES: Record<string, Record<string, string | number>> = {
   jobs_failing: { open: 27 },
   isolation_defect: { databaseId: 'main', defects: 3, checkId: CHECK },
   credits_pending: { month: '2026-11' },
+  // No rule evaluates it: the billing webhook writes it (TUI08S12a, migration 5980).
+  billing_duplicate: {
+    tenantId: TENANT,
+    keptSubscriptionId: 'sub_kept',
+    duplicateSubscriptionId: 'sub_second',
+    invoiceId: 'in_second',
+    state: 'not_cancelled_yet',
+  },
 };
 
 describe('alertText', () => {

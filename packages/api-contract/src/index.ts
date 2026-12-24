@@ -15,6 +15,7 @@ export {
   type AiBuilderProposal,
   aiBuilderProposalSchema,
 } from './contract/ai-builder.ts';
+export { BILLING_CHECKOUT_REFUSALS, type BillingCheckoutRefusal } from './contract/billing.ts';
 export { FEED_CURSOR_MAX } from './contract/changes.ts';
 export {
   COMMENT_BODY_MAX,

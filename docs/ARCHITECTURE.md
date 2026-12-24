@@ -246,7 +246,7 @@ instance: `user` (extra column `role_key`), `session`, `account`, `verification`
 | `features` | `key text`, `description`, `created_at` |
 | `plans`, `plan_features` | `key`, `name`, `stripe_price_id`, `limits jsonb`; (`plan_key`, `feature_key`) |
 | `tenant_overrides` | `tenant_id`, `features jsonb` (key to boolean), `limits jsonb`, `grace_days` (default 14), `grace_until` |
-| `tenant_billing` | `tenant_id`, `billing_user_id`, `past_due_since`, `updated_at` |
+| `tenant_billing` | `tenant_id`, `billing_user_id`, `past_due_since`, `updated_at`; `checkout_session_id`, `checkout_terms`, `checkout_version` (the one open Checkout session, migration 5980) |
 | `signups` | `id`, `email`, `user_id`, `company_name`, `subdomain`, `plan_key`, `seats`, `status` (`started`, `paid`, `provisioned`), `tenant_id`, `created_at` |
 | `funnel_events` | `id`, `signup_id`, `tenant_id`, `event`, `at`; unique (`signup_id`, `event`) |
 | `handoffs` | `id`, `token_hash` unique, `kind` (`self`, `support`), `user_id`, `tenant_id`, `staff_id`, `expires_at`, `used_at` |
@@ -2819,7 +2819,23 @@ also not by a link made just before or by a call already running.
   `customer.subscription.deleted`.
 - A payment event is processed once: `platform_api.billing_event_once(event_id)` (table
   `platform.billing_events`) returns false for an event id seen before, and is called before the
-  event is applied; the handlers are each safe to repeat.
+  event is applied; the handlers are each safe to repeat. A session of `billing.checkout` is the
+  exception (TUI08S12a): it is applied first and recorded after, so a failure is delivered again.
+- One subscription per workspace (TUI08S12a, migration `platform/5980_billing_checkout_once.sql`).
+  `openCheckoutOnce` (`packages/server/src/billing/open-checkout.ts`; its head comment is the
+  design, with every race) keeps the workspace's one Checkout session in `tenant_billing` and hands
+  an address out only after storing it from the version it read (`billing_checkout_session`,
+  `billing_checkout_store`); no lock is held while Stripe is asked. The same plan and seats get the
+  same session back, others expire it first, and a paid session whose event is not here yet is
+  refused: `VALIDATION`, `subscription`, `payment_processing` (`BILLING_CHECKOUT_REFUSALS` of
+  `@erp/api-contract`). A second paid subscription that gets through is cancelled at once by
+  `attachTenantCheckout`, with the audit row `billing.duplicate_cancelled` and a trace for staff: a
+  row of `platform.alerts` with rule and code `billing_duplicate`, key
+  `billing_duplicate:<subscription>`, subject the tenant, params `tenantId`, `keptSubscriptionId`,
+  `duplicateSubscriptionId`, `invoiceId` (or `none`) and `state` (`not_cancelled_yet`, severity
+  critical; `cancelled`, warning, open until staff refunded by hand; `kept`, resolved). The webhook
+  writes it (`billing_duplicate_open`, `billing_duplicate_settle`), no rule of the fleet tick
+  evaluates it, so it is listed by `alerts.list` but not mailed.
 - Signup on `app.<domain>`: `signup.start` (signed-in user, who becomes the owner; funnel
   `signup_started`) validates the name and subdomain, creates the signup and a Checkout session
   of `seats` units (`client_reference_id` and metadata name the signup) and returns its URL.

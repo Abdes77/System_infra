@@ -178,6 +178,20 @@ export const BILLING_NOTICE_KINDS = [
   'closed',
 ] as const;
 export type BillingNoticeKind = (typeof BILLING_NOTICE_KINDS)[number];
+/** The Checkout session stored for a tenant (`tenant_billing.checkout_*`, migration 5980). */
+export interface StoredCheckout {
+  /** The Stripe id of the session; null when none is stored. */
+  sessionId: string | null;
+  /** The SHA-256 (hex) of what the session was made for. */
+  terms: string | null;
+  /** Raised by every change; `billing_checkout_store` takes the one that was read. */
+  version: number;
+}
+/** The trace of a paid subscription a tenant does not keep (an alert, code `billing_duplicate`). */
+export interface BillingDuplicate {
+  keptSubscriptionId: string;
+  state: 'not_cancelled_yet' | 'cancelled';
+}
 /** A claimed billing notice: its tenant, its key (unique per tenant) and its kind. */
 export interface BillingNotice {
   tenantId: string;
@@ -381,6 +395,31 @@ export interface PlatformApi {
   billing_set_past_due(tenantId: string, since: Date | null): Promise<void>;
   /** Records a payment event id: true the first time, false when it was recorded before. */
   billing_event_once(eventId: string): Promise<boolean>;
+  /** The Checkout session stored for the tenant (migration 5980); version 0 when there never was one. */
+  billing_checkout_session(tenantId: string): Promise<StoredCheckout>;
+  /**
+   * Stores the tenant's Checkout session (or, with null and null, forgets it) and raises the
+   * version. True only while the version is still `version` and, for a session, while the tenant
+   * has no current subscription. `terms` is 64 hex digits, given exactly when a session is.
+   */
+  billing_checkout_store(
+    tenantId: string,
+    version: number,
+    sessionId: string | null,
+    terms: string | null,
+  ): Promise<boolean>;
+  /**
+   * The trace (an alert, code `billing_duplicate`) of a paid subscription the tenant does not keep,
+   * opened when there is none, with the current subscription it keeps. Null, and nothing written,
+   * when it is no second subscription: it has a row, or the tenant has no current one.
+   */
+  billing_duplicate_open(
+    tenantId: string,
+    subscriptionId: string,
+    invoiceId: string | null,
+  ): Promise<BillingDuplicate | null>;
+  /** Says how an open trace ended; true when this call changed it. */
+  billing_duplicate_settle(subscriptionId: string, state: 'cancelled' | 'kept'): Promise<boolean>;
   handoff_create(userId: string, tenantId: string): Promise<HandoffTicket>;
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
   /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */

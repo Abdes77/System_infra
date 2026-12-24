@@ -57,6 +57,20 @@ const selfService = { feature: 'billing.self_service', scope: 'tenant', lockExem
 const planKeySchema = z.string().min(1).max(64);
 const seatCountSchema = z.number().int().min(1).max(100_000);
 
+/**
+ * The codes of a refused `billing.checkout` (`VALIDATION`, `data.issues[0].code`). A client shows a
+ * general text for a code it does not know; codes are only ever added.
+ */
+export const BILLING_CHECKOUT_REFUSALS = [
+  'has_subscription',
+  /** Paid a moment ago, the subscription is not here yet: "your payment is being processed". */
+  'payment_processing',
+  'plan_not_available',
+  'seats_out_of_range',
+  'no_price',
+] as const;
+export type BillingCheckoutRefusal = (typeof BILLING_CHECKOUT_REFUSALS)[number];
+
 /** An amount in minor units with its currency (lower case, as Stripe writes it). */
 export const moneySchema = z.object({ amount: z.number().int(), currency: z.string() });
 
@@ -106,8 +120,11 @@ export const billing = {
   /**
    * A Stripe Checkout session that gives the workspace itself a subscription of `seats` seats of
    * a public, active plan: the way a card-less trial (running or ended) or a workspace made by
-   * staff pays. Refused while the workspace has a current subscription (`VALIDATION`
-   * `has_subscription`). Only for the billing user; the browser goes to `url`.
+   * staff pays. Refused (`VALIDATION`, a code of `BILLING_CHECKOUT_REFUSALS`) while the workspace
+   * has a current subscription (`has_subscription`) and while a payment it made is being processed
+   * (`payment_processing`: ask again in a moment). A workspace has one open session: for the same
+   * plan and seats the same `url` comes back, for others the session before stops working. Only
+   * for the billing user; the browser goes to `url`.
    */
   checkout: procedure({ ...exempt, effect: 'spend' })
     .input(z.strictObject({ planKey: planKeySchema, seats: seatCountSchema }))

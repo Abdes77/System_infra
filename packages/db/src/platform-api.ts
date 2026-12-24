@@ -5,6 +5,7 @@ import postgres from 'postgres';
 import { markInTransaction } from './connection-failure.ts';
 import type {
   BillingAdvance,
+  BillingDuplicate,
   BillingNotice,
   BillingNoticeKind,
   BillingStage,
@@ -536,6 +537,42 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async billing_event_once(eventId) {
       const r = await first('select platform_api.billing_event_once($1::text) as first', [eventId]);
       return (r as Row).first as boolean;
+    },
+    async billing_checkout_session(tenantId) {
+      const r = (await first('select * from platform_api.billing_checkout_session($1::uuid)', [
+        tenantId,
+      ])) as Row;
+      return {
+        sessionId: r.session_id as string | null,
+        terms: r.terms as string | null,
+        version: r.version as number,
+      };
+    },
+    async billing_checkout_store(tenantId, version, sessionId, terms) {
+      const r = await first(
+        'select platform_api.billing_checkout_store($1::uuid, $2::int, $3::text, $4::text) as stored',
+        [tenantId, version, sessionId, terms],
+      );
+      return (r as Row).stored as boolean;
+    },
+    async billing_duplicate_open(tenantId, subscriptionId, invoiceId) {
+      const r = await first(
+        'select * from platform_api.billing_duplicate_open($1::uuid, $2::text, $3::text)',
+        [tenantId, subscriptionId, invoiceId],
+      );
+      return r
+        ? {
+            keptSubscriptionId: r.kept_subscription_id as string,
+            state: r.trace_state as BillingDuplicate['state'],
+          }
+        : null;
+    },
+    async billing_duplicate_settle(subscriptionId, state) {
+      const r = await first(
+        'select platform_api.billing_duplicate_settle($1::text, $2::text) as settled',
+        [subscriptionId, state],
+      );
+      return (r as Row).settled as boolean;
     },
     async handoff_create(userId, tenantId) {
       const r = (await first('select * from platform_api.handoff_create($1::uuid, $2::uuid)', [

@@ -241,6 +241,40 @@ export const functions: PlatformInputs = {
     // Event ids are Stripe's and global: the first call with any id answers true.
     trusted: FOREIGN,
   },
+  // The stored Checkout session (migration 5980): B's own id answers B's session id, hash and
+  // version (no address, nothing that opens the session without the platform's Stripe key); B's
+  // ids of another kind name no tenant and answer an empty row. It changes nothing.
+  billing_checkout_session: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The tenant id is the one the server passes, as for `billing_set_past_due`: an id of B that
+  // names no tenant is refused by the foreign key and changes nothing.
+  billing_checkout_store: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 0 },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+    ],
+  },
+  // An id of B that names no tenant has no current subscription: no trace is written.
+  billing_duplicate_open: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'sub_k1_duplicate' },
+      { type: 'text', value: () => null },
+    ],
+  },
+  // Keyed by a Stripe subscription id: an id of B names no trace.
+  billing_duplicate_settle: {
+    args: [
+      { type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN },
+      { type: 'text', value: () => 'cancelled' },
+    ],
+  },
   // Both take A's own host: it is reserved or taken, so a swapped tenant id (B's) still changes
   // nothing of B; `domain_activate` answers the custom domains of the tenant named, none for B.
   domain_request: {

@@ -119,6 +119,12 @@ const SURFACE: Record<string, Surface> = {
   // CF-7 too: the trial without card of track T06B (migration 0643; pg_temp last): a started
   // signup with a card-less offer marked `trial` under the abuse rules, then provisioned unpaid.
   signup_mark_trial: at('CF-7', 'recommended'),
+  // CF-7 too: one subscription per workspace of step TUI08S12a (migration 5980; pg_temp last): the
+  // stored Checkout session of a tenant and the trace of a second paid subscription, by tenant id.
+  billing_checkout_session: at('CF-7'),
+  billing_checkout_store: at('CF-7'),
+  billing_duplicate_open: at('CF-7'),
+  billing_duplicate_settle: at('CF-7'),
   // CF-8: domains, usage, funnel, job cursors, templates, the staff name of a hand-off, the stage,
   // and the reference rates (public data of no tenant, track T14P; migration 1499 puts pg_temp last).
   billing_stage: at('CF-8'),

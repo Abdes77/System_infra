@@ -7,6 +7,10 @@
 // Stripe API (form-encoded requests, JSON answers, Stripe's object shapes):
 //   GET  /v1/prices?lookup_keys[]=&active=&limit=   GET /v1/prices/:id
 //   POST /v1/checkout/sessions                       GET /v1/checkout/sessions/:id
+//   POST /v1/checkout/sessions/:id/expire   an `open` session becomes `expired` and loses its
+//        `url`; one that is `complete` or `expired` answers 400 `invalid_request_error`, an unknown
+//        id 404 `resource_missing`. An expired session cannot be paid. The event
+//        checkout.session.expired is not sent: the product does not listen to it.
 //   GET  /v1/subscriptions/:id                       POST /v1/customers   GET|POST /v1/customers/:id
 //   GET  /v1/subscriptions?customer=&status=&limit=&starting_after=   newest first; without
 //        `status` every subscription but a `canceled` one (as Stripe), `status=all` every one
@@ -884,11 +888,24 @@ export async function startStripeMock(options = {}) {
     return invoice;
   }
 
+  /** POST /v1/checkout/sessions/:id/expire: from now on nobody can pay the session. */
+  function expireSession(id) {
+    const session = state.sessions.get(id);
+    if (!session) throw missing(`No such checkout.session: '${id}'`, 'session');
+    if (session.status !== 'open') {
+      throw badRequest(
+        `Only Checkout Sessions with a status in ["open"] can be expired. This Checkout Session has a status of \`${session.status}\`.`,
+      );
+    }
+    return Object.assign(session, { status: 'expired', url: null });
+  }
+
   /** "Pay": customer, subscription and paid invoice; the three webhooks of a paid Checkout. */
   async function pay(sessionId) {
     const session = state.sessions.get(sessionId);
     if (!session) throw Object.assign(new Error('no such session'), { status: 404 });
     if (session.status === 'complete') return session;
+    if (session.status === 'expired') throw badRequest('This Checkout Session has expired.');
     const created = now();
     // The address Checkout collects when it is required (the stand-in always "enters" this one).
     const collected =
@@ -1173,6 +1190,8 @@ export async function startStripeMock(options = {}) {
       const session = state.sessions.get(m[1]);
       if (session) return json(res, 200, publicSession(session, params.expand ?? []));
     }
+    m = req.method === 'POST' ? path.match(/^\/v1\/checkout\/sessions\/([^/]+)\/expire$/) : null;
+    if (m) return json(res, 200, publicSession(expireSession(m[1]), params.expand ?? []));
     if (req.method === 'GET' && path === '/v1/subscriptions') {
       return json(res, 200, listSubscriptions(params));
     }
@@ -1302,6 +1321,9 @@ export async function startStripeMock(options = {}) {
       if (!session) return html(res, 404, page('Not found', '<h1>No such Checkout session</h1>'));
       if (req.method === 'GET' && !m[2]) {
         if (session.status === 'complete') return redirect(res, successUrl(session));
+        if (session.status === 'expired') {
+          return html(res, 200, page('Expired', '<h1>This Checkout session has expired</h1>'));
+        }
         return html(res, 200, checkoutPage(session));
       }
       if (req.method === 'POST' && m[2] === '/pay') {
