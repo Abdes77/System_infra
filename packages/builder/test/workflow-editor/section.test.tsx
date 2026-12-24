@@ -359,6 +359,19 @@ describe('duplicate, on and off, remove', () => {
     expect(focused().getAttribute('aria-label')).toBe('Actions for Weekly summary');
   });
 
+  it('never asks about a workflow without a name while the dialog fades out', async () => {
+    const { host } = await open();
+    // As in the app: a closed dialog stays in the page until its animation has ended.
+    const style = document.body.appendChild(document.createElement('style'));
+    style.textContent = '[data-state="closed"] { animation-name: exit; }';
+    await press((await openMenu(host, 'b_monday'))('Remove'), 'Enter');
+    await press(button('Cancel'), 'Enter');
+    expect(document.body.textContent).not.toContain('Remove ?');
+    expect(document.body.textContent).not.toContain('Remove Workflow without a name?');
+    expect(dialog()).toBeNull();
+    expect(focused().getAttribute('aria-label')).toBe('Actions for Weekly summary');
+  });
+
   it('with the keyboard alone: new, duplicate, remove, the focus on the next row', async () => {
     const { host, source } = await open({ source: memorySource({ workflows: [] }) });
     await press(button('New workflow'), 'Enter');

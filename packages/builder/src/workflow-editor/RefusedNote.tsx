@@ -15,7 +15,7 @@ const PUBLISH_CODES: ReadonlySet<string> = new Set([
   'last_admin',
 ]);
 
-function reasonOf(code: string | null, issues: readonly DraftIssue[]): string {
+function reasonOf(code: string, issues: readonly DraftIssue[]): string {
   if (issues.some((i) => i.code === 'feature_off')) return 'featureOff';
   switch (code) {
     case 'draft_rev':
@@ -24,6 +24,7 @@ function reasonOf(code: string | null, issues: readonly DraftIssue[]): string {
     case 'FORBIDDEN':
       return 'forbidden';
     case 'TENANT_READ_ONLY':
+    case 'TENANT_LOCKED':
       return 'readOnly';
     case 'NETWORK':
     case 'SERVICE_UNAVAILABLE':
@@ -39,11 +40,12 @@ export function RefusedNote() {
   const { t } = useTranslation('workflowEditor');
   const { store } = useBuilder();
   if (store.refusedCode === null && store.error === null) return null;
+  // An error without a refusal: the draft could not be loaded again, after a publish for example.
+  const reason =
+    store.refusedCode === null ? 'notLoaded' : reasonOf(store.refusedCode, store.refused);
   return (
     <Alert variant="destructive" data-slot="workflow-refused">
-      <AlertDescription>
-        {t(`refused.${reasonOf(store.refusedCode, store.refused)}`)}
-      </AlertDescription>
+      <AlertDescription>{t(`refused.${reason}`)}</AlertDescription>
     </Alert>
   );
 }

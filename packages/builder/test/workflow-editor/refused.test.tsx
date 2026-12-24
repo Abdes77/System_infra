@@ -36,7 +36,9 @@ const CASES: [string, unknown, string][] = [
   ['draft_rev', refusal('CONFLICT', { reason: 'draft_rev' }), 'draftRev'],
   ['FORBIDDEN', refusal('FORBIDDEN'), 'forbidden'],
   ['a read-only workspace', refusal('TENANT_READ_ONLY'), 'readOnly'],
+  ['a workspace that is shut', refusal('TENANT_LOCKED'), 'readOnly'],
   ['a lost connection', new TypeError('Failed to fetch'), 'connection'],
+  ['a timeout', new DOMException('The operation timed out', 'TimeoutError'), 'connection'],
   [
     'a refused form',
     refusal('VALIDATION', { issues: [{ path: `objects.${ON_DEAL}`, code: 'invalid' }] }),
@@ -91,6 +93,21 @@ describe('a refused change', () => {
     );
     expect(name()?.value).toBe('Kept');
     expect(document.body.querySelectorAll('[data-slot="workflow-refused"]')).toHaveLength(1);
+  });
+
+  it('does not call a publish refused when only the load after it failed', async () => {
+    const source = memorySource();
+    const opened = await openWorkflows({ source });
+    view = opened.view;
+    const host = opened.host;
+    await press((await openMenu(host, 'a_deal'))('Turn off'), 'Enter');
+    source.load = vi.fn(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    await click(button('Publish', host));
+    await settle();
+    expect(source.publish).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('[data-slot="workflow-refused"]')?.textContent).toBe(texts.notLoaded);
   });
 
   it("leaves the builder's own line to the other sections", async () => {

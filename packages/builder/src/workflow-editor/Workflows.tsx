@@ -175,33 +175,36 @@ export function Workflows() {
         />
       ) : null}
 
-      <Dialog open={removingId !== null} onOpenChange={(open) => !open && setRemovingId(null)}>
-        <DialogContent closeLabel={t('new.close')} onCloseAutoFocus={restoreFocus}>
-          {/* A long name without a space wraps instead of widening the dialog. */}
-          <DialogHeader className="min-w-0">
-            <DialogTitle className="break-words">
-              {t('list.removeTitle', { name: removingId === null ? '' : nameOf(removingId) })}
-            </DialogTitle>
-            <DialogDescription>{t('list.removeText')}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setRemovingId(null)}>
-              {t('new.cancel')}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              data-slot="workflow-remove-confirm"
-              aria-disabled={locked || undefined}
-              onClick={() => {
-                if (!locked && removingId !== null) void remove(removingId);
-              }}
-            >
-              {t('list.remove')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Taken away at once: while it faded out it would ask about a workflow without a name. */}
+      {removingId === null ? null : (
+        <Dialog open onOpenChange={(open) => !open && setRemovingId(null)}>
+          <DialogContent closeLabel={t('new.close')} onCloseAutoFocus={restoreFocus}>
+            {/* A long name without a space wraps instead of widening the dialog. */}
+            <DialogHeader className="min-w-0">
+              <DialogTitle className="break-words">
+                {t('list.removeTitle', { name: nameOf(removingId) })}
+              </DialogTitle>
+              <DialogDescription>{t('list.removeText')}</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setRemovingId(null)}>
+                {t('new.cancel')}
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                data-slot="workflow-remove-confirm"
+                aria-disabled={locked || undefined}
+                onClick={() => {
+                  if (!locked) void remove(removingId);
+                }}
+              >
+                {t('list.remove')}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

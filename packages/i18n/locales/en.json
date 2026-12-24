@@ -3275,6 +3275,7 @@
       "readOnly": "This workspace can only be read now, so the change was not saved.",
       "connection": "The connection was lost. Check it and try again.",
       "format": "The change was not saved: something in it has a form that is not allowed.",
+      "notLoaded": "The draft could not be loaded again, so this may be out of date. Load the page again.",
       "general": "That was refused and nothing was changed. Try again."
     }
   }

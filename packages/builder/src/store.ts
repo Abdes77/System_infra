@@ -94,6 +94,14 @@ interface Refusal {
 
 const NOT_REFUSED: Refusal = { code: null, issues: [] };
 
+/** The names of what `fetch` throws when no answer came: a lost connection, an abort, a timeout. */
+const NO_ANSWER_NAMES: ReadonlySet<unknown> = new Set([
+  'TypeError',
+  'AbortError',
+  'TimeoutError',
+  'NetworkError',
+]);
+
 /** What a refused call says: its code (a `CONFLICT`'s reason) and the issues it named. */
 function refusalOf(error: unknown): Refusal {
   const e = error as {
@@ -107,7 +115,7 @@ function refusalOf(error: unknown): Refusal {
       ? e.code === 'CONFLICT' && reason
         ? reason
         : e.code
-      : e?.name === 'TypeError'
+      : NO_ANSWER_NAMES.has(e?.name)
         ? 'NETWORK'
         : 'UNKNOWN';
   return { code, issues: Array.isArray(e?.data?.issues) ? (e.data.issues as DraftIssue[]) : [] };
