@@ -473,6 +473,31 @@ describe('the totals memory through record stores', () => {
     expect(await computations(() => b.totals({ ...grouped, exactCount: true }))).toBe(0);
   });
 
+  it('does not share totals that differ only in the second grouping', async () => {
+    const memory = freshMemory();
+    const a = storeOf(tenant, USER_A, policyOf(), memory);
+    const b = storeOf(tenant, USER_B, policyOf(), memory);
+    const by = (period: 'month' | 'year'): TotalsQuery => ({
+      ...COUNT,
+      filter: { v: 1, root: { op: 'eq', left: { field: f('text') }, right: { value: 'dated' } } },
+      groupBy: { field: f('text') },
+      thenBy: { field: f('date'), period },
+    });
+    const { id } = await insertRawRecord(getTenantDb(tenant.tenantId), type.id, {
+      [f('text')]: 'dated',
+      [f('date')]: '2026-05-20',
+    } as never);
+    const key2 = (r: TotalsResult) => r.groups.map((g) => g.key2);
+    try {
+      expect(key2(await a.totals(by('month')))).toEqual(['2026-05-01']);
+      expect(key2(await b.totals(by('year')))).toEqual(['2026-01-01']);
+      expect(key2(await b.totals(by('month')))).toEqual(['2026-05-01']);
+      expect(memory.size).toBe(2);
+    } finally {
+      await a.remove(type.id, id, { expectedVersion: 1 });
+    }
+  });
+
   it('does not share between configuration versions', async () => {
     const memory = freshMemory();
     const v1 = storeOf(tenant, USER_A, policyOf(), memory, 1);
