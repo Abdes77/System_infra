@@ -7,6 +7,27 @@ calls it. Step ids are `TIMPCOS01` to `TIMPCOS06`. No migration, no feature key.
 `claude/final-build-timpco`. Needs: nothing unmerged. It can start today. The chain rules are
 `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 
+Corrected when the plan was written (22 December 2026, `main` d696835a), against the code:
+
+- The new clause is records.md **§6.17**: T12D's unmerged branch has taken §6.16 (`allows`). Where section
+  6a of the design says §6.16, read §6.17.
+- `update` in `write.ts` does not have to change, and nothing of it has to be copied: `computedSets` of
+  `store/computed.ts` already writes changed `save` values. `write.ts` gets only the word `export`.
+- `owner.ts` is no member of the store, so it must itself apply `effectivePolicy` and forget the kept totals,
+  as `createRecordStore` does (`store/index.ts`).
+- Case 43: `ownerId` inside `values` is refused today (`unknown_field`); beside `values` it is dropped by the
+  API's input shape without an error. Both leave the owner as it is; the test pins exactly that.
+- `pnpm verify` takes 1,000 to 1,570 s here, so `pnpm accept:run --only verify` would end at its 1,000 s limit.
+  The acceptance step runs one full `pnpm verify` to its end instead (`autobuild/CHAIN_C.md`, differences 5, 8).
+- Case 73: the stored audit and history rows hold a computed value that changed, hidden or not (permissions.md
+  §4.1, records.md §6.12, §6.13), as for `update`. What must omit it is the answer, every error and
+  `store.history()` for that person.
+- A computed field cannot be `unique` (`packages/records/src/formula/plans.ts`), so no `save` value of an owner is.
+- TIMPCOS06 is reviewed by opus at **high**, not medium: its reviewer gives the last fresh look at any repair the
+  reviewer of TIMPCOS05 made.
+- The KPI ids KIMP30 to KIMP33 of the design's section 9 are now KIMP40 to KIMP43, in the same order. None
+  belongs to this track.
+
 ## Where the track starts
 
 - `create` in `packages/records/src/store/write.ts` sets `owner_id` to the actor. Nothing changes it
@@ -58,9 +79,9 @@ Step TIMPCOS05, by an agent that did not see the work (opus at high; its line in
 
 ## Frozen clauses changed
 
-The four clauses of section 6a of the design: records.md §6.8, §6.12, new §6.16, and permissions.md
+The four clauses of section 6a of the design: records.md §6.8, §6.12, new §6.17, and permissions.md
 §4.3. The files of `packages/*/test/contract/` do not change; the new tests are in
-`packages/records/test/owner/`. If §6.16 is taken when the track starts, use the next free number.
+`packages/records/test/owner/`. If §6.17 is taken too when the clause is written, use the next free number.
 
 ## Out of scope
 
@@ -82,7 +103,7 @@ written like an update without values; callers compare first.
 | TIMPCOS03 | The function | build | `store/owner.ts`, the shared parts of `write.ts` exported, one line in `index.ts`; tests for version, repeat, rules, `save` values, history, audit, event | opus, high | opus, high | Q40.500 to Q40.503 |
 | TIMPCOS04 | Contracts and callers | build | The four clauses, `pnpm contract:record`, `callers.test.ts` | opus, high | opus, high | Q40.504, Q40.505 |
 | TIMPCOS05 | Harden: independent review | harden | Findings repaired, each with a test; K1, K2 whole; the review of the clauses in `autobuild/reports/` | opus, high | opus, high | Q40.500 to Q40.506 |
-| TIMPCOS06 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPIs; ARCHITECTURE (record store), BUILD_REPORT, HOWTO ("Give a record another owner"), DECISIONS; the "ready" message with its `Deploy:` line (no migration, no variable) and the deleted-files reading | sonnet, medium | opus, medium | all |
+| TIMPCOS06 | Acceptance and documents | accept | One full `pnpm verify`; `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`; the KPIs; ARCHITECTURE (record store), BUILD_REPORT, HOWTO ("Give a record another owner"), DECISIONS; the "ready" message with its `Deploy:` line (no migration, no variable) and the deleted-files reading | sonnet, medium | opus, high | all |
 
 Order: as numbered.
 The gates of the build steps are the step's own checks plus `node tools/verify.mjs --only

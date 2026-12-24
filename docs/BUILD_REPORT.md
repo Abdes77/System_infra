@@ -4795,6 +4795,67 @@ docs/KPI_LOG.md). The gate's reading is the last K6 row there; the tool names it
 Not verified: KAD14 proves the shapes against TikTok's pages, not against TikTok. Nothing was sent to TikTok; the
 live check is TADT-5 in `docs/HUMAN_TODO.md`, and its tool is built by TADT2. `pnpm test:e2e` runs at closing.
 
+## Final build, track TIMPCO
+
+One function of the record store, `setRecordOwner`: the person who made a record and still owns it can
+hand it to another owner (design part 40, P13). Nothing calls it, so people using the app see no change.
+No migration, no feature key, no variable, no package, no copied file. Built: `docs/ARCHITECTURE.md`
+section 6; use: `docs/HOWTO.md`, "Give a record another owner"; contract: records.md §6.17, with §6.8,
+§6.12 and permissions.md §4.3.
+
+### Steps
+
+- TIMPCOS01: what exists, every reader of the owner and of the audit actions.
+- TIMPCOS02: attack cases 40 to 43 and 71 to 74, the K2 matrix for the owner and 1,200 generated roles and
+  records on each storage setting, written before the function.
+- TIMPCOS03: the function (`store/owner.ts`); `write.ts` got only the word `export` in six places.
+- TIMPCOS04: the contract clauses and the test that pins the callers.
+- TIMPCOS05: independent review and hardening: the code unchanged; two clauses made exact and two tests added.
+  Its second review repaired one of those tests.
+- TIMPCOS06: acceptance and these documents.
+
+### Readings (22 December 2026)
+
+| KPI | At the start | After |
+| --- | --- | --- |
+| K1 | 0 leaks, 2,510 cases | 0 leaks, 2,530 cases (TIMPCOS05) |
+| K2 | 100 %, 13,003 of 13,003 | 100 %, 14,300 of 14,300 (TIMPCOS05) |
+| K3, list p95 / grouped total | 47.7 ms / 553.3 ms | 58.4 ms / 648.1 ms, again 72.1 ms / 614.3 ms |
+| K6, navigation p95 / shell | 80.3 ms / 319.71 kB | 78 ms / 319.71 kB |
+
+Both K3 runs met the target (list 300 ms, total 1,000 ms) and both are more than a tenth above the start
+reading for the list. The start reading comes from another container, and the track changes no code that a
+list or a total runs (`write.ts` got `export` words, `index.ts` one export line, `owner.ts` is new and has no
+caller), so it is taken as the machine; this was not shown by measuring both sides on one machine.
+
+Correction by the review: the grouped total was more than a tenth above its start reading too, in both runs
+(17 % and 11 %), not only the list. The gate of the step measured once more on 23 December 2026, in a restarted
+container: K3 38.1 ms / 610.6 ms (list a fifth below the start, total 10 % above), K6 62.9 ms / 319.71 kB. These
+are the readings in `autobuild/kpi.json` and all met the target. On unchanged code the list went from 72.1 to 38.1 ms, so
+the machine moves it by more than the difference in question; the total stayed 10 to 17 % above the reading of the other
+container in all three runs. That the track adds nothing to a total rests on reading the code.
+
+### Not verified
+
+- A hand-over through the API or a screen: there is no caller.
+- What a workflow, a comment notification and a device without connection do at a hand-over was read in the
+  code, not run: a workflow on `updated` with neither `fields` nor `when` would start (design case 52 does not
+  hold), a comment not yet notified notifies the new owner, and a device without connection shows the old owner
+  until it fetches again. TIMPCP settles the first before it calls the function.
+- The browser suites were not run by this track (no screen and no client code changed).
+- Nothing was run against a hosted deployment.
+
+### Reviews owed to Fable
+
+The independent review of this permissions change (TIMPCOS05, its two reviews) ran on Opus at high. The
+owner's rule of 22 December 2026 asks for one on Fable before the merge; the chain session arranges it. Line:
+`autobuild/FABLE_OWED.md`.
+
+Closing (23 December 2026, main 869ea4c4 merged, run archived): `pnpm verify` exit 0 in 1,744 s (63,804 passed,
+48 skipped), `pnpm test:e2e` exit 0 (190 passed, 34.7 min), K3 list p95 48.2 ms and grouped total 659.3 ms. The grouped
+total read between 610.6 and 944.9 ms on the same code that day, and 553.3 ms at the start on another container: under the
+1,000 ms target each time, not compared on one machine.
+
 ## Final build, track T12D
 
 Track T12D (part 12, work group F10) added tags on fields and tag rules in roles (a tagged field, and every computed field that reads one, is hidden or locked at once), named actions per record type with `export` as the first (CSV export, server PDFs, report files and the browser PDF now ask for it), the delegation rule `covers` on member role changes, invitations, publish and rollback with `last_admin`, and the procedure `access.explain` (feature key `access.explain`, off), which says why a member sees a record (`docs/ARCHITECTURE.md` section 7, "Tags, named actions and the delegation rule (track T12D)"; how-to "Add a named action"). No migration and no online step. What people notice (design section 7): admins can no longer hand out or take away rights they do not hold, nor publish a role wider than their own; nothing else changes until a plan holds the key, and existing roles keep exporting what they can read. The screens (tag and action editors, "Check access") are deferred to `autobuild/UI_DEFERRED.md`.
