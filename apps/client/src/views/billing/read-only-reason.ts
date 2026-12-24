@@ -4,12 +4,17 @@
 export interface ReadOnlyStatus {
   trialEndsAt?: string | null;
   pastDueSince?: string | null;
+  readOnlyAt?: string | null;
 }
 
-/** `unknown`: no answer yet or none at all, or one that holds neither date (an older server). */
+/**
+ * `unknown`: no answer yet or none at all, or one that holds neither date (an older server). A
+ * trial with a card (`readOnlyAt` null) never makes a workspace read-only: such an answer was
+ * cached before its first payment failed, and does not name the reason.
+ */
 export function readOnlyReasonOf(status: ReadOnlyStatus | undefined) {
   if (status?.pastDueSince) return 'payment_failed';
-  return status?.trialEndsAt ? 'trial_ended' : 'unknown';
+  return status?.trialEndsAt && status.readOnlyAt !== null ? 'trial_ended' : 'unknown';
 }
 
 export const READ_ONLY_TEXT = {

@@ -251,6 +251,9 @@ describe('the list of modules', () => {
   });
 });
 
+/** Neutral: true after an ended trial and after a failed payment alike. */
+const READ_ONLY =
+  'This workspace is read-only, so settings cannot be saved. What you typed is kept.';
 const OPTIONS = [
   { value: 'side', labelKey: 'shell:navigation.modes.side' },
   { value: 'bottom', labelKey: 'shell:navigation.modes.bottom' },
@@ -735,7 +738,7 @@ describe('the form of a module', () => {
       stage: 'restricted',
     };
     await form();
-    expect(host().textContent).toContain('This workspace is read-only');
+    expect(host().textContent).toContain(READ_ONLY);
     for (const element of host().querySelectorAll('input')) expect(element.disabled).toBe(true);
     for (const element of host().querySelectorAll('button')) expect(element.disabled).toBe(true);
     expect(accessProblems(host())).toEqual([]);
@@ -747,7 +750,7 @@ describe('the form of a module', () => {
     await type(input('greeting'), 'Welcome');
     stub.me = { ...stub.me, stage: 'restricted' };
     await click(saveOf('greeting'));
-    expect(refusal('greeting')).toContain('read-only');
+    expect(refusal('greeting')).toBe(READ_ONLY);
     expect(input('greeting').value).toBe('Welcome');
     expect(input('greeting').disabled).toBe(true);
   });

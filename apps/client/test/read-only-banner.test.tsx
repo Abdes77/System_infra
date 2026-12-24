@@ -57,6 +57,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  appQueryClient.clear();
 });
 
 async function settle(): Promise<void> {
@@ -67,8 +68,11 @@ async function settle(): Promise<void> {
   }
 }
 
-/** Renders `node` as the only route of a router, with the English catalog and `queryClient`. */
-async function render(node: () => ReactNode, queryClient: QueryClient): Promise<void> {
+/**
+ * Renders `node` as the only route of a router, with the English catalog. Without `client` the
+ * provider has an empty one of its own: in the shell the page runtime's is around the banner.
+ */
+async function render(node: () => ReactNode, client = new QueryClient()): Promise<void> {
   const router = createRouter({
     routeTree: createRootRoute({ component: node }),
     history: createMemoryHistory({ initialEntries: ['/'] }),
@@ -76,7 +80,7 @@ async function render(node: () => ReactNode, queryClient: QueryClient): Promise<
   await act(async () => {
     root.render(
       <I18nextProvider i18n={i18n}>
-        <QueryClientProvider client={queryClient}>
+        <QueryClientProvider client={client}>
           <RouterProvider router={router as never} />
         </QueryClientProvider>
       </I18nextProvider>,
@@ -91,35 +95,57 @@ function bannerOf(): HTMLElement {
   return banner as HTMLElement;
 }
 
-const testClient = () =>
-  new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-
-/** Renders the banner with `billing.status` already answered by `status`. */
+/** Renders the banner with `billing.status` already in the app's client; asked again, the same. */
 async function show(
   status: Record<string, unknown>,
   onBillingPage = false,
   shutAt: string | null = SHUT_AT,
 ): Promise<HTMLElement> {
-  const queryClient = testClient();
-  queryClient.setQueryData(['billing-status'], status);
-  await render(
-    () => <ReadOnlyBanner shutAt={shutAt} onBillingPage={onBillingPage} />,
-    queryClient,
-  );
+  link.status = async () => status;
+  appQueryClient.setQueryData(['billing-status'], status);
+  await render(() => <ReadOnlyBanner shutAt={shutAt} onBillingPage={onBillingPage} />);
   return bannerOf();
 }
 
 /** Renders the banner, which asks for `billing.status` itself and gets what `answer` makes. */
 async function showAsking(answer: () => Promise<unknown>): Promise<HTMLElement> {
   link.status = answer;
-  await render(() => <ReadOnlyBanner shutAt={SHUT_AT} onBillingPage={false} />, testClient());
+  await render(() => <ReadOnlyBanner shutAt={SHUT_AT} onBillingPage={false} />);
   expect(link.calls).toEqual(['billing.status']);
   return bannerOf();
 }
 
-const PAST_DUE = { pastDueSince: '2026-03-01T00:00:00.000Z', trialEndsAt: null };
-const TRIAL_ENDED = { pastDueSince: null, trialEndsAt: '2026-03-01T00:00:00.000Z' };
+/** The same, with the answer still to come: `answer` gives it. */
+async function showAskingLater() {
+  let answer: (status: unknown) => void = () => {};
+  const waiting = new Promise<unknown>((resolve) => {
+    answer = resolve;
+  });
+  const banner = await showAsking(() => waiting);
+  return { banner, answer };
+}
+
+// As the server answers them (`billing_state`, migration 0641).
+const PAST_DUE = {
+  state: 'restricted',
+  pastDueSince: '2026-03-01T00:00:00.000Z',
+  trialEndsAt: null,
+  readOnlyAt: '2026-03-15T00:00:00.000Z',
+};
+const TRIAL_ENDED = {
+  state: 'restricted',
+  pastDueSince: null,
+  trialEndsAt: '2026-03-01T00:00:00.000Z',
+  readOnlyAt: '2026-03-01T00:00:00.000Z',
+};
 const NEITHER = {};
+/** Cached before the first payment after a trial with a card failed. */
+const CARD_TRIAL = {
+  state: 'trialing',
+  pastDueSince: null,
+  trialEndsAt: '2026-03-01T00:00:00.000Z',
+  readOnlyAt: null,
+};
 const MEMBER = { billingUser: false, payer: { name: 'Pat Payer', email: 'pat@example.test' } };
 const BILLING_USER = { billingUser: true };
 const FAILED_PAYMENT = /payment failed|failed payment/i;
@@ -145,7 +171,7 @@ const REASONS = [
     reason: 'an answer without the fields',
     status: NEITHER,
     title: 'This workspace is read-only',
-    text: 'Changes cannot be saved. You can still read everything. On Mar 31, 2026 the workspace closes.',
+    text: 'Changes cannot be saved. You can still read everything. If nothing changes, the workspace closes on Mar 31, 2026.',
     noDate: 'Changes cannot be saved. You can still read everything.',
     refused: 'Nothing was saved: this workspace is read-only.',
   },
@@ -195,14 +221,57 @@ describe('the reason of the read-only banner', () => {
     expect(accessProblems(host)).toEqual([]);
   });
 
+  it('keeps the neutral words in place while a failed status is asked for again', async () => {
+    const banner = await showAsking(() => Promise.reject(new Error('no')));
+    const said = banner.querySelector('[data-slot="alert-description"] > p');
+    expect(said?.textContent).toBe(REASONS[2].text);
+    link.status = () => new Promise(() => {});
+    void appQueryClient.refetchQueries({ queryKey: ['billing-status'] });
+    await settle();
+    expect(link.calls).toEqual(['billing.status', 'billing.status']);
+    expect(banner.querySelector('[data-slot="alert-description"] > p')).toBe(said);
+  });
+
+  it('asks again after 30 seconds without an answer, and not after one', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const banner = await showAsking(() => Promise.reject(new Error('no')));
+      link.status = async () => ({ ...TRIAL_ENDED, ...MEMBER });
+      await act(async () => void vi.advanceTimersByTime(30_000));
+      await settle();
+      expect(link.calls).toHaveLength(2);
+      expect(textOf(banner)).toBe(REASONS[0].text);
+      await act(async () => void vi.advanceTimersByTime(90_000));
+      await settle();
+      expect(link.calls).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not take a cached trial with a card for an ended trial', async () => {
+    appQueryClient.setQueryData(['billing-status'], { ...CARD_TRIAL, ...MEMBER });
+    const { banner, answer } = await showAskingLater();
+    expect(titleOf(banner)).toBe('This workspace is read-only');
+    expect(banner.textContent).not.toMatch(/trial/i);
+    await act(async () => answer({ ...PAST_DUE, ...MEMBER }));
+    await settle();
+    expect(textOf(banner)).toBe(REASONS[1].text);
+  });
+
+  it('changes the title once, in the same live region, when an ended trial arrives', async () => {
+    const { banner, answer } = await showAskingLater();
+    expect(banner.textContent).toBe('This workspace is read-only');
+    await act(async () => answer({ ...TRIAL_ENDED, ...MEMBER }));
+    await settle();
+    expect(bannerOf()).toBe(banner);
+    expect(titleOf(banner)).toBe(REASONS[0].title);
+    expect(textOf(banner)).toBe(REASONS[0].text);
+    expect(banner.textContent).not.toContain('This workspace is read-only');
+  });
+
   it('adds the words when the status arrives, without saying the title a second time', async () => {
-    let answer: (status: unknown) => void = () => {};
-    const banner = await showAsking(
-      () =>
-        new Promise((resolve) => {
-          answer = resolve;
-        }),
-    );
+    const { banner, answer } = await showAskingLater();
     // The same live region, not atomic, with the same title: only what is added is announced.
     const title = banner.querySelector('[data-slot="alert-title"]')?.firstChild;
     expect(banner.getAttribute('aria-atomic')).toBe('false');
@@ -218,10 +287,12 @@ describe('the reason of the read-only banner', () => {
 describe('the toast of a refused change', () => {
   afterEach(() => {
     act(() => void toast.dismiss());
-    appQueryClient.clear();
   });
 
-  async function refused(status?: Record<string, unknown>): Promise<string[]> {
+  async function refused(
+    status?: Record<string, unknown>,
+    node: () => ReactNode = () => <AppRoot />,
+  ): Promise<string[]> {
     appQueryClient.setQueryData(['branding'], {
       name: 'Acme',
       iconUrl: null,
@@ -230,7 +301,7 @@ describe('the toast of a refused change', () => {
       mode: null,
     });
     if (status) appQueryClient.setQueryData(['billing-status'], status);
-    await render(() => <AppRoot />, appQueryClient);
+    await render(node, appQueryClient);
     await act(async () => emitAppEvent('read-only-refused'));
     await settle();
     return [...document.querySelectorAll('[data-sonner-toast] [data-title]')].map(
@@ -243,6 +314,25 @@ describe('the toast of a refused change', () => {
       expect(await refused({ ...status, ...MEMBER })).toEqual([words]);
     });
   }
+
+  it('finds the reason the banner read inside the page runtime', async () => {
+    link.status = async () => ({ ...TRIAL_ENDED, ...MEMBER });
+    const runtimeClient = new QueryClient();
+    const words = await refused(undefined, () => (
+      <>
+        <AppRoot />
+        <QueryClientProvider client={runtimeClient}>
+          <ReadOnlyBanner shutAt={SHUT_AT} onBillingPage={false} />
+        </QueryClientProvider>
+      </>
+    ));
+    expect(words).toEqual([REASONS[0].refused]);
+    expect(link.calls).toEqual(['billing.status']);
+  });
+
+  it('uses neutral words for a cached trial with a card', async () => {
+    expect(await refused({ ...CARD_TRIAL, ...MEMBER })).toEqual([REASONS[2].refused]);
+  });
 
   it('uses neutral words, and asks nothing, when no status was read', async () => {
     expect(await refused()).toEqual([REASONS[2].refused]);
