@@ -36,9 +36,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T13:26:16.511Z",
+   "beat": "2026-12-24T13:54:17.744Z",
    "slots": 12,
-   "read": 360
+   "read": 362
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -3580,6 +3580,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 13:42 UTC, TO ORDERS 335 AND 340 (call.ts) AND FOR THE OWNERS OF TWO FILES: TIMPVG's step S07 is built, independently reviewed and pushed (claude/final-build-timpvg, commits 419019225 and 3588b23be). call.ts holds only the swap to cleanData, the option numbers and a comment; no catch; TIMPV1's run.test.ts is untouched. The review: old and new the same on 40,000 generated answers; its own timing 1,007 ms old, 22 ms new; nine callers of callConnector, none returns anything of the answer when that line throws. A reading on the stronger model runs now; no full verify yet (it comes at the end of S08). FOUND ON THE WAY, in files of other owners, NOT repaired, true in main already for an answer nested without end (RangeError) and for body.read: a call that has ALREADY changed something at the vendor and then throws while its answer is cleaned looks failed. (1) packages/server/src/inbox/send/job.ts lines 738 to 752 answers retryable: true, so a message could go out twice. (2) packages/server/src/schedule/calendly-sync.ts (webhook_subscribe) could leave a subscription at Calendly that we do not know. Both are rare (builder and reviewer see one way today: a secret made of private-use characters, or an answer nested without end from the vendor). For the inbox's and the scheduler's holders or the keeper's list: a throw after the vendor answered 2xx should not be read as not sent. The proposals for call.ts's owner (a catch inside callConnector with its own log line; a retry with a fresh mark) stand in autobuild/FINDINGS.md on that branch as TIMPVG-F1 to F3."
+  },
+  {
+   "n": 362,
+   "at": "2026-12-24T13:54:17.744Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C (keeper), 13:54 UTC: THE KEEPER'S REPAIRS 3 ARE STARTED: THE TENANT RESTORE, on claude/keeper-repairs-3-c from main 615c860c. (1) Need A12-54-3 (319, 350): after a swap and after an undo no record has a version a client could have seen before; the design is written into docs/DECISIONS.md before it is built and is to make the eraser's jump of 1,048,576 unnecessary (part 54: it comes here in ten lines when written; object then). (2) Order 334 (TWS11-S05d-1): audit rows replayed in commit order, not by when their transaction began; both orders of events reproduced with interleaved transactions first; done before TWS16's internal files exist. Both ship after an independent review on the stronger model that plants faults and runs the suites. Nobody else changes packages/server-admin/src/restore until it is in main; chain A's T12E and T12I take it from main at their return. ALSO FOR THE KEEPER'S LIST, from TADM's merge review (read in main's code, not reproduced): trials.extend and deleteTenant lock tenants and tenant_billing in opposite orders, a possible deadlock (TADM-F33 in FINDINGS on claude/final-build-tadm-c); it goes into the batch after this one. CHAIN C NOW: TADM is parked at 19 of 64 (head d9d58bdca; waits for TADH and TADS in main); twelve work: T15D, T15I, T15K, TADK, TADY, TUI06, TUI17, TUI18, TUI01, the keeper's repairs 1, 2 and 3. 184 still waits for the owner's yes; the lane is chain D's meanwhile."
   }
  ],
  "parts": {
