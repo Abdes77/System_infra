@@ -1,7 +1,6 @@
-// The staff pages for plans, trials and billing, as a journey of the owner in two parts of at most
-// 30 s each (autobuild/specs/TUI08, section 8): the policies and the plans, then the offers, the
-// limits, a customer and the presets, on a plan made by calls. Each part has one sign-in and one
-// load, then goes from page to page by the menu, with one real action per page. Every page is scanned at both widths and in both languages with its drawer closed (the
+// The staff pages for plans, trials and billing, as one journey of the owner (autobuild/specs/TUI08,
+// section 8): one sign-in and one load, then from page to page by the menu, with one real action
+// per page. Every page is scanned at both widths and in both languages with its drawer closed (the
 // plan page at phone width only: `plans.spec.ts` has its desktop width); one open drawer is scanned
 // for all of them, and the place of a dialog in the window right to left is read at one question.
 // States, refusals and what a value does are proven in the component tests (apps/admin/test). Each
@@ -13,7 +12,9 @@ import { expect, type Page, test } from '@playwright/test';
 import postgres from 'postgres';
 import { api, call, unique } from '../helpers';
 import {
+  expectGone,
   expectInWindowRtl,
+  expectSeen,
   part,
   scanEverywhere,
   scanOpen,
@@ -34,7 +35,7 @@ async function openByMenu(page: Page, name: string): Promise<void> {
     .first()
     .getByRole('link', { name, exact: true })
     .click();
-  await expect(page.getByRole('heading', { name, exact: true, level: 1 })).toBeVisible();
+  await expectSeen(page.getByRole('heading', { name, exact: true, level: 1 }));
 }
 
 type Workspace = { id: string; name: string };
@@ -84,23 +85,6 @@ async function makeWorkspace(page: Page): Promise<Workspace> {
   return { id, name };
 }
 
-/** A plan like the one the first part makes on the page: active and not public. */
-async function makePlan(page: Page, key: string, name: string): Promise<void> {
-  const made = await call(page, ADMIN, 'plans.save', {
-    key,
-    name,
-    description: {},
-    public: false,
-    sort: 0,
-    seatMin: 1,
-    seatMax: null,
-    billingPolicy: null,
-    status: 'active',
-    expectedVersion: 'new',
-  });
-  expect(made.status).toBe(200);
-}
-
 /** Ends the offers on the plan, removes its preset's value and retires it, whatever was made. */
 async function cleanUp(page: Page, planKey: string): Promise<void> {
   const active = await call(page, ADMIN, 'trials.offers.list', { planKey, status: 'active' });
@@ -130,18 +114,22 @@ async function cleanUp(page: Page, planKey: string): Promise<void> {
     .toEqual([]);
 }
 
-test('the owner makes a billing policy and a plan', async ({ page }) => {
+test('the owner works the staff pages for plans, trials and billing', async ({ page }) => {
   test.setTimeout(120_000);
   const planKey = unique('zz');
   const planName = `Plan ${planKey}`;
 
   await part(page, 'sign-in', () => signInStaff(page, 'owner'));
+  const making = makeWorkspace(page);
+  // A failure is thrown where the workspace is needed; until then nothing else listens to it.
+  making.catch(() => undefined);
+
   try {
     await part(page, 'billing policies', async () => {
       const key = unique('policy');
       const name = `Patient ${key}`;
       await page.goto(`http://${ADMIN}/billing-policies`);
-      await expect(page.locator('[data-policy="default"]')).toBeVisible();
+      await expectSeen(page.locator('[data-policy="default"]'));
       await scanEverywhere(page, 'billing policies');
       await page.getByRole('button', { name: 'New policy' }).click();
       const drawer = page.getByRole('dialog', { name: 'New policy' });
@@ -150,7 +138,7 @@ test('the owner makes a billing policy and a plan', async ({ page }) => {
       await drawer.getByLabel('Reminders after a failed payment').fill('10, 2, 5');
       await scanOpen(page, 'billing policy drawer');
       await drawer.getByRole('button', { name: 'Save' }).click();
-      await expect(page.getByText(`The billing policy ${name} is saved.`)).toBeVisible();
+      await expectSeen(page.getByText(`The billing policy ${name} is saved.`));
       await expect(page.locator(`[data-policy="${key}"]`)).toContainText('2, 5, 10');
     });
 
@@ -162,7 +150,7 @@ test('the owner makes a billing policy and a plan', async ({ page }) => {
       await drawer.getByRole('textbox', { name: 'Key', exact: true }).fill(planKey);
       await sizePhone(page, 'plan drawer');
       await drawer.getByRole('button', { name: 'Save' }).click();
-      await expect(page.getByText(`The plan ${planName} is saved.`)).toBeVisible();
+      await expectSeen(page.getByText(`The plan ${planName} is saved.`));
       // What the plan holds is set-up here: the switches and the limits have their own tests.
       const [feature, limit] = await Promise.all([
         call(page, ADMIN, 'plans.setFeature', { key: planKey, feature: 'builder', on: true }),
@@ -174,36 +162,17 @@ test('the owner makes a billing policy and a plan', async ({ page }) => {
       ]);
       expect([feature.status, limit.status]).toEqual([200, 200]);
       await page.locator(`[data-plan="${planKey}"]`).getByRole('link', { name: planName }).click();
-      await expect(page.getByRole('heading', { name: planName, level: 1 })).toBeVisible();
+      await expectSeen(page.getByRole('heading', { name: planName, level: 1 }));
       await expect(page.getByRole('switch', { name: 'builder', exact: true })).toBeChecked();
       await expect(page.locator('[data-limit="webhooks.endpoints"]')).toContainText(
         'Endpoints of outgoing webhooks',
       );
       await scanPhone(page, 'plan page');
     });
-  } finally {
-    await part(page, 'clean-up', () => cleanUp(page, planKey));
-  }
-});
 
-test('the owner works on trials, limits, a customer and the presets', async ({ page }) => {
-  test.setTimeout(120_000);
-  const planKey = unique('zz');
-  const planName = `Plan ${planKey}`;
-
-  await part(page, 'sign-in and the plan', async () => {
-    await signInStaff(page, 'owner');
-    await makePlan(page, planKey, planName);
-  });
-  const making = makeWorkspace(page);
-  // A failure is thrown where the workspace is needed; until then nothing else listens to it.
-  making.catch(() => undefined);
-
-  try {
     await part(page, 'trial offers', async () => {
       const code = unique('spring');
-      await page.goto(`http://${ADMIN}/trials`);
-      await expect(page.getByRole('heading', { name: 'Trials', level: 1 })).toBeVisible();
+      await openByMenu(page, 'Trials');
       await page.getByRole('button', { name: 'New offer' }).click();
       const drawer = page.getByRole('dialog', { name: 'New offer' });
       await drawer.getByRole('textbox', { name: 'Code', exact: true }).fill(code);
@@ -211,11 +180,11 @@ test('the owner works on trials, limits, a customer and the presets', async ({ p
       await drawer.getByRole('textbox', { name: 'Days of the trial', exact: true }).fill('21');
       await sizePhone(page, 'offer drawer');
       await drawer.getByRole('button', { name: 'Save' }).click();
-      await expect(page.getByText(`The offer ${code} is saved.`)).toBeVisible();
-      await expect(drawer).toBeHidden();
+      await expectSeen(page.getByText(`The offer ${code} is saved.`));
+      await expectGone(drawer);
       const offer = page.locator('[data-offer]').filter({ hasText: code });
       await expect(offer).toContainText(planName);
-      await expect(offer.getByRole('cell', { name: '21', exact: true })).toBeVisible();
+      await expectSeen(offer.getByRole('cell', { name: '21', exact: true }));
       // The form begins with the safe values of the platform: untouched, they are saved.
       const saved = await call(page, ADMIN, 'trials.offers.list', { planKey });
       expect(saved.data.offers).toHaveLength(1);
@@ -234,7 +203,7 @@ test('the owner works on trials, limits, a customer and the presets', async ({ p
       await scanEverywhere(page, 'limits report');
       await row.getByRole('link', { name: workspace.name }).click();
       await expect(page).toHaveURL(`http://${ADMIN}/tenants/${workspace.id}?tab=plan`);
-      await expect(page.locator('[data-slot="plan-tab"]')).toBeVisible();
+      await expectSeen(page.locator('[data-slot="plan-tab"]'));
     });
 
     await part(page, 'customer', async () => {
@@ -252,7 +221,7 @@ test('the owner works on trials, limits, a customer and the presets', async ({ p
       await sizePhone(page, 'extend dialog');
       await expectInWindowRtl(page, 'extend dialog');
       await question.getByRole('button', { name: 'Extend the trial', exact: true }).click();
-      await expect(question).toBeHidden();
+      await expectGone(question);
       await expect(page.locator('[data-slot="billing-said"]')).toHaveText('Saved.');
       await expect(page.locator('[data-slot="billing-last-change"]')).toContainText(reason);
       await expect(end).not.toHaveText(before);
@@ -274,7 +243,7 @@ test('the owner works on trials, limits, a customer and the presets', async ({ p
       await drawer.getByRole('combobox', { name: 'Desktop', exact: true }).click();
       await page.getByRole('option', { name: 'Bottom bar', exact: true }).click();
       await drawer.getByRole('button', { name: 'Save' }).click();
-      await expect(drawer).toBeHidden();
+      await expectGone(drawer);
       await expect(card.locator('[data-slot="preset-said"]')).toHaveText('Saved.');
       await expect(card.locator('[data-slot="preset-value"]')).toContainText('Bottom bar');
       await scanEverywhere(page, 'setting presets');

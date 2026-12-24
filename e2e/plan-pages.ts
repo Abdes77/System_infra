@@ -8,7 +8,7 @@
 // scanned with its drawer closed (`scanEverywhere`) and the drawer apart from it (`scanOpen`).
 import { basename } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { scan } from './a11y/scan';
 
 const DESKTOP = { width: 1600, height: 1000 };
@@ -38,6 +38,21 @@ export async function part(page: Page, name: string, run: () => Promise<void>): 
 }
 
 /**
+ * Expects the element to be visible within `timeout`. The wait before it sees a change in the next
+ * frame; `expect` alone looks again only after 0.1, 0.25, 0.5 and then every 1 s.
+ */
+export async function expectSeen(element: Locator, timeout = 5_000): Promise<void> {
+  await element.waitFor({ state: 'visible', timeout });
+  await expect(element).toBeVisible();
+}
+
+/** Expects the element to be gone or hidden within 5 s, with the wait of `expectSeen`. */
+export async function expectGone(element: Locator): Promise<void> {
+  await element.waitFor({ state: 'hidden', timeout: 5_000 });
+  await expect(element).toBeHidden();
+}
+
+/**
  * Waits until the page stands still: two frames, in which a change is drawn and its animations
  * begin, then the end of every running animation that has one, and again while that starts others.
  * The 500 ms of `scan` stand for the same (a drawer that slides in, a fade that changes colours).
@@ -61,14 +76,43 @@ async function standStill(page: Page): Promise<void> {
   });
 }
 
+type Finding = Pick<
+  Awaited<ReturnType<AxeBuilder['analyze']>>['violations'][number],
+  'id' | 'impact' | 'help'
+> & { nodes: { target: unknown[]; html: string; failureSummary?: string | undefined }[] };
+
+/**
+ * What axe finds on the page. `AxeBuilder` puts the whole of axe into the page anew at each reading
+ * (twice) and brings every rule that passed back with all its elements: several times the time of
+ * the rules themselves. So only the first reading of a loaded page goes through it; axe then stands
+ * in that page, and the next ones run it there and bring back what failed. The rules and the page
+ * they look at are the same: both call `axe.run` on the whole document without naming a rule, and
+ * `resultTypes` only shortens the lists that nobody reads here.
+ */
+async function violationsOf(page: Page): Promise<Finding[]> {
+  const found = await page.evaluate(async () => {
+    type Axe = { run(root: Document, options: object): Promise<{ violations: Finding[] }> };
+    const { axe } = window as unknown as { axe?: Axe };
+    if (typeof axe?.run !== 'function') return null;
+    const { violations } = await axe.run(document, { resultTypes: ['violations'] });
+    return violations.map(({ id, impact, help, nodes }) => ({
+      id,
+      impact,
+      help,
+      nodes: nodes.map(({ target, html, failureSummary }) => ({ target, html, failureSummary })),
+    }));
+  });
+  return found ?? (await new AxeBuilder({ page }).setLegacyMode(true).analyze()).violations;
+}
+
 /**
  * The quick reading: the same proof as `scan`, without its fixed wait and without the empty page.
  * Why it is equal: neither names a rule, a tag or a part of the page, so axe runs every rule it has
  * switched on over the whole document in both. They differ in one thing. `analyze()` runs the rules
  * in each frame (`axe.runPartial`), opens an empty page and joins the frames' results there
- * (`axe.finishRun`); in legacy mode `axe.run` does both in the page itself. With one frame there is
- * nothing to join, and the legacy way loses only frames of another origin; so a page with a second
- * frame is refused here. The impacts, the soft failure and the text of a finding are those of
+ * (`axe.finishRun`); `axe.run` does both in the page itself. With one frame there is nothing to
+ * join, and `axe.run` loses only frames of another origin; so a page with a second frame is refused
+ * here. The impacts, the soft failure and the text of a finding are those of
  * `a11y/scan.ts`, which keeps its own text function to itself and stays as it is.
  */
 async function quickScan(page: Page, label: string, times: number[]): Promise<void> {
@@ -77,7 +121,7 @@ async function quickScan(page: Page, label: string, times: number[]): Promise<vo
   if (page.frames().length > 1) {
     throw new Error(`${label}: the page has a frame in it; read it with scan of a11y/scan.ts`);
   }
-  const { violations } = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
+  const violations = await violationsOf(page);
   times.push((Date.now() - start) / 1000);
   const found = violations
     .filter((v) => FAILING.has(v.impact ?? ''))
@@ -104,7 +148,11 @@ async function read(page: Page, label: string): Promise<void> {
 /** Chooses the language in the header; also behind an open drawer, which only covers the switch. */
 async function choose(page: Page, lang: 'en' | 'ar-XB'): Promise<void> {
   await page.locator('select[aria-label]').filter({ hasText: 'ar-XB' }).selectOption(lang);
-  await expect(page.locator('html')).toHaveAttribute('dir', lang === 'en' ? 'ltr' : 'rtl');
+  // Looked at in every frame of the page: `expect` waits up to half a second between two looks.
+  await page.waitForFunction(
+    (dir) => document.documentElement.dir === dir,
+    lang === 'en' ? 'ltr' : 'rtl',
+  );
 }
 
 /**
