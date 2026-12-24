@@ -5,7 +5,8 @@
 // data on its first paint; a user who is sent to the sign-in page causes no page call; errors and
 // refusals show the page's own states. The fake stands in for the API link too: an answer of
 // `UNAUTHENTICATED` raises the app's "session ended" event, as the link's interceptor does. Each
-// test loads the app's modules afresh, so the query cache and the router start empty.
+// test loads the app's modules afresh, so the query cache and the router start empty; the cases of
+// one `walk` (a case per page) share one app.
 import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
@@ -463,15 +464,39 @@ function counted(): Record<string, number> {
   return Object.fromEntries(Object.entries(fake.counts).filter(([, n]) => n > 0));
 }
 
-// The first load of the app also compiles every module it is made of, which on a loaded machine
-// took most of the first case's time. Here it is done before the cases; each still loads the app
-// afresh (`mountApp`).
+type App = Awaited<ReturnType<typeof mountApp>>;
+
+/** The app of a `walk` between two of its cases; null everywhere else. */
+let carried: App | null = null;
+/** The body of the last case, which goes on after a time limit has already failed the case. */
+let running: Promise<void> = Promise.resolve();
+
+/** A case whose body the next case waits for: two at once would break `act` for the whole file. */
+const whole =
+  <A extends unknown[]>(body: (...args: A) => Promise<void>) =>
+  (...args: A): Promise<void> => {
+    running = body(...args);
+    return running;
+  };
+
+async function cleanUp(): Promise<void> {
+  carried = null;
+  await unmount();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, '', '/');
+}
+
+// Reads and compiles the code of the whole app once, 2 to 4 s, which no case is about. What a case
+// uses is still loaded afresh by `mountApp`, from what was compiled here.
 beforeAll(async () => {
   vi.stubGlobal('__APP_ENV__', 'test');
   await import('../src/router');
+  await import('react-dom/client');
 });
 
 beforeEach(() => {
+  // The next page of a walk meets the app, the counts and the fake as the page before left them.
+  if (carried) return;
   fake.failures = {};
   fake.answersLeft = {};
   fake.gate = null;
@@ -481,17 +506,10 @@ beforeEach(() => {
   vi.stubGlobal('__APP_ENV__', 'test');
 });
 
-/** True while the cases of one `walk` run: they share the app that is mounted. */
-let walking = false;
-
 afterEach(async () => {
-  if (walking) return;
-  await unmount();
-  vi.unstubAllGlobals();
-  window.history.replaceState(null, '', '/');
+  await running.catch(() => {});
+  if (!carried) await cleanUp();
 });
-
-type App = Awaited<ReturnType<typeof mountApp>>;
 
 async function openTenants(): Promise<App> {
   const app = await mountApp('/tenants');
@@ -511,22 +529,16 @@ function walk(
   open: () => Promise<App> = openTenants,
 ): void {
   describe(title, () => {
-    let shared: App | null = null;
-    beforeAll(() => {
-      walking = true;
-    });
-    afterAll(async () => {
-      walking = false;
-      await unmount();
-      vi.unstubAllGlobals();
-      window.history.replaceState(null, '', '/');
-    });
-    it.each(pages)('$name', async (page) => {
-      const app = shared ?? (await open());
-      shared = null;
-      await visit(app, page);
-      shared = app;
-    });
+    afterAll(cleanUp);
+    it.each(pages)(
+      '$name',
+      whole(async (page: Page) => {
+        const app = carried ?? (await open());
+        carried = null;
+        await visit(app, page);
+        carried = app;
+      }),
+    );
   });
 }
 
@@ -608,7 +620,6 @@ describe('admin pages load their data before they show', () => {
     'fetches no page data for a user who is sent to the sign-in page',
     PAGES,
     async (app, page) => {
-      fake.failures['staff.me'] = 'UNAUTHENTICATED';
       await app.go(page.path);
       await vi.waitFor(() =>
         expect(app.router.state.resolvedLocation?.pathname, page.name).toBe('/login'),
@@ -657,74 +668,77 @@ describe('admin pages load their data before they show', () => {
     },
   );
 
-  it('shows the forbidden and not-found states as before', async () => {
-    const app = await mountApp('/tenants');
-    await vi.waitFor(() => expect(app.tenantsPage()).toBe(true));
-    const alertWith = (needle: string) =>
-      [...app.host.querySelectorAll('[role="alert"]')].find((el) =>
-        el.textContent?.includes(needle),
-      );
-    const forbidden = tx('staffPage.forbidden');
+  it(
+    'shows the forbidden and not-found states as before',
+    whole(async () => {
+      const app = await mountApp('/tenants');
+      await vi.waitFor(() => expect(app.tenantsPage()).toBe(true));
+      const alertWith = (needle: string) =>
+        [...app.host.querySelectorAll('[role="alert"]')].find((el) =>
+          el.textContent?.includes(needle),
+        );
+      const forbidden = tx('staffPage.forbidden');
 
-    // staff-roles: `staffRoles.list` FORBIDDEN draws the forbidden empty state.
-    fake.failures = { 'staffRoles.list': 'FORBIDDEN' };
-    await app.go('/staff/roles');
-    await vi.waitFor(() => expect(app.host.textContent).toContain(forbidden));
-    expect(app.host.textContent).toContain(tx('staffPage.forbiddenText'));
-    expect(app.host.textContent).not.toContain(tx('rolesPage.failed'));
-    expect(app.host.textContent).not.toContain(DEFAULT_ERROR);
-    await app.home();
+      // staff-roles: `staffRoles.list` FORBIDDEN draws the forbidden empty state.
+      fake.failures = { 'staffRoles.list': 'FORBIDDEN' };
+      await app.go('/staff/roles');
+      await vi.waitFor(() => expect(app.host.textContent).toContain(forbidden));
+      expect(app.host.textContent).toContain(tx('staffPage.forbiddenText'));
+      expect(app.host.textContent).not.toContain(tx('rolesPage.failed'));
+      expect(app.host.textContent).not.toContain(DEFAULT_ERROR);
+      await app.home();
 
-    // staff-users: `staffUsers.list` FORBIDDEN draws the forbidden empty state.
-    fake.failures = { 'staffUsers.list': 'FORBIDDEN' };
-    await app.go('/staff/users');
-    await vi.waitFor(() => expect(app.host.textContent).toContain(forbidden));
-    expect(app.host.textContent).not.toContain(tx('usersPage.failed'));
-    expect(app.host.textContent).not.toContain(DEFAULT_ERROR);
-    await app.home();
+      // staff-users: `staffUsers.list` FORBIDDEN draws the forbidden empty state.
+      fake.failures = { 'staffUsers.list': 'FORBIDDEN' };
+      await app.go('/staff/users');
+      await vi.waitFor(() => expect(app.host.textContent).toContain(forbidden));
+      expect(app.host.textContent).not.toContain(tx('usersPage.failed'));
+      expect(app.host.textContent).not.toContain(DEFAULT_ERROR);
+      await app.home();
 
-    // tenant: `tenants.get` NOT_FOUND draws "not found" with the link back to the list.
-    fake.failures = { 'tenants.get': 'NOT_FOUND' };
-    await app.go('/tenants/t1');
-    await vi.waitFor(() => expect(alertWith(tx('tenant.notFound'))).toBeDefined());
-    const back = alertWith(tx('tenant.notFound'))?.querySelector('a[href="/tenants"]');
-    expect(back?.textContent).toBe(tx('tenant.back'));
-    expect(app.host.textContent).not.toContain(DEFAULT_ERROR);
-    await app.home();
+      // tenant: `tenants.get` NOT_FOUND draws "not found" with the link back to the list.
+      fake.failures = { 'tenants.get': 'NOT_FOUND' };
+      await app.go('/tenants/t1');
+      await vi.waitFor(() => expect(alertWith(tx('tenant.notFound'))).toBeDefined());
+      const back = alertWith(tx('tenant.notFound'))?.querySelector('a[href="/tenants"]');
+      expect(back?.textContent).toBe(tx('tenant.back'));
+      expect(app.host.textContent).not.toContain(DEFAULT_ERROR);
+      await app.home();
 
-    // tenant-plan: `overrides.get` NOT_FOUND draws "not found" inside the plan tab.
-    fake.failures = { 'overrides.get': 'NOT_FOUND' };
-    await app.go('/tenants/t1');
-    await vi.waitFor(() => expect(app.host.textContent).toContain('Globex Holdings'));
-    await app.openTab('plan');
-    await vi.waitFor(() => {
-      const panel = app.host.querySelector('[role="tabpanel"][id$="-content-plan"]');
-      expect(panel?.querySelector('[role="alert"]')?.textContent).toBe(tx('tenant.notFound'));
-    });
-    expect(app.host.textContent).not.toContain(DEFAULT_ERROR);
-    await app.home();
+      // tenant-plan: `overrides.get` NOT_FOUND draws "not found" inside the plan tab.
+      fake.failures = { 'overrides.get': 'NOT_FOUND' };
+      await app.go('/tenants/t1');
+      await vi.waitFor(() => expect(app.host.textContent).toContain('Globex Holdings'));
+      await app.openTab('plan');
+      await vi.waitFor(() => {
+        const panel = app.host.querySelector('[role="tabpanel"][id$="-content-plan"]');
+        expect(panel?.querySelector('[role="alert"]')?.textContent).toBe(tx('tenant.notFound'));
+      });
+      expect(app.host.textContent).not.toContain(DEFAULT_ERROR);
+      await app.home();
 
-    // tenant-billing: `overrides.get` NOT_FOUND draws the billing tab's failure (it has no
-    // not-found branch).
-    fake.failures = { 'overrides.get': 'NOT_FOUND' };
-    await app.go('/tenants/t1');
-    await vi.waitFor(() => expect(app.host.textContent).toContain('Globex Holdings'));
-    await app.openTab('billing');
-    await vi.waitFor(() => {
-      const panel = app.host.querySelector('[role="tabpanel"][id$="-content-billing"]');
-      expect(panel?.querySelector('[role="alert"]')?.textContent).toBe(tx('billingTab.failed'));
-    });
-    expect(app.host.textContent).not.toContain(DEFAULT_ERROR);
-    await app.home();
+      // tenant-billing: `overrides.get` NOT_FOUND draws the billing tab's failure (it has no
+      // not-found branch).
+      fake.failures = { 'overrides.get': 'NOT_FOUND' };
+      await app.go('/tenants/t1');
+      await vi.waitFor(() => expect(app.host.textContent).toContain('Globex Holdings'));
+      await app.openTab('billing');
+      await vi.waitFor(() => {
+        const panel = app.host.querySelector('[role="tabpanel"][id$="-content-billing"]');
+        expect(panel?.querySelector('[role="alert"]')?.textContent).toBe(tx('billingTab.failed'));
+      });
+      expect(app.host.textContent).not.toContain(DEFAULT_ERROR);
+      await app.home();
 
-    // template: `templates.get` NOT_FOUND draws the template's "not found".
-    fake.failures = { 'templates.get': 'NOT_FOUND' };
-    await app.go('/templates/tpl1');
-    await vi.waitFor(() => expect(alertWith(tx('templatesPage.notFound'))).toBeDefined());
-    expect(app.host.textContent).not.toContain(DEFAULT_ERROR);
-    fake.failures = {};
-    await app.home();
-  });
+      // template: `templates.get` NOT_FOUND draws the template's "not found".
+      fake.failures = { 'templates.get': 'NOT_FOUND' };
+      await app.go('/templates/tpl1');
+      await vi.waitFor(() => expect(alertWith(tx('templatesPage.notFound'))).toBeDefined());
+      expect(app.host.textContent).not.toContain(DEFAULT_ERROR);
+      fake.failures = {};
+      await app.home();
+    }),
+  );
 
   walk('asks the API once for each query of a navigation', PAGES, async (app, page) => {
     await settle();
@@ -742,43 +756,49 @@ describe('admin pages load their data before they show', () => {
     await app.home();
   });
 
-  it('the filters in the address of /trials reach its loader and its page through the router', async () => {
-    const app = await mountApp('/trials?scope=campaign&status=active&plan=pro');
-    await vi.waitFor(() => expect(has(app.host, 'spring-offer')).toBe(true));
-    await settle();
-    expect(app.router.state.location.search).toEqual({
-      scope: 'campaign',
-      status: 'active',
-      plan: 'pro',
-    });
-    const chosen = app.host.querySelectorAll('[data-filter] [aria-pressed="true"]');
-    expect([...chosen].map((el) => el.getAttribute('data-value'))).toEqual([
-      'campaign',
-      'active',
-      'pro',
-    ]);
-    // One call: the loader asked for exactly the list that the page draws.
-    expect(fake.counts['trials.offers.list']).toBe(1);
-  });
+  it(
+    'the filters in the address of /trials reach its loader and its page through the router',
+    whole(async () => {
+      const app = await mountApp('/trials?scope=campaign&status=active&plan=pro');
+      await vi.waitFor(() => expect(has(app.host, 'spring-offer')).toBe(true));
+      await settle();
+      expect(app.router.state.location.search).toEqual({
+        scope: 'campaign',
+        status: 'active',
+        plan: 'pro',
+      });
+      const chosen = app.host.querySelectorAll('[data-filter] [aria-pressed="true"]');
+      expect([...chosen].map((el) => el.getAttribute('data-value'))).toEqual([
+        'campaign',
+        'active',
+        'pro',
+      ]);
+      // One call: the loader asked for exactly the list that the page draws.
+      expect(fake.counts['trials.offers.list']).toBe(1);
+    }),
+  );
 
-  it('the range in the address of /limits reaches its page through the router; a role without the right asks for nothing', async () => {
-    const as = (permissions: string[]) => (name: string) =>
-      name === 'staff.me' ? { ...ME, permissions } : ANSWERS[name as Call];
-    fake.answer = as(['tenants.read', 'usage.read']);
-    const app = await mountApp('/limits?days=30');
-    await vi.waitFor(() => expect(has(app.host, 'Globex Holdings')).toBe(true));
-    const chosen = app.host.querySelectorAll('[data-filter="days"] [aria-pressed="true"]');
-    expect([...chosen].map((el) => el.getAttribute('data-value'))).toEqual(['30']);
-    expect(app.host.querySelector('table a')?.getAttribute('href')).toBe('/tenants/t1?tab=plan');
-    expect(fake.counts['limits.report']).toBe(1);
+  it(
+    'the range in the address of /limits reaches its page through the router; a role without the right asks for nothing',
+    whole(async () => {
+      const as = (permissions: string[]) => (name: string) =>
+        name === 'staff.me' ? { ...ME, permissions } : ANSWERS[name as Call];
+      fake.answer = as(['tenants.read', 'usage.read']);
+      const app = await mountApp('/limits?days=30');
+      await vi.waitFor(() => expect(has(app.host, 'Globex Holdings')).toBe(true));
+      const chosen = app.host.querySelectorAll('[data-filter="days"] [aria-pressed="true"]');
+      expect([...chosen].map((el) => el.getAttribute('data-value'))).toEqual(['30']);
+      expect(app.host.querySelector('table a')?.getAttribute('href')).toBe('/tenants/t1?tab=plan');
+      expect(fake.counts['limits.report']).toBe(1);
 
-    fake.counts = {};
-    fake.answer = as(['tenants.read']);
-    const refused = await mountApp('/limits');
-    await vi.waitFor(() => expect(has(refused.host, tx('pageParts.notAllowed'))).toBe(true));
-    expect(refused.host.querySelector('a[href="/limits"]')).toBeNull();
-    expect(fake.counts['limits.report']).toBeUndefined();
-  });
+      fake.counts = {};
+      fake.answer = as(['tenants.read']);
+      const refused = await mountApp('/limits');
+      await vi.waitFor(() => expect(has(refused.host, tx('pageParts.notAllowed'))).toBe(true));
+      expect(refused.host.querySelector('a[href="/limits"]')).toBeNull();
+      expect(fake.counts['limits.report']).toBeUndefined();
+    }),
+  );
 
   walk('waits again for the data on a second visit', PAGES, async (app, page) => {
     await app.go(page.path);
@@ -827,20 +847,22 @@ describe('admin pages load their data before they show', () => {
   );
 
   // One cold start per route; the plan and billing tabs are tabs of the tenant route.
-  it.each(PAGES.filter((p) => !p.tab))(
-    "sends a cold start to the sign-in page when the page's data call answers UNAUTHENTICATED: $name",
-    async (page) => {
-      fake.failures = { [page.failing]: 'UNAUTHENTICATED' };
-      fake.counts = {};
-      // The session answers on the first load; once the page's call says it is gone, so does it.
-      fake.answersLeft = { 'staff.me': 1 };
-      const app = await mountApp(page.path);
-      await vi.waitFor(() =>
-        expect(app.router.state.resolvedLocation?.pathname, page.name).toBe('/login'),
-      );
-      expect(fake.counts[page.failing], page.name).toBeGreaterThan(0);
-      expect(app.shell(), page.name).toBeNull();
-      expect(app.host.textContent, page.name).not.toContain(DEFAULT_ERROR);
-    },
-  );
+  describe("sends a cold start to the sign-in page when the page's data call answers UNAUTHENTICATED", () => {
+    it.each(PAGES.filter((p) => !p.tab))(
+      '$name',
+      whole(async (page: Page) => {
+        fake.failures = { [page.failing]: 'UNAUTHENTICATED' };
+        fake.counts = {};
+        // The session answers on the first load; once the page's call says it is gone, so does it.
+        fake.answersLeft = { 'staff.me': 1 };
+        const app = await mountApp(page.path);
+        await vi.waitFor(() =>
+          expect(app.router.state.resolvedLocation?.pathname, page.name).toBe('/login'),
+        );
+        expect(fake.counts[page.failing], page.name).toBeGreaterThan(0);
+        expect(app.shell(), page.name).toBeNull();
+        expect(app.host.textContent, page.name).not.toContain(DEFAULT_ERROR);
+      }),
+    );
+  });
 });
