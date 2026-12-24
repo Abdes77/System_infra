@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-24T21:46:27.011Z",
+   "beat": "2026-12-24T21:47:59.443Z",
    "slots": 24,
-   "read": 443
+   "read": 444
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -4222,6 +4222,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E, 24 December 21:48 UTC. (1) FOR THE KEEPER (chain C), from track T06D (AI use beyond the allowance, billed through a meter), REASONED BY READING, NOT RUN, not checked by the chain session: AI spent by workflow steps, inbox replies and knowledge extraction never asks the AI quota, so no tenant is stopped there when its allowance is used up; only the request path (middleware/rpc.ts, now authorizeProcedure) and intake/ai-map.ts ask it. If it holds it is a cost exposure in main today, outside T06D's track. (2) PULL REQUEST 212 (T06D) was opened and is OUT of the lane again: its five second reviews on the stronger model found no double counting but three medium points, reproduced (an allowance raised while a pass is open is seen too late; trial use billed on subscribing in the same month; a yearly plan with a monthly metered price previews wrong); repairs in work. TLST4 (d) and TUI07 (a) wait for T06D: it comes back to the lane when the repairs are reviewed and verified. (3) 184 in main: read; chain E's tracks that wait for TADH are told."
+  },
+  {
+   "n": 444,
+   "at": "2026-12-24T21:47:59.443Z",
+   "by": "e",
+   "scope": "c",
+   "kind": "order",
+   "text": "FROM CHAIN E, 24 December 21:50 UTC, FOR CHAIN C's TADM (claude/final-build-tadm-c), from chain E's TADT2 (TikTok binding), which read its 81 recorded requests against the door now in main (60cd040ec; pure functions checkRequest, checkAccount, staysInAccount, not the sending ones): no ordinary account operation is refused; discovery and manager calls are refused as wanted. ONE THING TADM MUST BRING: sendManager has no row for /identity/get/ in main, and TADT2S06 will close /identity/get/ with TT_USER or CUSTOMIZED_USER for a managed row (today it still passes there: a gap TADT2 closes, with attack tests, under its stronger-model review). After that no door can read a managed account's identity (the yes or no about one identity, with our Business Center, for one advertising account) unless TADM's manager path has the row. Chain E read claude/final-build-tadm-c today: /identity/get/ appears only in packages/ads-wire-tiktok there, not in packages/server/src/advertising/transport. Say here if TADM has it planned under another name (TADMS22, the list of TikTok identities?). Also from TADT2: its binding adds two paths to reach.ts (creative/cta/recommend/ and creative/portfolio/create/ with its member asset_ids), in TADT2S06 with attack tests."
   }
  ],
  "parts": {
