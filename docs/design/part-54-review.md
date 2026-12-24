@@ -112,3 +112,26 @@ Each stands under "Carried into the steps" in the spec of its track, and the nam
 | KWRK2: how it is filled, and as whom it is measured | 13, TWRK1S19 |
 
 `docs/design/part-54-STATE.md` was a working note of an earlier stage and was removed on purpose; no document of the branch mentions it as existing.
+
+## Round 4: one fresh reviewer on the repairs of round 3 (24 December 2026, on `ad7954a8d`)
+
+Verdict: **may not land yet**. 4 MUST, 9 SHOULD, 6 NOTE. M2 and M4 hold; M1, M3, M5 and M6 held in part. All 19 are repaired.
+
+| No. | Weight | Finding | Repair |
+| --- | --- | --- | --- |
+| 1 | MUST | Redaction had no end in time and would have destroyed what was written after an erasure | `until` (4.5, A12-54-2) |
+| 2 | MUST | What the daily job finished later was undone by the next restore | It writes its own row with its own time, and the replay does that record alone (4.6) |
+| 3 | MUST | Nothing started the redaction after a restore | The job and T12I ask for the operation (4.6, A12-54-2) |
+| 4 | MUST | A part taken after the draft was made left the stock twice | A line on an invoice can no longer be held, taken or given back (6.6, TWRK4S07) |
+| 5 | SHOULD | Old text stayed in the record index, and the order was lost in search | Both are brought in line by the core (4.5) |
+| 6 | SHOULD | `done` could close a newer erasure | It carries `forId` and `until` (A12-54-2) |
+| 7 | SHOULD | Erasing twice was not described | Rows renewed (4.5) |
+| 8 | SHOULD | The sweep would have made a new PDF of an erased estimate | Never where a row `touched` stands (4.6) |
+| 9 | SHOULD | An erasure during a swap could do nothing and count as done | It looks once more at the end (4.5) |
+| 10 | SHOULD | Notes of slots and time, and own fields, were missing | Added (4.5) |
+| 11 | SHOULD | C54-1 was still not true in one sentence | Reworded: general totals can add up what an approver may see |
+| 12 | SHOULD | Old wording of M5 in four places | Corrected |
+| 13 | SHOULD | A held part billed untaken blocked the posting | `parts_held` stops the bill (6.6) |
+| 14 to 19 | NOTE | Type in the key; T12I's replay calls no eraser; an item that fails; the erasure's id and field ids; comments have no files; `holding` in the list of columns | In 4.1, 4.2 and A12-54-2 |
+
+Not looked at in this round: the designs of parts 48, 49 and 55 beyond a search; T16C's and T16I's code; the object store's deletion job after a restore; notices, e-mails, webhook deliveries and printed output as places of personal text; TWRK6, 9 and 10 beyond their changed lines.
