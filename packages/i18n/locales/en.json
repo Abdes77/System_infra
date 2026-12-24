@@ -597,6 +597,7 @@
       "you": "You:",
       "assistant": "Assistant:",
       "unavailable": "The chat is not available in this workspace.",
+      "badge": "AI",
       "error": {
         "failed": "The question could not be answered. Try again.",
         "dailyLimit": "The daily limit of questions for this workspace is used up. Try again tomorrow.",
@@ -606,11 +607,32 @@
         "readOnly": "This workspace is read-only until the payment is made. Questions cannot be asked now.",
         "declined": "The assistant declined to answer this.",
         "unavailable": "The assistant is not available right now.",
-        "moving": "This workspace is being moved. Try again in a minute."
+        "moving": "This workspace is being moved. Try again in a minute.",
+        "noAnswer": "The assistant gave no answer. Ask in other words."
       },
       "history": {
         "closed": "This conversation ended because your access changed. Start a new one.",
-        "full": "This conversation is full. Start a new one."
+        "full": "This conversation is full. Start a new one.",
+        "gone": "This conversation no longer exists. Start a new one.",
+        "withheld": "This answer uses records you may no longer read, so it is not shown.",
+        "notKept": "This conversation is not kept: it ends when you leave this page.",
+        "loading": "Loading the conversation…",
+        "loadFailed": "The conversation could not be loaded.",
+        "retry": "Try again",
+        "new": "New conversation"
+      },
+      "parts": {
+        "unknown": "This part cannot be shown."
+      },
+      "said": {
+        "table_one": "With {{count}} table.",
+        "table_other": "With {{count}} tables.",
+        "chart_one": "With {{count}} chart.",
+        "chart_other": "With {{count}} charts.",
+        "record_one": "With {{count}} record.",
+        "record_other": "With {{count}} records.",
+        "proposal_one": "With {{count}} proposal.",
+        "proposal_other": "With {{count}} proposals."
       },
       "proposal": {
         "create": "Create {{type}}",

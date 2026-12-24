@@ -1,6 +1,6 @@
 // The chat block (step S096): the message list and input call `useAsk` and nothing else, the
-// conversation goes to the runtime whole, a failure shows the catalog text of its code, and a
-// tenant without the feature gets nothing.
+// conversation goes to the runtime whole (a kept one by its id: conversation.test.tsx), a failure
+// shows the catalog text of its code, and a tenant without the feature gets nothing.
 import { readFileSync } from 'node:fs';
 import type { BlockNode } from '@erp/config';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +13,8 @@ import {
   type BlockRegistry,
   type BlockRuntime,
   BlockRuntimeContext,
+  type ConverseAnswer,
+  type ConverseInput,
   createRegistry,
   registerStandardBlocks,
 } from '../../src';
@@ -171,61 +173,47 @@ describe('chat block', () => {
     expect(q('input')?.getAttribute('placeholder')).toBe('Type here');
   });
 
-  it('asks and answers as before when the runner has every member and answers hold proposals', async () => {
-    const proposal: AskPart = {
-      kind: 'proposal',
-      proposalId: '0190a2c4-0000-7000-8000-0000000000c2',
-      action: 'create',
-      state: 'proposed',
-      expiresAt: '2026-01-01T01:00:00.000Z',
-      typeId: 'deal',
-      values: { title: 'New deal' },
-    };
-    const parts: AskPart[] = [{ kind: 'text', text: 'Shall I?' }, proposal];
+  it('asks with converse, and never with ask, when the runner has every member', async () => {
     const createdAt = '2026-01-01T00:00:00.000Z';
-    const more = {
-      converse: vi.fn(async () => ({
+    let seq = 0;
+    const converse = vi.fn(async (_: ConverseInput): Promise<ConverseAnswer> => {
+      seq += 2;
+      const answer = 'You have 3 deals.';
+      const parts: AskPart[] = [{ kind: 'text', text: answer }];
+      return {
         conversationId: 'c1',
-        title: 'T',
-        seq: 2,
+        title: 'First?',
+        seq,
         createdAt,
-        stopped: 'done' as const,
-        answer: 'Shall I?',
+        stopped: 'done',
+        answer,
         parts,
-      })),
+      };
+    });
+    const others = {
       list: vi.fn(async () => ({ items: [], nextCursor: null })),
       get: vi.fn(async () => ({
         id: 'c1',
-        title: 'T',
+        title: 'First?',
         closed: false,
         closedReason: null,
-        messages: [
-          {
-            seq: 2,
-            role: 'assistant' as const,
-            parts,
-            stopped: 'done' as const,
-            withheld: false,
-            createdAt,
-          },
-        ],
+        messages: [],
       })),
       remove: vi.fn(async () => {}),
       confirm: vi.fn(async () => ({ state: 'confirmed' as const })),
       dismiss: vi.fn(async () => {}),
-    } satisfies Required<Omit<AskRunner, 'ask'>>;
-    ask.mockImplementation(async (messages) => {
-      asked.push([...messages]);
-      return { answer: 'You have 3 deals.', stopped: 'done', parts };
-    });
-    await show(runtime(['core', 'ai.chat', 'ai.history', 'ai.actions'], true, more));
+    } satisfies Required<Omit<AskRunner, 'ask' | 'converse'>>;
+    await show(
+      runtime(['core', 'ai.chat', 'ai.history', 'ai.actions'], true, { converse, ...others }),
+    );
     await send('First?');
     await send('Second?');
-    expect(asked[1]).toEqual([
-      { role: 'user', content: 'First?' },
-      { role: 'assistant', content: 'You have 3 deals.' },
-      { role: 'user', content: 'Second?' },
-    ]);
+    expect(converse.mock.calls.map(([{ conversationId, text }]) => [conversationId, text])).toEqual(
+      [
+        [null, 'First?'],
+        ['c1', 'Second?'],
+      ],
+    );
     const items = [...view.host.querySelectorAll('[role="log"] [data-role]')];
     expect(items.map((li) => li.getAttribute('data-role'))).toEqual([
       'user',
@@ -235,7 +223,8 @@ describe('chat block', () => {
     ]);
     expect(items[3]?.textContent).toContain('You have 3 deals.');
     expect(q('[role="alert"]')).toBeNull();
-    for (const member of Object.values(more)) expect(member).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
+    for (const member of Object.values(others)) expect(member).not.toHaveBeenCalled();
   });
 
   it('shows a short notice when the runtime has no chat', async () => {

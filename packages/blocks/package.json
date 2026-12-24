@@ -13,6 +13,7 @@
   "dependencies": {
     "@dnd-kit/core": "catalog:",
     "@erp/config": "workspace:*",
+    "@erp/db": "workspace:*",
     "@erp/formula": "workspace:*",
     "@erp/i18n": "workspace:*",
     "@erp/money": "workspace:*",

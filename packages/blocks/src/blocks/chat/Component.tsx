@@ -1,24 +1,45 @@
-// The chat block in the page: a message list and an input. A question goes to the server through
-// `useAsk`; the answer is computed from records the user may read. The conversation is UI state:
-// nothing is stored, and a reload starts a new one.
+// The chat block in the page: the conversation and an input. A question goes to the server through
+// `useAsk`; the answer is computed from records the user may read. Whether the conversation is kept
+// and what state it is in is `useConversation`'s; the browser decides nothing of it.
 import { text as pickText, useTranslation } from '@erp/i18n';
-import { Button, Input } from '@erp/ui';
-import { type FormEvent, useRef, useState } from 'react';
+import { Badge, Button, Input } from '@erp/ui';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import type { BlockProps } from '../../contract.ts';
-import { type AskMessage, useAsk } from '../../hooks.ts';
-import { errorKey, withQuestion } from './conversation.ts';
+import { useAsk } from '../../hooks.ts';
+import { Messages } from './Messages.tsx';
 import type { ChatSettings } from './settings.ts';
+import { useConversation } from './useConversation.ts';
+import { useSaid } from './useSaid.ts';
+
+/** What the states without an input say, under `records:chat.`. */
+const ENDED = { full: 'history.full', closed: 'history.closed', gone: 'history.gone' } as const;
 
 export default function ChatBlock({ id, settings }: BlockProps<ChatSettings>) {
   const { t, i18n } = useTranslation('records');
-  const runner = useAsk();
-  const [messages, setMessages] = useState<AskMessage[]>([]);
+  const available = useAsk() !== null;
+  const view = useConversation();
+  const said = useSaid(view);
   const [draft, setDraft] = useState('');
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const busy = useRef(false);
+  const input = useRef<HTMLInputElement>(null);
+  const wayOn = useRef<HTMLButtonElement>(null);
+  const toInput = useRef(false);
+  const noticeId = useId();
 
-  if (!runner) {
+  const { state, status, failed, pending } = view;
+  const ended = state === 'open' ? null : ENDED[state];
+  const asks = ended === null && status !== 'error';
+
+  // The input comes and goes with the state; the focus is not lost with it.
+  useEffect(() => {
+    if (!asks) {
+      if (document.activeElement === document.body) wayOn.current?.focus();
+    } else if (toInput.current) {
+      input.current?.focus();
+    }
+    toInput.current = false;
+  }, [asks]);
+
+  if (!available) {
     return (
       <p data-slot="chat-block" data-block-id={id} role="status">
         {t('chat.unavailable')}
@@ -26,32 +47,27 @@ export default function ChatBlock({ id, settings }: BlockProps<ChatSettings>) {
     );
   }
 
-  const send = async (event: FormEvent) => {
+  const send = (event: FormEvent) => {
     event.preventDefault();
-    const question = draft.trim();
-    if (question === '' || busy.current) return;
-    busy.current = true;
-    const asked = withQuestion(messages, question);
-    setMessages(asked);
+    if (draft.trim() === '' || pending || status !== 'ready') return;
+    view.send(draft);
     setDraft('');
-    setError(null);
-    setPending(true);
-    try {
-      const result = await runner.ask(asked);
-      if (result.stopped === 'step_limit' || result.answer === '') {
-        setError('error.stepLimit');
-      } else {
-        setMessages([...asked, { role: 'assistant', content: result.answer }]);
-      }
-    } catch (failure) {
-      setError(errorKey((failure as { code?: string } | null)?.code));
-    } finally {
-      busy.current = false;
-      setPending(false);
-    }
+    input.current?.focus();
+  };
+  const startNew = () => {
+    toInput.current = true;
+    view.startNew();
+  };
+  const openAgain = () => {
+    toInput.current = true;
+    if (view.id !== null) view.open(view.id);
+  };
+  const retry = () => {
+    failed?.retry?.();
+    input.current?.focus();
   };
 
-  const title = settings.title ? pickText(settings.title, i18n.language) : '';
+  const heading = (settings.title && pickText(settings.title, i18n.language)) || t('chat.label');
   const placeholder = settings.placeholder
     ? pickText(settings.placeholder, i18n.language)
     : t('chat.placeholder');
@@ -60,57 +76,72 @@ export default function ChatBlock({ id, settings }: BlockProps<ChatSettings>) {
     <section
       data-slot="chat-block"
       data-block-id={id}
-      aria-label={title || t('chat.label')}
-      className="flex flex-col gap-3"
+      aria-label={heading}
+      className="bg-card text-card-foreground relative flex min-w-0 flex-col gap-3.5 rounded-xl border p-4.5"
     >
-      {title ? <h2 className="text-base font-medium">{title}</h2> : null}
-      <ol
-        role="log"
-        aria-live="polite"
-        aria-label={t('chat.messages')}
-        className="flex min-h-24 flex-col gap-2"
-      >
-        {messages.length === 0 ? (
-          <li className="text-muted-foreground text-sm">{t('chat.empty')}</li>
-        ) : null}
-        {messages.map((m, at) => (
-          <li
-            // biome-ignore lint/suspicious/noArrayIndexKey: the conversation only grows at its end
-            key={at}
-            data-role={m.role}
-            className={
-              m.role === 'user'
-                ? 'bg-primary text-primary-foreground ms-auto max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap'
-                : 'bg-muted me-auto max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap'
-            }
-          >
-            <span className="sr-only">{t(m.role === 'user' ? 'chat.you' : 'chat.assistant')}</span>
-            {m.content}
-          </li>
-        ))}
-        {pending ? (
-          <li className="text-muted-foreground text-sm" role="status">
-            {t('chat.thinking')}
-          </li>
-        ) : null}
-      </ol>
-      {error ? (
-        <p role="alert" className="text-destructive text-sm">
-          {t(`chat.${error}`)}
-        </p>
+      <div className="flex items-center gap-2.5">
+        <h2 className="min-w-0 text-base font-bold wrap-anywhere">{heading}</h2>
+        <Badge variant="signal">{t('chat.badge')}</Badge>
+      </div>
+      <Messages view={view} decisions={null} />
+      {failed && failed.errorKey !== ended ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-destructive text-sm">
+            {t(`chat.${failed.errorKey}`)}
+          </p>
+          {failed.retry ? (
+            <Button variant="outline" size="sm" onClick={retry}>
+              {t('chat.history.retry')}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
-      <form className="flex gap-2" onSubmit={(e) => void send(e)}>
-        <Input
-          value={draft}
-          maxLength={4000}
-          placeholder={placeholder}
-          aria-label={t('chat.input')}
-          onChange={(e) => setDraft(e.target.value)}
-        />
-        <Button type="submit" disabled={pending || draft.trim() === ''}>
-          {t('chat.send')}
-        </Button>
-      </form>
+      {asks ? (
+        <form className="flex gap-2" onSubmit={send}>
+          <Input
+            ref={input}
+            value={draft}
+            maxLength={4000}
+            placeholder={placeholder}
+            aria-label={t('chat.input')}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <Button type="submit" disabled={pending || status !== 'ready' || draft.trim() === ''}>
+            {t('chat.send')}
+          </Button>
+        </form>
+      ) : (
+        <div className="flex flex-col items-start gap-2.5">
+          <p
+            id={noticeId}
+            // Said at once, but not when a full conversation is opened or just got its last answer.
+            role={state === 'full' && !failed ? undefined : 'alert'}
+            className="text-sm"
+          >
+            {t(`chat.${ended ?? 'history.loadFailed'}`)}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {ended === null ? (
+              <Button ref={wayOn} variant="outline" onClick={openAgain}>
+                {t('chat.history.retry')}
+              </Button>
+            ) : null}
+            <Button
+              ref={ended === null ? undefined : wayOn}
+              aria-describedby={noticeId}
+              onClick={startNew}
+            >
+              {t('chat.history.new')}
+            </Button>
+          </div>
+        </div>
+      )}
+      {view.kept ? null : (
+        <p className="text-muted-foreground text-xs">{t('chat.history.notKept')}</p>
+      )}
+      <p role="status" className="sr-only">
+        {said}
+      </p>
     </section>
   );
 }
