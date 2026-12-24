@@ -162,6 +162,8 @@
   "EXECUTE on platform_api.billing_clock_at",
   "EXECUTE on platform_api.billing_clock_save",
   "EXECUTE on platform_api.billing_unprovisioned",
+  "EXECUTE on platform_api.billing_unmatched_open",
+  "EXECUTE on platform_api.billing_current_subscriptions",
   "EXECUTE on platform_api.design_default",
   "SELECT, INSERT, UPDATE on tenant.design_settings",
   "SELECT, INSERT, UPDATE, DELETE on tenant.computed_fields",

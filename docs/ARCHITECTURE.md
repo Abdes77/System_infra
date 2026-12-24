@@ -3169,7 +3169,14 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   whose subject is the workspace. A paid signup whose workspace cannot be made opens the alert
   `billing_unprovisioned` (key `billing_unprovisioned:<signup>`, critical, subject kind `platform`, params
   `signupId`, `subscriptionId`, `invoiceId` or `none`, `reason`: `address_taken` or `failed`), resolved
-  once it is made and has its subscription; `alerts.list` shows it, nothing mails it. When `signup.status` finishes the workspace
+  once it is made and has its subscription; `alerts.list` shows it, nothing mails it. A paid session makes
+  the workspace of a signup only when our metadata (`signupId`) names it and what was paid is what it
+  bought: the session stored for it, or a subscription that names it too, at its plan's price and with
+  its seats (`applySignupCheckout`, compared before `signup_mark_paid`). Any other payment that names a
+  signup, also by `client_reference_id` alone, makes nothing and opens the alert `billing_unmatched`
+  (migration `5987`; key `billing_unmatched:<session>`, critical, subject kind `platform`, params
+  `sessionId`, `signupId`, `subscriptionId`, `invoiceId` or `none`, `reason`: `other_reference`,
+  `unknown_signup`, `other_subscription` or `other_purchase`), which staff close by hand. When `signup.status` finishes the workspace
   it attaches the subscription too (`finishSignupPayment`). It asks Stripe at most
   `STRIPE_ASKS_PER_MINUTE` times a minute for one user.
 - Signup on `app.<domain>`: `signup.start` (signed-in user, who becomes the owner; funnel
@@ -3571,11 +3578,12 @@ one audit row each (`alerts.acknowledge` target `alert:<id>`, `isolation.run` ta
 procedure returns record data. A seventh, `alerts.resolve` (`{ id, note }`, `alerts.manage`,
 TUI08S12d), closes by hand an alert that only a person can settle and no other (`CLOSED_BY_PERSON` in
 `fleet/alerts.ts`: `billing_duplicate` and `billing_duplicate_late` in state `cancelled`,
-`billing_unattached`, `billing_unprovisioned` with reason `address_taken`; an alert says it itself with
+`billing_unattached`, `billing_unmatched`, `billing_unprovisioned` with reason `address_taken`; an alert says it itself with
 `resolvable`). The alert is judged under its row lock, and its audit row (target `alert:<id>`,
 `detail.note` the note of 3 to 500 characters) is written in the same transaction; refusals are
 `CONFLICT` `already_resolved` or `not_allowed`. The alert keeps the param `resolvedBy: 'staff'`, by
-which the trigger `alerts_billing_settled` (migration `platform/5982_billing_alert_settled.sql`) drops
+which the trigger `alerts_billing_settled` (migration `platform/5982_billing_alert_settled.sql`; for
+`billing_unmatched` its twin of `5987`) drops
 the same condition when a payment event meets it again; another reason, another subscription, or an
 alert that ended by itself, opens a new one. `tenants.list` gets the optional input `health: 'ok'|'watch'|'bad'`
 (it narrows to active tenants whose snapshot has that state; `total`, the cursor and the paging

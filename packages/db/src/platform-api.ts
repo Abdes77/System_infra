@@ -649,6 +649,24 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return (r as Row).written as boolean;
     },
+    async billing_unmatched_open({ sessionId, signupId, subscriptionId, invoiceId, reason }) {
+      const r = await first(
+        `select platform_api.billing_unmatched_open(
+           $1::text, $2::uuid, $3::text, $4::text, $5::text) as opened`,
+        [sessionId, signupId, subscriptionId, invoiceId, reason],
+      );
+      return (r as Row).opened as boolean;
+    },
+    async billing_current_subscriptions(tenantId) {
+      const found = await rows(
+        'select * from platform_api.billing_current_subscriptions($1::uuid)',
+        [tenantId],
+      );
+      return found.map((r) => ({
+        subscriptionId: r.subscription_id as string,
+        customerId: (r.customer_id as string | null) ?? null,
+      }));
+    },
     async signup_checkout_session(signupId) {
       const r = (await first('select * from platform_api.signup_checkout_session($1::uuid)', [
         signupId,

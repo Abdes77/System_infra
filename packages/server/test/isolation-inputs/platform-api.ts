@@ -443,6 +443,26 @@ export const functions: PlatformInputs = {
       { type: 'text', value: () => null },
     ],
   },
+  // The alert about a payment that is not what a signup bought (migration 5987): it is keyed by the
+  // Stripe session and stores the signup id as it was given, of whatever kind; it changes no signup.
+  billing_unmatched_open: {
+    args: [
+      { type: 'text', value: () => 'cs_k1_unmatched' },
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: FOREIGN },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => 'other_reference' },
+    ],
+  },
+  // B's own id answers the Stripe ids of B's current subscriptions and their customers, as
+  // `auth_customer_of_tenant` does (migration 5987): nothing without the platform's Stripe key. B's ids
+  // of another kind name no tenant and answer no row.
+  billing_current_subscriptions: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
   // Both take A's own host: it is reserved or taken, so a swapped tenant id (B's) still changes
   // nothing of B; `domain_activate` answers the custom domains of the tenant named, none for B.
   domain_request: {

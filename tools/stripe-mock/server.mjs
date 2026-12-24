@@ -6,7 +6,7 @@
 //
 // Stripe API (form-encoded requests, JSON answers, Stripe's object shapes):
 //   GET  /v1/prices?lookup_keys[]=&active=&limit=   GET /v1/prices/:id
-//   POST /v1/checkout/sessions                       GET /v1/checkout/sessions/:id
+//   POST /v1/checkout/sessions                       GET /v1/checkout/sessions/:id (expand line_items, subscription)
 //   POST /v1/checkout/sessions/:id/expire   an `open` session becomes `expired` and loses its
 //        `url`; one that is `complete` or `expired` answers 400 `invalid_request_error`, an unknown
 //        id 404 `resource_missing`. An expired session cannot be paid. The event
@@ -1132,6 +1132,9 @@ export async function startStripeMock(options = {}) {
         has_more: false,
         url: `/v1/checkout/sessions/${session.id}/line_items`,
       };
+    }
+    if (expand.includes('subscription') && out.subscription) {
+      out.subscription = clone(state.subscriptions.get(out.subscription));
     }
     return out;
   };
