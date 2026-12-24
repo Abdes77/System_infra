@@ -10868,3 +10868,433 @@ index bdde87bd1..7e44e941b 100644
 -- 
 2.43.0
 
+From 4838fb089025239f903b0f625d89075579f3f431 Mon Sep 17 00:00:00 2001
+From: tui05 <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 19:54:48 +0000
+Subject: [PATCH] local only: S11 review
+
+---
+ autobuild/reports/TUI05S11.md                 |   2 +-
+ autobuild/reports/TUI05S11.review.md          | 101 ++++++++++++++++++
+ docs/DECISIONS.md                             |   1 +
+ e2e/a11y/formulas.spec.ts                     |  49 +++++++--
+ packages/builder/src/forms/ExprEditor.tsx     |  14 ++-
+ .../src/schema-editor/SchemaEditor.tsx        |   2 +-
+ .../builder/test/forms/expr-editor.test.tsx   |  39 +++++++
+ .../test/schema-editor/field-status.test.tsx  |   4 +
+ .../schema-editor/formula-section.test.tsx    |   3 +
+ .../test/schema-editor/schema-editor.test.tsx |   3 +-
+ 10 files changed, 205 insertions(+), 13 deletions(-)
+ create mode 100644 autobuild/reports/TUI05S11.review.md
+
+diff --git a/autobuild/reports/TUI05S11.md b/autobuild/reports/TUI05S11.md
+index e24bea722..40073b513 100644
+--- a/autobuild/reports/TUI05S11.md
++++ b/autobuild/reports/TUI05S11.md
+@@ -9,7 +9,7 @@ The builder ended BLOCKED on two points; the plan was changed between the steps
+ 
+ ## Lines for the gate
+ 
+-Browser time: 26.8 s (the slowest of three runs)
++Browser time: 26.8 s (the smallest of three runs in a row of the reviewed file: 27.3, 28.5 and 26.8 s, see the review; the builder's three: 25.0, 25.4 and 26.8 s)
+ 
+ Editors load when opened: 0 requests for the code of the formula editor in the builder, in the open field form and in the open section "Show when"; the first one comes when the formula switch is turned on (first test of `e2e/a11y/formulas.spec.ts`). In the build it is a chunk of its own (`formula-editor`, 4.37 kB), and the shell does not hold the formula parser.
+ 
+diff --git a/autobuild/reports/TUI05S11.review.md b/autobuild/reports/TUI05S11.review.md
+new file mode 100644
+index 000000000..080d85adc
+--- /dev/null
++++ b/autobuild/reports/TUI05S11.review.md
+@@ -0,0 +1,101 @@
++# TUI05S11 review (R11)
++
++Verify: shared run, not run yet
++
++Verdict: the step holds on this base (main 1a4435b2d and S12b below it). Two faults in the browser file and two small ones in screens were mended here.
++
++## Found and changed
++
++1. **Serious: a crashed page left the workspace on the test's version.** `afterAll` called the API through the browser page. In one of my runs the machine ran out of memory and Chromium crashed ("Target crashed"): globex kept the test's type, page and navigation item. The API is now called from Node with the cookie of the signed-in page, so putting back needs no page. Tried with `chrome://crash` planted in the second test, which then fails at `page.goto` (`ERR_ABORTED`): newest version by `rollback`, no open draft, nothing left. I did not produce a second real crash from lack of memory.
++2. **Medium: the known sideways scroll of S07b was not caught.** With `relative` taken off the marks (`ComputedValue.tsx`) the file stayed green, because both columns of the board nearly fit in 390 px. The board has a third column with a card now; the same fault turns the file red ("the page scrolls sideways").
++3. **Small: the cross that removes a rule or a group was read as "×"** (`ExprEditor.tsx`). It now reads "Remove condition" and "Remove group", from the existing texts. New test, red without it.
++4. **Small: the button "Calculate … again" had its text on the border when it took several lines** (picture `field-being-calculated-phone`). `py-1` added in `SchemaEditor.tsx`. The picture was not taken again.
++5. **Repairs without a test that turned red:** the second switch text (`stored`), the space of the table heads, the look of the retry button. Each has one now.
++6. The rules form is expected to be still open after its two scans, so both saw it.
++7. Time: the error of "show when" is awaited after the next formula was begun, and the builder's code is compiled while the workspace is made ready. No scan and no expectation was dropped.
++
++One line in `docs/DECISIONS.md`; the line `Browser time:` in the builder's report names the new runs.
++
++## Browser time
++
++Alone (`heavy --alone`), three in a row, each on a fresh database, final file: **27.3, 28.5 and 26.8 s**, all 4 passed. The brief counts the smallest: **26.8 s, limit 27 s**. This is at the limit, and two of the three are over it.
++
++The machine decides more than the file. All sets, in seconds: committed file with my first edits 27.9, 31.4, 28.4; later 28.2, 27.4; 25.4, 25.8; with the third column 29.8, 29.3, 28.8; final 27.5, 27.2, 28.3; 25.9, 28.4; 27.3, 28.5, 26.8. The builder's file on its old base, run in turn with mine: 27.4, 26.0, 27.3, 27.8. So the new base is not slower.
++
++## Faults planted in a throw-away copy
++
++| Fault | Result |
++|---|---|
++| mark "being calculated" missing | red, second test |
++| a number shown one too high | red, second test |
++| the editor's code loaded at once | red, first test and acme |
++| the formula section shown on acme | red, acme |
++| a line 50rem wide under list and board | red, "scrolls sideways" |
++| marks without `relative` | green before, red now (point 2) |
++| switch without a name | red, both scans of the field form |
++| hidden name against the visible text in the block panel | red, both scans of the condition |
++| the list does not ask again | red, third test |
++
++After every one the workspace was back: newest version by `rollback`, no open draft, nothing of the test left.
++
++Each repair of the six screens was taken out alone, 13 in all: each time a unit test went red.
++
++## The questions of the task
++
++- **Statements on page, locator, `expect(locator)`:** all awaited; no wait by time. `page.on` is no promise. No row, page or version of another file is used.
++- **`setComputedState`:** bound to one workspace by the setting `app.tenant_id` and by `tenant_id` in the statement. A field unknown to the workspace: it throws and changes nothing. A template field that acme and globex both have: only the named one changed. Only `e2e/` imports it, and `playwright.config.ts` always takes the database address from `.env.e2e` (local `erp_e2e`).
++- **The screens as product code:** small, inside what the brief owns, logical directions, no new text, no colour. No name got lost: the button of an event says "Add an action: On rowClick"; combinator, field, operator and value have names in Chromium's own accessibility tree, and a rule without a value leaves no stray name.
++- **Rules tab of a condition**, with a group and a rule, English and `ar-XB`, 1280 and 390 px: 0 findings, no sideways scroll.
++
++## Untouched save
++
++1. *New:* the repairs change no value that is sent; nothing new to compare with the server.
++2. *Edit:* in the browser I opened and saved all 8 fields of "Companies" on globex without a change: no field in the draft. A condition with three kinds of rules sends nothing by itself (new test). On a tenant's own field an equal `update` still goes out and raises its `rev` (known, `TUI05-untouched-save.md`, point 2).
++3. *Procedure:* none changed.
++4. *Kept between users:* the step keeps nothing on the client.
++
++## Pictures (all 24 looked at)
++
++- `board-computed` desktop, phone: nothing wrong.
++- `condition-formula-tab` desktop, phone, rtl: nothing wrong.
++- `field-being-calculated-desktop`: nothing wrong. `-phone`: text of the retry button on its border (mended); the edge of "Change" and "Remove" is cut by a few pixels, the table scrolls in its box.
++- `field-form` desktop, phone, rtl: the section titles stand 4 px further in than their content; left.
++- `field-form-store-dialog` desktop, phone: nothing wrong.
++- `formula-error` desktop, phone: nothing wrong.
++- `formula-suggestions` desktop, phone, rtl: the error "x_ is not a field" already shows while the suggestions are open (`packages/ui/src`, not ours).
++- `list-being-calculated-desktop`: nothing wrong. `-phone`: "Show without sorting" stands close under the line above it; left.
++- `list-computed` desktop, phone: nothing wrong.
++- `rules-editor` desktop, phone, rtl: nothing wrong.
++- In the tall pictures the dark side bar ends before the page does (shell, from the way the picture is taken).
++
++## Open
++
++1. **The rules of a condition have no look at all:** "Add conditionAdd group×" runs together and the value field has no visible border. Old. TUI02's S03 writes `ExprEditor.tsx` anew (SPEC section 3), so it is not styled here. That step must keep the names of points 3 and of the builder.
++2. The reader's filter of a list (`packages/blocks/src/blocks/list/FilterEditor.tsx`) has the same title-only controls and the same "×".
++3. SPEC section 4, row S11, still says 19 s; the plan says 27.
++4. K6 was not measured again; `bundle:report` passes, and the editor is a chunk of its own (4.37 kB). `autobuild/steps/tui05-iso-inner.sh` was changed in this worktree at 18:51, not by me: it adds a second network interface, because with `lo` alone Chromium says it is offline. The builder's finding "warm start is red on main" was made without that, so it is worth one more run.
++5. The builder's open points 1, 2 and 4 stand (no formula on an unpublished type; a press below the suggestions is lost; the text of the mark "partial").
++
++## Ran
++
++In `tui05-iso.sh`, through `heavy`. "Final" is the state left here.
++
++| Command | Result |
++|---|---|
++| `formulas.spec.ts` alone, three in a row, final | exit 0, 0, 0; 4 passed each |
++| `formulas`, `role-apps`, `builder-schema`, `blocks-board`, final | exit 0; 18 passed |
++| planted faults and probes in the browser | as in the table |
++| `pnpm test packages/builder/test`, final product code and unit tests | exit 0; 691 passed, 50 files |
++| `pnpm test …/records-formula-flow.test.ts` | exit 0; 21 passed; 3,000 records in 3.2 s |
++| 13 repairs taken out | exit 1 each |
++| `verify --only typecheck`, `lint`, `check`, final | exit 0 each |
++| `pnpm bundle:report` | exit 0; the formula parser is not in the shell |
++| `titles` (both), `lines`, `budget`, `pictures`, `asserts`; no `pictures` file in `e2e` | exit 0 each |
++
++Not run: the full verify and `verified` (shared run); K6.
++
++One run was lost to lack of memory while two heavy commands ran (point 1).
++
++## Read
++
++The brief, the builder's report, `ahead-rules.md`, RULES (reviewers), SPEC sections 3 and 4 in part; the whole diff; `e2e/{db,helpers}.ts`, `e2e/a11y/{scan,state,formulas.spec}.ts`, `playwright.config.ts`, `.env.e2e`; `Builder.tsx`, `BlockPanel.tsx`, `puck/config.tsx`, `ExprEditor.tsx`, `FieldForm.tsx`, `FormulaSection.tsx`, `SchemaEditor.tsx`, `model.ts`, `tools.tsx`, `LazyFormulaEditor.tsx` (the parts the step touches or uses), `ComputedValue.tsx`, `FilterEditor.tsx`; `ValueEditor` of react-querybuilder. No frozen contract and no copied file is in the step.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 8c24f6c40..7fff45afa 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -10675,4 +10675,5 @@ Where the design leaves the first cut or the build report; all decisions with th
+ - TUI05S11: the row of section buttons in `Builder.tsx` wraps (`flex-wrap`) and does not scroll by itself: every section stays in sight on a phone, and no scroll box without a visible sign is added.
+ - TUI05S11: the test publishes its record type through the API before the journey, and the journey publishes once more in the builder: `formulas.check` judges with the caller's published rights and answers "not found" for a type that only the draft has.
+ - TUI05S11: the rules editor and the condition with its formula tab are scanned after the journey's publish, so that the scans fill the seconds in which the jobs calculate the values.
++- TUI05S11 review: the journey calls the API from Node with the cookie of the signed-in page, so that the workspace goes back to its old version also when the page crashed.
+ - TUI05 (plan, 24 December 2026): the browser time of S11 is 27 s in place of 19 s; the shares of S25, S31, S19 and S26 are 8, 7, 12 and 6 s, the limit of the track stays 60 s. K6 is recorded from S19 on, because its warm start test is red on main without this track; S11 measured the two numbers by hand.
+diff --git a/e2e/a11y/formulas.spec.ts b/e2e/a11y/formulas.spec.ts
+index 5faed937d..9ae34080a 100644
+--- a/e2e/a11y/formulas.spec.ts
++++ b/e2e/a11y/formulas.spec.ts
+@@ -7,7 +7,7 @@
+ import { randomUUID } from 'node:crypto';
+ import { expect, type Page, test } from '@playwright/test';
+ import { setComputedState, tenantIdOf } from '../db';
+-import { call, signIn, tenantHost, unique } from '../helpers';
++import { api, signIn, tenantHost, unique } from '../helpers';
+ import { DESKTOP, scanState } from './state';
+ 
+ const ACME = tenantHost('acme');
+@@ -52,6 +52,8 @@ test.describe('formulas on globex', () => {
+   const eur = (amount: number) => ({ amount, currency: 'EUR' });
+ 
+   let page: Page;
++  /** The session cookie of the administrator who is signed in on `page`. */
++  let cookie = '';
+   let editorCode: string[];
+   let publishedBefore = 0;
+   /** The field "Total", made in the builder. */
+@@ -63,19 +65,38 @@ test.describe('formulas on globex', () => {
+   let door: Row;
+ 
+   /** The values of a record; `parent` is the record it is part of. */
+-  const values = (name: string, qty: number, rate: number, price: number, parent?: Row) => ({
++  const values = (
++    name: string,
++    qty: number,
++    rate: number,
++    price: number,
++    parent?: Row,
++    stage = parent ? 'done' : 'open',
++  ) => ({
+     [field.name]: name,
+-    [field.stage]: parent ? 'done' : 'open',
++    [field.stage]: stage,
+     [field.qty]: qty,
+     [field.rate]: rate,
+     [field.price]: eur(price),
+     ...(parent ? { [field.parent]: parent.id } : {}),
+   });
+ 
+-  /** Calls the API as the signed-in administrator. */
++  /**
++   * Calls the API as the signed-in administrator, from Node: a page that crashed must not keep
++   * the workspace from going back to its old version.
++   */
++  // biome-ignore lint/suspicious/noExplicitAny: the shape of the answer depends on the procedure
++  async function ask(procedure: string, input: unknown): Promise<{ status: number; data: any }> {
++    const res = await api(GLOBEX, `/api/rpc/${procedure.replaceAll('.', '/')}`, {
++      method: 'POST',
++      headers: { 'content-type': 'application/json', cookie },
++      body: JSON.stringify({ json: input }),
++    });
++    return { status: res.status, data: JSON.parse((await res.text()) || '{}').json };
++  }
+   // biome-ignore lint/suspicious/noExplicitAny: the shape of the answer depends on the procedure
+   async function ok(procedure: string, input: unknown = {}): Promise<any> {
+-    const res = await call(page, GLOBEX, procedure, input);
++    const res = await ask(procedure, input);
+     expect(res.status, `${procedure} ${JSON.stringify(res.data)}`).toBe(200);
+     return res.data;
+   }
+@@ -89,6 +110,12 @@ test.describe('formulas on globex', () => {
+     page = await (await browser.newContext()).newPage();
+     editorCode = editorRequests(page);
+     await signIn(page, 'admin@globex.test', GLOBEX);
++    cookie = (await page.context().cookies(`http://${GLOBEX}`))
++      .map((c) => `${c.name}=${c.value}`)
++      .join('; ');
++    // A fresh server compiles the builder's code when it is first asked for: it does so while the
++    // workspace is made ready. The first test opens the builder anew.
++    await page.goto(`http://${GLOBEX}/builder`, { waitUntil: 'commit' });
+     await discard();
+     publishedBefore = await version();
+ 
+@@ -131,6 +158,8 @@ test.describe('formulas on globex', () => {
+           options: [
+             { id: 'open', label: { en: 'Open' } },
+             { id: 'done', label: { en: 'Done' } },
++            // On a phone this column is out of sight: its marks must not widen the page.
++            { id: 'later', label: { en: 'Later' } },
+           ],
+         }),
+         add(field.qty, 'x_qty', 'Quantity', { type: 'number' }),
+@@ -235,7 +264,7 @@ test.describe('formulas on globex', () => {
+     house = await create('House', 2, 3, 100);
+     yard = await create('Yard', 4, 5, 3000, house);
+     door = await create('Door', 1, 1, 500, yard);
+-    await create('Bin', 0, 9, 700, door);
++    await create('Bin', 0, 9, 700, door, 'later');
+   });
+ 
+   // Also after a failure: no open draft, and the version from before.
+@@ -269,15 +298,16 @@ test.describe('formulas on globex', () => {
+     expect(editorCode).toEqual([]);
+     await showWhen.getByRole('switch').click();
+     await showWhen.locator('textarea').fill('x_qty >');
+-    await expect(showWhen).toContainText('The text is not a valid formula.');
+     expect(editorCode.length).toBeGreaterThan(0);
+ 
++    // The server judges that text while the next formula is begun.
+     await computed.getByRole('button', { name: 'Computed value' }).click();
+     await computed.getByRole('switch').click();
+     const formula = computed.locator('textarea');
+     await formula.pressSequentially('x_q');
+     const suggestion = computed.getByRole('option');
+     await expect(suggestion).toContainText(['Quantity']);
++    await expect(showWhen).toContainText('The text is not a valid formula.');
+     await scanState(page, 'field form with suggestions and an error', async () => {
+       await formula.press('Control+Space');
+       await expect(suggestion).not.toHaveCount(0);
+@@ -354,6 +384,8 @@ test.describe('formulas on globex', () => {
+     await expect(rule.getByRole('heading', { level: 4, name: 'Change rule 1' })).toBeFocused();
+     await expect(rule).toContainText('Correct. Result: Yes or no');
+     await scanState(page, 'rules editor');
++    // Choosing a language does not close the form: it was open in both scans.
++    await expect(rule).toBeVisible();
+   });
+ 
+   const list = () => page.getByRole('main').locator('[data-slot="list-block"]');
+@@ -367,7 +399,7 @@ test.describe('formulas on globex', () => {
+     total = type.fields.find((f: { key: string }) => f.key === 'x_total').id;
+ 
+     // The rule made in the builder holds for a save.
+-    const refused = await call(page, GLOBEX, 'records.create', {
++    const refused = await ask('records.create', {
+       typeId: TYPE,
+       values: values('Hole', -1, 2, 0),
+     });
+@@ -407,6 +439,7 @@ test.describe('formulas on globex', () => {
+     await expect(board().locator('[data-slot="board-column-total"]')).toHaveText([
+       'Being calculated',
+       'Being calculated',
++      'Being calculated',
+     ]);
+     await scanState(page, 'list and board with marks');
+   });
+diff --git a/packages/builder/src/forms/ExprEditor.tsx b/packages/builder/src/forms/ExprEditor.tsx
+index 9701bfbdc..8b887fac3 100644
+--- a/packages/builder/src/forms/ExprEditor.tsx
++++ b/packages/builder/src/forms/ExprEditor.tsx
+@@ -60,6 +60,16 @@ const NamedValue = (props: ValueEditorProps) => (
+     <ValueEditor {...props} />
+   </Named>
+ );
++/** The text of a button that shows a cross: its name is what it does, not the sign. */
++const remove = (title: string) => ({
++  label: (
++    <>
++      <span aria-hidden="true">×</span>
++      <span className="sr-only">{title}</span>
++    </>
++  ),
++  title,
++});
+ const CONTROLS = {
+   combinatorSelector: NamedSelector,
+   fieldSelector: NamedSelector,
+@@ -158,8 +168,8 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }
+     () => ({
+       addRule: { label: tr('list.editor.addRule'), title: tr('list.editor.addRule') },
+       addGroup: { label: tr('list.editor.addGroup'), title: tr('list.editor.addGroup') },
+-      removeRule: { label: '×', title: tr('list.editor.removeRule') },
+-      removeGroup: { label: '×', title: tr('list.editor.removeGroup') },
++      removeRule: remove(tr('list.editor.removeRule')),
++      removeGroup: remove(tr('list.editor.removeGroup')),
+       fields: { title: tr('list.editor.fields') },
+       operators: { title: tr('list.editor.operators') },
+       value: { title: tr('list.editor.value') },
+diff --git a/packages/builder/src/schema-editor/SchemaEditor.tsx b/packages/builder/src/schema-editor/SchemaEditor.tsx
+index 7e8c670e8..56b1345f7 100644
+--- a/packages/builder/src/schema-editor/SchemaEditor.tsx
++++ b/packages/builder/src/schema-editor/SchemaEditor.tsx
+@@ -378,7 +378,7 @@ function StatusLine({
+         <Button
+           type="button"
+           size="sm"
+-          className="h-auto min-h-8 text-start whitespace-normal"
++          className="h-auto min-h-8 py-1 text-start whitespace-normal"
+           variant="outline"
+           onClick={(e) => {
+             // The button goes away with the failure; the focus must not go with it.
+diff --git a/packages/builder/test/forms/expr-editor.test.tsx b/packages/builder/test/forms/expr-editor.test.tsx
+index 729304813..8d47bd4f9 100644
+--- a/packages/builder/test/forms/expr-editor.test.tsx
++++ b/packages/builder/test/forms/expr-editor.test.tsx
+@@ -170,6 +170,45 @@ describe('the expression editor', () => {
+     }
+   });
+ 
++  it('the button that takes a rule or a group away says so, not "×" (QU05.38)', async () => {
++    const rule = { op: 'gt', left: { field: QTY }, right: { value: 25 } } as const;
++    const other = { op: 'eq', left: { field: TITLE }, right: { value: 'a' } } as const;
++    await show({
++      v: 1,
++      root: { op: 'and', args: [other, { op: 'or', args: [rule, other] }] },
++    });
++    const said = (sel: string) => {
++      const copy = q(sel)?.cloneNode(true) as Element;
++      for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
++      return copy.textContent;
++    };
++    expect(said('.rule-remove')).toBe('Remove condition');
++    expect(said('.ruleGroup-remove')).toBe('Remove group');
++  });
++
++  it('leaves no name behind where a rule has no value, and sends nothing by itself', async () => {
++    const seen = await show({
++      v: 1,
++      root: {
++        op: 'or',
++        args: [
++          { op: 'empty', arg: { field: TITLE } },
++          { op: 'eq', left: { field: STATUS }, right: { value: 'open' } },
++          {
++            op: 'gte',
++            left: { field: PRICE },
++            right: { value: { amount: 1050, currency: 'EUR' } },
++          },
++        ],
++      },
++    });
++    const labels = [...view.host.querySelectorAll('label')];
++    expect(labels.length).toBeGreaterThan(0);
++    for (const l of labels) expect(l.control, l.textContent ?? '').not.toBeNull();
++    expect(view.host.querySelectorAll('.rule-value')).toHaveLength(2);
++    expect(seen).toEqual([]);
++  });
++
+   it('keeps an expression the rules cannot show as JSON, and checks what is typed there', async () => {
+     const page: Expr = { v: 1, root: { op: 'empty', arg: { var: 'page.item' } } };
+     const seen = await show(page);
+diff --git a/packages/builder/test/schema-editor/field-status.test.tsx b/packages/builder/test/schema-editor/field-status.test.tsx
+index 179211c00..9b7798351 100644
+--- a/packages/builder/test/schema-editor/field-status.test.tsx
++++ b/packages/builder/test/schema-editor/field-status.test.tsx
+@@ -286,6 +286,10 @@ describe('the status of a stored calculation', () => {
+ 
+     const retry = o.button('Calculate total again');
+     expect(retry?.textContent).toBe('Calculate total again');
++    // On a phone its text takes several lines: the button grows with them (QU05.38).
++    const looks = retry?.className.split(' ');
++    expect(looks).toEqual(expect.arrayContaining(['h-auto', 'whitespace-normal', 'py-1']));
++    expect(looks).not.toContain('h-8');
+     await o.press(retry);
+     expect(o.retried).toEqual([{ fieldId: TOTAL }]);
+     expect(o.asked).toHaveLength(2);
+diff --git a/packages/builder/test/schema-editor/formula-section.test.tsx b/packages/builder/test/schema-editor/formula-section.test.tsx
+index be1045d78..1fa6b0e5f 100644
+--- a/packages/builder/test/schema-editor/formula-section.test.tsx
++++ b/packages/builder/test/schema-editor/formula-section.test.tsx
+@@ -608,6 +608,9 @@ describe('storing the result', () => {
+     expect(all(form(o), 'switch', o.t('data.formula.stored.label'))).toEqual([]);
+     await write(o, 'computed', 'rel.amount');
+     const stored = () => get(form(o), 'switch', o.t('data.formula.stored.label'));
++    // Its text has room for a second line on a phone (QU05.38).
++    const label = document.querySelector(`label[for="${stored().id}"]`);
++    expect(label?.classList.contains('leading-snug')).toBe(true);
+     await press(stored());
+     const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+     expect(dialog.textContent).toContain(o.t('data.formula.stored.confirm'));
+diff --git a/packages/builder/test/schema-editor/schema-editor.test.tsx b/packages/builder/test/schema-editor/schema-editor.test.tsx
+index 58aebde76..df469d147 100644
+--- a/packages/builder/test/schema-editor/schema-editor.test.tsx
++++ b/packages/builder/test/schema-editor/schema-editor.test.tsx
+@@ -117,7 +117,8 @@ describe('fields', () => {
+     await chooseType(host, 'company');
+     const cells = [...host.querySelectorAll('[data-slot="field-row"] > td')].slice(0, 3);
+     expect(cells).toHaveLength(3);
+-    for (const cell of cells) expect(cell.classList.contains('pe-3')).toBe(true);
++    const heads = [...host.querySelectorAll('[data-slot="field-table"] th')].slice(0, 3);
++    for (const cell of [...heads, ...cells]) expect(cell.classList.contains('pe-3')).toBe(true);
+     // On a phone its two buttons stand under each other, not out of sight.
+     const buttons = host.querySelector('[data-field-edit]')?.parentElement;
+     expect(buttons?.classList.contains('flex-wrap')).toBe(true);
+-- 
+2.43.0
+

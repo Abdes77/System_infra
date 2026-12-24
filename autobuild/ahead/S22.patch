@@ -1,0 +1,1466 @@
+From efb56e999d11c21431d8c71c3e1fa86d2248f5fa Mon Sep 17 00:00:00 2001
+From: tui05 <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 19:08:39 +0000
+Subject: [PATCH] local only: S22 built ahead
+
+---
+ autobuild/reports/TUI05S22.md               |  68 ++
+ docs/DECISIONS.md                           |   4 +
+ packages/builder/src/Builder.tsx            |  29 +-
+ packages/builder/src/assist/AssistPanel.tsx | 283 ++++++++
+ packages/builder/src/assist/entry.tsx       | 137 ++++
+ packages/builder/src/assist/parts.tsx       |  84 +++
+ packages/builder/src/context.tsx            |   3 +
+ packages/builder/src/index.tsx              |   2 +
+ packages/builder/test/assist/panel.test.tsx | 701 ++++++++++++++++++++
+ 9 files changed, 1308 insertions(+), 3 deletions(-)
+ create mode 100644 autobuild/reports/TUI05S22.md
+ create mode 100644 packages/builder/src/assist/AssistPanel.tsx
+ create mode 100644 packages/builder/src/assist/entry.tsx
+ create mode 100644 packages/builder/src/assist/parts.tsx
+ create mode 100644 packages/builder/test/assist/panel.test.tsx
+
+diff --git a/autobuild/reports/TUI05S22.md b/autobuild/reports/TUI05S22.md
+new file mode 100644
+index 000000000..72922f596
+--- /dev/null
++++ b/autobuild/reports/TUI05S22.md
+@@ -0,0 +1,68 @@
++STATUS: DONE
++
++Verify: shared run, not run yet
++
++## Built
++
++- `assist/entry.tsx` (`useAssist`): the header button `data-slot="assist-open"` (only with `source.propose` and a focus; disabled
++  while saving), the lazy drawer with its loading and not-loaded states, and the kept words and answer.
++- `assist/AssistPanel.tsx`: the drawer of C3.2 (board 25): description, focus, page tick, what the AI reads; waiting with "Stop
++  waiting"; nothing proposed; each refusal of C3.4. It calls only `store.propose`; nothing of an answer is applied, sent or drawn as markup.
++- `assist/parts.tsx` (`Issues`): the problems in the four groups with the object's name, the server's message under "Technical detail". For S22b too.
++- `Builder.tsx` (few lines): the fallback source gets the features; button, drawer, `assistTexts` prop; `previewApi` in the context
++  (`context.tsx`); `index.tsx` exports the type `AssistTexts`.
++- No new text; the catalogs are unchanged. Rule 14: nothing generic, no search.
++
++## Whose words
++
++The builder's context gives no user id. The words and the answer are keyed by `me.get`'s `user.id`, which is asked again before kept
++words are shown, before a question leaves and before its answer (or refusal) is shown; another id drops both and closes the drawer.
++When `me.get` cannot be asked they stay. A drawer that is open and idle while another tab signs someone else in is not noticed by the
++builder itself; in the client app the shell remounts the runtime, builder included, on a new user id (`views/shell.tsx`, `key`; read, not run).
++
++## Done when
++
++Heavy commands ran through `tui05-checks.mjs heavy bash autobuild/steps/tui05-iso.sh S22 …`, on the final tree.
++
++- QU05.70 to .76, .95, .96, named in test titles: `test/assist/panel.test.tsx`, 25 tests; `tui05-checks.mjs titles … 70-76 95 96`:
++  "9 requirements in titles". The builder is mounted on the real `createORPCClient` with only its link faked, without a `source`
++  (so the fallback source and `tenantSource` are what is tested).
++- Late answer dropped after "Stop waiting", after closing and after a newer question, words kept: the QU05.74 tests.
++- The drawer loads only when first opened: the first test counts the module's loads. `pnpm bundle:report`: exit 0; client shell
++  322.43 kB gzip (target 350); lazy chunks `builder` 29.04 kB, `AssistPanel` 3.46 kB (its own chunk).
++- `previewApi` from the context, and `undefined` without one: two tests.
++- Nothing sent to the draft: the tests assert no `builder.draftApply`; the flush test sees exactly the person's own waiting edit.
++- QU05.95: empty, filled, waiting, refusals (off, daily limit, quota, not set up) and Escape back to the button, by role and name in
++  `en` and `ar-XB`. There is no testing-library here: the test has its own `getByRole`; happy-dom has no Tab key, so the order of the
++  reachable native controls stands for the keyboard way.
++- `pnpm test packages/builder apps/client/test/page-data-builder.test.tsx apps/client/test/builder-access.test.ts apps/admin/test packages/i18n/test`:
++  65 files, 934 tests passed, exit 0 (covers the brief's narrow command).
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each.
++- `pnpm test:e2e e2e/builder-flow.spec.ts`: 1 passed, exit 0.
++- `! grep -rn dangerouslySetInnerHTML packages/builder/src/assist`: nothing. `tui05-checks.mjs asserts TUI05S22`: exit 0.
++
++## The form rule (ahead-rules)
++
++1. The drawer makes no record and writes nothing. Opened and left untouched, "Propose" is disabled. 2. Not an edit screen. 3. No
++procedure changed; `pageId` left out means "not only one page", as the contract says.
++
++## Deviations
++
++- New file `assist/entry.tsx`, not under "Owns", to keep `Builder.tsx` small.
++- `AssistPanelProps` differs from C4: `kept` (words and the tick) in place of `request`, and `openPageId`, `stillMine`, `returnTo`.
++- An answer with operations closes the drawer and focus returns to the button; S22b shows the view and takes the focus to its heading.
++  `useAssist` already hands out `answer`.
++- A drawer chunk that cannot be loaded says `common:serviceUnavailable`; the next press tries again (not tested).
++- "Stop waiting" ignores the second click of a double click.
++
++Decisions: `docs/DECISIONS.md` (`- TUI05S22:`).
++
++## Open
++
++- No browser scan of the drawer: `e2e/a11y/ai-builder.spec.ts` is a later step's (SPEC C5).
++- Guards were not taken out one at a time (left to the reviewer).
++- `autobuild/steps/tui05-iso-inner.sh` shows as changed in this worktree; not by this step (changed from outside while its run was going). Leave it out of the step's patch.
++
++## Skipped
++
++None, apart from the full verify (shared run).
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 48fe9e8ef..2dac3f15f 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -10683,3 +10683,7 @@ Where the design leaves the first cut or the build report; all decisions with th
+ - TUI05S21: `uncovers` compares every object that stands before and after, not only those of an `update`, so a `restore` back to a wider template object and an operation this build does not know are found; a role list of any kind but `role` counts.
+ - TUI05S21: a block or menu item moved out of something kept to roles is reported (`roles_removed`, `roles_widened`), though its own list did not change: it was kept to them by where it stood. A move that keeps who sees it is still not found.
+ - TUI05S21: in the list of changes an operation this build does not know reads as "Changed", a kind it does not know as "item", and a member as "other settings".
++- TUI05S22: the button, the drawer's lazy loading and the words and answer that outlive the drawer are in `packages/builder/src/assist/entry.tsx` (not named in the brief), so that `Builder.tsx` gains only a few lines.
++- TUI05S22: the builder's context gives no user id, so the kept words and the answer are keyed by `me.get`'s `user.id`, asked again before kept words are shown, before a question is sent and before its answer is shown; when `me.get` cannot be asked they stay.
++- TUI05S22: an answer with operations closes the drawer and is kept by the builder; nothing shows it until the proposal view (S22b), which also moves the focus to its heading.
++- TUI05S22: a drawer chunk that cannot be loaded shows `common:serviceUnavailable` in the builder, and the next press loads it anew; the second click of a double click on "Propose" does not press "Stop waiting".
+diff --git a/packages/builder/src/Builder.tsx b/packages/builder/src/Builder.tsx
+index 8f2f2bdbf..bf2062fdf 100644
+--- a/packages/builder/src/Builder.tsx
++++ b/packages/builder/src/Builder.tsx
+@@ -7,6 +7,8 @@ import { useTranslation } from '@erp/i18n';
+ import { Button } from '@erp/ui';
+ import { useEffect, useMemo, useState } from 'react';
+ import { holdsAny, canPublish as mayPublish } from './access.ts';
++import type { AssistTexts } from './assist/AssistPanel.tsx';
++import { useAssist } from './assist/entry.tsx';
+ import { BuilderProvider } from './context.tsx';
+ import { FormulaToolsProvider } from './formulas/tools.tsx';
+ import { Preview, type PreviewApi, type PreviewApiFor } from './preview/Preview.tsx';
+@@ -33,6 +35,8 @@ export interface BuilderProps {
+   sections?: readonly BuilderSection[];
+   /** One line shown with the saved views; the caller words it. */
+   viewsNote?: string;
++  /** Texts of the AI help an app words for itself. */
++  assistTexts?: Partial<AssistTexts>;
+ }
+ 
+ export function Builder({
+@@ -43,11 +47,13 @@ export function Builder({
+   previewApiFor,
+   sections = defaultSections,
+   viewsNote,
++  assistTexts,
+ }: BuilderProps) {
+   const { t } = useTranslation('builder');
+-  const own = useMemo(() => source ?? tenantSource(api), [source, api]);
+-  const store = useDraftStore(own);
+   const [features, setFeatures] = useState<readonly string[]>([]);
++  const [userId, setUserId] = useState<string | null>(null);
++  const own = useMemo(() => source ?? tenantSource(api, { features }), [source, api, features]);
++  const store = useDraftStore(own);
+   const [pageId, setPageId] = useState<string | null>(null);
+   const [newBlockType, setNewBlockType] = useState('');
+   const [sectionKey, setSectionKey] = useState(sections[0]?.key ?? '');
+@@ -61,7 +67,11 @@ export function Builder({
+     let current = true;
+     api.me
+       .get()
+-      .then((me) => current && setFeatures(me.features))
++      .then((me) => {
++        if (!current) return;
++        setFeatures(me.features);
++        setUserId(me.user?.id ?? null);
++      })
+       .catch(() => undefined);
+     return () => {
+       current = false;
+@@ -91,6 +101,16 @@ export function Builder({
+   const blocked = store.invalid.size > 0;
+   const canPublish =
+     state?.open === true && !store.saving && !blocked && (state?.issues.length ?? 0) === 0;
++  const assist = useAssist({
++    api,
++    source: own,
++    state,
++    features,
++    userId,
++    saving: store.saving,
++    openPageId: section?.key === 'pages' ? pageId : null,
++    texts: assistTexts,
++  });
+ 
+   if (store.status === 'loading') {
+     return <p className="text-sm text-muted-foreground">{t('loading')}</p>;
+@@ -117,6 +137,7 @@ export function Builder({
+         setNewBlockType,
+         keyPrefix: own.keyPrefix,
+         viewsNote,
++        previewApi,
+       }}
+     >
+       <FormulaToolsProvider>
+@@ -130,6 +151,7 @@ export function Builder({
+                   ? t('stateOpen')
+                   : t('stateClean')}
+             </span>
++            {assist.button}
+             {previewApi ? (
+               <Button
+                 type="button"
+@@ -217,6 +239,7 @@ export function Builder({
+           ) : section ? (
+             <section.Component />
+           ) : null}
++          {assist.drawer}
+         </div>
+       </FormulaToolsProvider>
+     </BuilderProvider>
+diff --git a/packages/builder/src/assist/AssistPanel.tsx b/packages/builder/src/assist/AssistPanel.tsx
+new file mode 100644
+index 000000000..3f881f7a4
+--- /dev/null
++++ b/packages/builder/src/assist/AssistPanel.tsx
+@@ -0,0 +1,283 @@
++// "Describe it" (board 25's drawer): a person says in their own words what they want, may stop
++// waiting, and is told in words when it does not work. It asks through `store.propose` and writes
++// nothing of an answer anywhere: an answer with operations is handed to the builder, one without
++// is shown as text. A question is numbered: only the answer of the last one still waited for counts.
++import type { BuilderFocus } from '@erp/config';
++import { text, useTranslation } from '@erp/i18n';
++import {
++  Alert,
++  AlertDescription,
++  Badge,
++  Button,
++  Checkbox,
++  Label,
++  Sheet,
++  SheetContent,
++  SheetDescription,
++  SheetFooter,
++  SheetHeader,
++  SheetTitle,
++  Textarea,
++} from '@erp/ui';
++import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
++import { useBuilder } from '../context.tsx';
++import { selectClass } from '../forms/parts.tsx';
++import type { DraftState, Proposal, ProposeRequest } from '../source.ts';
++import { focusesOf } from './focus.ts';
++import { Issues } from './parts.tsx';
++import { type RefusalKey, refusalKey } from './refusal.ts';
++
++/** The two texts an app may word for itself (the staff app's). */
++export interface AssistTexts {
++  reads: string;
++  dailyLimit: string;
++}
++
++/** The words kept from before, and the state of the page tick. */
++export interface KeptRequest {
++  request: ProposeRequest;
++  onlyPage: boolean;
++}
++
++export interface OpenProposal {
++  proposal: Proposal;
++  base: DraftState;
++  request: ProposeRequest;
++}
++
++export interface AssistPanelProps {
++  kept: KeptRequest | null;
++  texts?: Partial<AssistTexts> | undefined;
++  /** The page open in the Pages section. */
++  openPageId: string | null;
++  /** Asks who is signed in; false: another one, and the builder has dropped the drawer. */
++  stillMine(): Promise<boolean>;
++  /** Where the focus goes when the drawer closes. */
++  returnTo: RefObject<HTMLButtonElement | null>;
++  onProposal(p: OpenProposal, keep: KeptRequest): void;
++  onClose(keep: KeptRequest): void;
++}
++
++const MAX = 2000;
++const COUNT_FROM = 1800;
++
++type Phase =
++  | { kind: 'form' }
++  | { kind: 'waiting' }
++  | { kind: 'nothing'; proposal: Proposal; base: DraftState }
++  | { kind: 'error'; key: RefusalKey };
++
++export default function AssistPanel(props: AssistPanelProps) {
++  const { kept, texts, openPageId, stillMine, returnTo, onProposal, onClose } = props;
++  const { t, i18n } = useTranslation(['builder', 'common']);
++  const { store, features } = useBuilder();
++  const ids = useId();
++  const [description, setDescription] = useState(kept?.request.description ?? '');
++  const [chosen, setChosen] = useState<BuilderFocus>(kept?.request.focus ?? 'page');
++  const [onlyPage, setOnlyPage] = useState(kept?.onlyPage ?? true);
++  const [phase, setPhase] = useState<Phase>({ kind: 'form' });
++  const asked = useRef(0);
++  const field = useRef<HTMLTextAreaElement>(null);
++  const stop = useRef<HTMLButtonElement>(null);
++
++  // Closed, or gone with the builder: the answer still on its way is nobody's.
++  useEffect(
++    () => () => {
++      asked.current += 1;
++    },
++    [],
++  );
++
++  const waiting = phase.kind === 'waiting';
++  const before = useRef(waiting);
++  useEffect(() => {
++    if (before.current === waiting) return;
++    before.current = waiting;
++    // The button that had the focus is gone.
++    (waiting ? stop : field).current?.focus();
++  }, [waiting]);
++
++  const focuses = store.state ? focusesOf(store.state.grants, features) : [];
++  // A right taken away meanwhile: the words go as they were, and the server says what it says.
++  const focus = focuses.includes(chosen) ? chosen : (focuses[0] ?? chosen);
++  const page = store.pages.find((p) => p.id === openPageId);
++  const tick = page && (focus === 'page' || focus === 'any') ? page : null;
++  const blocked = store.invalid.size > 0;
++  const ready = !waiting && !blocked && description.trim() !== '';
++
++  const request: ProposeRequest = {
++    description,
++    focus,
++    ...(tick && onlyPage ? { pageId: tick.id } : {}),
++  };
++  const keep: KeptRequest = { request, onlyPage };
++
++  const ask = async (event: FormEvent) => {
++    event.preventDefault();
++    if (!ready) return;
++    asked.current += 1;
++    const mine = asked.current;
++    const late = () => mine !== asked.current;
++    setPhase({ kind: 'waiting' });
++    // Who is signed in is asked before the words leave and before an answer is shown.
++    if (!(await stillMine()) || late()) return;
++    try {
++      const { proposal, base } = await store.propose(request);
++      if (late() || !(await stillMine()) || late()) return;
++      if (proposal.ops.length === 0) setPhase({ kind: 'nothing', proposal, base });
++      else onProposal({ proposal, base, request }, keep);
++    } catch (error) {
++      if (late() || !(await stillMine()) || late()) return;
++      setPhase({ kind: 'error', key: refusalKey(error) });
++    }
++  };
++
++  return (
++    <Sheet open onOpenChange={(open) => !open && onClose(keep)}>
++      <SheetContent
++        data-slot="assist-panel"
++        className="w-full overflow-y-auto sm:max-w-[480px]"
++        closeLabel={t('common:close')}
++        onCloseAutoFocus={(e) => {
++          e.preventDefault();
++          returnTo.current?.focus();
++        }}
++      >
++        <SheetHeader>
++          <div className="flex flex-wrap items-center gap-2 pe-8">
++            <SheetTitle>{t('assist.title')}</SheetTitle>
++            <Badge variant="signal">{t('assist.badge')}</Badge>
++          </div>
++          <SheetDescription>{t('assist.help')}</SheetDescription>
++        </SheetHeader>
++        <form onSubmit={ask} aria-busy={waiting} className="flex flex-1 flex-col gap-4">
++          <fieldset disabled={waiting} className="m-0 flex min-w-0 flex-col gap-4 border-0 px-4">
++            <div className="flex flex-col gap-1.5">
++              <Label htmlFor={`${ids}-description`}>{t('assist.description')}</Label>
++              <Textarea
++                ref={field}
++                id={`${ids}-description`}
++                rows={6}
++                maxLength={MAX}
++                dir="auto"
++                value={description}
++                aria-describedby={`${ids}-hint ${ids}-counter`}
++                onChange={(e) => setDescription(e.target.value)}
++              />
++              <p id={`${ids}-hint`} className="m-0 text-sm text-muted-foreground">
++                {t('assist.descriptionHint')}
++              </p>
++              <p id={`${ids}-counter`} className="m-0 text-end text-sm text-muted-foreground">
++                {description.length >= COUNT_FROM
++                  ? t('assist.counter', { count: description.length, max: MAX })
++                  : null}
++              </p>
++            </div>
++            {focuses.length > 1 ? (
++              <div className="flex flex-col gap-1.5">
++                <Label htmlFor={`${ids}-focus`}>{t('assist.focus.label')}</Label>
++                <select
++                  id={`${ids}-focus`}
++                  className={selectClass}
++                  value={focus}
++                  onChange={(e) => setChosen(e.target.value as BuilderFocus)}
++                >
++                  {focuses.map((f) => (
++                    <option key={f} value={f}>
++                      {t(`assist.focus.${f}`)}
++                    </option>
++                  ))}
++                </select>
++              </div>
++            ) : null}
++            {tick ? (
++              <div className="flex items-center gap-2">
++                <Checkbox
++                  id={`${ids}-page`}
++                  checked={onlyPage}
++                  onCheckedChange={(on) => setOnlyPage(on === true)}
++                />
++                <Label htmlFor={`${ids}-page`} className="min-w-0 break-words leading-normal">
++                  {t('assist.onlyPage', {
++                    title: text(tick.body.title, i18n.language) || t('pages.untitled'),
++                  })}
++                </Label>
++              </div>
++            ) : null}
++            <p data-slot="assist-reads" className="m-0 text-sm text-muted-foreground">
++              {texts?.reads ?? t('assist.reads')}
++            </p>
++          </fieldset>
++
++          <div className="flex flex-col gap-2 px-4 text-sm">
++            {blocked ? (
++              <p id={`${ids}-invalid`} role="status" className="m-0">
++                {t('assist.invalidFirst')}
++              </p>
++            ) : null}
++            {/* Kept in the page, so that what appears in it is announced. */}
++            <div role="status">
++              {phase.kind === 'waiting' ? <p className="m-0">{t('assist.working')}</p> : null}
++              {phase.kind === 'nothing' ? (
++                <div data-slot="assist-nothing" className="flex flex-col gap-2">
++                  <p className="m-0 font-medium">{t('assist.nothing')}</p>
++                  {phase.proposal.summary ? (
++                    <div>
++                      <p className="m-0 text-muted-foreground">{t('assist.says')}</p>
++                      <p dir="auto" className="m-0 break-words whitespace-pre-wrap">
++                        {phase.proposal.summary}
++                      </p>
++                    </div>
++                  ) : null}
++                  <Issues
++                    issues={phase.proposal.issues}
++                    base={phase.base}
++                    doc={phase.proposal.doc}
++                  />
++                </div>
++              ) : null}
++            </div>
++            {phase.kind === 'error' ? (
++              <Alert variant="destructive" data-slot="assist-error" data-code={phase.key}>
++                <AlertDescription>
++                  {(phase.key === 'dailyLimit' ? texts?.dailyLimit : undefined) ??
++                    t(`assist.error.${phase.key}`)}
++                </AlertDescription>
++              </Alert>
++            ) : null}
++          </div>
++
++          <SheetFooter className="flex-row flex-wrap justify-end">
++            <Button type="button" variant="outline" onClick={() => onClose(keep)}>
++              {t('assist.cancel')}
++            </Button>
++            {waiting ? (
++              <Button
++                key="stop"
++                ref={stop}
++                type="button"
++                onClick={(e) => {
++                  // The second click of a double click on "Propose" lands here.
++                  if (e.detail > 1) return;
++                  asked.current += 1;
++                  setPhase({ kind: 'form' });
++                }}
++              >
++                {t('assist.stop')}
++              </Button>
++            ) : (
++              <Button
++                key="propose"
++                type="submit"
++                disabled={!ready}
++                aria-describedby={blocked ? `${ids}-invalid` : undefined}
++              >
++                {t('assist.propose')}
++              </Button>
++            )}
++          </SheetFooter>
++        </form>
++      </SheetContent>
++    </Sheet>
++  );
++}
+diff --git a/packages/builder/src/assist/entry.tsx b/packages/builder/src/assist/entry.tsx
+new file mode 100644
+index 000000000..9155898df
+--- /dev/null
++++ b/packages/builder/src/assist/entry.tsx
+@@ -0,0 +1,137 @@
++// The way into the AI help: the header's button, the drawer's chunk (loaded when first opened) and
++// what outlives the drawer: the words a person typed and the answer. Both belong to the person who
++// asked (`me.get`): when another one is signed in, neither stays.
++import { useTranslation } from '@erp/i18n';
++import { Button } from '@erp/ui';
++import {
++  type ComponentType,
++  lazy,
++  Suspense,
++  useCallback,
++  useEffect,
++  useRef,
++  useState,
++} from 'react';
++import type { BuilderApi, DraftSource, DraftState } from '../source.ts';
++import type { AssistPanelProps, AssistTexts, KeptRequest, OpenProposal } from './AssistPanel.tsx';
++import { focusesOf } from './focus.ts';
++
++/** What is drawn when the drawer's chunk cannot be loaded: the builder around it stays. */
++function NotLoaded() {
++  const { t } = useTranslation('common');
++  return (
++    <p role="alert" data-slot="assist-not-loaded" className="text-sm text-destructive">
++      {t('serviceUnavailable')}
++    </p>
++  );
++}
++
++const load = () =>
++  lazy(async (): Promise<{ default: ComponentType<AssistPanelProps> }> => {
++    try {
++      return await import('./AssistPanel.tsx');
++    } catch {
++      // `lazy` keeps what it was answered: the next press asks anew with another one.
++      Panel = load();
++      return { default: NotLoaded };
++    }
++  });
++let Panel = load();
++
++export interface AssistEntry {
++  api: BuilderApi;
++  source: DraftSource;
++  /** The draft state; null while it loads. */
++  state: DraftState | null;
++  features: readonly string[];
++  /** The signed-in user as `me.get` said when the builder was opened; null: not known. */
++  userId: string | null;
++  saving: boolean;
++  /** The page open in the Pages section. */
++  openPageId: string | null;
++  texts?: Partial<AssistTexts> | undefined;
++}
++
++export function useAssist(entry: AssistEntry) {
++  const { api, source, state, features, userId, saving, openPageId, texts } = entry;
++  const { t } = useTranslation('builder');
++  // The panel's component is picked when the drawer opens: it stays the same while it is open.
++  const [drawer, setDrawer] = useState<{ Panel: typeof Panel } | null>(null);
++  const [kept, setKept] = useState<KeptRequest | null>(null);
++  const [answer, setAnswer] = useState<OpenProposal | null>(null);
++  const owner = useRef<string | null>(null);
++  const button = useRef<HTMLButtonElement>(null);
++
++  /** Takes note of who is signed in; false: another one than before, and all of theirs is gone. */
++  const see = useCallback((id: string | null): boolean => {
++    if (id === null) return true;
++    const before = owner.current;
++    owner.current = id;
++    if (before === null || before === id) return true;
++    setKept(null);
++    setAnswer(null);
++    setDrawer(null);
++    return false;
++  }, []);
++  useEffect(() => {
++    see(userId);
++  }, [see, userId]);
++
++  const stillMine = async () =>
++    see(
++      await api.me.get().then(
++        (me) => me.user?.id ?? null,
++        () => null,
++      ),
++    );
++
++  const offered =
++    source.propose !== undefined && state !== null && focusesOf(state.grants, features).length > 0;
++
++  return {
++    answer,
++    button: offered ? (
++      <Button
++        ref={button}
++        type="button"
++        variant="outline"
++        data-slot="assist-open"
++        disabled={saving}
++        onClick={async () => {
++          // What was kept is shown only to the one who typed it.
++          if (kept) await stillMine();
++          setDrawer({ Panel });
++        }}
++      >
++        {t('assist.open')}
++      </Button>
++    ) : null,
++    // Stays while open even if the button goes (a right taken away): the refusal is said there.
++    drawer: drawer ? (
++      <Suspense
++        fallback={
++          <p role="status" className="text-sm text-muted-foreground">
++            {t('assist.loading')}
++          </p>
++        }
++      >
++        <drawer.Panel
++          kept={kept}
++          texts={texts}
++          openPageId={openPageId}
++          stillMine={stillMine}
++          returnTo={button}
++          onProposal={(p, keep) => {
++            setKept(keep);
++            setAnswer(p);
++            setDrawer(null);
++          }}
++          onClose={(keep) => {
++            setKept(keep);
++            setDrawer(null);
++          }}
++        />
++      </Suspense>
++    ) : null,
++  };
++}
+diff --git a/packages/builder/src/assist/parts.tsx b/packages/builder/src/assist/parts.tsx
+new file mode 100644
+index 000000000..dc6b7ff3a
+--- /dev/null
++++ b/packages/builder/src/assist/parts.tsx
+@@ -0,0 +1,84 @@
++// The problems of a proposal in words: grouped as `issueGroup` says, each with the name of its
++// object. Every name, code and message comes from a model or a server: text only, never markup.
++import type { LocalizedText } from '@erp/config';
++import { text, useTranslation } from '@erp/i18n';
++import type { DraftIssue, DraftState, Proposal } from '../source.ts';
++import { type IssueGroup, issueGroup } from './issues.ts';
++import { blocksOf, type Entry, isObject, liveObjects, textOf } from './objects.ts';
++
++const GROUPS: readonly IssueGroup[] = ['stops', 'confirm', 'left', 'draft'];
++/** The codes with a text of their own under `assist.issue.`; any other is `other`. */
++const KNOWN = new Set([
++  'block_settings',
++  'feature_off',
++  'tags_removed',
++  'kind_not_allowed',
++  'invalid_id',
++  'too_many_ops',
++  'roles_removed',
++  'roles_widened',
++  'stored_result',
++]);
++
++function nameOf(entry: Entry | undefined, language: string): string {
++  if (!entry) return '';
++  const { name, title, label, appName } = entry.body;
++  for (const value of [name, title, label, appName]) {
++    const said = isObject(value) ? textOf(text(value as LocalizedText, language)) : textOf(value);
++    if (said) return said;
++  }
++  return entry.key;
++}
++
++export interface IssuesProps {
++  issues: readonly DraftIssue[];
++  base: DraftState;
++  doc: Proposal['doc'];
++}
++
++export function Issues({ issues, base, doc }: IssuesProps) {
++  const { t, i18n } = useTranslation('builder');
++  if (issues.length === 0) return null;
++  const before = liveObjects(base.layers, base.doc);
++  const after = liveObjects(base.layers, doc as DraftState['doc']);
++  const line = (issue: DraftIssue) => {
++    // `objects.<id>` or `objects.<page>.nodes.<node>`
++    const [, id = '', , node = ''] = issue.path.split('.');
++    const entry = after.get(id) ?? before.get(id);
++    return t(`assist.issue.${KNOWN.has(issue.code) ? issue.code : 'other'}`, {
++      name: nameOf(entry, i18n.language) || t('assist.kind.other'),
++      block: textOf(blocksOf(entry?.body).get(node)?.node.type),
++      code: issue.code,
++      roles: 'roles' in issue && Array.isArray(issue.roles) ? issue.roles.join(', ') : '',
++    });
++  };
++  return (
++    <div data-slot="assist-issues" className="flex flex-col gap-2">
++      <p className="m-0 font-medium">{t('assist.proposal.problems')}</p>
++      {GROUPS.map((group) => {
++        const own = issues.filter((i) => issueGroup(i.code) === group);
++        if (own.length === 0) return null;
++        return (
++          <div key={group} data-group={group}>
++            <p className="m-0 text-muted-foreground">{t(`assist.group.${group}`)}</p>
++            <ul className="m-0 ps-5">
++              {own.map((issue, i) => (
++                <li key={i} dir="auto" className="break-words">
++                  {line(issue)}
++                  {issue.message ? (
++                    <details>
++                      <summary>{t('assist.proposal.detail')}</summary>
++                      <p lang="en" dir="ltr" className="m-0 whitespace-pre-wrap">
++                        {issue.message}
++                      </p>
++                    </details>
++                  ) : null}
++                </li>
++              ))}
++            </ul>
++          </div>
++        );
++      })}
++    </div>
++  );
++}
+diff --git a/packages/builder/src/context.tsx b/packages/builder/src/context.tsx
+index 18386ca8b..67901d061 100644
+--- a/packages/builder/src/context.tsx
++++ b/packages/builder/src/context.tsx
+@@ -3,6 +3,7 @@
+ import type { BlockRegistry } from '@erp/blocks';
+ import { TENANT_KEY_PREFIX } from '@erp/config';
+ import { createContext, useContext } from 'react';
++import type { PreviewApi } from './preview/Preview.tsx';
+ import type { BuilderApi, DraftSource } from './source.ts';
+ import type { DraftStore } from './store.ts';
+ 
+@@ -28,6 +29,8 @@ export interface BuilderContextValue {
+   keyPrefix?: string | undefined;
+   /** A line under the view pickers, when the source has one to say (`BuilderProps.viewsNote`). */
+   viewsNote?: string | undefined;
++  /** The client whose requests are a preview's (`BuilderProps.previewApi`); undefined: none. */
++  previewApi?: PreviewApi | undefined;
+ }
+ 
+ const Context = createContext<BuilderContextValue | null>(null);
+diff --git a/packages/builder/src/index.tsx b/packages/builder/src/index.tsx
+index 6715a0080..9b0d20995 100644
+--- a/packages/builder/src/index.tsx
++++ b/packages/builder/src/index.tsx
+@@ -2,6 +2,8 @@
+ // app loads `Builder` lazily, for `/builder`, when the user holds one of the five `config.*`
+ // grants and the tenant has the feature `builder`.
+ export { allGrants, canPublish, holdsAny, noGrants } from './access.ts';
++// Types only: the drawer itself stays in its own chunk.
++export type { AssistTexts } from './assist/AssistPanel.tsx';
+ export { Builder, type BuilderProps } from './Builder.tsx';
+ export { type BuilderContextValue, useBuilder } from './context.tsx';
+ export * from './forms/index.ts';
+diff --git a/packages/builder/test/assist/panel.test.tsx b/packages/builder/test/assist/panel.test.tsx
+new file mode 100644
+index 000000000..e1abbd03a
+--- /dev/null
++++ b/packages/builder/test/assist/panel.test.tsx
+@@ -0,0 +1,701 @@
++// "Describe it": the button and the drawer. The builder is mounted whole, on the app's real oRPC
++// client with only its link faked, and without a source of its own, so every question goes the
++// way it goes in the app (`tenantSource`). Controls are found by role and name.
++import { readFileSync } from 'node:fs';
++import { createRequire } from 'node:module';
++import { join } from 'node:path';
++import { createRegistry, registerStandardBlocks } from '@erp/blocks';
++import {
++  applyOps,
++  type ConfigDoc,
++  type ConfigLayer,
++  type DraftOp,
++  type GrantKey,
++  type Grants,
++  type PageBody,
++} from '@erp/config';
++import { I18nextProvider, initI18n } from '@erp/i18n';
++import { act, type ReactNode, useEffect } from 'react';
++import { createRoot } from 'react-dom/client';
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import {
++  type AssistTexts,
++  allGrants,
++  Builder,
++  type BuilderApi,
++  type BuilderSection,
++  noGrants,
++  type PreviewApi,
++  useBuilder,
++} from '../../src';
++import { i18n as english } from '../forms/helpers.tsx';
++
++const loads = vi.hoisted(() => ({ panel: 0 }));
++vi.mock('../../src/assist/AssistPanel.tsx', async (original) => {
++  loads.panel += 1;
++  return original();
++});
++
++const arabic = await initI18n({
++  lang: 'ar-XB',
++  fetcher: async () => ({
++    ok: true,
++    json: async () => JSON.parse(readFileSync('packages/i18n/locales/ar-XB.json', 'utf8')),
++  }),
++});
++type I18n = typeof english;
++
++const PAGE = '0190f200-0000-7000-8000-0000000000a1';
++const body: PageBody = {
++  title: { en: 'Deals' },
++  params: [],
++  vars: [],
++  root: {
++    id: '0190f200-0000-7000-8000-0000000000d1',
++    type: 'text',
++    v: 1,
++    settings: { text: { en: 'Hello' } },
++  },
++};
++const layer: ConfigLayer = {
++  templateId: '0190f200-0000-7000-8000-0000000000a9',
++  version: 1,
++  doc: { schemaVersion: 1, objects: [{ id: PAGE, kind: 'page', key: 'deals', rev: 1, body }] },
++};
++const registry = createRegistry();
++registerStandardBlocks(registry);
++
++const only = (...keys: GrantKey[]): Grants => ({
++  ...noGrants(),
++  ...Object.fromEntries(keys.map((k) => [k, true])),
++});
++const ON = ['core', 'builder', 'ai.builder', 'workflows.core'];
++
++const answerOf = (more: Record<string, unknown> = {}) => ({
++  ops: [] as unknown[],
++  summary: 'I looked at it.',
++  issues: [] as unknown[],
++  doc: { schemaVersion: 1, objects: [] },
++  ...more,
++});
++const PROPOSAL = answerOf({
++  ops: [{ op: 'update', id: PAGE, body: { ...body, title: { en: 'Proposed' } } }],
++});
++
++interface Given {
++  features?: string[];
++  grants?: Grants;
++  lang?: I18n;
++  texts?: Partial<AssistTexts>;
++  previewApi?: PreviewApi;
++  sections?: readonly BuilderSection[];
++}
++
++type Question = {
++  input: Record<string, unknown>;
++  answer(value: unknown): Promise<void>;
++  fail(error: unknown): Promise<void>;
++};
++
++let cleanup: (() => void) | undefined;
++afterEach(() => {
++  cleanup?.();
++  cleanup = undefined;
++});
++
++const settle = async (ms = 0) => {
++  for (let i = 0; i < 4; i++) {
++    await act(async () => {
++      await new Promise((r) => setTimeout(r, ms));
++    });
++  }
++};
++
++async function open(given: Given = {}) {
++  const me = { id: 'user-a' as string, down: false };
++  const sent: DraftOp[][] = [];
++  const questions: Question[] = [];
++  let doc: ConfigDoc = { schemaVersion: 1, objects: [] };
++  let rev = 0;
++  const draft = () => ({ open: rev > 0, baseVersion: 1, rev, doc, issues: [] });
++  const app = createRequire(join(import.meta.dirname, '../../../../apps/client/package.json'));
++  const { createORPCClient } = app('@orpc/client') as {
++    createORPCClient(link: { call(path: readonly string[], input: unknown): Promise<unknown> }): {
++      me: unknown;
++    };
++  };
++  const api = createORPCClient({
++    async call(path, input) {
++      const name = path.join('.');
++      if (name === 'me.get') {
++        if (me.down) throw new TypeError('Failed to fetch');
++        return {
++          features: given.features ?? ON,
++          grants: given.grants ?? allGrants(),
++          user: { id: me.id, name: me.id, email: `${me.id}@example.test` },
++        };
++      }
++      if (name === 'builder.draftGet') return { draft: draft(), layers: [layer] };
++      if (name === 'builder.draftApply') {
++        const { ops } = input as { ops: DraftOp[] };
++        sent.push(ops);
++        const base = { schemaVersion: 1, objects: [] };
++        doc = applyOps({ owner: 'tenant', layers: [layer], base, doc }, ops);
++        rev += 1;
++        return draft();
++      }
++      if (name === 'aiBuilder.propose') {
++        return new Promise((resolve, reject) => {
++          questions.push({
++            input: input as Record<string, unknown>,
++            async answer(value) {
++              resolve(value);
++              await settle();
++            },
++            async fail(error) {
++              reject(error);
++              await settle();
++            },
++          });
++        });
++      }
++      throw new Error(`unexpected call ${name}`);
++    },
++  });
++
++  const lang = given.lang ?? english;
++  const host = document.createElement('div');
++  document.body.append(host);
++  const root = createRoot(host);
++  await act(async () => {
++    root.render(
++      <I18nextProvider i18n={lang}>
++        <Builder
++          api={api as unknown as BuilderApi}
++          registry={registry}
++          {...(given.texts ? { assistTexts: given.texts } : {})}
++          {...(given.previewApi ? { previewApi: given.previewApi } : {})}
++          {...(given.sections ? { sections: given.sections } : {})}
++        />
++      </I18nextProvider>,
++    );
++  });
++  cleanup = () => {
++    act(() => root.unmount());
++    host.remove();
++    document.body.replaceChildren();
++  };
++  await settle();
++  const fixed = lang.getFixedT(null, 'builder');
++  const t = (key: string, values: object = {}): string =>
++    String(fixed(key, values as Record<string, string | number>));
++  const common = (key: string) => String(lang.getFixedT(null, 'common')(key));
++  return { host, t, common, me, sent, questions };
++}
++type Opened = Awaited<ReturnType<typeof open>>;
++
++// --- a `getByRole`: the role and the accessible name of an element.
++
++function roleOf(el: Element): string {
++  const explicit = el.getAttribute('role');
++  if (explicit) return explicit;
++  if (el.tagName === 'BUTTON') return 'button';
++  if (el.tagName === 'SELECT') return 'combobox';
++  if (el.tagName === 'TEXTAREA') return 'textbox';
++  return '';
++}
++function nameOf(el: Element): string {
++  const labelledBy = el.getAttribute('aria-labelledby');
++  if (labelledBy) {
++    return labelledBy
++      .split(' ')
++      .map((x) => document.getElementById(x)?.textContent ?? '')
++      .join(' ')
++      .trim();
++  }
++  const label = el.getAttribute('aria-label');
++  if (label) return label;
++  const forIt = el.id ? document.querySelector(`label[for="${el.id}"]`) : null;
++  if (forIt) return (forIt.textContent ?? '').trim();
++  return el.tagName === 'BUTTON' ? (el.textContent ?? '').trim() : '';
++}
++const all = (role: string, name: string) =>
++  [...document.body.querySelectorAll('button, select, textarea, [role]')].filter(
++    (el) => roleOf(el) === role && nameOf(el) === name,
++  ) as HTMLElement[];
++function get(role: string, name: string): HTMLElement {
++  const found = all(role, name);
++  if (found.length !== 1) throw new Error(`${found.length} of ${role} "${name}"`);
++  return found[0] as HTMLElement;
++}
++
++const panel = () => document.querySelector('[data-slot="assist-panel"]') as HTMLElement | null;
++const slot = (name: string) =>
++  document.querySelector(`[data-slot="${name}"]`) as HTMLElement | null;
++const press = async (el: HTMLElement) => {
++  await act(async () => el.click());
++  await settle();
++};
++/** happy-dom does not hand a fieldset's `disabled` down to what is in it; a browser does. */
++const locked = (el: HTMLElement) =>
++  el.matches(':disabled') || el.closest('fieldset[disabled]') !== null;
++const textbox = ({ t }: Opened) => get('textbox', t('assist.description')) as HTMLTextAreaElement;
++const propose = ({ t }: Opened) => get('button', t('assist.propose')) as HTMLButtonElement;
++const openButton = ({ t }: Opened) => get('button', t('assist.open'));
++
++async function describeIt(o: Opened) {
++  await press(openButton(o));
++  await vi.waitFor(async () => {
++    await settle();
++    expect(panel()).not.toBeNull();
++  });
++}
++async function type(o: Opened, value: string) {
++  const el = textbox(o);
++  await act(async () => {
++    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
++    set?.call(el, value);
++    el.dispatchEvent(new Event('input', { bubbles: true }));
++  });
++}
++/** Types `words` and presses "Propose"; resolves once the question is at the server. */
++async function ask(o: Opened, words: string): Promise<Question> {
++  const before = o.questions.length;
++  await type(o, words);
++  await press(propose(o));
++  await vi.waitFor(() => expect(o.questions.length).toBe(before + 1));
++  return o.questions[before] as Question;
++}
++const openPage = async () =>
++  press(document.querySelector('[data-page-key="deals"]') as HTMLElement);
++const options = (o: Opened) =>
++  [...(get('combobox', o.t('assist.focus.label')) as HTMLSelectElement).options].map(
++    (e) => e.value,
++  );
++
++/** A section that hands the builder's context out. */
++function probe(seen: { value?: ReturnType<typeof useBuilder> }): BuilderSection[] {
++  function Probe(): ReactNode {
++    const value = useBuilder();
++    useEffect(() => {
++      seen.value = value;
++    });
++    return null;
++  }
++  return [{ key: 'pages', Component: Probe, grant: 'config.edit.pages' }];
++}
++
++describe('the button and the drawer', () => {
++  it('QU05.70 QU05.71 the builder without a source of its own has the button, and loads the drawer only when it is opened', async () => {
++    const o = await open();
++    expect(openButton(o).getAttribute('data-slot')).toBe('assist-open');
++    expect(loads.panel).toBe(0);
++    expect(panel()).toBeNull();
++    await describeIt(o);
++    expect(loads.panel).toBe(1);
++    expect(get('button', o.t('assist.cancel'))).toBeTruthy();
++    expect(o.questions).toHaveLength(0);
++  });
++
++  it.each([
++    ['without ai.builder', { features: ['core', 'builder'] }],
++    ['without an edit grant', { grants: only('config.publish', 'config.edit.roles') }],
++    [
++      'with only the workflow grant and no workflows',
++      { features: ['builder', 'ai.builder'], grants: only('config.edit.workflows') },
++    ],
++  ])('QU05.70 %s there is no button and no trace', async (_name, given) => {
++    const o = await open(given);
++    expect(all('button', o.t('assist.open'))).toHaveLength(0);
++    expect(o.host.innerHTML).not.toContain('assist');
++  });
++
++  it('QU05.72 the drawer says what it reads, counts from 1800, and sends the focus and the open page', async () => {
++    const o = await open();
++    await openPage();
++    await describeIt(o);
++    expect(document.activeElement).toBe(textbox(o));
++    expect(textbox(o).maxLength).toBe(2000);
++    expect(textbox(o).getAttribute('rows')).toBe('6');
++    expect(slot('assist-reads')?.textContent).toBe(o.t('assist.reads'));
++    expect(panel()?.querySelector('[data-variant="signal"]')?.textContent).toBe(
++      o.t('assist.badge'),
++    );
++    expect(options(o)).toEqual(['page', 'data', 'workflow', 'any']);
++    expect(propose(o).disabled).toBe(true);
++    await type(o, '   \n ');
++    expect(propose(o).disabled).toBe(true);
++    const counter = () => panel()?.textContent ?? '';
++    await type(o, 'a'.repeat(1799));
++    expect(counter()).not.toContain(o.t('assist.counter', { count: 1799, max: 2000 }));
++    await type(o, 'a'.repeat(1800));
++    expect(counter()).toContain(o.t('assist.counter', { count: 1800, max: 2000 }));
++
++    const tick = get('checkbox', o.t('assist.onlyPage', { title: 'Deals' }));
++    expect(tick.getAttribute('aria-checked')).toBe('true');
++    const first = await ask(o, 'A list of deals');
++    expect(first.input).toEqual({
++      description: 'A list of deals',
++      focus: 'page',
++      pageId: PAGE,
++      draftRev: 0,
++    });
++    await first.answer(answerOf());
++
++    await press(tick);
++    const second = await ask(o, 'Again');
++    expect(second.input).toEqual({ description: 'Again', focus: 'page', draftRev: 0 });
++    await second.answer(answerOf());
++
++    // No page tick for data; the tick is kept for the focus it belongs to.
++    const select = get('combobox', o.t('assist.focus.label')) as HTMLSelectElement;
++    await act(async () => {
++      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(
++        select,
++        'data',
++      );
++      select.dispatchEvent(new Event('change', { bubbles: true }));
++    });
++    expect(all('checkbox', o.t('assist.onlyPage', { title: 'Deals' }))).toHaveLength(0);
++    const third = await ask(o, 'A field');
++    expect(third.input).toEqual({ description: 'A field', focus: 'data', draftRev: 0 });
++    await press(get('button', o.t('assist.cancel')));
++    await describeIt(o);
++    expect((get('combobox', o.t('assist.focus.label')) as HTMLSelectElement).value).toBe('data');
++  });
++
++  it('QU05.72 no page tick while no page is open, and an app may word two texts itself', async () => {
++    const o = await open({ texts: { reads: 'This template only.', dailyLimit: '200 used up.' } });
++    await describeIt(o);
++    expect(document.querySelector('[role="checkbox"]')).toBeNull();
++    expect(slot('assist-reads')?.textContent).toBe('This template only.');
++    const q = await ask(o, 'x');
++    await q.fail({
++      code: 'VALIDATION',
++      data: { issues: [{ path: 'aiRequests', code: 'daily_limit' }] },
++    });
++    expect(slot('assist-error')?.textContent).toBe('200 used up.');
++  });
++
++  it('QU05.96 who may only change pages is offered no data and no workflow focus', async () => {
++    const o = await open({ grants: only('config.edit.pages') });
++    await describeIt(o);
++    // One focus only: the choice is left out and that one is sent.
++    expect(all('combobox', o.t('assist.focus.label'))).toHaveLength(0);
++    expect((await ask(o, 'x')).input.focus).toBe('page');
++  });
++
++  it('QU05.96 pages and data: no workflow focus', async () => {
++    const o = await open({ grants: only('config.edit.pages', 'config.edit.data') });
++    await describeIt(o);
++    expect(options(o)).toEqual(['page', 'data', 'any']);
++  });
++
++  it('QU05.73 sends the waiting edit first, then asks on the draft that holds it', async () => {
++    const seen: { value?: ReturnType<typeof useBuilder> } = {};
++    const o = await open({ sections: probe(seen) });
++    act(() =>
++      seen.value?.store.editPage(PAGE, (b) => ({ ...b, title: { en: 'Typed' } }), {
++        delayMs: 60_000,
++      }),
++    );
++    await describeIt(o);
++    expect(o.sent).toHaveLength(0);
++    const q = await ask(o, 'x');
++    // The person's own edit, and nothing else.
++    expect(o.sent).toEqual([
++      [{ op: 'update', id: PAGE, body: { ...body, title: { en: 'Typed' } } }],
++    ]);
++    expect(q.input.draftRev).toBe(1);
++  });
++
++  it('QU05.73 is disabled while a setting is held back as invalid, and says why', async () => {
++    const seen: { value?: ReturnType<typeof useBuilder> } = {};
++    const o = await open({ sections: probe(seen) });
++    act(() => seen.value?.store.setInvalid('a-setting', true));
++    await describeIt(o);
++    await type(o, 'x');
++    expect(propose(o).disabled).toBe(true);
++    const why = document.getElementById(propose(o).getAttribute('aria-describedby') ?? '');
++    expect(why?.textContent).toBe(o.t('assist.invalidFirst'));
++    await act(async () => {
++      panel()?.querySelector('form')?.requestSubmit();
++    });
++    await settle();
++    expect(o.questions).toHaveLength(0);
++  });
++
++  it('QU05.74 locks the form while waiting, and drops an answer after "Stop waiting", after closing and after a newer question', async () => {
++    const o = await open();
++    await describeIt(o);
++    const first = await ask(o, 'First words');
++    expect(panel()?.querySelector('form')?.getAttribute('aria-busy')).toBe('true');
++    expect(panel()?.querySelector('fieldset')?.disabled).toBe(true);
++    expect(locked(textbox(o))).toBe(true);
++    expect(panel()?.textContent).toContain(o.t('assist.working'));
++    expect(all('button', o.t('assist.propose'))).toHaveLength(0);
++    const stop = get('button', o.t('assist.stop'));
++    expect(document.activeElement).toBe(stop);
++    await press(stop);
++    expect(locked(textbox(o))).toBe(false);
++    expect(textbox(o).value).toBe('First words');
++    expect(document.activeElement).toBe(textbox(o));
++
++    // The answer of the stopped question, while the newer one waits.
++    const second = await ask(o, 'Second words');
++    await first.answer(answerOf({ summary: 'Late answer' }));
++    expect(panel()?.textContent).toContain(o.t('assist.working'));
++    expect(document.body.textContent).not.toContain('Late answer');
++    await press(get('button', o.t('assist.stop')));
++    await second.answer(PROPOSAL);
++    expect(panel()).not.toBeNull();
++    expect(slot('assist-nothing')).toBeNull();
++
++    // Closed while waiting: nothing shows on the next opening, the words are there.
++    const third = await ask(o, 'Third words');
++    await press(get('button', o.t('assist.cancel')));
++    expect(panel()).toBeNull();
++    await third.answer(answerOf({ summary: 'Late answer' }));
++    await describeIt(o);
++    expect(textbox(o).value).toBe('Third words');
++    expect(slot('assist-nothing')).toBeNull();
++    expect(document.body.textContent).not.toContain('Late answer');
++
++    // A late refusal too.
++    const fourth = await ask(o, 'Fourth words');
++    await press(get('button', o.t('assist.stop')));
++    await fourth.fail({ code: 'AI_DECLINED' });
++    expect(slot('assist-error')).toBeNull();
++    expect(o.sent).toHaveLength(0);
++  });
++
++  it('QU05.74 the second click of a double click on "Propose" does not stop the question', async () => {
++    const o = await open();
++    await describeIt(o);
++    const q = await ask(o, 'x');
++    await act(async () => {
++      get('button', o.t('assist.stop')).dispatchEvent(
++        new MouseEvent('click', { bubbles: true, detail: 2 }),
++      );
++    });
++    await q.answer(answerOf());
++    expect(slot('assist-nothing')).not.toBeNull();
++  });
++
++  it('QU05.74 an answer with operations closes the drawer, sends nothing to the draft and keeps the words', async () => {
++    const o = await open();
++    await describeIt(o);
++    const q = await ask(o, 'Rename the page');
++    await q.answer(PROPOSAL);
++    expect(panel()).toBeNull();
++    expect(o.sent).toHaveLength(0);
++    await describeIt(o);
++    expect(textbox(o).value).toBe('Rename the page');
++  });
++
++  const REFUSALS: [string, object, string][] = [
++    ['NOT_FOUND', { code: 'NOT_FOUND' }, 'off'],
++    ['FORBIDDEN', { code: 'FORBIDDEN' }, 'forbidden'],
++    [
++      'page gone',
++      { code: 'VALIDATION', data: { issues: [{ path: 'pageId', code: 'not_found' }] } },
++      'pageGone',
++    ],
++    [
++      'daily limit',
++      { code: 'VALIDATION', data: { issues: [{ path: 'aiRequests', code: 'daily_limit' }] } },
++      'dailyLimit',
++    ],
++    ['quota', { code: 'QUOTA_EXCEEDED' }, 'quota'],
++    ['no route', { code: 'AI_UNAVAILABLE', data: { reason: 'route' } }, 'notSetUp'],
++    ['provider', { code: 'AI_UNAVAILABLE', data: { reason: 'provider' } }, 'unavailable'],
++    ['declined', { code: 'AI_DECLINED' }, 'declined'],
++    ['busy', { code: 'RATE_LIMITED' }, 'busy'],
++    ['read only', { code: 'TENANT_READ_ONLY' }, 'readOnly'],
++    ['changed twice', { code: 'CONFLICT' }, 'changed'],
++    ['gateway', { status: 504 }, 'tooLong'],
++    ['other', { code: 'INTERNAL_SERVER_ERROR', status: 500, message: 'secret text' }, 'failed'],
++  ];
++
++  it('QU05.75 says each refusal in its own words and keeps the description and the draft', async () => {
++    const o = await open();
++    await describeIt(o);
++    for (const [name, error, key] of REFUSALS) {
++      const words = `Words for ${name}`;
++      const q = await ask(o, words);
++      await q.fail(error);
++      // A conflict is asked a second time by the store before it is said.
++      if (key === 'changed') await o.questions.at(-1)?.fail(error);
++      expect(slot('assist-error')?.getAttribute('data-code'), name).toBe(key);
++      expect(slot('assist-error')?.getAttribute('role'), name).toBe('alert');
++      expect(slot('assist-error')?.textContent, name).toBe(o.t(`assist.error.${key}`));
++      expect(textbox(o).value, name).toBe(words);
++      expect(locked(textbox(o)), name).toBe(false);
++    }
++    expect(document.body.textContent).not.toContain('secret text');
++    expect(o.sent).toHaveLength(0);
++  });
++
++  it('QU05.76 an answer without operations stays: the words of the AI and the problems, as text', async () => {
++    const o = await open();
++    await describeIt(o);
++    const q = await ask(o, 'Make it');
++    const markup = '<img src=x onerror=alert(1)> [x](javascript:alert(1)) **b**';
++    await q.answer(
++      answerOf({
++        summary: markup,
++        issues: [
++          { path: `objects.${PAGE}`, code: 'something_new', message: '<b>why</b>' },
++          { path: 'ops.0', code: 'kind_not_allowed' },
++        ],
++      }),
++    );
++    const nothing = slot('assist-nothing') as HTMLElement;
++    expect(nothing.textContent).toContain(o.t('assist.nothing'));
++    expect(nothing.textContent).toContain(o.t('assist.says'));
++    expect(nothing.textContent).toContain(markup);
++    expect(nothing.textContent).toContain(
++      o.t('assist.issue.other', { name: 'Deals', code: 'something_new' }),
++    );
++    expect(nothing.textContent).toContain(o.t('assist.issue.kind_not_allowed'));
++    expect(nothing.querySelector('details p[lang="en"][dir="ltr"]')?.textContent).toBe(
++      '<b>why</b>',
++    );
++    expect(panel()?.querySelectorAll('img, a, b, strong')).toHaveLength(0);
++    expect(textbox(o).value).toBe('Make it');
++    expect(locked(textbox(o))).toBe(false);
++    expect(o.sent).toHaveLength(0);
++  });
++});
++
++describe('the words and the answer belong to the person who asked', () => {
++  it('another one signed in: what was typed is not shown to them', async () => {
++    const o = await open();
++    await describeIt(o);
++    await type(o, 'Words of A');
++    await press(get('button', o.t('assist.cancel')));
++    o.me.id = 'user-b';
++    await describeIt(o);
++    expect(textbox(o).value).toBe('');
++  });
++
++  it.each([
++    ['an answer', async (q: Question) => q.answer(answerOf({ summary: 'For A' }))],
++    ['a proposal', async (q: Question) => q.answer(PROPOSAL)],
++    ['a refusal', async (q: Question) => q.fail({ code: 'AI_DECLINED' })],
++  ])(
++    'another one signed in while waiting: %s is not shown and the words are gone',
++    async (_n, end) => {
++      const o = await open();
++      await describeIt(o);
++      const q = await ask(o, 'Words of A');
++      o.me.id = 'user-b';
++      await end(q);
++      expect(panel()).toBeNull();
++      expect(document.body.textContent).not.toContain('For A');
++      await describeIt(o);
++      expect(textbox(o).value).toBe('');
++      expect(slot('assist-error')).toBeNull();
++    },
++  );
++
++  it('another one signed in before "Propose": the words are not sent', async () => {
++    const o = await open();
++    await describeIt(o);
++    await type(o, 'Words of A');
++    o.me.id = 'user-b';
++    await press(propose(o));
++    expect(o.questions).toHaveLength(0);
++    expect(panel()).toBeNull();
++  });
++
++  it('who is signed in cannot be asked: the words stay', async () => {
++    const o = await open();
++    await describeIt(o);
++    await type(o, 'Words of A');
++    await press(get('button', o.t('assist.cancel')));
++    o.me.down = true;
++    await describeIt(o);
++    expect(textbox(o).value).toBe('Words of A');
++  });
++});
++
++describe('previewApi in the context', () => {
++  it('a part under the provider reads the preview client the builder was given', async () => {
++    const seen: { value?: ReturnType<typeof useBuilder> } = {};
++    const previewApi = {} as PreviewApi;
++    await open({ sections: probe(seen), previewApi });
++    expect(seen.value?.previewApi).toBe(previewApi);
++  });
++
++  it('and gets undefined without one', async () => {
++    const seen: { value?: ReturnType<typeof useBuilder> } = {};
++    await open({ sections: probe(seen) });
++    expect(seen.value).toBeDefined();
++    expect(seen.value?.previewApi).toBeUndefined();
++  });
++});
++
++describe.each([
++  ['en', english],
++  ['ar-XB', arabic],
++])('QU05.95 by role and name, in %s', (code, lang) => {
++  /** What the keyboard reaches in the drawer, in order; only native controls, so Enter works. */
++  const order = () =>
++    [...(panel() as HTMLElement).querySelectorAll<HTMLElement>('textarea, select, button, summary')]
++      .filter((el) => !locked(el))
++      .map((el) => `${roleOf(el)} ${nameOf(el)}`);
++
++  it('the drawer empty, filled, waiting and with each refusal, and back to the button', async () => {
++    const o = await open({ lang: lang as I18n });
++    if (code === 'ar-XB') expect(o.t('assist.title')).not.toBe('Describe what you want');
++    await openPage();
++    openButton(o).focus();
++    await describeIt(o);
++    expect(get('dialog', o.t('assist.title'))).toBe(panel());
++    const tick = `checkbox ${o.t('assist.onlyPage', { title: 'Deals' })}`;
++    const head = [
++      `textbox ${o.t('assist.description')}`,
++      `combobox ${o.t('assist.focus.label')}`,
++      tick,
++      `button ${o.t('assist.cancel')}`,
++    ];
++    const close = `button ${o.common('close')}`;
++    expect(order()).toEqual([...head, close]);
++    expect(document.activeElement).toBe(textbox(o));
++    await type(o, 'x');
++    expect(order()).toEqual([...head, `button ${o.t('assist.propose')}`, close]);
++
++    const q = await ask(o, 'x');
++    expect(order()).toEqual([
++      `button ${o.t('assist.cancel')}`,
++      `button ${o.t('assist.stop')}`,
++      close,
++    ]);
++    await q.fail({ code: 'AI_DECLINED' });
++    for (const [name, error, key] of REFUSALS_FOR_KEYBOARD) {
++      const next = await ask(o, name);
++      await next.fail(error);
++      expect(slot('assist-error')?.textContent).toBe(o.t(`assist.error.${key}`));
++      expect(order()).toEqual([...head, `button ${o.t('assist.propose')}`, close]);
++    }
++
++    await act(async () => {
++      textbox(o).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
++    });
++    await settle(5);
++    expect(panel()).toBeNull();
++    expect(document.activeElement).toBe(openButton(o));
++  });
++});
++
++const REFUSALS_FOR_KEYBOARD: [string, object, string][] = [
++  ['off', { code: 'NOT_FOUND' }, 'off'],
++  [
++    'daily limit',
++    { code: 'VALIDATION', data: { issues: [{ path: 'aiRequests', code: 'daily_limit' }] } },
++    'dailyLimit',
++  ],
++  ['quota', { code: 'QUOTA_EXCEEDED' }, 'quota'],
++  ['not set up', { code: 'AI_UNAVAILABLE', data: { reason: 'route' } }, 'notSetUp'],
++];
+-- 
+2.43.0
+
