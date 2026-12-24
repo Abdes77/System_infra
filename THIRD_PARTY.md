@@ -229,3 +229,41 @@ on a row with an empty cell.
 | packages/ui/src/fonts/OFL-Manrope.txt | https://github.com/google/fonts ofl/manrope/OFL.txt | ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9 | OFL-1.1 | None (the licence text of the font beside it) |
 | packages/ui/src/fonts/OFL-Alexandria.txt | https://github.com/google/fonts ofl/alexandria/OFL.txt | ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9 | OFL-1.1 | None (the licence text of the font beside it) |
 | packages/ledger/src/cp437.ts (the 128-character table `UPPER` only; the rest is our own code) | https://github.com/pillarjs/iconv-lite encodings/sbcs-data-generated.js, entry `cp437` (npm iconv-lite 0.7.3, installed) | v0.7.3 | MIT (Copyright (c) 2011 Alexander Shtuchkin; notice kept in the file) | Split into eight rows of 16 characters with a comment per row; 0xFF (U+00A0) written as the escape `\u00a0` |
+| tools/finder/categories.json (the keys: values of the taxonomy of Overture's places) | https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com release/2026-12-16.0/theme=places | 2026-12-16.0 (the release) | CDLA-Permissive-2.0 (tools/finder/licences/CDLA-Permissive-2.0.txt) | Only the names of the taxonomy values taken, each mapped to a category of our own list |
+| tools/finder/measured/taxonomy.json (the values and their hierarchies) | https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com release/2026-12-16.0/theme=places | 2026-12-16.0 (the release) | CDLA-Permissive-2.0 (tools/finder/licences/CDLA-Permissive-2.0.txt) | Counted per value over the eight open countries; the number of places added |
+| tools/finder/licences/CDLA-Permissive-2.0.txt | https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/CDLA-Permissive-2.0.txt | v3.27.0 | CDLA-Permissive-2.0 (the licence text itself) | None |
+| tools/finder/licences/Apache-2.0.txt | https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/Apache-2.0.txt | v3.27.0 | Apache-2.0 (the licence text itself) | None |
+| tools/finder/licences/NLOD-2.0.txt | https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/NLOD-2.0.txt | v3.27.0 | NLOD-2.0 (the licence text itself) | None |
+
+## Open data
+
+Data the platform takes while it runs (part 39). The licence texts are in `tools/finder/licences/`.
+
+**Overture Maps Foundation, overturemaps.org**: theme "places", CDLA-Permissive-2.0
+(`CDLA-Permissive-2.0.txt`). Whoever shares the data, changed or not, makes the text of that
+licence available with it.
+
+- Rows from Foursquare are under Apache-2.0 (`Apache-2.0.txt`). Their notice is kept:
+  "Copyright 2024 Foursquare Labs, Inc." A copy of the licence goes with the rows, and they are
+  marked as changed.
+- The other datasets we take, each with its licence, are those with `take: true` in
+  `tools/finder/datasets.json`. A dataset that is not on that list is left out and counted.
+- AllThePlaces is left out: its rows come from reading the websites of shops.
+- What is taken: of each place its id, name, categories, country, region, city, postal code,
+  street, position, first website, first telephone number and confidence.
+- How it is changed: only the open countries; places that are closed or under a confidence of 0.6
+  are left out; the publisher's categories are mapped to our own; e-mail addresses are removed;
+  positions are rounded; websites lose query and fragment; the places are sorted into files by
+  square (`tools/finder/place.mjs`).
+- Where it goes: files under `p/finder/` in the platform's file bucket, from which the app shows
+  places to tenants.
+
+**Brønnøysundregistrene (Brreg)**: Norway's register of businesses, NLOD 2.0 (`NLOD-2.0.txt`,
+https://data.norge.no/nlod/en/2.0). The statement the licence asks for: "Contains data under the
+Norwegian licence for Open Government data (NLOD) distributed by Brønnøysundregistrene."
+
+- What is taken: the code of the legal form of one Norwegian business, asked by its number or by
+  name and postal code (https://data.brreg.no/enhetsregisteret/api/).
+- How it is changed: the code is not changed; the platform only derives from it which rule for
+  approaching the business applies.
+- Where it goes: to that rule. The lookup itself stores and logs nothing.
