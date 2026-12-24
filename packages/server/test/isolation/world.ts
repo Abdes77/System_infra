@@ -1261,7 +1261,7 @@ async function buildTenant(
   // A tax registration of that entity (part 15), its VAT number the sentinel. Plain SQL: the entity
   // has no country, so the product would refuse it until a country pack is applied.
   const taxRegistrationId = newId();
-  await asTableOwner(
+  await asBuildOwner(
     seeded.tenantId,
     `insert into tenant.tax_registrations
        (tenant_id, id, legal_entity_id, country, scheme, vat_number, valid_from)
