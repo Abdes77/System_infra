@@ -528,7 +528,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TWS1: chain d, since 2026-12-23T16:17Z
 - TWS11: chain d, since 2026-12-23T16:17Z
 - TWS18: chain a, since 2026-12-23T03:34Z
-- TWS5: chain a, since 2026-12-23T03:34Z
+- TWS5: chain e, since 2026-12-24T21:14Z
 - TWS9: chain a, since 2026-12-23T04:10Z
 
 ## Chains
