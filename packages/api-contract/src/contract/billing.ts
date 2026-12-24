@@ -49,6 +49,11 @@ export const billingStatusSchema = z.object({
    * given only to the billing user.
    */
   portal: z.boolean().optional(),
+  /**
+   * The workspace has a current subscription; while it has none `billing.checkout` sells one, also
+   * after one that ended. Given only to the billing user.
+   */
+  subscribed: z.boolean().optional(),
   /** Who to ask to pay; given to everyone but the billing user, and only when it is known. */
   payer: z.object({ name: z.string(), email: z.string() }).nullable().optional(),
 });

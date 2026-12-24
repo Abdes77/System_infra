@@ -307,6 +307,49 @@ describe('one main action, and the payment page only with something to manage', 
   });
 });
 
+describe('a subscription that ended, without self service', () => {
+  const ended = { portal: true, subscribed: false };
+
+  it.each<StateName>(['active', 'pastDue', 'unpaid', 'shut'])(
+    '%s: "Add payment" is the main action, the payment page stays',
+    async (name) => {
+      as('payer', { ...STATES[name](), ...ended });
+      await open();
+      expect(filled()).toEqual([ADD]);
+      expect(button(PORTAL_BUTTON)?.dataset.variant).toBe('outline');
+      expect(slot('billing-state')).not.toBe(en.billing.page.stateOk);
+      await click(button(ADD));
+      await submit();
+      expect(assign.mock.calls).toEqual([[CHECKOUT]]);
+    },
+  );
+
+  it.each<StateName>(['active', 'card', 'pastDue', 'unpaid', 'shut'])(
+    '%s with a subscription that goes on: only the payment page',
+    async (name) => {
+      as('payer', { ...STATES[name](), portal: true, subscribed: true });
+      await open();
+      expect(filled()).toEqual([PORTAL_BUTTON]);
+      expect(button(ADD)).toBeUndefined();
+    },
+  );
+
+  it('paid again: "received" once the server has the subscription', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    as('payer', { ...paid, ...ended });
+    await open(<BillingPage checkoutDone />);
+    expect(text()).toContain(en.billing.problems.paymentProcessing);
+    expect(button(ADD)).toBeUndefined();
+    as('payer', { ...paid, portal: true, subscribed: true });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    await settle();
+    expect(text()).toContain(en.billing.page.received);
+    expect(slot('billing-state')).toBe(en.billing.page.stateOk);
+  });
+});
+
 describe('the days left of a trial', () => {
   it('counts whole days, rounded up and never below 0', () => {
     const now = new Date('2026-01-10T12:00:00Z');

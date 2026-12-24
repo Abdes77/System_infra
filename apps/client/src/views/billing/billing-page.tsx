@@ -39,6 +39,7 @@ const signatureOf = (status: Status) =>
     status.seats.limit,
     // The first payment also makes the payment customer; the seat limit may stay the same.
     status.portal === false,
+    status.subscribed === false,
   ].join('|');
 
 /** The payment page, "Add payment" and the sentences around them: the billing user's part. */
@@ -117,7 +118,11 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
   const [due, setDue] = useState(false);
   // Without a payment customer nothing was ever paid here. An older server does not say.
   const noCustomer = status.portal === false;
-  const unpaid = trial === 'cardless' || trial === 'ended' || noCustomer;
+  // Nothing is being paid: the server says so, also of a subscription that ended.
+  const unpaid =
+    status.subscribed === undefined
+      ? trial === 'cardless' || trial === 'ended' || noCustomer
+      : !status.subscribed;
   const arrived = !unpaid && terms?.signature !== signature;
   const returning = checkoutDone && !over && !arrived;
   useEffect(() => {
@@ -528,7 +533,9 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
           ? t('page.stateTrial')
           : data.portal === false
             ? t('page.stateNoPayment')
-            : t('page.stateOk');
+            : data.subscribed === false
+              ? t('page.stateNoSubscription')
+              : t('page.stateOk');
   // After an ended trial there are no payment details yet to update.
   const payer = data.payer
     ? t(trial === 'ended' ? 'page.payerTrial' : 'page.payer', {

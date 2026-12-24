@@ -122,8 +122,13 @@ export const billing = {
       state,
       trialEndsAt: trialEndsAt ? iso(trialEndsAt) : null,
       billingUser,
-      // The read `billing.portal` makes; nothing is asked of the payment service.
-      ...(billingUser ? { portal: (await customerOfTenant(t.tenant.id)) !== null } : { payer }),
+      // The reads `billing.portal` and `billing.checkout` make; nothing is asked of the payment service.
+      ...(billingUser
+        ? {
+            portal: (await customerOfTenant(t.tenant.id)) !== null,
+            subscribed: (await subscriptionSeats(t.tenant.id)) !== null,
+          }
+        : { payer }),
     };
   }),
 
