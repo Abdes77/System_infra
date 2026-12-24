@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:47:07Z",
   "runner": "01Mqro96RYMy5BxbNMWA2ouj",
   "lean": false,
-  "current": {
-    "id": "TUI18S13",
-    "phase": "review",
-    "attempt": 1,
-    "base": "312a8f963d4b90f516b0e2bdefc93928353fbce6",
-    "issued": false,
-    "issued_at": "2026-12-24T19:03:18Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI18S01": {
       "status": "done",
@@ -112,11 +103,15 @@
       "review": "applied"
     },
     "TUI18S13": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "pnpm test packages/inbox-widget-client packages/server/test/inbox/widget tools/build/test/widget.test.ts"
-      ]
+      ],
+      "done_at": "2026-12-24T20:55:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI18S14": {
       "status": "todo",
@@ -204,5 +199,6 @@
     "TUI18S25"
   ],
   "watchdog": "trig_01FeMPbbYJnvxAbN4YsPQzWF",
-  "runner_started_at": "2026-12-23T21:47:10Z"
+  "runner_started_at": "2026-12-23T21:47:10Z",
+  "reason": "correct the K6 notes by board orders 412 and 419, and add order 396"
 }

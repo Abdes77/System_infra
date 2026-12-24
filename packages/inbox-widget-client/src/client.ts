@@ -242,6 +242,8 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
   let caughtUp = false;
   /** The stored entry of that moment: when it differs, another tab may have been further since. */
   let storedThen = '';
+  /** The last page held something: behind a message on its way, `cursor` does not cover it. */
+  let beyond = false;
   /** When the last session call was good. */
   let sessionAt = 0;
   /** A new session no messages call has worked with yet: until one does, no check may make another. */
@@ -551,8 +553,10 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     const moved = cursor !== asked;
     const news = list.take(items, moved);
     caughtUp = !moved || items.length < LIST_LIMIT;
+    beyond = items.length > 0;
+    // At the stored place with nothing beyond it: this page or another has shown all of it.
+    if (visible || (!beyond && cursor === store.seen())) list.show();
     // A page closed on the way must not leave an older place than the one stored.
-    if (visible) list.show();
     if (visible && caughtUp) store.see(cursor);
     if (caughtUp) storedThen = storedNow();
     // Repeats behind a message that is stuck are no reason to ask without a pause.
@@ -648,7 +652,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
   /** During a conversation; null without one. */
   const remembered = (): WidgetPeek | null =>
     run?.started && !run.held
-      ? { alive: true, unread: store.seen() !== cursor && list.unread() }
+      ? { alive: true, unread: (beyond || store.seen() !== cursor) && list.unread() }
       : null;
 
   async function look(signal: AbortSignal): Promise<WidgetPeek> {

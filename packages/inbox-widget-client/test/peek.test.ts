@@ -177,6 +177,72 @@ describe('peek: the calls it makes', () => {
     p.client.stop();
   });
 
+  it('what was shown before stays read when only own words follow it', async () => {
+    const w = createWorld();
+    const { storage, first } = await visited(w);
+    await replies(w, first, 3);
+    const shows = w.page({ storage });
+    await shows.open();
+    shows.client.stop();
+    const p = w.page({ storage });
+    p.client.setVisible(false);
+    await p.open();
+    // Another device of the visitor: the place stored here stays where it is.
+    const other = w.page({ storage: memoryStorage(new Map(storage.entries)) });
+    await other.open();
+    await other.say('one more thing');
+    other.client.stop();
+    await w.advance(31 * SECOND);
+    expect(p.texts().at(-1)).toBe('one more thing');
+    expect(await p.client.peek()).toEqual(READ);
+    await w.server.reply(first, 'news', 'member', 'sent');
+    await w.advance(31 * SECOND);
+    expect(await p.client.peek()).toEqual(UNREAD);
+    p.client.stop();
+  });
+
+  it('a reply another tab showed is no news again when that tab goes further', async () => {
+    const w = createWorld();
+    const { storage, first } = await visited(w);
+    const [closed, open] = [w.page({ storage }), w.page({ storage })];
+    await closed.open();
+    closed.client.setVisible(false);
+    await open.open();
+    await w.server.reply(first, 'news', 'member', 'sent');
+    await w.advance(31 * SECOND);
+    expect(closed.texts()).toEqual(['hello', 'news']);
+    await open.say('thanks');
+    await w.advance(4 * SECOND);
+    expect(open.texts()).toEqual(['hello', 'news', 'thanks']);
+    expect(closed.texts()).toEqual(['hello', 'news']);
+    expect(await closed.client.peek()).toEqual(READ);
+    closed.client.stop();
+    open.client.stop();
+  });
+
+  it('a reply behind a message still on its way is unread until it is shown', async () => {
+    const w = createWorld();
+    const { storage, first } = await visited(w);
+    const p = w.page({ storage });
+    await p.open();
+    // Not stored yet: the list's cursor stays before it.
+    const { messageId } = await p.client.send('on its way');
+    await w.advance(4 * SECOND);
+    p.client.setVisible(false);
+    const { seen } = stored(storage);
+    await w.server.reply(first, 'news', 'member', 'sent');
+    await w.advance(31 * SECOND);
+    expect(p.texts()).toContain('news');
+    expect(await p.client.peek()).toEqual(UNREAD);
+    await w.server.store(messageId);
+    await w.advance(31 * SECOND);
+    expect(await p.client.peek()).toEqual(UNREAD);
+    expect(stored(storage).seen).toBe(seen);
+    p.client.setVisible(true);
+    expect(await p.client.peek()).toEqual(READ);
+    p.client.stop();
+  });
+
   it('one that a conversation overtakes answers as the conversation does', async () => {
     const w = createWorld();
     const { storage, first } = await visited(w);
@@ -406,6 +472,24 @@ describe('what was seen', () => {
     expect(stored(storage).seen).not.toBe(seen);
     p.client.stop();
     expect(await w.page({ storage }).client.peek()).toEqual(READ);
+  });
+
+  it('shown in the middle of a walk, nothing is written before its end', async () => {
+    const w = createWorld();
+    const { storage, first } = await visited(w);
+    const p = w.page({ storage });
+    await p.open();
+    p.client.setVisible(false);
+    const { seen } = stored(storage);
+    await replies(w, first, 150);
+    let left = 1;
+    p.wire.via = (kind, go) => (kind === 'list' && left-- <= 0 ? new Promise(() => {}) : go());
+    await w.advance(31 * SECOND);
+    expect(p.messages()).toHaveLength(101);
+    p.client.setVisible(true);
+    expect(stored(storage).seen).toBe(seen);
+    p.client.stop();
+    expect(await w.page({ storage }).client.peek()).toEqual(UNREAD);
   });
 
   it('a second tab that shows it counts too, whichever of them has the newer token', async () => {
