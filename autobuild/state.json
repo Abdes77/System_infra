@@ -4,11 +4,20 @@
   "started_at": "2026-12-23T21:04:00Z",
   "runner": "01Mqro97f7xdwmHy6DMVQo9i",
   "lean": false,
-  "current": null,
+  "current": {
+    "id": "TUI05S00",
+    "phase": "review",
+    "attempt": 1,
+    "base": "2c35c2496e2aeaf97cd7535f528e12a0a8e11d02",
+    "issued": false,
+    "issued_at": "2026-12-24T02:28:47Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI05S00": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescued": true
     },
     "TUI05S01": {
