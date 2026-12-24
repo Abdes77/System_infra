@@ -109,7 +109,7 @@ import { PLATFORM_TEST } from '../isolation-inputs/platform-api.ts';
 import { pickSlots, SCHEDULE_WORLD_RULES, slotsAhead } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
-import { catalogTables, type Fingerprint, whole } from './whole.ts';
+import { catalogPlatformTables, catalogTables, type Fingerprint, whole } from './whole.ts';
 
 export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
 export const APP_HOST = `app.${APP_DOMAIN}`;
@@ -2426,6 +2426,11 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.experiment_units x where x.user_id = $1::uuid',
       'owner',
     ],
+    'platform.ads_pace_tenants': [
+      'x::text',
+      'platform.ads_pace_tenants x where x.tenant_id = $1::uuid',
+    ],
+    'platform.ads_alarms': ['x::text', 'platform.ads_alarms x where x.tenant_id = $1::uuid'],
     'platform.experiment_index': [
       'x::text',
       'platform.experiment_index x where x.tenant_id = $1::uuid',
@@ -2468,6 +2473,7 @@ export const fingerprint = (t: Tenant): Promise<Fingerprint> =>
     () => onHeld('tenant', catalogTables),
     // One entry of each schema the second statement of the reading covers.
     ['auth.organization', 'platform.tenants'],
+    () => onHeld('platform', catalogPlatformTables),
   );
 export { changed, type Fingerprint, partOf } from './whole.ts';
 

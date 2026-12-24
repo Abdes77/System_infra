@@ -7,8 +7,8 @@
 //   isolation_defect  critical, database  300 s   the newest isolation check names a defect
 //   credits_pending   info, platform     3600 s   a computed month not applied 6 days after its end
 //
-// `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s), and one of
-// track TAB2 (`../experiments/figures.ts`):
+// `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s),
+// `ads_wrong_account` of track TADH (`ads-rules.ts`, critical, tenant, 300 s), and one of (`../experiments/figures.ts`):
 //
 //   experiment_figures_missing  warning, platform  3600 s  over 2 % of a test's results never came
 //
@@ -27,6 +27,7 @@ import { dispatchConfigured, type Queue, type WorkerKind } from '@erp/db/queue';
 import { pendingCreditMonths } from '../credits/run.ts';
 import { figuresMissingRule } from '../experiments/figures.ts';
 import { jobsQueueOf } from '../procedures/jobs.ts';
+import { ADS_WRONG_ACCOUNT_RULE } from './ads-rules.ts';
 import {
   type AlertCondition,
   type AlertDeps,
@@ -286,6 +287,7 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   ISOLATION_DEFECT_RULE,
   CREDITS_PENDING_RULE,
   FINDER_CANARY_RULE,
+  ADS_WRONG_ACCOUNT_RULE,
   figuresMissingRule,
 ]);
 

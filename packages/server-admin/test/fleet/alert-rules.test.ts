@@ -239,6 +239,17 @@ describe('the rules', () => {
       ['credits_pending', 'info', 'platform', 3600, { month: 'month' }],
       ['finder_canary_missing', 'warning', 'platform', 3600, {}],
       [
+        'ads_wrong_account',
+        'critical',
+        'tenant',
+        300,
+        {
+          tenantId: 'uuid',
+          platform: ['google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon'],
+          count: 'count',
+        },
+      ],
+      [
         'experiment_figures_missing',
         'warning',
         'platform',

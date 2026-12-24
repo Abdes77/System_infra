@@ -31,6 +31,7 @@ export const STAFF_PERMISSIONS = [
   'totals.manage',
   'advertising.read',
   'advertising.manage',
+  'advertising.money',
 ] as const;
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
@@ -39,8 +40,9 @@ export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
  * `totals.manage` only here); `support` holds the read side and the support sign-in, and sees the background jobs (`jobs.read`) without
  * retrying or discarding them (`jobs.manage`), reads the fleet (`fleet.read`) and acknowledges its
  * alerts and runs the isolation check (`alerts.manage`), reads the tests with real visitors
- * (`experiments.read`) without moving them or switching them off (`experiments.manage`), and sees advertising and lead finding
- * (`advertising.read`) without changing how they run (`advertising.manage`). A name added here for `support` reaches existing
+ * (`experiments.read`) without moving them or switching them off (`experiments.manage`), and sees advertising, its managers,
+ * funds and fees, and lead finding (`advertising.read`) without changing how they run (`advertising.manage`) or their money
+ * (`advertising.money`). A name added here for `support` reaches existing
  * databases through a migration, since the seed never changes a row.
  */
 export const STAFF_ROLES = {

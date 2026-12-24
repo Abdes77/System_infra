@@ -2795,3 +2795,43 @@ For a value of lead finding that holds for all tenants (`packages/server-admin/s
 5. Tests as in `packages/server-admin/test/finder/`: the undo, `changed_since`, a second undo, a role without the
    permission. A test that commits rows in `platform.finder_catalogues`, `finder_changes` or `finder_removals` of `erp_test`
    holds the lock of `packages/db/test/finder-catalogue.ts`, briefly; better roll the transaction back.
+
+## Add a sign-in dialect
+
+A dialect is what an advertising vendor wants otherwise than the standard code flow. A connector without one signs in as before.
+
+1. Read the vendor's page and note address, members, answer and errors in `docs/research/advertising-sign-in.md`, with what is not confirmed.
+2. Add the entry to `OAUTH_DIALECTS` in `packages/server/src/connectors/oauth/dialects.ts` (`clientIdParam`, `codeParam`, `token`, `pkce`, `paramsFromEnv`). A new kind of difference is a new member of `OAuthDialect`, honoured in `flow.ts` and, for the callback's code, `callback.ts`.
+3. A token answer of another shape: write its fixtures first, then the branch in `flow.ts`. No vendor's message goes into an error.
+4. Give the fake vendor the behaviour from the vendor's page, not from the table (`packages/server/test/connectors/ads-fake.ts`), and add cases in `oauth-dialects.test.ts`, with attacks on state, session and repeated parameters.
+5. A new variable of `paramsFromEnv` goes into `.env.example`.
+6. Run `pnpm test packages/server/test/connectors`. `oauth-golden.test.ts` and `oauth-golden.json` must pass unchanged: other connectors sign in as before. A change to sign-in is reviewed independently.
+
+## Add a platform to the advertising door
+
+All files are under `packages/server/src/advertising/transport/` unless named.
+
+1. Add the connector `packages/server/src/connectors/types/<platform>-ads.ts` (API host first, `operations: []`, `clientAuth: 'body'`), export it in `connectors/index.ts`, its texts in the catalogs, its feature key (off) and its variables in `.env.example`.
+2. `platforms.ts`: the entry in `ADS_PLATFORMS` (connector, key, variables, hosts). `wire-types.ts` stays byte for byte as the contract file.
+3. A platform name that the check lists of `4100` and `4101` do not know needs a new additive migration (`amazon` is in them already).
+4. `secrets.ts` (which secrets it has), `request.ts` (download hosts, uploads), `accounts.ts` (every place a request can name an account, object or identity; manager calls), `pacing.ts` (`ADS_APP_RATE`), `reduces.ts` (only what a request alone proves to be a pause or removal).
+5. `reach.ts`: what an account under our manager may ask. **A new path for an account under our manager is added to `transport/reach.ts`, after a look at what its answer can hold; without that nothing leaves.** A new header or id goes into `reach.ts` or `accounts.ts` the same way.
+6. `managers.ts` and `tools/ads/manager-sign-in.mjs`: what kind of credential it is (refresh token or token without an end) and where its redirect goes.
+7. Tests: samples and swapped forms in `packages/server/test/advertising/transport/requests.ts`, one line per sample in `door.test.ts`, then `accounts`, `reach`, `send-wire`, `managed` and `leak` tests, and `packages/server/test/isolation/advertising-transport.test.ts`.
+8. Run `pnpm test packages/server/test/advertising/transport`, `pnpm kpi:k1 --gate` and `pnpm verify`. A change to this folder is reviewed independently.
+
+## Renew a manager credential
+
+**From `setCredential` until the new credential is opened and proven, no managed request of that platform is sent, pauses included.** Check the new value first, do it when nobody needs a pause, and stop the platform before if in doubt: pause the managed campaigns that could overspend, while the old credential still works or on the platform's own screen (this track has no stop switch of its own).
+
+1. Check the value first: the account you sign in with is our manager account, and you know its id. For a Meta system-user token pasted by hand, look at it in Meta's Access Token Debugger: it never expires. `--dry-run` shows the steps and the redirect address and sends nothing.
+2. On your own machine set the sign-in variables of the platform (`docs/HUMAN_TODO.md`, 41-TADH-12) and run, as staff with `advertising.money`:
+
+   `node tools/ads/manager-sign-in.mjs <google|meta|microsoft|tiktok|linkedin> --external-id <id> [--billing-id <id>] --admin https://admin.<domain> [--paste]`
+
+   It asks for your e-mail code and authenticator code, prints the platform's address, takes the answer and prints "stored". It never takes a credential as an argument and writes no file. Microsoft asks for a second factor on its page.
+3. On test hosting set `DEPLOY_MODE`, `APP_ENV`, `TENANT_DOMAIN`, `APP_DOMAIN` and `ADMIN_HOST` too (`.env.example`): with `APP_DOMAIN` alone Meta, TikTok and LinkedIn get a wrong redirect address, and the tool does not warn.
+4. Wait for the job `ads-managers` (the cron run of the client side, about a minute), then look at `advertisingManagers.list`: `state` is `ready`. `advertisingManagers.check` asks for another look. For Meta and TikTok the check is the shape only; `verifiedAt` is set by the first accepted request.
+5. `failed`: read `lastError` (`sign_in_again`, `inbox_mismatch`, `inbox_unreadable`, `bad_shape`, `secrets_unavailable`) and run step 2 again; a temporary failure is retried after 15 minutes.
+
+The key pair is made once with `node tools/ads/manager-key.mjs` (public key in the admin project, private key in the client project and the worker, never the other way round). With a new pair, set again any credential still in state `received`; one already `ready` is sealed with the master key and stays.

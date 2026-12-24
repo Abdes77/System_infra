@@ -17,6 +17,7 @@ import {
   numeric,
   pgSchema,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -1026,6 +1027,143 @@ export const experimentIndex = platformSchema.table(
     check(
       'experiment_index_outcome_check',
       sql`${t.outcome} in ('applied', 'returned', 'no_better', 'no_difference', 'undecided', 'broken', 'declined', 'stopped')`,
+    ),
+  ],
+);
+
+const ADS_PLATFORM_KEYS = sql.raw(
+  "('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon')",
+);
+
+/**
+ * Requests our whole app sent to an advertising platform, per bucket and window (track TADH,
+ * migration 4100): reached by erp_client only through `platform_api.ads_pace_take`.
+ */
+export const adsPace = platformSchema.table(
+  'ads_pace',
+  {
+    platform: text('platform').notNull(),
+    bucket: text('bucket').notNull(),
+    windowStart: at('window_start').notNull(),
+    used: integer('used').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.platform, t.bucket, t.windowStart] }),
+    check('ads_pace_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+    check('ads_pace_bucket_check', sql`char_length(${t.bucket}) between 1 and 120`),
+    check('ads_pace_used_check', sql`${t.used} >= 0`),
+    // On the expression: the clean-up alone uses it, never a statement that names a row.
+    index('ads_pace_window_idx').on(sql`(${t.windowStart} at time zone 'UTC')`),
+  ],
+);
+
+/** One tenant's part of the requests to a platform in a window, of no bucket (migration 4100). */
+export const adsPaceTenants = platformSchema.table(
+  'ads_pace_tenants',
+  {
+    platform: text('platform').notNull(),
+    windowStart: at('window_start').notNull(),
+    tenantId: uuid('tenant_id').notNull(),
+    used: integer('used').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.platform, t.windowStart, t.tenantId] }),
+    check('ads_pace_tenants_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+    check('ads_pace_tenants_used_check', sql`${t.used} >= 0`),
+    index('ads_pace_tenants_window_idx').on(sql`(${t.windowStart} at time zone 'UTC')`),
+  ],
+);
+
+/**
+ * The stop of an account at an advertising platform, or of the whole platform (account `*`), over
+ * all processes (migration 4100): reached by erp_client only through `platform_api.ads_hold_*`.
+ */
+export const adsHolds = platformSchema.table(
+  'ads_holds',
+  {
+    platform: text('platform').notNull(),
+    account: text('account').notNull(),
+    until: at('until').notNull(),
+    safetyUntil: at('safety_until').notNull(),
+    streak: smallint('streak').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.platform, t.account] }),
+    check('ads_holds_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+    check('ads_holds_account_check', sql`char_length(${t.account}) between 1 and 100`),
+    check('ads_holds_streak_check', sql`${t.streak} >= 0`),
+  ],
+);
+
+/**
+ * How often a code happened to a tenant on a day (UTC), the count behind the staff alarm
+ * (migration 4100): written by erp_client only through `platform_api.ads_alarm_note`.
+ */
+export const adsAlarms = platformSchema.table(
+  'ads_alarms',
+  {
+    platform: text('platform').notNull(),
+    tenantId: uuid('tenant_id').notNull(),
+    day: date('day').notNull(),
+    code: text('code').notNull(),
+    count: integer('count').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.platform, t.tenantId, t.day, t.code] }),
+    index('ads_alarms_tenant_idx').on(t.tenantId, t.day),
+    check('ads_alarms_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+    check('ads_alarms_code_check', sql`${t.code} in ('wrong_account')`),
+    check('ads_alarms_count_check', sql`${t.count} >= 1`),
+  ],
+);
+
+/**
+ * Our manager credential at each advertising platform, one row each (track TADH, migration 4101):
+ * encrypted for the client side in `inbox`, sealed by it in `box`, never plain. Staff write the
+ * row; erp_client reaches it only through `platform_api.ads_manager_*`.
+ */
+export const adsManagers = platformSchema.table(
+  'ads_managers',
+  {
+    platform: text('platform').primaryKey(),
+    externalId: text('external_id').notNull(),
+    billingId: text('billing_id'),
+    box: jsonb('box'),
+    inbox: text('inbox'),
+    expiresAt: at('expires_at'),
+    leaseId: uuid('lease_id'),
+    leaseUntil: at('lease_until'),
+    state: text('state').notNull(),
+    lastError: text('last_error'),
+    setBy: uuid('set_by'),
+    setAt: at('set_at'),
+    verifiedAt: at('verified_at'),
+    checkRequestedAt: at('check_requested_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('ads_managers_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+    check('ads_managers_external_id_check', sql`char_length(${t.externalId}) between 1 and 100`),
+    check('ads_managers_billing_id_check', sql`char_length(${t.billingId}) between 1 and 100`),
+    check(
+      'ads_managers_box_check',
+      sql`jsonb_typeof(${t.box}) = 'object' and octet_length(${t.box}::text) <= 65536`,
+    ),
+    check('ads_managers_inbox_check', sql`char_length(${t.inbox}) between 1 and 32768`),
+    check('ads_managers_lease_check', sql`(${t.leaseId} is null) = (${t.leaseUntil} is null)`),
+    check('ads_managers_state_check', sql`${t.state} in ('received', 'ready', 'failed')`),
+    check(
+      'ads_managers_last_error_check',
+      sql`${t.lastError} in ('inbox_mismatch', 'inbox_unreadable', 'sign_in_again', 'bad_shape', 'secrets_unavailable')`,
     ),
   ],
 );

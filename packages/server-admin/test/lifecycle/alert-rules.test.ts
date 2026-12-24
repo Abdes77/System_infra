@@ -311,8 +311,9 @@ describe('the rules of the data lifecycle', () => {
     ]);
     expectText(DELETION_DUE_RULE, conditions[0]?.params ?? {});
 
-    // The default `rules` part of the fleet tick runs these five rules after those of T11D (five),
-    // the canary of track TLFC and the missing figures of track TAB2.
+    // The default `rules` part of the fleet tick runs these five rules after those of T11D (five), the
+    // canary of track TLFC, the foreign advertising account of track TADH and the missing figures of
+    // track TAB2.
     const rules = defaultFleetParts().find((p) => p.name === 'rules');
     const report = await rules?.run({
       now: NOW,
