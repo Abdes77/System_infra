@@ -1,4 +1,4 @@
-// VAT number checks (autobuild/steps/T15KS05.md, docs/design/part-15.md D13 and 4.5, Q15.33):
+// VAT number checks (autobuild/archive/T15K/steps/T15KS05.md, docs/design/part-15.md D13 and 4.5, Q15.33):
 // `checkVatNumber` answers from the tenant's own stored evidence or from VIES, counts each call
 // before it is made, holds a day's cap under concurrent calls, and never shows an answer it did not
 // store; `storedVatCheck` and `vatHistory` only read. The adapters are injected and record their
