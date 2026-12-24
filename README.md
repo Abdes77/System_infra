@@ -288,6 +288,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 8. Pull request 189, TIMPL1, chain d. Deploy: five additive platform migrations 4030, 4031, 4032, 4033, 4034 (4032 and 4034 build an index concurrently, if not exists); no variable, no step by hand
 9. Pull request 190, design of part 50, inspection and preparation (TPREP1 to TPREP7, 97 steps): documents only; lands only after chain D's last reading of its newest repairs, chain d. Deploy: nothing (documents only)
 10. Pull request 193, the queue's lag counts due jobs only (order 268); additions to the design of part 48, chain a. Deploy: nothing
+11. Pull request 194, chain D records: owner question D12 corrected (orders 212, 220) and the design of a document reader outside the server, part 40 section 15: documents only, chain d. Deploy: nothing (documents only)
 
 ## Who builds what
 
@@ -378,7 +379,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - a: last heard from 2026-12-24T07:14Z, orders read 271 of 271; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 271; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-24T07:07Z, orders read 271 of 271; 12 places
-- d: last heard from 2026-12-24T07:20Z, orders read 271 of 271; 14 places
+- d: last heard from 2026-12-24T07:21Z, orders read 271 of 271; 14 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 271; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
