@@ -4,7 +4,7 @@
 // total, and how many tenant tables (from the catalog of the test database), tenant procedures
 // (from the tenant contract, and the portal contract's by their path, `portal.me`) and jobs (from `registerServerJobs()` and `registerStaffJobs()`, through
 // `job-names.ts`) have cases. It passes only with no failed case, no test file that failed to
-// load, and every tenant table, every tenant procedure and every job covered (a job only by a
+// load, a runner that ended well (no unhandled error), and every tenant table, every tenant procedure and every job covered (a job only by a
 // case that ran).
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -69,7 +69,7 @@ export const K1_CONFIG = 'tools/kpi/k1.vitest.config.ts';
 /** Runs the suite, contract tests included, with the JSON reporter and extra environment. */
 const spawnSuite = (env) => (paths, outFile) => {
   const args = ['exec', 'vitest', 'run', `--config=${K1_CONFIG}`, ...paths];
-  spawnSync('pnpm', [...args, '--reporter=json', `--outputFile=${outFile}`], {
+  return spawnSync('pnpm', [...args, '--reporter=json', `--outputFile=${outFile}`], {
     cwd: repoRoot,
     stdio: ['ignore', 'inherit', 'inherit'],
     env: { ...process.env, ERP_CONTRACT: '1', ...env },
@@ -77,19 +77,37 @@ const spawnSuite = (env) => (paths, outFile) => {
 };
 
 /**
+ * What the end of the runner says that its report does not, or null. An error outside every test
+ * (an unhandled rejection) and a runner that stops early leave a report without a failed case; only
+ * the exit code tells. With a failed case or file in the report, exit code 1 says nothing more.
+ */
+export function runnerProblem(ended, seen) {
+  const { status, signal, error } = ended ?? {};
+  if (status === 0) return null;
+  if (error) return `the test runner did not start: ${error.message}`;
+  if (signal) return `the test runner was ended by ${signal}`;
+  const explained = seen.failedFiles.length > 0 || seen.cases.some((c) => c.status === 'failed');
+  if (status === 1 && explained) return null;
+  return `the test runner ended with exit code ${status} (an error outside the cases)`;
+}
+
+/**
  * A run of the suite for `runSuite`, with extra environment (the self-test's K1_FAULT). The
  * cases it saw are kept in `seen`, as `runSuite` removes the report afterwards. `exec` is a seam
- * for the tests: it receives the paths and the report file to write.
+ * for the tests: it receives the paths and the report file to write, and answers how the runner
+ * ended, as `spawnSync` does.
  */
 export function isolationRun(env = {}, exec = spawnSuite(env)) {
-  const seen = { cases: [], failedFiles: [], failures: [] };
+  const seen = { cases: [], failedFiles: [], failures: [], runner: null };
   const run = (paths, outFile) => {
-    exec(paths, outFile);
+    const ended = exec(paths, outFile);
     if (existsSync(outFile)) {
       const report = JSON.parse(readFileSync(outFile, 'utf8'));
       Object.assign(seen, casesOf(report), { failures: failuresOf(report) });
       for (const line of failedLines(report)) console.error(`K1 failed case: ${line}`);
     }
+    seen.runner = runnerProblem(ended, seen);
+    if (seen.runner) seen.failures.push(seen.runner);
   };
   return { run, seen };
 }
@@ -165,10 +183,11 @@ export async function expectedCoverage(root = repoRoot) {
 export function k1Reading(summary, seen, expected) {
   const coverage = coverageOf(seen.cases, expected);
   const jobs = expected.jobs ?? [];
-  const failed = summary.failed + seen.failedFiles.length;
+  const failed = summary.failed + seen.failedFiles.length + (seen.runner ? 1 : 0);
   const detail = [
     `${summary.total} cases, ${summary.failed} failed`,
     ...(seen.failedFiles.length > 0 ? [`${seen.failedFiles.length} test files failed to run`] : []),
+    ...(seen.runner ? [seen.runner] : []),
     `tenant tables covered ${coverage.tables.length} of ${expected.tables.length}`,
     `tenant procedures covered ${coverage.procedures.length} of ${expected.procedures.length}`,
     `tenant jobs covered ${coverage.jobs.length} of ${jobs.length}`,
