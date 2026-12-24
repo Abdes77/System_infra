@@ -56,6 +56,21 @@ describe('stats().due', () => {
     expect(oldestSeconds).toBeLessThan(720);
   });
 
+  it('a pointer written with a past time waits only since it was written', async () => {
+    for (const past of ['-6 years', '-126 years']) {
+      psql('delete from jobs.due', db);
+      pointer(past, '0 seconds');
+      const { count, oldestSeconds } = await due();
+      expect(count).toBe(1);
+      expect(oldestSeconds).toBeLessThan(60);
+    }
+    // Not taken, it becomes lag from then on.
+    psql(`update jobs.due set created_at = now() - interval '11 minutes'`, db);
+    const { oldestSeconds } = await due();
+    expect(oldestSeconds).toBeGreaterThanOrEqual(660);
+    expect(oldestSeconds).toBeLessThan(720);
+  });
+
   it('a pointer planned again for later counts from its new time', async () => {
     pointer('-11 minutes', '-11 minutes');
     expect((await due()).oldestSeconds).toBeGreaterThanOrEqual(660);
@@ -79,7 +94,11 @@ describe('stats().due', () => {
       expect(oldestSeconds).toBeGreaterThanOrEqual((n - 1) * CLAIM_SECONDS);
       expect(oldestSeconds).toBeLessThan(n * CLAIM_SECONDS);
       // The lease ends: the row moves back instead of the clock forward.
-      psql(`update jobs.due set run_at = run_at - interval '${CLAIM_SECONDS} seconds'`, db);
+      psql(
+        `update jobs.due set run_at = run_at - interval '${CLAIM_SECONDS} seconds',
+                             created_at = created_at - interval '${CLAIM_SECONDS} seconds'`,
+        db,
+      );
     }
     expect((await due()).oldestSeconds).toBeGreaterThanOrEqual(12 * CLAIM_SECONDS);
     await q.deleteDue(seqs);
