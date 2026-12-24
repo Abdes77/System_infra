@@ -29,6 +29,7 @@ import {
 } from '@erp/knowledge';
 import { z } from 'zod';
 import { MAX_PAGE_URL } from './crawl.ts';
+import { KnowledgeConflictError } from './errors.ts';
 import { type ProfileInput, readProfile, saveProfile } from './profile.ts';
 
 export interface PageRead {
@@ -215,6 +216,9 @@ export function onPageRead(page: PageRead, from: 'website' | 'public'): PageFind
   });
 }
 
+/** The finds are joined again at most this often because the profile changed meanwhile. */
+const MAX_JOINS = 3;
+
 /** What `saveProfile` takes as the address of a value. */
 const sourceUrl = z.url({ protocol: /^https?$/, normalize: true }).max(MAX_PAGE_URL);
 
@@ -236,9 +240,25 @@ async function readFinds(db: TenantDb): Promise<PageFound[]> {
 /**
  * Joins what all read pages of the tenant gave into its profile. Resolves to the names of the
  * fields that were written and to the questions pages that differ raise. Safe to run twice: the
- * same finds again write nothing.
+ * same finds again write nothing. A profile that changed while they were joined is joined anew:
+ * two readings of a tenant may end at once, and the public page's must not replace what the own
+ * website's has just written.
  */
 export async function saveFinds(
+  db: TenantDb,
+  actor: Actor,
+): Promise<{ changed: string[]; questions: readonly MergeQuestion[] }> {
+  for (let joins = 1; ; joins += 1) {
+    try {
+      return await joinFinds(db, actor);
+    } catch (error) {
+      if (!(error instanceof KnowledgeConflictError) || joins === MAX_JOINS) throw error;
+    }
+  }
+}
+
+/** One joining, into the profile as it was read here; `KnowledgeConflictError` when it has changed. */
+async function joinFinds(
   db: TenantDb,
   actor: Actor,
 ): Promise<{ changed: string[]; questions: readonly MergeQuestion[] }> {
@@ -254,10 +274,12 @@ export async function saveFinds(
   );
   const names = Object.keys(input);
   if (names.length === 0) return { changed: [], questions };
-  const { version, kept } = await saveProfile(db, actor, input as ProfileInput);
+  const { version, kept } = await saveProfile(db, actor, input as ProfileInput, {
+    expectedVersion: before.version,
+  });
   return {
     changed: version === before.version ? [] : names.filter((name) => !kept.includes(name)),
-    // What a person or an answer said meanwhile, or a person cleared, is not asked again.
+    // What a person cleared is not asked again.
     questions: questions.filter(({ field }) => !kept.includes(field)),
   };
 }

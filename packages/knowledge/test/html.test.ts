@@ -182,6 +182,13 @@ describe('extractPage, for the business profile', () => {
     expect(contacts.at(-1)?.value).toBe('1000039');
   });
 
+  it('looks at 2,000 links of that kind and no further', () => {
+    const empty = (count: number) => '<a href="tel:">x</a>'.repeat(count);
+    const link = '<a href="tel:+4684650041">Call</a>';
+    expect(read(empty(1_999) + link).contacts).toHaveLength(1);
+    expect(read(empty(2_000) + link).contacts).toEqual([]);
+  });
+
   it('gives the language of the page and the name of its site', () => {
     const named = read(
       `<html lang=" sv-SE "><head><meta property="og:site_name" content=" Exempel &amp; Co ">

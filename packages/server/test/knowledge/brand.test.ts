@@ -313,6 +313,26 @@ describe('a reading of a confirmed website', () => {
     ]);
   });
 
+  it.each([
+    ['its text', '', `<p>${'x'.repeat(11_999)}\u{1f3e0}</p>`],
+    ['its title', `<title>${'x'.repeat(199)}\u{1f3e0}</title>`, ''],
+    ['a title of many blanks', `<title>x${' '.repeat(1_998)}\u{1f3e0}</title>`, ''],
+    ['its description', `<meta name="description" content="${'x'.repeat(499)}\u{1f3e0}">`, ''],
+  ])('reads a page although %s is cut inside a character', async (_name, head, body) => {
+    const t = await tenant();
+    await serve({ '/': html(page(head, `${body}<p>${fill('Vi lägger tak. ', 400)}</p>`)) });
+    const source = await website(t);
+    await crawl(t, source);
+    expect(await readSource(t.db, source)).toMatchObject({ status: 'ready', pagesFound: 1 });
+    const [event] = await asMigrator<{ payload: Record<string, unknown> }>(
+      t,
+      `select payload from tenant.outbox
+        where tenant_id = $1::uuid and topic = 'knowledge.page.changed'`,
+    );
+    const { title, description, text } = event?.payload ?? {};
+    expect([title, description, text].join('')).toMatch(/x\s?\ufffd/);
+  });
+
   it('leaves what a person wrote or cleared, and raises no question about it', async () => {
     const t = await tenant();
     await serve({
@@ -392,6 +412,34 @@ describe('a reading of a confirmed website', () => {
     await crawl(t, await website(t));
     expect((await pagesOf(t))['/kampanj']?.found?.fields).not.toHaveProperty('colors');
     expect((await profileOf(t)).fields['colors']?.[0]).toEqual(['#0b5d3b']);
+  });
+});
+
+describe('a reading of a confirmed public page', () => {
+  it('gives finds as a public one, asks for no sheet and says so to the extraction', async () => {
+    const t = await tenant();
+    const body = `<p>${fill('Vi lägger tak. ', 400)}</p><a href="tel:+4684650041">Ring</a>`;
+    const site = await serve({
+      '/': html(page(sheet('/site.css'), body)),
+      '/site.css': css('body{background:#0b5d3b}'),
+    });
+    const source = await website(t);
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.knowledge_sources set kind = 'public_page' where tenant_id = $1::uuid`,
+        [tx.tenantId],
+      ),
+    );
+    await crawl(t, source);
+    expect(askedFor(site, '.css')).toEqual([]);
+    expect((await pagesOf(t))['/']).toMatchObject({ found: { from: 'public' }, pictures: [] });
+    expect((await profileOf(t)).fields['phone']).toEqual(['+46 8 465 00 41', 'public', at('/')]);
+    const events = await asMigrator<{ payload: Record<string, unknown> }>(
+      t,
+      `select payload from tenant.outbox
+        where tenant_id = $1::uuid and topic = 'knowledge.page.changed'`,
+    );
+    expect(events.map((e) => e.payload['origin'])).toEqual(['public']);
   });
 });
 
@@ -554,6 +602,73 @@ describe('saveFinds', () => {
     expect(await profileOf(t)).toEqual({ version: 1, fields });
   });
 
+  it('leaves out a page that waits to be read again', async () => {
+    const t = await tenant();
+    await seed(t, 'website', true, { phone: { value: '+46 8 465 004 01' } });
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.knowledge_crawl_pages set state = 'queued' where tenant_id = $1::uuid`,
+        [tx.tenantId],
+      ),
+    );
+    expect(await saveFinds(t.db, t.actor())).toEqual({ changed: [], questions: [] });
+    expect(await profileOf(t)).toEqual({ version: null, fields: {} });
+  });
+
+  /** Runs `what` each time `saveFinds` has read the profile, its second read, and before it writes. */
+  function afterProfileRead(t: KnowledgeTenant, what: () => Promise<void>) {
+    const read = t.db.read.bind(t.db);
+    let reads = 0;
+    let busy = false;
+    vi.spyOn(t.db, 'read').mockImplementation(async (fn) => {
+      const answer = await read(fn);
+      if (busy) return answer;
+      reads += 1;
+      if (reads % 2 === 0) {
+        busy = true;
+        await what();
+        busy = false;
+      }
+      return answer;
+    });
+  }
+
+  it('joins again when the website writes the profile while a public page is joined', async () => {
+    const t = await tenant();
+    await seed(t, 'public_page', true, {
+      phone: { value: '+46 8 465 004 02' },
+      email: { value: 'info@exempel.example' },
+    });
+    // The website's reading ends right after the public page's has read the profile.
+    let joined = 0;
+    afterProfileRead(t, async () => {
+      joined += 1;
+      if (joined > 1) return;
+      await seed(t, 'website', true, { phone: { value: '+46 8 465 004 01' } });
+      await saveFinds(t.db, t.actor());
+    });
+    expect((await saveFinds(t.db, t.actor())).changed).toEqual([]);
+    expect(joined).toBe(2);
+    expect((await profileOf(t)).fields).toEqual({
+      phone: ['+46 8 465 004 01', 'website', expect.any(String)],
+      email: ['info@exempel.example', 'public', expect.any(String)],
+    });
+  });
+
+  it('gives up when the profile changes at every joining', async () => {
+    const t = await tenant();
+    await seed(t, 'website', true, { phone: { value: '+46 8 465 004 01' } });
+    let joined = 0;
+    afterProfileRead(t, async () => {
+      joined += 1;
+      const legalName = { value: `Exempel ${joined} AB`, from: 'person' } as const;
+      await saveProfile(t.db, t.actor(), { legalName });
+    });
+    await expect(saveFinds(t.db, t.actor())).rejects.toThrow('conflict');
+    expect(joined).toBe(3);
+    expect((await profileOf(t)).fields).not.toHaveProperty('phone');
+  });
+
   it('leaves out a field the profile would refuse and saves the others', async () => {
     const t = await tenant();
     await seed(t, 'website', true, {
@@ -569,8 +684,15 @@ describe('saveFinds', () => {
 
 describe('the style sheets of the start page', () => {
   const RED = '.top{background:#cc0033}';
+  /** What a refused sheet says: another part of the page, so the next sheet does not hide it. */
+  const BLUE = '.bar{background:#0000cc}';
   const two = (first: string) =>
-    html(page(sheet(first) + sheet('/ok.css'), '<header class="top">x</header>'));
+    html(
+      page(
+        sheet(first) + sheet('/ok.css'),
+        '<header class="top">x</header><header class="bar">x</header>',
+      ),
+    );
   const colors = async (t: KnowledgeTenant) => (await profileOf(t)).fields['colors']?.[0];
 
   it.each([
@@ -592,15 +714,15 @@ describe('the style sheets of the start page', () => {
       'behind a redirect',
       () => ({ status: 302, headers: { location: '/moved.css', 'content-type': 'text/css' } }),
     ],
-    ['of 5 MB', () => css(fill('.top{background:#0000cc}', 5 * MIB))],
-    ['that is no style sheet', () => css('.top{background:#0000cc}', 'text/html')],
+    ['of 5 MB', () => css(fill(BLUE, 5 * MIB))],
+    ['that is no style sheet', () => css(BLUE, 'text/html')],
     ['that is not there', () => ({ status: 404 })],
   ])('one %s gives no colours, the next one does', async (_name, reply) => {
     const t = await tenant();
     const site = await serve({
       '/': two('/bad.css'),
       '/bad.css': reply,
-      '/moved.css': css('.top{background:#0000cc}'),
+      '/moved.css': css(BLUE),
       '/ok.css': css(RED),
     });
     const source = await website(t);
@@ -608,6 +730,13 @@ describe('the style sheets of the start page', () => {
     expect(askedFor(site, '.css').map((call) => call.url)).toEqual([at('/bad.css'), at('/ok.css')]);
     expect(await colors(t)).toEqual(['#cc0033']);
     expect(await readSource(t.db, source)).toMatchObject({ status: 'ready', pagesFound: 1 });
+  });
+
+  it('both give their colours when neither is refused', async () => {
+    const t = await tenant();
+    await serve({ '/': two('/blue.css'), '/blue.css': css(BLUE), '/ok.css': css(RED) });
+    await crawl(t, await website(t));
+    expect((await colors(t)) as string[]).toHaveLength(2);
   });
 
   it('are three at most, of 512 kB together, each call with what is left', async () => {
@@ -666,6 +795,71 @@ describe('the style sheets of the start page', () => {
     expect(await readSource(t.db, source)).toMatchObject({ status: 'ready', pagesFound: 2 });
     expect(await colors(t)).toEqual(['#0b5d3b']);
   }, 40_000);
+
+  it('never answering, wait at most 6 s together although the slice has room for more', async () => {
+    const t = await tenant();
+    const site = await serve({
+      '/': html(page(['/a.css', '/b.css', '/c.css'].map(sheet).join(''), '<p>x</p>')),
+      '/a.css': { hang: true },
+      '/b.css': { hang: true },
+      '/c.css': { hang: true },
+    });
+    const source = await website(t);
+    const started = performance.now();
+    await crawl(t, source);
+    // 6 s of waiting; two sheets at 5 s each would be 10.
+    expect(performance.now() - started).toBeLessThan(9_000);
+    const waits = askedFor(site, '.css').map((call) => call.policy.timeoutMs ?? 0);
+    expect(waits[0]).toBe(5_000);
+    expect(waits.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(6_000);
+    expect(await readSource(t.db, source)).toMatchObject({ status: 'ready', pagesFound: 1 });
+  }, 30_000);
+
+  /** One slice over a start page of `size` characters that answers after `ms`; its outcomes. */
+  async function slice(options: {
+    timeoutMs: number;
+    limits: CrawlJobOptions['limits'];
+    size?: number;
+    ms?: number;
+  }) {
+    const reply = html(page('', `<p>x</p><!--${fill('x', options.size ?? 0)}-->`));
+    const site = await serve({
+      '/': () => new Promise((done) => setTimeout(() => done(reply), options.ms ?? 0)),
+      '/ok.css': css(RED),
+    });
+    const start = siteOf(SITE_URL);
+    if (start === null) throw new Error('no site');
+    const outcomes: PageOutcome[] = [];
+    await crawlSlice(
+      start,
+      {
+        queued: async () => [],
+        fetched: async () => outcomes.length,
+        known: async () => outcomes.length,
+        record: async (_page, outcome) => outcomes.push(outcome),
+      },
+      {
+        gate: site.gate,
+        policy: { ...sitePolicy(start), timeoutMs: options.timeoutMs },
+        userAgent: 'VanyreBot/1.0',
+        styles: () => [at('/ok.css')],
+        limits: { ...options.limits },
+      },
+    );
+    return outcomes.map((o) => (o.state === 'read' ? o.styles : o));
+  }
+
+  it('count by their own time and size, not by those of a page', async () => {
+    // The sheet's 5 s fit what is left of the slice, a page's 7 s would not.
+    expect(await slice({ timeoutMs: 7_000, limits: { sliceMs: 8_500 }, ms: 700 })).toEqual([[RED]]);
+    // Its 512 kB fit what is left, a page's 2 MiB would not.
+    const limits = { maxBytes: 2 * MIB + 1_000 };
+    expect(await slice({ timeoutMs: 5_000, limits, size: 200_000 })).toEqual([[RED]]);
+  });
+
+  it('that no longer fit the slice leave the page recorded without them', async () => {
+    expect(await slice({ timeoutMs: 1_000, limits: { sliceMs: 2_500 }, ms: 700 })).toEqual([[]]);
+  });
 
   it('are refused by the gate whatever the caller names, and a failing caller costs no page', async () => {
     const site = await serve({ '/': html(page('', '<p>x</p>')), '/ok.css': css(RED) });
@@ -866,27 +1060,35 @@ describe('hostile pages', () => {
   });
 
   it('finds over 64 KiB lose their addresses elsewhere first, then the end of the longest field', async () => {
-    const wide = (i: number) => `${String(i)}${'\u{1f3e0}'.repeat(98)}`;
+    /** 200 characters of three bytes each, another text for each number. */
+    const wide = (i: number) => `${String(i).padStart(3, '0')}${'\u6f22'.repeat(196)}`;
     const structured = Array.from({ length: 5 }, (_, i) => ({
       '@type': 'Store',
       url: SITE_URL,
       name: wide(i),
       legalName: wide(i),
+      email: `${'m'.repeat(60)}${i}@${`${'d'.repeat(60)}.`.repeat(2)}example`,
+      telephone: `+46 8 465 00 4${i}`,
+      openingHours: ['00:01-05:00', '06:00-11:00', '12:00-23:00'].map((time) => `Mo-Su ${time}`),
       address: {
         streetAddress: [wide(i), wide(i + 10), wide(i + 20)],
-        postalCode: String(i),
-        addressLocality: '\u{1f3e0}'.repeat(50),
+        postalCode: `1234${i}`,
+        addressLocality: wide(i + 30).slice(0, 100),
+        addressRegion: wide(i + 40).slice(0, 100),
       },
+      sameAs: Array.from(
+        { length: 4 },
+        (_, k) => `https://www.facebook.com/pages/${'s'.repeat(120)}/${'t'.repeat(110)}${i}${k}`,
+      ),
     }));
-    const address = `https://${SITE_HOST}/${'q'.repeat(250)}`;
     const links = Array.from(
       { length: 40 },
-      (_, i) => `<a href="https://a${i}.example/${'l'.repeat(270)}">x</a>`,
+      (_, i) => `<a href="https://a${i}.example/${'l'.repeat(280)}">x</a>`,
     );
     const finds = onPageRead(
       {
         url: SITE_URL,
-        address,
+        address: at(`/${'\u6f22'.repeat(300 - at('/').length)}`),
         html: page('', links.join('')),
         structured,
         contacts: [],
@@ -901,7 +1103,13 @@ describe('hostile pages', () => {
       [JSON.stringify(storedFound(finds))],
     );
     expect(Number(size?.bytes)).toBeLessThanOrEqual(65_536);
-    expect(finds.found.fields.address?.length).toBeGreaterThan(0);
+    // Cut no further than needed, and the longest field only.
+    expect(Number(size?.bytes)).toBeGreaterThan(63_000);
+    expect(finds.outside).toEqual([]);
+    const { social = [], names, address } = finds.found.fields;
+    expect(social.length).toBeGreaterThan(5);
+    expect(social.length).toBeLessThan(20);
+    expect([names?.length, address?.length]).toEqual([5, 5]);
   });
 
   it('gives no colours and no pictures of a public page', () => {
@@ -916,6 +1124,35 @@ describe('hostile pages', () => {
     expect(found).toMatchObject({ from: 'public', fields: { phone: [{ url: SITE_URL }] } });
     expect(found.fields).not.toHaveProperty('colors');
     expect(pictures).toEqual([]);
+  });
+
+  /** What the start page with this body gives, read as the job reads it. */
+  const findsOf = (body: string) => {
+    const { structured, contacts } = extractPage(body, SITE_URL);
+    return onPageRead(
+      { url: SITE_URL, address: SITE_URL, html: body, structured, contacts, styles: [] },
+      'website',
+    );
+  };
+
+  it('reads the footer of a long page, but no more than 20,000 lines', () => {
+    const footer = '<p>Telefon: 08-465 004 12</p>';
+    const text = `<p>${fill('Vi lägger tak. ', 60_000)}</p>`;
+    expect(findsOf(page('', text + footer)).found.fields).toHaveProperty('phone');
+    const lines = (count: number) => fill('<p>x</p>', count * 8) + footer;
+    expect(findsOf(page('', lines(19_000))).found.fields).toHaveProperty('phone');
+    expect(findsOf(page('', lines(20_001))).found.fields).not.toHaveProperty('phone');
+  });
+
+  it('takes pictures of the site itself only', () => {
+    const { pictures } = findsOf(
+      page(
+        '',
+        `<header><a href="/"><img src="https://${OFF_SITE_HOST}/logo.png" alt="logo"></a></header>
+         <img src="https://${OFF_SITE_HOST}/a.jpg"><img src="https://${TWIN_HOST}/b.jpg"><img src="/c.jpg">`,
+      ),
+    );
+    expect(pictures.map((p) => p.src)).toEqual([`https://${TWIN_HOST}/b.jpg`, at('/c.jpg')]);
   });
 
   // ---------- time ----------

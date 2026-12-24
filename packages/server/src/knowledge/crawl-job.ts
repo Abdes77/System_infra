@@ -264,6 +264,10 @@ function pageStore(ctx: JobContext, source: SourceRow, profile: boolean): CrawlP
   };
 }
 
+/** Half of a character pair, which the database refuses in JSON: a text cut inside one ends on it. */
+const HALF_PAIR = /\p{Surrogate}/gu;
+const whole = (text: string) => text.replaceAll(HALF_PAIR, '\ufffd');
+
 /**
  * The change that records one page: its row, its new links and its events; with `finds` (null: the
  * page gives none) also what it says for the profile.
@@ -343,9 +347,10 @@ function pageChange(
             urlHash: page.urlHash,
             contentHash: outcome.contentHash,
             url: outcome.finalUrl,
-            title: outcome.content.title,
-            description: outcome.content.description,
-            text: outcome.content.text,
+            title: outcome.content.title === null ? null : whole(outcome.content.title),
+            description:
+              outcome.content.description === null ? null : whole(outcome.content.description),
+            text: whole(outcome.content.text),
             origin: source.kind === 'public_page' ? 'public' : 'website',
             audience: 'public',
             fileId: null,
