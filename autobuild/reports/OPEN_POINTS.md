@@ -74,3 +74,12 @@ Written by the orchestrator from each closed step's report and review; read by T
 - A person who may customize sees the five types in the builder's list of types without `ledger.core` (types carry no feature key; read, not tested). For T18LS21 to judge.
 - `ledger_line.partner` blocks the removal of a company a line names (also a draft line). For T18LS21 and the documents (T18LS26).
 - T18LS06 (review, by reading): a receipt cannot be attached to a journal entry once it is posted, because `attachments` is part of the posted record. For T18LS26: a line in `docs/OPEN_QUESTIONS.md` with the default "attach before posting; a posted entry stays as it is".
+
+## Review rule of 24 December (order 231)
+- Looked at the reviews of all 12 closed steps: each ran the step's tests; 3 to 4 minutes and no attempt to break anything: T18LS05 and T18LS13. Both are reviewed again in the next gap, with one report `autobuild/reports/T18Lsecond.review.md`. The rule goes into the briefs of the open steps in the same gap.
+- Unsteady "TSCH attack 10" and the merge of T15DS07/T15DS08 (writeComputed, links, numbering, `system read 7`) wait for the same gap.
+
+## Notes for the next merge of main (chain session, 24 December 06:34; main 6eb2b25d1)
+- Order 255: after the merge read `fingerprint` in `packages/server/test/isolation/world.ts`: it must be main's, whole, with only our fixtures added to the file; a silent join can return before the tenant tables are read, and K1 then compares nothing. Look back once: did our merges of main or T15D already do this? `pnpm kpi:k1` needs `--gate`, or its last line read.
+- Order 250: after the merge, before any run: `git diff <merged head> origin/main --stat`, and for every file that was in conflict read what was removed from main's side; explain each line in the merge note or put it back.
+- Order 261: `packages/server/test/sso/entry.test.ts` "the code is mailed only once the answer has been sent" is red by chance on main; main's own, not ours.

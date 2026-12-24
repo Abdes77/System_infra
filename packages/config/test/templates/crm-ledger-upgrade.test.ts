@@ -1,7 +1,7 @@
 // The CRM template's ledger types arrive by an upgrade (step T18LS06; docs/design/part-18.md 3.4):
 // a tenant on the CRM version before them, with a field of its own on `company`, is planned onto the
-// full template. The plan has no issue and adds the five types with their fields. Apart from the
-// rules on the new types (none before T18LS17) nothing of the tenant changes.
+// full template. The plan has no issue and adds the five types with their fields and the role
+// `finance` (T18LS17). Apart from the rules on the new types nothing of the tenant changes.
 import { join } from 'node:path';
 import {
   type ConfigDoc,
@@ -37,11 +37,14 @@ const OWN_FIELD = '0190f300-0000-7000-8000-000000018901';
 const typeIdOf = (o: ConfigObject): string | undefined => (o.body as { typeId?: string }).typeId;
 const isLedger = (o: ConfigObject) => LEDGER.has(o.id) || LEDGER.has(typeIdOf(o) ?? '');
 
-/** The CRM document as it was before this step: without the five types, their fields and rules. */
+/** The role that arrived with the ledger's rules (T18LS17). */
+const isFinance = (o: ConfigObject) => o.kind === 'role' && o.key === 'finance';
+
+/** The CRM document as it was before: without the five types, their fields, rules and `finance`. */
 const before: ConfigDoc = {
   ...full,
   objects: full.objects
-    .filter((o) => !isLedger(o))
+    .filter((o) => !isLedger(o) && !isFinance(o))
     .map((o) => {
       if (o.kind !== 'role') return o;
       const body = o.body as { rules: Record<string, unknown> };
@@ -97,7 +100,7 @@ describe('the CRM upgrade that brings the ledger types', () => {
     ).toEqual(LEDGER_KEYS);
     expect(added.map((i) => i.id).sort()).toEqual(
       full.objects
-        .filter(isLedger)
+        .filter((o) => isLedger(o) || isFinance(o))
         .map((o) => o.id)
         .sort(),
     );

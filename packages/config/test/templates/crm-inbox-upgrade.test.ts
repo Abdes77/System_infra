@@ -123,7 +123,8 @@ describe('the CRM upgrade that brings the inbox types', () => {
       required: true,
       onDelete: 'block',
     });
-    for (const role of target.doc.objects.filter((o) => o.kind === 'role')) {
+    // `finance` (T18LS17) holds the ledger's types only.
+    for (const role of target.doc.objects.filter((o) => o.kind === 'role' && o.key !== 'finance')) {
       const rules = (role.body as { rules: Record<string, unknown> }).rules;
       for (const id of INBOX_IDS) expect(Object.keys(rules)).toContain(id);
     }
@@ -220,7 +221,7 @@ describe('the inbox types of the CRM template', () => {
       Object.fromEntries(
         ['read', 'create', 'update', 'delete'].filter((a) => a in rule).map((a) => [a, rule[a]]),
       );
-    const roles = full.objects.filter((o) => o.kind === 'role');
+    const roles = full.objects.filter((o) => o.kind === 'role' && o.key !== 'finance');
     expect(roles.length).toBe(3);
     for (const role of roles) {
       const rules = (role.body as { rules: Record<string, Record<string, unknown>> }).rules;

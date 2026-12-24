@@ -215,7 +215,7 @@ describe('templates', () => {
     ]);
   });
 
-  it('crm has the seventeen record types, three on tables, and three roles', () => {
+  it('crm has the seventeen record types, three on tables, and four roles', () => {
     const t = readTemplate(folders.find((f) => f.endsWith('/crm')) as string);
     const doc = parseConfigDoc(t.doc);
     const types = doc.objects.filter((o) => o.kind === 'record_type');
@@ -255,7 +255,7 @@ describe('templates', () => {
         .filter((o) => o.kind === 'role')
         .map((o) => o.key)
         .sort(),
-    ).toEqual(['admin', 'sales', 'viewer']);
+    ).toEqual(['admin', 'finance', 'sales', 'viewer']);
     const deal = types.find((o) => o.key === 'deal');
     const stage = doc.objects.find(
       (o) =>
