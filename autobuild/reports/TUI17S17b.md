@@ -112,3 +112,9 @@ Skipped:
 - Not run, as ordered: the full verify, K1, K2. Not run either: the rest of `pnpm test:a11y` and of the browser suite.
 - Not checked: the opened conversation above the phone's bottom bar (acme has the side menu), Safari, a real phone and its keyboard, a screen reader, dark colours.
 - No `docs/HUMAN_TODO.md` entry: nothing is needed from a person.
+
+## In the main tree (added by the orchestrator, 24 December 2026)
+
+Built in a side worktree, applied here on top of the reviewed steps before it. Browser project, all of `packages/runtime/test`, `packages/blocks/test`, `packages/i18n` and `apps/client/test`: Test Files 213 passed (213); Tests 3450 passed (3450);
+
+Shell before: 325.43 kB. Shell after: 325.46 kB. At most 323.4 for the closed track (main alone at ad16bedf9 is 319.4); S18 brings it below that. Numbers further up are from before main was merged.
