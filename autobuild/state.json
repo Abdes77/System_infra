@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-18T10:19:56Z",
   "runner": "016VpDmnininh7rx8XVdjQzT",
   "lean": true,
@@ -151,5 +151,6 @@
   ],
   "watchdog": "trig_01CXZZqDapvmx32a23znQqxS",
   "runner_started_at": "2026-12-18T10:20:00Z",
-  "taken_over_at": "2026-12-24T04:03:43Z"
+  "taken_over_at": "2026-12-24T04:03:43Z",
+  "reason": "account pause until 29 December 2026 16:00 UTC; the merged tree lands first, S08 and S09 follow"
 }
