@@ -31,7 +31,7 @@ Steps are a first cut; the chain that designs a part corrects them. The six part
 | 56 | Showroom, customer portal, marketplace and auctions between companies | A | 7 | 100 | 0.30 |
 | 57 | Figures and advice | C | 9 | 106 | 0.32 |
 
-Together 909 steps, 2.8 weeks of one account's usage. Parts 49, 53, 55 and 57 as designed on 23 December 2026, their screens included; the other six are still the first cut.
+Together 909 steps, 2.8 weeks of one account's usage. Parts 49, 53, 55 and 57 as designed, their screens included.
 
 ## Rules for every design of these parts
 
@@ -51,7 +51,7 @@ As `docs/plan/OWNER_PLAN_2026-12-22.md`, "How a new part starts": each part is h
 
 ## Added the same day: part 58, posting on a company's channels
 
-`docs/REQUIREMENTS.md` section 25. Home: chain A. First cut: 8 tracks, 80 steps, 0.24 weeks of one account (`autobuild/tracks/part-58.json`). It stands on what exists: the sign-ins and adapters of advertising (part 41) for Meta, LinkedIn, TikTok and Google, the inbox channels (part 36) for comments, the knowledge base (part 45), the versions and guards of parts 43 and 44 for the automatic mode, and the kinds of post as data that an industry pack (part 48) can add to. It is used by the company itself, unlike advertising. It starts as the other parts do: held until its design is in the lane.
+`docs/REQUIREMENTS.md` section 25. Home: chain A. First cut: 8 tracks, 80 steps; as designed (`docs/design/part-58.md`): 17 tracks, 196 steps with their screens, about 0.59 weeks of one account (`autobuild/tracks/part-58.json`). It stands on what exists: the sign-ins and adapters of advertising (part 41) for Meta, LinkedIn, TikTok and Google, the inbox channels (part 36) for comments, the knowledge base (part 45), the versions and guards of parts 43 and 44 for the automatic mode, and the kinds of post as data that an industry pack (part 48) can add to. It is used by the company itself, unlike advertising. It starts as the other parts do: held until its design is in the lane.
 
 ## Changed on 23 December 2026: the order of starting
 
