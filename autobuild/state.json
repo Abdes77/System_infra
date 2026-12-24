@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:02:25Z",
   "runner": "01Mqro976GX6bw2K7HWqg7i7",
   "lean": true,
-  "current": {
-    "id": "TUI09S05a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "cb36ff0b3743d02fb51a3f290f727c2aaa160deb",
-    "issued": false,
-    "issued_at": "2026-12-24T08:00:57Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI09S01": {
       "status": "done",
@@ -112,8 +103,12 @@
       "attempts": 0
     },
     "TUI09S05a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T09:07:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -139,5 +134,6 @@
     "TUI09S19"
   ],
   "watchdog": "trig_01HJH9MDiamHTFXoEdTGRYHh",
-  "runner_started_at": "2026-12-23T21:02:29Z"
+  "runner_started_at": "2026-12-23T21:02:29Z",
+  "reason": "orders 284, 286, 293 between steps"
 }
