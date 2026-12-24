@@ -10,8 +10,8 @@ The repository's typecheck leaves test files out, so check yours with a command 
 `mkdir -p .tmp && printf '%s' '{"extends":"../tsconfig.base.json","compilerOptions":{"types":["node"]},"files":["../packages/server/test/intake/sources/google-sheets.test.ts"]}' > .tmp/google-ts-TIMPVGS07.json && pnpm exec tsc --noEmit -p .tmp/google-ts-TIMPVGS07.json`
 
 **The code exists.** The first attempt finished it: 83 tests passed, KIMP20 to KIMP22 at 0. It was refused because it changed connectors/call.ts, which was protected, and its full run was red.
-All of it is in `autobuild/handoff/TIMPVG/s07.patch`: put the tree in that state (`git status` first; what the replan left in the tree is part of it), read it against this brief as a critic, repair what
-is wrong, then do "The cleaning" below. The old report: `git show HEAD:autobuild/reports/TIMPVGS07.md`; take over what still holds, its figures and red tests too. Delete the patch file at the end.
+All of it, the change of call.ts too, is in the working tree, uncommitted (`git status`). Read it against this brief as a critic, repair what is wrong, then do "The cleaning" below.
+The old report: `git show HEAD:autobuild/reports/TIMPVGS07.md`; take over what still holds, its figures and red tests too.
 **No full `pnpm verify` in this step**: the full run of TIMPVGS08 covers it, and its gate looks for the test files of both sources, of the cells, of the connectors and call.test.ts in it. Stop what you started.
 
 **Reviewer.** You did not see the work and you are asked to break it. Your first subject is the change of `connectors/call.ts`, code that takes secrets out of answers. RUN, and give each point a line in your report:
