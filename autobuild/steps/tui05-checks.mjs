@@ -1,23 +1,29 @@
 // Checks of the plan of track TUI05, used by the gates in autobuild/plan.json and by the builders.
 // No builder edits it. Everything is `node autobuild/steps/tui05-checks.mjs <command> …`:
-//   verify <step id>          runs the full `pnpm verify` in one of two machine-wide places. Writes .tmp/<step>-tree.json (the
+//   verify <step id>          runs the full `pnpm verify`, in both machine-wide places, so nothing heavy beside it. Writes .tmp/<step>-tree.json (the
 //                             content of every changed file at the start), .tmp/<step>-verify.log (last line "exit <c> in <n> s")
 //                             and .tmp/<step>-vitest.json. Start it detached, see the briefs.
+//   verify <step>=<commit> <step>=<commit> …   one run for several steps (board order 159): each reviewed, each a commit of its own, none
+//                             changing a file of another. Writes the three files for each of them.
 //   verified <step id>        that run is proof: nothing changed since it started, and it ended with exit 0 or is red on known
 //                             reds only (KNOWN below), each of which passes when its file runs alone.
 //   heavy [--alone] <cmd…>    runs a heavy command in one of the two places (--alone: takes both).
-//   keys [--present]          every key of tui05-keys.json is in en.json with its text (--present: at all) and in ar-XB.json.
+//   keys [<step id>] [--present]  every key of tui05-keys.json (TUI05S01: those of tui05-keys-s01.json; TUI05S01b: the others) is in en.json
+//                             with its text (--present: at all) and in ar-XB.json.
 //   lines <step id> <start>…  the report has a line that starts with each text.
 //   titles <file> <n|n-m>…    the test file exists and each requirement QU05.<n> stands in the title of a test or a describe.
 //   won <seconds>             the report of S00 has "Won: <n> s" with at least that many.
-//   budget <step id> <max>    its line "Browser time: <n> s" is at most max, and all reports together at most 100.
-//   seconds <suite> <max>     docs/acceptance/suites.json: the suite passed and took at most that long.
+//   budget <step id>          its line "Browser time: <n> s" is at most the step's share plus what earlier steps left unused, all reports together at most BUDGET.
+//   share <step id>           prints the step's share of BUDGET.
+//   asserts <step id>         every `fc.assert(…)` in a test file the step changed is awaited or returned (part of `verified`, so of every gate).
+//   suites <step id>          docs/acceptance/suites.json: test:a11y passed in this step, whole, in at most A11Y_S; test:e2e passed in this step, whole, in at
+//                             most E2E_S, or the report and the row of KU5a in docs/KPI_LOG.md say "not run whole locally" (never with a failed test).
 //   shell                     autobuild/kpi.json, K6: target met, shell at most 4 kB and navigation at most 30 ms over the baseline.
 //   pictures [<step id>]      the pictures of that step (none: of all steps) exist, are as wide as they must be, small, and all different.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, appendFileSync,
+  copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync, appendFileSync,
 } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
@@ -32,8 +38,15 @@ const stop = (m) => {
 
 /** K6 on main 507155d4f, before this track. */
 const BASE = { shellKb: 321.27, navP95Ms: 69.5 };
-/** Browser seconds of the whole track (KU5a). */
-const BUDGET = 100;
+/** Browser seconds of the whole track (KU5a). The one place to change when the room changes: the shares follow. */
+const BUDGET = 60;
+/** How BUDGET is shared, in sixtieths, in the order the steps are built. */
+const PARTS = { TUI05S11: 19, TUI05S25: 10, TUI05S31: 8, TUI05S19: 15, TUI05S26: 8 };
+const shareOf = (id) =>
+  id in PARTS ? Math.floor((PARTS[id] * BUDGET * 10) / 60) / 10 : stop(`${id} has no browser time`);
+/** Seconds of the two browser suites run whole (their own limits, 2,400 and 600, are in tools/accept/suites.json). */
+const E2E_S = 2400;
+const A11Y_S = 580;
 /** Fewer tests than this is no full run (main has more than 62,000). */
 const MIN_TESTS = 60_000;
 
@@ -113,6 +126,22 @@ const touched = (tree) =>
       .map((f) => f.split('/').slice(0, 2).join('/')),
   );
 
+/** fast-check 5: `fc.assert` answers a promise. One that starts a statement is neither awaited nor returned, so its test cannot fail. */
+function looseAsserts(id) {
+  const files = Object.keys(treeOf(id)).filter((f) => /\.tsx?$/.test(f) && /\/test\/|\.(test|spec)\.tsx?$/.test(f) && existsSync(abs(f)));
+  const bad = [];
+  for (const f of files) {
+    const text = read(f);
+    for (const m of text.matchAll(/\bfc\s*\.\s*assert\s*\(/g)) {
+      // What stands before it, without comments: the end of a statement or the start of a block, or `void`.
+      const before = text.slice(0, m.index).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$|\s\/\/ .*$/gm, '').trimEnd();
+      if (before === '' || /(?:[;{})]|\bvoid)$/.test(before)) bad.push(`${f}:${text.slice(0, m.index).split('\n').length}`);
+    }
+  }
+  if (bad.length) stop(`fc.assert is neither awaited nor returned: ${bad.join(', ')}`);
+  return files.length;
+}
+
 // ---------- heavy commands: two places on the machine
 
 const SLOTS = ['/tmp/tui05-heavy-1.lock', '/tmp/tui05-heavy-2.lock'];
@@ -120,7 +149,7 @@ const SLOTS = ['/tmp/tui05-heavy-1.lock', '/tmp/tui05-heavy-2.lock'];
 const heavy = (command, { alone = false, stdio = 'inherit' } = {}) => {
   const script = alone
     ? `exec flock -o ${SLOTS[0]} flock -o ${SLOTS[1]} "$@"`
-    : `flock -n -o -E 75 ${SLOTS[0]} "$@"; c=$?; [ $c -ne 75 ] && exit $c; exec flock -o ${SLOTS[1]} "$@"`;
+    : `while :; do for l in ${SLOTS.join(' ')}; do flock -n -o -E 75 $l "$@"; c=$?; [ $c -ne 75 ] && exit $c; done; sleep 2; done`;
   const r = spawnSync('bash', ['-c', script, 'heavy', ...command], { cwd: root, stdio });
   return r.status ?? 1;
 };
@@ -161,8 +190,50 @@ function knownReds(id, log, tree) {
   return files;
 }
 
+/** One run for several steps, each given as <step>=<commit> and each reviewed: on the commit that holds them all, no file in two of them. */
+function shared() {
+  const steps = args.map((a) => {
+    const [id, commit] = a.split('=');
+    if (!commit) stop(`"${a}" is not <step>=<commit>`);
+    const names = git('diff-tree', '--no-commit-id', '--name-only', '--no-renames', '-r', '-z', commit)
+      .filter((f) => /^(packages|apps|tools|e2e)\//.test(f));
+    git('merge-base', '--is-ancestor', commit, 'HEAD');
+    if (names.length === 0) stop(`${commit} changes nothing the full verify reads`);
+    return { id: stepId(id), names };
+  });
+  const owner = new Map();
+  for (const { id, names } of steps) {
+    for (const f of names) {
+      if (owner.has(f)) stop(`${f} is changed by ${owner.get(f)} and by ${id}: they cannot share a run`);
+      owner.set(f, id);
+    }
+  }
+  const dirty = Object.keys(treeOf(''));
+  if (dirty.length) stop(`not committed: ${dirty.slice(0, 5).join(', ')}`);
+  mkdirSync(abs('.tmp'), { recursive: true });
+  const at = (id, n) => abs(`.tmp/${id}-${n}`);
+  const hash = (f) => (existsSync(abs(f)) ? createHash('sha256').update(readFileSync(abs(f))).digest('hex') : 'gone');
+  for (const { id, names } of steps) {
+    for (const n of ['verify.log', 'vitest.json']) rmSync(at(id, n), { force: true });
+    writeFileSync(at(id, 'tree.json'), JSON.stringify(Object.fromEntries([...names].sort().map((f) => [f, hash(f)])), null, 1));
+  }
+  const first = at(steps[0].id, 'verify.log');
+  const out = openSync(first, 'w');
+  const t0 = Date.now();
+  postgres();
+  const code = heavy(['pnpm', 'verify'], { alone: true, stdio: ['ignore', out, out] });
+  const last = `exit ${code} in ${Math.round((Date.now() - t0) / 1000)} s`;
+  appendFileSync(first, `\nshared run of ${args.join(' ')}\n${last}\n`);
+  for (const { id } of steps) {
+    if (at(id, 'verify.log') !== first) copyFileSync(first, at(id, 'verify.log'));
+    if (existsSync(abs('.tmp/verify/vitest.json'))) copyFileSync(abs('.tmp/verify/vitest.json'), at(id, 'vitest.json'));
+  }
+  return last;
+}
+
 const commands = {
   verify() {
+    if (args.length > 1 || /=/.test(args[0] ?? '')) return shared();
     const id = stepId(args[0]);
     mkdirSync(abs('.tmp'), { recursive: true });
     const [log, json, tree] = ['verify.log', 'vitest.json', 'tree.json'].map((n) => abs(`.tmp/${id}-${n}`));
@@ -171,7 +242,7 @@ const commands = {
     const out = openSync(log, 'w');
     const t0 = Date.now();
     postgres();
-    const code = heavy(['pnpm', 'verify'], { stdio: ['ignore', out, out] });
+    const code = heavy(['pnpm', 'verify'], { alone: true, stdio: ['ignore', out, out] });
     if (existsSync(abs('.tmp/verify/vitest.json'))) copyFileSync(abs('.tmp/verify/vitest.json'), json);
     const last = `exit ${code} in ${Math.round((Date.now() - t0) / 1000)} s`;
     appendFileSync(log, `\n${last}\n`);
@@ -179,6 +250,7 @@ const commands = {
   },
   verified() {
     const id = stepId(args[0]);
+    looseAsserts(id);
     const [log, tree] = [`.tmp/${id}-verify.log`, `.tmp/${id}-tree.json`];
     for (const f of [log, tree]) if (!existsSync(abs(f))) stop(`${f} is missing: run "verify ${id}" as the gate note says`);
     const text = read(log).replace(/\u001b\[[0-9;]*m/g, '').trimEnd();
@@ -211,7 +283,13 @@ const commands = {
     process.exit(heavy(command, { alone }));
   },
   keys() {
-    const wanted = JSON.parse(read('autobuild/steps/tui05-keys.json'));
+    const all = JSON.parse(read('autobuild/steps/tui05-keys.json'));
+    const early = JSON.parse(read('autobuild/steps/tui05-keys-s01.json'));
+    const step = args.find((a) => !a.startsWith('--'));
+    if (step && !['TUI05S01', 'TUI05S01b'].includes(step)) stop(`${step} adds no list of keys`);
+    const wanted = Object.fromEntries(
+      Object.entries(all).filter(([key]) => !step || early.includes(key) === (step === 'TUI05S01')),
+    );
     const at = (tree, key) => key.split('.').reduce((n, part) => n?.[part], tree);
     const en = JSON.parse(read('packages/i18n/locales/en.json'));
     const xb = JSON.parse(read('packages/i18n/locales/ar-XB.json'));
@@ -259,25 +337,63 @@ const commands = {
     return `${won} s`;
   },
   budget() {
-    const [id, max] = args;
+    const id = stepId(args[0]);
+    const max = shareOf(id);
     const own = (lines) => lines.map((l) => /^Browser time: ([\d.]+) s/.exec(bare(l))?.[1]).find(Boolean);
     const { file, lines } = reportOf(id);
     const mine = own(lines);
     if (!mine) stop(`${file} lacks the line "Browser time: <n> s"`);
-    if (!(Number(mine) <= Number(max))) stop(`${mine} s, at most ${max}`);
-    const all = readdirSync(abs('autobuild/reports'))
-      .filter((f) => /^TUI05S(11|19|25|26|31)\.md$/.test(f))
-      .map((f) => Number(own(read(`autobuild/reports/${f}`).split('\n')) ?? 0));
-    const sum = all.reduce((a, b) => a + b, 0);
+    const taken = (step) => {
+      const report = `autobuild/reports/${step}.md`;
+      const n = existsSync(abs(report)) ? own(read(report).split('\n')) : undefined;
+      return n === undefined ? undefined : Number(n);
+    };
+    const steps = Object.keys(PARTS);
+    const unused = steps.slice(0, steps.indexOf(id)).reduce((a, s) => a + shareOf(s) - (taken(s) ?? shareOf(s)), 0);
+    const limit = Math.round((max + Math.max(0, unused)) * 10) / 10;
+    if (!(Number(mine) <= limit)) stop(`${mine} s, at most ${limit} (a share of ${max} and what earlier steps left)`);
+    const sum = steps.reduce((a, s) => a + (taken(s) ?? 0), 0);
     if (sum > BUDGET) stop(`the track's browser tests take ${sum} s, at most ${BUDGET}`);
     return `${mine} s, together ${sum} of ${BUDGET} s`;
   },
-  seconds() {
-    const [id, max] = args;
-    const suite = JSON.parse(read('docs/acceptance/suites.json')).find((s) => s.id === id);
-    if (suite?.result !== 'pass') stop(`${id} has no passing reading`);
-    if (!(suite.seconds <= Number(max))) stop(`${id} took ${suite.seconds} s, at most ${max}`);
-    return `${id} ${suite.seconds} s`;
+  share() {
+    return `${args[0]} ${shareOf(stepId(args[0]))} of ${BUDGET} s`;
+  },
+  asserts() {
+    const n = looseAsserts(stepId(args[0]));
+    return `${n} test files`;
+  },
+  suites() {
+    const id = stepId(args[0]);
+    const { file, lines } = reportOf(id);
+    const list = JSON.parse(read('docs/acceptance/suites.json'));
+    const old = spawnSync('git', ['show', 'HEAD:docs/acceptance/suites.json'], { cwd: root, encoding: 'utf8' });
+    const before = old.status === 0 ? JSON.parse(old.stdout) : [];
+    const floors = JSON.parse(read('tools/accept/suites.json')).suites;
+    // What this step read itself: the entry differs from the one it started with.
+    const reading = (suite) => {
+      const entry = list.find((s) => s.id === suite);
+      return entry && entry.at !== before.find((s) => s.id === suite)?.at ? entry : undefined;
+    };
+    const problem = (suite, max) => {
+      const entry = reading(suite);
+      if (!entry) return 'has no reading of this step';
+      if (entry.result !== 'pass') return `is "${entry.result}"`;
+      const floor = floors.find((s) => s.id === suite).minPassed;
+      if (!(entry.counts?.passed >= floor)) return `passed ${entry.counts?.passed} tests, at least ${floor} are wanted`;
+      if (!(entry.seconds <= max)) return `took ${entry.seconds} s, at most ${max}`;
+      return undefined;
+    };
+    const a11y = problem('test:a11y', A11Y_S);
+    if (a11y) stop(`test:a11y ${a11y}`);
+    const e2e = problem('test:e2e', E2E_S);
+    if (!e2e) return `test:a11y ${reading('test:a11y').seconds} s, test:e2e whole ${reading('test:e2e').seconds} s`;
+    if (reading('test:e2e')?.counts?.failed > 0) stop('test:e2e has a failed test: that is red, not "not run whole locally"');
+    const said = 'Browser suite: not run whole locally';
+    if (!lines.some((l) => bare(l).startsWith(said))) stop(`test:e2e ${e2e}, and ${file} lacks the line "${said}: <why>"`);
+    const row = read('docs/KPI_LOG.md').split('\n').filter((l) => new RegExp(`\\| *${id} *\\| *KU5a *\\|`).test(l)).at(-1);
+    if (!row?.includes('not run whole locally')) stop(`test:e2e ${e2e}, and the row ${id}, KU5a of docs/KPI_LOG.md does not say "not run whole locally"`);
+    return `test:a11y ${reading('test:a11y').seconds} s, test:e2e not run whole locally (${e2e})`;
   },
   shell() {
     const k6 = JSON.parse(read('autobuild/kpi.json')).K6;

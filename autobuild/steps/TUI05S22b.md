@@ -2,6 +2,8 @@
 
 Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens.
 
+Two rules of the board for every step (orders 118 and 143): every `fc.assert(...)` is awaited or returned, and every `page.`, `locator.` and `expect(locator)` statement in `e2e/` is awaited; the reviewer looks for both in each new or changed test. A field type this step does not know by name (main now has `legalEntity`, more will come) must never break a list, a picker, an editor or a view: it falls back to the general case, and where the step lists field types a test proves that once. Orders 159 and 160: nothing else runs beside a full verify (`tui05-checks.mjs verify` takes both heavy places). No procedure is named `bind`, `valueOf`, `toString` or `toJSON`, and `inbox.settings.bind` and `schedule.settings.bind` are not called: the oRPC client sends no request for these names. Where this step shows success after a call to the API, at least one test fakes oRPC's link under the real client, not the whole client, so that a call that sends nothing is seen.
+
 Depends on: TUI05S22.
 
 ## Gate note
@@ -18,7 +20,7 @@ The gate runs this step's checks in `autobuild/plan.json`, not the full `pnpm ve
 **Speed:** independent commands side by side in one call; narrow test files while you build, one browser spec at a time; the full run once, at the end, in the background. The narrow commands: `pnpm test packages/builder/test/assist packages/builder/test/access packages/builder/test/preview` and `pnpm test:e2e e2e/builder-flow.spec.ts`. Browser and KPI runs go through `node autobuild/steps/tui05-checks.mjs heavy <command…>` (at most two heavy runs on
 this machine; `heavy --alone` for a KPI or a time you report). In a worktree, everything that starts a database, a server or a browser runs through `bash autobuild/steps/tui05-iso.sh tui05s22b <command…>` (what it writes is thrown away except `.tmp`; it has its own database cluster, so never call `pg_ctlcluster` inside it).
 
-**In every step:** git only to read, never `autobuild/ab.mjs`, no `playwright install`, no other agent. No limit raised, no test skipped, retried or loosened. Report `autobuild/reports/TUI05S22b.md`, line 1 `STATUS: DONE` or `STATUS: BLOCKED`. Every
+**In every step:** git only to read, never `autobuild/ab.mjs`, no `playwright install`, no other agent. No limit raised, no test skipped, retried or loosened. Every `fc.assert(…)` is awaited or returned: with fast-check 5 it answers a promise, and without `await` or `return` the test cannot fail. Every gate looks (`tui05-checks.mjs asserts <step>` does it alone); the reviewer also runs `git grep -n -E '^\s*fc\.assert\(' -- '*.test.ts' '*.test.tsx'` and looks at each hit in a file of this step. Report `autobuild/reports/TUI05S22b.md`, line 1 `STATUS: DONE` or `STATUS: BLOCKED`. Every
 default you take: one line `- TUI05S22b:` in `docs/DECISIONS.md`. A server procedure proven missing: `STATUS: BLOCKED` with file and line, do not build it. Stop every server and process you started.
 
 ## Outcome
@@ -55,9 +57,14 @@ A person reads, line by line, what would change and what is wrong with it, befor
 - a change the summary hides is in the list; an update names what it adds, changes and removes
 - the view loads only when first needed; `pnpm bundle:report` exits 0, numbers in the report
 - nothing is sent to the draft in any test of this step
+- a case QU05.95: the proposal by keyboard alone, with every control found by `getByRole` and its name, in `en` and in `ar-XB`: the browser suite scans only the states SPEC section 4 names
 - the step's commands and the full verify of the gate note pass, and their lines stand in the report
 
-The gate looks for the numbers of these requirements in the titles of tests, written `QU05.7` (`QU05.52, .56 and .63` for several): `packages/builder/test/assist/proposal.test.tsx`: 77-81.
+The gate looks for the numbers of these requirements in the titles of tests, written `QU05.7` (`QU05.52, .56 and .63` for several): `packages/builder/test/assist/proposal.test.tsx`: 77-81, 95.
+
+## Notes of the steps before
+
+- S20: an edit typed while an apply is on its way is saved after it with its whole page and would replace the change of the proposal on that page. Only QU05.80 (the sections cannot be used while a proposal is open) prevents this: test it.
 
 ## Out of scope
 

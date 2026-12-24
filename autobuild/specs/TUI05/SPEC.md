@@ -11,7 +11,7 @@ requirements, X3 screens with their texts, X4 shared parts, X5 tests, X6 contrac
 step reads what its brief names. "S07" means plan step `TUI05S07`. The ids are those of the first plan, so the reviews stay readable: **the order is that of section 5 and of `autobuild/plan.json`, not that of the numbers**. Paths are from the repository root; `B/` = `packages/blocks/src/`, `E/` =
 `packages/builder/src/`, `R/` = `packages/runtime/src/`.
 
-Contents: 1 Rules · 2 Settled between the parts · 3 Boundaries with TUI09 and TUI06 · 4 KPIs · 5 Steps and what can be built side by side · 6 The shell ·
+Contents: 1 Rules · 2 Settled between the parts · 3 Boundaries with TUI09, TUI02 and TUI06 · 4 KPIs · 5 Steps and what can be built side by side · 6 The shell ·
 7 Out of scope · Part A · Part B · Part C
 
 ## 1. Rules of the track
@@ -23,8 +23,8 @@ Contents: 1 Rules · 2 Settled between the parts · 3 Boundaries with TUI09 and 
 - A formula, a filter and a condition are data, never run as code. The screen works out no right: the server's answer decides.
 - Blocks get data only through the hooks of `@erp/blocks`. Staff-only code only in `blocks-staff`, `api-contract-admin`, `server-admin`, `apps/admin`.
 - Editors load their code only when they are opened (K6, KU5c).
-- Every text comes from the catalogs. `en.json` and `ar-XB.json` are the only two today; all keys of this file are added by S01 from
-  `autobuild/steps/tui05-keys.json`. A later step that needs one more key adds it to `en.json` and runs `pnpm i18n:test-language`; `ar-XB.json` is
+- Every text comes from the catalogs. `en.json` and `ar-XB.json` are the only two today; the keys of this file stand in
+  `autobuild/steps/tui05-keys.json`: the 30 of the formula editor (`tui05-keys-s01.json`) are added by S01, the other 267 by S01b. A later step that needs one more key adds it to `en.json` and runs `pnpm i18n:test-language`; `ar-XB.json` is
   never edited by hand. When main has brought another locale file by then, the same keys go there too.
 - Logical directions (`ms-`, `me-`, `ps-`, `pe-`, `text-start`, `start`, `end`), colours from tokens only. Amber (`signal`) is for AI only.
 - Every screen has its loading, empty, error and no-permission state, works at phone width (390 x 844), by keyboard and with a screen reader.
@@ -32,22 +32,21 @@ Contents: 1 Rules · 2 Settled between the parts · 3 Boundaries with TUI09 and 
 
 ## 2. Settled between the parts
 
-1. **Formula tab of a condition.** `ExprEditor` gets the prop `formulaTab?: boolean` (default off). The settings form and the roles editor set it;
-   the view editor does not (it has its own JSON panel and its operands). The tab still needs `useFormulaTools()` and a known type.
+1. **Conditions.** The condition editor exists once, in `E/condition/`, built by TUI02 (section 3). The formula tab of a block's condition (S10) is a small wrapper of our own around `ExprEditor`; the view editor uses `ConditionEditor` and has no formula tab.
 2. **`lookupsOf`** has one signature for both needs: `lookupsOf(objects, options?: { modes?: ReadonlyMap<string, 'save'|'read'|'job'>; features?:
    readonly string[] }): FormLookups`. `modes` fills `PickerField.mode` (S10), `features` holding `views.core` fills `views` (S15), `indexed` is always filled (S15). Each editor passes the staff note of item 15 itself.
 3. **Calculated fields in a view.** Sort, grouping and measures of the view editor use the pickers with `queryable`; the filter never offers a `read`
    field (as everywhere); columns may be any field, a list shows `read` columns through `useRowComputed`. S12 and S12b keep the `modes` arguments of S07.
 4. **A view the list would draw only in part.** The list block leaves out a stored sort on a field it knows as `read` (A3.2). The preview must not hide
    that (QU05.62): when the preview's own query is refused, the reason stands in place of the list, no rows.
-5. **`previewApi` in the builder's context** is added by S18, with the type of B4; S22b and S24 use it. That is why S22 follows S18. TUI06 hands the same preview client on: whoever lands second uses the member that is there.
-6. **`Builder.tsx`** is touched by S06 (provider line), S15 (`viewsNote`), S16 (`Suspense`, wrapping section bar), S18 (`previewApi`), S22 (button, drawer, features of the
-   fallback source), S22b (the proposal in the main area) and S24 (what follows an apply), in that order, never two at once. Since main `84d043c3` it holds `newBlockType` and `setNewBlockType` beside `pageId` and hands both on in the provider value; they stay as they are.
+5. **`previewApi` in the builder's context** is added by S22, with the type of B4; S22b, S24 and S18 use it. TUI06 hands the same preview client on: whoever lands second uses the member that is there.
+6. **`Builder.tsx`** is touched by S06 (provider line), S15 (`viewsNote`), S22 (button, drawer, features of the
+   fallback source, `previewApi`), S22b (the proposal in the main area), S24 (what follows an apply) and S16 (`Suspense`, wrapping section bar), in that order, never two at once. Since main `84d043c3` it holds `newBlockType` and `setNewBlockType` beside `pageId` and hands both on in the provider value; they stay as they are.
 7. **Lazy formula editor.** `@erp/ui/formula-editor` is a subpath with a named export; the builder reaches it only through `E/formulas/LazyFormulaEditor.tsx` (S06), which
    loads it with `lazy(() => import(...))`. So no byte of it loads before a formula section, a rule form or a formula tab is opened.
 8. **Phone size** is 390 x 844 in every test and picture (two parts said 390 x 800).
 9. **Features in the browser suites.** Overrides set by a test take up to 30 s to be seen, and `withPlan` waits twice; five files doing so would cost more than the
-   room there is (section 4). So the seed of the test and development workspaces gives globex all three: `views.core`, `records.formulas` and `ai.builder`, as it gives it `builder.theme` today (S01). **acme gets none of them**: there every "without the
+   60 s there are (section 4). So the seed of the test and development workspaces gives globex all three: `views.core`, `records.formulas` and `ai.builder`, as it gives it `builder.theme` today (S01). **acme gets none of them**: there every "without the
    feature" is seen, for all three. No plan gets them. The new specs use neither `setFeatureOverride` nor `withPlan`. (`withPlan` sets a workspace's overrides aside while it runs, so the seed does not disturb the tests that use it.)
 10. **Builder classes in the stylesheet.** Measured on `12dfa8c67`: 20 classes the builder uses are not in the client's stylesheet and 18 not in the admin's (`md:grid-cols-[14rem_1fr]`, `ps-5`,
     `w-48`, `min-h-20` and others), because `apps/client/tailwind.ts` and `apps/admin/tailwind.ts` do not scan `packages/builder/src`. Scanning it adds 0.17 kB gzip (client) and 0.14 kB (admin). S01 adds the
@@ -57,31 +56,32 @@ Contents: 1 Rules · 2 Settled between the parts · 3 Boundaries with TUI09 and 
     file at the start, so that the gate sees whether anything changed afterwards. A run that is red only on the tests listed in that script ("known reds") counts when each of their files passes alone; the script decides, never the builder.
 12. **Rows of `autobuild/UI_DEFERRED.md`** are marked built in their place, not taken out: other plans name them by line number.
 13. **Documents** are written in one step near the end (S29, before the acceptance S28, whose full run then covers them), not by seven steps; the exceptions are the lines a check asks for (the import table in `docs/ARCHITECTURE.md` section 2, S03).
-14. **The namespace `views`** also has to stand in `NAMESPACES` of `packages/i18n/src/init.ts` and in the list of `packages/i18n/test/i18n.test.ts`; no part had said so (S01).
+14. **The namespace `views`** also has to stand in `NAMESPACES` of `packages/i18n/src/init.ts` and in the list of `packages/i18n/test/i18n.test.ts`; no part had said so (S01b; S01's texts are in `formula`, which is registered already).
 15. **Staff and the function "Saved views".** The template editor of the staff app has every feature on, a customer may not. `BuilderProps.viewsNote?: string` (S15) goes into the builder's context and into `FormLookups.viewsNote`; the Views tab (S16)
     and `ViewPicker` (S15) draw it as one muted line, `data-slot="views-note"`. Only the staff app's template editor passes it (S26, text `admin:templatesPage.viewsNote`), so the builder names nothing of the staff app.
-16. **Form and detail come last.** TUI09 goes first in `B/blocks/form/Component.tsx` and `B/blocks/detail/Component.tsx` (ruling of the chain session). S05 and S07 build every hook, part and unit test without touching the two files. S30 puts in the calling lines, after main
+16. **Form and detail come last.** TUI09 goes first in `B/blocks/form/Component.tsx` and `B/blocks/detail/Component.tsx` (ruling of the chain session). S05 and S07 build every hook, part and unit test without touching the two files. S30 puts in the calling lines and the formula default as the last source of TUI09's `form/copy.ts`, after main
     or a branch with TUI09's form and detail was merged at a commit the chain session names; S31 proves them in the browser. Everything else, AI help included, is built before.
 
-## 3. Boundaries with TUI09 and TUI06
+## 3. Boundaries with TUI09, TUI02 and TUI06
 
 ### Boundary with TUI09
 
 Track TUI09 (branch `claude/final-build-tui09`, its steps S01, S07, S08) changes the **look** of `form` and `detail` (mock-ups 25 and 24) at the same time and adds `copyFrom` to the form,
 `showDelete` to the detail and `feature` to a tab. TUI05 adds **behaviour** only. **TUI09 goes first** in the two components. Our behaviour stands in own files: `B/blocks/form/formula.ts`, `B/blocks/form/live.tsx`,
 `B/fields/ComputedValue.tsx`, `B/fields/computed.ts`; they are built and tested early (S03, S05, S07) with a small form and a small detail that live in the tests. Until S30 no step of this track changes a file under `B/blocks/form/` or `B/blocks/detail/` except the two new ones. We change no class name, no
-wrapper and no order of elements in the two blocks, and never touch `form/{settings,model,definition}.ts`, `detail/{settings,definition}.ts`, `detail/DeleteDialog.tsx`, `form/copy.ts`, `tabs/**`, `test/form/{definition.test.ts,component.test.tsx}`.
+wrapper and no order of elements in the two blocks, and never touch `form/{settings,model,definition}.ts`, `detail/{settings,definition}.ts`, `detail/DeleteDialog.tsx`, `tabs/**`, `test/form/{definition.test.ts,component.test.tsx}`. In `form/copy.ts` S30 adds one source, nothing else.
 
-**S30, the late step.** The chain session names a commit that holds TUI09's form and detail; the orchestrator merges it into this branch before S30 is issued. S30 then adds only calling lines:
+**S30, the late step.** The chain session names a commit that holds TUI09's form and detail; the orchestrator merges it into this branch before S30 is issued (a commit after TUI09's fourth step; its S03 brings `copyFrom`). S30 then adds only calling lines, and one source in `copy.ts`:
 
 | File | Our lines | Where they go |
 | --- | --- | --- |
 | `B/blocks/form/Component.tsx` | one hook call `useFormLogic`; `logic.valueFor`; `logic.sections`; `<FormMessages>` where `form-error` stands; `<LiveField>` around `<FieldInput>` and `<FieldMessages>` after it; in `save`: `logic.check()`, `logic.valuesToCreate()`, `logic.refused(err)`; `logic.reset()` where the draft is dropped | in TUI09's new field row; the starting values as below |
+| `B/blocks/form/copy.ts` | the formula default as the last source of the one pure function that joins the starting values | in that function |
 | `B/blocks/detail/Component.tsx` | one call of `useRowComputed` for `[row.id]`; `<ComputedValue>` in place of `<FieldValue>` inside the `<dd>`; `<ComputedNotes>` after the sections | in TUI09's cards |
 
-**Starting value of a field in a new record**, first that applies (ruling of the chain session): what the person **typed**, then the value **copied** by `copyFrom`, then the block's own **`defaults`** ("Starting values"), then the **formula default**. So S30 passes
-`{ ...defaults, ...copied }` as `starting` to `useFormLogic`. TUI09's plan of 23 December (its QU09.9 and the brief of its S07) still lets `defaults` win over `copyFrom`: the chain session settles that with TUI09 before the commit is named. S30 has a test of the whole order; if the merged form still puts `defaults`
-before the copied value, S30 writes that in its report and turns the order in our `starting` only, never in TUI09's file `copy.ts`.
+**Starting value of a field in a new record**, first that applies (ruling of the chain session): what the person **typed**, then the value **copied** by `copyFrom`, then the block's own **`defaults`** ("Starting values"), then the **formula default**. TUI09 builds the first three (its QU09.9 and the brief of its S03) in **one
+pure function in `form/copy.ts`**, made so that this track adds its source in one place. S30 does that: the function gets the formula default as its last, optional source (without it, it answers as before), and `live.tsx` calls it wherever it needs a starting value; the small function that S05 put into `live.tsx` for the time before goes.
+Nothing else joins starting values. A field the person **cleared** counts as typed and gets no default. S30 tests the order in `test/form/copy.test.tsx` (new cases, TUI09's stay word for word) and on the real block.
 
 | Other file | Our lines | Their lines | Must meet in one place? |
 | --- | --- | --- | --- |
@@ -92,6 +92,37 @@ before the copied value, S30 writes that in its report and turns the order in ou
 | `tools/accept/suites.json` (`minPassed`), `docs/acceptance/suites.json`, `autobuild/kpi.json` | readings | readings | No: the larger floor, main's readings, then measure again |
 
 Block versions: neither track raises `form` or `detail` (both stay at 1; TUI09's settings are additive). TUI05 raises `list`, `board`, `chart`, `figure` from 1 to 2; TUI09 raises none of these.
+
+### Boundary with TUI02
+
+**The condition editor exists once** (board order 119). TUI02 builds `ConditionEditor`, `ConditionLines` and `ConditionWords` in `E/condition/` (its steps S02a, S02b, S03), exported as `@erp/builder/condition` and `@erp/builder/condition/words`. The binding interface is `autobuild/steps/TUI02-CONDITION.md` of its branch; it comes in with the merge. This track builds none, copies none, and changes no file of that folder.
+
+**Who uses what**
+
+| Where | Editor | What an unfinished line does |
+| --- | --- | --- |
+| Filter of a view (S13, S16) | `ConditionEditor`, through our `ViewFilter` | `incomplete`: nothing of the filter is stored, the last complete one stays, Save is off. A view decides what many pages show, so it is **never stored partly**. `empty` means: no filter |
+| Filter of a block, in the settings form (S10) | `ExprEditor`, inside our `ExprWithFormula` | left out, as today: `ExprEditor` does that itself. The block then shows more, to a person who may read those records anyway |
+| Conditions of roles | TUI02's own work on the role editor | theirs |
+| Rules of a record type (S09), "show when", defaults and calculated values of a field (S08), the formula tab (S10) | `FormulaEditor`: these are formula texts, not conditions of lines | a formula that is unchecked or refused is not saved (QU05.27) |
+| The reader's own filter above a list | the list block's editor, as it stands | as today |
+
+**`ExprEditor.tsx`** is written anew by TUI02's S03: it draws its lines with `ConditionLines`; props, texts and tests stay. Our change there (S10) is **one additive prop**, `omit?: ReadonlySet<string>`: ids of fields that are not offered. It is one filter over `type.fields`, at the one place where the component starts from them, and touches nothing below it. When the two meet in the merge, TUI02's file is taken, and
+the prop and that one filter are put where its version starts from `type.fields`; `test/forms/queryable-pickers.test.tsx` is red when it was lost. The tabs "Rules" and "Formula" are in a file of our own, so `ExprEditor.tsx`, `expr-rules.ts` and `test/forms/expr-editor.test.tsx` need nothing else. `RolesEditor.tsx` is not touched before the merge.
+
+**When.** S13 is the first step that needs TUI02's commit, S16, S17, S18, S19 and S26 stand on it. They come last of all building steps. The chain session names a commit after TUI02's S03, the orchestrator merges it before S13 is issued. S30 and S31 wait for TUI09's commit in the same way and stand before them; the two groups do not need each other, so if TUI02's commit is there first, the orchestrator may change their places in `plan.json`.
+
+**`e2e/org-units.spec.ts` and `e2e/a11y/org-units.spec.ts` are TUI02's** (chain session, 23 December 2026): its S01 moves them to its workspace `nordic`. No step of this track changes them.
+
+**What the interface lacks for us** (compared on 23 December 2026 with everything S13, S16 and S17 need). None of it stops a step; TUI02 is asked for it through the chain session:
+
+| # | Lacks | Until then |
+| --- | --- | --- |
+| L1 | `ConditionEditorProps.textView?: boolean` (default off): from the lines a button "Edit as text", from the text "Show as lines" (disabled while `toLines` gives `null`). Today the text view is reached only from the kept view | QU05.60 holds for filters the lines cannot show |
+| L2 | `toLines` and `fromLines`: a variable of kind `value` also on the right of `contains` and `startsWith` ("name contains the page's search word"), and it should be said that `ne` takes one whose `mayBeEmpty` is false. The interface names only `eq`, `lt`, `lte`, `gt`, `gte` | such a filter is kept, shown in words, editable as text |
+| L3 | A pure `conditionFieldsOf(type, t, lang): ConditionField[]` (own and system fields of a draft's record type, with labels, options and target). Each caller would write it again | S13 writes it for views, in its own file |
+
+Everything else is there: system fields as `ConditionField`, `in` with several values, own variables with `fits`, `check`, `errors`, `readOnly`, words for what the lines cannot show, 390 px and keyboard.
 
 ### Boundary with TUI06
 
@@ -121,11 +152,11 @@ Track TUI06 (chain C, about money; branch `claude/final-build-tui06`, its SPEC r
 
 | Id | What | Target | Baseline | How measured |
 | --- | --- | --- | --- | --- |
-| K6 | First load and navigation | navigation p95 at most 150 ms, shell at most 350 kB gzip (`pnpm kpi:k6 --gate`); and at most 30 ms and 4 kB over the baseline | main `507155d4f`: 69.5 ms, 321.27 kB | `K6_STEP=<step> pnpm kpi:k6 --gate`, then `node autobuild/steps/tui05-checks.mjs shell`: S11, S19, S27, S28, closing; `pnpm bundle:report` in S05, S06, S12, S16, S18, S22, S22b, S23, S24 |
-| KU5a | Browser time this track adds to `pnpm test:e2e` | at most 100 s, one worker; whole suite at most 2,300 s of its 2,400 s | 190 passed, 0 failed; 2,256 s (13.9 + 23.7 minutes, two halves, 23 December 2026) and 2,103.1 s (one run, the day before) | the lines `Browser time:` of S11, S19, S25, S26, S31, added up by `tui05-checks.mjs budget`; S28 |
-| KU5e | Browser time taken out of the suite by S00, no test dropped or loosened | at least 260 s | 0 | the times per spec file before and after, on the same machine; `tui05-checks.mjs won 260`: S00 |
-| KU5b | `pnpm test:a11y` | at most 450 s of its 600 s | 371.5 s | S28 |
-| KU5c | Editors load only when opened | 0 requests for the code of the formula editor, the view editor, the drawer and the proposal view before each is opened | none exist yet | tests in `e2e/formulas.spec.ts`, `e2e/views.spec.ts`, `e2e/ai-builder.spec.ts` that watch the requests |
+| K6 | First load and navigation | navigation p95 at most 150 ms, shell at most 350 kB gzip (`pnpm kpi:k6 --gate`); and at most 30 ms and 4 kB over the baseline | main `507155d4f`: 69.5 ms, 321.27 kB | `K6_STEP=<step> pnpm kpi:k6 --gate`, then `node autobuild/steps/tui05-checks.mjs shell`: S11, S19, S27, S28, closing; `pnpm bundle:report` in S05, S06, S08, S12, S16, S18, S22, S22b, S23, S24 |
+| KU5a | Browser time this track adds to `pnpm test:e2e` | at most 60 s, one worker (what S00 saves is everybody's and is not counted); the whole suite, run locally in one piece, inside its 2,400 s, or its row says "not run whole locally" (below) | 190 passed, 0 failed; 2,256 s (13.9 + 23.7 minutes, two halves, 23 December 2026) and 2,103.1 s (one run, the day before) | the lines `Browser time:` of S11, S19, S25, S26, S31, added up by `tui05-checks.mjs budget`; S28 |
+| KU5e | Browser time taken out of the suite by S00, no test dropped or loosened | at least 81 s: the 260 s of the first plan less the 179 s (60 + 59 + 60) of the three tests of `org-units` and `a11y/org-units`, which TUI02 took over | 0 | the times per spec file before and after, on the same machine; `tui05-checks.mjs won 81`: S00 |
+| KU5b | `pnpm test:a11y` | at most 580 s of its 600 s, a limit that is never raised; the four journeys of this track (60 s) are part of it | 371.5 s, 29 tests | S28 |
+| KU5c | Editors load only when opened | 0 requests for the code of the formula editor, the view editor, the drawer and the proposal view before each is opened | none exist yet | tests in `e2e/a11y/formulas.spec.ts`, `e2e/a11y/views.spec.ts`, `e2e/a11y/ai-builder.spec.ts` that watch the requests |
 | KU5d | What the form shows is what the store saves | 0 differences on 20 generated rows, dependent fields and defaults included | not shown today | `packages/blocks/test/form-formula.test.tsx`: S03; on the real form `form-block-formula.test.tsx`: S30 |
 | K1, K2 | Isolation, permission matrix | 0 leaks, 100 % | 0; 100 % | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`: S28 (K2 because `resolveProposed` stands beside the resolver) |
 
@@ -135,32 +166,79 @@ claimed at most 150 s of them. Room is made first: S00 is the first step of the 
 *Cause* (read in the code and in the comments of `e2e/plan.ts`; S00 measures it first). The server keeps a workspace's plan and features for 30 s (`RUNTIME_TTL_MS`). A test that moves a workspace to another plan (`withPlan`) waits for that twice, there and back. Most of the tests that took 50 to 60 s on 23 December make
 such a change and little else; their neighbours in the same files take 2 to 10 s. The cache is right for the product and stays; server code is not touched.
 
-*Cure (S00).* A fourth seeded workspace `basic` with a plan of its own (`core`, `builder`, `org.units`; not public, so sign-up does not offer it). Six tests that move globex to exactly such a plan use it instead: `extras/csv` ("a workspace without the
-feature", 60 s), `extras/pdf` (55 s), `extras/puck` (51 s), the two of `org-units` (60 s, 59 s), `a11y/org-units` (60 s). Expected: 345 s become about 60 s. Every assertion and every way through the app stays, those inside `withPlan` (the exact list of features) too. If less than 260 s is won: `navigation` (60 s) and `design-pickers` (37 s), which switch an
-override on and off, are next, in the same way.
+*Cure (S00).* A fourth seeded workspace `basic` with a plan of its own (`core`, `builder`, `org.units`; not public, so sign-up does not offer it). Three tests that move globex to exactly such a plan use it instead: `extras/csv` ("a workspace without the
+feature", 60 s), `extras/pdf` (55 s), `extras/puck` (51 s). `navigation` (60 s) and `design-pickers` (37 s), which switched an override on and off, run in the gallery, where the seed switches the two features on. Together 263 s, expected about 50 s afterwards. Every assertion and every way through the app stays, those inside `withPlan` (the exact list of features) too.
+The three tests of `org-units` and `a11y/org-units` (60, 59 and 60 s) were part of this step and are TUI02's now; so the least that must be won went from 260 s to 260 - 179 = 81 s.
 
-*What the new specs may take*: 100 s for the whole track (from 170 in the first plan). What keeps it there: one workspace for all three functions, one sign-in per file, several requirements in one flow, and **one** accessibility file with one way through all builder screens, which later steps
-lengthen instead of adding files. No import of 3,000 records in the browser: the recalculation of many records is proven on the server (QU05.37).
+*What the new specs may take*: **60 s for the whole track** (board order 112; 100 s in the second plan, 170 in the first). What S00 saves does not make that more. Nobody of this track splits or groups spec files into projects or shards, and nobody changes `ci.yml`.
 
-| File | Grows in | Seconds |
+*On GitHub* the same suite runs on three machines, each with a fresh database (board order 139, chain A's work in main); a new spec file is given to one of them by itself. So **a spec file stands alone**: it never needs a row, a page, a published version or a workspace that another spec file made, nor the order of the files. What the seed gives is fine; everything else the file makes itself. The tests inside one file may build on each other (`describe` in serial mode): S31 goes on in the file of S11 for that reason.
+
+*The whole suite locally* keeps its 2,400 s. When it is not run whole here, or not in that time, the row of `test:e2e` says **"not run whole locally"**, never "met" (orders 132 and 139); the proof is then GitHub's `e2e` on the head of the pull request together with this track's own specs run locally. A red test is never "not run whole". S28 and the closing do so.
+
+*What things cost* (runs of 23 December): a sign-in by the code 1 to 2.8 s in the page, 0.2 s through the API (`apiSignIn`, its cookie in the context); one builder screen with sign-in, two loads and two scans 4.2 to 4.9 s; one scan 1 to 1.5 s, of which 0.5 s is a fixed wait in `scan.ts`; a publish with its page load 1 to 2 s. So:
+
+- **One journey per area**, in one spec file: `describe` in serial mode, one page, **one sign-in**, one publish. It walks through several pages and **scans as it goes**. The four files that scan stand under `e2e/a11y/`, so `pnpm test:a11y` and `pnpm test:e2e` both run them, once each, and no second way through the screens is needed.
+- Blocks are looked at together: the test's own page holds the list, the board, the chart and the figure.
+- Records, blocks and what is not the point of the test come through the API, never by clicks.
+- **No fixed wait.** `scanState(page, label)` in the new helper `e2e/a11y/state.ts` (S11) waits until no finite animation runs (`document.getAnimations()`), then calls `findings` of `scan.ts`: the same rules on the whole page. `scan.ts` is not changed.
+- A wait of the product is walked over with Playwright's `page.clock` (the five seconds of "being calculated"); the server's answers stay real.
+- "Without the feature" is looked at once on acme for all three functions: S11 opens the builder there, S19 and S25 add one expectation each.
+
+| Step | File | What its journey proves, `[scan]` marks a state scanned on every run | Seconds |
+| --- | --- | --- | --- |
+| S11 | `e2e/a11y/formulas.spec.ts` | the formula editor's code is not asked for before; a computed field built with the editor `[field form: suggestions open and an error in "show when"]`; `[rules editor]`; `[condition with its formula tab]`; publish; the page with list and board `[list and board with marks]`; "being calculated", then sorted without a reload; acme | 19 |
+| S19 | `e2e/a11y/views.spec.ts` | the tab's code; "Open deals" built and seen in the preview, a column moved by keys `[full view with grouping, measures and preview]`; publish; the rows and numbers of list, board, chart and figure equal the API's; `viewer@globex.test` without the field `[page with a view that is not available]` | 15 |
+| S25 | `e2e/a11y/ai-builder.spec.ts` | the code of drawer and proposal; one unscripted question `[drawer with the refusal]`; proposal `[proposal with problems and its page]`; Discard; a change by another session, Apply is refused; Apply | 10 |
+| S26 | `e2e/a11y/template-assist.spec.ts` | `[Views tab with its note]`, a new view; `[proposal]`; Apply, the draft holds the page, versions unchanged | 8 |
+| S31 | `e2e/a11y/formulas.spec.ts` | on the page and type of S11: default, live value, show when, `[form with a rule message]`, correct, save, number, `[record page]` | 8 |
+| Sum | | 11 states, 22 scans: about 25 s; the flows about 35 s | 60 |
+
+*The two suites.* `test:a11y` took 371.5 s of 600 s; this track adds 60 s: 432 s. With all of TUI09 (at most 100 s) and TUI02 (about 5 s more than it takes out) it is about 537 s, with 85 s for this track 562 s: it fits, with little left. `minPassed` is 190 (`test:e2e`) and 29 (`test:a11y`); our six tests or more count in both, and S28 raises the floors with `--floor --raise`. No check lists spec files by name: `tools/checks/e2e-gate.mjs` reads the whole folder `e2e/`, and `playwright.config.ts` leaves out only `pwa` and `perf`.
+
+**How a screen is scanned.** Every `[scan]` state twice: in English at 1280 wide and in `ar-XB` at 390 x 844; at both, `document.documentElement` has `scrollWidth <= clientWidth`. (`e2e/a11y/role-apps.spec.ts` uses 1600 x 1000; do not copy that.) `scanState` changes language and size on the open state and changes them back; where that closes the state (suggestions), it is opened again.
+
+**What a component test proves instead** (jsdom, no server, no layout), each in the step that builds the part, with its controls found by `getByRole` and their names; in S08, S09, S13, S16, S17, S22, S22b and S24 in `ar-XB` too:
+
+| State | Test | Step |
 | --- | --- | --- |
-| `e2e/formulas.spec.ts` | S11: one builder flow with list and board, the state "being calculated" | 11 |
-| | S31: form (live value, rule, default, show when, number) and detail | 7 |
-| `e2e/views.spec.ts` | S19: view in list, board, chart, figure; the viewer without the field; phone and keyboard | 14 |
-| `e2e/ai-builder.spec.ts` | S25: the short flows on one sign-in | 9 |
-| `e2e/admin/template-assist.spec.ts` | S26: two template flows, the Views tab for staff | 5 |
-| `e2e/a11y/builder-editors.spec.ts` | S11: field form, suggestions, error, rules, condition tab, a list with marks, a board: 14 | 14 |
-| | S19: Views tab empty, new view, full view, JSON error, preview, a page with an unavailable view: 16 | 16 |
-| | S25: drawer empty, drawer with an error, proposal: 9 | 9 |
-| | S26: staff: Views tab with its note, drawer, proposal: 7 | 7 |
-| | S31: form with a rule message, a detail page: 8 | 8 |
-| Sum | S11 25, S19 30, S25 18, S26 12, S31 15 | 100 |
+| Suggestions, keys, error tied to the text | `packages/ui/test/formula-editor/formula-editor.test.tsx`; S06 scans the editor once in a real browser (below) | S04, S06 |
+| Field form: closed, each section, the dialog "store the result" and its focus | `schema-editor/formula-section.test.tsx` | S08 |
+| Rules editor empty, full, removing; the line "being calculated" | `schema-editor/rules-editor.test.tsx`, `field-status.test.tsx` | S09 |
+| Marks and "being calculated" in list, board, chart and figure | `computed-display.test.tsx`, `computed-board.test.tsx`, `figures/groups.test.tsx` | S07, S07b, S12b |
+| Views tab empty, new view, a column moved by keys, focus after create and remove | `views-editor/editor.test.tsx` | S16 |
+| The filter: lines, unfinished, kept, as text with an error | `views-editor/view-filter.test.tsx` | S13 |
+| "This view is not available to you" in each block | `view/list.test.tsx`, `view/blocks.test.tsx` | S12, S12b |
+| Drawer empty, waiting, each refusal text (AI off, daily limit), the way by keyboard | `assist/panel.test.tsx` | S22 |
+| Proposal by keyboard; Apply blocked by wrong settings; "changed after this proposal"; ticks | `assist/proposal.test.tsx`, `assist/apply.test.tsx` | S22b, S24 |
+| Staff: a second change in between | `apps/admin/test/template-source.test.ts` (`isCurrent`) with `apply.test.tsx`; support without the editor: `e2e/admin/templates.spec.ts` as it stands | S26, S24 |
 
-**How a screen is scanned.** Every state is scanned twice: in English at 1280 wide and in `ar-XB` at 390 x 844; at both, `document.documentElement` has `scrollWidth <= clientWidth`. Three screens are scanned in all four combinations: the field form, the full view, the proposal. (`e2e/a11y/role-apps.spec.ts` uses 1600 x 1000; do not copy that.) The language is
-chosen as `scanShown` there does; a state is opened once per language, not once per scan.
+No component test runs axe: `axe-core` is installed only inside `@axe-core/playwright`, no package of ours names it, and jsdom has neither colours nor layout, so its contrast and overlap rules would say nothing. No package is added.
 
-So the whole suite is expected at 2,256 - 260 + 150 (TUI09) + 100 = 2,246 s. A step that goes over its number looks for the cause first (a wait for a refetch, a second sign-in, a page loaded twice, data made by clicks instead of the API) and shortens its own tests; each step writes the seconds it added in
-the line `Browser time: <n> s`, the smallest of its three runs in a row. No wait for a thirty-second refetch, no override and no plan set by a test. The sum of all suite limits is 16,195 of 16,200 s: this track adds **no suite entry**; `minPassed` goes up only by `node tools/accept/run.mjs --floor --raise` in S28.
+**The formula editor before it has a page.** S01, S04 and S06 go to main in a pull request of their own, before any screen shows the editor. In that cut its accessibility is proven twice, and neither is browser time of the suite: names, roles, ARIA and keys by S04's component tests on every run; and once by S06 in a real browser, on a temporary page that is deleted (all rules of axe, both sizes, both languages; line `Scanned once:`). No spec for it is added to the suite, because a page only for tests
+would have to stay in the app. From S11 on the journey scans the editor on its real screen on every run, as its first state, inside S11's 19 s.
+
+**Scanned once.** The temporary picture spec of S11, S19, S25, S26 and S31 (deleted afterwards, not counted) also runs `scanState` on **every** state it takes a picture of, and on those without a picture: the dialog "store the result", the new-view form, the staff's drawer; the field form, the full view and the proposal in all four combinations. The line
+`Scanned once: <n> states, 0 findings` stands in the report, with the names under it. So each state was scanned on the real page when it was built; only the 11 above are scanned again on every run.
+
+**If the room becomes 85 s** (asked of the chain session): only `BUDGET` in `tui05-checks.mjs` changes; each step's share grows with it (`share <step>` prints it), and KU5a here and in `plan.json` names the new figure. The states that are then scanned on every run too, the first ones first, about 2.2 s each:
+
+| | State | Step |
+| --- | --- | --- |
+| 1 | the empty drawer | S25 |
+| 2 | the view's filter as text with an error | S19 |
+| 3 | the staff's drawer | S26 |
+| 4 | the new-view form | S19 |
+| 5 | the dialog "store the result" | S11 |
+| 6 | the form with a field that appeared and a default | S31 |
+| 7 | the empty Views tab | S19 |
+| 8 | the list while a field is being calculated | S11 |
+| 9 to 11 | the field form (S11), the proposal (S25) and the full view (S19) in the two other combinations of size and language | S11, S25, S19 |
+
+Still only once then: the blocked and the stale proposal and the line "being calculated" at a field. A step whose brief is being built takes its lines of this table in this order as far as its share reaches; a step already committed leaves its lines to S27, which may lengthen the journey files with what is left of the room.
+
+So the whole suite is expected at 2,256 - 81 + 60 = 2,235 s at most with this track alone (about 2,105 s when S00 wins what it is expected to), and at most about 2,378 s when all of TUI09 (100) and TUI02 (about 43 more than it takes out) are in it too: inside the limit of 2,400 s, with little left. The slower of the two readings is the base here; the other one is 153 s less. A step that goes over its number looks for the cause first (a wait for a refetch, a second sign-in, a page loaded twice, data made by clicks instead of the API) and shortens its own tests. `Browser time: <n> s` is what the step added: the seconds Playwright prints for its tests plus what `beforeAll` and `afterAll` take, the smallest of three runs in a row on a machine
+with nothing else running. What a step leaves unused, the later ones may use; the sum never passes 60. If a step still does not fit, it is `STATUS: BLOCKED` with the seconds of each part; no scan and no expectation is dropped to fit. No wait for a thirty-second refetch, no override and no plan set by a test. The sum of all suite limits is 16,195 of 16,200 s: this track adds **no suite entry**; `minPassed` goes up only by `node tools/accept/run.mjs --floor --raise` in S28.
 
 ## 5. Steps and what can be built side by side
 
@@ -169,52 +247,54 @@ In this order. "∥": may be built beside the step under it.
 | Step | What | First cut |
 | --- | --- | --- |
 | S00 | Room in the browser suite (nothing of this track in it) | (ground) |
-| S01 | Texts, stylesheet, the three functions on in globex | (ground) |
-| S03 ∥ | Formulas in the form: evaluation, data hooks, import rule | 1 |
-| S04 | Formula editor | 3 |
+| S01 | Texts of the formula editor, stylesheet, the three functions on in globex | (ground), early pull request |
+| S04 | Formula editor | 3, early pull request |
+| S06 | Formula tools and modes | 4, early pull request |
+| S01b | All other texts, namespace `views` | (ground) |
+| S03 | Formulas in the form: evaluation, data hooks, import rule | 1 |
 | S23 ∥ | `resolveProposed` (early: it carries the rights) | 12 |
 | S05 | Parts of the form: live values, messages (without `Component.tsx`) | 1 |
-| S06 ∥ | Formula tools and modes | 4 |
 | S07 | `computed.ts` and the list | 2 |
 | S08 ∥ | Field form | 4 |
 | S07b | Board | 2 |
 | S09 ∥ | Rules, status | 5 |
-| S10 | Formula tab, pickers | 5 |
+| S10 | Formula tab of a block's condition, pickers | 5 |
 | S11 | Suites of formulas in builder, list and board; K6 | 6 |
-| S12 ∥ | A view in the list, prefetch, version 2 | 7 |
-| S13 | Condition editor | 8 |
+| S12 | A view in the list, prefetch, version 2 | 7 |
 | S12b ∥ | A view in board, chart and figure | 7 |
 | S14 | Stored versions (`raiseNode`) | 7 |
 | S15 | View picker | 7 |
-| S16 | Views tab | 8 |
-| S17 | Grouping, measures, roles, JSON | 9 |
-| S18 | Preview of a view | 9 |
-| S19 | Suites of views; K6 | 10 |
 | S20 ∥ | Draft store: ask, apply once | 11 |
 | S21 | Logic of a proposal | 11 |
 | S22 | Button and drawer | 11 |
 | S22b | Proposal view | 11 |
 | S24 | Proposed page, apply | 12 |
 | S25 | Suites of the AI help | 12 |
-| S26 | Staff templates | 13 |
 | S30 | **After the merge of TUI09's form and detail**: the calling lines | 1, 2 |
 | S31 | Form and detail in the browser | 6 |
+| S13 | **After the merge of TUI02's condition editor**: the view's filter on it | 8 |
+| S16 | Views tab | 8 |
+| S17 | Grouping, measures, roles | 9 |
+| S18 | Preview of a view | 9 |
+| S19 | Suites of views; K6 | 10 |
+| S26 | Staff templates | 13 |
 | S27 | Harden | (end) |
 | S29 | Documents | (end) |
 | S28 | Acceptance | (end) |
+
+**Two early pull requests.** S00 alone; then S01, S04 and S06 together (board order 131: TUI04 waits for the formula editor). That second cut is whole in itself: the editor, its lazy form for the builder, the names and the checks behind it, its own texts and tests. No screen shows it yet, nobody sees a change, and nothing in it waits for a later step. S01b starts what comes after.
 
 **Pairs.** The two steps of a pair have no dependency on each other and share no file apart from the catalogs, `block-catalogue.json` and `docs/DECISIONS.md`.
 
 | Pair | Files of the first | Files of the second |
 | --- | --- | --- |
-| S03 and S04 | `packages/blocks`, `packages/runtime`, import rules | `packages/ui/src/formula-editor` |
 | S23 and S05 | `packages/config/src` | `B/blocks/form/live.tsx`, `B/fields` |
-| S06 and S07 | `packages/records/src`, `E/formulas`, `E/source.ts`, `E/Builder.tsx` | `B/blocks/list`, `B/fields/computed.ts` |
 | S08 and S07b | `E/schema-editor` | `B/blocks/board` |
-| S09 and S10 | `E/schema-editor`, `E/formulas/useFormulaStatus.ts` | `E/forms`, `E/page-editor`, `E/puck`, `E/roles-editor` |
-| S12 and S13 | `packages/blocks`, `packages/runtime` | `E/forms/{ExprEditor,ExprValueEditor}.tsx`, `expr-rules.ts` |
+| S09 and S10 | `E/schema-editor`, `E/formulas/useFormulaStatus.ts` | `E/forms`, `E/page-editor`, `E/puck` |
 | S12b and S14 | `B/blocks/{board,chart,figure}` | `E/page-editor`, `E/puck` |
 | S20 and S21 | `E/store.ts`, `E/source.ts`, `E/index.tsx` | `E/assist/*.ts` |
+
+S03 and S04 were built ahead side by side while S00 ran, S01 before them; their briefs still name each other, and each is brought in when it is issued. S04 and S06 build on each other and S07 no longer follows S06, so these steps have no partner now. S23 depends on nothing and may be built ahead at any time.
 
 **How a pair is built** (for the orchestrator). `ab.mjs` knows one current step and commits the whole tree, and ports, database names and the reset of the browser database are fixed for the machine. So:
 
@@ -224,16 +304,17 @@ In this order. "∥": may be built beside the step under it.
 3. P is not brought in while F is open. When F is committed and `ab.mjs next` issues P, the orchestrator brings in from the worktree: the patch (`git add -N . && git diff --binary HEAD`, applied with `git apply --3way`), `autobuild/reports/<P>.md`, and from `dottmp` the three files `<P>-verify.log`, `<P>-tree.json`, `<P>-vitest.json` into `.tmp/`. In `docs/DECISIONS.md` and `en.json`
    both sides stay; `ar-XB.json` and `block-catalogue.json` are generated again.
 4. The gate then runs as for any step, on the joined tree. The script `verified` compares contents, not times: a file of P that had to change while joining (for example `en.json`) makes the log stale, and the full verify runs once more on the joined tree. If P was built on something F's review changed, its builder is asked to look at it again before the gate.
-5. The worktree is removed after the commit of P. A partner that is not ready when it is issued is simply built on in the main checkout.
+5. **One full verify for several steps** (board order 159). Steps built ahead that change no file in common may share one run: each is first reviewed by an agent that did not see the work (its narrow tests, typecheck, lint and `pnpm check` green), then all stand as commits of their own in one worktree, and `verify <step>=<commit> <step>=<commit>` runs there and writes the proof of each. The gate's `verified` is the same as ever: a file of a step that differs from what the run read makes its proof stale. The orchestrator tells the builder and the reviewer of such a step to leave the full verify out. When `ab.mjs` issues the review, the same reviewer compares the committed step with what it read and then writes `<step>.review.md`.
+6. The worktree is removed after the commit of P. A partner that is not ready when it is issued is simply built on in the main checkout.
 
-At most two heavy commands at once on this machine (4 CPUs): full verify, browser run, KPI run. `node autobuild/steps/tui05-checks.mjs heavy <command…>` waits for one of two machine-wide places; `heavy --alone` for both (every KPI run, and the measured runs of S00, S11, S19, S25, S26, S31). `verify <step>` takes a place by itself.
+At most two heavy commands at once on this machine (4 CPUs): full verify, browser run, KPI run; beside a full verify nothing heavy runs, it takes both places (board order 159). `node autobuild/steps/tui05-checks.mjs heavy <command…>` waits for one of two machine-wide places; `heavy --alone` for both (every KPI run, and the measured runs of S00, S11, S19, S25, S26, S31). `verify <step>` takes both places by itself.
 
 **The full verify and known reds.** `verified <step>` (every gate) accepts a run with exit 0, or one with exit 1 when all of this holds: only the phase `pnpm test` failed; the run has at least 60,000 tests and no unhandled error; every failed test is on the list in the script, by file **and** title; none of them is in a package whose product code this step changed (tests and the generated catalogue do not count); a red of the scope matrix or of the plain SQL says itself that a time limit was reached; and each of these files, run alone by the
 script, exits 0. In S03, S06, S12, S12b, S23, S24, S27 and S28 the scope matrix and the isolation of the plain SQL are never excused. In both cases the content of each changed file under `packages/`, `apps/`, `tools/` and `e2e/` must be what it was when the run started. **Reviewer:** changed no code: run only the step's commands; changed product code: run `verify <step>` once more, which
 replaces the log. In S12, S18, S20, S23, S24 and S27 the reviewer always runs it.
 
-**Who owns each risk**: stored block versions S14 (and `raiseNode` before an apply S24); checking every proposed block's settings and what a proposal uncovers S21, used by S22b and S24; the import rule for `@erp/records/formula` S03; the stylesheet S01; the time limit of the browser suite S00; `react-querybuilder` at 390 px S13; the first load S06,
-S12, S23 and S24 by `bundle:report`, S11, S19, S27 and S28 by K6; the order of the list and board changes S07 and S07b before S12 and S12b; the meeting with TUI09 S30.
+**Who owns each risk**: stored block versions S14 (and `raiseNode` before an apply S24); checking every proposed block's settings and what a proposal uncovers S21, used by S22b and S24; the import rule for `@erp/records/formula` S03; the stylesheet S01; the time limit of the browser suite S00 (and TUI02 for `org-units`); the condition lines at 390 px TUI02's S03, seen again in S11 and S19; the first load S06,
+S08, S12, S23 and S24 by `bundle:report`, S11, S19, S27 and S28 by K6; the order of the list and board changes S07 and S07b before S12 and S12b; the meeting with TUI09 S30, with TUI02 S13.
 
 ## 6. The shell (TUI01)
 
@@ -283,7 +364,7 @@ by a job). The mode is **derived**, it is not in the field's body.
 | Function list, status, retry | `formulas.functions`, `formulas.status`, `formulas.retry` (same files) | see section A3 | not in `BuilderApi` (`E/source.ts`) |
 | Field form | `E/schema-editor/FieldForm.tsx`, `model.ts` (`FieldDraft`, `fieldBody` keeps unknown members, `updateFieldOps`) | label, key, type, options, target, required | row 46 |
 | Record type editor | `E/schema-editor/SchemaEditor.tsx` | types, field table, inline forms | rules, status line |
-| Condition editor | `E/forms/ExprEditor.tsx`, used by `forms/SettingsForm.tsx` 297 and `roles-editor/RolesEditor.tsx` 494 | rules or JSON | Formula tab |
+| Condition editor | `E/forms/ExprEditor.tsx`, used by `forms/SettingsForm.tsx` 297 and `roles-editor/RolesEditor.tsx` 494 | rules or JSON | Formula tab; written anew by TUI02 (section 3) |
 | Pickers | `E/forms/pickers.tsx` `FieldPicker`; `E/page-editor/lookups.ts` `lookupsOf(objects)` | fields by type | do not know a field's mode |
 | Modes of a draft | `packages/records/src/formula/plans.ts` `plansOf(schema)`; browser-safe, already reached from `@erp/records/model` by `schemaIssues` and `effectivePolicy` | exact modes, cached | no browser-safe export: `@erp/records/formula/server` also loads `@erp/db` |
 | Combobox pattern | `E/forms/RolePicker.tsx`, `B/fields/UserPicker.tsx` | focus stays in the box, arrows move, Enter takes, Escape closes | for an `<input>`, not a text area |
@@ -383,8 +464,7 @@ Rules, status, conditions (S09, S10)
   checked formula, a message per language and an optional field.
 - **QU05.31** A stored computed field shows "Being calculated: 1,200 of 3,000", or that it failed with a
   Retry button; the line follows every 5 seconds while something is filling and stops then.
-- **QU05.32** A condition can be written as a formula in a second tab; only the version 1 condition is
-  kept. A correct formula that is no condition says so and changes nothing. Who may not change data (`config.edit.data`) has no such tab.
+- **QU05.32** A condition of a block (settings form) can be written as a formula in a second tab; only the version 1 condition is kept. A correct formula that is no condition says so and changes nothing. Who may not change data (`config.edit.data`) has no such tab. Role conditions are TUI02's and get none.
 - **QU05.33** Pickers for sort, group, measure, sum, board column and calendar dates, and the condition
   editor, do not offer `read` fields. A value already set stays visible.
 - **QU05.34** A formula problem of the draft (`invalid_formula`, `formula_type`, `formula_cycle`,
@@ -395,8 +475,7 @@ Suites (S11; form and detail S31)
 - **QU05.35** In the browser: a computed field built in the builder shows in the list (S11), live in the form and on the record page (S31).
 - **QU05.36** In the browser: a rule message, a default, a show-when field and a number pattern work.
 - **QU05.37** 3,000 records are recalculated after a formula changed, and every one has the right value: proven by a server test. In the browser: a list sorted by a field that is being calculated says so and shows the rows, sorted, without a reload once it is ready.
-- **QU05.38** Form, detail, list and board with marks, formula editor, field form, rules editor and condition tab have no serious or
-  critical accessibility finding, in English at 1280 px and in the right-to-left test language at 390 px (the field form in all four combinations), and do not scroll sideways.
+- **QU05.38** Form, detail, list and board with marks, formula editor, field form, rules editor and condition tab have no serious or critical accessibility finding, in English at 1280 px and in the right-to-left test language at 390 px, and do not scroll sideways. Scanned on every run of `pnpm test:e2e` and `pnpm test:a11y`: the field form with suggestions open and an error, the rules editor, a condition with its formula tab, list and board with marks, the form with a rule message, the record page. Scanned once, with their pictures: the dialog "store the result", the states "being calculated", the field form in the two other combinations of size and language. Names, roles and keys of every state: component tests.
 - **QU05.39** K6 holds as section 4 says: its gate, and at most 4 kB and 30 ms over the baseline.
 
 ## A3. Screens
@@ -404,7 +483,7 @@ Suites (S11; form and detail S31)
 Common to all: tokens and parts of `@erp/ui` only; mock-ups `BlockForm`, `BlockBoard`, `BlockDetail`,
 `Components` in `autobuild/designs/vanyre/mockups/` (for `form` and `detail` TUI09 draws the look: section 3). Controls are 36 px high, label 14 px/600 over the
 control, gap 6 px, error text 13 px in the destructive token under the control. Amber (`signal`) is for AI
-only: never for "being calculated" or "partial". The keys listed below are in the catalogs since S01.
+only: never for "being calculated" or "partial". The keys listed below are in the catalogs since S01b, those of namespace `formula` since S01.
 
 ### A3.1 Form block (S03 the pure file, S05 the parts, S30 the calling lines)
 
@@ -445,7 +524,8 @@ export function defaultsFor(plans: TypePlans, type: ResolvedRecordType, sent: Va
 - A rule is decided in the browser only when `plan !== null`, `plan.needs.length === 0`, `!plan.cross`, and
   no id in `plan.deps` is a computed field whose mode is not `save`. The same test for `showWhen`: with
   such a dependency the entry of `useComputed` is used in edit mode; without one the field is drawn.
-- `sent` for `defaultsFor`: `{...starting, ...draft}` without `null`.
+- `sent` for `defaultsFor`: the starting values joined without the formula default, without `null`.
+- **One place joins starting values.** In S05 a small unexported function of `live.tsx` (typed, copied, `defaults`, formula default), used by `valueFor`, `sent` and `valuesToCreate`; S30 replaces it by the function of TUI09's `copy.ts`, which gets the formula default as its last source (section 3).
 
 New `B/blocks/form/live.tsx` (S05) holds the whole behaviour, so that `Component.tsx` changes only in the few lines of S30, inside TUI09's new look (section 3). S05 proves it with a small form of its own in the test file, which calls exactly these parts in the order of section 3:
 
@@ -453,8 +533,8 @@ New `B/blocks/form/live.tsx` (S05) holds the whole behaviour, so that `Component
 export interface FormLogicInput {
   type: ResolvedRecordType; sections: readonly SectionView[]; editing: boolean; submitted: boolean;
   draft: Readonly<Record<string, StoredValue | null>>;
-  /** What the page gives a new record: the block's "Starting values" with the copied values (TUI09's `copyFrom`) laid over them. */
-  starting: Values;
+  /** What the page gives a new record. S05: the block's "Starting values". From S30 on `copied` (TUI09's `copyFrom`) stands beside `defaults`, as the function in `copy.ts` takes them. */
+  starting: { defaults: Values; copied?: Values };
   /** The record the edits stand on; null when creating. */
   base: RecordRow | null;
 }
@@ -463,7 +543,7 @@ export interface FormLogic {
   loading: boolean;
   /** The sections without hidden fields; a section left empty is not in it. */
   sections: readonly SectionView[];
-  /** New record: draft, `starting`, formula default. Existing one: draft, `base`. */
+  /** New record: typed, copied, `defaults`, formula default. Existing one: draft, `base`. */
   valueFor(field: string): StoredValue | null | undefined;
   /** For `createRecord`: `createValues`, plus `null` for a cleared field that has a formula default; formula defaults only of fields a section shows. */
   valuesToCreate(): ValuesPatch;
@@ -716,18 +796,17 @@ error. In the field's row under its name, `<p role="status" data-slot="field-sta
 `filling` (`total` null: without counts), `failed` with the code and Retry, `ready` nothing. `retry`
 refused with `not_failed` only reads the status again.
 
-**Formula tab**: `E/forms/ExprEditor.tsx` gets `Tabs` "Rules" and "Formula" when its caller passes
-`formulaTab` (the settings form and the roles editor do), `useFormulaTools()` is there and a type is known; otherwise it is as today. The Formula tab is a `FormulaEditor` with purpose
-`showWhen` (names without `cross`). Answer `ok` with `expr`: `onChange(expr)`. `ok` without `expr`:
+**Formula tab**: new `E/forms/ExprWithFormula.tsx`, used by the settings form in place of `ExprEditor` with the same props: `Tabs` "Rules" (the `ExprEditor`) and "Formula" when `useFormulaTools()` is there and a type is known, otherwise the `ExprEditor` alone. Both panels stay mounted (`forceMount`), so that half-written lines survive a look at the other tab. The Formula tab is a `FormulaEditor` with purpose
+`showWhen` (names without `cross`). Answer `ok` with `expr`: `onChange(expr)`; the lines follow, because the value comes from outside. `ok` without `expr`:
 `expr.notCondition`, no change. An emptied text changes nothing. The text is kept while the editor is
 mounted, never saved; on opening, the tab starts empty with `expr.replaces` when a condition is set.
 
 **Pickers**: `PickerField` (`E/forms/context.tsx`) gains `mode?: 'save'|'read'|'job'`; `lookupsOf(objects,
 { modes })` (section 2, item 2) fills it from `computedModes(toSchemaView(effectiveConfig({layers, doc})))` (section A4), computed
-in `E/page-editor/PageEditor.tsx` 62, `E/puck/PuckEditor.tsx` 56 and `E/roles-editor/RolesEditor.tsx` 75. `FieldPicker` and `FieldListPicker` gain
+in `E/page-editor/PageEditor.tsx` 62 and `E/puck/PuckEditor.tsx` 56 (the role editor: S13, after the merge). `FieldPicker` and `FieldListPicker` gain
 `queryable?: boolean`; `SettingsForm.tsx` sets it for a path that starts with `sort`, and for the label
-tails `columnFieldId`, `sumFieldId`, `measureField`, `groupField`, `startFieldId`, `endFieldId`. `ExprEditor` never offers
-mode `read`; an existing rule on one falls to JSON, as an unknown field does.
+tails `columnFieldId`, `sumFieldId`, `measureField`, `groupField`, `startFieldId`, `endFieldId`. `ExprEditor` gets the ids of the `read` fields as `omit` (section 3) and never
+offers them; an existing rule on one falls to JSON, as an unknown field does.
 
 **Draft issues**: at the field row and in the rules editor the codes of `store.state.issues` with path
 `objects.<fieldId>` or `objects.<typeId>` in words. The raw list of `Builder.tsx` stays.
@@ -809,7 +888,7 @@ export interface ComputedValueProps { field: WidgetField; value: StoredValue | n
 It draws `FieldValue`, handing on every other prop it was given, then `<span data-slot="computed-mark" data-kind="partial|stale|error">` with an
 `aria-hidden` sign (`*`, `…`, `!`) and a screen-reader text; for `error` also `title`.
 
-**`E/formulas/LazyFormulaEditor.tsx`** (S06): `LazyFormulaEditor(props: FormulaEditorProps)`, the editor behind `lazy` and `Suspense` (fallback `builder:loading`); the only import of `@erp/ui/formula-editor` in the builder.
+**`E/formulas/LazyFormulaEditor.tsx`** (S06): `LazyFormulaEditor(props: FormulaEditorProps)`, the editor behind `lazy` and `Suspense` (fallback `common:loading`); the only import of `@erp/ui/formula-editor` in the builder.
 
 **`E/formulas/tools.tsx`** `useFormulaTools`, **`E/formulas/names.ts`** `formulaNames`: inside the builder,
 also for TUI04's workflow editor.
@@ -822,6 +901,7 @@ also for TUI04's workflow editor.
 | new `packages/blocks/test/computed-display.test.tsx` | QU05.10 to .15 for the list, and a small detail of the test, with a fake `BlockRuntime.formulas`: marks, one note, no call without need, kept values, filling with fake timers, no sort button, filter fields, totals, sum |
 | `packages/blocks/test/list/definition.test.ts` (extend) | `knownSort`, `isSortable`, `filterableFields`, `measureOf` with and without modes |
 | new `packages/blocks/test/computed-board.test.tsx` (S07b), `computed-detail.test.tsx` and `form-block-formula.test.tsx` (S30) | the same requirements on the board, on the real detail page and on the real form; the order typed, copied, `defaults`, formula default |
+| `packages/blocks/test/form/copy.test.tsx` of TUI09 (new cases, S30) | the joining function with its fourth source: each place in the order, a cleared field, no formula default given |
 | `packages/server/test/background/records-formula-flow.test.ts` (extend, S11) | QU05.37: 3,000 records of a type of its own, made in the database as the other tests of the file make theirs; a changed formula; after the jobs every one has the right value and a sorted list answers |
 | `packages/runtime/test/formulas.test.tsx` (extend) | `ruleId` kept; `null` in a create; computed values re-read after a write; `TotalsState.refetch` |
 | new `packages/ui/test/formula-editor/suggest.test.ts` | the pure functions: words, paths, literals, nested calls, options by id |
@@ -831,15 +911,15 @@ also for TUI04's workflow editor.
 | new `packages/builder/test/formulas/tools.test.tsx` | `useFormulaTools` is null without the feature, without the API and without `config.edit.data` |
 | new `packages/builder/test/formulas/names.test.ts` | every offered name resolves in `formulaEnv` (`@erp/records/formula`), and none of it is missing |
 | new `packages/builder/test/schema-editor/rules-editor.test.tsx`, `…/field-status.test.tsx` | QU05.30, .31, .34 |
-| `packages/builder/test/forms/expr-editor.test.tsx` (extend), new `packages/builder/test/forms/queryable-pickers.test.tsx` | QU05.32, .33; ExprEditor without tools unchanged; no formula tab with only `config.edit.pages` |
-| new `e2e/formulas.spec.ts` | QU05.35 to .37 |
-| new `e2e/a11y/builder-editors.spec.ts` | QU05.38, .66, .67, .95: one way through every screen of the track, scanned as section 4 says; S11 begins it, S19, S25, S26 and S31 lengthen it |
+| new `packages/builder/test/forms/expr-with-formula.test.tsx`, `packages/builder/test/forms/queryable-pickers.test.tsx` | QU05.32, .33; without tools the `ExprEditor` alone; no formula tab with only `config.edit.pages`; `omit`: a `read` field is not offered, a stored rule on one stays as JSON; `expr-editor.test.tsx` is not changed |
+| new `e2e/a11y/formulas.spec.ts` | QU05.35 to .38: one journey, scanned as it goes (section 4); S11 begins it, S31 lengthens it |
+| new `e2e/a11y/state.ts` (S11) | `scanState`: the scan of an open state at both sizes and in both languages, with the sideways check (section 4) |
 
-`e2e/formulas.spec.ts` runs on `globex` (admin `admin@globex.test`), which has `records.formulas` from the seed (S01); own record type with a
+`e2e/a11y/formulas.spec.ts` runs on `globex` (admin `admin@globex.test`), which has `records.formulas` from the seed (S01); own record type with a
 `unique()` key; afterwards `builder.rollback` to the version before (as `e2e/builder-schema.spec.ts` does). "Without the feature" is seen on acme. S11: the field is built in the builder and published, records come through the API, list and board show the values. The calculation is too quick to be seen in the browser, so
 a second test sets the state itself: new helper `setComputedState(tenantId, fieldId, 'filling'|'ready')` in `e2e/db.ts`, written like
 `recordEventOf` (`MIGRATOR_TENANT_DATABASE_URL`, `app.tenant_id` set); sort, see the message, set `ready`, see the
-rows without a reload. S31 adds the form (live value, rule, default, show when, number) and the record page.
+rows without a reload; `page.clock.fastForward` walks over the five seconds between two questions. S31 adds the form (live value, rule, default, show when, number) and the record page.
 
 Existing suites that walk the changed code: `packages/blocks/test/{form,list,board,print,security}`,
 `form-defaults.test.tsx`, `standard.test.ts`; frozen, must pass untouched:
@@ -902,7 +982,7 @@ from `^packages/blocks(-staff)?/src/` to `^(@erp/records/formula/server(/|$)|pac
 - The calling lines in form and detail wait for TUI09. If its commit comes very late, S30, S31, S27, S29 and S28 wait; everything before them is whole without it, and nothing half-built shows: without S30 the two blocks behave as today.
 - `useFormulaPlans` cannot tell loading from none: on the first page of a session a show-when field can be seen for a moment, and a stored sort on a
   `read` field can fail once until the plans are there.
-- The parser reaches the builder's chunk through `computedModes`. It must not move into the first load: `pnpm bundle:report` in S06 (it exits 1 when the parser is in the shell).
+- The parser reaches the builder's chunk through `computedModes`. It must not move into the first load: `pnpm bundle:report` in S06 (it exits 1 when the parser is in the shell), and in S08, whose field form is the first to open the editor.
 - Browser and server clocks differ: a default with `NOW()` or `TODAY()` is what the browser showed, because it is sent. Rules with them are decided again by the server.
 - The 3,000-record test runs in `pnpm verify`: one test, its own type, records made by one statement; its seconds are in the report of S11 (at most 15).
 
@@ -927,7 +1007,7 @@ A *view* is a configuration object of kind `view`: a saved filter, sort, columns
 | Prefetch | `packages/runtime/src/nav/prefetch.ts:109` | calls `def.data(settings, scope)` | the views |
 | Settings form | `packages/builder/src/forms/{schema.ts:63,SettingsForm.tsx:163,pickers.tsx,context.tsx:26}` | a widget per `x-widget`; pickers for type, field, page | widget `view` |
 | Lookups | `packages/builder/src/page-editor/lookups.ts:5`, used at `PageEditor.tsx:62`, `PuckEditor.tsx:56`, `RolesEditor.tsx:75` | types, fields, pages of the draft | views, `indexed`, page parameters |
-| Condition editor | `packages/builder/src/forms/ExprEditor.tsx`, `expr-rules.ts` | rules with groups, all/any, literals; round trip `queryToExpr`/`exprToQuery`; JSON when rules cannot show it | system fields, `in`, operands (page parameter, current user, today) |
+| Condition editor | `packages/builder/src/condition/` (TUI02, section 3) | lines, words, text; system fields, `in`, variables of the caller; never a partial condition | our fields, variables, names |
 | `ListEditor`, `FieldPicker`, `FieldListPicker`, `RolePicker`, `LocalizedTextEditor`, `RecordTypePicker` | `packages/builder/src/forms/index.ts` | all rows, pickers and move buttons the editor needs | nothing |
 | Sections | `packages/builder/src/sections.ts:25`; shown by grant and feature, `Builder.tsx:73` | the tabs of the builder | a tab "Views" |
 | Draft store | `packages/builder/src/store.ts:54` `applyOps(ops): Promise<boolean>`, `objects`, `pages`, `state.issues` | writes through `builder.draftApply` | nothing |
@@ -957,13 +1037,13 @@ Pattern to copy for the editor: `packages/builder/src/schema-editor/SchemaEditor
 - **QU05.51** A person can create a view (name, short key, record type), change it, and remove it. Each is one `draftApply`. The record type is fixed after creation.
 - **QU05.52** Removing a view in use names the pages that use it before anything is removed.
 - **QU05.53** Columns: 1 to 50 different fields in order, or none ("the block decides"). Sort: up to 3 different sortable fields with a direction.
-- **QU05.54** The filter is built from rows joined by all or any, with the operators of the field's type plus `in`, `empty` and `not empty`. The value is fixed, a page parameter, the current user (user fields), today (date fields) or now (date-time fields).
-- **QU05.55** For every filter the rows can show, expression to rows to expression gives the same JSON. A filter they cannot show is never rewritten; it opens as JSON.
+- **QU05.54** The filter of a view is built with the shared condition editor of TUI02: lines joined by all or any, with the operators of the field's type plus `in`, `empty` and `not empty`, over the type's own fields and the system fields. The value is fixed, a page parameter, the current user (user fields), today (date fields) or now (date-time fields). An unfinished line is never left out of a stored view: while there is one, nothing of the filter is stored and Save is off.
+- **QU05.55** For every filter the lines can show, expression to lines to expression gives the same JSON. A filter they cannot show is never rewritten: it is shown in words and stays as it is until the person edits it as text or replaces it.
 - **QU05.56** The editor names the custom fields used in filter, sort and grouping that are not marked `indexed`.
 - **QU05.57** Grouping has up to two levels with different fields. A period is offered only where `FIELD_TYPES[type].periods`, and is required where the type is not `groupable`. Choosing a grouping with no measure adds "Number of records".
 - **QU05.58** Measures: 1 to 10 of count, sum, average; sum and average offer only `totalable` fields.
 - **QU05.59** Roles use `RolePicker`, limited by `limitsOf(store.state).rolesPerItem`. No role means everyone.
-- **QU05.60** The JSON panel shows the filter as JSON on request and applies it only when `parseExprText` accepts it.
+- **QU05.60** The filter can be edited as text (JSON) in the shared condition editor's own text view; a text that is refused changes nothing, says why, and keeps Save off. There is no second JSON panel. The text view opens for a filter the lines cannot show, and for any filter once the shared editor offers it there.
 - **QU05.61** The live preview shows the unsaved view's records, and its totals table when it has measures, within 1 second of the last edit plus the server's answer. It writes nothing.
 - **QU05.62** The preview names why the server refused (see B3.4) and never shows records that ignore a part of the view.
 - **QU05.63** An invalid view cannot be saved. Each problem is written in words at its part.
@@ -972,8 +1052,8 @@ Pattern to copy for the editor: `packages/builder/src/schema-editor/SchemaEditor
 **All of it**
 
 - **QU05.65** A user from whom a field is hidden is not given a view that names it. The block says so, and nothing in the page or the network answers names the field's values.
-- **QU05.66** Every control has a label and works from the keyboard. No serious or critical axe finding in `en` or `ar-XB`, in the client and in the staff's template editor.
-- **QU05.67** At 390 px no screen of this section scrolls sideways (`scrollWidth <= clientWidth` of `document.documentElement`).
+- **QU05.66** Every control has a label and works from the keyboard (component tests of every state; a column is moved by keys in the browser). No serious or critical axe finding in `en` or `ar-XB`, in the client and in the staff's template editor. Scanned on every run of `pnpm test:e2e` and `pnpm test:a11y`: the full view with filter, grouping, measures and preview, a page with a view that is not available, the staff's Views tab with its note. Scanned once, with their pictures: the empty tab, the new-view form, the filter as text with an error, the full view in the two other combinations.
+- **QU05.67** At 390 px no screen of this section scrolls sideways (`scrollWidth <= clientWidth` of `document.documentElement`), measured in every scan of QU05.66, on every run or once as named there.
 - **QU05.68** All text is in the catalogs `en.json` and `ar-XB.json`, and in every further locale file present when the step runs. Logical directions and token colours only.
 - **QU05.69** The app shell stays inside K6 (`pnpm kpi:k6 --gate`), and `views-editor` is in no chunk that the first opening of the builder loads.
 
@@ -1033,7 +1113,7 @@ reference, `usePeopleNames(ids)` for a user and for owner and creators, the unit
 - **Raising the version** (QU05.49): new `page-editor/raise.ts`, `raiseNode(def, node): BlockNode`. When `node.v < def.version`, it returns the node with `v: def.version` and `settings: def.migrate(structuredClone(node.settings), node.v)`; when `migrate` throws, the node unchanged. Used in `PageEditor.setSettings` (line 151) on the new settings. In `puck/save.ts` it is applied after `fromPuck`, only to nodes whose `settings` or `v` differ from the same node in `base`, and before the comparison with `base`; a node Puck still holds at `v: 1` then equals the raised one in `base` and is not saved twice.
 - `puck/env.tsx`: `designRuntime(features, pageId, views?)` passes the draft's views (from `lookups.views`), so the canvas shows the same "not available" text as before for a block with a view, not the view text.
 
-### B3.3 Views tab (S16, S17; condition editor S13)
+### B3.3 Views tab (S16, S17; its filter S13)
 
 **Place, who.** Builder, tab "Views" after "Navigation": `{ key: 'views', Component: ViewsSection, grant: 'config.edit.pages', feature: 'views.core' }`. `sections.ts` holds `const ViewsSection = lazy(() => import('./views-editor/ViewsSection.tsx'))`; `Builder.tsx:212` wraps `<section.Component />` in `<Suspense>` with the text `builder:loading`. The admin app's tenant and template editors use the same `Builder` and get the tab too, for a tenant with the feature and for every template; for a template the line `viewsNote` stands under the title (section 2, item 15), because a customer without the function would read "This view is not available to you" where the list was. No mock-up exists for builder editors (first-cut plan): use Components (fields, buttons, badges, alert), BlockForm (label above field, error under it, Cancel then Save) and ShellMobile (one column).
 
@@ -1062,7 +1142,7 @@ Views            | Open deals                       [Remove]
 | `model.ts` | S16 | `VIEWS_FEATURE = 'views.core'`; `viewsOf(objects)`, `addViewOps`, `updateViewOps`, `removeViewOps`; `viewUses(pages, viewId): { id, title }[]` (walks `root`, `children`, `slots` for `settings.viewId`); `viewIssues(body, type): ViewProblem[]`; `unindexed(body, type): string[]` |
 | `ViewsSection.tsx`, `ViewForm.tsx`, `ViewEditor.tsx` | S16 | list, creation form, editor |
 | `GroupingEditor.tsx`, `MeasuresEditor.tsx` | S17 | grouping, measures |
-| `FilterJson.tsx` | S17 | the JSON panel |
+| `condition.ts`, `ViewFilter.tsx` | S13 | the filter on the shared condition editor |
 | `ViewPreview.tsx`, `ViewTotals.tsx`, `preview-config.ts` | S18 | the preview |
 
 `viewIssues` mirrors `viewRules` with `FIELD_TYPES` and `SYSTEM_FIELDS` of `@erp/records/model`, then `viewObjectBodySchema.safeParse`. `ViewProblem = { part: 'name' | 'columns' | 'filter' | 'sort' | 'groupBy' | 'measures' | 'roles'; code: string }`.
@@ -1071,26 +1151,31 @@ Views            | Open deals                       [Remove]
 - Name: `LocalizedTextEditor`, `textValid`. Type: `RecordTypePicker` when creating, text afterwards.
 - Columns: `FieldListPicker` with `system`, `max={VIEW_COLUMNS_MAX}`; an empty list removes `columns`.
 - Sort: `ListEditor`, `max={VIEW_SORT_MAX}`, each a `FieldPicker` (`system`, `queryable`, `types` = sortable types, `exclude` = the others) and a direction `select` (`builder:forms.option.asc|desc`).
-- Filter: `ExprEditor` with the new prop `operands` (below).
+- Filter: `ViewFilter` (below). `complete`: the filter of the edited body; `empty`: `filter` is deleted; `incomplete`: the body keeps its last complete filter, Save is off, and leaving asks as with any unsaved change.
 - Index note under filter and sort (QU05.56), as `text-sm text-muted-foreground`. `PickerField` gains `indexed?: boolean`, filled in `lookupsOf` from `f.body.indexed === true`.
 - Grouping: `FieldPicker` with `system`, `queryable`, `types` = types with `groupable || periods`, `exclude={['id']}`; a period `select` of `VIEW_PERIODS`, "None" only for a groupable type, `month` preset for `dateTime`. "Then by" appears with the first level; clearing the first clears both.
 - Measures: `ListEditor`, `max={VIEW_MEASURES_MAX}`, `min={1}` with a grouping; function `select` (`forms.option.count|sum|avg`) and a `FieldPicker` with `queryable` of totalable types.
 - Roles: `RolePicker` with `rolesOf(store.objects)` of `roles-editor/model.ts`.
 
-**Condition editor** (S13; extends the existing one, so block filters can use it later):
+**The view's filter** (S13), on TUI02's `ConditionEditor`:
 
 ```ts
-// ExprEditorProps gains
-operands?: { pageParams?: readonly string[] };  // absent: exactly the behaviour before S13
+// E/views-editor/condition.ts, pure
+export function viewFilterFields(type: PickerType, t: TFunction, lang: string): ConditionField[];   // own fields without mode `read`, then id, ownerId, createdAt, createdBy, updatedAt, updatedBy
+export function viewFilterVariables(pageParams: readonly string[], stored: Expr | undefined, t: TFunction): ConditionVariable[];
+export function viewFilterNames(type: PickerType, variables: readonly ConditionVariable[], t: TFunction, lang: string): ConditionNames;   // all fields, `read` ones too: the words may need them
+// E/views-editor/ViewFilter.tsx
+export function ViewFilter(props: { typeId: string; value: Expr | undefined; onChange(change: ConditionChange): void; errors?: readonly string[] }): ReactNode;
 ```
 
-With `operands` set: `ruleFields` and `qbFields` also hold the system fields `id, ownerId, createdAt, createdBy, updatedAt, updatedBy` (labels `records:list.system.*`). The operator `in` is offered for the types that have it, except text, email, phone and url (a comma is part of a text); such a filter opens as JSON. A rule's `value` may be `{ var: string }`. `expr-rules.ts`: `operatorsOf(type, lists = false)`, `ruleNode` and `nodeToRules` accept `{ var }` for the comparison operators, and `in` through a list like `idsOf` that runs each entry through `literalOf`. `exprToQuery(expr, fields, { operands: true })` keeps its faithful check (line 211). New file `forms/ExprValueEditor.tsx`: a `select` "Value kind" and, for "Value", the library's own `ValueEditor`; for a page parameter an `Input` with a `datalist` of `pageParams`, valid when it matches `/^[A-Za-z][A-Za-z0-9_]{0,63}$/`. It is passed as `controlElements={{ valueEditor }}` only with `operands`. `controlClassnames` makes rules wrap (`flex flex-wrap items-center gap-2`) for every use. `pageParams`: the parameter names of the draft's pages, from `store.pages`.
-
-**JSON panel** (S17): a button "Edit as JSON" / "Show as rows" above the filter. It swaps the rows for a `Textarea` (`font-mono`, `dir="ltr"`) over `parseExprText`; while the text is refused, the error stands under it, the last accepted filter stays, and Save is disabled. "Show as rows" is disabled when `exprToQuery` is null. In S16 the fallback of `ExprEditor` covers this case.
+- Variables, all of kind `value` and `mayBeEmpty: false` (a view gives no right, and the note about people without a unit would be wrong here): `user.id` "The current user" for `user` fields, `ownerId`, `createdBy`, `updatedBy`; `today` for `date`; `now` for `dateTime`; `page.<name>` "Page parameter: <name>" for every type that has `eq`. The page parameters are those of the draft's pages (`store.pages`) and any that the stored filter names.
+- `check` is `parseExpr` (the default); `viewIssues` still looks at the whole body. `lookups`: units and people from what TUI02 brought for its role editor when the builder has it, else none (an id is typed, as today).
+- `ConditionChange` goes to the caller as it is: `ViewFilter` never makes an expression itself. Texts of the editor are TUI02's; ours are `forms.valueKind.*`.
+- There is no JSON panel of ours: the text view is the shared editor's.
 
 ### B3.4 Live preview (S18)
 
-`BuilderContextValue` gains `previewApi?: PreviewApi | undefined`, set in `Builder.tsx`. Without it: `views:preview.none`.
+`BuilderContextValue` has `previewApi?: PreviewApi | undefined`, set in `Builder.tsx` (S22). Without it: `views:preview.none`.
 
 1. `previewApi.config.resolved()` once on mount and again when `store.state.rev` changes. Output `{ version, config: ResolvedConfig }`.
 2. `previewConfig(config, view, ids): ResolvedConfig | { problem: 'type' | 'field' }` (pure). `type`: the record type is not in `config.recordTypes`. `field`: `viewFieldRefs(body)` names a field that is neither a system field nor in that type's `fields`, or one marked `unpublished`. Otherwise a copy with `views: [view]`, one page (`ids.page`, title = the view's name) whose root is `{ id: ids.node, type: 'list', v: registry.get('list').version, settings: { typeId, viewId, columns: [], pageSize: 10, userFilter: false } }`, `homePageId: ids.page`, `navigation: []`, and `access.create`, `access.update` of the type set to `{ allow: false }`. `ids` come from `newId()` once per mount. `homePageId` is what makes the page open (`render/reach.ts`).
@@ -1177,7 +1262,7 @@ S17 and S18:
 | `preview.refused.forbidden` | You may not read these records. |
 | `preview.refused.other` | The records could not be loaded. |
 
-Reuse: `builder:forms.option.*`, `records:list.system.*`, `records:list.op.*`. All of them are in the catalogs since S01.
+Reuse: `builder:forms.option.*`, `records:list.system.*`, `records:list.op.*`. All of them are in the catalogs since S01b. `views:json.*`, `forms.valueKind.label`, `.value` and `.pageName` are not used any more (the shared editor has its own): S27 takes them out of `en.json`.
 
 ## B4. Shared parts for others
 
@@ -1196,7 +1281,7 @@ export interface ViewPickerProps {
   id?: string; label?: string; errors?: readonly string[]; optional?: boolean;
 }
 export function ViewPicker(props: ViewPickerProps): ReactNode;
-// ExprEditorProps: operands?: { pageParams?: readonly string[] }
+// ExprEditorProps: omit?: ReadonlySet<string>   (S10)
 // FormLookups: views?: readonly PickerView[]; viewsNote?: string;  PickerField: indexed?: boolean
 
 // @erp/builder, context: for the AI help (part C) as well
@@ -1217,19 +1302,19 @@ A view's `filter` is an `Expr`, never a formula text; the view editor does not a
 | `packages/runtime/test/nav/views-prefetch.test.tsx` (new), `test/views.test.ts` | S12 | prefetch key equals the block's key; nothing for an unknown view; `expandView` unchanged by the move of `joined` |
 | `packages/builder/test/forms/view-widget.test.tsx` (new), `settings-form.test.tsx` | S15 | QU05.47, .48; the staff note when `viewsNote` is given, none without |
 | `packages/builder/test/page-editor/raise.test.tsx`, `test/puck/raise.test.ts` (new) | S14 | QU05.49; no second save |
-| `packages/builder/test/forms/expr-operands.test.tsx` (new) | S13 | QU05.54, .55: a table of expressions per field type and operand; without `operands` the output of today |
+| `packages/builder/test/views-editor/{condition.test.ts,view-filter.test.tsx}` (new) | S13 | QU05.54, .55, .60: a table of field types, operators and our variables, through the editor and back; an unfinished line gives `incomplete`, never an expression; a filter the lines cannot show is not changed on opening; the text view with an error |
 | `packages/builder/test/views-editor/{model,editor}.test.ts(x)` (new; `memorySource` of `test/schema-editor/helpers.tsx`) | S16 | QU05.50 to .53, .56, .63, .64; `viewIssues` agrees with `stackIssues` on a table of bodies |
-| `packages/builder/test/views-editor/{grouping,json,preview}.test.tsx`, `preview-config.test.ts` (new) | S17 (first two), S18 | QU05.57 to .62; each refusal text; no write call on the preview client |
+| `packages/builder/test/views-editor/{grouping,preview}.test.tsx`, `preview-config.test.ts` (new) | S17 (the first), S18 | QU05.57 to .62; each refusal text; no write call on the preview client |
 | `packages/runtime/test/views.test.ts` | S18 | `thenBy` is sent |
-| `e2e/views.spec.ts` (new) | S19 | below |
-| `e2e/a11y/builder-editors.spec.ts` (from S11) | S19 | the empty tab, the new-view form, a full view (all four combinations), the JSON panel with an error, the preview, a page with the unavailable text, scanned as section 4 says |
-| `e2e/admin/template-assist.spec.ts`, `e2e/a11y/builder-editors.spec.ts` | S26 | staff: the tab with its note, a new view, the preview without records |
+| `e2e/a11y/views.spec.ts` (new) | S19 | below |
+| `e2e/a11y/template-assist.spec.ts` | S26 | staff: the tab with its note (scanned), a new view |
 
-**`e2e/views.spec.ts`**, on globex, which has `views.core` from the seed (S01); its ids are those of the CRM template, the same as acme's. acme shows the builder without the tab. In `finally`: discard the draft and roll back to the version before (as `builder-schema.spec.ts:28`).
-1. `admin@globex.test` builds "Open deals" (columns name and stage; filter stage is one of two values; sort by name), sees it in the preview, gives it to the list of page `deal_list` (`…00300c`), publishes. The rows equal `records.list` with the same filter.
-2. The same view plus grouping by stage and count: the board `deals_board` (`…003002`) and the dashboard's chart (`…500104`) and its figure "Open deals" (`…500101`) use it; the numbers equal `records.totals`.
-3. The view gets the column amount (`…011304`), hidden from `viewer`. `viewer@globex.test` sees "This view is not available to you"; their `config.resolved` has no such view, and no `records.list` request for deals leaves the page.
-4. 390 x 844: the tab and a page with a view do not scroll sideways; a column is moved with the keyboard.
+**`e2e/a11y/views.spec.ts`**, on globex, which has `views.core` from the seed (S01); its ids are those of the CRM template, the same as acme's. In `finally`: discard the draft and roll back to the version before (as `builder-schema.spec.ts:28`). One journey, one sign-in, one publish:
+1. `admin@globex.test` builds "Open deals" in the tab (columns name and stage, one moved with the keyboard; filter stage is one of two values; sort by name; grouping by stage and count) and sees it in the preview; scanned.
+2. Through the API, in the same draft: a second view with the column amount (`…011304`), hidden from `viewer`, and a page of the test with a list (first view), a board, a chart and a figure (first view), and a second list (second view). Publish. (Choosing a view in the block panel: `view-widget.test.tsx`.)
+3. On that page the rows equal `records.list` with the same filter, and the numbers of board, chart and figure equal `records.totals`.
+4. `viewer@globex.test` (cookie of `apiSignIn`, a context of its own) opens the page: "This view is not available to you" in the second list, the first one shows its rows; their `config.resolved` has no second view, and neither a request nor an answer names it or an amount; scanned.
+acme, in the test of S11 that opens its builder: no tab "Views".
 
 **Suites that walk through the changed code**, run in S19: `e2e/{blocks-list,blocks-board,builder-page,builder-flow,builder-schema,builder-preview,builder-permissions,builder-many-roles,builder-theme,crm,rtl,home}.spec.ts`, `e2e/admin/templates.spec.ts`, `e2e/a11y/{client,role-apps,admin}.spec.ts`.
 
@@ -1246,7 +1331,7 @@ A view's `filter` is an `Expr`, never a formula text; the view editor does not a
 1. Blocks use `useView` and turn the view into ordinary settings; they do not call `useRecords({ viewId })`. Reason: totals, sums, CSV and the reader's sort each need the view's filter in another query. Data still comes only through the hooks.
 2. The view wins, the block fills the gaps. Design 2.37 says what comes from the view, not what happens when the view leaves it open.
 3. `typeId` stays required beside `viewId`: every settings editor, the field pickers and the hidden-field pruning read it. A view of another type is refused, not followed.
-4. The filter rows are the existing `ExprEditor` with a new prop, not a second row editor. The names `rowsToExpr` / `exprToRows` of the old brief are today's `queryToExpr` / `exprToQuery`. Nested groups therefore stay possible, although design 2.38 asked for one level.
+4. The filter is the shared condition editor of TUI02, not a second editor (board order 119). Nested groups therefore stay possible, although design 2.38 asked for one level.
 5. `thenBy` is sent by `expandView`: the comment that `records.totals` takes one grouping is out of date.
 6. The editor saves with a button. Leaving the tab with unsaved changes drops them, as the field form does.
 7. Who sees the editor: whoever holds the right, when staff switched `views.core` on (default of question 1 of the first cut). No plan is changed.
@@ -1260,7 +1345,7 @@ A view's `filter` is an `Expr`, never a formula text; the view editor does not a
 3. *Stale own settings.* If a view gains a grouping after a block chose it, the block keeps its old `groupBy`. When that names a field hidden from a reader, the server's pruning removes the whole block for them. No data leaks; the block is missing.
 4. *Calculated fields.* A field calculated when read cannot be filtered, sorted or grouped. The configuration check does not refuse it in a view (`viewRules` looks at the type only); the preview names it.
 5. *Preview of draft fields.* Records are answered from the published schema, so a view over an unpublished type or field has no preview until it is published.
-6. *`react-querybuilder` 8.29 at 390 px and under axe with the new value editor* was not tried; S13 looks at it first.
+6. *The shared editor changes after the merge.* TUI02 works on while S13 to S19 are built. We use only what `TUI02-CONDITION.md` names; S27 looks again.
 
 # Part C: AI help while building (S20 to S26, QU05.70 to QU05.97)
 
@@ -1384,9 +1469,7 @@ Staff (S26) and all
   staff procedure.
 - **QU05.94** The drawer and the proposal view are loaded only when first opened: the first load
   (K6) does not grow, and the builder's chunk grows only by the button and its state.
-- **QU05.95** Everything works at 390 x 844 without sideways scrolling of the page, by keyboard alone,
-  and in `ar-XB` (right-to-left); axe finds nothing serious or critical in the drawer (empty, error)
-  and in the proposal view, client and staff.
+- **QU05.95** Everything works at 390 x 844 without sideways scrolling of the page, by keyboard alone (component tests), and in `ar-XB` (right-to-left); axe finds nothing serious or critical in the drawer and in the proposal view, client and staff. Scanned on every run of `pnpm test:e2e` and `pnpm test:a11y`: the drawer with a refusal, the proposal with problems and its page, the staff's proposal. Scanned once, with their pictures: the empty drawer, the staff's drawer, the blocked and the stale proposal, the proposal in the two other combinations.
 - **QU05.96** A member who may only change pages is offered no data and no workflow focus.
 - **QU05.97** No feature key, plan, grant, block version, contract or `MIN_CLIENT_BUILD` changes.
 
@@ -1470,7 +1553,7 @@ of QU05.90. "Apply" disabled has `aria-describedby` on the reason.
 
 ### C3.5 Texts
 
-In the catalogs since S01. Under `builder.assist`:
+In the catalogs since S01b. Under `builder.assist`:
 
 `open` Describe it · `title` Describe what you want · `badge` AI · `loading` Loading… ·
 `help` The AI proposes changes to your draft. Nothing changes until you apply them. ·
@@ -1649,9 +1732,9 @@ globex has `ai.builder` from the seed (S01); acme has not, so "no button without
 
 | File | Proves |
 | --- | --- |
-| `e2e/ai-builder.spec.ts` (globex; acme for the first item) | no button without the feature; one unscripted question reaches the real procedure and shows "Nothing was proposed" with the stand-in's words; describe, see the page in the preview, Discard: `draftGet` has the same `rev`; again, Apply: the draft holds the page and `config.resolved` does not; another session (`apiSignIn`) changes the draft between answer and Apply: "changed after this proposal", the other change is still there; a block with wrong settings: Apply disabled; `AI_UNAVAILABLE` and `daily_limit` texts; the whole way by keyboard; at 390 x 844 without sideways scrolling. `finally` discards the draft |
-| `e2e/admin/template-assist.spec.ts` | on a template of its own (created as in `templates.spec.ts`): describe, preview, Apply, the draft holds the page, versions unchanged; a second staff call of `templates.draftApply` in between: refused as changed; support staff has no way to the editor; the Views tab with its note and a new view |
-| `e2e/a11y/builder-editors.spec.ts` (from S11) | S25: drawer empty, drawer with an error, proposal with problems and preview (all four combinations); S26: the staff's drawer, proposal and Views tab; scanned as section 4 says |
+| `e2e/a11y/ai-builder.spec.ts` (globex) | one journey, one sign-in. One unscripted question reaches the real procedure and shows "Nothing was proposed" with the stand-in's words (scanned); describe: the proposal with a problem and the page in its preview (scanned), Discard: `draftGet` has the same `rev`; again, and another session (`apiSignIn`) changes the draft between answer and Apply: "changed after this proposal", the other change is still there; "Ask again", Apply: the draft holds the page and `config.resolved` does not. `finally` discards the draft. No button on acme: one expectation in the acme test of S11 |
+| `e2e/a11y/template-assist.spec.ts` | on a template of its own (created as in `templates.spec.ts`): the Views tab with its note (scanned), a new view; describe, preview (scanned), Apply, the draft holds the page, versions unchanged. A second staff change in between: `template-source.test.ts` and `apply.test.tsx`; support has no way to the editor: `e2e/admin/templates.spec.ts` |
+| Component tests instead of the browser | Apply off for wrong settings and stale: `apply.test.tsx`; the texts of `AI_UNAVAILABLE` and `daily_limit`, the empty drawer, the way by keyboard: `panel.test.tsx`, `proposal.test.tsx`, `apply.test.tsx` |
 
 Existing suites that walk through the changed code: `packages/builder/test/**` (all render `Builder`),
 `packages/config/test/resolve*.test.ts`, `apps/client/test/page-data-builder.test.tsx`,
@@ -1663,7 +1746,7 @@ Existing suites that walk through the changed code: `packages/builder/test/**` (
 ## C6. Contracts and versions
 
 QU05.97: none changes. `resolveProposed` is an added export of `@erp/config`; `resolve`, `resolveConfig` and `resolvePreview` stay as they are. S23 and S24 get an independent review by an agent that did not see
-the work, against §8.3 of `docs/contracts/configuration.md`, and the line "Fable owed" (rights of the reader of a proposed page). S23 is built early, right after S03 and S04, so that a wrong design shows before anything stands on it.
+the work, against §8.3 of `docs/contracts/configuration.md`, and the line "Fable owed" (rights of the reader of a proposed page). S23 is built early, right after S03, so that a wrong design shows before anything stands on it.
 
 ## C7. Decisions, missing, risks
 

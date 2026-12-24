@@ -35,7 +35,7 @@
 | S3 | The "good fixture" makes the gate red | Done. Only a bad case with `expect.txt`; the good one is shown by `pnpm check:imports` |
 | S4 | One red under load blocks a step | Done. `tui05-checks.mjs verified`, SPEC section 5, line in `docs/DECISIONS.md`. Two points tighter than proposed: a red of the scope matrix or of the plain SQL must say that a time limit was reached; the step's report must name the files. "The step changed the package" means product code: tests and the generated catalogue do not count |
 | S5 | `verified` passes on an old log | Done, by content and not by time: the state of every changed file at the start of the run is compared. File times would fail for a partner step that is brought in as a patch |
-| S6 | 170 s of browser time, about 100 s free, no check | Done. 100 s; all three functions on globex, none on acme; one accessibility file; 3,000 records on the server (QU05.37 amended, S11); checks `budget` and `won 260`; whole suite at most 2,300 s |
+| S6 | 170 s of browser time, about 100 s free, no check | Done. 100 s; all three functions on globex, none on acme; one accessibility file; 3,000 records on the server (QU05.37 amended, S11); checks `budget` and `won 260`; whole suite at most 2,300 s. Since then 60 s, see the end |
 | S7 | Pairs cannot run on one machine | Answered by `tui05-iso.sh`; procedure in SPEC section 5 |
 | S8 | Screens not proven at both widths and in both languages | Done. SPEC section 4 "How a screen is scanned"; a board, a record page and the staff's tab added |
 | S9 | A missing test file passes | Done. `titles <file> <numbers>` in every step with new tests |
@@ -69,5 +69,20 @@
 ## Found while revising
 
 - `pg_ctlcluster` inside `tui05-iso.sh` would reach for the data folder of the machine's own cluster: SPEC and briefs forbid it, and `verify` leaves it out there.
-- TUI09's plan still lets the block's `defaults` win over `copyFrom`, against ruling R2. The chain session has to settle that with TUI09 before it names the commit (SPEC section 3).
+- TUI09's plan let the block's `defaults` win over `copyFrom`, against ruling R2. Settled: TUI09's S03 has our order (SPEC section 3).
 - TUI06's spec can be read now (`97c397975`): more meeting places than the first plan knew, all in SPEC section 3; `convertMoney` raises no block version.
+
+## Change while the build runs (board order 112)
+
+| # | Order | What was done |
+| --- | --- | --- |
+| N1 | At most 60 s of added browser time, not counting what S00 saves | S11 19, S25 10, S31 8, S19 15, S26 8, all from the one constant `BUDGET`. One journey per area that scans as it goes, all four files under `e2e/a11y/`, so that `test:a11y` runs them too; `e2e/a11y/builder-editors.spec.ts` is gone. What is scanned first if the room becomes 85 s: SPEC section 4. KU5b is now 580 s of 600, because the journeys and the suites of TUI09 and TUI02 count there. 11 states are scanned on every run. The others are scanned once with their pictures (`Scanned once:`), their names, roles and keys are proven in component tests (table in SPEC section 4). QU05.38, .66 and .95 say so. What earlier steps leave unused later ones may use |
+| N2 | No projects or shards, `ci.yml` untouched | In SPEC section 4 and the five briefs |
+| N4 | The condition editor exists once, at TUI02 (board order 119) | SPEC section 3 "Boundary with TUI02": who uses which editor, how `ExprEditor.tsx` meets, what the interface lacks (L1 to L3). S13 is new; S17 has no JSON panel; the formula tab is a wrapper of our own (S10), and role conditions get none, because the role editor is TUI02's. `previewApi` moved from S18 to S22, so that the AI help does not wait. Order: S30 and S31 (TUI09's commit), then S13, S16, S17, S18, S19, S26 (TUI02's commit), then S27, S29, S28 |
+| N5 | `fc.assert` awaited or returned (order 118) | Part of `verified`, so of every gate; a line in every brief but S00, S01 and S03 |
+| N6 | The formula editor goes to main early (order 131) | S01 keeps the 30 texts of the editor, the stylesheet and the seed; the new step S01b adds the other 267 and the namespace `views`. S04 and S06 follow S01 at once; S01b, S03 and the rest come after. S06 says what makes the cut whole, scans the editor once on a temporary page, and its review reads the whole cut. S08 got a `bundle:report`, because the editor is first opened there |
+| N7 | `org-units` belongs to TUI02 | Both files out of S00, into its `protect`; least that must be won 260 - (60 + 59 + 60) = 81 s; `navigation` and `design-pickers` are in it for good |
+| N8 | GitHub runs the browser suite on three machines (orders 132, 139) | Each spec file stands alone (five briefs, SPEC section 4). S28: `suites` in place of `--floor` and `seconds`: whole inside 2,400 s, or "not run whole locally" in the report and the row; the four journeys run again in its gate. The target of 2,300 s is gone |
+| N3 | S30 adds the formula default in TUI09's `form/copy.ts` and joins nothing itself | SPEC section 3 and A3.1, S05, S30; checks for the test of the order and for the import in `live.tsx` |
+
+`docs/DECISIONS.md`, line "- TUI05 plan: `views.core`, …": "because the browser suite has room for 100 s from this track" becomes "because the browser suite has room for 60 s from this track (board order 112)".
