@@ -1,0 +1,20 @@
+{
+ "step": "TADMS06a",
+ "at": "2026-12-24T04:12:06.118Z",
+ "exit": 0,
+ "seconds": 1624,
+ "files": 1568,
+ "tests": 59963,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "293328acd1703544c13e7342411084184560be9b5409f0d8f18040a9fa553af4",
+ "code": {
+  "packages/server/src/advertising/managed/rules.ts": "7e0ba6f1f68c5f9ed16ee352adc9da5510ccc07478c279bd77bdaf1ff886aa79",
+  "packages/server/src/advertising/managed/settings.ts": "121987c1bc6fd80e0ca039dcfbc6d6dc2df1dadab25884f8c0334e215c429b3d",
+  "packages/server/src/advertising/managed/trades.json": "5206a7d556ace3752e78f8c68f0f9c48a747d741105b81b64fc45e55925b62fd",
+  "packages/server/src/advertising/managed/trades.ts": "d902eaf751464ae24812988d3fdef740636804b6b61b09fc4b3ea8fb19341aac",
+  "packages/server/test/advertising/managed/rules.test.ts": "d99ee925c1636864921e3bbe8e2a987dd80816a70faf830bd7c9db8b84f81756",
+  "packages/server/test/advertising/managed/settings.test.ts": "82e46b19c485a3af5f00d97170a79ecab41940fa07bbf06e887becdb0fa9e4b0",
+  "packages/server/test/advertising/managed/trades.test.ts": "d866798b776a857d3fe676d3fdb90f1b83bf11e925740ddf75479db9fbca41fb"
+ }
+}

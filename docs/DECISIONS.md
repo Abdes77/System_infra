@@ -6046,3 +6046,11 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADMS05a: `ads_task_put` takes a closed tenant (work is left after it closed) and answers `TENANT_NOT_FOUND` only for one that is not there. Like `ads_task_end` it locks the tenant's row (`for key share`) before the task, the order of `deleteTenant` (corrected by the review; without the lock two calls in one transaction could deadlock with the deletion).
 - TADMS05a: no row of `platform.ads_tasks` may have the zero uuid as its tenant: it stands for "no tenant" in the unique index. A put with it is answered `TENANT_NOT_FOUND`.
 - TADMS05a (review): `ads_task_put` and `ads_task_end` lock the tenant's row (`for key share`) before the task, so that several calls in one transaction cannot deadlock with `deleteTenant`; a put for a tenant that is not there, the zero uuid included, is `TENANT_NOT_FOUND`. (The builder's lines in `TADMS05a.md` are corrected to match.)
+- TADMS06a: `tiktokTrades` holds TikTok's industry ids as digit strings, and only for keys of `trades.json`: the ids are longer than a JavaScript number.
+- TADMS06a: `ourAddress` is `{ street, city, region, postalCode, country }` with the lengths of Microsoft's wire; TADMS11a sends it.
+- TADMS06a: a broken `heldTrades` holds the default trades and the known ones it names; a broken `slots` falls back number by number as migration 4121 does.
+- TADMS06a: a trade key that is not in `trades.json` is held; a key removed from the file later is therefore held, not free.
+- TADMS06a: health, alcohol and lawyers are one broad held trade each, so nobody avoids the check by a narrower word.
+- TADMS06a (review): `heldTrades` may not be empty; an empty list reads as broken and holds the default trades.
+- TADMS06a (review): `trades.json` has no "online shop": it is a way of selling, and a held trade could hide behind it. Free trades near a held one say in their label what is not meant.
+- TADMS06a (review): a closed TikTok account keeps counting (`reusable` false) although TikTok's page says that disabling frees its place: stricter, as Q41.1203 and 4121 have it.

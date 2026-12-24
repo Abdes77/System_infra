@@ -1,0 +1,297 @@
+[
+  { "key": "plumber", "label": { "en": "Plumbing" }, "held": false, "microsoft": "Services" },
+  {
+    "key": "electrician",
+    "label": { "en": "Electrical work" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "heating_cooling",
+    "label": { "en": "Heating and air conditioning" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  { "key": "roofing", "label": { "en": "Roofing" }, "held": false, "microsoft": "Services" },
+  {
+    "key": "painting",
+    "label": { "en": "Painting and decorating" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "carpentry",
+    "label": { "en": "Carpentry and joinery" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "masonry",
+    "label": { "en": "Building and masonry" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "flooring",
+    "label": { "en": "Flooring and tiling" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "windows_doors",
+    "label": { "en": "Windows and doors (not garage doors)" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  { "key": "solar", "label": { "en": "Solar panels" }, "held": false, "microsoft": "Services" },
+  {
+    "key": "landscaping",
+    "label": { "en": "Gardening and landscaping" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  { "key": "cleaning", "label": { "en": "Cleaning" }, "held": false, "microsoft": "Services" },
+  {
+    "key": "pest_control",
+    "label": { "en": "Pest control" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "moving",
+    "label": { "en": "Moving and transport of goods" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "handyman",
+    "label": { "en": "Handyman services (not locks or garage doors)" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "security",
+    "label": { "en": "Alarms and security services (not locks)" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "architecture",
+    "label": { "en": "Architecture and interior design" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "auto_repair",
+    "label": { "en": "Car repair and service" },
+    "held": false,
+    "microsoft": "Automotive"
+  },
+  {
+    "key": "car_dealer",
+    "label": { "en": "Car or motorcycle dealer" },
+    "held": false,
+    "microsoft": "Automotive"
+  },
+  {
+    "key": "car_wash",
+    "label": { "en": "Car wash and detailing" },
+    "held": false,
+    "microsoft": "Automotive"
+  },
+  {
+    "key": "driving_school",
+    "label": { "en": "Driving school" },
+    "held": false,
+    "microsoft": "Education"
+  },
+  {
+    "key": "tutoring",
+    "label": { "en": "Tutoring and courses" },
+    "held": false,
+    "microsoft": "Education"
+  },
+  { "key": "childcare", "label": { "en": "Childcare" }, "held": false, "microsoft": "Education" },
+  { "key": "bakery", "label": { "en": "Bakery" }, "held": false, "microsoft": "FoodServices" },
+  { "key": "butcher", "label": { "en": "Butcher" }, "held": false, "microsoft": "FoodServices" },
+  {
+    "key": "restaurant",
+    "label": { "en": "Restaurant or takeaway" },
+    "held": false,
+    "microsoft": "FoodServices"
+  },
+  { "key": "cafe", "label": { "en": "Café" }, "held": false, "microsoft": "FoodServices" },
+  { "key": "catering", "label": { "en": "Catering" }, "held": false, "microsoft": "FoodServices" },
+  { "key": "grocery", "label": { "en": "Food shop" }, "held": false, "microsoft": "Retail" },
+  { "key": "florist", "label": { "en": "Florist" }, "held": false, "microsoft": "Retail" },
+  {
+    "key": "clothing",
+    "label": { "en": "Clothes and shoes shop" },
+    "held": false,
+    "microsoft": "Retail"
+  },
+  {
+    "key": "furniture",
+    "label": { "en": "Furniture and home goods" },
+    "held": false,
+    "microsoft": "Retail"
+  },
+  {
+    "key": "hardware",
+    "label": { "en": "Hardware and building supplies" },
+    "held": false,
+    "microsoft": "Retail"
+  },
+  {
+    "key": "jewellery",
+    "label": { "en": "Jewellery and watches" },
+    "held": false,
+    "microsoft": "Retail"
+  },
+  {
+    "key": "bicycle_shop",
+    "label": { "en": "Bicycle shop" },
+    "held": false,
+    "microsoft": "Retail"
+  },
+  {
+    "key": "hairdresser",
+    "label": { "en": "Hairdresser or barber" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "beauty_salon",
+    "label": { "en": "Beauty salon (not medical treatments)" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "fitness",
+    "label": { "en": "Gym or sports lessons" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "pet_services",
+    "label": { "en": "Pet care and veterinary" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "laundry",
+    "label": { "en": "Laundry and tailoring" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "photography",
+    "label": { "en": "Photography and video" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "events",
+    "label": { "en": "Events and parties (not gambling or adult)" },
+    "held": false,
+    "microsoft": "Entertainment"
+  },
+  {
+    "key": "printing",
+    "label": { "en": "Printing and signs" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "marketing_agency",
+    "label": { "en": "Marketing and advertising agency" },
+    "held": false,
+    "microsoft": "AgencySalesHouse"
+  },
+  {
+    "key": "it_services",
+    "label": { "en": "IT services" },
+    "held": false,
+    "microsoft": "Technology"
+  },
+  {
+    "key": "accounting",
+    "label": { "en": "Accounting and bookkeeping" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "consulting",
+    "label": { "en": "Business consulting (not finance or legal)" },
+    "held": false,
+    "microsoft": "Services"
+  },
+  {
+    "key": "real_estate",
+    "label": { "en": "Real estate" },
+    "held": false,
+    "microsoft": "RealEstate"
+  },
+  {
+    "key": "hotel",
+    "label": { "en": "Hotel or holiday rental" },
+    "held": false,
+    "microsoft": "TravelHospitality"
+  },
+  {
+    "key": "travel_agency",
+    "label": { "en": "Travel and tours" },
+    "held": false,
+    "microsoft": "TravelHospitality"
+  },
+  { "key": "locksmith", "label": { "en": "Locksmith" }, "held": true, "microsoft": "Services" },
+  {
+    "key": "garage_doors",
+    "label": { "en": "Garage doors" },
+    "held": true,
+    "microsoft": "Services"
+  },
+  {
+    "key": "finance",
+    "label": { "en": "Loans, insurance, investments and other finance" },
+    "held": true,
+    "microsoft": "FinancialServices"
+  },
+  {
+    "key": "health",
+    "label": { "en": "Health care: doctor, dentist, therapist, optician or pharmacy" },
+    "held": true,
+    "microsoft": "Healthcare"
+  },
+  {
+    "key": "legal_claims",
+    "label": { "en": "Lawyer and legal claims" },
+    "held": true,
+    "microsoft": "Services"
+  },
+  {
+    "key": "gambling",
+    "label": { "en": "Gambling and betting" },
+    "held": true,
+    "microsoft": "Gaming"
+  },
+  {
+    "key": "alcohol",
+    "label": { "en": "Alcohol: bar, brewery, winery or drinks shop" },
+    "held": true,
+    "microsoft": "FoodServices"
+  },
+  {
+    "key": "weapons",
+    "label": { "en": "Weapons and hunting supplies" },
+    "held": true,
+    "microsoft": "Retail"
+  },
+  {
+    "key": "adult",
+    "label": { "en": "Adult goods and services" },
+    "held": true,
+    "microsoft": "Entertainment"
+  },
+  { "key": "other", "label": { "en": "Another trade" }, "held": true, "microsoft": "Other" }
+]
