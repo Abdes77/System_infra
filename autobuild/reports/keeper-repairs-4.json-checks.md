@@ -3,6 +3,8 @@
 Read-only research, 24 December 2026, on `claude/keeper-repairs-4-c` (ddad960c7). No source file changed.
 Paths: `sa/` = `packages/server-admin/src/`, `srv/` = `packages/server/src/`, `db/` = `packages/db/src/`, `contract-admin` = `packages/api-contract-admin/src/contract.ts`.
 
+> After the merge of main b069e2035 (pull request 213): the cause of points 2 and 3 below is repaired there. Every connection takes `JSON_TYPES` (`packages/db/src/json-types.ts`), `pnpm check` holds it (`json-types`), and the readers of both columns take an old string row too. What is left is the repair of the rows and then the checks. The text below is as it was written before.
+
 ## 1. In short
 
 1. Of the 39 columns, 35 should get a check: 22 "object", 7 "array", 4 "NULL or object", 2 "NULL or array". One must get none (`module_setting_presets.value`). Three should wait until a writer fixes the shape (`experiments.forecast`, `script_operations.result`, `script_versions.refused_detail`).
