@@ -75,6 +75,59 @@ index 000000000..5df7b7ede
 +## Skipped
 +
 +None. This step has no screen of its own (S05 and S30 draw it), so no browser test was run.
+diff --git a/autobuild/reports/TUI05S03.review.md b/autobuild/reports/TUI05S03.review.md
+new file mode 100644
+index 000000000..5dbb1aac5
+--- /dev/null
++++ b/autobuild/reports/TUI05S03.review.md
+@@ -0,0 +1,47 @@
++# Review of TUI05S03
++
++Verdict: accepted, with three small mistakes in `packages/blocks/src/blocks/form/formula.ts` corrected.
++
++Verify: shared run, not run yet
++
++(Product code changed in this review, so the builder's `Verify: exit 0 in 4042 s` no longer covers the tree.)
++
++## Found and corrected
++
++Each has a test in `packages/blocks/test/form-formula.test.tsx`. The three new tests fail on the builder's `formula.ts` and pass on the corrected one.
++
++1. **Medium: a default that ran out of time stopped a save.** The browser has 20 ms, the store 50. When a default ran out of time, its field stayed empty and was not in `open`. A rule over it was then `failed`, so the form would refuse a save the store accepts (QU05.6). The field is now in `open` and the rule is `undecided`.
++2. **Low: a condition could hide a field because the browser was slow.** `hiddenFields` read a `save` field that ran out of time as empty. Such a condition now hides nothing, as A3.1 says of a plan error.
++3. **Low: a live value could differ from the store's over a `job` text.** `compute` normalized every value of the row, computed ones too. The store keeps a computed value as the formula gave it, so a `job` text such as `" Acme "` lost its spaces in the browser only. Computed values are no longer normalized.
++
++`docs/DECISIONS.md` has one new line, `- TUI05S03 review:`, for these.
++
++## The two import lists
++
++- **`.dependency-cruiser.cjs`: as narrow as SPEC A6 allows.** The entry and the pattern of `blocks-formula-server` are those of the SPEC, word for word. I put these imports into the real `form/formula.ts` one at a time (in the throw-away copy) and ran `pnpm check:imports`. Each was refused:
++  - by `blocks-formula-server`: `@erp/records/formula/server` as a static, a dynamic and a type-only import, and `records/src/formula/plans.ts` by path
++  - by the older subpath rules: `@erp/formula/parse`, and `records/src/store/list.ts` by path
++
++  The fixture covers the unresolved form of the import and is refused in `check:selftest`.
++- **`packages/blocks/test/standard.test.ts`: right, and as narrow as it can be.** SPEC A3.1 and A6 order these three imports, and the old list refused them. The exception is for `form/formula.ts` only, by exact name, and the file uses all three. The test still fails for `@erp/records/formula` or `@erp/formula/eval` in `form/model.ts`, and for `@erp/records/formula/server` in `form/formula.ts`. As before this step, it sees only `from '…'`; dynamic imports are left to `check:imports`.
++
++## Also checked, nothing to change
++
++- `formula.ts` against `applyDefaults`, `validateValues`, `computeStored`, `checkRules` and the order of a create and an update in `store/write.ts`. In the test of the 20 rows the store's side is fed with what the form sends, not with the form's row.
++- The changes in `hooks.ts`, `RuntimeDataProvider.tsx` and `errors.ts` are those of A6. The contract already takes `null` in a create and carries `ruleId`.
++- No `fc.assert` in the new or changed tests, and no change under `e2e/`. No file was copied from elsewhere. No frozen contract file changed.
++- S01's seed and stylesheet lines: no commit is titled `TUI05S01`. I read them in the local commit `b17668ca6`; they are not in this branch. Only globex gets the three features, merged into its overrides, and `packages/builder/src` is added to both scan lists. That matches SPEC section 2, items 9 and 10. Read only, not run.
++
++## Commands (after the corrections)
++
++- The step's narrow `pnpm test …`, with `standard.test.ts` added: 24 files, 283 tests passed.
++- `pnpm test packages/blocks/test`: 42 files, 526 tests passed.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: each exit 0.
++- `pnpm check:imports`: `imports ok: 4199 files, 21245 imports`. `pnpm check:selftest`: `selftest ok: 192 fixtures of 37 checks`.
++- `titles … 1 2 6 8`: `4 requirements in titles`.
++
++## Open
++
++1. **A default withheld from this person cannot be seen by the browser.** When a default reads a field hidden from the person, `resolveConfig` removes `defaultValue` and `formulas.plans` sends no plan. If its field is drawn and empty, a rule over it is `failed` although the store would fill it. The person can still type a value. Mending it needs a mark from the server, which this track may not add.
++2. **`blocks-formula-server` does not name `records/src/formula/classify.ts`**, which imports `plans.ts`. By its imports, a block could reach it by a relative path; I did not try it. It has no package entry of its own, and its `effectivePolicy` is already open to blocks through `@erp/records/model`. I kept the SPEC's pattern.
++3. **No test here runs a write through the real oRPC client over a fake link.** The runtime tests use the fake API. `@orpc/client` is not a dependency of `packages/runtime`, and `pnpm-lock.yaml` is protected. The step draws no success message itself; S05 or S30, which do, should have that test, for example in `apps/client/test`.
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
 index d43d9a7b3..92f37f1a2 100644
 --- a/docs/ARCHITECTURE.md

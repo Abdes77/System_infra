@@ -2275,10 +2275,10 @@ index 000000000..3d93c9568
 +});
 diff --git a/packages/builder/test/schema-editor/formula-section.test.tsx b/packages/builder/test/schema-editor/formula-section.test.tsx
 new file mode 100644
-index 000000000..6062214f3
+index 000000000..41b8f0c06
 --- /dev/null
 +++ b/packages/builder/test/schema-editor/formula-section.test.tsx
-@@ -0,0 +1,793 @@
+@@ -0,0 +1,795 @@
 +// The formula settings of the field form (QU05.23 to QU05.29 and .38): computed value, default,
 +// show when, number pattern and index. The API is the app's own oRPC client with only its link
 +// faked, and the draft is the memory source that applies the operations as the server does.
@@ -2400,7 +2400,8 @@ index 000000000..6062214f3
 +
 +async function open(given: Given = {}) {
 +  const source = memorySource(given.grants ?? allGrants());
-+  await source.apply(source.state(), given.fields ?? FIELDS);
++  const fields = given.fields ?? FIELDS;
++  if (fields.length > 0) await source.apply(source.state(), fields);
 +  for (const op of given.put ?? []) {
 +    if (op.op === 'add') source.state().doc.objects.push({ ...op.object, rev: 1 } as never);
 +  }
@@ -2460,7 +2461,8 @@ index 000000000..6062214f3
 +    document.body.replaceChildren();
 +  };
 +  await settle();
-+  const t = lang.getFixedT(null, 'builder') as (key: string, values?: object) => string;
++  const fixed = lang.getFixedT(null, 'builder');
++  const t = (key: string, values: object = {}): string => String(fixed(key, values));
 +  // With one section only there may be no tab to press.
 +  const tab = all(host, 'button', t('sections.data'))[0];
 +  if (tab) await press(tab);

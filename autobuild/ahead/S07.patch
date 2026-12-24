@@ -524,6 +524,55 @@ index 000000000..6d3306133
 +## Skipped
 +
 +None.
+diff --git a/autobuild/reports/TUI05S07.review.md b/autobuild/reports/TUI05S07.review.md
+new file mode 100644
+index 000000000..3ddfd44d4
+--- /dev/null
++++ b/autobuild/reports/TUI05S07.review.md
+@@ -0,0 +1,43 @@
++# Review of TUI05S07
++
++Verdict: good after two fixes; every "Done when" item holds, except that the full verify is still to run.
++
++Verify: shared run, not run yet
++
++## Found and changed
++
++1. **Medium: an old value shown as final.** When a `job` field stops being calculated, `records.computed` no longer answers for it and the cell shows the row's own value. The rows in memory were read before the calculation, so without the change feed the old value stood there unmarked for up to 30 seconds. New hook `useReadWhenReady` in `packages/blocks/src/fields/computed.ts` reads the rows again once for each field that becomes ready; the list calls it. Tests: `computed-display.test.tsx` "QU05.10: reads the rows again when a job field is ready…", and a second half in `list-computed-link.test.tsx` under the real client and runtime.
++2. **Medium: a field of an unknown type drew a blank cell.** The report and `docs/DECISIONS.md` said it was shown, but `FieldValue` had no general case and the test had no value in the field. `FieldValue.tsx` now shows it as text, as `printValue` does. That is one branch outside "Owns"; the file is not protected. `multiReference` and `attachment` stay blank, as before this step. The existing test now has values.
++
++Two lines `- TUI05S07 review:` in `docs/DECISIONS.md`.
++
++## The test outside "Owns"
++
++`apps/client/test/list-computed-link.test.tsx` is right where it is. It fakes only oRPC's link, needs `apps/client/src/api.ts` and the runtime, and `packages/blocks` may import neither. It checks what was sent as well as what is shown.
++
++## First load (`pnpm bundle:report`, exit 0 each, same machine)
++
++| Code | Shell, gzip |
++| --- | --- |
++| before S07 (`packages/blocks/src` of `HEAD~1`) | 321.50 kB |
++| S07 as built | 322.72 kB |
++| after this review | 322.85 kB |
++
++The target is 350 kB and the parser is not in the shell. Against the baseline of main (321.27 kB) the track now stands at +1.58 kB of the 4 kB it may add (SPEC section 4, K6). The shell imports `@erp/blocks`, so the shared field parts land in it as soon as a block uses them. S07b, S12 and S12b should measure too.
++
++## Commands, on the reviewed code
++
++- `pnpm test packages/blocks/test apps/client/test/list-computed-link.test.tsx packages/runtime/test`: 96 files, 1,491 tests passed, exit 0.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each.
++- `pnpm test:e2e e2e/blocks-list.spec.ts e2e/live-data.spec.ts`: 2 passed, exit 0; both specs unchanged.
++- `titles … 10-15`: 6 requirements in titles. `asserts TUI05S07`: exit 0; the changed tests hold no `fc.assert` and no browser statement.
++
++## Also checked, nothing to change
++
++Interfaces of A3.2 and A4; one function `show` for totals; no protected or frozen file changed; no call of `records.computed` without need; hidden fields and rows (the answer is used only for rows and fields the list already has); nothing copied, so no `THIRD_PARTY.md` row.
++
++## Open, for later steps
++
++- S07b and S30 should call `useReadWhenReady` (and S07b `useFilling`) beside `useRowComputed`; otherwise fault 1 returns there.
++- The runtime's prefetch asks totals without `modes`: one refused, unused call for a list with a total on a `read` field. `packages/runtime/src` is protected here.
++- When a published change makes a field `read` while a person sorts by it, the list says "could not be loaded" until the page is reloaded. Rare; not changed.
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
 index d43d9a7b3..92f37f1a2 100644
 --- a/docs/ARCHITECTURE.md

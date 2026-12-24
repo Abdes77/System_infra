@@ -281,6 +281,59 @@ index 000000000..ed05431d4
 +## Skipped
 +
 +None.
+diff --git a/autobuild/reports/TUI05S06.review.md b/autobuild/reports/TUI05S06.review.md
+new file mode 100644
+index 000000000..0375c53f8
+--- /dev/null
++++ b/autobuild/reports/TUI05S06.review.md
+@@ -0,0 +1,47 @@
++# Review of TUI05S06: the formula tools of the builder
++
++Verdict: accepted, with two small changes. No error in behaviour found.
++
++Verify: shared run, not run yet
++
++(Two files under `packages/` changed in this review, a comment and a test, so `Verify: exit 0 in 7257 s` of the builder's report is for the tree before them.)
++
++## Found and changed
++
++1. **Low, a comment that was wrong.** `packages/records/src/formula/modes.ts` said that `computedModes` is "cached like `plansOf`". Only the plans are cached; the map is new at every call. A later caller would have relied on a stable map. The comment now says so. No code changed.
++2. **Low, a test that said more than it did.** `packages/builder/test/formulas/names.test.ts`, "leads only to names the check takes, for each purpose", ran `showWhen` and `rule` only. It now runs `default` and `computed` too, and shows for both `default` and `showWhen` that the way over a relation is refused (`not_allowed_here`). That is the ground for the builder's deviation from A3.4, which is right. It passed without a change to the product.
++
++## Found and left
++
++1. **The fallback text of `LazyFormulaEditor`** is "Loading the draft…" (`builder:loading`), as SPEC A4 orders. Beside a formula it says the wrong thing; `common:loading` ("Loading…") exists. Nobody sees it before S08. Recommended: change A4, then that one line and one expectation in `tools.test.tsx`.
++2. **The first case of `apps/client/test/page-data-builder.test.tsx`**: see below. Not caused by this step; still a risk for the gate.
++
++## The first case of page-data-builder: not made worse
++
++Compared with and without the step's changes to `Builder.tsx`, `source.ts` and `records/src/model/index.ts`, in turn. "First" is the duration of the first case; its limit is 5,000 ms and was not touched.
++
++| How | Without the step | With the step |
++| --- | --- | --- |
++| The file alone, 6 runs each, load about 5 | 1,314 to 1,814 ms, median 1,689 | 1,430 to 1,869 ms, median 1,704 |
++| The step's whole command, 8 runs each, load 6 to 10 | 2,204 to 5,036 ms, median 2,813; 1 timeout | 2,393 to 4,885 ms, median 2,901; 0 timeouts |
++
++The differences (15 and 88 ms) are far smaller than the spread between runs. The code agrees: the step adds two small modules to what that case loads (`tools.tsx`, `modes.ts`), and the editor and `names.ts` are not among them.
++It did time out once with the step too: in my very first run of the step's command, in a fresh copy of the tree, one test red of 297. The cause I see is the test's own cold load of the app while other files run beside it. In the gate a red of this one case alone is this; the file by itself takes under 2 s for that case.
++
++## Checked
++
++- `useFormulaTools`: null in each case of QU05.28. `config.edit.data` alone is enough to ask for, because the server's `grantsOf` already sets it for `customize`. Both staff sources hand over an `api` without `formulas`. The function list is asked for once, again after a failure, and never by the provider itself.
++- `formulaNames` against `formulaEnv`: order of collisions, unusable fields that still take a name, counting of several references, unknown types. The second list of system names is needed: the builder's sources may not import `@erp/records/formula` (`.dependency-cruiser.cjs`), and a test compares the two.
++- `computedModes` against `plansOf`. `Builder.tsx`: apart from indentation only the provider and its import.
++- The tests can fail: seven changes to `names.ts` and `tools.tsx`, one at a time (the grant, the feature, the attachment filter, `cross`, taken names, asking once, asking again), each turned them red.
++- Success after a call: one test runs the real oRPC client with only its link faked. No `fc.assert` in the step's tests, no browser spec, no temporary file left. No frozen contract file changed, nothing copied from elsewhere.
++- Not repeated: the browser scan (`Scanned once: 5 states, 0 findings`), whose files are deleted as the brief asks. I take it from the builder's report.
++
++## Commands, after the changes
++
++- The step's narrow command: first run exit 1 (the case above, 296 of 297 passed), then 8 runs, exit 0 each.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each.
++- `pnpm bundle:report`: exit 0; shell 321.44 kB, "The formula parser is not in the shell.", builder chunk 36.42 kB.
++- `asserts TUI05S06`, `titles packages/builder/test/formulas/tools.test.tsx 28`, `keys TUI05S01`: ok.
++
++S01 and S04 were not reviewed here, as the task said.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
 index 325cea62f..f37591305 100644
 --- a/docs/DECISIONS.md
@@ -522,7 +575,7 @@ index db68e6638..2aa2bac4f 100644
  }
 diff --git a/packages/builder/src/formulas/LazyFormulaEditor.tsx b/packages/builder/src/formulas/LazyFormulaEditor.tsx
 new file mode 100644
-index 000000000..6c7dd1018
+index 000000000..249f58fcd
 --- /dev/null
 +++ b/packages/builder/src/formulas/LazyFormulaEditor.tsx
 @@ -0,0 +1,27 @@
@@ -546,7 +599,7 @@ index 000000000..6c7dd1018
 +}));
 +
 +export function LazyFormulaEditor(props: FormulaEditorProps) {
-+  const { t } = useTranslation('builder');
++  const { t } = useTranslation('common');
 +  return (
 +    <Suspense fallback={<p className="text-sm text-muted-foreground">{t('loading')}</p>}>
 +      <FormulaEditor {...props} />
@@ -1027,7 +1080,7 @@ index 000000000..9fc228cff
 +});
 diff --git a/packages/builder/test/formulas/tools.test.tsx b/packages/builder/test/formulas/tools.test.tsx
 new file mode 100644
-index 000000000..3d93c9568
+index 000000000..04b5d25a0
 --- /dev/null
 +++ b/packages/builder/test/formulas/tools.test.tsx
 @@ -0,0 +1,292 @@
@@ -1303,7 +1356,7 @@ index 000000000..3d93c9568
 +    await view.render(<Held check={check} />);
 +    await vi.waitFor(() => expect(host.querySelector('textarea')).not.toBeNull());
 +    watch.disconnect();
-+    expect(drawn[0]).toBe('Loading the draft…');
++    expect(drawn[0]).toBe('Loading…');
 +    await setValue(host.querySelector('textarea'), 'amount');
 +    await settle();
 +    expect(host.querySelector('textarea')?.value).toBe('amount');

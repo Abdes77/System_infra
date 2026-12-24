@@ -281,11 +281,65 @@ index 000000000..ed05431d4
 +## Skipped
 +
 +None.
+diff --git a/autobuild/reports/TUI05S20.md b/autobuild/reports/TUI05S20.md
+new file mode 100644
+index 000000000..0b607eff1
+--- /dev/null
++++ b/autobuild/reports/TUI05S20.md
+@@ -0,0 +1,48 @@
++STATUS: DONE
++
++# TUI05S20: proposals and the draft store
++
++Built ahead in the worktree. Changed: `packages/builder/src/store.ts` (`propose`, `applyProposal`), `packages/builder/src/source.ts`
++(`isCurrent?`, `sameDocument`), `packages/builder/src/index.tsx` (exports `sameDocument`), `docs/DECISIONS.md` (five lines).
++New: `packages/builder/test/assist/store-propose.test.tsx` (26 tests). No text was needed; the catalogs are unchanged.
++
++Verify: shared run, not run yet
++
++## Commands
++
++All through `tui05-checks.mjs heavy bash tui05-iso.sh S20 …`, on the final tree:
++
++- `pnpm test packages/builder/test/assist/store-propose.test.tsx packages/builder/test/store packages/builder/test/propose packages/builder/test/access apps/admin/test/template-source.test.ts`: `Test Files 7 passed (7)`, `Tests 47 passed (47)`, exit 0
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each
++- `pnpm test packages/builder/test` (every test of the builder): `40 passed` files, `475 passed` tests, exit 0
++- `tui05-checks.mjs titles … 73 86 88 91`: `4 requirements in titles`. `tui05-checks.mjs asserts TUI05S20`: ok (the file has no `fc.assert`)
++
++## Done when
++
++All in `store-propose.test.tsx`; the source behind it refuses an older revision with `CONFLICT`, as the server does.
++
++- **Waiting edits first; `CONFLICT` once more, then reported.** The `QU05.73` tests compare the order of the calls: `apply 0, propose 1`; `propose 0, load, propose 1`; on a second `CONFLICT` two questions, then the same error. Any other error is reported at once.
++- **`applyProposal`.** Applied (`QU05.86`). Stale after a local edit (saved, on its way, still waiting, held back as invalid), after `CONFLICT`, after the draft was loaded again before the answer came, and when `isCurrent` is false, where `apply` was not called (`QU05.88`). Refused keeps the draft and names the reason (`QU05.91`).
++- **Two presses at once send one apply.** Seen in the store, in two windows on one draft, and through the app's real oRPC client with only its link faked: one `builder.draftApply` with `expectedRev` 4.
++- **Existing tests of store and source** pass and are unchanged.
++- **Do the tests bite?** In a thrown-away copy I took out eight guards one at a time (identity of the state, waiting edit, invalid edit, second look after `isCurrent`, no load over an unsent edit, state kept after a refusal, flush, `isCurrent`): each time at least one test failed.
++
++## To know for S22, S24 and S26
++
++- Two presses: the first answers `applied`, the second `stale`. The view must not show the stale notice after an `applied` (S24).
++- After `refused` the same proposal can be applied again when the draft is unchanged. When the server wrote but its answer was lost, the result is `refused` too, and the draft loaded after it already holds the change; the next press is `stale` and writes nothing.
++- `propose` does not look at `store.invalid`; the drawer disables the button (QU05.73).
++- `store.error` is set by `refused`, not by `stale` and not by a failed `propose` (that rejects).
++- `isCurrent` of the template source: `sameDocument(state.doc, <stored draft>.doc)`.
++- An edit typed while an apply is on its way is saved after it with its whole page, as with `applyOps` today, and would replace what the proposal changed on that page. QU05.80 (the sections are not usable while a proposal is open) is what prevents it.
++
++## Deviations
++
++- When the draft turns out to be changed while an edit of this window is unsent, it is not loaded at once (C4 says "load"). Under the new revision that edit's whole page would overwrite the other person's change. The edit's own save is refused instead, which drops it, says so and loads the draft.
++- A load after a refusal that brings back exactly the same draft keeps the state object; otherwise a passing failure would make the proposal "changed since".
++- Rule 16 (screens): this step has none ("Out of scope: any screen").
++- Existing code (rule 14): nothing generic to build, no search; the comparison uses `canonicalJson` of `@erp/workflow/canonical`, as C4 says.
++
++## Skipped
++
++None, apart from the full verify (shared run, above).
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 325cea62f..351c99345 100644
+index 325cea62f..8709eebd4 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -7840,3 +7840,18 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
+@@ -7840,3 +7840,19 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
  - TUI05 plan: a full `pnpm verify` that ends with exit 1 counts for a step only when `node autobuild/steps/tui05-checks.mjs verified <step>` says so: only `pnpm test` failed, at least 60,000 tests ran without an unhandled error, every failed test is on the list in that script by file and title, none is in a package whose product code the step changed, and each red file passes alone. The list: `inbox/send/window.test.ts` (KINB5, "through the job"), `inbox/ai/kpi.test.ts` (KINB9), `csv/csv-reporting.test.ts`, `ads-wire-tiktok` (`createAdGroup reads … damaged answers`, `harden/files.test.ts` with its 1 s bounds), `runtime/test/feed.test.ts` ("the poller: timing"), `permissions/test/matrix/scopes.test.ts` and `db/test/contract/sql-isolation.test.ts`. The last two only when a time limit was reached, and never in S03, S06, S12, S12b, S23, S24, S27 and S28. Why: these go red under load on this machine without a change of theirs; no test, limit or check is changed.
  - TUI05 plan: `views.core`, `records.formulas` and `ai.builder` are on in the seeded workspace globex and off in acme, where "without the function" is tested; they stay in no plan. The recalculation of 3,000 records is proven by a server test, not in the browser (QU05.37), because the browser suite has room for 100 s from this track.
  - TUI05 plan: a starting value in a new record is, first that applies: typed, copied (`copyFrom`), the block's own `defaults`, the formula default (ruling of the chain session, 23 December 2026).
@@ -304,6 +358,7 @@ index 325cea62f..351c99345 100644
 +- TUI05S20: when `propose` or `applyProposal` finds the draft changed while an edit of this window is unsent, it does not load: under the new revision the edit's whole page would overwrite the other person's change. The edit's own save is refused, which drops it, says so and loads the draft, as for every edit today.
 +- TUI05S20: when the draft refuses the waiting edits that `propose` sends first, the question is still asked, on the draft that was loaded then, as `applyOps` does; the refusal stays in `error`.
 +- TUI05S20: `applyProposal` also answers `stale` while a cause of invalid input is set without an edit of a page (`invalid`), since the question is not asked then either (QU05.73).
++- TUI05S20 review: a load counts as unchanged only when its template layers are the same versions too, since `apply` hands on the layers it was given. And the line above about an unsent edit holds for a tenant's draft; a template draft has no revision, so there that edit's save is written, as every template edit is today (SPEC C7).
 diff --git a/e2e/README.md b/e2e/README.md
 index c1eff853f..01d44ce51 100644
 --- a/e2e/README.md
@@ -842,7 +897,7 @@ index 3e1de83c1..f0b55f204 100644
  
  export interface TenantSourceOptions {
 diff --git a/packages/builder/src/store.ts b/packages/builder/src/store.ts
-index de791e73c..6fbb32d00 100644
+index de791e73c..5f1975d7a 100644
 --- a/packages/builder/src/store.ts
 +++ b/packages/builder/src/store.ts
 @@ -4,6 +4,8 @@
@@ -889,7 +944,7 @@ index de791e73c..6fbb32d00 100644
    /**
     * Marks a cause of invalid input (or clears it) without an edit. With `pageId`, that page is
     * held back while the cause is invalid.
-@@ -77,6 +98,18 @@ export function describeError(error: unknown): string {
+@@ -77,6 +98,24 @@ export function describeError(error: unknown): string {
    return [message, reason, issues].filter(Boolean).join(' (') + (reason || issues ? ')' : '');
  }
  
@@ -898,17 +953,23 @@ index de791e73c..6fbb32d00 100644
 +  return (error as { code?: unknown } | null)?.code === 'CONFLICT';
 +}
 +
-+/** Whether a load brought back exactly the draft already held. */
++/**
++ * Whether a load brought back exactly the draft already held. The layers count too (a published
++ * template version never changes, so its number stands for it): a write answers with the layers it
++ * was given, so they can be older than the revision beside them.
++ */
 +function sameState(a: DraftState, b: DraftState): boolean {
-+  const rest = (s: DraftState) =>
-+    JSON.stringify([s.open, s.baseVersion, s.rev, s.issues, s.limits, s.grants]);
++  const rest = (s: DraftState) => {
++    const layers = s.layers.map((l) => [l.templateId, l.version]);
++    return JSON.stringify([s.open, s.baseVersion, s.rev, layers, s.issues, s.limits, s.grants]);
++  };
 +  return rest(a) === rest(b) && sameDocument(a.doc, b.doc);
 +}
 +
  /** The live objects of each state, worked out once: `adopt` and the render both need them. */
  const liveCache = new WeakMap<DraftState, LiveObject[]>();
  
-@@ -261,6 +294,85 @@ export function useDraftStore(source: DraftSource): DraftStore {
+@@ -261,6 +300,86 @@ export function useDraftStore(source: DraftSource): DraftStore {
      [adopt, flush],
    );
  
@@ -922,7 +983,8 @@ index de791e73c..6fbb32d00 100644
 +  /**
 +   * Loads the draft that was found to be another one. While an edit is unsent the state stays: the
 +   * edit was made on it, and under the new revision its page would overwrite what somebody else
-+   * wrote. Its own save is then refused, which drops it, says so and loads the draft. A draft that
++   * wrote. Its own save is then refused, which drops it, says so and loads the draft (a source
++   * without a revision refuses no save: there the edit is written, as every edit is). A draft that
 +   * turns out unchanged keeps its state object, so a proposal made on it can still be applied.
 +   */
 +  const loadAgain = useCallback(async () => {
@@ -994,7 +1056,7 @@ index de791e73c..6fbb32d00 100644
    const setInvalid = useCallback(
      (cause: string, flag: boolean, pageId?: string) => {
        const holds = heldRef.current;
-@@ -364,6 +476,8 @@ export function useDraftStore(source: DraftSource): DraftStore {
+@@ -364,6 +483,8 @@ export function useDraftStore(source: DraftSource): DraftStore {
      saving,
      editPage,
      applyOps,
@@ -1005,10 +1067,10 @@ index de791e73c..6fbb32d00 100644
      publish,
 diff --git a/packages/builder/test/assist/store-propose.test.tsx b/packages/builder/test/assist/store-propose.test.tsx
 new file mode 100644
-index 000000000..a23a0b258
+index 000000000..cfda4d7f5
 --- /dev/null
 +++ b/packages/builder/test/assist/store-propose.test.tsx
-@@ -0,0 +1,577 @@
+@@ -0,0 +1,619 @@
 +// The AI help's way through the draft store: `propose` asks on the stored draft, `applyProposal`
 +// takes a proposal into the draft at most once and only on the state it was made on. The source
 +// is a memory one that refuses a stale revision with `CONFLICT`, as the server does; one test
@@ -1504,6 +1566,26 @@ index 000000000..a23a0b258
 +    expect(shown(store())).toBe('Typed');
 +  });
 +
++  it('writes nothing of the proposal when isCurrent is false and an edit came in, and keeps the edit', async () => {
++    const t = withoutRevision();
++    const store = await open(t.source);
++    const { base } = await acted(() => store().propose(REQUEST));
++    t.elsewhere();
++    t.isCurrent.mockImplementationOnce(async () => {
++      store().editPage(PAGE_ID, setTitle('Typed'), { delayMs: 60_000 });
++      return false;
++    });
++    const press = () => store().applyProposal({ ops: OPS, base });
++    expect(await acted(press)).toBe('stale');
++    expect(t.apply).not.toHaveBeenCalled();
++    expect(shown(store())).toBe('Typed');
++    // Without a revision nothing refuses the edit's own save; the proposal stays out all the same.
++    await acted(() => store().flush());
++    expect(await acted(press)).toBe('stale');
++    expect(t.apply).toHaveBeenCalledTimes(1);
++    expect(t.title()).toBe('Typed');
++  });
++
 +  it('writes nothing when isCurrent cannot answer', async () => {
 +    const t = withoutRevision();
 +    const store = await open(t.source);
@@ -1551,6 +1633,28 @@ index 000000000..a23a0b258
 +    };
 +    expect(await acted(() => store().applyProposal({ ops: OPS, base }))).toBe('refused');
 +    expect(held(store()).grants).toEqual({});
++  });
++
++  it('takes newer template layers from that load, though the revision is the same', async () => {
++    const s = server();
++    let version = 1;
++    const store = await open({
++      ...s.source,
++      load: async () => {
++        const loaded = await s.source.load();
++        return { ...loaded, layers: loaded.layers.map((l) => ({ ...l, version })) };
++      },
++    });
++    const { base } = await acted(() => store().propose(REQUEST));
++    version = 2;
++    s.before.apply = async () => {
++      throw refusal('FORBIDDEN', 'not allowed');
++    };
++    const press = () => store().applyProposal({ ops: OPS, base });
++    expect(await acted(press)).toBe('refused');
++    expect(held(store()).layers.map((l) => l.version)).toEqual([2]);
++    expect(await acted(press)).toBe('stale');
++    expect(s.writes()).toBe(0);
 +  });
 +
 +  it('does not write twice when the answer of a write was lost', async () => {
