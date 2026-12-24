@@ -6,19 +6,22 @@ Reviewed in four steps, each by reading the diff and by my own runs:
 2. `bc5ebbafe..07d12ce81`: the chain of restores over the API, the lock order, who sees `versions`.
 3. `07d12ce81..0d667b6e8`: rows deleted for good; test helpers that read both audit tables.
 4. `0d667b6e8..ed9a3937e`: the swap waits 500 ms at a time; one record table raised; more tests.
+5. `ed9a3937e..900f240ed`: only the wait for the records lock is tried again; three tests for it;
+   `after-restore.test.ts` no longer makes its tenant look older.
 
-The reviewer did not see the work. Steps 3 and 4 answer findings of this review; I checked each
+The reviewer did not see the work. Steps 3 to 5 answer findings of this review; I checked each
 answer again by a run and by planted faults.
 
 ## Verdict
 
-**Approved at ed9a3937e**, with the findings marked should below. No finding marked must is open.
+**Approved at 900f240ed.** No finding marked must is open. One should is open by decision (S3).
+S1 and S2 are repaired in 900f240ed.
 
 At bc5ebbafe the verdict was "not approved": one must (M1). It is repaired in 0d667b6e8 and I
 could not find another way for a version to come back with other content, except the cases the
 report now names itself (N3, N12).
 
-The two aims, at ed9a3937e:
+The two aims, at 900f240ed:
 
 1. After a restore and after its undo, a record comes back above every version it had. Checked
    for records in both layouts and both log tables, for a chain of five restores, and for the three
@@ -27,10 +30,17 @@ The two aims, at ed9a3937e:
 2. What is set aside, kept or deleted follows what the snapshot holds, not the begin time. The
    swap and its preview use the same function. Checked by the planted faults P7 to P12.
 
-## Findings open at ed9a3937e
+## Findings at ed9a3937e, and their state at 900f240ed
 
-### S1 (should): the swap's wait and retry has no test
+### S1 (should): the swap's wait and retry has no test. Repaired in 900f240ed
 
+- State at 900f240ed: three cases in `swap.test.ts` under "a write of the tenant under way when
+  the swap wants the records lock": a write that saves again inside itself, a write that does not
+  end (`swap_busy`, then resumed to `done`), and a hook that is refused a lock (the run fails at
+  once, and the hook sees a lock timeout of 0). My plant R2 (the swap counts as holding the lock
+  before it has it, so a lock timeout is not tried again) fails the first two. The third pins the
+  timeout set back to 0 (by reading; the old plant Q4 was not run again).
+- As found at ed9a3937e:
 - Where: `packages/server-admin/src/restore/swap.ts` lines 462 to 464 (the lock timeout around
   `LOCK_WRITERS`) and lines 562 to 585 (`swapOnce`).
 - How it fails: three planted faults leave every test green (table below, Q4, Q5, Q6): the lock
@@ -44,8 +54,13 @@ The two aims, at ed9a3937e:
 - Wanted: one case with a writer that stays longer than 500 ms and a later save that is answered
   meanwhile, and one that ends `swap_busy`.
 
-### S2 (should): the retry takes every error with the code 55P03 for the lock wait
+### S2 (should): the retry takes every error with the code 55P03 for the lock wait. Repaired in 900f240ed
 
+- State at 900f240ed: `swapOnce` tries again only while the records lock is not yet held
+  (`held`, set by `locked()` right after `LOCK_WRITERS`). A 55P03 later on ends the run `failed`
+  with nothing changed. My plant R1 (the condition `held` taken out) fails "a lock a hook is not
+  granted ends the run at once" and one later case of the file.
+- As found at ed9a3937e:
 - Where: `swap.ts` line 580. The whole change is tried again on that code, wherever it came from.
 - How it fails: 55P03 is also the code of `nowait` and of any lock timeout set by a later step.
   A replay hook or a later statement that fails so every time makes each call run the whole swap
@@ -99,9 +114,18 @@ The two aims, at ed9a3937e:
   would hold the records lock shared and could not be passed. The swap's 500 ms limit ends such a
   circle on the swap's side only if the reserved lock is also taken with a limit.
 - N10: `before` of a replay hook "only reads" by comment only. No hook is registered in main.
-- N11: `after-restore.test.ts` failed once of four runs: beside `audit.test.ts` in a second
-  process, a record answered 404 right after a capture. It passed alone twice and once more
-  beside the same file. I did not find the cause. It may be the two processes, not the code.
+- N11: `after-restore.test.ts` failed once of four runs at 07d12ce81: beside `audit.test.ts` in a
+  second process, a record answered 404 right after a capture. The builder's answer in 900f240ed:
+  the test set its tenant's `created_at` back 10 minutes, and the global setup of any other test
+  process closes active tenants older than 5 minutes (`tools/db/prune-test-tenants.mjs`). Both
+  facts are true (read), and a tenant closed in the middle of the test fits what I saw: the file
+  passed until one moment and every call after it failed. One thing does not fit by itself: the
+  setup of the `audit.test.ts` process that ran beside it reported "closed 0", and it ended before
+  the tenant was made. So that process did not close it; a third test process that began then
+  would have, and another run was on the machine at times that day. I take the explanation as
+  likely, not as proven. The test no longer sets the date back; it passed once at 900f240ed. The
+  other restore tests still set theirs back 10 minutes, so they stay open to a second test
+  process, as before this work.
 - N12: the residual risk of the report is real and now said in KR3-2: a settings row with a
   fixed key (`module_settings`, `schedule_settings`, `inbox_settings`) that a restore removed and
   somebody makes again starts at version 1. Low, as the report says.
@@ -111,10 +135,10 @@ The two aims, at ed9a3937e:
 
 ## What became of the findings on bc5ebbafe
 
-| Finding at bc5ebbafe | State at ed9a3937e |
+| Finding at bc5ebbafe | State at 900f240ed |
 |---|---|
 | M1 (must): a row deleted for good (import schedule, website source, playbook section) came back with a version it had before. My run: versions 1, 2, 3, deleted, restored at version 2. | **Repaired** (0d667b6e8, `REMOVALS`, KR3-18). My run now: 4; after two more changes, a removal and a restore: 7. Plants Q9 and Q10 are caught. Rest: N3. |
-| S1: the swap waited for the records lock without limit; every later save waited behind it and ended as an internal error. | **Repaired** for the wait (dd74233f3). Open: its tests (S1 above), the code it retries on (S2), the 500 answer (S3). |
+| S1: the swap waited for the records lock without limit; every later save waited behind it and ended as an internal error. | **Repaired** for the wait (dd74233f3). Its tests (S1 above) and the code it retries on (S2): repaired in 900f240ed. Open: the 500 answer (S3). |
 | S2: `versions` shown to an audit reader for whom the counts are cut. | **Repaired** (07d12ce81, `packages/server/src/procedures/audit.ts` line 78). Plant Q11 is caught. |
 | S3: no test for the undo point, for "greatest restored", for the ids of a resumed swap. | **Repaired** for two (Q2 and Q1 are caught now). The undo point: N1. |
 | S4: `records_v2` of a tenant on the old table was raised, so an old copy could look current at the next move. | **Repaired** (dd74233f3, `versions.ts` line 69, KR3-19). My run: tenant put back on the old table, saved, restored, moved again. The old copy stays at version 2, the record gets 4, the move copies it, the read is the same before and after. Plants Q7 and Q8 are caught. |
@@ -174,6 +198,13 @@ First round, at bc5ebbafe:
 | P15 | the raise without the tenant condition | not caught, no effect (N6) |
 | P17 | guard tables not filtered out | not caught, no effect today (N7) |
 
+Third round, at 900f240ed:
+
+| # | Fault | Caught by |
+|---|---|---|
+| R1 | every 55P03 tried again (the condition `held` taken out) | `swap.test.ts`: "a lock a hook is not granted ends the run at once; hooks wait without the short limit" |
+| R2 | the lock counted as held before it is taken, so its timeout is not tried again | `swap.test.ts`: "one that saves again inside itself ... goes on, and the swap follows" and "one that does not end: the run stays `swapping` with `swap_busy` ..." |
+
 Second round, at ed9a3937e:
 
 | # | Fault | Caught by |
@@ -186,18 +217,19 @@ Second round, at ed9a3937e:
 | Q7 | both record tables raised again | `record-version.test.ts`: "of the two record tables only the one in use is raised ..." |
 | Q8 | the remembered number counted for its own table only | the same case |
 | Q3 | P10 again: the undo point from the begin time | **not caught** (N1) |
-| Q4 | the lock timeout not set back to 0 after the lock | **not caught** (S1) |
-| Q5 | no retry: a lock timeout ends the run | **not caught** (S1) |
-| Q6 | the wait for the lock without limit | **not caught** (S1) |
+| Q4 | the lock timeout not set back to 0 after the lock | **not caught** at ed9a3937e (S1); a case of 900f240ed now checks it (by reading) |
+| Q5 | no retry: a lock timeout ends the run | **not caught** at ed9a3937e (S1); R2 of the third round is the same kind and is caught |
+| Q6 | the wait for the lock without limit | **not caught** at ed9a3937e (S1); the `swap_busy` case of 900f240ed needs the limit (by reading) |
 
 ## Lines removed in tests
 
-Read all of them, in all four steps. No assertion was weakened. Changed in meaning at
+Read all of them, in all five steps. No assertion was weakened. Changed in meaning at
 bc5ebbafe: TSCH2S07b and TSCH2S08b expect `schedule_slot_taken` in place of `schedule_not_bound`
 (KR3-6: the booking now waits before it reads). The totals case no longer runs "swap first, job
 second": that order cannot happen any more for a writer of an app role; the new order and a late
 writer are run. In step 4 `expectRaised` expects the unread record table not to be raised, which
-follows KR3-19. Steps 2 to 4 only add assertions otherwise.
+follows KR3-19. Steps 2 to 5 only add assertions otherwise; step 5 removes one call (`backdateTenant`) from the
+setup of `after-restore.test.ts` and no assertion.
 
 ## What I could not check
 
@@ -206,13 +238,16 @@ follows KR3-19. Steps 2 to 4 only add assertions otherwise.
 - `pnpm verify` was not run by me.
 - The outbox worker itself was not run against a swap. I ran its pattern: a write that saves
   again inside its own open transaction.
-- The cause of N11.
+- The cause of N11 for certain (see there).
+- At 900f240ed I ran only `swap.test.ts` and `after-restore.test.ts`, as asked. The other files
+  and the variants were last run at ed9a3937e; the last commit changes `swap.ts` in `swapOnce` and
+  two lines of `swapChange` only.
 - Writers of tenant rows that do not go through `getTenantDb` were not searched for.
 - The two changed `.d.ts` files were read, not type-checked by me.
 
 ## What I ran
 
-Local PostgreSQL 16. "Final" means the tree at ed9a3937e. One capture-heavy command at a time.
+Local PostgreSQL 16. "Final" means the tree at ed9a3937e, the head of step 4. One capture-heavy command at a time.
 
 At bc5ebbafe:
 
@@ -257,12 +292,17 @@ Final:
   round).
 - The 11 plants of the second round.
 
+At 900f240ed:
+
+- `swap.test.ts`: 25 passed. `after-restore.test.ts`: 2 passed. One run each.
+- The two plants of the third round, each with `swap.test.ts`.
+
 ## What I read
 
 - `CLAUDE.md`; `docs/DECISIONS.md` KR3-1 to KR3-19; `autobuild/reports/keeper-repairs-3.md` in all
   its states; the new lines of `autobuild/FINDINGS.md`; the changes of `docs/HOWTO.md` and
   `docs/RUNBOOK.md`.
-- The four diffs whole, with every removed line of the tests.
+- The five diffs whole, with every removed line of the tests; `tools/db/prune-test-tenants.mjs`.
 - `packages/server-admin/src/restore/swap.ts` whole; `versions.ts`, `point.ts`, `replay.ts`,
   `access.ts`, `errors.ts` (codes), the head of `source.ts`, the run loop and the failure rule of
   `engine.ts`, the outbox step of `count.ts`; `packages/server-admin/src/auth/tenant-restore.ts`.
