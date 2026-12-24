@@ -1,0 +1,45 @@
+# TPO12S06b: Every builder, foreign ids, broken answers
+
+## Gate
+
+As `TPO12-COMMON.md` section 4, with step `TPO12S06b`; besides `node autobuild/steps/tpo12-checks.mjs kpi` and `… facts`.
+
+## Outcome
+
+Every request names its own place and no other, whatever ids come in (Q58.1207), and every reader survives whatever comes back. The wire is one piece, without seams of the steps that built it.
+
+## Read
+
+- `autobuild/steps/TPO12-COMMON.md`; `packages/posts-wire-google/src/**` and `test/**`; `packages/posts/src/wire.ts`
+- `docs/research/posting-google.md`: `## Errors`, `## States`
+
+## Owns
+
+`packages/posts-wire-google/**`; `docs/research/posting-google.md` (corrections with page and day); `docs/DECISIONS.md`. The run over recorded answers may be changed only to make it stricter.
+
+## Do not change
+
+The paths under `protect` of this step.
+
+## What is built
+
+- `test/whole.test.ts`: one list of every builder, made from `Object.keys(google)`, so that a member nobody listed fails. For each request: https, a host of `hosts`, `secrets` exactly `['oauthAccessToken']`, no `account`, the same bytes twice, `accountOf` the place's id (null for `accounts` alone). Then every id argument taken from a foreign place, one at a time (`externalId`, `parentExternalId`, the post): a `TypeError`, or a request that names our own place. Each request changed by hand (another segment, a second place, an encoded slash) never yields our place for a foreign one. The 10 keys cover every builder.
+- **The one thing the interface cannot carry** is the account in the address: a wrong `parentExternalId` beside the right place passes `accountOf`. A test shows it by name; `For TPO1:` says that it is stored with the channel from Google's own answer and never taken from a caller.
+- `test/broken.test.ts`: for every reader 2,000 generated answers (fixed seed; good ones cut, bent, nested, retyped, with `__proto__`, null and empty in the place of every member of `needs`): no throw, no hang, a 5xx never but `unclear`, a success only with everything `needs` names; canaries planted in message, details, headers, plan, page and step stand in no error and in no thrown text; every code is in `CODES`.
+- Seams, repaired where you find them, each with a test: two helpers that do the same, a state read differently in `publish` and `look`, an export nobody uses, a comment that no longer holds.
+
+## Done when
+
+- The gate's commands exit 0; `kpi` prints `10 of 10 (100 %)`; the package's tests stay under 30 s.
+- A planted fault in `src` for each of: a post of another place believed; `accountOf` with a pattern open at its end; `accountOf` believing the member `account`; Google's message put into a code; a member of `needs` not asked for: each is found by a test of this step (tried and restored; the report says which case fell).
+- The report has a table: Q58.1201 to Q58.1207, the test that proves it, what is left to the live check.
+- Lines `For TPO1:`, `For TPO2:`, `For TPO9:`, each at most eight lines, gathered from the reports so far and this one (`grep -h -A 8 '^For TPO' autobuild/reports/TPO12S0*.md`).
+- `Plan changes needed:` with the correction for TPO12S07 and TPO12S08, or `none`.
+
+## Out of scope
+
+New abilities; the pretended network (TPO12S06a); a change of `packages/posts`.
+
+## Review
+
+As section 5 of the common file, with the eyes of an attacker who may choose every id and every answer. Write at least ten requests or answers of your own that the tests do not have.

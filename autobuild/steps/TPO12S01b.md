@@ -4,7 +4,7 @@
 
 `pnpm test packages/posts`, then `node autobuild/steps/tpo12-checks.mjs contract`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. No full verify: only tests import the files you change.
 
-**The only step of this track that changes `packages/posts`.** The package belongs to track TPO9, whose last steps chain E still builds, and other tracks run the same cases. So: two optional members, both off, nothing else. It needs no other step and shares no file with TPO12S01: the two may run side by side.
+**The only step of this track that changes `packages/posts`.** The package belongs to track TPO9, whose last steps chain E still builds, and other tracks run the same cases. So: two optional members, both off, nothing else. It needs no other step.
 
 ## Outcome
 
@@ -15,7 +15,7 @@ A wire whose network documents `{}` as "removed" can pass `wireCases` honestly, 
 ## Read
 
 - `packages/posts/src/stand-in/sending.ts` (`Stage`, `STRANGE`, `EMPTY`); `packages/posts/src/stand-in/contract-beside.ts` (`acknowledged`, `sayNothing`, the block `if (remove)`)
-- `packages/posts/test/stand-in/sending.test.ts` lines 1 to 90 and `failing` with its uses there and in `beside.test.ts`; `test/stand-in/sample.ts`
+- `packages/posts/test/stand-in/sending.test.ts` lines 1 to 90: `failing` (lines 52 to 66) is local to that file, a form to copy, not to import; `beside.test.ts` from line 455 for the stage of a wire; `test/stand-in/sample.ts`
 - `packages/posts/src/wire.ts`: `errorOf` at the end of `PostWire`
 
 ## Owns
@@ -44,7 +44,7 @@ Two members of `Stage`, additions only:
 - All tests of `packages/posts` that stood there pass unchanged (`git diff --stat` shows no other test file), and the names and number of the cases of a stage without the members are the same as before.
 - `test/stand-in/removed.test.ts`, with a pretended wire whose `errorOf` takes `{}` after its own removal as done: fails without the member; passes with it; with it a wire that still says `unclear` fails; one that takes an empty body or HTML as done fails; one that takes `{}` as done after a change fails; one that refuses the id `p` passes with `someId` and fails without.
 - `docs/DECISIONS.md` has the line `- TPO12S01b: …`: what was added, Google's sentence with its address and day, that it is off for every other wire, and that chain E (TPO9) and the tracks TPO10, TPO11, TPO13 to TPO16 need do nothing.
-- The report has the line `For chain E:` with the two members and the two files, for whoever merges TPO9.
+- The report has the line `For chain E:` with the two members and the two files; the coordinator sends it to chain E when the step is committed.
 - The gate's commands exit 0.
 
 ## Out of scope
@@ -53,4 +53,4 @@ The type `PostWire` (its `errorOf(r, sent)` can say all this already), the prete
 
 ## Review
 
-You did not see the work. Try to loosen something with it: a wire without the member that believes `{}` after a removal, a wire with it that believes `{}` anywhere else, half a body, a 204. Does each fail? Compare the case names before and after (`git stash` or a second worktree under `.tmp`). Is there a line in the diff that is not needed for the two members? Then take it out. Section 5 of `autobuild/steps/TPO12-COMMON.md`, items 2 and 6, holds as well.
+You did not see the work. Try to loosen something with it: a wire without the member that believes `{}` after a removal, a wire with it that believes `{}` anywhere else, half a body, a 204. Does each fail? Compare the case names before and after (the old files by `git show HEAD~1:<file>`, or a worktree under `.tmp` that you remove again; never `git stash`). Is there a line in the diff that is not needed for the two members? Then take it out. Section 5 of `autobuild/steps/TPO12-COMMON.md`, items 2 and 6, holds as well.

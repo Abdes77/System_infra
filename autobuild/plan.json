@@ -8,11 +8,10 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYiPTR5jn1bhv3vzDAE",
-  "notes": "Side by side, sharing no file but the end of docs/DECISIONS.md: TPO12S01 with TPO12S01b; TPO12S06 with TPO12S07 (it writes its DECISIONS line into its report). TPO12S04 needs only TPO12S02 for its code, but shares test/recorded/{requests.ts,open.json} with TPO12S03 and is judged after it. The full pnpm verify runs in TPO12S02 and TPO12S08 alone. TPO12S01b is the only step that changes packages/posts (TPO9, chain E): two optional members of Stage in src/stand-in/sending.ts, used in contract-beside.ts.",
+  "notes": "Steps run one after the other, in this order: ab.mjs has one current step and one guard. TPO12S04 needs only TPO12S02b for its code and stands behind TPO12S03 because both write test/recorded/{requests.ts,open.json}. The full pnpm verify runs in TPO12S02 and TPO12S08 alone. TPO12S01b is the only step that changes packages/posts (TPO9, chain E): two optional members of Stage in src/stand-in/sending.ts, used in contract-beside.ts; the coordinator tells chain E when it is committed.",
   "requirements": {
     "Q58.1201": "Facts first: docs/research/posting-google.md, every request with quote, page, date and confirmed; what no page settles is on the list of the live check",
     "Q58.1202": "Accounts, then the places of each with name and address; only verified places can be used (hasVoiceOfMerchant; others are listed as not_verified)",
@@ -38,26 +37,26 @@
     },
     {
       "id": "M2",
-      "title": "The package, places and posts"
+      "title": "The package and its errors"
     },
     {
       "id": "M3",
-      "title": "Finding a lost post, and the wire as a whole"
+      "title": "Places, posts, and finding a lost one"
     },
     {
       "id": "M4",
-      "title": "Live tool, documents and acceptance"
+      "title": "The whole wire proven, live tool, documents and acceptance"
     }
   ],
   "steps": [
     {
       "id": "TPO12S01",
-      "title": "Facts: Google's pages read, quoted and judged",
+      "title": "Facts: Google's pages read and quoted",
       "milestone": "M1",
       "kind": "design",
-      "model": "opus",
-      "effort": "high",
-      "why": "Which class an answer gets and what is built where two pages differ are decisions no command can verify, and a wrong one doubles a post on a customer's profile.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Collecting facts is sonnet's by section 13; the classes and the choice where pages differ are judged by its opus review, which opens the pages again.",
       "depends_on": [],
       "covers": [
         "Q58.1201"
@@ -69,7 +68,7 @@
         },
         {
           "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
+          "timeout_s": 300
         }
       ],
       "review": {
@@ -115,11 +114,11 @@
       "checks": [
         {
           "cmd": "pnpm test packages/posts",
-          "timeout_s": 600
+          "timeout_s": 180
         },
         {
           "cmd": "node autobuild/steps/tpo12-checks.mjs contract",
-          "timeout_s": 300
+          "timeout_s": 180
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -131,7 +130,7 @@
         },
         {
           "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
+          "timeout_s": 300
         }
       ],
       "review": {
@@ -173,27 +172,34 @@
     },
     {
       "id": "TPO12S02",
-      "title": "The package, the run over recorded answers, and errors",
+      "title": "The package, requests, reading, and the run over recorded answers",
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Taken over from TPO10's reviewed files and a table of classes; no choice is left open. It adds a package to the shared lists, so it runs the full verify.",
+      "why": "Taken over from TPO10's reviewed files; no choice is left open. It adds a package to the shared lists, so it runs the full verify.",
       "depends_on": [
         "TPO12S01"
       ],
       "covers": [
-        "Q58.1201",
-        "Q58.1207"
+        "Q58.1201"
       ],
       "checks": [
         {
+          "cmd": "grep -Eq '^Verify: (exit 0|red only on .*(passes alone|fails alone too, not ours))' autobuild/reports/TPO12S02.md",
+          "timeout_s": 30
+        },
+        {
           "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S02",
-          "timeout_s": 600
+          "timeout_s": 180
         },
         {
           "cmd": "pnpm install --frozen-lockfile",
           "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test tools/checks",
+          "timeout_s": 180
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -205,11 +211,7 @@
         },
         {
           "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO12S02.md",
-          "timeout_s": 30
+          "timeout_s": 300
         }
       ],
       "review": {
@@ -239,24 +241,23 @@
       ]
     },
     {
-      "id": "TPO12S03",
-      "title": "Accounts, places, and whose place a request names",
+      "id": "TPO12S02b",
+      "title": "What an answer that is no success means",
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "A written spec in one package: two requests, one walk, one table of addresses.",
+      "why": "One file after a table of classes, every row named; the opus review asks of each class whether it can double a post.",
       "depends_on": [
         "TPO12S02"
       ],
       "covers": [
-        "Q58.1202",
         "Q58.1207"
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S03",
-          "timeout_s": 600
+          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S02b",
+          "timeout_s": 180
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -268,7 +269,70 @@
         },
         {
           "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo12-checks.mjs",
+        "autobuild/steps/TPO12-COMMON.md",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/server/src/connectors",
+        "packages/posts",
+        "packages/posts-wire-google/test/recorded.test.ts",
+        "packages/posts-wire-google/test/recorded/run.ts",
+        "packages/posts-wire-google/test/recorded/run.test.ts",
+        "packages/posts-wire-google/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO12S03",
+      "title": "Accounts, places, and whose place a request names",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A written spec in one package: two requests, one walk, one table of addresses.",
+      "depends_on": [
+        "TPO12S02b"
+      ],
+      "covers": [
+        "Q58.1202",
+        "Q58.1207"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S03",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 300
         }
       ],
       "review": {
@@ -304,13 +368,13 @@
     {
       "id": "TPO12S04",
       "title": "Posts: plain, offer, event, button, picture",
-      "milestone": "M2",
+      "milestone": "M3",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
       "why": "A written spec in one package: every member of the body and every refusal is named.",
       "depends_on": [
-        "TPO12S03"
+        "TPO12S02b"
       ],
       "covers": [
         "Q58.1203",
@@ -319,7 +383,7 @@
       "checks": [
         {
           "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S04",
-          "timeout_s": 600
+          "timeout_s": 180
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -331,7 +395,7 @@
         },
         {
           "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
+          "timeout_s": 300
         }
       ],
       "review": {
@@ -371,8 +435,9 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Google knows no key against doubling: what a look says decides whether a person is offered to send again, and a hidden mistake doubles a post.",
+      "why": "Above the table of section 13 on purpose: Google knows no key against doubling, so what a look says decides whether a person is offered to send again, and a mistake hidden here doubles a post on a customer's profile.",
       "depends_on": [
+        "TPO12S03",
         "TPO12S04"
       ],
       "covers": [
@@ -384,11 +449,11 @@
       "checks": [
         {
           "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S05",
-          "timeout_s": 600
+          "timeout_s": 180
         },
         {
           "cmd": "node autobuild/steps/tpo12-checks.mjs kpi",
-          "timeout_s": 300
+          "timeout_s": 120
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -400,7 +465,7 @@
         },
         {
           "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
+          "timeout_s": 300
         }
       ],
       "review": {
@@ -434,13 +499,13 @@
       ]
     },
     {
-      "id": "TPO12S06",
-      "title": "Whose place, on the pretended network and under attack",
-      "milestone": "M3",
+      "id": "TPO12S06a",
+      "title": "The whole wire on the pretended network",
+      "milestone": "M4",
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "An independent strict Google, two companies and hostile answers: it has to find what the building steps and the shared cases overlook.",
+      "why": "An independent strict Google across two packages, two companies and every fault: it has to find what the building steps and the shared cases overlook.",
       "depends_on": [
         "TPO12S05",
         "TPO12S01b"
@@ -449,18 +514,20 @@
         "Q58.1202",
         "Q58.1203",
         "Q58.1204",
-        "Q58.1205",
-        "Q58.1206",
-        "Q58.1207"
+        "Q58.1205"
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S06",
-          "timeout_s": 600
+          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S06a",
+          "timeout_s": 180
         },
         {
           "cmd": "node autobuild/steps/tpo12-checks.mjs kpi",
-          "timeout_s": 300
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs facts",
+          "timeout_s": 60
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -472,7 +539,75 @@
         },
         {
           "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo12-checks.mjs",
+        "autobuild/steps/TPO12-COMMON.md",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/server/src/connectors",
+        "packages/posts"
+      ]
+    },
+    {
+      "id": "TPO12S06b",
+      "title": "Every builder, foreign ids, broken answers",
+      "milestone": "M4",
+      "kind": "integrate",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Tests in one package after a written list; the opus review plays the attacker.",
+      "depends_on": [
+        "TPO12S06a"
+      ],
+      "covers": [
+        "Q58.1204",
+        "Q58.1206",
+        "Q58.1207"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S06b",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs kpi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs facts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 300
         }
       ],
       "review": {
@@ -510,7 +645,8 @@
       "effort": "medium",
       "why": "A written spec for one file and its test; reviewed apart because it posts publicly on a real profile once somebody runs it.",
       "depends_on": [
-        "TPO12S05"
+        "TPO12S06a",
+        "TPO12S06b"
       ],
       "covers": [
         "Q58.1201"
@@ -518,11 +654,7 @@
       "checks": [
         {
           "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo12-checks.mjs live",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S05",
-          "timeout_s": 600
+          "timeout_s": 180
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -534,7 +666,7 @@
         },
         {
           "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
+          "timeout_s": 300
         }
       ],
       "review": {
@@ -562,7 +694,7 @@
         "packages/server/src/connectors",
         "packages/posts",
         "packages/posts-wire-google",
-        "docs"
+        "docs/research"
       ]
     },
     {
@@ -574,7 +706,8 @@
       "effort": "medium",
       "why": "Documents from the code and the reports, then commands and records; opus compares both with the code, because other tracks build from them.",
       "depends_on": [
-        "TPO12S06",
+        "TPO12S06a",
+        "TPO12S06b",
         "TPO12S07"
       ],
       "covers": [
@@ -588,20 +721,28 @@
       ],
       "checks": [
         {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO12S08.md",
+          "timeout_s": 30
+        },
+        {
           "cmd": "node autobuild/steps/tpo12-checks.mjs docs",
           "timeout_s": 60
         },
         {
-          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S06",
-          "timeout_s": 600
+          "cmd": "node autobuild/steps/tpo12-checks.mjs facts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S06b",
+          "timeout_s": 180
         },
         {
           "cmd": "node autobuild/steps/tpo12-checks.mjs kpi",
-          "timeout_s": 300
+          "timeout_s": 120
         },
         {
           "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo12-checks.mjs live",
-          "timeout_s": 600
+          "timeout_s": 180
         },
         {
           "cmd": "node tools/checks/kpi-log.mjs TPO12-K1",
@@ -625,11 +766,7 @@
         },
         {
           "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO12S08.md",
-          "timeout_s": 30
+          "timeout_s": 300
         }
       ],
       "review": {

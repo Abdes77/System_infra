@@ -4,15 +4,17 @@
 //
 //   page <address> fetches a page of Google's documentation as text into .tmp/google-posting/
 //   facts          docs/research/posting-google.md has every request with quote, page, day and `Confirmed`, a row
-//                  for every error the plan names, and the list for the live check
+//                  with its source for every error, limit and state the plan names, and the list for the live
+//                  check; TPO12S01 has its lines in docs/DECISIONS.md and in its report
 //   contract       TPO12S01b changed only its files of packages/posts, and its tests hold
 //   step <id>      the test files of the step and of all before it hold enough passing tests, nothing is
-//                  skipped, `test/recorded/open.json` names exactly what later steps build, and
+//                  skipped, all of the package's in 30 s; `test/recorded/open.json` names exactly what later
+//                  steps build; no recorded file claims more than the research page; and
 //                  docs/DECISIONS.md has a line of the step
 //   kpi [--record] the KPI TPO12-K1: every request against a recorded answer; with --record it writes
 //                  autobuild/kpi.json
 //   live           tools/posts/live-google.mjs asks exactly the questions of the research page, and has its tests
-//   docs           the sections and lines of TPO12S08 are there, and no line of a document was deleted
+//   docs           the sections and lines of TPO12S08 are there, and no line of a document was deleted (the research page may change)
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -35,20 +37,83 @@ const ALL = Object.values(KEYS).flat();
 
 /** Test files a step adds, with the least number of passing tests in each. */
 const TESTS = {
-  TPO12S02: { 'pure.test.ts': 15, 'request.test.ts': 20, 'read.test.ts': 20, 'errors.test.ts': 40, 'recorded.test.ts': 1, 'recorded/run.test.ts': 12 },
+  TPO12S02: { 'pure.test.ts': 15, 'request.test.ts': 20, 'read.test.ts': 20, 'recorded.test.ts': 1, 'recorded/run.test.ts': 15 },
+  TPO12S02b: { 'errors.test.ts': 40 },
   TPO12S03: { 'accounts.test.ts': 20, 'account-of.test.ts': 25 },
   TPO12S04: { 'post.test.ts': 35 },
   TPO12S05: { 'look.test.ts': 30, 'change.test.ts': 20, 'wire.test.ts': 4 },
-  TPO12S06: { 'pretended.test.ts': 40, 'whole.test.ts': 20, 'broken.test.ts': 10 },
+  TPO12S06a: { 'pretended.test.ts': 40 },
+  TPO12S06b: { 'whole.test.ts': 20, 'broken.test.ts': 10 },
 };
 const ORDER = Object.keys(TESTS);
 
 /** The answers `## Errors` of the research page must have a row for. */
-const CODES = ['401 UNAUTHENTICATED', '403 PERMISSION_DENIED', '403 quota 0', '429 quota 0', '429 RESOURCE_EXHAUSTED', '404 NOT_FOUND', '400 INVALID_ARGUMENT', '400 FAILED_PRECONDITION', '409', '408', '5xx', '2xx with error'];
+const CODES = ['401 UNAUTHENTICATED', '403 PERMISSION_DENIED', '403 quota 0', '429 quota 0', '429 RESOURCE_EXHAUSTED', '404 NOT_FOUND', '404 NOT_FOUND at create', '400 INVALID_ARGUMENT', '400 FAILED_PRECONDITION', '409', '408', '5xx', '2xx with error'];
 /** Google's documentation: the only addresses this track opens. */
 const PAGE = /^https:\/\/(?:developers\.google\.com|support\.google\.com|docs\.cloud\.google\.com|google\.aip\.dev)\//;
+/** First cells of the tables `## Limits` and `## States`. */
+const LIMITS = ['text', 'heading', 'code', 'terms', 'picture smallest', 'picture formats', 'picture largest', 'picture number', 'calls a minute', 'id form', 'page token length'];
+const STATES = ['LIVE', 'RECURRING', 'PROCESSING', 'SCHEDULED', 'REJECTED', 'LOCAL_POST_STATE_UNSPECIFIED'];
+const DAY = /^20\d\d-\d\d-\d\d$/;
 const CLASSES = ['refused', 'later', 'sign_in', 'not_found', 'unclear'];
 const section = (text, heading) => text.split(`\n${heading}\n`)[1]?.split(/\n## /)[0] ?? '';
+/** The rows of the table under a heading of the research page, their cells without the signs for code. */
+const rowsOf = (heading) => section(read(RESEARCH), heading).split('\n').filter((l) => l.startsWith('|')).map((l) => l.split('|').slice(1, -1).map((c) => c.trim().replace(/`/g, '')));
+/** What a row says of its source: the page, the day, yes or no; null when one of them is missing. */
+function sourceOf(row) {
+  const page = row?.find((c) => PAGE.test(c))?.split(/\s/)[0];
+  const day = row?.find((c) => DAY.test(c));
+  const confirmed = row?.find((c) => c === 'yes' || c === 'no');
+  return page && day && confirmed ? { page, read: day, confirmed: confirmed === 'yes' } : null;
+}
+/** The rows named in `names` are there, each with its source. */
+function sourced(heading, names) {
+  const rows = rowsOf(heading);
+  for (const name of names) {
+    const row = rows.find((c) => c[0] === name);
+    if (!row) errors.push(`"${heading}" has no row whose first cell is ${name}`);
+    else if (!sourceOf(row)) errors.push(`"${heading}", ${name}: page, day read, or "yes"/"no" is missing`);
+  }
+  return rows;
+}
+/** Which row of `## Errors` a recorded answer belongs to; null: none. */
+function rowNameOf(key, { status, body }) {
+  const error = body?.error;
+  if (status === 408) return '408';
+  if (status === 409) return '409';
+  if (status >= 500) return '5xx';
+  if (status >= 200 && status < 300) return error === undefined ? null : '2xx with error';
+  if (error === null || typeof error !== 'object') return null;
+  const isNoQuota = Array.isArray(error.details) && error.details.some((d) => d?.metadata?.quota_limit_value === '0');
+  if (isNoQuota) return `${status} quota 0`;
+  return `${status} ${error.status}${status === 404 && key.startsWith('post.') ? ' at create' : ''}`;
+}
+/** Every recorded file says of its source what the research page says: its section, or its row in `## Errors`. */
+function marks() {
+  const rows = rowsOf('## Errors');
+  for (const key of ALL) {
+    const at = `${PKG}/test/recorded/${key}`;
+    if (!existsSync(join(root, at))) continue;
+    const part = read(RESEARCH).split(`\n### ${key}\n`)[1]?.split(/\n##+ /)[0] ?? '';
+    const own = { page: /^- Page: (\S+)/m.exec(part)?.[1], confirmed: /^- Confirmed: yes\b/m.test(part) };
+    for (const name of readdirSync(join(root, at)).filter((f) => f.endsWith('.json'))) {
+      let file;
+      try {
+        file = JSON.parse(read(`${at}/${name}`));
+      } catch {
+        errors.push(`${at}/${name} is no JSON`);
+        continue;
+      }
+      if (name.startsWith('answer-')) {
+        if (file.confirmed !== false) errors.push(`${at}/${name}: a variant made up here is "confirmed": false`);
+        continue;
+      }
+      const row = name.startsWith('error') ? rowNameOf(key, file.answer ?? {}) : null;
+      const source = name.startsWith('error') ? sourceOf(rows.find((c) => c[0] === row)) : own;
+      if (file.confirmed === true && (!source?.confirmed || source.page !== file.page)) errors.push(`${at}/${name}: "confirmed": true, but ${name.startsWith('error') ? `the row "${row}" of "## Errors"` : `the section "### ${key}"`} says ${source ? `${source.confirmed ? 'yes' : 'no'}, ${source.page}` : 'nothing'}`);
+    }
+  }
+}
 /** The questions of the research page: `- <key>: <question> (live tool)` or `(by hand)`. */
 function questions() {
   const lines = section(read(RESEARCH), '## For the live check').split('\n').filter((l) => l.startsWith('- '));
@@ -70,6 +135,8 @@ function tests(where, base = PKG) {
     errors.push(`vitest ended with ${r.status}: ${(r.stderr || r.stdout).trim().split('\n').slice(-3).join(' | ')}`);
     for (const f of result.testResults) for (const t of f.assertionResults) if (t.status === 'failed') errors.push(`failed: ${t.fullName}: ${(t.failureMessages[0] ?? '').split('\n')[0]}`);
   }
+  const span = Math.max(0, ...result.testResults.map((f) => f.endTime)) - Math.min(...result.testResults.map((f) => f.startTime));
+  if (where === PKG && span > 30_000) errors.push(`the tests of ${PKG} took ${Math.round(span / 1000)} s, more than 30 s`);
   const files = new Map(result.testResults.map((f) => [f.name.split(`${base}/test/`)[1], f.assertionResults]));
   for (const [file, all] of files) for (const t of all) if (t.status !== 'passed' && t.status !== 'failed') errors.push(`test/${file}: "${t.fullName}" is ${t.status}`);
   return files;
@@ -126,12 +193,16 @@ const modes = {
       ]) if (!form.test(part)) errors.push(`### ${key}: no line "- ${name === 'Missing' ? 'Must be there' : name}: ..." in its form`);
       if (/^- Confirmed: no\b/m.test(part) && !/^- Not confirmed: \S/m.test(part)) errors.push(`### ${key}: "Confirmed: no" without a line "- Not confirmed: <what>"`);
     }
-    const rows = section(text, '## Errors').split('\n').filter((l) => l.startsWith('|')).map((l) => l.split('|').slice(1, -1).map((c) => c.trim().replace(/`/g, '')));
+    const rows = sourced('## Errors', CODES);
     for (const code of CODES) {
       const row = rows.find((c) => c[0] === code);
-      if (!row) errors.push(`"Errors" has no row whose first cell is ${code}`);
-      else if (!row.some((c) => CLASSES.includes(c))) errors.push(`"Errors", ${code}: no cell is a class (${CLASSES.join(', ')})`);
+      if (row && !row.some((c) => CLASSES.includes(c))) errors.push(`"Errors", ${code}: no cell is a class (${CLASSES.join(', ')})`);
     }
+    sourced('## Limits', LIMITS);
+    sourced('## States', STATES);
+    if (!/^- TPO12S01:/m.test(read('docs/DECISIONS.md'))) errors.push('docs/DECISIONS.md has no line "- TPO12S01: ..."');
+    const said = read('autobuild/reports/TPO12S01.md').split('\n');
+    for (const l of ['For TPO9:', 'For TPO1:', 'For TPO2:']) if (!said.some((x) => x.startsWith(l))) errors.push(`autobuild/reports/TPO12S01.md has no line "${l}"`);
     const asked = questions();
     if (asked.length < 12) errors.push(`"For the live check": ${asked.length} questions, at least 12 expected`);
     if (new Set(asked.map((q) => q.key)).size !== asked.length) errors.push('"For the live check": a key stands twice');
@@ -171,6 +242,7 @@ const modes = {
       }
     }
     openIs(until);
+    marks();
     if (!new RegExp(`^- ${id}\\b`, 'm').test(read('docs/DECISIONS.md'))) errors.push(`docs/DECISIONS.md has no line "- ${id}: ..."`);
   },
   kpi(flag) {
@@ -200,10 +272,11 @@ const modes = {
     ]) if (!read(file).split('\n').includes(line)) errors.push(`${file} has no line "${line}"`);
     if (!/^posts-wire-google +-> posts\b/m.test(read('docs/ARCHITECTURE.md'))) errors.push('the import list of docs/ARCHITECTURE.md has no line "posts-wire-google -> posts"');
     if (!read('docs/HUMAN_TODO.md').includes('node tools/posts/live-google.mjs')) errors.push('docs/HUMAN_TODO.md, 12.TPO-8, does not name `node tools/posts/live-google.mjs`');
+    for (const id of ['TPO12S07', 'TPO12S08']) if (!new RegExp(`^- ${id}:`, 'm').test(read('docs/DECISIONS.md'))) errors.push(`docs/DECISIONS.md has no line "- ${id}: ..."`);
     const report = read('autobuild/reports/TPO12S08.md').split('\n');
     for (const l of ['Deploy: nothing', 'Wires:', 'Not verified:', 'For TPO1:', 'For TPO2:', 'For TPO9:', 'For chain E:']) if (!report.some((x) => x.startsWith(l))) errors.push(`the report has no line "${l}"`);
     const base = run('git', ['log', '-1', '--format=%H', '--grep=^TPO12S06']).stdout.trim() || 'HEAD';
-    for (const l of run('git', ['diff', '--numstat', base, '--', 'docs']).stdout.split('\n').filter(Boolean)) if (l.split('\t')[1] !== '0') errors.push(`lines deleted: ${l}`);
+    for (const l of run('git', ['diff', '--numstat', base, '--', 'docs', `:!${RESEARCH}`]).stdout.split('\n').filter(Boolean)) if (l.split('\t')[1] !== '0') errors.push(`lines deleted: ${l}`);
   },
 };
 
