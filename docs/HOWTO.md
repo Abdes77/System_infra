@@ -283,6 +283,11 @@ flag never changes a result, only how fast a list is answered. A new plan or a n
 tested in `packages/records/test/index-plan.test.ts`: it must return the same pages as the same
 `list` with `RECORD_INDEX=off`. See `docs/RUNBOOK.md`, "Switch the record index off, and fill it".
 
+A new field type also goes into the lists the imports use: `FIELD_TYPE_KEYS`, `FIELD_TYPES`
+(`packages/records/src/contract.ts`) and `normalizeValue` (`packages/records/src/model/values.ts`), and, if an
+import plan may name it, `TargetField` (`packages/intake/src/types.ts`), `fieldType` and `FILLS` (`src/plan.ts`
+there) and `KINDS` (`src/headers.ts` there); `legalEntity` is not in those of `packages/intake`, so no plan can name it.
+
 ## Make a role scope use the record index
 
 A role scope such as `assignee in user.orgUnits` or `user.orgUnitsBelow` (track T12C) is answered
@@ -625,6 +630,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm db:logs status [--tenant <uuid>] [--target <t>]`, `pnpm db:logs switch [--target <t>]` | reads the flag `logs` of each tenant database and what the switch copied, deleted and found different (`status`); runs the switch of the audit log to the dated tables on demand (`switch`) |
 | `pnpm rehearse:logs` | the upgrade rehearsal with the flag put back to `legacy` before the seed: the switch runs under load; exits 1 when a KL1 target is missed |
 | `pnpm kpi:logs [--gate]` | KL1 (the switch under load, from `pnpm rehearse:logs`) and KL2 (a save on `v2` against `legacy`, 200 saves each); writes `autobuild/kpi.json` and `docs/KPI_LOG.md`; `--gate` exits 1 when a target is missed |
+| `pnpm kpi:lifecycle [--gate] [--only KL3\|KL4\|KL5]` | KL3 (the K3 list while a tenant is deleted), KL4 (an export of 2,000,000 records) and KL5 (from `pnpm rehearse:archive`); needs the K3 data set (`pnpm kpi:k3`) and leaves it as it was; writes `T11F-KL3`, `T11F-KL4` and `T11F-KL5` to `autobuild/kpi.json` and `docs/KPI_LOG.md`; `--only` measures one; `--gate` exits 1 when a target is missed |
 | `pnpm test:logs-v2` | the frozen `write-path.test.ts` and the track's log tests with the test databases on `v2` (`LOGS_TEST_FLAG=v2`); the next ordinary test run puts them back on `legacy` |
 | `pnpm isolation:probe [--role admin\|client\|migrator] [--target <t>] [--json]` | reads the catalog and probes every tenant database for the tenant-isolation rules; read-only; exits 1 on a defect (`docs/RUNBOOK.md`, "Check tenant isolation on a running database") |
 | `pnpm perf:fleet-seed --tenants <level>` | seeds `fleet-<n>` tenants into `erp_perf` for KF1; `pnpm kpi:fleet` removes them |
@@ -1744,6 +1750,8 @@ or the block finds no view. Whatever gets a portal role is then hidden from memb
 - Live, with `ANTHROPIC_API_KEY` and `AI_MODEL` set:
   `pnpm ai:eval --task chat --live --models default,<model id> --efforts high,medium --repeat 3`.
 - A workflow step's task: `pnpm ai:eval --task workflow.step` (stand-in), and with `--live` as above.
+- The mapping of a file: `pnpm ai:eval --task intake.map` (stand-in), with `--live` as above; the readings KIMP8 and KIMP2: `node tools/kpi/intake-map.mjs` (KIMP2 only with `--report <a live report>`).
+- A case of `intake.map`: one JSON file in `packages/server/test/ai-eval/cases/intake-map/` (no dot in the name before `.json`; fields: `intakeMapCaseSchema` in `case.ts`), then `pnpm test packages/server/test/ai-eval`.
 - The report goes to `docs/ai-eval/` (commit it). Per model and effort it holds the quality rate
   and safety rate over the repeats, the tokens (input, output, cache read, cache write), the cost
   (`costOf`), and the median and p95 time of a case.
@@ -2578,3 +2586,87 @@ Writes through the record store need nothing.
   data set `erp_perf` (seed it first, as for `pnpm kpi:k3`; this command neither seeds nor migrates
   it). Parts can run alone: `--answers`, `--build`, `--lag`, `--check`, `--exactness`. `--together`
   builds three at once. `--gate` exits 1 on a missed target. `--clean` removes what it made.
+
+## Make a thing testable
+
+A sort of thing becomes testable by registering a kind (track TAB1; `docs/ARCHITECTURE.md`, "Tests of
+everything"). **No real kind starts before track TAB3 is in `main`**: both gates answer `no_guard`.
+The kind `demo.greeting` below does not exist:
+
+```ts
+import { defineTestKind } from '@erp/server/experiments';
+
+defineTestKind({
+  key: 'demo.greeting', family: 'text', scope: 'tenant', // at most 80; scope: whose home
+  delivery: 'drawn', watchedBy: 'engine', // 'outside': a provider delivers; 'kind': it moves its tests
+  confirmsMissing: false, acts: ['show'], limits: [], // what a version may do, and its limits
+  goals: () => [{ key: 'reply_1d', measure: 'share', better: 'more', role: 'winner', afterHours: 24,
+    baseline: 0.1, capMinor: null, uncutCapMinor: null, uncutBaseline: null, currency: null,
+    tolerance: 0.1 }],
+  exampleSubject: 'welcome', minDays: 7, maxDays: 30,
+  current: async (_read, subject) => ({ ref: subject, content: { text: 'Hello' } }),
+  facts: async (_read, version, act) => ({ ref: version.ref, act }),
+});
+```
+
+- `goals`: the KPIs, set beforehand; exactly one `winner`. `exampleSubject` (default `example`) is the
+  subject `goals` is asked for when the kind is defined, so give one your `goals` can answer.
+- `current`: what is in use now, or null. `facts`: what the limits judge a version by.
+- Optional: `follows` (the mode of another kind), `measure` (results per unit), `propose` (AI drafts).
+- A faulty kind throws in a software test; elsewhere it is left out and reported.
+- Tests: `pnpm test packages/server/test/experiments packages/server-admin/test/experiments`, then
+  `pnpm check:imports` and `node tools/checks/experiments-imports.mjs`. The stand-in kinds in
+  `packages/server/test/experiments/stand-in-kinds.ts` show how a test opens a gate.
+- Only `arm.ts` (the guard) may import `units.ts`. A page's procedure never asks the engine.
+- A tick step: a file in `experiments/steps/` of `server` (`TenantTickStep`, one line in
+  `TENANT_TICK_STEPS` before `purgeUnitsStep`) or of `server-admin` (`PlatformTickStep`, one line in
+  `PLATFORM_TICK_STEPS`); add its name to `tenant-tick.test.ts` or `tick.test.ts`.
+
+## Add a proposal kind
+
+A proposal is a change that an answer of `ai.converse` suggests and the person confirms
+(`docs/ARCHITECTURE.md`, section 29). Nothing is written before the confirm.
+
+1. **The migration.** Additive, in your part's number block. Add the columns the kind needs (no
+   check ties columns to a kind) and replace the kind check:
+
+   ```sql
+   alter table tenant.ai_proposals drop constraint ai_proposals_kind_check;
+   alter table tenant.ai_proposals add constraint ai_proposals_kind_check
+     check (kind in ('create', 'update', 'workflow', '<new kind>')) not valid;
+   alter table tenant.ai_proposals validate constraint ai_proposals_kind_check;
+   ```
+
+   The list holds every kind that any earlier migration or planned track uses.
+2. **The types** in `packages/server/src/ai/actions.ts`: a member of `ProposalAction` and of
+   `ProposalRequest`, and of `ProposalResult` if it gives something new. Add the tool
+   (`proposalTools`, `requestOf`), and name it in the proposal system text of `ai/loop.ts`.
+3. **The checks** in `proposeChecks`, with the caller's rights only. Every refusal is a tool error
+   that tells nothing the person may not know. Return the records read, for the grounds.
+4. **Perform.** A branch in `performAction` that checks again and runs with the stored
+   `commandId`, so a repeat does it once. Map its errors in `refusalOf`.
+   `confirmProposal` asks the quota `records.count` for `create` only: a kind that adds records
+   must ask it too.
+5. **Storage and "carried out"** in `ai/proposals.ts`: `insertProposals`, `ProposalRow`, `actionOf`,
+   and how `allCarriedOut` finds, by the command id, that the action ran. Without that, a crash
+   between begin and finish cannot be told apart from an action that did not run. If the kind holds
+   values copied from what the answer read, `proposalHeld` must require whole grounds for them.
+   It looks at the column `values` only today; `needsGrounds` in `ai/loop.ts` must agree with it.
+6. **The part.** Its members in `PROPOSAL_ACTIONS` and `answerProposalPartSchema`
+   (`packages/api-contract/src/schemas/ai.ts`), in `AskPart` (`packages/blocks/src/hooks.ts`), and
+   in `showParts`: only what the person may see now.
+7. **Tests** in `packages/server/test/ai/actions.test.ts`: each refusal (at the proposal and at the
+   confirm, with nothing written), two confirms at once (one write), and a crash between begin and
+   finish.
+8. **An evaluation case** under `packages/server/test/ai-eval/cases/actions/` with
+   `proposalsExactly` (`via: 'converse'`). Run `pnpm kpi:ai --gate`.
+   The kind and its members go into `expectedProposalSchema` of `case.ts` first.
+9. **The card's line** in `autobuild/UI_DEFERRED.md`.
+
+## Keep a table after deletion
+
+A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; empty today), before it purges the tenant (track T11F). For a table that must outlive its tenant (posted financial documents, say), in one change:
+
+1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id }`. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time.
+2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists `audit` and your kind (additive; never edit `1130`).
+3. Add a test that deletes a tenant with rows in the table and finds them, once, in `retained/<tenant>/<kind>/` and in the certificate.

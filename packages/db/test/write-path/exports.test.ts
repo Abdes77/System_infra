@@ -45,6 +45,9 @@ const ENTRY_FUNCTIONS = [
   // filter, the statement of a page); they reach no database.
   'auditDateOf',
   'auditListQuery',
+  // T11FS02 (part 11, 2.16): one fixed select of the given transaction's tenant on audit_log_v2;
+  // opens nothing.
+  'auditPartRows',
   // T12GS03b: one fixed read of the given transaction's tenant (audit log and staff access);
   // opens nothing.
   'auditStaffNames',
@@ -119,6 +122,11 @@ const ENTRY_FUNCTIONS = [
   'platformApi',
   'probeIsolation',
   'processOutbox',
+  // T11FS01 (part 11, 2.10): one fixed owner-function call each on the admin pool of a tenant
+  // database, outside any transaction, as `purgeTenantData`; the functions check the table, the
+  // limit and the tenant.
+  'purgeOrder',
+  'purgeTenantBatch',
   'purgeTenantData',
   // T06AS03 (part 6, 2.2, 2.3): the feed's reader runs in the caller's read transaction; the
   // heads are two fixed reads of `feed.ticks` (no tenant data) on the client pool.
@@ -356,6 +364,10 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     const opening = files.filter((f) => opensTransactions.test(source(f))).sort();
     expect(opening).toEqual(
       [
+        // T11FS09: the owner side of the archive runs (`pnpm db:parts`; not exported from the entry):
+        // `platform.archive_runs` on a platform connection of the migrator; on a tenant database
+        // only whether a part exists. The drop itself is `dropArchivedPartOn` of dated-parts.ts.
+        'archive-drop.ts',
         // T06AS03: the feed's heads (two reads of `feed.ticks`) and `feed.expire()`, outside
         // any transaction on the client pool of one tenant database (`tenantStatement`).
         'change-feed.ts',
@@ -373,6 +385,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'migrate.ts',
         'online.ts',
         'platform-api.ts',
+        // T11FS01: the two owner-function calls of the batch deletion on the admin pool.
+        'purge.ts',
         // TRST1S01: the two owner-function calls of the restore stage on the admin pool.
         'restore.ts',
         'role-safety.ts',
