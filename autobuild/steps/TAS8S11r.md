@@ -60,6 +60,13 @@ Judge each, repair it if it is a fault, and say so in the report:
 - Link fields: their ids are not named in `grounds` because the output does not say the linked type (`grounds.test.ts`, the known case). Can a stored answer be shown again with the id or the name of a linked record the user may no longer read?
 - `forModel` when two keys become equal, and the ranking of `findActions` (`reports/TAS8S06r.review.md`).
 - An update that names no type (`assistant/permit.ts`): is the reading of design D6, rule 1, safe?
+- Whether a change is a create or an update, and which field a value goes to, is the model's word alone: "set company Acme to Lost" answered as a create permits a new company "Acme". Does this keep the rule "every piece of a permit stands in what the user typed"?
+- "Acme" matches inside "Acme Nordic" when a record "Acme" exists, though design D6 wants names equal, not contained.
+- Text pasted directly against a typed part is not seen: "5" typed with "000" pasted after it reads as 5.
+- `meansOpen` accepts the open record without any word for "this", which is wider than clause 5.7.
+- `runAction` accepts `permit` for the `write` rows without `covers`; only `decide` stops them.
+- `reactsTo` does not count a workflow run that is already in a `wait` step and later reads the record as it is then: an unasked save can decide whether a mail goes out.
+- An unasked `records.update` of a person or link field can change who may read the record, when a role condition uses that field.
 
 ## For the reviewer
 
