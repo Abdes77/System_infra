@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T02:54:13Z",
   "runner": "01Mqro98Md2TF28HbUgSMA4t",
   "lean": true,
@@ -176,5 +176,6 @@
     "T15IS20"
   ],
   "watchdog": "trig_015sKHNgfFDnvTqz1tY7p7sq",
-  "runner_started_at": "2026-12-23T02:54:16Z"
+  "runner_started_at": "2026-12-23T02:54:16Z",
+  "reason": "merge 2a: T15D through T15DS02 (3b1fec3e1)"
 }
