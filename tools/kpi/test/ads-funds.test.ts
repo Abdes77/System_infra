@@ -31,6 +31,7 @@ import {
   SEED,
   scheduleOf,
   sinceBooked,
+  summed,
   TENANTS,
 } from '../ads-funds.mjs';
 import { createFundsWorker } from '../ads-funds-worker.ts';
@@ -200,6 +201,74 @@ describe('ads-funds readings', () => {
     expect(faultsOf(idle, [first, { ...renewal, media: BUDGET - 7_200 }])).toEqual([]);
   });
 
+  it('a month that is paid is renewed no second time, also when its money is spent already', () => {
+    const log = [...JANUARY, spend('2027-02-19', 25_200 + BUDGET)];
+    // Nothing is left on the 20th, and 9 days of February are.
+    const again = { ...renewal, id: 'c3', day: '2027-02-20', media: 41_850 };
+    expect(faultsOf(log, [first, renewal, again])).toEqual([['twice', '2027-02']]);
+    // Nor when a first charge late in January paid for February too: 5 days and the month.
+    const both = { ...first, day: '2027-01-27', through: '2027-02', media: 21_000 + BUDGET };
+    const spent = [ask('2027-01-27', BUDGET), spend('2027-02-19', 21_000 + BUDGET)];
+    expect(faultsOf(spent, [both])).toEqual([]);
+    expect(faultsOf(spent, [both, again])).toEqual([['twice', '2027-02']]);
+  });
+
+  it('a renewal made late in its month is for the days left of it', () => {
+    const log = [JANUARY[0], spend('2027-01-31', 92_400)] as Record<string, unknown>[];
+    const late = { ...renewal, day: '2027-02-10', media: 88_350 };
+    expect(faultsOf(log, [first, late])).toEqual([]);
+    expect(faultsOf(log, [first, { ...late, media: 88_351 }])).toEqual([['twice', '2027-02']]);
+  });
+
+  it('nothing is kept for the days before collection began', () => {
+    // Twice the budget on the 10th, half of it from the 11th on: 22 days of 4,200 are too much.
+    const log = [ask('2027-01-10', 2 * BUDGET), ask('2027-01-11', BUDGET)];
+    const double = { ...first, budget: 2 * BUDGET, media: 184_800 };
+    const next = { ...renewal, media: BUDGET - 92_400 };
+    expect(faultsOf(log, [double, next])).toEqual([]);
+    const over = { ...next, media: next.media + 1 };
+    expect(faultsOf(log, [double, over])).toEqual([['twice', '2027-02']]);
+  });
+
+  it('a higher budget that was renewed holds from its month on, and a raise adds to that', () => {
+    // The raise of the 26th was declined; the renewal is for the budget it asked for.
+    const log = [...JANUARY, ask('2027-01-26', 2 * BUDGET), ask('2027-02-17', 3 * BUDGET)];
+    const higher = { ...renewal, budget: 2 * BUDGET, media: 2 * BUDGET };
+    // 12 of 28 days of one budget more.
+    const raise = { purpose: 'raise', day: '2027-02-17', through: '2027-02' } as const;
+    const more = { ...raise, id: 'c3', budget: 3 * BUDGET, media: 55_800 };
+    expect(faultsOf(log, [first, higher, more])).toEqual([]);
+    const over = { ...more, media: more.media + 1 };
+    expect(faultsOf(log, [first, higher, over])).toEqual([['twice', '2027-02']]);
+  });
+
+  it('a renewal that was replaced pays for no month, so a raise is for this month alone', () => {
+    const log = [...JANUARY, ask('2027-01-28', 2 * BUDGET)];
+    const replaced = { ...renewal, state: 'void' };
+    const raise = { purpose: 'raise', day: '2027-01-28', through: '2027-01' } as const;
+    const rest = { ...raise, id: 'c3', budget: 2 * BUDGET, media: 16_800 };
+    expect(faultsOf(log, [first, replaced, rest])).toEqual([]);
+    const over = { ...rest, media: rest.media + BUDGET };
+    expect(faultsOf(log, [first, replaced, over])).toEqual([['twice', '2027-01']]);
+    // February is then renewed anew, less all that is left but 6 days of 8,400.
+    const anew = { ...renewal, id: 'c4', day: '2027-01-28', budget: 2 * BUDGET, media: 138_600 };
+    expect(faultsOf(log, [first, replaced, rest, anew])).toEqual([]);
+    const dear = { ...anew, media: anew.media + 1 };
+    expect(faultsOf(log, [first, replaced, rest, dear])).toEqual([['twice', '2027-02']]);
+  });
+
+  it('a renewal that counted as paid without money ended collection: the next charge is a first', () => {
+    const log = [...JANUARY, spend('2027-01-31', 25_200), ask('2027-02-10', BUDGET)];
+    const total = BUDGET + BUDGET * 0.15;
+    const short = { paidMinor: 0, creditUsedMinor: total - 30 };
+    const ended = { ...renewal, state: 'void', credited: null, invoice: short };
+    // 19 of 28 days, with nothing left of January.
+    const begun = { ...first, id: 'c3', day: '2027-02-10', through: '2027-02', media: 88_350 };
+    expect(faultsOf(log, [first, ended, begun])).toEqual([]);
+    const over = { ...begun, media: begun.media + 1 };
+    expect(faultsOf(log, [first, ended, over])).toEqual([['twice', '2027-02']]);
+  });
+
   it('two paid raises: their sum decides, and one unit too much is found', () => {
     // 16 of 31 days. The first raise was replaced while it was paid; the second is the rest.
     const log = [ask('2027-01-10', BUDGET), ask('2027-01-16', 2 * BUDGET, 3 * BUDGET)];
@@ -277,6 +346,9 @@ describe('ads-funds readings', () => {
     const refunds = [{ at: noon('2027-01-27'), invoiceId: 'in_c1', mediaMinor: 92_400 }];
     const data = { ...tenantWith(february, [first, again]), refunds };
     expect(judgeTenant(data).faults).toEqual([]);
+    // Paid back only after the owner began again: then the money was still there.
+    const late = [{ ...refunds[0], at: noon('2027-02-18') }];
+    expect(judgeTenant({ ...data, refunds: late }).faults).toMatchObject([{ kind: 'twice' }]);
   });
 
   it('a refund counts from when it was booked, and only when Stripe made it', () => {
@@ -327,6 +399,37 @@ describe('ads-funds readings', () => {
       { tenant: 8, kind: 'twice', month: '2027-03' },
     ];
     expect(kad15Reading({ ...goodRun(), faults })).toMatchObject({ value: 3, pass: false });
+  });
+
+  it('the lanes are added up, and only a tenant that was judged counts', () => {
+    const lane = (tenant: number, kinds: string[]) => ({
+      kills: [{ point: 'paid', signal: 'SIGKILL', wasWaiting: true }],
+      events: { made: 5, delivered: 4, repeated: 1, reordered: 1, dropped: 2 },
+      alarms: { invoice_mismatch: tenant },
+      besides: 3,
+      verdicts: [
+        {
+          member: { history: { tenant } },
+          facts: {},
+          faults: [{ kind: 'twice', month: '2027-02' }],
+          kinds: new Set(kinds),
+          sums: [0, -1],
+        },
+      ],
+    });
+    const lanes = [lane(1, ['first', 'raise']), lane(2, ['first'])];
+    const run = summed(lanes, { tenants: TENANTS, periods: PERIODS, seed: SEED });
+    expect(run).toMatchObject({
+      tenants: 2,
+      kinds: { first: 2, raise: 1, renewal: 0 },
+      events: { made: 10, repeated: 2, dropped: 4 },
+      alarms: { invoice_mismatch: 3 },
+      besides: 6,
+      sums: { all: 4, exact: 2 },
+      faults: [{ tenant: 1, kind: 'twice' }, { tenant: 2 }],
+    });
+    expect(run.kills).toHaveLength(2);
+    expect(() => kad15Reading(run)).toThrow('2 tenants');
   });
 
   it.each(POINTS as FundsPoint[])('no reading without a landed kill at %s', (point) => {

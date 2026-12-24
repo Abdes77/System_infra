@@ -8,7 +8,7 @@
 //     process), one worker process at a time (ads-funds-worker.ts) and one clock for both, so its
 //     tenants go through the months together and the lanes do not wait for each other.
 //  2. Every tenant has a history (`historyOf`), made from the seed and its number alone: per month
-//     what its owner asks for, what the card does, what is spent. A month has five moments (`STEPS`).
+//     what its owner asks for, what the card does, what is spent. A month has five moments (`scheduleOf`).
 //  3. The stand-in sends its events here, not to the worker. Each is delivered at once, later, after
 //     newer ones of the same customer, twice, or never.
 //  4. The worker is started with a `FundsPoint` to die at. When it stands there it says so and never
@@ -25,7 +25,7 @@
 // - `not_credited`: an invoice is paid and the ledger does not know it.
 //
 // Writes KAD15 into autobuild/kpi.json and a row into docs/KPI_LOG.md (step from KAD_STEP, default
-// TADYS14b). Exits 0 once measured; with `--gate`, 1 when the target is missed. Exits 1 without a
+// TADYS14a). Exits 0 once measured; with `--gate`, 1 when the target is missed. Exits 1 without a
 // reading when the run was too small to say anything (`kad15Reading`) or broke. `--sample` runs small
 // (`SAMPLE`), judges the same and writes nothing. It removes its database, folder and processes at
 // the end, also on SIGINT and SIGTERM.
@@ -299,6 +299,12 @@ const isShort = (invoice) => {
 };
 
 const isRenewal = (charge) => charge.purpose === 'renewal';
+/** Whether a renewal, or a first charge, that was not replaced is for this month. */
+const covers = ({ purpose, state, period, throughMonth }, month) =>
+  state !== 'void' &&
+  (purpose === 'renewal'
+    ? throughMonth === month
+    : purpose === 'first' && period.slice(0, 7) <= month && month <= throughMonth);
 const nothing = () => ({
   /** The budget in force; the one asked for last. Null: none. */
   held: null,
@@ -550,11 +556,14 @@ function judge({ log, invoices, refunds, charges, received }) {
     const until = moments.map((moment) =>
       moment.at === at ? { at, budgets: moment.budgets?.slice(0, 1) ?? null } : moment,
     );
-    const allowed = renewalAllowed(replay(until, before, at), charge, {
-      leftMinor: leftAt(before, at),
-      began: first ? dayOf(first.createdAt) : null,
-      lastSpent,
-    });
+    // Nothing more is due for a month that is paid, also when its money is spent already.
+    const allowed = before.some((one) => covers(one, charge.throughMonth))
+      ? 0
+      : renewalAllowed(replay(until, before, at), charge, {
+          leftMinor: leftAt(before, at),
+          began: first ? dayOf(first.createdAt) : null,
+          lastSpent,
+        });
     sums.push(charge.mediaMinor - allowed);
     if (charge.mediaMinor > allowed) {
       const text = `renewal ${charge.paidBy}: ${charge.mediaMinor} paid, at most ${allowed} due`;
@@ -1398,6 +1407,8 @@ export function summed(results, size) {
   }
   return {
     ...size,
+    // Those that were judged, whatever was asked for: one that got lost is no tenant without a fault.
+    tenants: verdicts.length,
     alarms,
     besides: sum(results, (result) => result.besides),
     sums: { all: sums.length, exact: sums.filter((over) => over === 0).length },
