@@ -10243,7 +10243,7 @@ The design is `docs/design/part-15.md`, revision R1, D13 and section 4.5. This s
 
 `tax_vat_checks` has no `UPDATE` and no `DELETE` for the app roles (`docs/contracts/tenancy.md` §1.4): a check is evidence of what was asked at a moment.
 
-**Every function that takes a company asks `requirePack` first** (area `invoicing`, so the pack needs `tax` and `invoice`), before any change. The one exception is removing a registration. Reads answer for an archived company; a change of one is refused `archived`.
+**Every function that takes a company asks `requirePack` first** (area `invoicing`, so the pack needs `tax` and `invoice`), before any change. The one exception is removing a registration. Reads of codes, settings and registrations answer for an archived company; a change of one is refused `archived`, and so is a VAT check or `storedVatCheck` that names one as `requester`.
 
 **Codes** (`finance/tax.ts`). Codes and rates are read live from the shipped pack for a day, so a new rate takes effect on its day with no tenant write. Under a provider engine a code has `providerRated: true` and rate `'0'`.
 
@@ -10251,7 +10251,7 @@ The design is `docs/design/part-15.md`, revision R1, D13 and section 4.5. This s
 - `taxCodesAt(db, entityId, day)`: the codes of `packCodesAt` that the company offers; the two defaults always count as offered. It is a choice for forms, never a filter for a calculation.
 - `taxFind(db, entityId, day)`: the `find` of `determineTax`: the pack's sales codes, offered or not, and the one-stop-shop codes of other states (`OSS_<CC>_<ABBR>`), which no list holds.
 
-**Settings** (`finance/tax-settings.ts`, `finance/tax.ts`). Without a row of the company's pack, `settingsOf` answers the pack's defaults with `version: 0`; a row of another pack counts as none, and its version is counted on when it is replaced. A stored code or exemption that the shipped pack lacks, or a default that no longer fits its side, is left out of the answer and named in `dropped`. The pack's default then stands in, and the stored row is not changed. `setSettings` writes only the members sent, under the tenant's entity lock. It refuses `stale_version`, `unknown_code`, `unknown_exemption` and `archived`. A set that changes nothing writes nothing. A list sent keeps the stored entries this build's pack lacks, so an older build drops nothing.
+**Settings** (`finance/tax-settings.ts`, `finance/tax.ts`). Without a row of the company's pack, `settingsOf` answers the pack's defaults with `version: 0`; a row of another pack counts as none, and its version is counted on when it is replaced. A stored code or exemption that the shipped pack lacks, or a default that no longer fits its side, is left out of the answer and named in `dropped`. The pack's default then stands in, and the stored row is not changed. `setSettings` writes only the members sent, under the tenant's entity lock. It refuses `stale_version`, `unknown_code`, `unknown_exemption` and `archived`. A set that changes nothing in the stored row writes nothing. A list sent keeps the stored entries this build's pack lacks, so an older build drops nothing.
 
 **The applier** (`packs/tax.ts`, part `tax`, `areas` `invoicing` and `purchasing`). With no row it writes the pack's defaults. For a new pack version it adds the codes it does not yet have in `known_codes`; they join a limited `offered_codes` list, and a code the company left out stays out. The same pack version changes nothing. Because of `areas`, a company applied before this release is refused `pack_not_applied` until `money.packs.apply` runs for it again.
 
@@ -10261,7 +10261,7 @@ The design is `docs/design/part-15.md`, revision R1, D13 and section 4.5. This s
 
 1. Normalize the number (`VALIDATION` at `vatNumber`). `maxAgeDays` is 0 to 3650, default 1. The procedure does not take it.
 2. A `requester` is a legal entity: `requirePack`, not archived; its own VAT number goes to VIES when it has a fitting one.
-3. Answer from the newest stored check of the same source (`vies` when switched off) that is young enough. A `valid` one counts for `maxAgeDays`, and only for the asker it was made for (an entity with a VAT number of its own). An `invalid` one counts at most one day, and for every asker.
+3. Answer from the newest stored check of the same source (`vies` when switched off) that is young enough. A `valid` one counts for `maxAgeDays`. When the requester has a VAT number of its own, it counts only if that same number asked for it; without such a requester any `valid` one of the tenant counts. An `invalid` one counts at most one day, and for every asker.
 4. With `VIES_SOURCE=off`, answer `unavailable` with `source` null. Nothing is counted or stored.
 5. Count the call: a short transaction under a tenant lock writes the event `finance.vat.asked`. At `finance.vatChecksPerDay` calls in this UTC day (default 200) it refuses `too_many`.
 6. Ask VIES, outside any transaction.

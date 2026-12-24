@@ -6229,11 +6229,11 @@ The full `pnpm verify` of T15KS09b exited 0 in 2602 s (84,208 tests passed, 62 s
 
 **Every `kpi:k4` reading of the acceptance runs.** T15KS09a: 2 failed of 5,113; 2 failed of 5,115 (both missed); then 0 failed of 5,238. T15KS09b: 0 failed of 5,112, then 0 failed of 5,114. The two misses come from a defect of the graceful stop on `main` (`autobuild/FINDINGS.md`, T15K-F4), repaired by pull request 178, which this branch holds since the merge of main f1fd90d20.
 
-**K2 has little room:** 91 to 101 s in T15KS09b against a limit of 100 s, and stopped at the limit in its gates more than once (`autobuild/FINDINGS.md`, T15K-F6).
+**K2 has little room:** on the last merge of main 91 to 101 s in T15KS09b against a limit of 100 s, and stopped at the limit in its gates more than once (`autobuild/FINDINGS.md`, T15K-F6).
 
 **Frozen clause changed:** `docs/contracts/tenancy.md` §1.4 (`tenant.tax_vat_checks`: `SELECT, INSERT` only; record lines in `docs/DECISIONS.md`; review `autobuild/reports/T15KS02.review.md`, the merged text in `autobuild/reports/T15Kmerge2.review.md`).
 
-**Independent reviews.** `autobuild/FABLE_OWED.md` holds no T15K row when this section is written. The plan set the reviews of T15KS01 to T15KS08 on Opus (`autobuild/plan.json`); their reports are `autobuild/reports/T15KS0*.review.md` (T15KS01, 02, 03a, 04 to 08), with second reviews of T15KS04 and T15KS05. The second review of T15KS05 found one defect, repaired: an asker with its own VAT number passed over a newer `invalid` check of another. The merges of main and the gate checks have reviews `T15Kmerge1` to `T15Kmerge4`, `T15Kguard` and `T15KS09b.checks`.
+**Independent reviews.** The rows T15K of `autobuild/FABLE_OWED.md` name five, all done on Opus at high: T15KS02 (tables and the frozen clause), T15KS03a (settings and the applier), T15KS04 and T15KS05 (registrations and VAT checks, each reviewed twice) and T15KS06 (procedures and isolation). The reports of all steps are `autobuild/reports/T15KS0*.review.md` (T15KS01, 02, 03a, 04 to 08), with second reviews of T15KS04 and T15KS05. The second review of T15KS05 found one defect, repaired: an asker with its own VAT number passed over a newer `invalid` check of another. The merges of main and the gate checks have reviews `T15Kmerge1` to `T15Kmerge4`, `T15Kguard` and `T15KS09b.checks`.
 
 **Not verified:** a live VIES call (`docs/HUMAN_TODO.md` 9.T15V-1); `kpi:k1` within 240 s; `kpi:k3`, `kpi:k5` and `kpi:k7`, not run by this track; `node tools/accept/run.mjs --check`; the hosted deployment. This documents step ran no full `pnpm verify`; the closing run of the track is its proof.
 
