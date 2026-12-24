@@ -482,12 +482,18 @@ export interface PlatformApi {
   /**
    * Records an event about a subscription as applied, with its time and id as the last one unless a
    * later one was applied (migration 5983). `token` (`billing_event_state`) is given when nothing was
-   * saved for it: `changed`, and nothing recorded, when the subscription was written since.
+   * saved for it: `changed`, and nothing recorded, when the subscription was written since. `missing`:
+   * Stripe has no such subscription, which the record then says.
    */
   billing_event_applied(
     eventId: string,
-    about: { subscriptionId: string; eventAt: Date; token: string | null },
+    about: { subscriptionId: string; eventAt: Date; token: string | null; missing?: boolean },
   ): Promise<BillingEventApplied>;
+  /**
+   * Notes an event that was received and could not be applied (migration 5983). It does not count as
+   * applied: the next delivery is.
+   */
+  billing_event_failed(eventId: string, subscriptionId: string | null): Promise<void>;
   /**
    * Saves a subscription (`row`: the row of `auth_subscription_save`) and, while it is current, the
    * tenant's plan `planKey` when there is such a plan, in one step under the lock of its tenant.

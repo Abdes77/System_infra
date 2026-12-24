@@ -248,7 +248,11 @@ migrations stay (they harm nothing), and the points above hold again from that m
 
 Migration 5983 (TUI08S13b) belongs to the same release and the same rule: apply it before the new code,
 which calls its functions for every event of a subscription. To see the events that came late and were
-rightly not applied: `select * from platform.billing_events where outcome = 'older'`.
+rightly not applied: `select * from platform.billing_events where outcome = 'older'`. Events that were
+received and never applied: `select f.* from platform.billing_event_failures f where not exists (select 1
+from platform.billing_events e where e.event_id = f.event_id)`; with a wrong Stripe key every event about a
+subscription ends up there, so repair `STRIPE_SECRET_KEY` and send them again from Stripe. A subscription
+ended because Stripe has none of that id: `outcome = 'missing'`; look for it at Stripe by hand.
 
 One day after the release, ask the platform database (reading only) and compare each row with Stripe:
 

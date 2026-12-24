@@ -381,6 +381,19 @@ export const functions: PlatformInputs = {
       },
       { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
       { type: 'text', value: () => 'no-token' },
+      { type: 'text', value: () => null },
+    ],
+  },
+  // A note about an event by Stripe's ids: a row of `billing_event_failures`, nothing of B.
+  billing_event_failed: {
+    args: [
+      { type: 'text', value: () => 'evt_k1_failed' },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
     ],
   },
   // The clock of an unpaid invoice (migration 5981): B's own id answers one time; an id of B that

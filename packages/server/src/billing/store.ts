@@ -42,18 +42,23 @@ const iso = (v: Date | null): string | null => (v instanceof Date ? v.toISOStrin
 
 const jsonOf = (v: unknown): JsonRow => (typeof v === 'string' ? JSON.parse(v) : v) as JsonRow;
 
-/** The subscription row of a Stripe subscription id, with its tenant. */
-export async function findSubscription(
-  stripeSubscriptionId: string,
-  given?: AuthDb,
-): Promise<SubscriptionRef | null> {
+/** The whole row of a Stripe subscription id, or null. */
+async function storedRow(stripeSubscriptionId: string, given?: AuthDb): Promise<JsonRow | null> {
   recordAuthCall('subscription', 'findSubscription', 'stripe_subscription_id');
   const [found] = await db(given).query(
     'select r from platform_api.auth_subscription_by_stripe_id($1::text) as r',
     [stripeSubscriptionId],
   );
-  if (!found) return null;
-  const row = jsonOf(found.r);
+  return found ? jsonOf(found.r) : null;
+}
+
+/** The subscription row of a Stripe subscription id, with its tenant. */
+export async function findSubscription(
+  stripeSubscriptionId: string,
+  given?: AuthDb,
+): Promise<SubscriptionRef | null> {
+  const row = await storedRow(stripeSubscriptionId, given);
+  if (!row) return null;
   return { id: String(row.id), tenantId: String(row.reference_id), status: String(row.status) };
 }
 
@@ -99,6 +104,37 @@ export function subscriptionRow(tenantId: string, planKey: string, fields: Subsc
     canceled_at: iso(fields.canceledAt),
     ended_at: iso(fields.endedAt),
     billing_interval: fields.billingInterval,
+  };
+}
+
+/**
+ * The stored row of a subscription as `billing_subscription_save` takes it, ended at `endedAt`: for one
+ * Stripe has no more, about which it answers nothing else. Null when there is no row.
+ */
+export async function endedRow(
+  stripeSubscriptionId: string,
+  endedAt: Date,
+  given?: AuthDb,
+): Promise<ReturnType<typeof subscriptionRow> | null> {
+  const row = await storedRow(stripeSubscriptionId, given);
+  if (!row) return null;
+  const keep = <T>(column: string) => (row[column] ?? null) as T;
+  return {
+    id: keep('id'),
+    plan: keep('plan'),
+    reference_id: keep('reference_id'),
+    stripe_subscription_id: stripeSubscriptionId,
+    stripe_customer_id: keep('stripe_customer_id'),
+    status: 'canceled',
+    seats: keep('seats'),
+    period_start: keep('period_start'),
+    period_end: keep('period_end'),
+    trial_start: keep('trial_start'),
+    trial_end: keep('trial_end'),
+    cancel_at_period_end: row.cancel_at_period_end === true,
+    canceled_at: keep<string | null>('canceled_at') ?? iso(endedAt),
+    ended_at: keep<string | null>('ended_at') ?? iso(endedAt),
+    billing_interval: keep('billing_interval'),
   };
 }
 

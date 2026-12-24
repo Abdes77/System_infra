@@ -3117,11 +3117,15 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   `billing_subscription_save` and `billing_clock_save` write only over the state that was read, and the
   first keeps one current subscription per workspace. An id recorded before that release counts as applied.
 - The order of the events of a subscription (TUI08S13b, migration `platform/5983_billing_event_order.sql`).
-  `platform.billing_subscription_marks` names the last event applied by Stripe's time and id. An older one
+  `platform.billing_subscription_marks` names the last event applied by Stripe's time and id, the Checkout
+  event that attached the subscription first (its row was read after that event was made). An older one
   is recorded with `billing_events.outcome` = `older` (`billing_event_older`) and answered as received. The
   end of a subscription is final and applied as the event says it; for every other event Stripe is asked
-  once and what it says now is saved, then `billing_event_applied` records the event. What an event says is
-  never written by itself. The token of `billing_event_state` changes with every save and every event, so
+  and what it says now is saved, then `billing_event_applied` records the event. What an event says is
+  never written by itself. The read (`readSubscription`, `billing/stripe.ts`) uses the client of every other
+  billing call and waits 10 s; it reads no amount. When it fails, nothing is saved, the event is noted in
+  `platform.billing_event_failures`, the webhook answers 500 and Stripe delivers it again. When Stripe has no
+  such subscription and the same key does find its customer, the row is ended (`outcome` = `missing`). The token of `billing_event_state` changes with every save and every event, so
   `billing_subscription_save` refuses an answer of Stripe from before one (`changed`).
 - One subscription per workspace (TUI08S12a, migration `platform/5980_billing_checkout_once.sql`).
   `openCheckoutOnce` (`packages/server/src/billing/open-checkout.ts`; its head comment is the

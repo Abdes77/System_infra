@@ -5,6 +5,7 @@
 // (production, preview, staging, ...) a missing key makes every call fail and every webhook is
 // refused, because the stand-in's webhook secret is public.
 import Stripe from 'stripe';
+import { scrubError } from '../adapters/scrub.ts';
 import { fromStripe } from '../adapters/stripe-decimals.ts';
 import type { BillingDeps } from './types.ts';
 
@@ -325,5 +326,46 @@ export async function cancelSubscription(
     }
     if (found.status === 'canceled') return 'already_cancelled';
     throw error;
+  }
+}
+
+/**
+ * How long a payment event waits for Stripe's answer. No retry here: the event fails, and Stripe
+ * delivers it again. The SDK's own limit (80 s, three tries) is longer than a webhook lives.
+ */
+export const EVENT_READ = { timeout: 10_000, maxNetworkRetries: 0 } as const;
+
+/**
+ * A subscription as Stripe has it now, for a payment event; `missing` when Stripe has none of that id.
+ * Everything else throws, and the event is not applied: no answer, a failure of Stripe, a key that is
+ * wrong or may not read (401, 403).
+ *
+ * "No such subscription" (404, code `resource_missing`) is not enough for `missing`: a key of the other
+ * mode, or of another account, gets the same code for a subscription that lives. So the customer is
+ * asked for with the same key. Only a key that finds the customer (also one deleted since, which Stripe
+ * still answers) looks into the right account and mode. Without a customer to ask for, it throws.
+ */
+export async function readSubscription(
+  subscriptionId: string,
+  customerOf: () => Promise<string | null>,
+  deps: Pick<BillingDeps, 'stripe'> = {},
+): Promise<Stripe.Subscription | 'missing'> {
+  const stripe = deps.stripe ?? stripeClient();
+  try {
+    return await stripe.subscriptions.retrieve(subscriptionId, {}, EVENT_READ);
+  } catch (error) {
+    const unknown =
+      error instanceof stripe.errors.StripeInvalidRequestError &&
+      error.statusCode === 404 &&
+      error.code === 'resource_missing';
+    const customerId = unknown ? await customerOf() : null;
+    if (!customerId) throw error;
+    try {
+      await stripe.customers.retrieve(customerId, {}, EVENT_READ);
+    } catch (other) {
+      console.error('billing: neither a subscription nor its customer is found', scrubError(other));
+      throw error;
+    }
+    return 'missing';
   }
 }

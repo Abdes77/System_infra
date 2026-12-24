@@ -141,6 +141,7 @@ const SURFACE: Record<string, Surface> = {
   // The same record, by the order of Stripe's events, of step TUI08S13b (migration 5983).
   billing_event_older: at('CF-7'),
   billing_event_applied: at('CF-7'),
+  billing_event_failed: at('CF-7'),
   billing_clock_at: at('CF-7'),
   billing_clock_save: at('CF-7'),
   billing_unprovisioned: at('CF-7'),

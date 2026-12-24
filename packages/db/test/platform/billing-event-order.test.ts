@@ -1,5 +1,6 @@
 // Migration 5983 (TUI08S13b): the last event applied to a subscription, by Stripe's time and id; an
-// event older than it is recorded as `older`; the token of a subscription changes with every write.
+// event older than it is recorded as `older`; the token of a subscription changes with every write; an
+// event that failed is noted, and does not count as applied.
 import { afterAll, describe, expect, it } from 'vitest';
 import { platformApi } from '../../src/index.ts';
 import { createTestTenant, newTenantId as uuid, withConn } from '../../src/testing.ts';
@@ -84,6 +85,41 @@ describe('billing_event_applied', () => {
     // A subscription nothing is known of has a token too.
     const unknown = stripeId('sub');
     expect(await applied(unknown, -20, stripeId('evt'), await tokenOf(unknown))).toBe('first');
+  });
+});
+
+describe('billing_event_failed', () => {
+  it('notes every failure, and the event can still be applied, once', async () => {
+    const { sub } = await subscription();
+    const id = stripeId('evt');
+    const noted = () =>
+      sql(
+        `select stripe_subscription_id as sub, tries, last_at >= first_at as later
+           from platform.billing_event_failures where event_id = $1`,
+        [id],
+      );
+    await api().billing_event_failed(id, sub);
+    await api().billing_event_failed(id, sub);
+    expect(await noted()).toEqual([{ sub, tries: 2, later: true }]);
+    expect(await recordOf(id)).toEqual([]);
+    expect((await api().billing_event_state(id, sub, at(-20))).applied).toBe(false);
+    expect(await applied(sub, -20, id)).toBe('first');
+    expect(await noted()).toHaveLength(1);
+    // One of no subscription, a Checkout's.
+    await api().billing_event_failed(stripeId('evt'), null);
+  });
+
+  it('a record says when Stripe had no such subscription, and nothing else but `older`', async () => {
+    const { sub } = await subscription();
+    const id = stripeId('evt');
+    const about = { subscriptionId: sub, eventAt: at(-20), token: null, missing: true };
+    expect(await api().billing_event_applied(id, about)).toBe('first');
+    expect(await recordOf(id)).toEqual([{ outcome: 'missing' }]);
+    await expect(
+      sql(`insert into platform.billing_events (event_id, outcome) values ($1, 'lost')`, [
+        stripeId('evt'),
+      ]),
+    ).rejects.toMatchObject({ code: '23514' });
   });
 });
 
