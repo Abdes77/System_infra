@@ -66,19 +66,20 @@ entity* is the one with `is_default`. A field *type* is one of the keys of `FIEL
 
 ## What changes for people using the app
 
-At the release: nothing. With `money.entities` on, a builder can add a "Legal entity" field to a
-record type; forms then offer the workspace's companies, a required one starts on the default
-company, and money fields in that form start in that company's currency. Lists can filter and
-group by it; CSV shows the company code.
+At the release: nothing. No screen offers the type (the builder option and the widgets are deferred, see
+"Screens for later"). A workspace whose published configuration holds a "Legal entity" field gets: a
+record can only point at one of its own companies; a required field left empty starts on the default
+company; documents, reports, workflow texts and emails show the company's name; CSV shows its code; lists
+can filter and group by it. Its forms show the id until the widgets are built.
 
 ## Frozen clauses changed
 
 | File | Clause | Step |
 | --- | --- | --- |
-| `docs/contracts/records.md` | §2 heading, §2.1, §2.2 | T14FS01 |
+| `docs/contracts/records.md` | §2 heading, §2.1, §2.2, the Deviations line on §2.4 (`indexed`) | T14FS01 |
 | `packages/records/test/contract/field-types.test.ts` | `TYPES` row | T14FS01 |
 | `docs/contracts/configuration.md` | §2.3 | T14FS01 |
-| `docs/contracts/records.md` | §6.8 | T14FS02 |
+| `docs/contracts/records.md` | §6.8, §6.9 | T14FS02 |
 
 Wording: design section 6. Each with a `- CONTRACT` line and the review report of its step naming
 the file. `sampleSchema()`, `store-cases.json` and `expr-cases.json` are not changed; if a frozen

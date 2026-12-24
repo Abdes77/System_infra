@@ -4,6 +4,7 @@
 // tenant.
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { heldConn } from '../../../db/test/held-conn.ts';
 import type { TestApp } from '../../src/testing.ts';
 import type { Workspace } from '../procedures/support.ts';
 
@@ -57,13 +58,16 @@ export async function rpc<T = unknown>(
   return { status: res.status, data: body.json as T };
 }
 
+/** Kept open between the reads of `tenantRows`, which the isolation suite repeats around each call. */
+const staff = heldConn('admin', 'tenant');
+
 /** Rows of the tenant's own tables, read as staff inside the tenant's context. */
 export function tenantRows<T = Record<string, unknown>>(
   tenantId: string,
   sql: string,
   params: unknown[] = [],
 ): Promise<T[]> {
-  return withConn('admin', 'tenant', async (c) => {
+  return staff.run(async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
     const rows = await c.query(sql, params);

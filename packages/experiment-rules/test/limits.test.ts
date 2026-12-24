@@ -66,8 +66,8 @@ const limits = (of: Record<string, FactValue>): StaffLimits => ({
 });
 
 describe('checkFacts', () => {
-  it('refuses with skip and no values only for limits of the code and missing facts', () => {
-    fc.assert(
+  it('refuses with skip and no values only for limits of the code and missing facts', async () => {
+    await fc.assert(
       fc.property(specs, act, facts, (list, done, known) => {
         const answer = checkFacts(list, limits({}), done, known, 'skip');
         if (answer.ok || answer.kind === 'fact_missing') return;
@@ -78,14 +78,14 @@ describe('checkFacts', () => {
     );
   });
 
-  it('keeps refusing a challenger when a value is removed, unless its key is waived', () => {
+  it('keeps refusing a challenger when a value is removed, unless its key is waived', async () => {
     const removed = values.chain((all) =>
       fc.record({
         all: fc.constant(all),
         key: Object.keys(all).length > 0 ? fc.constantFrom(...Object.keys(all)) : keys,
       }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(specs, act, facts, waived, removed, (list, done, known, free, { all, key }) => {
         fc.pre(!free.includes(key));
         const rest = Object.fromEntries(Object.entries(all).filter(([name]) => name !== key));
@@ -97,8 +97,8 @@ describe('checkFacts', () => {
     );
   });
 
-  it('keeps refusing when a spec is added to an act that is already named', () => {
-    fc.assert(
+  it('keeps refusing when a spec is added to an act that is already named', async () => {
+    await fc.assert(
       fc.property(
         specs,
         spec,
@@ -119,12 +119,12 @@ describe('checkFacts', () => {
     );
   });
 
-  it('does not depend on the order or the repeats of any list of texts', () => {
+  it('does not depend on the order or the repeats of any list of texts', async () => {
     const other = (list: unknown): unknown =>
       Array.isArray(list) ? [...list, ...list].reverse() : list;
     const turned = <T>(record: Readonly<Record<string, T>>) =>
       Object.fromEntries(Object.entries(record).map(([name, m]) => [name, other(m) as T]));
-    fc.assert(
+    await fc.assert(
       fc.property(specs, act, values, facts, missing, (list, done, all, known, mode) => {
         const turnedSpecs = list.map((s) =>
           'fixed' in s.value ? { ...s, value: { fixed: other(s.value.fixed) as FactValue } } : s,
@@ -179,8 +179,8 @@ describe('checkFacts', () => {
 describe('missingCodes and limitsComplete', () => {
   const currencies = fc.array(currency, { maxLength: 3 });
 
-  it('names exactly the keys for which a challenger is refused as limit_missing', () => {
-    fc.assert(
+  it('names exactly the keys for which a challenger is refused as limit_missing', async () => {
+    await fc.assert(
       fc.property(spec, values, currency, (one, all, money) => {
         const staff = { ...one, op: 'is' as const };
         fc.pre('staff' in staff.value);
@@ -198,9 +198,9 @@ describe('missingCodes and limitsComplete', () => {
     );
   });
 
-  it('is never complete with a limit per currency and no currency', () => {
+  it('is never complete with a limit per currency and no currency', async () => {
     const price = spec.filter((s) => 'staff' in s.value && s.value.per === 'currency');
-    fc.assert(
+    await fc.assert(
       fc.property(specs, price, values, fc.boolean(), (list, one, all, confirmed) => {
         expect(limitsComplete([...list, one], all, [], confirmed)).toBe(false);
       }),
@@ -208,8 +208,8 @@ describe('missingCodes and limitsComplete', () => {
     );
   });
 
-  it('lists the same keys in any order of the currencies', () => {
-    fc.assert(
+  it('lists the same keys in any order of the currencies', async () => {
+    await fc.assert(
       fc.property(specs, values, currencies, (list, all, money) => {
         const turned = [...money, ...money].reverse();
         expect(missingCodes(list, all, turned).sort()).toEqual(
@@ -220,8 +220,8 @@ describe('missingCodes and limitsComplete', () => {
     );
   });
 
-  it('leave their inputs unchanged', () => {
-    fc.assert(
+  it('leave their inputs unchanged', async () => {
+    await fc.assert(
       fc.property(
         specs,
         act,
