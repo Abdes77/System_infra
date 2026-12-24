@@ -102,7 +102,8 @@ export function SignupPage({
 }) {
   const { t } = useTranslation(['billing', 'auth']);
   // The server's way back from payment names none of them: then the kept copy counts.
-  const [link] = useState<Asked>(() => (Object.keys(asked).length > 0 ? asked : readAsked()));
+  const named = Object.keys(asked).length > 0;
+  const [link, setLink] = useState<Asked>(() => (named ? asked : readAsked()));
   const [step, setStep] = useState<Step>('checking');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -131,10 +132,19 @@ export function SignupPage({
   const check = useCallback(() => {
     setStep('checking');
     // `signedIn` never rejects: a failed request is "nobody can say" (null).
-    void signedIn().then((yes) =>
-      setStep(yes === null ? 'unreachable' : yes ? 'workspace' : 'email'),
-    );
-  }, []);
+    void signedIn().then((yes) => {
+      // A copy is only kept by somebody who was signed in: with nobody signed in it is not this
+      // visitor's, and what the address names is all there is.
+      if (yes === false && !named) {
+        forgetAsked();
+        setLink({});
+        setOffer('');
+        setPlan(undefined);
+        setSeats('1');
+      }
+      setStep(yes === null ? 'unreachable' : yes ? 'workspace' : 'email');
+    });
+  }, [named]);
   useEffect(check, [check]);
 
   // The focus follows: to the terms or the message when they appear, back to the button after.

@@ -1875,7 +1875,8 @@
       "title": "Close {{name}}?",
       "description": "The workspace stops opening. Its data is kept.",
       "cancel": "Cancel",
-      "confirm": "Close tenant"
+      "confirm": "Close tenant",
+      "failed": "The tenant was not closed."
     },
     "export": {
       "open": "Export",

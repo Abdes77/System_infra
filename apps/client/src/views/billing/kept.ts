@@ -1,6 +1,7 @@
 // What `/billing` keeps in this tab while the browser is at the payment page (TUI08, QU08.9): the
 // terms it asked for, so that "Check again" after the way back asks for the same ones (other terms
 // would end a session that is not paid yet), and how the status stood. No address and no secret.
+// They are the terms of the user who asked for them: for another one there are none.
 const KEY = 'billing.checkout';
 
 /** A payment page lives a day; what was kept longer ago is a bookmark, not a way back. */
@@ -20,20 +21,27 @@ export interface Terms {
   signature: string;
 }
 
-export function keepTerms(terms: Terms): void {
+export function keepTerms(user: string, terms: Terms): void {
   try {
-    window.sessionStorage.setItem(KEY, JSON.stringify({ ...terms, at: Date.now() }));
+    window.sessionStorage.setItem(KEY, JSON.stringify({ ...terms, user, at: Date.now() }));
   } catch {
     // No storage: after the way back the form is offered instead of "Check again".
   }
 }
 
-/** The kept terms; `'old'` when they are from too long ago; `undefined` when there are none. */
-export function readTerms(): Terms | 'old' | undefined {
+/**
+ * The kept terms; `'old'` when they are from too long ago; `undefined` when there are none. What
+ * another user kept is dropped.
+ */
+export function readTerms(user: string): Terms | 'old' | undefined {
   try {
     const kept = JSON.parse(window.sessionStorage.getItem(KEY) ?? 'null') as
-      | (Partial<Terms> & { at?: unknown })
+      | (Partial<Terms> & { user?: unknown; at?: unknown })
       | null;
+    if (kept && kept.user !== user) {
+      forgetTerms();
+      return undefined;
+    }
     const { planKey, seats, signature, at } = kept ?? {};
     if (typeof planKey !== 'string' || typeof signature !== 'string') return undefined;
     if (!Number.isInteger(seats) || typeof at !== 'number') return undefined;

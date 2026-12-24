@@ -49,8 +49,13 @@ const link = new RPCLink({
 
 export const api: ContractRouterClient<AdminContract> = createORPCClient(link);
 
+// No staff save is kept to be sent by itself later, by then perhaps as somebody else: by default
+// TanStack Query holds a mutation back without a connection. It fails at once and is said.
 export const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+  defaultOptions: {
+    queries: { retry: false, refetchOnWindowFocus: false },
+    mutations: { networkMode: 'always' },
+  },
 });
 
 export const PAGE_SIZE = 20;
