@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T23:10:10Z",
   "runner": "016VpDmnrJfuVsrHpd6SzaCD",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TSI1S06",
+    "phase": "review",
+    "attempt": 1,
+    "base": "7e34cc7fda66dafc7c2af9bf8c4427994bea5b6c",
+    "issued": false,
+    "issued_at": "2026-12-24T05:23:24Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TSI1S02": {
       "status": "done",
@@ -40,7 +49,7 @@
     },
     "TSI1S06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TSI1S08": {
       "status": "todo",
@@ -107,5 +116,5 @@
   ],
   "watchdog": "trig_019QS6XVwMWvhkh9p3WTEVso",
   "runner_started_at": "2026-12-23T23:10:13Z",
-  "reason": "apply two plan corrections between steps"
+  "reason": "pause of chain A until 29 December 16:00 UTC (order 257)"
 }

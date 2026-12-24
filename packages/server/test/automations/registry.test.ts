@@ -110,8 +110,8 @@ describe('definitions.ts', () => {
     expect(reaches(join(folder, 'definitions.ts'))).toEqual([]);
   });
 
-  it('would be found out: the walk sees what index.ts and hash.ts load', () => {
-    expect(reaches(join(folder, 'index.ts')).sort()).toEqual([
+  it('would be found out: the walk sees what hash.ts loads, itself and through another file', () => {
+    expect(reaches(join(folder, 'hash.ts')).sort()).toEqual([
       'packages/server/src/automations/hash.ts: @erp/workflow',
       'packages/server/src/hash.ts: node:crypto',
     ]);
