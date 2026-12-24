@@ -49,7 +49,7 @@ import {
   StaffAccessPending,
 } from './views/settings/staff-access';
 import { registry, TenantShell } from './views/shell';
-import { askedOf } from './views/signup/rules';
+import { askedOf } from './views/signup/asked';
 
 // The settings pages for members, the groups and the domain are their own chunks: the start
 // never needs them, so they stay out of the shell's first load (K6, the shell size; T13AS10).
@@ -93,11 +93,11 @@ function SignupPending() {
 }
 // The signup pages of `app.<domain>` are chunks of their own too: no workspace needs them.
 const SignupPage = pageChunk(
-  () => import('./views/signup/signup'),
+  () => import('./views/track-pages').then((pages) => pages.signup),
   (m) => m.SignupPage,
 );
 const SignupDonePage = pageChunk(
-  () => import('./views/signup/done'),
+  () => import('./views/track-pages').then((pages) => pages.done),
   (m) => m.SignupDonePage,
 );
 

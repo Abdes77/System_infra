@@ -9,8 +9,6 @@ import {
   Button,
   Card,
   CardContent,
-  Meter,
-  type MeterTone,
   Table,
   TableBody,
   TableCell,
@@ -18,6 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
+import { Meter, type MeterTone } from '@erp/ui/meter';
 import { type QueryClient, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { api, meQuery, queryClient } from '../../api';

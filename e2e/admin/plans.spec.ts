@@ -42,6 +42,8 @@ test('the owner changes a feature of a plan and sets it back', async ({ page }) 
     const toggle = row.getByRole('switch', { name: FEATURE });
     await expect(toggle).toHaveAttribute('aria-checked', String(had));
     await toggle.click();
+    // Workspaces are on the plan, so the page asks first.
+    await page.getByRole('dialog').getByRole('button', { name: 'Change the plan' }).click();
     await expect(toggle).toHaveAttribute('aria-checked', String(!had));
     await expect(toggle).toBeEnabled();
     await scanBoth(page, 'plan');
@@ -52,6 +54,7 @@ test('the owner changes a feature of a plan and sets it back', async ({ page }) 
     expect((stored.data.features as string[]).includes(FEATURE)).toBe(!had);
 
     await toggle.click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Change the plan' }).click();
     await expect(toggle).toHaveAttribute('aria-checked', String(had));
     await expect(toggle).toBeEnabled();
     const after = await call(page, ADMIN, 'plans.get', { key: PLAN });

@@ -7,9 +7,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
+import { type Asked, askedOf } from '../src/views/signup/asked';
 import { SignupDonePage } from '../src/views/signup/done';
-import { type Asked, askedOf, nextStepOf } from '../src/views/signup/rules';
+import { nextStepOf } from '../src/views/signup/rules';
 import { SignupPage } from '../src/views/signup/signup';
 import { accessProblems } from './access-problems';
 

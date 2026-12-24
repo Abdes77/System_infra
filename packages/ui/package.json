@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./styles.css": "./src/styles.css",
+    "./meter": "./src/components/meter.tsx",
     "./setting-field": "./src/components/setting-field/index.ts"
   },
   "scripts": {

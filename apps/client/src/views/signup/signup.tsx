@@ -8,10 +8,10 @@ import { type FormEvent, type RefObject, useCallback, useEffect, useRef, useStat
 import { api, sendCode, verifyCode } from '../../api';
 import { showSwitch } from '../login';
 import { forgetSession } from '../root';
+import type { Asked } from './asked';
 import { OfferTerms } from './offer-terms';
 import { useIdleWhenRestored } from './restored';
 import {
-  type Asked,
   forgetAsked,
   issuesOf,
   keepAsked,
