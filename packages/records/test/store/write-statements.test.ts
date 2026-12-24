@@ -24,6 +24,7 @@ import {
   type RecordTypeDef,
   recalcComputed,
   type SchemaView,
+  setRecordOwner,
   type Values,
   writeComputed,
 } from '../../src/index.ts';
@@ -198,6 +199,32 @@ const typedSchema = (numbered: boolean): SchemaView =>
     ],
   );
 
+/**
+ * `save` formulas that read who owns the record: a text and a money in typed columns of the table
+ * type, and a text in `data` or `extra`.
+ */
+function ownerSchema(): SchemaView {
+  const mine = 'owner = created_by';
+  return schemaOf(
+    (f): FieldDef => {
+      if (f.key === 'text') return { ...f, computed: { formula: `IF(${mine}, "mine", "given")` } };
+      if (f.key === 'money')
+        return { ...f, computed: { formula: `IF(${mine}, in_price, in_fee)` } };
+      return f;
+    },
+    (_storage, id) => [
+      { id: id(0x30), key: 'in_price', type: 'money' },
+      { id: id(0x31), key: 'in_fee', type: 'money' },
+      {
+        id: id(0x32),
+        key: 'extra_text',
+        type: 'text',
+        computed: { formula: `IF(${mine}, "kept", "handed over")` },
+      },
+    ],
+  );
+}
+
 const eur = (amount: number) => ({ amount, currency: 'EUR' });
 
 /** A value of every sample field; `n` picks one of two different sets. */
@@ -239,13 +266,13 @@ interface World {
   storage: Storage;
 }
 
-const storeOf = (db: TenantDb, schema: SchemaView) =>
-  createRecordStore({
-    db,
-    schema,
-    policy: systemPolicy(),
-    actor: { userId: USER, staffId: null, requestId: 'test.write-statements' },
-  });
+const depsOf = (db: TenantDb, schema: SchemaView) => ({
+  db,
+  schema,
+  policy: systemPolicy(),
+  actor: { userId: USER, staffId: null, requestId: 'test.write-statements' },
+});
+const storeOf = (db: TenantDb, schema: SchemaView) => createRecordStore(depsOf(db, schema));
 
 /** Records the statements of the write transactions of `fn`. */
 async function record<T>(fn: () => Promise<T>): Promise<T> {
@@ -445,6 +472,22 @@ const CASES: Record<string, (w: World) => Promise<unknown>> = {
       ),
     );
     expect(done).toEqual({ handled: 1, more: false });
+  },
+  // `setRecordOwner` (TIMPCO, `owner.ts`): no method of the store, a write of its own.
+  'new owner, with save formulas that read the owner': async (w) => {
+    const schema = ownerSchema();
+    const type = typeIn(schema, w.storage);
+    const values = byKey(type, { in_price: eur(500), in_fee: eur(30) });
+    const { id } = await storeOf(w.db, schema).create(type.id, { values });
+    const row = await record(() =>
+      setRecordOwner(depsOf(w.db, schema), type.id, id, {
+        expectedVersion: 1,
+        ownerId: fixed(0xbbbb),
+      }),
+    );
+    expect(row.values).toMatchObject(
+      byKey(type, { text: 'given', money: eur(30), extra_text: 'handed over' }),
+    );
   },
 };
 

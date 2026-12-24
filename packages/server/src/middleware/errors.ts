@@ -127,16 +127,19 @@ const RETRY_AFTER_STATUSES: ReadonlySet<number> = new Set(RETRY_AFTER_CODES.valu
  * `Retry-After` with its `retryAfterSeconds`, as the one written by a stage (`tenantBusyResponse`,
  * `serviceUnavailable`) has. Only a 429 or 503 without the header is read (a copy of its body):
  * other codes share these statuses (`RATE_LIMITED`, `AI_UNAVAILABLE`), so the code decides, never
- * the status alone.
+ * the status alone. The body is the oRPC `{ json, meta }` envelope, or the plain error inside it
+ * (`/api/v1`).
  */
 export async function retryAfterOf(response: Response): Promise<void> {
   if (!RETRY_AFTER_STATUSES.has(response.status) || response.headers.has('Retry-After')) return;
+  type Retry = { code?: unknown; data?: { retryAfterSeconds?: unknown } };
   const body = (await response
     .clone()
     .json()
-    .catch(() => null)) as { json?: { code?: unknown; data?: { retryAfterSeconds?: unknown } } };
-  const code = body?.json?.code;
-  const seconds = body?.json?.data?.retryAfterSeconds;
+    .catch(() => null)) as (Retry & { json?: Retry }) | null;
+  const error = body?.json ?? body;
+  const code = error?.code;
+  const seconds = error?.data?.retryAfterSeconds;
   if (RETRY_AFTER_CODES.get(code) === response.status && typeof seconds === 'number') {
     response.headers.set('Retry-After', String(seconds));
   }

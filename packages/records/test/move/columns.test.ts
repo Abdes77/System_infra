@@ -43,6 +43,7 @@ describe('columnsOf', () => {
       ['multiReference', 'jsonb', false, false],
       ['attachment', 'jsonb', false, false],
       ['orgUnit', 'uuid', false, true],
+      ['legalEntity', 'uuid', false, true],
     ];
     expect(expected.map(([type]) => type).sort()).toEqual(Object.keys(FIELD_TYPES).sort());
     const fields = expected.map(([type]) => field(type, { indexed: true }));

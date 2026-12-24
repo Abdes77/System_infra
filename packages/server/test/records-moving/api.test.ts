@@ -11,6 +11,7 @@ import { stageInbound } from '../../src/inbox/stage.ts';
 import { impl } from '../../src/procedures/base.ts';
 import { procedures } from '../../src/procedures/index.ts';
 import { testApp } from '../../src/testing.ts';
+import { keyFor, v1 } from '../api-keys/support.ts';
 import {
   addChannel,
   grantFeatures,
@@ -26,6 +27,7 @@ import {
   DEAL,
   NAME,
   objectOf,
+  ROLE_IDS,
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
@@ -42,6 +44,8 @@ let ws: Workspace;
 
 beforeAll(async () => {
   ws = await crmWorkspace('standard');
+  // The test plan `standard` has `records.csv` only after the platform seed ran on this database.
+  await grantFeatures(ws.tenantId, ['records.csv', 'api.keys']);
 }, 60_000);
 beforeEach(() => {
   moving.clear();
@@ -167,6 +171,20 @@ describe('RECORD_TYPE_MOVING on the member API', () => {
     });
     await expectMoving(await send(bare, 'me/get'), DEAL);
   }, 30_000);
+
+  it('a save with an API key on /api/v1 answers the same 503 in its plain shape', async () => {
+    const app = testApp({ reportError: report });
+    const { key } = await keyFor(ws, ROLE_IDS.admin as string);
+    moving.add(DEAL);
+    const refused = await v1(app, ws.host, key, 'records/create', newDeal('By key'));
+    expect(refused.body).toEqual(movingAnswer(DEAL));
+    expect(refused.status).toBe(503);
+    expect(refused.headers.get('Retry-After')).toBe('5');
+    expect(report).not.toHaveBeenCalled();
+    moving.clear();
+    const made = await v1(app, ws.host, key, 'records/create', newDeal('By key'));
+    expect(made.status, JSON.stringify(made.body)).toBe(200);
+  });
 
   it('another 503 is still reported', async () => {
     const throwing = (error: () => unknown) =>

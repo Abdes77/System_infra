@@ -1,1 +1,0 @@
-job migrate must have "STANDBY_REPLICATOR_URLS: ${{ secrets.STANDBY_REPLICATOR_URLS }}" in its env

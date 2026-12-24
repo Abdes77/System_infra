@@ -666,8 +666,9 @@ describe('tenant_fn.restore_swap', () => {
       const run = newId();
       const mineBefore = await fingerprint(db.target, a);
       const theirsBefore = await fingerprint(db.target, b);
-      // T13D's `ai_messages` (1320), whose rows its parent deletes by `on delete cascade`, is none of
-      // them: erp_admin may write neither table, so the rule refuses both.
+      // T13D's `ai_messages` (1320) and T13B's `ai_proposals` (1330), whose rows their parent
+      // `ai_conversations` deletes by `on delete cascade`, are none of them: erp_admin may write none
+      // of the three, so the rule refuses them.
       const rules = await rulesOf(db.target, a);
       const restorable = Object.keys(mineBefore).filter(
         (t) => rules[t] === 'replace' && t !== 'record_counters',

@@ -512,8 +512,14 @@ describe('the messaging window (KINB5)', () => {
     ]);
   });
 
-  it('through the job: a member and the AI, text and template, on each Meta kind at each age', async () => {
-    for (const c of conversations) {
+  // One case per conversation (a Meta kind at an age): one case over all of them came near the
+  // time limit. `jobOutcomes` holds what each did, so the case after them proves that together
+  // they are every combination and judges the sends of all of them.
+  const jobOutcomes: string[] = [];
+  it.each(KINDS.flatMap((kind) => (Object.keys(AGES) as Age[]).map((age) => ({ kind, age }))))(
+    'through the job: a member and the AI, text and template, on $kind $age',
+    async ({ kind, age }) => {
+      const c = conversationOf(kind, age);
       for (const author of ['member', 'ai'] as const) {
         for (const message of ['text', 'template'] as const) {
           const want = expected(c.kind, c.age, author, message);
@@ -526,6 +532,7 @@ describe('the messaging window (KINB5)', () => {
             // Only a template off WhatsApp is refused when queued: the job has the window.
             expect(message === 'template' && c.kind !== 'whatsapp', label).toBe(true);
             expect(queued.refused, label).toEqual(['inbox_template_channel']);
+            jobOutcomes.push(label);
             continue;
           }
           await runSend(sendContext(queued.messageId));
@@ -539,9 +546,21 @@ describe('the messaging window (KINB5)', () => {
             });
             expect(await partCount(queued.messageId), label).toBe(0);
           }
+          jobOutcomes.push(label);
         }
       }
-    }
+    },
+  );
+
+  it('through the job: the cases above are every kind, age, author and message, and only a member on Messenger between 24 hours and 7 days had the human-agent tag', () => {
+    expect(jobOutcomes).toEqual(
+      conversations.flatMap((c) =>
+        ['member', 'ai'].flatMap((author) =>
+          ['text', 'template'].map((message) => `${c.kind} ${c.age} ${author} ${message}`),
+        ),
+      ),
+    );
+    expect(jobOutcomes).toHaveLength(36);
     // A member's text on Messenger between 24 hours and 7 days went with the human-agent tag, and
     // the AI's never did.
     const tagged = meta

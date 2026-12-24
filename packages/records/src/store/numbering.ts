@@ -13,9 +13,27 @@
 // and scope in `tenant.record_counter_scopes` instead, with the same statement: the scope is
 // `<period>|<per>`, the year or month of the record's date that the pattern names and the stored
 // value of `perFieldId`. Only the date parts and the counter reach the number.
-import { type Change, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
+//
+// When `perFieldId` is a `legalEntity` field (docs/design/part-14.md 4.6) the entity is read in the
+// same transaction: a number without a date is dated by the entity's own calendar day, `{ENTITY}`
+// prints its code, and `{FY}` or `{FYY}` count and print its fiscal year (scope `FY<label>|<id>`).
+// A pattern with one of these tokens numbers no record without an entity.
+import {
+  type Change,
+  commitChange,
+  type TenantDb,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
+import { fiscalYearOf, localDay } from '@erp/money';
 import type { FieldDef, HistoryCause, RecordTypeDef, SchemaView, Values } from '../contract.ts';
-import { formatPattern, parsePattern, patternPeriod } from '../model/pattern.ts';
+import {
+  formatPattern,
+  type NumberPattern,
+  parsePattern,
+  patternNeedsEntity,
+  patternPeriod,
+} from '../model/pattern.ts';
 import { fieldSql } from '../sql/field-sql.ts';
 import { afterSave, type WriteChanges } from './after-write.ts';
 import {
@@ -26,6 +44,7 @@ import {
   systemRow,
   txTime,
 } from './computed.ts';
+import { entitiesIn, type LegalEntity, lockEntitiesIn } from './entities.ts';
 import { rowColumns, tableOf, type toRow, UUID } from './get.ts';
 import type { SystemWriteContext } from './links.ts';
 import { columnSets, rowValues } from './row-values.ts';
@@ -105,18 +124,65 @@ export interface PatternRow {
   values: Readonly<Record<string, unknown>>;
   /** The creation time (ISO, UTC); the transaction's time when absent (a create). */
   createdAt?: string;
+  /**
+   * The type of the field `perFieldId` names. A caller who leaves it out gets the UTC day of T07D
+   * for a number without a date, also when that field is a `legalEntity` field; a pattern with
+   * `{ENTITY}`, `{FY}` or `{FYY}` needs such a field, so it is dated by the entity either way.
+   */
+  perType?: FieldDef['type'];
 }
+
+/** The first and the last day a fiscal pattern takes: `fiscalYearOf` reaches a year further. */
+const FISCAL_DAY_MIN = '0002-01-01';
+const FISCAL_DAY_MAX = '9998-12-31';
+
+/** A pattern that needs a legal entity was asked for a number of a record without one. */
+class NoEntity extends Error {
+  constructor(field: FieldDef) {
+    super(`the number pattern of field ${field.key} needs a legal entity, the record has none`);
+    this.name = 'NoEntity';
+  }
+}
+
+/** Whether a fiscal pattern takes a number of this day. */
+const isFiscalDay = (day: string): boolean => day >= FISCAL_DAY_MIN && day <= FISCAL_DAY_MAX;
 
 const DAY = /^\d{4}-\d{2}-\d{2}/;
 const SCOPE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
-/** The day (`YYYY-MM-DD`, UTC) a pattern number of `row` is dated: `dateFieldId`, or creation. */
-async function patternDay(tx: TenantWriteTx, field: FieldDef, row: PatternRow): Promise<string> {
+/**
+ * The day (`YYYY-MM-DD`) a pattern number of `row` is dated: `dateFieldId`, or creation, in the time
+ * zone of `entity` when the number is taken for one, else in UTC.
+ */
+async function patternDay(
+  tx: TenantWriteTx,
+  field: FieldDef,
+  row: PatternRow,
+  entity: LegalEntity | undefined,
+): Promise<string> {
   const dateFieldId = field.autoNumber?.dateFieldId;
   const dated = dateFieldId === undefined ? undefined : row.values[dateFieldId];
   if (typeof dated === 'string' && DAY.test(dated)) return dated.slice(0, 10);
   const created = row.createdAt ?? (await txTime(tx));
+  if (entity !== undefined) return localDay(new Date(created), entity.timeZone);
   return new Date(created).toISOString().slice(0, 10);
+}
+
+/**
+ * The legal entity `row` is numbered for: the value of a `legalEntity` `perFieldId`, read in `tx`;
+ * no statement for any other per field. A fiscal pattern locks the row (`lockEntitiesIn`), so its
+ * fiscal year start does not change before the number is committed.
+ */
+async function entityOfRow(
+  tx: TenantWriteTx,
+  pattern: NumberPattern,
+  row: PatternRow,
+  per: unknown,
+): Promise<LegalEntity | undefined> {
+  if (row.perType !== 'legalEntity' && !patternNeedsEntity(pattern)) return undefined;
+  if (typeof per !== 'string') return undefined;
+  const read = pattern.period === 'fiscal' ? lockEntitiesIn : entitiesIn;
+  return (await read(tx, [per])).get(per.toLowerCase());
 }
 
 /**
@@ -125,6 +191,11 @@ async function patternDay(tx: TenantWriteTx, field: FieldDef, row: PatternRow): 
  * `{YY}`, else empty; per the stored option id or record id of `perFieldId`, else empty) is the
  * upsert of T03 on `tenant.record_counter_scopes`, whose row stays locked until `tx` ends: two
  * saves never get one number, and a save rolled back gives its number back.
+ *
+ * With a `legalEntity` `perFieldId` that has a value, a number without a date is dated by the
+ * entity's local day, and the period of `{FY}` or `{FYY}` is `FY<label>` (design part-14 4.6). A day
+ * at the edge of the calendar has no fiscal year here: `ValidationError` `out_of_range` with an
+ * empty path, because the date may come from a field the creator may not see.
  */
 export async function nextPatternNumber(
   tx: TenantWriteTx,
@@ -133,11 +204,24 @@ export async function nextPatternNumber(
 ): Promise<string> {
   const pattern = parsePattern(field.autoNumber?.pattern);
   if (!pattern) throw new Error(`field ${field.key} has no valid number pattern`);
-  const day = await patternDay(tx, field, row);
   const perFieldId = field.autoNumber?.perFieldId;
   const per = perFieldId === undefined ? undefined : row.values[perFieldId];
+  const entity = await entityOfRow(tx, pattern, row, per);
+  if (entity === undefined && patternNeedsEntity(pattern)) throw new NoEntity(field);
+  const day = await patternDay(tx, field, row, entity);
+  let fiscalLabel: number | undefined;
+  if (entity !== undefined && pattern.period === 'fiscal') {
+    if (!isFiscalDay(day)) {
+      throw new ValidationError([{ path: '', code: 'out_of_range' }]);
+    }
+    fiscalLabel = fiscalYearOf(entity.fiscalYearStartMonth, day).label;
+  }
+  const printed = entity && {
+    code: entity.code,
+    ...(fiscalLabel === undefined ? {} : { fiscalLabel }),
+  };
   // An option id or a record id; anything else (never stored for a sound schema) counts as none.
-  const scope = `${patternPeriod(pattern, day)}|${typeof per === 'string' && SCOPE_ID.test(per) ? per : ''}`;
+  const scope = `${patternPeriod(pattern, day, printed)}|${typeof per === 'string' && SCOPE_ID.test(per) ? per : ''}`;
   const [counter] = await tx.query<{ n: string }>(
     `insert into tenant.record_counter_scopes (tenant_id, field_id, scope, type_id, next_value)
      values ($1::uuid, $2::uuid, $3::text, $4::uuid, 2)
@@ -147,12 +231,25 @@ export async function nextPatternNumber(
     [tx.tenantId, field.id, scope, row.typeId],
   );
   if (!counter) throw new Error('record counter returned no value');
-  return formatPattern(pattern, day, Number(counter.n));
+  return formatPattern(pattern, day, Number(counter.n), printed);
+}
+
+/** The type of the field that `autoNumber.perFieldId` of `field` names, as `PatternRow` takes it. */
+function perTypeOf(type: RecordTypeDef, field: FieldDef): Pick<PatternRow, 'perType'> {
+  const per = type.fields.find((f) => f.id === field.autoNumber?.perFieldId);
+  return per === undefined ? {} : { perType: per.type };
 }
 
 /** The next number of `field` for `row`: by its pattern, or T03's counter. */
-const numberOf = (tx: TenantWriteTx, type: RecordTypeDef, field: FieldDef, row: PatternRow) =>
-  hasPattern(field) ? nextPatternNumber(tx, field, row) : nextNumber(tx, type, field);
+const numberOf = (
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  field: FieldDef,
+  row: Omit<PatternRow, 'typeId' | 'perType'>,
+) =>
+  hasPattern(field)
+    ? nextPatternNumber(tx, field, { ...row, typeId: type.id, ...perTypeOf(type, field) })
+    : nextNumber(tx, type, field);
 
 /**
  * `values` of a create with the next number of every numbered field of `type` (design D11), taken
@@ -168,9 +265,26 @@ export async function assignNumbers<V extends Record<string, unknown>>(
   const out: Record<string, unknown> = { ...values };
   // Field id order, so two creates of one type lock their counters in the same order.
   for (const field of numberedFields(type).sort((a, b) => a.id.localeCompare(b.id))) {
-    out[field.id] = await numberOf(tx, type, field, { typeId: type.id, values });
+    out[field.id] = await numberOf(tx, type, field, { values });
   }
   return out as V;
+}
+
+/**
+ * What `assignNumbers` refuses a create for, without taking a number (`checkWrite`): a fiscal
+ * pattern dated by a field whose day is at the edge of the calendar. A number without a date is
+ * dated by now, which is never there; the entity is given, because the pattern needs a `required`
+ * field. `values`: the validated values, after defaults.
+ */
+export function checkNumbers(type: RecordTypeDef, values: Readonly<Record<string, unknown>>): void {
+  for (const field of numberedFields(type).filter(hasPattern)) {
+    const { pattern, dateFieldId } = field.autoNumber ?? {};
+    const dated = dateFieldId === undefined ? undefined : values[dateFieldId];
+    if (typeof dated !== 'string' || !DAY.test(dated)) continue;
+    if (parsePattern(pattern)?.period === 'fiscal' && !isFiscalDay(dated.slice(0, 10))) {
+      throw new ValidationError([{ path: '', code: 'out_of_range' }]);
+    }
+  }
 }
 
 // ---------- the fill (design 4.2, 4.6) ----------
@@ -186,6 +300,41 @@ export interface FillNumbersResult {
   handled: number;
   /** True when records without a number were left: call again. */
   more: boolean;
+  /**
+   * On the last page (`more` false) of a field whose pattern needs a legal entity: the live records
+   * left without a number, because they have no entity or a day a fiscal pattern refuses.
+   */
+  unnumbered?: number;
+}
+
+/**
+ * The condition on row `r` that the pattern of `field` can number it, for a pattern that needs a
+ * legal entity; null for every other field, whose records can all be numbered. The record has an
+ * entity and, for a fiscal pattern, a day `nextPatternNumber` takes. A record without a date is
+ * judged by its creation time in UTC, one day inside the limits: then the local day is within them
+ * in every time zone.
+ */
+function numberableSql(type: RecordTypeDef, field: FieldDef): string | null {
+  const pattern = hasPattern(field) ? parsePattern(field.autoNumber?.pattern) : null;
+  if (pattern === null || !patternNeedsEntity(pattern)) return null;
+  const { perFieldId, dateFieldId } = field.autoNumber ?? {};
+  if (perFieldId === undefined) return 'false';
+  const conditions = [
+    `exists (select 1 from tenant.legal_entities e
+              where e.tenant_id = r.tenant_id and e.id = ${fieldSql(type, perFieldId).sql})`,
+  ];
+  if (pattern.period === 'fiscal') {
+    const created = `(r.created_at >= timestamptz '0002-01-02 00:00:00+00'
+      and r.created_at < timestamptz '${FISCAL_DAY_MAX} 00:00:00+00')`;
+    const date = dateFieldId === undefined ? null : fieldSql(type, dateFieldId).sql;
+    conditions.push(
+      date === null
+        ? created
+        : `case when ${date} is null then ${created}
+             else ${date} between date '${FISCAL_DAY_MIN}' and date '${FISCAL_DAY_MAX}' end`,
+    );
+  }
+  return `(${conditions.join(' and ')})`;
 }
 
 /** The field of `fieldId` in `schema` with its type, when it is still numbered. */
@@ -238,9 +387,11 @@ function numberChange(
       const was = before?.vals?.[field.id];
       if (!before || (was !== undefined && was !== null && was !== '')) throw new Skip();
       const value = await numberOf(tx, type, field, {
-        typeId: type.id,
         values: before.vals ?? {},
         createdAt: before.created_at,
+      }).catch((error: unknown) => {
+        // The record lost its entity, or got a day at the edge, since the page was read.
+        throw error instanceof NoEntity || error instanceof ValidationError ? new Skip() : error;
       });
       const at = now().toISOString();
       // A `save` field that reads the number is computed again on the new row (design part-07
@@ -311,6 +462,9 @@ function numberChange(
  * or deleted meanwhile is left alone. `more` is true when records without a number were left.
  * A field with a pattern numbers each record by the pattern, dated by its `dateFieldId` value or
  * its creation day; records that have a number keep it (design part-07 4.7).
+ * A pattern that needs a legal entity leaves out the records it cannot number (no entity, or a day
+ * at the edge of the calendar): they are in no page, so `more` never waits for them, and the last
+ * page counts them in `unnumbered`. A later fill numbers them once they can be numbered.
  */
 export async function fillNumbers(
   ctx: SystemWriteContext,
@@ -326,12 +480,13 @@ export async function fillNumbers(
   if (!target) return nothing;
   const { type, field } = target;
   const { db } = ctx;
+  const numberable = numberableSql(type, field);
   const found = await db.read(async (tx) => {
     const value = fieldSql(type, field.id).sql;
     const rows = await tx.query<{ id: string }>(
       `select r.id::text as id from ${tableOf(type)} r
        where r.type_id = $1::uuid and r.deleted_at is null
-         and (${value} is null or ${value} = '')
+         and (${value} is null or ${value} = '')${numberable === null ? '' : ` and ${numberable}`}
        order by r.created_at, r.id
        limit $2::int`,
       [type.id, limit + 1],
@@ -349,5 +504,17 @@ export async function fillNumbers(
       if (!(error instanceof Skip)) throw error;
     }
   }
-  return { handled, more: found.length > limit };
+  const more = found.length > limit;
+  if (more || numberable === null) return { handled, more };
+  const unnumbered = await db.read(async (tx) => {
+    const value = fieldSql(type, field.id).sql;
+    const [row] = await tx.query<{ n: number }>(
+      `select count(*)::int as n from ${tableOf(type)} r
+       where r.type_id = $1::uuid and r.deleted_at is null
+         and (${value} is null or ${value} = '') and ${numberable} is not true`,
+      [type.id],
+    );
+    return Number(row?.n ?? 0);
+  });
+  return { handled, more, unnumbered };
 }

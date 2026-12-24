@@ -8,29 +8,18 @@
 // host. The member API never reads `erp_portal`, and this stage never reads the sign-in library's
 // cookie (tenancy §6.7).
 import { contractToJson, type PortalProcedureMeta, portalContract } from '@erp/api-contract';
-import { getTenantDb, isDbUnavailable, TenantBusyError } from '@erp/db';
-import { RecordTypeMovingError } from '@erp/records';
-import { implement, ORPCError, type Router } from '@orpc/server';
+import { getTenantDb } from '@erp/db';
+import { implement, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import type { MiddlewareHandler } from 'hono';
-import {
-  errorResponse,
-  recordTypeMovingError,
-  reportable,
-  retryAfterOf,
-  serviceUnavailableError,
-  tenantBusyError,
-} from '../middleware/errors.ts';
-import {
-  hostingRefusal,
-  hostingRefusalError,
-  logDatabaseMismatch,
-  withRetryAfter,
-} from '../middleware/hosting.ts';
+import { errorResponse, retryAfterOf } from '../middleware/errors.ts';
+import { withRetryAfter } from '../middleware/hosting.ts';
+import { procedureErrors } from '../middleware/procedure-errors.ts';
 import type { ErrorReporter } from '../middleware/report.ts';
 import type { RuntimeReader } from '../middleware/runtime.ts';
 import { stageRefusal } from '../middleware/stage.ts';
 import { usageOf } from '../usage.ts';
+import { withPortalAccess } from './access.ts';
 import type { PortalContext, PortalEnv, PortalUserInfo } from './context.ts';
 import { portalCookieOf, readPortalSession, sessionHostOf } from './session.ts';
 
@@ -62,39 +51,9 @@ export interface PortalRpcDeps {
 }
 
 export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv> {
-  const handler = new RPCHandler(deps.router, {
-    interceptors: [
-      async (options) => {
-        try {
-          return await options.next();
-        } catch (thrown) {
-          // The tenant's database refuses the request (a move or restore, design part 30, 2.4): an
-          // answer to retry (`503 TENANT_MOVING`), not a failure, as in the member API.
-          const refusal = hostingRefusal(thrown);
-          if (refusal) throw new ORPCError(...hostingRefusalError(options.context, refusal));
-          logDatabaseMismatch(thrown);
-          // A refusal of the database cap is the contract's `TENANT_BUSY` (429), never a 500 and
-          // never reported, as in the member API (`middleware/rpc.ts`); so is a write of a
-          // record type that is being moved, `RECORD_TYPE_MOVING` (503).
-          let error = thrown;
-          if (thrown instanceof TenantBusyError) error = tenantBusyError(thrown.retryAfterSeconds);
-          else if (thrown instanceof RecordTypeMovingError) error = recordTypeMovingError(thrown);
-          const report = deps.report;
-          if (report !== undefined && reportable(error)) {
-            try {
-              Promise.resolve(report(error, { requestId: options.context.requestId })).catch(
-                () => {},
-              );
-            } catch {
-              // A reporter that throws at once changes no answer.
-            }
-          }
-          // A connection failure of the database is `SERVICE_UNAVAILABLE` (design part 31, 2.10).
-          if (isDbUnavailable(error)) throw serviceUnavailableError();
-          throw error;
-        }
-      },
-    ],
+  // The errors of a handler are mapped and reported as in the member API.
+  const handler = new RPCHandler<PortalContext>(deps.router, {
+    interceptors: [procedureErrors(deps)],
   });
   return async (c) => {
     const meta = METAS.get(procedurePath(c.req.raw));
@@ -142,7 +101,8 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
     };
     const { matched, response } = await handler.handle(c.req.raw, {
       prefix: PORTAL_RPC_PREFIX,
-      context,
+      // Every procedure whose `access` is not `none` has a portal user here, and so an access.
+      context: await withPortalAccess(context),
     });
     if (!matched) return errorResponse('NOT_FOUND', undefined, requestId);
     response.headers.set('x-request-id', requestId);

@@ -72,6 +72,39 @@ function dropUnusedSchemas(doc, names) {
 }
 
 /**
+ * Names the error answers that several operations repeat word for word: the schema of `NOT_FOUND`
+ * becomes the component `NotFoundError` and every place refers to it by `$ref`, as the generator
+ * itself does for `UndefinedError` only. A code whose schema differs between operations stays
+ * written out.
+ */
+function nameRepeatedErrors(doc) {
+  const found = new Map();
+  for (const item of Object.values(doc.paths ?? {})) {
+    for (const op of Object.values(item)) {
+      for (const response of Object.values(op?.responses ?? {})) {
+        const any = response?.content?.['application/json']?.schema?.oneOf;
+        if (!Array.isArray(any)) continue;
+        any.forEach((schema, i) => {
+          const code = schema?.properties?.code?.const;
+          if (typeof code !== 'string') return;
+          const entry = found.get(code) ?? { texts: new Set(), places: [], schema };
+          entry.texts.add(JSON.stringify(sortKeys(schema)));
+          entry.places.push([any, i]);
+          found.set(code, entry);
+        });
+      }
+    }
+  }
+  for (const [code, { texts, places, schema }] of found) {
+    if (texts.size !== 1 || places.length < 2) continue;
+    const name = `${pascal(code)}Error`;
+    if (name in doc.components.schemas) throw new Error(`openapi: ${name} is named twice`);
+    doc.components.schemas[name] = schema;
+    for (const [any, i] of places) any[i] = { $ref: `#/components/schemas/${name}` };
+  }
+}
+
+/**
  * The OpenAPI document of the public procedures of `root`, keys sorted. `mod` is
  * `tenantContractModule(root)`, loaded when omitted.
  */
@@ -91,6 +124,13 @@ export async function openapiDocument(root, mod) {
         .map(([code, e]) => [`${pascal(code)}Data`, e.data]),
     ),
   };
+  // Named for answers: the generator matches a component by its strategy too, and these schemas'
+  // answer form is not their request form. `publicApi.schema` holds the access of a record type
+  // four times, each with the condition it may carry.
+  const answers = {
+    ExprNodeResult: m.schemas.exprNodeSchema,
+    ResolvedAccess: m.schemas.resolvedAccessSchema,
+  };
   const generator = new OpenAPIGenerator({ schemaConverters: [new ZodToJsonSchemaConverter()] });
   const doc = await generator.generate(contract, {
     info: { title: 'Workspace API', version: '1' },
@@ -104,11 +144,16 @@ export async function openapiDocument(root, mod) {
     components: {
       securitySchemes: { [SECURITY_SCHEME]: { type: 'http', scheme: 'bearer' } },
     },
-    commonSchemas: Object.fromEntries(
-      Object.entries(common).map(([name, schema]) => [name, { schema }]),
-    ),
+    commonSchemas: Object.fromEntries([
+      ...Object.entries(common).map(([name, schema]) => [name, { schema }]),
+      ...Object.entries(answers).map(([name, schema]) => [name, { schema, strategy: 'output' }]),
+      // The generator's own entry for the error without a code of errors.ts, which every error
+      // response of every operation allows.
+      ['UndefinedError', { error: 'UndefinedError' }],
+    ]),
   });
-  dropUnusedSchemas(doc, Object.keys(common));
+  dropUnusedSchemas(doc, [...Object.keys(common), ...Object.keys(answers)]);
+  nameRepeatedErrors(doc);
 
   // `x-feature`: the feature key of each operation (`operationId` is the dotted path).
   const features = new Map(

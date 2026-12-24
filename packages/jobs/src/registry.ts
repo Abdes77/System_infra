@@ -30,8 +30,15 @@ export interface JobContext {
   commit<T>(change: Change<T>): Promise<T>;
 }
 
+/**
+ * What a run asks for: nothing, or a continuation `afterSeconds` from now (default at once). The
+ * queue keeps one waiting or running job per key `<job>:<event or tenant>#<n>`. A continuation gets
+ * `n + 1`, so work with an end counts its runs. With `loop` it gets 1 and 2 in turn: a job without
+ * an end is then single per tenant, because of two loops one finds the other's key taken and ends,
+ * and a scheduled start (`#0`) beside a living loop soon ends the same way.
+ */
 // biome-ignore lint/suspicious/noConfusingVoidType: handlers that return nothing are `Promise<void>`
-export type JobResult = void | { again: { afterSeconds?: number } };
+export type JobResult = void | { again: { afterSeconds?: number; loop?: true } };
 
 export interface JobDef {
   name: string;
@@ -53,6 +60,7 @@ export const JOB_QUEUES: readonly QueueName[] = [
   'automation',
   'bulk',
   'pdf',
+  'webhooks',
   'staff',
 ];
 

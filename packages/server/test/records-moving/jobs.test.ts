@@ -8,8 +8,10 @@ import { grantTenantFeature, withConn } from '@erp/db/testing';
 import { type JobContext, jobByName } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { RecordTypeMovingError } from '@erp/records';
+import { tool } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { modelHooks } from '../../src/adapters/model.ts';
 import { inboxModelHooks } from '../../src/inbox/ai/model.ts';
 import { replyHooks } from '../../src/inbox/ai/reply/claim.ts';
@@ -18,6 +20,7 @@ import {
   REPLY_MOVING_WAIT_SECONDS,
   runReply,
 } from '../../src/inbox/ai/reply/job.ts';
+import { TURN_TOOL_PROVIDERS, type TurnToolProvider } from '../../src/inbox/ai/tools/providers.ts';
 import { MemoryTestTransport } from '../../src/inbox/channels/test/transport.ts';
 import { ingestStaged } from '../../src/inbox/ingest.ts';
 import { queueOutbound } from '../../src/inbox/outbound.ts';
@@ -30,6 +33,7 @@ import { RECORDS_IMPORT_JOB } from '../../src/jobs/records-import.ts';
 import { WORKFLOWS_STEP_JOB } from '../../src/jobs/workflows-step.ts';
 import { runtimeReader, type TenantState } from '../../src/middleware/tenant-state.ts';
 import { bookSlot } from '../../src/schedule/book.ts';
+import { bookOffered, offerTimes } from '../../src/schedule/booking-callers.ts';
 import { applyCalendlyDelivery } from '../../src/schedule/calendly-events.ts';
 import { scheduleRecords } from '../../src/schedule/records.ts';
 import { readScheduleSettings } from '../../src/schedule/settings.ts';
@@ -37,6 +41,7 @@ import { scheduleSlots } from '../../src/schedule/slots.ts';
 import { testApp } from '../../src/testing.ts';
 import { startRun } from '../../src/workflows/runs.ts';
 import { setStepRuntime } from '../../src/workflows/testing.ts';
+import { callTools, say } from '../inbox/ai/conversations.ts';
 import { TEST_BUSINESS } from '../inbox/ai/fixtures.ts';
 import {
   addChannel,
@@ -382,6 +387,49 @@ describe('RECORD_TYPE_MOVING in the inbox', () => {
     expect(await threadOf(conversationId)).toEqual({ handled: 1, lease: null, paused: null });
   });
 
+  it('a turn whose tool writes a record of a moving type waits as long, and is no failure', async () => {
+    const conversationId = await conversation('Can you note that down?');
+    const typeId = t.bindings.inbox_conversation.typeId;
+    // As the booking tools do: what the tool did not expect goes into the turn's failures.
+    const provider: TurnToolProvider = {
+      name: 'moving-test',
+      tools: async (turn) => ({
+        note_down: tool({
+          description: 'Notes it down.',
+          inputSchema: z.object({}),
+          execute: async () => {
+            const { store } = await inboxRecords(turn.tenantId);
+            await store
+              .update(typeId, turn.conversationId, { expectedVersion: 1, values: {} })
+              .catch((error: unknown) => {
+                turn.failures.push(error);
+              });
+            return 'status: applied';
+          },
+        }),
+      }),
+    };
+    let calls = 0;
+    modelHooks.languageModel = new MockLanguageModelV4({
+      doGenerate: async () =>
+        calls++ % 2 === 0 ? callTools({ name: 'note_down', input: {} }) : say(REPLY),
+    });
+    const providers = TURN_TOOL_PROVIDERS as TurnToolProvider[];
+    providers.push(provider);
+    try {
+      moving.add(typeId);
+      expect(await runReply(lastAttempt(t.db, INBOX_REPLY_JOB, { conversationId }))).toEqual({
+        again: { afterSeconds: REPLY_MOVING_WAIT_SECONDS },
+      });
+    } finally {
+      providers.splice(providers.indexOf(provider), 1);
+    }
+    expect(calls).toBe(2);
+    // No reply, no handover on the last attempt, the lease given back.
+    expect(await outOf(conversationId)).toEqual([]);
+    expect(await threadOf(conversationId)).toEqual({ handled: 0, lease: null, paused: null });
+  });
+
   it('the one answer to a stop word is given by the next run, once', async () => {
     const conversationId = await conversation('STOP');
     const [event] = await rows<{ payload: Json }>(
@@ -448,7 +496,15 @@ describe('RECORD_TYPE_MOVING in the schedule', () => {
     const { store, bindings } = await scheduleRecords(t.tenantId);
     const typeId = bindings.schedule_booking.typeId;
     const settings = await readScheduleSettings(t.db);
-    const [slot] = await scheduleSlots({ store, bindings, settings, now, from: now, days: 1 });
+    const [slot] = await scheduleSlots({
+      store,
+      bindings,
+      settings,
+      now,
+      calendarBusy: [],
+      from: now,
+      days: 1,
+    });
     const commandId = newId();
     const book = () =>
       bookSlot({
@@ -458,6 +514,7 @@ describe('RECORD_TYPE_MOVING in the schedule', () => {
         settings,
         actor: { userId: null, staffId: null, requestId: 'schedule' },
         now,
+        calendarBusy: [],
         slotId: slot?.id as string,
         customer: { name: 'Ada', email: 'ada@example.test' },
         title: 'Intro call',
@@ -491,5 +548,34 @@ describe('RECORD_TYPE_MOVING in the schedule', () => {
     moving.clear();
     expect(await deliver()).toBe('finished');
     expect(await holdsOf(t.tenantId)).toHaveLength(2);
+  }, 30_000);
+
+  it('a booking for a caller gives its hold back, so the next try books the same time', async () => {
+    const t = await scheduleTenant('schmovingc');
+    const now = new Date('2031-03-03T12:00:00Z');
+    await setRules(t, testRules({ maxDaysAhead: 14 }));
+    const { bindings } = await scheduleRecords(t.tenantId);
+    const caller = {
+      kind: 'inbox_lead' as const,
+      db: getTenantDb(t.tenantId),
+      features: ['schedule.core'],
+      leadId: newId(),
+      conversationId: newId(),
+    };
+    const offered = await offerTimes(caller, { count: 1 }, now);
+    if (offered.status !== 'offered') throw new Error(`refused: ${offered.code}`);
+    const slotId = offered.slots[0]?.id as string;
+    // Each try makes a command of its own, as the assistant's tool does.
+    const book = () =>
+      bookOffered(caller, { slotId, customer: { name: 'Ada' }, title: 'Call' }, now);
+    moving.add(bindings.schedule_booking.typeId);
+    await expect(book()).rejects.toBeInstanceOf(RecordTypeMovingError);
+    expect((await holdsOf(t.tenantId)).map((h) => h.state)).toEqual(['cancelled']);
+    moving.clear();
+    expect(await book()).toMatchObject({ status: 'booked', repeated: false });
+    expect((await holdsOf(t.tenantId)).map((h) => h.state).sort()).toEqual([
+      'cancelled',
+      'confirmed',
+    ]);
   }, 30_000);
 });

@@ -787,10 +787,14 @@ describe('inbox.reply: one answer', () => {
     scripted([
       (call) =>
         new Promise<GenerateResult>((_, reject) => {
-          call.abortSignal?.addEventListener('abort', () => {
+          const stop = () => {
             reason = call.abortSignal?.reason;
             reject(call.abortSignal?.reason);
-          });
+          };
+          // The budget runs from before the settings are read, so on a slow machine it can be over
+          // already: a real call refuses such a signal at once, and no event comes any more.
+          if (call.abortSignal?.aborted) stop();
+          else call.abortSignal?.addEventListener('abort', stop);
         }),
     ]);
     const { conversationId } = await inbound(w, testMessage({ text: 'Hello?' }));
