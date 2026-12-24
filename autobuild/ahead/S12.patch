@@ -2520,6 +2520,196 @@ index 000000000..95eec030e
 +    expect(cell()).toBe('43');
 +  });
 +});
+diff --git a/apps/client/test/list-view-link.test.tsx b/apps/client/test/list-view-link.test.tsx
+new file mode 100644
+index 000000000..8fbc61045
+--- /dev/null
++++ b/apps/client/test/list-view-link.test.tsx
+@@ -0,0 +1,184 @@
++// A list with a saved view under the real runtime and the real oRPC client of `src/api.ts`; only the
++// link is a fake, so what is seen is what the client would send: with the view its filter and sort,
++// and without the view (QU05.42) no `records.*` call.
++import { readFileSync } from 'node:fs';
++import {
++  BlockBoundary,
++  BlockRuntimeContext,
++  createRegistry,
++  registerStandardBlocks,
++  useBlockRuntime,
++} from '@erp/blocks';
++import type { ResolvedView } from '@erp/config';
++import { I18nextProvider, initI18n } from '@erp/i18n';
++import { createRuntimeQueryClient, RuntimeDataProvider } from '@erp/runtime';
++import { ORPCError } from '@orpc/client';
++import { act } from 'react';
++import { createRoot } from 'react-dom/client';
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import { api } from '../src/api.ts';
++
++(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++
++const fake = vi.hoisted(() => ({
++  /** Each call the link was given, by procedure path. */
++  calls: [] as { path: string; input: unknown }[],
++  answer: (_path: string): unknown => undefined,
++}));
++vi.mock('@orpc/client/fetch', () => ({
++  RPCLink: class {
++    async call(path: readonly string[], input: unknown) {
++      const name = path.join('.');
++      fake.calls.push({ path: name, input });
++      return fake.answer(name);
++    }
++  },
++}));
++
++const TYPE = '0190a2c4-0000-7000-8000-000000000001';
++const TITLE = '0190a2c4-0000-7000-8000-000000000011';
++const VIEW = '0190a2c4-0000-7000-8000-0000000000c1';
++const ID = '0190a2c4-0000-7000-8000-000000000101';
++const at = '2030-01-01T00:00:00.000Z';
++
++const type = {
++  id: TYPE,
++  key: 'x_item',
++  name: { en: 'Item' },
++  pluralName: { en: 'Items' },
++  storage: 'json',
++  labelFieldId: TITLE,
++  fields: [
++    { id: TITLE, key: 'title', typeId: TYPE, type: 'text', name: { en: 'Title' }, order: 1 },
++  ],
++  access: {
++    read: { allow: true },
++    create: { allow: false },
++    update: { allow: false },
++    delete: { allow: false },
++  },
++};
++const row = {
++  id: ID,
++  typeId: TYPE,
++  ownerId: null,
++  createdAt: at,
++  createdBy: 'u1',
++  updatedAt: at,
++  updatedBy: 'u1',
++  version: 1,
++  values: { [TITLE]: 'One' },
++};
++const filter: ResolvedView['filter'] = {
++  v: 1,
++  root: { op: 'eq', left: { field: TITLE }, right: { value: 'One' } },
++};
++const view: ResolvedView = {
++  id: VIEW,
++  key: 'ones',
++  name: { en: 'Ones' },
++  typeId: TYPE,
++  filter,
++  sort: [{ field: TITLE, dir: 'desc' }],
++  columns: [TITLE],
++};
++const answers: Record<string, unknown> = {
++  'me.get': {
++    user: { id: 'u1', email: 'a@b.c', name: 'A' },
++    tenant: { id: 't1', name: 'T', subdomain: 't' },
++    roles: [],
++    grants: {},
++    features: ['core', 'views.core'],
++    permissionsVersion: 1,
++    configVersion: 1,
++    billingAlert: null,
++    locked: false,
++    support: null,
++  },
++  'formulas.plans': { types: {} },
++  'records.list': { rows: [row], nextCursor: null },
++};
++fake.answer = (path) => {
++  if (path in answers) return answers[path];
++  throw new ORPCError('NOT_FOUND');
++};
++
++function WithScope({ children }: { children: React.ReactNode }) {
++  const runtime = useBlockRuntime();
++  const scope = {
++    pageId: ID,
++    scope: { user: { id: 'u1' }, now: at, page: {}, vars: {} },
++    recordTypes: [type as never],
++    setVariable: () => {},
++  };
++  return (
++    <BlockRuntimeContext.Provider value={{ ...runtime, usePageScope: () => scope }}>
++      {children}
++    </BlockRuntimeContext.Provider>
++  );
++}
++
++let unmount: (() => Promise<void>) | undefined;
++afterEach(async () => {
++  await unmount?.();
++  unmount = undefined;
++  fake.calls.length = 0;
++});
++
++/** Draws the list for a reader who is given `views`, until it shows `selector`. */
++async function draw(views: readonly ResolvedView[], selector: string): Promise<HTMLElement> {
++  const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as unknown;
++  const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
++  const registry = createRegistry();
++  registerStandardBlocks(registry);
++  await registry.get('list')?.component();
++  const host = document.createElement('div');
++  document.body.append(host);
++  const root = createRoot(host);
++  unmount = async () => {
++    await act(async () => root.unmount());
++    host.remove();
++  };
++  const node = { id: ID, type: 'list', v: 2, settings: { typeId: TYPE, viewId: VIEW } };
++  await act(async () => {
++    root.render(
++      <I18nextProvider i18n={i18n}>
++        <RuntimeDataProvider
++          api={api}
++          queryClient={createRuntimeQueryClient()}
++          views={views}
++          fallback={null}
++        >
++          <WithScope>
++            <BlockBoundary registry={registry} node={node as never} emit={() => {}} />
++          </WithScope>
++        </RuntimeDataProvider>
++      </I18nextProvider>,
++    );
++  });
++  for (let i = 0; i < 100 && !host.querySelector(selector); i++) {
++    await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
++  }
++  return host;
++}
++const recordCalls = () => fake.calls.filter((c) => c.path.startsWith('records.'));
++
++describe('a list with a saved view over the oRPC client', () => {
++  it('sends the filter and sort of the view, and shows its rows', async () => {
++    const host = await draw([view], 'tbody tr');
++    expect(host.querySelector('tbody')?.textContent).toContain('One');
++    const lists = recordCalls();
++    expect(lists.length).toBeGreaterThan(0);
++    for (const { path, input } of lists) {
++      expect(path).toBe('records.list');
++      expect(input).toEqual({ typeId: TYPE, filter, sort: view.sort, limit: 25 });
++    }
++  });
++
++  it('sends no records call when the reader is not given the view (QU05.42)', async () => {
++    const host = await draw([], '[data-view-state="unavailable"]');
++    expect(host.textContent).toBe('This view is not available to you');
++    expect(fake.calls.map((c) => c.path)).toContain('me.get');
++    expect(recordCalls()).toEqual([]);
++  });
++});
 diff --git a/apps/client/test/offline-start.test.ts b/apps/client/test/offline-start.test.ts
 new file mode 100644
 index 000000000..c3eb9b7e5
@@ -148966,10 +149156,30 @@ index d43d9a7b3..b3a48d12c 100644
 +`node tools/kpi/automations-kernel.mjs --gate-known` (`--gate` accepts no miss; `--plant all --gate` for the
 +planted faults; `--record` writes the readings).
 diff --git a/docs/BLOCKS.md b/docs/BLOCKS.md
-index 22bd0ebcd..efc3f5dc4 100644
+index 22bd0ebcd..46b2bcae0 100644
 --- a/docs/BLOCKS.md
 +++ b/docs/BLOCKS.md
-@@ -156,3 +156,24 @@ A block reads rows of an outside system through a data source of the configurati
+@@ -59,15 +59,16 @@ date-time type) holding an ISO instant with `Z` or an offset.
+ 
+ ## Data needs
+ 
+-- `data(settings, scope, recordTypes?)` returns the `DataNeed`s the block reads before the user
++- `data(settings, scope, recordTypes?, views?)` returns the `DataNeed`s the block reads before the user
+   acts, each with `source: 'records'`. Keep it a pure function in a helper file and test it.
+   `recordTypes` (the record types the user sees) is optional: callers that have them pass them
+   (print does); a block that must type a value by its field (`calendar`) declares nothing
+-  without them.
++  without them. `views` are the saved views the user is given (the prefetch passes them): a block
++  that names a view declares that view's queries, and nothing without the view.
+ - The component reads data only through the hooks of `@erp/blocks`: `useRecords` (pages,
+   `hasMore`, `loadMore`), `useRecord`, `useTotals`, `useLabels`, `useAction`, `usePageScope`.
+   No API client, no fetch, no TanStack Query.
+-- `useRecords` and `useTotals` also take a view by id (`{ viewId, filter?, limit? }`, `{ viewId, filter? }`); `useView(viewId)` gives its columns, grouping and measures; a view that is not given answers `view_unavailable` (HOWTO.md, "Use a view in a block"). The `viewId` setting of `list`, `board`, `chart` and `figure` (with their version raise and the text "This view is not available to you") is deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`, track T09B).
++- `useRecords` and `useTotals` also take a view by id (`{ viewId, filter?, limit? }`, `{ viewId, filter? }`); `useView(viewId)` gives its columns, grouping and measures; a view that is not given answers `view_unavailable` (HOWTO.md, "Use a view in a block"). Block `list` (version 2) has the optional setting `viewId`, last in its settings: the view's filter joins the list's own, its sort and columns take the place of the list's, and what the view leaves open stays the list's. `blocks/view.ts` turns a view into ordinary settings (`listWithView`, `boardWithView`, `chartWithView`, `figureWithView`); the block calls `useView` and its helper, so totals, export and prefetch follow the view by themselves. Without the view the block shows "This view is not available to you" and asks for nothing. Join two filters with `joinFilters`, never `andExpr`: it answers `too_complex` for what the store would refuse. A setting a view supplies carries `x-from-view` with the name of the view's member.
+ - Filtering, sorting, paging and totals happen on the server. The store only knows the user
+   and the time: bind `page.<name>` and `vars.<name>` values first (`bindScope` in
+   `list/query.ts`).
+@@ -156,3 +157,24 @@ A block reads rows of an outside system through a data source of the configurati
  - `useDataSourceRows(dataSourceId, params)` gives `status`, `columns`, `rows` (one list of cells per row, in the order of `columns`), `truncated`, `fetchedAt`, `error` and `refetch`. It does not poll. A block that calls it names the feature `datasources.core`.
  
  The block `datasource.table` is not built (`autobuild/UI_DEFERRED.md`).
@@ -148982,7 +149192,7 @@ index 22bd0ebcd..efc3f5dc4 100644
 +| --- | --- | --- |
 +| `figure` | record type, filter, measure (count, or sum or average of a field), label, number format; holds children | a sum or average without a field |
 +| `chart` | record type, filter, grouping (field, period), measure, kind (bar, line, pie), label | a sum or average without a field |
-+| `list` | record type, 1 to 30 columns with totals, filter, up to 3 sort keys, page size, user filter | a field in two columns |
++| `list` | record type, 1 to 30 columns with totals, filter, up to 3 sort keys, page size, user filter | a field in two columns; a saved view (`viewId`) |
 +| `board` | record type, column field (single choice), title field, up to 3 card fields, filter, sum field (money), page size | a field twice among the card fields |
 +| `calendar` | 1 to 3 sources (record type, start, end, title, colour, filter), view, first day of week, `allowMove` (accepted, nothing moves), label | a start or end that is no date or date-time |
 +| `detail` | record type, `recordId`, 1 to 20 sections of fields with titles, `showPdf` (accepted, no button) | `recordId` as a page variable; a field twice |
@@ -150095,7 +150305,7 @@ index 2db29bab7..516e548f5 100644
 +Not verified: the suites `signin:takeover`, `signin:routes`, `signin:existing-sessions` and `signin:library-facts` have no
 +recorded run here, and none on `main` either.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 325cea62f..43a347222 100644
+index 325cea62f..034108e2a 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
 @@ -4607,11 +4607,94 @@ TSETS06: `staff.settingPresets.assign` accepts a named preset that has no rows y
@@ -150692,7 +150902,7 @@ index 325cea62f..43a347222 100644
  - 2026-12-23, chain A repair, fourth part (four slow runs of `verify` on GitHub, 2,437 to 2,775 s of tests against 1,415 to 1,947 s in the morning): every case that took over 4,500 ms in at least two of them was compared with the timeout Vitest gives it (115 of the 120 have their own, two were repaired above; read from the collected tests, not from the text). Three cases under the 5 s default that loop over a list were left, and run in cases of their own now: `packages/server/test/inbox/send/window.test.ts` ("through the job": one case per Meta kind and age, 0.3 to 0.8 s; the case after them proves that they are all 36 combinations and judges the human-agent tag over the sends of all), `packages/ads-wire-tiktok/test/harden/answers.test.ts` ("a wrong type in every place": slices of 32 places, at most 0.7 s, with a case that proves the slices are every place of every answer) and `packages/permissions/test/matrix/delegation.test.ts` ("nearly every role is covered ...": one case per role of the catalogue, at most 0.1 s, and a case that every listed role exists). No limit is raised and no assertion is dropped.
  - 2026-12-23, chain A, GitHub's `verify` on several machines (the test phase took 1,415 to 1,947 s on one 4-vCPU runner in the morning and 2,437 to 2,775 s from 13:50 UTC, and cases near their 5 s limit went red by chance): `.github/workflows/ci.yml` now has job `static` (typecheck, lint, check, the two reviewed steps), job `tests` (a matrix of three shards, each with a PostgreSQL of its own) and job `verify`, which needs both, always runs and is red unless both ended in `success`; pull requests, `migrate` and `deploy` keep waiting for that name. The split is Vitest's own `--shard` (a hash of the path, whatever the project), given through `node tools/verify.mjs --only test --shard <n>/<count>`: by the file times of three GitHub logs the shards differ by at most 5 % (1,955, 1,864 and 1,909 s of test time in the run of 16:00 UTC), so no list of measured times is kept. `pnpm verify` without arguments is unchanged, and `--shard` without `--only test` is refused. Proof, in a fresh clone with a new database cluster per run, one after the other on 4 CPUs: the three shards took 766, 799 and 755 s, the unsharded test phase 2,296 s, all green; 606 + 606 + 606 files are the 1,818 of the whole run, each once, and 29,405 + 21,297 + 21,960 cases are its 72,662, the same names and the same 50 skipped. `tools/test/shards.test.ts` proves the files again in every run, for every Vitest project. The check `ci-workflow` holds the shape: every phase of `tools/verify-run.mjs` in job `static`, shards 1 to n with the same n in the command, no condition, no `continue-on-error`, no secret, and in `verify` `if: always()` with exactly the one step that compares each result with `success` (a skipped job counts as passed for GitHub); 17 new fixtures. The limits: 1,000 s for `pnpm verify` stays the `verify` entry of `tools/accept/suites.json`, enforced by the acceptance run and the step gates on one machine (it was never enforced on GitHub, whose job had no limit); the jobs `static` and `tests` now have one of 30 minutes each. No worker count and no test limit changed.
  - 2026-12-23, chain A, the guard of the split (independent review of pull request 167): `ci-workflow` looked for lines it knows, so a condition, a shell, a default, a continued command or another `ref` could still turn a red part green. It now compares the jobs `static`, `tests` and `verify` line by line with an expected text (comments and empty lines are free), demands exactly `github.ref == 'refs/heads/main' && github.event_name == 'push'` on `migrate` and `deploy`, and refuses any other top-level key, a `name:` on a job, a job called verify in another workflow, a filter on `pull_request` and a missing time limit. 24 new fixtures. The price: a wanted change of these three jobs is made in two files.
-@@ -7840,3 +8337,1365 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
+@@ -7840,3 +8337,1371 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
  - TUI05 plan: a full `pnpm verify` that ends with exit 1 counts for a step only when `node autobuild/steps/tui05-checks.mjs verified <step>` says so: only `pnpm test` failed, at least 60,000 tests ran without an unhandled error, every failed test is on the list in that script by file and title, none is in a package whose product code the step changed, and each red file passes alone. The list: `inbox/send/window.test.ts` (KINB5, "through the job"), `inbox/ai/kpi.test.ts` (KINB9), `csv/csv-reporting.test.ts`, `ads-wire-tiktok` (`createAdGroup reads … damaged answers`, `harden/files.test.ts` with its 1 s bounds), `runtime/test/feed.test.ts` ("the poller: timing"), `permissions/test/matrix/scopes.test.ts` and `db/test/contract/sql-isolation.test.ts`. The last two only when a time limit was reached, and never in S03, S06, S12, S12b, S23, S24, S27 and S28. Why: these go red under load on this machine without a change of theirs; no test, limit or check is changed.
  - TUI05 plan: `views.core`, `records.formulas` and `ai.builder` are on in the seeded workspace globex and off in acme, where "without the function" is tested; they stay in no plan. The recalculation of 3,000 records is proven by a server test, not in the browser (QU05.37), because the browser suite has room for 100 s from this track.
  - TUI05 plan: a starting value in a new record is, first that applies: typed, copied (`copyFrom`), the block's own `defaults`, the formula default (ruling of the chain session, 23 December 2026).
@@ -152058,6 +152268,12 @@ index 325cea62f..43a347222 100644
 +- TUI05S07: a field of a type the list does not know is shown but not sorted or totalled by, and the filter offers only "is empty" and "is not empty" for it.
 +- TUI05S07 review: when a `job` field stops being calculated the list reads its rows again once (`useReadWhenReady`): the cell then shows the row's own value, and the rows in memory still hold the one from before the calculation (up to 30 seconds without the change feed).
 +- TUI05S07 review: `FieldValue` (one branch outside "Owns") shows a value of a field type it does not know as text, as `printValue` does; before, the cell was blank. `multiReference` and `attachment` stay blank as they were.
++- TUI05S12: `BlockDefinition.data` has a fourth, optional parameter `views` (`packages/blocks/src/contract.ts`), so that a page's prefetch asks what a block with a saved view then asks; additive, no contract test changed.
++- TUI05S12: a list that names a view the reader is not given says so before it looks at the record type, so also when the type is not readable.
++- TUI05S12: the reader's own filter is joined with `joinFilters` too, in lists without a view as well: over 100 conditions still go, and one too large with the list's says so with a new text (`records:list.filterTooLarge`) and a button that takes it away; before, it was sent and refused.
++- TUI05S12: a screen of the assistant takes no `viewId` (`SCREEN_REFS`: `refused`) and its list still needs a column (`judgeBlock`, `get_blocks`), because the list's JSON schema no longer says so. Rejected: letting a screen name a view, which needs the probe and the cut to follow the view.
++- TUI05S12: with the list at version 2 a list of version 1 in a stored screen of the assistant is cut until a migration is written on the server (`docs/HOWTO.md`, "Let a block be used in a screen"); none is written here.
++- TUI05S12: the settings form lets the last column of a list go (it may come from a view) and then says "a list needs a column or a saved view"; until S15 the setting "Saved view" is a plain text box there.
 diff --git a/docs/HOWTO.md b/docs/HOWTO.md
 index 61d957353..127d99e6e 100644
 --- a/docs/HOWTO.md
@@ -183951,10 +184167,10 @@ index 580c5a9dd..de1252a3a 100644
      .map((f) => f.ref);
  }
 diff --git a/packages/blocks/src/blocks/list/Component.tsx b/packages/blocks/src/blocks/list/Component.tsx
-index a29a80286..ff3589407 100644
+index a29a80286..37b1ab1d6 100644
 --- a/packages/blocks/src/blocks/list/Component.tsx
 +++ b/packages/blocks/src/blocks/list/Component.tsx
-@@ -16,11 +16,35 @@ import {
+@@ -16,19 +16,45 @@ import {
    TableRow,
  } from '@erp/ui';
  import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table';
@@ -183989,11 +184205,22 @@ index a29a80286..ff3589407 100644
 +  usePageScope,
 +  useRecords,
 +  useTotals,
++  useView,
 +} from '../../hooks.ts';
++import { listWithView } from '../view.ts';
  import { CsvTools } from './CsvTools.tsx';
  import { FilterEditor } from './FilterEditor.tsx';
  import {
-@@ -62,6 +86,21 @@ function cellValue(row: RecordRow, field: ListField): StoredValue | undefined {
+-  andExpr,
+   bindScope,
+   fieldOf,
+   filterableFields,
+   isSortable,
++  joinFilters,
+   knownSort,
+   type ListField,
+   nextSort,
+@@ -62,32 +88,109 @@ function cellValue(row: RecordRow, field: ListField): StoredValue | undefined {
    return typeof v === 'string' || typeof v === 'number' ? v : undefined;
  }
  
@@ -184012,12 +184239,103 @@ index a29a80286..ff3589407 100644
 +  );
 +}
 +
++/** The list in place of its records: why it shows none. It is no error the reader can act on. */
++function Notice({ id, state, text }: { id: string; state?: string; text: string }) {
++  return (
++    <section
++      data-slot="list-block"
++      data-block-id={id}
++      data-view-state={state}
++      className="text-muted-foreground"
++    >
++      {text}
++    </section>
++  );
++}
++
++/**
++ * The list with its saved view, when it names one: the view's filter, sort and columns in the
++ * place of its own. Without the view nothing is asked, never the list without the view's filter.
++ */
  export default function ListBlock(props: BlockProps<ListSettings>) {
    const { t } = useTranslation('records');
    const { recordTypes } = usePageScope();
-@@ -88,6 +127,10 @@ function ListView({
+-  const type = recordTypes.find((x) => x.id === props.settings.typeId);
+-  if (!type) {
++  const { id, settings } = props;
++  const view = useView(settings.viewId ?? '');
++  const type = recordTypes.find((x) => x.id === settings.typeId);
++  const shown = useMemo(
++    () => (view ? listWithView(settings, view, type) : { settings }),
++    [settings, view, type],
++  );
++  if (settings.viewId !== undefined && !view) {
++    return <Notice id={id} state="unavailable" text={t('view.unavailable')} />;
++  }
++  if (!type) return <Notice id={id} text={t('list.unavailable')} />;
++  if ('problem' in shown) {
++    return shown.problem === 'mismatch' ? (
++      <Notice id={id} text={t('list.unavailable')} />
++    ) : (
++      <Notice id={id} state="too-complex" text={t('view.tooComplex')} />
++    );
++  }
++  return <FilteredList {...props} settings={shown.settings} type={type} />;
++}
++
++interface ListViewProps extends BlockProps<ListSettings> {
++  type: ResolvedRecordType;
++  /** The list's own filter and the reader's, joined. */
++  filter: Expr | undefined;
++  userFilter: Expr | undefined;
++  setUserFilter(filter: Expr | undefined): void;
++}
++
++/** The list with the reader's own filter; the two too large together are said and never sent. */
++function FilteredList(props: Omit<ListViewProps, 'filter' | 'userFilter' | 'setUserFilter'>) {
++  const { t } = useTranslation('records');
++  const { scope } = usePageScope();
++  const [userFilter, setUserFilter] = useState<Expr | undefined>(undefined);
++  const filter = joinFilters(bindScope(props.settings.filter, scope), userFilter);
++  if (filter !== 'too_complex') {
+     return (
+-      <section data-slot="list-block" data-block-id={props.id} className="text-muted-foreground">
+-        {t('list.unavailable')}
+-      </section>
++      <ListView {...props} filter={filter} userFilter={userFilter} setUserFilter={setUserFilter} />
+     );
+   }
+-  return <ListView {...props} type={type} />;
++  return (
++    <section data-slot="list-block" data-block-id={props.id}>
++      <p role="alert" className="text-destructive text-sm">
++        {t('list.filterTooLarge')}
++        <Button
++          type="button"
++          variant="outline"
++          size="sm"
++          className="ms-2"
++          onClick={() => setUserFilter(undefined)}
++        >
++          {t('computed.withoutFilter')}
++        </Button>
++      </p>
++    </section>
++  );
+ }
+ 
+-function ListView({
+-  id,
+-  settings,
+-  emit,
+-  type,
+-}: BlockProps<ListSettings> & { type: ResolvedRecordType }) {
++function ListView({ id, settings, emit, type, filter, userFilter, setUserFilter }: ListViewProps) {
+   const { t, i18n } = useTranslation('records');
+   const lang = i18n.language;
+-  const { scope } = usePageScope();
    const [userSort, setUserSort] = useState<RecordSort | null>(null);
-   const [userFilter, setUserFilter] = useState<Expr | undefined>(undefined);
+-  const [userFilter, setUserFilter] = useState<Expr | undefined>(undefined);
    const [filterOpen, setFilterOpen] = useState(false);
 +  // A new key starts the filter editor empty.
 +  const [filterKey, setFilterKey] = useState(0);
@@ -184026,7 +184344,7 @@ index a29a80286..ff3589407 100644
  
    const shown: Shown[] = useMemo(
      () =>
-@@ -98,8 +141,8 @@ function ListView({
+@@ -98,17 +201,21 @@ function ListView({
      [settings.columns, type],
    );
    const sort: RecordSort[] = useMemo(
@@ -184035,9 +184353,10 @@ index a29a80286..ff3589407 100644
 +    () => (userSort ? [userSort] : knownSort(type, settings.sort, modes)),
 +    [userSort, settings.sort, type, modes],
    );
-   const filter = andExpr(bindScope(settings.filter, scope), userFilter);
+-  const filter = andExpr(bindScope(settings.filter, scope), userFilter);
    const records = useRecords({
-@@ -108,7 +151,12 @@ function ListView({
+     typeId: type.id,
+     ...(filter ? { filter } : {}),
      sort,
      limit: settings.pageSize,
    });
@@ -184051,7 +184370,7 @@ index a29a80286..ff3589407 100644
  
    const columns = useMemo(
      () =>
-@@ -119,7 +167,7 @@ function ListView({
+@@ -119,7 +226,7 @@ function ListView({
              const label = field.system
                ? t(`list.system.${field.ref}`)
                : pickText(field.name ?? {}, lang) || field.ref;
@@ -184060,7 +184379,7 @@ index a29a80286..ff3589407 100644
              const dir = sort[0]?.field === field.ref ? sort[0].dir : undefined;
              return (
                <button
-@@ -134,11 +182,11 @@ function ListView({
+@@ -134,11 +241,11 @@ function ListView({
              );
            },
            cell: ({ row }) => (
@@ -184074,7 +184393,7 @@ index a29a80286..ff3589407 100644
    );
    const table = useTable({
      features,
-@@ -157,7 +205,7 @@ function ListView({
+@@ -157,7 +264,7 @@ function ListView({
    const canCreate = type.access.create.allow;
    const csv = useCsv();
    const canImport = type.access.create.allow || type.access.update.allow;
@@ -184083,7 +184402,7 @@ index a29a80286..ff3589407 100644
  
    return (
      <section data-slot="list-block" data-block-id={id} className="flex flex-col gap-2">
-@@ -193,55 +241,89 @@ function ListView({
+@@ -193,55 +300,89 @@ function ListView({
          </div>
        ) : null}
        {settings.userFilter && filterOpen ? (
@@ -184220,7 +184539,7 @@ index a29a80286..ff3589407 100644
        {records.hasMore ? (
          <div>
            <Button type="button" variant="outline" size="sm" onClick={records.loadMore}>
-@@ -249,6 +331,11 @@ function ListView({
+@@ -249,6 +390,11 @@ function ListView({
            </Button>
          </div>
        ) : null}
@@ -184232,7 +184551,7 @@ index a29a80286..ff3589407 100644
      </section>
    );
  }
-@@ -257,12 +344,20 @@ function ListStatus({
+@@ -257,12 +403,20 @@ function ListStatus({
    status,
    count,
    error,
@@ -184254,7 +184573,7 @@ index a29a80286..ff3589407 100644
    if (status === 'pending') {
      return <p className="text-muted-foreground text-sm">{t('list.loading')}</p>;
    }
-@@ -294,9 +389,10 @@ function TotalsRow({
+@@ -294,9 +448,10 @@ function TotalsRow({
    shown: readonly Shown[];
    label: string;
  }) {
@@ -184266,7 +184585,7 @@ index a29a80286..ff3589407 100644
    const values = totals.groups[0]?.values ?? [];
    const show = (v: number | null | MeasureMoney[] | undefined): string => {
      if (v === null || v === undefined) return '—';
-@@ -316,6 +412,13 @@ function TotalsRow({
+@@ -316,6 +471,13 @@ function TotalsRow({
                  i === firstWithout ? (
                    <span className="text-muted-foreground">{label}</span>
                  ) : null
@@ -184280,6 +184599,19 @@ index a29a80286..ff3589407 100644
                ) : totals.status === 'success' ? (
                  show(values[at])
                ) : (
+diff --git a/packages/blocks/src/blocks/list/definition.ts b/packages/blocks/src/blocks/list/definition.ts
+index 38fa65883..132cc43d6 100644
+--- a/packages/blocks/src/blocks/list/definition.ts
++++ b/packages/blocks/src/blocks/list/definition.ts
+@@ -6,7 +6,7 @@ import { type ListSettings, listSettings } from './settings.ts';
+ 
+ export const listBlock = defineBlock<ListSettings>({
+   type: 'list',
+-  version: 1,
++  version: 2,
+   feature: 'core',
+   settings: listSettings,
+   migrate: (settings) => listSettings.parse(settings),
 diff --git a/packages/blocks/src/blocks/list/filter.ts b/packages/blocks/src/blocks/list/filter.ts
 index f8d6bb58a..583fd92cf 100644
 --- a/packages/blocks/src/blocks/list/filter.ts
@@ -184305,18 +184637,33 @@ index f8d6bb58a..583fd92cf 100644
        return UUID.test(id) ? id : undefined;
      }
 diff --git a/packages/blocks/src/blocks/list/query.ts b/packages/blocks/src/blocks/list/query.ts
-index 36db34660..11173575f 100644
+index 36db34660..97409929a 100644
 --- a/packages/blocks/src/blocks/list/query.ts
 +++ b/packages/blocks/src/blocks/list/query.ts
-@@ -4,6 +4,7 @@ import type { ResolvedField, ResolvedRecordType } from '@erp/config';
- import type { Expr, ExprNode, Operand, Scope, ScopeValue } from '@erp/records/expr';
+@@ -1,10 +1,20 @@
+ // Pure helpers of the list block: what it asks the record store for, computed from its settings,
+ // the page scope and what the user chose (sort, filter). No React here.
+-import type { ResolvedField, ResolvedRecordType } from '@erp/config';
+-import type { Expr, ExprNode, Operand, Scope, ScopeValue } from '@erp/records/expr';
++import type { ResolvedField, ResolvedRecordType, ResolvedView } from '@erp/config';
++import {
++  type Expr,
++  ExprError,
++  type ExprNode,
++  type Operand,
++  parseExpr,
++  type Scope,
++  type ScopeValue,
++} from '@erp/records/expr';
  import { FIELD_TYPES, SYSTEM_FIELDS } from '@erp/records/model';
  import type { DataNeed, RecordMeasure, RecordSort, TotalsQuery } from '../../contract.ts';
 +import { type ComputedModes, queryable } from '../../fields/computed.ts';
  import type { WidgetField } from '../../fields/index.ts';
++import { listWithView } from '../view.ts';
  import type { ListColumn, ListSettings } from './settings.ts';
  
-@@ -39,11 +40,12 @@ export function fieldOf(type: ResolvedRecordType, ref: string): ListField | unde
+ type SystemName = keyof typeof SYSTEM_FIELDS;
+@@ -39,11 +49,12 @@ export function fieldOf(type: ResolvedRecordType, ref: string): ListField | unde
  
  /**
   * The fields the user may filter on: every field of the type the user sees, without those only
@@ -184332,7 +184679,7 @@ index 36db34660..11173575f 100644
      .map((f) => ({ ref: f.id, system: false, name: f.name, field: f }));
  }
  
-@@ -53,17 +55,24 @@ export function filterableFields(type: ResolvedRecordType): ListField[] {
+@@ -53,17 +64,24 @@ export function filterableFields(type: ResolvedRecordType): ListField[] {
   * draft has (a preview), or no field at all; the record store refuses a sort on a field it does
   * not know. The list block reads with
   * this sort and the prefetch of a page (`@erp/runtime`) warms the same query, so both use it.
@@ -184361,9 +184708,44 @@ index 36db34660..11173575f 100644
  }
  
  /**
-@@ -115,10 +124,15 @@ export function andExpr(a: Expr | undefined, b: Expr | undefined): Expr | undefi
+@@ -114,11 +132,50 @@ export function andExpr(a: Expr | undefined, b: Expr | undefined): Expr | undefi
+   return { v: 1, root: { op: 'and', args: [...args(a), ...args(b)] } };
  }
  
++/** Why the store would refuse `expr` (`parseExpr`, records.md §4.1, §4.8), or null when it takes it. */
++function refusal(expr: Expr): ExprError['reason'] | 'invalid' | null {
++  try {
++    parseExpr(expr);
++    return null;
++  } catch (error) {
++    return error instanceof ExprError ? error.reason : 'invalid';
++  }
++}
++
++/**
++ * Two filters joined by `and` (a view's and the block's, the list's and the reader's), or
++ * `too_complex`. `andExpr` joins `and` lists flat; when the flat list is one the store refuses
++ * although it would take the two filters (an `and` holds at most 100 arguments, records.md §4.1),
++ * the two are joined as the two arguments of one `and` instead, so two filters the store takes
++ * never become one it refuses. Only the size is judged here: a filter the store refuses for any
++ * other reason is sent, and the store's refusal is the block's error, as for a block's own filter.
++ */
++export function joinFilters(
++  a: Expr | undefined,
++  b: Expr | undefined,
++): Expr | undefined | 'too_complex' {
++  const flat = andExpr(a, b);
++  if (!flat) return flat;
++  const flatRefusal = refusal(flat);
++  if (flatRefusal === null) return flat;
++  if (flatRefusal === 'too_complex') return 'too_complex';
++  if (!a || !b) return flat;
++  const nested: Expr = { v: 1, root: { op: 'and', args: [a.root, b.root] } };
++  const nestedRefusal = refusal(nested);
++  if (nestedRefusal === null) return nested;
++  return nestedRefusal === 'too_complex' ? 'too_complex' : flat;
++}
++
  /** The measure of a column's total, or `undefined` when the column has none it can compute. */
 -export function measureOf(column: ListColumn, field?: ListField): RecordMeasure | undefined {
 +export function measureOf(
@@ -184379,7 +184761,7 @@ index 36db34660..11173575f 100644
    return { fn: column.total, field: column.field };
  }
  
-@@ -127,11 +141,12 @@ export function totalsQuery(
+@@ -127,11 +184,12 @@ export function totalsQuery(
    typeId: string,
    filter: Expr | undefined,
    columns: readonly { column: ListColumn; field?: ListField }[],
@@ -184393,6 +184775,101 @@ index 36db34660..11173575f 100644
      if (!m) continue;
      index.set(column.field, measures.length);
      measures.push(m);
+@@ -140,8 +198,25 @@ export function totalsQuery(
+   return { query: { typeId, ...(filter ? { filter } : {}), measures }, index };
+ }
+ 
+-/** What the list reads before the user changes anything (`BlockDefinition.data`). */
+-export function listNeeds(settings: ListSettings, scope: Scope): DataNeed[] {
++/**
++ * What the list reads before the user changes anything (`BlockDefinition.data`). A list that names
++ * a view reads nothing without it: when it is not among `views`, is of another record type, or its
++ * filter is too large with the list's own.
++ */
++export function listNeeds(
++  own: ListSettings,
++  scope: Scope,
++  recordTypes?: readonly ResolvedRecordType[],
++  views?: readonly ResolvedView[],
++): DataNeed[] {
++  let settings = own;
++  if (own.viewId !== undefined) {
++    const view = views?.find((v) => v.id === own.viewId);
++    const type = recordTypes?.find((t) => t.id === own.typeId);
++    const out = view && listWithView(own, view, type);
++    if (!out || 'problem' in out) return [];
++    settings = out.settings;
++  }
+   const filter = bindScope(settings.filter, scope);
+   const needs: DataNeed[] = [
+     {
+diff --git a/packages/blocks/src/blocks/list/settings.ts b/packages/blocks/src/blocks/list/settings.ts
+index 3c3dde8d2..ec5fcd919 100644
+--- a/packages/blocks/src/blocks/list/settings.ts
++++ b/packages/blocks/src/blocks/list/settings.ts
+@@ -37,24 +37,44 @@ export const listSort = z.object({
+   dir: z.enum(['asc', 'desc']).meta(label('dir', 'Direction')),
+ });
+ 
+-export const listSettings = z.object({
+-  typeId: z
+-    .string()
+-    .regex(UUID)
+-    .meta(label('typeId', 'Record type', { 'x-widget': 'recordType' })),
+-  columns: z
+-    .array(listColumn)
+-    .min(1)
+-    .max(30)
+-    .refine((cols) => new Set(cols.map((c) => c.field)).size === cols.length, {
+-      message: 'a field is shown in two columns',
+-    })
+-    .meta(label('columns', 'Columns')),
+-  filter: expr.optional().meta(label('filter', 'Filter', { 'x-widget': 'expression' })),
+-  sort: z.array(listSort).max(3).default([]).meta(label('sort', 'Sort')),
+-  pageSize: z.number().int().min(1).max(200).default(25).meta(label('pageSize', 'Rows per page')),
+-  userFilter: z.boolean().default(true).meta(label('userFilter', 'Users may filter')),
+-});
++/** `x-from-view` names the member of a view that takes the place of the setting. */
++export const listSettings = z
++  .object({
++    typeId: z
++      .string()
++      .regex(UUID)
++      .meta(label('typeId', 'Record type', { 'x-widget': 'recordType' })),
++    columns: z
++      .array(listColumn)
++      .max(30)
++      .refine((cols) => new Set(cols.map((c) => c.field)).size === cols.length, {
++        message: 'a field is shown in two columns',
++      })
++      .default([])
++      .meta(label('columns', 'Columns', { 'x-from-view': 'columns' })),
++    filter: expr.optional().meta(label('filter', 'Filter', { 'x-widget': 'expression' })),
++    sort: z
++      .array(listSort)
++      .max(3)
++      .default([])
++      .meta(label('sort', 'Sort', { 'x-from-view': 'sort' })),
++    pageSize: z.number().int().min(1).max(200).default(25).meta(label('pageSize', 'Rows per page')),
++    userFilter: z.boolean().default(true).meta(label('userFilter', 'Users may filter')),
++    viewId: z
++      .string()
++      .regex(UUID)
++      .optional()
++      .meta(label('viewId', 'Saved view', { 'x-widget': 'view' })),
++  })
++  .superRefine((s, ctx) => {
++    if (s.viewId === undefined && s.columns.length === 0) {
++      ctx.addIssue({
++        code: 'custom',
++        path: ['columns'],
++        message: 'a list needs a column or a saved view',
++      });
++    }
++  });
+ 
+ export type ListColumn = z.infer<typeof listColumn>;
+ export type ListSettings = z.infer<typeof listSettings>;
 diff --git a/packages/blocks/src/blocks/tabs/Component.tsx b/packages/blocks/src/blocks/tabs/Component.tsx
 index 3f357ad84..7fd8c7a69 100644
 --- a/packages/blocks/src/blocks/tabs/Component.tsx
@@ -184605,11 +185082,113 @@ index 157830e42..e19715f06 100644
    const lines = options?.answer
      ? source.split(ANY_BREAK)
      : source.replaceAll('\r\n', '\n').split('\n');
+diff --git a/packages/blocks/src/blocks/view.ts b/packages/blocks/src/blocks/view.ts
+new file mode 100644
+index 000000000..9a99c5521
+--- /dev/null
++++ b/packages/blocks/src/blocks/view.ts
+@@ -0,0 +1,88 @@
++// A saved view in a block (docs/design/part-09.md 2.37): each function gives the ordinary settings
++// the block then reads and draws with, so its queries, totals, export and prefetch all follow the
++// view without knowing it. The view wins; what it leaves open comes from the block's own settings.
++// Every other member of the settings is handed on as it is. Pure: no React, no argument changed.
++import type { ResolvedRecordType, ResolvedView } from '@erp/config';
++import type { RecordSort } from '../contract.ts';
++import type { BoardSettings } from './board/settings.ts';
++import type { ChartSettings } from './chart/settings.ts';
++import type { FigureSettings } from './figure/settings.ts';
++import { joinFilters } from './list/query.ts';
++import type { ListColumn, ListSettings } from './list/settings.ts';
++
++/**
++ * The settings with the view in them, or why the block must ask for nothing: the view is of
++ * another record type (`mismatch`), or its filter and the block's are too large together
++ * (`too_complex`).
++ */
++export type WithView<S> = { settings: S } | { problem: 'mismatch' | 'too_complex' };
++
++/** What a board reads with: a view's sort is no setting of the board itself. */
++export type BoardQuery = BoardSettings & { sort?: RecordSort[] };
++
++/** How many fields a list shows when neither the view nor the block names a column. */
++const DEFAULT_COLUMNS = 6;
++
++/** The two filters joined, with the block's own members; the part every block shares. */
++function base<S extends { typeId: string; filter?: ListSettings['filter'] }>(
++  s: S,
++  v: ResolvedView,
++): WithView<S> {
++  if (v.typeId !== s.typeId) return { problem: 'mismatch' };
++  const filter = joinFilters(v.filter, s.filter);
++  if (filter === 'too_complex') return { problem: 'too_complex' };
++  return { settings: filter ? { ...s, filter } : { ...s } };
++}
++
++/**
++ * The column of a field the view names. It closes with the view's first sum or average of the
++ * field; the measures of a view with a grouping are those of its groups, not of the whole list.
++ */
++function columnOf(v: ResolvedView, field: string): ListColumn {
++  if (v.groupBy) return { field };
++  for (const m of v.measures ?? []) {
++    if (m.fn !== 'count' && m.field === field) return { field, total: m.fn };
++  }
++  return { field };
++}
++
++/** The view's filter, sort and columns; without columns anywhere, the first fields of `type`. */
++export function listWithView(
++  s: ListSettings,
++  v: ResolvedView,
++  type?: ResolvedRecordType,
++): WithView<ListSettings> {
++  const out = base(s, v);
++  if ('problem' in out) return out;
++  const { settings } = out;
++  if (v.sort) settings.sort = v.sort.map((x) => ({ ...x }));
++  if (v.columns) settings.columns = v.columns.map((field) => columnOf(v, field));
++  else if (s.columns.length === 0) {
++    settings.columns = (type?.fields ?? []).slice(0, DEFAULT_COLUMNS).map((f) => ({ field: f.id }));
++  }
++  return out;
++}
++
++/** The view's filter and sort; the column field, the card and the sum stay the board's. */
++export function boardWithView(s: BoardSettings, v: ResolvedView): WithView<BoardQuery> {
++  const out = base<BoardQuery>(s, v);
++  if ('settings' in out && v.sort) out.settings.sort = v.sort.map((x) => ({ ...x }));
++  return out;
++}
++
++/** The view's filter, first grouping and first measure; a second grouping is not drawn. */
++export function chartWithView(s: ChartSettings, v: ResolvedView): WithView<ChartSettings> {
++  const out = base(s, v);
++  if ('settings' in out) {
++    if (v.groupBy) out.settings.groupBy = { ...v.groupBy };
++    if (v.measures?.[0]) out.settings.measure = { ...v.measures[0] };
++  }
++  return out;
++}
++
++/** The view's filter and first measure. */
++export function figureWithView(s: FigureSettings, v: ResolvedView): WithView<FigureSettings> {
++  const out = base(s, v);
++  if ('settings' in out && v.measures?.[0]) out.settings.measure = { ...v.measures[0] };
++  return out;
++}
 diff --git a/packages/blocks/src/contract.ts b/packages/blocks/src/contract.ts
-index ec87707da..763eef8b8 100644
+index ec87707da..e2e662568 100644
 --- a/packages/blocks/src/contract.ts
 +++ b/packages/blocks/src/contract.ts
-@@ -132,6 +132,11 @@ export interface PrintContext {
+@@ -8,6 +8,7 @@ import {
+   type FeatureKey,
+   isFeatureKey,
+   type ResolvedRecordType,
++  type ResolvedView,
+ } from '@erp/config';
+ import type { Expr, Operand, Scope, ScopeValue } from '@erp/records/expr';
+ import type { RecordRow } from '@erp/records/model';
+@@ -132,6 +133,11 @@ export interface PrintContext {
    list?(query: RecordsQuery): readonly RecordRow[];
    /** The label of a referenced record, when it was loaded. */
    label(typeId: string, id: string): string | undefined;
@@ -184621,6 +185200,25 @@ index ec87707da..763eef8b8 100644
    /** A text of the `records` catalog. */
    t(key: string): string;
  }
+@@ -152,9 +158,16 @@ export interface BlockDefinition<S> {
+   /**
+    * The data the block reads; each need names `source: 'records'`. `recordTypes`, when the
+    * caller has them, are the record types the user sees (a block that types a range by its
+-   * field needs them); a block that needs them declares nothing without them.
++   * field needs them); a block that needs them declares nothing without them. `views`, when the
++   * caller has them, are the views the user is given: a block that names a view (`viewId`) reads
++   * what that view says, and declares nothing without it.
+    */
+-  data?(settings: S, scope: Scope, recordTypes?: readonly ResolvedRecordType[]): DataNeed[];
++  data?(
++    settings: S,
++    scope: Scope,
++    recordTypes?: readonly ResolvedRecordType[],
++    views?: readonly ResolvedView[],
++  ): DataNeed[];
+   /** The events a node may bind to an `Action` (`on`); unique names. */
+   events?: readonly string[];
+   /** Child blocks: one list (`'children'`) or named slots. */
 diff --git a/packages/blocks/src/fields/ComputedValue.tsx b/packages/blocks/src/fields/ComputedValue.tsx
 new file mode 100644
 index 000000000..3a26de25f
@@ -185178,10 +185776,16 @@ index 60337f7f9..6243fbc7c 100644
    updateRecord(
      typeId: string,
 diff --git a/packages/blocks/src/index.ts b/packages/blocks/src/index.ts
-index 4aeb9ef36..500863f57 100644
+index 4aeb9ef36..eed4a83f5 100644
 --- a/packages/blocks/src/index.ts
 +++ b/packages/blocks/src/index.ts
-@@ -14,5 +14,6 @@ export * from './contract.ts';
+@@ -9,10 +9,11 @@ export {
+   type PlaceholderReason,
+   preloadBlock,
+ } from './Boundary.tsx';
+-export { andExpr, bindScope, knownSort } from './blocks/list/query.ts';
++export { andExpr, bindScope, joinFilters, knownSort } from './blocks/list/query.ts';
+ export * from './contract.ts';
  export * from './fields/index.ts';
  export * from './hooks.ts';
  export * from './registry.ts';
@@ -187815,7 +188419,7 @@ index 000000000..32b2ffd4d
 +  });
 +});
 diff --git a/packages/blocks/test/list/definition.test.ts b/packages/blocks/test/list/definition.test.ts
-index 11de1de4c..d355a6ec5 100644
+index 11de1de4c..9fee543bc 100644
 --- a/packages/blocks/test/list/definition.test.ts
 +++ b/packages/blocks/test/list/definition.test.ts
 @@ -17,6 +17,7 @@ import {
@@ -187826,7 +188430,57 @@ index 11de1de4c..d355a6ec5 100644
    nextSort,
    totalsQuery,
  } from '../../src/blocks/list/query.ts';
-@@ -228,4 +229,40 @@ describe('list block queries', () => {
+@@ -83,6 +84,49 @@ describe('list block definition', () => {
+     expect(migrateNode(listBlock, node).settings.pageSize).toBe(25);
+   });
+ 
++  it('is of version 2 and opens a full version 1 node with its settings as they are (QU05.40)', () => {
++    expect(listBlock.version).toBe(2);
++    const settings = {
++      typeId: TYPE,
++      columns: [{ field: TITLE, total: 'count' }, { field: QTY }],
++      filter: pageItem,
++      sort: [{ field: QTY, dir: 'desc' }],
++      pageSize: 10,
++      userFilter: false,
++    };
++    const opened = migrateNode(listBlock, { id: TITLE, type: 'list', v: 1, settings });
++    expect(opened.settings).toEqual(settings);
++    expect(opened.v).toBe(2);
++    expect(() => migrateNode(listBlock, { id: TITLE, type: 'list', v: 3, settings })).toThrow();
++  });
++
++  it('takes a saved view in place of columns, and refuses a list with neither (QU05.40)', () => {
++    const ok = (s: unknown) => listBlock.settings.safeParse(s).success;
++    expect(ok({ typeId: TYPE, viewId: STATUS })).toBe(true);
++    expect(ok({ typeId: TYPE, viewId: STATUS, columns: [] })).toBe(true);
++    expect(ok({ ...minimal, viewId: STATUS })).toBe(true);
++    expect(ok({ typeId: TYPE })).toBe(false);
++    expect(ok({ ...minimal, viewId: 'open_items' })).toBe(false);
++    expect(ok({ ...minimal, viewId: '' })).toBe(false);
++    const issues = listBlock.settings.safeParse({ typeId: TYPE, columns: [] }).error?.issues;
++    expect(issues?.map((i) => i.path)).toEqual([['columns']]);
++  });
++
++  it('names for the settings form what a view supplies, with the view as the last setting', () => {
++    const { properties } = settingsJsonSchema(listBlock) as {
++      properties: Record<string, Record<string, unknown>>;
++    };
++    const from = Object.entries(properties).flatMap(([key, prop]) =>
++      prop['x-from-view'] === undefined ? [] : [[key, prop['x-from-view']]],
++    );
++    expect(from).toEqual([
++      ['columns', 'columns'],
++      ['sort', 'sort'],
++    ]);
++    expect(Object.keys(properties).at(-1)).toBe('viewId');
++    expect(properties.viewId?.['x-widget']).toBe('view');
++  });
++
+   it('declares the page it reads and the totals, with the page state bound', () => {
+     const settings = listBlock.settings.parse({
+       typeId: TYPE,
+@@ -228,4 +272,40 @@ describe('list block queries', () => {
      expect(fieldOf(type, '0190a2c4-0000-7000-8000-000000000015')).toBeUndefined();
      expect(fieldOf(type, 'createdAt')?.field.type).toBe('dateTime');
    });
@@ -187867,6 +188521,40 @@ index 11de1de4c..d355a6ec5 100644
 +    expect(knownSort(type, stored, {})).toEqual(stored);
 +  });
  });
+diff --git a/packages/blocks/test/list/helpers.tsx b/packages/blocks/test/list/helpers.tsx
+index f39effc95..6f0c262ec 100644
+--- a/packages/blocks/test/list/helpers.tsx
++++ b/packages/blocks/test/list/helpers.tsx
+@@ -1,6 +1,6 @@
+ // A page runtime for the list block's tests: records of one type served from memory, with every
+ // query the block makes recorded.
+-import type { ResolvedField, ResolvedRecordType } from '@erp/config';
++import type { ResolvedField, ResolvedRecordType, ResolvedView } from '@erp/config';
+ import type { RecordRow } from '@erp/records/model';
+ import { act } from 'react';
+ import { vi } from 'vitest';
+@@ -91,7 +91,12 @@ export interface ListRuntime {
+ }
+ 
+ export function listRuntime(
+-  options: { type?: ResolvedRecordType; page?: PageScope['scope']['page'] } = {},
++  options: {
++    type?: ResolvedRecordType;
++    page?: PageScope['scope']['page'];
++    /** The views the user is given; absent: a runtime without views. */
++    views?: readonly ResolvedView[];
++  } = {},
+ ): ListRuntime {
+   const unused = (): never => {
+     throw new Error('not used by the list block');
+@@ -141,6 +146,7 @@ export function listRuntime(
+     useRecord: unused,
+     useAction: unused,
+     usePageScope: () => scope,
++    ...(options.views ? { views: options.views } : {}),
+   };
+   return out;
+ }
 diff --git a/packages/blocks/test/screen-settings.test.ts b/packages/blocks/test/screen-settings.test.ts
 new file mode 100644
 index 000000000..d6fe88eb1
@@ -188055,6 +188743,580 @@ index 000000000..ac9b537ea
 +        children: [{ kind: 'link', href: 'tel:1', children: [{ kind: 'text', text: 'a' }] }],
 +      },
 +    ]);
++  });
++});
+diff --git a/packages/blocks/test/view/list.test.tsx b/packages/blocks/test/view/list.test.tsx
+new file mode 100644
+index 000000000..225825b6b
+--- /dev/null
++++ b/packages/blocks/test/view/list.test.tsx
+@@ -0,0 +1,265 @@
++// The list block with a saved view (QU05.40, .42 to .45): the view's filter, sort and columns, on top
++// of which the reader sorts, filters, totals and exports; and without the view a text and no query
++// at all. The runtime is the fake of the list's tests, which records every query.
++import type { BlockNode, ResolvedView } from '@erp/config';
++import type { Expr, ExprNode } from '@erp/records/expr';
++import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  BlockBoundary,
++  type BlockRegistry,
++  BlockRuntimeContext,
++  type CsvTransfer,
++  createRegistry,
++  registerStandardBlocks,
++} from '../../src';
++import { listBlock } from '../../src/blocks/list/definition.ts';
++import { FILTER_DELAY_MS } from '../../src/blocks/list/FilterEditor.tsx';
++import { type Mounted, mount } from '../contract/helpers.tsx';
++import {
++  click,
++  type ListRuntime,
++  listRuntime,
++  PRICE,
++  QTY,
++  STATUS,
++  setValue,
++  TITLE,
++  TYPE,
++  wait,
++} from '../list/helpers.tsx';
++
++const NODE_ID = '0190a2c4-0000-7000-8000-0000000000b1';
++const VIEW = '0190a2c4-0000-7000-8000-0000000000c1';
++const OTHER = '0190a2c4-0000-7000-8000-000000000002';
++const NOT_GIVEN = 'This view is not available to you';
++const NO_LIST = 'This list is not available.';
++const TOO_LARGE = 'The filter of this view and the filter of this block are too large together.';
++
++const eq = (field: string, value: string | number): ExprNode => ({
++  op: 'eq',
++  left: { field },
++  right: { value },
++});
++const and = (...args: ExprNode[]): Expr => ({ v: 1, root: { op: 'and', args } });
++const many = (count: number): Expr =>
++  and(...Array.from({ length: count }, (_, i) => eq(TITLE, `x${i}`)));
++
++const OPEN = eq(STATUS, 'open');
++const FEW = eq(QTY, 3);
++const viewOf = (over: Partial<ResolvedView> = {}): ResolvedView => ({
++  id: VIEW,
++  key: 'open_items',
++  name: { en: 'Open items' },
++  typeId: TYPE,
++  filter: { v: 1, root: OPEN },
++  sort: [{ field: PRICE, dir: 'desc' }],
++  columns: [TITLE, QTY],
++  measures: [{ fn: 'sum', field: QTY }],
++  ...over,
++});
++const settings = {
++  typeId: TYPE,
++  columns: [{ field: STATUS, total: 'count' }],
++  filter: { v: 1, root: FEW },
++  sort: [{ field: TITLE, dir: 'asc' }],
++  pageSize: 10,
++  viewId: VIEW,
++};
++const withoutView = Object.fromEntries(
++  Object.entries(settings).filter(([key]) => key !== 'viewId'),
++);
++
++let host: Mounted;
++let registry: BlockRegistry;
++let rt: ListRuntime;
++const exported = vi.fn<CsvTransfer['exportCsv']>();
++const csv = { exportCsv: exported, importCsv: vi.fn() } as unknown as CsvTransfer;
++
++beforeAll(async () => {
++  await listBlock.component();
++});
++beforeEach(() => {
++  host = mount();
++  registry = createRegistry();
++  registerStandardBlocks(registry);
++  exported.mockReset();
++  exported.mockResolvedValue({ csv: '', rows: 0, truncated: false });
++});
++afterEach(() => {
++  host.unmount();
++  vi.restoreAllMocks();
++});
++
++async function draw(runtime: ListRuntime, s: Record<string, unknown>, v = 2) {
++  const node = { id: NODE_ID, type: 'list', v, settings: s } as BlockNode;
++  await host.render(
++    <BlockRuntimeContext.Provider value={runtime.runtime}>
++      <BlockBoundary registry={registry} node={node} emit={() => {}} />
++    </BlockRuntimeContext.Provider>,
++  );
++  for (let i = 0; i < 100 && !q('[data-slot="list-block"]'); i++) await wait(10);
++}
++async function show(
++  views: readonly ResolvedView[] | undefined,
++  s: Record<string, unknown> = settings,
++  v = 2,
++) {
++  rt = listRuntime(views ? { views } : {});
++  rt.runtime.csv = csv;
++  await draw(rt, s, v);
++}
++const q = (sel: string) => host.host.querySelector(sel);
++const all = (sel: string) => [...host.host.querySelectorAll(sel)];
++const heads = () => all('thead th').map((e) => e.textContent?.trim());
++const button = (name: string) =>
++  all('button').find((b) => b.textContent?.trim() === name) as HTMLButtonElement | undefined;
++/** The list says `text`, offers nothing, and has asked for nothing. */
++const expectNothingAsked = (text: string) => {
++  expect(q('[data-slot="list-block"]')?.textContent).toBe(text);
++  expect(all('table, button, input, select')).toHaveLength(0);
++  expect(rt.records).toEqual([]);
++  expect(rt.totals).toEqual([]);
++  expect(exported).not.toHaveBeenCalled();
++};
++
++async function filterBy(value: string) {
++  await click(button('Filter'));
++  await click(button('Add condition'));
++  await setValue(q('.rule-fields'), QTY);
++  await setValue(q('.rule-operators'), 'gt');
++  await setValue(q('.rule-value'), value);
++  await wait(FILTER_DELAY_MS + 50);
++}
++
++describe('a list with a saved view', () => {
++  it('QU05.40: a stored version 1 list draws and asks as it did, whatever views there are', async () => {
++    const asked = {
++      typeId: TYPE,
++      filter: { v: 1, root: FEW },
++      sort: [{ field: TITLE, dir: 'asc' }],
++      limit: 10,
++    };
++    for (const views of [undefined, [viewOf()]]) {
++      await show(views, withoutView, 1);
++      expect(heads()).toEqual(['Status']);
++      expect(rt.records.at(-1)).toEqual(asked);
++      expect(rt.totals.at(-1)).toEqual({
++        typeId: TYPE,
++        filter: { v: 1, root: FEW },
++        measures: [{ fn: 'count' }],
++      });
++    }
++  });
++
++  it('QU05.40: takes the filter, sort and columns of its view', async () => {
++    await show([viewOf({ id: OTHER, columns: [PRICE] }), viewOf()]);
++    expect(heads()).toEqual(['Title', 'Quantity']);
++    expect(all('tbody tr')).toHaveLength(3);
++    for (const query of rt.records) {
++      expect(query).toEqual({
++        typeId: TYPE,
++        filter: and(OPEN, FEW),
++        sort: [{ field: PRICE, dir: 'desc' }],
++        limit: 10,
++      });
++    }
++  });
++
++  it('QU05.40: shows the first fields of the type when neither it nor its view names a column', async () => {
++    const { columns: _columns, ...bare } = viewOf();
++    await show([bare], { typeId: TYPE, viewId: VIEW });
++    expect(heads()).toEqual(['Title', 'Quantity', 'Price↓', 'Status']);
++  });
++
++  it('QU05.42: says so when the reader is not given the view, and asks for nothing', async () => {
++    for (const views of [undefined, [], [viewOf({ id: OTHER })]]) {
++      await show(views);
++      expectNothingAsked(NOT_GIVEN);
++      const section = q('[data-slot="list-block"]');
++      expect(section?.getAttribute('data-view-state')).toBe('unavailable');
++      expect(section?.getAttribute('role')).toBeNull();
++    }
++    // Also a reader who may not read the record type is told of the view.
++    rt = listRuntime({ views: [] });
++    await draw(rt, { ...settings, typeId: OTHER });
++    expectNothingAsked(NOT_GIVEN);
++  });
++
++  it('QU05.42: stops asking when the view is taken away, and never asks without its filter', async () => {
++    await show([viewOf()]);
++    expect(rt.records.length).toBeGreaterThan(0);
++    const later = listRuntime({ views: [] });
++    await draw(later, settings);
++    rt = later;
++    expectNothingAsked(NOT_GIVEN);
++  });
++
++  it('QU05.43: a view of another record type is the list that is not available, without a query', async () => {
++    await show([viewOf({ typeId: OTHER })]);
++    expectNothingAsked(NO_LIST);
++  });
++
++  it('QU05.45: two filters too large together are said, without a query', async () => {
++    const own = { ...settings, filter: many(100) };
++    await show([viewOf({ filter: many(100) })], own);
++    expectNothingAsked(TOO_LARGE);
++    // 60 and 60 are not: more than an `and` holds, joined as two.
++    await show([viewOf({ filter: many(60) })], { ...settings, filter: many(60) });
++    expect(rt.records.at(-1)?.filter).toEqual(and(many(60).root, many(60).root));
++    expect(rt.totals.at(-1)?.filter).toEqual(and(many(60).root, many(60).root));
++  });
++
++  it('QU05.44: column totals work on the filter of the view', async () => {
++    await show([viewOf()]);
++    expect(q('[data-slot="list-totals"]')).not.toBeNull();
++    for (const query of rt.totals) {
++      expect(query).toEqual({
++        typeId: TYPE,
++        filter: and(OPEN, FEW),
++        measures: [{ fn: 'sum', field: QTY }],
++      });
++    }
++  });
++
++  it('QU05.44: the sort of the reader, "Load more" and the export keep the filter of the view', async () => {
++    await show([viewOf()]);
++    await click(button('Title'));
++    const sort = [{ field: TITLE, dir: 'asc' }];
++    expect(rt.records.at(-1)).toEqual({ typeId: TYPE, filter: and(OPEN, FEW), sort, limit: 10 });
++    await click(button('Load more'));
++    expect(rt.loadMore).toHaveBeenCalledTimes(1);
++    Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} });
++    await click(q('[data-slot="csv-export"]'));
++    await wait(10);
++    expect(exported.mock.calls).toEqual([[{ typeId: TYPE, filter: and(OPEN, FEW), sort }]]);
++  });
++
++  it('QU05.44: the filter of the reader comes on top of the two', async () => {
++    await show([viewOf()]);
++    await filterBy('25');
++    const more: ExprNode = { op: 'gt', left: { field: QTY }, right: { value: 25 } };
++    expect(rt.records.at(-1)?.filter).toEqual(and(OPEN, FEW, more));
++    expect(rt.totals.at(-1)?.filter).toEqual(and(OPEN, FEW, more));
++    for (const query of [...rt.records, ...rt.totals]) {
++      expect(JSON.stringify(query.filter)).toContain(JSON.stringify(OPEN));
++    }
++  });
++
++  it('QU05.45: a filter of the reader that is too large with the others is said and never sent', async () => {
++    // The two alone are of the most nodes the store takes.
++    const both = [many(99).root, many(98).root];
++    await show([viewOf({ filter: many(99) })], { ...settings, filter: many(98) });
++    expect(rt.records.at(-1)?.filter).toEqual(and(...both));
++    await filterBy('25');
++    expect(q('[role="alert"]')?.textContent).toContain(
++      'This filter is too large together with the filter of the list.',
++    );
++    expect(q('table')).toBeNull();
++    const asked = [...rt.records, ...rt.totals];
++    for (const query of asked) expect(query.filter).toEqual(and(...both));
++    await click(button('Show without the filter'));
++    expect(all('tbody tr')).toHaveLength(3);
++    expect(rt.records.length + rt.totals.length).toBeGreaterThan(asked.length);
++    expect(rt.records.at(-1)?.filter).toEqual(and(...both));
++  });
++});
+diff --git a/packages/blocks/test/view/with-view.test.ts b/packages/blocks/test/view/with-view.test.ts
+new file mode 100644
+index 000000000..2f379264f
+--- /dev/null
++++ b/packages/blocks/test/view/with-view.test.ts
+@@ -0,0 +1,297 @@
++// A saved view turned into a block's ordinary settings (`…WithView`, blocks/view.ts) and the filters
++// joined by `joinFilters`: what comes from the view, what stays the block's, and when there is
++// nothing to read with.
++import type { ResolvedRecordType, ResolvedView } from '@erp/config';
++import { EXPR_MAX_NODES, type Expr, type ExprNode, parseExpr } from '@erp/records/expr';
++import { describe, expect, it } from 'vitest';
++import { joinFilters } from '../../src';
++import type { BoardSettings } from '../../src/blocks/board/settings.ts';
++import type { ChartSettings } from '../../src/blocks/chart/settings.ts';
++import type { FigureSettings } from '../../src/blocks/figure/settings.ts';
++import { listNeeds } from '../../src/blocks/list/query.ts';
++import { type ListSettings, listSettings } from '../../src/blocks/list/settings.ts';
++import {
++  boardWithView,
++  chartWithView,
++  figureWithView,
++  listWithView,
++} from '../../src/blocks/view.ts';
++import { itemType, PRICE, QTY, STATUS, TITLE, TYPE } from '../list/helpers.tsx';
++
++const VIEW = '0190a2c4-0000-7000-8000-0000000000c1';
++const OTHER = '0190a2c4-0000-7000-8000-000000000002';
++const eq = (field: string, value: string | number): ExprNode => ({
++  op: 'eq',
++  left: { field },
++  right: { value },
++});
++const expr = (root: ExprNode): Expr => ({ v: 1, root });
++const and = (...args: ExprNode[]): Expr => expr({ op: 'and', args });
++/** An `and` of `count` comparisons: the store takes up to 100. */
++const many = (count: number, prefix: string): Expr =>
++  and(...Array.from({ length: count }, (_, i) => eq(`${prefix}${i}`, 'x')));
++
++const OPEN = expr(eq(STATUS, 'open'));
++const FEW = expr(eq(QTY, 3));
++const BOTH = and(OPEN.root, FEW.root);
++
++const view = (over: Partial<ResolvedView> = {}): ResolvedView => ({
++  id: VIEW,
++  key: 'open_items',
++  name: { en: 'Open items' },
++  typeId: TYPE,
++  ...over,
++});
++
++const list: ListSettings = {
++  typeId: TYPE,
++  columns: [{ field: TITLE, total: 'count' }],
++  filter: FEW,
++  sort: [{ field: TITLE, dir: 'asc' }],
++  pageSize: 10,
++  userFilter: true,
++  viewId: VIEW,
++};
++const board: BoardSettings = {
++  typeId: TYPE,
++  columnFieldId: STATUS,
++  titleFieldId: TITLE,
++  cardFieldIds: [QTY],
++  filter: FEW,
++  sumFieldId: PRICE,
++  pageSize: 50,
++};
++const chart: ChartSettings = {
++  typeId: TYPE,
++  filter: FEW,
++  groupBy: { field: STATUS },
++  measure: { fn: 'count' },
++  kind: 'pie',
++  label: { en: 'Items' },
++};
++const figure: FigureSettings = {
++  typeId: TYPE,
++  filter: FEW,
++  measure: { fn: 'avg', field: QTY },
++  format: 'compact',
++};
++
++/** Each function with the settings of its block, for the rules they share. */
++const each = [
++  ['list', (v: ResolvedView, more = {}) => listWithView({ ...list, ...more }, v)],
++  ['board', (v: ResolvedView, more = {}) => boardWithView({ ...board, ...more }, v)],
++  ['chart', (v: ResolvedView, more = {}) => chartWithView({ ...chart, ...more }, v)],
++  ['figure', (v: ResolvedView, more = {}) => figureWithView({ ...figure, ...more }, v)],
++] as const;
++const own = { list, board, chart, figure };
++
++describe('a view in the settings of a block', () => {
++  it.each(each)('QU05.41: %s reads with the filter of the view and its own', (_, withView) => {
++    const filterOf = (v: ResolvedView, more = {}) => {
++      const out = withView(v, more);
++      if ('problem' in out) throw new Error(out.problem);
++      return out.settings;
++    };
++    expect(filterOf(view({ filter: OPEN })).filter).toEqual(BOTH);
++    expect(filterOf(view()).filter).toEqual(FEW);
++    expect(filterOf(view({ filter: OPEN }), { filter: undefined }).filter).toEqual(OPEN);
++    const none = { ...view() };
++    expect(filterOf(none, { filter: undefined }).filter).toBeUndefined();
++  });
++
++  it.each(each)('QU05.41: %s keeps its own settings where the view says nothing', (name, make) => {
++    expect(make(view())).toEqual({ settings: own[name] });
++  });
++
++  it.each(each)('QU05.41: %s hands on a setting the view does not know', (_, withView) => {
++    const more = { convertMoney: { currency: 'EUR' } };
++    expect(withView(view({ filter: OPEN }), more)).toMatchObject({ settings: more });
++  });
++
++  it('QU05.41: a list takes the sort and the columns of the view', () => {
++    const v = view({ sort: [{ field: QTY, dir: 'desc' }], columns: [QTY, TITLE, 'createdAt'] });
++    expect(listWithView(list, v)).toEqual({
++      settings: {
++        ...list,
++        sort: [{ field: QTY, dir: 'desc' }],
++        columns: [{ field: QTY }, { field: TITLE }, { field: 'createdAt' }],
++      },
++    });
++  });
++
++  it('QU05.41: a list closes a column of the view with its first sum or average of the field', () => {
++    const measures: ResolvedView['measures'] = [
++      { fn: 'count' },
++      { fn: 'avg', field: QTY },
++      { fn: 'sum', field: QTY },
++      { fn: 'sum', field: PRICE },
++    ];
++    const columns = [TITLE, QTY, PRICE];
++    expect(listWithView(list, view({ columns, measures }))).toMatchObject({
++      settings: {
++        columns: [{ field: TITLE }, { field: QTY, total: 'avg' }, { field: PRICE, total: 'sum' }],
++      },
++    });
++    // The measures of a view with a grouping are those of its groups.
++    const grouped = listWithView(list, view({ columns, measures, groupBy: { field: STATUS } }));
++    expect(grouped).toEqual({
++      settings: { ...list, columns: columns.map((field) => ({ field })) },
++    });
++    // Without columns in the view the list's own stay, with their own totals.
++    expect(listWithView(list, view({ measures }))).toEqual({ settings: list });
++  });
++
++  it('QU05.41: a list shows the first six fields of the type when nobody names a column', () => {
++    const type = itemType();
++    const bare = { ...list, columns: [] };
++    const ids = type.fields.map((f) => f.id);
++    expect(listWithView(bare, view(), type)).toMatchObject({
++      settings: { columns: ids.map((field) => ({ field })) },
++    });
++    const [first] = type.fields;
++    if (!first) throw new Error('no field');
++    // One of a type this code does not know is shown like any other.
++    const wide = Array.from({ length: 9 }, (_, i) => ({ ...first, id: `f${i}`, type: 'novel' }));
++    const drawn = { ...type, fields: wide } as unknown as ResolvedRecordType;
++    expect(listWithView(bare, view(), drawn)).toMatchObject({
++      settings: { columns: ['f0', 'f1', 'f2', 'f3', 'f4', 'f5'].map((field) => ({ field })) },
++    });
++    expect(listWithView(bare, view({ columns: [QTY] }), type)).toMatchObject({
++      settings: { columns: [{ field: QTY }] },
++    });
++  });
++
++  it('QU05.41: a board takes the sort of the view and nothing else of it', () => {
++    const v = view({
++      sort: [{ field: QTY, dir: 'desc' }],
++      columns: [PRICE],
++      groupBy: { field: QTY },
++      measures: [{ fn: 'sum', field: QTY }],
++    });
++    expect(boardWithView(board, v)).toEqual({
++      settings: { ...board, sort: [{ field: QTY, dir: 'desc' }] },
++    });
++    expect(boardWithView(board, view())).not.toHaveProperty('settings.sort');
++  });
++
++  it('QU05.41: a chart takes the grouping and the first measure, a figure the first measure', () => {
++    const v = view({
++      sort: [{ field: QTY, dir: 'desc' }],
++      groupBy: { field: 'createdAt', period: 'month' },
++      thenBy: { field: STATUS },
++      measures: [{ fn: 'sum', field: PRICE }, { fn: 'count' }],
++    });
++    const measure = { fn: 'sum', field: PRICE };
++    expect(chartWithView(chart, v)).toEqual({
++      settings: { ...chart, groupBy: { field: 'createdAt', period: 'month' }, measure },
++    });
++    expect(figureWithView(figure, v)).toEqual({ settings: { ...figure, measure } });
++    // One without the other.
++    expect(chartWithView(chart, view({ measures: [{ fn: 'sum', field: PRICE }] }))).toEqual({
++      settings: { ...chart, measure },
++    });
++  });
++
++  it.each(each)('QU05.43: %s refuses a view of another record type', (_, withView) => {
++    expect(withView(view({ typeId: OTHER, filter: OPEN }))).toEqual({ problem: 'mismatch' });
++    // Whatever else is wrong with it.
++    const big = view({ typeId: OTHER, filter: many(100, 'a') });
++    expect(withView(big, { filter: many(100, 'b') })).toEqual({ problem: 'mismatch' });
++  });
++
++  it.each(each)(
++    'QU05.45: %s joins 60 and 60 conditions so that the store takes them',
++    (_, make) => {
++      const [a, b] = [many(60, 'a'), many(60, 'b')];
++      const out = make(view({ filter: a }), { filter: b });
++      if ('problem' in out) throw new Error(out.problem);
++      expect(out.settings.filter).toEqual(and(a.root, b.root));
++      expect(() => parseExpr(out.settings.filter)).not.toThrow();
++    },
++  );
++
++  it.each(each)('QU05.45: %s says when the two filters are too large together', (_, make) => {
++    const [a, b] = [many(100, 'a'), many(100, 'b')];
++    for (const part of [a, b]) expect(() => parseExpr(part)).not.toThrow();
++    expect(make(view({ filter: a }), { filter: b })).toEqual({ problem: 'too_complex' });
++  });
++
++  it('QU05.45: joinFilters gives what the store takes, or too_complex, at every size', () => {
++    for (let a = 1; a <= 100; a += 9) {
++      for (let b = 1; b <= 100; b += 9) {
++        const out = joinFilters(many(a, 'a'), many(b, 'b'));
++        // Flat: one `and`; joined as two: three of them.
++        const fits = a + b <= 100 ? a + b + 1 : a + b + 3;
++        if (fits > EXPR_MAX_NODES) expect(out, `${a} and ${b}`).toBe('too_complex');
++        else expect(() => parseExpr(out), `${a} and ${b}`).not.toThrow();
++      }
++    }
++    expect(joinFilters(undefined, undefined)).toBeUndefined();
++    expect(joinFilters(OPEN, undefined)).toBe(OPEN);
++    expect(joinFilters(undefined, FEW)).toBe(FEW);
++    expect(joinFilters(OPEN, FEW)).toEqual(BOTH);
++  });
++
++  it.each(each)('QU05.41: %s changes neither the settings nor the view', (_, withView) => {
++    const v = view({
++      filter: OPEN,
++      sort: [{ field: QTY, dir: 'desc' }],
++      columns: [QTY],
++      groupBy: { field: STATUS },
++      measures: [{ fn: 'sum', field: QTY }],
++    });
++    const before = structuredClone({ v, own });
++    const out = withView(v) as { settings: Record<string, unknown> };
++    // Nor does a change of the result reach them.
++    for (const part of ['sort', 'columns']) (out.settings[part] as unknown[] | undefined)?.pop();
++    for (const part of ['groupBy', 'measure']) {
++      if (out.settings[part]) Object.assign(out.settings[part], { field: 'changed' });
++    }
++    expect({ v, own }).toEqual(before);
++  });
++});
++
++describe('what a list with a view declares it reads', () => {
++  const scope = { user: { id: null }, now: '2030-01-01T00:00:00.000Z' };
++  const settings = listSettings.parse(list);
++
++  it('QU05.41: the queries of the view, with the page state bound', () => {
++    const v = view({
++      filter: expr({ op: 'eq', left: { field: STATUS }, right: { var: 'page.state' } }),
++      sort: [{ field: QTY, dir: 'desc' }],
++      columns: [TITLE, QTY],
++      measures: [{ fn: 'sum', field: QTY }],
++    });
++    const needs = listNeeds(settings, { ...scope, page: { state: 'open' } }, undefined, [v]);
++    expect(needs).toEqual([
++      {
++        source: 'records',
++        kind: 'list',
++        typeId: TYPE,
++        filter: BOTH,
++        sort: [{ field: QTY, dir: 'desc' }],
++        limit: 10,
++      },
++      {
++        source: 'records',
++        kind: 'totals',
++        typeId: TYPE,
++        filter: BOTH,
++        measures: [{ fn: 'sum', field: QTY }],
++      },
++    ]);
++  });
++
++  it('QU05.43, .45: nothing without the view, with one of another type or one too large', () => {
++    const other = view({ id: OTHER });
++    const cases: (readonly ResolvedView[] | undefined)[] = [
++      undefined,
++      [],
++      [other],
++      [other, view({ typeId: OTHER })],
++    ];
++    for (const views of cases) expect(listNeeds(settings, scope, undefined, views)).toEqual([]);
++    const large = listSettings.parse({ ...list, filter: many(100, 'b') });
++    expect(listNeeds(large, scope, undefined, [view({ filter: many(100, 'a') })])).toEqual([]);
 +  });
 +});
 diff --git a/packages/builder/src/Builder.tsx b/packages/builder/src/Builder.tsx
@@ -189453,6 +190715,26 @@ index 000000000..29d7bb588
 +    ]);
 +  });
 +});
+diff --git a/packages/builder/test/forms/settings-form.test.tsx b/packages/builder/test/forms/settings-form.test.tsx
+index 21c2f2f9d..f50daaf0c 100644
+--- a/packages/builder/test/forms/settings-form.test.tsx
++++ b/packages/builder/test/forms/settings-form.test.tsx
+@@ -366,8 +366,13 @@ describe('widgets', () => {
+     expect(columns()).toEqual([QTY, TITLE]);
+     await click(button(view.host, 'Remove item 2'));
+     expect(columns()).toEqual([QTY]);
+-    // At the least of one the last column stays.
+-    expect((button(view.host, 'Remove item 1') as HTMLButtonElement).disabled).toBe(true);
++    expect((seen.at(-1) as Seen).valid).toBe(true);
++    // The last column may go (a list can take its columns from a saved view), but without a view
++    // the form says what is missing and the settings are not valid.
++    await click(button(view.host, 'Remove item 1'));
++    expect(columns()).toEqual([]);
++    expect((seen.at(-1) as Seen).valid).toBe(false);
++    expect(view.host.textContent).toContain('a list needs a column or a saved view');
+   });
+ 
+   it('an operand shows each branch of the union with its own label, and edits one at a time', async () => {
 diff --git a/packages/builder/test/formulas/names.test.ts b/packages/builder/test/formulas/names.test.ts
 new file mode 100644
 index 000000000..9fc228cff
@@ -197201,10 +198483,10 @@ index 22bedbd2e..da92d13fe 100644
          const before = structuredClone(input);
          verdictOf(frozen(input));
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index 459bbbd1d..737b3fef8 100644
+index 459bbbd1d..850d424a2 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
-@@ -379,7 +379,9 @@
+@@ -379,13 +379,16 @@
        "out_of_range": "⟦Ţĥíš ṽáļüé íš öüţ öƒ ŕáñĝé.⟧",
        "unknown_option": "⟦Çĥööšé öñé öƒ ţĥé ļíšţéð öþţíöñš.⟧",
        "unknown_org_unit": "⟦Çĥööšé á üñíţ öƒ ţĥíš öŕĝáñížáţíöñ.⟧",
@@ -197215,7 +198497,14 @@ index 459bbbd1d..737b3fef8 100644
      },
      "list": {
        "loadMore": "⟦Ļöáð ɱöŕé⟧",
-@@ -400,7 +402,8 @@
+       "loading": "⟦Ļöáðíñĝ…⟧",
+       "noMatches": "⟦Ñö ŕéçöŕðš ɱáţçĥ.⟧",
+       "loadFailed": "⟦Ţĥé ŕéçöŕðš çöüļð ñöţ ƀé ļöáðéð.⟧",
++      "filterTooLarge": "⟦Ţĥíš ƒíļţéŕ íš ţöö ļáŕĝé ţöĝéţĥéŕ ŵíţĥ ţĥé ƒíļţéŕ öƒ ţĥé ļíšţ.⟧",
+       "unavailable": "⟦Ţĥíš ļíšţ íš ñöţ áṽáíļáƀļé.⟧",
+       "filter": "⟦Ƒíļţéŕ⟧",
+       "clearFilter": "⟦Çļéáŕ ƒíļţéŕ⟧",
+@@ -400,7 +403,8 @@
          "sort": "⟦Šöŕţ⟧",
          "dir": "⟦Ðíŕéçţíöñ⟧",
          "pageSize": "⟦Ŕöŵš þéŕ þáĝé⟧",
@@ -197225,7 +198514,7 @@ index 459bbbd1d..737b3fef8 100644
        },
        "system": {
          "id": "⟦Íð⟧",
-@@ -436,7 +439,8 @@
+@@ -436,7 +440,8 @@
          "hasAny": "⟦ĥáš áñý öƒ⟧",
          "hasAll": "⟦ĥáš áļļ öƒ⟧",
          "empty": "⟦íš éɱþţý⟧",
@@ -197235,7 +198524,7 @@ index 459bbbd1d..737b3fef8 100644
        },
        "csv": {
          "export": "⟦Éẋþöŕţ⟧",
-@@ -466,6 +470,8 @@
+@@ -466,6 +471,8 @@
            "unknown_option": "⟦Çĥööšé öñé öƒ ţĥé ļíšţéð öþţíöñš.⟧",
            "unknown_org_unit": "⟦Çĥööšé á üñíţ öƒ ţĥíš öŕĝáñížáţíöñ.⟧",
            "archived_org_unit": "⟦Ţĥíš üñíţ íš áŕçĥíṽéð. Çĥööšé áñ áçţíṽé üñíţ.⟧",
@@ -197244,7 +198533,7 @@ index 459bbbd1d..737b3fef8 100644
            "unknown_field": "⟦Ţĥíš çöļüɱñ íš ñöţ ķñöŵñ.⟧",
            "unknown_column": "⟦Ţĥíš çöļüɱñ íš ñöţ ķñöŵñ.⟧",
            "duplicate_column": "⟦Ţĥíš çöļüɱñ íš ļíšţéð ţŵíçé.⟧",
-@@ -497,7 +503,8 @@
+@@ -497,7 +504,8 @@
          "cardFieldIds": "⟦Çáŕð ƒíéļðš⟧",
          "filter": "⟦Ðéƒáüļţ ƒíļţéŕ⟧",
          "sumFieldId": "⟦Šüɱ þéŕ çöļüɱñ (ɱöñéý ƒíéļð)⟧",
@@ -197254,7 +198543,7 @@ index 459bbbd1d..737b3fef8 100644
        }
      },
      "form": {
-@@ -532,7 +539,11 @@
+@@ -532,7 +540,11 @@
          "defaultValue": "⟦Ṽáļüé⟧",
          "defaultVar": "⟦Þáĝé ṽáŕíáƀļé⟧",
          "defaultPayload": "⟦Ṁéɱƀéŕ öƒ ţĥé þáýļöáð⟧"
@@ -197267,7 +198556,7 @@ index 459bbbd1d..737b3fef8 100644
      },
      "detail": {
        "unavailable": "⟦Ţĥíš ṽíéŵ íš ñöţ áṽáíļáƀļé.⟧",
-@@ -567,6 +578,9 @@
+@@ -567,6 +579,9 @@
          "variable": "⟦Ṽáŕíáƀļé⟧"
        }
      },
@@ -197277,7 +198566,7 @@ index 459bbbd1d..737b3fef8 100644
      "button": {
        "settings": {
          "label": "⟦Ļáƀéļ⟧",
-@@ -615,7 +629,8 @@
+@@ -615,7 +630,8 @@
          "measureFn": "⟦Ṁéášüŕé⟧",
          "measureField": "⟦Ƒíéļð⟧",
          "label": "⟦Ļáƀéļ⟧",
@@ -197287,7 +198576,7 @@ index 459bbbd1d..737b3fef8 100644
        }
      },
      "chart": {
-@@ -632,7 +647,8 @@
+@@ -632,7 +648,8 @@
          "groupBy": "⟦Ĝŕöüþ ƀý⟧",
          "groupField": "⟦Ĝŕöüþ ƀý⟧",
          "period": "⟦Þéŕíöð⟧",
@@ -197297,7 +198586,7 @@ index 459bbbd1d..737b3fef8 100644
        }
      },
      "calendar": {
-@@ -909,6 +925,22 @@
+@@ -909,6 +926,22 @@
            "orientation": "⟦Öŕíéñţáţíöñ⟧"
          }
        }
@@ -197320,7 +198609,7 @@ index 459bbbd1d..737b3fef8 100644
      }
    },
    "builder": {
-@@ -931,7 +963,13 @@
+@@ -931,7 +964,13 @@
        "removeLanguage": "⟦Ŕéɱöṽé {{lang}}⟧",
        "expr": {
          "asJson": "⟦Ţĥíš çöñðíţíöñ çáññöţ ƀé šĥöŵñ áš ŕüļéš. Éðíţ íţ áš ĴŠÖÑ.⟧",
@@ -197335,7 +198624,7 @@ index 459bbbd1d..737b3fef8 100644
        },
        "operand": {
          "kind": "⟦Ķíñð⟧",
-@@ -989,6 +1027,19 @@
+@@ -989,6 +1028,19 @@
          "edit": "⟦Éðíţ⟧",
          "asc": "⟦Åšçéñðíñĝ⟧",
          "desc": "⟦Ðéšçéñðíñĝ⟧"
@@ -197355,7 +198644,7 @@ index 459bbbd1d..737b3fef8 100644
        }
      },
      "title": "⟦Ɓüíļðéŕ⟧",
-@@ -1009,7 +1060,8 @@
+@@ -1009,7 +1061,8 @@
        "data": "⟦Ðáţá⟧",
        "roles": "⟦Ŕöļéš⟧",
        "versions": "⟦Ṽéŕšíöñš⟧",
@@ -197365,7 +198654,7 @@ index 459bbbd1d..737b3fef8 100644
      },
      "previewBanner": "⟦Þŕéṽíéŵ öƒ ýöüŕ ðŕáƒţ. Öţĥéŕš šéé ţĥé þüƀļíšĥéð ṽéŕšíöñ üñţíļ ýöü þüƀļíšĥ.⟧",
      "previewLoading": "⟦Ļöáðíñĝ ţĥé þŕéṽíéŵ…⟧",
-@@ -1172,7 +1224,8 @@
+@@ -1172,7 +1225,8 @@
          "url": "⟦Ŵéƀ áððŕéšš⟧",
          "multiReference": "⟦Ŕéƒéŕéñçéš ţö šéṽéŕáļ ŕéçöŕðš⟧",
          "attachment": "⟦Ƒíļéš⟧",
@@ -197375,7 +198664,7 @@ index 459bbbd1d..737b3fef8 100644
        },
        "type_": {
          "name": "⟦Ñáɱé⟧",
-@@ -1199,6 +1252,83 @@
+@@ -1199,6 +1253,83 @@
          "id": "⟦Íð öƒ öþţíöñ {{n}}⟧",
          "remove": "⟦Ŕéɱöṽé öþţíöñ {{n}}⟧",
          "add": "⟦Åðð áñ öþţíöñ⟧"
@@ -197459,7 +198748,7 @@ index 459bbbd1d..737b3fef8 100644
        }
      },
      "roles": {
-@@ -1357,6 +1487,130 @@
+@@ -1357,6 +1488,130 @@
        "iconTooLarge": "⟦Ţĥé áþþ íçöñ ɱáðé ƒŕöɱ ţĥíš íɱáĝé íš ļáŕĝéŕ ţĥáñ 512 ķƁ. Ûšé á šíɱþļéŕ íɱáĝé, ƒöŕ éẋáɱþļé öñé ŵíţĥ ƒéŵéŕ çöļöüŕš öŕ ðéţáíļš.⟧",
        "unreadable": "⟦Ţĥé íɱáĝé çöüļð ñöţ ƀé ŕéáð.⟧",
        "uploadFailed": "⟦Ţĥé üþļöáð ƒáíļéð áñð ñöţĥíñĝ ŵáš çĥáñĝéð. {{detail}}⟧"
@@ -197590,7 +198879,7 @@ index 459bbbd1d..737b3fef8 100644
      }
    },
    "billing": {
-@@ -1723,7 +1977,12 @@
+@@ -1723,7 +1978,12 @@
          "recordsRefused": "⟦Å ţéɱþļáţé ĥáš ñö ŕéçöŕðš.⟧",
          "builder": "⟦Ţéɱþļáţé ƀüíļðéŕ⟧",
          "themeUploadRefused": "⟦Å ţéɱþļáţé'š ţĥéɱé íš éðíţéð ŵíţĥöüţ ƒíļéš. Šéţ ţĥé ñáɱé áñð ţĥé çöļöüŕš ĥéŕé; ţĥé ţéñáñţ áððš íţš öŵñ ļöĝö áñð íçöñ.⟧"
@@ -197604,7 +198893,7 @@ index 459bbbd1d..737b3fef8 100644
      },
      "upgradesPage": {
        "notAllowed": "⟦Ýöüŕ ŕöļé ɱáý ñöţ ŕüñ üþĝŕáðéš.⟧",
-@@ -2454,6 +2713,78 @@
+@@ -2454,6 +2714,78 @@
          }
        }
      },
@@ -197683,7 +198972,7 @@ index 459bbbd1d..737b3fef8 100644
      "menu": "⟦Çöññéçţíöñš⟧",
      "title": "⟦Çöññéçţíöñš⟧",
      "intro": "⟦Çöññéçţíöñš ļéţ ţĥíš ŵöŕķšþáçé ţáļķ ţö öüţšíðé šýšţéɱš. Åðð á çöññéçţíöñ, šéţ íţš šéçŕéţš áñð ţéšţ íţ. Šéçŕéţš çáñ ƀé šéţ öŕ çļéáŕéð ƀüţ ñéṽéŕ ŕéáð ƀáçķ.⟧",
-@@ -2619,7 +2950,8 @@
+@@ -2619,7 +2951,8 @@
        "relation_too_deep": "⟦Ţĥé ñáɱé ƒöļļöŵš ɱöŕé ţĥáñ ţŵö ŕéļáţíöñš, ŵĥíçĥ íš ñöţ áļļöŵéð.⟧",
        "not_allowed_here": "⟦Ţĥíš ƒíéļð, ṽáŕíáƀļé, ƒüñçţíöñ öŕ ŴĤÉŔÉ çöñðíţíöñ çáññöţ ƀé üšéð íñ ţĥíš þļáçé.⟧",
        "money_needs_round": "⟦Å ɱöñéý ŕéšüļţ ɱüšţ ƀé ŕöüñðéð ŵíţĥ ŔÖÛÑÐ, ŔÖÛÑÐÛÞ öŕ ŔÖÛÑÐÐÖŴÑ.⟧",
@@ -197693,7 +198982,7 @@ index 459bbbd1d..737b3fef8 100644
      },
      "error": {
        "div_zero": "⟦Ţĥé ƒöŕɱüļá ðíṽíðéš ƀý žéŕö.⟧",
-@@ -2692,6 +3024,41 @@
+@@ -2692,6 +3025,41 @@
        "VALUE": "⟦Ŕéţüŕñš ţĥé ñüɱƀéŕ ţĥáţ á ţéẋţ ŵŕíţéš.⟧",
        "WEEKDAY": "⟦Ŕéţüŕñš ţĥé ðáý öƒ ţĥé ŵééķ öƒ á ðáţé, 1 ƒöŕ Ṁöñðáý ţö 7 ƒöŕ Šüñðáý.⟧",
        "YEAR": "⟦Ŕéţüŕñš ţĥé ýéáŕ öƒ á ðáţé.⟧"
@@ -197735,7 +199024,7 @@ index 459bbbd1d..737b3fef8 100644
      }
    },
    "email": {
-@@ -3167,5 +3534,101 @@
+@@ -3167,5 +3535,101 @@
        "dependsOnRefused": "⟦Ðéþéñðš öñ á çĥáñĝé ţĥáţ ŵáš ñöţ šéñţ.⟧",
        "idTaken": "⟦Å ŕéçöŕð ŵíţĥ ţĥíš íð áļŕéáðý éẋíšţš, šö ţĥíš ñéŵ ŕéçöŕð ŵáš ñöţ šáṽéð.⟧"
      }
@@ -197838,10 +199127,10 @@ index 459bbbd1d..737b3fef8 100644
    }
  }
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index c435f916b..61ab35404 100644
+index c435f916b..588c289ea 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
-@@ -379,7 +379,9 @@
+@@ -379,13 +379,16 @@
        "out_of_range": "This value is out of range.",
        "unknown_option": "Choose one of the listed options.",
        "unknown_org_unit": "Choose a unit of this organization.",
@@ -197852,7 +199141,14 @@ index c435f916b..61ab35404 100644
      },
      "list": {
        "loadMore": "Load more",
-@@ -400,7 +402,8 @@
+       "loading": "Loading…",
+       "noMatches": "No records match.",
+       "loadFailed": "The records could not be loaded.",
++      "filterTooLarge": "This filter is too large together with the filter of the list.",
+       "unavailable": "This list is not available.",
+       "filter": "Filter",
+       "clearFilter": "Clear filter",
+@@ -400,7 +403,8 @@
          "sort": "Sort",
          "dir": "Direction",
          "pageSize": "Rows per page",
@@ -197862,7 +199158,7 @@ index c435f916b..61ab35404 100644
        },
        "system": {
          "id": "Id",
-@@ -436,7 +439,8 @@
+@@ -436,7 +440,8 @@
          "hasAny": "has any of",
          "hasAll": "has all of",
          "empty": "is empty",
@@ -197872,7 +199168,7 @@ index c435f916b..61ab35404 100644
        },
        "csv": {
          "export": "Export",
-@@ -466,6 +470,8 @@
+@@ -466,6 +471,8 @@
            "unknown_option": "Choose one of the listed options.",
            "unknown_org_unit": "Choose a unit of this organization.",
            "archived_org_unit": "This unit is archived. Choose an active unit.",
@@ -197881,7 +199177,7 @@ index c435f916b..61ab35404 100644
            "unknown_field": "This column is not known.",
            "unknown_column": "This column is not known.",
            "duplicate_column": "This column is listed twice.",
-@@ -497,7 +503,8 @@
+@@ -497,7 +504,8 @@
          "cardFieldIds": "Card fields",
          "filter": "Default filter",
          "sumFieldId": "Sum per column (money field)",
@@ -197891,7 +199187,7 @@ index c435f916b..61ab35404 100644
        }
      },
      "form": {
-@@ -532,7 +539,11 @@
+@@ -532,7 +540,11 @@
          "defaultValue": "Value",
          "defaultVar": "Page variable",
          "defaultPayload": "Member of the payload"
@@ -197904,7 +199200,7 @@ index c435f916b..61ab35404 100644
      },
      "detail": {
        "unavailable": "This view is not available.",
-@@ -567,6 +578,9 @@
+@@ -567,6 +579,9 @@
          "variable": "Variable"
        }
      },
@@ -197914,7 +199210,7 @@ index c435f916b..61ab35404 100644
      "button": {
        "settings": {
          "label": "Label",
-@@ -615,7 +629,8 @@
+@@ -615,7 +630,8 @@
          "measureFn": "Measure",
          "measureField": "Field",
          "label": "Label",
@@ -197924,7 +199220,7 @@ index c435f916b..61ab35404 100644
        }
      },
      "chart": {
-@@ -632,7 +647,8 @@
+@@ -632,7 +648,8 @@
          "groupBy": "Group by",
          "groupField": "Group by",
          "period": "Period",
@@ -197934,7 +199230,7 @@ index c435f916b..61ab35404 100644
        }
      },
      "calendar": {
-@@ -909,6 +925,22 @@
+@@ -909,6 +926,22 @@
            "orientation": "Orientation"
          }
        }
@@ -197957,7 +199253,7 @@ index c435f916b..61ab35404 100644
      }
    },
    "builder": {
-@@ -931,7 +963,13 @@
+@@ -931,7 +964,13 @@
        "removeLanguage": "Remove {{lang}}",
        "expr": {
          "asJson": "This condition cannot be shown as rules. Edit it as JSON.",
@@ -197972,7 +199268,7 @@ index c435f916b..61ab35404 100644
        },
        "operand": {
          "kind": "Kind",
-@@ -989,6 +1027,19 @@
+@@ -989,6 +1028,19 @@
          "edit": "Edit",
          "asc": "Ascending",
          "desc": "Descending"
@@ -197992,7 +199288,7 @@ index c435f916b..61ab35404 100644
        }
      },
      "title": "Builder",
-@@ -1009,7 +1060,8 @@
+@@ -1009,7 +1061,8 @@
        "data": "Data",
        "roles": "Roles",
        "versions": "Versions",
@@ -198002,7 +199298,7 @@ index c435f916b..61ab35404 100644
      },
      "previewBanner": "Preview of your draft. Others see the published version until you publish.",
      "previewLoading": "Loading the preview…",
-@@ -1172,7 +1224,8 @@
+@@ -1172,7 +1225,8 @@
          "url": "Web address",
          "multiReference": "References to several records",
          "attachment": "Files",
@@ -198012,7 +199308,7 @@ index c435f916b..61ab35404 100644
        },
        "type_": {
          "name": "Name",
-@@ -1199,6 +1252,83 @@
+@@ -1199,6 +1253,83 @@
          "id": "Id of option {{n}}",
          "remove": "Remove option {{n}}",
          "add": "Add an option"
@@ -198096,7 +199392,7 @@ index c435f916b..61ab35404 100644
        }
      },
      "roles": {
-@@ -1357,6 +1487,130 @@
+@@ -1357,6 +1488,130 @@
        "iconTooLarge": "The app icon made from this image is larger than 512 kB. Use a simpler image, for example one with fewer colours or details.",
        "unreadable": "The image could not be read.",
        "uploadFailed": "The upload failed and nothing was changed. {{detail}}"
@@ -198227,7 +199523,7 @@ index c435f916b..61ab35404 100644
      }
    },
    "billing": {
-@@ -1723,7 +1977,12 @@
+@@ -1723,7 +1978,12 @@
          "recordsRefused": "A template has no records.",
          "builder": "Template builder",
          "themeUploadRefused": "A template's theme is edited without files. Set the name and the colours here; the tenant adds its own logo and icon."
@@ -198241,7 +199537,7 @@ index c435f916b..61ab35404 100644
      },
      "upgradesPage": {
        "notAllowed": "Your role may not run upgrades.",
-@@ -2454,6 +2713,78 @@
+@@ -2454,6 +2714,78 @@
          }
        }
      },
@@ -198320,7 +199616,7 @@ index c435f916b..61ab35404 100644
      "menu": "Connections",
      "title": "Connections",
      "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",
-@@ -2619,7 +2950,8 @@
+@@ -2619,7 +2951,8 @@
        "relation_too_deep": "The name follows more than two relations, which is not allowed.",
        "not_allowed_here": "This field, variable, function or WHERE condition cannot be used in this place.",
        "money_needs_round": "A money result must be rounded with ROUND, ROUNDUP or ROUNDDOWN.",
@@ -198330,7 +199626,7 @@ index c435f916b..61ab35404 100644
      },
      "error": {
        "div_zero": "The formula divides by zero.",
-@@ -2692,6 +3024,41 @@
+@@ -2692,6 +3025,41 @@
        "VALUE": "Returns the number that a text writes.",
        "WEEKDAY": "Returns the day of the week of a date, 1 for Monday to 7 for Sunday.",
        "YEAR": "Returns the year of a date."
@@ -198372,7 +199668,7 @@ index c435f916b..61ab35404 100644
      }
    },
    "email": {
-@@ -3167,5 +3534,101 @@
+@@ -3167,5 +3535,101 @@
        "dependsOnRefused": "Depends on a change that was not sent.",
        "idTaken": "A record with this id already exists, so this new record was not saved."
      }
@@ -247715,6 +249011,75 @@ index cd2b854f8..2a80b9aaf 100644
        }),
    });
  };
+diff --git a/packages/runtime/src/data/views.ts b/packages/runtime/src/data/views.ts
+index e93c20bc8..f5d3f0bd1 100644
+--- a/packages/runtime/src/data/views.ts
++++ b/packages/runtime/src/data/views.ts
+@@ -3,15 +3,15 @@
+ // filter joined by `and`. The server sees nothing but that query, so a view runs with the
+ // permissions of the person viewing it, through the same store. Pure: nothing here calls the API.
+ import {
+-  andExpr,
+   bindScope,
++  joinFilters,
+   type RecordsQuery,
+   type TotalsQuery,
+   type ViewRecordsQuery,
+   type ViewTotalsQuery,
+ } from '@erp/blocks';
+ import type { ResolvedView } from '@erp/config';
+-import { type Expr, ExprError, parseExpr, type Scope } from '@erp/records/expr';
++import type { Scope } from '@erp/records/expr';
+ 
+ /** Where the views come from: the resolved configuration, or the runtime that holds its views. */
+ export interface ViewsSource {
+@@ -27,37 +27,6 @@ export interface ViewExpandError {
+   error: 'view_unavailable' | 'too_complex';
+ }
+ 
+-/** Why the store would refuse `expr` (`parseExpr`, records.md §4.1, §4.8), or null when it takes it. */
+-function refusal(expr: Expr): ExprError['reason'] | 'invalid' | null {
+-  try {
+-    parseExpr(expr);
+-    return null;
+-  } catch (error) {
+-    return error instanceof ExprError ? error.reason : 'invalid';
+-  }
+-}
+-
+-/**
+- * The view's filter and the block's joined by `and`, or `too_complex`. `andExpr` joins `and`
+- * lists flat; when the flat list is one the store refuses although it would take the two filters
+- * (an `and` holds at most 100 arguments, records.md §4.1), the two are joined as the two arguments
+- * of one `and` instead, so two filters the store takes never become one it refuses. Only the size
+- * is judged here: a filter the store refuses for any other reason is sent, and the store's
+- * refusal is the block's error, as for a block's own filter.
+- */
+-function joined(own: Expr | undefined, block: Expr | undefined): Expr | undefined | 'too_complex' {
+-  const flat = andExpr(own, block);
+-  if (!flat) return flat;
+-  const flatRefusal = refusal(flat);
+-  if (flatRefusal === null) return flat;
+-  if (flatRefusal === 'too_complex') return 'too_complex';
+-  if (!own || !block) return flat;
+-  const nested: Expr = { v: 1, root: { op: 'and', args: [own.root, block.root] } };
+-  const nestedRefusal = refusal(nested);
+-  if (nestedRefusal === null) return nested;
+-  return nestedRefusal === 'too_complex' ? 'too_complex' : flat;
+-}
+-
+ /**
+  * The `records.list` (`use` `'list'`) or `records.totals` (`use` `'totals'`) query of the view
+  * `query.viewId` names, with `query.filter` joined to the view's filter by `and`. The view's
+@@ -86,7 +55,7 @@ export function expandView(
+   const view = config.views?.find((v) => v.id === query.viewId);
+   if (!view) return { error: 'view_unavailable' };
+   const own = scope ? bindScope(view.filter, scope) : view.filter;
+-  const filter = joined(own, query.filter);
++  const filter = joinFilters(own, query.filter);
+   if (filter === 'too_complex') return { error: 'too_complex' };
+   if (use === 'list') {
+     const limit = (query as ViewRecordsQuery).limit;
 diff --git a/packages/runtime/src/device/boot-offline.ts b/packages/runtime/src/device/boot-offline.ts
 new file mode 100644
 index 000000000..c9390994b
@@ -248847,10 +250212,28 @@ index d527b46d9..36f108def 100644
  export { useOpenPage, useRuntime } from './render/context.tsx';
  export { DrawerHost } from './render/DrawerHost.tsx';
 diff --git a/packages/runtime/src/nav/prefetch.ts b/packages/runtime/src/nav/prefetch.ts
-index 71abded0c..475de26c8 100644
+index 71abded0c..0baec430b 100644
 --- a/packages/runtime/src/nav/prefetch.ts
 +++ b/packages/runtime/src/nav/prefetch.ts
-@@ -126,7 +126,8 @@ function startPage(
+@@ -4,6 +4,8 @@
+ // warms the cache: it never throws, and a failed read is simply read again by the block. A list
+ // is read with the sort the list block reads it with (`knownSort`): a sort on a field the user's
+ // record type does not have is refused by the record store, and would warm a key no block reads.
++// A block that names a view gets the user's views and declares the view's queries, or nothing when
++// the user is not given that view.
+ // `loadPage` is the same work as a promise, for a route that keeps the previous page on screen
+ // until the next one has its blocks' code and declared data (QDSN.8, TDSNS15).
+ import { type BlockNode, type DataNeed, knownSort, loadBlock, migrateNode } from '@erp/blocks';
+@@ -106,7 +108,7 @@ function startPage(
+       work.push(loadBlock(def));
+       try {
+         const settings = migrateNode(def, node).settings;
+-        for (const need of def.data?.(settings, scope) ?? []) {
++        for (const need of def.data?.(settings, scope, undefined, rt.config.views) ?? []) {
+           const read = prefetchNeed(rt, client, me.tenant.id, need, me.features);
+           if (read) work.push(read);
+         }
+@@ -126,7 +128,8 @@ function startPage(
   * open, or before `me.get` has answered (the cache is keyed by tenant and user).
   */
  export function prefetchPage(rt: PageSource, client: QueryClient, href: string): void {
@@ -256774,6 +258157,237 @@ index d848617ec..ce39eba3e 100644
  describe('the device copy', () => {
    const TENANT = '0190f400-0000-7000-8000-00000000000a';
    let store: DeviceStore;
+diff --git a/packages/runtime/test/nav/views-prefetch.test.tsx b/packages/runtime/test/nav/views-prefetch.test.tsx
+new file mode 100644
+index 000000000..accf2243a
+--- /dev/null
++++ b/packages/runtime/test/nav/views-prefetch.test.tsx
+@@ -0,0 +1,225 @@
++// The prefetch of a page whose list names a saved view (QU05.46), with the standard list block and
++// the real runtime: what is read ahead has exactly the keys the drawn list then uses, and for a
++// reader who is not given the view nothing is read, ahead or later.
++import { createRegistry, registerStandardBlocks } from '@erp/blocks';
++import type { ResolvedConfig, ResolvedRecordType, ResolvedView } from '@erp/config';
++import { I18nextProvider } from '@erp/i18n';
++import type { Expr, ExprNode } from '@erp/records/expr';
++import type { QueryClient } from '@tanstack/react-query';
++import { act } from 'react';
++import { createRoot } from 'react-dom/client';
++import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import {
++  AppRuntime,
++  createRuntimeQueryClient,
++  loadPage,
++  openablePages,
++  PageView,
++} from '../../src/index.ts';
++import { type FakeApi, fakeApi, meOf, row } from '../data/helpers.tsx';
++import { config, i18n, nav, node, page, settle } from '../render/helpers.tsx';
++
++const TYPE = '0190a2c4-0000-7000-8000-000000000001';
++const OTHER = '0190a2c4-0000-7000-8000-000000000002';
++const TITLE = '0190a2c4-0000-7000-8000-000000000011';
++const QTY = '0190a2c4-0000-7000-8000-000000000012';
++const VIEW = '0190a2c4-0000-7000-8000-0000000000c1';
++
++const field = (id: string, type: string, name: string) => ({
++  id,
++  key: `x_${name}`,
++  typeId: TYPE,
++  type,
++  name: { en: name },
++  order: 10,
++  readonly: false,
++});
++const item = {
++  id: TYPE,
++  key: 'x_item',
++  name: { en: 'Item' },
++  pluralName: { en: 'Items' },
++  storage: 'json',
++  labelFieldId: TITLE,
++  fields: [field(TITLE, 'text', 'Title'), field(QTY, 'number', 'Quantity')],
++  access: {
++    read: { allow: true },
++    create: { allow: false },
++    update: { allow: false },
++    delete: { allow: false },
++  },
++} as unknown as ResolvedRecordType;
++
++const and = (...args: ExprNode[]): Expr => ({ v: 1, root: { op: 'and', args } });
++const FEW: ExprNode = { op: 'lt', left: { field: QTY }, right: { value: 9 } };
++/** Follows a parameter of the page: it is bound in both places, or the keys differ. */
++const NAMED: ExprNode = { op: 'eq', left: { field: TITLE }, right: { var: 'page.name' } };
++const many = (count: number): Expr => and(...Array.from({ length: count }, () => FEW));
++
++const view = (over: Partial<ResolvedView> = {}): ResolvedView => ({
++  id: VIEW,
++  key: 'few_items',
++  name: { en: 'Few items' },
++  typeId: TYPE,
++  filter: { v: 1, root: NAMED },
++  sort: [
++    // Not a field of the type: neither the prefetch nor the list may ask with it.
++    { field: 'created_at', dir: 'asc' },
++    { field: QTY, dir: 'desc' },
++  ],
++  columns: [TITLE, QTY],
++  measures: [{ fn: 'sum', field: QTY }],
++  ...over,
++});
++const settings = {
++  typeId: TYPE,
++  columns: [{ field: TITLE, total: 'count' }],
++  filter: { v: 1, root: FEW },
++  sort: [{ field: TITLE, dir: 'asc' }],
++  pageSize: 10,
++  viewId: VIEW,
++};
++const HREF = '/p/home?name=Ada';
++
++const registry = createRegistry();
++registerStandardBlocks(registry);
++beforeAll(async () => {
++  await registry.get('list')?.component();
++});
++
++function configOf(views: ResolvedView[] | undefined, own: object = settings): ResolvedConfig {
++  const list = node('list', own as Record<string, unknown>, { v: 2 });
++  const params = [{ name: 'name', type: 'text' as const }];
++  return {
++    ...config([page('home', 'Home', list, { params })], [nav('i-home', 'Home', 'home')]),
++    recordTypes: [item],
++    ...(views ? { views } : {}),
++  };
++}
++
++const cleanup: (() => Promise<void> | void)[] = [];
++afterEach(async () => {
++  for (const undo of cleanup.splice(0)) await undo();
++});
++const client = () => {
++  const c = createRuntimeQueryClient();
++  cleanup.push(() => c.clear());
++  return c;
++};
++const api = () => fakeApi([{ ...row('a', { [TITLE]: 'Ada', [QTY]: 3 }), typeId: TYPE }]);
++
++/** The keys of the record reads in the cache, in one order. */
++const keysOf = (c: QueryClient) =>
++  c
++    .getQueryCache()
++    .getAll()
++    .map((q) => q.queryKey)
++    .filter((k) => k[0] === 'records')
++    .map((k) => JSON.stringify(k))
++    .sort();
++const reads = (fake: FakeApi) => [fake.list, fake.totals].map((fn) => fn.mock.calls.length);
++
++async function ahead(cfg: ResolvedConfig) {
++  const fake = api();
++  const c = client();
++  const rt = { config: cfg, registry, api: fake.api, openable: openablePages(cfg) };
++  await loadPage(rt, c, HREF, meOf());
++  return { fake, c };
++}
++
++/** Draws the page and gives the list as the reader sees it. */
++async function drawn(cfg: ResolvedConfig, fake: FakeApi, c: QueryClient) {
++  const host = document.createElement('div');
++  document.body.append(host);
++  const root = createRoot(host);
++  cleanup.push(async () => {
++    await act(async () => root.unmount());
++    host.remove();
++  });
++  await act(async () => {
++    root.render(
++      <I18nextProvider i18n={i18n}>
++        <AppRuntime
++          config={cfg}
++          registry={registry}
++          api={fake.api}
++          queryClient={c}
++          location={HREF}
++          navigate={vi.fn()}
++          fallback={<p>loading</p>}
++        >
++          <PageView />
++        </AppRuntime>
++      </I18nextProvider>,
++    );
++  });
++  for (let i = 0; i < 50 && !host.querySelector('[data-slot="list-block"]'); i++) await settle();
++  await settle();
++  return host.querySelector('[data-slot="list-block"]');
++}
++
++describe('the prefetch of a page with a saved view', () => {
++  it('QU05.46: reads ahead exactly the queries the list then makes', async () => {
++    const cfg = configOf([view()]);
++    const before = await ahead(cfg);
++    const bound: ExprNode = { op: 'eq', left: { field: TITLE }, right: { value: 'Ada' } };
++    expect(before.fake.list.mock.calls.map(([q]) => q)).toEqual([
++      {
++        typeId: TYPE,
++        filter: and(bound, FEW),
++        sort: [{ field: QTY, dir: 'desc' }],
++        limit: 10,
++      },
++    ]);
++    expect(before.fake.totals.mock.calls).toHaveLength(1);
++
++    // The same page drawn without a prefetch asks under the same keys, and under no other.
++    const fake = api();
++    const alone = client();
++    const list = await drawn(cfg, fake, alone);
++    expect(list?.querySelectorAll('tbody tr')).toHaveLength(1);
++    expect(keysOf(before.c)).toHaveLength(2);
++    expect(keysOf(alone)).toEqual(keysOf(before.c));
++    expect(fake.list.mock.calls[0]?.[0]).toEqual(before.fake.list.mock.calls[0]?.[0]);
++
++    // Drawn after the prefetch it adds no key.
++    const keys = keysOf(before.c);
++    await drawn(cfg, before.fake, before.c);
++    expect(keysOf(before.c)).toEqual(keys);
++  });
++
++  it('QU05.46: the same keys when the view leaves the sort and the columns to the list', async () => {
++    const { sort: _s, columns: _c, measures: _m, ...bare } = view();
++    for (const own of [settings, { typeId: TYPE, viewId: VIEW }]) {
++      const cfg = configOf([bare], own);
++      const { c } = await ahead(cfg);
++      const alone = client();
++      await drawn(cfg, api(), alone);
++      expect(keysOf(c).length).toBeGreaterThan(0);
++      expect(keysOf(alone)).toEqual(keysOf(c));
++    }
++  });
++
++  it.each([
++    ['no views', undefined, 'This view is not available to you'],
++    ['another view only', [view({ id: OTHER })], 'This view is not available to you'],
++    ['the view of another type', [view({ typeId: OTHER })], 'This list is not available.'],
++    [
++      'a view with too large a filter',
++      [view({ filter: many(100) })],
++      'The filter of this view and the filter of this block are too large together.',
++    ],
++  ])(
++    'QU05.46: reads nothing for a reader with %s, ahead or on the page',
++    async (_, views, text) => {
++      const cfg = configOf(views, { ...settings, filter: many(100) });
++      const { fake, c } = await ahead(cfg);
++      expect(reads(fake)).toEqual([0, 0]);
++      expect(keysOf(c)).toEqual([]);
++      const list = await drawn(cfg, fake, c);
++      expect(list?.textContent).toBe(text);
++      expect(reads(fake)).toEqual([0, 0]);
++      expect(keysOf(c)).toEqual([]);
++    },
++  );
++});
 diff --git a/packages/runtime/test/offline-app/at-rest.test.ts b/packages/runtime/test/offline-app/at-rest.test.ts
 new file mode 100644
 index 000000000..589194c20
@@ -272398,6 +274012,70 @@ index 000000000..0cc8848d5
 +export function webSearchTool({ maxUses }: WebSearchOptions) {
 +  return anthropic.tools.webSearch_20250305({ maxUses });
 +}
+diff --git a/packages/server/src/ai/block-catalogue.json b/packages/server/src/ai/block-catalogue.json
+index bfdff4872..540311637 100644
+--- a/packages/server/src/ai/block-catalogue.json
++++ b/packages/server/src/ai/block-catalogue.json
+@@ -774,7 +774,7 @@
+   {
+     "type": "list",
+     "feature": "core",
+-    "version": 1,
++    "version": 2,
+     "title": "List",
+     "settings": {
+       "$schema": "https://json-schema.org/draft/2020-12/schema",
+@@ -788,7 +788,10 @@
+           "x-widget": "recordType"
+         },
+         "columns": {
+-          "minItems": 1,
++          "default": [],
++          "title": "Columns",
++          "x-label": "records:list.settings.columns",
++          "x-from-view": "columns",
+           "maxItems": 30,
+           "type": "array",
+           "items": {
+@@ -816,9 +819,7 @@
+             "required": [
+               "field"
+             ]
+-          },
+-          "title": "Columns",
+-          "x-label": "records:list.settings.columns"
++          }
+         },
+         "filter": {
+           "title": "Filter",
+@@ -829,6 +830,7 @@
+           "default": [],
+           "title": "Sort",
+           "x-label": "records:list.settings.sort",
++          "x-from-view": "sort",
+           "maxItems": 3,
+           "type": "array",
+           "items": {
+@@ -871,11 +873,17 @@
+           "title": "Users may filter",
+           "x-label": "records:list.settings.userFilter",
+           "type": "boolean"
++        },
++        "viewId": {
++          "title": "Saved view",
++          "x-label": "records:list.settings.viewId",
++          "x-widget": "view",
++          "type": "string",
++          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+         }
+       },
+       "required": [
+-        "typeId",
+-        "columns"
++        "typeId"
+       ]
+     }
+   },
 diff --git a/packages/server/src/ai/builder-help.ts b/packages/server/src/ai/builder-help.ts
 index 375022ddf..13055aef8 100644
 --- a/packages/server/src/ai/builder-help.ts
@@ -275287,10 +276965,10 @@ index 000000000..d67d6dd5a
 +}
 diff --git a/packages/server/src/assistant/screen-refs.ts b/packages/server/src/assistant/screen-refs.ts
 new file mode 100644
-index 000000000..c4a4b66e5
+index 000000000..8b5597cbb
 --- /dev/null
 +++ b/packages/server/src/assistant/screen-refs.ts
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,153 @@
 +// What every setting of the blocks of a screen refers to. `checkScreen`, `trimScreen` and the
 +// removal of free text decide with this table what a person may not see, so a setting nobody
 +// classified would be a leak nobody notices: `test/assistant/screens.test.ts` compares the table
@@ -275310,7 +276988,7 @@ index 000000000..c4a4b66e5
 +      types?: readonly FieldTypeKey[];
 +    }
 +  | { is: 'filter' }
-+  /** A saved view. No block has such a setting yet. */
++  /** A saved view. No block of a screen may name one yet. */
 +  | { is: 'view' }
 +  | { is: 'record' }
 +  /** Free text, or a map of language to text. */
@@ -275359,6 +277037,8 @@ index 000000000..c4a4b66e5
 +    'sort[].dir': plain,
 +    pageSize: plain,
 +    userFilter: plain,
++    // A view changes what the list asks for, and `callsOf` and the cut judge only what stands here.
++    viewId: { is: 'refused' },
 +  },
 +  // The catalogue does not hold the field types of a board: `columnFieldId` and `sumFieldId`.
 +  board: {
@@ -275444,10 +277124,10 @@ index 000000000..c4a4b66e5
 +}
 diff --git a/packages/server/src/assistant/screen-tools.ts b/packages/server/src/assistant/screen-tools.ts
 new file mode 100644
-index 000000000..a8f0b591f
+index 000000000..836cf98f9
 --- /dev/null
 +++ b/packages/server/src/assistant/screen-tools.ts
-@@ -0,0 +1,238 @@
+@@ -0,0 +1,253 @@
 +// The two tools a language model makes a screen with: `get_blocks` tells what blocks there are,
 +// `show_screen` takes a screen, checks and tries it (`checkScreen`, `probeScreen`) and hands the
 +// issues back, so that the model can repair it once. Nothing is registered and no model is called
@@ -275581,6 +277261,20 @@ index 000000000..a8f0b591f
 +}
 +
 +/**
++ * The settings of a list as a screen takes them. The block goes without columns when a saved view
++ * brings them, which its schema cannot say; a screen names no view, so `checkScreen` asks for one.
++ */
++function withColumns(settings: Members): Members {
++  const { columns, ...others } = settings.properties as Record<string, Members>;
++  const { default: _none, ...needed } = columns as Members;
++  return {
++    ...settings,
++    properties: { ...others, columns: { ...needed, minItems: 1 } },
++    required: [...(settings.required as string[]), 'columns'],
++  };
++}
++
++/**
 + * What `get_blocks` answers over the blocks given: those asked for by `types`, or all without
 + * `types` or with an empty list. A type that is not among them is left out without a word. At most
 + * `BLOCKS_MAX_CHARS` characters: what no longer fits is given by name, from the last block on.
@@ -275590,7 +277284,8 @@ index 000000000..a8f0b591f
 +    const block = blocks.get(type);
 +    if (!block || (types.length > 0 && !types.includes(type))) return [];
 +    const holds = holdsOf(block);
-+    const settings = toldSchema(block.entry.settings, block.refs);
++    const told = toldSchema(block.entry.settings, block.refs);
++    const settings = told && type === 'list' ? withColumns(told) : told;
 +    return [{ type, use: USE[type], settings, ...(holds !== undefined && { holds }) }];
 +  });
 +  const withWhole = (count: number) => {
@@ -275688,10 +277383,10 @@ index 000000000..a8f0b591f
 +export const screenTools = { get_blocks: getBlocks, show_screen: showScreen };
 diff --git a/packages/server/src/assistant/screens.ts b/packages/server/src/assistant/screens.ts
 new file mode 100644
-index 000000000..a539f4254
+index 000000000..9732b94c0
 --- /dev/null
 +++ b/packages/server/src/assistant/screens.ts
-@@ -0,0 +1,1099 @@
+@@ -0,0 +1,1105 @@
 +// `checkScreen`: a screen a model or a person wrote, judged for the person who asks. It answers a
 +// clean `ScreenDoc` or a list of issues, and it is pure: it reads the resolved configuration, the
 +// policy and the features of that person, never the database. `trimScreen`: a screen cut to what
@@ -276076,6 +277771,12 @@ index 000000000..a539f4254
 +    refuseAt(explained(tree, issue.path));
 +  }
 +  const leaves = leavesOf(tree, settings, refuseAt);
++  // The schema lets a list go without columns, for one that takes them from a saved view. A screen
++  // names no view, so here a list has at least one.
++  if (node.type === 'list') {
++    const { columns = [] } = settings;
++    if (Array.isArray(columns) && columns.length === 0) refuseAt(['columns']);
++  }
 +  /** By unit: a field shown twice and a tab id used twice. */
 +  const used = new Map<Members, Set<unknown>>();
 +  for (const { ref, path: at, value, unit } of leaves) {
@@ -321907,7 +323608,7 @@ index 000000000..05807a243
 +});
 diff --git a/packages/server/test/assistant/fixtures/screens/every-block.json b/packages/server/test/assistant/fixtures/screens/every-block.json
 new file mode 100644
-index 000000000..92b01c4b2
+index 000000000..cfc8a7878
 --- /dev/null
 +++ b/packages/server/test/assistant/fixtures/screens/every-block.json
 @@ -0,0 +1,763 @@
@@ -322436,7 +324137,7 @@ index 000000000..92b01c4b2
 +      "root": {
 +        "id": "01a2a0ec-4bfc-7346-810f-43aee9aec14f",
 +        "type": "list",
-+        "v": 1,
++        "v": 2,
 +        "settings": {
 +          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
 +          "columns": [
@@ -323560,10 +325261,10 @@ index 000000000..aaf0018bd
 +]
 diff --git a/packages/server/test/assistant/screens-gen.ts b/packages/server/test/assistant/screens-gen.ts
 new file mode 100644
-index 000000000..0b1cb7db2
+index 000000000..58609d670
 --- /dev/null
 +++ b/packages/server/test/assistant/screens-gen.ts
-@@ -0,0 +1,860 @@
+@@ -0,0 +1,861 @@
 +// Screens made from a seed, and the judge of what `checkScreen` and `trimScreen` make of them. The
 +// generator mixes valid parts with planted ones and says itself what it planted. The judge knows
 +// that list, the tables `SEEN` and `READABLE` written by hand and the JSON of the results; the
@@ -323585,6 +325286,7 @@ index 000000000..0b1cb7db2
 +  RIDER,
 +  SEEN,
 +  TYPE,
++  versionOf,
 +  WORLD_FEATURES,
 +  WORLD_ROLES,
 +  type WorldRole,
@@ -323870,7 +325572,7 @@ index 000000000..0b1cb7db2
 +    for (const type of [wanted, 'figure'] as const) {
 +      for (const view of order) {
 +        const settings = unitSettings(rng, type, view, caption());
-+        if (settings) return Object.assign(node, { type, settings });
++        if (settings) return Object.assign(node, { type, v: versionOf(type), settings });
 +      }
 +    }
 +  };
@@ -324029,7 +325731,7 @@ index 000000000..0b1cb7db2
 +    if (rng.chance(0.5)) {
 +      node.type = rng.pick(['form', 'button', 'chat', 'invented']);
 +      mark.lost = true;
-+    } else if (node.type !== 'tabs') node.v = 2;
++    } else if (node.type !== 'tabs') node.v = versionOf(node.type) + 1;
 +    else return;
 +    mark.refused = true;
 +  };
@@ -324426,10 +326128,10 @@ index 000000000..0b1cb7db2
 +}
 diff --git a/packages/server/test/assistant/screens-hostile.test.ts b/packages/server/test/assistant/screens-hostile.test.ts
 new file mode 100644
-index 000000000..72ea3bde6
+index 000000000..951ee4fd0
 --- /dev/null
 +++ b/packages/server/test/assistant/screens-hostile.test.ts
-@@ -0,0 +1,981 @@
+@@ -0,0 +1,982 @@
 +// Screens written to do harm. `hostile screens`: text hidden where the table of references does not
 +// look, names every object has, objects that change while they are read, size, telling a hidden
 +// thing from one that never existed, a right taken away, a preview, and an order that tells a
@@ -324477,6 +326179,7 @@ index 000000000..72ea3bde6
 +  p95,
 +  RECORD,
 +  TYPE,
++  versionOf,
 +  type WorldRole,
 +} from './screens-support.ts';
 +
@@ -325017,7 +326720,7 @@ index 000000000..72ea3bde6
 +  const stored = (draft: ReturnType<typeof under>) => {
 +    const whole = (node: Block): object => ({
 +      id: newId(),
-+      v: 1,
++      v: versionOf(node.type as string),
 +      ...node,
 +      ...(Array.isArray(node.children) && { children: node.children.map(whole) }),
 +    });
@@ -325413,10 +327116,10 @@ index 000000000..72ea3bde6
 +});
 diff --git a/packages/server/test/assistant/screens-procedure.test.ts b/packages/server/test/assistant/screens-procedure.test.ts
 new file mode 100644
-index 000000000..b24b7390e
+index 000000000..d526c9fe3
 --- /dev/null
 +++ b/packages/server/test/assistant/screens-procedure.test.ts
-@@ -0,0 +1,294 @@
+@@ -0,0 +1,299 @@
 +// The procedure `screens.check` through the whole request path, as signed-in members of a CRM
 +// workspace: who may call it, that a screen comes back cut to what the caller may see at that
 +// moment, that a hidden and an unknown id are answered the same, and that a refusal repeats
@@ -325450,7 +327153,7 @@ index 000000000..b24b7390e
 +  type Workspace,
 +} from '../procedures/support.ts';
 +import { unique } from '../request-path/support.ts';
-+import { OWN_JOBS } from './screens-support.ts';
++import { OWN_JOBS, versionOf } from './screens-support.ts';
 +
 +type Settings = Record<string, unknown>;
 +type Node = ScreenDoc['root'];
@@ -325492,7 +327195,12 @@ index 000000000..b24b7390e
 +    [roleId],
 +  );
 +
-+const block = (type: string, settings: Settings): Node => ({ id: newId(), type, v: 1, settings });
++const block = (type: string, settings: Settings): Node => ({
++  id: newId(),
++  type,
++  v: versionOf(type),
++  settings,
++});
 +const screenOf = (...children: Node[]): ScreenDoc => ({
 +  format: 1,
 +  title: 'My deals',
@@ -325917,10 +327625,10 @@ index 000000000..6eed58cff
 +});
 diff --git a/packages/server/test/assistant/screens-support.ts b/packages/server/test/assistant/screens-support.ts
 new file mode 100644
-index 000000000..ea3900193
+index 000000000..897f2a7dd
 --- /dev/null
 +++ b/packages/server/test/assistant/screens-support.ts
-@@ -0,0 +1,584 @@
+@@ -0,0 +1,589 @@
 +// The test world of the screens: a small invented workspace (a repair shop for bicycles) with six
 +// roles, resolved the way `accessFor` resolves a member's access, without a database. What each
 +// role may see (`SEEN`, `SEEN_VIEWS`) and read (`READABLE`) is written by hand: a test that asked
@@ -325952,10 +327660,15 @@ index 000000000..ea3900193
 +import type { Expr } from '@erp/records/expr';
 +import { effectivePolicy, type FieldTypeKey } from '@erp/records/model';
 +import { deepFreeze } from '../../../config/test/gen.ts';
++import catalogue from '../../src/ai/block-catalogue.json' with { type: 'json' };
 +import type { ScreenContext } from '../../src/assistant/screens.ts';
 +import { accessFor } from '../../src/context.ts';
 +import type { TenantContext } from '../../src/middleware/context.ts';
 +import type { Workspace } from '../procedures/support.ts';
++
++/** The version of a block in the catalogue, which a stored node of today has; 1 for no block. */
++export const versionOf = (type: string): number =>
++  catalogue.find((e) => e.type === type)?.version ?? 1;
 +
 +// ---------- ids (each made once with `newId`; the fixture files name them too) ----------
 +
@@ -326507,10 +328220,10 @@ index 000000000..ea3900193
 +}
 diff --git a/packages/server/test/assistant/screens.test.ts b/packages/server/test/assistant/screens.test.ts
 new file mode 100644
-index 000000000..1d4ea4b2b
+index 000000000..45f043c7d
 --- /dev/null
 +++ b/packages/server/test/assistant/screens.test.ts
-@@ -0,0 +1,2930 @@
+@@ -0,0 +1,2948 @@
 +// Screens of the assistant. `screen references`: the table of what every setting of a screen's
 +// blocks refers to is complete, by comparison with the block catalogue. `filter literals`: every
 +// literal of a filter is found, with the field it is compared with. `screen world`: the workspace
@@ -327047,7 +328760,7 @@ index 000000000..1d4ea4b2b
 +    }
 +  });
 +
-+  it('settings-rules.json: the catalogue agrees with every case but the five cross-checks', () => {
++  it('settings-rules.json: the catalogue agrees with every case but the six cross-checks', () => {
 +    expect(settingsRules.length).toBeGreaterThanOrEqual(14);
 +    for (const { type, settings, ok, why } of settingsRules) {
 +      expect(SCREEN_BLOCKS, why).toContain(type);
@@ -327067,6 +328780,7 @@ index 000000000..1d4ea4b2b
 +      'detail: a field in two sections',
 +      'detail: a field twice in one section',
 +      'tabs: a tab id used twice',
++      'list: no column',
 +    ]);
 +    expect(differs.every((c) => !c.ok)).toBe(true);
 +  });
@@ -327243,6 +328957,21 @@ index 000000000..1d4ea4b2b
 +    expect(said(versioned(3))).toEqual([['root.v', 'settings']]);
 +    expect(accepted(versioned(2)).root.v).toBe(2);
 +    expect(accepted(versioned()).root.v).toBe(2);
++  });
++
++  it('takes no saved view: a list needs columns of its own, and a list with a view goes', async () => {
++    for (const viewId of [VIEW.openJobs, newId()]) {
++      expect(issues(list({ viewId }))).toEqual([['root.settings.viewId', 'settings']]);
++      expect(issues(draft('list', { typeId: TYPE.job, viewId }))).toEqual([
++        ['root.settings.columns', 'settings'],
++        ['root.settings.viewId', 'settings'],
++      ]);
++      const stored = { ...list({ viewId }), format: 1 } as unknown as ScreenDoc;
++      expect((await trimScreen(full, stored)).screen).toBeNull();
++    }
++    for (const settings of [{ typeId: TYPE.job }, { typeId: TYPE.job, columns: [] }]) {
++      expect(issues(draft('list', settings))).toEqual([['root.settings.columns', 'settings']]);
++    }
 +  });
 +
 +  // ---------- 4. children and slots ----------
@@ -329073,13 +330802,15 @@ index 000000000..1d4ea4b2b
 +      const noise = [...names].filter((n) => n.startsWith('x-') || n === '$schema');
 +      expect(noise, type).toEqual([]);
 +      const left = leavesOf(settings as Schema).map((l) => l.path);
-+      const untold = ['variable', 'recordId.var'];
++      const untold = ['variable', 'recordId.var', 'viewId'];
 +      const wanted = Object.keys(SCREEN_REFS[type]).filter((path) => !untold.includes(path));
 +      expect(new Set(left), type).toEqual(new Set(wanted));
 +    }
 +    const of = (type: string) => blocks.find((b) => b.type === type)?.settings as Schema;
 +    expect(of('tabs')).toMatchObject({ required: ['tabs'] });
 +    expect(of('list')).toMatchObject({ required: ['typeId', 'columns'] });
++    expect(of('list').properties?.columns).toMatchObject({ minItems: 1 });
++    expect(of('list').properties?.columns).not.toHaveProperty('default');
 +    expect(of('detail').properties?.recordId?.anyOf).toHaveLength(1);
 +    // A title that only repeats the name goes; the setting named `title` and a telling one stay.
 +    expect(of('list').properties?.columns).not.toHaveProperty('title');
@@ -351909,20 +353640,22 @@ index 9a103f107..74ea1fae1 100644
      input: (t) => ({
 diff --git a/packages/server/test/isolation-inputs/screens.ts b/packages/server/test/isolation-inputs/screens.ts
 new file mode 100644
-index 000000000..cf557fc06
+index 000000000..3fb45c5fa
 --- /dev/null
 +++ b/packages/server/test/isolation-inputs/screens.ts
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,37 @@
 +// Isolation input of `screens.check`: a screen with a list of A's own type and field and a detail
 +// of A's record. An id of tenant B in place of A's is answered 200 without the block that names
 +// it, exactly as an unknown id is, so no id of B comes back; nothing is written either way.
 +import { newId } from '@erp/db/id';
++import catalogue from '../../src/ai/block-catalogue.json' with { type: 'json' };
 +import type { ProcedureInputs } from './types.ts';
 +
 +const block = (type: string, settings: Record<string, unknown>) => ({
 +  id: newId(),
 +  type,
-+  v: 1,
++  // What a stored node of today has.
++  v: catalogue.find((e) => e.type === type)?.version ?? 1,
 +  settings,
 +});
 +
