@@ -284,6 +284,8 @@ describe('what an event says of its source', () => {
   it('takes the id of a file in lower case, as the database gives it back', () => {
     const page = changedPageOf({ ...old, origin: 'file', fileId: FILE_ID.toUpperCase() });
     expect(page?.fileId).toBe(FILE_ID);
+    // It names no audience: a file that does not say who may know it is internal (TWS11S05d).
+    expect(page?.audience).toBe('internal');
   });
 
   const file = { origin: 'file', audience: 'internal', fileId: FILE_ID, page: 1 };
@@ -535,9 +537,10 @@ describe('the audience of a fact that exists', () => {
   });
 
   it.each([
-    ['the same words', warranty()],
-    ['other words', changed],
-  ])('becomes internal when its source is internal now (%s)', async (_name, second) => {
+    // Narrowed only; narrowed before the model is asked, then stored in other words (TWS11S05d).
+    ['the same words', warranty(), 2],
+    ['other words', changed, 3],
+  ])('becomes internal when its source is internal now (%s)', async (_name, second, version) => {
     const t = await knowledgeTenant('ko');
     await setSends(t, 'all');
     const page = await pageOf(t, { origin: 'file', fileId: FILE_ID });
@@ -549,7 +552,7 @@ describe('the audience of a fact that exists', () => {
     expect(await factOf(t, page.sourceId)).toMatchObject({
       content: second.content,
       audience: 'internal',
-      version: 2,
+      version,
     });
   });
 

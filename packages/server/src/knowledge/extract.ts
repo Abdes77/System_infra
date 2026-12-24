@@ -22,8 +22,11 @@
 //   5. `storeWebsiteFacts` in one change through `ctx.commit` (refused once the run is cut off):
 //      the facts, the page's hash back and its `error_code` cleared.
 // Every write holds the page row first and is refused (`ExtractionSuperseded`) when a newer crawl
-// changed the page meanwhile. Audit rows and events carry ids, codes and counts, never the text of
-// a page or a fact.
+// changed the page meanwhile; a public run of a file also when anything wrote the row since the run
+// read it (`holdPage`). A write for an internal file first makes every fact of the file internal
+// (narrow.ts), so after it no public fact of the file is left and none can follow from a run that
+// began before it; the handler in jobs.ts does the same before the run. Audit rows and events carry
+// ids, codes and counts, never the text of a page or a fact.
 // Adapted from packages/knowledge/src/crawl/store.ts (`websiteKey`, `storeWebsiteFacts`,
 // `MAX_WEBSITE_FACTS`) and the page loop of packages/knowledge/src/crawl/job.ts of the owner's
 // repository (THIRD_PARTY.md).
@@ -67,6 +70,7 @@ import {
   type FactsAnswer,
   MAX_KNOWN_SENT,
 } from './model.ts';
+import { auditNarrowed, narrowFileFacts } from './narrow.ts';
 
 /** The job's name; it takes the events `knowledge.page.changed` of the crawl. */
 export const KNOWLEDGE_EXTRACT_JOB = 'knowledge.extract';
@@ -138,9 +142,13 @@ const MAX_PAGE_URL = 300;
 const textOrNull = (value: unknown): value is string | null =>
   value === null || typeof value === 'string';
 
-/** The source a payload names; an event of an older build names none: the public website. */
+/**
+ * The source a payload names; an event of an older build names none: the public website. A file
+ * whose audience is not said is internal.
+ */
 function factSourceOf(p: Record<string, unknown>): FactSource | null {
-  const { origin = 'website', audience = 'public', fileId = null, page = null } = p;
+  const { origin = 'website', fileId = null, page = null } = p;
+  const { audience = origin === 'file' ? 'internal' : 'public' } = p;
   if (origin !== 'website' && origin !== 'public' && origin !== 'file') return null;
   if (audience !== 'public' && audience !== 'internal') return null;
   if (!textOrNull(fileId) || (page !== null && typeof page !== 'number')) return null;
@@ -189,21 +197,40 @@ export class ExtractionSuperseded extends Error {
   }
 }
 
-/** The page row's URL as read, when the source and the page exist and match the event. */
-async function readPage(db: TenantDb, page: ChangedPage): Promise<{ url: string } | null> {
+/** The page row as a run read it; `seen` changes with every write of the row (its `xmin`). */
+interface SeenPage {
+  url: string;
+  seen: string;
+}
+
+/**
+ * The page row as read, when the source and the page exist and match the event. An internal file
+ * also takes the page a last attempt marked: that run may still be at the model, for a public file.
+ */
+async function readPage(db: TenantDb, page: ChangedPage): Promise<SeenPage | null> {
   return db.read(async (tx) => {
     const [source] = await tx.query<{ id: string }>(
       `select id::text from tenant.knowledge_sources where tenant_id = $1::uuid and id = $2::uuid`,
       [tx.tenantId, page.sourceId],
     );
     if (source === undefined) return null;
-    const [row] = await tx.query<{ url: string; content_hash: string | null }>(
-      `select url, content_hash from tenant.knowledge_crawl_pages
+    const [row] = await tx.query<{
+      url: string;
+      content_hash: string | null;
+      error_code: string | null;
+      seen: string;
+    }>(
+      `select url, content_hash, error_code, xmin::text as seen from tenant.knowledge_crawl_pages
         where tenant_id = $1::uuid and source_id = $2::uuid and url_hash = $3`,
       [tx.tenantId, page.sourceId, page.urlHash],
     );
-    if (row === undefined || row.content_hash !== page.contentHash) return null;
-    return { url: row.url };
+    if (row === undefined) return null;
+    const marked =
+      page.audience === 'internal' &&
+      row.content_hash === null &&
+      row.error_code === EXTRACT_FAILED;
+    if (row.content_hash !== page.contentHash && !marked) return null;
+    return { url: row.url, seen: row.seen };
   });
 }
 
@@ -222,16 +249,27 @@ async function knownFacts(db: TenantDb): Promise<{ category: string; title: stri
 /**
  * Holds the page row for the rest of the change. Refused when it is gone (the source was
  * removed) or a newer crawl gave it another hash; a hash this job cleared is still the page's.
+ * For a public file the row must also be as this run last saw it (read it, or marked it itself):
+ * an empty hash, or the same one, may be the work of a run that made the file internal meanwhile.
  */
-async function holdPage(tx: TenantWriteTx, page: ChangedPage): Promise<void> {
-  const [row] = await tx.query<{ content_hash: string | null }>(
-    `select content_hash from tenant.knowledge_crawl_pages
+async function holdPage(tx: TenantWriteTx, page: ChangedPage, seen?: string): Promise<void> {
+  const [row] = await tx.query<{ content_hash: string | null; seen: string }>(
+    `select content_hash, xmin::text as seen from tenant.knowledge_crawl_pages
       where tenant_id = $1::uuid and source_id = $2::uuid and url_hash = $3 for update`,
     [tx.tenantId, page.sourceId, page.urlHash],
   );
   if (row === undefined) throw new KnowledgeNotFoundError();
   if (row.content_hash !== null && row.content_hash !== page.contentHash) {
     throw new ExtractionSuperseded();
+  }
+  const publicFile = page.origin === 'file' && page.audience === 'public';
+  if (publicFile && seen !== undefined && row.seen !== seen) throw new ExtractionSuperseded();
+}
+
+/** Before a write for an internal file: none of the file's facts stays public. */
+async function narrowFirst(tx: TenantWriteTx, ctx: JobContext, page: ChangedPage): Promise<void> {
+  if (page.audience === 'internal' && page.fileId !== null) {
+    await narrowFileFacts(tx, ctx.actor, page.fileId);
   }
 }
 
@@ -240,20 +278,32 @@ const pageEvent = (page: ChangedPage): OutboxEvent => ({
   payload: { sourceId: page.sourceId, urlHash: page.urlHash },
 });
 
-/** The change that marks the page with an extraction code and clears its hash. */
-export function markPage(ctx: JobContext, page: ChangedPage, code: string): Change<void> {
+/**
+ * The change that marks the page with an extraction code and clears its hash; `seen` is the row as
+ * the run knows it. Resolves to the row's `seen` after the mark.
+ */
+export function markPage(
+  ctx: JobContext,
+  page: ChangedPage,
+  code: string,
+  seen?: string,
+): Change<string> {
   return {
     actor: ctx.actor,
     action: 'knowledge.extract.mark',
     object: { kind: 'knowledge_source', id: page.sourceId },
     authorize: async () => {},
-    validate: (tx) => holdPage(tx, page),
+    validate: (tx) => holdPage(tx, page, seen),
     apply: async (tx) => {
-      await tx.query(
+      await narrowFirst(tx, ctx, page);
+      const [row] = await tx.query<{ seen: string }>(
         `update tenant.knowledge_crawl_pages set content_hash = null, error_code = $4
-          where tenant_id = $1::uuid and source_id = $2::uuid and url_hash = $3`,
+          where tenant_id = $1::uuid and source_id = $2::uuid and url_hash = $3
+          returning xmin::text as seen`,
         [tx.tenantId, page.sourceId, page.urlHash, code],
       );
+      if (row === undefined) throw new KnowledgeNotFoundError();
+      return row.seen;
     },
     audit: () => ({ urlHash: page.urlHash, code }),
     events: () => [pageEvent(page)],
@@ -305,6 +355,8 @@ type KeyedRow = {
  * - a fact of the same source and key that a person edited or archived is left alone;
  * - otherwise the source's fact of that key is updated in place (an internal one stays internal, an
  *   archived one is active again) or a new one is made; new and revived ones within the limits.
+ * A page of an internal file first makes the file's facts internal; an update that makes another
+ * fact internal writes the audit row a tenant restore reads (restore.ts), as narrow.ts does.
  * The event `knowledge.item.changed { id }` names each fact created or updated.
  */
 export function storeWebsiteFacts(
@@ -312,6 +364,7 @@ export function storeWebsiteFacts(
   page: ChangedPage,
   pageUrl: string,
   verified: VerifiedFacts,
+  seen: string,
 ): Change<{ counts: WebsiteFactCounts; changed: string[] }> {
   const dropped = Object.values(verified.dropped).reduce((sum, n) => sum + (n ?? 0), 0);
   return {
@@ -321,10 +374,11 @@ export function storeWebsiteFacts(
     authorize: async () => {},
     validate: async (tx) => {
       // The page lock first, then the tenant's knowledge lock (the order of every extraction).
-      await holdPage(tx, page);
+      await holdPage(tx, page, seen);
       await lockActiveItems(tx);
     },
     apply: async (tx) => {
+      await narrowFirst(tx, ctx, page);
       const counts: WebsiteFactCounts = {
         created: 0,
         updated: 0,
@@ -440,6 +494,9 @@ export function storeWebsiteFacts(
             if (updated.length === 0) {
               counts.kept += 1;
               continue;
+            }
+            if (page.audience === 'internal' && current.audience === 'public') {
+              await auditNarrowed(tx, ctx.actor, current.id, page.fileId);
             }
             texts.set(current.id, text);
             activeCount += revived ? 1 : 0;
@@ -572,22 +629,25 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
   try {
     // The gate lets a page through at `public` too; internal text leaves only at `all`.
     if (page.audience === 'internal' && (await ctx.db.read(readAiSends)) !== 'all') {
-      return await ctx.commit(markPage(ctx, page, EXTRACT_AI_OFF));
+      await ctx.commit(markPage(ctx, page, EXTRACT_AI_OFF));
+      return;
     }
     const state = await (extractHooks.runtime ?? sharedRuntime).get(ctx.tenantId);
     if (state === null) return;
     const stage = state.billing.stage;
     if (stage === 'restricted' || stage === 'shut') {
-      await commit(markPage(ctx, page, EXTRACT_SPEND_PAUSED));
+      await commit(markPage(ctx, page, EXTRACT_SPEND_PAUSED, row.seen));
       return;
     }
     const known = await knownFacts(ctx.db);
     const limit = state.limits.aiRequests ?? DEFAULT_DAILY_REQUESTS;
     if (!(await countDaily(ctx.tenantId, limit))) {
-      await commit(markPage(ctx, page, EXTRACT_AI_LIMIT));
+      await commit(markPage(ctx, page, EXTRACT_AI_LIMIT, row.seen));
       return;
     }
-    if (ctx.lastAttempt) await commit(markPage(ctx, page, EXTRACT_FAILED));
+    const seen = ctx.lastAttempt
+      ? await commit(markPage(ctx, page, EXTRACT_FAILED, row.seen))
+      : row.seen;
 
     const counters = new UsageCounters();
     counters.add('ai_requests', 1);
@@ -615,7 +675,7 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
 
     const verified = verifyFacts(answer.proposed, page);
     if (ctx.signal.aborted) throw new Error('knowledge.extract: run cut off');
-    await ctx.commit(storeWebsiteFacts(ctx, page, pageUrl, verified));
+    await ctx.commit(storeWebsiteFacts(ctx, page, pageUrl, verified, seen));
   } catch (error) {
     if (gone(error)) return;
     throw error;

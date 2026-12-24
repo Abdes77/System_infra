@@ -36,6 +36,10 @@
       "reason": "The extraction job: reads the source, its pages and the facts it already holds, and writes website facts."
     },
     {
+      "file": "packages/server/src/knowledge/narrow.ts",
+      "reason": "Makes the facts of a file that became internal internal; answers their ids only."
+    },
+    {
       "file": "packages/server/src/knowledge/restore.ts",
       "reason": "After a tenant restore, keeps the stricter audience of a fact; selects no fact for a caller."
     }
