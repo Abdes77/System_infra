@@ -76,9 +76,11 @@ Whenever a run of the message ended in the harness, first or delayed, the reply 
 which could otherwise make up for a lost one.
 
 **The reading.** For a conversation answered in its first run: from the moment before the test stores the customer's message to
-`queued_at` of the reply, on the clock of one machine. A slower first run makes it longer. For all others the old formula is unchanged:
+`queued_at` of the reply, on the clock of one machine. Among late first runs a slower one always reads longer.
+At the border it drops: a first run just before the 5 s reads close to 10 s by the old formula, one just after them its real 5 to 6 s. For all others the old formula is unchanged:
 from the event `inbox.message.stored` to the end of the first run, plus the second run, plus the whole 5 s. That one starts after the
-ingest, so it does not see a slow ingest, and it adds 5 s where only the rest of them is waited. Both were so before.
+ingest, so it does not see a slow ingest, and it adds 5 s where only the rest of them is waited. When a delayed run really comes is
+not measured either: one that came 8 s late was green, before and now. All of this was so before.
 
 The first version began the new reading at that event too. The review showed that it was seconds too short, and that an ingest standing still for 7 s
 passed green at p95 6,575 ms while ten customers waited 10 to 11.7 s.

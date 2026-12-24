@@ -2413,6 +2413,25 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.experiment_units x where x.user_id = $1::uuid',
       'owner',
     ],
+    'platform.trial_uses': ['x::text', 'platform.trial_uses x where x.tenant_id = $1::uuid'],
+    'platform.billing_notices': [
+      'x::text',
+      'platform.billing_notices x where x.tenant_id = $1::uuid',
+    ],
+    // Its first opening aside: a request to B's host notes it, refused or not.
+    'platform.funnel_events': [
+      'x::text',
+      `platform.funnel_events x
+         where x.tenant_id = $1::uuid and x.event <> 'workspace_first_opened'`,
+    ],
+    // What a request to B's host counts, refused or not, and what the sweep over every tenant sets
+    // are left out; what B used of anything else is compared.
+    'platform.usage_daily': [
+      'x::text',
+      `platform.usage_daily x
+         where x.tenant_id = $1::uuid and x.metric not like 'over.%'
+           and x.metric not in ('api_calls', 'api_errors', 'records', 'storage_bytes', 'seats')`,
+    ],
     'platform.ads_pace_tenants': [
       'x::text',
       'platform.ads_pace_tenants x where x.tenant_id = $1::uuid',

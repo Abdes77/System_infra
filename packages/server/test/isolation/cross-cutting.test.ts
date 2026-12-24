@@ -746,8 +746,9 @@ describe('cross-cutting attacks', () => {
   });
 
   it('signin: 3. signin.sessionsEnd on A with the id of a person who is only in B: NOT_FOUND, and their session on B still works', async () => {
-    const start = await fingerprint(w.b);
+    // B's own sign-in, whose mail counts for B, comes before the comparison starts.
     const onB = await signInAs(w.b.memberEmail, w.b.ids.host);
+    const start = await fingerprint(w.b);
     const answer = await callAs(app, asA(), 'signin.sessionsEnd', { userId: w.b.ids.memberId });
     expect(answer.status, JSON.stringify(answer.data)).toBe(404);
     expect(leaksOf(answer.data, w.b, [w.b.ids.memberId])).toEqual([]);
@@ -805,12 +806,13 @@ describe('cross-cutting attacks', () => {
   });
 
   it("signin: 5. after A tightens its policy, a member's session on A answers 401 and the same person's session on B still works", async () => {
+    // The sign-in on B, whose mail counts for B, comes before the comparison starts.
+    const onB = await signInAs(w.dual.email, w.b.ids.host);
     const start = await fingerprint(w.b);
     // A fresh sign-in of A's owner: setting the policy needs one no older than 15 minutes.
     const owner = await signInAs(w.a.ownerEmail, w.a.ids.host);
     const asOwner = { host: w.a.ids.host, cookie: owner.cookie };
     const onA = await signInAs(w.dual.email, w.a.ids.host);
-    const onB = await signInAs(w.dual.email, w.b.ids.host);
     // The dual member signed in on A two hours ago.
     await withConn('migrator', 'platform', (c) =>
       c.query(
