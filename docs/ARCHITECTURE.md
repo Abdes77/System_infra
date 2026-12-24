@@ -3542,7 +3542,16 @@ days? }`), `alerts.list` and `isolation.checks` need `fleet.read`; `alerts.ackno
 `1205`, `STAFF_ROLES.support`). The four reads are in `READ_ONLY_PROCEDURES`. The two writes leave
 one audit row each (`alerts.acknowledge` target `alert:<id>`, `isolation.run` target
 `isolation_check:<id>`); a malformed id or cursor answers `VALIDATION` before any lookup. No
-procedure returns record data. `tenants.list` gets the optional input `health: 'ok'|'watch'|'bad'`
+procedure returns record data. A seventh, `alerts.resolve` (`{ id, note }`, `alerts.manage`,
+TUI08S12d), closes by hand an alert that only a person can settle and no other (`CLOSED_BY_PERSON` in
+`fleet/alerts.ts`: `billing_duplicate` and `billing_duplicate_late` in state `cancelled`,
+`billing_unattached`, `billing_unprovisioned` with reason `address_taken`; an alert says it itself with
+`resolvable`). The alert is judged under its row lock, and its audit row (target `alert:<id>`,
+`detail.note` the note of 3 to 500 characters) is written in the same transaction; refusals are
+`CONFLICT` `already_resolved` or `not_allowed`. The alert keeps the param `resolvedBy: 'staff'`, by
+which the trigger `alerts_billing_settled` (migration `platform/5982_billing_alert_settled.sql`) drops
+the same condition when a payment event meets it again; another reason, or an alert that ended by
+itself, opens a new one. `tenants.list` gets the optional input `health: 'ok'|'watch'|'bad'`
 (it narrows to active tenants whose snapshot has that state; `total`, the cursor and the paging
 keep their meaning) and each summary gets the optional field `health: { state, reasons } | null`
 (null without a snapshot; a closed tenant is never in a `health` filter result). `isolation.run`

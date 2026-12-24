@@ -1420,9 +1420,9 @@ const trials = {
 
 // The fleet for staff (docs/design/part-11.md 4.4, track T11D): the figures of every active tenant,
 // one tenant's health, the alerts and the isolation checks. `fleet.read` reads them (owner,
-// support); `alerts.manage` acknowledges an alert and runs the isolation check now. Health holds
-// numbers, codes and dates; an alert's `title` and `body` come from the server's catalog, filled
-// with its parameters (ids, days, counts, codes), never a value of tenant data.
+// support); `alerts.manage` acknowledges or closes an alert and runs the isolation check now.
+// Health holds numbers, codes and dates; an alert's `title` and `body` come from the server's
+// catalog, filled with its parameters (ids, days, counts, codes), never a value of tenant data.
 /** One tenant's health snapshot (the row of `platform.tenant_health`), refreshed every 15 minutes. */
 export const tenantHealthSchema = z.object({
   tenantId: z.string(),
@@ -1456,7 +1456,10 @@ export const alertSchema = z.object({
   code: z.string(),
   subjectKind: z.enum(['platform', 'database', 'tenant', 'rollout', 'operation']),
   subjectId: z.string().nullable(),
-  /** Ids, days, months, times, counts and codes: what the rule declared, never free text. */
+  /**
+   * Ids, days, months, times, counts and codes: what the rule declared, never free text. An alert
+   * closed by hand (`alerts.resolve`) carries `resolvedBy: 'staff'` beside them.
+   */
   params: z.record(z.string(), z.union([z.number(), z.string()])),
   firstSeenAt: z.string(),
   lastSeenAt: z.string(),
@@ -1466,6 +1469,8 @@ export const alertSchema = z.object({
   notifiedAt: z.string().nullable(),
   title: z.string(),
   body: z.string(),
+  /** True when `alerts.resolve` closes it as it stands now; absent or false: it cannot. */
+  resolvable: z.boolean().optional(),
 });
 export type AlertEntry = z.infer<typeof alertSchema>;
 
@@ -1529,6 +1534,10 @@ const fleet = {
     ),
 };
 
+/** The length of the note of `alerts.resolve`, in characters after trimming. */
+export const ALERT_NOTE_MIN = 3;
+export const ALERT_NOTE_MAX = 500;
+
 const alerts = {
   /**
    * Critical, warning, info, then the latest seen first; `state` default `open`; `tenantId` the
@@ -1548,6 +1557,16 @@ const alerts = {
   /** Acknowledges an open alert; an acknowledged one is returned unchanged, a resolved one is `CONFLICT`. */
   acknowledge: adminProcedure('alerts.manage')
     .input(z.object({ id: z.string() }))
+    .output(alertSchema),
+  /**
+   * Closes an alert that only a person can settle, with a note of what was done; answers it closed.
+   * `VALIDATION`: `id` `invalid_id`; `note` `required` (empty or blank), `too_short`, `too_long`
+   * (`ALERT_NOTE_MIN` to `ALERT_NOTE_MAX` characters after trimming). `NOT_FOUND`: no such alert.
+   * `CONFLICT`: `already_resolved`, or `not_allowed` when it is no alert a person closes
+   * (`resolvable`). The note is kept in the staff audit row alone.
+   */
+  resolve: adminProcedure('alerts.manage')
+    .input(z.object({ id: z.string(), note: z.string() }))
     .output(alertSchema),
 };
 

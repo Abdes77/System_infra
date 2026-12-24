@@ -1,10 +1,11 @@
-// The staff rows of the six fleet procedures (T11DS04, Q11.48, Q11.50 "K2 rows"): no session is
-// 401 on each; the owner and the seeded support role, through a fake session and signed in for
-// real, pass the gate on each; a custom role without `fleet.read` is refused the four reads, one
-// with `fleet.read` only the two writes, each 403 without an audit row; each write that succeeds
-// leaves one `platform.staff_audit` row with its action (`alerts.acknowledge` targets
-// `alert:<id>`). `isolation.run` always runs through the seam with a fake probe over this file's
-// own database ids and cursor prefix; the alerts are this file's own (rule codes `t11d_<suffix>`).
+// The staff rows of the fleet procedures (T11DS04, Q11.48, Q11.50 "K2 rows", and `alerts.resolve`,
+// TUI08S12d): no session is 401 on each; the owner and the seeded support role, through a fake
+// session and signed in for real, pass the gate on each; a custom role without `fleet.read` is
+// refused the four reads, one with `fleet.read` only the three writes, each 403 without an audit
+// row; each write that succeeds leaves one `platform.staff_audit` row with its action
+// (`alerts.acknowledge` and `alerts.resolve` target `alert:<id>`). `isolation.run` always runs
+// through the seam with a fake probe over this file's own database ids and cursor prefix; the
+// alerts are this file's own (rule codes `t11d_<suffix>`, and `billing_unattached` about new ids).
 import { adminContract, contractToJson } from '@erp/api-contract-admin';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -20,16 +21,17 @@ const CODE = `t11d_perm${SUFFIX}`;
 const seam = fakeIsolationSeam('perm');
 
 const READS = ['fleet.overview', 'fleet.health', 'alerts.list', 'isolation.checks'];
-const WRITES = ['alerts.acknowledge', 'isolation.run'];
+const WRITES = ['alerts.acknowledge', 'alerts.resolve', 'isolation.run'];
 const ALL = [...READS, ...WRITES];
 
-/** Inputs each procedure accepts at the gate. */
-const inputs = (alertId: string): Record<string, unknown> => ({
+/** Inputs each procedure accepts at the gate; `paidId`: the alert to close by hand. */
+const inputs = (alertId: string, paidId = newId()): Record<string, unknown> => ({
   'fleet.overview': undefined,
   'fleet.health': { tenantId: newId() },
   'alerts.list': { tenantId: newId() },
   'isolation.checks': { limit: 1 },
   'alerts.acknowledge': { id: alertId },
+  'alerts.resolve': { id: paidId, note: 'Refunded in Stripe' },
   'isolation.run': undefined,
 });
 
@@ -48,6 +50,20 @@ async function openAlert(): Promise<string> {
   const { alert } = await raiseAlert(
     RULE,
     { key: `${CODE}:${tenantId}`, subjectId: tenantId, params: { tenantId } },
+    { now: new Date() },
+  );
+  return alert.id;
+}
+
+/** A new open alert that a person closes, as the billing webhook writes it. */
+const PAID_RULE = defineAlertRule({ ...RULE, code: 'billing_unattached', severity: 'critical' });
+const paidAbout: string[] = [];
+async function openPaidAlert(): Promise<string> {
+  const tenantId = newId();
+  paidAbout.push(tenantId);
+  const { alert } = await raiseAlert(
+    PAID_RULE,
+    { key: `billing_unattached:${tenantId}`, subjectId: tenantId, params: { tenantId } },
     { now: new Date() },
   );
   return alert.id;
@@ -73,12 +89,15 @@ afterAll(async () => {
   setIsolationCheckForTests(null);
   await seam.cleanup();
   await withConn('admin', 'platform', (c) =>
-    c.query('delete from platform.alerts where rule = $1', [CODE]),
+    c.query('delete from platform.alerts where rule = $1 or subject_id = any($2::text[])', [
+      CODE,
+      paidAbout,
+    ]),
   );
 }, 30_000);
 
 describe('fleet: the gate', () => {
-  it('names fleet.read on the four reads and alerts.manage on the two writes', () => {
+  it('names fleet.read on the four reads and alerts.manage on the three writes', () => {
     const named = Object.fromEntries(
       contractToJson(adminContract)
         .procedures.filter((p) => /^(fleet|alerts|isolation)\./.test(p.path))
@@ -113,7 +132,7 @@ describe('fleet: the gate', () => {
         session: fakeSession(role),
         audit: async (entry) => void written.push(entry),
       });
-      const given = inputs(await openAlert());
+      const given = inputs(await openAlert(), await openPaidAlert());
       for (const path of ALL) {
         const res = await app.call(path, given[path]);
         expect(res.status, `${path}: ${JSON.stringify(res.data)}`).not.toBe(401);
@@ -121,7 +140,7 @@ describe('fleet: the gate', () => {
         expect(res.status, path).not.toBe(501);
         expect(res.status, path).toBeLessThan(500);
       }
-      // Both writes succeeded and left one row each (a row id is written once); the reads none.
+      // Each write succeeded and left one row each (a row id is written once); the reads none.
       const rows = new Map(written.map((e) => [e.id, e.procedure]));
       expect([...rows.values()].sort()).toEqual([...WRITES].sort());
     });
@@ -143,7 +162,7 @@ describe('fleet: the gate', () => {
     expect(written).toEqual([]);
   });
 
-  it('a role with fleet.read only reads and is refused the two writes with 403 and no audit row', async () => {
+  it('a role with fleet.read only reads and is refused the three writes with 403 and no audit row', async () => {
     const written: StaffAuditEntry[] = [];
     const app = adminTestApp({
       session: fakeSession('reader'),
@@ -151,7 +170,8 @@ describe('fleet: the gate', () => {
       audit: async (entry) => void written.push(entry),
     });
     const alertId = await openAlert();
-    const given = inputs(alertId);
+    const paidId = await openPaidAlert();
+    const given = inputs(alertId, paidId);
     for (const path of READS) {
       const res = await app.call(path, given[path]);
       expect(res.status, `${path}: ${JSON.stringify(res.data)}`).not.toBe(403);
@@ -164,8 +184,9 @@ describe('fleet: the gate', () => {
       expect(res.data, path).toMatchObject({ code: 'FORBIDDEN', status: 403 });
     }
     expect(written).toEqual([]);
-    // Nothing reached the handlers: the alert is not acknowledged and no check ran.
+    // Nothing reached the handlers: the alerts are as they were and no check ran.
     expect((await getAlert(alertId))?.acknowledgedAt).toBeNull();
+    expect((await getAlert(paidId))?.resolvedAt).toBeNull();
     expect(seam.probed.length).toBe(before);
   });
 });
@@ -196,11 +217,19 @@ describe('fleet: signed in for real', () => {
         const ack = await staff.call('alerts.acknowledge', { id: alertId }, session.cookie);
         expect(ack.status, JSON.stringify(ack.data)).toBe(200);
         expect(ack.data).toMatchObject({ id: alertId, acknowledgedBy: session.staffId });
+        const paidId = await openPaidAlert();
+        const closed = await staff.call(
+          'alerts.resolve',
+          { id: paidId, note: 'Refunded in Stripe' },
+          session.cookie,
+        );
+        expect(closed.status, JSON.stringify(closed.data)).toBe(200);
         const run = await staff.call('isolation.run', undefined, session.cookie);
         expect(run.status, JSON.stringify(run.data)).toBe(200);
         const checkId = (run.data as { id: string }).id;
         expect(await auditRowsOf(session.staffId)).toEqual([
           { action: 'alerts.acknowledge', target: `alert:${alertId}` },
+          { action: 'alerts.resolve', target: `alert:${paidId}` },
           { action: 'isolation.run', target: `isolation_check:${checkId}` },
         ]);
       });

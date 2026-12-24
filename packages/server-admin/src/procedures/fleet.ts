@@ -1,17 +1,25 @@
 // `fleet.*`, `alerts.*` and `isolation.*` of the staff API (docs/design/part-11.md 4.4, track T11D,
 // autobuild/steps/T11D-contract.md section 7): thin handlers over `../fleet`. Owner and support read
 // the fleet figures, a tenant's health, the alerts and the isolation checks (`fleet.read`), and
-// acknowledge an alert and run the isolation check now (`alerts.manage`).
+// acknowledge or close an alert and run the isolation check now (`alerts.manage`).
 //
 // Every handler checks its input first: a malformed id or cursor answers `VALIDATION` with
 // `issues: [{ path, code }]` before anything is looked up. The figures count active tenants only,
 // so a closed tenant's last snapshot never counts. The four reads change nothing
 // (`READ_ONLY_PROCEDURES`); `alerts.acknowledge` (target `alert:<id>`) and `isolation.run` (target
-// `isolation_check:<id>`) leave their `platform.staff_audit` row once they succeeded. No answer
-// carries record data or a value of tenant data: health is numbers, codes and dates, and an
-// alert's text comes from the server's catalog, filled with the parameters its rule declared.
+// `isolation_check:<id>`) leave their `platform.staff_audit` row once they succeeded.
+// `alerts.resolve` writes its row in the transaction that closes the alert, with the whole note
+// (`detail.note`; the summary of the input cuts it), which stands nowhere else.
+// No answer carries record data or a value of tenant data: health is numbers, codes and dates, and
+// an alert's text comes from the server's catalog, filled with the parameters its rule declared.
+import { ALERT_NOTE_MAX, ALERT_NOTE_MIN } from '@erp/api-contract-admin';
 import { authDb } from '@erp/db';
-import { AlertCursorError, acknowledgeAlert, listAlerts } from '../fleet/alerts.ts';
+import {
+  AlertCursorError,
+  acknowledgeAlert,
+  listAlerts,
+  resolveAlertByHand,
+} from '../fleet/alerts.ts';
 import { readTenantHealth } from '../fleet/health.ts';
 import {
   type IsolationCheck,
@@ -20,6 +28,7 @@ import {
   runIsolationCheck,
 } from '../fleet/isolation.ts';
 import { impl } from './base.ts';
+import { cleanReason } from './overrides.ts';
 import { readUsageDays } from './usage.ts';
 
 type Issue = { path: string; code: string };
@@ -142,6 +151,28 @@ export const alertsAcknowledge = impl.alerts.acknowledge.handler(
     return alert;
   },
 );
+
+/** The issues of a note (cleaned and trimmed). */
+const noteIssues = (note: string): Issue[] => {
+  if (note === '') return [{ path: 'note', code: 'required' }];
+  if (note.length < ALERT_NOTE_MIN) return [{ path: 'note', code: 'too_short' }];
+  return note.length > ALERT_NOTE_MAX ? [{ path: 'note', code: 'too_long' }] : [];
+};
+
+export const alertsResolve = impl.alerts.resolve.handler(async ({ input, errors, context }) => {
+  const note = cleanReason(input.note);
+  refuse(errors, [...idIssues(input.id, 'id'), ...noteIssues(note)]);
+  // As `alerts.acknowledge`: only a staff id of the table closes an alert.
+  if (!UUID.test(context.staff.staffId)) throw (errors as Raise).FORBIDDEN?.() as Error;
+  const result = await resolveAlertByHand(input.id, {
+    now: new Date(),
+    audit: (tx, alert) =>
+      context.audit.record(tx, { target: `alert:${alert.id}`, detail: { note } }),
+  });
+  if (result.outcome === 'resolved') return result.alert;
+  if (result.outcome === 'not_found') throw (errors as Raise).NOT_FOUND?.() as Error;
+  throw (errors as Raise).CONFLICT?.({ data: { reason: result.outcome } }) as Error;
+});
 
 // ---- isolation ----
 
