@@ -10255,3 +10255,13 @@ The user menu is `me.shell.user` and signing out; the client computes no right. 
 place without reading the page. A screen with an address of its own is one file, `apps/client/src/screens/<address>.tsx` (dots are slashes, `$`
 a parameter); `screens.tsx` says what it exports and `gate.ts` (`gateOf`) who may open it: open, locked, closed, or unknown for a `me` kept
 without `shell`, which is read anew before anything is said.
+
+## The buttons of a page and the Ask button (TUI01S05)
+
+- **Two parts, used anywhere.** A block or page writes `MainAction` (its main button) or `PageAction` (a further one) of `@erp/ui` where it has the button. Inside `AppShell` the button is drawn, by a portal, at the page's place for it: the main one at the end of the title row, on a phone in the bar at the bottom; a further one in the title row before it, on a phone in the row under the title. Events, state and React context stay those of the block. `packages/ui/src/layout/page-actions.tsx`.
+- **Which main button.** The last mounted one without `suggested`; else the only `suggested` one (the list block's "New record" is one). The others stay where they are written.
+- **`PageHeader`** draws the title and the places of the title row; `PageView` draws it for every page. A page with an address of its own may use it. Without it the buttons stay in place, except the main one on a phone.
+- **`InlineActions`** keeps both in place: the drawer, the window, the builder's preview and its visual canvas are wrapped in it. A new host that draws a page or a block over or inside another page needs it too.
+- **A moved button is outside its `<form>`** in the document: a submit button needs `form` with the form's id.
+- **One sticky area** (`shell-bottom`) holds the phone's bar and the bottom bar. It takes its own room after the content, so it covers no row.
+- **Ask.** `AppShell` takes `ask`; the client gives it when `me.shell.ask`. The panel (`apps/client/src/views/ask-panel.tsx`) draws the registry's `chat` block into an element of its own, which the open drawer takes in, so the conversation outlives the closing.

@@ -4,6 +4,7 @@ import {
   ChevronsUpDownIcon,
   EllipsisIcon,
   LockIcon,
+  SparklesIcon,
 } from 'lucide-react';
 import {
   type ComponentType,
@@ -54,6 +55,7 @@ import { cn } from '../lib/utils';
 import type { DesignLayout, DesignSidebarVariant } from '../theme/design';
 import { type Dir, directionOf, useDesign } from '../theme/theme-provider';
 import { inAppHref } from './in-app-link';
+import { ActionPlace, PageActionsProvider } from './page-actions';
 
 /** The lock of a module that is not in the plan, for pages that say it beside the menu. */
 export { LockIcon as NavLockIcon };
@@ -114,6 +116,11 @@ export type AppShellProps = {
   brand?: ReactNode;
   user: ShellUser;
   userMenu?: UserMenuItem[];
+  /**
+   * The button before the account, on every page (its label already translated): a word beside the
+   * icon in a wide window, the icon with that name on a phone. No button when absent.
+   */
+  ask?: { label: string; onSelect: () => void };
   /** Label of the sidebar toggle (already translated). */
   toggleLabel: string;
   /** Title and description of the mobile sidebar sheet, and its close text (already translated). */
@@ -775,9 +782,10 @@ function BottomNavMenu({
 
 /**
  * The navigation as a bar at the bottom: attached to the edge on a phone, floating and centred
- * under the content in a wide window. It shows the first entries of the navigation, open ones
- * before locked ones, at most `BOTTOM_NAV_MAX`; when there are more, the last place is a menu of
- * the others. On a phone every menu of the bar is one list with all levels open (`MenuList`).
+ * under the content in a wide window; the area it stands in is the shell's (`shell-bottom`). It
+ * shows the first entries of the navigation, open ones before locked ones, at most
+ * `BOTTOM_NAV_MAX`; when there are more, the last place is a menu of the others. On a phone every
+ * menu of the bar is one list with all levels open (`MenuList`).
  */
 function BottomNav({
   nav,
@@ -809,7 +817,7 @@ function BottomNav({
     <div
       data-slot="bottom-nav-area"
       className={cn(
-        'pointer-events-none sticky bottom-0 z-20 flex justify-center',
+        'flex justify-center',
         floating
           ? `pt-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] ${SAFE_GUTTER.floating}`
           : '',
@@ -856,6 +864,22 @@ function BottomNav({
   );
 }
 
+/** The "Ask" button: what it opens is over the page (a dialog), so the page stays. */
+function AskButton({ label, onSelect }: NonNullable<AppShellProps['ask']>) {
+  return (
+    <button
+      type="button"
+      data-slot="ask-button"
+      aria-haspopup="dialog"
+      onClick={onSelect}
+      className="ms-auto flex size-[2.75rem] shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium outline-hidden hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring md:h-10 md:w-auto md:px-3"
+    >
+      <SparklesIcon aria-hidden="true" className="size-5 md:size-4" />
+      <span className="sr-only md:not-sr-only">{label}</span>
+    </button>
+  );
+}
+
 function UserMenu({ user, items }: { user: ShellUser; items: UserMenuItem[] }) {
   const menu = useShellMenu();
   return (
@@ -864,14 +888,17 @@ function UserMenu({ user, items }: { user: ShellUser; items: UserMenuItem[] }) {
       <DropdownMenuTrigger
         ref={menu.button}
         data-slot="user-menu"
-        className="ms-auto flex size-[2.75rem] shrink-0 items-center justify-center gap-2 rounded-md p-1 outline-hidden hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring md:h-10 md:w-auto"
+        // At the end of the header; after "Ask" that button has taken the free space.
+        className="ms-auto flex size-[2.75rem] shrink-0 items-center justify-center gap-2 rounded-md p-1 outline-hidden [[data-slot=ask-button]+&]:ms-0 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring md:h-10 md:w-auto"
       >
         <Avatar className="size-[2rem]">
           {user.avatarUrl ? <AvatarImage src={user.avatarUrl} alt="" /> : null}
           <AvatarFallback>{initials(user.name)}</AvatarFallback>
         </Avatar>
-        {/* On a phone the picture alone, the name for screen readers. */}
-        <span className="sr-only text-start text-sm font-medium md:not-sr-only">{user.name}</span>
+        {/* On a phone the picture alone, the name for screen readers; a long name is cut off. */}
+        <span className="sr-only text-start text-sm font-medium md:not-sr-only md:max-w-40 md:truncate lg:max-w-64">
+          {user.name}
+        </span>
         <ChevronsUpDownIcon
           aria-hidden="true"
           className="hidden size-4 text-muted-foreground md:block"
@@ -900,12 +927,15 @@ function UserMenu({ user, items }: { user: ShellUser; items: UserMenuItem[] }) {
  * `navigation` chooses, for a phone and for a wider window apart, between that side navigation,
  * the bottom bar, or both; without the side navigation the brand moves to the start of the header,
  * and on a phone, where the side menu is a drawer, it stands there beside the menu button.
+ * The shell also holds the places of the page's buttons (`MainAction`, `PageAction`): on a phone the
+ * main one stands in a bar above the bottom bar.
  */
 export function AppShell({
   nav,
   brand,
   user,
   userMenu = [],
+  ask,
   toggleLabel,
   sidebarTitle,
   sidebarDescription,
@@ -943,88 +973,111 @@ export function AppShell({
       lang={lang}
       className="contents"
     >
-      <SidebarProvider>
-        {sidebar ? (
-          <Sidebar
-            collapsible="icon"
-            side="start"
-            variant={activeVariant}
-            mobileTitle={sidebarTitle}
-            mobileDescription={sidebarDescription}
-            closeLabel={closeLabel}
-          >
-            {/* As high as the header; on a phone the close button stands at its end. */}
-            <SidebarHeader className="h-[3.5rem] shrink-0 justify-center pe-[3.5rem] group-data-[collapsible=icon]:px-1 md:pe-2">
-              {brand}
-            </SidebarHeader>
-            <SidebarContent>
-              {nav.map((group) => (
-                <SidebarGroup key={group.key}>
-                  {group.label ? <SidebarGroupLabel>{group.label}</SidebarGroupLabel> : null}
-                  <SidebarMenu>
-                    {group.items.map((item) =>
-                      item.children?.length ? (
-                        <NavBranch key={item.key} item={item} onNavigate={onNavigate} />
-                      ) : (
-                        <NavLeaf key={item.key} item={item} onNavigate={onNavigate} />
-                      ),
-                    )}
-                  </SidebarMenu>
-                </SidebarGroup>
-              ))}
-            </SidebarContent>
-            <SidebarRail label={toggleLabel} />
-          </Sidebar>
-        ) : null}
-        {/* `min-w-0` lets the top bar scroll instead of widening the page. */}
-        <SidebarInset className={sidebar ? undefined : 'min-w-0'}>
-          <header
-            className={cn(
-              'flex h-[calc(3.5rem+env(safe-area-inset-top,0px))] shrink-0 items-center gap-2 border-b pt-[env(safe-area-inset-top,0px)]',
-              SAFE_GUTTER.header,
-            )}
-          >
-            {sidebar ? <SidebarTrigger label={toggleLabel} /> : null}
-            {brand && (isMobile || !sidebar) ? (
-              // A long name is cut off, so that the account stays on the screen; on a phone the
-              // brand keeps enough room to be read when the search asks for the whole row.
-              <div
-                data-slot="top-brand"
-                className="flex min-w-[7rem] items-center *:min-w-0 md:min-w-0"
-              >
+      <PageActionsProvider phone={isMobile}>
+        <SidebarProvider>
+          {sidebar ? (
+            <Sidebar
+              collapsible="icon"
+              side="start"
+              variant={activeVariant}
+              mobileTitle={sidebarTitle}
+              mobileDescription={sidebarDescription}
+              closeLabel={closeLabel}
+            >
+              {/* As high as the header; on a phone the close button stands at its end. */}
+              <SidebarHeader className="h-[3.5rem] shrink-0 justify-center pe-[3.5rem] group-data-[collapsible=icon]:px-1 md:pe-2">
                 {brand}
+              </SidebarHeader>
+              <SidebarContent>
+                {nav.map((group) => (
+                  <SidebarGroup key={group.key}>
+                    {group.label ? <SidebarGroupLabel>{group.label}</SidebarGroupLabel> : null}
+                    <SidebarMenu>
+                      {group.items.map((item) =>
+                        item.children?.length ? (
+                          <NavBranch key={item.key} item={item} onNavigate={onNavigate} />
+                        ) : (
+                          <NavLeaf key={item.key} item={item} onNavigate={onNavigate} />
+                        ),
+                      )}
+                    </SidebarMenu>
+                  </SidebarGroup>
+                ))}
+              </SidebarContent>
+              <SidebarRail label={toggleLabel} />
+            </Sidebar>
+          ) : null}
+          {/* `min-w-0`: beside the side menu too, what is wider than the column (the top bar, a
+              board, a table) scrolls inside itself instead of widening the page. */}
+          <SidebarInset className="min-w-0">
+            <header
+              className={cn(
+                'flex h-[calc(3.5rem+env(safe-area-inset-top,0px))] shrink-0 items-center gap-1 border-b pt-[env(safe-area-inset-top,0px)] md:gap-2',
+                SAFE_GUTTER.header,
+              )}
+            >
+              {sidebar ? <SidebarTrigger label={toggleLabel} /> : null}
+              {brand && (isMobile || !sidebar) ? (
+                // A long name is cut off, so that the account stays on the screen; on a phone the
+                // brand keeps enough room to be read when the search asks for the whole row.
+                <div
+                  data-slot="top-brand"
+                  className="flex min-w-[7rem] items-center *:min-w-0 md:min-w-0"
+                >
+                  {brand}
+                </div>
+              ) : null}
+              {topbar ? <TopNav nav={nav} onNavigate={onNavigate} /> : null}
+              {sidebar ? (
+                <Separator orientation="vertical" className="hidden h-4 md:block" />
+              ) : null}
+              {headerStart}
+              {ask ? <AskButton {...ask} /> : null}
+              <UserMenu user={user} items={userMenu} />
+            </header>
+            {/* Content that suspends blanks only the content area: the shell stays drawn. */}
+            <main
+              className={cn(
+                'flex-1 pt-4 md:pt-8',
+                SAFE_GUTTER.content,
+                // With a bottom bar, or on a phone the bar of the page's main button, that bar keeps
+                // the lower edge free.
+                bottom
+                  ? 'pb-4 md:pb-8'
+                  : '[&:has(+[data-slot=shell-bottom]>[data-slot=page-actions-bar]:not(:empty))]:pb-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] md:pb-[max(2rem,env(safe-area-inset-bottom,0px))]',
+              )}
+            >
+              <Suspense fallback={null}>{children}</Suspense>
+            </main>
+            {/* One area at the lower edge for both bars. It takes its own room after the content, so
+              the last row of the content is never under it. */}
+            {isMobile || bottom ? (
+              <div data-slot="shell-bottom" className="pointer-events-none sticky bottom-0 z-20">
+                {isMobile ? (
+                  <ActionPlace
+                    place="bar"
+                    // Alone at the edge it keeps the safe area free, else the bottom bar does.
+                    className={cn(
+                      'pointer-events-auto border-t bg-background py-2 last:pb-[max(0.5rem,env(safe-area-inset-bottom,0px))]',
+                      SAFE_GUTTER.content,
+                    )}
+                  />
+                ) : null}
+                {bottom ? (
+                  <BottomNav
+                    nav={nav}
+                    floating={!isMobile}
+                    label={bottomNavLabel}
+                    moreLabel={moreLabel}
+                    waitingLabel={waitingLabel}
+                    onNavigate={onNavigate}
+                  />
+                ) : null}
               </div>
             ) : null}
-            {topbar ? <TopNav nav={nav} onNavigate={onNavigate} /> : null}
-            {sidebar ? <Separator orientation="vertical" className="hidden h-4 md:block" /> : null}
-            {headerStart}
-            <UserMenu user={user} items={userMenu} />
-          </header>
-          {/* Content that suspends blanks only the content area: the shell stays drawn. */}
-          <main
-            className={cn(
-              'flex-1 pt-4 md:pt-8',
-              SAFE_GUTTER.content,
-              // With a bottom bar, the bar keeps the lower edge free.
-              bottom
-                ? 'pb-4 md:pb-8'
-                : 'pb-[max(1rem,env(safe-area-inset-bottom,0px))] md:pb-[max(2rem,env(safe-area-inset-bottom,0px))]',
-            )}
-          >
-            <Suspense fallback={null}>{children}</Suspense>
-          </main>
-          {bottom ? (
-            <BottomNav
-              nav={nav}
-              floating={!isMobile}
-              label={bottomNavLabel}
-              moreLabel={moreLabel}
-              waitingLabel={waitingLabel}
-              onNavigate={onNavigate}
-            />
-          ) : null}
-        </SidebarInset>
-      </SidebarProvider>
+          </SidebarInset>
+        </SidebarProvider>
+      </PageActionsProvider>
     </div>
   );
 }

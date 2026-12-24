@@ -14,12 +14,13 @@ import {
 import { BrandMark, inAppHref, useDesign } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, type RouterState, useRouter, useRouterState } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
 import { refreshAfterStart, useDeviceBoot } from '../device';
 import { lockedModuleOf } from '../gate';
 import { useOfflineApp } from '../offline-view';
 import { cachedMe, holdRuntimeClient, navigateWhenLoaded, runtimeClient } from '../page-data';
+import { AskPanel } from './ask-panel';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
 import { ReadOnlyBanner } from './billing/read-only-banner';
@@ -178,6 +179,9 @@ export function TenantShell() {
     }
   }, [me.data, pathname, router]);
 
+  // The panel of "Ask": not there before the first press, kept (closed) after it.
+  const [asking, setAsking] = useState<'never' | 'open' | 'closed'>('never');
+
   if (!me.data || waiting) return null;
   // A staff member signed in as this user: said on every page, with a way to end it.
   const supportBanner = me.data.support ? (
@@ -239,6 +243,9 @@ export function TenantShell() {
         }
         user={{ name: me.data.user.name || me.data.user.email, email: me.data.user.email }}
         {...(me.data.shell ? { shell: me.data.shell } : {})}
+        {...(me.data.shell?.ask
+          ? { ask: { label: t('shell:ask'), onSelect: () => setAsking('open') } }
+          : {})}
         userMenu={[
           ...(me.data.shell?.user ?? []).filter(texts.ready).map(({ key, labelKey, to }) => ({
             key,
@@ -286,6 +293,13 @@ export function TenantShell() {
         ) : null}
         <Outlet />
       </RuntimeShell>
+      {me.data.shell?.ask && asking !== 'never' ? (
+        <AskPanel
+          registry={registry}
+          open={asking === 'open'}
+          onClose={() => setAsking('closed')}
+        />
+      ) : null}
     </AppRuntime>
   );
 }

@@ -55,6 +55,8 @@ function fakeApi(): unknown {
       case 'shell.module':
         await fake.moduleHold;
         return fake.moduleError ? fail(fake.moduleError) : structuredClone(fake.module);
+      case 'ai.ask':
+        return { answer: 'There are 12 deals.', stopped: 'done' };
       case 'connections.list':
         return { rows: [], nextCursor: null };
       case 'connections.types':
@@ -288,6 +290,112 @@ describe('the user menu', () => {
     // Counted on the code before this step: the second `me.get` is the welcome page's, which
     // reads it in the page runtime's client.
     expect(fake.counts).toEqual({ 'me.get': 2, 'config.resolved': 1, 'branding.get': 1 });
+  });
+});
+
+describe('the "Ask" button', () => {
+  const withAsk = () =>
+    meOf({ features: ['core', 'connectors.core', 'ai.chat'], shell: shellOf({ ask: true }) });
+  const askButton = (host: HTMLElement) =>
+    host.querySelector<HTMLButtonElement>('[data-slot="ask-button"]');
+  const panel = () => document.querySelector<HTMLElement>('[data-ask-panel]');
+  const input = () => panel()?.querySelector('input') ?? null;
+  const press = async (el: HTMLElement | null | undefined) => {
+    await act(async () => el?.click());
+    await settle();
+  };
+  /** Watches the load of the chat block of the shell's registry. */
+  async function chatLoads() {
+    const { registry } = await import('../src/views/shell.tsx');
+    const chat = registry.get('chat');
+    if (!chat) throw new Error('no chat block');
+    return vi.spyOn(chat, 'component');
+  }
+
+  it('is there only when the answer says so', async () => {
+    fake.me = meOf({ features: ['core', 'ai.chat'] });
+    const app = await mountApp('/');
+    expect(app.host.querySelector('[data-slot="user-menu"]')).not.toBeNull();
+    expect(askButton(app.host)).toBeNull();
+    fake.me = withAsk();
+    await act(async () => {
+      await app.queryClient.refetchQueries();
+    });
+    await settle();
+    expect(askButton(app.host)?.textContent).toBe('Ask');
+  });
+
+  it('loads the chat with the first press, keeps the conversation and gives the focus back', async () => {
+    fake.me = withAsk();
+    const app = await mountApp('/');
+    const loads = await chatLoads();
+    await settle();
+    expect(loads).not.toHaveBeenCalled();
+    expect(panel()).toBeNull();
+
+    await press(askButton(app.host));
+    await until(() => expect(input()).not.toBeNull());
+    expect(loads).toHaveBeenCalledOnce();
+    expect(panel()?.querySelector('[data-slot="sheet-title"]')?.textContent).toBe('Ask');
+    await until(() => expect(document.activeElement).toBe(input()));
+
+    // A question and its answer.
+    await act(async () => {
+      const field = input() as HTMLInputElement;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+        field,
+        'How many deals?',
+      );
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await press(panel()?.querySelector<HTMLButtonElement>('button[type="submit"]'));
+    const said = () =>
+      [...(panel()?.querySelectorAll('[data-role]') ?? [])].map((m) => m.textContent);
+    await until(() => expect(said()).toHaveLength(2));
+    const conversation = said();
+    expect(conversation[1]).toContain('There are 12 deals.');
+
+    // A press in the chat is no press outside.
+    await act(async () => {
+      input()?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    });
+    await settle();
+    expect(panel()).not.toBeNull();
+
+    // Closed with Escape: the button has the focus, and the page is as it was.
+    await act(async () => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+    });
+    await settle();
+    expect(panel()).toBeNull();
+    await until(() => expect(document.activeElement).toBe(askButton(app.host)));
+
+    // Another page of the shell, then open again: the same conversation, the input at once.
+    await app.go('/settings');
+    await until(() => expect(app.at()).toBe('/settings'));
+    await press(askButton(app.host));
+    expect(said()).toEqual(conversation);
+    await until(() => expect(document.activeElement).toBe(input()));
+    expect(fake.counts['ai.ask']).toBe(1);
+  });
+
+  it('says when the chat could not be loaded, and tries again with the next press', async () => {
+    fake.me = withAsk();
+    const app = await mountApp('/');
+    const loads = await chatLoads();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    loads.mockRejectedValueOnce(new Error('away')).mockRejectedValueOnce(new Error('away'));
+    await press(askButton(app.host));
+    await until(() =>
+      expect(panel()?.querySelector('[data-slot="block-placeholder"]')).not.toBeNull(),
+    );
+    await press(panel()?.querySelector<HTMLButtonElement>('button'));
+    expect(panel()).toBeNull();
+    await press(askButton(app.host));
+    await until(() => expect(input()).not.toBeNull());
+    vi.restoreAllMocks();
   });
 });
 

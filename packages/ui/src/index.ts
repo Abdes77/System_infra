@@ -34,6 +34,14 @@ export * from './layout/brand-mark';
 export * from './layout/design-preview';
 export * from './layout/in-app-link';
 export * from './layout/nav-icons';
+export {
+  InlineActions,
+  MainAction,
+  type MainActionProps,
+  PageAction,
+  type PageActionProps,
+} from './layout/page-actions';
+export * from './layout/page-header';
 export { cn } from './lib/utils';
 export * from './theme/design';
 export * from './theme/theme-provider';

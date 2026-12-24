@@ -109,7 +109,14 @@ describe('ReadOnlyBanner', () => {
 
 describe('toastPlacement', () => {
   it('puts the toast of a refused change at the bottom end corner of the language', () => {
-    expect(toastPlacement('en')).toEqual({ dir: 'ltr', position: 'bottom-right' });
-    expect(toastPlacement('ar-XB')).toEqual({ dir: 'rtl', position: 'bottom-left' });
+    expect(toastPlacement('en', false)).toEqual({ dir: 'ltr', position: 'bottom-right' });
+    expect(toastPlacement('ar-XB', false)).toEqual({ dir: 'rtl', position: 'bottom-left' });
+  });
+
+  it('puts it at the top on a phone, below what a notch takes', () => {
+    const below = { top: 'calc(env(safe-area-inset-top, 0px) + 1rem)' };
+    const top = { position: 'top-center', offset: below, mobileOffset: below };
+    expect(toastPlacement('en', true)).toEqual({ dir: 'ltr', ...top });
+    expect(toastPlacement('ar-XB', true)).toEqual({ dir: 'rtl', ...top });
   });
 });

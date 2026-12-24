@@ -206,7 +206,9 @@ test('a new role hides a field and allows no delete; a role change and a rollbac
   const listPage = before.pages.find((p) => p.key === 'company_list')?.id as string;
   await sales2Page.goto(`http://${ACME}/p/${listPage}`);
   const list = sales2Page.getByRole('main').locator('[data-slot="list-block"]');
-  await expect(list.getByRole('button', { name: 'New record' })).toBeVisible();
+  // The list's one main button stands in the page's title row.
+  const newRecord = sales2Page.getByRole('main').getByRole('button', { name: 'New record' });
+  await expect(newRecord).toBeVisible();
 
   const members = (await session.call('members.list')).data.members as {
     userId: string;
@@ -223,7 +225,7 @@ test('a new role hides a field and allows no delete; a role change and a rollbac
   });
   expect(changed.status).toBe(200);
   // The server reads roles with a delay of up to 30 s and the screen asks every 30 s.
-  await expect(list.getByRole('button', { name: 'New record' })).toBeHidden({ timeout: 65_000 });
+  await expect(newRecord).toBeHidden({ timeout: 65_000 });
   await expect(list.locator('tbody tr').first()).toBeVisible();
   await sales2Context.close();
 

@@ -1,6 +1,8 @@
 // The list block on a page: columns, server-side sort, the user's filter, load more, the totals
 // row, and the events rowClick and create. The runtime is a fake that records every query.
 import type { BlockNode } from '@erp/config';
+import { AppShell, PageHeader } from '@erp/ui';
+import type { ReactNode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BlockBoundary,
@@ -176,6 +178,73 @@ describe('list block', () => {
     rt = listRuntime({ type: itemType(false) });
     await show(settings, rt);
     expect(button('New record')).toBeUndefined();
+  });
+
+  describe('"New record" on a page in the shell', () => {
+    const phoneWidth = 390;
+    const wide = window.innerWidth;
+    const setWidth = (value: number) =>
+      Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value });
+    afterEach(() => setWidth(wide));
+
+    async function showPage(blocks: ReactNode, count: number) {
+      await view.render(
+        <AppShell
+          nav={[]}
+          user={{ name: 'Sam Lee' }}
+          toggleLabel="Toggle"
+          sidebarTitle="Sidebar"
+          sidebarDescription="Sidebar"
+          closeLabel="Close"
+        >
+          <BlockRuntimeContext.Provider value={rt.runtime}>
+            <PageHeader title="Items" />
+            {blocks}
+          </BlockRuntimeContext.Provider>
+        </AppShell>,
+      );
+      for (let i = 0; i < 100 && all('[data-slot="list-block"]').length < count; i++) {
+        await wait(10);
+      }
+    }
+    const list = (id: string, more: Record<string, unknown> = {}) => (
+      <BlockBoundary
+        key={id}
+        registry={registry}
+        node={{ ...node({ ...settings, ...more }), id }}
+        emit={(event, payload) => emit(`${id} ${event}`, payload)}
+      />
+    );
+    /** The slot around each "New record", in the order of the document. */
+    const places = () =>
+      all('button')
+        .filter((b) => b.textContent === 'New record')
+        .map((b) => b.parentElement?.getAttribute('data-slot'));
+
+    it('stands in the title row with one list, and in each toolbar with several', async () => {
+      await showPage([list('a', { userFilter: false })], 1);
+      expect(places()).toEqual(['page-actions-main']);
+      // Nothing is left in the toolbar, so it takes no space.
+      const toolbar = q('[data-slot="list-toolbar"]');
+      expect(toolbar?.childNodes).toHaveLength(0);
+      expect(toolbar?.className).toContain('empty:hidden');
+      await click(button('New record'));
+      expect(emit).toHaveBeenCalledWith('a create', undefined);
+
+      await showPage([list('a'), list('b')], 2);
+      expect(places()).toEqual(['list-toolbar', 'list-toolbar']);
+      emit.mockClear();
+      await click(all('button').filter((b) => b.textContent === 'New record')[1]);
+      expect(emit).toHaveBeenCalledWith('b create', undefined);
+    });
+
+    it('stands in the bar at the bottom on a phone', async () => {
+      setWidth(phoneWidth);
+      await showPage([list('a')], 1);
+      expect(places()).toEqual(['page-actions-bar']);
+      await click(button('New record'));
+      expect(emit).toHaveBeenCalledWith('a create', undefined);
+    });
   });
 
   it('filters on the server with the expression the filter editor builds', async () => {

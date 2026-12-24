@@ -10,7 +10,7 @@ import {
 } from '@erp/blocks';
 import type { Action, BlockNode, JsonObject, PageBody } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
-import { Button } from '@erp/ui';
+import { Button, InlineActions } from '@erp/ui';
 import type { Config } from '@puckeditor/core';
 import { type ReactNode, useMemo } from 'react';
 import {
@@ -54,9 +54,11 @@ function BlockView({ props, type }: { props: Props; type: string }) {
   }
   return (
     <div data-slot="visual-block" data-block-type={type} data-block-id={props.id}>
-      <BlockBoundary registry={registry} node={node} slots={slots}>
-        {children}
-      </BlockBoundary>
+      <InlineActions>
+        <BlockBoundary registry={registry} node={node} slots={slots}>
+          {children}
+        </BlockBoundary>
+      </InlineActions>
     </div>
   );
 }

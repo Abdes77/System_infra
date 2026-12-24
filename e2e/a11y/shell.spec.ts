@@ -1,6 +1,7 @@
-// The frame and the pages of TUI01S04: the open user menu and "More", `/settings` and the page of
-// a locked module (scans in English and `ar-XB`), and the safe area of what is drawn outside the
-// frame. The module page is reached by answering `me/get` and `shell/module` in the browser.
+// The frame (TUI01S04, S05): the open user menu and "More", the bar of the main button and the open
+// Ask panel on a phone, `/settings` and the page of a locked module (scans in English and
+// `ar-XB`), and the safe area of what is drawn outside the frame. The module page is reached by
+// answering `me/get` and `shell/module` in the browser.
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { call, signIn, tenantHost } from '../helpers';
 import { scan, scanBoth } from './scan';
@@ -83,6 +84,49 @@ test('the open user menu, "More", Settings and the page of a locked module', asy
       shell.menu.push({ key: `extra${n}`, labelKey: 'shell:domain.menu', to: '/settings' });
     }
   });
+  // The bar with the page's main button above it, and the open Ask panel over the page. Nothing of
+  // the chat is loaded before the first press.
+  const { pages } = (await call(page, ACME, 'config.resolved')).data.config as {
+    pages: { id: string; key: string }[];
+  };
+  const chatCode: string[] = [];
+  page.on('request', (request) => {
+    if (/blocks\/chat\/Component/.test(request.url())) chatCode.push(request.url());
+  });
+  await page.goto(`http://${ACME}/p/${pages.find((p) => p.key === 'company_list')?.id}`);
+  const bar = page.locator('[data-slot="page-actions-bar"]');
+  await expect(bar.getByRole('button')).toBeVisible();
+  await expect(page.locator('[data-slot="list-block"] tbody tr').first()).toBeVisible();
+  await scanBoth(page, 'the bar of the main button, phone');
+  expect(chatCode).toEqual([]);
+  const ask = page.locator('[data-slot="ask-button"]');
+  const askPanel = page.locator('[data-ask-panel]');
+  await page.route('**/api/rpc/ai/ask', (route) =>
+    route.fulfill({ json: { json: { answer: 'There are 12 deals.', stopped: 'done' } } }),
+  );
+  const messages = askPanel.locator('[data-role]');
+  for (const lang of ['en', 'ar-XB']) {
+    await setLanguage(page, lang);
+    await ask.click();
+    await expect(askPanel.locator('input')).toBeFocused();
+    if (lang === 'en') {
+      await scan(page, 'the open Ask panel, no question yet (en)');
+      await page.keyboard.type('How many deals are there?');
+      await page.keyboard.press('Enter');
+    }
+    // The second time round the conversation of the first is still there.
+    await expect(messages).toHaveCount(2);
+    await scan(page, `the open Ask panel with a conversation (${lang})`);
+    // A press in the panel leaves it open; Escape closes it and the button has the focus again.
+    await askPanel.locator('[role="log"]').click();
+    await askPanel.locator('input').focus();
+    await page.keyboard.press('Escape');
+    await expect(askPanel).toHaveCount(0);
+    await expect(ask).toBeFocused();
+  }
+  await setLanguage(page, 'en');
+  expect(chatCode.length).toBeGreaterThan(0);
+
   await page.goto(`http://${ACME}/`);
   const more = page.locator('[data-slot="bottom-nav-more"]');
   await expect(more).toBeVisible();

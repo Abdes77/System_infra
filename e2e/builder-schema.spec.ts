@@ -194,7 +194,7 @@ test('admin creates a record type with two fields, a list page and a navigation 
 
   // New record: the form page, then the list shows it.
   const projectName = unique('Launch');
-  await list.getByRole('button', { name: 'New record' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'New record' }).click();
   await page.locator(`[data-field="${title}"] input`).fill(projectName);
   await page.locator(`[data-field="${budget}"] input`).fill('900');
   await page.getByRole('button', { name: 'Save' }).click();

@@ -1,7 +1,10 @@
 // The switch between the tree and the visual mode of the page editor: offered only with the
 // feature `editor.visual`, and the visual editor (Puck) is a chunk loaded when it is chosen.
+import { createRegistry, registerStandardBlocks } from '@erp/blocks';
+import { AppShell, MainAction, PageHeader } from '@erp/ui';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { Builder, type BuilderApi } from '../../src/index.tsx';
 import { click, type Mounted, mount } from '../forms/helpers.tsx';
 import { memorySource, PAGE_ID, registry } from './session.tsx';
@@ -48,6 +51,51 @@ async function open(features: string[]) {
   expect(PAGE_ID).toBeTruthy();
   return { host: view.host, source };
 }
+
+describe('the canvas', () => {
+  it('keeps the main button of a block it draws, which never lands in the page around it', async () => {
+    const own = createRegistry();
+    registerStandardBlocks(own);
+    own.register({
+      type: 'x_main',
+      version: 1,
+      feature: 'core',
+      settings: z.object({}),
+      migrate: () => ({}),
+      component: async () => ({ default: () => <MainAction>Save the deal</MainAction> }),
+    });
+    const [first] = page.root.children;
+    const source = memorySource({
+      ...page,
+      root: { ...page.root, children: [{ ...first, type: 'x_main', settings: {} }] },
+    } as typeof page);
+    view = mount();
+    await view.render(
+      <AppShell
+        nav={[]}
+        user={{ name: 'A' }}
+        toggleLabel="Toggle"
+        sidebarTitle="Sidebar"
+        sidebarDescription="Sidebar"
+        closeLabel="Close"
+      >
+        <PageHeader title="Customize" />
+        <Builder api={me(['core', 'builder', 'editor.visual'])} registry={own} source={source} />
+      </AppShell>,
+    );
+    await settle();
+    const { host } = view;
+    await click(host.querySelector('[data-slot="page-list"] button'));
+    await settle();
+    await click(host.querySelector('[data-slot="editor-mode"] [data-mode="visual"]'));
+    const save = () =>
+      [...host.querySelectorAll('button')].find((b) => b.textContent === 'Save the deal');
+    for (let i = 0; i < 40 && !save(); i++) await settle(50);
+    expect(save()?.closest('[data-slot="visual-block"]')?.getAttribute('data-block-type')).toBe(
+      'x_main',
+    );
+  });
+});
 
 describe('the mode switch', () => {
   it('is not offered without the feature', async () => {

@@ -38,6 +38,7 @@
     "useAnotherEmail": "Use another email"
   },
   "shell": {
+    "ask": "Ask",
     "settings": {
       "menu": "Settings",
       "all": "All settings",

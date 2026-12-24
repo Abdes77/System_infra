@@ -7,6 +7,8 @@ import type { Expr, ScopeValue } from '@erp/records/expr';
 import type { RecordRow, FieldValue as StoredValue } from '@erp/records/model';
 import {
   Button,
+  MainAction,
+  NAV_ICONS,
   Table,
   TableBody,
   TableCell,
@@ -162,7 +164,8 @@ function ListView({
   return (
     <section data-slot="list-block" data-block-id={id} className="flex flex-col gap-2">
       {settings.userFilter || canCreate || csv ? (
-        <div data-slot="list-toolbar" className="flex flex-wrap items-center gap-2">
+        // Empty when its one button, "New record", stands in the page's title row.
+        <div data-slot="list-toolbar" className="flex flex-wrap items-center gap-2 empty:hidden">
           {settings.userFilter ? (
             <Button
               type="button"
@@ -186,9 +189,16 @@ function ListView({
             />
           ) : null}
           {canCreate ? (
-            <Button type="button" size="sm" className="ms-auto" onClick={() => emit('create')}>
+            <MainAction
+              suggested
+              icon={NAV_ICONS.plus}
+              type="button"
+              size="sm"
+              className="ms-auto"
+              onClick={() => emit('create')}
+            >
               {t('newRecord')}
-            </Button>
+            </MainAction>
           ) : null}
         </div>
       ) : null}

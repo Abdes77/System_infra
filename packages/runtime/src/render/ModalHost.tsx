@@ -4,7 +4,7 @@
 // address; the address alone decides what is shown. The dialog keeps the focus inside while it is
 // open and gives it back to the element that opened it.
 import { text, useTranslation } from '@erp/i18n';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@erp/ui';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, InlineActions } from '@erp/ui';
 import { useEffect, useRef } from 'react';
 import { BlockTree } from './BlockTree.tsx';
 import { useRuntime } from './context.tsx';
@@ -75,7 +75,9 @@ export function ModalHost() {
             params={readParams(page.params, rt.location.query, MODAL_PARAM_PREFIX)}
           >
             <div data-slot="modal-page" className="flex flex-col gap-4">
-              <BlockTree node={page.root} />
+              <InlineActions>
+                <BlockTree node={page.root} />
+              </InlineActions>
             </div>
           </OpenPageProvider>
         </DialogContent>
