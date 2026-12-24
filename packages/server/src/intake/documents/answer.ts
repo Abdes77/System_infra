@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { neutral } from '../../knowledge/model.ts';
 import { cutName, findName, joinSpaces } from './names.ts';
+import { TAGS } from './request.ts';
 import {
   type ExtractedRow,
   type ExtractTable,
@@ -41,7 +42,9 @@ export const pieceSchema = z.object({
 
 /** Characters no stored text may hold: half a surrogate pair and NUL. */
 const UNSTORABLE = /[\p{Surrogate}\0]/gu;
-const stored = (text: string): string => text.replace(UNSTORABLE, '\uFFFD');
+/** As it is kept: also without the tag characters, which nobody sees in the row but the next machine
+ * that reads the record does. */
+const stored = (text: string): string => text.replace(TAGS, '').replace(UNSTORABLE, '\uFFFD');
 
 // ---------- the lines, prepared once ----------
 
@@ -142,14 +145,17 @@ function prepare(line: ShownLine, anyCase: boolean): Prepared {
   return made;
 }
 
-/** Signs nobody sees, such as a zero-width space or a direction mark: `1<zero width>250` reads
- * `1250`, so what stands beside a match is the nearest character that shows. */
-const UNSEEN = '\\p{Cf}';
-/** One space of any width: `1 250` is the same number with a figure space. */
-const GAP = `${UNSEEN}*\\p{Zs}${UNSEEN}*`;
+/** Signs nobody sees, such as a zero-width space, a direction mark, a variation selector or a filler:
+ * `1<zero width>250` reads `1250`, so what stands beside a match is the nearest character that
+ * shows. */
+const UNSEEN = '[\\p{Cf}\\p{Default_Ignorable_Code_Point}]';
+/** One space of any width: `1 250` is the same number with a figure space or an empty braille cell. */
+const BLANK = '[\\p{Zs}\\u2800]';
+const GAP = `${UNSEEN}*${BLANK}${UNSEEN}*`;
 /** What stands inside a number: also the Arabic decimal and thousands separators, the raised dot,
- * the full-width signs and the other apostrophes. */
-const SEPARATOR = `[.,'’‘\\u066B\\u066C\\u00B7\\uFF0E\\uFF0C\\u02BC\\u00B4\\u0060]`;
+ * the full-width and small signs, the other apostrophes, and the low quote and the dot leader, which
+ * look like a comma and a point. */
+const SEPARATOR = `[.,'’‘\\u201A\\u201B\\u2024\\uFE50\\uFE52\\uFF07\\u066B\\u066C\\u00B7\\uFF0E\\uFF0C\\u02BC\\u00B4\\u0060]`;
 const GROUPED = new RegExp(
   `(?<!\\p{Nd}|\\p{Nd}${SEPARATOR})\\p{Nd}{1,3}(?:${GAP}\\p{Nd}{3}(?!\\p{Nd}))+`,
   'gu',
@@ -203,8 +209,11 @@ const SIGN = /^[-−–+±\u2010-\u2012\uFE62\uFE63\uFF0B\uFF0D\u207A\u207B]$/u;
 const MINUS = /^[-−–]$/u;
 const CURRENCY = /^\p{Sc}$/u;
 const FRACTION = /^[\u00BC-\u00BE\u2150-\u215E]$/u;
-const SPACE_SIGN = /^\p{Zs}$/u;
+const SPACE_SIGN = new RegExp(`^${BLANK}$`, 'u');
 const UNSEEN_SIGN = new RegExp(`^${UNSEEN}$`, 'u');
+const FORMAT_SIGN = /^\p{Cf}$/u;
+/** A mark on the character before it, such as a stroke through a digit. */
+const MARK = /^[\p{Mn}\p{Mc}]$/u;
 /** The end of a number with decimals, in its last characters. */
 const DECIMALS_END = new RegExp(`\\p{Nd}${SEPARATOR}\\p{Nd}{1,2}$`, 'u');
 const NUMBER_SEPARATOR = new RegExp(`^${SEPARATOR}$`, 'u');
@@ -272,10 +281,35 @@ function seenAfter(text: string, at: number): Seen {
   return { char, start, end: start + char.length };
 }
 
-/** `text` without unseen signs at its ends: they would hide what stands beside the value. */
+const isMark = (char: string): boolean => char > '\u007F' && MARK.test(char);
+
+/** As `seenBefore`, past the marks: `1<stroke>250` has a digit before the `2`. */
+function bearerBefore(text: string, at: number): Seen {
+  let seen = seenBefore(text, at);
+  while (isMark(seen.char)) seen = seenBefore(text, seen.start);
+  return seen;
+}
+
+/** As `seenAfter`, past the marks on the character before. */
+function bearerAfter(text: string, at: number): Seen {
+  let seen = seenAfter(text, at);
+  while (isMark(seen.char)) seen = seenAfter(text, seen.end);
+  return seen;
+}
+
+/** `text` without format signs at its ends, '' when nothing of it shows. A variation selector stays:
+ * it is a part of its character. */
 function trimUnseen(text: string): string {
-  const from = seenAfter(text, 0).start;
-  return from >= text.length ? '' : text.slice(from, seenBefore(text, text.length).end).trim();
+  if (seenAfter(text, 0).char === '') return '';
+  let from = 0;
+  let to = text.length;
+  for (let char = charAt(text, from); FORMAT_SIGN.test(char); char = charAt(text, from)) {
+    from += char.length;
+  }
+  for (let char = charBefore(text, to); FORMAT_SIGN.test(char); char = charBefore(text, to)) {
+    to -= char.length;
+  }
+  return text.slice(from, to).trim();
 }
 
 const inWord = (edge: string, beside: string): boolean =>
@@ -318,7 +352,7 @@ function signBefore(text: string, at: number): boolean {
 
 function judgeOpening(line: Prepared, from: number): number {
   const { sent } = line;
-  const opening = charAt(sent, from);
+  const opening = seenAfter(sent, from).char;
   const word = isWord(opening);
   const digit = !word && isDigit(opening);
   if (!word && !digit) {
@@ -326,15 +360,18 @@ function judgeOpening(line: Prepared, from: number): number {
     if (CURRENCY.test(opening)) return signBefore(sent, from) ? REFUSED : WHOLE;
     return FRACTION.test(opening) && isDigit(seenBefore(sent, from).char) ? REFUSED : WHOLE;
   }
-  const { char: left, start } = seenBefore(sent, from);
-  if (word) return inWord(opening, left) ? REFUSED : WHOLE;
+  if (word) return inWord(opening, seenBefore(sent, from).char) ? REFUSED : WHOLE;
+  const { char: left, start } = bearerBefore(sent, from);
   if (isDigit(left)) return REFUSED;
   const before = seenBefore(sent, start);
   if (NUMBER_SEPARATOR.test(left) && isDigit(before.char)) return REFUSED;
   if (signBefore(sent, from)) return REFUSED;
   if (CURRENCY.test(left) && signBefore(sent, start)) return REFUSED;
   // A hyphen and a space can be the sign of a list; the minus of mathematics cannot.
-  if (SPACE_SIGN.test(left) && before.char === '−' && signBefore(sent, start)) return REFUSED;
+  if (SPACE_SIGN.test(left)) {
+    if (before.char === '−' && signBefore(sent, start)) return REFUSED;
+    if (CURRENCY.test(before.char) && signBefore(sent, before.start)) return REFUSED;
+  }
   if (left === '(') return BRACKET;
   return groupsBefore(line, from).count > 0 ? IN_GROUP : WHOLE;
 }
@@ -351,13 +388,13 @@ function minusBehind(text: string, to: number, right: Seen): boolean {
 
 function judgeClosing(line: Prepared, to: number): number {
   const { sent } = line;
-  const closing = charBefore(sent, to);
-  const right = seenAfter(sent, to);
-  if (inWord(closing, right.char)) return REFUSED;
+  const { char: closing, end } = seenBefore(sent, to);
+  if (inWord(closing, seenAfter(sent, to).char)) return REFUSED;
   if (!isDigit(closing)) return WHOLE;
+  const right = bearerAfter(sent, to);
   if (isDigit(right.char) || FRACTION.test(right.char)) return REFUSED;
   if (NUMBER_SEPARATOR.test(right.char) && isDigit(seenAfter(sent, right.end).char)) return REFUSED;
-  if (minusBehind(sent, to, right)) return REFUSED;
+  if (minusBehind(sent, end, right)) return REFUSED;
   if (right.char === ')') return BRACKET;
   return groupsAfter(line, to).count > 0 ? IN_GROUP : WHOLE;
 }
@@ -422,7 +459,11 @@ function groupsOutside(first: Edge, last: Edge, others: Others): Span[] | null {
   if (closing === REFUSED) return null;
   // Brackets around exactly a number with decimals are a minus.
   if (opening === BRACKET && closing === BRACKET && first.at === last.at) {
-    const inside = first.line.sent.slice(first.position, last.position);
+    const { sent } = first.line;
+    const inside = sent.slice(
+      seenAfter(sent, first.position).start,
+      seenBefore(sent, last.position).end,
+    );
     return WITH_DECIMALS.test(inside) ? null : [];
   }
   if (opening !== IN_GROUP && closing !== IN_GROUP) return [];
@@ -586,8 +627,8 @@ function goesOn(value: Wanted, used: number, line: Prepared, { drop, join }: Joi
   return (
     drop === 0 ||
     line.core.endsWith('\u00AD') ||
-    !isDigit(charBefore(value.text, used)) ||
-    !isDigit(charAt(value.text, used))
+    !isDigit(bearerBefore(value.text, used).char) ||
+    !isDigit(seenAfter(value.text, used).char)
   );
 }
 
@@ -993,6 +1034,38 @@ function valuesOf(
   return { values, lost: asked.length - values.length, over: filled.length - asked.length };
 }
 
+/** A row with the places of its values. */
+interface Given {
+  row: ExtractedRow;
+  keys: ReadonlySet<string>;
+}
+
+/**
+ * The rows without those that hold only a part of what another row of their table holds, at the same
+ * places: a document can ask for each entry once more with one value less.
+ */
+function withoutParts(given: readonly Given[]): ExtractedRow[] {
+  const having = new Map<string, Given[]>();
+  const listOf = ({ row }: Given, key: string): string => `${row.table} ${key}`;
+  for (const one of given) {
+    for (const key of one.keys) {
+      const list = having.get(listOf(one, key));
+      if (list) list.push(one);
+      else having.set(listOf(one, key), [one]);
+    }
+  }
+  const isPart = (one: Given): boolean => {
+    // Every row that holds all of it stands in each of its lists: the shortest is looked through.
+    const [shortest = []] = [...one.keys]
+      .map((key) => having.get(listOf(one, key)) as Given[])
+      .sort((a, b) => a.length - b.length);
+    return shortest.some(
+      ({ keys }) => keys.size > one.keys.size && [...one.keys].every((key) => keys.has(key)),
+    );
+  };
+  return given.filter((one) => !isPart(one)).map(({ row }) => row);
+}
+
 export function checkPiece(input: {
   piece: LinePiece;
   object: unknown;
@@ -1011,7 +1084,7 @@ export function checkPiece(input: {
   if (!parsed.success) return { ok: false };
   const { piece, shown } = input;
   const tables = input.tables.map((t) => ({ ...t, columns: [...t.columns] }));
-  const rows: ExtractedRow[] = [];
+  const given: Given[] = [];
   const notices: Notices = {};
   const position = new Map(shown.map((line, at) => [line.line, at]));
   const used = new Set<number>();
@@ -1120,16 +1193,22 @@ export function checkPiece(input: {
         const found = cells.get(name);
         return found ? [{ name, found }] : [];
       });
-      rows.push({
-        id: `${piece.id}.${rows.length + 1}`,
-        table: table.id,
-        cells: Object.fromEntries(entries.map(({ name, found }) => [name, found.text])),
-        places: Object.fromEntries(
-          entries.map(({ name, found }) => [name, { place: found.place, from: 'text' as const }]),
-        ),
+      given.push({
+        keys: new Set(entries.map(({ found }) => found.key)),
+        row: {
+          id: '',
+          table: table.id,
+          cells: Object.fromEntries(entries.map(({ name, found }) => [name, found.text])),
+          places: Object.fromEntries(
+            entries.map(({ name, found }) => [name, { place: found.place, from: 'text' as const }]),
+          ),
+        },
       });
     }
   }
+  const rows = withoutParts(given);
+  for (const [at, row] of rows.entries()) row.id = `${piece.id}.${at + 1}`;
+  count(notices, 'row_shape', given.length - rows.length);
 
   const unused = shown
     .filter((line) => line.own && line.text.trim() !== '' && !used.has(line.line))

@@ -6684,3 +6684,7 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPU2S07: of a row at most 50 filled cells are looked up, the most a table can have; the rest count as `columns_over_limit`. The longest cells are placed first, so that the `1` of `Item 1` is not taken for a cell `1`.
 - TIMPU2S07: a count of the state that is no number of 0 or more (NaN becomes null in JSON) ends the reading as a used-up limit: `tokens` or `limit`.
 - TIMPU2S07: the second value of two columns with one name counts as `row_shape`.
+- TIMPU2S07: (review) signs passed over beside a match are also those Unicode calls default ignorable (variation selectors, fillers, the grapheme joiner), and beside a digit the marks on the character before it (a stroke through a digit); an empty braille cell counts as a space, and the low quote, the dot leader and the small comma and point as separators.
+- TIMPU2S07: (review) tag characters are taken out of cells and names too, not only out of what is sent: the cell is what a reader of the document sees.
+- TIMPU2S07: (review) a line shown is `apart` whenever the next one shown has not the next number or stands on another page, in the opening too: a gap in the numbers is the rows of a found table.
+- TIMPU2S07: (review) a row that holds only a part of the values of another row of its table in the same answer, at the same places, is no row and counts as `row_shape`. The same entry given in two tables stays: a document can mean that.

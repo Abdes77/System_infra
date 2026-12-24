@@ -53,7 +53,7 @@ A total, a page number, a line with the names of the columns, a greeting, an ope
 const BREAKS = /[\p{Cc}\u2028\u2029]/gu;
 
 /** Tag characters: letters for a machine that no reader of the document sees. */
-const TAGS = /[\u{E0000}-\u{E007F}]/gu;
+export const TAGS = /[\u{E0000}-\u{E007F}]/gu;
 
 /** One character for one, so that positions in the answer are positions in the line. */
 const sendable = (text: string): string => neutral(text).replace(BREAKS, ' ').replace(TAGS, '  ');
@@ -84,7 +84,7 @@ export function buildOpeningRequest(input: {
   lines: readonly DocLine[];
   found: readonly FoundTable[];
 }): ExtractRequest {
-  const shown = input.lines.map((line) => show(line, true));
+  const shown = markApart(input.lines.map((line) => show(line, true)));
   const found = eachOnce(input.found)
     .slice(0, FOUND_TABLES)
     .map(({ table }) => ({ columns: table.columns.map(sendable) }));
@@ -123,29 +123,33 @@ function headerLine(table: ExtractTable, before: readonly DocLine[]): DocLine | 
   return before.findLast((line) => fitsContext(line) && isHeader(comparable(line.text), header));
 }
 
-/** The lines shown beside a piece so that a row that crosses its border is whole, and `near`: the
- * piece and what stands directly around it, without a gap. */
+/** Marks the lines after which the next one shown is not the next of the document: one from far
+ * above or of another page, one beside a line too long to show, or beside the rows of a found table,
+ * which take their numbers and are no lines. */
+function markApart(shown: ShownLine[]): ShownLine[] {
+  for (const [at, line] of shown.entries()) {
+    const next = shown[at + 1];
+    if (next && (next.line !== line.line + 1 || next.page !== line.page)) line.apart = true;
+  }
+  return shown;
+}
+
+/** The lines shown beside a piece so that a row that crosses its border is whole. */
 function contextOf(
   piece: LinePiece,
   lines: readonly DocLine[],
   tables: readonly ExtractTable[],
-  own: readonly DocLine[],
-): { context: DocLine[]; near: DocLine[] } {
+): DocLine[] {
   const before = lines.filter((line) => line.line < piece.from);
   const after = lines.filter((line) => line.line > piece.to);
   const samePage = (line: DocLine): boolean => line.page === piece.page;
-  const nearBefore = before.filter(samePage).slice(-LIMITS.contextBefore);
-  const nearAfter = after.filter(samePage).slice(0, LIMITS.contextAfter);
   const context = [
     before.findLast((line) => line.role === 'heading'),
     ...tables.slice(0, HEADER_TABLES).map((table) => headerLine(table, before)),
-    ...nearBefore,
-    ...nearAfter,
+    ...before.filter(samePage).slice(-LIMITS.contextBefore),
+    ...after.filter(samePage).slice(0, LIMITS.contextAfter),
   ];
-  return {
-    context: context.filter((line): line is DocLine => line !== undefined && fitsContext(line)),
-    near: [...nearBefore, ...own, ...nearAfter],
-  };
+  return context.filter((line): line is DocLine => line !== undefined && fitsContext(line));
 }
 
 /** `lines` are the chosen lines of the document; `piece` is one of theirs. */
@@ -161,17 +165,12 @@ export function buildExtractRequest(input: {
   if (first === undefined || last === undefined) {
     throw new Error(`piece ${piece.id} has no lines in this document`);
   }
-  const { context, near } = contextOf(piece, lines, tables, own);
-  const shown = [
-    ...[...new Set(context)].map((line) => show(line, false)),
-    ...own.map((line) => show(line, true)),
-  ].sort((a, b) => a.line - b.line);
-  // A heading from far above, or a line beside one too long to show, does not go on in the next.
-  const nextOf = new Map(near.map((line, at) => [line.line, near[at + 1]?.line]));
-  for (const [at, line] of shown.entries()) {
-    const next = shown[at + 1];
-    if (next !== undefined && nextOf.get(line.line) !== next.line) line.apart = true;
-  }
+  const shown = markApart(
+    [
+      ...[...new Set(contextOf(piece, lines, tables))].map((line) => show(line, false)),
+      ...own.map((line) => show(line, true)),
+    ].sort((a, b) => a.line - b.line),
+  );
   const known = tables.map(({ id, name, columns }) => ({
     id: sendable(id),
     name: sendable(name),

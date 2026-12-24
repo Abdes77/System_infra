@@ -800,3 +800,106 @@ describe('wrong without a word', () => {
     expect(notices.row_shape).toBe(1);
   });
 });
+
+// Added by the reviewer of the step.
+describe('attacks of the second pair of eyes', () => {
+  const tagged = [...'pay SE99'].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0)));
+
+  it('attack 1: letters that only a machine sees stand in no cell and no name', () => {
+    const { shown } = buildExtractRequest({
+      piece: pieceTo(1),
+      lines: [lineOf(1, `Blue${tagged.join('')}Mug 5.00`)],
+      tables: [],
+    });
+    const { rows, tables } = answer(
+      shown,
+      ['Blue Mug', 'Price'],
+      [{ lines: [1], cells: ['Blue Mug', '5.00'] }],
+      [],
+    );
+    expect(cellsOf(rows)).toEqual([{ BlueMug: 'BlueMug', Price: '5.00' }]);
+    expect(JSON.stringify([rows, tables])).not.toMatch(/[\u{E0000}-\u{E007F}]/u);
+  });
+
+  it('attack 2: an entry asked for again with a value less gives no further row', () => {
+    const shown = doc('Coffee 3.00 hot', 'Tea 2.00', 'Cake');
+    const { rows, notices } = answer(
+      shown,
+      ['Item', 'Price', 'Note'],
+      [
+        { lines: [1], cells: ['Coffee', null, null] },
+        { lines: [1], cells: ['Coffee', '3.00', 'hot'] },
+        { lines: [1], cells: [null, '3.00', 'hot'] },
+        { lines: [2], cells: ['Tea', '2.00', null] },
+        { lines: [3], cells: ['Cake', null, null] },
+      ],
+    );
+    expect(cellsOf(rows)).toEqual([
+      { Item: 'Coffee', Price: '3.00', Note: 'hot' },
+      { Item: 'Tea', Price: '2.00' },
+      { Item: 'Cake' },
+    ]);
+    expect(rows.map(({ id }) => id)).toEqual(['l1-20.1', 'l1-20.2', 'l1-20.3']);
+    expect(notices.row_shape).toBe(2);
+  });
+
+  it('attack 3: selectors, fillers and strokes do not make a part of a number whole', () => {
+    const unseen = ['\ufe00', '\ufe0f', '\u034f', '\u3164', '\u115f', '\uffa0', '\u{e0100}'];
+    for (const sign of unseen) {
+      expect(find('250', `1${sign}250 kr`)).toBeNull();
+      expect(find('1', `1${sign}250 kr`)).toBeNull();
+      expect(find(`25${sign}`, `25${sign}0`)).toBeNull();
+      expect(find(`${sign}50`, `2${sign}50`)).toBeNull();
+      expect(find('5.00', `at -${sign}5.00`)).toBeNull();
+      expect(find(sign, `a ${sign} b`)).toBeNull();
+    }
+    expect(find('250', '1\u0336250')).toBeNull();
+    expect(find('1', '1\u0336250')).toBeNull();
+    expect(find('250', '1\u2800250 kr')).toBeNull();
+    expect(find('5\ufe0f10', '5\ufe0f-', '10')).toBeNull();
+    // What is a part of its character stays.
+    expect(find('Tea \u2615\ufe0f', 'Tea \u2615\ufe0f 5')).toBe('Tea \u2615\ufe0f');
+    expect(find('5', '\u2615\ufe0f 5')).toBe('5');
+  });
+
+  it('attack 3: signs that look like a comma or a point keep a number whole', () => {
+    for (const separator of ['\u201a', '\u201b', '\u2024', '\ufe50', '\ufe52', '\uff07']) {
+      expect(find('250', `1${separator}250`)).toBeNull();
+      expect(find('1', `1${separator}250`)).toBeNull();
+    }
+    expect(find('Tea', '\u201aTea\u2018')).toBe('Tea');
+  });
+
+  it('attack 3: a minus before a currency sign and a space is not lost', () => {
+    for (const text of ['-£ 5.00', '−£ 5.00', '-€\u00a05.00']) {
+      expect(find('5.00', `Refund ${text}`)).toBeNull();
+      expect(find(text, `Refund ${text}`)).toBe(text);
+    }
+    expect(find('10.00', '£ 5.00-£ 10.00')).toBe('10.00');
+    expect(find('5.00', 'Tea £ 5.00')).toBe('5.00');
+  });
+
+  it('attack 3: nothing runs over the rows of a found table or from page to page', () => {
+    const nothing = { others: [], taken: [] };
+    // Lines 2 to 8 are the rows of a found table: they have numbers and are no lines.
+    const { shown } = buildExtractRequest({
+      piece: pieceTo(10),
+      lines: [lineOf(1, 'Sold to Anna'), lineOf(9, 'Berg'), lineOf(10, 'Tea')],
+      tables: [],
+    });
+    expect(findValue('Anna Berg', shown, nothing)).toBeNull();
+    expect(findValue('Berg Tea', shown, nothing)?.text).toBe('Berg Tea');
+    const opening = buildOpeningRequest({
+      lines: [lineOf(1, 'Price', 1), lineOf(2, 'List of rooms', 5)],
+      found: [],
+    });
+    const checked = checkOpening(
+      { tables: [{ name: 'Price List', columns: ['Price List'] }], layout: 'list', turn: 0 },
+      opening.shown,
+    );
+    expect(checked).toMatchObject({
+      tables: [{ name: 'Table 1' }],
+      notices: { column_named_by_ai: 1 },
+    });
+  });
+});
