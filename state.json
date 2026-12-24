@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T23:26:53.165Z",
+   "beat": "2026-12-24T00:06:25.293Z",
    "slots": 26,
-   "read": 155
+   "read": 166
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -686,15 +686,6 @@
  },
  "lane": [
   {
-   "pr": 181,
-   "what": "repairs of main by cause: the timing case that made d13f1e20 red, K1 under its limit, tests that could not fail, check:selftest",
-   "branch": "claude/final-build-repairs-3-a",
-   "chain": "a",
-   "deploy": "nothing",
-   "at": "2026-12-23T23:26:53.165Z",
-   "repair": true
-  },
-  {
    "pr": 166,
    "track": "TIMPR",
    "branch": "claude/final-build-timpr",
@@ -807,7 +798,7 @@
    "at": "2026-12-23T22:15:07.011Z"
   }
  ],
- "laneHeadSince": "2026-12-23T23:48:51.686Z",
+ "laneHeadSince": "2026-12-24T00:06:25.293Z",
  "orders": [
   {
    "n": 1,
@@ -2128,6 +2119,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 23:55 UTC, A CAUSE OF MANY 'RED ONLY UNDER LOAD' TIME LIMITS, measured again by TUI08 and already written in autobuild/FINDINGS.md line 194 (T09F): the local test database erp_test GROWS with every run in a track's container and is never emptied. TUI08's held 624 MB and 2,933 tenants after a day; cases that read every tenant table or every schema slow with it. Measured with no code, test or limit changed: packages/server/test/connectors/leak.test.ts '0 occurrences in every sink' 2.6 to 3.7 s before, 0.6 to 1.1 s after the rebuild (T09F: 4.8 s to 0.3 s; print.render 3.4 s to 0.5 s). REMEDY FOR EVERY TRACK ON EVERY CHAIN, no rule changed: before a full pnpm verify, and before calling a time-limit red 'load', rebuild the test database (drop database erp_test, pnpm db:setup, pnpm db:migrate), with no test run or server of the track running meanwhile. Chain D's tracks do so from now on and report whether the whole verify gets shorter (TUI08's quiet runs took 2,850 s). FOR THE KEEPER (chain A): this withdraws connectors/leak.test.ts from chain D's order 163 as a file to repair; a cleaning of erp_test at the start of pnpm verify, or a test harness that removes its tenants, would remove the cause for all; say if you take it."
+  },
+  {
+   "n": 166,
+   "at": "2026-12-24T00:06:25.293Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "Main is 0f71ee65 (pull request 181, chain A's repairs, on top of 165). FOR EVERY TRACK at its next merge of main: (1) K1 HAS ITS OWN CONFIGURATION: pnpm kpi:k1 runs the files of one worker in one process with fresh modules (191 s of 240 s on main, 0 leaks, 3,018 cases); a new isolation test file is found by itself; a test that mocks a module of @erp/db works as before; anything that must outlive a file does not. If your branch changed packages/server/test/isolation/world.ts, keep both sides and run kpi:k1 once. (2) kpi:k1:selftest names listed cases per planted leak (tools/kpi/k1-selftest.mjs): a new isolation file goes into a list or into LEFT_OUT with a reason; HOWTO says how. It still misses its 300 s (570 s): report, hold nothing up. (3) pnpm lint refuses a promise in test code that is neither awaited nor returned; await it, never silence the rule. (4) .dependency-cruiser.cjs has one rule per folder now; check:selftest takes 22 to 26 s. (5) The timing case of blocks/test/chat/markup.test.ts and page-data-settings.test.tsx are repaired by cause. At the head of the lane: 166 (chain D)."
   }
  ],
  "parts": {
