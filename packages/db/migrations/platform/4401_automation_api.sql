@@ -257,7 +257,9 @@ begin
   ) then
     raise exception 'INVALID_TOTALS';
   end if;
-  -- Finite: what a double holds, so that every reader gets the number and not an infinity.
+  -- Finite: what a double holds, so that every reader gets the number, not an infinity nor an
+  -- error of the cast. At most 17 digits apart from the zeros at both ends, as every double is
+  -- written: a longer number would be room for a text in digits.
   if exists (
     select 1 from jsonb_each(v_figures) f
      cross join lateral jsonb_each(f.value) h
@@ -269,8 +271,13 @@ begin
      )
      where x.n % 1 <> 0 or x.n not between 0 and v_units
         or x."nonZero" % 1 <> 0 or x."nonZero" not between 0 and x.n
-        or abs(x.sum) > 1.7976931348623157e308
-        or x.squares not between 0 and 1.7976931348623157e308
+        or x.squares < 0
+        or exists (
+          select 1 from (values (x.sum), (x.squares)) d(v)
+           where d.v <> 0
+             and (abs(d.v) not between 4.9e-324 and 1.7976931348623157e308
+                  or length(btrim(replace(abs(d.v)::pg_catalog.text, '.', ''), '0')) > 17)
+        )
   ) then
     raise exception 'INVALID_TOTALS';
   end if;

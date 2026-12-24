@@ -847,6 +847,38 @@ describe('automation_totals_put', () => {
     expect(row).toMatchObject({ units: 2_147_483_647, quiet: most.quiet, figures: most.figures });
   });
 
+  it('takes every number JavaScript can hold as a sum, and stores that number', async () => {
+    const key = await plant();
+    const { tenantId } = await createTestTenant();
+    const numbers = [
+      0.1 + 0.2,
+      1 / 3,
+      2 / 3e7,
+      1e21 / 7,
+      2 ** 69,
+      Number.MAX_SAFE_INTEGER,
+      Number.MAX_VALUE,
+      Number.MIN_VALUE,
+      0,
+      ...Array.from(
+        { length: 20 },
+        () => Math.random() * 10 ** Math.floor(Math.random() * 40 - 20),
+      ),
+    ];
+    for (const n of numbers) {
+      const figures = {
+        answered: { counted: figure({ sum: -n }), all: figure({ sum: n, squares: n }) },
+      };
+      expect(await put({ tenantId, key, totals: totals({ figures }) }), String(n)).toBe(true);
+      const [row] = await sql(
+        `select (figures #>> '{answered,all,squares}')::float8 as n
+           from platform.automation_totals where key = $1`,
+        [key],
+      );
+      expect(row?.n).toBe(n);
+    }
+  });
+
   it('INVALID_TOTALS for each rule about the totals, and nothing is written', async () => {
     const key = await plant();
     const { tenantId } = await createTestTenant();
@@ -929,7 +961,8 @@ describe('automation_totals_put', () => {
     for (const [name, value] of Object.entries(bad)) {
       outcomes[name] = await failure(put({ tenantId, key, totals: value as AutomationTotals }));
     }
-    // What JavaScript cannot hold: a number beyond a double.
+    // What JavaScript cannot hold: a number beyond a double, and one of more than 17 digits, in
+    // which a text could be written.
     const text = (json: string) =>
       failure(
         sql(
@@ -939,9 +972,17 @@ describe('automation_totals_put', () => {
           'client',
         ),
       );
-    for (const n of ['1e309', '-1e309']) {
-      const json = JSON.stringify(totals(one({ sum: 77 }))).replace('77', n);
-      expect(await text(json), n).toBe('P0001');
+    for (const n of [
+      '1e309',
+      '-1e309',
+      '1e-400',
+      '123456789012345678',
+      '0.065110110032066111505',
+    ]) {
+      for (const member of ['sum', 'squares']) {
+        const json = JSON.stringify(totals(one({ [member]: 77 }))).replace('77', n);
+        expect(await text(json), `${member} ${n}`).toBe('P0001');
+      }
     }
     // Over 4,096 bytes although every other rule holds: a long number.
     const digits = `0.${'1'.repeat(4000)}`;

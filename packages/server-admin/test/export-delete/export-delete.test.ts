@@ -960,4 +960,70 @@ describe('tenant export and deletion', () => {
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await others()).toEqual(before);
   });
+
+  it('leaves no automation totals that were being written while the tenant was deleted (TSI1S03)', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xt'),
+      plan: 'standard',
+      users: [`${unique('t')}@example.test`],
+    });
+    const letters = [...unique('')].map((c) => String.fromCharCode(97 + Number.parseInt(c, 16)));
+    const key = `t${letters.join('')}.unit`;
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('insert into platform.automations (key, in_use) values ($1, 1)', [key]);
+      await c.query(
+        `insert into platform.automation_versions
+           (key, number, origin, format, content, sha256, state)
+         values ($1, 1, 'code', 1, '{}', $2, 'in_use')`,
+        [key, createHash('sha256').update(key).digest('hex')],
+      );
+    });
+    const totals = {
+      units: 1,
+      counted: 1,
+      runs: 1,
+      failures: 0,
+      touches: 0,
+      mosts: 0,
+      quiet: {},
+      dueAt: null,
+      pairs: 0,
+      figures: {},
+    };
+    let deleting: Promise<unknown> = Promise.resolve();
+    await withConn('client', 'platform', async (c) => {
+      const [me] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
+      await c.query('begin');
+      const [put] = await c.query<{ written: boolean }>(
+        `select platform_api.automation_totals_put($1::uuid, $2, 1,
+                  '00000000-0000-0000-0000-000000000000', 0, (timezone('UTC', now()))::date, 1,
+                  $3::jsonb) as written`,
+        [tenantId, key, JSON.stringify(totals)],
+      );
+      expect(put?.written).toBe(true);
+      deleting = deleteTenant(tenantId);
+      // Handled here too, so that a failure below does not leave it unhandled.
+      deleting.catch(() => {});
+      // The deletion has come to the tenant's row, which the call holds.
+      await vi.waitFor(
+        async () => {
+          const [waiting] = await withConn('migrator', 'platform', (w) =>
+            w.query<{ n: number }>(
+              `select count(*)::int as n from pg_locks l
+                where not l.granted and $1::int = any (pg_blocking_pids(l.pid))`,
+              [me?.pid],
+            ),
+          );
+          expect(waiting?.n).toBeGreaterThan(0);
+        },
+        { timeout: 10_000, interval: 50 },
+      );
+      await c.query('commit');
+    });
+    await deleting;
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(
+      await platformCount('platform.automation_totals where tenant_id = $1::uuid', tenantId),
+    ).toBe(0);
+  });
 });
