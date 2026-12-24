@@ -431,13 +431,19 @@ describe('what the engine would refuse for its size', () => {
     refuses(any(...many(101)));
   });
   it('is not finished: more than 200 lines and groups', () => {
-    refuses(all(any(...many(100)), any(...many(99))));
+    refuses(all(any(...many(100)), any(...many(98))));
   });
   it('is not finished: a line at the eleventh level', () => {
     refuses(deep(10, wonLine));
   });
   it('is not finished: a list variable at the tenth level', () => {
     refuses(deep(9, myUnits));
+  });
+
+  it('is not finished: a line at the tenth level, with a list variable at the second', () => {
+    // Without a unit the engine keeps the whole condition one level deeper (vars.ts,
+    // `expandRoleVarsChecked`), wherever the variable stands.
+    refuses(all(myUnits, deep(8, wonLine)));
   });
 
   it('is finished: 100 lines in one group', () => {
@@ -451,6 +457,9 @@ describe('what the engine would refuse for its size', () => {
   });
   it('is finished: a list variable at the eighth level', () => {
     takes(deep(7, myUnits));
+  });
+  it('is finished: a list variable at the ninth level', () => {
+    takes(deep(8, myUnits));
   });
   it('is finished: 200 entries', () => {
     takes(all({ field: BRANCH, operator: 'in', value: MANY_UNITS.slice(0, 200) }));

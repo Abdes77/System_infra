@@ -439,6 +439,10 @@ describe('mayReachAll', () => {
   it('is true: is not, under not twice', () => {
     expect(may(not(not(cmp('ne', BRANCH, primary))))).toBe(true);
   });
+  it('is true: is not, under not once', () => {
+    // It may warn too often, never too seldom: under `ne` a variable counts whatever is around it.
+    expect(may(not(cmp('ne', BRANCH, primary)))).toBe(true);
+  });
   it('is true: beside a line that holds for some', () => {
     expect(may(and(isOpen, cmp('ne', BRANCH, primary)))).toBe(true);
   });
@@ -682,6 +686,15 @@ describe('sentenceOf', () => {
     expect(say(cmp('eq', COMPANY, val(COMPANY_B)))).toContain('Tak & Plåt <AB>');
     const fields = { [COMPANY]: { name, type: 'reference' as const } };
     expect(say({ op: 'empty', arg: f(COMPANY) }, { fields, variables: {} })).toContain(name);
+  });
+
+  it('does not show the name of a variable that has no words', () => {
+    for (const name of ['user.id', 'trigger.person']) {
+      const sentence = sentenceOf(line(LEAD, 'eq', [{ var: name }]), FIELDS_ONLY, t);
+      expectWords(sentence, name);
+      expect(sentence).toContain('Lead');
+      expect(sentence).not.toContain(name);
+    }
   });
 
   it('does not show the id of an option that is gone', () => {
