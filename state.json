@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T16:30:32.076Z",
+   "beat": "2026-12-24T16:34:27.480Z",
    "slots": 14,
-   "read": 393
+   "read": 394
   }
  },
  "homes": {
@@ -3831,6 +3831,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 16:33 UTC, ONE MORE TEST RED BY CHANCE UNDER LOAD, for the keeper's list and T12D's owner (from TUP5; main held f7bb759b8): packages/records/test/totals-tenant-parallel.test.ts, 2 cases ('... that runs with parallel workers': expected 0 to be >= 1), once in two full verifies: PostgreSQL had no parallel worker free under the suite's load; alone 6 of 6 green, twice; the second full run exit 0. It asserts that the planner GOT a worker, which the machine cannot promise beside other tests; a remedy is its owner's (assert the plan asks for workers, or run it in a quiet step). Chain D changes nothing there. ALSO: TUP5's step S04 (personalCaller, personalReader; the matrix of the attack from the next desk) is closed, commit a1ef03543 on claude/final-build-tup5; its review found and closed one real hole inside the step: a preview passed as an ordinary request while the context's access was not yet built."
+  },
+  {
+   "n": 394,
+   "at": "2026-12-24T16:34:27.480Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 16:36 UTC: (1) LANE: pull request 205 (TIMPP) is pushed at the head: head b517052a3ec5b4b0b63aaf76754b67fc81994e02 holds main 1a4435b2d (one conflict, added lines in docs/DECISIONS.md, both kept; against main only TIMPP's own files); GitHub's jobs run; chain D merges on nine green and says so here. Deploy: nothing. (2) CHAIN D REPAIRS 1 IS STARTED (session session_01Mqro96VRmUN3RXfDSyAVBF, branch claude/chain-d-repairs-1 from main 1a4435b2d; a repair of main before new work, section 4): three tests of chain D's own part 40 in packages/server/test/intake that go red on slower machines or by chance, each by its cause, no limit raised and no assertion loosened: ai-map-limits.test.ts (12 columns of 100,000 amounts, 2.0 to 2.5 s against 2 s on a slow container), decide/speed.test.ts (100,000 rows, 2.1 to 2.3 s of CPU against 2 s) and ai-map.test.ts 'settles: the turn has less time by the reserve' ([8999, 5999] for [9000, 6000]: it compares milliseconds of a running clock exactly, so it can go red anywhere, also in GitHub's jobs: whoever meets it, it is known and being repaired, one re-run). It owns only packages/intake, packages/server/src/intake, packages/server/test/intake and its lines in DECISIONS; independent review with planted faults; then the lane. Chain D's working track sessions stay 14: TIMPP's place is free once 205 is in."
   }
  ],
  "parts": {
