@@ -1,0 +1,1702 @@
+Built: all of T16CS02b as far as its builder says by its commands (migration 1601, registry of the five typed tables, lists, tests, tenancy.md 1.4 with its CONTRACT line, DECISIONS lines), on base 9485b96d1. Named tests, typecheck, lint and check exited 0; planted faults were taken out again.
+Not built: the report autobuild/reports/T16CS02b.md; the builder was cut off by the usage limit (24 December 2026) before it. No gate and no review has run.
+Not run: a green full verify. The one run exited 1 (84,906 passed, 1 failed): packages/server/test/sso/entry.test.ts "SAML: the code is mailed only once the answer has been sent", main's own chance failure, repaired on main cc4631227. Apply with: git apply autobuild/wip/T16CS02b.patch
+
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index f238b5d5f..3a4740339 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -9846,3 +9846,7 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - T16CS05b: a unit with a row in `tenant.inventory_warehouses` keeps the kind `warehouse`: `saveOrgUnit` refuses another one with `{ path: 'kind', code: 'warehouse_in_use' }`, also while the unit is archived and whether or not it has stock; name, code, parent and archive still change. Refused rather than listed, because every reader of warehouses (`listWarehouses`, `warehouseSettings`, posting) takes the kind as the rule. A row from before this rule whose unit is of another kind stays left out of both, as before; setting the kind back restores it.
+ - T16CS05b: the save of the settings holds the entity `for key share` (`lockEntitiesIn`), so it waits for an archive or an update through `money.entities.*` (both take the row `for update`) and not for a change that only updated the entity (`lockEntityCurrency`, a posting).
+ - T16CS05b: `saveOrgUnit` is the only product code that writes `org_units.kind`; the tenant restore replaces `org_units` and `inventory_warehouses` together, in one transaction, from one point in time, so it needs no check of its own.
++- CONTRACT 2026-12-24 | file: `docs/contracts/tenancy.md` | sha256: acc8f2f961babfdf7a07690a8d11c264b1e7fcceca543b115896041b6ba69781 | clause: tenancy.md §1.4 (`tenant.rt_stock_move` and `tenant.rt_stock_move_line` have `SELECT, INSERT, UPDATE`, no `DELETE`) | reason: the stock moves and their lines (migration 1601, docs/design/part-16.md 3.1) are documents like the invoices: a posted move is legally fixed and corrected by a reversal, a draft is deleted softly | review: autobuild/reports/T16CS02b.review.md
++- T16CS02b: no `1604_inventory_recipe.sql`. 1602 and 1603 differ from the recipe of 1512 in one name only, `rt_stock_entry_type_check` for the column `entry_type`; `checkIssue` answers a system field with a fault whatever the name is, and every column of the ledger is the system's, so nothing changes with it.
++- T16CS02b: `required` of `TypedColumnDef` is a fact about the table, read by `triggers.test.ts` alone; the store and `schemaIssues` do not look at it. A system write that leaves such a column out ends in the database's 23502, a fault of the code.
++- T16CS02b: the raw rows of moves (`draftMove`, `draftMoveLine`, `closedMove`, `postMoveOutcome`, `stockRow`) stand in `packages/db/test/documents/stock-support.ts`, because the guard test of `@erp/db` needs them too; `packages/records/test/documents/stock-support.ts` hands them on beside `stockSchema()`.
+diff --git a/docs/contracts/tenancy.md b/docs/contracts/tenancy.md
+index 15d197091..d7ceacb99 100644
+--- a/docs/contracts/tenancy.md
++++ b/docs/contracts/tenancy.md
+@@ -36,7 +36,7 @@ Four login roles, created by `pnpm db:setup`. `erp_migrator` owns every schema,
+   - with the functions of the sign-in methods (migration `0501`): end the sessions of a user id or tenant id it knows (a nuisance, not a leak; since migration `1206` also a tenant's SSO sessions, or, by email domain, count and end the sessions of a tenant's members, for a tenant id it knows, as it already can with `signin_sessions_end_in_tenant`), read the device descriptions (no token) of a known user id, and insert a passkey, an authenticator or a password hash for a known user id. The last is no new class of risk: the same role can already create a session for a known user id (above). `docs/THREAT_MODEL.md` row CF-10 gives the verdict.
+ 
+   What it can no longer do: read, insert, change or delete a row of any `auth` table directly; learn a session token it does not already hold; change a column outside a writable list (no key, tenant, owner or email column); extend a support session; delete a user, organization or subscription; take more than 200 rows or keys in one call. Limits on what remains: hashed codes, the allow-list of sign-in routes (§7) and the session-tenant rule (§6); tenant data still needs `app.tenant_id` set by that same code. The harden step T01AS23 reviewed the chain: `docs/THREAT_MODEL.md` rows CF-1 to CF-9 give each link its verdict (narrowed, admitted, or recommended for later) and `packages/server/test/isolation/client-functions.test.ts` pins what it reaches.
+-- **1.4** `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables, except `tenant.legal_entities`, which has `SELECT, INSERT, UPDATE` only (no `DELETE`: an entity is archived, never deleted), `tenant.country_pack_entities`, which has `SELECT, INSERT, UPDATE` only (no `DELETE`: an applied pack is never taken back), `tenant.tax_vat_checks`, which has `SELECT, INSERT` only (a VAT check is evidence, never changed or removed), `tenant.period_locks`, `tenant.rt_invoice`, `tenant.rt_invoice_line` and `tenant.rt_invoice_tax`, which have `SELECT, INSERT, UPDATE` only, `tenant.document_renders`, which has `SELECT, INSERT` only, `tenant.rt_stock_entry`, which has `SELECT, INSERT` only (a ledger entry is legally fixed: a mistake is corrected by a new entry), and `tenant.rt_stock_balance` and `tenant.inventory_warehouses`, which have `SELECT, INSERT, UPDATE` only (no `DELETE`: a balance is kept as long as its ledger entries, a warehouse as long as its stock history); `SELECT, INSERT` only on `audit_log` and `audit_log_v2` (the client serves them only through `audit.list` and the export, cut to visible fields, §5.3); `SELECT, INSERT` only on `config_versions` and `record_versions`; `SELECT` only on `storage_state` and `INSERT` only on `records_copy_dirty` (the storage state of §4.1 is written by `erp_migrator` alone, and the ids its guard notes are read by `erp_migrator` alone); no `DELETE` on `file_objects`; no privilege on `restore_stage` (its rows are copies of record data with hidden fields; only the owner functions reach them). `platform_api`: `EXECUTE` on the functions of §3 except `signup_create_staff` and `branding_set`; `branding_set` is granted to `erp_admin` only. Schema `USAGE` on `jobs`, `platform_api`, `storage` and `tenant` (and the default on `public`); none on `auth` (§1.3). `jobs`: `INSERT` only on `jobs.due`, never for a topic `job.staff.*`. `storage`: `SELECT` only on `storage.defaults`. From part 11 on (T11A): `SELECT, INSERT` only on `audit_log_v2` (as above, since T12GS03a); schema `USAGE` on `lifecycle` and `SELECT` on `lifecycle.settings`. `hosting`: `USAGE` on the schema and `EXECUTE` on `hosting.enter` (S6).
++- **1.4** `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables, except `tenant.legal_entities`, which has `SELECT, INSERT, UPDATE` only (no `DELETE`: an entity is archived, never deleted), `tenant.country_pack_entities`, which has `SELECT, INSERT, UPDATE` only (no `DELETE`: an applied pack is never taken back), `tenant.tax_vat_checks`, which has `SELECT, INSERT` only (a VAT check is evidence, never changed or removed), `tenant.period_locks`, `tenant.rt_invoice`, `tenant.rt_invoice_line` and `tenant.rt_invoice_tax`, which have `SELECT, INSERT, UPDATE` only, `tenant.document_renders`, which has `SELECT, INSERT` only, `tenant.rt_stock_move` and `tenant.rt_stock_move_line`, which have `SELECT, INSERT, UPDATE` only (no `DELETE`: a posted stock move and its lines are legally fixed and corrected by a reversal; a draft is deleted softly), `tenant.rt_stock_entry`, which has `SELECT, INSERT` only (a ledger entry is legally fixed: a mistake is corrected by a new entry), and `tenant.rt_stock_balance` and `tenant.inventory_warehouses`, which have `SELECT, INSERT, UPDATE` only (no `DELETE`: a balance is kept as long as its ledger entries, a warehouse as long as its stock history); `SELECT, INSERT` only on `audit_log` and `audit_log_v2` (the client serves them only through `audit.list` and the export, cut to visible fields, §5.3); `SELECT, INSERT` only on `config_versions` and `record_versions`; `SELECT` only on `storage_state` and `INSERT` only on `records_copy_dirty` (the storage state of §4.1 is written by `erp_migrator` alone, and the ids its guard notes are read by `erp_migrator` alone); no `DELETE` on `file_objects`; no privilege on `restore_stage` (its rows are copies of record data with hidden fields; only the owner functions reach them). `platform_api`: `EXECUTE` on the functions of §3 except `signup_create_staff` and `branding_set`; `branding_set` is granted to `erp_admin` only. Schema `USAGE` on `jobs`, `platform_api`, `storage` and `tenant` (and the default on `public`); none on `auth` (§1.3). `jobs`: `INSERT` only on `jobs.due`, never for a topic `job.staff.*`. `storage`: `SELECT` only on `storage.defaults`. From part 11 on (T11A): `SELECT, INSERT` only on `audit_log_v2` (as above, since T12GS03a); schema `USAGE` on `lifecycle` and `SELECT` on `lifecycle.settings`. `hosting`: `USAGE` on the schema and `EXECUTE` on `hosting.enter` (S6).
+ - **1.5** Never, whatever the extras say: `TRUNCATE`, `REFERENCES`, `TRIGGER` or `CREATE` on anything; anything in `platform`, `staff`, `tenant_fn` or `meta`; `DELETE` on `auth.user`, `auth.organization`, `auth.subscription`; `UPDATE` or `DELETE` on `tenant.config_versions`; more than `SELECT, INSERT` on `tenant.audit_log`; more than `SELECT, INSERT` on `tenant.audit_log_v2`; anything in schema `tenant_time`; anything but `SELECT` on `lifecycle.settings`; a column-level grant.
+ - **1.6** `erp_client` is refused with SQLSTATE `42501` when it creates a table, schema, function or policy, disables or un-forces row-level security, drops the policy, truncates, runs `set role erp_migrator`, calls `tenant_fn.purge_tenant`, or reads a tenant table after `set row_security = off`.
+ - **1.7** `erp_admin`: table privileges on `staff`, `platform` and `auth`; `EXECUTE` on every `platform_api` function and on `tenant_fn.purge_tenant`, `tenant_fn.restore_stage_put`, `tenant_fn.restore_stage_clear` and `tenant_fn.restore_swap`; `tenant` as `erp_client` plus `SELECT` on `audit_log`; `USAGE` on schema `meta` and `SELECT` only on `meta.schema_migrations` and `meta.online_steps` of every database (granted by the migrator's `ensureMetaTables`; the tenant restore reads which migrations and online steps a database and its snapshot have, part 38 §2.11). No `UPDATE`, `DELETE` or `TRUNCATE` on `tenant.audit_log` and `platform.staff_audit`. From part 11 on (T11A): `SELECT, INSERT` on `audit_log_v2`; `EXECUTE` on `tenant_fn.dated_parts_status`, `tenant_fn.uuid7_floor` and `tenant_fn.uuid7_time`; schema `USAGE` on `lifecycle`, `SELECT` on `lifecycle.settings` and `lifecycle.dated_tables`, nothing in schema `tenant_time`. The parts in `tenant_time` are made, attached and dropped by `erp_migrator` only, as their owner, never through a function an app role may execute. No `UPDATE`, `DELETE` or `TRUNCATE` on `tenant.audit_log_v2`. It reaches tenant data one tenant at a time through §4, like the client. `erp_admin` holds no privilege on `platform.database_credentials`; it reads its own credential through `platform_api.database_endpoint` like every role (S6).
+diff --git a/packages/db/migrations/tenant/1601_inventory_moves.sql b/packages/db/migrations/tenant/1601_inventory_moves.sql
+new file mode 100644
+index 000000000..0f8ff779c
+--- /dev/null
++++ b/packages/db/migrations/tenant/1601_inventory_moves.sql
+@@ -0,0 +1,122 @@
++-- Stock moves and their lines (part 16, design 3.1 and D2): two typed record tables in the form of
++-- the invoice tables (1512). One move is one document: a receipt, an issue, a transfer, an
++-- adjustment or a count, first a draft, then posted, later perhaps reversed. The guards of 1510
++-- (as repaired by 1515) hold on both: a posted move and its lines never change, but for the
++-- operational column `status`, which a reversal sets.
++--
++-- `status`, `number` and `posted_at` are the fixed names of `document_guard`. The columns a user
++-- must fill are nullable here: the record store judges `required`. No table has a foreign key: one
++-- with `cascade` or `set null` would run as the owner, whom the guards let pass (1510).
++--
++-- Names: a check on the value of one column is `<table>_<column>_check` and no other check is named
++-- so, because the record store finds the field by it; a money pair is `<table>_<column>_pair`.
++create table tenant.rt_stock_move (
++  tenant_id uuid not null,
++  id uuid not null,
++  type_id uuid not null,
++  owner_id uuid,
++  created_at timestamptz not null default now(),
++  created_by uuid,
++  updated_at timestamptz not null default now(),
++  updated_by uuid,
++  version int not null default 1,
++  deleted_at timestamptz,
++  kind text not null default 'receipt',
++  status text not null default 'draft',
++  number text,
++  legal_entity_id uuid,
++  warehouse_id uuid,
++  to_warehouse_id uuid,
++  move_date date,
++  reason text,
++  reference text,
++  note text,
++  currency text,
++  exchange_rate numeric(24,12),
++  total_value bigint,
++  total_value_currency text,
++  reverses_id uuid,
++  source_type_id text,
++  source_id text,
++  posted_at timestamptz,
++  posted_by uuid,
++  extra jsonb not null default '{}',
++  primary key (tenant_id, id),
++  constraint rt_stock_move_version_min check (version >= 1),
++  constraint rt_stock_move_extra_object check (jsonb_typeof(extra) = 'object'),
++  constraint rt_stock_move_kind_check
++    check (kind in ('receipt', 'issue', 'transfer', 'adjustment', 'count')),
++  constraint rt_stock_move_status_check check (status in ('draft', 'posted', 'reversed')),
++  constraint rt_stock_move_reason_check
++    check (reason in ('purchase', 'sale', 'return', 'production', 'scrap', 'internal_use',
++                      'correction', 'count', 'other')),
++  constraint rt_stock_move_currency_check check (currency ~ '^[A-Z]{3}$'),
++  constraint rt_stock_move_total_value_pair
++    check ((total_value is null) = (total_value_currency is null))
++);
++create index rt_stock_move_type_idx on tenant.rt_stock_move (tenant_id, type_id, id) where deleted_at is null;
++create index rt_stock_move_owner_idx on tenant.rt_stock_move (tenant_id, type_id, owner_id) where deleted_at is null;
++create unique index rt_stock_move_number_key on tenant.rt_stock_move (tenant_id, legal_entity_id, number)
++  where number is not null;
++create index rt_stock_move_warehouse_idx on tenant.rt_stock_move (tenant_id, warehouse_id, move_date)
++  where deleted_at is null;
++-- One move per record it was made from, its reversal apart; one reversal per move.
++create unique index rt_stock_move_source_key on tenant.rt_stock_move (tenant_id, source_type_id, source_id)
++  where source_id is not null and reverses_id is null and deleted_at is null;
++create unique index rt_stock_move_reverses_key on tenant.rt_stock_move (tenant_id, reverses_id)
++  where reverses_id is not null and deleted_at is null;
++select tenant_fn.protect('tenant.rt_stock_move');
++revoke delete on tenant.rt_stock_move from erp_client, erp_admin;
++-- Area, date column, entity column, system columns, operational columns (system columns that may
++-- still change after posting). The entity is the warehouse's, so the system writes it.
++create trigger rt_stock_move_guard before insert or update or delete on tenant.rt_stock_move
++  for each row execute function tenant_fn.document_guard('inventory', 'move_date', 'legal_entity_id',
++    'status,number,legal_entity_id,exchange_rate,total_value,total_value_currency,reverses_id,source_type_id,source_id,posted_at,posted_by',
++    'status');
++
++create table tenant.rt_stock_move_line (
++  tenant_id uuid not null,
++  id uuid not null,
++  type_id uuid not null,
++  owner_id uuid,
++  created_at timestamptz not null default now(),
++  created_by uuid,
++  updated_at timestamptz not null default now(),
++  updated_by uuid,
++  version int not null default 1,
++  deleted_at timestamptz,
++  move_id uuid,
++  position numeric,
++  product_id uuid,
++  quantity numeric(15,6),
++  counted_quantity numeric(15,6),
++  unit_cost bigint,
++  unit_cost_currency text,
++  note text,
++  unit text,
++  expected_quantity numeric(15,6),
++  quantity_delta numeric(15,6),
++  value bigint,
++  value_currency text,
++  source_line_id text,
++  extra jsonb not null default '{}',
++  primary key (tenant_id, id),
++  constraint rt_stock_move_line_version_min check (version >= 1),
++  constraint rt_stock_move_line_extra_object check (jsonb_typeof(extra) = 'object'),
++  constraint rt_stock_move_line_counted_quantity_check check (counted_quantity >= 0),
++  constraint rt_stock_move_line_unit_cost_pair
++    check ((unit_cost is null) = (unit_cost_currency is null)),
++  constraint rt_stock_move_line_value_pair check ((value is null) = (value_currency is null))
++);
++create index rt_stock_move_line_type_idx on tenant.rt_stock_move_line (tenant_id, type_id, id) where deleted_at is null;
++create index rt_stock_move_line_owner_idx on tenant.rt_stock_move_line (tenant_id, type_id, owner_id) where deleted_at is null;
++create index rt_stock_move_line_parent_idx on tenant.rt_stock_move_line (tenant_id, move_id)
++  where deleted_at is null;
++create index rt_stock_move_line_product_idx on tenant.rt_stock_move_line (tenant_id, product_id)
++  where deleted_at is null;
++select tenant_fn.protect('tenant.rt_stock_move_line');
++revoke delete on tenant.rt_stock_move_line from erp_client, erp_admin;
++-- Parent table, parent column, system columns.
++create trigger rt_stock_move_line_guard before insert or update or delete on tenant.rt_stock_move_line
++  for each row execute function tenant_fn.document_line_guard('rt_stock_move', 'move_id',
++    'unit,expected_quantity,quantity_delta,value,value_currency,source_line_id');
+diff --git a/packages/db/src/schema/tenant.ts b/packages/db/src/schema/tenant.ts
+index 9c7ceea4f..a73787c49 100644
+--- a/packages/db/src/schema/tenant.ts
++++ b/packages/db/src/schema/tenant.ts
+@@ -3263,6 +3263,120 @@ const quantity = customType<{ data: string; driverData: string }>({
+   dataType: () => 'numeric(15,6)',
+ });
+ 
++// Stock moves and their lines (part 16, migration 1601). Triggers guard both: a posted move and its
++// lines never change, but for `status`; no delete.
++export const rtStockMove = tenantSchema.table(
++  'rt_stock_move',
++  {
++    ...systemColumns,
++    kind: text('kind').notNull().default('receipt'),
++    status: text('status').notNull().default('draft'),
++    number: text('number'),
++    legalEntityId: uuid('legal_entity_id'),
++    warehouseId: uuid('warehouse_id'),
++    toWarehouseId: uuid('to_warehouse_id'),
++    moveDate: date('move_date'),
++    reason: text('reason'),
++    reference: text('reference'),
++    note: text('note'),
++    currency: text('currency'),
++    exchangeRate: rate('exchange_rate'),
++    totalValue: bigint('total_value', { mode: 'number' }),
++    totalValueCurrency: text('total_value_currency'),
++    reversesId: uuid('reverses_id'),
++    sourceTypeId: text('source_type_id'),
++    sourceId: text('source_id'),
++    postedAt: at('posted_at'),
++    postedBy: uuid('posted_by'),
++    extra: jsonb('extra').notNull().default({}),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.id] }),
++    check('rt_stock_move_version_min', sql`${t.version} >= 1`),
++    check('rt_stock_move_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
++    check(
++      'rt_stock_move_kind_check',
++      sql`${t.kind} in ('receipt', 'issue', 'transfer', 'adjustment', 'count')`,
++    ),
++    check('rt_stock_move_status_check', sql`${t.status} in ('draft', 'posted', 'reversed')`),
++    check(
++      'rt_stock_move_reason_check',
++      sql`${t.reason} in ('purchase', 'sale', 'return', 'production', 'scrap', 'internal_use', 'correction', 'count', 'other')`,
++    ),
++    check('rt_stock_move_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
++    check(
++      'rt_stock_move_total_value_pair',
++      sql`(${t.totalValue} is null) = (${t.totalValueCurrency} is null)`,
++    ),
++    index('rt_stock_move_type_idx')
++      .on(t.tenantId, t.typeId, t.id)
++      .where(sql`${t.deletedAt} is null`),
++    index('rt_stock_move_owner_idx')
++      .on(t.tenantId, t.typeId, t.ownerId)
++      .where(sql`${t.deletedAt} is null`),
++    uniqueIndex('rt_stock_move_number_key')
++      .on(t.tenantId, t.legalEntityId, t.number)
++      .where(sql`${t.number} is not null`),
++    index('rt_stock_move_warehouse_idx')
++      .on(t.tenantId, t.warehouseId, t.moveDate)
++      .where(sql`${t.deletedAt} is null`),
++    uniqueIndex('rt_stock_move_source_key')
++      .on(t.tenantId, t.sourceTypeId, t.sourceId)
++      .where(sql`${t.sourceId} is not null and ${t.reversesId} is null and ${t.deletedAt} is null`),
++    uniqueIndex('rt_stock_move_reverses_key')
++      .on(t.tenantId, t.reversesId)
++      .where(sql`${t.reversesId} is not null and ${t.deletedAt} is null`),
++  ],
++);
++
++export const rtStockMoveLine = tenantSchema.table(
++  'rt_stock_move_line',
++  {
++    ...systemColumns,
++    moveId: uuid('move_id'),
++    position: numeric('position'),
++    productId: uuid('product_id'),
++    quantity: quantity('quantity'),
++    countedQuantity: quantity('counted_quantity'),
++    unitCost: bigint('unit_cost', { mode: 'number' }),
++    unitCostCurrency: text('unit_cost_currency'),
++    note: text('note'),
++    unit: text('unit'),
++    expectedQuantity: quantity('expected_quantity'),
++    quantityDelta: quantity('quantity_delta'),
++    value: bigint('value', { mode: 'number' }),
++    valueCurrency: text('value_currency'),
++    sourceLineId: text('source_line_id'),
++    extra: jsonb('extra').notNull().default({}),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.id] }),
++    check('rt_stock_move_line_version_min', sql`${t.version} >= 1`),
++    check('rt_stock_move_line_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
++    check('rt_stock_move_line_counted_quantity_check', sql`${t.countedQuantity} >= 0`),
++    check(
++      'rt_stock_move_line_unit_cost_pair',
++      sql`(${t.unitCost} is null) = (${t.unitCostCurrency} is null)`,
++    ),
++    check(
++      'rt_stock_move_line_value_pair',
++      sql`(${t.value} is null) = (${t.valueCurrency} is null)`,
++    ),
++    index('rt_stock_move_line_type_idx')
++      .on(t.tenantId, t.typeId, t.id)
++      .where(sql`${t.deletedAt} is null`),
++    index('rt_stock_move_line_owner_idx')
++      .on(t.tenantId, t.typeId, t.ownerId)
++      .where(sql`${t.deletedAt} is null`),
++    index('rt_stock_move_line_parent_idx')
++      .on(t.tenantId, t.moveId)
++      .where(sql`${t.deletedAt} is null`),
++    index('rt_stock_move_line_product_idx')
++      .on(t.tenantId, t.productId)
++      .where(sql`${t.deletedAt} is null`),
++  ],
++);
++
+ /** The stock ledger (part 16, migration 1602): system rows; no update, no delete. */
+ export const rtStockEntry = tenantSchema.table(
+   'rt_stock_entry',
+diff --git a/packages/db/src/tenant-tables.ts b/packages/db/src/tenant-tables.ts
+index 71fad3c3e..4fd5c15f4 100644
+--- a/packages/db/src/tenant-tables.ts
++++ b/packages/db/src/tenant-tables.ts
+@@ -229,7 +229,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
+   rt_invoice_line: { restore: 'guard' },
+   rt_invoice_tax: { restore: 'guard' },
+   document_renders: { restore: 'guard' },
+-  // T16C: the stock ledger, legally fixed: a posted entry is never changed, deleted or rewound.
++  // T16C: stock moves with their lines, and the stock ledger, legally fixed: a posted entry is never
++  // changed, deleted or rewound.
++  rt_stock_move: { restore: 'guard' },
++  rt_stock_move_line: { restore: 'guard' },
+   rt_stock_entry: { restore: 'guard' },
+   // transient: the run's own working rows, and working rows of another process that are no
+   // tenant content.
+diff --git a/packages/db/test/client-role.extras.json b/packages/db/test/client-role.extras.json
+index f682a66ae..8586fac90 100644
+--- a/packages/db/test/client-role.extras.json
++++ b/packages/db/test/client-role.extras.json
+@@ -189,6 +189,8 @@
+   "SELECT, INSERT on tenant.document_renders",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.invoicing_settings",
+   "SELECT, INSERT, UPDATE on tenant.inventory_warehouses",
++  "SELECT, INSERT, UPDATE on tenant.rt_stock_move",
++  "SELECT, INSERT, UPDATE on tenant.rt_stock_move_line",
+   "SELECT, INSERT on tenant.rt_stock_entry",
+   "SELECT, INSERT, UPDATE on tenant.rt_stock_balance",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.rt_stock_reorder"
+diff --git a/packages/db/test/documents/stock-guards.test.ts b/packages/db/test/documents/stock-guards.test.ts
+new file mode 100644
+index 000000000..71f2be49d
+--- /dev/null
++++ b/packages/db/test/documents/stock-guards.test.ts
+@@ -0,0 +1,410 @@
++// The stock moves and their lines (track T16C, migration 1601, docs/design/part-16.md 3.1) and the
++// ledger (1602), on the shared test databases: what the guards of 1510 and the grants refuse the app
++// roles, what a draft still takes, and the form of the two tables. The columns are read from the
++// catalog, so one added later is attacked too. Every case has its own tenant and legal entity and is
++// rolled back. The cross-tenant proof is the table-driven isolation suite (K1).
++import { describe, expect, it } from 'vitest';
++import type { DbRole, JsonObject, SqlRunner } from '../../src/contract.ts';
++import { newId } from '../../src/id.ts';
++import { newTenantId, tenantDatabases } from '../../src/testing.ts';
++import { DENIED, insertSql, inTenant } from '../contract/support.ts';
++import {
++  closedMove,
++  draftMove,
++  draftMoveLine,
++  MOVE_VALUES,
++  postMoveOutcome,
++  stockRow,
++} from './stock-support.ts';
++import {
++  type Column,
++  columnsOf,
++  DAY,
++  documentWrite,
++  fullRow,
++  guardArgs,
++  lockPeriod,
++  newEntity,
++  OK,
++  otherValue,
++  outcome,
++  putOutcome,
++  setTenant,
++} from './support.ts';
++
++const CHECK = '23514';
++const UNIQUE = '23505';
++const TABLES = ['rt_stock_move', 'rt_stock_move_line'] as const;
++type Table = (typeof TABLES)[number];
++/** Free on a posted move: a write of its status changes them too. */
++const BOOKKEEPING = ['version', 'updated_at', 'updated_by'];
++/** The system's columns of design 3.1, with the currency of each amount. */
++const SYSTEM: Record<Table, string[]> = {
++  rt_stock_move: [
++    ...['status', 'number', 'legal_entity_id', 'exchange_rate', 'total_value'],
++    ...['total_value_currency', 'reverses_id', 'source_type_id', 'source_id'],
++    ...['posted_at', 'posted_by'],
++  ],
++  rt_stock_move_line: [
++    ...['unit', 'expected_quantity', 'quantity_delta', 'value', 'value_currency'],
++    'source_line_id',
++  ],
++};
++/** What a user writes. */
++const FREE: Record<Table, string[]> = {
++  rt_stock_move: [
++    ...['kind', 'warehouse_id', 'to_warehouse_id', 'move_date', 'reason', 'reference', 'note'],
++    'currency',
++  ],
++  rt_stock_move_line: [
++    ...['move_id', 'position', 'product_id', 'quantity', 'counted_quantity', 'unit_cost'],
++    ...['unit_cost_currency', 'note'],
++  ],
++};
++const KINDS = ['receipt', 'issue', 'transfer', 'adjustment', 'count'];
++const REASONS = [
++  ...['purchase', 'sale', 'return', 'production', 'scrap', 'internal_use'],
++  ...['correction', 'count', 'other'],
++];
++/** The values each value check takes and some that it refuses. */
++const VALUES: [table: Table, column: string, good: unknown[], bad: unknown[]][] = [
++  ['rt_stock_move', 'kind', KINDS, ['', 'Receipt', 'gift']],
++  ['rt_stock_move', 'status', ['draft', 'posted', 'reversed'], ['', 'Draft', 'done']],
++  ['rt_stock_move', 'reason', [...REASONS, null], ['', 'theft']],
++  ['rt_stock_move', 'currency', ['SEK', null], ['', 'sek', 'SE', 'SEKR', 'SEK\n']],
++  ['rt_stock_move_line', 'counted_quantity', ['0', '2.5', null], ['-0.000001']],
++  ...TABLES.map((t): (typeof VALUES)[number] => [t, 'version', [1], [0]]),
++  ...TABLES.map((t): (typeof VALUES)[number] => [t, 'extra', [{}, { a: 1 }], [[], 'x', 1]]),
++];
++const checkOf = (table: string, column: string) =>
++  ({ version: `${table}_version_min`, extra: `${table}_extra_object` })[column] ??
++  `${table}_${column}_check`;
++
++interface World {
++  c: SqlRunner;
++  tenant: string;
++  entity: string;
++}
++/** The value another row of the column would have, one the checks take. */
++const change = (column: Column): string =>
++  ({ kind: `'transfer'`, reason: `'scrap'`, currency: `'NOK'` })[column.name] ?? otherValue(column);
++const set = (table: string, column: string, value: string) =>
++  `update tenant.${table} set "${column}" = ${value} where id = $1::uuid`;
++
++for (const db of tenantDatabases()) {
++  const world = (fn: (w: World) => Promise<void>, role: DbRole = 'client'): Promise<void> => {
++    const tenant = newTenantId();
++    return inTenant(role, db.target, tenant, async (c) => {
++      await fn({ c, tenant, entity: await newEntity(c, tenant) });
++    });
++  };
++
++  describe.each(['client', 'admin'] as const)(`posted stock moves as erp_%s (${db.id})`, (role) => {
++    it.each(['posted', 'reversed'] as const)(
++      'stock guards: no fixed column of a %s move or of its line changes, with the setting too',
++      (state) =>
++        world(async ({ c, tenant, entity }) => {
++          const closed = await closedMove(c, tenant, entity, state);
++          const ids: Record<Table, string> = {
++            rt_stock_move: closed.move,
++            rt_stock_move_line: closed.line,
++          };
++          for (const table of TABLES) {
++            const columns = await columnsOf(c, table);
++            expect(columns.length).toBeGreaterThan(20);
++            for (const on of [false, true]) {
++              await documentWrite(c, on);
++              for (const column of columns) {
++                const { name } = column;
++                const free = name === 'status' || BOOKKEEPING.includes(name);
++                if (table === 'rt_stock_move' && free) continue;
++                // A row given to another tenant is refused as row security does; the line's move
++                // as the parent it then has.
++                const code =
++                  name === 'tenant_id'
++                    ? DENIED
++                    : name === 'move_id'
++                      ? 'DOCUMENT_PARENT'
++                      : 'DOCUMENT_POSTED';
++                const got = await outcome(c, set(table, name, change(column)), [ids[table]]);
++                expect(got, `${table}.${name}, setting ${on}`).toBe(code);
++              }
++            }
++          }
++        }, role),
++    );
++
++    it('stock guards: a posted move takes no line, gives none away and is never deleted', () =>
++      world(async ({ c, tenant, entity }) => {
++        const closed = await closedMove(c, tenant, entity);
++        const draft = await draftMove(c, tenant);
++        const free = await draftMoveLine(c, tenant, draft);
++        const move = 'update tenant.rt_stock_move_line set move_id = $2::uuid where id = $1::uuid';
++        for (const on of [false, true]) {
++          await documentWrite(c, on);
++          const added = stockRow('rt_stock_move_line', tenant, { move_id: closed.move });
++          const say = `setting ${on}`;
++          expect(await putOutcome(c, 'rt_stock_move_line', added), say).toBe('DOCUMENT_POSTED');
++          expect(await outcome(c, move, [free, closed.move]), say).toBe('DOCUMENT_POSTED');
++          expect(await outcome(c, move, [closed.line, draft]), say).toBe('DOCUMENT_POSTED');
++          for (const table of TABLES) {
++            // The rows of a draft are not deleted either: a draft goes with `deleted_at`.
++            expect(await outcome(c, `delete from tenant.${table}`), say).toBe(DENIED);
++          }
++        }
++      }, role));
++
++    it('stock guards: the status goes from draft to posted to reversed, by the system alone', () =>
++      world(async ({ c, tenant, entity }) => {
++        const { move } = await closedMove(c, tenant, entity);
++        const draft = await draftMove(c, tenant);
++        const to = (status: string) => set('rt_stock_move', 'status', `'${status}'`);
++        expect(await outcome(c, to('posted'), [draft])).toBe('DOCUMENT_SYSTEM_COLUMN');
++        expect(await outcome(c, to('reversed'), [move])).toBe('DOCUMENT_SYSTEM_COLUMN');
++        await documentWrite(c, true);
++        expect(await outcome(c, to('reversed'), [draft])).toBe('DOCUMENT_TRANSITION');
++        // Without its number, its time and its entity a move is not posted.
++        expect(await outcome(c, to('posted'), [draft])).toBe('DOCUMENT_TRANSITION');
++        expect(await outcome(c, to('draft'), [move])).toBe('DOCUMENT_TRANSITION');
++        expect(await outcome(c, to('reversed'), [move])).toBe(OK);
++        expect(await outcome(c, to('posted'), [move])).toBe('DOCUMENT_TRANSITION');
++        const born = stockRow('rt_stock_move', tenant, { status: 'posted' });
++        expect(await putOutcome(c, 'rt_stock_move', born)).toBe('DOCUMENT_TRANSITION');
++      }, role));
++
++    it('stock guards: a draft takes every column of a user, lines, and its soft deletion', () =>
++      world(async ({ c, tenant }) => {
++        const move = await draftMove(c, tenant);
++        const other = await draftMove(c, tenant);
++        const cost = { unit_cost: 100, unit_cost_currency: 'SEK' };
++        const ids: Record<Table, string> = {
++          rt_stock_move: move,
++          rt_stock_move_line: await draftMoveLine(c, tenant, move, cost),
++        };
++        for (const table of TABLES) {
++          const columns = (await columnsOf(c, table)).filter((x) => FREE[table].includes(x.name));
++          expect(columns).toHaveLength(FREE[table].length);
++          for (const column of columns) {
++            const value = column.name === 'move_id' ? `'${other}'` : change(column);
++            const got = await outcome(c, set(table, column.name, value), [ids[table]]);
++            expect(got, `${table}.${column.name}`).toBe(OK);
++          }
++        }
++        for (const table of ['rt_stock_move', 'rt_stock_move_line'] as const) {
++          expect(await outcome(c, set(table, 'deleted_at', 'now()'), [ids[table]])).toBe(OK);
++        }
++      }, role));
++
++    it.each(TABLES)('stock guards: a system column of %s is refused on a draft', (table) =>
++      world(async ({ c, tenant }) => {
++        const move = await draftMove(c, tenant);
++        const id = table === 'rt_stock_move' ? move : await draftMoveLine(c, tenant, move);
++        const own = table === 'rt_stock_move' ? {} : { move_id: move };
++        const full = await fullRow(c, table, tenant, MOVE_VALUES);
++        const columns = (await columnsOf(c, table)).filter((x) => SYSTEM[table].includes(x.name));
++        expect(columns).toHaveLength(SYSTEM[table].length);
++        for (const column of columns) {
++          if (column.name === 'status') continue; // The case of the status.
++          const got = await outcome(c, set(table, column.name, otherValue(column)), [id]);
++          expect(got, column.name).toBe('DOCUMENT_SYSTEM_COLUMN');
++          const born = stockRow(table, tenant, {
++            ...own,
++            [column.name]: full[column.name] as JsonObject[string],
++          });
++          expect(await putOutcome(c, table, born), `${column.name}, new`).toBe(
++            'DOCUMENT_SYSTEM_COLUMN',
++          );
++        }
++        // The control: the system writes them.
++        await documentWrite(c, true);
++        const values = columns.filter((x) => x.name !== 'status');
++        const text = `update tenant.${table} set ${values
++          .map((x) => `"${x.name}" = r."${x.name}"`)
++          .join(', ')} from jsonb_populate_record(null::tenant.${table}, $2::jsonb) r
++          where ${table}.id = $1::uuid`;
++        expect(await outcome(c, text, [id, full])).toBe(OK);
++      }, role),
++    );
++
++    it("stock guards: a line of another tenant's move, of none or of an unknown one has no parent", () =>
++      world(async ({ c, tenant }) => {
++        const other = newTenantId();
++        await setTenant(c, other);
++        const theirs = await draftMove(c, other);
++        expect(await draftMoveLine(c, other, theirs)).toBeTypeOf('string');
++        await setTenant(c, tenant);
++        const line = await draftMoveLine(c, tenant, await draftMove(c, tenant));
++        const move = 'update tenant.rt_stock_move_line set move_id = $2::uuid where id = $1::uuid';
++        for (const on of [false, true]) {
++          await documentWrite(c, on);
++          for (const move_id of [theirs, newId(), null]) {
++            const row = stockRow('rt_stock_move_line', tenant, { move_id });
++            const say = `${move_id === theirs ? 'theirs' : move_id}, setting ${on}`;
++            expect(await putOutcome(c, 'rt_stock_move_line', row), say).toBe('DOCUMENT_PARENT');
++            expect(await outcome(c, move, [line, move_id]), say).toBe('DOCUMENT_PARENT');
++          }
++        }
++      }, role));
++
++    it('stock guards: a closed period of the area `inventory` refuses the posting', () =>
++      world(async ({ c, tenant, entity }) => {
++        const open = await newEntity(c, tenant);
++        const all = await newEntity(c, tenant);
++        await lockPeriod(c, tenant, entity, DAY, 'inventory');
++        await lockPeriod(c, tenant, all, DAY, 'all');
++        // Another area says nothing about stock.
++        await lockPeriod(c, tenant, open, '2026-12-31', 'sales');
++        const move = await draftMove(c, tenant);
++        expect(await postMoveOutcome(c, move, entity)).toBe('PERIOD_LOCKED');
++        expect(await postMoveOutcome(c, move, all)).toBe('PERIOD_LOCKED');
++        expect(await postMoveOutcome(c, move, open)).toBe(OK);
++        const later = await draftMove(c, tenant, { move_date: '2026-03-16' });
++        expect(await postMoveOutcome(c, later, entity)).toBe(OK);
++      }, role));
++
++    it('stock guards: a ledger entry refuses every update and the delete', () =>
++      world(async ({ c, tenant }) => {
++        expect(await putOutcome(c, 'rt_stock_entry', stockRow('rt_stock_entry', tenant))).toBe(OK);
++        for (const on of [false, true]) {
++          await documentWrite(c, on);
++          for (const { name } of await columnsOf(c, 'rt_stock_entry')) {
++            const same = `update tenant.rt_stock_entry set "${name}" = "${name}"`;
++            expect(await outcome(c, same), name).toBe(DENIED);
++          }
++          expect(await outcome(c, 'delete from tenant.rt_stock_entry')).toBe(DENIED);
++          expect(await outcome(c, 'truncate tenant.rt_stock_entry')).toBe(DENIED);
++        }
++        expect(await c.query('select id from tenant.rt_stock_entry')).toHaveLength(1);
++      }, role));
++
++    it('stock guards: a number, a source and a reversal are each used once', () =>
++      world(async ({ c, tenant, entity }) => {
++        const post = async (number: string, of = entity) =>
++          postMoveOutcome(c, await draftMove(c, tenant), of, number);
++        expect(await post('M-1')).toBe(OK);
++        expect(await post('M-1')).toBe(UNIQUE);
++        expect(await post('M-1', await newEntity(c, tenant))).toBe(OK);
++        await documentWrite(c, true);
++        const add = (over: JsonObject) =>
++          putOutcome(c, 'rt_stock_move', stockRow('rt_stock_move', tenant, over));
++        const source = { source_type_id: 'invoice', source_id: newId() };
++        const [first, second] = [newId(), newId()];
++        expect(await add(source)).toBe(OK);
++        expect(await add(source)).toBe(UNIQUE);
++        expect(await add({ ...source, source_type_id: 'order' })).toBe(OK);
++        // A deleted draft gives its source free; a reversal keeps the source of its move.
++        expect(await add({ ...source, deleted_at: '2026-03-15T00:00:00Z' })).toBe(OK);
++        expect(await add({ ...source, reverses_id: first })).toBe(OK);
++        expect(await add({ reverses_id: first })).toBe(UNIQUE);
++        expect(await add({ reverses_id: first, deleted_at: '2026-03-15T00:00:00Z' })).toBe(OK);
++        expect(await add({ reverses_id: second })).toBe(OK);
++      }, role));
++  });
++
++  describe(`the form of the stock move tables (${db.id})`, () => {
++    // As the owner, whom the guards let pass, so that the checks answer.
++    const asOwner = (fn: (w: World) => Promise<void>) => world(fn, 'migrator');
++    /** The name of the check that refuses the row, or `ok`. */
++    const refusedBy = async (c: SqlRunner, table: Table, row: JsonObject): Promise<string> => {
++      const { text, params } = insertSql(table, row);
++      await c.query('savepoint checked');
++      try {
++        await c.query(text, params);
++        await c.query('release savepoint checked');
++        return OK;
++      } catch (e) {
++        await c.query('rollback to savepoint checked');
++        const { code, constraint_name: name } = e as { code?: string; constraint_name?: string };
++        return code === CHECK ? String(name) : String(code ?? e);
++      }
++    };
++
++    it('stock tables: the defaults of a new draft and its line', () =>
++      world(async ({ c, tenant }) => {
++        await draftMoveLine(c, tenant, await draftMove(c, tenant));
++        const [move] = await c.query(
++          'select kind, status, number, version, extra::text as extra from tenant.rt_stock_move',
++        );
++        expect({ ...move }).toEqual({
++          kind: 'receipt',
++          status: 'draft',
++          number: null,
++          version: 1,
++          extra: '{}',
++        });
++        const [line] = await c.query(
++          'select quantity::text as quantity, value, unit from tenant.rt_stock_move_line',
++        );
++        expect({ ...line }).toEqual({ quantity: '2.500000', value: null, unit: null });
++      }));
++
++    it('stock tables: each check takes its values, refuses others and is named after its column', () =>
++      asOwner(async ({ c, tenant }) => {
++        for (const [table, column, good, bad] of VALUES) {
++          const say = (v: unknown) => `${table}.${column} ${JSON.stringify(v)}`;
++          const row = (v: unknown) =>
++            stockRow(table, tenant, { [column]: v as JsonObject[string] });
++          for (const v of good) expect(await refusedBy(c, table, row(v)), say(v)).toBe(OK);
++          for (const v of bad) {
++            expect(await refusedBy(c, table, row(v)), say(v)).toBe(checkOf(table, column));
++          }
++        }
++        for (const table of TABLES) {
++          const checks = await c.query<{ name: string; columns: number }>(
++            `select conname::text as name, cardinality(conkey) as columns from pg_constraint
++              where conrelid = to_regclass('tenant.' || $1::text) and contype = 'c'`,
++            [table],
++          );
++          expect(
++            checks
++              .filter((k) => k.columns === 1)
++              .map((k) => k.name)
++              .sort(),
++          ).toEqual(
++            VALUES.filter(([t]) => t === table)
++              .map(([, column]) => checkOf(table, column))
++              .sort(),
++          );
++          expect(checks.filter((k) => k.columns > 1 && !k.name.endsWith('_pair'))).toEqual([]);
++        }
++      }));
++
++    it('stock tables: an amount and its currency are set together', () =>
++      asOwner(async ({ c, tenant }) => {
++        const amounts = [
++          ['rt_stock_move', 'total_value'],
++          ['rt_stock_move_line', 'unit_cost'],
++          ['rt_stock_move_line', 'value'],
++        ] as const;
++        for (const [table, amount] of amounts) {
++          const add = (over: JsonObject) => refusedBy(c, table, stockRow(table, tenant, over));
++          const pair = `${table}_${amount}_pair`;
++          expect(await add({ [amount]: 100 })).toBe(pair);
++          expect(await add({ [`${amount}_currency`]: 'SEK' })).toBe(pair);
++          expect(await add({ [amount]: 100, [`${amount}_currency`]: 'SEK' })).toBe(OK);
++        }
++      }));
++
++    it('stock tables: each guard is given the columns of the design', () =>
++      asOwner(async ({ c }) => {
++        const sorted = (text: string | undefined) => (text ?? '').split(',').sort();
++        const move = await guardArgs(c, 'rt_stock_move');
++        expect(move.slice(0, 3)).toEqual(['inventory', 'move_date', 'legal_entity_id']);
++        expect(sorted(move[3])).toEqual([...SYSTEM.rt_stock_move].sort());
++        expect(move.slice(4)).toEqual(['status']);
++        const line = await guardArgs(c, 'rt_stock_move_line');
++        expect(line.slice(0, 2)).toEqual(['rt_stock_move', 'move_id']);
++        expect(sorted(line[2])).toEqual([...SYSTEM.rt_stock_move_line].sort());
++        expect(line).toHaveLength(3);
++        const events = await c.query<{ def: string }>(
++          `select pg_get_triggerdef(oid) as def from pg_trigger
++            where tgrelid = any ($1::regclass[]) and not tgisinternal and tgenabled = 'O'`,
++          [TABLES.map((t) => `tenant.${t}`)],
++        );
++        expect(events).toHaveLength(2);
++        for (const { def } of events) {
++          expect(def).toMatch(/ BEFORE INSERT OR DELETE OR UPDATE ON .* FOR EACH ROW /);
++        }
++      }));
++  });
++}
+diff --git a/packages/db/test/documents/stock-support.ts b/packages/db/test/documents/stock-support.ts
+new file mode 100644
+index 000000000..bdf8790e9
+--- /dev/null
++++ b/packages/db/test/documents/stock-support.ts
+@@ -0,0 +1,98 @@
++// The rows of stock moves the tests of the stock tables start from (migration 1601,
++// docs/design/part-16.md 3.1), written as raw SQL: what `support.ts` has for invoices.
++import type { JsonObject, SqlRunner } from '../../src/contract.ts';
++import { newId } from '../../src/id.ts';
++import { tenantRows } from '../tenant-rows.ts';
++import { DAY, documentWrite, fullRow, must, outcome, put } from './support.ts';
++
++/** Values the checks of the stock tables take, where `sampleValue` has one of an invoice. */
++export const MOVE_VALUES: JsonObject = { kind: 'issue', reason: 'sale' };
++
++/** A new row of a stock table from its factory, `over` on top. */
++export const stockRow = (table: string, tenantId: string, over: JsonObject = {}): JsonObject => {
++  const made = tenantRows[table]?.(tenantId);
++  if (!made) throw new Error(`no row factory for ${table}`);
++  return { ...(made.row as JsonObject), ...over };
++};
++
++/** A draft move that a user could have written; answers its id. */
++export async function draftMove(
++  c: SqlRunner,
++  tenantId: string,
++  over: JsonObject = {},
++): Promise<string> {
++  const row = stockRow('rt_stock_move', tenantId, { move_date: DAY, ...over });
++  await put(c, 'rt_stock_move', row);
++  return String(row.id);
++}
++
++/** A line of the move that a user could have written; answers its id. */
++export async function draftMoveLine(
++  c: SqlRunner,
++  tenantId: string,
++  moveId: string,
++  over: JsonObject = {},
++): Promise<string> {
++  const row = stockRow('rt_stock_move_line', tenantId, { move_id: moveId, ...over });
++  await put(c, 'rt_stock_move_line', row);
++  return String(row.id);
++}
++
++/**
++ * What posting the draft as the system does answers: the entity of its warehouse, its number and
++ * its time are written with the status. It leaves the setting off.
++ */
++export async function postMoveOutcome(
++  c: SqlRunner,
++  id: string,
++  entityId: string,
++  number = `M-${newId()}`,
++): Promise<string> {
++  await documentWrite(c, true);
++  const got = await outcome(
++    c,
++    `update tenant.rt_stock_move set status = 'posted', number = $2, posted_at = now(),
++            legal_entity_id = $3::uuid where id = $1::uuid`,
++    [id, number, entityId],
++  );
++  await documentWrite(c, false);
++  return got;
++}
++
++export interface MoveIds {
++  move: string;
++  line: string;
++}
++
++/**
++ * A move with a line, a value in every column, posted (and reversed) by the steps of the system.
++ * It leaves the setting off; `over` are values of the move.
++ */
++export async function closedMove(
++  c: SqlRunner,
++  tenantId: string,
++  entityId: string,
++  state: 'posted' | 'reversed' = 'posted',
++  over: JsonObject = {},
++): Promise<MoveIds> {
++  await documentWrite(c, true);
++  const move = await fullRow(c, 'rt_stock_move', tenantId, {
++    ...MOVE_VALUES,
++    legal_entity_id: entityId,
++    status: 'draft',
++    number: `M-${newId()}`,
++    source_id: newId(),
++    ...over,
++  });
++  await put(c, 'rt_stock_move', move);
++  const line = await fullRow(c, 'rt_stock_move_line', tenantId, { move_id: move.id as string });
++  await put(c, 'rt_stock_move_line', line);
++  for (const status of state === 'posted' ? ['posted'] : ['posted', 'reversed']) {
++    await must(c, 'update tenant.rt_stock_move set status = $2 where id = $1::uuid', [
++      move.id,
++      status,
++    ]);
++  }
++  await documentWrite(c, false);
++  return { move: String(move.id), line: String(line.id) };
++}
+diff --git a/packages/db/test/tenant-rows.ts b/packages/db/test/tenant-rows.ts
+index be013f45d..ee4f00023 100644
+--- a/packages/db/test/tenant-rows.ts
++++ b/packages/db/test/tenant-rows.ts
+@@ -49,6 +49,22 @@ function ofDraftInvoice(tenantId: string): TenantRows {
+   };
+ }
+ 
++/** A line of a stock move, with its draft move as the parent. */
++function ofDraftMove(tenantId: string): TenantRows {
++  const move = { tenant_id: tenantId, id: newId(), type_id: newId(), warehouse_id: newId() };
++  return {
++    row: {
++      tenant_id: tenantId,
++      id: newId(),
++      type_id: newId(),
++      move_id: move.id,
++      product_id: newId(),
++      quantity: '2.5',
++    },
++    parents: [{ table: 'rt_stock_move', row: move }],
++  };
++}
++
+ export const tenantRows: Record<string, TenantRowFactory> = {
+   audit_log: (tenantId) => ({
+     row: {
+@@ -946,11 +962,15 @@ export const tenantRows: Record<string, TenantRowFactory> = {
+     },
+   }),
+   change_feed_epoch: (tenantId) => ({ row: { tenant_id: tenantId } }),
+-  // Stock (T16C, migrations 1600, 1602, 1603). The ledger's ids are plain uuids, tied to no table;
++  // Stock (T16C, migrations 1600 to 1603). The ledger's ids are plain uuids, tied to no table;
+   // a balance names a fresh warehouse and product, so its unique pair is new on every call.
+   inventory_warehouses: (tenantId) => ({
+     row: { tenant_id: tenantId, org_unit_id: newId(), legal_entity_id: newId() },
+   }),
++  rt_stock_move: (tenantId) => ({
++    row: { tenant_id: tenantId, id: newId(), type_id: newId(), warehouse_id: newId() },
++  }),
++  rt_stock_move_line: ofDraftMove,
+   rt_stock_entry: (tenantId) => ({
+     row: {
+       tenant_id: tenantId,
+diff --git a/packages/db/test/tenant-tables.test.ts b/packages/db/test/tenant-tables.test.ts
+index 8a39a6ed5..4d20ae813 100644
+--- a/packages/db/test/tenant-tables.test.ts
++++ b/packages/db/test/tenant-tables.test.ts
+@@ -119,6 +119,7 @@ describe('the kinds of design part 38, 2.4', () => {
+   // T15IS02a adds the invoicing settings of the legal entities, `invoicing_settings` (`restore`).
+   // T16C's stock tables (T16CS02a): `inventory_warehouses`, `rt_stock_balance` and
+   // `rt_stock_reorder` are `restore`; the ledger `rt_stock_entry` is a `guard` table (legally fixed).
++  // T16CS02b adds the stock moves and their lines as `guard`, like the invoices.
+   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
+   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
+   // guard, one transient.
+@@ -128,7 +129,7 @@ describe('the kinds of design part 38, 2.4', () => {
+     expect(of('keep')).toHaveLength(61);
+   });
+ 
+-  it('has 62 restore, 59 keep, two counters, three transient and eight guard', () => {
++  it('has 62 restore, 59 keep, two counters, three transient and ten guard', () => {
+     expect(of('restore')).toHaveLength(62);
+     expect(TENANT_TABLES.invoicing_settings?.restore).toBe('restore');
+     // T06A's two tables are counted by the case before this one.
+@@ -173,7 +174,7 @@ describe('the kinds of design part 38, 2.4', () => {
+       'record_type_move_dirty',
+     ]);
+     // TS10A: where a type's records live is guarded like the record layout (design part-33 3.2).
+-    // T16C: the stock ledger is legally fixed.
++    // T16C: the stock moves and the stock ledger are legally fixed.
+     expect(of('guard')).toEqual([
+       'storage_state',
+       'record_type_placements',
+@@ -182,6 +183,8 @@ describe('the kinds of design part 38, 2.4', () => {
+       'rt_invoice_line',
+       'rt_invoice_tax',
+       'document_renders',
++      'rt_stock_move',
++      'rt_stock_move_line',
+       'rt_stock_entry',
+     ]);
+     expect(TENANT_TABLES.files?.pageRows).toBe(20);
+diff --git a/packages/records/src/model/typed-tables.ts b/packages/records/src/model/typed-tables.ts
+index b3f967be9..4b57129f0 100644
+--- a/packages/records/src/model/typed-tables.ts
++++ b/packages/records/src/model/typed-tables.ts
+@@ -12,6 +12,7 @@ import {
+   type RecordTypeDef,
+   type SchemaView,
+ } from '../contract.ts';
++import { INVENTORY_TABLES } from './typed-tables/inventory.ts';
+ import { INVOICING_TABLES } from './typed-tables/invoicing.ts';
+ import { SAMPLE_TABLES } from './typed-tables/sample.ts';
+ 
+@@ -27,6 +28,12 @@ export interface TypedColumnDef {
+    * an older template version must still be able to publish.
+    */
+   optional?: boolean;
++  /**
++   * The database refuses a row without it: `not null` and no default (of a `money` column: its
++   * amount or its currency). Only on a table of system rows that is no document and no line table;
++   * a user's row lacks what the store judges `required` with a readable answer.
++   */
++  required?: true;
+ }
+ 
+ export interface TypedTableDef {
+@@ -66,6 +73,7 @@ function freeze<T extends object>(value: T): Readonly<T> {
+ export const TYPED_TABLES: readonly TypedTableDef[] = freeze([
+   ...SAMPLE_TABLES,
+   ...INVOICING_TABLES,
++  ...INVENTORY_TABLES,
+ ]);
+ 
+ const BY_NAME: ReadonlyMap<string, TypedTableDef> = new Map(TYPED_TABLES.map((t) => [t.table, t]));
+diff --git a/packages/records/src/model/typed-tables/inventory.ts b/packages/records/src/model/typed-tables/inventory.ts
+new file mode 100644
+index 000000000..f8d45e7de
+--- /dev/null
++++ b/packages/records/src/model/typed-tables/inventory.ts
+@@ -0,0 +1,118 @@
++// The stock tables (docs/design/part-16.md 3.1; migrations 1601 to 1603). The system and the
++// operational columns of a move and its lines are those the guard triggers are given:
++// packages/records/test/documents/triggers.test.ts compares both. The ledger (`rt_stock_entry`) and
++// the balances kept from it have no trigger: every column is the system's, and the grants keep the
++// rows. A column added after a template maps a table is `optional`.
++import type { ColumnKind } from '../../contract.ts';
++import type { TypedColumnDef, TypedTableDef } from '../typed-tables.ts';
++
++const user = (kind: ColumnKind): TypedColumnDef => ({ kind });
++const system = (kind: ColumnKind): TypedColumnDef => ({ kind, system: true });
++const operational = (kind: ColumnKind): TypedColumnDef => ({
++  kind,
++  system: true,
++  operational: true,
++});
++const required = (kind: ColumnKind): TypedColumnDef => ({ kind, system: true, required: true });
++
++export const INVENTORY_TABLES: TypedTableDef[] = [
++  {
++    table: 'rt_stock_move',
++    mapAll: true,
++    document: { area: 'inventory', dateColumn: 'move_date', entityColumn: 'legal_entity_id' },
++    columns: {
++      kind: user('text'),
++      status: operational('text'),
++      number: system('text'),
++      /** The entity of the warehouse, written at posting. */
++      legal_entity_id: system('uuid'),
++      warehouse_id: user('uuid'),
++      to_warehouse_id: user('uuid'),
++      move_date: user('date'),
++      reason: user('text'),
++      reference: user('text'),
++      note: user('text'),
++      currency: user('text'),
++      exchange_rate: system('numeric'),
++      total_value: system('money'),
++      reverses_id: system('uuid'),
++      source_type_id: system('text'),
++      source_id: system('text'),
++      posted_at: system('timestamptz'),
++      posted_by: system('uuid'),
++    },
++  },
++  {
++    table: 'rt_stock_move_line',
++    mapAll: true,
++    parent: { table: 'rt_stock_move', column: 'move_id' },
++    columns: {
++      move_id: user('uuid'),
++      position: user('numeric'),
++      product_id: user('uuid'),
++      quantity: user('numeric'),
++      counted_quantity: user('numeric'),
++      unit_cost: user('money'),
++      note: user('text'),
++      unit: system('text'),
++      expected_quantity: system('numeric'),
++      quantity_delta: system('numeric'),
++      value: system('money'),
++      source_line_id: system('text'),
++    },
++  },
++  {
++    table: 'rt_stock_entry',
++    rows: 'system',
++    mapAll: true,
++    history: false,
++    keys: [],
++    columns: {
++      move_id: required('uuid'),
++      line_id: system('uuid'),
++      legal_entity_id: required('uuid'),
++      warehouse_id: required('uuid'),
++      product_id: required('uuid'),
++      entry_date: required('date'),
++      kind: required('text'),
++      entry_type: system('text'),
++      reason: system('text'),
++      quantity: required('numeric'),
++      value: required('money'),
++      quantity_after: required('numeric'),
++      value_after: required('money'),
++      source_type_id: system('text'),
++      source_id: system('text'),
++    },
++  },
++  {
++    table: 'rt_stock_balance',
++    rows: 'system',
++    mapAll: true,
++    keys: [['warehouse_id', 'product_id']],
++    columns: {
++      warehouse_id: required('uuid'),
++      legal_entity_id: required('uuid'),
++      product_id: required('uuid'),
++      on_hand: system('numeric'),
++      /** The amount starts at 0; its currency has no default. */
++      value: required('money'),
++      average_cost: system('money'),
++      cost_rate: system('text'),
++      min_quantity: system('numeric'),
++      below_minimum: system('boolean'),
++      last_entry_at: system('timestamptz'),
++    },
++  },
++  {
++    table: 'rt_stock_reorder',
++    mapAll: true,
++    columns: {
++      warehouse_id: user('uuid'),
++      product_id: user('uuid'),
++      min_quantity: user('numeric'),
++      reorder_quantity: user('numeric'),
++      note: user('text'),
++    },
++  },
++];
+diff --git a/packages/records/test/documents/no-history.test.ts b/packages/records/test/documents/no-history.test.ts
+index 629c80cb6..f8263a9bf 100644
+--- a/packages/records/test/documents/no-history.test.ts
++++ b/packages/records/test/documents/no-history.test.ts
+@@ -125,11 +125,16 @@ const touching = (table: string) =>
+ const ENTRIES = 'tenant."rt_sample"';
+ 
+ describe('the registry', () => {
+-  it('no history: only the replaced entry says so, and no entry names keys yet', () => {
++  it('no history: only the replaced entry and the stock ledger say so, and two entries name keys', () => {
+     expect(typedTable('rt_sample')?.history).toBe(false);
++    const keys: Record<string, TypedTableDef['keys']> = {
++      rt_stock_entry: [],
++      rt_stock_balance: [['warehouse_id', 'product_id']],
++    };
+     for (const t of TYPED_TABLES) {
+-      if (t.table !== 'rt_sample') expect(t.history, t.table).toBeUndefined();
+-      expect(t.keys, t.table).toBeUndefined();
++      const none = ['rt_sample', 'rt_stock_entry'].includes(t.table);
++      expect(t.history, t.table).toBe(none ? false : undefined);
++      expect(t.keys, t.table).toEqual(keys[t.table]);
+     }
+   });
+ });
+diff --git a/packages/records/test/documents/registry.test.ts b/packages/records/test/documents/registry.test.ts
+index 3595a46e6..c8a023ac6 100644
+--- a/packages/records/test/documents/registry.test.ts
++++ b/packages/records/test/documents/registry.test.ts
+@@ -5,6 +5,7 @@ import { getTenantDb, type TestTenant } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { createTestTenant, purgeTenant } from '@erp/db/testing';
+ import { afterAll, describe, expect, it, vi } from 'vitest';
++import { type ConfigDoc, stackIssues } from '../../../config/src/index.ts';
+ import { insertSql, inTenant } from '../../../db/test/contract/support.ts';
+ import {
+   closedInvoice,
+@@ -29,7 +30,8 @@ import {
+   typedTable,
+ } from '../../src/model/index.ts';
+ import { sampleSchema } from '../../src/testing.ts';
+-import { fieldOf, INVOICE_IDS, invoiceSchema, typeByKey } from './support.ts';
++import { closedMove, draftMove, STOCK_IDS, stockSchema } from './stock-support.ts';
++import { docOfSchema, fieldOf, INVOICE_IDS, invoiceSchema, typeByKey } from './support.ts';
+ 
+ const issuesOf = (schema: SchemaView) => schemaIssues(schema).map((i) => `${i.path} ${i.code}`);
+ /** The issues of the invoice schema after `change`. */
+@@ -263,6 +265,62 @@ describe('schemaIssues of a type on a typed table', () => {
+   });
+ });
+ 
++describe('a type on each stock table', () => {
++  const KEYS = ['stock_move', 'stock_move_line', 'stock_entry', 'stock_balance', 'stock_reorder'];
++
++  it('registry stock: the five types are sound, beside the invoice types too', () => {
++    expect(issuesOf(stockSchema())).toEqual([]);
++    expect(issuesOf({ types: [...invoiceSchema().types, ...stockSchema().types] })).toEqual([]);
++  });
++
++  it.each(KEYS)('registry stock: each column of %s must be mapped', (key) => {
++    const { id, fields, table = '' } = typeByKey(stockSchema(), key);
++    expect(fields.map((f) => f.column).sort()).toEqual(
++      Object.keys(typedTable(table)?.columns ?? {}).sort(),
++    );
++    for (const { column } of fields) {
++      const schema = stockSchema();
++      const type = typeByKey(schema, key);
++      type.labelFieldId = undefined;
++      type.fields = type.fields.filter((f) => f.column !== column);
++      expect(issuesOf(schema), column).toEqual([`types.${id} invalid_column`]);
++    }
++  });
++
++  it('registry stock: a line type names the move type and is deleted with it', () => {
++    for (const over of [
++      { onDelete: 'block' },
++      { targetTypeId: STOCK_IDS.product },
++    ] satisfies Partial<FieldDef>[]) {
++      const schema = stockSchema();
++      const line = typeByKey(schema, 'stock_move_line');
++      const field = Object.assign(fieldOf(line, 'move'), over);
++      expect(issuesOf(schema)).toEqual([`${at(line, field)} invalid_column`]);
++    }
++  });
++
++  it('registry stock: a template layer brings them, a layer of the tenant is refused', () => {
++    const doc = (objects: unknown[]) => ({ schemaVersion: 2, objects }) as ConfigDoc;
++    const layer = {
++      templateId: '0190a5e0-0000-7000-8000-0000001f0a01',
++      version: 1,
++      doc: doc(docOfSchema(stockSchema())),
++    };
++    expect(stackIssues({ layers: [layer], doc: doc([]) })).toEqual([]);
++    const ids = {
++      ...{ product: newId(), move: newId(), line: newId() },
++      ...{ entry: newId(), balance: newId(), reorder: newId() },
++    };
++    const own = docOfSchema(stockSchema(ids)).map((o) => ({ ...o, key: `x_${o.key}` }));
++    const refused = [ids.move, ids.line, ids.entry, ids.balance, ids.reorder];
++    expect(
++      stackIssues({ layers: [], doc: doc(own) })
++        .map((i) => `${i.path} ${i.code}`)
++        .sort(),
++    ).toEqual(refused.map((id) => `objects.${id} invalid_storage`).sort());
++  });
++});
++
+ describe('the helpers of the registry', () => {
+   it('registry helpers: typedTable finds the declared tables, each once and frozen', () => {
+     const names = TYPED_TABLES.map((t) => t.table);
+@@ -272,6 +330,11 @@ describe('the helpers of the registry', () => {
+       'rt_invoice_line',
+       'rt_invoice_tax',
+       'rt_sample',
++      'rt_stock_balance',
++      'rt_stock_entry',
++      'rt_stock_move',
++      'rt_stock_move_line',
++      'rt_stock_reorder',
+     ]);
+     for (const name of names) {
+       const table = typedTable(name);
+@@ -296,6 +359,53 @@ describe('the helpers of the registry', () => {
+     });
+   });
+ 
++  it('registry helpers: the entries of the stock tables', () => {
++    const { columns: _move, ...move } = typedTable('rt_stock_move') ?? { columns: {} };
++    expect(move).toEqual({
++      table: 'rt_stock_move',
++      mapAll: true,
++      document: { area: 'inventory', dateColumn: 'move_date', entityColumn: 'legal_entity_id' },
++    });
++    const { columns: _line, ...line } = typedTable('rt_stock_move_line') ?? { columns: {} };
++    expect(line).toEqual({
++      table: 'rt_stock_move_line',
++      mapAll: true,
++      parent: { table: 'rt_stock_move', column: 'move_id' },
++    });
++    const { columns: _entry, ...entry } = typedTable('rt_stock_entry') ?? { columns: {} };
++    expect(entry).toEqual({
++      ...{ table: 'rt_stock_entry', mapAll: true },
++      ...{ rows: 'system', history: false, keys: [] },
++    });
++    const { columns: _balance, ...balance } = typedTable('rt_stock_balance') ?? { columns: {} };
++    expect(balance).toEqual({
++      ...{ table: 'rt_stock_balance', mapAll: true },
++      ...{ rows: 'system', keys: [['warehouse_id', 'product_id']] },
++    });
++    const { columns: _reorder, ...reorder } = typedTable('rt_stock_reorder') ?? { columns: {} };
++    expect(reorder).toEqual({ table: 'rt_stock_reorder', mapAll: true });
++  });
++
++  it('registry helpers: the system fields of the stock types', () => {
++    const schema = stockSchema();
++    const free = (key: string) => {
++      const type = typeByKey(schema, key);
++      return type.fields.filter((f) => !isSystemField(type, f)).map((f) => f.key);
++    };
++    expect(free('stock_move')).toEqual([
++      ...['kind', 'warehouse', 'to_warehouse', 'move_date', 'reason', 'reference', 'note'],
++      'currency',
++    ]);
++    expect(free('stock_move_line')).toEqual([
++      ...['move', 'position', 'product', 'quantity', 'counted_quantity', 'unit_cost', 'note'],
++    ]);
++    // The ledger and the balances: every field is the system's.
++    expect(free('stock_entry')).toEqual([]);
++    expect(free('stock_balance')).toEqual([]);
++    const reorder = typeByKey(schema, 'stock_reorder');
++    expect(free('stock_reorder')).toEqual(reorder.fields.map((f) => f.key));
++  });
++
+   it('registry helpers: columnKindOf is the kind of records.md §2.1', () => {
+     for (const type of FIELD_TYPE_KEYS) expect(columnKindOf(type)).toBe(FIELD_TYPES[type].kind);
+     for (const type of ['nothing', 'constructor']) {
+@@ -411,6 +521,30 @@ describe('documentStatus', () => {
+     }
+   });
+ 
++  it('registry status: the status of a stock move', async () => {
++    const w = await world();
++    const t = w.tenant.tenantId;
++    const typeId = newId();
++    const moves = await inTenant(
++      'client',
++      w.tenant.target,
++      t,
++      async (c) => {
++        const entity = await newEntity(c, t);
++        return {
++          draft: await draftMove(c, t, { type_id: typeId }),
++          posted: (await closedMove(c, t, entity, 'posted', { type_id: typeId })).move,
++          reversed: (await closedMove(c, t, entity, 'reversed', { type_id: typeId })).move,
++        };
++      },
++      true,
++    );
++    for (const state of ['draft', 'posted', 'reversed'] as const) {
++      expect(await statusOf(w, typeId, moves[state])).toBe(state);
++      expect(await statusOf(w, w.posted.typeId, moves[state])).toBeNull();
++    }
++  });
++
+   it('registry status: null for an unknown, a deleted and a malformed id and another type', async () => {
+     const w = await world();
+     const { id, typeId } = w.posted;
+diff --git a/packages/records/test/documents/stock-support.ts b/packages/records/test/documents/stock-support.ts
+new file mode 100644
+index 000000000..0600330ad
+--- /dev/null
++++ b/packages/records/test/documents/stock-support.ts
+@@ -0,0 +1,162 @@
++// The stock types the tests of the stock tables use (docs/design/part-16.md 3.1), in the form of
++// `invoiceSchema` in support.ts: a small `product` json type and one type on each of the five
++// tables, every column mapped. Only a template may bring these types (configuration.md §4.2). The
++// raw rows of the same tables come from the tests of `@erp/db`.
++import type { SchemaView } from '../../src/contract.ts';
++import { choice, fieldId, fieldOf, plain, type Spec, tableType } from './support.ts';
++
++export {
++  closedMove,
++  draftMove,
++  draftMoveLine,
++  type MoveIds,
++  postMoveOutcome,
++  stockRow,
++} from '../../../db/test/documents/stock-support.ts';
++
++export interface StockTypeIds {
++  product: string;
++  move: string;
++  line: string;
++  entry: string;
++  balance: string;
++  reorder: string;
++}
++export const STOCK_IDS: StockTypeIds = {
++  product: '0190a5e0-0000-7000-8000-0000001f0100',
++  move: '0190a5e0-0000-7000-8000-0000001f0200',
++  line: '0190a5e0-0000-7000-8000-0000001f0300',
++  entry: '0190a5e0-0000-7000-8000-0000001f0400',
++  balance: '0190a5e0-0000-7000-8000-0000001f0500',
++  reorder: '0190a5e0-0000-7000-8000-0000001f0600',
++};
++
++const required = { required: true };
++const indexed = { indexed: true };
++const KIND: Spec = [
++  'kind',
++  'choice',
++  'kind',
++  choice('receipt', 'issue', 'transfer', 'adjustment', 'count'),
++];
++const REASON: Spec = [
++  'reason',
++  'choice',
++  'reason',
++  choice(
++    ...['purchase', 'sale', 'return', 'production', 'scrap', 'internal_use'],
++    ...['correction', 'count', 'other'],
++  ),
++];
++const SOURCE: Spec[] = [
++  ['source_type', 'text', 'source_type_id'],
++  ['source', 'text', 'source_id'],
++];
++const product = (ids: StockTypeIds, onDelete: 'block' | 'cascade'): Spec => [
++  'product',
++  'reference',
++  'product_id',
++  { ...required, ...indexed, targetTypeId: ids.product, onDelete },
++];
++const WAREHOUSE: Spec = ['warehouse', 'orgUnit', 'warehouse_id', { ...required, ...indexed }];
++
++const moveFields = (ids: StockTypeIds): Spec[] => [
++  [KIND[0], KIND[1], KIND[2], { ...KIND[3], ...required }],
++  ['status', 'choice', 'status', choice('draft', 'posted', 'reversed')],
++  ['number', 'text', 'number'],
++  ['legal_entity', 'legalEntity', 'legal_entity_id'],
++  WAREHOUSE,
++  ['to_warehouse', 'orgUnit', 'to_warehouse_id'],
++  ['move_date', 'date', 'move_date', { defaultValue: { formula: 'TODAY()' } }],
++  REASON,
++  ['reference', 'text', 'reference'],
++  ['note', 'longText', 'note'],
++  ['currency', 'text', 'currency'],
++  ['exchange_rate', 'number', 'exchange_rate'],
++  ['total_value', 'money', 'total_value'],
++  [
++    'reverses',
++    'reference',
++    'reverses_id',
++    { ...indexed, targetTypeId: ids.move, onDelete: 'block' },
++  ],
++  ...SOURCE,
++  ['posted_at', 'dateTime', 'posted_at'],
++  ['posted_by', 'user', 'posted_by'],
++];
++
++const lineFields = (ids: StockTypeIds): Spec[] => [
++  [
++    'move',
++    'reference',
++    'move_id',
++    { ...required, ...indexed, targetTypeId: ids.move, onDelete: 'cascade' },
++  ],
++  ['position', 'number', 'position'],
++  product(ids, 'block'),
++  ...plain('number', 'quantity', 'counted_quantity'),
++  ['unit_cost', 'money', 'unit_cost'],
++  ...plain('text', 'note', 'unit'),
++  ...plain('number', 'expected_quantity', 'quantity_delta'),
++  ['value', 'money', 'value'],
++  ['source_line', 'text', 'source_line_id'],
++];
++
++const entryFields = (ids: StockTypeIds): Spec[] => [
++  ['move', 'reference', 'move_id', { ...indexed, targetTypeId: ids.move, onDelete: 'block' }],
++  ['line', 'reference', 'line_id', { targetTypeId: ids.line, onDelete: 'block' }],
++  ['legal_entity', 'legalEntity', 'legal_entity_id'],
++  WAREHOUSE,
++  product(ids, 'block'),
++  ['entry_date', 'date', 'entry_date', indexed],
++  KIND,
++  ['entry_type', 'choice', 'entry_type', choice('move', 'revaluation')],
++  REASON,
++  ['quantity', 'number', 'quantity'],
++  ['value', 'money', 'value'],
++  ['quantity_after', 'number', 'quantity_after'],
++  ['value_after', 'money', 'value_after'],
++  ...SOURCE,
++];
++
++const balanceFields = (ids: StockTypeIds): Spec[] => [
++  WAREHOUSE,
++  ['legal_entity', 'legalEntity', 'legal_entity_id'],
++  product(ids, 'block'),
++  ['on_hand', 'number', 'on_hand'],
++  ...plain('money', 'value', 'average_cost'),
++  ['cost_rate', 'text', 'cost_rate'],
++  ['min_quantity', 'number', 'min_quantity'],
++  ['below_minimum', 'boolean', 'below_minimum'],
++  ['last_entry_at', 'dateTime', 'last_entry_at'],
++];
++
++const reorderFields = (ids: StockTypeIds): Spec[] => [
++  WAREHOUSE,
++  product(ids, 'cascade'),
++  ['min_quantity', 'number', 'min_quantity', required],
++  ['reorder_quantity', 'number', 'reorder_quantity'],
++  ['note', 'text', 'note'],
++];
++
++/** A sound schema with the five stock types and `product`. */
++export function stockSchema(over: Partial<StockTypeIds> = {}): SchemaView {
++  const ids = { ...STOCK_IDS, ...over };
++  const move = tableType(ids.move, 'stock_move', 'rt_stock_move', moveFields(ids));
++  return {
++    types: [
++      {
++        id: ids.product,
++        key: 'product',
++        storage: 'json',
++        labelFieldId: fieldId(ids.product, 1),
++        fields: [{ id: fieldId(ids.product, 1), key: 'name', type: 'text' }],
++      },
++      { ...move, labelFieldId: fieldOf(move, 'number').id },
++      tableType(ids.line, 'stock_move_line', 'rt_stock_move_line', lineFields(ids)),
++      tableType(ids.entry, 'stock_entry', 'rt_stock_entry', entryFields(ids)),
++      tableType(ids.balance, 'stock_balance', 'rt_stock_balance', balanceFields(ids)),
++      tableType(ids.reorder, 'stock_reorder', 'rt_stock_reorder', reorderFields(ids)),
++    ],
++  };
++}
+diff --git a/packages/records/test/documents/support.ts b/packages/records/test/documents/support.ts
+index 3350af8f7..76b22937a 100644
+--- a/packages/records/test/documents/support.ts
++++ b/packages/records/test/documents/support.ts
+@@ -34,9 +34,12 @@ export const INVOICE_IDS: InvoiceTypeIds = {
+   tax: '0190a5e0-0000-7000-8000-0000000f0400',
+ };
+ 
+-type Spec = [key: string, type: FieldDef['type'], column: string, more?: Partial<FieldDef>];
+-const choice = (...ids: string[]): Partial<FieldDef> => ({ options: ids.map((id) => ({ id })) });
+-const plain = (type: FieldDef['type'], ...columns: string[]): Spec[] =>
++/** One field of a type in a test: its key, its type, its column and what else it has. */
++export type Spec = [key: string, type: FieldDef['type'], column: string, more?: Partial<FieldDef>];
++export const choice = (...ids: string[]): Partial<FieldDef> => ({
++  options: ids.map((id) => ({ id })),
++});
++export const plain = (type: FieldDef['type'], ...columns: string[]): Spec[] =>
+   columns.map((c) => [c, type, c]);
+ const required = { required: true };
+ const indexed = { indexed: true };
+@@ -107,10 +110,11 @@ const taxFields = (ids: InvoiceTypeIds): Spec[] => [
+  * The id of the n-th field of a type: the type's id with `8` in the place of the version, so it is
+  * never an id of `newId()`, and with the number behind it.
+  */
+-const fieldId = (typeId: string, n: number): string =>
++export const fieldId = (typeId: string, n: number): string =>
+   `${typeId.slice(0, 14)}8${n.toString(16).padStart(3, '0')}${typeId.slice(18)}`;
+ 
+-function tableType(id: string, key: string, table: string, specs: Spec[]): RecordTypeDef {
++/** A type on the table `table`, its fields as `specs` say. */
++export function tableType(id: string, key: string, table: string, specs: Spec[]): RecordTypeDef {
+   const fields = specs.map(
+     ([fieldKey, type, column, more], i): FieldDef => ({
+       id: fieldId(id, i + 1),
+@@ -153,9 +157,13 @@ export interface DocObject {
+ }
+ 
+ /** The types of `invoiceSchema` as the objects of a configuration document. */
+-export function invoiceDoc(ids: Partial<InvoiceTypeIds> = {}): DocObject[] {
++export const invoiceDoc = (ids: Partial<InvoiceTypeIds> = {}): DocObject[] =>
++  docOfSchema(invoiceSchema(ids));
++
++/** The types of a schema as the objects of a configuration document. */
++export function docOfSchema(schema: SchemaView): DocObject[] {
+   const name = (key: string) => ({ en: key.replaceAll('_', ' ') });
+-  return invoiceSchema(ids).types.flatMap(({ id, key, fields, ...type }): DocObject[] => [
++  return schema.types.flatMap(({ id, key, fields, ...type }): DocObject[] => [
+     {
+       id,
+       kind: 'record_type',
+diff --git a/packages/records/test/documents/triggers.test.ts b/packages/records/test/documents/triggers.test.ts
+index 37cae71a5..88225d7bf 100644
+--- a/packages/records/test/documents/triggers.test.ts
++++ b/packages/records/test/documents/triggers.test.ts
+@@ -1,18 +1,14 @@
+ // The registry of typed tables against the real tables (docs/design/part-15.md D3), both ways, on
+ // the shared test databases: the columns with their types and defaults, and the arguments of the
+-// guard triggers (which columns are the system's, which still change after posting).
++// guard triggers (which columns are the system's, which still change after posting). A table of
++// system rows without a guard (the stock ledger, docs/design/part-16.md 3.1) is held by its grants.
+ import type { SqlRunner } from '@erp/db';
+-import { newId } from '@erp/db/id';
+ import { tenantDatabases, withConn } from '@erp/db/testing';
+ import { describe, expect, it } from 'vitest';
+ import { guardArgs } from '../../../db/test/documents/support.ts';
+ import type { ColumnKind } from '../../src/contract.ts';
+-import {
+-  schemaIssues,
+-  TYPED_TABLES,
+-  type TypedTableDef,
+-  typedTable,
+-} from '../../src/model/index.ts';
++import { TYPED_TABLES, type TypedTableDef } from '../../src/model/index.ts';
++import { stockSchema } from './stock-support.ts';
+ import { invoiceSchema } from './support.ts';
+ 
+ /** The ten columns every record table starts with, and the values of fields without a column. */
+@@ -20,13 +16,6 @@ const COMMON = [
+   ...['tenant_id', 'id', 'type_id', 'owner_id', 'created_at', 'created_by'],
+   ...['updated_at', 'updated_by', 'version', 'deleted_at', 'extra'],
+ ];
+-/**
+- * The record tables no type can name yet: migrations 1602 and 1603 made them, step T16CS02b enters
+- * them in the registry with their columns (docs/design/part-16.md 3.1) and empties this list. The
+- * case below holds that they are closed until then. The first case compares the exact lists, so any
+- * other table without an entry fails it, and so does an entry for one of these.
+- */
+-const NOT_YET_REGISTERED = ['rt_stock_balance', 'rt_stock_entry', 'rt_stock_reorder'];
+ const SQL_TYPE: Record<ColumnKind, string> = {
+   text: 'text',
+   numeric: 'numeric',
+@@ -64,15 +53,9 @@ const columnsOf = (c: SqlRunner, table: string) =>
+     [table],
+   );
+ 
+-describe('a record table that is not in the registry yet', () => {
+-  it.each(NOT_YET_REGISTERED)('registry triggers: a type on %s is invalid_storage', (table) => {
+-    expect(typedTable(table)).toBeNull();
+-    const id = newId();
+-    const fields = [{ id: newId(), key: 'note', type: 'text' as const, column: 'note' }];
+-    const issues = schemaIssues({ types: [{ id, key: 'stock', storage: 'table', table, fields }] });
+-    expect(issues.map((i) => `${i.path} ${i.code}`)).toEqual([`types.${id} invalid_storage`]);
+-  });
+-});
++/** A table of system rows that is no document and no line table: no guard, its grants keep it. */
++const systemRowsOnly = (t: TypedTableDef) =>
++  t.rows === 'system' && t.document === undefined && t.parent === undefined;
+ 
+ for (const db of tenantDatabases()) {
+   const run = (fn: (c: SqlRunner) => Promise<void>) => withConn('migrator', db.target, fn);
+@@ -85,9 +68,7 @@ for (const db of tenantDatabases()) {
+             where relnamespace = 'tenant'::regnamespace and relkind in ('r', 'p')
+               and relname like 'rt\\_%'`,
+         );
+-        expect(rows.map((r) => r.name).sort()).toEqual(
+-          [...TYPED_TABLES.map((t) => t.table), ...NOT_YET_REGISTERED].sort(),
+-        );
++        expect(rows.map((r) => r.name).sort()).toEqual(TYPED_TABLES.map((t) => t.table).sort());
+       }));
+ 
+     it('registry triggers: the declared columns are those of the table, with their types', () =>
+@@ -106,19 +87,31 @@ for (const db of tenantDatabases()) {
+ 
+     it('registry triggers: a column may be left out, and a default is a value of its field', () =>
+       run(async (c) => {
++        const types = [...invoiceSchema().types, ...stockSchema().types];
+         const defaults: Record<string, string> = {};
+         for (const table of TYPED_TABLES) {
+-          for (const column of await columnsOf(c, table.table)) {
+-            if (COMMON.includes(column.name)) continue;
++          const columns = (await columnsOf(c, table.table)).filter((x) => !COMMON.includes(x.name));
++          // What the database refuses a row without is what the registry marks `required`, no more
++          // and no less; an amount and its currency are one column there. The store never writes a
++          // system column of a document or a line, so on every other table none may ask for a value.
++          const asks = columns.filter((x) => x.required && x.value === null).map((x) => x.name);
++          for (const [name, column] of Object.entries(table.columns)) {
++            const asked = real(table, [name]).some((n) => asks.includes(n));
++            expect(asked, `${table.table}.${name} asks for a value`).toBe(column.required === true);
++            if (column.required) expect(systemRowsOnly(table), `${table.table}.${name}`).toBe(true);
++          }
++          if (!systemRowsOnly(table)) expect(asks, table.table).toEqual([]);
++          for (const column of columns) {
+             const at = `${table.table}.${column.name}`;
+-            // The store never writes a system column, so none may ask for a value.
+-            expect(column.required && column.value === null, at).toBe(false);
+             if (column.value === null) continue;
+             const value = /^'([^']*)'::text$/.exec(column.value)?.[1] ?? column.value;
+             defaults[at] = value;
+-            const field = invoiceSchema()
+-              .types.find((t) => t.table === table.table)
++            const field = types
++              .find((t) => t.table === table.table)
+               ?.fields.find((f) => f.column === column.name);
++            // On a table of system rows a default may also stand on a field that has no options.
++            if (systemRowsOnly(table) && field !== undefined && field.options === undefined)
++              continue;
+             expect(
+               field?.options?.map((o) => o.id),
+               at,
+@@ -129,6 +122,12 @@ for (const db of tenantDatabases()) {
+           'rt_invoice.kind': 'invoice',
+           'rt_invoice.status': 'draft',
+           'rt_invoice_line.supply': 'services',
++          'rt_stock_move.kind': 'receipt',
++          'rt_stock_move.status': 'draft',
++          'rt_stock_entry.entry_type': 'move',
++          'rt_stock_balance.on_hand': '0',
++          'rt_stock_balance.value': '0',
++          'rt_stock_balance.below_minimum': 'false',
+         });
+       }));
+ 
+@@ -150,8 +149,27 @@ for (const db of tenantDatabases()) {
+           const { document, parent } = table;
+           expect(document && parent, table.table).toBeUndefined();
+           if (!document && !parent) {
+-            const flagged = [...namesWhere(table, 'system'), ...namesWhere(table, 'operational')];
+-            expect(flagged, table.table).toEqual([]);
++            const system = namesWhere(table, 'system');
++            expect(namesWhere(table, 'operational'), table.table).toEqual([]);
++            if (table.rows !== 'system') {
++              expect(system, table.table).toEqual([]);
++              expect(table.history, table.table).toBeUndefined();
++              continue;
++            }
++            // Rows only the system writes, and no guard: every column is the system's, and the
++            // grants keep what is written.
++            expect(system, table.table).toEqual(real(table, Object.keys(table.columns)).sort());
++            for (const role of ['erp_client', 'erp_admin']) {
++              const [may] = await c.query<{ remove: boolean; change: boolean }>(
++                `select has_table_privilege($1, to_regclass('tenant.' || $2::text), 'DELETE') as remove,
++                        has_any_column_privilege($1, to_regclass('tenant.' || $2::text), 'UPDATE') as change`,
++                [role, table.table],
++              );
++              expect({ ...may }, `${role} on ${table.table}`).toEqual({
++                remove: false,
++                change: table.history !== false,
++              });
++            }
+             continue;
+           }
+           const args = await guardArgs(c, table.table);
+@@ -176,5 +194,28 @@ for (const db of tenantDatabases()) {
+           );
+         }
+       }));
++
++    it('registry triggers: the keys are the unique indexes of the live rows of the system', () =>
++      run(async (c) => {
++        const tables = TYPED_TABLES.filter((t) => t.rows === 'system');
++        const rows = await c.query<{ name: string }>(
++          `select i.indrelid::regclass::text || ' ' ||
++                  (select string_agg(coalesce(a.attname::text, '(expression)'), ',' order by k.at)
++                     from unnest(i.indkey::int2[]) with ordinality as k(num, at)
++                     left join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.num
++                    where k.at <= i.indnkeyatts) as name
++             from pg_index i
++            where i.indrelid = any ($1::regclass[]) and i.indisunique
++              and pg_get_expr(i.indpred, i.indrelid) = '(deleted_at IS NULL)'`,
++          [tables.map((t) => `tenant.${t.table}`)],
++        );
++        expect(rows.map((r) => r.name).sort()).toEqual(
++          tables
++            .flatMap((t) => (t.keys ?? []).map((k) => `tenant.${t.table} ${['tenant_id', ...k]}`))
++            .sort(),
++        );
++        // A table of rows a user writes promises none.
++        expect(TYPED_TABLES.filter((t) => t.rows !== 'system' && t.keys)).toEqual([]);
++      }));
+   });
+ }
+diff --git a/packages/server/test/isolation/part-16.test.ts b/packages/server/test/isolation/part-16.test.ts
+index b3bf683a0..1836d99e1 100644
+--- a/packages/server/test/isolation/part-16.test.ts
++++ b/packages/server/test/isolation/part-16.test.ts
+@@ -34,6 +34,8 @@ const STOCK_TABLES = [
+   'inventory_warehouses',
+   'rt_stock_balance',
+   'rt_stock_entry',
++  'rt_stock_move',
++  'rt_stock_move_line',
+   'rt_stock_reorder',
+ ];
+ 
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index 0f4ecde7c..0fd88e6f9 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -5,7 +5,7 @@
+     "docs/contracts/configuration.md": "5e0adcd400bba0b7b13e76c470abb2e0d15af73770d8baeb35e5caaf6f4d58f1",
+     "docs/contracts/permissions.md": "762a266c8cd2c60708129889c4dcbdda72ac6584374c70876e2433046aa9caf8",
+     "docs/contracts/records.md": "a01170acc12134bfaf015fbc2ac97bec129e54786aed6f668cbbd53ea296812d",
+-    "docs/contracts/tenancy.md": "6396abaddcc76dfeabdec8b0dacda66d3f2db3287870ad9a0d53666877b0cdc1",
++    "docs/contracts/tenancy.md": "acc8f2f961babfdf7a07690a8d11c264b1e7fcceca543b115896041b6ba69781",
+     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
+     "packages/blocks/test/contract/define.test.ts": "9ba332da0a0de47cafe59c29a40ccdd7c3d02459aeea33d6cf9f3a03f01d0e2d",
+     "packages/blocks/test/contract/helpers.tsx": "bb35efc3e67d361a238b8dbaa20ab1db8b35fb66480175476e41490308af3a19",

@@ -37,6 +37,12 @@ up to T16CS13 is free as well. Only T16CS16 (needs T15IS14) and what follows it 
 `sso/entry.test.ts`, `tools/test/e2e-shards.test.ts` and `packages/db/test/snapshot.test.ts` are no longer red by chance: a red one is a finding for the chain session. A new action in CI is pinned to a commit id.
 Promises nobody waits for are a lint error in all code. For each conflict file, lines missing from main's side are explained or put back.
 
+**PARKED on 24 December 2026** by the chain session (owner's order 317: screens first), 7 of 27 steps closed. When it writes "T16C, go on":
+1. `pg_ctlcluster 16 main start`; the hourly check-in on again; merge T15D's head with the reviewed T15DS08b (batch form of the system write, for postings near 1,000 lines) with an independent review, and add it to the
+   brief of T16CS07a. When main is to be merged as well (it repairs the chance failure of `sso/entry.test.ts`, red in two full verifies here), do it at the same point, with the points of order 270 below.
+2. T16CS02b: `git apply autobuild/wip/T16CS02b.patch` after its `start`/`next`, let a builder finish it (check it, full verify, report), delete the patch, then gate and review. Its first lines say what is missing.
+3. Order 300: the need A16-54-3 of part 54 stands as order 285 words it (read it on the board; it concerns the marked place in T16CS07a and what stands there).
+
 ## Which spec step became which plan step
 
 | Spec | Plan | Why split |
