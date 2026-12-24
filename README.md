@@ -481,6 +481,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Who builds what
 
 - T06D: chain e, since 2026-12-22T14:35Z
+- T12H: chain f, since 2026-12-24T23:14Z
 - T15D: chain c, since 2026-12-23T02:14Z
 - T15I: chain c, since 2026-12-23T02:14Z
 - T15K: chain c, since 2026-12-22T21:18Z
@@ -578,7 +579,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - c: last heard from 2026-12-24T22:57Z, orders read 463 of 467; 12 places
 - d: last heard from 2026-12-24T22:23Z, orders read 457 of 467; 13 places
 - e: last heard from 2026-12-24T23:13Z, orders read 466 of 467; 26 places
-- f: last heard from 2026-12-24T23:12Z, orders read 466 of 467; 27 places
+- f: last heard from 2026-12-24T23:14Z, orders read 466 of 467; 27 places
 
 ## Held by the owner
 
