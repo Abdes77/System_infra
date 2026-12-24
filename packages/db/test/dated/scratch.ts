@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import postgres from 'postgres';
 import { afterAll } from 'vitest';
+import { dropDatabase } from '../../../../tools/db/lib.mjs';
 import { localDbEnv } from '../../src/env.ts';
 import { defaultMigrationsDir, type MigrateResult, migrate } from '../../src/migrate.ts';
 import { createFromScratchTemplate } from '../../src/testing.ts';
@@ -133,7 +134,7 @@ export function scratchDatabases(prefix: string): ScratchDatabases {
 
   afterAll(async () => {
     for (const sql of conns.splice(0)) await sql.end({ timeout: 5 });
-    for (const name of created.splice(0)) psql(`drop database if exists "${name}" with (force)`);
+    for (const name of created.splice(0)) await dropDatabase(name);
     for (const dir of folders.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
 
