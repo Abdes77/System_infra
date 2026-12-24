@@ -312,6 +312,18 @@ export function readMigrationFile(path: string, kind: MigrationKind): MigrationF
   return { kind, name, sql, checksum, noTransaction };
 }
 
+/**
+ * Refuses an argument that holds a URL or a `user:password@`: what is typed here is repeated by
+ * later messages (an unknown target, a file that is not there), partly in another form.
+ */
+function refuseUrls(args: readonly string[]): void {
+  if (args.some((arg) => /:\/\/|:.*@/s.test(arg))) {
+    throw new DatabasesError(
+      'a database URL was given as an argument; the URLs come from the environment or from --target <name>',
+    );
+  }
+}
+
 /** Parses the values of `--extra <kind>=<file>`; a file path is taken from the working folder. */
 export function extraFilesFromArgs(argv: string[]): { kind: MigrationKind; path: string }[] {
   const out: { kind: MigrationKind; path: string }[] = [];
@@ -321,6 +333,7 @@ export function extraFilesFromArgs(argv: string[]): { kind: MigrationKind; path:
     if (value === null) continue;
     const m = /^(platform|tenant)=(.+)$/.exec(value ?? '');
     if (!m?.[1] || !m[2]) throw new Error('--extra needs <platform|tenant>=<file>');
+    refuseUrls([m[2]]);
     out.push({ kind: m[1] as MigrationKind, path: resolve(m[2]) });
   }
   return out;
@@ -959,6 +972,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   try {
     const argv = process.argv.slice(2);
+    refuseUrls(argv);
     const generated = generatedFromArgs(argv);
     const result = await migrate({
       target: targetFromArgs(argv),
@@ -975,7 +989,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       process.exit(1);
     }
   } catch (e) {
-    // `unknown target "…"` repeats what was typed, and that can be a URL.
+    // `refuseUrls` stops a typed URL; this is for what a driver or another function says.
     console.error(`migrate: ${scrubUrlText((e as Error).message, [])}`);
     process.exit(1);
   }

@@ -22,7 +22,7 @@ import { createDatabase, removeDatabase } from '../../src/create.ts';
 import { type Env, localDbEnv } from '../../src/env.ts';
 import { hostFor } from '../../src/hosts/index.ts';
 import { DATABASE_ROLES } from '../../src/hosts/roles.ts';
-import { connect, migrate } from '../../src/migrate.ts';
+import { connect, extraFilesFromArgs, migrate } from '../../src/migrate.ts';
 import { registryEnv } from '../../src/migrate-targets.ts';
 import { LOCAL_SUPERUSER } from '../../src/testing.ts';
 import { databaseVersions } from '../../src/versions.ts';
@@ -493,6 +493,8 @@ describe('pnpm db:create', { timeout: CASE_MS }, () => {
       [...createArgs(s.id(), 'postgres'), '--owner-url-stdin', typed],
       [...createArgs(s.id(), 'local'), '--note', typed],
       [...createArgs(s.id(), 'local'), '--target', typed],
+      [...createArgs(s.id(), 'local'), '--target', `erp_migrator:${marker}@db.example/x`],
+      [...createArgs(s.id(), 'local'), '--target', `mysql://root:a/${marker}@db.example/x`],
       createArgs(typed, 'local'),
       [...createArgs(s.id(), 'local'), `--password=${marker}`],
       [...createArgs(s.id(), 'local'), marker],
@@ -634,10 +636,23 @@ describe('the commands over every database', { timeout: CASE_MS }, () => {
       [`--all=${typed}`],
       ['--all', '--extra', typed],
       ['--all', `--extra=tenant=${typed}`],
+      // What the scrubbing of the last line alone let through: a name taken from the URL, a path
+      // with one slash less, a quote in the password, another scheme, and no scheme.
+      ['--all', '--extra', `tenant=postgres://erp_migrator:${marker}@db.example`],
+      ['--all', '--extra', `tenant=postgres://erp_migrator:${marker}@db.example/0001_x.sql`],
+      ['--all', '--target', `postgres://erp_migrator:a"${marker}@db.example/x`],
+      ['--all', '--target', `mysql://erp_migrator:${marker}@db.example/x`],
+      ['--all', '--target', `erp_migrator:${marker}@db.example/x`],
     ]) {
       const ran = await child(file, argv, all());
       expect([ran.code, ran.err.length]).toEqual([1, 1]);
-      expect(ran.err[0]).toMatch(/^migrate: /);
+      expect(ran.err[0]).toMatch(/^migrate: a database URL was given as an argument; /);
+    }
+    // `pnpm standby:migrate` reads its `--extra` with the same function.
+    for (const path of ['', '/0001_x.sql']) {
+      const value = `tenant=postgres://erp_migrator:${marker}@db.example${path}`;
+      const { message } = await thrown(async () => extraFilesFromArgs(['--extra', value]));
+      expect(message).toMatch(/^a database URL was given as an argument; /);
     }
   });
 

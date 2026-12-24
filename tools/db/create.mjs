@@ -49,6 +49,9 @@ export class CreateArgsError extends Error {
   }
 }
 
+const URL_GIVEN =
+  'a database URL was given as an argument; --owner-url-stdin reads it from standard input';
+
 const refused = (why) => new CreateArgsError(`${why}; ${USAGE}`);
 
 function checkId(flag, value) {
@@ -66,9 +69,7 @@ function checkId(flag, value) {
  */
 export function parseCreateArgs(argv) {
   if (argv.some((a) => /postgres(ql)?:\/\//i.test(a) || a.search(URL_CREDENTIALS) >= 0)) {
-    throw new CreateArgsError(
-      'a database URL was given as an argument; --owner-url-stdin reads it from standard input',
-    );
+    throw new CreateArgsError(URL_GIVEN);
   }
   if (argv.length === 0) throw new CreateArgsError(USAGE);
   let parsed;
@@ -86,6 +87,8 @@ export function parseCreateArgs(argv) {
     if (token.value === '') throw refused(`--${token.name} needs a value`);
   }
   const { target } = values;
+  // The one value a later message repeats (`unknown target "…"`); a URL can come without its scheme.
+  if (target !== undefined && /[:@]/.test(target)) throw new CreateArgsError(URL_GIVEN);
   const removing = values.remove !== undefined;
   const allowed = removing
     ? ['remove', 'confirm', 'target']
