@@ -59,6 +59,7 @@ Also protected in the plan: the frozen contracts, `tools/checks`, `verify-proof.
 - **Kinds of the ledger** are labels of the catalog: `received` Payment, `spent` Spent, `corrected` Spending corrected, `refunded` Paid back, `disputed` Dispute, `absorbed` Carried by us, `adjusted` Correction, **`shared` Lead finding**. A row with `isMarker` reads "Note", never "Correction". An unknown kind shows its code.
 - **Money** is written with `formatMinor` of `routes/credits/queries.ts` (imported, not copied). An amount typed in is turned into minor units exactly, by text and the digits of the currency, never by a floating-point product. A percentage is typed with up to two decimals and sent as whole basis points, 0 to 10,000. The comparison sends at most 500 lines.
 - **Every money action asks first** in a `Dialog` that names the workspace, the amount, currency and direction, or the old and the new percentage: fee of a plan, fee of a tenant, Correct (amount up or down, reason of 3 to 500 characters), Pay back, Try again. The button is off while a call runs. After success the page reads its data again and a toast says what happened, with the amount the server answered.
+- **A first correction** (TADYS13b): when `funds.get` answers `currency: null`, the Correct dialog has one more field, the currency, a choice among the chargeable ones, which it must have; it is sent only then. A refusal by `VALIDATION`, path `currency`, is shown at that field.
 - **A lost answer**: `funds.adjust` books once per request id, and a new click is a new request. After a network error the page does not send again by itself: it reads the ledger anew and says that the correction may have been booked.
 - Refusals in words: `below_zero`, `spend_open`, `unknown_plan`, `VALIDATION`, `NOT_FOUND`, anything else.
 - **States and form**: loading, empty, error and no permission for each part; tables scroll inside themselves at 375 px; everything by keyboard, with labels and a returned focus; text only from the catalog; `start`/`end`, never left or right; tokens only, no colour values. No name, address or payment link beyond what the procedures answer.
@@ -77,6 +78,8 @@ Also protected in the plan: the frozen contracts, `tools/checks`, `verify-proof.
 Procedures; a list of refunds over all tenants (no procedure gives one: they are shown per workspace); the shell; a page for tenants (TADM).
 
 ## Review
+
+**Required of this review** (board order 231; a review that ran nothing does not count): run the step's own tests yourself; plant faults of your own in the code (at least one in a money action and one in what a `support` user may do), see that a test catches each, take each out again and add a test where none does; follow each new or changed procedure, function, table and component to all its callers and readers. End the report with two lists: what you ran (commands and results) and what you read (files).
 
 Open the page's code as a `support` user would use it: is anything asked for or offered that the permission does not allow? Press each money button twice in thought. Compare each label with what the procedure really answers, and look for a text, colour or side that is written by hand.
 

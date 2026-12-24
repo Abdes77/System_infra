@@ -2337,7 +2337,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS13b 'funds deletion: comes to an end|funds deletion: failed refund|funds deletion: nothing to settle|funds deletion: void|tenants.delete: advertising|funds deletion: lead finding still under way' packages/server/test/advertising/funds/deletion.test.ts packages/server-admin/test/export-delete packages/server-admin/test/restore",
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS13b 'funds deletion: comes to an end|funds deletion: failed refund|funds deletion: nothing to settle|funds deletion: void|tenants.delete: advertising|funds deletion: lead finding still under way|funds staff: first correction' packages/server/test/advertising/funds/deletion.test.ts packages/server/test/advertising/funds/staff.test.ts packages/server-admin/test/advertising packages/server-admin/test/export-delete packages/server-admin/test/restore",
           "timeout_s": 1500
         },
         {

@@ -77,6 +77,8 @@ Hardening beyond these cases (S15).
 
 ## Review
 
+**Required of this review** (board order 231; a review that ran nothing does not count): run the step's own tests yourself; plant faults of your own in the code (one per attack at random, at least five), see that a test catches each, take each out again and add a test where none does; follow each new or changed procedure, function, table and component to all its callers and readers. End the report with two lists: what you ran (commands and results) and what you read (files).
+
 Check for each attack that the test fails when its guard is taken out; read the generator for histories it can never make. Do not run KAD15 or KAD16 yourself: the gate runs them after you.
 
 A reviewer who changed a source file makes the full run again as in the gate note (the gate refuses the builder's old proof) and says so in the review report; one who changed none need not.

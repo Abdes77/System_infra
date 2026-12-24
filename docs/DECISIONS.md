@@ -6078,6 +6078,7 @@ Choices of the steps:
 - TADYS13d: the cursor of `funds.list` is the id of the last row; the ids of a ledger rise in the order written. The query always has the tenant of the request, so a foreign cursor only says where to begin.
 - TADYS13d: in `funds.compare` the difference is our ledger less the invoice, and `diffBp` is rounded away from 0, so that 100 is never shown for a difference that is not `ok`; it is null when 0 was invoiced and we booked some. All lines are checked before any tenant is opened: one bad line or one unknown tenant refuses the call.
 - TADYS13d: `FundsError` with `bad_input` names the wrong member in `path`, which the staff procedures answer as `VALIDATION` with the code `invalid_value`.
+- TADYS13b (plan): `funds.adjust` takes an optional `currency`, for a tenant that has none yet. Q41.524 names three inputs; without a fourth, a company whose money comes only from staff could not be given any before its first budget, and that first budget would ask for the full price. An optional input changes no existing call.
 
 ## Preview repair for main
 

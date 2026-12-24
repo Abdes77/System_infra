@@ -27,6 +27,8 @@ answers `CONFLICT` with `advertising_not_settled` (also while lead finding is st
 never runs for it: each call of the deletion syncs with Stripe itself (contract section 13). A tenant without rows in `ads_funds` and `ads_charges` passes
 without a Stripe call. With `cancelSubscriptions: false` (local test tools) nothing is called.
 
+**Also, a small gap of TADYS13d: a first correction for a tenant without a currency.** `funds.adjust` is refused today for a tenant that never set a budget, since nothing says its currency; the owner's own company, whose money comes only from staff, is such a tenant. `funds.adjust` and `adjustFunds` get an optional `currency` (three capital letters, one of `FUNDS_CURRENCIES`). It is needed only while the tenant has none; when the tenant has one, an equal value passes and another is refused (`currency`). A negative first correction stays refused (`below_zero`). Without the input everything is as today. A budget set after it, in that currency, costs what is missing (`firstCost` takes off what is left), and in another currency is refused as today.
+
 ## Read
 
 - autobuild/SPEC.md: Q41.522, Q41.529
@@ -40,6 +42,7 @@ without a Stripe call. With `cancelSubscriptions: false` (local test tools) noth
 
 - packages/server/src/advertising/funds/deletion.ts, index.ts; packages/server/src/index.ts (the export block)
 - packages/server-admin/src/procedures/delete.ts: exactly one import, one call in `deleteTenant` before `cancelTenantSubscriptions`, and the `CONFLICT` answer in `tenants.delete` (chain session's permission, contract section 0 item 11); all logic is in `deletion.ts`
+- for the first correction: packages/server/src/advertising/funds/staff.ts, packages/api-contract-admin/src/advertising/funds.ts, packages/server-admin/src/procedures/advertising/funds.ts and their existing tests (cases added, none changed but where the type asks for it)
 - packages/server/test/advertising/funds/deletion.test.ts, packages/server-admin/test/export-delete/delete-advertising.test.ts
 
 ## Do not change
@@ -58,6 +61,7 @@ Also protected in the plan: the frozen contracts, `tools/checks`, `verify-proof.
 
 ## Done when
 
+- `staff.test.ts` has `funds staff: first correction` (booked in the given currency; none given: refused as today; unknown one, or another than the tenant's: refused and nothing written; two at once with two currencies: one is booked, the other refused; `setBudget` afterwards charges only what is missing, 0 when there is enough, and the budget holds), and one case through the procedure in the staff app's `funds.test.ts`
 - `deletion.test.ts`: `funds deletion: comes to an end` (closed, not stopped, with money: refused; 7 days later with its last days booked: refund begun, refused; refund done: settled; never stopped and lead finding open: stopped by the first call, so it ends; a refund `waiting` on a second invoice: followed to its end by the deletion alone; with days missing: refused up to 35 days, then settled), `funds deletion: failed refund` (refused; staff try again; or adjusted to nothing: settled), `funds deletion: nothing to settle` (no Stripe call), `funds deletion: void`, `funds deletion: lead finding still under way` (`open`: refused with `advertising_not_settled`, nothing cancelled or removed, its bookings kept; then settled: refunded less what was used, and deleted; nothing left to refund: refused all the same until it is settled; `open` for ever: one alarm, refused at 34 days, deleted after 35)
 - `delete-advertising.test.ts`: `tenants.delete: advertising` (both reasons through the procedure; the subscription is still active and every row in place after a refusal; after settling the tenant and its rows in the four tables are gone; `cancelSubscriptions: false` calls nothing)
 - all of `packages/server-admin/test/export-delete` and `packages/server-admin/test/restore` pass unchanged
@@ -68,6 +72,8 @@ Also protected in the plan: the frozen contracts, `tools/checks`, `verify-proof.
 Pausing campaigns and closing platform accounts before a deletion (TADS, TADM).
 
 ## Review
+
+**Required of this review** (board order 231; a review that ran nothing does not count): run the step's own tests yourself; plant faults of your own in the code (at least one in the order of settling and one at the tenant boundary), see that a test catches each, take each out again and add a test where none does; follow each new or changed procedure, function, table and component to all its callers and readers. End the report with two lists: what you ran (commands and results) and what you read (files).
 
 Follow a refusal at each point: is anything already cancelled, removed or paid twice? Is there a tenant that can never be deleted?
 
