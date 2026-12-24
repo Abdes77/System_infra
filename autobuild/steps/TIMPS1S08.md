@@ -13,7 +13,7 @@ set, never more.
 
 - **autobuild/CORRECTIONS.md lines 6 and 8**; autobuild/SPEC.md Q40.108, Q40.109; docs/design/part-40-core.md 4.3
   (`plan.propose`), 4.4 (the setting), 5.2
-- autobuild/reports/TIMPS1S08a.md; packages/server/src/intake/ai-map.ts (its first comment, `ProposeInput`, `ProposeResult`); autobuild/steps/TIMPAS04.md, if there; autobuild/specs/TIMPA/SPEC.md Q40.61 to Q40.64
+- autobuild/reports/TIMPS1S08a.md; packages/server/src/intake/ai-map.ts (its first comment, `ProposeInput`, `ProposeResult`); autobuild/archive/TIMPA/steps/TIMPAS04.md; autobuild/specs/TIMPA/SPEC.md Q40.61 to Q40.64
 - packages/server/src/intake/{plan,settings,store,targets}.ts, packages/server/src/settings-module/resolver.ts
   (`moduleSettingsFor`), packages/server/src/adapters/model.ts (`setMockFixtures`), tools/build/functions.mjs lines 50 to 62
 
@@ -81,6 +81,8 @@ and none are read unless the level is `rows`. The input is built by one pure fun
 `setMockFixtures` and its own seams (`intakeAiHooks`). Change no file `intake/ai-map*.ts`; a fault there goes under `For the chain session:`.
 - Every call passes `goOn: { plan, stillToAsk }` out of the project and nothing else. The job stored every table as `{ table, from: 0, type: true }`, which
   means "nothing asked yet"; `[]` means done, so then the model side is not called.
+- **Nobody could be asked** (no model, no credit, no key): the call then answers an empty list with `dropped` of code `not_asked`. That is not "done" (TIMPA, 24 December 2026): keep the stored `plan_to_ask` as it was,
+  so that a later call asks. The caller still gets `stillToAsk: []` with `dropped`, so a client that repeats comes to an end. After a turn that did ask, an empty list is stored. Test both, and that a later call with a model really asks.
 - The list is **opaque here**: saved in `plan_to_ask` as it comes back, with all its members, and passed on as it is; look only at whether it is empty.
 - It must end: a client that repeats until the list is empty always stops, also when every turn fails.
 - The plan that comes back is a new object where it changed; `checkPlan` judges it before it is saved. A plan with an error is not saved.
@@ -112,7 +114,7 @@ The review report lists what you ran, what you tried and what you only read, als
 
 ## Your full run and the gate
 
-The gate does not run the whole `pnpm verify` (it takes about 2,100 s here since the merges of 24 December 2026; `autobuild/CHAIN_C.md`
+The gate does not run the whole `pnpm verify` (it takes 2,700 to 3,000 s here since the merges of 24 December 2026; `autobuild/CHAIN_C.md`
 difference 8). It runs the checks named in "Done when" and typecheck, lint and check. You run the whole one
 yourself, once, after your last change of code:
 

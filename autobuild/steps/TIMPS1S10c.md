@@ -94,7 +94,7 @@ The review report lists what you ran, what you tried and what you only read, als
 
 ## Your full run and the gate
 
-The gate does not run the whole `pnpm verify` (it takes about 2,100 s here since the merges of 24 December 2026; `autobuild/CHAIN_C.md`
+The gate does not run the whole `pnpm verify` (it takes 2,700 to 3,000 s here since the merges of 24 December 2026; `autobuild/CHAIN_C.md`
 difference 8). It runs the checks named in "Done when" and typecheck, lint and check. You run the whole one
 yourself, once, after your last change of code:
 
