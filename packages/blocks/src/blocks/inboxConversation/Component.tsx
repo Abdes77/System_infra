@@ -3,7 +3,7 @@
 // nothing to frame.
 import { useTranslation } from '@erp/i18n';
 import { Skeleton } from '@erp/ui';
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, type Ref, useMemo } from 'react';
 import type { BlockProps } from '../../contract.ts';
 import { usePageScope } from '../../hooks.ts';
 import { ChangeRights } from '../../inbox/rights.tsx';
@@ -13,6 +13,7 @@ import { resolveRecordId } from '../form/model.ts';
 import { useBookFromLead } from './BookFromLead.tsx';
 import { DraftOutcome, DraftsProvider, useDraftsState } from './DraftActions.tsx';
 import { Header } from './Header.tsx';
+import { useOpenAtEnd } from './open-at-end.ts';
 import { ReplyBox } from './ReplyBox.tsx';
 import { ReplyProvider, useReplyState } from './reply-context.ts';
 import type { InboxConversationSettings } from './settings.ts';
@@ -39,14 +40,27 @@ const SENTENCES: readonly State[] = [
   'notSetUp',
 ];
 
-function Block({ id, state, children }: { id: string; state: State; children: ReactNode }) {
+function Block({
+  id,
+  state,
+  children,
+  frame,
+}: {
+  id: string;
+  state: State;
+  children: ReactNode;
+  frame?: Ref<HTMLElement>;
+}) {
   return (
     <section
+      ref={frame}
       data-slot="inbox-conversation-block"
       data-block-id={id}
       data-state={state}
       role={SENTENCES.includes(state) ? 'status' : undefined}
-      className="min-w-0"
+      // Where the page is scrolled to its end, the page's own edge stays below it, and the bar of the
+      // navigation where the shell has one there.
+      className="min-w-0 scroll-mb-4 in-[[data-navigation]:not([data-navigation=side])]:scroll-mb-[calc(4.5rem+1px+max(0.25rem,env(safe-area-inset-bottom)))]"
     >
       {children}
     </section>
@@ -89,6 +103,10 @@ function Conversation({
   const drafts = useDraftsState(conversations.items, fields.conversation);
   useMarkRead(inbox, leadId, timeline, fields.message, mayAnswer);
   const book = useBookFromLead(inbox, leadId);
+  const lead = inbox.useLead(leadId);
+  const frame = useOpenAtEnd(
+    [timeline, conversations, lead].every(({ status }) => status !== 'pending'),
+  );
 
   if (timeline.status === 'error') {
     const state = refusedState(timeline.error);
@@ -108,7 +126,7 @@ function Conversation({
   }
   const loading = timeline.status === 'pending';
   return (
-    <Block id={id} state={loading ? 'loading' : 'ready'}>
+    <Block id={id} state={loading ? 'loading' : 'ready'} frame={frame}>
       <div className="flex min-w-0 flex-col gap-4 rounded-[12px] border border-border bg-card p-4 text-card-foreground md:p-5">
         <Header inbox={inbox} leadId={leadId} conversations={conversations.items} actions={book} />
         {/* Without content, also when its blocks draw nothing, it takes no room. */}
