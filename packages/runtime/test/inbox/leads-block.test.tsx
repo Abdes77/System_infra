@@ -139,6 +139,14 @@ describe('a row', () => {
     expect(rows()[0]?.textContent).toContain('pigeon');
   });
 
+  it('does not call somebody whose name is not known a former member', async () => {
+    lead('Ada', 5, { assignee: '0190a2c4-0000-7000-8000-0000000000f9' });
+    await mount();
+    expect(rows()[0]?.textContent).toContain(t('conversation.author.member'));
+    expect(rows()[0]?.textContent).not.toContain(i18n.t('records:user.unknown'));
+    expect(rows()[0]?.querySelector('[data-slot="avatar"]')).toBeNull();
+  });
+
   it('leaves out what the member may not see, with its filter', async () => {
     lead('Ada', 5, { assignee: COLLEAGUE });
     await mount({ access: { lead: { hide: ['assignee', 'channels', 'last_message_preview'] } } });
@@ -241,6 +249,45 @@ describe('the filters', () => {
   });
 });
 
+describe('a filter without a lead in the pages read', () => {
+  it('does not say that there is none while more can be read', async () => {
+    standIn = createStandIn({ unreadScan: 1 });
+    lead('Mine', 9, { assignee: MEMBER });
+    for (let i = 0; i < 4; i += 1) lead(`Bea’s ${i}`, i, { assignee: COLLEAGUE });
+    await mount();
+    await chip(t('list.filter.me'));
+    await chip(t('list.filter.unreadOnly'));
+    expect(state()).toBe('empty');
+    expect(host().textContent).toContain(t('list.emptySoFar'));
+    expect(host().textContent).not.toContain(t('list.emptyFilter'));
+    await chip(t('list.loadMore'));
+    expect(names()).toEqual(['Mine']);
+  });
+});
+
+describe('two of the block on one page', () => {
+  it('show the same leads and the same filter', async () => {
+    lead('Mine', 1, { assignee: MEMBER });
+    lead('Bea’s', 2, { assignee: COLLEAGUE });
+    await mount();
+    const other = await mountBlock({
+      type: 'inboxLeads',
+      settings: {},
+      api: standIn.api,
+      features: ALL_FEATURES,
+      client: (block as MountedBlock).client,
+    });
+    await tick(10);
+    await chip(t('list.filter.me'));
+    expect(names()).toEqual(['Mine']);
+    expect(other.host.querySelectorAll('tbody tr')).toHaveLength(1);
+    const pressed = [...other.host.querySelectorAll('[aria-pressed="true"]')];
+    expect(pressed.map((b) => b.textContent)).toContain(t('list.filter.me'));
+    expect(other.events).toEqual([]);
+    await other.unmount();
+  });
+});
+
 describe('load more', () => {
   it('adds the next page, and "Try again" repeats a failed one', async () => {
     for (let i = 0; i < 30; i += 1) lead(`Lead ${i}`, i);
@@ -256,6 +303,63 @@ describe('load more', () => {
     expect(rows()).toHaveLength(30);
     expect(button(t('list.loadMore'))).toBeUndefined();
     expect(host().querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('"Try again" also repeats a page the list reads by itself on coming back', async () => {
+    for (let i = 0; i < 30; i += 1) lead(`Lead ${i}`, i);
+    await mount();
+    await chip(t('list.loadMore'));
+    const { client } = block as MountedBlock;
+    await block?.unmount();
+    // The rows left memory meanwhile; how far the member had read did not.
+    client.removeQueries({ queryKey: ['inbox'] });
+    const answer = standIn.holdNext(LIST);
+    standIn.refuseNext(LIST, 'INTERNAL_SERVER_ERROR');
+    await mount({ client });
+    await act(async () => answer());
+    await tick(10_000);
+    expect(rows()).toHaveLength(25);
+    expect(host().querySelector('[role="alert"]')).not.toBeNull();
+    await chip(t('tryAgain'));
+    expect(rows()).toHaveLength(30);
+    expect(host().querySelector('[role="alert"]')).toBeNull();
+  });
+});
+
+describe('the keyboard after a press whose button goes', () => {
+  /** As a person presses it: the button has the focus. */
+  const pressFocused = async (text: string) => {
+    button(text)?.focus();
+    expect(document.activeElement).toBe(button(text));
+    await chip(text);
+  };
+
+  it('is at the first new row after the last "Load more"', async () => {
+    for (let i = 0; i < 30; i += 1) lead(`Lead ${i}`, i);
+    await mount();
+    await pressFocused(t('list.loadMore'));
+    expect(button(t('list.loadMore'))).toBeUndefined();
+    expect(document.activeElement?.textContent).toBe('Lead 25');
+  });
+
+  it('is at the first new row also after "Try again"', async () => {
+    for (let i = 0; i < 60; i += 1) lead(`Lead ${i}`, i);
+    await mount();
+    standIn.refuseNext(LIST, 'INTERNAL_SERVER_ERROR');
+    await chip(t('list.loadMore'));
+    await tick(10_000);
+    await pressFocused(t('tryAgain'));
+    expect(rows()).toHaveLength(50);
+    expect(document.activeElement?.textContent).toBe('Lead 25');
+  });
+
+  it('stays in the list after "Clear filters"', async () => {
+    lead('Ada', 1);
+    await mount();
+    await chip(t('channel.widget'));
+    await pressFocused(t('list.clearFilters'));
+    expect(names()).toEqual(['Ada']);
+    expect(section().contains(document.activeElement)).toBe(true);
   });
 });
 
@@ -300,6 +404,38 @@ describe('the states', () => {
     await tick(10_000);
     expect(state()).toBe('noRight');
     expect(section().textContent).toBe(t('noRight'));
+  });
+
+  it('leaves no name and no preview when the right is taken away', async () => {
+    lead('Ada', 1);
+    await mount();
+    expect(names()).toEqual(['Ada']);
+    standIn.refuseNext(LIST, 'FORBIDDEN');
+    await tick(31_000);
+    expect(state()).toBe('noRight');
+    expect(section().textContent).toBe(t('noRight'));
+  });
+
+  it('says under the rows that the inbox is not set up any more', async () => {
+    lead('Ada', 1);
+    await mount();
+    standIn.invalidNext(LIST, 'leadId', 'inbox_not_bound');
+    await tick(31_000);
+    expect(names()).toEqual(['Ada']);
+    expect(host().textContent).toContain(t('notSetUp.member'));
+    expect(host().textContent).not.toContain(t('loadFailed'));
+  });
+
+  it('does not say that nobody wrote when the last read failed', async () => {
+    await mount();
+    expect(state()).toBe('empty');
+    standIn.refuseNext(LIST, 'INTERNAL_SERVER_ERROR');
+    await tick(31_000);
+    expect(state()).toBe('error');
+    expect(host().textContent).not.toContain(t('list.empty'));
+    lead('Ada', 1);
+    await chip(t('tryAgain'));
+    expect(names()).toEqual(['Ada']);
   });
 
   it('offers "Try again" after an error, and keeps the rows of a later one', async () => {
@@ -367,5 +503,31 @@ describe('on a phone, in the test language that reads from the right', () => {
       expect(element.getAttribute('class') ?? '').not.toMatch(physical);
     }
     expect(button(t('list.filter.me'))?.className).toContain('max-md:h-11');
+  });
+});
+
+describe('sizes the parts of `@erp/ui` do not give by themselves', () => {
+  it('keeps long and many things inside their place', async () => {
+    const { leadId } = lead('A'.repeat(120), 1, { body: 'B'.repeat(300), assignee: COLLEAGUE });
+    const kinds = Array.from({ length: 12 }, (_, i) => `kind${i}`);
+    standIn.colleagueChanges(leadId, { [fieldIdOf('lead', 'channels')]: kinds });
+    await mount();
+    const row = rows()[0] as HTMLElement;
+    // The cell of `Table` does not wrap: the name would lie over the next columns.
+    expect(row.querySelector('button')?.className).toContain('whitespace-normal');
+    // In a narrow column of a page the name keeps a width; the table scrolls in its card.
+    expect(row.querySelector('td')?.className).toContain('min-w-48');
+    expect(row.querySelector('[title="kind0"]')?.parentElement?.className).toContain('flex-wrap');
+    // The part's own size for a small avatar is as specific, so a plain `text-[10px]` loses.
+    expect(row.querySelector('[data-slot="avatar-fallback"]')?.className).toContain(
+      'group-data-[size=sm]/avatar:text-[10px]',
+    );
+    // Free text is cut and read in its own direction.
+    expect(row.querySelector('button')?.getAttribute('dir')).toBe('auto');
+    expect(row.querySelector('p')?.getAttribute('dir')).toBe('auto');
+    // Without it the hidden legends would make a phone's page scroll sideways.
+    const chips = host().querySelector('fieldset');
+    expect(chips?.className).toContain('overflow-x-auto');
+    expect(chips?.className).toMatch(/(^| )relative( |$)/);
   });
 });

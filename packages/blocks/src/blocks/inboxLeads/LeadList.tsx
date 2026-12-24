@@ -31,6 +31,17 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 const HEAD = 'h-10 px-3 font-bold text-muted-foreground text-xs uppercase tracking-[0.06em]';
 const CELL = 'px-3 py-2';
 
+/** What a customer wrote: cut at the end of its own direction, at the start side of the row. */
+function Preview({ text: preview }: { text: string }) {
+  return (
+    <div className="flex">
+      <p dir="auto" className="min-w-0 truncate text-[13px] text-muted-foreground">
+        {preview}
+      </p>
+    </div>
+  );
+}
+
 function Unread({ count }: { count: number }) {
   const { t, i18n } = useTranslation('inbox');
   if (count <= 0) return null;
@@ -46,7 +57,8 @@ function Unread({ count }: { count: number }) {
 function Channels({ kinds }: { kinds: readonly string[] }) {
   const { t } = useTranslation('inbox');
   return (
-    <span className="flex gap-1.5 text-muted-foreground">
+    // As wide as its icons, at most six beside each other.
+    <span className="flex w-max max-w-32 flex-wrap gap-1.5 text-muted-foreground">
       {kinds.map((kind) => (
         <span key={kind} title={channelName(t, kind)}>
           <ChannelIcon kind={kind} />
@@ -57,11 +69,15 @@ function Channels({ kinds }: { kinds: readonly string[] }) {
   );
 }
 
-/** The person the lead is assigned to; `names` holds the members the lookup knows. */
+/**
+ * The person the lead is assigned to. `names` holds the members the lookup answered; one it has
+ * not may be on its way, may have left, or could not be read, so nothing is said of which.
+ */
 function Person({ id, names }: { id: string; names: Readonly<Record<string, string>> }) {
-  const { t } = useTranslation('records');
+  const { t } = useTranslation('inbox');
   if (!id) return null;
-  const name = id in names ? names[id] || id : t('user.unknown');
+  const name = names[id];
+  if (!name) return <span className="max-w-40 truncate">{t('conversation.author.member')}</span>;
   const initials = name
     .split(/\s+/)
     .slice(0, 2)
@@ -71,11 +87,13 @@ function Person({ id, names }: { id: string; names: Readonly<Record<string, stri
   return (
     <span className="flex min-w-0 items-center gap-2">
       <Avatar size="sm" aria-hidden="true">
-        <AvatarFallback className="bg-secondary font-bold text-[10px] text-secondary-foreground">
+        <AvatarFallback className="bg-secondary font-bold text-secondary-foreground group-data-[size=sm]/avatar:text-[10px]">
           {initials}
         </AvatarFallback>
       </Avatar>
-      <span className="max-w-40 truncate">{name}</span>
+      <span dir="auto" className="max-w-40 truncate">
+        {name}
+      </span>
     </span>
   );
 }
@@ -95,13 +113,17 @@ export function LeadList({
   const assigneeOf = (item: InboxLeadItem) =>
     fields.assignee ? text(item.row.values[fields.assignee]) : '';
   const names = usePeopleNames(items.map(assigneeOf).filter((id) => id !== ''));
-  const previewOf = (item: InboxLeadItem) => (fields.preview ? item.lastMessagePreview : null);
+  const preview = (item: InboxLeadItem) =>
+    fields.preview && item.lastMessagePreview ? <Preview text={item.lastMessagePreview} /> : null;
   // The button has no handler of its own: its press, also by keyboard, reaches the row's.
   const name = (item: InboxLeadItem, size: string) => (
     <button
       type="button"
+      dir="auto"
+      data-slot="inbox-lead-name"
       className={cn(
-        'min-w-0 break-words rounded-sm text-start outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        // A table cell does not wrap by itself.
+        'min-w-0 whitespace-normal break-words rounded-sm text-start outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
         size,
         item.unreadCount > 0 ? 'font-bold' : 'font-normal',
       )}
@@ -126,9 +148,7 @@ export function LeadList({
               {name(item, 'text-base')}
               <Unread count={item.unreadCount} />
             </div>
-            {previewOf(item) && (
-              <p className="truncate text-[13px] text-muted-foreground">{previewOf(item)}</p>
-            )}
+            {preview(item)}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-muted-foreground">
               {fields.channels && <Channels kinds={item.channels} />}
               <Person id={assigneeOf(item)} names={names} />
@@ -157,15 +177,14 @@ export function LeadList({
               className="cursor-pointer"
               onClick={() => onOpen(item.row.id)}
             >
-              {/* The one column that shrinks: its free text is cut, not the table widened. */}
-              <TableCell className={cn(CELL, 'w-full max-w-0')}>
+              {/* The one column that shrinks: its free text is cut, not the table widened. In a
+                  narrow column of a page it stays readable and the table scrolls sideways. */}
+              <TableCell className={cn(CELL, 'w-full min-w-48 max-w-0')}>
                 <div className="flex items-start gap-2">
                   {name(item, 'text-sm')}
                   <Unread count={item.unreadCount} />
                 </div>
-                {previewOf(item) && (
-                  <p className="truncate text-[13px] text-muted-foreground">{previewOf(item)}</p>
-                )}
+                {preview(item)}
               </TableCell>
               {fields.channels && (
                 <TableCell className={CELL}>

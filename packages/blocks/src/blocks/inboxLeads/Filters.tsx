@@ -28,9 +28,9 @@ function Chip({
       aria-pressed={pressed}
       aria-expanded={expanded}
       className={cn(
-        'h-8 rounded-full px-3.5 font-semibold max-md:h-11',
+        'h-8 rounded-full bg-card px-3.5 font-semibold max-md:h-11',
         pressed &&
-          'bg-foreground text-background hover:bg-foreground hover:text-background dark:bg-foreground dark:hover:bg-foreground',
+          'border-foreground bg-foreground text-background hover:bg-foreground hover:text-background dark:border-foreground dark:bg-foreground dark:hover:bg-foreground',
       )}
       onClick={onPress}
     >
@@ -83,6 +83,7 @@ function PersonSearch({ onPick, onClose }: { onPick(id: string): void; onClose()
         id={id}
         type="search"
         autoComplete="off"
+        className="max-md:h-11"
         placeholder={t('list.filter.search')}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
@@ -99,7 +100,9 @@ function PersonSearch({ onPick, onClose }: { onPick(id: string): void; onClose()
             className="justify-start max-md:h-11"
             onClick={() => onPick(person.id)}
           >
-            <span className="truncate">{person.name || person.id}</span>
+            <span dir="auto" className="truncate">
+              {person.name || person.id}
+            </span>
           </Button>
         ))}
     </div>
@@ -150,7 +153,8 @@ export function Filters({
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <fieldset className="-m-1 flex min-w-0 gap-2 overflow-x-auto p-1 md:flex-wrap">
+      {/* `relative`: the hidden legends scroll with the chips and do not widen the page. */}
+      <fieldset className="relative -m-1 flex min-w-0 gap-2 overflow-x-auto p-1 md:flex-wrap">
         <legend className="sr-only">{t('list.filter.label')}</legend>
         {channelKinds.length > 0 && (
           <Group label={t('list.filter.channel')}>
@@ -184,7 +188,9 @@ export function Filters({
                 expanded={searching}
                 onPress={() => setSearching((open) => !open)}
               >
-                {(person && names[person]) || t('list.filter.person')}
+                <span dir="auto" className="max-w-40 truncate">
+                  {(person && names[person]) || t('list.filter.person')}
+                </span>
               </Chip>
             )}
           </Group>

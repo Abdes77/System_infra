@@ -101,24 +101,44 @@ function Leads({
   // The filters come with the first answer and then stay: a change of one reads anew.
   const [answered, setAnswered] = useState(state !== 'pending');
   if (!answered && state !== 'pending') setAnswered(true);
-  // Where the last press of "Load more" started: "Try again" repeats it while nothing came.
-  const pressedAt = useRef(-1);
-  const more = () => {
-    pressedAt.current = items.length;
-    loadMore();
+  // A button that goes with its press must not leave the keyboard at the top of the page: the focus
+  // moves to the first row it brought, else to the row it stood under, else to the first filter.
+  const root = useRef<HTMLElement>(null);
+  const pressed = useRef<{ button: Element; rows: number } | null>(null);
+  const press = (run: () => void) => () => {
+    const button = document.activeElement;
+    pressed.current =
+      button && root.current?.contains(button) ? { button, rows: items.length } : null;
+    run();
   };
+  useEffect(() => {
+    const last = pressed.current;
+    if (!last || last.button.isConnected || (last.rows > 0 && loadingMore)) return;
+    pressed.current = null;
+    if (document.activeElement !== document.body) return;
+    const names = root.current?.querySelectorAll<HTMLElement>('[data-slot="inbox-lead-name"]');
+    const next =
+      names?.[last.rows] ??
+      names?.[last.rows - 1] ??
+      root.current?.querySelector<HTMLElement>('fieldset button');
+    next?.focus();
+  });
+  // The error may be that of a further page, also of one the hook reads by itself on coming back:
+  // reading the newest page again would not end it.
   const retry = () => {
     leads.refetch();
-    if (pressedAt.current === items.length) loadMore();
+    loadMore();
   };
 
   const filtered = Object.keys(kept).length > 0;
   const notSetUp = error?.refusal === 'inbox_not_bound' || error?.refusal === 'inbox_binding_stale';
-  const closed = state === 'error' && (notSetUp || error?.code === 'FORBIDDEN');
+  // Without a row on screen a failed read says so, whatever an earlier one had found.
+  const failed = state === 'error' || (state === 'success' && !!error && items.length === 0);
+  const closed = failed && (notSetUp || error?.code === 'FORBIDDEN');
   const shown =
     state === 'pending'
       ? 'loading'
-      : state === 'error'
+      : failed
         ? notSetUp
           ? 'notSetUp'
           : closed
@@ -127,6 +147,11 @@ function Leads({
         : items.length === 0
           ? 'empty'
           : 'list';
+  const notice = notSetUp ? (
+    <NotSetUp mayCustomize={inbox.mayCustomize} />
+  ) : (
+    <LoadError onRetry={press(retry)} />
+  );
   const first = state === 'pending' && !answered && !filtered;
 
   const loading = (
@@ -145,7 +170,7 @@ function Leads({
     );
   }
   return (
-    <section {...frame} data-state={shown} className="flex min-w-0 flex-col gap-3">
+    <section {...frame} ref={root} data-state={shown} className="flex min-w-0 flex-col gap-3">
       {heading && <h2 className="font-semibold text-lg break-words">{heading}</h2>}
       {!closed && (
         <Filters
@@ -156,26 +181,28 @@ function Leads({
         />
       )}
       {shown === 'loading' && <div role="status">{loading}</div>}
-      {shown === 'notSetUp' && <NotSetUp mayCustomize={inbox.mayCustomize} />}
       {shown === 'noRight' && <NoRight />}
       {shown === 'empty' && (
         <Empty
-          text={t(filtered ? 'list.emptyFilter' : 'list.empty')}
+          // Pages without a lead may be followed by one with some.
+          text={t(hasMore ? 'list.emptySoFar' : filtered ? 'list.emptyFilter' : 'list.empty')}
           action={
-            filtered ? { label: t('list.clearFilters'), onPress: () => setFilter({}) } : undefined
+            filtered
+              ? { label: t('list.clearFilters'), onPress: press(() => setFilter({})) }
+              : undefined
           }
         />
       )}
       {shown === 'list' && <LeadList items={items} fields={fields} phone={phone} onOpen={onOpen} />}
-      {(shown === 'error' || (error && state === 'success')) && <LoadError onRetry={retry} />}
-      {state === 'success' && hasMore && (
+      {error && state !== 'pending' && shown !== 'noRight' && notice}
+      {(shown === 'list' || shown === 'empty') && hasMore && (
         <Button
           type="button"
           variant="outline"
-          className="self-center max-md:h-11"
+          className="self-center aria-disabled:opacity-50 max-md:h-11"
           aria-disabled={loadingMore}
           aria-busy={loadingMore}
-          onClick={more}
+          onClick={press(loadMore)}
         >
           {t('list.loadMore')}
         </Button>

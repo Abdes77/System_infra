@@ -3304,6 +3304,7 @@
       "loadMore": "Load more",
       "empty": "No messages yet. New messages from customers appear here.",
       "emptyFilter": "No lead matches these filters.",
+      "emptySoFar": "No lead found so far. Load more to look further.",
       "clearFilters": "Clear filters",
       "filter": {
         "label": "Filters",
