@@ -1,0 +1,20 @@
+# TIMPS1 · Notes for the closing report
+
+**Deploy:** migrations 4000 to 4005 (4005 with S08a), additive; the two optional variables of S10c with their defaults; about 1 GB of free memory for the import job's process (measured: peak 820 MB of the whole test process, 711 MB of it there
+before the read; a read adds 160 to 260 MB), else 500,000 cells and 100,000 rows. Nothing is visible while `intake.core` is off. Never say that a migration or deployment was done on the strength of GitHub's jobs.
+
+**For later tracks**
+- TIMPS (load): `savePlan` checks no plan and does not check tables and rights again: run `checkPlan` at the load. `intake.load` must clear `asked_at` when it moves a run without `moveRun` or `saveCursor` (review of S10a).
+  Notes in the reports of S09b: `knownOf` cut over 254 signs, the preview must check `ledgerOf`, clear `result`, a link to another type. A foreign fixed currency must reach the import mark unconverted.
+- TIMPS2: attack cases for the weak spot of the undo id in `importMarkOf`.
+- TINT (`integrations.plan`) and T09E (`webhooks.fanout`): the exact line that calls `isQuiet` is in `autobuild/reports/TIMPS1S09a.md`.
+- TIMPC: must not reveal a hidden field or type when a new key collides with it. TIMPP: the lines marked `// TIMPP:`.
+- Screens: when a file fails after its table was emptied, the old rows are gone and the person must be told (`replaced`, `rowsAfter` 0); a plan's currency that is not the workspace's is shown (FINDINGS TIMPS1-F2).
+
+**Known limits, not repaired**
+- Limits of one file below the design's (FINDINGS TIMPS1-F1, for the owner). Cells are counted while the file is read, not before.
+- Open projects of a member who left still count to the workspace's limit. The staff archive export still holds the bytes of source files not yet dropped. Raw files may be swept sooner than 30 days after a restore to an old point.
+- The swap time of a restore with very many staged tables was not measured. That `packages/api-contract` uses `@erp/intake` for types only is held by no check. `addSourceInfo` replaces pages but removes none (readers go by `run_id`).
+- `load.start` in the review of S03. K1's suite is close to its limit of 240 s.
+
+**To write in the report:** Q40.101 half done (see HANDOVER.md); every full verify with its seconds; my merge 981ae1a4e left `uses.test.ts` U-16 red until S07; whether `fingerprint` was changed (no, fixtures only).
