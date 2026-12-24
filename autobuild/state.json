@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "4647de85105bed9f1082f0a5c24346b6d13fc5d4",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-24T03:34:57Z"
   },
   "steps": {
@@ -132,7 +132,7 @@
     "TUI19S15",
     "TUI19S16"
   ],
-  "watchdog": "trig_01TUpdU1VVdfrUo1t9gUoQCM",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:20:42Z",
-  "taken_over_at": "2026-12-24T01:37:42Z"
+  "taken_over_at": "2026-12-24T03:34:59Z"
 }
