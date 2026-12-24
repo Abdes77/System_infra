@@ -1,67 +1,50 @@
-# TIMPVNS06 · Harden
+# TIMPVNS06 · The made-up Notion: the odd tables and what is expected of them
 
 ## Gate note
 
-`pg_ctlcluster 16 main start`, then `node tools/db/ensure.mjs`. The gate wants a passing test in each describe `H1` to `H14`, all tests of both test folders, the figures, the report's table, the types, the files outside the track and the phases, run as
-`(node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint; b=$?; wait $a && test $b = 0)` and `node tools/verify.mjs --only check`. Then the full verify **once, last, in the background, to its end** (20 to 70 minutes; wait at most ten minutes on one command), with nothing beside it:
+`pg_ctlcluster 16 main start`, then `node tools/db/ensure.mjs`. The gate wants a passing test in every describe named under "Done when" and in those of notion-fake.test.ts, a type check, no file outside the track, and the phases `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. **No full `pnpm verify`
+in this step**: the full run of TIMPVNS07 covers it, and its gate looks for your test file.
 
-```
-mkdir -p .tmp && git hash-object packages/server/src/connectors/types/index.ts packages/server/src/connectors/types/notion.ts packages/config/src/features.ts packages/i18n/locales/en.json packages/i18n/locales/ar-XB.json packages/api-contract/test/contract.test.ts packages/server/test/connectors/registry.test.ts > .tmp/notion-verify-TIMPVNS06.sha
-pnpm exec tsx tools/db/prune-test-tenants.mjs --all
-taskset -c 0-2 pnpm verify
-cp .tmp/verify/vitest.json .tmp/notion-verify-TIMPVNS06.json
-```
-
-Write `Verify: exit 0 in <s> s` at the start of a line of your report, only if that was its exit code. If only tests outside the track fail by time, run them alone, repeat the run once, name both runs; a second failure is reported (`STATUS: BLOCKED`), never repaired by a raised limit.
-
-**Reviewer.** Independent: you saw neither the code being written nor these attacks. Read connector and source as someone with a Notion account who wants another host, another path, another tenant's data, an endless read, a leaked token, or a table that is short without a word. Write your own attacks first, then compare with H1 to H14. A change to the connector asks for a new full run.
+**Reviewer.** Every expected cell and notice was to be written by hand from the rules, not taken from what the code gives. Work out ten of them yourself, first those of cuts, dates, formulas and currencies. A place where the rule and notion-cells.ts differ is a finding against one of them: say which.
 
 ## Outcome
 
-Fourteen groups of attacks were tried by tests that stay. What broke is repaired, what remains is named as a known limit.
+The fake holds one table for each odd thing Notion does, with the cells and counts a right source gives. TIMPVNS07 is built against it.
 
 ## Read
 
-- all files of the track; autobuild/reports/TIMPVNS01.md to TIMPVNS05.md with their reviews; packages/server/test/intake/sources/harden.test.ts (A1 to A8: the pattern); docs/THREAT_MODEL.md, the part on connectors
-- kit.ts leaves untried: cursors of `objects`, `fields`, `users`; hostile ids in `objects` and `fields`; a column renamed or deleted; the token in **keys** (Notion's column names are keys); a refusal or fault on the second call of a page
+- autobuild/reports/TIMPVNS01.md, headings "Notion facts" (value shapes) and "Not stated"; the brief autobuild/steps/TIMPVNS04.md, "Interfaces" (the rules for cells); of autobuild/steps/TIMPVNS07.md the parts "read", "objects", "fields"
+- fakes/notion.ts and notion-fake.test.ts; kit.ts lines 60 to 195 and the case `notices` (line 1664)
 
 ## Owns
 
-- packages/server/test/intake/sources/notion-harden.test.ts (new)
-- repairs in connectors/types/notion.ts, intake/sources/notion.ts, notion-window.ts, notion-cells.ts, fakes/notion.ts and their tests, each with a test here; `- TIMPVNS06:` lines in docs/DECISIONS.md
+- packages/server/test/intake/sources/fakes/notion.ts, added tables and, where a shape is missing, the protocol for it; packages/server/test/intake/sources/notion-fake-tables.test.ts (new); `- TIMPVNS06:` lines in docs/DECISIONS.md
+- repairs in notion-cells.ts with a test in notion-cells.test.ts, when the rules and the code differ (`Cell changes:` in the report)
 
 ## Do not change
 
-The kit, cases, runner, `call.ts`, egress, other sources. A hole there is a finding for the orchestrator with file and line.
+The kit, its cases, the protocol's strictness, the largest table.
 
 ## Interfaces
 
-Each group is one outermost describe, `H1 …` and so on. Assert codes, handed requests and the ids that came, not only that something failed.
+Each table has 2 to 40 rows, a `since` of its own that names some of them, and `raw` (the kit asks it of every table, also of those below that are only there for the lists).
 
-- **H1 windows at real size.** The default rule with a limit of 10,000: 3,000, 9,999 and 10,000 rows in one minute at the start, middle and end; 10,001 is `refused`. The longest cursor of ours; the 250,000 rows of an object are not used up by held rows.
-- **H2 the end.** Contradicting ends of the page call at every page of a read: only `has_more: false` with a complete status ends it. `incomplete` on every page of a capped result, and only on the last.
-- **H3 rows that move.** Trash the row behind a cursor, with a vendor that answers 400 and one that goes on quietly; make rows in the minute being read; edit rows; two reads of changes one after the other with edits between: together nothing is missing.
-- **H4 columns that change** between two pages: renamed, two names swapped, retyped, deleted (400, and just absent), deleted and made again under the old name, a related table no longer shared. No value in a wrong column, no endless repeat: two reads in a row end.
-- **H5 hostile ids.** `../users`, `%2e%2e`, a foreign address, `{{secret:token}}`, a UUID with a line break or `/query` behind it, as data source, database, parent, page, relation and property ids, through `objects`, `fields`, `users` and `read`. No request is formed by them; one odd column costs one column.
-- **H6 values that go into the next request.** `next_cursor` and `created_time` as an object, a list, a placeholder, `[secret]`, 100,000 characters, a time with a tail, years ahead; our own cursor with each member replaced, also those of `objects`, `fields` and `users`, and a cursor of one table used for another. Generated bodies stay within the exact shape.
-- **H7 the second call of a page.** On property values: foreign `next_url`, repeated cursor, items of another property, 401, 403, 404, 429, 500, a hang, an empty 204; on the second group of a wide table the same.
-- **H8 cuts at 25.** 25, 26, 27 people, links and mentions, one list of 5,000, four cut columns in each of 100 rows: cells plus notices equal the truth, and the same page read twice is equal.
-- **H9 secrets.** The token as column name, option name, property id, title, workspace name, `next_cursor`, `request_id` and message; signed file addresses (`X-Amz-`, `expiry_time`) in files, icon, cover and in a rollup of files. In no cell, field, label, notice, code, log or audit row. Two columns whose names both become the cleaned text both stay. (`\u` escapes: the known limit TIMPV1-F2, check only that it is unchanged.)
-- **H10 lists.** One table from search, from its database and on two search pages; ids with and without hyphens; three data sources with equal or empty names; unreadable and odd parents; 3,000 tables (`too_many_tables`); 5,000 pages; a search that shifts; an empty 204 on page 2. Each table once; questions and calls are bounded.
-- **H11 size.** 100,000 names in `properties` of a table and of a row, 65 levels in a rollup, 100,000 options, numbers beyond 2^53, a 4 MB answer: `bad_answer` or `too_large`, with the work bounded (trap objects as in A8).
-- **H12 refusals and time.** 400 with the code `rate_limited`, 406, 409, 414, 502, 503, 504, 529; `Retry-After` of `-5`, `1e9`, a date, 100 KB; 429 for ever ends as the runner says; 403 and 404 after page 1; a query that is slow in proportion to `page_size` goes on with fewer rows, one that is slow for one row ends. At most 180 calls in any 60 s of the kit's clock for one read.
-- **H13 people, dates, formulas.** `name: null`, a user without `person`, a group, a guest, 403 on users while rows are read; a zone name without offset, an end without a start, 30 February; a formula that changes its type from row to row.
-- **H14 tenant and switch.** The feature off, the connection removed between two calls of one page, a connection of another tenant, two connections read in turn: no state is shared between them.
+- `Projects`, a database with three data sources, two of the same name and one with an empty name; one database that answers 404 while its data source is found by search; a data source whose parent is a page; a search page that repeats a data source of the page before; a table that search does not name and only a page in it shows (`parent.data_source_id`)
+- **every column type** of "Notion facts" with empty, long (over 2,000 characters), right-to-left, emoji and `|` values; two options of one name; a date, one with a time and offset, one with an end; the number formats `euro`, `dollar`, `krona`, `bitcoin`; an unknown column type
+- column names `id`, `created_time`, `Due` (date) beside `Due (end)`, `__proto__`, an empty name, two that differ by case; ids that are encoded (`%3AUP%3C`, `f%5C%5C%3Ap`, one with `%2F`, one with `!`), and by option one that no rule takes (`%2e%2e`)
+- **cuts at 25:** a relation with 26 and one with 60 links, `has_more: true` and only 25 of them in the row; 25 people, exactly, and 27 cut to 25 without a sign; a group and a bare id among people; the property endpoint has the whole lists, in pages of `page_size`. More of them on one page than there are calls, so that some stay cut
+- a relation to a table that is not shared: its column is left out of the schema; one whose target is shared; a rollup whose relation is left out; a formula of each type, `unsupported`; a rollup `array`, `incomplete` on the property endpoint
+- a wide table of 130 properties (two groups) with a crowded minute of 12 rows; archived rows; by option a row with `in_trash: true`, a `data_source` between the rows, a page without `properties`
+- users: a person with e-mail, one without, `name: null`, a bot; pages outside databases (3) in the search for pages
 
-Known limits to name, if they still hold: `Retry-After` and `public_api_request_blocked` are not visible; two reads at once share one budget; lists have no pace of their own (`Paged` has no `waitMs`); a formula over more than 25 links counts 25; a relation to a table that is not shared shows only through a rollup; changes of formulas, rollups and the other side of a relation move no time; exactly 10,000 rows in one
-minute with later rows are refused; a 503 of a slow query is waited for at the same size.
+**Filler rows come from a loop without `cells`.** Hand-written `cells` stand on the named odd rows only, at least one for each column. **`notices` are the sums of the pages of rows only**, each `{ code, object, column?, count }` with `object` the table's key and `column` its column name, and a comment that says which rows make it. Notices of the
+lists (`pages_outside`, `bots_left_out`, `relation_hidden`, `computed_columns`, …) do **not** belong there: the kit counts only those of `read`. They are exported as `listNotices`, by list, for the tests of TIMPVNS07.
 
 ## Done when
 
-- describes `H1` to `H14` pass, and every test of packages/server/test/intake/sources and packages/server/test/connectors
-- the report has `## Looked at` with one row `| H1 | what was tried | result |` each, `## Findings` with severity, repair and test, `Known limits:`, and the line `Open at high: 0`
-- KIMP20 to KIMP22 are unchanged at 0; types, phases, files outside the track, last the full run
+- describes `tables` (what the lists and schemas show), `odd rows`, `cuts`, `wide`, `expected`; `expected` checks that every column has a cell in at least one row, that every notice's column exists, and that `rowOf` of notion-cells.ts gives the hand-written cells for the rows that need no further call
+- the tests of TIMPVNS02 pass unchanged; type check, files outside the track and phases pass
 
 ## Out of scope
 
-A live call; the token in `\u` escapes; repairs in files of TIMPV1.
+The source; the kit's cases.

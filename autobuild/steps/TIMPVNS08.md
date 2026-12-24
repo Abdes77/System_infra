@@ -1,58 +1,60 @@
-# TIMPVNS08 · Documents
+# TIMPVNS08 · Harden
 
 ## Gate note
 
-Only documents change, so no full `pnpm verify`; `node tools/verify.mjs --only check` must pass, and the live test must still stop at the terms (`node tools/db/ensure.mjs` first). Sections are added at the end of a file, or after the last line of the list named; no line of another track is changed or removed (the gate compares with the last commit of TIMPVNS07). Nothing is added to autobuild/UI_DEFERRED.md or
-docs/OPEN_QUESTIONS.md.
+`pg_ctlcluster 16 main start`, then `node tools/db/ensure.mjs`. The gate wants a passing test in each describe `H1` to `H14`, all tests of both test folders, the figures, the report's table, the types, the files outside the track and the phases, run as
+`(node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint; b=$?; wait $a && test $b = 0)` and `node tools/verify.mjs --only check`. **No full `pnpm verify` in this step**: only files of the track change here, their tests run in the gate, and the full run of TIMPVNS09 covers the step; its gate looks for your test file.
 
-**Reviewer.** Read each sentence against the code, and the terms line against the vendor's page. The line must be plain for someone who is no lawyer and must not promise that the use is allowed. Rerun only the check, and only if you changed something.
+**Reviewer.** Independent: you saw neither the code being written nor these attacks. Read connector and source as someone with a Notion account who wants another host, another path, another tenant's data, an endless read, a leaked token, or a table that is short without a word. Write your own attacks first, then compare with H1 to H14. After a change: the tests of both folders and the phases.
 
 ## Outcome
 
-Someone who did not build this can switch it on, knows what was never tried against Notion, and meets the question of the terms first.
+Fourteen groups of attacks were tried by tests that stay. What broke is repaired, what remains is named as a known limit.
 
 ## Read
 
-- autobuild/SPEC.md; autobuild/reports/TIMPVNS01.md to TIMPVNS07.md with their reviews; docs/DECISIONS.md section "Final build, track TIMPVN"
-- packages/server/src/connectors/types/notion.ts, packages/server/src/intake/sources/notion.ts, notion-window.ts, notion-cells.ts: the code wins over a report
-- docs/HUMAN_TODO.md section "Connected platforms: Pipedrive (track TIMPV1)" and item 12.TIMP-1; docs/ARCHITECTURE.md section "Reading from a connected platform (track TIMPV1)"; the last section of docs/BUILD_REPORT.md; docs/design/part-40-vendors/notion.md section 6
+- connectors/types/notion.ts and, in intake/sources, notion.ts, notion-window.ts, notion-cells.ts, notion-ids.ts; the exports and options of fakes/notion.ts; the names of the tests in notion*.test.ts; of the reports TIMPVNS01 to TIMPVNS07 only what they call deviations, open or not stated, and the findings of their reviews; packages/server/test/intake/sources/harden.test.ts (A1 to A8: the pattern); docs/THREAT_MODEL.md, the part on connectors
+- kit.ts leaves untried: cursors of `objects`, `fields`, `users`; hostile ids in `objects` and `fields`; a column renamed or deleted; the token in **keys** (Notion's column names are keys); a refusal or fault on the second call of a page
 
 ## Owns
 
-docs/ARCHITECTURE.md, docs/BUILD_REPORT.md, docs/HOWTO.md (one row), docs/HUMAN_TODO.md; `- TIMPVNS08:` lines in docs/DECISIONS.md
+- packages/server/test/intake/sources/notion-harden.test.ts (new)
+- repairs in connectors/types/notion.ts, intake/sources/notion.ts, notion-window.ts, notion-cells.ts, notion-ids.ts, fakes/notion.ts and their tests, each with a test here; `- TIMPVNS08:` lines in docs/DECISIONS.md
 
 ## Do not change
 
-Everything else. The head of connectors/types/notion.ts names the terms already; if it is wrong, say so in the report.
+The kit, cases, runner, `call.ts`, egress, other sources. A hole there is a finding for the orchestrator with file and line.
 
 ## Interfaces
 
-**HUMAN_TODO**, a section `## Connected platforms: Notion (track TIMPVN)` after the one of Pipedrive's group. Each item starts at the line's beginning with `- [ ]` and has a `Confirm:` line. The first item begins exactly `- [ ] **TIMPVN-1 (owner, first): the terms.**` (a space behind the id): the live test looks for that line.
-1. **TIMPVN-1 (owner, first): the terms.** Say in plain words, with the address `https://www.notion.so/Developer-Terms-ba4131408d0844e08330da2cbb225c20`, "last updated 2 April 2026" and the day it was read: clause **3.1(l)** forbids asking for or receiving customers' tokens, and a customer pasting a token into our app is just that; clauses **3.1(c)** and
-   **3.1(h)** forbid using the interface to compete with Notion. On that text the entry with a pasted token **must not be switched on** without a decision of the owner or a lawyer. A sign-in (TIMPVO) would answer 3.1(l) but not (c) and (h). Until the line is ticked: no account, no app, no token, no live check, `intake.notion` stays off for everyone. **Importing Notion's
-   export file does not depend on this.** Refer to 12.TIMP-1. `Confirm:` a yes or no as an `OWNER:` line of docs/DECISIONS.md; tick the line only on a yes; on a no the key stays off for good
-2. **TIMPVN-2** (only after a yes): a test workspace with the test data of section 6 of the note, and an internal integration with **read content** and **user information with e-mail** only, no write, no comments; its token
-3. **TIMPVN-3** (after 2): `INTAKE_NOTION_TOKEN` set outside the repository, `pnpm db:setup`, `pnpm test:live intake-notion`; it reads and prints counts; revoke the token afterwards
-4. **TIMPVN-4** (Claude, with 3): the facts no page states, copied from "Not stated" in short; each is then ticked in the head of the file it concerns, or the code corrected
-5. **TIMPVN-5** (only after 1, 3 and 4, and after TIMPVH is in main): grant `connectors.core` and `intake.notion` to one test workspace, then to customers. Tell a customer to share the parent page **and every related table** with the integration
+Each group is one outermost describe, `H1 …` and so on. Assert codes, handed requests and the ids that came, not only that something failed. **Do not repeat what a test of TIMPVNS03 to TIMPVNS07 proves**: cite that test by name in `## Looked at` and spend the time on what is new; each group has at least one new attack in this file.
+Each `it` takes under one second alone (vitest stops it at 5 s, and docs/HOWTO.md "Keep pnpm verify under its limit" forbids to raise that or cut rounds later).
 
-**ARCHITECTURE** `## Reading from Notion (track TIMPVN)`; point to "Reading from a connected platform (track TIMPV1)" and do not repeat it: the connector and its fixed requests, how tables are found and why the list may lack one, columns and cells with our keys, the window rule and why no row is lost or repeated, groups of columns, values cut at 25, changes, every
-notice with what it means to a person, every code, the known limits of TIMPVNS06. For TIMPVW: it paces the lists itself (`Paged` has no `waitMs`), `not_allowed` of `users` does not stop an import, and `computed_columns` means "changes may be missing".
+- **H1 windows at real size.** Through the runner, one or two cases only: a minute of 3,000 rows between others, limit 10,000. The rest on notion-window.ts with rows in memory (its `real size` has the borders: 9,999 anywhere and 10,000 in the last minute whole; 10,000 at the start or in the middle, and 10,001 anywhere, `refused`). The longest cursor of ours; held rows do not use up the 250,000 rows of an object.
+- **H2 the end.** Contradicting ends of the page call at every page of a read: only `has_more: false` with a complete status ends it. `incomplete` on every page of a capped result, and only on the last.
+- **H3 rows that move.** Trash the row behind a cursor, with a vendor that answers 400 and one that goes on quietly; make rows in the minute being read; edit rows; two reads of changes one after the other with edits between: together nothing is missing.
+- **H4 columns that change** between two pages: renamed, two names swapped, retyped, deleted (400, and just absent, also in a table of a name and one more column), deleted and made again under the old name, a related table no longer shared. No value in a wrong column, no endless repeat: two reads in a row end.
+- **H5 hostile ids.** `../users`, `%2e%2e`, a foreign address, `{{secret:token}}`, a UUID with a line break or `/query` behind it, as data source, database, parent, page, relation and property ids, through `objects`, `fields`, `users` and `read`. No request is formed by them; one odd column costs one column.
+- **H6 values that go into the next request.** `next_cursor` and `created_time` as an object, a list, a placeholder, `[secret]`, 100,000 characters, a time with a tail, years ahead; our own cursor with each member replaced, also those of `objects`, `fields` and `users`, and a cursor of one table used for another. Generated bodies stay within the exact shape.
+- **H7 the second call of a page.** On property values: foreign `next_url`, repeated cursor, items of another property, 401, 403, 404, 429, 500, a hang, an empty 204; on the second group of a wide table the same.
+- **H8 cuts at 25.** 25, 26, 27 people, links and mentions, one list of 5,000, four cut columns in each of 100 rows: cells plus notices equal the truth, and the same page read twice is equal.
+- **H9 secrets.** The token as column name, option name, property id, title, workspace name, `next_cursor`, `request_id` and message; signed file addresses (`X-Amz-`, `expiry_time`) in files, icon, cover and in a rollup of files. In no cell, field, label, notice, code, log or audit row. Two columns whose names both become the cleaned text both stay. (`\u` escapes: the known limit TIMPV1-F2, check only that it is unchanged.)
+- **H10 lists.** One table from search, from its database and on two search pages; ids with and without hyphens; three data sources with equal or empty names; unreadable and odd parents; 3,000 tables (`too_many_tables`); 5,000 pages; a search that shifts; an empty 204 on page 2. Each table once; questions and calls are bounded.
+- **H11 size.** 100,000 names in `properties` of a table and of a row, 65 levels in a rollup, 100,000 options, numbers beyond 2^53, a 4 MB answer: `bad_answer` or `too_large`, with the work bounded (trap objects as in A8).
+- **H12 refusals and time.** 400 with the code `rate_limited`, 406, 409, 414, 502, 503, 504, 529; `Retry-After` of `-5`, `1e9`, a date, 100 KB; 429 for ever ends as the runner says; 403 and 404 after page 1; a query that is slow in proportion to `page_size` goes on with fewer rows, one that is slow for one row ends; a 503 at every size ends as the runner says. At most 180 calls in any 60 s of the kit's clock for one read.
+- **H13 people, dates, formulas.** `name: null`, a user without `person`, a group, a guest, 403 on users while rows are read; a zone name without offset, an end without a start, 30 February; a formula that changes its type from row to row.
+- **H14 tenant and switch.** The feature off, the connection removed between two calls of one page, a connection of another tenant, two connections read in turn: no state is shared between them.
 
-**HOWTO**, table "Commands": one row `pnpm test:live intake-notion` after the one of `intake-pipedrive`, with the two locks.
-
-**BUILD_REPORT** `## Final build, track TIMPVN`: the steps TIMPVNS01 to TIMPVNS08 with results; KIMP20, KIMP21, KIMP22 and K6 with readings; the commands that prove it; `Not verified` (nothing was checked against Notion, the open facts); the terms in one sentence with 3.1(l); `Deploy: nothing to migrate, one optional variable`; `Frozen clauses changed: none`.
-
-**Screens owed**, a heading `## Screens owed` in your report autobuild/reports/TIMPVNS08.md with at least four rows `| TIMPVN | TIMPVNS08 | <screen> | <what it needs> |`: Notion in the picker; its token form or sign-in, with the words on what to share; the list of tables with what was left out; the words for each notice and code. No screen exists before TIMPVW, so none is built here.
+Known limits to name, if they still hold: the wait and the reason a 429 gives are readable by `readError` but dropped by the runner (run.ts, a finding for the orchestrator); two reads at once share one budget; lists have no pace of their own (`Paged` has no `waitMs`); **a row put into Notion's trash never shows up in a read of changes**: queries leave it out, so only a full read and a comparison of ids finds
+it; changes of formulas, rollups and the other side of a relation move no time; two edits of one row within one minute, between two groups of a wide table, are not seen (the next read of changes repairs the row); a wide table whose ties come in another order per group is refused; a formula over more than 25 links counts 25; a relation to a table that is not shared shows only through a rollup; the list
+of tables can be short; exactly 10,000 rows in one minute with later rows are refused.
 
 ## Done when
 
-- the sections exist, TIMPVN-1 is the first item of its section and unticked, and names the three clauses, address and date, the token entry that must not be switched on, and the file import
-- `INTAKE_NOTION_TOKEN=none pnpm test:live intake-notion` still says that the terms are not answered
-- every sentence agrees with the code, and no fact is given as checked against Notion
-- no line of another track is removed; the track's commits touch no file outside its own
-- `node tools/verify.mjs --only check` exits 0
+- describes `H1` to `H14` pass, and every test of packages/server/test/intake/sources and packages/server/test/connectors
+- the report has `## Looked at` with one row `| H1 | what was tried | result |` each, `## Findings` with severity, repair and test, `Known limits:`, and the line `Open at high: 0`
+- the figures of KIMP20 to KIMP22 are unchanged at 0; types, files outside the track, phases
 
 ## Out of scope
 
-Code, tests, docs/THREAT_MODEL.md (what belongs there is named in the report for the orchestrator).
+A live call; the token in `\u` escapes; repairs in files of TIMPV1.

@@ -3,15 +3,15 @@
 Reading the databases a person shares from Notion.
 
 The design is `docs/design/part-40-sources.md` (called "the design" here), part of `docs/design/part-40.md`. Step ids are
-`TIMPVNS01` to `TIMPVNS05`. No migration, no online step. Branch
+`TIMPVNS01` to `TIMPVNS10` (`autobuild/plan.json`; changes against the first spec: "Changed by the plan" below). No migration, no online step. Branch
 `claude/final-build-timpvn`. **Needs in `main`:** TIMPV1. The chain rules are
-`autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
+`autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`; the gates follow `autobuild/CHAIN_C.md`, differences 5 and 8.
 
 ## Where the track starts
 
 - `packages/server/src/intake/sources/` holds the interface, the runner and the exemplar `pipedrive.ts`; `packages/server/test/intake/sources/` holds the kit. Read them first: this track adds a vendor the same way and changes none of them.
 - Connectors: `docs/HOWTO.md`, "Add a connector" and "Add a connector with OAuth". Labels are in the client's catalog, not in the file point 4 names (design section 2).
-- Shared files get added lines only: `connectors/types/index.ts`, `intake/sources/index.ts`, `packages/config/src/features.ts`, the two catalogs, the list in `packages/server/test/connectors/registry.test.ts`. Other vendor tracks run at the same time; a merge keeps both sides.
+- Shared files get added lines only: `connectors/types/index.ts`, `intake/sources/index.ts`, `packages/config/src/features.ts`, the two catalogs, the lists in `packages/server/test/connectors/registry.test.ts`, `packages/server/test/intake/sources/registry.test.ts` and `packages/api-contract/test/contract.test.ts`. Other vendor tracks run at the same time; a merge keeps both sides.
 - The vendor's npm client may be read for the shape of answers, never used for a call (part 40, M13; builder rule 14). No n8n, no Nango. A copied type file gets its `THIRD_PARTY.md` row.
 - The check `no-crm-code` refuses the words deal, contact, company and companies in code and strings of `packages/*/src` (plurals `deals` and `contacts` and names such as `deal_id` pass). Never build such a word from parts (design S9).
 - If TIMPVH is in `main`, every `import_*` operation sets `sources: ['import']` (design 6.5).
@@ -26,7 +26,7 @@ The design is `docs/design/part-40-sources.md` (called "the design" here), part 
 - **Q40.279 What changed.** By the filter `last_edited_time` on or after, sorted by `created_time`. The vendor cuts times to the minute: the five minutes of design section 4 cover it.
 - **Q40.280 Limits.** 180 calls in 60 s; 429 and 529 are waits. A query that ends at 10,000 rows with `request_status` `incomplete` goes on in a new window from the last `created_time` seen (never `last_edited_time`: rows move while people work). If more than 10,000 rows share one minute the object stops with `refused`, never as if complete. `waitMs` is returned before the limit is hit; a refusal gives the right `SourceErrorCode`.
 - **Q40.281 The fake and the proof.** `packages/server/test/intake/sources/fakes/notion.ts` with made-up data (at least three full pages of the largest object at the page size the source asks for, empty values, long text, odd characters, options, references, rows with one time stamp), written from the checked facts and before the source; it checks the sign-in, refuses unknown paths and behaves as the vendor does at its limits. The kit's standard cases and attack cases (design section 5) all pass for every entry.
-- **Q40.282 Live check and documents.** `packages/server/test/live/intake-notion.live.test.ts` (skipped without its variables); lines in `docs/HUMAN_TODO.md`: the terms line, first; then an internal integration in a test workspace with read capabilities only, and its token; the screens in `autobuild/UI_DEFERRED.md`; `docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `.env.example` where a variable is new.
+- **Q40.282 Live check and documents.** `packages/server/test/live/intake-notion.live.test.ts` (skipped without its variables); lines in `docs/HUMAN_TODO.md`: the terms line, first; then an internal integration in a test workspace with read capabilities only, and its token; the screens owed in the report of the documents step (not in `autobuild/UI_DEFERRED.md`); `docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `.env.example` where a variable is new.
 
 ## KPIs of this track
 
@@ -63,18 +63,19 @@ None.
 
 The platform in the picker, its sign-in and its list of objects (design section 8).
 
+## Changed by the plan
+
+No requirement and no KPI target is weaker. What differs, and why:
+
+- **Q40.282, screens:** listed in the report of TIMPVNS10, since CHAIN_D difference 5 forbids new rows in `autobuild/UI_DEFERRED.md`.
+- **Q40.282, terms:** the live test also stays locked until the terms line TIMPVN-1 in `docs/HUMAN_TODO.md` is ticked: clause 3.1(l) of Notion's Developer Terms (2 April 2026) forbids receiving end users' tokens, 3.1(c) and (h) competing use.
+- **Q40.280, `waitMs`:** none is returned. Notion says nothing of what is left before the limit is hit, and the runner drops what a refusal says. The pace (350 ms between calls) keeps one read under 180 calls in 60 s, so the limit is not hit by it; after a 429 or 529 the runner waits.
+- **Q40.280, windows:** a new query starts at the last minute of almost every page, not only when a query ends `incomplete`, because rows of a border minute would otherwise come twice, which KIMP20 and the kit refuse. More than 10,000 rows in one minute are `refused`, as asked; exactly 10,000 with later rows behind them are refused too, since the answer cannot be told apart.
+- **Q40.279:** rows in Notion's trash never come from a query, so a read of changes cannot show them; named as a known limit for TIMPVW.
+- **Ten steps in place of five:** facts, fake, connector, cells, window rule and odd tables are small steps a cheaper model can build; source and hardening stay on the strong one.
+- **Gates:** build steps run their own tests and the phases; full `pnpm verify` runs in TIMPVNS03, TIMPVNS07 and TIMPVNS09 and at the closing, through `autobuild/steps/gate.mjs`. The acceptance suite `verify` stops at 1,000 s and a full run needs more here, so the proof of a full run replaces it; no limit is raised.
+- **Models:** haiku, sonnet, opus. `autobuild/CHAIN.md` step 3 names four tiers, but the retry ladder would start the fourth, which this track's rules do not allow.
+
 ## Step outline
 
-Tier and effort are suggestions. "Independent" means an agent that did not see the work; where the
-house rule asks for Fable, the line goes to `autobuild/FABLE_OWED.md`. The gates follow
-`autobuild/CHAIN_D.md`.
-
-| Step | Title | Kind | Produces | Build | Review | Covers |
-| --- | --- | --- | --- | --- | --- | --- |
-| TIMPVNS01 | What exists; the vendor facts; the fake | test | Q40.275 in the report; the fake and its fixtures, failing cases for the source | opus, high | opus, high | Q40.275, Q40.281 |
-| TIMPVNS02 | The connector | build | The connector file, features, labels, the lines in the shared lists; one case per operation, refusals, no secret in an answer | opus, high | opus, high | Q40.276, Q40.280 |
-| TIMPVNS03 | The source | build | Objects, fields, reading, what changed; KIMP20 to KIMP22 pass | opus, high | opus, high | Q40.277 to Q40.280 |
-| TIMPVNS04 | Harden | harden | The review reads connector and source as an attacker with a vendor account (hosts, paths, cursors, scopes, endless reads, secrets); repairs with a test each | opus, high | opus, high, independent | Q40.275 to Q40.281 |
-| TIMPVNS05 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPIs in the report; Q40.282 | sonnet, medium | sonnet, medium | all |
-
-Order: as numbered.
+The steps, their order, models, reviews and checks are in `autobuild/plan.json`; the briefs are in `autobuild/steps/`.

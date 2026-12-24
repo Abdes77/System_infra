@@ -6,7 +6,7 @@ No code and no full `pnpm verify` in this step. The gate looks for the headings 
 `node tools/verify.mjs --only check`.
 
 **Reviewer.** Open the vendor's pages yourself (they are public, also as `.md`) and compare at least ten rows, first those marked "decides code" below. A fact without its page, or a "not stated" that a page does state, is a
-finding. Then read "Plan changes needed" against the briefs TIMPVNS02 to TIMPVNS08.
+finding. Then read "Plan changes needed" against the briefs TIMPVNS02 to TIMPVNS10.
 
 ## Outcome
 
@@ -19,6 +19,8 @@ Every later step can write a request or read an answer from one table in your re
   connected workspace is private)
 - packages/server/src/intake/sources/ (define.ts, run.ts), packages/server/test/intake/sources/kit.ts lines 60 to 195, packages/server/src/connectors/types/pipedrive.ts
 
+- RULES.md names only the npm registry and GitHub as reachable. Since 24 December 2026 `developers.notion.com` and the page of the terms answer too, for reading. If a page does not open, write the value below with "not confirmed", as Q40.275 allows
+
 ## Owns
 
 `- TIMPVNS01:` lines in docs/DECISIONS.md (a new section `## Final build, track TIMPVN` at its end); your report.
@@ -29,7 +31,7 @@ Any code, any other document. A brief of a later step that a fact contradicts is
 
 ## Interfaces
 
-The planner read the pages on 24 December 2026 and found the following. Read each page again, correct what differs, and give every row its page address and the date you read it. `D/` is `https://developers.notion.com/`.
+The planner read the pages on 24 December 2026 and found the following. Read each page again, correct what differs, and give every row its page address and the date you read it. `D/` stands here for `https://developers.notion.com/`; **in your report write each address in full**, or the gate does not count the row.
 
 **Requests** (decides code)
 - Newest version `2026-12-01` (D/page/changelog, D/reference/changes-by-version). From it on, search and query give only the title of a page unless the properties are named. A person's `name` can be null.
@@ -62,15 +64,19 @@ The planner read the pages on 24 December 2026 and found the following. Read eac
 - Values of formula, rollup, files, unique_id, place, date: from D/reference/page-property-values; copy one example of each into the report. A file's address is valid for one hour.
 
 **Not stated on the pages read** (heading `## Not stated`; look once more, then keep the safe choice beside it): how many properties or characters one address may hold (our own limit: 100 ids and 6,000 characters); how an encoded id is
-written in the query string (as it arrived); how long a cursor lives (400 with a cursor means read again); the order of rows with the same time (we rely only on one chain of cursors giving each row once); whether
+written in the query string (as it arrived); which characters a property id or a cursor can hold (ids: what `encodeURIComponent` leaves or makes; cursors, "opaque strings": printable ASCII without braces, brackets, quotes, backslash and `://`, at most 2,048 characters, anything else ends the read); how long a cursor lives (400 with a cursor means read again); the order of rows with the same time (two things rest on it: one chain of cursors gives each row once; and for tables with more than 100 columns, that queries that differ only in their properties give ties in the same order, else the read ends `refused`); whether
 `request_status` is always there (missing means complete); whether a public connection has one budget per workspace; whether `time_zone` is ever filled in an answer.
 
 **Terms** (heading `## Terms`). Developer Terms, "Last Updated: April 2, 2026", `https://www.notion.so/Developer-Terms-ba4131408d0844e08330da2cbb225c20`, linked from D/page/changelog. 3.1 "You may not": (c) use the API to replicate or compete with the
 Services; (h) develop an Integration that competes with them; (l) "solicit or receive End User tokens, credentials, or Bot tokens from End User". A pasted token is what (l) names. If the page opens, compare the words; if not, say that they were read
 on 24 December 2026 by the planner's helper. Nothing changes in what is built: fake only, key off, no app, no live run.
 
+The page of a row names its parent: `{type:'data_source_id', data_source_id, database_id}` (D/reference/parent-object). Number formats are names (D/reference/property-object); no page says which currency `dollar` is.
+
 **What exists** (heading `## What exists`): the one-line places a source and a connector need, with file and line: types/index.ts, sources/index.ts, features.ts, contract.test.ts (list and title), both `registry.test.ts`, the
 catalogs, `.env.example`; whether TIMPVH is in the code (`sources: ['import']` in registry.ts); what `git log` says of other vendor tracks in the same files.
+
+**Size.** The report stays under about 15 KB, one line per fact: seven later steps read it.
 
 ## Done when
 
