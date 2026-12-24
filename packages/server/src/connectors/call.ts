@@ -218,8 +218,9 @@ function cleanData(data: Json, clean: Clean, { numbers = false } = {}): Json {
   cleanJson(data, note, numbers ? (n) => note(String(n)) : undefined);
   // Private-use characters: no form of a value that is not made of them can reach into the mark.
   const mark = String.fromCharCode(...Array.from({ length: 8 }, () => randomInt(0xe000, 0xf900)));
-  const cleaned = clean(texts.join(mark)).split(mark);
-  if (cleaned.length !== Math.max(1, texts.length)) throw new Error('the cleaned texts do not fit');
+  const joined = clean(texts.join(mark)).split(mark);
+  // A named value that holds private-use characters can reach into the mark: then text by text.
+  const cleaned = joined.length === Math.max(1, texts.length) ? joined : texts.map(clean);
   let at = 0;
   const next = (): string => cleaned[at++] as string;
   return cleanJson(data, next, numbers ? (n) => (next() === String(n) ? n : null) : undefined);

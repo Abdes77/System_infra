@@ -4,6 +4,7 @@
 // or secret, the idempotency key, the platform's own hosts, and no transaction open while the
 // gate runs. Since TINB2S03: the detail an operation reads of an error answer (`readError`) and
 // the bytes of a `raw` operation, both cleaned and neither in the call record.
+import { isDeepStrictEqual } from 'node:util';
 import type { Json, JsonObject } from '@erp/config';
 import { type Actor, commitChange, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -15,8 +16,8 @@ import {
   type TestReply,
   type TestServer,
 } from '@erp/egress/testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { setEgressForTests } from '../../src/adapters/egress.ts';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
 import {
   boxOwner,
   type ConnectorCallInput,
@@ -29,6 +30,44 @@ import {
   sealSecrets,
 } from '../../src/connectors/index.ts';
 import { type SeededTenant, seedTenant } from '../../src/testing.ts';
+
+/**
+ * What the tests of `a cut mark` watch and turn off: the numbers `callConnector` draws, the texts it
+ * searches, and its writes (thousands of calls there would fill the tables other test files read).
+ */
+const watched = vi.hoisted(() => ({
+  /** Numbers to hand out instead of random ones, first to last. */
+  planned: [] as number[],
+  drawn: 0,
+  /** The texts searched, kept while it is a list. */
+  searched: null as string[] | null,
+  writes: true,
+}));
+
+vi.mock('node:crypto', async (original) => {
+  const actual = await original<typeof import('node:crypto')>();
+  const randomInt = (min: number, max: number): number => {
+    watched.drawn++;
+    return watched.planned.shift() ?? actual.randomInt(min, max);
+  };
+  return { ...actual, randomInt };
+});
+
+vi.mock('@erp/egress', async (original) => {
+  const actual = await original<typeof import('@erp/egress')>();
+  const redactSecrets: typeof actual.redactSecrets = (text, secrets) => {
+    watched.searched?.push(text);
+    return actual.redactSecrets(text, secrets);
+  };
+  return { ...actual, redactSecrets };
+});
+
+vi.mock('@erp/db', async (original) => {
+  const actual = await original<typeof import('@erp/db')>();
+  const commitChange = (...args: Parameters<typeof actual.commitChange>) =>
+    watched.writes ? actual.commitChange(...args) : Promise.resolve('');
+  return { ...actual, commitChange };
+});
 
 const API = 'api.example.com';
 const SLACK = 'hooks.slack.com';
@@ -111,6 +150,41 @@ defineConnector({
     },
   ],
   cleanSecrets: (values) => (values.token ? [values.token] : []),
+});
+
+/** Every private-use character, U+E000 to U+F8FF: those the mark of `cleanData` is drawn from. */
+const PRIVATE_USE = Array.from({ length: 0xf900 - 0xe000 }, (_, i) =>
+  String.fromCharCode(0xe000 + i),
+);
+
+// A connector of this test only: it names every private-use character, so the mark is always cut.
+defineConnector({
+  key: 'calltest_cut',
+  feature: 'connectors.http',
+  nameKey: 'connectors:calltest.name',
+  hosts: { fixed: [API] },
+  settings: [],
+  secrets: [{ name: 'token', labelKey: 'connectors:calltest.token' }],
+  operations: [
+    {
+      key: 'get',
+      labelKey: 'connectors:calltest.get',
+      input: [],
+      output: [],
+      build: () => ({ method: 'GET', url: `https://${API}/v1/ping` }),
+      read: () => outputRead as Record<string, Json>,
+    },
+    {
+      key: 'fail',
+      labelKey: 'connectors:calltest.fail',
+      input: [],
+      output: [],
+      build: () => ({ method: 'GET', url: `https://${API}/v1/status/400` }),
+      read: () => ({}),
+      readError: () => outputRead as JsonObject,
+    },
+  ],
+  cleanSecrets: (values) => [...PRIVATE_USE, ...(values.token ? [values.token] : [])],
 });
 
 // A connector of this test only: its path holds a secret placeholder and a query.
@@ -926,6 +1000,199 @@ describe('output cleaned at once', () => {
     expect(res.ok && res.output).toEqual({
       texts: [texts[0], texts[1], '\ue123[secret]\uf000', texts[3]],
     });
+  });
+});
+
+describe('a cut mark', () => {
+  const P = '\ue123';
+  const real = { one: 'text', two: 'texts' };
+
+  beforeEach(() => {
+    watched.planned = [];
+    watched.drawn = 0;
+    watched.searched = [];
+  });
+  afterEach(() => {
+    watched.planned = [];
+    watched.searched = null;
+    watched.writes = true;
+  });
+
+  const cutConnection = () =>
+    addConnection({ connector: 'calltest_cut', host: API, secrets: { token: TOKEN } });
+
+  /**
+   * Calls of a connection that names `value`, all of `callConnector` run but nothing written and
+   * nothing sent: the row is read once, the gate answers at once and no call is recorded.
+   */
+  async function quietCalls(value: string, run: (get: () => ReturnType<typeof call>) => unknown) {
+    const id = await addConnection({
+      connector: 'calltest_output',
+      host: API,
+      secrets: { token: value },
+    });
+    const row = await readConnection(db, id);
+    const quiet: TenantDb = { tenantId: db.tenantId, read: async () => row as never };
+    const gate = egress();
+    setEgressForTests({
+      check: (url, policy) => gate.check(url, policy),
+      request: async () => ({
+        status: 200,
+        headers: {},
+        body: new Uint8Array(),
+        address: '127.0.0.1',
+        ms: 1,
+        call: { method: 'GET', host: API, path: '/v1/ping' },
+      }),
+    });
+    watched.writes = false;
+    try {
+      await run(() =>
+        callConnector(quiet, actor, {
+          connectionId: id,
+          operation: 'get',
+          input: {},
+          source: 'test',
+          features: FEATURES,
+        }),
+      );
+    } finally {
+      watched.writes = true;
+      setEgressForTests(gate);
+    }
+    // None of the calls was recorded.
+    expect(await callRows(id)).toEqual([]);
+  }
+
+  /** What is read, what the cleaning text by text makes of it, and a mark the value reaches into. */
+  const cases: {
+    name: string;
+    value: string;
+    read: JsonObject;
+    cleaned: JsonObject;
+    mark: number[];
+  }[] = [
+    {
+      name: 'is one private-use character',
+      value: P,
+      read: { first: `a${P}b`, list: [P, 'plain', `${P}${P}`, ''], [`k${P}`]: 7 },
+      cleaned: {
+        first: 'a[secret]b',
+        list: ['[secret]', 'plain', '[secret][secret]', ''],
+        'k[secret]': 7,
+      },
+      // The character anywhere in the mark.
+      mark: [0xe001, 0xe002, 0xe003, 0xe123, 0xe004, 0xe005, 0xe006, 0xe007],
+    },
+    {
+      name: 'ends with one',
+      value: `k${P}`,
+      read: { first: 'tick', list: [`k${P} k`, 'k', 'plain', `${P}k`], [`back${P}`]: 7 },
+      cleaned: { first: 'tick', list: ['[secret] k', 'k', 'plain', `${P}k`], 'bac[secret]': 7 },
+      // The character at the start of the mark, after a text that ends with `k`.
+      mark: [0xe123, 0xe001, 0xe002, 0xe003, 0xe004, 0xe005, 0xe006, 0xe007],
+    },
+    {
+      name: 'starts with one',
+      value: `${P}k`,
+      read: { first: 'kit', list: [`k ${P}k`, 'k', 'plain'], [`${P}key`]: 7 },
+      cleaned: { first: 'kit', list: ['k [secret]', 'k', 'plain'], '[secret]ey': 7 },
+      mark: [0xe001, 0xe002, 0xe003, 0xe004, 0xe005, 0xe006, 0xe007, 0xe123],
+    },
+  ];
+
+  it.each(cases)(
+    'a named value that $name: a mark it reaches into gives the cleaning text by text',
+    async ({ value, read, cleaned, mark }) => {
+      outputRead = read;
+      await quietCalls(value, async (get) => {
+        watched.planned = [...mark];
+        const res = await get();
+        expect(res.ok && res.output).toEqual(cleaned);
+        // Positive control: the planned mark was used and cut, so each text was searched alone.
+        expect(watched.planned).toEqual([]);
+        expect(watched.searched).toContain('plain');
+      });
+    },
+  );
+
+  it.each(cases.slice(0, 2))(
+    'a named value that $name: none of 5,000 calls rejects, each gives the cleaning text by text',
+    async ({ value, read, cleaned }) => {
+      outputRead = read;
+      const wrong: unknown[] = [];
+      let calls = 0;
+      await quietCalls(value, async (get) => {
+        for (; calls < 5_000; calls++) {
+          watched.searched = null;
+          const res = await get().catch((error: unknown) => ({ ok: false as const, error }));
+          if (!res.ok || !isDeepStrictEqual(res.output, cleaned)) wrong.push(res);
+        }
+      });
+      expect(wrong).toEqual([]);
+      // Each call drew a mark of its own.
+      expect(watched.drawn).toBe(8 * calls);
+    },
+    120_000,
+  );
+
+  it('a mark that is always cut: the texts come back unchanged, a secret beside them is cleaned', async () => {
+    const id = await cutConnection();
+    const get = async (read: Json) => {
+      outputRead = read;
+      const res = await call(id, { operation: 'get', input: {} });
+      return res.ok ? res.output : res;
+    };
+    expect(await get(real)).toEqual(real);
+    expect(await get({})).toEqual({});
+    expect(await get({ ...real, [TOKEN]: `x ${TOKEN}`, list: [TOKEN, 1050, '\ue000'] })).toEqual({
+      ...real,
+      '[secret]': 'x [secret]',
+      list: ['[secret]', 1050, '[secret]'],
+    });
+  });
+
+  it('the detail of an error and the data of a body are cleaned text by text too', async () => {
+    const id = await cutConnection();
+    const read = { ...real, code: 190, note: `x ${TOKEN}` };
+    const cleaned = { ...real, code: 190, note: 'x [secret]' };
+    outputRead = read;
+    const failed = await call(id, { operation: 'fail', input: {} });
+    expect(failed).toMatchObject({ ok: false, code: 'http_400', detail: cleaned });
+    outputRead = {};
+    const body = { maxBytes: 1024, read: () => read };
+    const res = await call(id, { operation: 'get', input: {}, body });
+    expect(res).toMatchObject({ ok: true, data: cleaned });
+  });
+
+  it('the mark is another one for each call, drawn after the texts are known', async () => {
+    const id = await addConnection({
+      connector: 'calltest_output',
+      host: API,
+      secrets: { token: TOKEN },
+    });
+    const marks: string[] = [];
+    for (let run = 0; run < 2; run++) {
+      watched.searched = [];
+      watched.drawn = 0;
+      let drawnAtRead: number | undefined;
+      outputRead = {
+        one: 'text',
+        get two() {
+          drawnAtRead ??= watched.drawn;
+          return 'texts';
+        },
+      };
+      expect(await call(id, { operation: 'get', input: {} })).toMatchObject({ output: real });
+      expect(drawnAtRead).toBe(0);
+      expect(watched.drawn).toBe(8);
+      const found = watched.searched.flatMap(
+        (text) => /^one([\ue000-\uf8ff]{8})text\1two\1texts$/.exec(text)?.[1] ?? [],
+      );
+      expect(found).toHaveLength(1);
+      marks.push(...found);
+    }
+    expect(marks[0]).not.toBe(marks[1]);
   });
 });
 
