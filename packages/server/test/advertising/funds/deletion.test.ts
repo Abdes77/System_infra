@@ -125,7 +125,13 @@ describe('funds deletion: comes to an end', () => {
     await spendDay(db, '2026-12-09', 30_000);
     await refused(tenant, OPEN);
     const stoppedAt = rig.now();
-    expect(await fundingOf(db)).toMatchObject({ renew: false, budgetMinor: null, stoppedAt });
+    expect(await fundingOf(db)).toMatchObject({
+      renew: false,
+      budgetMinor: null,
+      stoppedAt,
+      // As soon as spending allows, also when the tenant is opened again and the job pays it back.
+      refundAfter: new Date(stoppedAt.getTime() + 7 * DAY * 1_000),
+    });
     await spendDay(db, '2026-12-10', 10_000);
     await rig.advance(7 * DAY - 1);
     await refused(tenant, OPEN);

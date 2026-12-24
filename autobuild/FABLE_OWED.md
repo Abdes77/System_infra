@@ -482,3 +482,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 - TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)
 | TADY | TADYS12b | second look at the end of collection when the feature key stays away (independent review done on Opus at high) | git log --oneline --grep '^TADYS12b' |
 | TADY | TADYS13d | second look at the five staff procedures on one tenant's money (independent review done on Opus at high) | git log --oneline --grep '^TADYS13d' |
+| TADY | TADYS13b | second look at the order of settling, cancelling and removing (independent review done on Opus at high) | git log --oneline --grep '^TADYS13b' |
