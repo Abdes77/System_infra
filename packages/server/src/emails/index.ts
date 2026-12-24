@@ -103,16 +103,59 @@ export function signInCodeMessage(to: string, props: SignInCodeEmailProps): Prom
   );
 }
 
+/** What the password-code email says beside its code: all its text depends on. */
+type PasswordCodeLook = Omit<PasswordCodeEmailProps, 'code'>;
+
+/**
+ * Stands for the code in the kept email. As long as a code (the preview is padded by its length),
+ * and of private-use characters, which no text of ours and no code holds.
+ */
+export const CODE_PLACEHOLDER = '\uE000\uE001\uE002\uE003\uE004\uE005';
+/** How many looks are kept (one today: English, ten minutes); the oldest goes first. */
+export const PASSWORD_CODE_LOOKS = 20;
+const passwordCodeLooks = new Map<string, Promise<{ html: string; text: string }>>();
+
+/**
+ * The password-code email with the placeholder for its code, rendered once per process and look.
+ * Rendering is synchronous work that would slow the requests beside it, and only a known address
+ * gets this email (THREAT_MODEL.md, SM-1). No code ever reaches what is kept.
+ */
+export function passwordCodeLook(look: PasswordCodeLook): Promise<{ html: string; text: string }> {
+  const { minutes, lang = 'en' } = look;
+  const key = `${minutes}:${lang}`;
+  const kept = passwordCodeLooks.get(key);
+  if (kept) return kept;
+  const made = message(
+    '',
+    '',
+    createElement(PasswordCodeEmail, { code: CODE_PLACEHOLDER, minutes, lang }),
+  ).then(({ html, text }) => ({ html, text }));
+  passwordCodeLooks.set(key, made);
+  for (const oldest of passwordCodeLooks.keys()) {
+    if (passwordCodeLooks.size <= PASSWORD_CODE_LOOKS) break;
+    passwordCodeLooks.delete(oldest);
+  }
+  made.catch(() => passwordCodeLooks.delete(key));
+  return made;
+}
+
 /** The email with the code that sets a password (design 2.12), ready for `sendEmail`. */
-export function passwordCodeMessage(
+export async function passwordCodeMessage(
   to: string,
-  props: PasswordCodeEmailProps,
+  { code, ...look }: PasswordCodeEmailProps,
 ): Promise<EmailContent> {
-  return message(
+  if (!/^\d{6}$/.test(code)) throw new Error('password code email: not a six-digit code');
+  const kept = await passwordCodeLook(look);
+  const filled = (part: string): string => {
+    if (!part.includes(CODE_PLACEHOLDER)) throw new Error('password code email: no place for it');
+    return part.replaceAll(CODE_PLACEHOLDER, code);
+  };
+  return {
     to,
-    passwordCodeSubject(props.code, props.lang),
-    createElement(PasswordCodeEmail, props),
-  );
+    subject: passwordCodeSubject(code, look.lang),
+    html: filled(kept.html),
+    text: filled(kept.text),
+  };
 }
 
 /** A security notice about the person's own sign-in (design 4.3), ready for `sendEmail`. */

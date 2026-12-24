@@ -38,6 +38,7 @@ export {
   RECORD_AUDIT_KIND,
 } from './store/audit-detail.ts';
 export {
+  applyDefaults,
   type ComputedChange,
   computeJobValues,
   FieldNotReadyError,
