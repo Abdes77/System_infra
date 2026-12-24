@@ -2428,7 +2428,7 @@
       "moreFailed": "More alerts could not be loaded.",
       "linked": {
         "looking": "Looking for the alert of the link...",
-        "missing": "The alert of the link was not found, neither among the open alerts nor among the latest of all.",
+        "missing": "The alert of the link was not found. At most 500 alerts are looked through, the open ones first.",
         "failed": "The alert of the link could not be looked for."
       },
       "place": {

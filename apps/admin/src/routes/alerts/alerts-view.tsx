@@ -82,8 +82,10 @@ export function AlertsView(props: AlertsViewProps) {
   const { t } = useTranslation('admin');
   const { filter, onFilter, list, more, openId, linked, mayManage } = props;
   const filtered = filter.state !== 'open' || filter.severity !== null;
-  // An alert that was opened by a click has the focus already; one of the address gets it.
-  const [clicked, setClicked] = useState<string | null>(null);
+  // An alert that was opened by a click has the focus already; one of the address gets it. All that
+  // were clicked count, not the last one: until the address has changed, the alert before is still
+  // drawn open and must not take the focus back.
+  const [clicked, setClicked] = useState<ReadonlySet<string>>(new Set());
   return (
     <>
       {mayManage ? null : (
@@ -157,9 +159,9 @@ export function AlertsView(props: AlertsViewProps) {
                     key={item.alert.id}
                     item={item}
                     open={item.alert.id === openId}
-                    takeFocus={item.alert.id === openId && item.alert.id !== clicked}
+                    takeFocus={item.alert.id === openId && !clicked.has(item.alert.id)}
                     onToggle={(open) => {
-                      setClicked(open ? item.alert.id : null);
+                      setClicked((before) => new Set(before).add(item.alert.id));
                       props.onOpen(open ? item.alert.id : null);
                     }}
                     mayManage={mayManage}

@@ -248,6 +248,15 @@ describe('the list of alerts', () => {
     expect(router.state.location.search).toEqual({});
   });
 
+  it('leaves the focus at the alert that is opened while another one is open', async () => {
+    await open('/alerts', all);
+    await click(toggle('a1'));
+    expect(isOpen('a1')).toBe(true);
+    await click(toggle('a2'));
+    expect([isOpen('a1'), isOpen('a2')]).toEqual([false, true]);
+    expect(document.activeElement).toBe(toggle('a2'));
+  });
+
   it('is read again every 60 s, but not while the window is hidden', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const { staff } = await open('/alerts', all);
@@ -563,6 +572,21 @@ describe('acknowledging', () => {
     });
     await settle();
     expect(staff.count('alerts.acknowledge')).toBe(1);
+  });
+
+  it('sends no second call while the list is read again after the first', async () => {
+    const { staff } = await open('/alerts?id=a1', [alertOf('a1')], {
+      'alerts.acknowledge': alertOf('a1', taken('staff-1')),
+    });
+    const held = gate();
+    staff.answers['alerts.list'] = after(held, listOf([alertOf('a1', taken('staff-1'))]));
+    await click(button(row('a1'), tx('alerts.acknowledge')));
+    expect(staff.count('alerts.acknowledge')).toBe(1);
+    // The row still shows the old answer, and its button.
+    await click(button(row('a1'), tx('alerts.acknowledge')));
+    expect(staff.count('alerts.acknowledge')).toBe(1);
+    await held.open();
+    expect(row('a1').textContent).toContain(by(tx('alerts.who.you')));
   });
 
   it('names a colleague for a reader with staff.manage', async () => {

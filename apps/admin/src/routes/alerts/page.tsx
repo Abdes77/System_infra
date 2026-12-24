@@ -116,10 +116,11 @@ function Alerts() {
     mutationFn: (id: string) => api.alerts.acknowledge({ id }),
     onSuccess: () => say('ok', t('alerts.acknowledged')),
     onError: (error) => say('error', t(issueText('alerts', error).problem ?? [])),
-    onSettled: () => {
-      acknowledging.current = false;
-      return client.invalidateQueries({ queryKey: ALERTS_KEY });
-    },
+    // Until the list is read again the row still offers its button: a click there sends nothing.
+    onSettled: () =>
+      client.invalidateQueries({ queryKey: ALERTS_KEY }).finally(() => {
+        acknowledging.current = false;
+      }),
   });
 
   const found = useCheckText();
