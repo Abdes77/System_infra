@@ -516,3 +516,121 @@ export const scheduleHookRoutes = platformSchema.table(
     index('schedule_hook_routes_tenant_idx').on(t.tenantId),
   ],
 );
+
+/**
+ * What staff set for managed advertising accounts (track TADM, migration 4121): read by erp_client
+ * only through `platform_api.ads_managed_setting`.
+ */
+export const adsManagedSettings = platformSchema.table(
+  'ads_managed_settings',
+  {
+    key: text('key').primaryKey(),
+    value: jsonb('value').notNull(),
+    version: integer('version').notNull().default(1),
+    setBy: uuid('set_by'),
+  },
+  (t) => [
+    check('ads_managed_settings_key_check', sql`${t.key} ~ '^[a-z][A-Za-z0-9_.]{0,63}$'`),
+    check('ads_managed_settings_value_size', sql`octet_length(${t.value}::text) <= 262144`),
+    check('ads_managed_settings_version_check', sql`${t.version} >= 1`),
+  ],
+);
+
+/**
+ * A place under an advertising platform's growth limit (track TADM, migration 4121, which says who
+ * sets each column): reached by erp_client only through `platform_api.ads_slot*`. A row whose
+ * account id is known is never deleted.
+ */
+export const adsSlots = platformSchema.table(
+  'ads_slots',
+  {
+    id: uuid('id').primaryKey(),
+    platform: text('platform').notNull(),
+    tenantId: uuid('tenant_id').references(() => tenants.id),
+    state: text('state').notNull(),
+    byHand: boolean('by_hand').notNull().default(false),
+    askedAt: at('asked_at'),
+    seenAt: at('seen_at'),
+    takenAt: at('taken_at'),
+    freedAt: at('freed_at'),
+    externalId: text('external_id'),
+    listedAt: at('listed_at'),
+    needMinor: bigint('need_minor', { mode: 'number' }),
+    needAt: at('need_at'),
+    leftMinor: bigint('left_minor', { mode: 'number' }),
+    leftCurrency: text('left_currency'),
+    leftAt: at('left_at'),
+    parentExternalId: text('parent_external_id'),
+    currency: text('currency'),
+    timeZone: text('time_zone'),
+    closedAt: at('closed_at'),
+    watchSince: at('watch_since'),
+    watchDueAt: at('watch_due_at'),
+    readAt: at('read_at'),
+    readOkAt: at('read_ok_at'),
+    failedSince: at('failed_since'),
+    missingSince: at('missing_since'),
+    closeOkAt: at('close_ok_at'),
+    endedAt: at('ended_at'),
+    newDays: jsonb('new_days').notNull().default({}),
+    newMinor: bigint('new_minor', { mode: 'number' }).notNull().default(0),
+    newAt: at('new_at'),
+    running: integer('running'),
+    capMinor: bigint('cap_minor', { mode: 'number' }),
+  },
+  (t) => [
+    unique('ads_slots_external_key').on(t.platform, t.externalId),
+    check(
+      'ads_slots_platform_check',
+      sql`${t.platform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin')`,
+    ),
+    check('ads_slots_state_check', sql`${t.state} in ('waiting', 'held', 'used', 'freed')`),
+    check(
+      'ads_slots_asked_check',
+      sql`${t.state} not in ('waiting', 'held') or (${t.tenantId} is not null and ${t.askedAt} is not null and ${t.seenAt} is not null)`,
+    ),
+    check(
+      'ads_slots_waiting_check',
+      sql`${t.state} <> 'waiting' or (${t.takenAt} is null and ${t.externalId} is null)`,
+    ),
+    check('ads_slots_taken_check', sql`${t.state} = 'waiting' or ${t.takenAt} is not null`),
+    check(
+      'ads_slots_freed_check',
+      sql`(${t.state} = 'freed') = (${t.freedAt} is not null) and (${t.state} <> 'freed' or ${t.closedAt} is not null)`,
+    ),
+    check(
+      'ads_slots_doubt_check',
+      sql`${t.state} not in ('used', 'freed') or ${t.externalId} is not null or ${t.tenantId} is null`,
+    ),
+    check('ads_slots_external_id_check', sql`${t.externalId} ~ '^[!-~]{1,100}$'`),
+    check('ads_slots_parent_external_id_check', sql`${t.parentExternalId} ~ '^[!-~]{1,100}$'`),
+    check('ads_slots_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('ads_slots_time_zone_length', sql`char_length(${t.timeZone}) between 1 and 64`),
+    check(
+      'ads_slots_need_check',
+      sql`${t.needMinor} >= 0 and (${t.needMinor} is null) = (${t.needAt} is null)`,
+    ),
+    check(
+      'ads_slots_left_check',
+      sql`${t.leftMinor} is null or (${t.leftMinor} >= 0 and ${t.leftCurrency} is not null and ${t.leftAt} is not null)`,
+    ),
+    check('ads_slots_left_currency_check', sql`${t.leftCurrency} ~ '^[A-Z]{3}$'`),
+    check(
+      'ads_slots_look_check',
+      sql`${t.state} in ('used', 'freed') or (num_nonnulls(${t.parentExternalId}, ${t.currency}, ${t.timeZone}, ${t.closedAt}, ${t.watchSince}, ${t.watchDueAt}, ${t.readAt}, ${t.readOkAt}, ${t.failedSince}, ${t.missingSince}, ${t.closeOkAt}, ${t.endedAt}, ${t.newAt}, ${t.running}, ${t.capMinor}) = 0 and ${t.newDays} = '{}' and ${t.newMinor} = 0)`,
+    ),
+    check('ads_slots_ended_check', sql`${t.endedAt} is null or ${t.externalId} is not null`),
+    check(
+      'ads_slots_new_days_check',
+      sql`jsonb_typeof(${t.newDays}) = 'object' and octet_length(${t.newDays}::text) <= 16384`,
+    ),
+    check('ads_slots_new_minor_check', sql`${t.newMinor} >= 0`),
+    check('ads_slots_running_check', sql`${t.running} >= 0`),
+    check('ads_slots_cap_minor_check', sql`${t.capMinor} >= 0`),
+    uniqueIndex('ads_slots_tenant_key')
+      .on(t.platform, t.tenantId)
+      .where(sql`${t.state} <> 'freed'`),
+    index('ads_slots_tenant_idx').on(t.tenantId),
+    index('ads_slots_watch_idx').on(t.platform, t.watchDueAt).where(sql`${t.endedAt} is null`),
+  ],
+);

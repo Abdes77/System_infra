@@ -135,6 +135,22 @@ export async function deleteTenant(
     await tx.query('delete from platform.schedule_hook_routes where tenant_id = $1::uuid', [
       tenantId,
     ]);
+    // Places at the advertising platforms (TADMS04). One that never had an account goes. The others
+    // lose the tenant only: the account id stays blocked for every other tenant and still counts
+    // under the platform's limit, and the platform looks after the account from now on. What may
+    // still lie at an account (`left_minor`, the task `money_left`, Q41.1202) is TADMS23b's.
+    await tx.query(
+      `delete from platform.ads_slots
+        where tenant_id = $1::uuid and state in ('waiting', 'held') and external_id is null`,
+      [tenantId],
+    );
+    await tx.query(
+      `update platform.ads_slots
+          set tenant_id = null, closed_at = coalesce(closed_at, now()),
+              state = case state when 'held' then 'used' else state end
+        where tenant_id = $1::uuid`,
+      [tenantId],
+    );
     // Restore runs (part 38): the procedure refuses while one is open; one statement, so a real
     // run and its dry run go together.
     await tx.query('delete from platform.tenant_restore_runs where tenant_id = $1::uuid', [

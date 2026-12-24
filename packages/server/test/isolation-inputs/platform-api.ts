@@ -25,6 +25,12 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the stored billing state of every tenant brought in line with the computed one (migration 0644): takes no id, answers tenant ids and two state names',
   billing_notices_claim:
     'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
+  ads_slot_extra:
+    'a second advertising account blocked for every tenant (migration 4121): takes an account id, names no tenant, answers whether the row is its own',
+  ads_slots_waiting:
+    'how many wait for a place at an advertising platform (migration 4121): takes no id, answers one number and never who',
+  ads_managed_setting:
+    'one staff setting of managed advertising by its key (migration 4121): platform data of no tenant',
 };
 
 export const functions: PlatformInputs = {
@@ -1153,6 +1159,63 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // The places at the advertising platforms (migration 4121). Each world tenant has a `used` place at
+  // google with the account id `k1-slot-<tenant id>`. The tenant id is the one the server passes
+  // (tenancy.md §3): with B's a take answers `taken`, B's own place, and changes nothing; B's
+  // account id is refused for A, and A's for B's place.
+  ads_slot_take: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'boolean', value: () => false },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
+  ads_slot_used: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      {
+        type: 'text',
+        value: (t) => `k1-slot-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
+  // With B's own tenant id it gives B's place back, as the server may for the tenant it serves
+  // (tenancy.md §3; threat model CF-8 (TADMS04), and the case in client-functions.test.ts); B's
+  // ids of another kind name no place.
+  ads_slot_free: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
+  // Take no tenant id (ACROSS_TENANTS, migration 4121): each has its own case in
+  // platform-api.test.ts, run in a transaction that is rolled back.
+  ads_slot_extra: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'text', value: () => `k1-extra-${newId()}` },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
+  ads_slots_waiting: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
+  ads_managed_setting: { args: [{ type: 'text', value: () => 'opening' }] },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and

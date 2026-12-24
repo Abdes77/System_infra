@@ -3,6 +3,7 @@
 // An error the function raises (`raise exception '<CODE>'`) becomes a PlatformApiError.
 import postgres from 'postgres';
 import type {
+  AdsSlotAnswer,
   BillingAdvance,
   BillingNotice,
   BillingNoticeKind,
@@ -859,6 +860,48 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       if (!r) return null;
       return { tenantId: r.tenant_id as string, connectionId: r.connection_id as string };
+    },
+    async ads_slot_take(platform, tenantId, byHand, now) {
+      const r = await first(
+        `select platform_api.ads_slot_take($1::text, $2::uuid, $3::bool, $4::text::timestamptz)
+           as answer`,
+        [platform, tenantId, byHand, now],
+      );
+      return (r as Row).answer as AdsSlotAnswer;
+    },
+    async ads_slot_used(platform, tenantId, externalId, parent, currency, timeZone, now) {
+      const r = await first(
+        `select platform_api.ads_slot_used($1::text, $2::uuid, $3::text, $4::text, $5::text,
+           $6::text, $7::text::timestamptz) as recorded`,
+        [platform, tenantId, externalId, parent, currency, timeZone, now],
+      );
+      return (r as Row).recorded as boolean;
+    },
+    async ads_slot_extra(platform, externalId, parent, currency, timeZone, now) {
+      const r = await first(
+        `select platform_api.ads_slot_extra($1::text, $2::text, $3::text, $4::text, $5::text,
+           $6::text::timestamptz) as recorded`,
+        [platform, externalId, parent, currency, timeZone, now],
+      );
+      return (r as Row).recorded as boolean;
+    },
+    async ads_slot_free(platform, tenantId, now) {
+      await rows('select platform_api.ads_slot_free($1::text, $2::uuid, $3::text::timestamptz)', [
+        platform,
+        tenantId,
+        now,
+      ]);
+    },
+    async ads_slots_waiting(platform, now) {
+      const r = await first(
+        'select platform_api.ads_slots_waiting($1::text, $2::text::timestamptz) as waiting',
+        [platform, now],
+      );
+      return (r as Row).waiting as number;
+    },
+    async ads_managed_setting(key) {
+      const r = await first('select platform_api.ads_managed_setting($1::text) as value', [key]);
+      return ((r as Row).value as Json | null) ?? null;
     },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);

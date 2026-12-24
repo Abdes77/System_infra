@@ -605,7 +605,61 @@ export interface PlatformApi {
   schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
   /** The tenant and connection holding a route key; null for an unknown one. */
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
+  /**
+   * Asks for a place under the platform's growth limit (track TADM, Q41.1227): `taken` (the tenant
+   * has one, now or already), `wait` (noted; the one that has waited longest comes first), or
+   * `shut` (staff did not open the platform; nothing is written). `byHand` tests no limit. `now` is
+   * the caller's decision clock (ISO 8601, UTC) here and below. `TENANT_NOT_FOUND` for an unknown
+   * or closed tenant.
+   */
+  ads_slot_take(
+    platform: string,
+    tenantId: string,
+    byHand: boolean,
+    now: string,
+  ): Promise<AdsSlotAnswer>;
+  /**
+   * Records the account in the tenant's place; again with the same id it fills what was null of the
+   * last three. False, and nothing is written, when any other slot has the id (whoever had it, for
+   * good), when the place has another account, or when the tenant has no place.
+   */
+  ads_slot_used(
+    platform: string,
+    tenantId: string,
+    externalId: string,
+    parentExternalId: string | null,
+    currency: string | null,
+    timeZone: string | null,
+    now: string,
+  ): Promise<boolean>;
+  /**
+   * Blocks and counts a second account that exists for one request, for no tenant, closed at once.
+   * Only inserts: true for the row it made, now or earlier; false when any other slot has the id.
+   */
+  ads_slot_extra(
+    platform: string,
+    externalId: string,
+    parentExternalId: string | null,
+    currency: string | null,
+    timeZone: string | null,
+    now: string,
+  ): Promise<boolean>;
+  /**
+   * Gives the tenant's place back: deleted when it never had an account, else `freed` and closed
+   * from `now` on, its id blocked for good. Without a place nothing happens.
+   */
+  ads_slot_free(platform: string, tenantId: string, now: string): Promise<void>;
+  /**
+   * How many wait for a place and still ask, or have held one for more than 24 hours without an
+   * account. A number, never who.
+   */
+  ads_slots_waiting(platform: string, now: string): Promise<number>;
+  /** One setting staff made for managed accounts; null when it is not set. No tenant's data. */
+  ads_managed_setting(key: string): Promise<Json | null>;
 }
+
+/** What `ads_slot_take` answers. */
+export type AdsSlotAnswer = 'taken' | 'wait' | 'shut';
 
 /** A connection a script version may use, by key, with its host as of activation. */
 export interface ScriptConnection {

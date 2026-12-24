@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { gunzipSync } from 'node:zlib';
-import type { DbTarget } from '@erp/db';
+import { type DbTarget, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
 import { withConn } from '@erp/db/testing';
@@ -16,6 +16,7 @@ import { seedTenant } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
+import { managedCase } from '../../../server/test/advertising/managed/attacks/cases.ts';
 import { deleteTenant } from '../../src/procedures/delete.ts';
 import { exportTenant } from '../../src/procedures/export.ts';
 import {
@@ -870,5 +871,112 @@ describe('tenant export and deletion', () => {
     ).toBe(0);
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await routesOfB()).toEqual(before);
+  });
+
+  it('deletes the places at advertising platforms that never had an account (TADMS04), keeps the account ids blocked without the tenant, and keeps the places of B', async () => {
+    const attack = managedCase('M1-10');
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xa'),
+      plan: 'standard',
+      users: [`${unique('a')}@example.test`],
+    });
+    // The ids of the case with this run's suffix: a slot with an account id is never deleted, and
+    // the test database lives on. `like` finds them all, for the look and for the cleaning.
+    const run = newId().slice(-12);
+    const ids = { used: `1111111111-${run}`, freed: `1111111112-${run}`, held: `held-${run}` };
+    const [t0, t1] = ['2027-02-01T10:00:00.000Z', '2027-02-20T10:00:00.000Z'];
+    const now = '2027-03-01T10:00:00.000Z';
+    const api = platformApi('client');
+    const sql = (text: string, params: unknown[]) =>
+      withConn('migrator', 'platform', (c) => c.query(text, params));
+    const slot = (owner: string, platform: string, over: Record<string, string>) => {
+      const row: Record<string, string> = {
+        id: newId(),
+        platform,
+        tenant_id: owner,
+        asked_at: t0,
+        seen_at: t0,
+        ...over,
+      };
+      return sql(
+        `insert into platform.ads_slots (${Object.keys(row).join(', ')})
+         select ${Object.keys(row).join(', ')}
+           from jsonb_populate_record(null::platform.ads_slots, $1::text::jsonb)`,
+        [JSON.stringify(row)],
+      );
+    };
+    const withIds = async () =>
+      Object.fromEntries(
+        (
+          await sql(
+            `select x.external_id, to_jsonb(x) as row from platform.ads_slots x
+              where x.external_id like '%' || $1`,
+            [run],
+          )
+        ).map((r) => [String(r.external_id), r.row as Record<string, unknown>]),
+      );
+    const slotsOfB = () =>
+      sql('select x::text as r from platform.ads_slots x where x.tenant_id = $1::uuid order by 1', [
+        b.tenantId,
+      ]);
+    try {
+      await slot(tenantId, 'google', {
+        state: 'freed',
+        taken_at: t0,
+        external_id: ids.freed,
+        freed_at: t1,
+        closed_at: t1,
+      });
+      await slot(tenantId, 'google', { state: 'used', taken_at: t0, external_id: ids.used });
+      await slot(tenantId, 'tiktok', { state: 'held', taken_at: t0, external_id: ids.held });
+      await slot(tenantId, 'meta', { state: 'held', taken_at: t0 });
+      await slot(tenantId, 'linkedin', { state: 'waiting' });
+      await slot(b.tenantId, 'google', { state: 'held', taken_at: t0 });
+      await slot(b.tenantId, 'meta', { state: 'waiting' });
+      const before = await slotsOfB();
+      const was = await withIds();
+      expect(before).toHaveLength(2);
+
+      await deleteTenant(tenantId);
+      expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+      const gone = await withIds();
+      // The account ids stay, each on its own row, which only lost the tenant and is closed.
+      expect(Object.keys(gone).sort()).toEqual(Object.values(ids).sort());
+      expect(gone[ids.freed]).toEqual({ ...was[ids.freed], tenant_id: null });
+      for (const id of [ids.used, ids.held]) {
+        const closed = gone[id]?.closed_at;
+        expect(closed, id).toEqual(expect.any(String));
+        expect(gone[id], id).toEqual({
+          ...was[id],
+          tenant_id: null,
+          state: 'used',
+          closed_at: closed,
+        });
+      }
+      expect(await slotsOfB()).toEqual(before);
+
+      // M1-10: the ids are refused for the next tenant, whose place stays as it was, and the
+      // deleted tenant's own id reaches nothing.
+      expect(attack.step).toBe('TADMS04');
+      const used = (owner: string, id: string) =>
+        api.ads_slot_used('google', owner, id, null, null, null, now);
+      expect(await used(b.tenantId, ids.used)).toBe(false);
+      expect(await used(b.tenantId, ids.freed)).toBe(false);
+      expect(await used(tenantId, ids.used)).toBe(false);
+      for (const id of [ids.used, ids.freed]) {
+        expect(await api.ads_slot_extra('google', id, null, null, null, now), id).toBe(false);
+      }
+      await expect(api.ads_slot_take('google', tenantId, false, now)).rejects.toMatchObject({
+        code: 'TENANT_NOT_FOUND',
+      });
+      await api.ads_slot_free('google', tenantId, now);
+      expect(await slotsOfB()).toEqual(before);
+      expect(await withIds()).toEqual(gone);
+    } finally {
+      await sql(
+        `delete from platform.ads_slots where external_id like '%' || $1 or tenant_id = $2::uuid`,
+        [run, b.tenantId],
+      );
+    }
   });
 });

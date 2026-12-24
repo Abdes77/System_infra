@@ -208,6 +208,15 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: the places at the advertising platforms and the staff settings of track TADM
+  // (migration 4121; pg_temp last), by the tenant id the server passes; a second account, the
+  // number of who waits and a setting name no tenant.
+  ads_slot_take: at('CF-8'),
+  ads_slot_used: at('CF-8'),
+  ads_slot_extra: at('CF-8'),
+  ads_slot_free: at('CF-8'),
+  ads_slots_waiting: at('CF-8'),
+  ads_managed_setting: at('CF-8'),
   // CF-8 too: the portal names of track T20E (migration 2002; pg_temp last), keyed by the tenant
   // id the server passes like the custom domains; a hostname is a workspace or a portal name.
   portal_domain_request: at('CF-8'),
@@ -1099,6 +1108,32 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(Object.values(design ?? {})).toEqual([
         expect.stringMatching(/^[a-z][a-z0-9-]{1,39}$/),
       ]);
+    });
+  });
+
+  it('CF-8 admitted (TADMS04): B’s place at an advertising platform is given back with B’s tenant id, and its account id stays refused for A (rolled back)', async () => {
+    const now = new Date().toISOString();
+    const idOfB = `k1-slot-${w.b.ids.tenantId}`;
+    const used = (q: Query, tenantId: string) =>
+      rowsOf(
+        q,
+        'ads_slot_used',
+        ['text', 'uuid', 'text', 'text', 'text', 'text', 'timestamptz'],
+        ['google', tenantId, idOfB, null, null, null, now],
+      ).then(([row]) => row?.ads_slot_used);
+    await rolledBack(async (q) => {
+      expect(await used(q, w.b.ids.tenantId)).toBe(true);
+      expect(await used(q, w.a.ids.tenantId)).toBe(false);
+      await rowsOf(
+        q,
+        'ads_slot_free',
+        ['text', 'uuid', 'timestamptz'],
+        ['google', w.b.ids.tenantId, now],
+      );
+      expect(await used(q, w.b.ids.tenantId)).toBe(false);
+      expect(await used(q, w.a.ids.tenantId)).toBe(false);
+      expect((await q('select 1 from platform.ads_slots')).code).toBe('42501');
+      expect((await q('select 1 from platform.ads_managed_settings')).code).toBe('42501');
     });
   });
 

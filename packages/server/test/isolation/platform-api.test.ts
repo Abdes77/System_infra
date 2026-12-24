@@ -150,6 +150,9 @@ describe('the platform functions, as erp_client', () => {
       'plans_public',
       'billing_advance',
       'billing_notices_claim',
+      'ads_slot_extra',
+      'ads_slots_waiting',
+      'ads_managed_setting',
     ]);
     const swapless = Object.entries(platformInputs)
       .filter(([n]) => !Object.hasOwn(ACROSS_TENANTS, n))
@@ -353,6 +356,117 @@ describe('the platform functions, as erp_client', () => {
         key,
       ]);
       expect(written(mid, await writesOf(c))).toEqual(['platform.billing_notices update']);
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `ads_slot_extra` (migration 4121) takes an account id and no tenant. In a
+  // transaction that is rolled back: with B's account id it answers false and writes nothing; with
+  // a new one it answers true and inserts one slot that names no tenant and is closed at once; the
+  // same again answers true and writes nothing; A cannot take that id afterwards.
+  it('platform function ads_slot_extra: in a rolled-back transaction, refuses an id a slot has and inserts one slot of no tenant for a new one', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('ads_slot_extra');
+    expect(platformInputs.ads_slot_extra?.args.some((a) => a.swap?.length)).toBe(false);
+    const now = new Date().toISOString();
+    const fresh = `k1-extra-${newId()}`;
+    const extra = (c: SqlRunner, id: string) =>
+      c.query(
+        `select * from platform_api.ads_slot_extra('google', $1::text, null, null, null,
+           $2::timestamptz)`,
+        [id, now],
+      );
+    const calls = async (c: SqlRunner) => {
+      const was = await writesOf(c);
+      expect(await extra(c, `k1-slot-${w.b.ids.tenantId}`)).toEqual([{ ads_slot_extra: false }]);
+      expect(written(was, await writesOf(c))).toEqual([]);
+      expect(await extra(c, fresh)).toEqual([{ ads_slot_extra: true }]);
+      expect(written(was, await writesOf(c))).toEqual(['platform.ads_slots insert']);
+      const mid = await writesOf(c);
+      expect(await extra(c, fresh)).toEqual([{ ads_slot_extra: true }]);
+      expect(written(mid, await writesOf(c))).toEqual([]);
+      const used = await c.query(
+        `select * from platform_api.ads_slot_used('google', $1::uuid, $2::text, null, null, null,
+           $3::timestamptz)`,
+        [w.a.ids.tenantId, fresh, now],
+      );
+      expect(used).toEqual([{ ads_slot_used: false }]);
+    };
+    await rolledBack('client', calls);
+    await rolledBack('migrator', async (c) => {
+      const was = await rowsOf(c, 'ads_slots', 'id');
+      await calls(c);
+      const mine = Object.entries(await rowsOf(c, 'ads_slots', 'id')).filter(([, r]) => r.mine);
+      expect(mine).toHaveLength(1);
+      expect(Object.keys(was)).not.toContain(mine[0]?.[0]);
+      expect(mine[0]?.[1].row).toMatchObject({
+        platform: 'google',
+        tenant_id: null,
+        state: 'used',
+        asked_at: null,
+        external_id: fresh,
+      });
+      expect(mine[0]?.[1].row.closed_at).toBe(mine[0]?.[1].row.taken_at);
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `ads_slots_waiting` (migration 4121) takes a platform and a time. In a
+  // transaction that is rolled back, with a place of B waiting at a platform, it answers one row
+  // with one number, one more than before, and writes nothing.
+  it('platform function ads_slots_waiting: in a rolled-back transaction, answers one number, never who waits', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('ads_slots_waiting');
+    expect(platformInputs.ads_slots_waiting?.args.some((a) => a.swap?.length)).toBe(false);
+    const now = new Date().toISOString();
+    const waiting = async (c: SqlRunner) => {
+      const was = await writesOf(c);
+      const rows = await c.query(
+        `select * from platform_api.ads_slots_waiting('linkedin', $1::timestamptz)`,
+        [now],
+      );
+      expect(written(was, await writesOf(c))).toEqual([]);
+      expect(rows).toEqual([{ ads_slots_waiting: expect.any(Number) }]);
+      expect(leaksOf(rows, w.b, [])).toEqual([]);
+      return Number(rows[0]?.ads_slots_waiting);
+    };
+    await rolledBack('client', waiting);
+    await rolledBack('migrator', async (c) => {
+      const was = await waiting(c);
+      await c.query(
+        `insert into platform.ads_slots (id, platform, tenant_id, state, asked_at, seen_at)
+         values ($1::uuid, 'linkedin', $2::uuid, 'waiting', $3::timestamptz, $3::timestamptz)`,
+        [newId(), w.b.ids.tenantId, now],
+      );
+      expect(await waiting(c)).toBe(was + 1);
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `ads_managed_setting` (migration 4121) takes a key. In a transaction that is
+  // rolled back it answers the value of that key alone, null for a key nobody set and for an id of
+  // B, and writes nothing.
+  it('platform function ads_managed_setting: in a rolled-back transaction, answers the value of one key and nothing of a tenant', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('ads_managed_setting');
+    expect(platformInputs.ads_managed_setting?.args.some((a) => a.swap?.length)).toBe(false);
+    const setting = async (c: SqlRunner, key: string) => {
+      const was = await writesOf(c);
+      const rows = await c.query('select * from platform_api.ads_managed_setting($1::text)', [key]);
+      expect(written(was, await writesOf(c))).toEqual([]);
+      return rows;
+    };
+    const key = `k1Test${newId().replaceAll('-', '')}`;
+    await rolledBack('client', async (c) => {
+      for (const unset of [key, w.b.ids.tenantId, `k1-slot-${w.b.ids.tenantId}`]) {
+        expect(await setting(c, unset), unset).toEqual([{ ads_managed_setting: null }]);
+      }
+    });
+    await rolledBack('migrator', async (c) => {
+      await c.query(
+        `insert into platform.ads_managed_settings (key, value, set_by)
+         values ($1, '{"all": false}', $2::uuid)`,
+        [key, newId()],
+      );
+      expect(await setting(c, key)).toEqual([{ ads_managed_setting: { all: false } }]);
+      expect(await setting(c, `${key}x`)).toEqual([{ ads_managed_setting: null }]);
     });
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });

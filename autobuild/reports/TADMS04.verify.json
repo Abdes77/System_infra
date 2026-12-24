@@ -1,0 +1,26 @@
+{
+ "step": "TADMS04",
+ "at": "2026-12-24T00:08:43.872Z",
+ "exit": 0,
+ "seconds": 1418,
+ "files": 1561,
+ "tests": 59798,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "754cee8936b929739be3b58dd7a12af14edbeaa9946d61a7737f988f44dcf66f",
+ "code": {
+  "packages/db/migrations/platform/4121_ads_slots.sql": "31ee022e7549f5f947064bde04f94a2b47f670ebbeb456f0143055dd2ac2d62f",
+  "packages/db/src/contract.ts": "8cc88227dd26067d6e3982f89cc0e357dd0bc1e0fa8e5cd6d40832ced2149f6b",
+  "packages/db/src/platform-api.ts": "0b11697bbe0b513495017e6d01acfbbf442005da2ac34f61595d7c33720b47ff",
+  "packages/db/src/schema/platform.ts": "ffd2ad79df8a6056a3f64028fafe7829c8f5197c3c50cf883cd87a5412d56140",
+  "packages/db/test/ads-slots.test.ts": "6bb350780d6596d3229be2d3995a01b6f399d52eb8b0707a12de88dfac06d59d",
+  "packages/db/test/client-role.extras.json": "c28ffd08c3cfab5e747dcdf551d5cc0af610c2bba31b08b00ec1a7acd9be9ead",
+  "packages/server-admin/src/procedures/delete.ts": "30444da9aeae7c7d0a5b89181d2ce7240e8950d6cc2b60d96185f40186ea8d5b",
+  "packages/server-admin/src/restore/outside.ts": "5fee46d2a3be5e62c945fb0ad21cd397246b2e08d9e370ce0ebae97e31864f98",
+  "packages/server-admin/test/export-delete/export-delete.test.ts": "471359bcd6ed93005545f727e210833d7a56d95aff11e9e1e2810f6b127b5e92",
+  "packages/server/test/isolation-inputs/platform-api.ts": "c3c4f295ca3788906abb983c441884422d1bab1ffaf538356128bd78796a4eac",
+  "packages/server/test/isolation/client-functions.test.ts": "4a8f4a95f487f5823c9f79c5861803d36662a99eb5d8e091b7f6e9e8a2b03fb7",
+  "packages/server/test/isolation/platform-api.test.ts": "78e6fe689912cea6c7b1ec56299821b2019df2c3acc3e4f7c4ec4f24c948af4a",
+  "packages/server/test/isolation/world.ts": "63ff633989c994866bb9bb527a78663f1eada8505d8a18431b888dac5ab2892f"
+ }
+}

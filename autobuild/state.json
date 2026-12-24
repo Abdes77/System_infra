@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T23:20:37Z",
   "runner": "01Mqro98WbH94BCXNfuhB56L",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADMS04",
+    "phase": "review",
+    "attempt": 2,
+    "base": "655eb23f74df07a140647a330cb54f1c36ca95c8",
+    "issued": false,
+    "issued_at": "2026-12-23T23:17:46Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADMS02b": {
       "status": "done",
@@ -40,7 +49,7 @@
     },
     "TADMS04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TADMS20a": {
       "status": "done",
@@ -349,5 +358,12 @@
   "watchdog": "trig_01TWzTSz6DDPJzBRSRF96pWk",
   "runner_started_at": "2026-12-22T23:20:40Z",
   "taken_over_at": "2026-12-23T18:37:18Z",
-  "reason": "carry 01a review notes"
+  "last_failure": {
+    "id": "TADMS04",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pnpm test packages/db\" exited with code 1 (twice in a row). Last output:\n…t, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\n ❯ packages/db/test/auth-functions-org.test.ts:881:5\n    879|     });\n    880|\n    881|     it('auth_subscription_seats answers the quantity of the newest sea…\n       |     ^\n    882|       const org = await insertOrg('seats');\n    883|       expect(await scalar('auth_subscription_seats', ['uuid'], [org]))…\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯\n\n FAIL  |node| packages/db/test/partitions.test.ts > schema tenant_part in tenant database main > refuses admin with 42501 when it reads a part directly, every part of both tables\n FAIL  |node| packages/db/test/partitions.test.ts > schema tenant_part in tenant database main > refuses dispatch with 42501 when it reads a part directly, every part of both tables\nTestTimeoutError: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\n ❯ packages/db/test/partitions.test.ts:195:52\n    193|   });\n    194|\n    195|   it.each(['client', 'admin', 'dispatch'] as const)(\n       |                                                    ^\n    196|     'refuses %s with 42501 when it reads a part directly, every part o…\n    197|     async (role) => {\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯\n\n\n Test Files  3 failed | 106 passed (109)\n      Tests  6 failed | 3059 passed (3065)\n   Start at  23:16:23\n   Duration  82.24s (tests 98%, import 2%)\n\n ELIFECYCLE  Test failed. See above for more details.",
+    "log": "autobuild/logs/TADMS04.build.1.log",
+    "at": "2026-12-23T23:17:46Z"
+  }
 }
