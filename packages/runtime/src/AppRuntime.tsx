@@ -145,6 +145,7 @@ export function AppRuntime({
         extension={extension}
         dependentsOf={dependentsOf}
         {...(config.views ? { views: config.views } : {})}
+        {...(config.dataSources ? { dataSources: config.dataSources } : {})}
         {...(queryClient ? { queryClient } : {})}
         {...(device ? { device } : {})}
       >

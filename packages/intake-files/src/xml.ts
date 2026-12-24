@@ -6,6 +6,7 @@ import { Parser } from 'saxen';
 import { EntryFault } from './archive.ts';
 import { ownText } from './cells.ts';
 import type { Budget } from './limits.ts';
+import { giveWay } from './stretch.ts';
 
 /** Names come without their prefix (`x:row` is `row`); `parent` is empty for the root. */
 export interface XmlEvents {
@@ -101,9 +102,12 @@ async function* textOf(pieces: AsyncIterable<Uint8Array>): AsyncGenerator<string
   let decoder: TextDecoder | undefined;
   for await (const piece of pieces) {
     decoder ??= new TextDecoder(encodingOf(piece));
-    // A stored part comes as one piece.
-    for (let at = 0; at < piece.length; at += PIECE)
+    // A stored part comes as one piece, and nothing is waited for: a workbook of such parts would be read
+    // in one stretch.
+    for (let at = 0; at < piece.length; at += PIECE) {
+      await giveWay();
       yield decoder.decode(piece.subarray(at, at + PIECE), { stream: true });
+    }
   }
   if (decoder) yield decoder.decode();
 }

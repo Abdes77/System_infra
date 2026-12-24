@@ -75,6 +75,7 @@ describe('the measuring', () => {
         ['loops when it is read alone', 'time'],
         ['right in between'],
         ['fills the heap when it is read alone', 'memory'],
+        ['is long in dying of a full heap', 'memory'],
         ['throws a while after it answered', 'Error: too late'],
       ]);
       expect(readings.filter(isGood).map(({ name }) => name)).toEqual(

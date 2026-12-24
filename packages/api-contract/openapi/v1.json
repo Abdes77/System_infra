@@ -743,6 +743,19 @@
         ],
         "type": "object"
       },
+      "ServiceUnavailableData": {
+        "properties": {
+          "retryAfterSeconds": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "retryAfterSeconds"
+        ],
+        "type": "object"
+      },
       "SigninRequiredData": {
         "properties": {
           "methods": {
@@ -772,6 +785,19 @@
         "properties": {
           "retryAfterSeconds": {
             "type": "number"
+          }
+        },
+        "required": [
+          "retryAfterSeconds"
+        ],
+        "type": "object"
+      },
+      "TenantMovingData": {
+        "properties": {
+          "retryAfterSeconds": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
           }
         },
         "required": [
@@ -1176,6 +1202,31 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -1600,6 +1651,62 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "TENANT_MOVING"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/TenantMovingData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The workspace is being moved",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SERVICE_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ServiceUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Service briefly unavailable",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -1932,6 +2039,31 @@
                         "status",
                         "message",
                         "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
                       ],
                       "type": "object"
                     },
@@ -2344,6 +2476,62 @@
                         },
                         "message": {
                           "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "TENANT_MOVING"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/TenantMovingData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The workspace is being moved",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SERVICE_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ServiceUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Service briefly unavailable",
                           "type": "string"
                         },
                         "status": {
@@ -2702,6 +2890,31 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -3108,6 +3321,62 @@
                         },
                         "message": {
                           "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "TENANT_MOVING"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/TenantMovingData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The workspace is being moved",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SERVICE_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ServiceUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Service briefly unavailable",
                           "type": "string"
                         },
                         "status": {
@@ -3628,6 +3897,31 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -4052,6 +4346,62 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "TENANT_MOVING"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/TenantMovingData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The workspace is being moved",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SERVICE_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ServiceUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Service briefly unavailable",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -4395,6 +4745,31 @@
                         "status",
                         "message",
                         "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
                       ],
                       "type": "object"
                     },
@@ -4807,6 +5182,62 @@
                         },
                         "message": {
                           "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "TENANT_MOVING"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/TenantMovingData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The workspace is being moved",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SERVICE_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ServiceUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Service briefly unavailable",
                           "type": "string"
                         },
                         "status": {
@@ -5176,6 +5607,31 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -5582,6 +6038,62 @@
                         },
                         "message": {
                           "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "TENANT_MOVING"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/TenantMovingData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The workspace is being moved",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SERVICE_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ServiceUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Service briefly unavailable",
                           "type": "string"
                         },
                         "status": {
@@ -6277,6 +6789,31 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -6701,6 +7238,62 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "TENANT_MOVING"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/TenantMovingData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The workspace is being moved",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SERVICE_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ServiceUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Service briefly unavailable",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -7084,6 +7677,31 @@
                         "status",
                         "message",
                         "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
                       ],
                       "type": "object"
                     },
@@ -7496,6 +8114,62 @@
                         },
                         "message": {
                           "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "TENANT_MOVING"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/TenantMovingData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The workspace is being moved",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SERVICE_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ServiceUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Service briefly unavailable",
                           "type": "string"
                         },
                         "status": {

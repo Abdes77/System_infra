@@ -146,6 +146,10 @@ const allowedMajor = {
   '@date-fns/utc': '2',
   // Likeness of header names in @erp/intake, packages/intake (TIMPKS01; MIT, no dependencies).
   leven: '4',
+  // Reads the CSV file of leads in the advertising wire packages (tracks TADT and TADB; MIT).
+  'csv-parse': '7',
+  // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
+  'simple-statistics': '8',
   // Readers of customer files, packages/intake-files only (part 40, TIMPRS01; each MIT).
   // Guesses the encoding of a text file.
   chardet: '2',
@@ -164,10 +168,8 @@ const allowedMajor = {
   // Types of papaparse and yauzl, which ship none (MIT, development only).
   '@types/papaparse': '5',
   '@types/yauzl': '3',
-  // Reads the CSV file of leads in the advertising wire packages (tracks TADT and TADB; MIT).
-  'csv-parse': '7',
-  // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
-  'simple-statistics': '8',
+  // Property tests of @erp/experiment-rules (TAB7S01; MIT, development only).
+  'fast-check': '5',
 };
 
 const errors = [];
