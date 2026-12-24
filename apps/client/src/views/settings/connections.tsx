@@ -5,6 +5,7 @@
 // `customize` implies) in a workspace that has the feature `connectors.core`; everyone else gets
 // the not-found page. Data comes only from `api.connections.*`. A secret value lives only in the
 // state of an open form and is gone when the form closes.
+import { emptyValues, type FormValues, settingsFromForm } from '@erp/builder/operation-inputs';
 import { newId } from '@erp/db/id';
 import { useTranslation } from '@erp/i18n';
 import {
@@ -107,57 +108,7 @@ export function inputKind(type: Field['type']): InputKind {
   }
 }
 
-/** What a form holds for each field: text, or a boolean for a `boolean` field. */
-export type FormValues = Record<string, string | boolean>;
-
-/** An empty form for the fields: no text, no tick. */
-export function emptyValues(fields: readonly Field[]): FormValues {
-  const values: FormValues = {};
-  for (const f of fields) values[f.name] = f.type === 'boolean' ? false : '';
-  return values;
-}
-
-/**
- * The settings object the form stands for, and a code at each field that cannot be turned into a
- * value (a missing required field, a number that is none, JSON that does not parse). Empty fields
- * are left out, so the server's own defaults apply.
- */
-export function settingsFromForm(
-  fields: readonly Field[],
-  values: FormValues,
-): { settings: JsonObject; errors: Record<string, string> } {
-  const settings: JsonObject = {};
-  const errors: Record<string, string> = {};
-  for (const f of fields) {
-    const raw = values[f.name];
-    if (f.type === 'boolean') {
-      settings[f.name] = raw === true;
-      continue;
-    }
-    const text = typeof raw === 'string' ? raw.trim() : '';
-    const required =
-      f.required === true ||
-      (f.requiredWhen !== undefined && values[f.requiredWhen.field] === f.requiredWhen.equals);
-    if (text === '') {
-      if (required) errors[f.name] = 'required';
-      continue;
-    }
-    if (f.type === 'number') {
-      const n = Number(text);
-      if (Number.isFinite(n)) settings[f.name] = n;
-      else errors[f.name] = 'invalid';
-    } else if (f.type === 'json') {
-      try {
-        settings[f.name] = JSON.parse(text) as JsonObject;
-      } catch {
-        errors[f.name] = 'invalid_json';
-      }
-    } else {
-      settings[f.name] = text;
-    }
-  }
-  return { settings, errors };
-}
+export { emptyValues, type FormValues, settingsFromForm };
 
 /** What the user did to one secret in an open form. */
 export type SecretEdit = { value: string; clear: boolean };

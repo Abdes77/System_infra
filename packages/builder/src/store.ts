@@ -49,9 +49,10 @@ export interface DraftStore {
   /**
    * Sends operations on any object (navigation, record types, fields, roles, new pages) in one
    * `draftApply`, after the page edits that wait. Resolves to false when the draft refused them;
-   * the draft is shown as it is then.
+   * the draft is shown as it is then. With `onRefused` the caller gets the error and says it
+   * itself; `error` stays as it was.
    */
-  applyOps(ops: DraftOp[]): Promise<boolean>;
+  applyOps(ops: DraftOp[], onRefused?: (error: unknown) => void): Promise<boolean>;
   /**
    * Marks a cause of invalid input (or clears it) without an edit. With `pageId`, that page is
    * held back while the cause is invalid.
@@ -232,7 +233,7 @@ export function useDraftStore(source: DraftSource): DraftStore {
   }, [adopt, dropEdits]);
 
   const applyOps = useCallback(
-    async (ops: DraftOp[]): Promise<boolean> => {
+    async (ops: DraftOp[], onRefused?: (error: unknown) => void): Promise<boolean> => {
       if (ops.length === 0) return true;
       await flush();
       const run = chain.current.then(async () => {
@@ -244,7 +245,8 @@ export function useDraftStore(source: DraftSource): DraftStore {
           setError(null);
           return true;
         } catch (e) {
-          setError(describeError(e));
+          if (onRefused) onRefused(e);
+          else setError(describeError(e));
           try {
             adopt(await sourceRef.current.load());
           } catch {

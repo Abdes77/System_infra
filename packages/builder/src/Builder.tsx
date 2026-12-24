@@ -8,6 +8,7 @@ import { Button } from '@erp/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { holdsAny, canPublish as mayPublish } from './access.ts';
 import { BuilderProvider } from './context.tsx';
+import { IssueText } from './datasource-editor/IssueText.tsx';
 import { Preview, type PreviewApi, type PreviewApiFor } from './preview/Preview.tsx';
 import { rolesOf } from './roles-editor/model.ts';
 import { type BuilderSection, defaultSections } from './sections.ts';
@@ -154,7 +155,7 @@ export function Builder({
         </header>
 
         {section && shown.length > 1 ? (
-          <nav aria-label={t('sections.label')} className="flex gap-1">
+          <nav aria-label={t('sections.label')} className="flex flex-wrap gap-1">
             {shown.map((s) => (
               <Button
                 key={s.key}
@@ -186,7 +187,7 @@ export function Builder({
             <ul className="m-0 ps-5">
               {state.issues.map((i) => (
                 <li key={`${i.path}:${i.code}`}>
-                  {i.path}: {i.code}
+                  <IssueText issue={i} objects={store.objects} />
                 </li>
               ))}
             </ul>

@@ -1089,6 +1089,7 @@
       "pages": "Pages",
       "navigation": "Navigation",
       "data": "Data",
+      "dataSources": "Data sources",
       "roles": "Roles",
       "versions": "Versions",
       "theme": "Theme"
@@ -3487,6 +3488,161 @@
         "columns": "Columns",
         "pageSize": "Rows per page",
         "title": "Title"
+      }
+    },
+    "editor": {
+      "title": "Data sources",
+      "add": "Add data source",
+      "new": "New data source",
+      "edit": "Edit",
+      "editNamed": "Edit {{name}}",
+      "delete": "Delete",
+      "deleteNamed": "Delete {{name}}",
+      "restore": "Restore",
+      "restoreNamed": "Restore {{name}}",
+      "removed": "Deleted",
+      "empty": "No data sources yet",
+      "chooseSource": "Choose a data source to edit it.",
+      "from": "{{connection}}: {{operation}}",
+      "columnCount_one": "{{count}} column",
+      "columnCount_other": "{{count}} columns",
+      "seenBy": "Seen by: {{who}}",
+      "everybody": "Everybody",
+      "name": "Name",
+      "key": "Short key",
+      "keyHint": "Letters, digits and underscores. It cannot be changed once the source is published.",
+      "choose": "Choose…",
+      "unknown": "{{key}} (not found)",
+      "connectionPart": "Where the data comes from",
+      "connection": "Connection",
+      "connectionKey": "Key of the connection",
+      "connectionsLoading": "Loading the connections…",
+      "connectionsFailed": "The connections could not be loaded. You can type the key by hand.",
+      "noConnections": "There are no connections yet. Add one in the settings, under Connections.",
+      "connectionGone": "This connection is not there any more. The source gives no rows until you choose another one.",
+      "connectionDisabled": "This connection is switched off. The source gives no rows until it is switched on.",
+      "connectorOff": "This type of connection is switched off for the workspace. The source gives no rows.",
+      "operation": "Operation",
+      "operationKey": "Key of the operation",
+      "noOperation": "This connection has no operation that gives rows. Choose another one.",
+      "inputJson": "Inputs of the operation (JSON)",
+      "typed": {
+        "template": "A template has no connections of its own, so the connection and the operation are typed by their keys. Each workspace adds the connection itself.",
+        "feature": "Connections are not switched on in this workspace, so the connection and the operation are typed by their keys."
+      },
+      "input": {
+        "insert": "Insert parameter",
+        "insertInto": "Insert parameter: {{input}}",
+        "insertJson": "In JSON a parameter stands inside quotation marks.",
+        "issue": {
+          "required": "Fill this in.",
+          "invalid": "This value is not valid.",
+          "invalid_json": "This is not valid JSON.",
+          "not_object": "The inputs are a JSON object: names and values inside curly brackets.",
+          "too_long": "At most {{max}} characters.",
+          "too_big": "At most {{max}}.",
+          "choice": "Choose one of the options.",
+          "invalid_url": "This is not a web address.",
+          "pattern": "This text does not have the form that is asked for.",
+          "input": "The inputs are too large: together at most 16 kB.",
+          "param_unknown": "There is no parameter \"{{names}}\". Add it below or correct its name."
+        }
+      },
+      "params": "Parameters",
+      "paramsHint": "Values a page gives the source, such as a customer or a year. At most {{max}}.",
+      "param": {
+        "name": "Name",
+        "required": "Required"
+      },
+      "type": "Type",
+      "types": {
+        "text": "Text",
+        "number": "Number",
+        "boolean": "Yes or no",
+        "date": "Date",
+        "datetime": "Date and time"
+      },
+      "answer": "How the answer is read",
+      "format": "Answer format",
+      "formats": {
+        "json": "JSON",
+        "csv": "CSV"
+      },
+      "pointer": "Place of the rows",
+      "pointerHint": "The way to the list in the answer, for example /data/items. Leave it empty when the answer itself is the list.",
+      "columns": "Columns",
+      "column": {
+        "key": "Short key",
+        "name": "Name",
+        "pointer": "Place in the row",
+        "pointerHint": "For example /customer/name.",
+        "head": "Head of the column",
+        "headHint": "The text in the first line of the file."
+      },
+      "use": "Use",
+      "cache": "Keep an answer for",
+      "cacheNone": "Not at all",
+      "cacheMinutes_one": "{{count}} minute",
+      "cacheMinutes_other": "{{count}} minutes",
+      "cacheSeconds_one": "{{count}} second",
+      "cacheSeconds_other": "{{count}} seconds",
+      "roles": "Who may see it",
+      "rolesHint": "No role chosen: everybody may see it.",
+      "save": "Save",
+      "cancel": "Cancel",
+      "close": "Close",
+      "saved": "Saved in the draft.",
+      "unchanged": "There is nothing to save.",
+      "deleted": "{{name}} is deleted from the draft.",
+      "restored": "{{name}} is restored.",
+      "mistake": {
+        "required": "Fill this in.",
+        "text": "Give a text in every language, at most 200 characters.",
+        "key": "A letter first, then small letters, digits or underscores, at most 40 characters.",
+        "keyTaken": "This short key is already used.",
+        "duplicate_param": "Two parameters have this name.",
+        "too_long": "At most 200 characters.",
+        "input": "The inputs are too large: together at most 16 kB.",
+        "columns_count": "A source has 1 to {{max}} columns.",
+        "param_unknown": "The inputs name a parameter \"{{names}}\" that does not exist.",
+        "pointer_invalid": "A place starts with a slash, for example /data/items.",
+        "head_missing": "Give the head of the column in the file.",
+        "duplicate_column": "Two columns have this short key.",
+        "other": "This source holds something that is not valid and that cannot be changed here."
+      },
+      "issue": {
+        "line": "{{name}}: {{text}}",
+        "param_unknown": "The inputs name a parameter that does not exist.",
+        "pointer_invalid": "The place of the rows or of a column is not valid.",
+        "duplicate_column": "Two columns have the same short key.",
+        "other": "The data source is not valid."
+      },
+      "refused": {
+        "duplicate_key": "This short key is already used.",
+        "too_large": "The configuration has reached its size limit.",
+        "missing_ref": "The source names a role that does not exist any more.",
+        "not_found": "This data source is not in the draft any more.",
+        "feature_off": "Data sources are not switched on in this workspace.",
+        "CONFLICT": "The draft was changed somewhere else in the meantime. It was loaded again: check it and try once more.",
+        "FORBIDDEN": "You are not allowed to change data sources.",
+        "other": "The change could not be saved. Try again."
+      },
+      "leave": {
+        "title": "Leave without saving?",
+        "text": "What you typed in this data source is not saved yet and will be lost.",
+        "confirm": "Leave without saving"
+      },
+      "restoring": {
+        "title": "Restore {{name}}?",
+        "text": "The template's version comes back. Your changes to this data source are lost."
+      },
+      "deleting": {
+        "title": "Delete {{name}}?",
+        "own": "Only discarding the whole draft brings this data source back.",
+        "final": "This data source cannot be brought back.",
+        "template": "It comes from a template: \"Restore\" brings it back as the template has it.",
+        "usedOn_one": "{{count}} page of the draft shows this data source. Its table shows nothing then:",
+        "usedOn_other": "{{count}} pages of the draft show this data source. Their tables show nothing then:"
       }
     }
   },
