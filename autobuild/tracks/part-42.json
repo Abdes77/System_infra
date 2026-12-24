@@ -8,7 +8,7 @@
    "needs": [],
    "steps_estimate": 8,
    "branch": "claude/final-build-tof1",
-   "priority": 3
+   "priority": 6
   },
   {
    "id": "TOF2",
@@ -17,7 +17,7 @@
    "needs": [],
    "steps_estimate": 10,
    "branch": "claude/final-build-tof2",
-   "priority": 3
+   "priority": 6
   },
   {
    "id": "TOF3",
@@ -29,7 +29,7 @@
    ],
    "steps_estimate": 8,
    "branch": "claude/final-build-tof3",
-   "priority": 3
+   "priority": 6
   }
  ]
 }

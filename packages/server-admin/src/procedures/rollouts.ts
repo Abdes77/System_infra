@@ -24,6 +24,7 @@ import {
   startRollout,
   type TargetState,
 } from '../fleet/rollouts/index.ts';
+import { staffProcessRole, staffTenantDb } from '../tenant-access.ts';
 import { type AdminContext, impl } from './base.ts';
 
 type Issue = { path: string; code: string };
@@ -330,6 +331,8 @@ export const rolloutsRollback = impl.rollouts.rollback.handler(
       rollbackRollout(input.rolloutId, actorOf(context), {
         ...(input.wave !== undefined ? { wave: input.wave } : {}),
         ...(input.tenantIds !== undefined ? { tenantIds: input.tenantIds } : {}),
+        // Each tenant's own log names the staff member before its versions are read.
+        open: (tenantId) => staffTenantDb(context, tenantId, 'upgrade', staffProcessRole()),
       }),
     );
   },

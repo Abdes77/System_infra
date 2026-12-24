@@ -136,10 +136,110 @@ const settingPresets = {
     .output(z.object({ tenantId: z.string(), preset: z.string().nullable() })),
 };
 
+/** One problem of a playbook document: where it is in the document, and its code. */
+const playbookIssueSchema = z.object({ path: z.string(), code: z.string() });
+
+export const playbookSegmentSchema = z.object({
+  segment: z.string(),
+  published: z.object({ version: z.number().int(), publishedAt: z.string() }).nullable(),
+  generating: z.boolean(),
+  /** How many versions it has, of any status. */
+  versions: z.number().int(),
+});
+export type PlaybookSegmentEntry = z.infer<typeof playbookSegmentSchema>;
+
+export const playbookVersionSchema = z.object({
+  version: z.number().int(),
+  status: z.enum(['generating', 'draft', 'published', 'retired', 'failed']),
+  origin: z.enum(['generated', 'edited']),
+  /** Why a generation failed; null for every other version. */
+  errorCode: z.string().nullable(),
+  createdAt: z.string(),
+  createdBy: z.string().nullable(),
+  publishedAt: z.string().nullable(),
+  /** The playbook as stored; null while it is generated and when that failed. */
+  document: z.unknown().nullable(),
+  /** The web pages its research used; the titles are text of those pages. */
+  sources: z.array(
+    z.object({ url: z.string(), title: z.string(), pageAge: z.string().nullable() }),
+  ),
+  /** What keeps the document from being published (schema and rules). */
+  issues: z.array(playbookIssueSchema),
+  /** What a complete playbook would still need; never a refusal. */
+  completeness: z.array(playbookIssueSchema),
+  /** Against the published version; null for that one, and when there is nothing to compare. */
+  diff: z.object({ changedSections: z.array(z.string()), summary: z.string() }).nullable(),
+});
+export type PlaybookVersionEntry = z.infer<typeof playbookVersionSchema>;
+
+/** The check of migration 3711 on `platform.knowledge_playbooks.segment`. */
+const playbookSegment = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/);
+/** A version number the table can hold. */
+const playbookVersion = z.number().int().min(1).max(2_147_483_647);
+
+/**
+ * The industry playbooks (autobuild/SPEC.md Q37.23, docs/design/part-37.md M9): the trade
+ * knowledge of a segment, written by a researched generation or by hand, in versions. A tenant
+ * reads the published version only. Never an answer with what a generation was asked.
+ */
+const playbooks = {
+  /** The segments (at most 500), or with `segment` its newest versions (at most 50). */
+  list: adminProcedure('templates.read')
+    .input(z.object({ segment: playbookSegment.optional() }))
+    .output(
+      z.union([
+        z.object({ segments: z.array(playbookSegmentSchema) }),
+        z.object({ segment: z.string(), versions: z.array(playbookVersionSchema) }),
+      ]),
+    ),
+  /** Opens a generation, which the staff worker runs; its version ends `draft` or `failed`. */
+  generate: adminProcedure('templates.write')
+    .input(
+      z.object({
+        segment: playbookSegment,
+        name: z.string().trim().min(1).max(120),
+        description: z.string().trim().max(600).optional(),
+        /** Where the businesses of the trade work, for the price norms. */
+        regions: z.array(z.string().trim().min(1).max(60)).max(12).optional(),
+      }),
+    )
+    .output(
+      z.object({
+        segment: z.string(),
+        version: z.number().int(),
+        status: z.literal('generating'),
+      }),
+    ),
+  /** Makes a draft the published version; the one published before becomes `retired`. */
+  publish: adminProcedure('templates.write')
+    .input(z.object({ segment: playbookSegment, version: playbookVersion }))
+    .output(
+      z.object({ segment: z.string(), version: z.number().int(), status: z.literal('published') }),
+    ),
+  /** Saves an edited document as a new draft; `basedOn` is the version that was edited. */
+  edit: adminProcedure('templates.write')
+    .input(
+      z.object({
+        segment: playbookSegment,
+        document: z.unknown(),
+        basedOn: playbookVersion.optional(),
+      }),
+    )
+    .output(
+      z.object({
+        segment: z.string(),
+        version: z.number().int(),
+        status: z.literal('draft'),
+        completeness: z.array(playbookIssueSchema),
+      }),
+    ),
+};
+
 const staff = {
   /** Who the staff session is; both roles hold its permission. */
   me: adminProcedure('tenants.read').output(staffMeSchema),
   settingPresets,
+  playbooks,
 };
 
 /** One approved kind of outside system, read from the code registry (no tenant data). */
@@ -809,7 +909,7 @@ export const jobsOverviewSchema = z.object({
       seenAt: z.string(),
     }),
   ),
-  /** The six queues: waiting and running jobs, and how long the oldest ready job has waited. */
+  /** The seven queues: waiting and running jobs, and how long the oldest ready job has waited. */
   queues: z.array(
     z.object({
       name: z.string(),

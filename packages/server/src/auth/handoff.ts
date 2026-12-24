@@ -12,16 +12,23 @@
 // sign-in made when it was created), `handoffRefusal` is the acceptance rule both
 // `tenants.handoff` and the redeem route apply, and `invitedHere` says whether a person who is not
 // a member holds an open invitation to the tenant for their own verified address.
+//
+// `createSsoSession` makes the session of a single sign-on on a tenant host (tenancy.md §6.1, §6.9)
+// with the same `sessionFor`; such a sign-in is never handed over (`handoffRefusal`).
 import type { HandoffProof, SigninProof } from '@erp/db';
-import { platformApi } from '@erp/db';
+import { getTenantDb, platformApi } from '@erp/db';
 import { APIError } from 'better-auth/api';
 import { makeSignature } from 'better-auth/crypto';
+import { openConnection, SSO_METHOD, type SsoConnection } from '../sso/connections.ts';
+import { SsoRefused } from '../sso/refusal.ts';
 import { createAuth } from './index.ts';
 import { depsOf, instanceOf, SUPPORT_SESSION_SECONDS } from './instance.ts';
 import { hostOfMetadata } from './members.ts';
 import {
   limitsFor,
+  mustUseSso,
   type PolicyOf,
+  type PolicyUser,
   policyOf,
   type SigninPolicy,
   satisfies,
@@ -40,7 +47,8 @@ export interface HandoffSession {
 
 interface SessionFields {
   tenantId: string;
-  handoffId: string;
+  /** The hand-off the session came from; none for a single sign-on. */
+  handoffId?: string;
   /** The redeeming hostname; the session hook stores it normalised (`auth.session.host`). */
   host: string | null;
   supportStaffId?: string;
@@ -51,10 +59,15 @@ interface SessionFields {
   remember?: boolean;
 }
 
+/**
+ * Creates the session and its cookie. `confirm` runs once the row exists: when it throws, the row is
+ * deleted again and no cookie is made.
+ */
 async function sessionFor(
   userId: string,
   fields: SessionFields,
   auth: ClientAuth | undefined,
+  confirm?: () => Promise<void>,
 ): Promise<HandoffSession> {
   const context = await instanceOf(auth ?? createAuth()).$context;
   // With an expiry of its own, every given field is taken as it is (`overrideAll`).
@@ -64,6 +77,14 @@ async function sessionFor(
     fields as unknown as Record<string, unknown>,
     fields.expiresAt !== undefined,
   );
+  if (confirm) {
+    try {
+      await confirm();
+    } catch (error) {
+      await context.internalAdapter.deleteSession(session.token);
+      throw error;
+    }
+  }
   const cookie = context.authCookies.sessionToken;
   const signed = `${session.token}.${await makeSignature(session.token, context.secret)}`;
   const maxAge = fields.expiresAt
@@ -77,7 +98,24 @@ async function sessionFor(
     'SameSite=Lax',
   ];
   if (cookie.attributes.secure) parts.push('Secure');
-  return { sessionId: session.id, setCookie: parts.join('; ') };
+  const made: HandoffSession = { sessionId: session.id, setCookie: parts.join('; ') };
+  tokens.set(made, session.token);
+  return made;
+}
+
+/** The token of each session this module made, for `deleteHandoffSession`; never handed out. */
+const tokens = new WeakMap<HandoffSession, string>();
+
+/**
+ * Deletes a session `createHandoffSession` or `createSupportSession` made, through the sign-in
+ * library (the redeem's late refusal, T12GS01: the cookie of it is then never sent).
+ */
+export async function deleteHandoffSession(made: HandoffSession, auth?: ClientAuth): Promise<void> {
+  const token = tokens.get(made);
+  if (token === undefined) throw new Error('deleteHandoffSession: not a session of this module');
+  const context = await instanceOf(auth ?? createAuth()).$context;
+  await context.internalAdapter.deleteSession(token);
+  tokens.delete(made);
 }
 
 /**
@@ -106,10 +144,40 @@ export async function createHandoffSession(
   return sessionFor(userId, { tenantId, handoffId, host, ...carried }, auth);
 }
 
+/**
+ * The session of a person who came in through the tenant's single sign-on (design part 12, 2.17 rule
+ * 4 and 2.20; tenancy.md §6.1, §6.9): for `tenantId` and `host`, the tenant host of the request, with
+ * `methods = ['sso']`, signed in now, without "Stay signed in". The session hook refuses it without a
+ * tenant or a host, and where the policy does not accept `sso` (an `APIError`).
+ *
+ * `connection` is the one the sign-in began with. It is read again once the row exists: when it is no
+ * longer active, or was changed meanwhile, the row is deleted and `SsoRefused`
+ * (`sso_connection_changed`) is thrown. A connection switched off after that read ends the session
+ * through the handler of `sso.connection.disabled`, which runs after the change and so sees the row.
+ */
+export async function createSsoSession(
+  userId: string,
+  tenantId: string,
+  host: string,
+  connection: Pick<SsoConnection, 'id' | 'version'>,
+  auth?: ClientAuth,
+): Promise<HandoffSession> {
+  return sessionFor(
+    userId,
+    { tenantId, host, methods: [SSO_METHOD], authenticatedAt: new Date(), remember: false },
+    auth,
+    async () => {
+      const open = await getTenantDb(tenantId).read((tx) => openConnection(tx, connection));
+      if (!open) throw new SsoRefused('sso_connection_changed');
+    },
+  );
+}
+
 /** The codes the session hook refuses a session with (./signin-hooks.ts). */
 export const HANDOFF_HOOK_REFUSALS: readonly string[] = [
   'second_factor_required',
   'method_not_allowed',
+  'sso_required',
   'policy_changed',
 ];
 
@@ -151,13 +219,18 @@ export type HandoffRefusal = 'policy' | 'second-factor';
  * `now − authenticatedAt` is within the idle limit of its choice (`remember` only selects one the
  * policy offers) and within the total limit. Null when accepted; `second-factor` when only the
  * required second factor is missing; `policy` otherwise (a refused first factor, or a sign-in too
- * old for the limits). A sign-in time in the future is refused too.
+ * old for the limits). A sign-in time in the future is refused too. A single sign-on is never handed
+ * over (tenancy.md §6.9): it proves the person to one tenant only. So a person (`user`, passed by
+ * every caller) of whom the policy requires company sign-on is always refused (`policy`).
  */
 export function handoffRefusal(
   policy: SigninPolicy,
   proof: SigninProof,
   now: Date = new Date(),
+  user?: PolicyUser,
 ): HandoffRefusal | null {
+  if (proof.methods.includes(SSO_METHOD)) return 'policy';
+  if (user && mustUseSso(policy, user)) return 'policy';
   // One of the carried first factors must be accepted (as `satisfies` and the session hook
   // read it): a sign-in that holds the emailed code and a registered passkey meets a
   // passkeys-only policy (design 2.11).
@@ -178,10 +251,16 @@ export function handoffRefusal(
 /**
  * The tenant's effective policy as the instance `auth` sees it (its `builtMethods` and
  * `tenantFeatures`; the shared instance without one), so the hand-off checks what the session
- * hook will check.
+ * hook will check. `features`: the tenant's features when the caller has just read them
+ * (`tenantFeaturesOf`), so they are not read twice.
  */
-export function handoffPolicy(tenantId: string, auth?: ClientAuth): Promise<PolicyOf> {
-  return policyOf(tenantId, depsOf(auth ?? createAuth()));
+export function handoffPolicy(
+  tenantId: string,
+  auth?: ClientAuth,
+  features?: readonly string[],
+): Promise<PolicyOf> {
+  const deps = depsOf(auth ?? createAuth());
+  return policyOf(tenantId, features ? { ...deps, tenantFeatures: async () => features } : deps);
 }
 
 /**

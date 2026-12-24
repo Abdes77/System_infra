@@ -4,8 +4,11 @@
 //     (await import('./faulty-record.ts')).faultyRecord(await importOriginal<typeof import('@erp/db')>()));
 import type { SqlRunner } from '@erp/db';
 
-/** Which half of the record of a look cannot be written: the tenant's change, or the staff audit. */
-export const recordFaults = { tenant: false, staffAudit: false };
+/**
+ * Which record of a look cannot be written: the tenant's log row of the request (`access`, the row
+ * of `staffTenantDb`), the tenant's half of the daily record (`tenant`), or its staff audit row.
+ */
+export const recordFaults = { access: false, tenant: false, staffAudit: false };
 
 export function faultyRecord(real: typeof import('@erp/db')): typeof import('@erp/db') {
   const failing = (tx: SqlRunner): SqlRunner => ({
@@ -23,7 +26,10 @@ export function faultyRecord(real: typeof import('@erp/db')): typeof import('@er
       real.commitChange(db, {
         ...change,
         audit: (result) => {
-          if (recordFaults.tenant) throw new Error('the audit log of the tenant is away');
+          const away =
+            (recordFaults.access && change.action.startsWith('staff_access.')) ||
+            (recordFaults.tenant && change.action === 'experiments.staff_read');
+          if (away) throw new Error('the audit log of the tenant is away');
           return change.audit(result);
         },
       }),

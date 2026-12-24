@@ -195,6 +195,21 @@ export const FEATURES = [
       'The test channel of the inbox: messages staged without a provider, to try the inbox; off unless granted',
   },
   {
+    key: 'inbox.whatsapp',
+    description:
+      'The WhatsApp channel of the inbox: a WhatsApp Business number through the Cloud API, its templates and media; off unless granted',
+  },
+  {
+    key: 'inbox.meta',
+    description:
+      'The Messenger and Instagram channels of the inbox: a Facebook Page and its linked Instagram account; off unless granted',
+  },
+  {
+    key: 'inbox.widget',
+    description:
+      'The website chat channel of the inbox: the chat widget a workspace puts on its own site; off unless granted',
+  },
+  {
     key: 'tenant_restore',
     description:
       'Staff may restore this one tenant to a past moment (preview, start, the staff job, the command); off unless staff switch it on for the tenant',
@@ -213,6 +228,15 @@ export const FEATURES = [
     key: 'signin.policy',
     description:
       'Admins of the workspace set its sign-in policy: accepted methods, second factor, session limits; off unless granted',
+  },
+  {
+    key: 'signin.sso',
+    description:
+      'Single sign-on of the workspace: verified domains, OIDC and SAML connections and the SSO routes; off unless granted',
+  },
+  {
+    key: 'signin.scim',
+    description: 'Directory provisioning: SCIM tokens and /api/scim/v2; off unless granted',
   },
   {
     key: 'offline.use',
@@ -242,6 +266,11 @@ export const FEATURES = [
     key: 'schedule.calendly',
     description:
       'Calendly for meeting scheduling: the connection and its invitee events as bookings; off unless granted',
+  },
+  {
+    key: 'schedule.calendars',
+    description:
+      'Google or Microsoft calendar for meeting scheduling: busy times and booked meetings in the calendar; off unless granted',
   },
   {
     key: 'reports.pages',
@@ -303,14 +332,72 @@ export const FEATURES = [
       'Currencies and exchange rates: the Currencies page, manual rates, totals converted to one currency and converted amounts beside money values; off unless granted',
   },
   {
+    key: 'money.numbering',
+    description:
+      'Number patterns per legal entity and fiscal year, and the Numbering page to see and raise counters; off unless granted',
+  },
+  {
     key: 'ai.builder',
     description:
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
   {
+    key: 'access.explain',
+    description:
+      'An admin asks why a member can or cannot see a record: per role and in total the actions, conditions, link rules and hidden fields; off unless granted',
+  },
+  {
+    key: 'audit.log',
+    description: "Tenants' admins read and export the audit log; off unless granted",
+  },
+  {
+    key: 'signin.network',
+    description:
+      'Members of the workspace sign in and work, and its API keys are used, only from its allowed networks, once a list of ranges is saved; off unless granted',
+  },
+  {
+    key: 'ai.history',
+    description:
+      "The chat keeps each user's conversations for 90 days and shows records, tables and charts in answers; needs ai.chat; off unless granted",
+  },
+  {
+    key: 'datasources.core',
+    description:
+      'Data sources: rows of an outside system through a connection, for blocks; off unless granted',
+  },
+  {
+    key: 'imports.scheduled',
+    description:
+      'Scheduled imports: rows of an outside system written as records on a schedule; off unless granted',
+  },
+  {
+    key: 'money.packs',
+    description: 'Country packs of the legal entities; off unless granted',
+  },
+  {
     key: 'experiments.core',
     description:
       "Things of this workspace may be tested, and it takes part in tests of the platform's texts; off unless granted",
+  },
+  {
+    key: 'knowledge.playbooks',
+    description:
+      'The industry playbook of the workspace: the published one of its trade, with its own sections, in the AI replies; off unless granted',
+  },
+  {
+    key: 'assistant.files',
+    description:
+      'Files given to the assistant, which reads them for one day; works only with files.attachments; off unless granted',
+  },
+  {
+    key: 'assistant.screens',
+    description:
+      "Screens made of blocks for the assistant: figures, charts and lists put together on request, shown with the viewer's own rights; off unless granted",
+  },
+  {
+    key: 'webhooks.core',
+    description:
+      "Outgoing webhooks: the workspace's events, sent signed to its own addresses with the rights of one role; off unless granted",
   },
 ] as const satisfies readonly FeatureInfo[];
 

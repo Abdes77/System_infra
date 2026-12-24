@@ -1,8 +1,8 @@
 {
   "KTB3": {
-    "step": "TAB1S12",
-    "at": "2026-12-23T23:18:50.826Z",
-    "value": 1.0149,
+    "step": "TAB1",
+    "at": "2026-12-24T04:34:32.927Z",
+    "value": 1.0435,
     "target": "p95 of a list and of the home page with 200 open platform tests and 20 of the tenant at most 1.05 times that with none; 0 statements added; a planted import is found, none stands outside the list",
     "pass": true,
     "size": {
@@ -23,11 +23,11 @@
     }
   },
   "KTB4": {
-    "step": "TAB1S12",
-    "at": "2026-12-23T23:21:33.908Z",
-    "value": 25.87,
+    "step": "TAB1",
+    "at": "2026-12-24T04:36:49.973Z",
+    "value": 8.68,
     "target": "ask: p95 at most 10 ms with 5,000 tenants, 10,000 tenant tests, 200 open platform tests and 10,000,000 units, with the kept list and with a fresh one",
-    "pass": false,
+    "pass": true,
     "size": {
       "tenants": 5000,
       "tenantTests": 10000,
@@ -38,7 +38,7 @@
       "cachedCalls": 5000,
       "freshCalls": 5000,
       "tenantCalls": 1000,
-      "tenantP95Ms": 14.57
+      "tenantP95Ms": 13.14
     }
   },
   "KTB4-tick": {

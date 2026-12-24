@@ -1,6 +1,6 @@
 // The rows outside schema `tenant` that name a tenant (design part 38, 2.4, 2.6 to 2.8): every
 // table of the platform database (`platform`, `auth`, `staff`) and of a tenant database outside
-// `tenant` (`jobs`, `meta`, the queue's schema `pgboss`) with a column `tenant_id`,
+// `tenant` (`jobs`, `meta`, `hosting`, the queue's schema `pgboss`) with a column `tenant_id`,
 // `organization_id` or `reference_id`, plus `platform.tenants` and `auth.organization`, keyed
 // `<schema>.<table>`, with what a tenant restore does with its rows and why.
 // `packages/server-admin/test/restore/outside.test.ts` reads the catalog and fails for an
@@ -40,6 +40,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'jobs.due': { treatment: 'pointers', reason: 'pointers are rebuilt from the outbox after the swap; a pointer is only a hint' },
   'feed.ticks': { treatment: 'keep', reason: 'a tick is a pointer to a transaction that happened; transaction numbers only rise, so it is never rewound' },
   'jobs.failures': { treatment: 'keep', reason: 'failures are evidence of what happened and stay' },
+  'hosting.tenants': { treatment: 'keep', reason: 'which database serves the tenant is a platform decision of the moves; a restore never rewinds where the tenant is served' },
   'platform.tenants': { treatment: 'keep', reason: 'name, subdomain, status, plan, branding and database are platform decisions a tenant moment does not change' },
   'platform.tenant_domains': { treatment: 'keep', reason: 'DNS and certificates are outside facts' },
   'platform.portal_domains': { treatment: 'keep', reason: 'portal names: DNS, certificates and the hosting project are outside facts' },
@@ -59,11 +60,14 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.trial_uses': { treatment: 'keep', reason: 'records the outside world: one card-less trial per address ever, so the abuse rule must survive a restore' },
   'platform.tenant_health': { treatment: 'keep', reason: 'a snapshot of measured facts that the next health pass rewrites' },
   'platform.inbox_routes': { treatment: 'keep', reason: 'a route maps a provider account to the tenant channel holding it; channels are kept live, so their routes stay with them' },
+  'platform.record_type_moves': { treatment: 'keep', reason: 'the mirror of type moves the tenant database reports, with staff requests; generated tables are not rewound by a restore' },
+  'meta.generated_migrations': { treatment: 'keep', reason: 'the ledger of the DDL run in this database; generated tables are not rewound by a restore, so neither is the record of their making' },
   'platform.scripts': { treatment: 'keep', reason: 'staff decisions and the code they approved live outside the tenant database; restoring the tenant data must not rewind them' },
   'platform.script_versions': { treatment: 'keep', reason: 'versions and their approvals are staff decisions kept outside the tenant database; a restore must not rewind them' },
   'platform.script_tenant_policy': { treatment: 'keep', reason: 'a staff block on the tenant scripts is a staff decision a tenant moment does not change' },
   'platform.script_deployments': { treatment: 'keep', reason: 'sandbox copies exist outside the database; the sweep removes them, a restore must not forget them' },
   'platform.script_operations': { treatment: 'keep', reason: 'queued and finished script work is a record of what was done outside the tenant database' },
+  'platform.api_key_hours': { treatment: 'keep', reason: 'records the calls made from outside with the API keys; a restore must not rewind what happened' },
   'platform.oauth_states': { treatment: 'keep', reason: 'one-time states of OAuth flows in progress, ten minutes long; a restore must never bring a used state back' },
   'platform.schedule_hook_routes': { treatment: 'keep', reason: 'a route maps a Calendly webhook key to the tenant connection holding it; the webhook subscription at Calendly is an outside fact a restore cannot rewind' },
   'platform.experiment_switches': { treatment: 'keep', reason: 'switching testing off is a staff decision a tenant moment does not change' },

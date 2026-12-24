@@ -15,6 +15,7 @@
     "more": "More",
     "commandTitle": "Command palette",
     "commandDescription": "Search for a command to run.",
+    "serviceUnavailable": "The service is briefly unavailable. Please try again in a minute.",
     "design": {
       "packs": {
         "default": "Standard",
@@ -378,7 +379,9 @@
       "out_of_range": "This value is out of range.",
       "unknown_option": "Choose one of the listed options.",
       "unknown_org_unit": "Choose a unit of this organization.",
-      "archived_org_unit": "This unit is archived. Choose an active unit."
+      "archived_org_unit": "This unit is archived. Choose an active unit.",
+      "unknown_entity": "Choose a company of this organization.",
+      "archived_entity": "This company is archived. Choose an active company."
     },
     "list": {
       "loadMore": "Load more",
@@ -465,6 +468,8 @@
           "unknown_option": "Choose one of the listed options.",
           "unknown_org_unit": "Choose a unit of this organization.",
           "archived_org_unit": "This unit is archived. Choose an active unit.",
+          "unknown_entity": "Choose a company of this organization.",
+          "archived_entity": "This company is archived. Choose an active company.",
           "unknown_field": "This column is not known.",
           "unknown_column": "This column is not known.",
           "duplicate_column": "This column is listed twice.",
@@ -566,6 +571,9 @@
         "variable": "Variable"
       }
     },
+    "screen": {
+      "part": "Part {{number}}"
+    },
     "button": {
       "settings": {
         "label": "Label",
@@ -591,7 +599,12 @@
         "locked": "This workspace is locked.",
         "readOnly": "This workspace is read-only until the payment is made. Questions cannot be asked now.",
         "declined": "The assistant declined to answer this.",
-        "unavailable": "The assistant is not available right now."
+        "unavailable": "The assistant is not available right now.",
+        "moving": "This workspace is being moved. Try again in a minute."
+      },
+      "history": {
+        "closed": "This conversation ended because your access changed. Start a new one.",
+        "full": "This conversation is full. Start a new one."
       },
       "settings": {
         "title": "Title",
@@ -1166,7 +1179,8 @@
         "url": "Web address",
         "multiReference": "References to several records",
         "attachment": "Files",
-        "orgUnit": "Org unit"
+        "orgUnit": "Org unit",
+        "legalEntity": "Legal entity"
       },
       "type_": {
         "name": "Name",
@@ -1756,7 +1770,8 @@
         "role": "Role",
         "theme": "Theme",
         "workflow": "Workflow",
-        "view": "View"
+        "view": "View",
+        "data_source": "Data source"
       },
       "reason": {
         "overridden": "the tenant's own version stays",
@@ -2376,6 +2391,161 @@
         }
       }
     },
+    "whatsapp_cloud": {
+      "name": "WhatsApp Cloud API",
+      "settings": {
+        "phoneNumberId": "Phone number ID",
+        "businessAccountId": "WhatsApp Business account ID"
+      },
+      "secrets": {
+        "accessToken": "Access token"
+      },
+      "operations": {
+        "send_message": {
+          "label": "Send a message",
+          "message": "Message (JSON)",
+          "messageId": "Message ID"
+        },
+        "mark_read": {
+          "label": "Mark a message read",
+          "messageId": "Message ID",
+          "typing": "Show typing",
+          "success": "Done"
+        },
+        "media_info": {
+          "label": "Read media details",
+          "mediaId": "Media ID",
+          "url": "Download link",
+          "mimeType": "Media type",
+          "fileSize": "Size in bytes",
+          "sha256": "SHA-256"
+        },
+        "media_download": {
+          "label": "Download media",
+          "url": "Download link",
+          "size": "Size in bytes"
+        },
+        "templates_list": {
+          "label": "List message templates",
+          "after": "Next page cursor"
+        },
+        "account_check": {
+          "label": "Check the account",
+          "count": "Phone numbers"
+        }
+      }
+    },
+    "meta_messaging": {
+      "name": "Messenger and Instagram",
+      "settings": {
+        "pageId": "Facebook Page ID",
+        "instagramAccountId": "Instagram account ID"
+      },
+      "secrets": {
+        "pageAccessToken": "Page access token"
+      },
+      "operations": {
+        "send_message": {
+          "label": "Send a message",
+          "recipientId": "Recipient ID",
+          "message": "Message (JSON)",
+          "senderAction": "Sender action",
+          "humanAgent": "Reply by a person (human agent tag)",
+          "messageId": "Message ID"
+        },
+        "media_download": {
+          "label": "Download media",
+          "url": "Download link",
+          "size": "Size in bytes"
+        },
+        "account_check": {
+          "label": "Check the Page",
+          "pageId": "Page ID",
+          "name": "Page name",
+          "instagramAccountId": "Instagram account ID",
+          "instagramUsername": "Instagram user name"
+        },
+        "user_profile": {
+          "label": "Read a person's name",
+          "userId": "Person ID",
+          "platform": "Platform",
+          "name": "Name",
+          "username": "User name"
+        }
+      }
+    },
+    "google_calendar": {
+      "name": "Google Calendar",
+      "operations": {
+        "list_calendars": {
+          "label": "List calendars"
+        },
+        "free_busy": {
+          "label": "Read busy times"
+        },
+        "create_event": {
+          "label": "Add the event of a booking"
+        },
+        "get_event": {
+          "label": "Read the state of an event"
+        },
+        "delete_event": {
+          "label": "Delete an event"
+        },
+        "fields": {
+          "calendarId": "Calendar",
+          "timeMin": "From",
+          "timeMax": "Until",
+          "pageToken": "Page",
+          "nextPageToken": "Next page",
+          "bookingId": "Booking",
+          "title": "Title",
+          "description": "Description",
+          "location": "Place",
+          "start": "Start",
+          "end": "End",
+          "timeZone": "Time zone",
+          "eventId": "Event",
+          "status": "State"
+        }
+      }
+    },
+    "microsoft_calendar": {
+      "name": "Microsoft Outlook Calendar",
+      "operations": {
+        "list_calendars": {
+          "label": "List calendars"
+        },
+        "free_busy": {
+          "label": "Read busy times"
+        },
+        "create_event": {
+          "label": "Add the event of a booking"
+        },
+        "get_event": {
+          "label": "Read the state of an event"
+        },
+        "delete_event": {
+          "label": "Delete an event"
+        },
+        "fields": {
+          "calendarId": "Calendar",
+          "timeMin": "From",
+          "timeMax": "Until",
+          "pageToken": "Page",
+          "nextPageToken": "Next page",
+          "bookingId": "Booking",
+          "title": "Title",
+          "description": "Description",
+          "location": "Place",
+          "start": "Start",
+          "end": "End",
+          "timeZone": "Time zone",
+          "eventId": "Event",
+          "status": "State"
+        }
+      }
+    },
     "menu": "Connections",
     "title": "Connections",
     "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",
@@ -2834,6 +3004,7 @@
       "forbidden": "You are not allowed to run this workflow.",
       "not_found": "The workflow or the record was not found.",
       "limit_runs": "The workspace has used all the workflow runs its plan allows this month.",
+      "moving": "The workspace is being moved. Try again in a minute.",
       "generic": "The workflow could not be started."
     },
     "errors": {
@@ -3088,5 +3259,23 @@
       "dependsOnRefused": "Depends on a change that was not sent.",
       "idTaken": "A record with this id already exists, so this new record was not saved."
     }
+  },
+  "offline": {
+    "errors": {
+      "unavailable": "Not available offline"
+    },
+    "signOut": {
+      "question_one": "{{count}} change is not sent yet; signing out deletes it. Sign out?",
+      "question_other": "{{count}} changes are not sent yet; signing out deletes them. Sign out?"
+    }
+  },
+  "assistantFiles": {
+    "error": {
+      "picture_not_openable": "This picture cannot be opened here. Send it as JPEG.",
+      "file_size": "This file is empty or larger than 25 MB."
+    }
+  },
+  "money": {
+    "unknownEntity": "Unknown company"
   }
 }

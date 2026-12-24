@@ -405,11 +405,16 @@ describe('the look at a tenant', () => {
       await getTenantDb(mine.tenantId, 'admin').read((tx) =>
         tx.query(
           `select action from ${AUDIT_LOG_SOURCE} a
-            where tenant_id = $1::uuid and actor_staff_id = $2::uuid`,
+            where tenant_id = $1::uuid and actor_staff_id = $2::uuid order by id`,
           [mine.tenantId, staffId],
         ),
       ),
-    ).toEqual([{ action: 'experiments.staff_read' }]);
+      // The row of each of the two requests (`staffTenantDb`), the first before the record.
+    ).toEqual([
+      { action: 'staff_access.tests_read' },
+      { action: 'experiments.staff_read' },
+      { action: 'staff_access.tests_read' },
+    ]);
 
     // A test of the platform is nobody's: no record.
     look.order.length = 0;

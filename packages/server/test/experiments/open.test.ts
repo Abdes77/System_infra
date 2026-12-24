@@ -78,6 +78,7 @@ beforeEach(() => {
   undo = openSeamForTests({ clock: () => now, platform: () => asks(), tenant: (db) => asks(db) });
 });
 afterEach(() => {
+  vi.useRealTimers();
   undo();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -190,24 +191,175 @@ describe.each<[string, () => (opts?: { fresh?: boolean }) => ReturnType<typeof o
     expect(await next).toHaveLength(0);
   });
 
-  it('fresh reads now, each call for itself, and what it read is kept', async () => {
+  it('fresh: 50 callers at once share one read, and all who come while it runs share one more', async () => {
     const { open, list } = await withList();
     now += 1;
-    const one = open({ fresh: true });
+    const first = Array.from({ length: 50 }, () => open({ fresh: true }));
     await settled();
+    expect(begun).toBe(2);
+    const later: ReturnType<typeof open>[] = [];
+    for (let i = 0; i < 50; i += 1) {
+      now += 1;
+      later.push(open({ fresh: true }));
+      await settled();
+    }
+    // One runs and one waits, however many ask.
+    expect(begun).toBe(2);
     now += 1;
-    const two = open({ fresh: true });
+    (await nextRead()).answer([testOf()]);
+    const one = await Promise.all(first);
+    expect(new Set(one).size).toBe(1);
+    expect(one[0]).not.toBe(list);
+    expect(one[0]?.readAt).toBe(iso(1));
+
     await settled();
     expect(begun).toBe(3);
-    // The one that began later ends first; the older one does not replace it.
-    const [first, second] = [await nextRead(), await nextRead()];
-    second.answer([]);
-    expect((await two).readAt).toBe(iso(2));
-    first.answer([testOf()]);
-    expect((await one).readAt).toBe(iso(1));
-    expect(await open()).toBe(await two);
-    expect(await open()).not.toBe(list);
+    (await nextRead()).answer([]);
+    const two = await Promise.all(later);
+    expect(new Set(two).size).toBe(1);
+    // Not earlier than the last of them asked.
+    expect(two[0]?.readAt).toBe(iso(52));
+    // What was read is kept.
+    expect(await open()).toBe(two[0]);
     expect(begun).toBe(3);
+  });
+
+  it.each([
+    ['without fresh', false],
+    ['with fresh', true],
+  ])('fresh never joins a read that had begun, one %s', async (_what, fresh) => {
+    const open = make();
+    const before = open({ fresh });
+    const running = await nextRead();
+    // Even within the same millisecond.
+    const after = open({ fresh: true });
+    await settled();
+    expect(begun).toBe(1);
+    const old = testOf();
+    running.answer([old]);
+    expect((await before).map((t) => t.id)).toEqual([old.id]);
+    const changed = testOf();
+    (await nextRead()).answer([changed]);
+    expect((await after).map((t) => t.id)).toEqual([changed.id]);
+    expect(begun).toBe(2);
+  });
+
+  it('fresh throws for all who waited for the failed read, and the next caller begins a new one', async () => {
+    const open = make();
+    const first = Promise.allSettled([open({ fresh: true }), open({ fresh: true })]);
+    const running = await nextRead();
+    const waiting = Promise.allSettled([open({ fresh: true }), open({ fresh: true })]);
+    running.fail();
+    // The end of a failed read lets the next one begin, too.
+    const next = await nextRead();
+    const third = open({ fresh: true });
+    next.fail();
+    for (const results of [await first, await waiting]) {
+      expect(results).toHaveLength(2);
+      for (const result of results) {
+        expect(result).toMatchObject({ status: 'rejected', reason: { code: 'ECONNREFUSED' } });
+      }
+    }
+    (await nextRead()).answer([]);
+    expect(await third).toHaveLength(0);
+
+    const alone = open({ fresh: true });
+    (await nextRead()).fail();
+    await expect(alone).rejects.toMatchObject({ code: 'ECONNREFUSED' });
+    now += 1;
+    const again = open({ fresh: true });
+    (await nextRead()).answer([]);
+    expect((await again).readAt).toBe(iso(1));
+    expect(begun).toBe(5);
+  });
+
+  it('fresh waits at most one second for a read that hangs, and its late answer replaces nothing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const pass = async (ms: number) => {
+      now += ms;
+      vi.advanceTimersByTime(ms);
+      await settled();
+    };
+    const open = make();
+    const hanging = open({ fresh: true });
+    await settled();
+    const stuck = asked.shift() as Asked;
+    await pass(5);
+    const second = open({ fresh: true });
+    await pass(600);
+    // Who comes later waits for the rest of that second only.
+    const third = open({ fresh: true });
+    await pass(399);
+    expect(begun).toBe(1);
+    await pass(1);
+    expect(begun).toBe(2);
+    // The next one hangs as well.
+    const stuckToo = asked.shift() as Asked;
+    const fourth = open({ fresh: true });
+    await pass(1_000);
+    expect(begun).toBe(3);
+    (asked.shift() as Asked).answer([]);
+    expect((await fourth).readAt).toBe(iso(2_005));
+
+    // The two that hang hold up nobody any more, and nothing else begins by itself.
+    const fifth = open({ fresh: true });
+    await settled();
+    expect(begun).toBe(4);
+    (asked.shift() as Asked).answer([]);
+    const newest = await fifth;
+    await pass(5_000);
+    expect(begun).toBe(4);
+
+    stuckToo.answer([testOf()]);
+    expect((await second).readAt).toBe(iso(1_005));
+    expect(await third).toBe(await second);
+    stuck.fail();
+    await expect(hanging).rejects.toMatchObject({ code: 'ECONNREFUSED' });
+    expect(await open()).toBe(newest);
+    expect(begun).toBe(4);
+  });
+
+  it('a read that anybody begins also answers the fresh callers who wait', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const open = make();
+    const hanging = open();
+    await settled();
+    const stuck = asked.shift() as Asked;
+    now += 10_000;
+    const fresh = open({ fresh: true });
+    const beside = open();
+    await settled();
+    expect(begun).toBe(2);
+    (asked.shift() as Asked).answer([]);
+    expect((await fresh).readAt).toBe(iso(10_000));
+    expect(await beside).toBe(await fresh);
+    vi.advanceTimersByTime(10_000);
+    await settled();
+    expect(begun).toBe(2);
+    stuck.answer([]);
+    await hanging;
+  });
+
+  it('a caller who gives up waiting takes nothing from the others', async () => {
+    const open = make();
+    const running = open({ fresh: true });
+    const first = await nextRead();
+    const gaveUp = Promise.race([open({ fresh: true }), Promise.resolve('gave up')]);
+    const patient = open({ fresh: true });
+    expect(await gaveUp).toBe('gave up');
+    first.answer([]);
+    await running;
+    (await nextRead()).answer([testOf()]);
+    expect(await patient).toHaveLength(1);
+
+    // Also when nobody but the one who left had asked, and the read fails.
+    const left = Promise.race([open({ fresh: true }), Promise.resolve('gave up')]);
+    expect(await left).toBe('gave up');
+    (await nextRead()).fail();
+    await settled();
+    const next = open({ fresh: true });
+    (await nextRead()).answer([]);
+    expect(await next).toHaveLength(0);
   });
 
   it('fresh throws when its read fails, also with an old list, which stays', async () => {
@@ -286,6 +438,32 @@ describe('two tenants', () => {
     const platform = openTests();
     (await nextRead()).answer([]);
     expect(await platform).toHaveLength(0);
+  });
+
+  it('never wait for each other’s fresh read, nor share it', async () => {
+    const [x, y] = [dbOf(), dbOf()];
+    const [ofX, ofY] = [testOf('tenant'), testOf('tenant')];
+    const first = openTenantTests(x, { fresh: true });
+    const hanging = await nextRead();
+    // Another handle of the same tenant waits; the other tenant and the platform do not.
+    const second = openTenantTests(dbOf(x.tenantId), { fresh: true });
+    const listY = openTenantTests(y, { fresh: true });
+    const platform = openTests({ fresh: true });
+    await settled();
+    expect(asked.map((read) => read.db?.tenantId)).toEqual([y.tenantId, undefined]);
+    (await nextRead()).answer([ofY]);
+    (await nextRead()).answer([]);
+    expect((await listY).map((t) => t.id)).toEqual([ofY.id]);
+    expect(await platform).toHaveLength(0);
+
+    hanging.fail();
+    await expect(first).rejects.toMatchObject({ code: 'ECONNREFUSED' });
+    const next = await nextRead();
+    expect(next.db?.tenantId).toBe(x.tenantId);
+    next.answer([ofX]);
+    expect((await second).map((t) => t.id)).toEqual([ofX.id]);
+    expect(await openTenantTests(y)).toBe(await listY);
+    expect(await openTenantTests(x)).toBe(await second);
   });
 
   it('are two of at most 1,000 that are kept', async () => {

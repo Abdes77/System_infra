@@ -26,6 +26,13 @@ export function staffMember(roleKey: string) {
 
 /** The action of the record of a look. */
 export const LOOK = 'experiments.staff_read';
+/**
+ * The row every read of a staff member leaves in the tenant (`staffTenantDb`), one per request and
+ * before anything else of the request, the record of the look included.
+ */
+export const OPENED = 'staff_access.tests_read';
+/** The same of a move, also of one that is refused after the tenant was opened. */
+export const MOVED = 'staff_access.tests_write';
 /** What someone left who left no record. */
 export const NOTHING = { staff: [], tenant: [] };
 

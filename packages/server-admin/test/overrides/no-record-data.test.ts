@@ -26,6 +26,7 @@ import {
   signInStaff,
   staffApp,
 } from '../../src/testing.ts';
+import { ROOFING_PLAYBOOK } from '../fixtures/playbooks/documents.ts';
 import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
 import { COMPANY, COMPANY_FIELDS, crmWorkspace, unique, type Workspace } from './support.ts';
 
@@ -64,6 +65,12 @@ const SENTINEL = 'zq9sentinel7x4k';
 const EXPORT = 'tenants.export';
 /** Called after every other procedure, in this order: they end the tenant. */
 const LAST = ['tenants.close', 'tenants.delete'];
+
+/** A playbook with a price outside its price norms, which no write accepts. */
+const PRICED_PLAYBOOK = {
+  ...ROOFING_PLAYBOOK,
+  seasonalPatterns: ['A winter check costs $450.'],
+};
 
 const staff = staffApp();
 let ws: Workspace;
@@ -284,6 +291,12 @@ describe('no record data in a staff answer', () => {
         key: 'sentinel',
       },
       'staff.settingPresets.assign': { tenantId, preset: null },
+      // Playbooks are platform content; every write is refused before a row is written: no model
+      // to research with, a document that breaks a rule (a price outside the norms), no version.
+      'staff.playbooks.list': { segment: 'sentinel-test' },
+      'staff.playbooks.generate': { segment: 'sentinel-test', name: 'Sentinel test' },
+      'staff.playbooks.edit': { segment: 'sentinel-test', document: PRICED_PLAYBOOK },
+      'staff.playbooks.publish': { segment: 'sentinel-test', version: 1 },
       // Rollouts and change sets hold ids, names, versions, counts and codes: the lists are read,
       // every write is refused (an unpublished version, no rollout or change set of that id, an op
       // `draftOpSchema` refuses), so nothing is created here.
@@ -436,6 +449,18 @@ describe('no record data in a staff answer', () => {
       status: 422,
       data: issue('pack', 'unknown_pack'),
     });
+
+    // No playbook was written: each write was refused for the reason pinned by its input.
+    expect(succeeded).toContain('staff.playbooks.list');
+    expect(refusal('staff.playbooks.generate')).toMatchObject({
+      status: 422,
+      data: issue('segment', 'playbook_search_unavailable'),
+    });
+    expect(refusal('staff.playbooks.edit')).toMatchObject({
+      status: 422,
+      data: issue('seasonalPatterns[0]', 'money_outside_price_norms'),
+    });
+    expect(refusal('staff.playbooks.publish')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
 
     // The export is the one answer with record data: the archive holds the sentinel.
     const exported = await staff.fetch(
