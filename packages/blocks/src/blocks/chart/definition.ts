@@ -7,6 +7,7 @@ export const chartBlock = defineBlock<ChartSettings>({
   type: 'chart',
   version: 1,
   feature: 'core',
+  audiences: ['members', 'portal'],
   settings: chartSettings,
   migrate: (settings) => chartSettings.parse(settings),
   data: chartNeeds,

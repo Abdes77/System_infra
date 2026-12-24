@@ -1,0 +1,32 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaign-groups?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The samples of campaign groups leave the header X-RestLi-Method out; the page of LinkedIn campaigns says it must be there.",
+  "ctx": {},
+  "input": {
+    "kind": "campaign",
+    "id": "610000001",
+    "parentId": null,
+    "status": "active"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/adAccounts/510000001/adCampaignGroups/610000001",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json",
+      "X-RestLi-Method": "PARTIAL_UPDATE"
+    },
+    "body": {
+      "patch": {
+        "$set": {
+          "status": "ACTIVE"
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

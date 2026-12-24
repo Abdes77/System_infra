@@ -1,0 +1,35 @@
+{
+ "about": "The tracks of part 42, offers, plans and trials (docs/REQUIREMENTS.md sections 1, 9 and 17; the owner's plan of 22 December 2026, docs/plan/OWNER_PLAN_2026-12-22.md). Home: chain B. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-42.md) corrects them in the pull request of its design. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TOF1",
+   "part": 42,
+   "name": "Signup completes a free trial without a card (server and client), with the reminders and the end of trial already built",
+   "needs": [],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tof1",
+   "priority": 2
+  },
+  {
+   "id": "TOF2",
+   "part": 42,
+   "name": "Several plans: create, change, retire; several prices per plan; who keeps which price",
+   "needs": [],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tof2",
+   "priority": 2
+  },
+  {
+   "id": "TOF3",
+   "part": 42,
+   "name": "Offers and trials worked by staff: the missing procedures and plain staff pages",
+   "needs": [
+    "TOF1",
+    "TOF2"
+   ],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tof3",
+   "priority": 2
+  }
+ ]
+}

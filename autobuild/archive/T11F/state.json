@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-19T02:22:56Z",
+  "runner": "016VpDmkS2roezK5pVYEEkd5",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T11FS01": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-19T03:52:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T11FS02": {
+      "status": "todo",
+      "attempts": 4,
+      "rescued": true
+    },
+    "T11FS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T21:49:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T11FS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T22:50:02Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T11FS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T00:25:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T11FS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T01:51:51Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T11FS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T03:11:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T11FS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T04:26:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T11FS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T06:08:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T11FS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T07:12:55Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T11FS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T07:43:50Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T11FS12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T09:34:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T11FS13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T13:37:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T11FS14": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T11FS15a": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T11FS15b": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T11FS16": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "T11FS17": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:53:49Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T11FS02a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "corrected": 1,
+      "done_at": "2026-12-19T08:08:18Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T11FS14a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-22T23:11:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T11FS15aa": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T01:39:58Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T11FS15ab": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T03:46:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T11FS15ac": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T13:50:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T11FS15ba": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T16:22:16Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T11FS16a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T21:22:01Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "T11FS01",
+    "T11FS02a",
+    "T11FS03",
+    "T11FS04",
+    "T11FS05",
+    "T11FS06",
+    "T11FS07",
+    "T11FS08",
+    "T11FS09",
+    "T11FS10",
+    "T11FS11",
+    "T11FS12",
+    "T11FS13",
+    "T11FS14a",
+    "T11FS15aa",
+    "T11FS15ab",
+    "T11FS15ac",
+    "T11FS15ba",
+    "T11FS16a",
+    "T11FS17"
+  ],
+  "watchdog": "trig_01Li7vruAUJ4SRwEFW11WFr8",
+  "runner_started_at": "2026-12-19T02:23:00Z",
+  "last_failure": {
+    "id": "T11FS16",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T11FS16.md) says:\nEvery \"Done when\" item holds. The gate's acceptance command does not pass reliably, and nothing this step may change\ncan fix it: two limits in `tools/accept/suites.json` are too tight for this machine (the base commit misses both), and\none test in `tools/staff/test` has a race. KL5 stays missed.\n\n## What is wrong in the frozen files\n\n**1. `staff-roles`, timeout 30 s.** Both gate runs stopped it at 30 s. All 444 tests pass when it runs to the end.\n\n| Wall time of the suite's own command, this machine | Seconds |\n|---|---|\n| This branch, idle machine, 4 leftover test tenants to delete | 29.2 |\n| This branch, idle machine, 443 leftover test tenants to delete | 35.1 |\n| This branch, `erp_test` rebuilt first (no leftovers) | 31.6, 29.5, 31.2, 31.2 |\n| Base `6befe96fa` in a worktree, `erp_test` rebuilt first, 417 tests | 34.0, 33.5 |\n\n**2. `kpi:k1`, timeout 240 s.** The gate stopped it at 240 s once and passed it once (227.5 s). My run under\n`accept:run` passed in 232.7 s. Its isolation suite alone took 234.3 and 217.2 s on this branch (2,542 cases) and\n274.8 s on the base (2,510 cases).\n\nSo the track made neither slower.\n\n**3. A race in `tools/staff/test/owner.test.ts`, line 86.** `staf",
+    "log": null,
+    "at": "2026-12-23T19:55:20Z"
+  },
+  "taken_over_at": "2026-12-23T09:39:51Z",
+  "finished_at": "2026-12-23T21:53:55Z"
+}
