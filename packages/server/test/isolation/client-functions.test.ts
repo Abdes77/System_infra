@@ -123,6 +123,9 @@ const SURFACE: Record<string, Surface> = {
   // and address, and by the signup that stored the offer; a plan's key and seat bounds only.
   plan_by_offer: at('CF-7'),
   signup_plan_by_offer: at('CF-7'),
+  // CF-7 too: the workspace's present plan, of the second reading of that step (migration 5988; pg_temp
+  // last): by tenant id, its key, whether it is active, its seat bounds and feature keys.
+  tenant_own_plan: at('CF-7'),
   // CF-7 too: the trial without card of track T06B (migration 0643; pg_temp last): a started
   // signup with a card-less offer marked `trial` under the abuse rules, then provisioned unpaid.
   signup_mark_trial: at('CF-7', 'recommended'),
@@ -1127,6 +1130,15 @@ describe('the chain, as erp_client, from no id at all', () => {
       const none = ['isolation', null, w.b.ids.ownerEmail];
       expect(await rowsOf(q, 'plan_by_offer', ['text', 'text', 'text'], none)).toEqual([]);
       expect(await rowsOf(q, 'signup_plan_by_offer', ['uuid'], [signupId])).toEqual([]);
+      // The plan a tenant is on (migration 5988): B's by B's id, its key, status, bounds and features.
+      const [ownPlan] = await rowsOf(q, 'tenant_own_plan', ['uuid'], [w.b.ids.tenantId]);
+      expect(Object.keys(ownPlan ?? {}).sort()).toEqual([
+        'active',
+        'features',
+        'key',
+        'seat_max',
+        'seat_min',
+      ]);
       // The trial without card (migration 0643): reachable for any signup id; a signup without a
       // card-less offer is not marked, and stays started.
       const [marked] = await rowsOf(q, 'signup_mark_trial', ['uuid', 'text'], [signupId, 'cf-ip']);

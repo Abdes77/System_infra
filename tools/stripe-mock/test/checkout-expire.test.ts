@@ -19,13 +19,16 @@ afterAll(async () => {
   await mock.close();
 });
 
-async function openSession(): Promise<Stripe.Checkout.Session> {
+async function openSession(
+  more: Partial<Stripe.Checkout.SessionCreateParams> = {},
+): Promise<Stripe.Checkout.Session> {
   const price = (await stripe.prices.list({ lookup_keys: ['standard'], limit: 1 })).data[0];
   return stripe.checkout.sessions.create({
     mode: 'subscription',
     line_items: [{ price: price?.id, quantity: 1 }],
     customer_email: 'owner@example.test',
     success_url: 'https://app.erp.test/done',
+    ...more,
   });
 }
 const page = (id: string, action = '') =>
@@ -75,6 +78,26 @@ describe('POST /v1/checkout/sessions/:id/expire', () => {
     await expect(stripe.checkout.sessions.expire('cs_test_none')).rejects.toMatchObject({
       statusCode: 404,
       code: 'resource_missing',
+    });
+  });
+
+  it('takes an `expires_at` of 30 minutes to 24 hours; a session past it is expired', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    expect((await openSession()).expires_at).toBeGreaterThanOrEqual(now + 86_400);
+    for (const left of [20 * 60, 25 * 60 * 60]) {
+      await expect(openSession({ expires_at: now + left })).rejects.toMatchObject({
+        statusCode: 400,
+        param: 'expires_at',
+      });
+    }
+    const short = await openSession({ expires_at: now + 40 * 60 });
+    expect(short).toMatchObject({ status: 'open', expires_at: now + 40 * 60 });
+    Object.assign(mock.state.sessions.get(short.id) ?? {}, { expires_at: now - 1 });
+    expect(await (await page(short.id)).text()).toContain('has expired');
+    expect((await page(short.id, '/pay')).status).toBe(400);
+    expect(await stripe.checkout.sessions.retrieve(short.id)).toMatchObject({
+      status: 'expired',
+      url: null,
     });
   });
 });

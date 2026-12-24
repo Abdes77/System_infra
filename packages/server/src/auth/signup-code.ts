@@ -23,6 +23,8 @@ import { type AuthDb, authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { sendEmail } from '../adapters/email.ts';
 import { signInCodeMessage } from '../emails/index.ts';
+import { clientIp } from '../middleware/client-ip.ts';
+import { addressKey } from '../middleware/route-limiter.ts';
 import { authSecret, CODE_SECONDS } from './instance.ts';
 import { recordAuthCall } from './keys.ts';
 import { countCodeRequest } from './rate-limit.ts';
@@ -221,12 +223,13 @@ export async function trialWasRefused(
 
 /**
  * The hash `signup_mark_trial` counts trials per network address by: hex HMAC-SHA-256 under
- * AUTH_SECRET of the client address the host forwards (the first `x-forwarded-for` entry, the
- * header the sign-in library and its rate limits read), else the library's key of a request
- * without one. The address itself is never stored.
+ * AUTH_SECRET of the client address our own proxies wrote (`clientIp`: `TRUSTED_PROXY_HOPS`,
+ * `CLIENT_IP_HEADER`), never an entry the caller put before it, else the sign-in library's key of a
+ * request without one. An IPv6 address counts by its /64 (`addressKey`). The address itself is never
+ * stored.
  */
 export function clientAddressHash(headers: Headers): string {
-  const forwarded = headers.get('x-forwarded-for')?.split(',')[0]?.trim();
-  const address = forwarded ? forwarded.toLowerCase() : 'no-trusted-ip';
+  const ip = clientIp({ headers });
+  const address = ip === null ? 'no-trusted-ip' : addressKey(ip).toLowerCase();
   return createHmac('sha256', authSecret()).update(address, 'utf8').digest('hex');
 }

@@ -1623,8 +1623,8 @@
       "empty": "There is no plan to choose here at the moment. Write to us.",
       "plans": "Plan",
       "yourPlan": "Your plan",
-      "notAnew": "This plan cannot be chosen anew.",
-      "noPrice": "This plan has no price and cannot be chosen.",
+      "notAnew": "This plan cannot be chosen anew. Choose another one or write to us.",
+      "noPrice": "This plan has no price and cannot be chosen. Write to us if you want it.",
       "otherCurrency": "Your subscription is in another currency, so this plan cannot be chosen. Write to us.",
       "perMonth": "{{price}} per seat and month",
       "perYear": "{{price}} per seat and year",
@@ -2938,7 +2938,7 @@
         "maxUses": "Most uses",
         "validUntil": "Valid until"
       },
-      "codeHelp": "4 to 40 lowercase letters, digits and -.",
+      "codeHelp": "8 to 40 lowercase letters, digits and -. Choose one that nobody guesses. An older, shorter code may stay.",
       "emailHelp": "Only this address gets the offer.",
       "choosePlan": "Choose a plan",
       "plansFailed": "The plans could not be loaded.",
@@ -2954,7 +2954,7 @@
       "maxUsesHelp": "Leave empty for no limit.",
       "validUntilHelp": "In your time zone ({{zone}}). Leave empty for no end date.",
       "issue": {
-        "invalid_code": "Use 4 to 40 lowercase letters, digits and -.",
+        "invalid_code": "Use 8 to 40 lowercase letters, digits and -.",
         "invalid_email": "This is no email address.",
         "unknown_plan": "Choose a plan.",
         "plan_retired": "This plan is retired: choose another one.",

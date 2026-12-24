@@ -4,7 +4,7 @@
 // They are the terms of the user who asked for them: for another one there are none.
 const KEY = 'billing.checkout';
 
-/** A payment page lives a day; what was kept longer ago is a bookmark, not a way back. */
+/** Longer than any payment page lives (an hour); what was kept longer ago is a bookmark, not a way back. */
 const KEPT_MS = 24 * 60 * 60 * 1000;
 
 /**

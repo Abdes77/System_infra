@@ -178,6 +178,26 @@ describe('pnpm db:repair-5984', () => {
     );
   }, 60_000);
 
+  it('a role that is not the migrator is told so in words, and nothing is done', async () => {
+    await oldPlan('wrong-role', JSON.stringify({ en: 'x' }));
+    const lines: string[] = [];
+    for (const role of ['CLIENT', 'ADMIN'] as const) {
+      const url = String(db.env[`${role}_PLATFORM_DATABASE_URL`]);
+      const env = { ...db.env, MIGRATOR_PLATFORM_DATABASE_URL: url };
+      const result = await repair5984({ env, log: (line) => lines.push(line) });
+      expect(result).toEqual({ state: 'wrong_role' });
+      expect(repair5984ExitCode(result)).toBe(1);
+      expect(lines.splice(0)).toEqual([
+        expect.stringMatching(
+          new RegExp(
+            `/${db.name}: connected as erp_${role.toLowerCase()}, .*\\(erp_migrator\\).*nothing was done`,
+          ),
+        ),
+      ]);
+    }
+    expect((await typeOf())['wrong-role']).toBe('string');
+  });
+
   it('never takes a database nobody named, nor one through a pooler, and prints no password', async () => {
     // Without a variable `pnpm db:migrate` takes the local database; here that would say "nothing left".
     await expect(repair5984({ env: {}, log: () => {} })).rejects.toThrow('no database is named');

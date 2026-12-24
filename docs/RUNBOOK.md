@@ -228,8 +228,13 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
 
 **The whole release of track TUI08 in its order.** The reasons and details stand below.
 
-1. Apply the platform migrations 5980 to 5986 (`pnpm db:migrate`). First, because the new code calls their
-   functions; without 5986, for example, a signup that names a plan that is not public gets an error (500).
+1. Apply the platform migrations 5980 to 5988 (`pnpm db:migrate`). First, because the new code calls their
+   functions; without 5986, for example, a signup that names a plan that is not public gets an error (500), and
+   without 5988 so do the list of plans on `/billing` and the payment of a workspace whose own plan is not public.
+   - They need PostgreSQL 16 or later (5984 and its repair use `pg_input_is_valid`): `show server_version_num;` must
+     say 160000 or more. On an older one 5984 fails and changes nothing.
+   - 5981 can meet a workspace that is being made at that moment (a deadlock: PostgreSQL ends one of the two). Nothing
+     is lost: `pnpm db:migrate` tries again by itself, and Stripe sends the event of the payment again.
 2. Add `invoice.voided` to the events of the webhook endpoint in the Stripe dashboard (Developers, Webhooks, the
    endpoint; `docs/HUMAN_TODO.md`, item 5.3). No script does this. The old code ignores the event. If it is forgotten,
    a customer who paid can stay locked after staff void an older invoice.
@@ -238,6 +243,7 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
 5. Run `pnpm db:repair-5984` with the address of the database it is meant for; without one it refuses.
 6. Run the two read-only queries below ("Look yourself"): no row, except a description that is plain text. The next
    day, run step 5 and these two once more, and the queries for "one day after the release".
+7. When both give no row at all, ask Claude Code for the migration that keeps it so ("Then lock the two columns", below).
 
 The rule: **migrations 5980 and 5981 first, then the new code; once they are applied, no server of
 the old version keeps running.** The new code calls the functions of both, so it fails without them.
@@ -327,6 +333,19 @@ migration stores strings again, and `pnpm db:migrate` skips a file it has applie
    select key, status from platform.plans where jsonb_typeof(description) <> 'object';
    select id, scope, status from platform.trial_offers where jsonb_typeof(limits) <> 'object';
    ```
+
+**Then lock the two columns.** Not in this release: an old server beside it could no longer save a plan or an offer, and
+a description that is plain text (5984 leaves it alone) would refuse every later change of its row. When no old server
+runs and both queries give no row (open a plan with a plain-text description in the staff application and save it once
+more), a later migration, with the next free number, takes exactly these statements. Never type them by hand; one that
+meets a wrong row fails and changes nothing:
+
+```sql
+alter table platform.plans
+  add constraint plans_description_object check (jsonb_typeof(description) = 'object');
+alter table platform.trial_offers
+  add constraint trial_offers_limits_object check (jsonb_typeof(limits) = 'object');
+```
 
 Migration 5985 (TUI08S07b) belongs to the same release: from it on the fixed lock and shut dates staff gave a
 customer end with the debt, also with an old server: cleared when the overdue payment is settled, and when a new
@@ -605,7 +624,9 @@ prefix. The address is the entry of `x-forwarded-for` that is `TRUSTED_PROXY_HOP
 `CLIENT_IP_HEADER` when the edge sets one (letters, digits and `-`, 2 to 64 characters, not
 `x-forwarded-for` or `forwarded`; any other value is ignored). The provider prefixes share one
 count per address across tenants (accepted, `docs/DECISIONS.md`, track TOBX). A request without
-any address header is not counted.
+any address header is not counted. The tries with an offer code at sign-up (60 a minute from one address)
+and the free trials without a card (three in 24 hours) are counted by the same address, so with too few
+`TRUSTED_PROXY_HOPS` all visitors share one count.
 
 The database counters (the sign-in limit and the webhook endpoint's 120 calls a minute) stay the
 deployment-wide limits. To change a limit, edit `middleware/route-limiter.ts` and release; there is
@@ -2325,9 +2346,9 @@ After changing this section run `node tools/checks/runbook.mjs`; it must pass.
 
 The staff pages for these are deferred (`autobuild/UI_DEFERRED.md`); until they are built, call the staff API procedures named below with a staff session (`plans.*` and `trials.offers.save`/`end` need `plans.write`, the owner role; `overrides.setStage` and `trials.extend` need `billing.override`, which support also holds). Each call is audited with its reason.
 
-**Make a plan.** `plans.save` (key, name, description as a language map, `seatMin`, `seatMax`, `sort`, `public`, `status`, `billingPolicy`; null policy means `default`), then `plans.setFeature` once per feature and `plans.setLimit` once per limit (`plans.get` shows the result, `plans.list` the tenant counts). A plan is listed to tenants only when it is `public` and `active`, and it needs a Stripe price whose lookup key equals the plan key (`docs/HUMAN_TODO.md` item 5.3). No plan has the feature `billing.self_service` until the owner decides: giving it with `plans.setFeature` is what switches the billing user's plan and seat changes on for that plan's tenants. `billingPolicies.save` changes the grace days, shut days, trial read-only days, reminder days and the features kept in read-only mode (`expectedUpdatedAt` guards two people editing).
+**Make a plan.** `plans.save` (key, name, description as a language map, `seatMin`, `seatMax`, `sort`, `public`, `status`, `billingPolicy`; null policy means `default`), then `plans.setFeature` once per feature and `plans.setLimit` once per limit (`plans.get` shows the result, `plans.list` the tenant counts). A plan is listed to tenants only when it is `public` and `active`, and it needs a Stripe price whose lookup key equals the plan key (`docs/HUMAN_TODO.md` item 5.3). The workspace that is on a plan keeps it: it can pay for it and change its seats also when the plan is not public; once it is retired, only a running subscription may still change its seats. So leave the price of a plan active in Stripe while a customer is on it: without one both are refused (`no_price`). Every other plan that is not public stays closed. No plan has the feature `billing.self_service` until the owner decides: giving it with `plans.setFeature` is what switches the billing user's plan and seat changes on for that plan's tenants. `billingPolicies.save` changes the grace days, shut days, trial read-only days, reminder days and the features kept in read-only mode (`expectedUpdatedAt` guards two people editing).
 
-**Make a trial offer.** Three scopes, all with `trials.offers.save`: a campaign offer (a code the visitor puts in the signup link, `?offer=<code>`), a prospect offer (one email address) and a plan offer (every signup for that plan; one active per plan). A plan that is not public can be signed up for only with a campaign code or a prospect offer for that plan; the key in a link is not enough, a plan offer does not open it, and a retired plan is refused with a code too (`plans.save` can retire a plan whose offers still run: end those). Set the days, `cardRequired` (false makes a card-less trial: a code is sent to the address and `signup.verify` checks it), `featuresOff`, `limits`, `maxUses` and `validUntil`. `trials.offers.list` shows uses; `trials.offers.end` stops one (the tenants already on it keep their trial). The scope of an offer cannot change: end it and make a new one. A card-less trial is refused (and the visitor is offered the normal Checkout) when the address had a card-less trial before, or a fourth comes from one network address within 24 hours.
+**Make a trial offer.** Three scopes, all with `trials.offers.save`: a campaign offer (a code the visitor puts in the signup link, `?offer=<code>`; a new one has at least 8 characters: take one nobody guesses, not the name of the campaign alone, and end an offer whose code is shorter), a prospect offer (one email address) and a plan offer (every signup for that plan; one active per plan). A plan that is not public can be signed up for only with a campaign code or a prospect offer for that plan; the key in a link is not enough, a plan offer does not open it, and a retired plan is refused with a code too (`plans.save` can retire a plan whose offers still run: end those). Set the days, `cardRequired` (false makes a card-less trial: a code is sent to the address and `signup.verify` checks it), `featuresOff`, `limits`, `maxUses` and `validUntil`. `trials.offers.list` shows uses; `trials.offers.end` stops one (the tenants already on it keep their trial). The scope of an offer cannot change: end it and make a new one. A card-less trial is refused (and the visitor is offered the normal Checkout) when the address had a card-less trial before, or a fourth comes from one network address within 24 hours.
 
 **Override a stage.** `overrides.setStage` for a tenant: `policy` (a key of `billingPolicies.list`, or null for the plan's), `graceDays` and `shutDays` (0 to 3650, or null for the policy's), `graceUntil` and `shutUntil` (a future ISO time, or null to clear) and a `reason` (1 to 500 characters; required with an `until`; at least one field must be sent). Who, when and why are stored and shown by `overrides.get`. It changes what the tenant may do at once (the state is computed, not stored by a job); the tenant's cached state is at most 30 s old. The two dates end with the debt: they are cleared when the overdue payment is settled (migration `5985`), while the policy and the day counts stay; given to a tenant that owes nothing they stay, and count for its next debt unless they passed before that began.
 

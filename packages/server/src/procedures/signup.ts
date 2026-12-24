@@ -47,6 +47,7 @@ import {
 } from '../billing/index.ts';
 import { deployMode, tenantDomain } from '../domain.ts';
 import { rateStore } from '../limits/rate.ts';
+import { clientIp } from '../middleware/client-ip.ts';
 import type { RequestContext } from '../middleware/context.ts';
 import { provision, provisionDone, provisionState, resumeProvision } from '../provision.ts';
 import { impl } from './base.ts';
@@ -114,13 +115,17 @@ function refusalIssue(error: unknown, named = true): Issue | null {
 }
 
 /**
- * How many signups one user may start in a minute, and how many of them with an offer code. Every call
- * is counted before anything is looked up, whatever plan or code it names, and above either limit there
- * is one answer: neither the count nor the refusal tells that a plan or a code exists. Without a code
+ * How many signups one user may start in a minute, how many of them with an offer code, and how many
+ * tries with a code may come from one client address, whoever is signed in: an account costs a mail
+ * address only, so the limit per user alone holds nobody who guesses codes. An office behind one address
+ * shares the last one: sixty people a minute who each send their code once, or three who reach their own
+ * limit. Every call is counted before anything is looked up, whatever plan or code it names, and above
+ * any of the limits there is one answer: neither the count nor the refusal tells that a plan or a code exists. Without a code
  * only an offer for the caller's own proven address can count, so there is nothing to try.
  */
 export const STARTS_PER_MINUTE = 60;
 export const OFFER_TRIES_PER_MINUTE = 20;
+export const OFFER_TRIES_PER_ADDRESS = 60;
 export const TOO_MANY_TRIES: Issue = { path: 'signup', code: 'too_many_tries' };
 
 const isLocal = (hostname: string): boolean =>
@@ -249,11 +254,15 @@ export const signup = {
     if (deployMode() !== '') throw errors.VALIDATION({ data: { issues: [SELF_SIGNUP_OFF] } });
     const code = input.offer || null;
     const store = context.rateStore ?? rateStore();
-    const within = async (what: string, limit: number) =>
-      (await store.hit(`signup.${what}:${user.id}`, limit)).ok;
+    const within = async (bucket: string, limit: number) =>
+      (await store.hit(`signup.${bucket}`, limit)).ok;
+    // The host always sends the address; only local runs and tests come without one (as
+    // ../middleware/route-limiter.ts), and they are not counted as one office.
+    const address = clientIp({ headers: context.headers }) && clientAddressHash(context.headers);
     if (
-      !(await within('start', STARTS_PER_MINUTE)) ||
-      (code && !(await within('offer', OFFER_TRIES_PER_MINUTE)))
+      !(await within(`start:${user.id}`, STARTS_PER_MINUTE)) ||
+      (code && !(await within(`offer:${user.id}`, OFFER_TRIES_PER_MINUTE))) ||
+      (code && address && !(await within(`address:${address}`, OFFER_TRIES_PER_ADDRESS)))
     ) {
       throw errors.VALIDATION({ data: { issues: [TOO_MANY_TRIES] } });
     }
@@ -269,7 +278,7 @@ export const signup = {
     const judged = await judgeSale<SeatBounds>(platform, {
       planKey,
       seats,
-      openedByOffer: () => platform.plan_by_offer(planKey, code, user.email),
+      opened: () => platform.plan_by_offer(planKey, code, user.email),
     });
     if ('refused' in judged) {
       throw errors.VALIDATION({ data: { issues: [saleIssue(judged.refused, named)] } });

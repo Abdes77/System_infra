@@ -15,7 +15,7 @@ import {
   openSignupCheckoutOnce,
   signupPayment,
 } from './open-checkout.ts';
-import { assertSignupSale, judgeSale } from './sale.ts';
+import { assertSignupSale, judgeSale, openedAsOwn } from './sale.ts';
 import { customerOfTenant, subscriptionSeats } from './store.ts';
 import { stripeClient } from './stripe.ts';
 import type { BillingDeps } from './types.ts';
@@ -216,9 +216,9 @@ const refuseCheckout = (refusal: TenantCheckoutRefusal): never => {
 /**
  * A Checkout session for an existing tenant without a current subscription (active, trialing or
  * past due): the checks in the order of `billing.change` (a current subscription refuses first,
- * then a plan that is not public and active or seats outside its bounds (`judgeSale`), seats below the
- * members in use, a plan without a price), then a session without trial days whose metadata and
- * subscription metadata name the tenant. It belongs to the tenant's Stripe customer when there is
+ * then a plan that is not public and active, unless it is the workspace's own active one, or seats
+ * outside its bounds (`judgeSale`), seats below the members in use, a plan without a price), then a
+ * session without trial days whose metadata and subscription metadata name the tenant. It belongs to the tenant's Stripe customer when there is
  * one, else to `email`. A workspace has at most one session that can be paid: asked again for the
  * same plan and seats it gets the same one, for others the one before is expired, and after a
  * payment whose event is not here yet it is refused with `payment_processing`
@@ -231,9 +231,11 @@ export async function createTenantCheckout(
   if ((await subscriptionSeats(input.tenantId, deps.db)) !== null) {
     return refuseCheckout({ kind: 'validation', path: 'subscription', code: 'has_subscription' });
   }
-  const judged = await judgeSale(deps.platform ?? platformApi(), {
+  const api = deps.platform ?? platformApi();
+  const judged = await judgeSale(api, {
     planKey: input.planKey,
     seats: input.seats,
+    opened: openedAsOwn(api, input.tenantId),
   });
   if ('refused' in judged) {
     const { path, code } = judged.refused;

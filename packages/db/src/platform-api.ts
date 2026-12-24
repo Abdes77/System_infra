@@ -457,6 +457,15 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         }),
       );
     },
+    async tenant_own_plan(tenantId) {
+      const r = await first('select * from platform_api.tenant_own_plan($1::uuid)', [tenantId]);
+      if (!r) return null;
+      return {
+        ...offeredPlanOf(r),
+        active: r.active as boolean,
+        features: r.features as string[],
+      };
+    },
     async billing_advance(limit) {
       const list = await rows('select * from platform_api.billing_advance($1::int)', [limit]);
       return list.map(

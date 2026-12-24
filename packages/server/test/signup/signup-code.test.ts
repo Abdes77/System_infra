@@ -7,7 +7,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   checkSignupCode,
   clientAddressHash,
@@ -168,9 +168,18 @@ describe('the network-address hash of signup_mark_trial', () => {
     clientAddressHash(new Headers(forwarded ? { 'x-forwarded-for': forwarded } : {}));
   const hmac = (text: string) => createHmac('sha256', authSecret()).update(text).digest('hex');
 
-  it('is the HMAC under AUTH_SECRET of the first forwarded address, never the address', () => {
-    expect(hash('203.0.113.7, 10.0.0.1')).toBe(hmac('203.0.113.7'));
-    expect(hash('203.0.113.7')).toBe(hash('203.0.113.7, 198.51.100.2'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('is the HMAC under AUTH_SECRET of the address our proxy wrote, never the address', () => {
+    // What stands before the entry of our own proxy is what the caller sent: it counts for nothing.
+    expect(hash('10.0.0.1, 203.0.113.7')).toBe(hmac('203.0.113.7'));
+    expect(hash('203.0.113.7')).toBe(hash('198.51.100.2, 203.0.113.7'));
+    vi.stubEnv('TRUSTED_PROXY_HOPS', '2');
+    expect(hash('198.51.100.2, 203.0.113.7, 10.0.0.1')).toBe(hmac('203.0.113.7'));
+    vi.unstubAllEnvs();
+    // One subscriber holds a whole /64 of IPv6.
+    expect(hash('2001:db8:1:2::5')).toBe(hash('2001:DB8:1:2:ffff::9'));
+    expect(hash('2001:db8:1:2::5')).not.toBe(hash('2001:db8:1:3::5'));
     expect(hash('203.0.113.7')).not.toBe(hash('203.0.113.8'));
     expect(hash('203.0.113.7')).not.toContain('203.0.113.7');
     expect(hash('203.0.113.7')).not.toBe(createHash('sha256').update('203.0.113.7').digest('hex'));

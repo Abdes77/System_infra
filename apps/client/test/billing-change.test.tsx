@@ -470,13 +470,29 @@ describe('plans that cannot be chosen, and seat ranges', () => {
     expect(calls('billing.preview')).toEqual([]);
   });
 
-  it('a private present plan is shown first by its key and cannot be chosen anew', async () => {
+  it('a private present plan that the server lists is chosen like any other: its seats change', async () => {
+    const own = plan('partner-7', { name: 'partner-7', description: {} });
+    stub['billing.plans'].mockResolvedValue(plansOf(5, 'partner-7', [own, ...LIST]));
+    await open();
+    expect(host().querySelectorAll('[data-plan="partner-7"]')).toHaveLength(1);
+    expect(card('partner-7')).toContain(words.yourPlan);
+    expect(card('partner-7')).not.toContain(words.notAnew);
+    expect(radio('partner-7')?.disabled).toBe(false);
+    expect(radio('partner-7')?.checked).toBe(true);
+    await type('7');
+    await click(see());
+    expect(calls('billing.preview')).toEqual([{ planKey: 'partner-7', seats: 7 }]);
+  });
+
+  it('a present plan that the server does not list (retired) is shown first by its key and cannot be chosen anew', async () => {
     stub['billing.plans'].mockResolvedValue(plansOf(5, 'partner-7'));
     await open();
     const first = host().querySelector('[data-plan]');
     expect(first?.getAttribute('data-plan')).toBe('partner-7');
     expect(first?.textContent).toContain(words.yourPlan);
     expect(first?.textContent).toContain(words.notAnew);
+    // Who wants to keep it is told what to do.
+    expect(first?.textContent).toContain('write to us');
     expect(radio('partner-7')?.disabled).toBe(true);
     await click(see());
     expect(statuses()).toContain(words.choose);
