@@ -50,7 +50,7 @@ Words used here. A **unit** is the one identifiable thing of part 48. The **show
 
 **D14. An offer is answered by a link or by the signed-in customer; part 52 owns the answer, this part the signed-in customer's pages.** The link, its page and the evidence (`tenant.offer_answers`, only ever added) are part 52's (TSAL17, TSAL2), because its reminders must know whether the link was opened; two links for one offer would say two things. TSHO4 makes the pages in the customer portal. Both ways go through `answerOffer`: the answer names the version and the hash of the document the customer saw; when there is a newer version it is refused and the page shows the current one.
 
-**D15. Booking a service uses the plan of the workers, not the company's appointment calendar.** The appointment calendar (TSCH) knows one calendar and one length. A bookable service names a ready-made job of part 54 (`work_job`), its minutes, its price as shown, its places (branches) and who may book it. Free times are the free times of the people who work at that place (TWRK3); the visitor sees start times, never names or how many people are free. A booking makes the work order and its slot in one change, or neither. A visitor's booking is held for 30 minutes until he confirms his e-mail address; unconfirmed, slot and order go: else made-up addresses could fill a workshop's days.
+**D15. Booking a service uses the plan of the workers, not the company's appointment calendar.** The appointment calendar (TSCH) knows one calendar and one length. A bookable service names a ready-made job of part 54 (`work_job`), its minutes, its price as shown, its places (branches) and who may book it. Free times are the free times of the people who work at that place (TWRK3); the visitor sees start times, never names or how many people are free. A booking makes the work order and its slot in one change, or neither. A visitor's booking is held for 30 minutes until he confirms his e-mail address; unconfirmed, slot and order go: else made-up addresses could fill a workshop's days. At most 10 unconfirmed ones a place at one time; staff can confirm by hand for somebody who calls. Without mail to outsiders the page offers no times, only the contact details.
 
 **D16. A partner company is a signed-in customer with a role of its own.** `job_request` is a record type; the portal role `work_partner` (T20B) may create requests and read its own company's. *Accept* makes the work order; *refuse* needs a reason, which the partner sees. No new sign-in, no new kind of link. *Rejected:* a link of part 50 (at most 90 days, one subject).
 
@@ -161,7 +161,8 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | platform 5657 | `platform.market_requests`, `market_request_people`, `market_request_links`, `market_request_mails`, `market_request_pictures`, `market_request_offers` | a private person's unit, his contact details apart from the facts, the companies' offers | keep | TSHO16 |
 | tenant 5663 | `tenant.showroom_days`, `tenant.showroom_searches`, `tenant.showroom_chat_days` | sums per day: views (in another website apart, `views_embedded`), opened pictures, favourites, enquiries per unit; filters, count, without a hit; questions of the chat by subject, answered or handed over | keep | TSHO10 |
 | tenant 5664, 5665 | the function `tenant_fn.erase_site_chat`; `item_slug` on `tenant.site_chats` | section 4.3 | as the table | TSHO10 |
-| tenant 5670 | `tenant.work_bookings` | `id`, `service_id`, `order_id`, `token_hashes` (at most 3), `cancel_until`, `price`, `starts_at`, `ends_at`, `branch_id`, `entry_id`, `state`, `key`, `version` | keep | TSHO11 |
+| tenant 5670 | `tenant.work_bookings` | `id`, `service_id`, `order_id`, `held_until`, `confirmed_by`, `mail_hash`, `network_hash`, `cancel_until`, `price`, `starts_at`, `ends_at`, `branch_id`, `entry_id`, `state` (`held`, `booked`, `lapsed` and the ends), `key`, `version` | keep | TSHO11 |
+| tenant 5671 | `tenant.work_booking_links` | `token_hash`, `booking_id`, `what`, `until` | keep | TSHO11 |
 | tenant 5674 | `tenant.rt_job_request` (record type `job_request`) | section 4.4 | restore | TSHO12 |
 
 `bookable_service` (TSHO11) is an ordinary record type (`json`), `job_request` (TSHO12) a typed one, both in the layer `work` of part 54, so that a company without units has them. Blocks: TSHO1 5600 to 5602, TSHO8 5603, TSHO2 5604 to 5606, TSHO3 5607 to 5609, TSHO13 5610 and 5611, TSHO5 5612 to 5617, TSHO9 5618 and 5619, TSHO7 5620 to 5629, TSHO14 5630 to 5635, TSHO15 5636 to 5641, TSHO17 5642 to 5649, TSHO6 5650 to 5656, TSHO16 5657 to 5662, TSHO10 5663 to 5666, TSHO11 5670 to 5673, TSHO12 5674 to 5676; 5667 to 5669 and 5677 to 5699 are spare.
@@ -214,7 +215,7 @@ Part `offer_unit`: what (class, the fields of the pack's section `buying`), usag
 ### 4.4 Offers, bookings, partners (TSHO4, TSHO11, TSHO12)
 
 - **TSHO4.** Signed in, for offers whose customer is the portal user's record: `portal.offers.list`, `.get` (`offerForCustomer` of part 52, never a cost, a margin or an approval), `.answer` (`answerOffer` with `how: 'portal'`; refusals `offer_replaced`, `offer_over`, `offer_answered`, `unit_taken`), `.file`. A declined offer offers reasons from a list; "I want something changed" (`portal.offers.ask`) is a message on the sale and leaves the offer open; `terms_changed` is a refusal too (a part payment). No portal role may read the type `offer`, else drafts would show: the two roles `offer_company` and `offer_person` read three fields of the sale, and the server gives the offer.
-- **TSHO11.** `bookable_service`: name, text, picture, `work_job`, minutes, price as shown (`fixed`, `from`, `on request`), branches, who (`everybody`, `partners`), earliest and latest booking, questions. `packages/server/src/work/outside.ts`: `freeWorkTimes(db, { minutes, branchId, from, to }): Promise<string[]>` (starts only, at most 60), `bookWork(c, { serviceId, branchId, startsAt, customer, unit?, answers, key }): Promise<{ orderId, bookingId } | { refused: 'taken' | 'not_offered' }>` under a lock per place and day; `work/outside.ts` calls `work/system.ts`, the only file there that may write as the system, which gets `openOrderAsSystem`, `applyJobAsSystem`, `saveSlotAsSystem` and `moveOrderAsSystem`. What an outsider learns is start times and one empty answer for every cause; where one person works, the gaps show when he is busy, which the settings say. Two bookings never get one person; a slot that staff save in the same second may overlap and is marked as everywhere in the plan. The order gets the lines of the ready-made job and the price shown; the customer a mail with a link to cancel until the service's limit.
+- **TSHO11.** `bookable_service`: name, text, picture, `work_job`, minutes, price as shown (`fixed`, `from`, `on request`), branches, who (`everybody`, `partners`), earliest and latest booking, questions. `packages/server/src/work/outside.ts`: `freeWorkTimes(db, { minutes, branchId, from, to }): Promise<string[]>` (starts only, at most 60), `bookWork(c, { serviceId, branchId, startsAt, customer, unit?, answers, proof, key }): Promise<{ orderId, bookingId, heldUntil? } | { refused: 'taken' | 'not_offered' | 'too_many' }>` under a lock per place and day; `work/outside.ts` calls `work/system.ts`, the only file there that may write as the system, which gets `openOrderAsSystem`, `applyJobAsSystem`, `saveSlotAsSystem` and `moveOrderAsSystem`. What an outsider learns is start times and one empty answer for every cause; where one person works, the gaps show when he is busy, which the settings say. Two bookings never get one person; a slot that staff save in the same second may overlap and is marked as everywhere in the plan. The order gets the lines of the ready-made job and the price shown; the customer a mail with a link to cancel until the service's limit.
 - **TSHO12.** `job_request`, a typed table (5674), because its state must be written by the system only: partner (company), service or free text, unit described, wanted day, files, state (`new`, `accepted`, `refused`, `withdrawn`), reason, order. Accepting: `work.requests.accept` opens the order with the member's own rights. Pictures come by a new upload of the portal (`portal/uploads.ts`, reviewed on Fable). The services he may choose come from the server with a closed list of fields. The partner's page has the company's name and logo, as the portal has.
 
 ### 4.5 Ordering a unit online (TSHO5, TSHO13)
@@ -379,7 +380,7 @@ Nothing until their company has the keys, but for one thing: identity numbers in
 | KSHO13 | 2,000 answers to offers with new versions in between: an old version accepted; an answer without its evidence | 0; 0 | TSHO4 |
 | KSHO14 | bytes at first load; `records.list` and the home page under full load on the showroom | 0 more; at most 1.05 times | TSHO1, TSHO7 |
 | KSHO15 | 60 questions about the stock: right; a unit or price that is not in the tools' answer; the identity numbers of 200 messages stored or sent | at least 95 %; 0; 0 | TSHO10 (`pnpm ai:eval --task inbox.stock`) |
-| KSHO16 | 5,000 bookings at once on 50 places: a person booked twice; an order without a slot | 0; 0 | TSHO11 |
+| KSHO16 | 5,000 bookings at once on 50 places: a person booked twice; an order without a slot; 200 made-up addresses: a slot still taken after 30 minutes | 0; 0; 0 | TSHO11 |
 | KSHO17 | 1,000 published copies from units with marked secrets in every field and in free text: a secret in the copy | 0 | TSHO18, TSHO7 |
 | KSHO18 | estimates for 2,000 generated sales histories: a single sale's price that can be worked out from the answers of 5 a day | 0 | TSHO3 |
 | KSHO19 | 1,000 private requests: a detail of the person or an offer seen by the wrong one; rows left after 30 days | 0; 0 | TSHO16 |
@@ -407,7 +408,7 @@ freeWorkTimes, bookWork;                                                   // pa
 
 ## 11. Corrections
 
-1. **18 tracks instead of 7, 226 steps instead of 100.** The first cut left out the screens, the evidence, the staff side as a thing of its own, and put work that touches different files into one track. TSHO1 to TSHO7 keep their subjects.
+1. **18 tracks instead of 7, 227 steps instead of 100.** The first cut left out the screens, the evidence, the staff side as a thing of its own, and put work that touches different files into one track. TSHO1 to TSHO7 keep their subjects.
 
 | Track | What | Needs | Steps |
 | --- | --- | --- | ---: |
@@ -420,7 +421,7 @@ freeWorkTimes, bookWork;                                                   // pa
 | TSHO3 | Visitors offer their unit with photos, and a range of its value | TWS8, TBUY2 | 14 |
 | TSHO10 | The chat knows the stock; figures per unit and search | TSHO1, TWS13, TWS17 | 13 |
 | TSHO4 | Offers accepted or declined by the signed-in customer | TSAL17, TUI23 | 6 |
-| TSHO11 | Services booked online with price, place and time | TWRK2, TWRK3, TWS8 | 13 |
+| TSHO11 | Services booked online with price, place and time | TWRK2, TWRK3, TWS8 | 14 |
 | TSHO12 | Partner companies ask for jobs | TWRK1, TUI23 | 9 |
 | TSHO5 | One unit ordered online, held until approved or paid back | TSHO1, TSHO13, TSAL10, TSAL13, TFIN10, TWS10 | 19 |
 | TSHO7 | Trade between companies: consent, published copies, offers, wanted lists | TSHO18, TSHO13, TIP3, TIP8, TBUY6, TWS18 | 20 |
@@ -458,7 +459,7 @@ freeWorkTimes, bookWork;                                                   // pa
 | A56-45-3 | TWS10 | its withdrawal page takes other kinds of order (`registerWithdrawal`) | TSHO5 adds it |
 | A56-53-1 | TFIN6 | `requestAdvanceInChange` beside `requestAdvance` | TSHO5 takes the inside out, tests of TFIN6 unchanged |
 | A56-48-1 | TIP1, TIP8 | `market` in the list of modules, marked "by consent only"; refused in packs, signup links and staff installs | TSHO7 adds the mark |
-| A56-54-1 | part 54 | additive types in the layer `work`; `work/outside.ts` inside its folder; four functions in `work/system.ts`; the event `work.slot.changed` | TSHO11 adds them |
+| A56-54-1 | part 54 | additive types in the layer `work`; `work/outside.ts` inside its folder; four functions in `work/system.ts`; the event `work.slot.changed`; the plan and `work.planning.suggest` leave out holds that have lapsed and show the others as "Not confirmed, until …" | TSHO11 adds them |
 | A56-52-9 | TSAL17 | its message of a customer on a sale is a function that the portal may call | TSHO4 adds it |
 | A56-54-2 | part 54 | its lines 732, 792 and 798 still say that TSHO4 does online booking: it is TSHO11, and requests of partners TSHO12 | words only |
 | A56-59-1 | TUI23 | the customer portal's pages have a place for *Offers* and *Requests* | those two steps wait |
@@ -482,7 +483,7 @@ A screen is built with its feature (rule 16 of `autobuild/RULES.md`); none is le
 
 **P6. Order this unit** (TSHO5; part `order_unit`). What, extras, collected or brought (zone and price), who, how to pay, the terms, one button with the words of an obligation to pay; then the payment page; then the order's own page by its link: state, until when an answer comes, *Withdraw*. *Taken in the meantime*: said at once, nothing was charged. `e2e/order-unit.spec.ts`, `order-unit-page.spec.ts`.
 
-**P7. Book a service** (TSHO11; part `service_booking`). Service with price as shown, place, day and time, the unit in free words, contact; done, with *Cancel* until the limit. *No time free*: the next day with one, and the form. `e2e/service-booking.spec.ts`.
+**P7. Book a service** (TSHO11; part `service_booking`). Service with price as shown, place, day and time, the unit in free words, contact; "Look at your mail: confirm within 30 minutes"; the page of the link with one button; done, with *Cancel* until the limit. *No time free*: the next day with one, and the form. `e2e/service-booking.spec.ts`.
 
 **P8. The frame in another website** (TSHO9): P1 and P2 without head and foot; the two forms work inside, *Order* opens the company's own site. `e2e/showroom-embed.spec.ts`.
 
