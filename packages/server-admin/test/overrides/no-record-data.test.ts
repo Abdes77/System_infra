@@ -303,6 +303,10 @@ describe('no record data in a staff answer', () => {
       // other files assert is never written here.
       'design.platformGet': undefined,
       'design.platformSet': { pack: 'no-such-pack' },
+      // The stop of the personal layer is read; the change is refused (a reason too short) and
+      // names the seeded values, so the one row every test file shares is never written here.
+      'personalSwitch.get': undefined,
+      'personalSwitch.set': { layout: true, fields: true, pages: true, share: true, reason: 'no' },
       'limits.report': { days: 7 },
       // Presets of module settings hold no record data; `set` names no declared module and is
       // refused, `remove` of a value that is not there and `assign` succeed.
@@ -477,6 +481,8 @@ describe('no record data in a staff answer', () => {
       status: 422,
       data: issue('pack', 'unknown_pack'),
     });
+    expect(succeeded).toContain('personalSwitch.get');
+    expect(refusal('personalSwitch.set')).toMatchObject({ status: 400 });
 
     // No playbook was written: each write was refused for the reason pinned by its input.
     expect(succeeded).toContain('staff.playbooks.list');

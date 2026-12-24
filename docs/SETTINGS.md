@@ -8,6 +8,17 @@ code, the staff preset the tenant is assigned, the tenant's own value. The Layer
 where a value may be stored; a stored value that is not valid is skipped and the layer below
 applies.
 
+## personal
+
+| Key | Label | Accepts | Default | Layers | Tenant-editable |
+| --- | --- | --- | --- | --- | --- |
+| `fields` | Own fields | yes / no | `true` | preset, tenant | yes |
+| `keep_visible` | Always visible | list (up to 200) of: text, up to 36 characters | `[]` | tenant | yes |
+| `layout` | Own layout | yes / no | `true` | preset, tenant | yes |
+| `off_for` | Members this is off for | list (up to 400) of: text, up to 36 characters | `[]` | tenant | yes |
+| `pages` | Own pages | yes / no | `true` | preset, tenant | yes |
+| `share` | Showing own pages to others | one of: `off`, `users`, `users_and_teams` | `"off"` | preset, tenant | yes |
+
 ## shell
 
 | Key | Label | Accepts | Default | Layers | Tenant-editable |

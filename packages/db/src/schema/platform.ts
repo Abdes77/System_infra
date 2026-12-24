@@ -15,6 +15,7 @@ import {
   jsonb,
   pgSchema,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -299,6 +300,25 @@ export const designSettings = platformSchema.table(
     check('design_settings_id_check', sql`${t.id}`),
     check('design_settings_pack_check', sql`${t.pack} ~ '^[a-z][a-z0-9-]{1,39}$'`),
   ],
+);
+
+/**
+ * The stop of the personal layer for everyone (track TUP5, migration 4701): one row at most, set by
+ * staff. erp_client reads only its four values, through `platform_api.personal_switch()`.
+ */
+export const personalSwitch = platformSchema.table(
+  'personal_switch',
+  {
+    id: smallint('id').primaryKey().default(1),
+    layout: boolean('layout').notNull().default(true),
+    fields: boolean('fields').notNull().default(true),
+    pages: boolean('pages').notNull().default(true),
+    share: boolean('share').notNull().default(true),
+    reason: text('reason'),
+    setBy: uuid('set_by'),
+    setAt: at('set_at'),
+  },
+  (t) => [check('personal_switch_id_check', sql`${t.id} = 1`)],
 );
 
 /**

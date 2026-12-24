@@ -18,7 +18,7 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, totalsRollups, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, lifecycle, rollouts, changeSets and experiments', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, totalsRollups, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, personalSwitch, lifecycle, rollouts, changeSets and experiments', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'alerts',
@@ -36,6 +36,7 @@ describe('staff contract', () => {
         'lifecycle',
         'limits',
         'overrides',
+        'personalSwitch',
         'plans',
         'recordStorage',
         'totalsRollups',

@@ -17,6 +17,7 @@ import {
   provisionOrganization,
 } from './auth/index.ts';
 import { instanceOf } from './auth/instance.ts';
+import { type PersonalSwitch, setPersonalSwitchForTests } from './personal/switch.ts';
 import {
   createPortalApp,
   dropPortalSettings,
@@ -299,6 +300,17 @@ function clientOn(
         }),
       ),
   };
+}
+
+/**
+ * Sets what `personalSwitch()` answers in this process, or with `null` lets it read the database
+ * again. The stored row is one for every test file running in parallel, so no test commits a change
+ * of it: a test that needs a stopped part uses this. Test files of one worker share their modules
+ * (`isolate: false`, vitest.config.ts), so a value left behind reaches the next file: **every file
+ * that calls this has, at its top level, `afterEach(() => usePersonalSwitch(null))`.**
+ */
+export function usePersonalSwitch(value: PersonalSwitch | null): void {
+  setPersonalSwitchForTests(value);
 }
 
 /**

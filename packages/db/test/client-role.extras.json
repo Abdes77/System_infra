@@ -194,5 +194,6 @@
   "EXECUTE on tenant.totals_add",
   "EXECUTE on tenant.totals_add_1",
   "EXECUTE on tenant.totals_sum",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.personal_users"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.personal_users",
+  "EXECUTE on platform_api.personal_switch"
 ]

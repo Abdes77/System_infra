@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { connect, createServer, type Server, type Socket } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadDbEnv } from '../src/env.ts';
-import { pingDb } from '../src/platform-api.ts';
+import { pingDb, platformApi } from '../src/platform-api.ts';
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -115,6 +115,25 @@ async function relay(): Promise<{
     cancelServed: () => cancelDone,
   };
 }
+
+// Every request of the personal layer asks for the switch, on the pool every request uses (TUP5S03).
+describe('personal_switch', () => {
+  it('a read that takes longer than 4 s is cancelled and gives its connection back', async () => {
+    const proxy = await relay();
+    const api = platformApi('client', envFor(proxy.url));
+    const value = await api.personal_switch();
+    proxy.hold(true);
+    const started = Date.now();
+    await expect(api.personal_switch()).rejects.toThrow(/did not answer within 4000 ms/);
+    expect(Date.now() - started).toBeLessThan(6000);
+    // The server was asked to stop, so the connection can be used again.
+    await proxy.cancelServed();
+    proxy.hold(false);
+    const slow = proxy.lastQueryConn();
+    await expect(api.personal_switch()).resolves.toEqual(value);
+    expect(proxy.lastQueryConn()).toBe(slow);
+  }, 20_000);
+});
 
 describe('pingDb', () => {
   it('resolves for the client role and the admin role', async () => {

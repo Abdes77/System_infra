@@ -273,6 +273,7 @@ instance: `user` (extra column `role_key`), `session`, `account`, `verification`
 | `uptime_months` | `month date` (the first of the month), `availability_pct numeric(7,4)`, `downtime_seconds`, `source` (`betterstack`, `file`, `manual`), `note`, `held`, `fetched_at`, `computed_at`, `applied_at` |
 | `credit_schedule` | `below_pct numeric(7,4)`, `credit_pct int`; three rows from the migration: 99.9 → 10, 99.0 → 25, 95.0 → 50 |
 | `service_credits` | (`tenant_id`, `month`), `availability_pct`, `fee_minor`, `currency`, `credit_pct`, `credit_minor`, `state` (`none`, `computed`, `applied`, `waived`), `stripe_customer_id`, `stripe_txn_id`, `reason`, `computed_at`, `applied_at`, `applied_by` |
+| `personal_switch` | `id smallint` (always 1), `layout`, `fields`, `pages`, `share` (`bool`, default true), `reason`, `set_by` (the staff id), `set_at` (null until staff change it); the stop of the personal layer for everyone (track TUP5, migration `4701`), read by `erp_client` only through `platform_api.personal_switch()`, which answers the four values, all false without a row |
 
 `platform.api_key_hours` (track T09A, migration `0901`), key first (`tenant_id`, `key_id`, `hour`): calls,
 errors and at most five caller addresses of one API key in one UTC hour, kept 100 days. It is not in the
@@ -3266,6 +3267,7 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `rollouts.create`, `list`, `get`, `targets`, `start`, `pause`, `resume`, `cancel`, `rollback` (track T11E) | `upgrades.run` |
 | `changeSets.list`, `get`, `preview` (track T11E) | `templates.read` |
 | `changeSets.create`, `apply` (track T11E) | `templates.write` |
+| `personalSwitch.get`, `set` (the stop of the personal layer for every workspace: `layout`, `fields`, `pages`, `share`, with a reason; `personalSwitch()` of `packages/server/src/personal/switch.ts` follows within 10 s, and answers all off once it could not read the row for 60 s; track TUP5) | `jobs.manage` (owner) |
 
 `staff.roles` holds `owner` (all eleven permissions, `audit.read` and `usage.read` included) and
 `support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`, `usage.read`,

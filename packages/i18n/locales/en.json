@@ -72,6 +72,27 @@
       "saveFailed": "The change could not be saved. Try again.",
       "conflict": "Someone else changed this setting. The page shows the newest values."
     },
+    "personal": {
+      "layout": "Own layout",
+      "layoutHelp": "Members can move and hide menu items and blocks for themselves.",
+      "fields": "Own fields",
+      "fieldsHelp": "Members can add fields to records that only they see.",
+      "pages": "Own pages",
+      "pagesHelp": "Members can make pages that only they see.",
+      "share": "Showing own pages to others",
+      "shareHelp": "Whom a member may show an own page to. Others see on it only the records they may see.",
+      "shareModes": {
+        "off": "Nobody",
+        "users": "Colleagues",
+        "usersAndTeams": "Colleagues and teams"
+      },
+      "keepVisible": "Always visible",
+      "keepVisibleHelp": "Members cannot hide these menu items and blocks.",
+      "keepVisibleItem": "Menu item or block",
+      "offFor": "Members this is off for",
+      "offForHelp": "These members see the app as their role has it. Nothing they made is deleted: it is back when they are taken off this list.",
+      "offForMember": "Member"
+    },
     "search": "Search",
     "refreshRequired": "A new version is available. Refresh to continue.",
     "refresh": "Refresh",

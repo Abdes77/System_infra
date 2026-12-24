@@ -56,6 +56,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'alerts.list',
   'isolation.checks',
   'design.platformGet',
+  'personalSwitch.get',
   'lifecycle.retention',
   'lifecycle.operations',
   'lifecycle.certificate',
@@ -223,6 +224,8 @@ export function targetOf(input: unknown): string | null {
 
 /** The audit of one request, as handlers see it in `context.audit`. */
 export interface StaffAuditScope {
+  /** The staff member of the request, whom the audit row names. */
+  readonly staffId: string;
   /**
    * The dotted procedure path of the request (`tenants.export`), audited or not: the detail of the
    * tenant's `staff_access.*` row (`../tenant-access.ts`).
@@ -253,6 +256,7 @@ export function staffAuditScope(
   const id = newId();
   const audited = changesSomething(base.procedure);
   return {
+    staffId: base.staffId,
     procedure: base.procedure,
     audited,
     get recorded() {

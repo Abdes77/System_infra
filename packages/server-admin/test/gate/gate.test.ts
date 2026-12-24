@@ -210,6 +210,8 @@ describe('the gate', () => {
       'overrides.setLimit',
       'overrides.setPlan',
       'overrides.setStage',
+      'personalSwitch.get',
+      'personalSwitch.set',
       'plans.get',
       'plans.list',
       'plans.save',

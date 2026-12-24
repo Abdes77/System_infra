@@ -569,6 +569,17 @@ export interface PlatformApi {
    */
   design_default(): Promise<string>;
   /**
+   * Which parts of the personal layer may work at all (`platform.personal_switch`, set by staff);
+   * four times false when the row is missing, because it is the emergency stop. It rejects after
+   * 4 s without an answer, and its query is cancelled then.
+   */
+  personal_switch(): Promise<{
+    layout: boolean;
+    fields: boolean;
+    pages: boolean;
+    share: boolean;
+  }>;
+  /**
    * Adds a pending sending domain to an active tenant (`platform.email_domains`) and returns it.
    * `INVALID_DOMAIN` (not a lower-case DNS name), `DOMAIN_TAKEN` (a tenant, this one included,
    * holds it), `TOO_MANY_DOMAINS` (5 per tenant), `TENANT_NOT_FOUND`. The platform's own domains

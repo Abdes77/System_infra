@@ -170,34 +170,41 @@ async function changingHosts<T>(call: () => Promise<T>): Promise<T> {
 /** How long `pingDb` waits for an answer, in milliseconds. */
 export const PING_LIMIT_MS = 5000;
 
+/** How long `personal_switch` waits for an answer, in milliseconds. */
+export const PERSONAL_SWITCH_LIMIT_MS = 4000;
+
 /**
- * `select 1` on a pooled platform connection of `role`; it reads no table. It rejects when the
- * database does not answer within `limitMs` (5 s), and the query is then cancelled, so a slow
- * database cannot fill the pool with waiting pings.
+ * The rows of one fixed statement on a pooled platform connection of `role`. It rejects when the
+ * database does not answer within `limitMs`, and the query is then cancelled, so a slow database
+ * cannot fill the pool with waiting reads.
  *
- * The ping holds its connection as its own (`reserve`). After a timeout the connection goes back
+ * The read holds its connection as its own (`reserve`). After a timeout the connection goes back
  * to the pool only when the server has served the cancel request and the cancelled query has
  * settled: the cancel travels on a connection of its own and may reach the server after the
  * answer it was meant to stop, and it must not then stop the next query sent on that backend.
  */
-export async function pingDb(
-  role: DbRole = 'client',
-  env?: Env,
-  limitMs: number = PING_LIMIT_MS,
-): Promise<void> {
+async function readWithin(
+  role: DbRole,
+  env: Env | undefined,
+  statement: string,
+  limitMs: number,
+): Promise<Row[]> {
   const lease = poolOf(role, env).reserve();
   let timedOut = false;
   let conn: postgres.ReservedSql | undefined;
   let query: postgres.PendingQuery<postgres.Row[]> | undefined;
-  const answer = (async (): Promise<unknown> => {
+  const answer = (async (): Promise<Row[]> => {
     const reserved = await lease;
-    // The limit passed while the ping waited for its connection: nothing was sent on it.
-    if (timedOut) return reserved.release();
+    // The limit passed while the read waited for its connection: nothing was sent on it.
+    if (timedOut) {
+      reserved.release();
+      return [];
+    }
     conn = reserved;
-    query = reserved.unsafe('select 1');
-    return await query;
+    query = reserved.unsafe(statement);
+    return (await query) as Row[];
   })();
-  // Whatever happens to the ping after the race is settled is not an unhandled rejection.
+  // Whatever happens to the read after the race is settled is not an unhandled rejection.
   answer.catch(() => {});
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
@@ -218,11 +225,20 @@ export async function pingDb(
     }, limitMs);
   });
   try {
-    await Promise.race([answer, timeout]);
+    return await Promise.race([answer, timeout]);
   } finally {
     clearTimeout(timer);
     if (!timedOut) conn?.release();
   }
+}
+
+/** `select 1` on a pooled platform connection of `role`, within `limitMs` (5 s); it reads no table. */
+export async function pingDb(
+  role: DbRole = 'client',
+  env?: Env,
+  limitMs: number = PING_LIMIT_MS,
+): Promise<void> {
+  await readWithin(role, env, 'select 1', limitMs);
 }
 
 const iso = (d: Date): string => d.toISOString();
@@ -1249,6 +1265,22 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async design_default() {
       const r = await first('select platform_api.design_default() as pack');
       return String((r as Row).pack);
+    },
+    async personal_switch() {
+      // Cancelled when it takes too long: a stop that hangs must not keep the pool's connections.
+      const text = 'select layout, fields, pages, share from platform_api.personal_switch()';
+      try {
+        const [r] = await readWithin(role ?? currentDbRole(), env, text, PERSONAL_SWITCH_LIMIT_MS);
+        const { layout, fields, pages, share } = r as Row;
+        return {
+          layout: layout === true,
+          fields: fields === true,
+          pages: pages === true,
+          share: share === true,
+        };
+      } catch (error) {
+        throw toPlatformError(error);
+      }
     },
   };
 }

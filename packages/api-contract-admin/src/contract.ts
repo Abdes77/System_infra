@@ -1603,6 +1603,42 @@ const design = {
     .output(platformDesignSchema),
 };
 
+// The stop of the personal layer for every workspace (track TUP5, docs/design/part-47.md section
+// 8): false stops a part in every process within 10 s; what users made is kept.
+const personalSwitchParts = {
+  layout: z.boolean(),
+  fields: z.boolean(),
+  pages: z.boolean(),
+  share: z.boolean(),
+};
+
+/** The four parts and the last change, whose three values are null until staff made one. */
+export const personalSwitchSchema = z.object({
+  ...personalSwitchParts,
+  reason: z.string().nullable(),
+  /** The staff id. */
+  setBy: z.string().nullable(),
+  /** ISO time. */
+  setAt: z.string().nullable(),
+});
+export type PersonalSwitch = z.infer<typeof personalSwitchSchema>;
+
+export const personalSwitchInputSchema = z.object({
+  ...personalSwitchParts,
+  reason: z.string().trim().min(3).max(500),
+});
+export type PersonalSwitchInput = z.infer<typeof personalSwitchInputSchema>;
+
+const personalSwitch = {
+  get: adminProcedure('jobs.manage').output(personalSwitchSchema),
+  /**
+   * All four at once. One staff audit row per call, with the reason and the values before, also
+   * when nothing changed. `VALIDATION` `too_short`: a reason of under 3 characters once those the
+   * database cannot store are out.
+   */
+  set: adminProcedure('jobs.manage').input(personalSwitchInputSchema).output(personalSwitchSchema),
+};
+
 // Operations on one tenant, its retention settings, its deletion certificate and its retained
 // files, and the archive runs of the tenant databases (track T11F, docs/design/part-11.md 2.12,
 // 2.17 and 4.6). Lists page by an opaque `cursor` (the `nextCursor` of the page before; a malformed
@@ -2237,6 +2273,7 @@ export const adminContract = {
   alerts,
   isolation,
   design,
+  personalSwitch,
   lifecycle,
   rollouts,
   changeSets,
