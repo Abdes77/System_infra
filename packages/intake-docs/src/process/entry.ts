@@ -150,7 +150,12 @@ function refuseOtherNativeCode(): void {
  * (docs/design/part-40-documents.md, D14).
  */
 function close(): void {
-  for (const name of ['fetch', 'WebSocket', 'EventSource']) refuse(globalThis, name);
+  for (const name of ['fetch', 'WebSocket', 'EventSource']) {
+    // Taken away first: Node makes them when they are first looked at, and putting another in their
+    // place looks at them. That loaded the whole HTTP client of Node at each start.
+    Reflect.deleteProperty(globalThis, name);
+    refuse(globalThis, name);
+  }
   refuseConnect(); // the one place where the network is closed
   // To signal the caller; the last one would open the debugger of the caller.
   for (const name of ['kill', '_kill', '_debugProcess']) refuse(process, name);
@@ -189,7 +194,7 @@ export async function serve(tasks: Tasks): Promise<void> {
         if (size > MAX_REST) throw new RangeError('what a reader keeps for going on is too large');
       }
       await send({ type: 'page', page, next });
-      if (next) clock.page();
+      if (next) await clock.page();
     },
     picture: ({ jpeg, ...image }) => send({ type: 'picture', ...image }, jpeg),
   };
@@ -217,7 +222,7 @@ export async function serve(tasks: Tasks): Promise<void> {
     for (let job = frames.next(); job !== null; job = frames.next()) {
       const head = job.head as { task: string; input: { limits: DocLimits } };
       let outcome: Outcome;
-      clock.begin(head.input.limits);
+      await clock.begin(head.input.limits);
       try {
         outcome = await answer(head, job.bytes);
       } catch {

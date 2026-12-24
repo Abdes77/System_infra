@@ -455,6 +455,18 @@ async function read({ bytes }: ReadTaskInput, emit: Emit): Promise<Outcome> {
     case 'loop of promises':
       await emit.format('text');
       for (;;) await null;
+    case 'loop after a compiler':
+      await emit.format('text');
+      // The smallest module there is.
+      await WebAssembly.instantiate(Uint8Array.from([0, 97, 115, 109, 1, 0, 0, 0]));
+      for (;;);
+    // After a timer the hook does nothing; the callback behind it must be seen again.
+    case 'loop after a timer and a callback': {
+      const { deflate } = await import('node:zlib');
+      await emit.format('text');
+      await new Promise((later) => setTimeout(() => deflate('a', later), 1));
+      for (;;);
+    }
     case 'loop with a catch':
       await emit.format('text');
       for (;;) {
@@ -466,6 +478,37 @@ async function read({ bytes }: ReadTaskInput, emit: Emit): Promise<Outcome> {
           held.length = 0;
         }
       }
+    // What the clock put in the place of the timers takes what those of Node take.
+    case 'timers': {
+      const { promisify } = await import('node:util');
+      const given = [
+        await new Promise((later) => setTimeout((...all) => later(all), 1, 'a', 'b')),
+        await new Promise((later) => setImmediate((...all) => later(all), 'a', 'b')),
+        await promisify(setTimeout)(1, 'a'),
+        await promisify(setImmediate)('a'),
+      ];
+      return lines(
+        emit,
+        given.map((one) => JSON.stringify(one)),
+      );
+    }
+    // A PDF of ten quick pages whose work together passes `maxPageMs`: each page is a stretch of its
+    // own, so the whole reads within `maxMs` (process.test.ts). The caller resets its page clock, and
+    // the process resets the one it counts itself.
+    case 'slow pages': {
+      await emit.format('pdf');
+      const pages = 10;
+      await emit.page(null, { page: 1, pages });
+      const spin = (ms: number) => {
+        const until = performance.now() + ms;
+        while (performance.now() < until);
+      };
+      for (let page = 1; page <= pages; page++) {
+        spin(230);
+        await emit.page({ page, kind: 'text', width: 9, height: 9 }, { page: page + 1, pages });
+      }
+      return;
+    }
     // Two that the clock does not reach.
     case 'loop in a callback of Node':
       await emit.format('text');

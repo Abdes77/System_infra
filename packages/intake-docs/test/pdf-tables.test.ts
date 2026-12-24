@@ -998,7 +998,8 @@ interface Known {
   pages: PageRead[];
 }
 let reading: Promise<Known[]> | undefined;
-/** The runs of the made-up PDFs, read once. */
+/** The runs of the made-up PDFs, read once. The page of a scan has none, whatever lies under it, as
+ * pdf-runs.test.ts reads it: here it is only measured, for its picture takes long to be decoded. */
 function madeUp(): Promise<Known[]> {
   reading ??= (async () => {
     const known: Known[] = [];
@@ -1006,7 +1007,14 @@ function madeUp(): Promise<Known[]> {
       if (document.format !== 'pdf') continue;
       const pdf = (await openPdf(documentBytes(document), DOC_LIMITS)) as OpenPdf;
       const pages: PageRead[] = [];
-      for (let page = 1; page <= pdf.pages; page++) pages.push(await readPage(pdf, page));
+      for (let page = 1; page <= pdf.pages; page++) {
+        if (document.group !== 'scan' && document.group !== 'hand') {
+          pages.push(await readPage(pdf, page));
+          continue;
+        }
+        const { width, height } = (await pdf.document.getPage(page)).getViewport({ scale: 1 });
+        pages.push({ width, height, kind: 'picture', runs: [], hidden: 0, pictures: 1 });
+      }
       await pdf.close();
       known.push({ document, pages });
     }

@@ -643,15 +643,25 @@ describe('the made-up PDFs', () => {
     expect(values).toBeGreaterThan(1_500);
   });
 
-  it('are picture pages when they are scans, with none of the words under them', async () => {
+  // A case for each: read in one they took near its 5 s when other test files ran beside this one.
+  describe('are picture pages when they are scans, with none of the words under them', () => {
     let hidden = 0;
-    for (const document of pdfs.filter(({ group }) => group === 'scan' || group === 'hand')) {
-      for (const page of await readAll(document)) {
-        expect(page, document.id).toMatchObject({ kind: 'picture', runs: [], pictures: 1 });
-        hidden += page.hidden;
-      }
-    }
-    expect(hidden).toBeGreaterThan(100); // one of them has the layer of a scanner
+    const scans = pdfs.filter(({ group }) => group === 'scan' || group === 'hand');
+    it.each(scans.map((document) => [document.id, document] as const))(
+      '%s',
+      async (id, document) => {
+        const pages = await readAll(document);
+        expect(pages.length, id).toBeGreaterThan(0);
+        for (const page of pages) {
+          expect(page, id).toMatchObject({ kind: 'picture', runs: [], pictures: 1 });
+          hidden += page.hidden;
+        }
+      },
+    );
+
+    it('one of them has the layer of a scanner', () => {
+      expect(hidden).toBeGreaterThan(100);
+    });
   });
 });
 

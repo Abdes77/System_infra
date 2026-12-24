@@ -321,7 +321,8 @@ const small = encode(300, 200, [[30, 20, 60, 40, RED]]);
 // would make red blue: it stays red only when they are taken as plain ones, at once.
 const CALIBRATED = '[ /CalRGB << /WhitePoint [1 1 1] /Matrix [0 0 1 0 1 0 1 0 0] >> ]';
 drawn.add('calibrated', { bytes: scan(small, sized(300, 200, JPEG, CALIBRATED)), page: 1 });
-/** Three pictures beside each other that pdf.js makes smaller, as it does with one over 32,768 pixels
+/** Three pictures, each on a page of its own (one page with all took near 5 s, its clock, when other
+ * test files ran beside this one), that pdf.js makes smaller, as it does with one over 32,768 pixels
  * a side or 12.5 megapixels, and that are no JPEG: of one bit, a mask that is painted red, and of
  * three colours. Each has a box from about 1/10 to 2/10 of its sides. */
 function longPictures(): Uint8Array {
@@ -339,15 +340,16 @@ function longPictures(): Uint8Array {
     ['/BitsPerComponent 1 /ImageMask true', pixels(1 / 8, [0])],
     ['/BitsPerComponent 8 /ColorSpace /DeviceRGB', pixels(3, [...BLUE])],
   ];
-  const names = kinds.map(([kind, data], i) => {
+  kinds.forEach(([kind, data], i) => {
     const entries = `/Type /XObject /Subtype /Image /Width ${across} /Height ${down}`;
-    return `/P${i} ${writer.stream(`${entries} ${kind} ${FLATE}`, data)}`;
+    const resources = `/XObject << /P ${writer.stream(`${entries} ${kind} ${FLATE}`, data)} >>`;
+    const content = `q .9 .08 .08 rg 100 0 0 52 ${100 * i} 0 cm /P Do Q\n`;
+    writer.page(content, { box: [0, 0, 300, 52], resources });
   });
-  const content = names.map((_, i) => `q .9 .08 .08 rg 100 0 0 52 ${100 * i} 0 cm /P${i} Do Q\n`);
-  const resources = `/XObject << ${names.join(' ')} >>`;
-  return writer.page(content.join(''), { box: [0, 0, 300, 52], resources }).bytes();
+  return writer.bytes();
 }
-drawn.add('long pictures', { bytes: longPictures(), page: 1 });
+const long = longPictures();
+for (const page of [1, 2, 3]) drawn.add(`long picture ${page}`, { bytes: long, page });
 drawn.add('60 megapixels', {
   bytes: scan(deflateSync(new Uint8Array(100)), sized(10_000, 6_000, FLATE)),
   page: 1,
@@ -679,9 +681,9 @@ describe('pictures in a PDF', () => {
   });
 
   it('that are made smaller and are no JPEG keep their place and colour', () => {
-    const pixels = look(image(drawn.get('long pictures')).jpeg);
-    expect(size(pixels)).toEqual([1_344, 233]);
     [BLACK, RED, BLUE].forEach((color, i) => {
+      const pixels = look(image(drawn.get(`long picture ${i + 1}`)).jpeg);
+      expect(size(pixels)).toEqual([1_344, 233]);
       const box = find(pixels, color) as number[];
       [448 * i + 45, 23, 448 * i + 90, 47].forEach((side, j) => {
         expect(Math.abs((box[j] as number) - side), `${i}`).toBeLessThanOrEqual(2);

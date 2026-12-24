@@ -2,7 +2,7 @@
 // KIMP31 over the 60 made-up documents, each read once through the public entry: the cells of the
 // tables found, the places of every value and line (looked up by test/second-reading.ts), and what
 // holds over all kinds of documents.
-import { beforeAll, beforeEach, describe, expect, it, type RunnerTask } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, type RunnerTask } from 'vitest';
 import { readDocument } from '../src/index.ts';
 import { DOC_LIMITS, type DocLimits } from '../src/limits.ts';
 import { openReader } from '../src/process/parent.ts';
@@ -13,6 +13,7 @@ import {
   madeUpDocuments,
 } from '../src/testing/index.ts';
 import type { DocResume, FoundTable, Place, ReadDocument } from '../src/types.ts';
+import { keptRunner } from './kept-runner.ts';
 import { nodeRunner } from './node-runner.ts';
 import { checkPlaces, openSecond, plain, type SecondReading } from './second-reading.ts';
 
@@ -24,6 +25,13 @@ const NEAR = 0.003;
 
 const set = madeUpDocuments();
 const borders = borderDocuments();
+/** The first document of each format has a process of its own, as every document has outside of the
+ * tests. The others are read by a few that have read before. */
+const alone = new Set(
+  [...new Map(set.toReversed().map(({ format, id }) => [format, id]))].map(([, id]) => id),
+);
+const kept = keptRunner();
+afterAll(() => kept.close());
 
 // ---------- reading ----------
 
@@ -49,7 +57,7 @@ async function readWhole(
 ): Promise<ReadDocument> {
   const { id, hint } = document;
   const input = { bytes: documentBytes(document), limits, ...(hint && { hint }) };
-  const result = await readDocument(input, nodeRunner());
+  const result = await readDocument(input, alone.has(id) ? nodeRunner() : kept);
   if (!result.ok) throw new Error(`${id}: ${result.code}`);
   if (result.resume) throw new Error(`${id} is not read to its end`);
   return result.document;

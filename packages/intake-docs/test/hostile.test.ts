@@ -17,6 +17,14 @@ const TICK_MS = 20;
  * is not that of the test. */
 const LONGEST = 'Word: merged cells in every row of a long table';
 
+/** The next longest: they come early, or the last lane would end long after the others. */
+const LONG = [
+  'PDF: a picture of 600 MB that says 10 by 10, drawn',
+  'PDF: a million objects',
+  'PDF: 10 million text operators on a page',
+  'PDF: a page that unpacks to 800 MB, between two others',
+];
+
 const names = Object.keys(ATTACKS);
 const ends = new Map<string, { answer: string; text: string; watched: Watched[] }>();
 const errors: string[] = [];
@@ -50,8 +58,11 @@ async function readAttacks(): Promise<void> {
   // Made before the clock of this process runs: what holds it then is the package.
   const files = Object.entries(ATTACKS).map(([name, one]) => ({ name, one, bytes: one.make() }));
   // Those that wait for a clock of the package come early, so that the others run beside them.
-  const rank = ({ name, one }: (typeof files)[number]) =>
-    name === LONGEST ? 2 : Number(one.limits !== undefined && !one.limits.maxMemory);
+  const rank = ({ name, one }: (typeof files)[number]) => {
+    if (name === LONGEST) return 3;
+    if (one.limits !== undefined && !one.limits.maxMemory) return 2;
+    return Number(LONG.includes(name));
+  };
   files.sort((a, b) => rank(b) - rank(a));
 
   let held = 0;

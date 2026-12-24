@@ -187,6 +187,8 @@ const encode = (text: string) => new TextEncoder().encode(text);
 
 describe('an HTML page', () => {
   const runner = nodeRunner();
+  /** For the few pages that take longer than all others together: side by side with them. */
+  const large = nodeRunner();
   const read = new Map<string, DocResult>();
   const madeUp = madeUpDocuments().filter(({ format }) => format === 'html');
   const hiding = HIDING.flatMap((style) => everywhere(style, SECRET));
@@ -204,7 +206,15 @@ describe('an HTML page', () => {
       ...madeUp.map((document) => ({ bytes: documentBytes(document), hint: document.hint })),
       { bytes: Uint8Array.from('<p>Sm\xf6r', (letter) => letter.charCodeAt(0)) },
     ];
-    const results = await readMany(inputs, { runner });
+    const isLarge = ({ bytes }: (typeof inputs)[number]) => bytes.length > 100_000;
+    const [some, others] = await Promise.all([
+      readMany(inputs.filter(isLarge), { runner: large }),
+      readMany(
+        inputs.filter((input) => !isLarge(input)),
+        { runner },
+      ),
+    ]);
+    const results = inputs.map((input) => (isLarge(input) ? some : others).shift() as DocResult);
     for (const [i, name] of [...names, ...madeUp.map(({ id }) => id)].entries()) {
       read.set(name, results[i] as DocResult);
     }
@@ -212,7 +222,7 @@ describe('an HTML page', () => {
   }, SPAWN_TIMEOUT);
 
   afterAll(() => {
-    expect(runner.pids).toHaveLength(1);
+    expect([runner, large].map(({ pids }) => pids.length)).toEqual([1, 1]);
   });
 
   function document(result: DocResult | undefined): ReadDocument {

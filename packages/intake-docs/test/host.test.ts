@@ -135,6 +135,7 @@ async function tryDoors(flags: string[]): Promise<Tried> {
 /** Loaded before the entry: what the entry closes stays as Node made it. */
 const LEFT_OPEN = `data:text/javascript,${encodeURIComponent(`
   const { defineProperty } = Object;
+  Reflect.deleteProperty = () => true;
   Object.defineProperty = (of, key, how) =>
     (how.value ?? how.set)?.name === 'refused' ? of : defineProperty(of, key, how);
 `)}`;
@@ -288,6 +289,8 @@ const REACHED_BY_CLOCK = [
   'loop in a timer',
   'loop of promises',
   'loop with a catch',
+  'loop after a compiler',
+  'loop after a timer and a callback',
   'wait',
 ];
 const NOT_REACHED = ['loop in a callback of Node', 'native code'];
@@ -317,7 +320,10 @@ async function clocksInside(): Promise<typeof clocks> {
       // Their time is over long before that of the others.
       Promise.all(NOT_REACHED.map((task) => begin(task, 1))),
     ]);
-    await Promise.all(ending.map(({ ended }) => ended));
+    // One that does not end is still there when it is looked at below, and is stopped then. Waited for
+    // without an end, it and the two of the others would run on after this file.
+    const enough = new Promise((over) => setTimeout(over, 20_000).unref());
+    await Promise.race([Promise.all(ending.map(({ ended }) => ended)), enough]);
     return Object.fromEntries([...ending, ...staying].map(({ task, pid }) => [task, runs(pid)]));
   } finally {
     for (const pid of runner.pids.filter(runs)) process.kill(pid, 'SIGKILL');

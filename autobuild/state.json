@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T02:23:23Z",
   "runner": "01Mqro98HxWB2L7QsWZNLqQB",
   "lean": true,
-  "current": {
-    "id": "TIMPU1S15",
-    "phase": "review",
-    "attempt": 2,
-    "base": "2fff6f8e6ecaa775274e0ccdc9f00d9dbbe80e64",
-    "issued": false,
-    "issued_at": "2026-12-24T07:41:26Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPU1S01": {
       "status": "done",
@@ -176,8 +167,12 @@
       "review": "applied"
     },
     "TIMPU1S15": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-24T14:29:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPU1S16": {
       "status": "todo",
@@ -209,12 +204,5 @@
   ],
   "watchdog": "trig_01BBzwoeAh7p89Uy32MhC1Fq",
   "runner_started_at": "2026-12-22T02:23:27Z",
-  "last_failure": {
-    "id": "TIMPU1S15",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/timpu1-checks.mjs report TIMPU1S15\" exited with code 1 (twice in a row). Last output:\ntimpu1 report: autobuild/reports/TIMPU1S15.md has no line starting \"For the chain session:\"\ntimpu1 report: autobuild/reports/TIMPU1S15.md has no line starting \"Design gaps:\"\ntimpu1 report: autobuild/reports/TIMPU1S15.md has no line starting \"Rule 14:\"\ntimpu1 report: autobuild/reports/TIMPU1S15.md has no line \"Verify: exit 0 in <s> s\"",
-    "log": "autobuild/logs/TIMPU1S15.build.1.log",
-    "at": "2026-12-24T07:41:26Z"
-  }
+  "reason": "S17 and the change to S16 after S15's review"
 }

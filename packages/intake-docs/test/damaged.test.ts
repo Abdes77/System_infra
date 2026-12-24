@@ -2,6 +2,7 @@
 // 1,000 damaged files (KIMP32, design 10.1), made by damage.ts from a fixed seed: each ends with a
 // document that keeps its rules or with an error code; none throws, goes out or passes a limit.
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, type RunnerTask } from 'vitest';
 import { DOC_LIMITS } from '../src/limits.ts';
@@ -15,10 +16,15 @@ import { isAlive, type Watched, watchedRunner } from './watch.ts';
 
 /** docs/DECISIONS.md, "Tests that start an entry": the machine may be slow to start a process. */
 const SPAWN_TIMEOUT = 70_000;
-/** Processes at one time. A third made hostile.test.ts fail now and then when both run beside each
- * other: its slow pages have a clock that also runs on a busy machine. */
+/** Processes at one time, whatever else the machine does. A third made hostile.test.ts fail now and
+ * then when both run beside each other: its slow pages have a clock that also runs on a busy
+ * machine. */
 const LANES = 2;
+/** While cores have nothing to do, as when no other test file runs. */
+const MOST_LANES = 4;
 const TICK_MS = 20;
+/** The time over which it is seen how busy the machine is: longer than another file takes to begin. */
+const LOOK_MS = 300;
 /** What takes longer is read again alone. */
 const SLOW_MS = 2_000;
 const CHOSEN = 40;
@@ -128,24 +134,54 @@ const pids: number[] = [];
 
 let running = 0;
 const waiting: (() => void)[] = [];
-/** Runs `work` when fewer than LANES others do. */
+/** How many cores had nothing to do, over the last LOOK_MS. */
+let free = 0;
+let looked = { at: 0, idle: 0 };
+
+/** Counts the free cores, and starts one more of those that wait when there is one. */
+function useFreeCore(): void {
+  const at = performance.now();
+  if (at - looked.at < LOOK_MS) return;
+  let idle = 0;
+  try {
+    // user, nice, system, idle: in hundredths of a second, of all cores together.
+    idle = Number(readFileSync('/proc/stat', 'latin1').split(/\s+/, 5)[4]) * 10;
+  } catch {
+    return; // not Linux
+  }
+  free = looked.at === 0 ? 0 : (idle - looked.idle) / (at - looked.at);
+  looked = { at, idle };
+  if (free < 1 || running < LANES || running >= MOST_LANES) return;
+  const next = waiting.shift();
+  if (!next) return;
+  running++;
+  next();
+}
+
+/** Runs `work` when fewer than LANES others do, or a core is free for it. */
 async function inTurn<T>(work: () => Promise<T>): Promise<T> {
   if (running >= LANES) await new Promise<void>((go) => waiting.push(go));
   else running++;
   try {
     return await work();
   } finally {
-    const next = waiting.shift();
+    // One more than LANES goes on only while the machine is not full.
+    const next = running <= LANES || free > 0.4 ? waiting.shift() : undefined;
     if (next) next();
     else running--;
   }
 }
 
-/** Runs `work` with the package's own entry, or with `entry` in its place. */
-async function withRunner<T>(
-  work: (runner: ReaderRunner, ended: () => number) => Promise<T>,
-  entry?: URL,
-): Promise<T> {
+interface Counting {
+  runner: ReaderRunner;
+  /** How many of its processes have ended. */
+  ended(): number;
+  /** Tells what its processes did; called when they are closed. */
+  finish(): void;
+}
+
+/** A runner with the package's own entry, or with `entry` in its place. */
+function countingRunner(entry?: URL): Counting {
   // Node starts the first file it is given; the package's entry is then only an argument of it.
   const runner = watchedRunner(entry ? [entry.pathname] : []);
   let ended = 0;
@@ -171,11 +207,35 @@ async function withRunner<T>(
       };
     },
   };
+  return {
+    runner: counting,
+    ended: () => ended,
+    finish() {
+      watched.push(...runner.watched);
+      pids.push(...runner.pids);
+    },
+  };
+}
+
+/** Runs `work` with a runner of its own. */
+async function withRunner<T>(
+  work: (runner: ReaderRunner, ended: () => number) => Promise<T>,
+): Promise<T> {
+  const { runner, ended, finish } = countingRunner();
   try {
-    return await work(counting, () => ended);
+    return await work(runner, ended);
   } finally {
-    watched.push(...runner.watched);
-    pids.push(...runner.pids);
+    finish();
+  }
+}
+
+/** The readers of the parts that no part uses now. The next part goes on with one, so that a
+ * process is started for each lane and not for each part. */
+const readers: { reader: ReturnType<typeof openReader>; counting: Counting }[] = [];
+async function closeReaders(): Promise<void> {
+  for (const { reader, counting } of readers.splice(0)) {
+    await reader.close();
+    counting.finish();
   }
 }
 
@@ -183,33 +243,33 @@ async function withRunner<T>(
  * the time of each nor whether it ended the process. */
 async function readPart(part: number): Promise<Read[]> {
   const reads: Read[] = [];
-  await withRunner(
-    async (runner, ended) => {
-      const reader = openReader(runner, DOC_LIMITS);
-      for (const file of damagedFiles(part)) {
-        const { bytes, hint, name } = file;
-        const before = ended();
-        const since = performance.now();
-        try {
-          const answer = await reader.run({
-            task: 'read',
-            input: { bytes, ...(hint && { hint }) },
-          });
-          const ms = performance.now() - since;
-          const one = { file, ms, wasEnded: ended() > before };
-          if (answer.ok || answer.detail === undefined) reads.push({ ...one, result: answer });
-          else {
-            const { detail: unexpected, ...result } = answer;
-            reads.push({ ...one, result, unexpected });
-          }
-        } catch (error) {
-          exceptions.push(`${name}: ${error}`);
-        }
+  let one = readers.pop();
+  if (!one) {
+    const counting = countingRunner(new URL('./damaged-tasks.ts', import.meta.url));
+    one = { reader: openReader(counting.runner, DOC_LIMITS), counting };
+  }
+  const { reader, counting } = one;
+  for (const file of damagedFiles(part)) {
+    const { bytes, hint, name } = file;
+    const before = counting.ended();
+    const since = performance.now();
+    try {
+      const answer = await reader.run({
+        task: 'read',
+        input: { bytes, ...(hint && { hint }) },
+      });
+      const ms = performance.now() - since;
+      const one = { file, ms, wasEnded: counting.ended() > before };
+      if (answer.ok || answer.detail === undefined) reads.push({ ...one, result: answer });
+      else {
+        const { detail: unexpected, ...result } = answer;
+        reads.push({ ...one, result, unexpected });
       }
-      await reader.close();
-    },
-    new URL('./damaged-tasks.ts', import.meta.url),
-  );
+    } catch (error) {
+      exceptions.push(`${name}: ${error}`);
+    }
+  }
+  readers.push(one);
   return reads;
 }
 
@@ -242,8 +302,11 @@ const parts = PARTS.map(({ name, files }, part) => ({
   read: later(() => inTurn(() => readPart(part))),
 }));
 
-const readAll = async (): Promise<Read[]> =>
-  (await Promise.all(parts.map(({ read }) => read()))).flat();
+const readAll = async (): Promise<Read[]> => {
+  const reads = await Promise.all(parts.map(({ read }) => read()));
+  await closeReaders();
+  return reads.flat();
+};
 
 interface DrawnFile {
   file: Damaged;
@@ -276,7 +339,9 @@ const drawings = later(async (): Promise<DrawnFile[]> => {
     .filter(({ result }) => result.ok && ['pdf', 'image'].includes(result.document.format))
     .map(({ file }) => file)
     .filter((_, i) => i % DRAWN_EACH === 0);
-  const lanes = oneTo(LANES).map((lane) => files.filter((_, i) => i % LANES === lane - 1));
+  const lanes = oneTo(MOST_LANES).map((lane) =>
+    files.filter((_, i) => i % MOST_LANES === lane - 1),
+  );
   return (await Promise.all(lanes.map((some) => inTurn(() => drawSome(some))))).flat();
 });
 
@@ -322,6 +387,7 @@ function tick(): void {
   const now = performance.now();
   held = Math.max(held, now - last - TICK_MS);
   last = now;
+  useFreeCore();
 }
 beforeAll(() => {
   // Made before the clock runs: what holds this process then is the package, and the test's looks
@@ -332,8 +398,9 @@ beforeAll(() => {
   last = performance.now();
   timer = setInterval(tick, TICK_MS);
 });
-afterAll(() => {
+afterAll(async () => {
   clearInterval(timer);
+  await closeReaders();
   expect(pids.filter(isAlive)).toEqual([]);
 });
 

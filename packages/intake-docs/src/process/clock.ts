@@ -18,16 +18,20 @@ const LATER_MS = 1_000;
 /** The longest time a timer holds; a longer one would run out at once. */
 const MAX_MS = 2 ** 31 - 1;
 const TIMERS = ['setTimeout', 'setInterval', 'setImmediate'] as const;
+/** V8 settles what these give by itself, and Node calls no hook then. pdf.js waits for one. */
+const COMPILERS = ['compile', 'instantiate', 'compileStreaming', 'instantiateStreaming'] as const;
 
 interface Limits {
   maxPageMs: number;
   maxMs: number;
 }
 export interface Clock {
-  /** A job begins: `maxMs` and the first `maxPageMs` run. */
-  begin(limits: Limits): void;
+  /** A job begins: `maxMs` and the first `maxPageMs` run. Waited for, like `page`: the time of a
+   * script that runs already cannot be lengthened, so a page that follows starts in a fresh one, with
+   * the window this reset gives it (else a long page would run under the window of the page before). */
+  begin(limits: Limits): Promise<void>;
   /** `maxPageMs` runs again. */
-  page(): void;
+  page(): Promise<void>;
   /** The job is over. What it left running has one more `maxPageMs`. */
   end(): void;
 }
@@ -39,7 +43,7 @@ type Below = Record<'_kill' | '_tickCallback', (...given: number[]) => unknown>;
 export function startClock(): Clock {
   const { _kill: kill, _tickCallback: runWhatWaits } = process as unknown as Below;
   const later = setTimeout;
-  const { pid } = process;
+  const { nextTick, pid } = process;
   // Not `exit`, which runs JavaScript, and not `abort`, which may leave a core file with the document.
   const die = (): void => {
     kill(pid, 9);
@@ -77,7 +81,14 @@ export function startClock(): Clock {
       isInside = false;
     }
   }
-  const hook = createHook({ after: () => inside() });
+  // What a timer set going has run with it already, so the hook after it has nothing to do.
+  let hasRun = false;
+  const hook = createHook({
+    after() {
+      if (hasRun) hasRun = false;
+      else inside();
+    },
+  });
   // Node also calls a hook after each step of each promise, which made reading a fifth slower. Its
   // own hooks can say no to that; a Node without the sign is slower and as right.
   for (const sign of Object.getOwnPropertySymbols(hook)) {
@@ -85,22 +96,44 @@ export function startClock(): Clock {
   }
   hook.enable();
   for (const name of TIMERS) {
-    const set = globalThis[name] as (work: () => void, ms?: number) => unknown;
-    const bounded = (work: (...given: unknown[]) => void, ms?: number, ...given: unknown[]) =>
-      set(() => inside(() => work(...given)), ms);
+    const set = globalThis[name] as (work: () => void, ms?: unknown) => unknown;
+    const bounded = (work: (...given: unknown[]) => void, ...rest: unknown[]) => {
+      const ms = name === 'setImmediate' ? undefined : rest.shift();
+      return set(() => {
+        inside(() => work(...rest));
+        hasRun = true;
+      }, ms);
+    };
+    // With what `util.promisify` looks for.
+    Object.defineProperties(bounded, Object.getOwnPropertyDescriptors(set));
     Object.defineProperty(globalThis, name, { value: bounded });
   }
+  // What it runs is inside a script the clock can stop, in a stretch of its own.
+  const { setImmediate: soon } = globalThis;
+  for (const name of COMPILERS) {
+    const compile = WebAssembly[name] as (...given: unknown[]) => Promise<unknown>;
+    const bounded = (...given: unknown[]) =>
+      new Promise((settled, failed) => {
+        // In the same turn of the event loop, but behind what V8 runs now.
+        compile(...given).then(
+          (made) => nextTick(() => inside(() => settled(made))),
+          (error) => nextTick(() => inside(() => failed(error))),
+        );
+      });
+    Object.defineProperty(WebAssembly, name, { value: bounded });
+  }
 
-  function run(): void {
+  function run(): Promise<void> {
     ends = Math.min(performance.now() + maxPageMs, callEnds);
     clearTimeout(timer);
     timer = later(die, Math.min(MAX_MS, Math.ceil(ends - performance.now())));
+    return new Promise((go) => soon(() => go()));
   }
   return {
     begin(limits) {
       maxPageMs = limits.maxPageMs + LATER_MS;
       callEnds = performance.now() + limits.maxMs + LATER_MS;
-      run();
+      return run();
     },
     page: run,
     end() {

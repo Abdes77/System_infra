@@ -367,7 +367,8 @@ describe('a text', () => {
 });
 
 describe('a text with a limit', { timeout: SPAWN_TIMEOUT }, () => {
-  it('is cut at maxChars: a line there, a row before it', async () => {
+  // These two side by side; the third is measured, so it runs alone.
+  it.concurrent('is cut at maxChars: a line there, a row before it', async () => {
     const text = lines('12345', 'A;B', '1;2', '3;45', '6;7', '', 'end');
     const at = async (maxChars: number) => {
       const [result] = await readMany([{ bytes: encode(text) }], { limits: { maxChars } });
@@ -389,7 +390,7 @@ describe('a text with a limit', { timeout: SPAWN_TIMEOUT }, () => {
     expect(first).toEqual([['1234'], undefined, cut(8)]);
   });
 
-  it('is not cut for its separators, which are no characters of the document', async () => {
+  it.concurrent('is not cut for its separators, which are no characters of the document', async () => {
     const count = 190_000;
     const text = '|a|b|\n'.repeat(count);
     // 380,000 characters in cells and two of the names, in lines of 950,000.
