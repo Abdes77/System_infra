@@ -993,6 +993,24 @@ describe('the words the judge finds', () => {
     }
     expect(lengthOf('https://a.co,@b', 'x_weighted')).toBe(26);
   });
+  it('reads an address in the path of another as a part of that one, as X does', () => {
+    const found = (text: string) =>
+      placesIn(text).addresses.map((one) => [text.slice(one.from, one.to), one.certain]);
+    const whole = 'a.se/?to=https://b.se';
+    expect(found(`${whole} https://c.se`)).toEqual([
+      [whole, false],
+      ['https://c.se', true],
+    ]);
+    // `twitter-text` 3.1.0 answers 23 too.
+    expect(lengthOf(whole, 'x_weighted')).toBe(23);
+    expect(marksIn('a.se/@ours+https://b.se/')).toEqual({ hashtags: 0, mentions: 0 });
+    expect(found('a.se,https://b.se')).toEqual([
+      ['a.se', false],
+      ['https://b.se', true],
+    ]);
+    // The host of a mail address is none that could go on over another.
+    expect(found('c@a.se?to=https://b.se')).toEqual([['https://b.se', true]]);
+  });
   it('counts a hashtag and a mention that an address follows without a blank', () => {
     expect(marksIn('#日a.example.com ＃a.example.com')).toEqual({ hashtags: 2, mentions: 0 });
     expect(marksIn('＠a.example.com')).toEqual({ hashtags: 0, mentions: 1 });
@@ -1017,6 +1035,12 @@ describe('the words the judge finds', () => {
       '(555) 123-4567',
       '01.02.20271',
       '0-01.02.2027',
+      '555-123-4567-3',
+      '+46 8 123 456 78 114 55 Stockholm',
+      '1(555) 123-4567',
+      'Tel(08) 123 456 78',
+      'Tel+46 8 123 456 78',
+      'https://a.example.com/(555) 123-4567',
     ]) {
       expect([text, hasPhone(`Call ${text}.`)]).toEqual([text, true]);
     }
@@ -1033,6 +1057,18 @@ describe('the words the judge finds', () => {
       'a08123456',
       '08123',
       '0123456789012345',
+      // As the check, since TPO9S09: hours, amounts, decimals, models and mail addresses are none.
+      'Open 08.00-17.00',
+      '1 050 000 kr',
+      '10 000-12 000 kr',
+      '0.000125 kg',
+      '0.125-0.250 mm',
+      '24/7',
+      '01.02-05.02.2027',
+      '01/02-05/02',
+      'XJ-0042 1200',
+      'art. AB-0012345',
+      '0812345678@example.com',
     ]) {
       expect([text, hasPhone(text)]).toEqual([text, false]);
     }
@@ -1042,9 +1078,9 @@ describe('the words the judge finds', () => {
   });
   it('is quick with long texts', () => {
     // A search that starts anew at every sign would take minutes for some of these.
-    for (const text of ['ä', 'a.', 'a@', '#_', 'ä.', '0 ', 'a.com ', 'a.com:', 'a.com,', '01.'].map(
-      (one) => one.repeat(30_000),
-    )) {
+    const units = ['ä', 'a.', 'a@', '#_', 'ä.', '0 ', 'a.com ', 'a.com:', 'a.com,', '01.'];
+    const numbers = ['1 000 ', '0.1-', '08.00-', '01.02-', '555-', '(', '+', '1 '];
+    for (const text of [...units, ...numbers].map((one) => one.repeat(30_000))) {
       expect(lengthOf(text, 'x_weighted')).toBeGreaterThan(0);
       marksIn(text);
       hasPhone(text);

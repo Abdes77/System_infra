@@ -242,7 +242,8 @@ function videoProblem(rules: VideoRules, media: MediaFacts): ShapeProblem | null
   if (bytes > videoMost(rules)) return 'too_large';
   if (width < (rules.minWidth ?? 0) || height < (rules.minHeight ?? 0)) return 'too_small';
   if (!videoRatio(rules, media)) return 'ratio';
-  if (known && rules.secondsFrom !== null && seconds < rules.secondsFrom) return 'too_short';
+  // A video without any length is none, also where no page names a least one.
+  if (seconds !== null && (seconds <= 0 || seconds < (rules.secondsFrom ?? 0))) return 'too_short';
   if (known && rules.secondsTo !== null && seconds > rules.secondsTo) return 'too_long';
   if (rules.parts !== null && partsOf(bytes, rules.parts) === null) return 'parts';
   return null;
@@ -291,7 +292,8 @@ export function shapesFor(
         on: made.on,
         cut: made.cut,
         format: 'jpeg',
-        minBytes: pictures.minBytes ?? 0,
+        // No file has less, whatever a network names.
+        minBytes: pictures.minBytes ?? 1,
         maxBytes: Math.min(pictures.bytes ?? Number.POSITIVE_INFINITY, OUR_LIMITS.pictureBytes),
       };
     }
@@ -308,7 +310,7 @@ export function shapesFor(
       on: whole(one),
       cut: 0,
       format: null,
-      minBytes: 0,
+      minBytes: 1,
       maxBytes: videoMost(clip),
     };
   });
