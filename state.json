@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T12:43:31.407Z",
+   "beat": "2026-12-24T12:44:23.830Z",
    "slots": 14,
-   "read": 343
+   "read": 344
   }
  },
  "homes": {
@@ -3427,6 +3427,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 12:47 UTC, ONE MORE FOR THE KEEPER'S LIST (from TIMPP's closing, FINDINGS TS9B-02-3 on its branch): packages/server-admin billing-policies.test.ts 'edits default with the values it has' compares the list of ALL plans before and after, and a file running beside it adds a plan; it was the only red of a full verify on main 640ee88d and green alone 3 of 3. A repair by cause compares only the plans the test made."
+  },
+  {
+   "n": 344,
+   "at": "2026-12-24T12:44:23.830Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 12:50 UTC, A FAULT IN MAIN AND IN THE HOSTED RELEASE (5d65b45 holds the same code), FOUND BY TUI08, the code read by chain D's session; FOR THE KEEPER AND EVERY TRACK THAT WRITES JSON TO A PLATFORM TABLE. (1) trials.offers.save (packages/server-admin/src/procedures/trials.ts, T06B): the limits staff send with a trial offer are passed as JSON.stringify(...) to a parameter cast as $n::jsonb through the shared pool, which encodes a text once more; so the column holds a JSON STRING, not an object, and the trial reads nothing from it. Consequence: no limit that staff ever set on a trial offer has held (mail to outside addresses open, no AI token cap, no file cap beyond what the workspace has anyway). Offers saved without limits are fine (the column's defaults). This corrects orders 330 and 331, which described a smaller fault. Read-only check for whoever may look at a database: select id, code from platform.trial_offers where jsonb_typeof(limits) = 'string'. (2) plans.save (procedures/plans.ts line 204, $3::jsonb): the same; a plan's description is stored as a string, so customers would see none. (3) THE TRAP IS KNOWN IN ONE PLACE ONLY: packages/server-admin/src/config/store-conn.ts rewrites $n::jsonb to $n::text::jsonb for its own callers and says why. Other places of packages/server-admin/src that cast a parameter as ::jsonb and may or may not go through that wrapper, NOT YET CHECKED: config/template-store.ts lines 87, 243, 250; config/change-sets.ts line 405; restore/swap.ts line 138. TUI08 searches all platform tables and reports each place; it repairs trials and plans in its own branch (11 server tests that were red before, the guards a save leaves out filled by the server, and a migration 5984 that repairs rows already stored), independently reviewed, as a named change between two steps. (4) FOR THE KEEPER, a proposal: a check that refuses a parameter cast $n::jsonb outside the wrapper (or a test per table that reads back jsonb_typeof) would end the class; tools/checks is not chain D's to change alone. (5) Every track: JSON.stringify(x) for $n::jsonb on authDb or the shared pool must be $n::text::jsonb; look at your own writes at your next step."
   }
  ],
  "parts": {
