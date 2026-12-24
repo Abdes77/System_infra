@@ -10,7 +10,7 @@ The track session merges the need. No brief waits for it or reports BLOCKED for 
 
 ### Order
 
-S01, S02, S03, S04, S05 (`nothing open`), **merge 1**, S06, S07, S08, S09, S10, S11, **merge 2** (T14NS02), S12, **merge 3** (what else is ready, and `main`), S13, S14.
+S01, S02, S03, S04, S05 (`nothing open`), **merge 1**, S06, S07, S08, S09, S10, **merge 3** (main f1fd90d20, which holds T14F and T14N whole; merge 2 is in merge 1), S08b (writes of many rows and `service_place`, asked by track T15I and the chain session on 24 December), S11, S12, S13, S14.
 
 One step at a time. **Side by side is dropped:** S05 calls `documentStatus`, which S04 builds, so it follows S04. S03 with S04 alone would save little and cost a worktree, a patch and a second set of rules; they have no dependency on each other if the track session ever needs it.
 

@@ -906,6 +906,87 @@
       "skip_verify": true
     },
     {
+      "id": "T15DS08b",
+      "title": "System writes of many rows: writeSystemRows",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A posting of 1,000 lines does not fit the 5 s transaction with one call per line (measured by T15I: 8.5 to 12.8 s). The same checks, history, indexes, formulas and locks for many rows in few statements.",
+      "depends_on": [
+        "T15DS10"
+      ],
+      "covers": [
+        "Q15.45"
+      ],
+      "checks": [
+        "node autobuild/steps/t15d-checks.mjs waits T14FS05+review T14NS01+review",
+        "node autobuild/steps/t15d-checks.mjs lines T15DS08b 'Rule 14:' 'Settled details:' 'Measured:' 'For the chain session:'",
+        "node autobuild/steps/t15d-checks.mjs surface",
+        "node autobuild/steps/t15d-checks.mjs verified T15DS08b",
+        {
+          "cmd": "node autobuild/steps/t15d-checks.mjs quick",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/system-batch.test.ts 'batch same=6' 'batch refusals=12' 'batch mixed=3' 'batch race=2' 'batch tenant=3' 'batch trail=3' 'batch size=1' 'batch service=3' --with packages/records packages/permissions/test packages/db/test/documents packages/server-admin/test/restore",
+          "timeout_s": 1500
+        }
+      ],
+      "protect": [
+        "e2e",
+        "apps",
+        "templates",
+        "packages/money",
+        "packages/tax",
+        "packages/einvoice",
+        "packages/ui",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/perf",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/contracts/permissions.md",
+        "packages/records/src/testing.ts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "docs/contracts/records.md",
+        "docs/contracts/configuration.md",
+        "docs/contracts/tenancy.md",
+        "packages/config/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "packages/records/test/store",
+        "packages/records/test/numbering",
+        "packages/db/migrations/tenant/1510_documents_guards.sql",
+        "packages/db/migrations/tenant/1511_period_locks.sql",
+        "packages/db/migrations/tenant/1512_invoicing_tables.sql",
+        "packages/db/migrations/tenant/1513_document_renders.sql",
+        "packages/db/migrations/tenant/1514_invoice_line_posted_tax_code.sql",
+        "packages/db/migrations/tenant/1515_documents_repair.sql"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "T15DS11",
       "title": "The whole flow, repairs and the threat model",
       "milestone": "M4",
@@ -914,7 +995,8 @@
       "effort": "high",
       "why": "Joins every piece on real transactions, repairs what the reviews left open and states what is protected and what is not.",
       "depends_on": [
-        "T15DS10"
+        "T15DS10",
+        "T15DS08b"
       ],
       "covers": [
         "Q15.40",

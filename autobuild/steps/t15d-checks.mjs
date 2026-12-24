@@ -304,12 +304,12 @@ function cases() {
   finish(`${count(ran)} cases of ${ran.length} files passed; counted: ${files.map((f) => `${f.file} (${f.wanted.map(([p, n]) => `${p}=${n}`).join(', ')})`).join('; ')}`);
 }
 
-/** The five migrations of the track; another file of these folders is refused, except a repair of an applied one. */
-const MIGRATIONS = ['1510_documents_guards', '1511_period_locks', '1512_invoicing_tables', '1513_document_renders', '1514_invoice_line_posted_tax_code'].map((n) => `packages/db/migrations/tenant/${n}.sql`);
+/** The six migrations of the track; another file of these folders is refused, except a repair of an applied one. */
+const MIGRATIONS = ['1510_documents_guards', '1511_period_locks', '1512_invoicing_tables', '1513_document_renders', '1514_invoice_line_posted_tax_code', '1516_invoice_line_service_place'].map((n) => `packages/db/migrations/tenant/${n}.sql`);
 function surface() {
   const paths = ownPaths();
   const never = [
-    [/^packages\/db\/(migrations|online)\//, 'the track has five migrations (1510 to 1514, a repair is 1515_documents_repair.sql) and no online step'],
+    [/^packages\/db\/(migrations|online)\//, 'the track has six migrations (1510 to 1514 and 1516, a repair is 1515_documents_repair.sql) and no online step'],
     [/^(e2e|apps|templates)\//, 'the track adds no screen, no browser test and no template'],
     [/^tools\/(accept|verify|kpi|checks|perf)/, 'no limit, floor or check is changed'],
     [/(^|\/)(package\.json|pnpm-lock\.yaml|vitest\.config\.ts|playwright[^/]*\.config\.ts)$/, 'no dependency and no test setting is changed'],
