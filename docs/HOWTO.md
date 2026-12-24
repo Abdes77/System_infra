@@ -2834,3 +2834,23 @@ All files are under `packages/server/src/advertising/transport/` unless named.
 5. `failed`: read `lastError` (`sign_in_again`, `inbox_mismatch`, `inbox_unreadable`, `bad_shape`, `secrets_unavailable`) and run step 2 again; a temporary failure is retried after 15 minutes.
 
 The key pair is made once with `node tools/ads/manager-key.mjs` (public key in the admin project, private key in the client project and the worker, never the other way round). With a new pair, set again any credential still in state `received`; one already `ready` is sealed with the master key and stays.
+
+## Raise the API version of an advertising wire (`ads-wire-microsoft`)
+
+`packages/ads-wire-microsoft` speaks version 13 of Microsoft Advertising's REST interface. Microsoft names no
+end for it (`API_VERSION_SUNSET` is null).
+
+1. **Release notes.** Read Microsoft's release notes and migration guide of the new version on
+   learn.microsoft.com.
+2. **Research document.** Change `docs/research/advertising-wire-microsoft.md` first: per operation its page,
+   the day read, the request and `Confirmed:`; also the error codes, time zones, languages and open points.
+3. **Fixtures.** Change the version in the addresses of the `build` fixtures, and for every shape that changed
+   write the fixture from the new page, with the new `page`, `read` day and `confirmed`. See it fail. No
+   fixture is deleted. Each changed fixture gets a row in `test/fixtures/CORRECTIONS.md` with the page that
+   proves the old value wrong. Tests that name `v13` themselves change with it.
+4. **Code.** Change the operations, the tables in `src/vendor/`, the codes in `src/errors.ts` and the notes
+   (page, day, `confirmed`, text) until the fixtures pass.
+5. **Version.** Then `API_VERSION` and `API_VERSION_SUNSET` in `src/constants.ts`.
+6. **Proof.** `pnpm test packages/ads-wire-microsoft` and `pnpm verify`. Add a line to `docs/DECISIONS.md`.
+   Both prove that the code fits the fixtures, not that Microsoft accepts the requests: see `docs/HUMAN_TODO.md`,
+   TADB-1.

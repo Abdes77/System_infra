@@ -1,0 +1,30 @@
+{
+  "operation": "downloadReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/reports?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Without this column a row is the sum of the whole range. A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "level": "campaign",
+    "from": "2027-01-02",
+    "to": "2027-01-04",
+    "downloadUrl": "https://example0001.blob.core.windows.net/reports/901.zip?sig=example"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-zip-compressed"
+    },
+    "base64": "UEsDBBQAAAAIAABgJF6+JaB4bQAAAJYAAAAVAAAAMzAwMDAwMDAwMDAwMDA5MDEuY3N2LYoxDoMwDEV3juG5QkmhQ8eqEyNwgigYZAFORAjnJ7bw4P//04Of9yHz2U3wgr/bo6OFdYwRWbLb44EpUeAkykZ+1RL4wkNxn91GM6HYA17IGaGCr9Gzxhb8jEaHfdcfU7I18htBba29aFKqG1BLAQIUABQAAAAIAABgJF6+JaB4bQAAAJYAAAAVAAAAAAAAAAAAAAAAAAAAAAAzMDAwMDAwMDAwMDAwMDkwMS5jc3ZQSwUGAAAAAAEAAQBDAAAAoAAAAAAA"
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "report_unreadable",
+      "retryAfterMs": null,
+      "field": "TimePeriod",
+      "outcome": "unknown"
+    }
+  }
+}

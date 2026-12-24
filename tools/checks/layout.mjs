@@ -51,6 +51,7 @@ const expected = {
     'ads-wire-tiktok',
     'inbox-widget-client',
     'site',
+    'ads-wire-microsoft',
   ],
 };
 

@@ -6924,3 +6924,65 @@ Deploy: no migration, no variable, no start-up check, no online step.
 - Going back to the old build breaks nothing new: it reads the objects stored meanwhile. The old faults come back
   for rows still in the old form (the 500, and trial limits that do not hold), and its admin server stores strings
   again, so 5984's statement has to be sent again after the next release.
+
+## Final build, track TADB
+
+Track TADB added `packages/ads-wire-microsoft` (`@erp/ads-wire-microsoft`): pure functions that write the
+requests to Microsoft Advertising's REST interface (version 13) and read its answers and report files, 31
+operations (22 of the contract, 2 of our own manager account, 5 for places, 2 for a telephone number). It opens
+no connection (`docs/ARCHITECTURE.md`, section 6j). What changes for users: nothing. No app or package imports
+it, and there is no table, procedure, job, feature key or screen. TADS, TADB2 and TADM can use it.
+
+Deploy: nothing
+
+| Step | Title | State |
+| --- | --- | --- |
+| TADBS01a | Read Microsoft's pages: common part, errors, accounts, structure, manager | done |
+| TADBS01b | Read Microsoft's pages: creating, changing, places, figures, results | done |
+| TADBS02 | Package and contract | done |
+| TADBS03a | Fixtures: format, loader, errors, accounts, structure, manager | done |
+| TADBS03b | Fixtures: creating, changing, places, phone | done |
+| TADBS04 | Request frame, errors, account, money, zones, languages | done |
+| TADBS05 | Accounts, structure, marker, manager account | done |
+| TADBS06 | Creating | blocked (a test outside the package failed in the full run); built as TADBS06b |
+| TADBS06b | Creating campaigns, ad groups, ads and images | done |
+| TADBS07b | Keywords and changes | done |
+| TADBS08 | Places and phone | done |
+| TADBS09 | Fixtures: reports, places file, goals, results | done |
+| TADBS10 | Figures and the places file | done |
+| TADBS11 | Goals, results, hashing, `maxResults` measured | done |
+| TADBS12b | Join: exports, notes, conformance | done |
+| TADBS13b | Harden | done |
+| TADBS14b | Acceptance run | done |
+| TADBS15b | Documents | this section |
+
+(TADBS07 and TADBS12 to TADBS15 were skipped after TADBS06 blocked and run under the ids with `b`.)
+
+| Measure | Target | Reading (track) | Main's reading | Verdict |
+| --- | --- | --- | --- | --- |
+| KAD14, part of this track | all 31 operations complete (build, answer and error fixture) | 31 of 31, 9 confirmed on the page, 22 unconfirmed | not applicable (the package is new) | target met; it says the code fits the fixtures, not that Microsoft accepts the requests |
+| Plain contact data in built requests (KAD14-plain) | 0 plain e-mail or phone | 0 in 560 requests | not applicable | target met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 66.9 ms, shell 319.71 kB gzip | navigation p95 98.9 ms, shell 319.71 kB gzip | target met; nothing imports the package, so no change in speed is put down to this track |
+
+K1 and K2 were not run: the track adds no table, procedure or job.
+
+Acceptance (TADBS14b): `pnpm check:licences` exit 0 (`licences ok: 810 packages`); full `pnpm verify` exit 0 in
+1378 s (1,523 test files passed, 26 skipped; 61,689 tests passed, 48 skipped), after two red runs in each of
+which one test outside this package failed and passed alone (`autobuild/FINDINGS.md`; one is TADB-F6).
+
+The `verify` entry of `docs/acceptance/suites.json` (failed, timed out after 1,000 s, 21 December 2026) is an
+older run, not this track's. This track ran `pnpm verify` in the steps themselves; the gate of TADBS14b ran its
+phases one by one, the tests in two halves (`--shard=1/2`, `--shard=2/2`), because the whole takes longer than
+the 1,000 s limit on this machine.
+
+Not verified: **nothing was sent to Microsoft.** There is no account, app or token. Unconfirmed, by name:
+`listAccounts`, `listObjects`, `getObject`, `findByMarker`, `submitReport`, `downloadReport`, `createCampaign`,
+`createAdGroup`, `setStatus`, `setBudget`, `setEndDay`, `setBid`, `uploadImage`, `sendResults`, `createAccount`,
+`findAccounts`, `setTargets`, `readTargets`, `setIntent`, `placesFile`, `createPhone`, `attachPhone`. Among the
+shapes: the answer of a change that went well, a list without rows, whose day a report row is, what an account
+without the leads column gets, how an e-mail address is prepared before hashing, and the hosts of the two
+downloads (`WIRE_NOTES`; `docs/HUMAN_TODO.md`, TADB-1). `pnpm test:e2e` was not run by a step; it runs at
+closing.
+
+Licences: the runtime dependencies are `@noble/hashes`, `fflate`, `libphonenumber-js` (in the catalog before) and
+`csv-parse` 7 (MIT, new). No file was copied.
