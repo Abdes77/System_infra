@@ -7972,6 +7972,9 @@ is from a fixed list or, for a pattern, only the letters and signs of a date pat
   later calls). The caller stores it unread and calls again while it is not empty.
 - "Nothing asked yet" is `stillToAsk` left out, or every table as `{ table, from: 0, type: true }`. An empty
   list means done, so the `[]` a new project starts with is no first call.
+- The list also comes back empty when nobody could be asked (the feature is off, the credit or the allowance is
+  used up, no model is available), so that a caller who repeats comes to an end. `dropped` then has `not_asked`
+  for each table. To ask again later the caller passes `goOn: { plan }` without `stillToAsk`, not the empty list.
 - `taken` and `dropped` are of one call. What was asked and failed counts as asked.
 - A plan cannot show everything: a first date pattern somebody confirmed, a new field kept as the rules made it
   and a column left out on purpose look open again and may be asked again; what changes is in `taken`.
@@ -7989,7 +7992,7 @@ already mapped to, and of the workspace the labels of types, fields and options 
 
 | `samples` | Also sent, for the columns asked about |
 | --- | --- |
-| `none` | nothing: no value of any cell |
+| `none` (the setting's `names`) | nothing: no value of any cell |
 | `examples` | at most 5 example values of at most 80 characters, how many cells are filled and distinct, and the format read off them (date pattern, signs, currency, words for yes and no) |
 | `rows` | also at most 20 rows a table, the cells of the asked columns only; over several calls this can add up to whole rows |
 
@@ -8006,7 +8009,8 @@ in `stillToAsk`; 50 objects and 200 fields an object, as for any plan.
 A turn adds one to `ai_requests` and its tokens to the meters of `chat` plus `ai_tokens.intake.map`, in the
 request's counters or, without them, written by the call. A turn that may have been written but came without a
 usage (out of time, aborted, an answer nobody could read) is counted at the estimate of its request (characters
-divided by 4); a request the provider refused adds no tokens. One turn a call, with one exception the caller
+divided by 4), and with the whole output limit when the provider says that no output came; a request the
+provider refused adds no tokens. One turn a call, with one exception the caller
 cannot turn off: with `AI_FALLBACK_MODEL` set (on the eu route `AI_BEDROCK_FALLBACK_MODEL`) the adapter asks that model
 once more when the first declines, inside the same time. A tenant of the eu route stays on it.
 
