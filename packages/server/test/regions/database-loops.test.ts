@@ -35,9 +35,11 @@ const suffix = newId().replaceAll('-', '').slice(-12);
 
 let db: TwoRegions;
 const tenants: Record<Region, string[]> = { eu: [], na: [] };
-/** The tenants the queued job ran for. */
+/** The tenants the queued jobs ran for, and the job on the queue `webhooks` with its queue. */
 const ran: string[] = [];
-let job: JobDef;
+let jobs: JobDef[];
+/** A call drains its database twice: once for the other queues, once for `webhooks` (T09ES01b). */
+const PASSES = 2;
 let lines: string[];
 
 type Vars = Record<string, string | undefined>;
@@ -59,12 +61,20 @@ beforeAll(async () => {
     `insert into platform.plan_features (plan_key, feature_key) values ($1, 'core')`,
     [PLAN],
   );
-  job = defineJob({
-    name: `databaseloops.${suffix}`,
-    queue: 'interactive',
-    feature: 'core',
-    handler: async (ctx) => void ran.push(ctx.tenantId),
-  });
+  jobs = [
+    defineJob({
+      name: `databaseloops.${suffix}`,
+      queue: 'interactive',
+      feature: 'core',
+      handler: async (ctx) => void ran.push(ctx.tenantId),
+    }),
+    defineJob({
+      name: `databaseloops.webhooks.${suffix}`,
+      queue: 'webhooks',
+      feature: 'core',
+      handler: async (ctx) => void ran.push(`webhooks ${ctx.tenantId}`),
+    }),
+  ];
 }, SCRATCH_TIMEOUT_MS);
 
 afterAll(async () => {
@@ -94,8 +104,8 @@ async function tenant(region: Region | 'ca'): Promise<string> {
   return tenantId;
 }
 
-/** Queues the job for `tenantId`, in the deployment that serves it. */
-async function queueJob(region: Region, tenantId: string): Promise<void> {
+/** Queues both jobs for `tenantId`, in the deployment that serves it. */
+async function queueJobs(region: Region, tenantId: string): Promise<void> {
   deploy(region);
   await commitChange(getTenantDb(tenantId), {
     actor: { userId: null, staffId: null, requestId: 'database-loops' },
@@ -105,7 +115,7 @@ async function queueJob(region: Region, tenantId: string): Promise<void> {
     validate: async () => {},
     apply: async () => null,
     audit: () => ({}),
-    events: () => [jobEvent(job, {})],
+    events: () => jobs.map((job) => jobEvent(job, {})),
   });
 }
 
@@ -172,15 +182,15 @@ describe('the scheduled call of each region', () => {
 
   it('the eu run touches nothing of na1, the na run nothing of main; each does its own work', async () => {
     const [euTenant, naTenant] = [String(tenants.eu[0]), String(tenants.na[0])];
-    await queueJob('eu', euTenant);
-    await queueJob('na', naTenant);
+    await queueJobs('eu', euTenant);
+    await queueJobs('na', naTenant);
 
     const eu = await cron('eu');
     expect(eu).toMatchObject({ done: true, failures: 0, visits: tenants.eu });
     expect(eu.drain).toMatchObject({ ran: true, failed: 0 });
-    expect(ran).toEqual([euTenant]);
+    expect(ran).toEqual([euTenant, `webhooks ${euTenant}`]);
     expect(touched(db, 'na')).toEqual(NOTHING);
-    expect(touched(db, 'eu')).toMatchObject({ queues: 1 });
+    expect(touched(db, 'eu')).toMatchObject({ queues: PASSES });
     expect(expired()).toEqual([db.euDatabase]);
     expect(credentials()).toEqual([]);
     const own = await cursors();
@@ -191,9 +201,12 @@ describe('the scheduled call of each region', () => {
     const na = await cron('na');
     expect(na).toMatchObject({ done: true, failures: 0, visits: tenants.na });
     expect(na.drain).toMatchObject({ ran: true, failed: 0 });
-    expect(ran, 'its own drain runs the job: it has no worker').toEqual([naTenant]);
+    expect(ran, 'its own drain runs the job: it has no worker').toEqual([
+      naTenant,
+      `webhooks ${naTenant}`,
+    ]);
     expect(touched(db, 'eu')).toEqual(NOTHING);
-    expect(touched(db, 'na')).toMatchObject({ queues: 1 });
+    expect(touched(db, 'na')).toMatchObject({ queues: PASSES });
     expect(touched(db, 'na').asked).toBeGreaterThan(0);
     expect(expired()).toEqual([db.naDatabase]);
     const both = await cursors();
@@ -251,7 +264,7 @@ describe('the scheduled call of each region', () => {
     }
     // The drain asks at each call: the next one works.
     expect((await cron('na', db.stub('na'))).drain.ran).toBe(true);
-    expect(recorded.queues).toEqual(['na1']);
+    expect(recorded.queues).toEqual(Array(PASSES).fill('na1'));
   });
 
   it('a credential of na1 that does not open leaves the eu run whole, and is a line of the na run', async () => {
