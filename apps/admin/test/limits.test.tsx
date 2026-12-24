@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IMPORT_INLINE } from '../src/routes/limits/counted-name';
 import { dayText, MAX_ROWS, validateLimitsSearch } from '../src/routes/limits/queries';
 import { KNOWN_LIMIT_KEYS } from '../src/routes/plans/limit-names';
+import { TOUCH } from '../src/views/page-parts';
 import {
   accessProblems,
   button,
@@ -48,7 +49,7 @@ vi.mock('../src/api', async (original) => ({
 }));
 
 const { LimitsPage } = await import('../src/routes/limits/page');
-const { UsageTab } = await import('../src/views/tenants/usage');
+const { MAX_DAYS, UsageTab } = await import('../src/views/tenants/usage');
 
 type Row = {
   tenantId: string;
@@ -170,6 +171,8 @@ describe('the limits report', () => {
       expect(fake.report).toHaveBeenLastCalledWith({ days });
       expect(pressed()).toEqual([String(days)]);
     }
+    // Each range takes the place of the one before: "Back" leaves the page.
+    expect(router.history.length).toBe(1);
     expect(validateLimitsSearch({ days: 8 })).toEqual({});
     expect(validateLimitsSearch({ days: 'x', other: 1 })).toEqual({});
     expect(validateLimitsSearch({ days: '30' })).toEqual({ days: 30 });
@@ -187,6 +190,32 @@ describe('the limits report', () => {
     await act(async () => answer());
     await settle();
     expect(rows().map((r) => cells(r)[0])).toEqual(['Acme', 'Bolt']);
+  });
+
+  it('two limits of one workspace are two rows', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      fake.report.mockResolvedValue({ rows: [row(), row({ key: 'rate.user', over: 7 })] });
+      await draw();
+      const keys = rows().map((r) => r.getAttribute('data-limit'));
+      expect(keys).toEqual(['records.count', 'rate.user']);
+      // React says so when two rows share a key.
+      expect(logged.mock.calls.flat().join(' ')).not.toContain('same key');
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it('writes a UTC day as that day, also west of Greenwich', () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'America/Los_Angeles';
+    try {
+      expect(new Date('2026-12-20T00:00:00Z').getDate()).toBe(19);
+      expect(dayText('2026-12-20', 'en')).toBe('Dec 20, 2026');
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
   });
 
   it("a workspace's name leads to its plan tab", async () => {
@@ -214,6 +243,8 @@ describe('the limits report', () => {
 
   it('the table scrolls in its own box and the ranges wrap, so it is readable at 390 px', async () => {
     await draw();
+    const group = page.host.querySelector('fieldset[data-filter="days"]');
+    expect(group?.querySelector('legend')?.textContent).toBe(label('range'));
     const box = page.host.querySelector('[data-slot="table-box"]') as HTMLElement;
     expect(box.querySelector('table')).not.toBeNull();
     expect(box.getAttribute('aria-label')).toBe(label('title'));
@@ -308,6 +339,8 @@ const day = (at: string, metrics: Record<string, number>): UsageDay => ({
   records: 9,
   metrics: { api_calls: 5, seats: 2, records: 9, ...metrics },
 });
+/** The part of `TOUCH` that raises an input on a phone. */
+const PHONE_INPUT = TOUCH.split(' ').find((name) => name.includes('_input'));
 const over = () => page.host.querySelector('[data-slot="usage-over"]') as HTMLElement;
 const columns = () =>
   [...page.host.querySelectorAll('table[data-slot="usage-table"] th[data-metric]')].map((th) =>
@@ -334,11 +367,54 @@ describe('use beyond a limit in the usage tab', () => {
       [tx('limitNames.records_count'), '1,003', dayText('2026-12-03', 'en')],
     ]);
     expect(over().querySelector('[data-slot="table-box"] table')).not.toBeNull();
+    // Each table scrolls in a box that Tab reaches: at 390 px the metrics are wider than the page.
+    const boxes = [...page.host.querySelectorAll('section[data-slot="table-box"][tabindex="0"]')];
+    expect(boxes.map((box) => box.getAttribute('aria-label'))).toEqual([
+      tx('usage.title'),
+      tx('usage.over.title'),
+    ]);
+    expect(boxes[0]?.querySelector('table[data-slot="usage-table"]')).not.toBeNull();
+    // The dates are 44 px high on a phone, as on a `StaffPage`.
+    expect(field(page.host, tx('usage.from')).closest(`[class~="${PHONE_INPUT}"]`)).not.toBeNull();
     expect(accessProblems(page.host)).toEqual([]);
   });
 
+  it('a day that holds nothing but use beyond a limit keeps the three known columns', async () => {
+    fake.daily.mockResolvedValue({
+      days: [
+        { day: '2026-12-01', apiCalls: 0, seats: 0, records: 0, metrics: { 'over.rate.user': 4 } },
+      ],
+    });
+    await drawUsage();
+    expect(columns()).toEqual(['api_calls', 'seats', 'records']);
+    expect([...page.host.querySelectorAll('tr[data-day] td')].map((c) => c.textContent)).toEqual([
+      '2026-12-01',
+      '0',
+      '0',
+      '0',
+    ]);
+    expect(over().querySelectorAll('tbody tr')).toHaveLength(1);
+  });
+
+  it('each workspace is asked for on its own', async () => {
+    fake.daily.mockImplementation(async ({ tenantId }: { tenantId: string }) => ({
+      days: [day('2026-12-01', { [`over.of.${tenantId}`]: 1 })],
+    }));
+    page = await mount(
+      <>
+        <UsageTab tenantId="t1" />
+        <UsageTab tenantId="t2" />
+      </>,
+    );
+    await settle();
+    expect(
+      [...page.host.querySelectorAll('[data-slot="usage-over"] tbody tr')].map((r) => cells(r)[0]),
+    ).toEqual(['of.t1', 'of.t2']);
+  });
+
   it('says in one sentence that no limit would have acted, without a table', async () => {
-    fake.daily.mockResolvedValue({ days: [day('2026-12-01', {})] });
+    // A value of 0 is no use beyond a limit.
+    fake.daily.mockResolvedValue({ days: [day('2026-12-01', { 'over.records.count': 0 })] });
     await drawUsage();
     expect(over().textContent).toContain(tx('usage.over.none'));
     expect(over().querySelector('table')).toBeNull();
@@ -366,13 +442,52 @@ describe('use beyond a limit in the usage tab', () => {
     expect(page.host.querySelector('table')).toBeNull();
   });
 
-  it('asks for nothing while the range is not one', async () => {
-    fake.daily.mockResolvedValue({ days: [] });
+  it('asks for the last 30 days, today included, as UTC days', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T23:30:00Z') });
+    try {
+      fake.daily.mockResolvedValue({ days: [] });
+      await drawUsage();
+      expect(fake.daily.mock.calls).toEqual([
+        [{ tenantId: 't1', from: '2026-11-25', to: '2026-12-24' }],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a range the server refuses is not asked for, and the tab says what to choose', async () => {
+    expect(readFileSync('packages/server-admin/src/procedures/usage.ts', 'utf8')).toContain(
+      `const MAX_DAYS = ${MAX_DAYS};`,
+    );
+    fake.daily.mockResolvedValue({ days: [day('2026-12-01', {})] });
     await drawUsage();
-    const asked = fake.daily.mock.calls.length;
-    await type(field(page.host, tx('usage.from')), '');
+    const told = tx('usage.badRange', { max: '366' });
+    const choose = async (from: string, to: string) => {
+      await type(field(page.host, tx('usage.to')), '');
+      await type(field(page.host, tx('usage.from')), from);
+      fake.daily.mockClear();
+      await type(field(page.host, tx('usage.to')), to);
+      await settle();
+      return { asked: fake.daily.mock.calls.length, says: alert() };
+    };
+    // A day missing, the end before the start, and 367 days, both ends counted.
+    expect(await choose('', '2026-12-31')).toEqual({ asked: 0, says: told });
+    expect(await choose('2026-12-31', '')).toEqual({ asked: 0, says: told });
+    expect(await choose('2026-12-31', '2026-12-30')).toEqual({ asked: 0, says: told });
+    expect(await choose('2025-12-30', '2026-12-31')).toEqual({ asked: 0, says: told });
+    expect(page.host.querySelector('table')).toBeNull();
+    expect(accessProblems(page.host)).toEqual([]);
+    // The longest range and a single day.
+    expect(await choose('2025-12-31', '2026-12-31')).toEqual({ asked: 1, says: null });
+    expect(page.host.querySelector('[data-slot="usage-table"]')).not.toBeNull();
+    expect(await choose('2026-12-31', '2026-12-31')).toEqual({ asked: 1, says: null });
+    // From one good range to the next, with one change.
+    await type(field(page.host, tx('usage.from')), '2026-12-01');
     await settle();
-    expect(fake.daily.mock.calls.length).toBe(asked);
-    expect(statuses()).toEqual([]);
+    expect(fake.daily).toHaveBeenLastCalledWith({
+      tenantId: 't1',
+      from: '2026-12-01',
+      to: '2026-12-31',
+    });
   });
 });
