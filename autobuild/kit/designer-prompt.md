@@ -1,7 +1,7 @@
 # Prompt for the designer of a part
 
 Start the designer as one background subagent on `opus` at `high` (owner, 8 December 2026), with this prompt and the
-blanks filled in from `autobuild/tracks.json`, `docs/plan/BUILD_ORDER.md` and the designs
+blanks filled in from the catalog (`autobuild/tracks.json`, `autobuild/tracks/part-<NN>.json`), `docs/plan/BUILD_ORDER.md` and the designs
 already written.
 
 ---
@@ -11,7 +11,7 @@ checkout>. Read `autobuild/kit/design-brief.md` in full and do exactly what it s
 
 Your part: part <N> of `docs/plan/BUILD_ORDER.md`, "<name>" (work groups <groups> of
 `docs/plan/ROADMAP.md`).
-Its tracks in `autobuild/tracks.json` today: <track ids, what each holds, what each needs, the
+Its tracks in the catalog today: <track ids, what each holds, what each needs, the
 estimates>. The estimates are too low: the designs so far came out at twice theirs. Migration
 and online-step numbers: block <NN00> to <NN99>. Requirement ids: `Q<N>.<n>`.
 
@@ -23,7 +23,7 @@ Extra reading:
   `docs/DECISIONS.md`, `node tools/checks/frozen.mjs --reviewed`), KPI commands that gate
   (`pnpm kpi:k<n> --gate` exits 1 on a miss), `pnpm accept:run --only <suites> --strict`, the
   findings check with `--closed <step id>`, the GitHub job `e2e`.
-- `autobuild/specs/T02A/SPEC.md` or `autobuild/specs/T05/SPEC.md` as examples of a finished
+- `autobuild/archive/T02A/SPEC.md` or `autobuild/archive/T05/SPEC.md` as examples of a finished
   spec with a step outline.
 
 Notes from the chain session:
@@ -70,10 +70,10 @@ Notes from the chain session:
    which API calls a connector needs, never copied. Write in the step report what was searched
    and what was used.
 
-9. No new UI until the owner's mockups (owner, 9 December 2026): specs plan data, logic, API
-   procedures and background work, proven by API-level and unit tests; no step builds a screen,
-   page, block's visual part or layout. Each screen the feature will need is described (what it
-   must do, which procedures it calls) in a section "Screens for later" of the spec, and goes to
-   `autobuild/UI_DEFERRED.md`.
+9. Screens are built with their feature (owner, 23 December 2026): the design has a section
+   "Screens" (route, who sees it, blocks and parts, procedures, every state, phone, keyboard,
+   screen reader, texts, tests), in the design of `autobuild/designs/vanyre/` and by
+   `docs/REQUIREMENTS.md` section 23; each screen is a step of the track that builds its feature.
+   The shared shell is changed by track TUI01 only: list what the part needs from it.
 
 Return the summary the brief asks for (at most 15 lines).

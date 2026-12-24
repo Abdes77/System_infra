@@ -2,7 +2,7 @@
 
 Work groups S5 (data lifecycle) and S8 (fleet management) of `docs/plan/ROADMAP.md`. Six tracks,
 `T11A` to `T11F`, replace the one track `T11` of `autobuild/tracks.json`. Specs:
-`autobuild/specs/T11A/SPEC.md` … `autobuild/specs/T11F/SPEC.md`. Requirement ids `Q11.1` to
+`autobuild/archive/T11A/SPEC.md` … `autobuild/specs/T11F/SPEC.md`. Requirement ids `Q11.1` to
 `Q11.99`, split by track (section 9). Migrations and online steps use the block 1100 to 1199.
 
 Words used below.

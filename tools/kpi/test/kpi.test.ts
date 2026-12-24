@@ -5,8 +5,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { withConn } from '../../../packages/db/src/testing.ts';
-import { TEST_LOCKS } from '../../db/lib.mjs';
 import { ifBuilt } from '../if-built.mjs';
 import { isBuilt, readKpi, repoRoot, writeReading } from '../lib.mjs';
 import { runSuite } from '../suite.mjs';
@@ -217,24 +215,14 @@ describe('runSuite', () => {
   const fakeRun = (body: object) => (_paths: string[], outFile: string) => {
     writeFileSync(outFile, JSON.stringify(body));
   };
-  // The real suite is a Vitest process of its own, with its global setup: it runs once, when
-  // the file starts, and its case reads the summary. That setup also deletes the closed test
-  // tenants past its cutoffs unless another process holds the delete lock (`TEST_LOCKS`); the
-  // delete is not this test's subject, and the connection pools it opens keep the nested Vitest
-  // from exiting for its 10 s close limit. The lock is held here while the suite runs (or is found
-  // held by a delete already running), so the nested setup skips the delete as it does beside any
-  // other one.
+  // The real suite is a Vitest process of its own: it runs once, when the file starts, and its
+  // case reads the summary. Its configuration has no global setup (see sample.vitest.config.mjs).
   let real: ReturnType<typeof runSuite>;
-  beforeAll(async () => {
-    const key = [TEST_LOCKS.namespace, TEST_LOCKS.delete];
-    await withConn('migrator', 'platform', async (c) => {
-      const [lock] = await c.query('select pg_try_advisory_lock($1, $2) as got', key);
-      try {
-        real = runSuite(['tools/test/sample.test.ts'], { minCases: 1 });
-      } finally {
-        if (lock?.got) await c.query('select pg_advisory_unlock($1, $2)', key);
-      }
-    });
+  beforeAll(() => {
+    real = runSuite(
+      ['tools/test/sample.test.ts', '--config', 'tools/kpi/test/sample.vitest.config.mjs'],
+      { minCases: 1 },
+    );
   });
 
   it('returns the summary of the Vitest JSON report, failures included', () => {

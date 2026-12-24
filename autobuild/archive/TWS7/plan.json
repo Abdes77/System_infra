@@ -1,0 +1,958 @@
+{
+  "version": 1,
+  "project": "erp-final-TWS7",
+  "branch": "claude/final-build-tws7",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmyk7wLWaDHcRawMnF",
+  "requirements": {
+    "Q45.701": "The document: SiteDoc and its members with strict Zod schemas and limits (40 pages, 30 sections a page, 5 languages, 12 entries in nav and footer, 400 kB); unknown members refused",
+    "Q45.702": "definePart and PARTS: a part is code of ours; a document can only name it",
+    "Q45.703": "checkSite: every refusal of the spec by path and code, notes, and it never throws",
+    "Q45.704": "designFrom and contrast: a full, readable set of colours from one or two; any seed gives a set checkSite accepts",
+    "Q45.705": "renderPage and siteCss: a whole HTML page and its style sheet, the same bytes for the same input, working without script",
+    "Q45.706": "schema.org JSON-LD: business, opening hours, breadcrumbs, questions and answers; escaped; never a rating",
+    "Q45.707": "The twelve parts of presentation, two or three variants each, with the legal details and the base privacy text",
+    "Q45.708": "The browser script: loader and menu, one file of at most 15 kB gzip, a second of at most 25 kB for the chat, held by a check",
+    "Q45.709": "canonicalSite, diffSites, applySiteChanges: what is not named stays the same, byte for byte",
+    "Q45.710": "Three example sites, one right-to-left, holding every part and variant, as fixtures for all tracks"
+  },
+  "kpis": [
+    {
+      "id": "KWS1",
+      "name": "Speed and weight of the example sites",
+      "target": "Lighthouse performance (simulated phone) >= 95; largest content <= 1.8 s; HTML, CSS and script <= 60 kB gzip, script <= 15 kB",
+      "how": "node tools/kpi/sites.mjs --only KWS1 --gate",
+      "step": "TWS7S10"
+    },
+    {
+      "id": "KWS2",
+      "name": "Accessibility over parts, variants, three designs, both directions",
+      "target": "0 axe violations",
+      "how": "node tools/kpi/sites.mjs --only KWS2 --gate",
+      "step": "TWS7S06"
+    },
+    {
+      "id": "KWS3",
+      "name": "Hostile data",
+      "target": "10,000 documents: 0 exceptions, 0 elements, attributes, scripts or addresses that came from the data",
+      "how": "node tools/kpi/sites.mjs --only KWS3 --gate",
+      "step": "TWS7S10"
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation leaks",
+      "target": "0 leaks (unchanged: no table, procedure or job)",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TWS7S13a"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 % (unchanged)",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TWS7S13a"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The document, its colours and its check"
+    },
+    {
+      "id": "M2",
+      "title": "A page that can be shown, and the instruments that judge it"
+    },
+    {
+      "id": "M3",
+      "title": "All twelve parts and the example sites"
+    },
+    {
+      "id": "M4",
+      "title": "Structured data, changes and the browser script"
+    },
+    {
+      "id": "M5",
+      "title": "Measured, attacked, accepted"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TWS7S01",
+      "title": "The package @erp/site: the document, its limits, the contract of a part",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The document, the field builders and the contract of a part are copied into every later step and five other tracks, and shared checks change; opus at high builds, and another opus reads what no command can judge, the exemption in no-crm-code among it.",
+      "depends_on": [],
+      "covers": [
+        "Q45.701",
+        "Q45.702"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "test -f packages/site/test/imports.test.ts && test -f tools/checks/fixtures/no-crm-code/site-deal/expect.txt && test -f tools/checks/fixtures/no-crm-code/site-words-elsewhere/expect.txt",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm test packages/site packages/blocks packages/i18n",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TWS7S01.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TWS7S02",
+      "title": "Colours by arithmetic",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One file with a written formula and 10,000 seeds that prove it; the review looks for seeds nobody thought of.",
+      "depends_on": [
+        "TWS7S01"
+      ],
+      "covers": [
+        "Q45.704"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/site/test/colors.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm test packages/site",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TWS7S02.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TWS7S03",
+      "title": "The check: checkSite, one case per code",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The gate before a site goes online, written against hostile input, with order and copying that need judgment; opus builds, a second opus attacks it.",
+      "depends_on": [
+        "TWS7S02"
+      ],
+      "covers": [
+        "Q45.703",
+        "Q45.704"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/site/test/address.test.ts && test -f packages/site/test/check/examples.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm test packages/site",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TWS7S03.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TWS7S04",
+      "title": "Rendering: renderPage, siteCss and the frame of a page",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The frame, the kit and the style sheet decide the quality and the safety of every part after it.",
+      "depends_on": [
+        "TWS7S03"
+      ],
+      "covers": [
+        "Q45.705"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/site/test/render",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/site",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TWS7S04.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TWS7S12a",
+      "title": "Hostile documents, the reader of pages, and the conformance test for every part",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The generator and the reader judge all parts, also of other tracks, and are frozen for the cheaper steps, so a strong model writes them; an added step, because security must not wait for the last one.",
+      "depends_on": [
+        "TWS7S04"
+      ],
+      "covers": [
+        "Q45.702",
+        "Q45.705"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/site/test/hostile.test.ts && test -f packages/site/test/parts/conformance.test.ts && test -f packages/site/src/examples/samples.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm test packages/site",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TWS7S12a.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TWS7S12b",
+      "title": "The KPI command, the local server, the showcase and the accessibility reading",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Tooling across packages with a browser, a server and a new development package, which other tracks build on; split from S12a because the two halves fail and are proven apart.",
+      "depends_on": [
+        "TWS7S12a"
+      ],
+      "covers": [
+        "Q45.705"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/site",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test tools/kpi/test/sites.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/kpi/sites.mjs --only KWS2 --frame",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/kpi/sites/quick.mjs",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TWS7S12b.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TWS7S05a",
+      "title": "The pattern of a part: hero, text, services, contact",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Sets the pattern that sonnet and five tracks copy, with looks and language that need judgment.",
+      "depends_on": [
+        "TWS7S12b"
+      ],
+      "covers": [
+        "Q45.707"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/site/test/parts/hero.test.tsx && test -f packages/site/test/parts/text.test.tsx && test -f packages/site/test/parts/services.test.tsx && test -f packages/site/test/parts/contact.test.tsx",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm test packages/site",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "grep -q '^## Add a part to the sites' docs/HOWTO.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/kpi/sites.mjs --only KWS2 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TWS7S05a.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TWS7S05b",
+      "title": "Opening hours, legal details, privacy text, newer values; the examples valid",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A legal text in three languages and values that replace what was approved: judgment that no command can check, so opus builds and another opus reads.",
+      "depends_on": [
+        "TWS7S05a"
+      ],
+      "covers": [
+        "Q45.707",
+        "Q45.710"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/site/test/parts/hours.test.tsx && test -f packages/site/test/parts/legal.test.tsx && test -f packages/site/src/parts/profile.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm test packages/site",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "grep -q 'Early reading:' autobuild/reports/TWS7S05b.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/kpi/sites.mjs --only KWS2 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TWS7S05b.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/site/test/support",
+        "packages/site/test/parts/conformance.test.ts"
+      ]
+    },
+    {
+      "id": "TWS7S06",
+      "title": "Parts, second half: area, cta, faq, gallery, quotes, team",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Six units after a written pattern with their fields fixed; the frozen conformance test, axe and the review catch what goes wrong.",
+      "depends_on": [
+        "TWS7S05b"
+      ],
+      "covers": [
+        "Q45.707",
+        "Q45.710"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/site/test/examples.test.ts && test -f packages/site/test/parts/area.test.tsx && test -f packages/site/test/parts/cta.test.tsx && test -f packages/site/test/parts/faq.test.tsx && test -f packages/site/test/parts/gallery.test.tsx && test -f packages/site/test/parts/quotes.test.tsx && test -f packages/site/test/parts/team.test.tsx",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm test packages/site",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "grep -q 'Early reading:' autobuild/reports/TWS7S06.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/kpi/sites.mjs --only KWS2 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TWS7S06.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/site/test/support",
+        "packages/site/test/parts/conformance.test.ts"
+      ]
+    },
+    {
+      "id": "TWS7S07",
+      "title": "Structured data: JSON-LD with its escape",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A closed list of objects from known content and one escape, proven by the frozen reader; the review checks the escape.",
+      "depends_on": [
+        "TWS7S06"
+      ],
+      "covers": [
+        "Q45.706"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "test -f packages/site/test/structured.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm test packages/site",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TWS7S07.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/site/test/support",
+        "packages/site/test/parts/conformance.test.ts"
+      ]
+    },
+    {
+      "id": "TWS7S08",
+      "title": "Changes to a document: canonical text, difference, applying a list",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Pure functions with exact types, a fixed order and properties over 5,000 generated pairs, which find what a cheaper model gets wrong.",
+      "depends_on": [
+        "TWS7S06"
+      ],
+      "covers": [
+        "Q45.709"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/site/test/canonical.test.ts && test -f packages/site/test/changes.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm test packages/site",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/site/test/changes.slow.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TWS7S08.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/site/test/support",
+        "packages/site/test/parts/conformance.test.ts"
+      ]
+    },
+    {
+      "id": "TWS7S09",
+      "title": "The browser script: loader, menu, and the check of its size",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Small, fully described code with a size check and fixtures that must fail; the review judges the one change to egress-only.",
+      "depends_on": [
+        "TWS7S06"
+      ],
+      "covers": [
+        "Q45.708"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f tools/checks/fixtures/egress-only/site-fetch-in-part/expect.txt && test -f tools/checks/fixtures/egress-only/site-fetch-in-render/expect.txt",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm test packages/site",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test tools/build/test/site-script.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm build:site-script",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -q '\"site-script\"' tools/checks/index.json",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/kpi/sites.mjs --only KWS2 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TWS7S09.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/site/test/support",
+        "packages/site/test/parts/conformance.test.ts"
+      ]
+    },
+    {
+      "id": "TWS7S10",
+      "title": "Measuring: speed and weight, and 10,000 hostile documents",
+      "milestone": "M5",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Readings that flatter are worse than none, and a miss must be repaired by its cause across the package; that needs judgment.",
+      "depends_on": [
+        "TWS7S07",
+        "TWS7S08",
+        "TWS7S09"
+      ],
+      "covers": [
+        "Q45.705",
+        "Q45.710"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/site",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test tools/kpi/test/sites.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/kpi/sites.mjs --only KWS1 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/kpi/sites.mjs --only KWS2 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/kpi/sites.mjs --only KWS3 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TWS7S10.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TWS7S11",
+      "title": "Independent review as an attacker, and hardening",
+      "milestone": "M5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The independent review the spec asks for (Opus, high), by an agent that built nothing here; a second one reads its repairs.",
+      "depends_on": [
+        "TWS7S10"
+      ],
+      "covers": [
+        "Q45.701",
+        "Q45.702",
+        "Q45.703",
+        "Q45.704",
+        "Q45.705",
+        "Q45.706",
+        "Q45.707",
+        "Q45.708",
+        "Q45.709",
+        "Q45.710"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/site/test/attack.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm test packages/site",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/site/test/changes.slow.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/sites.mjs --only KWS1 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/kpi/sites.mjs --only KWS2 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/kpi/sites.mjs --only KWS3 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TWS7S11.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TWS7S13a",
+      "title": "Acceptance: the suites, once",
+      "milestone": "M5",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One full verify by the builder, then the gate runs the slow suites a single time; there is no code and no judgment to review, and the commands prove it completely.",
+      "depends_on": [
+        "TWS7S11"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TWS7S13a.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/kpi/sites.mjs --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm accept:run --only test:e2e --strict",
+          "timeout_s": 2700
+        }
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "packages",
+        "tools",
+        "e2e",
+        "apps",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md"
+      ]
+    },
+    {
+      "id": "TWS7S13b",
+      "title": "The documents",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writes documents from the code, the reports and the readings; opus reads them against the code, because other tracks build from the hand-over.",
+      "depends_on": [
+        "TWS7S13a"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "grep -q '^## Sites: format, check and renderer (track TWS7)' docs/ARCHITECTURE.md && grep -q '^### What the tracks beside and after this one must know' docs/ARCHITECTURE.md && grep -q '^## Final build, track TWS7' docs/BUILD_REPORT.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs KWS1 && node tools/checks/kpi-log.mjs KWS2 && node tools/checks/kpi-log.mjs KWS3",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -Eq '^[*-]* *For the chain session:' autobuild/reports/TWS7S13b.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages",
+        "tools",
+        "e2e",
+        "apps",
+        "autobuild/kpi.json"
+      ]
+    }
+  ]
+}

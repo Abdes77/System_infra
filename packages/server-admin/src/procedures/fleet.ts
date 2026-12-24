@@ -35,7 +35,7 @@ export const FLEET_DEFAULT_DAYS = 30;
 const refuse = (errors: unknown, issues: Issue[]): void => {
   if (issues.length > 0) throw (errors as Raise).VALIDATION?.({ data: { issues } }) as Error;
 };
-const idIssues = (value: string | undefined, path: string): Issue[] =>
+export const idIssues = (value: string | undefined, path: string): Issue[] =>
   value === undefined || UUID.test(value) ? [] : [{ path, code: 'invalid_id' }];
 
 const iso = (value: unknown): string => new Date(value as string | Date).toISOString();

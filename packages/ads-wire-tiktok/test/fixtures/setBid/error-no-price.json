@@ -1,0 +1,72 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1843314894279682",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The price of a click sent to an ad group that works towards something else. What is then answered is not said."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "kind": "ad_group",
+    "id": "7300000000000000005",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": 150
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000003",
+      "data": {
+        "adgroup_id": "7300000000000000005",
+        "adgroup_name": "Winter [mk1234567890]",
+        "advertiser_id": "7000000000000000001",
+        "bid_type": "BID_TYPE_CUSTOM",
+        "billing_event": "OCPM",
+        "budget": 0,
+        "budget_mode": "BUDGET_MODE_INFINITE",
+        "campaign_id": "7300000000000000001",
+        "campaign_name": "Winter [mk1234567890]",
+        "comment_disabled": false,
+        "conversion_bid_price": 12,
+        "create_time": "2026-12-20 09:00:00",
+        "min_budget": 0,
+        "modify_time": "2026-12-22 15:00:01",
+        "operation_status": "ENABLE",
+        "optimization_goal": "TRAFFIC_LANDING_PAGE_VIEW",
+        "pacing": "PACING_MODE_SMOOTH",
+        "placement_type": "PLACEMENT_TYPE_NORMAL",
+        "placements": ["PLACEMENT_TIKTOK"],
+        "promotion_type": "WEBSITE",
+        "schedule_start_time": "2026-12-21 05:00:00",
+        "schedule_end_time": "2027-02-11 04:59:59",
+        "schedule_type": "SCHEDULE_START_END",
+        "secondary_status": "ADGROUP_STATUS_DELIVERY_OK",
+        "skip_learning_phase": true
+      }
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "answer_incomplete",
+    "message": "The answer of TikTok lacks bid_price",
+    "retryAfterMs": null,
+    "field": "bid_price",
+    "outcome": "unknown"
+  }
+}

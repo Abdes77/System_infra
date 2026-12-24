@@ -1,0 +1,713 @@
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//iOS 18.1//EN
+N:Nordahl;Åsa;;;
+FN:Åsa Nordahl
+ORG:Brindlefax Joinery;Service
+TITLE:Head of Purchasing
+EMAIL;type=INTERNET:asa.nordahl@brindlefaxjoinery.example
+TEL;type=CELL;type=VOICE;type=pref:+1 212 555 0101
+ADR;TYPE=work:;;138 Larkspur Lane;Austin;TX;78701;United States
+URL:www.brindlefaxjoinery.example
+BDAY;value=date:1960-01-01
+END:VCARD
+BEGIN:VCARD
+VERSION:2.1
+N:O'Dell;Colm;;;
+FN:Colm O'Dell
+ORG:Quillmoor Analytics
+TITLE:Head of Purchasing
+EMAIL;PREF;INTERNET:colm.odell@quillmooranalytics.example
+EMAIL;PREF;INTERNET:colm.odell@example.org
+EMAIL;PREF;INTERNET:colm.odell@example.net
+TEL;CELL;VOICE:(212) 555-0106
+TEL;WORK:(212) 555-0105
+ADR;WORK:;Floor 7;179 Old Mill Road;Denver;CO;80202;United States
+URL;WORK:https://www.quillmooranalytics.example
+X-MS-OL-DEFAULT-POSTAL-ADDRESS:2
+X-MS-OL-DESIGN;CHARSET=utf-8:<card/>
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Björk-Hale;Anna-Karin;;;
+FN:Anna-Karin Björk-Hale
+ORG:Tavrik & Daughters\, Bakers;Purchasing
+TITLE:Operations Director
+EMAIL;type=INTERNET:Annakarin.bjorkhale@tavrikdaughtersbakers.example
+TEL;type=CELL;type=VOICE;type=pref:+46 70 174 06 07
+TEL;type=WORK:+46 8 465 004 52
+TEL;type=HOME:(312) 555-0162
+NOTE:Prefers to be called after 3 pm.
+CATEGORIES:myContacts
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+N:Tansley;Marguerite;;;
+FN:Marguerite Tansley
+TITLE:Head of Purchasing
+EMAIL:marguerite.tansley@osmokakelverk.example
+TEL;TYPE="cell,voice":212-555-0116
+ADR;TYPE=work:;;155 Juniper Street;Seattle;WA;98101;United States
+URL:https://www.osmokakelverk.example
+BDAY:19630404
+NOTE:Things they were unhappy with the last time: the painter came two days
+  late\, nobody called\, and the hall was left full of boxes over a weekend
+ . "We do not mind waiting\," she said\, "we mind not knowing." So: one per
+ son to call\, one message every Friday\, and no boxes in the hall.\n\nAcce
+ ss is not easy. The street is one-way\, the lift takes four people or one 
+ door\, not both\, and the neighbours on the second floor work at night\; n
+ o drilling before ten. The caretaker\, whose office is in the yard\, has t
+ he key to the gate\, the electricity room and the roof.\n\nNext steps\, in
+  this order: send the measurements to the workshop\; ask for the price of 
+ the oak and of the painted version\; book the electrician for half a day\;
+  come back with a plan that has dates in it. They would like to see all of
+  this at the kitchen table\, on paper\, and not as a link.\n\nSmall things
+ : the dog is friendly but loud\; the bell does not work\, so knock\; coffe
+ e is always on. There is a photograph of the old kitchen on the wall by th
+ e stairs\, taken when the house was new\, and they would love it if the ne
+ w cupboards looked "a little like that".\n\nWe walked through the whole bu
+ ilding together\, from the cellar to the attic. The cellar is dry\, but th
+ e north wall has a crack that runs from the window to the floor\; it was f
+ illed once\, "by a cousin"\, and has opened again. Someone who knows brick
+ work should look at it before anything heavy is moved in.\n\nThe kitchen c
+ omes first. They want the sink under the window\, the cooker on the inner 
+ wall\, and room for a table where six people can sit. The drawings show 4.
+ 20 m between the walls\, but I measured 4.12 m at the floor and 4.15 m at 
+ the ceiling\, so the units have to be ordered to the smaller size.\n\nAbou
+ t money: the bank has said yes to the first half\; the second half depends
+  on the valuation\, which comes in the spring. They asked whether the pric
+ e could be split in three parts: at the order\, when the units arrive\, an
+ d when all is done. I said that this is possible\, but that it must stand 
+ in the contract.
+UID:urn:uuid:northfold-card-3
+KIND:individual
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//iOS 18.1//EN
+N:Sävblad;Örjan;;;
+FN:Örjan Sävblad
+ORG:Pellworth Dental;
+EMAIL;type=INTERNET:orjan.savblad@pellworthdental.example.com
+EMAIL;type=INTERNET:orjan.savblad@example.org
+TEL;type=CELL;type=VOICE;type=pref:(212) 555-0121
+TEL:(212) 555-0120
+ADR;TYPE=work:;;76 Larkspur Lane;Atlanta;GA;30303;United States
+URL:www.pellworthdental.example.com
+UID:urn:uuid:northfold-card-4
+END:VCARD
+BEGIN:VCARD
+VERSION:2.1
+N:Vellanoor;Priya;;;
+FN:Priya Vellanoor
+ORG:Hazelgrip Tools
+TITLE:Owner
+EMAIL;PREF;INTERNET:priya.vellanoor@hazelgriptools.example
+TEL:+1 212 555 0126
+TEL;WORK:+1 212 555 0125
+TEL;HOME:+46 70 174 06 67
+ADR;WORK:;;41 Old Mill Road;Boston;MA;02108;United States
+NOTE:Needs a separate invoice for the garage\; same address.
+X-MS-OL-DEFAULT-POSTAL-ADDRESS:2
+X-MS-OL-DESIGN;CHARSET=utf-8:<card/>
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Whitcroft;Jonah;;;
+FN:Jonah Whitcroft
+ORG:Nordvinge Måleri
+TITLE:Project Lead\, Buildings
+EMAIL;type=INTERNET:jonah.whitcroft@nordvingemaleri.example
+URL:www.nordvingemaleri.example
+BDAY:1966-07-07
+NOTE:Compare with the quote from last year.
+CATEGORIES:myContacts
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+N:;Beppe;;;
+FN:Beppe
+ORG:Cobblewick Schoolhouse
+TITLE:Head of Purchasing
+EMAIL:hakan.lindstromer@cobblewickschoolhouse.example
+EMAIL:hakan.lindstromer@example.org
+TEL;TYPE="cell,voice":(212) 555-0136
+TEL;TYPE="work":(212) 555-0135
+ADR;TYPE=work:;;95 Juniper Street;Chicago;IL;60601;United States
+URL:https://www.cobblewickschoolhouse.example
+KIND:individual
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//iOS 18.1//EN
+N:Arquette-Moss;Delphine;;;
+FN:Delphine Arquette-Moss
+TITLE:Head of Purchasing
+TEL;type=CELL;type=VOICE;type=pref:(212) 555-0141
+TEL;type=WORK:(212) 555-0140
+item1.TEL;type=HOME:(404) 555-0116
+item1.X-ABLabel:Summer house
+ADR;TYPE=work:;;91 Larkspur Lane;Austin;TX;78701;United States
+END:VCARD
+BEGIN:VCARD
+VERSION:2.1
+N:Fennelly;Tobias;;;
+FN:Tobias Fennelly
+ORG:Fennimore's Lock Shop
+TITLE:Platschef
+EMAIL;PREF;INTERNET:tobias.fennelly@fennimoreslockshop.example
+TEL;CELL;VOICE:212-555-0146
+ADR;WORK:;;56 Old Mill Road;Denver;CO;80202;United States
+URL;WORK:https://www.fennimoreslockshop.example
+BDAY:1969-10-10
+NOTE;CHARSET=windows-1252;ENCODING=QUOTED-PRINTABLE:About money: the ban=
+k has said yes to the first half\; the second half depends on the valuat=
+ion, which comes in the spring. They asked whether the price could be sp=
+lit in three parts: at the order, when the units arrive, and when all is=
+ done. I said that this is possible, but that it must stand in the contr=
+act.=0D=0A=0D=0AThings they were unhappy with the last time: the painter=
+ came two days late, nobody called, and the hall was left full of boxes =
+over a weekend. "We do not mind waiting," she said, "we mind not knowing=
+." So: one person to call, one message every Friday, and no boxes in the=
+ hall.=0D=0A=0D=0AAccess is not easy. The street is one-way, the lift ta=
+kes four people or one door, not both, and the neighbours on the second =
+floor work at night\; no drilling before ten. The caretaker, whose offic=
+e is in the yard, has the key to the gate, the electricity room and the =
+roof.=0D=0A=0D=0ANext steps, in this order: send the measurements to the=
+ workshop\; ask for the price of the oak and of the painted version\; bo=
+ok the electrician for half a day\; come back with a plan that has dates=
+ in it. They would like to see all of this at the kitchen table, on pape=
+r, and not as a link.=0D=0A=0D=0ASmall things: the dog is friendly but l=
+oud\; the bell does not work, so knock\; coffee is always on. There is a=
+ photograph of the old kitchen on the wall by the stairs, taken when the=
+ house was new, and they would love it if the new cupboards looked "a li=
+ttle like that".=0D=0A=0D=0AWe walked through the whole building togethe=
+r, from the cellar to the attic. The cellar is dry, but the north wall h=
+as a crack that runs from the window to the floor\; it was filled once, =
+"by a cousin", and has opened again. Someone who knows brickwork should =
+look at it before anything heavy is moved in.=0D=0A=0D=0AThe kitchen com=
+es first. They want the sink under the window, the cooker on the inner w=
+all, and room for a table where six people can sit. The drawings show 4.=
+20 m between the walls, but I measured 4.12 m at the floor and 4.15 m at=
+ the ceiling, so the units have to be ordered to the smaller size.
+X-MS-OL-DEFAULT-POSTAL-ADDRESS:2
+X-MS-OL-DESIGN;CHARSET=utf-8:<card/>
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Ekenstig;Märta;;;
+FN:Märta Ekenstig
+ORG:Svaltinge Åkeri
+EMAIL;type=INTERNET:marta.ekenstig@svaltingeakeri.example
+EMAIL;type=INTERNET:marta.ekenstig@example.org
+TEL;type=CELL;type=VOICE;type=pref:+46 70 174 06 15
+TEL;type=WORK:+46 8 465 004 60
+URL:www.svaltingeakeri.example
+NOTE:Said "yes\, but not this month"\; try again later.
+CATEGORIES:myContacts
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+N:Carrabeza;Luis;;;
+FN:Luis Carrabeza
+ORG:Mirrowfield Gardens
+TITLE:Owner
+EMAIL:Luis.carrabeza@mirrowfieldgardens.example
+TEL;TYPE="cell,voice":(212) 555-0156
+TEL;TYPE="work":(212) 555-0155
+TEL;TYPE="home":(404) 555-0143
+ADR;TYPE=work:;Floor 6;12 Juniper Street;Seattle;WA;98101;United States
+BDAY:--1212
+UID:urn:uuid:northfold-card-11
+KIND:individual
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//iOS 18.1//EN
+N:;;;;
+FN:Dunstrake Roofing
+ORG:Dunstrake Roofing;
+EMAIL;type=INTERNET:info@dunstrakeroofing.example
+TEL;type=CELL;type=VOICE;type=pref:212-555-0161
+ADR;TYPE=work:;;122 Larkspur Lane;Atlanta;GA;30303;United States
+URL:www.dunstrakeroofing.example
+X-ABShowAs:COMPANY
+END:VCARD
+BEGIN:VCARD
+VERSION:2.1
+N;CHARSET=windows-1252;ENCODING=QUOTED-PRINTABLE:Askelid;G=F6ran;;;
+FN;CHARSET=windows-1252;ENCODING=QUOTED-PRINTABLE:G=F6ran Askelid
+TITLE:Office Manager
+EMAIL;PREF;INTERNET:goran.askelid@ottermosssoftware.example
+EMAIL;PREF;INTERNET:goran.askelid@example.org
+TEL;CELL;VOICE:(212) 555-0166
+TEL;WORK:(212) 555-0165
+ADR;WORK:;;140 Old Mill Road;Boston;MA;02108;United States
+URL;WORK:https://www.ottermosssoftware.example
+NOTE:Compare with the quote from last year.
+X-MS-OL-DEFAULT-POSTAL-ADDRESS:2
+X-MS-OL-DESIGN;CHARSET=utf-8:<card/>
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:D'Arbley;Niamh;;;
+FN:Niamh D'Arbley
+ORG:Klövertorp Bageri;Purchasing
+TITLE:Operations Director
+EMAIL;type=INTERNET:niamh.darbley@klovertorpbageri.example
+TEL;type=CELL;type=VOICE;type=pref:+46 70 174 06 19
+TEL;type=WORK:+46 8 465 004 64
+TEL;type=HOME:(404) 555-0170
+NOTE:Wants the work done before the summer holidays.
+CATEGORIES:myContacts
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+N:Okonwe;Samuel;;;
+FN:Samuel Okonwe
+ORG:Wexcombe Vets
+TITLE:Bookkeeper
+EMAIL:samuel.okonwe@wexcombevets.example.com
+EMAIL:samuel.okonwe@example.org
+EMAIL:samuel.okonwe@example.net
+TEL;VALUE=uri;TYPE="cell,voice":tel:+12125550176
+ADR;TYPE=work:;;37 Juniper Street;Chicago;IL;60601;United States
+URL:https://www.wexcombevets.example.com
+BDAY:19750416
+KIND:individual
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//iOS 18.1//EN
+N:Tallåsen;Britt-Marie;;;
+FN:Britt-Marie Tallåsen
+ORG:Tamblyn-Roe Interiors;
+EMAIL;type=INTERNET:brittmarie.tallasen@tamblynroeinteriors.example
+EMAIL;type=INTERNET:brittmarie.tallasen@example.org
+TEL;type=CELL;type=VOICE;type=pref:(212) 555-0181
+TEL;type=WORK:(212) 555-0180
+ADR;TYPE=work:;Floor 5;21 Larkspur Lane;Austin;TX;78701;United States
+URL:www.tamblynroeinteriors.example
+BDAY;X-APPLE-OMIT-YEAR=1604;value=date:1604-05-17
+UID:urn:uuid:northfold-card-16
+END:VCARD
+BEGIN:VCARD
+VERSION:2.1
+N:Harkaway;Wendell;;;
+FN:Wendell Harkaway
+ORG:Garnetholm Plumbing
+TITLE:Owner
+EMAIL;PREF;INTERNET:wendell.harkaway@garnetholmplumbing.example
+ADR;WORK:;;40 Old Mill Road;Denver;CO;80202;United States
+X-MS-OL-DEFAULT-POSTAL-ADDRESS:2
+X-MS-OL-DESIGN;CHARSET=utf-8:<card/>
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Mirkowska;Zofia;;;
+FN:Zofia Mirkowska
+TITLE:Office Manager
+EMAIL;type=INTERNET:/o=ExampleOrg/ou=First Group/cn=Recipients/cn=hdunmarro
+ w
+TEL;type=pref:+46 70 174 06 23
+URL:www.issvalefisheries.example
+BDAY:1978-07-19
+NOTE:Key is with the neighbour\, second door on the left.
+CATEGORIES:myContacts
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+N:Rönnerdal;Elof;;;
+FN:Elof Rönnerdal
+ORG:Pimlott Print Works
+TITLE:Operations Director
+EMAIL:elof.ronnerdal@pimlottprintworks.example
+EMAIL:elof.ronnerdal@example.org
+TEL;TYPE="cell,voice":(212) 555-0196
+TEL;TYPE="work":(212) 555-0195
+ADR;TYPE=work:;;40 Juniper Street;Seattle;WA;98101;United States
+URL:https://www.pimlottprintworks.example
+UID:urn:uuid:northfold-card-19
+KIND:individual
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//iOS 18.1//EN
+N:Umberley;Grace;;;
+FN:Grace Umberley
+TITLE:Operations Director
+EMAIL;type=INTERNET:Grace.umberley@example.org
+TEL;type=CELL;type=VOICE;type=pref:+1 303 555 0101
+TEL;type=WORK:+1 303 555 0100
+item1.TEL;type=HOME:+1 312 555 0186
+item1.X-ABLabel:Summer house
+NOTE:Small things: the dog is friendly but loud\; the bell does not work\, 
+ so knock\; coffee is always on. There is a photograph of the old kitchen o
+ n the wall by the stairs\, taken when the house was new\, and they would l
+ ove it if the new cupboards looked "a little like that".\n\nWe walked thro
+ ugh the whole building together\, from the cellar to the attic. The cellar
+  is dry\, but the north wall has a crack that runs from the window to the 
+ floor\; it was filled once\, "by a cousin"\, and has opened again. Someone
+  who knows brickwork should look at it before anything heavy is moved in.\
+ n\nThe kitchen comes first. They want the sink under the window\, the cook
+ er on the inner wall\, and room for a table where six people can sit. The 
+ drawings show 4.20 m between the walls\, but I measured 4.12 m at the floo
+ r and 4.15 m at the ceiling\, so the units have to be ordered to the small
+ er size.\n\nAbout money: the bank has said yes to the first half\; the sec
+ ond half depends on the valuation\, which comes in the spring. They asked 
+ whether the price could be split in three parts: at the order\, when the u
+ nits arrive\, and when all is done. I said that this is possible\, but tha
+ t it must stand in the contract.\n\nThings they were unhappy with the last
+  time: the painter came two days late\, nobody called\, and the hall was l
+ eft full of boxes over a weekend. "We do not mind waiting\," she said\, "w
+ e mind not knowing." So: one person to call\, one message every Friday\, a
+ nd no boxes in the hall.\n\nAccess is not easy. The street is one-way\, th
+ e lift takes four people or one door\, not both\, and the neighbours on th
+ e second floor work at night\; no drilling before ten. The caretaker\, who
+ se office is in the yard\, has the key to the gate\, the electricity room 
+ and the roof.\n\nNext steps\, in this order: send the measurements to the 
+ workshop\; ask for the price of the oak and of the painted version\; book 
+ the electrician for half a day\; come back with a plan that has dates in i
+ t. They would like to see all of this at the kitchen table\, on paper\, an
+ d not as a link.
+END:VCARD
+BEGIN:VCARD
+VERSION:2.1
+N;CHARSET=windows-1252;ENCODING=QUOTED-PRINTABLE:Hed=E5ker;Mattias;;;
+FN;CHARSET=windows-1252;ENCODING=QUOTED-PRINTABLE:Mattias Hed=E5ker
+ORG:Yarrowgate Cycles
+TITLE:Operations Director
+EMAIL;PREF;INTERNET:mattias.hedaker@yarrowgatecycles.example
+TEL;CELL;VOICE:ask at the front desk
+ADR;WORK:;Floor 6;137 Old Mill Road;Boston;MA;02108;United States
+URL;WORK:https://www.yarrowgatecycles.example
+BDAY:1981-10-22
+NOTE:Wants the work done before the summer holidays.
+X-MS-OL-DEFAULT-POSTAL-ADDRESS:2
+X-MS-OL-DESIGN;CHARSET=utf-8:<card/>
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Quint;Rosalind;;;
+FN:Rosalind Quint
+ORG:Hollin "Holly" Events
+EMAIL;type=INTERNET:rosalind.quint@hollinhollyevents.example
+EMAIL;type=INTERNET:rosalind.quint@example.org
+EMAIL;type=INTERNET:rosalind.quint@example.net
+TEL;type=CELL;type=VOICE;type=pref:+46 70 174 06 27
+TEL;type=WORK:+46 8 465 004 72
+URL:www.hollinhollyevents.example
+NOTE:Asked for two prices: one with\, one without the old doors.
+CATEGORIES:myContacts
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+N:Saleem;Ibrahim;;;
+FN:Ibrahim Saleem
+TITLE:Operations Director
+EMAIL:ibrahim.saleem@merrowcoteloans.example
+TEL;TYPE="cell,voice":(303) 555-0116
+TEL;TYPE="work":(303) 555-0115
+TEL;TYPE="home":+46 70 174 06 75
+ADR;TYPE=work:;;46 Juniper Street;Chicago;IL;60601;United States
+KIND:individual
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//iOS 18.1//EN
+N:Ångqvist;Pär;;;
+FN:Pär Ångqvist
+ORG:Skålvinge Elteknik;Service
+TITLE:Operations Director
+EMAIL;type=INTERNET:par.angqvist@skalvingeelteknik.example
+TEL;type=CELL;type=VOICE;type=pref:303-555-0121
+ADR;TYPE=work:;;33 Larkspur Lane;Austin;TX;78701;United States
+URL:www.skalvingeelteknik.example
+BDAY;value=date:1984-01-25
+END:VCARD
+BEGIN:VCARD
+VERSION:2.1
+N:Dunmarrow;Celeste;;;
+FN:Celeste Dunmarrow
+ORG:Thistlemere Hotel
+TITLE:Bookkeeper
+TEL;CELL;VOICE:+1 303 555 0126
+TEL;WORK:+1 303 555 0125
+ADR;WORK:;;34 Old Mill Road;Denver;CO;80202;United States
+URL;WORK:https://www.thistlemerehotel.example
+X-MS-OL-DEFAULT-POSTAL-ADDRESS:2
+X-MS-OL-DESIGN;CHARSET=utf-8:<card/>
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Stråle-Berg;Viktor;;;
+FN:Viktor Stråle-Berg
+ORG:Copsewick Timber;Purchasing
+TITLE:Owner
+EMAIL;type=INTERNET:viktor.straleberg@copsewicktimber.example.com
+TEL;type=CELL;type=VOICE;type=pref:+46 70 174 06 31
+TEL;type=WORK:+46 8 465 004 76
+TEL;type=HOME:(404) 555-0140
+BDAY:--0327
+NOTE:Needs a separate invoice for the garage\; same address.
+CATEGORIES:myContacts
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+N:Lathbury;Imogen;;;
+FN:Imogen Lathbury
+ORG:Bexhollow Media
+TITLE:Owner
+EMAIL:imogen.lathbury@bexhollowmedia.example
+TEL;TYPE="cell,voice":303-555-0136
+ADR;TYPE=work:;;155 Juniper Street;Seattle;WA;98101;United States
+URL:https://www.bexhollowmedia.example
+BDAY:19870428
+UID:urn:uuid:northfold-card-27
+KIND:individual
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//iOS 18.1//EN
+N:Källström;Ove;;;
+FN:Ove Källström
+EMAIL;type=INTERNET:ove.kallstrom@vintermosatradgard.example
+EMAIL;type=INTERNET:ove.kallstrom@example.org
+ADR;TYPE=work:;;62 Larkspur Lane;Atlanta;GA;30303;United States
+URL:www.vintermosatradgard.example
+UID:urn:uuid:northfold-card-28
+END:VCARD
+BEGIN:VCARD
+VERSION:2.1
+N:Pappasidis;Theodora;;;
+FN:Theodora Pappasidis
+ORG:Drumlin Physio
+TITLE:Office Manager
+EMAIL;PREF;INTERNET:Theodora.pappasidis@drumlinphysio.example
+EMAIL;PREF;INTERNET:theodora.pappasidis@example.org
+EMAIL;PREF;INTERNET:theodora.pappasidis@example.net
+TEL;CELL;VOICE:(303) 555-0146
+TEL;WORK:(303) 555-0145
+TEL:(404) 555-0167
+ADR;WORK:;;170 Old Mill Road;Boston;MA;02108;United States
+NOTE:Asked for two prices: one with, one without the old doors.
+X-MS-OL-DEFAULT-POSTAL-ADDRESS:2
+X-MS-OL-DESIGN;CHARSET=utf-8:<card/>
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Adusei;Kwame;;;
+FN:Kwame Adusei
+ORG:Elverstone Glass
+TITLE:Operations Director
+EMAIL;type=INTERNET:kwame.adusei@elverstoneglass.example
+TEL;type=CELL;type=VOICE;type=pref:+46 70 174 06 35
+URL:www.elverstoneglass.example
+BDAY:1990-07-03
+NOTE:Prefers to be called after 3 pm.
+CATEGORIES:myContacts
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+N:Hjortås;Linnéa;;;
+FN:Linnéa Hjortås
+ORG:Jackdaw Lane Books
+TITLE:Bookkeeper
+EMAIL:linnea.hjortas@jackdawlanebooks.example
+EMAIL:linnea.hjortas@example.org
+TEL:(303) 555-0156
+TEL;TYPE="work":(303) 555-0155
+ADR;TYPE=work:;Floor 4;22 Juniper Street;Chicago;IL;60601;United States
+URL:https://www.jackdawlanebooks.example
+BDAY:--0804
+KIND:individual
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//iOS 18.1//EN
+N:Croftwell;Barnaby;;;
+FN:Barnaby Croftwell
+ORG:Käringmossen Bygg;
+TITLE:Owner
+EMAIL;type=INTERNET:barnaby.croftwell@karingmossenbygg.example
+TEL;type=CELL;type=VOICE;type=pref:(303) 555-0161
+TEL;type=WORK:(303) 555-0160
+item1.TEL;type=HOME:(312) 555-0156
+item1.X-ABLabel:Summer house
+ADR;TYPE=work:;;161 Larkspur Lane;Austin;TX;78701;United States
+END:VCARD
+BEGIN:VCARD
+VERSION:2.1
+N:;;;;
+ORG:Marlpit Cleaning
+EMAIL;PREF;INTERNET:info@marlpitcleaning.example
+TEL;CELL;VOICE:303-555-0166
+ADR;WORK:;;95 Old Mill Road;Denver;CO;80202;United States
+URL;WORK:https://www.marlpitcleaning.example
+X-MS-OL-DEFAULT-POSTAL-ADDRESS:2
+X-MS-OL-DESIGN;CHARSET=utf-8:<card/>
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Brännare;Sölve;;;
+FN:Sölve Brännare
+ORG:Norrwick Freight
+EMAIL;type=INTERNET:solve.brannare@norrwickfreight.example
+EMAIL;type=INTERNET:solve.brannare@example.org
+TEL;type=CELL;type=VOICE;type=pref:+46 70 174 06 39
+TEL;type=WORK:+46 8 465 004 84
+URL:www.norrwickfreight.example
+NOTE:Compare with the quote from last year.
+CATEGORIES:myContacts
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+N:Whitlowe;Agnes;;;
+FN:Agnes Whitlowe
+ORG:Pepperstow Kitchens
+TITLE:Head of Purchasing
+EMAIL:agnes.whitlowe@pepperstowkitchens.example
+TEL;VALUE=uri;TYPE="cell,voice":tel:+13035550176
+TEL;VALUE=uri;TYPE="work":tel:+13035550175
+TEL;VALUE=uri;TYPE="home":tel:+13125550183
+ADR;TYPE=work:;;60 Juniper Street;Seattle;WA;98101;United States
+UID:urn:uuid:northfold-card-35
+KIND:individual
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//iOS 18.1//EN
+N:Östergårdh;Mikael;;;
+FN:Mikael Östergårdh
+ORG:Silvertarn Security;Service
+TITLE:Head of Purchasing
+EMAIL;type=INTERNET:mikael.ostergardh@silvertarnsecurity.example
+EMAIL;type=INTERNET:mikael.ostergardh@example.org
+EMAIL;type=INTERNET:mikael.ostergardh@example.net
+TEL;type=CELL;type=VOICE;type=pref:303-555-0181
+ADR;TYPE=work:;Floor 8;108 Larkspur Lane;Atlanta;GA;30303;United States
+URL:www.silvertarnsecurity.example
+BDAY;value=date:1961-01-09
+END:VCARD
+BEGIN:VCARD
+VERSION:2.1
+N:O'Farran;Joanna;;;
+FN:Joanna O'Farran
+ORG:Tuvholmen Konsult
+TITLE:Operations Director
+EMAIL;PREF;INTERNET:joanna.ofarran@tuvholmenkonsult.example.com
+EMAIL;PREF;INTERNET:joanna.ofarran@example.org
+TEL;CELL;VOICE:(303) 555-0186
+TEL;WORK:(303) 555-0185
+ADR;WORK:;;73 Old Mill Road;Boston;MA;02108;United States
+URL;WORK:https://www.tuvholmenkonsult.example.com
+NOTE:Prefers to be called after 3 pm.
+X-MS-OL-DEFAULT-POSTAL-ADDRESS:2
+X-MS-OL-DESIGN;CHARSET=utf-8:<card/>
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Vandersloot;Rutger;;;
+FN:Rutger Vandersloot
+TITLE:Platschef
+EMAIL;type=INTERNET:Rutger.vandersloot@upperfellfarm.example
+TEL;type=CELL;type=VOICE;type=pref:+46 70 174 06 43
+TEL;type=WORK:+46 8 465 004 88
+TEL;type=HOME:(404) 555-0110
+NOTE:Said "yes\, but not this month"\; try again later.
+CATEGORIES:myContacts
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+N:Gränsjö;Ylva;;;
+FN:Ylva Gränsjö
+ORG:Wrenbury Tutors
+TITLE:Office Manager
+EMAIL:ylva.gransjo@wrenburytutors.example
+ADR;TYPE=work:;;61 Juniper Street;Chicago;IL;60601;United States
+URL:https://www.wrenburytutors.example
+BDAY:19640412
+KIND:individual
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//iOS 18.1//EN
+N:Applethwaite;Desmond;;;
+FN:Desmond Applethwaite
+ORG:Ågrenlunda Loftet;
+EMAIL;type=INTERNET:desmond.applethwaite@agrenlundaloftet.example
+EMAIL;type=INTERNET:desmond.applethwaite@example.org
+TEL;type=CELL;type=VOICE;type=pref:+1 312 555 0101
+TEL;type=WORK:+1 312 555 0100
+ADR;TYPE=work:;;127 Larkspur Lane;Austin;TX;78701;United States
+URL:www.agrenlundaloftet.example
+UID:urn:uuid:northfold-card-40
+END:VCARD
+BEGIN:VCARD
+VERSION:2.1
+N;CHARSET=windows-1252;ENCODING=QUOTED-PRINTABLE:M=E5nsbo;Freja;;;
+FN;CHARSET=windows-1252;ENCODING=QUOTED-PRINTABLE:Freja M=E5nsbo
+ORG:Zellerby Optics
+TITLE:Operations Director
+EMAIL;PREF;INTERNET:freja.mansbo@zellerbyoptics.example
+TEL;CELL;VOICE:(312) 555-0106
+TEL;WORK:(312) 555-0105
+TEL;HOME:+46 70 174 06 83
+ADR;WORK:;Floor 4;161 Old Mill Road;Denver;CO;80202;United States
+X-MS-OL-DEFAULT-POSTAL-ADDRESS:2
+X-MS-OL-DESIGN;CHARSET=utf-8:<card/>
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Ellingsworth;Carter;;;
+FN:Carter Ellingsworth
+ORG:Crickmere Motors
+TITLE:Bookkeeper
+TEL;type=CELL;type=VOICE;type=pref:+46 70 174 06 47
+URL:www.crickmeremotors.example
+BDAY:1967-07-15
+NOTE:Wants the work done before the summer holidays.
+CATEGORIES:myContacts
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+N:Åhlund;Kerstin;;;
+FN:Kerstin Åhlund
+TITLE:Owner
+EMAIL:kerstin.ahlund@example.org
+EMAIL:kerstin.ahlund@example.org
+EMAIL:kerstin.ahlund@example.net
+TEL;TYPE="cell,voice":(312) 555-0116
+TEL:(312) 555-0115
+UID:urn:uuid:northfold-card-43
+KIND:individual
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//iOS 18.1//EN
+N:Stanmoor;Oliver;;;
+FN:Oliver Stanmoor
+ORG:Brindlefax Joinery;
+TITLE:Head of Purchasing
+EMAIL;type=INTERNET:oliver.stanmoor@brindlefaxjoinery.example
+TEL;type=pref:(312) 555-0121
+TEL;type=WORK:(312) 555-0120
+item1.TEL;type=HOME:(404) 555-0164
+item1.X-ABLabel:Summer house
+ADR;TYPE=work:;;138 Larkspur Lane;Austin;TX;78701;United States
+END:VCARD
+BEGIN:VCARD
+VERSION:2.1
+N:Nyqvarn;Beatrix;;;
+FN:Beatrix Nyqvarn
+ORG:Quillmoor Analytics
+TITLE:Office Manager
+EMAIL;PREF;INTERNET:beatrix.nyqvarn@quillmooranalytics.example
+TEL;CELL;VOICE:+1 312 555 0126
+ADR;WORK:;Floor 7;179 Old Mill Road;Denver;CO;80202;United States
+URL;WORK:https://www.quillmooranalytics.example
+BDAY:1970-10-18
+NOTE:Said "yes, but not this month"\; try again later.
+X-MS-OL-DEFAULT-POSTAL-ADDRESS:2
+X-MS-OL-DESIGN;CHARSET=utf-8:<card/>
+END:VCARD

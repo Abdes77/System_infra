@@ -16,6 +16,7 @@ import {
 } from '@erp/db';
 import {
   type AccessPolicy,
+  type AccessRule,
   FIELD_TYPES,
   type FieldResolver,
   type FieldSql,
@@ -196,8 +197,10 @@ export function toRow(
  * five busy processes on the four CPUs K3 is measured on, no faster than four, and at the default
  * tuple cost the planner then picks the serial plan (about 2.4 s). Fairness: the workers come
  * from the server-wide pool (`max_parallel_workers`, 8 by default), so at most two totals over
- * large types run with all their workers at once, and a later one runs with fewer or none, never
- * waiting; a list or a write never uses that pool, and a small type is never planned in parallel.
+ * large tables run with all their workers at once, and a later one runs with fewer or none, never
+ * waiting. A list keeps the server's workers per gather (2 by default) and can be planned in
+ * parallel too, and whether a plan is parallel depends on the size of the shared table the type
+ * is stored in, not on the size of the type.
  */
 export const TOTALS_PARALLEL_WORKERS = 3;
 export const TOTALS_PARALLEL_TUPLE_COST = 0.01;
@@ -220,8 +223,9 @@ export async function readSettings(
 
 /**
  * Where the access policy meets a read (docs/contracts/permissions.md §3): every query of the
- * store asks this once per type, before it validates anything of the query, and uses all three
- * members. `P` is the policy of the type, `H` the custom fields of the type it hides.
+ * store asks this once per type, before it validates anything of the query, and uses all its
+ * members but `read`, which only stored totals need. `P` is the policy of the type, `H` the custom
+ * fields of the type it hides.
  */
 export interface ReadAccess {
   /** The fields a filter, a sort, a group or a measure may use: unknown and hidden ones are `unknown_field`. */
@@ -232,6 +236,12 @@ export interface ReadAccess {
   visible: RecordTypeDef;
   /** The values the caller may see: fields of the type that are not hidden (§3.4). */
   values(values: Values): Values;
+  /**
+   * The rule `conditions` was compiled from: what stored totals reduce (`rollup/store-totals.ts`).
+   * Absent when `conditions` hold more than that rule (a named action's, `actionAccess`): stored
+   * totals then reduce nothing and never answer.
+   */
+  read?: AccessRule;
 }
 
 /**
@@ -260,6 +270,7 @@ export function readAccessOrNull(ctx: StoreContext, type: RecordTypeDef): ReadAc
 
   const shown = new Set([...fieldIds].filter((id) => !hidden.has(id)));
   return {
+    read: rule.read,
     visible,
     resolve: (ref) => fieldSql(visible, ref),
     conditions: (params) => (condition ? [condition(params)] : []),

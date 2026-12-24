@@ -1,0 +1,13 @@
+{
+  "event": {
+    "title": "Meeting",
+    "name": "Name: {value}",
+    "phone": "Phone: {value}",
+    "email": "Email: {value}",
+    "bookedBy": {
+      "website": "Booked by the customer on the website.",
+      "ai": "Booked by the AI assistant.",
+      "member": "Booked by a team member."
+    }
+  }
+}

@@ -26,17 +26,28 @@ export const STAFF_PERMISSIONS = [
   'alerts.manage',
   'recordTypeMoves.read',
   'recordTypeMoves.manage',
+  'experiments.read',
+  'experiments.manage',
+  'experiments.limits',
   'staff.manage',
+  'totals.manage',
+  'advertising.read',
+  'advertising.manage',
+  'advertising.money',
 ] as const;
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
 /**
- * The roles as first inserted. `owner` holds all of them (`staff.manage` and `tenants.restore`
- * only here); `support` holds the read side and the support sign-in, and sees the background jobs (`jobs.read`) without
+ * The roles as first inserted. `owner` holds all of them (`staff.manage`, `tenants.restore` and
+ * `totals.manage` only here); `support` holds the read side and the support sign-in, and sees the background jobs (`jobs.read`) without
  * retrying or discarding them (`jobs.manage`), reads the fleet (`fleet.read`) and acknowledges its
- * alerts and runs the isolation check (`alerts.manage`), and sees the moves of large record types
- * (`recordTypeMoves.read`) without acting on them (`recordTypeMoves.manage`). A name added here for
- * `support` reaches existing databases through a migration, since the seed never changes a row.
+ * alerts and runs the isolation check (`alerts.manage`), sees the moves of large record types
+ * (`recordTypeMoves.read`) without acting on them (`recordTypeMoves.manage`), reads the tests with
+ * real visitors (`experiments.read`) without moving them or switching them off
+ * (`experiments.manage`), and sees advertising, its managers, funds and fees, and lead finding
+ * (`advertising.read`) without changing how they run (`advertising.manage`) or their money
+ * (`advertising.money`). A name added here for `support` reaches existing databases through a
+ * migration, since the seed never changes a row.
  */
 export const STAFF_ROLES = {
   owner: [...STAFF_PERMISSIONS],
@@ -52,6 +63,8 @@ export const STAFF_ROLES = {
     'fleet.read',
     'alerts.manage',
     'recordTypeMoves.read',
+    'experiments.read',
+    'advertising.read',
   ],
 } as const satisfies Record<string, readonly StaffPermission[]>;
 export type StaffRoleKey = keyof typeof STAFF_ROLES;
