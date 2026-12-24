@@ -50,3 +50,4 @@ export {
   publish,
   rollback,
 } from './store.ts';
+export { layersOf, roleIdsIn } from './tenant-store.ts';

@@ -166,6 +166,9 @@ export function valueFor(field, type, i, ctx) {
     case 'orgUnit':
       // A unit id must name a live unit of the tenant; the seed makes none.
       return null;
+    case 'legalEntity':
+      // An entity id must name a legal entity of the tenant; the seed gives none.
+      return null;
     case 'user':
       return ctx.ownerId;
     case 'email':
