@@ -53,6 +53,8 @@ They are not finished: TUI17S06 builds `inboxLeads`, S07 to S12 `inboxConversati
 - **`@erp/formula/dates`** (`fromLocal`, `localParts`, `localDate`, `addDays`, `weekday`, `isTimeZone`) is what S04 and S05 reckon with in a zone. The import rule lets browser code reach the formula package "only through entries without the parser"; `packages/formula/src/dates.ts` is such an entry (it imports `values/dates.ts` only), it was just never listed. Prove it: `pnpm bundle:report` still says that no parser is in the shell. Name this under "Deviations".
 - **Size**: the shell of this branch before the first step is 321.26 kB. Write `Shell after: <kB> kB`. It may not go above 325.26 in the whole track.
 - Namespaces `inbox` and `meetings` in `NAMESPACES`, with the texts this step shows: `loading`, `unavailable`, `missingFields` ("You may not see it, or it was changed"), and the settings labels. S05 writes the rest. After a change of `en.json`: `pnpm i18n:test-language`.
+- **The parser stays out by a check**: `packages/formula/test/imports.test.ts` walks every entry in the package's `exports`, `./dates` included, and fails when one other than `/parse` reaches the parser. Confirm it with a short trial, undo the trial, and name the test in the line of `docs/DECISIONS.md` that allows the entry.
+- **Before the full `pnpm verify`** (order 166): rebuild the local test database, which grows with every run and slows the tests that read every tenant table: with no other test run or server going, drop the local database `erp_test`, then `pnpm db:setup` and `pnpm db:migrate`. Do it before you call a failure on a time limit "load", too. Write the seconds of the verify in the report.
 
 ## Done when
 

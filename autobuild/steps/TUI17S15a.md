@@ -25,6 +25,7 @@ else's save is never overwritten and nothing typed is lost. The Calendly section
 - `packages/api-contract/package.json`: one `exports` line, `"./schedule": "./src/schemas/schedule.ts"` (the schema has no public path today; a subpath keeps the contract out of the page's chunk)
 - `apps/client/test/scheduling.test.tsx`, `apps/client/test/scheduling-model.test.ts` (new); one entry each in `page-data-settings.test.tsx` and `page-data-chunks.test.tsx` where they list the pages
 - Only when a text is missing: a new key in the namespace `meetings` (`settings.*`) of `packages/i18n/locales/en.json`, then `pnpm i18n:test-language` (which writes `ar-XB.json`)
+- `apps/client/src/api.ts`: only the entry `bindSchedule` (below)
 
 ## Do not change
 
@@ -40,6 +41,7 @@ else's save is never overwritten and nothing typed is lost. The Calendly section
 - **Not set up** (`binding.bound` false or issues): "Set up meetings" (`settings.bind`), or in words what is missing when it would be refused (`binding.issues`: `schedule_type_missing`, `_field_missing`, `_field_type`, with the key). `bind` **raises the version**: read it again, keep what was typed; saving then uses the version just read and is no conflict.
 - States: loading, error with "Try again".
 - **Sizes** (board 21 v2, board 25): content at most 1000 px wide, 24 px between sections; `h1` 26 px bold with a 14 px muted line under it and "Save" (36 px) at the end; section `h2` 16 px bold with a 13 px muted line; cards radius 12 px, 1 px `border`, `bg-card`, padding 14 to 20 px; a weekday per row: name 14 px semibold in 120 px, spans beside it, inputs 36 px high (44 px on the phone, where the name stands above); error 13 px `destructive`. On the phone "Save" stays reachable at the bottom, above the app's bottom bar.
+- **`settings.bind` is reached by its path**: `api.schedule.settings.bind()` sends no request and looks like success, because oRPC's client hands the name `bind` to JavaScript's own function. `bindSchedule` in `apps/client/src/api.ts` is `createORPCClient(link, { path: ['schedule', 'settings', 'bind'] })`. A test with the link faked under the real client fails when the plain call is put back.
 
 ## Done when
 

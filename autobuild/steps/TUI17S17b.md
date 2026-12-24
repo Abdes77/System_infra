@@ -38,6 +38,10 @@ languages, and there is a picture of each screen for the owner's page. **The new
   The report always has the line `KE2E: <n> tests, <s> s together, <s> s of scans`.
 - **Pictures, last of all**: `picture(page, name)` in `e2e/pictures.ts` does nothing unless `TUI17_PICTURES=1`; then it writes `autobuild/reports/pictures/tui17-<screen>-<1280|390>-<en|ar-XB>.png` for the screens `inbox`, `conversation`, `meetings`, `booking`, `scheduling`, sets width and language itself and puts them back. Only seeded, made-up data; each file at most 400 kB.
   **Look at every picture** and compare with the sizes in the briefs S06 to S15b (`autobuild/steps/`); repair what is wrong, take the picture again, and say in the report what differs from the boards and why.
+- **Every promise is awaited** (order 143): each `page.`, `locator.` and `expect(locator)` statement in `e2e/` has its `await`. A missing one proves nothing and stays green, and no lint sees it.
+- **Own data** (order 139): GitHub runs the suite in three parts, each on a fresh database. A spec needs no row that another spec file made; it makes its own or uses the seed.
+- The scans may be done in two combinations only (desktop English, 390 px right-to-left), with the main screens in all four (orders 112 and 114); the report says which.
+- Where the journey can start from a workspace whose meetings are not set up without costing a page load more, it presses "Set up meetings" and waits for the request `schedule/settings/bind` to be answered; else the report says that only the component test covers it.
 
 ## Done when
 
