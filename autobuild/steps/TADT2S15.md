@@ -33,7 +33,9 @@ It is measured, not hoped, that the binding keeps TikTok's pace, survives being 
 
 - Errors (Q41.1510), one case per class with the real wire: `rate` waits as long as the wire says; `quota` (40502) until the next hour; `transient` is
   in doubt; `auth` and `permission` need the tenant (40118 on a change: step 10); `billing` holds raises; `policy` is not sent again unchanged;
-  `invalid` on a create is our mistake; `conflict` on a create is read back by the marker.
+  `invalid` on a create is our mistake; `conflict` on a create is read back by the marker. `waiting` with the code `rate` or `quota` in
+  `errors/classes.json` is the cases' own wording: TADS's list of wait reasons had neither. What binds is that the change waits, how long, and what is
+  held; the report names the merged reason for each of the two.
 - 40100 and 40016 carry 300,000 ms and reach `noteRate` as such, for **this account only**; the others go on; a pause of the held account waits up to
   5 minutes, and a case shows it. `perObjectRate('tiktok', …)`: no code. The binding calls `noteRate` nowhere.
 - Pauses go first: `priority: 'safety'`, before any read of figures; a binding puts no read in front (counted).

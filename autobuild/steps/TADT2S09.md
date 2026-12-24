@@ -23,10 +23,11 @@ campaign is paused, has its budget and its end.
 
 - `packages/server/src/advertising/platforms/tiktok/{steps,media,checks,index}.ts`
 - `packages/server/test/advertising/platforms/tiktok/{steps,steps-ad,starts}.test.ts`
+- `packages/server/test/advertising/platforms/tiktok/order/change.json` (one added case, named below)
 
 ## Do not change
 
-- `packages/server/src/advertising/core/**`, `packages/server/test/advertising/platforms/tiktok/{order,errors,attacks}/*.json`
+- `packages/server/src/advertising/core/**`, `packages/server/test/advertising/platforms/tiktok/{order,errors,attacks}/*.json` but for that one case
 - `autobuild/` but for your report and `FINDINGS.md`; `docs/design/`, `docs/plan/`; what "Owns" does not name, unless it had to change and the report
   says so (`Also changed:`).
 
@@ -47,14 +48,18 @@ campaign is paused, has its budget and its end.
 - `words`: `keep` holds at most 20 words with their ids, under 4 KiB; `portfolio` is built from `done`. Language: `facts.language`, else the first of
   the campaign's languages, else `en`; two small letters. `ad`: `cost` 2, `after: 'marker'`; `name` is given for all four `tiktokAds` operations,
   `raises: false` for the two that change. `objectIds` of `ad`: the ad group, each video, each cover, the form, the stored identity, the portfolio;
-  the campaign is not in the request and not in the list.
+  the campaign is not in the request and not in the list. `words` and `portfolio` have `objectIds` `[]`: the `asset_ids` are TikTok's own words and
+  belong to nobody (TADT2S06). Every step gives `objectIds`, also an empty list.
 - **`createAd` is named by no step.** A test reads every step of every generated state.
 - `checks.ts`: `checksBeforeStart`: `check_campaign`: `status` `paused`, `dailyMinor` not null and not above the mirror's (contract 5.3); then
   `check_ad_group:<our id>` for each ad group that is not removed: `endDay` not null and not later than the mirror's. A mirror value that is null
   fails. `getObject` that answers null fails.
 - `set_budget` (contract 5.4): first `check_budget`: `tiktokAds.readFixedBudget`, `after: 'repeat'`, `keep` the amount or null; null:
   `refuse('budget_raises_itself')`, so nothing is sent, whether the guard called the change raising or lowering; else `budget`: kind `campaign`,
-  `confirm`, `readBack.expect`: exactly the amount asked. The core shows only this run's reads, so every run asks again. `set_status` `paused` and
+  `confirm`, `readBack.expect`: exactly the amount asked. The core shows only this run's reads, so every run asks again. **A budget that reads
+  back higher than asked** is not the amount asked either, so the step is not done. No case has this yet: add it to `order/change.json` before your
+  code, with the next free number (`order-71` on 24 December 2026): asked 200.00, 250.00 reads back each time; the end is that of `order-59`. TADS
+  calls such a budget `changed_outside` when its own structure read finds it: that is TADS's, and the case does not name it. `set_status` `paused` and
   `removed`: one step, no read in front. `set_end_day`: every ad group that is **now** not removed, ours or added by a person, one request each, our
   id in the key. `set_bid`: one request, the ad group with the lowest id.
 - Four kinds TikTok cannot do: `refuse('not_supported')`, before any read.

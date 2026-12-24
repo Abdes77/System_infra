@@ -12,7 +12,7 @@ once. What TADS does with a create that came out different is proven with the re
 
 ## Read
 
-- `node autobuild/steps/tadt2-checks.mjs part 1 2 4 5.16 5.18 7` (the contract file: short names, gate, rules, what the plan settled)
+- `node autobuild/steps/tadt2-checks.mjs part 1 2 4 5.16 5.18 5.23 7` (the contract file: short names, gate, rules, what the plan settled)
 - Behaviours 2 and 7 in the report of TADT2S05; `packages/server/src/advertising/binding.ts` (`onError`, `ErrorVerdict`, `pauseAfterFailedCheck`),
   `packages/server/src/advertising/changes/verdict.ts` (as merged; TADSS16b: the wait, `changeNeeds`, when a need ends), TADM's task list
   (`smart_plus`) and how the end of a task is told

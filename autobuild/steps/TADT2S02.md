@@ -27,7 +27,7 @@ and it can say of one campaign whether its budget is fixed. Nothing the wire alr
 - `packages/ads-wire-tiktok/test/call-to-action.test.ts`, `packages/ads-wire-tiktok/test/{members,imports,conformance,objects}.test.ts`,
   `packages/ads-wire-tiktok/test/fixtures/tiktokAds.*/`, `packages/ads-wire-tiktok/test/fixtures/{getObject,listObjects}/`
 - `packages/server/test/advertising/platforms/tiktok/speaker-button.ts`, `packages/server/test/advertising/platforms/tiktok/speaker-button.test.ts`,
-  one line in `packages/server/test/advertising/platforms/tiktok/speaker.ts` (`PARTS`)
+  one line in `packages/server/test/advertising/platforms/tiktok/speaker.ts` (in `newParts()`; `PARTS` is made from it)
 
 ## Do not change
 

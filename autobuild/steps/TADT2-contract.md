@@ -69,6 +69,18 @@ one line `Changed after the full run:` that names every changed file by full pat
   After TADT2S04: waits for `tadm`. After TADT2S02: waits for `tads tadh tadk tadm tadr`, then section 8, then `next`. `needs` fails for a name that
   another track wrote differently though it is there: correct the word in `NEEDS` of the script before `replan`, never the rule. After each merge `C
   kinds` once 4198 exists.
+- **The branches since 24 December 2026**: names now end in `-c` or `-d`; where our texts say `[branch tadk]`, read today's branch. TADH is in `main`
+  (PR 184, `60cd040ec`). TADK `claude/final-build-tadk-c`, TADS `-tads-c`, TADM `-tadm-c`, TADI `-tadi-c`, TADC `-tadc-c`: for names and shapes
+  only, never merged by us. Questions go to the chain session.
+- **At each merge of `main`** (only between two steps; the numbers are the orders):
+  - fast-check is 5.0.1: every `fc.assert` is awaited (118).
+  - K1 is stricter since PR 184: a new table that names a tenant must be in the fingerprint of `whole.ts` (433).
+  - After PR 211 `$n::jsonb` with JSON text stores an object, and `$n::text::jsonb` stays right; a new `postgres(` call needs the constant of the JSON
+    types (432).
+  - `autobuild/tracks/part-*.json`: our own side, with `main`'s values of `priority` (384). A test we did not change: `main`'s side.
+  - Never merge `claude/fervent-bell-si90zv` (81).
+  - A slow verify: `vacuumdb --full --analyze -d erp_test`, while no test runs (31).
+  - A red timing test outside this track: tell the chain session, do not change it.
 - **TADT2S05 is told to stop** (`STATUS: BLOCKED`) when a behaviour of Q41.1519 is missing. Then tell the chain session the exact need and `pause`; do
   not `block`, which would skip everything after it.
 
@@ -123,8 +135,8 @@ No other pair: every later step uses the database, or needs the one before. At m
 - **Cases** (`TST/{order,attacks,errors}/*.json`, TADT2S01). The gate runs `cases --step <step id>`: every case with your id must be called as
   `tiktokCase('<id>')`, that literal form, in a test. Find yours first: `grep -rn '"step": "<step id>"' <TST>`. A case that your step cannot run gets
   a later step whose checks run `cases --step`, with a line in `docs/DECISIONS.md`. A hole you find: add a case with the next free number, before your
-  code. Expected results are never changed to fit code; one that is wrong by the spec is corrected, and the report says which and why. The one
-  exception is TADT2S05: step keys that the merged `defaultStep` names differently.
+  code. Expected results are never changed to fit code; one that is wrong by the spec is corrected, and the report says which and why. The only
+  exceptions are names: in TADT2S05 step keys that the merged `defaultStep` names differently, in TADT2S06 the door's code in attack-53 to 56.
 - **Use what exists** (builder rules 14 and 15). The report's line `Rule 14:` names what was used or looked for.
 - Test tenants: `createTestTenant`, `purgeTenant`, `withConn`, `grantTenantFeature` of `@erp/db/testing`; whole runs use TADS's
   `test/advertising/sim/world.ts` (`startWorld`, as merged). A file cleans what it made and counts only its own rows.
@@ -139,7 +151,9 @@ No other pair: every later step uses the database, or needs the one before. At m
   3. `identity_authorized_bc_id` stands in a managed account only in the **body** of `POST /open_api/v1.3/smart_plus/ad/create/`, at
      `creative_list[].creative_info`, once for each video (`WT/src/create-ad.ts` writes it so), each equal to the row's `parentExternalId`, with the
      identity vouched for (`objects`).
-  4. Every test that runs requests through the door runs **both** `checkAccount` and `staysInAccount`.
+  4. Every test that runs requests through the door runs **both** `checkAccount` and `staysInAccount`. Every request of a managed account carries
+     `objects`, an empty list when it names nothing. `transport/reach.ts` is a closed list of what a managed account may ask: a path that is not in it
+     is refused, and only TADT2S06 adds one.
   5. A budget that cannot be read is null. An upper bound is given only where TikTok publishes one and the setting can be read. Never "the rest of the
      account's limit".
 
@@ -170,8 +184,9 @@ No other pair: every later step uses the database, or needs the one before. At m
    (`core/assets.ts`, TADT2S07): a row of kind `call_to_action` older than 30 days is not given.
 7. **The role of `identity_authorized_bc_id`.** At TADH's `783d0a829` it is an `identity`; TADMS07b keeps that and lets it pass in the body when
    `objects` holds the BC's id. `namedAs` gives the bare TikTok id only (Q41.1578, 3), so such an ad would be `other_object`. Q41.1579 is right: role
-   `manager`. TADM's row of `sendManager` and its samples must still pass after the change; TADT2S06 runs them. TADHS16d is asked for both door
-   points; what it built is checked and not built again.
+   `manager`. TADM's row of `sendManager` and its samples must still pass after the change; TADT2S06 runs them. The door in `main`
+   (`60cd040ec`) has the role `manager`, the opening for the ad create and the refusal of our BC (`autobuild/steps/TADT2S06.door.md`): that is checked
+   and not built again.
 8. **TADM's extras are five operations and `targetOf`**: `listTransfers`, `transferRoom`, `closeAccount`, `listTrades` and `listLinkedIdentities`
    (TADMS07), the last of which Q41.1576 point 1 leaves out. `raising.ts` lists it as `read`.
 9. **Names in `raising.ts`**: an operation of the wire by its name; `manager.<name>`; `tiktokAds.<name>`; `managedExtras.<name>`. `setStatus` has one
@@ -211,6 +226,10 @@ No other pair: every later step uses the database, or needs the one before. At m
 21. **"One lead region left out"** is a planted fault of KAD26 in B4 of the spec. It needs the reading of leads, so it is planted in TADT2S16, when
     `advertising/leads/` exists, and not in KAD26.
 22. **`startTiktok` does one more thing** than Q41.1582 point 1 says: it registers the provider of the need `unseen_spending` (one line, TADT2S11b).
+23. **What the stand-in of TikTok can say** (reviews of TADT2S03a and S04). TikTok has one status word for an object. So a **paused** object that is
+    approved reads back with review `unknown`: a comparison with the platform's truth expects exactly that, for a paused object only. A campaign with
+    review `limited` makes the speaker throw, because TikTok has no word for it: no world gives a campaign that review; ad groups and ads may have it.
+    The parts keep tasks, events and counts: each simulated platform gets a speaker of its own, made from `newParts()`, never from `PARTS`.
 
 ## 6. Names and shapes
 

@@ -39,6 +39,11 @@ waits for.
   has `objectIds` `[]` on **every** page, and in its place the reader asks `owned` for the **form's** id before **each** request and sends nothing on
   a no. An edit in `leads/read.ts` behind `'tiktok'`; when TADI is not merged, the exact lines stand in the report under `For TADI:` and TADI makes
   them.
+- **The lead file of a managed account.** The door in `main` (`60cd040ec`, tried on 24 December 2026) refuses it with `[]`: form and task are objects
+  there, so an empty list is `other_object`, and no `objects` at all is `wrong_account` for a managed row. For a connected row `[]` works, because the
+  core then hands over no `objects`. The report of TADT2S05 says what the chain session settled. The door is not loosened, `owned` never says yes to
+  a task that this same reading did not make, and the question for the form stays. If nothing is settled: `STATUS: BLOCKED` with the
+  exact need.
 - Leads: over three regions each once; the same twice; a list that breaks off starts again at `cursor: null` with the same `from`; the next `from` is
   never later than the start of the last read; a form of another tenant; a form that changes its tenant between two pages; `ad_id` is a creative's and
   matches none of our ads, and the lead still arrives.

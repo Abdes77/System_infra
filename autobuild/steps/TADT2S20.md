@@ -14,7 +14,8 @@ object or lead, or learn of it, through this binding? The answer is written down
 - `node autobuild/steps/tadt2-checks.mjs part 1 2 4 5.7` (the contract file: short names, gate, rules, what the plan settled)
 - Only these, never "the whole diff": `packages/server/src/advertising/platforms/tiktok/{steps,media,checks,identity}.ts`; `accountOf` for the four
   operations of `packages/ads-wire-tiktok/src/call-to-action.ts` (`packages/ads-wire-tiktok/src/account-of.ts`);
-  `packages/server/src/advertising/transport/{accounts,reach,index,discovery}.ts`, TikTok's part, with every path of Q41.1579 point 3;
+  `packages/server/src/advertising/transport/{accounts,reach,index,discovery}.ts`, TikTok's part, with every path of Q41.1579 point 3
+  and what TADT2S06 added (the two paths of the button, the member `asset_ids`);
   `packages/server/src/advertising/core/assets.ts`; `packages/server/src/advertising/leads/read.ts` when it exists; the target of a transfer
   (`targetOf` in `packages/ads-wire-tiktok/src/transactions.ts`, its caller in `packages/server/src/advertising/managed/`)
 - the cases of Q41.1509 in `packages/server/test/advertising/platforms/tiktok/attacks/`

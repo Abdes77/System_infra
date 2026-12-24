@@ -16,6 +16,9 @@ corrected where a name differs, and whatever is missing is known before a line i
   its question marks yourself
 - `autobuild/archive/TADS/PLAN_REVIEW.md`, "Bindings, TADO, TADC, TADK asks", and in the same archive `steps/TADS-part-a.md` and section 7 of
   `steps/TADS-contract.md`: which step of TADS built what
+- **`autobuild/steps/TADT2S06.door.md`**: what the door in `main` holds for TikTok, tried on 24 December 2026 at `60cd040ec`. What it shows to be there
+  is not looked up again, only what changed in `transport/` since then
+- `Plan changes needed:` in `autobuild/reports/TADT2S04.md`
 - A1 of `autobuild/SPEC.md` (lines from "### A1. Where the track starts" to "### A2."), and B1
 - `packages/server/src/advertising/{binding,index}.ts`, `packages/server/src/advertising/core/{steps,facts,assets,send,apply,outcome,owned}.ts`,
   `packages/server/src/advertising/changes/{claim,record,read-back}.ts`, `packages/server/src/advertising/sync/{structure,figures}.ts`,
@@ -47,9 +50,17 @@ corrected where a name differs, and whatever is missing is known before a line i
   specs:`; and where the entry type of `platforms/index.ts` lets the readiness of a platform learn `transfersPassed` (TADT2S08 needs it; when there is
   no place, say so under `For the chain session:`).
 - **Behaviours**, each looked at in the code and answered with file and line, in the report under `Behaviours:`:
-  1. The door, entry by entry (Q41.1579, contract 4 and 5.7): the role of `identity_authorized_bc_id`; the opening in `reach.ts` and whether it takes
-     an ad with several videos; `call_to_action_id`; `/identity/get/` with our Business Center at `sendWire` for a managed row, for a connected one,
-     and at `sendDiscovery`. What is missing TADT2S06 builds; say it under `For the chain session:` too.
+  1. The door (Q41.1579, contract 4 and 5.7). In `main` already, by `TADT2S06.door.md`: the role of `identity_authorized_bc_id`, the opening for an ad
+     with several videos, `call_to_action_id`, `/identity/get/` with our Business Center refused at every tenant's door. Run the recorded requests of
+     the wire and the cases of `attacks/door.json` through `checkAccount` and `staysInAccount` once more on the merged code, and name each answer that
+     differs from that file. Then answer:
+     - Every path of our binding, the three of the button and `readFixedBudget` among them, against the closed list `TIKTOK_CALLS` in `reach.ts`. Known
+       to be missing: `creative/cta/recommend/`, `creative/portfolio/create/` and the member `asset_ids`. TADT2S06 adds them, not you.
+     - Is TADM's row of `sendManager` for `/identity/get/` there, and did TADMS07b close that path for managed rows with every `identity_type`?
+     - Does the core hand over `objects` with **every** request of a managed account, an empty list too?
+     - **The lead file of a managed account**: form and task are objects at the door, so `listLeads` with `objectIds` `[]` (Q41.1579 point 4) is refused
+       there, with and without `objects`. Does the merged core or TADI have a way? If not, ask for one.
+     What is missing stands under `For the chain session:` too.
   2. **The points 1 to 10 of Q41.1519**, and what contract 5.16 calls TADS's: the wait of `unknown_budget`, `budget_unknown`, `budget_unreadable`,
      `created_twice`, the pause of a create that came out different with nothing made under it, the stops read again, `pauseCampaign`,
      `pauseAfterFailedCheck`. Each: there, there under another name, or missing. **One of them missing: `STATUS: BLOCKED`, with the exact need.** A
@@ -64,8 +75,10 @@ corrected where a name differs, and whatever is missing is known before a line i
   "workspace:*"` in `packages/server/package.json`, then `pnpm install`. They were planned for the first free step and stand here, because TADS edits
   the same files. Our tests then import the package by name.
 - **The local pieces give way**: `speaker-types.ts` becomes `export type * from '../shared/speaker.ts';` or goes; `fixture-check.ts` is replaced by
-  TADR's `speaker-check.ts`. `unheard.json` is written from the `unheard` of the parts (contract 5.19). What TADR's check does not know (dotted names,
-  twins, `cursor`) is adapted on our side; what cannot be adapted stays as a check of our own beside it, never as an exception in TADR's file.
+  TADR's `speaker-check.ts`. `unheard.json` is written from the `unheard` of the parts (contract 5.19). What TADR's check does not know (dotted names
+  and names for one fixture in `unheard`, as `sendResults` has; twins; `cursor`; an answer that is CSV, where the header is compared and not JSON; the
+  part of a recorded request that names a task, made with `SpeakerPart.recorded`) is adapted on our side; what cannot
+  be adapted stays as a check of our own beside it, never as an exception in TADR's file.
 - The keys marked `provisional` in `packages/server/test/advertising/platforms/tiktok/order/*.json` follow the merged `defaultStep` (the one change of
   expected results allowed, contract section 4), each named in the report; the mark goes.
 

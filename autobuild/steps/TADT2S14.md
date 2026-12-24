@@ -39,7 +39,8 @@ tables say what TikTok says, to the last cent, and nobody reached anybody else's
   all again for a second tenant on the same Business Center and the same sign-in.
 - After each case the mirror, the journal and the figures equal the simulated platform's truth. **Over every request of every case** both
   `checkAccount` and `staysInAccount` run, managed and connected, and `objectIds` equal the ids the speaker heard. The one exception is `listLeads`
-  with `[]` (Q41.1579 point 4).
+  with `[]` (Q41.1579 point 4); for a managed account as TADT2S16's brief and the report of TADT2S05 say. Paused objects and their review: contract
+  5.23.
 - `plants.ts`, faults of the wire for KAD26 beside the shared ones: the plain button list in place of the id; an `error_list` read as success; the
   missing strategy read as `UNSET`; `readFixedBudget` that says an amount for a budget that raises itself. For KAD28 the shared ones:
   `raise_not_last`, `raise_in_create`, `unknown_budget_as_zero`, `answer_of_another`. "One lead region left out" is planted in TADT2S16 (contract

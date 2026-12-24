@@ -23,7 +23,7 @@ between it and the simulated Business Center.
 
 - `packages/server/test/advertising/platforms/tiktok/speaker-manager.ts`,
   `packages/server/test/advertising/platforms/tiktok/{speaker-manager,transfers,portfolio-account}.test.ts`, one line in
-  `packages/server/test/advertising/platforms/tiktok/speaker.ts` (`PARTS`), added lines in
+  `packages/server/test/advertising/platforms/tiktok/speaker.ts` (in `newParts()`; `PARTS` is made from it), added lines in
   `packages/server/test/advertising/platforms/tiktok/unheard.json`
 - `tools/kpi/ads-bindings/kad22.mjs`, `tools/kpi/ads-bindings/kad22-run.ts`
 
@@ -49,6 +49,9 @@ between it and the simulated Business Center.
   nothing; a list 5 days late; below the smallest amount; above the largest back; inside the 3 hours; an account with a portfolio.
 - **An account with a payment portfolio** (Q41.1576 point 5) spends without any deposit of ours: read before `open` and daily, also with `deposits.on`
   false; not opened; stopped when open; an unclear reading ends nothing. Proven, not built.
+- attack-162 to attack-164 also swap the id in the built request of a **read** (`readBalance`, `transferRoom`, `listTransfers`); TADM's Q41.1211 asks
+  for that refusal. They never ran against a door. When the merged door does not see the id in one of them, that is a finding about the door, for the
+  chain session: the case stays as it is, `STATUS: BLOCKED` with the exact need.
 - `transfersPassed` is false here too: the tests run in the local environment, where `targetOf` exists; one case runs as production and nothing
   leaves.
 - **KAD22 with the real wire**: TADM's 200 histories and six timelines, its fault names `resend_lost`, `trust_balance`, `silence_is_proof`,
