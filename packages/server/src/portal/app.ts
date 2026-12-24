@@ -5,21 +5,27 @@
 // `/api/auth/*` route exists here. The order of the stages:
 //   request id (`p-<id>`, a sent one ignored), security headers with `x-robots-tag`, the origin
 //   check (F-08), the 2 MB body limit (F-09), the settings refusal (with `PORTAL_DOMAIN`), the
-//   build check, open routes, the portal host, the state gate, usage, host routes, `/api/rpc/*`
-//   to the portal procedures, everything else 404.
+//   build check, open routes, the portal host, the state gate (404s only), usage, what the
+//   database cap counted, the tenant's request bucket, the stage `shut` (402), host routes,
+//   `/api/rpc/*` to the portal procedures, everything else 404.
 // The gate sets the tenant's cap on database work from its limits (design part 6, 2.9, track
 // T06C), a refusal of that cap answers `429 TENANT_BUSY` (here and in `rpc.ts`), and what it
 // counted in observe is added to the request's usage. As in the member API (`middleware/rpc.ts`),
 // the limits are those after the billing state is applied (`portalRuntimeReader`, track T06B),
-// and the cap is set before the gate's and `rpc.ts`'s billing refusals (inactive, stage). The
-// request buckets of the portal (`rate.tenant`, `rate.portal`) come with track T20C (design part
-// 20, 2.18).
-// The gate runs before the host routes and before usage (DECISIONS, T20AS04): a portal that is off
-// answers 404 on bootstrap and sign-in too, and a refused request records no usage.
+// and the cap is set before the billing refusals (inactive, stage).
+// Request limits (design part 20, 2.18, track T20C; `rate.ts`): every answer about a tenant whose
+// portal is on is charged once to the tenant's bucket (`rate.tenant`) and carries the `RateLimit-*`
+// headers, a 402 and a `429 TENANT_BUSY` included; `rpc.ts` charges the portal user (`rate.portal`)
+// after the session read, and nothing else charges a subject.
+// The gate runs before the host routes, before usage and before the charge (DECISIONS, T20AS04 and
+// T20CS01): a portal that is off answers 404 on bootstrap and sign-in too, and a request the gate
+// refused records no usage and is charged to nobody. A request refused after it (402, 429) is
+// counted in usage.
 import { isDbUnavailable, TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Router } from '@orpc/server';
 import { Hono } from 'hono';
+import { bindRateStore, type RateStore, setRateHeaders } from '../limits/rate.ts';
 import { overOfTenantWork } from '../limits/tenant-work.ts';
 import { allowanceIn } from '../middleware/allowance.ts';
 import { buildCheck } from '../middleware/build-check.ts';
@@ -44,16 +50,17 @@ import {
 } from '../middleware/hosting.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
 import { type RuntimeReader, runtimeReaderWith } from '../middleware/runtime.ts';
-import { usageStage } from '../middleware/usage.ts';
 import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
 import type { PortalContext, PortalEnv } from './context.ts';
 import { PORTAL_DOMAIN_INVALID, portalDomainProblem } from './domain.ts';
 import { portalHostStage } from './host.ts';
 import { portalRouter } from './procedures.ts';
+import { portalRateStage } from './rate.ts';
 import { type PortalRouteDeps, portalRoutes } from './routes/index.ts';
 import { PORTAL_RPC_PREFIX, portalRpcStage } from './rpc.ts';
 import { PORTAL_START_MIN_MS } from './signin.ts';
-import { portalSettingsReader, portalStateStage } from './state.ts';
+import { portalSettingsReader, portalShutStage, portalStateStage } from './state.ts';
+import { portalUsageStage } from './usage.ts';
 
 /** The floor of the sign-in start's answer (design 2.5); defined with the sign-in in `signin.ts`. */
 export { PORTAL_START_MIN_MS };
@@ -76,6 +83,8 @@ export interface PortalAppDeps {
   now?: () => number;
   /** Writes the usage of a request (one call per request); default: `usage_add`. */
   usage?: UsageWriter;
+  /** The app's own request buckets; default: the process's (`rateStore()`). */
+  rateStore?: RateStore;
   /** Called for an error no handler answered; default: Sentry when SENTRY_DSN is set. */
   reportError?: ErrorReporter;
   /**
@@ -146,7 +155,10 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
     // settings read of the gate, a sign-in route, the session read): an answer, not a failure,
     // as in the member API.
     if (error instanceof TenantBusyError) {
-      return tenantBusyResponse(error.retryAfterSeconds, requestId);
+      const response = tenantBusyResponse(error.retryAfterSeconds, requestId);
+      // The gate's refusal passes no rate stage; nothing is set when nothing was charged.
+      setRateHeaders(c.req.raw, response.headers);
+      return response;
     }
     // The tenant's database refuses the request (a move or restore, design part 30, 2.4), also
     // outside a handler: an answer to retry, not a failure, as in the member API. A wrong route
@@ -165,12 +177,20 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
 
   for (const m of portalRoutes) if (m.stage === 'open') m.mount(app, routeDeps);
 
-  // 3. the portal host, then the gate: runtime, feature `portal`, settings, the stage `shut`.
+  // 3. the portal host, then the gate: runtime, feature `portal`, settings.
   shared.use('*', portalHostStage());
+  // The app's own request buckets, when it was given some, for every charge of the request.
+  const rate = deps.rateStore;
+  if (rate) {
+    app.use('*', (c, next) => {
+      bindRateStore(c.req.raw, rate);
+      return next();
+    });
+  }
   app.use('*', portalStateStage({ runtime, settings }));
 
   // Usage: one `usage_add` call when a request the gate let through ends.
-  shared.use('*', usageStage(deps.usage ?? defaultUsageWriter));
+  shared.use('*', portalUsageStage(deps.usage ?? defaultUsageWriter));
   // What the tenant's cap on database work counted in observe goes into the request's usage as
   // `over.db.concurrent`, as in the member API (`overOfTenantWork`).
   app.use('*', async (c, next) => {
@@ -180,6 +200,10 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
       overOfTenantWork(c.req.raw, c.get('host')?.tenant?.id);
     }
   });
+
+  // The tenant's request bucket, before any body or session is read; then the stage `shut`.
+  app.use('*', portalRateStage());
+  app.use('*', portalShutStage());
 
   for (const m of portalRoutes) if (m.stage === 'host') m.mount(app, routeDeps);
 

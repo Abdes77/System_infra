@@ -35,9 +35,19 @@ import {
   chargeRate,
   memoryRateStore,
   type RateStore,
+  type RateSubject,
   setRateHeaders,
 } from '../../packages/server/src/limits/rate.ts';
-import { seedTenant, signInAs, type TestApp, testApp } from '../../packages/server/src/testing.ts';
+import { portalHostFor, portalRateSubject } from '../../packages/server/src/portal/index.ts';
+import {
+  portalApp,
+  portalSignIn,
+  seedPortalUser,
+  seedTenant,
+  signInAs,
+  type TestApp,
+  testApp,
+} from '../../packages/server/src/testing.ts';
 import {
   crmWorkspace,
   DEAL,
@@ -107,7 +117,7 @@ interface Answer {
 
 /** One call through the app; the time is from the request to the last byte of the answer. */
 async function call(
-  app: TestApp,
+  app: Pick<TestApp, 'fetch'>,
   host: string,
   cookie: string | null,
   procedure: string,
@@ -346,7 +356,12 @@ export async function cost() {
   const tenant = await seedTenant({ subdomain: unique('kl3'), plan: 'standard', users: [email] });
   // Limits high enough that every call is admitted: the cost of the code that admits, the case of
   // nearly every request (a refusal ends a request early and costs less).
-  const limits = { 'rate.user': 1_000_000, 'rate.tenant': 1_000_000, 'limits.enforce': 1 };
+  const limits = {
+    'rate.user': 1_000_000,
+    'rate.tenant': 1_000_000,
+    'rate.portal': 1_000_000,
+    'limits.enforce': 1,
+  };
   await setLimits(tenant.tenantId, limits);
   const session = await signInAs(email, tenant.host);
   const passThrough: RateStore = {
@@ -358,22 +373,43 @@ export async function cost() {
     }),
     peek: (_key, perMinute) => ({ limit: perMinute, remaining: perMinute, resetSeconds: 0 }),
   };
-  const on = testApp({ rateStore: memoryRateStore() });
-  const off = testApp({ rateStore: passThrough });
-  const onMs: number[] = [];
-  const offMs: number[] = [];
-  const other: Record<string, number> = {};
-  for (let i = 0; i < COST_WARMUP + COST_CALLS; i++) {
-    const arms = i % 2 === 0 ? ([on, off] as const) : ([off, on] as const);
-    for (const arm of arms) {
-      const a = await call(arm, tenant.host, session.cookie, 'me.get');
-      if (a.status !== 200) other[String(a.status)] = (other[String(a.status)] ?? 0) + 1;
-      if (i < COST_WARMUP) continue;
-      (arm === on ? onMs : offMs).push(a.ms);
+  /** The interleaved calls of one procedure on two apps: the limiter's and the pass-through's. */
+  const interleaved = async (
+    on: Pick<TestApp, 'fetch'>,
+    off: Pick<TestApp, 'fetch'>,
+    host: string,
+    cookie: string,
+    procedure: string,
+  ) => {
+    const onMs: number[] = [];
+    const offMs: number[] = [];
+    const notOk: Record<string, number> = {};
+    for (let i = 0; i < COST_WARMUP + COST_CALLS; i++) {
+      const arms = i % 2 === 0 ? ([on, off] as const) : ([off, on] as const);
+      for (const arm of arms) {
+        const a = await call(arm, host, cookie, procedure);
+        if (a.status !== 200) notOk[String(a.status)] = (notOk[String(a.status)] ?? 0) + 1;
+        if (i < COST_WARMUP) continue;
+        (arm === on ? onMs : offMs).push(a.ms);
+      }
     }
-  }
+    return {
+      calls: onMs.length,
+      onP95: percentile(onMs, 0.95),
+      offP95: percentile(offMs, 0.95),
+      onP50: percentile(onMs, 0.5),
+      offP50: percentile(offMs, 0.5),
+      notOk,
+    };
+  };
+  const member = await interleaved(
+    testApp({ rateStore: memoryRateStore() }),
+    testApp({ rateStore: passThrough }),
+    tenant.host,
+    session.cookie,
+    'me.get',
+  );
   // The parts the pass-through arm still runs, each timed alone with the real functions.
-  const subject = { kind: 'user' as const, id: session.userId };
   const time = async (fn: () => Promise<unknown> | unknown): Promise<number[]> => {
     const ms: number[] = [];
     for (let i = 0; i < COST_WARMUP + COST_CALLS; i++) {
@@ -383,40 +419,72 @@ export async function cost() {
     }
     return ms;
   };
-  const requests = Array.from({ length: COST_WARMUP + COST_CALLS }, () =>
-    post(tenant.host, 'me.get', session.cookie),
-  );
-  let r = 0;
-  const chargeMs = await time(async () => {
-    const raw = requests[r++] as Request;
-    await chargeRate(
-      { req: { raw } },
-      { tenantId: tenant.tenantId, limits, subject, store: passThrough },
+  const timeCharge = (host: string, procedure: string, cookie: string, subject: RateSubject) => {
+    const requests = Array.from({ length: COST_WARMUP + COST_CALLS }, () =>
+      post(host, procedure, cookie),
     );
-    setRateHeaders(raw, new Headers());
+    let r = 0;
+    return time(async () => {
+      const raw = requests[r++] as Request;
+      await chargeRate(
+        { req: { raw } },
+        { tenantId: tenant.tenantId, limits, subject, store: passThrough },
+      );
+      setRateHeaders(raw, new Headers());
+    });
+  };
+  const timePlace = () =>
+    time(async () => {
+      const place = await takeTenantWorkPlace(tenant.tenantId);
+      place.release();
+    });
+  const chargeMs = await timeCharge(tenant.host, 'me.get', session.cookie, {
+    kind: 'user',
+    id: session.userId,
   });
-  const placeMs = await time(async () => {
-    const place = await takeTenantWorkPlace(tenant.tenantId);
-    place.release();
-  });
+  const placeMs = await timePlace();
   const quotaLimits = { ...limits, 'records.count': 1_000_000_000 };
   await quotaRefusal({ tenantId: tenant.tenantId, limits: quotaLimits }, 'records.count', 1);
   const quotaMs = await time(() =>
     quotaRefusal({ tenantId: tenant.tenantId, limits: quotaLimits }, 'records.count', 1),
   );
+
+  // The same for a portal user's `portal.me` on the tenant's portal host (T20CS01). No portal
+  // procedure has a quota, so there is no pre-check to time.
+  const visitor = `${unique('kl3-portal')}@example.test`;
+  await seedPortalUser({ tenantId: tenant.tenantId, email: visitor });
+  const portalHost = portalHostFor(tenant.subdomain);
+  const portalSession = await portalSignIn(visitor, portalHost);
+  const portalCalls = await interleaved(
+    portalApp({ rateStore: memoryRateStore() }),
+    portalApp({ rateStore: passThrough }),
+    portalHost,
+    portalSession.cookie,
+    'portal.me',
+  );
+  const portalChargeMs = await timeCharge(
+    portalHost,
+    'portal.me',
+    portalSession.cookie,
+    portalRateSubject({ kind: 'user', id: portalSession.portalUserId }),
+  );
+  const portalPlaceMs = await timePlace();
   return {
-    calls: onMs.length,
-    onP95: percentile(onMs, 0.95),
-    offP95: percentile(offMs, 0.95),
-    onP50: percentile(onMs, 0.5),
-    offP50: percentile(offMs, 0.5),
+    ...member,
     parts: {
       charge: percentile(chargeMs, 0.95),
       place: percentile(placeMs, 0.95),
       quota: percentile(quotaMs, 0.95),
     },
     partCalls: chargeMs.length,
-    notOk: other,
+    portal: {
+      ...portalCalls,
+      parts: {
+        charge: percentile(portalChargeMs, 0.95),
+        place: percentile(portalPlaceMs, 0.95),
+      },
+      partCalls: portalChargeMs.length,
+    },
   };
 }
 

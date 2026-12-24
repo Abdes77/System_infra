@@ -15,9 +15,11 @@
 // Every write is one `commitChange` whose `apply` re-reads the
 // portal settings row `for update` (the member API that switches the portal off runs in another
 // process, so only this read is current; the row lock serialises every start of the tenant, so
-// both counts hold under concurrent requests and in every process) and the user's row. The answer
+// both counts hold under concurrent requests and in every process) and the user's row. Both limits
+// count the codes issued, also those whose rows are gone (`ISSUED`, T20CS03). The answer
 // is always `{ challengeId }`, or the one refusal of the tenant's database, and never comes before
-// the floor, whatever the address.
+// the floor, whatever the address; its id is made before anything is read, because an id tells the
+// time it was made. The cap on database work is answered as for an unknown address or challenge.
 //
 // The verify (2.5 rule 4, 2.7): a malformed input or a code row the guarded read does not find
 // (unknown, another tenant's, used, expired, out of tries) writes nothing. Otherwise the
@@ -29,7 +31,13 @@
 // from `apply`, so its counted try is committed.
 import { createHash, randomInt } from 'node:crypto';
 import type { LocalizedText } from '@erp/config';
-import { commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
+import {
+  commitChange,
+  OUTBOX_SOURCE,
+  TenantBusyError,
+  type TenantDb,
+  type TenantWriteTx,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { scrubError } from '../adapters/scrub.ts';
 import { brandingOf } from '../branding.ts';
@@ -75,7 +83,7 @@ export interface StartSignInInput {
 }
 
 export interface StartSignInResult {
-  /** The code row's id when a code was made, else a fresh id. */
+  /** The code row's id when a code was made, else an id without a row. */
   challengeId: string;
 }
 
@@ -113,10 +121,40 @@ const underLimits = (c: Counts | undefined): boolean =>
   c.tenant_codes < PORTAL_TENANT_CODES_PER_HOUR;
 
 /**
+ * The codes of the last 60 minutes by the event each one wrote. A code row goes with its user's
+ * access (disabled, removed, given another address, the portal switched off), its event stays: by
+ * the rows alone a member who disables and enables a user would get them five more codes each time
+ * (T20CS03). Both outbox tables are read (`OUTBOX_SOURCE`); `$4`, an id older than any of these
+ * events, lets the key of the table find them.
+ */
+const ISSUED = `select
+    count(*) filter (where o.payload ->> 'portalUserId' = $2)::int as user_codes,
+    count(*)::int as tenant_codes
+  from ${OUTBOX_SOURCE} o
+  where o.tenant_id = $1::uuid and o.topic = $3 and o.id >= $4::uuid
+    and o.created_at > now() - interval '60 minutes'`;
+
+/** The least id of version 7 made at `ms`: ids are in the order of their time. */
+function firstIdAt(ms: number): string {
+  const time = Math.max(0, Math.floor(ms)).toString(16).padStart(12, '0');
+  return `${time.slice(0, 8)}-${time.slice(8)}-7000-8000-000000000000`;
+}
+
+/** Two hours: the hour counted, and an hour for a clock that differs from the database's. */
+const ISSUED_IDS_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * Whether the database cannot hold the text as it was sent (a NUL character, half a surrogate
+ * pair), so it is nobody's address.
+ */
+const unstorable = (value: string): boolean => value.includes('\u0000') || /\p{Cs}/u.test(value);
+
+/**
  * The portal user who may get a code, under both limits (no lock, no write); `StartRefused`:
  * nobody, or a limit is reached.
  */
 async function findCandidate(tx: TenantWriteTx, email: string): Promise<string> {
+  if (unstorable(email)) throw new StartRefused();
   const [user] = await tx.query<{ id: string }>(
     `select id from tenant.portal_users
       where tenant_id = $1::uuid and email = $2 and status in ('invited', 'active')`,
@@ -129,13 +167,17 @@ async function findCandidate(tx: TenantWriteTx, email: string): Promise<string> 
 }
 
 interface Issued {
-  challengeId: string;
   code: string;
   title: LocalizedText | null;
 }
 
 /** The checks and writes of the change, under the settings row's and the user's locks. */
-async function issue(tx: TenantWriteTx, portalUserId: string, email: string): Promise<Issued> {
+async function issue(
+  tx: TenantWriteTx,
+  challengeId: string,
+  portalUserId: string,
+  email: string,
+): Promise<Issued> {
   const [settings] = await tx.query<{ enabled: boolean; title: LocalizedText | null }>(
     `select enabled, title from tenant.portal_settings where tenant_id = $1::uuid for update`,
     [tx.tenantId],
@@ -149,7 +191,13 @@ async function issue(tx: TenantWriteTx, portalUserId: string, email: string): Pr
   if (user?.status !== 'invited' && user?.status !== 'active') throw new StartRefused();
   const [counts] = await tx.query<Counts>(COUNTS, [tx.tenantId, portalUserId]);
   if (!underLimits(counts)) throw new StartRefused();
-  const challengeId = newId();
+  const [issued] = await tx.query<Counts>(ISSUED, [
+    tx.tenantId,
+    portalUserId,
+    PORTAL_CODE_EVENT,
+    firstIdAt(Date.now() - ISSUED_IDS_MS),
+  ]);
+  if (!underLimits(issued)) throw new StartRefused();
   const code = newPortalCode();
   await tx.query(
     `insert into tenant.portal_codes (tenant_id, id, portal_user_id, code_hash, expires_at)
@@ -163,11 +211,21 @@ async function issue(tx: TenantWriteTx, portalUserId: string, email: string): Pr
         and created_at < now() - interval '24 hours'`,
     [tx.tenantId, portalUserId],
   );
-  return { challengeId, code, title: settings.title };
+  return { code, title: settings.title };
 }
 
-/** One `commitChange` that issues a code, or null when the transaction found a refusal. */
-async function commitCode(db: TenantDb, email: string, requestId: string): Promise<Issued | null> {
+/**
+ * One `commitChange` that issues a code, or null when the transaction found a refusal. Null too
+ * when the tenant's cap on database work refused it (T20CS03): the answer is then that of an
+ * unknown address, never a `429 TENANT_BUSY` (tenancy §7.4). The person asks again, as after a
+ * send that failed.
+ */
+async function commitCode(
+  db: TenantDb,
+  challengeId: string,
+  email: string,
+  requestId: string,
+): Promise<Issued | null> {
   // The user is found inside the transaction (`authorize`), before anything reads its id.
   const user = { kind: 'portal_user', id: '' };
   try {
@@ -179,12 +237,12 @@ async function commitCode(db: TenantDb, email: string, requestId: string): Promi
         user.id = await findCandidate(tx, email);
       },
       validate: async () => {},
-      apply: (tx) => issue(tx, user.id, email),
+      apply: (tx) => issue(tx, challengeId, user.id, email),
       audit: () => ({ portalUserId: user.id }),
       events: () => [{ topic: PORTAL_CODE_EVENT, payload: { portalUserId: user.id } }],
     });
   } catch (error) {
-    if (error instanceof StartRefused) return null;
+    if (error instanceof StartRefused || error instanceof TenantBusyError) return null;
     throw error;
   }
 }
@@ -208,17 +266,20 @@ export async function startSignIn(input: StartSignInInput): Promise<StartSignInR
     const left = input.minMs - (performance.now() - began);
     if (left > 0) await input.sleep(left);
   };
+  // One id for every address, made here: an id of version 7 holds its time, so one made after the
+  // floor for an unknown address and before it for a portal user told the two apart (T20CS03).
+  const challengeId = newId();
   const email = input.email.trim().toLowerCase();
   let issued: Issued | null;
   try {
-    issued = await commitCode(input.db, email, input.requestId);
+    issued = await commitCode(input.db, challengeId, email, input.requestId);
   } catch (error) {
     await floor();
     throw error;
   }
   if (issued === null) {
     await floor();
-    return { challengeId: newId() };
+    return { challengeId };
   }
   const send = input.send ?? sendPortalCode;
   const sending = (async () => {
@@ -240,7 +301,7 @@ export async function startSignIn(input: StartSignInInput): Promise<StartSignInR
   // The send runs while the floor is waited for, so a send that takes less than the floor adds
   // nothing to the answer's time.
   await Promise.all([sending, floor()]);
-  return { challengeId: issued.challengeId };
+  return { challengeId };
 }
 
 /** The audit action and event topic of a counted verify. */
@@ -430,7 +491,9 @@ export async function verifySignIn(input: VerifySignInInput): Promise<VerifySign
     if (!result.ok) return { ok: false };
     return result;
   } catch (error) {
-    if (error instanceof VerifyRefused) return { ok: false };
+    // The tenant's cap on database work refused the write: answered as an invented challenge, never
+    // `429 TENANT_BUSY` (T20CS03). No try was counted: the same code works again.
+    if (error instanceof VerifyRefused || error instanceof TenantBusyError) return { ok: false };
     throw error;
   }
 }

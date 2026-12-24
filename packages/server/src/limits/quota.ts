@@ -235,6 +235,33 @@ export interface QuotaRefusal {
 }
 
 /**
+ * What a limit that is reached does, the one rule of the quotas and the ceilings: `observe` counts
+ * `over.<key>` and lets the call pass (`null`); `enforce` answers the refusal.
+ */
+async function reached(ctx: QuotaContext, refusal: QuotaRefusal): Promise<QuotaRefusal | null> {
+  if (limitsMode(ctx.limits) === 'enforce') return refusal;
+  if (ctx.usage) void over({ usage: ctx.usage, tenantId: ctx.tenantId }, refusal.key);
+  else await over({ tenantId: ctx.tenantId }, refusal.key);
+  return null;
+}
+
+/**
+ * Whether one more may be added under the ceiling `key` when the caller counted `used` itself (from
+ * its own rows, not the measured usage): `null` when the key has no limit or `used` is under it.
+ * At or above it `observe` counts `over.<key>` and answers `null`; `enforce` answers the refusal.
+ * The caller makes the count and its write wait for each other.
+ */
+export async function ceilingRefusal(
+  ctx: QuotaContext,
+  key: string,
+  used: number,
+): Promise<QuotaRefusal | null> {
+  const limit = quotaLimit(ctx.limits, key);
+  if (limit === null || used < limit) return null;
+  return reached(ctx, { key, used, limit });
+}
+
+/**
  * Whether adding `add` to quota `key` would pass its limit: `null` when the quota has no value or
  * `used + add - 1 < limit`. Otherwise `observe` counts `over.<key>` and answers `null`; `enforce`
  * answers the refusal. An unknown key throws: a site naming a quota nobody defined is a bug.
@@ -250,12 +277,7 @@ export async function quotaRefusal(
   if (limit === null) return null;
   const used = usedOf(await (ctx.cache ?? processCache).usageNow(ctx.tenantId), quota);
   if (used + add - 1 < limit) return null;
-  if (limitsMode(ctx.limits) === 'observe') {
-    if (ctx.usage) void over({ usage: ctx.usage, tenantId: ctx.tenantId }, key);
-    else await over({ tenantId: ctx.tenantId }, key);
-    return null;
-  }
-  return { key, used, limit };
+  return reached(ctx, { key, used, limit });
 }
 
 /** `QUOTA_EXCEEDED` as an error of a procedure, for the oRPC handler to answer (402). */

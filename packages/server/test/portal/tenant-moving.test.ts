@@ -26,6 +26,7 @@ import { portalProcedures } from '../../src/portal/procedures.ts';
 import { portalImpl } from '../../src/portal/rpc.ts';
 import { PORTAL_CODES_PER_HOUR, PORTAL_START_MIN_MS } from '../../src/portal/signin.ts';
 import { portalApp, portalSignIn, seedPortalUser, type TestSession } from '../../src/testing.ts';
+import { fullBuckets } from './limits-support.ts';
 
 let tenantId = '';
 let host = '';
@@ -239,16 +240,21 @@ async function seenOf(res: Response) {
   return { status: res.status, headers, body: await res.text() };
 }
 
-/** An app whose floor is the production one and whose waits are written down, not waited. */
+/**
+ * An app whose floor is the production one and whose waits are written down, not waited. Its
+ * request buckets are full at every hit, so the `RateLimit-*` headers are compared like any other.
+ */
 function flooredApp() {
   const waits: number[] = [];
+  const { store, hits } = fullBuckets();
   const report = vi.fn();
   const app = portalApp({
     reportError: report,
     startMinMs: PORTAL_START_MIN_MS,
     sleep: async (ms) => void waits.push(ms),
+    rateStore: store,
   });
-  return { app, waits, report };
+  return { app, waits, report, hits };
 }
 
 /**
@@ -323,19 +329,20 @@ describe('the sign-in of a tenant that is moving tells nothing about an address'
   ] as const)(
     '%s: every well-formed start and verify gets the same 503 after the floor and writes nothing',
     async (state, movedTo) => {
-      const { app, waits, report } = flooredApp();
+      const { app, waits, report, hits } = flooredApp();
       expect((await me(app)).status).toBe(200);
       const before = await written();
       await setState(state, movedTo);
       const answers: [string, unknown][] = [];
       for (const [what, path, body] of requests) {
         waits.length = 0;
+        hits.length = 0;
         const began = performance.now();
         const res = await post(app, path, body(), null);
         const elapsed = performance.now() - began;
         await expectMoving(res.clone());
         answers.push([what, await seenOf(res)]);
-        expect([what, waits.length]).toEqual([what, 1]);
+        expect([what, waits.length, hits.length]).toEqual([what, 1, 1]);
         const [wait] = waits as [number];
         expect(wait).toBeLessThanOrEqual(PORTAL_START_MIN_MS);
         expect(wait).toBeGreaterThanOrEqual(PORTAL_START_MIN_MS - elapsed);
@@ -353,17 +360,18 @@ describe('the sign-in of a tenant that is moving tells nothing about an address'
   );
 
   it('a window that opens while the request runs refuses a known and an unknown address alike', async () => {
-    const { app, waits, report } = flooredApp();
+    const { app, waits, report, hits } = flooredApp();
     expect((await me(app)).status).toBe(200);
     const before = await written();
     const answers: [string, unknown][] = [];
     for (const [what, path, body] of requests) {
       await setState(null);
       waits.length = 0;
+      hits.length = 0;
       const res = await flipWhileWaiting('read_only', () => post(app, path, body(), null));
       await expectMoving(res.clone());
       answers.push([what, await seenOf(res)]);
-      expect([what, waits.length]).toEqual([what, 1]);
+      expect([what, waits.length, hits.length]).toEqual([what, 1, 1]);
     }
     const [, first] = answers[0] as [string, unknown];
     expect(answers).toEqual(answers.map(([what]) => [what, first]));

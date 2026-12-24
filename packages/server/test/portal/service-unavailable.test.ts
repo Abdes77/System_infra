@@ -15,6 +15,7 @@ import { portalHostFor } from '../../src/portal/domain.ts';
 import { portalImpl } from '../../src/portal/rpc.ts';
 import { PORTAL_START_MIN_MS } from '../../src/portal/signin.ts';
 import { portalApp, portalSignIn, seedPortalUser } from '../../src/testing.ts';
+import { fullBuckets } from './limits-support.ts';
 
 let tenant: Awaited<ReturnType<typeof createTestTenant>>;
 let host: string;
@@ -114,11 +115,14 @@ describe('SERVICE_UNAVAILABLE on the portal API', () => {
   // about an address than `TENANT_MOVING` does (tenant-moving.test.ts), and waits for the same floor.
   it('both sign-in steps answer a known and an unknown address or challenge alike, after the floor', async () => {
     const waits: number[] = [];
+    const { store, hits } = fullBuckets();
     const reported: { code?: string }[] = [];
     const app = portalApp({
       reportError: (error) => void reported.push(error as never),
       startMinMs: PORTAL_START_MIN_MS,
       sleep: async (ms) => void waits.push(ms),
+      // Full at every hit, so the `RateLimit-*` headers are compared like any other.
+      rateStore: store,
     });
     const started = await app.fetch(request('POST portal/signin/start', { email }));
     const { challengeId } = (await started.json()) as { challengeId: string };
@@ -131,6 +135,7 @@ describe('SERVICE_UNAVAILABLE on the portal API', () => {
       ['POST portal/signin/verify', { challengeId: newId(), code: '123456' }],
     ] as const) {
       waits.length = 0;
+      hits.length = 0;
       reported.length = 0;
       const began = performance.now();
       const res = await app.fetch(request(route, body));
@@ -139,6 +144,7 @@ describe('SERVICE_UNAVAILABLE on the portal API', () => {
       answers.push({ status: res.status, headers, body: await res.clone().text() });
       await expectUnavailable(res, reported);
       expect(waits).toHaveLength(1);
+      expect(hits).toHaveLength(1);
       expect(waits[0]).toBeLessThanOrEqual(PORTAL_START_MIN_MS);
       expect(waits[0]).toBeGreaterThanOrEqual(PORTAL_START_MIN_MS - elapsed);
     }
