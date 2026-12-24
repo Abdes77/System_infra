@@ -307,6 +307,9 @@ describe('no record data in a staff answer', () => {
       'finder.catalogue.activate': { release: '2000-01-01.0', reason: 'sentinel test' },
       'finder.changes.list': {},
       'finder.changes.undo': { id: newId(), reason: 'sentinel test' },
+      'finder.removals.list': {},
+      // Refused too: a dataset without the id in it.
+      'finder.removals.add': { source: 'meta', reason: 'sentinel test' },
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter((p) => p !== EXPORT);
@@ -412,8 +415,16 @@ describe('no record data in a staff answer', () => {
     for (const name of ['finder.catalogue.activate', 'finder.changes.undo']) {
       expect(refusal(name), name).toMatchObject({ status: 404, code: 'NOT_FOUND' });
     }
+    expect(refusal('finder.removals.add')).toMatchObject({
+      status: 422,
+      data: issue('recordId', 'required'),
+    });
     expect(succeeded).toEqual(
-      expect.arrayContaining(['finder.catalogue.list', 'finder.changes.list']),
+      expect.arrayContaining([
+        'finder.catalogue.list',
+        'finder.changes.list',
+        'finder.removals.list',
+      ]),
     );
 
     // The export is the one answer with record data: the archive holds the sentinel.

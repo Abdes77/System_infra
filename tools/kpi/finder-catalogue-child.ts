@@ -5,7 +5,8 @@
 //   prepare  writes the invented release as Parquet and makes a database; the parent drops it
 //   import   one `runImport`; a line `point <name> <country>` for each step every run comes by
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { mkdirSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { gunzipSync } from 'node:zlib';
@@ -233,9 +234,16 @@ async function search(config: SearchConfig) {
       await new Promise((resolve) => setTimeout(resolve, storeMs));
       return bytes;
     };
+    // What the platform's record answers: the hashes the import noted, and nothing taken out.
+    const index: Record<string, string> = {};
+    for (const country of readdirSync(join(folder, 'p/finder/places', INVENTED_RELEASE)))
+      index[country] = createHash('sha256')
+        .update(readFileSync(join(folder, indexFileKey(INVENTED_RELEASE, country))))
+        .digest('hex');
     return createCatalogueReader({
       store: { readShared },
-      activeRelease: async () => INVENTED_RELEASE,
+      inUse: async () => ({ release: INVENTED_RELEASE, index }),
+      removed: async () => [],
     });
   };
   const timed = <A>(work: () => Promise<A>) =>

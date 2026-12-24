@@ -20,6 +20,7 @@ import { packCountry } from '../country-index.mjs';
 import { OPEN_COUNTRIES, runImport } from '../import.mjs';
 import { inventedRows } from '../invented/rows.mjs';
 import { FinderBusyError, FinderLockLostError } from '../lock.mjs';
+import { NO_REMOVALS } from '../removals.mjs';
 import { openFinderStore } from '../store.mjs';
 import { DATABASE_TIMEOUT_MS, type OwnDatabase, ownDatabase } from './database.ts';
 import {
@@ -90,6 +91,14 @@ function gate() {
 
 const stateOf = async (release = RELEASE) => (await rowOf(admin, release))?.state;
 const pathOf = (key: string) => join(dir, key);
+/** For the reader: the release with the hashes its row holds, and nobody taken out. */
+async function inUseAs(release: string) {
+  const { countries } = (await rowOf(admin, release)) as Row;
+  const index = Object.fromEntries(
+    Object.entries(countries).map(([country, entry]) => [country, entry.index]),
+  );
+  return { inUse: async () => ({ release, index }), removed: async () => [] };
+}
 const notReady = () =>
   expect(activate(admin, RELEASE, IN_USE)).rejects.toThrow('CATALOGUE_NOT_READY');
 
@@ -138,6 +147,7 @@ describe('a whole import', () => {
         files: own.length,
         packedBytes: own.reduce((sum, key) => sum + readFileSync(pathOf(key)).length, 0),
         index: files[indexFileKey(RELEASE, country)],
+        removals: NO_REMOVALS.digest,
       });
       // Its index comes last.
       expect(uploads.filter((key) => own.includes(key)).at(-1)).toBe(
@@ -158,7 +168,7 @@ describe('a whole import', () => {
     const { report } = await run();
     const reader = createCatalogueReader({
       store: createLocalObjectStore(dir),
-      activeRelease: async () => RELEASE,
+      ...(await inUseAs(RELEASE)),
     });
     const whole = (country: string) => ({
       country,
@@ -615,7 +625,7 @@ describe('a file on its way when the lock is lost, which lands after another run
     expect({ ...now, [late]: files[late] }).toEqual(files);
     const reader = createCatalogueReader({
       store: createLocalObjectStore(dir),
-      activeRelease: async () => RELEASE,
+      ...(await inUseAs(RELEASE)),
     });
     const country = late.split('/').at(-2) as string;
     const place = { country, region: null, city: null, postalPrefix: null, radiusKm: null };
@@ -637,6 +647,7 @@ describe('memory', () => {
       import { connect } from './packages/db/src/migrate.ts';
       import { indexBuilder } from './tools/finder/country-index.mjs';
       import { runImport } from './tools/finder/import.mjs';
+      import { DATABASE_FILE } from './tools/finder/store.mjs';
       import { cutSquares, packSquare, squareEntry, tileOf } from './tools/finder/squares.mjs';
       import { squareFileKey } from './packages/server/src/finder/catalogue/format.ts';
 
@@ -691,13 +702,19 @@ describe('memory', () => {
       // would not show a run that collects them.
       const facts = new Map();
       let index = null;
+      let marker = null;
       let sent = 0;
       let held = 0;
       const given = [];
       const store = {
         head: async (key) => facts.get(key) ?? null,
-        get: async () => index,
+        get: async (key) => (key === DATABASE_FILE ? marker : index),
+        isEmpty: async () => true,
         put: async (key, bytes, sha256) => {
+          if (key === DATABASE_FILE) {
+            marker = bytes;
+            return;
+          }
           facts.set(key, { size: bytes.length, sha256 });
           if (key.endsWith('/index.json.gz')) index = bytes;
           sent += bytes.length;

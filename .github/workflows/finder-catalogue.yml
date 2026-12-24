@@ -2,7 +2,10 @@
 # "places", into the file bucket. It runs by itself after the publisher's monthly release and by
 # hand. Until the four secrets of the first step are set (docs/HUMAN_TODO.md, 39.TLFC-1) that step
 # names what is missing and nothing else runs. The workflow only imports and cleans: putting a
-# release into use is left to staff. tools/finder/test/workflow.test.ts holds its rules.
+# release into use is left to staff. It holds no address of the database's owner: the one it has signs
+# in as erp_finder_import, which may note a release and nothing else, and the command refuses any other;
+# it also refuses a key of the bucket that reaches a tenant's file (docs/RUNBOOK.md, "The catalogue of
+# businesses"). tools/finder/test/workflow.test.ts holds its rules.
 name: finder-catalogue
 
 on:
@@ -47,10 +50,10 @@ jobs:
           FINDER_S3_BUCKET: ${{ secrets.FINDER_S3_BUCKET }}
           FINDER_S3_ACCESS_KEY_ID: ${{ secrets.FINDER_S3_ACCESS_KEY_ID }}
           FINDER_S3_SECRET_ACCESS_KEY: ${{ secrets.FINDER_S3_SECRET_ACCESS_KEY }}
-          MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+          FINDER_IMPORT_DATABASE_URL: ${{ secrets.FINDER_IMPORT_DATABASE_URL }}
         run: |
           missing=""
-          for name in FINDER_S3_BUCKET FINDER_S3_ACCESS_KEY_ID FINDER_S3_SECRET_ACCESS_KEY MIGRATOR_PLATFORM_DATABASE_URL; do
+          for name in FINDER_S3_BUCKET FINDER_S3_ACCESS_KEY_ID FINDER_S3_SECRET_ACCESS_KEY FINDER_IMPORT_DATABASE_URL; do
             if [ -z "${!name}" ]; then
               echo "$name is not set"
               missing="yes"
@@ -62,13 +65,14 @@ jobs:
             echo "The import of the catalogue is skipped"
           fi
 
-      - uses: actions/checkout@v4
+      # Pinned to the commits that `@v4` of each stood for on 24 December 2026.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.gate.outputs.run == 'true'
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         if: steps.gate.outputs.run == 'true'
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.gate.outputs.run == 'true'
         with:
           node-version: 22
@@ -88,8 +92,7 @@ jobs:
           FINDER_S3_REGION: ${{ secrets.FINDER_S3_REGION || 'eu-central-1' }}
           FINDER_S3_ACCESS_KEY_ID: ${{ secrets.FINDER_S3_ACCESS_KEY_ID }}
           FINDER_S3_SECRET_ACCESS_KEY: ${{ secrets.FINDER_S3_SECRET_ACCESS_KEY }}
-          MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
-          MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+          FINDER_IMPORT_DATABASE_URL: ${{ secrets.FINDER_IMPORT_DATABASE_URL }}
           RELEASE: ${{ inputs.release || 'latest' }}
           COUNTRIES: ${{ inputs.countries }}
           CLEAN: ${{ inputs.clean }}

@@ -11,6 +11,10 @@
 //     the first of them is written and put in after the last;
 //   - `ready` is written only after every file of every open country was looked at in the store.
 //
+// The businesses staff took out (removals.mjs) are read once, under the lock, and left out. So the same
+// release with the same list gives the same bytes: a run that goes on with a longer list writes again
+// what changed, which the hashes tell, and a country that was made with another list does not count.
+//
 // Nothing here activates a release.
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
@@ -22,19 +26,22 @@ import {
   regionPartKey,
   squareFileKey,
 } from '../../packages/server/src/finder/catalogue/format.ts';
+import { checkOwner } from './bucket-owner.mjs';
 import { FinderLockLostError, lockWatch, withFinderLock } from './lock.mjs';
 import { OPEN_COUNTRIES } from './measure.mjs';
 import { openRelease } from './release.mjs';
+import { readRemovals } from './removals.mjs';
 
 export { OPEN_COUNTRIES };
 
 /** @typedef {import('../../packages/server/src/finder/catalogue/format.ts').IndexFile} IndexFile */
 /** @typedef {import('./release.mjs').Report} ReleaseReport */
 /**
- * What the row holds of a country whose files are whole; `index` is the SHA-256 of `index.json.gz`.
+ * What the row holds of a country whose files are whole; `index` is the SHA-256 of `index.json.gz`,
+ * `removals` the digest of the list of removed businesses it was made with.
  * @typedef {{
  *   places: number, withSite: number, withPhone: number, files: number, packedBytes: number,
- *   index: string,
+ *   index: string, removals: string,
  * }} CountryEntry
  */
 /** @typedef {{ country: string, key: string, found: 'missing' | 'changed' }} BrokenFile */
@@ -64,6 +71,7 @@ const KINDS = ['square', 'region', 'postal', 'city', 'index'];
 export const IMPORT_POINTS = [
   'locked',
   'row',
+  'marked',
   'opened',
   'country',
   'entry-removed',
@@ -161,7 +169,7 @@ async function ask(held, text, values) {
 }
 
 /** The row of the release: what is in it, and the one way it is written. */
-async function openRow(held, release, openCountries) {
+async function openRow(held, release, openCountries, digest) {
   const [row] = await ask(
     held,
     `select countries, measured, cleaned_at is not null as cleaned
@@ -169,10 +177,13 @@ async function openRow(held, release, openCountries) {
     [release],
   );
   // The files of a cleaned release are gone, and a country that is no longer open is not looked at.
+  // One that was made with another list may hold a business that is on it by now.
+  const counts = (country) =>
+    !row?.cleaned &&
+    openCountries.includes(country) &&
+    row?.countries?.[country]?.removals === digest;
   const kept = (byCountry = {}) =>
-    Object.fromEntries(
-      row?.cleaned ? [] : Object.entries(byCountry).filter(([c]) => openCountries.includes(c)),
-    );
+    Object.fromEntries(Object.entries(byCountry).filter(([country]) => counts(country)));
   /** @type {Record<string, CountryEntry>} */
   const entries = kept(row?.countries);
   const measured = kept(row?.measured);
@@ -205,10 +216,12 @@ async function openRow(held, release, openCountries) {
 
 /**
  * Imports `countries` of a release. The answer is `ready` when every open country is complete,
- * otherwise `importing`, and the report says what is missing: runs for some countries add up.
+ * otherwise `importing`, and the report says what is missing: runs for some countries add up, as long
+ * as the list of removed businesses stays the same.
  *
  * Throws `FinderBusyError` when another run holds the lock, and with the message `CATALOGUE_LOCKED`
- * when the release is in use or was; both before anything is written. After any other error the
+ * when the release is in use or was, and an error when the files there are not known to be of this
+ * database (bucket-owner.mjs); all before anything is written. After any other error the
  * release stays `importing`, and the same call goes on from there.
  *
  * @param {{
@@ -224,7 +237,7 @@ async function openRow(held, release, openCountries) {
  *   open?: (options: Parameters<typeof openRelease>[0]) => Promise<Pick<
  *     Awaited<ReturnType<typeof openRelease>>, 'files' | 'report' | 'close'>>,
  * }} options `source` as in `openRelease`: a folder, without it the public bucket. `sql` from
- *   `connect` of `@erp/db`, as the owner of the tables. `onPoint` and `open` are for tests.
+ *   `connect` of `@erp/db`, as `erp_finder_import` or as the owner of the tables. `onPoint` and `open` are for tests.
  * @returns {Promise<{ state: 'importing' | 'ready', report: ImportReport }>}
  */
 export async function runImport({
@@ -249,9 +262,17 @@ export async function runImport({
   return withFinderLock(sql, async (held) => {
     const watch = lockWatch(held);
     await onPoint('locked');
-    const row = await openRow(held, release, openCountries);
+    const asked = (text) => ask(held, text);
+    const owner = await checkOwner({ store, ask: asked });
+    const removed = await readRemovals(asked);
+    const row = await openRow(held, release, openCountries, removed.digest);
     await row.put('importing');
     await onPoint('row');
+    if (!owner.marked) {
+      await watch();
+      await owner.mark();
+    }
+    await onPoint('marked');
 
     /** @type {ImportReport} */
     const report = { release, countries: {}, missing: [], broken: [] };
@@ -261,6 +282,7 @@ export async function runImport({
       countries,
       workDir,
       memoryLimit: MEMORY_LIMIT,
+      removed,
       log,
     });
     try {
@@ -279,6 +301,7 @@ export async function runImport({
           release,
           country,
           read,
+          removals: removed.digest,
           onPoint,
         });
         await onPoint('entry-before', country);
@@ -304,7 +327,7 @@ export async function runImport({
 }
 
 /** Sends the files of one country that are not there yet. One file is held at a time. */
-async function writeCountry({ opened, store, watch, release, country, read, onPoint }) {
+async function writeCountry({ opened, store, watch, release, country, read, removals, onPoint }) {
   const written = { uploaded: 0, skipped: 0 };
   let packedBytes = 0;
   let index = null;
@@ -346,6 +369,7 @@ async function writeCountry({ opened, store, watch, release, country, read, onPo
     files: uploaded + skipped,
     packedBytes,
     index,
+    removals,
   };
   return { ...written, entry };
 }

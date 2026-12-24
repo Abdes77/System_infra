@@ -7,6 +7,7 @@ import {
   cityPartFile,
   indexFile,
   postalPartFile,
+  type ReleaseInUse,
   regionPartFile,
   type WantedFile,
 } from './files.ts';
@@ -271,7 +272,7 @@ const partsBeginning = (parts: readonly IndexPart[], prefix: string): number[] =
  */
 export async function areaOf(
   files: CatalogueFiles,
-  release: string,
+  inUse: ReleaseInUse,
   place: FinderPlace,
 ): Promise<Area> {
   checkPlace(place);
@@ -281,7 +282,7 @@ export async function areaOf(
     asked.push(wanted.key);
     return files.readFile(wanted);
   };
-  const index = await read(indexFile(release, country));
+  const index = await read(indexFile(inUse, country));
 
   const found = (parts: AreaPart[], squares: number[], sameName = 0): Area => {
     const tests = parts.map(testOf);

@@ -4,14 +4,19 @@
 // error of the contract. A change and its `platform.staff_audit` row commit together or not at all.
 //
 // `changes.undo` passes the gate with `advertising.read`; who may undo is decided by the kind of the
-// change (`FINDER_CHANGE_KINDS`), inside the transaction that reads it.
+// change (`FINDER_CHANGE_KINDS`), read from its row before anything is asked of the store.
 import type { FinderCatalogueRelease } from '@erp/api-contract-admin';
 import { authDb } from '@erp/db';
 import {
   activateCatalogue,
+  addRemoval,
+  CatalogueFilesError,
+  checkCatalogueFiles,
   FinderCursorError,
   finderChangeKind,
   listFinderChanges,
+  listRemovals,
+  RemovalExistsError,
   undoFinderChange,
 } from '../finder/index.ts';
 import { impl } from './base.ts';
@@ -26,6 +31,7 @@ const KIND = /^[a-z][a-z_]{1,39}$/;
 
 const MAX_RELEASES = 60;
 const CHANGES_PAGE = 50;
+const REMOVALS_PAGE = 50;
 const MIN_REASON = 3;
 const MAX_REASON = 500;
 
@@ -117,16 +123,19 @@ export const finderCatalogueActivate = impl.finder.catalogue.activate.handler(
       ...reasonIssues(reason),
     ]);
     try {
+      const checked = await checkCatalogueFiles(release);
       return await authDb('admin').transaction(async (tx) => {
-        const { previous } = await activateCatalogue(tx, {
-          release,
-          reason,
-          by: context.staff.staffId,
-        });
+        const { previous } = await activateCatalogue(
+          tx,
+          { release, reason, by: context.staff.staffId },
+          checked,
+        );
         await context.audit.record(tx, { target: 'finder:catalogue', detail: { previous } });
         return { release, previous };
       });
     } catch (error) {
+      if (error instanceof CatalogueFilesError)
+        refuse(errors, [{ path: 'release', code: 'files_changed' }]);
       switch (refusalOf(error)) {
         case 'CATALOGUE_NOT_FOUND':
           throw notFound(errors);
@@ -136,6 +145,70 @@ export const finderCatalogueActivate = impl.finder.catalogue.activate.handler(
         case 'CATALOGUE_CHANGED':
           throw conflict(errors, 'changed_since');
       }
+      throw error;
+    }
+  },
+);
+
+// ---- businesses taken out ----
+
+const lengthOf = (text: string): number => [...text].length;
+/** The bounds of `platform.finder_removals` (3902). */
+const MAX_LENGTH = { placeId: 200, source: 100, recordId: 500 } as const;
+
+/**
+ * An id has no space in it, so that a name or an address typed here by mistake is refused and not
+ * stored; a dataset may have one. Control characters and characters nobody sees (Cf: a zero width
+ * space that was copied along) are in none: such an id would be stored and hide nothing.
+ */
+function idIssues(path: keyof typeof MAX_LENGTH, value: string | null): Issue[] {
+  if (value === null) return [];
+  if (lengthOf(value) > MAX_LENGTH[path]) return [{ path, code: 'too_long' }];
+  // A lone half of a character (Cs) could not be stored as it is.
+  const wrong = path === 'source' ? /[\p{Cc}\p{Cf}\p{Cs}]/u : /[\s\p{Cc}\p{Cf}\p{Cs}]/u;
+  return wrong.test(value) ? [{ path, code: 'invalid_id' }] : [];
+}
+
+export const finderRemovalsList = impl.finder.removals.list.handler(async ({ input, errors }) => {
+  try {
+    return await listRemovals({ cursor: input.cursor ?? null, limit: REMOVALS_PAGE });
+  } catch (error) {
+    if (error instanceof FinderCursorError) {
+      refuse(errors, [{ path: 'cursor', code: 'invalid_cursor' }]);
+    }
+    throw error;
+  }
+});
+
+export const finderRemovalsAdd = impl.finder.removals.add.handler(
+  async ({ input, errors, context }) => {
+    const given = (value: string | undefined): string | null => value?.trim() || null;
+    const place = {
+      placeId: given(input.placeId),
+      source: given(input.source),
+      recordId: given(input.recordId),
+    };
+    const reason = input.reason.trim();
+    const { placeId, source, recordId } = place;
+    refuse(errors, [
+      ...(placeId === null && source === null && recordId === null
+        ? [{ path: 'placeId', code: 'required' }]
+        : []),
+      ...(source === null && recordId !== null ? [{ path: 'source', code: 'required' }] : []),
+      ...(source !== null && recordId === null ? [{ path: 'recordId', code: 'required' }] : []),
+      ...idIssues('placeId', placeId),
+      ...idIssues('source', source),
+      ...idIssues('recordId', recordId),
+      ...reasonIssues(reason),
+    ]);
+    try {
+      return await authDb('admin').transaction(async (tx) => {
+        const added = await addRemoval(tx, { ...place, reason, by: context.staff.staffId });
+        await context.audit.record(tx, { target: `finder:removal:${added.id}` });
+        return added;
+      });
+    } catch (error) {
+      if (error instanceof RemovalExistsError) throw conflict(errors, 'already_removed');
       throw error;
     }
   },

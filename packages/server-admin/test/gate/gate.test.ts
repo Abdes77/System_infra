@@ -161,6 +161,8 @@ describe('the gate', () => {
       'finder.catalogue.list',
       'finder.changes.list',
       'finder.changes.undo',
+      'finder.removals.add',
+      'finder.removals.list',
       'fleet.health',
       'fleet.overview',
       'isolation.checks',

@@ -2,9 +2,12 @@
 // files of the releases nobody can go back to (autobuild/SPEC.md Q39.202). A person runs it, or the
 // monthly workflow. It never puts a release in use and never asks a question.
 //
-// It signs in as the owner of the tables, with the settings of `pnpm db:migrate`, and writes the
-// files with the key of `FINDER_S3_*` (store.mjs). What it prints holds no address and no key: of an
-// error that carries a code only the code is told, because the driver's message can name the host.
+// It signs in with `FINDER_IMPORT_DATABASE_URL`, as the role `erp_finder_import`, which may note a
+// release and nothing else (migration 3902); on a hosted run there is no other way. Only for a database
+// of this machine it takes the owner of the tables, with the settings of `pnpm db:migrate`. It writes
+// the files with the key of `FINDER_S3_*` (store.mjs), once the bucket has refused that key a tenant's
+// file. What it prints holds no address and no key: of an error that carries a code only the code is
+// told, because the driver's message can name the host. Names of the release go through names.mjs.
 //
 // Exit code: 0 done, 1 refused or failed, 2 usage.
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -16,7 +19,9 @@ import { isMain } from '../kpi/lib.mjs';
 import { cleanReleases, releasesToClean } from './clean.mjs';
 import { OPEN_COUNTRIES, runImport } from './import.mjs';
 import { FinderBusyError } from './lock.mjs';
+import { cleanName } from './names.mjs';
 import { latestRelease, openRelease } from './release.mjs';
+import { readRemovals } from './removals.mjs';
 import { openFinderStore } from './store.mjs';
 
 /** @typedef {import('./import.mjs').ImportReport} ImportReport */
@@ -56,6 +61,12 @@ const RELEASE = /^20\d\d-\d\d-\d\d\.\d{1,3}$/;
 /** Takes up to 12 GB while a release is read; always the same, so that a killed run is tidied up. */
 const WORK_DIR = '.tmp/finder-import';
 const BROKEN_SHOWN = 20;
+/** Of a line that is no name: an error, or what a release says while it is read. */
+const LINE_LENGTH = 500;
+
+const ADDRESS = 'FINDER_IMPORT_DATABASE_URL';
+const OWNERS_ADDRESS = 'MIGRATOR_PLATFORM_DATABASE_URL';
+const IMPORT_ROLE = 'erp_finder_import';
 
 const LOCKED = 'the release is in use, or was and may be again; it is not imported anew';
 
@@ -117,25 +128,21 @@ function parse(argv, openCountries) {
 
 // ---------- what is said ----------
 
-const withoutAddress = (text) => text.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '(address)');
+const cleanLine = (text) => cleanName(text, LINE_LENGTH);
 
 /** Why something failed, in one line that names no address. */
 function reasonOf(error) {
-  if (error instanceof PoolerUrlError)
-    return 'MIGRATOR_PLATFORM_DATABASE_URL is the address of a pooler; the direct one is needed';
   const message = String(error?.message ?? 'unknown error').split('\n')[0];
   if (message === 'CATALOGUE_LOCKED') return LOCKED;
   // P0001: raised by name in our own functions.
   if (error?.code === 'P0001' && /^[A-Z_]+$/.test(message)) return message;
   const code = error?.code ?? error?.cause?.code;
   if (code !== undefined) return `failed with ${code}`;
-  return withoutAddress(message);
+  return cleanLine(message);
 }
 
 const number = (n) => n.toLocaleString('en-US');
 const sum = (list) => list.reduce((all, n) => all + n, 0);
-/** A name from the release: one line, and nothing Markdown reads as its own. */
-const plain = (name) => name.replace(/[\s\p{C}|<>[\]`*]+/gu, ' ').trim();
 /** The first `names` columns are texts, the others figures. */
 const table = (head, rows, names = 1) =>
   [head, head.map((_, i) => (i < names ? '---' : '---:')), ...rows]
@@ -159,10 +166,14 @@ function readReport(countries) {
     if (read.kept === 0) attention.push(`ATTENTION: ${country} has no place in this release`);
     for (const [name, rows] of Object.entries(read.unknownDatasets))
       attention.push(
-        `ATTENTION: ${country}: the dataset ${plain(name)} is unknown, rows left out: ${number(rows)}`,
+        `ATTENTION: ${country}: the dataset ${cleanName(name)} is unknown, rows left out: ${number(rows)}`,
+      );
+    for (const [name, rows] of Object.entries(read.otherLicences))
+      attention.push(
+        `ATTENTION: ${country}: not the licence on the list (${cleanName(name)}), rows left out: ${number(rows)}`,
       );
     for (const [name, places] of Object.entries(read.unmapped))
-      unmapped.push([country, plain(name), number(places)]);
+      unmapped.push([country, cleanName(name), number(places)]);
   }
 
   const parts = [
@@ -239,44 +250,78 @@ function failedReport({ release, countries, finished, why }) {
 // ---------- what is done ----------
 
 /** Whether the server is on this machine. The driver takes `?host=` before the host of the address. */
-function isLocal(platformUrl) {
-  if (!URL.canParse(platformUrl)) refuse('MIGRATOR_PLATFORM_DATABASE_URL is not a valid address');
+function isLocal(platformUrl, name) {
+  if (!URL.canParse(platformUrl)) refuse(`${name} is not a valid address`);
   const { hostname, searchParams } = new URL(platformUrl);
   const host = searchParams.get('host') || hostname;
   return /^(|localhost|127\.[\d.]+|0\.0\.0\.0|\[?::1\]?|\/.*)$/i.test(host);
 }
 
-/** The address of the database and the store that belongs to it; `store` is null for a dry run. */
+/**
+ * The address of the database, the variable it is from, and the store that belongs to it; `store` is
+ * null for a dry run. The owner's address is only looked at for a database of this machine.
+ */
 function settings({ target, dryRun }, env, { client, store }) {
-  const dbEnv = commandEnv(target, env);
-  const bucket = Boolean(env.FINDER_S3_BUCKET?.trim());
+  const read = (name) => (env[name] ?? '').trim();
+  const bucket = read('FINDER_S3_BUCKET') !== '';
+  const production = ['NODE_ENV', 'APP_ENV'].some(
+    (name) => read(name).toLowerCase() === 'production',
+  );
   // Which release is in use stands in the database. The rows of a local set say nothing about the
   // bucket: by them the files that are in use there could be removed.
-  if (dbEnv !== env && bucket)
+  if (target !== undefined && (bucket || production))
     refuse(
-      'FINDER_S3_BUCKET is set, but the database would be a local set: ' +
-        'set MIGRATOR_PLATFORM_DATABASE_URL and leave --target out, or unset the bucket',
+      `${bucket ? 'FINDER_S3_BUCKET is set' : 'This is production'}, but --target is a local set: ` +
+        `set ${ADDRESS} and leave --target out${bucket ? ', or unset the bucket' : ''}`,
     );
-  const { platformUrl } = loadDbEnv('migrator', dbEnv);
-  const local = isLocal(platformUrl);
+  const own = target === undefined ? read(ADDRESS) : '';
+  const missing = `${ADDRESS} is missing: the direct address of ${IMPORT_ROLE}, the only one for a hosted database`;
+  if (own === '' && (bucket || production)) refuse(missing);
+  const name = own === '' ? OWNERS_ADDRESS : ADDRESS;
+  const platformUrl = own || loadDbEnv('migrator', commandEnv(target, env)).platformUrl;
+  const local = isLocal(platformUrl, name);
   // The same when the address itself is of this machine. Only a test's stand-in may be beside it.
   if (bucket && local && !client)
     refuse(
-      'FINDER_S3_BUCKET is set, but MIGRATOR_PLATFORM_DATABASE_URL is an address of this machine: ' +
+      `FINDER_S3_BUCKET is set, but ${name} is an address of this machine: ` +
         'set the one of the hosted database, or unset the bucket',
     );
-  if (dryRun) return { platformUrl, store: null };
   // And the other way round: a hosted database would call files ready that lie on this machine.
-  if (!bucket && !local) refuse('FINDER_S3_BUCKET is missing, and the database is not a local one');
-  return { platformUrl, store: store ?? openFinderStore(env, { client }) };
+  if (!dryRun && !bucket && !local)
+    refuse('FINDER_S3_BUCKET is missing, and the database is not a local one');
+  if (own === '' && !local) refuse(missing);
+  return { platformUrl, name, store: dryRun ? null : (store ?? openFinderStore(env, { client })) };
+}
+
+/** The connection; not that of a pooler, and with `ADDRESS` only of the role that is meant. */
+async function signIn({ platformUrl, name }, open) {
+  let sql;
+  try {
+    sql = open(platformUrl);
+  } catch (error) {
+    if (error instanceof PoolerUrlError)
+      refuse(`${name} is the address of a pooler; the direct one is needed`);
+    throw error;
+  }
+  if (name !== ADDRESS) return sql;
+  try {
+    const [who] = await sql.unsafe('select session_user::text as name');
+    // The owner's address put there by mistake would work, with all its rights.
+    if (who?.name !== IMPORT_ROLE)
+      refuse(`${name} signs in as another role than ${IMPORT_ROLE}; nothing was done`);
+    return sql;
+  } catch (error) {
+    await sql.end({ timeout: 5 });
+    throw error;
+  }
 }
 
 /** Reads and counts, in a folder of its own, because it holds no lock. */
-async function countOnly({ release, countries, source, log, open, workDir }) {
+async function countOnly({ release, countries, source, removed, log, open, workDir }) {
   mkdirSync(workDir, { recursive: true });
   const folder = mkdtempSync(join(workDir, 'dry-run-'));
   try {
-    const opened = await open({ release, source, countries, workDir: folder, log });
+    const opened = await open({ release, source, countries, workDir: folder, removed, log });
     try {
       const read = {};
       for (const country of countries) read[country] = { read: await opened.report(country) };
@@ -308,14 +353,25 @@ async function importOnce({ wanted, sql, store, log, error, seams }) {
   }
   if (!row?.cleaned && ['active', 'old'].includes(row?.state)) refuse(LOCKED);
 
-  const progress = (line) => log(withoutAddress(line));
+  const progress = (line) => log(cleanLine(line));
   if (dryRun) {
-    const read = await countOnly({ release, countries, source, log: progress, open, workDir });
+    const removed = await readRemovals((text) => sql.unsafe(text));
+    const read = await countOnly({
+      release,
+      countries,
+      source,
+      removed,
+      log: progress,
+      open,
+      workDir,
+    });
     log(
       [`# Catalogue ${release}`, 'dry run: nothing was written', ...readReport(read)].join('\n\n'),
     );
     return 0;
   }
+
+  await store.proveLimits();
 
   /** Prints the report and writes the file that is wanted; false when that failed. */
   const tell = (report) => {
@@ -360,6 +416,7 @@ async function importOnce({ wanted, sql, store, log, error, seams }) {
 
 async function clean({ dryRun, sql, store, log }) {
   if (!dryRun) {
+    await store.proveLimits();
     const cleaned = await cleanReleases({ sql, store, log });
     if (cleaned.length === 0) log('no release to remove');
     return 0;
@@ -397,14 +454,14 @@ export async function placesImport({
 }) {
   const wanted = parse(argv, seams.openCountries ?? OPEN_COUNTRIES);
   if ('wrong' in wanted) {
-    error(`finder:import: ${withoutAddress(wanted.wrong)}`);
+    error(`finder:import: ${cleanLine(wanted.wrong)}`);
     error(USAGE);
     return 2;
   }
   let sql;
   try {
-    const { platformUrl, store } = settings(wanted, env, seams);
-    sql = (seams.connect ?? connect)(platformUrl);
+    const { store, ...address } = settings(wanted, env, seams);
+    sql = await signIn(address, seams.connect ?? connect);
     return wanted.clean
       ? await clean({ dryRun: wanted.dryRun, sql, store, log })
       : await importOnce({ wanted, sql, store, log, error, seams });

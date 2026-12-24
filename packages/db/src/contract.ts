@@ -8,7 +8,8 @@ export type Row = Record<string, unknown>;
 /**
  * The four database roles: `erp_client`, `erp_admin`, `erp_migrator` and `erp_dispatch`
  * (tenancy.md §1). `dispatch` reaches only schemas `jobs` and `pgboss` of a tenant database
- * (§1.8): no tenant data, no platform database.
+ * (§1.8): no tenant data, no platform database. A fifth login role, `erp_finder_import` (§1.10), is
+ * not one of these: only the import of the place catalogue (`tools/finder`) signs in as it.
  */
 export type DbRole = 'client' | 'admin' | 'migrator' | 'dispatch';
 
@@ -496,6 +497,17 @@ export interface PlatformApi {
    * null when none is (track TLFC, migration 3900). The same for every tenant.
    */
   finder_catalogue_active(): Promise<string | null>;
+  /**
+   * The release in use and, by country, the SHA-256 of its `index.json.gz` as the import noted it; a
+   * country without one is absent. Null when none is in use (track TLFC, migration 3902). The same
+   * for every tenant.
+   */
+  finder_catalogue_in_use(): Promise<{ release: string; index: Record<string, string> } | null>;
+  /**
+   * Those of `ids` (at most 1,000, else `TOO_MANY_IDS`) that staff took out of the place catalogue
+   * (`platform.finder_removals`, migration 3902). Never the list itself. The same for every tenant.
+   */
+  finder_removed(ids: string[]): Promise<string[]>;
   /**
    * Adds a pending sending domain to an active tenant (`platform.email_domains`) and returns it.
    * `INVALID_DOMAIN` (not a lower-case DNS name), `DOMAIN_TAKEN` (a tenant, this one included,

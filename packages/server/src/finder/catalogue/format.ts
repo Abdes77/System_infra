@@ -47,7 +47,10 @@ export interface CatalogueReader {
   release(): Promise<string | null>;
   /** Without reading the files: from the index of the country. */
   count(search: { categories: string[]; places: FinderPlace[] }): Promise<number>;
-  /** At most 500 places a page, always in the same order for one release and salt. */
+  /**
+   * At most 500 places a page, always in the same order for one release and salt, without those staff
+   * took out of the catalogue.
+   */
   page(
     search: { categories: string[]; places: FinderPlace[] },
     salt: string,

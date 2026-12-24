@@ -80,6 +80,24 @@ export const definers: DefinerInputs = {
   'platform_api.finder_catalogue_clean': {
     args: [{ type: 'text', value: () => '2000-01-01.0' }],
   },
+  // The identity of this database (migration 3902): erp_admin hears `NOT_ALLOWED`.
+  'platform_api.finder_database_id': { args: [] },
+  // The writers of the list of businesses taken out of the catalogue (migration 3902), executable by
+  // erp_admin alone. The first writes a row in the case's rolled-back transaction; the second finds
+  // none.
+  'platform_api.finder_removal_add': {
+    args: [
+      { type: 'uuid', value: () => newId() },
+      { type: 'text', value: () => `isolation-${newId()}` },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => 'a case of the isolation suite' },
+      { type: 'uuid', value: () => NOBODY },
+    ],
+  },
+  'platform_api.finder_removal_take_back': {
+    args: [{ type: 'uuid', value: () => NOBODY }],
+  },
   'tenant_fn.restore_swap': {
     args: [
       { type: 'uuid', value: () => NOBODY },

@@ -4,15 +4,17 @@ import { randomBytes } from 'node:crypto';
 import { localDbEnv } from '../../../packages/db/src/env.ts';
 import { defaultMigrationsDir, migrate } from '../../../packages/db/src/migrate.ts';
 import { createFromScratchTemplate } from '../../../packages/db/src/testing.ts';
-import { psql } from '../../db/lib.mjs';
+import { psql, roles } from '../../db/lib.mjs';
 
 /** For the hook that calls `ownDatabase`: without the template every migration runs. */
 export const DATABASE_TIMEOUT_MS = 180_000;
 
 export interface OwnDatabase {
   name: string;
-  /** Signs in as the owner of the tables, as the import does; for `connect` of `@erp/db`. */
+  /** Signs in as the owner of the tables; for `connect` of `@erp/db`. */
   url: string;
+  /** The same database as `erp_finder_import`, the role of a hosted import. */
+  importUrl: string;
   /** Ends every connection to the database and removes it. Safe to call again. */
   drop(): void;
 }
@@ -35,7 +37,11 @@ export async function ownDatabase(): Promise<OwnDatabase> {
     }
     if (!copied)
       await migrate({ env, migrationsDir: defaultMigrationsDir, log: () => {}, retryPauseMs: 50 });
-    return { name, url: env.MIGRATOR_PLATFORM_DATABASE_URL as string, drop };
+    const url = env.MIGRATOR_PLATFORM_DATABASE_URL as string;
+    const importUrl = new URL(url);
+    importUrl.username = 'erp_finder_import';
+    importUrl.password = roles.erp_finder_import;
+    return { name, url, importUrl: importUrl.toString(), drop };
   } catch (error) {
     drop();
     throw error;

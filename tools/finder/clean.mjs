@@ -4,21 +4,24 @@
 //
 // A release is marked first, and its files are removed afterwards. A marked release can no longer be
 // put in use, and it is answered true again, so what a killed run left is finished by the next one.
+import { checkOwner } from './bucket-owner.mjs';
 import { FinderLockLostError, withFinderLock } from './lock.mjs';
 
 /** @typedef {{ release: string, files: number }} Cleaned */
 
 /**
  * Marks and removes, release by release, under the lock of the import: throws `FinderBusyError`, and
- * has done nothing, when that is taken. `log` is told of each release once its files are gone.
+ * has done nothing, when that is taken, and when the files are not known to be of this database: beside a
+ * marker of another one, beside files without a marker, and where there is nothing although the
+ * database knows releases. It never writes the marker. `log` is told of each release once its files are gone.
  *
  * @param {{
  *   sql: import('postgres').Sql,
- *   store: {
+ *   store: Parameters<typeof checkOwner>[0]['store'] & {
  *     removeRelease(release: string, before: () => Promise<void>): Promise<number>,
  *   },
  *   log?: (line: string) => void,
- * }} options `sql` from `connect` of `@erp/db`, as the owner of the tables
+ * }} options `sql` from `connect` of `@erp/db`, as `erp_finder_import` or the owner of the tables
  * @returns {Promise<Cleaned[]>}
  */
 export async function cleanReleases({ sql, store, log = () => {} }) {
@@ -34,6 +37,11 @@ export async function cleanReleases({ sql, store, log = () => {} }) {
     const rows = await held.unsafe(
       `select release from platform.finder_catalogues order by release collate "C"`,
     );
+    const { marked } = await checkOwner({ store, ask: (text) => held.unsafe(text) });
+    if (!marked && rows.length > 0)
+      throw new Error(
+        'finder store: there is no file at all, but the database knows releases; nothing was removed',
+      );
     for (const { release } of rows) {
       // A statement of its own on the connection of the lock: the mark is stored before the first
       // file goes, and a run that has lost the lock ends here.

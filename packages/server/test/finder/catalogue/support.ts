@@ -1,6 +1,7 @@
 // Helpers of the tests of the catalogue reader (TLFCS08): a file store in memory that records what
 // was asked of it, the invented catalogue in it with all its places, a plain loop that finds the
 // places of a search without the index, and seeded searches.
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +9,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { writeInventedCatalogue } from '../../../../../tools/finder/invented/catalogue.mjs';
 import { pack, tileOf } from '../../../../../tools/finder/squares.mjs';
 import { CATALOGUE_CATEGORIES } from '../../../src/finder/catalogue/categories';
-import type { SharedStore } from '../../../src/finder/catalogue/files';
+import type { ReleaseInUse, SharedStore } from '../../../src/finder/catalogue/files';
 import {
   type CataloguePlace,
   cityPartKey,
@@ -43,6 +44,35 @@ export function memoryStore(files: Iterable<[string, Uint8Array]> = []): MemoryS
   };
   return store;
 }
+
+/**
+ * The release in use as the platform's record has it: the hash of each index file in the store. A file
+ * that changes there later is taken for what was imported, so that a test comes to the checks behind
+ * the hash; one that is deleted keeps its hash. `files.test.ts` has the cases of a wrong hash.
+ */
+export function inUseOf(store: MemoryStore, release: string): () => Promise<ReleaseInUse> {
+  const index: Record<string, string> = {};
+  const look = () => {
+    for (const [key, bytes] of store.files) {
+      const [, of, country] =
+        /^p\/finder\/places\/([^/]+)\/([^/]+)\/index\.json\.gz$/.exec(key) ?? [];
+      if (of === release && country)
+        index[country] = createHash('sha256').update(bytes).digest('hex');
+    }
+  };
+  look();
+  return async () => {
+    look();
+    return { release, index: { ...index } };
+  };
+}
+
+/** The options of a reader of `release` in the store, with nothing taken out of the catalogue. */
+export const readerOptions = (store: MemoryStore, release: string) => ({
+  store,
+  inUse: inUseOf(store, release),
+  removed: async (): Promise<string[]> => [],
+});
 
 /** The last part of a key without its ending: `index`, `regions-1`, `8-140-75`. */
 export const fileName = (key: string): string => key.replace(/^.*\//, '').replace('.json.gz', '');

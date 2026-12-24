@@ -21,7 +21,7 @@ const SECRETS = [
   'FINDER_S3_BUCKET',
   'FINDER_S3_ACCESS_KEY_ID',
   'FINDER_S3_SECRET_ACCESS_KEY',
-  'MIGRATOR_PLATFORM_DATABASE_URL',
+  'FINDER_IMPORT_DATABASE_URL',
 ];
 const GATE = "steps.gate.outputs.run == 'true'";
 
@@ -199,8 +199,8 @@ describe('workflow finder-catalogue', () => {
 
   it('passes only what the command accepts', async () => {
     const script = scriptOf(stepNamed('Import or clean')) ?? '';
-    // No tenant address: the command reads its arguments, then stops before it opens anything.
-    const env = { MIGRATOR_PLATFORM_DATABASE_URL: 'postgres://nobody@nowhere.invalid/none' };
+    // No address: the command reads its arguments, then stops before it opens anything.
+    const env = { APP_ENV: 'production' };
     for (const inputs of [{}, { COUNTRIES: 'SE,FI' }, { CLEAN: 'true' }]) {
       const run = bash(script, { RELEASE: 'latest', COUNTRIES: '', CLEAN: '', ...inputs });
       const argv = [...run.stdout.matchAll(/^\[(.*)\]$/gm)].map((m) => m[1] ?? '').slice(1);
@@ -208,7 +208,7 @@ describe('workflow finder-catalogue', () => {
       const said: string[] = [];
       const say = (line: string) => said.push(line);
       expect(await placesImport({ argv, env, log: say, error: say })).toBe(1);
-      expect(said.join('\n')).toContain('TENANT_DATABASE_URL');
+      expect(said.join('\n')).toContain('FINDER_IMPORT_DATABASE_URL is missing');
     }
   });
 
@@ -221,18 +221,13 @@ describe('workflow finder-catalogue', () => {
     ]);
   });
 
-  it('gives the command the platform address for both, and never a key of the app', () => {
+  it('gives the command the address of the import alone: none of the owner, no key of the app', () => {
     const env = stepNamed('Import or clean');
-    const from = (name: string, secret = name) => `${name}: \${{ secrets.${secret} }}`;
-    for (const line of [
-      'APP_ENV: production',
-      from('MIGRATOR_PLATFORM_DATABASE_URL'),
-      from('MIGRATOR_TENANT_DATABASE_URL', 'MIGRATOR_PLATFORM_DATABASE_URL'),
-      ...SECRETS.slice(0, 3).map((name) => from(name)),
-    ]) {
+    const from = (name: string) => `${name}: \${{ secrets.${name} }}`;
+    for (const line of ['APP_ENV: production', ...SECRETS.map((name) => from(name))]) {
       expect(env).toContain(`\n          ${line}\n`);
     }
-    expect(text).not.toContain('FILES_S3_');
+    expect(text).not.toMatch(/FILES_S3_|MIGRATOR_|TENANT_DATABASE|\bPLATFORM_DATABASE/);
     const used = [...code.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]);
     expect(new Set(used)).toEqual(new Set([...SECRETS, 'FINDER_S3_REGION']));
     expect(code).not.toMatch(/secrets\[|toJSON\(secrets|secrets: inherit/);
@@ -242,10 +237,16 @@ describe('workflow finder-catalogue', () => {
     expect(code.slice(0, code.indexOf('\n    steps:\n'))).not.toMatch(/secrets\.|\benv:/);
   });
 
-  it('uses the actions of ci.yml in the same versions', () => {
-    const uses = (yaml: string) => [...yaml.matchAll(/uses: (\S+)/g)].map((m) => m[1] ?? '');
+  it('uses the actions of ci.yml in the same versions, each pinned to a commit', () => {
+    const uses = (yaml: string) => yaml.match(/\buses:.*$/gm) ?? [];
     const ci = new Set(uses(read('.github/workflows/ci.yml')));
     expect(uses(code)).toHaveLength(3);
-    for (const action of uses(code)) expect(ci).toContain(action);
+    for (const line of uses(code)) {
+      const pinned = /^uses: ([\w-]+\/[\w-]+)@[0-9a-f]{40} # (v\d+)\.\d+\.\d+$/.exec(line);
+      expect(pinned, line).not.toBeNull();
+      // ci.yml names the same action by the tag of its main version.
+      expect(ci).toContain(`uses: ${pinned?.[1]}@${pinned?.[2]}`);
+    }
+    expect(code).not.toMatch(/@v\d/);
   });
 });

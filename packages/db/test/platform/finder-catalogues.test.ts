@@ -693,7 +693,7 @@ describe('who may do what', () => {
     });
   });
 
-  it('the table: erp_admin only reads it, no other role holds anything', async () => {
+  it('the table: erp_admin and the import only read it, no other role holds anything', async () => {
     const [row] = await withConn('migrator', 'platform', (c) =>
       c.query(`
         select pg_get_userbyid(t.relowner)::text as owner,
@@ -701,7 +701,10 @@ describe('who may do what', () => {
                        from aclexplode(t.relacl) a where a.grantee <> t.relowner order by 1) as held
           from pg_class t where t.oid = 'platform.finder_catalogues'::regclass`),
     );
-    expect(row).toEqual({ owner: 'erp_migrator', held: ['erp_admin SELECT'] });
+    expect(row).toEqual({
+      owner: 'erp_migrator',
+      held: ['erp_admin SELECT', 'erp_finder_import SELECT'],
+    });
     expect(await run('admin', 'select count(*)::int as v from platform.finder_catalogues')).toEqual(
       expect.any(Number),
     );
@@ -720,7 +723,7 @@ describe('who may do what', () => {
     }
   });
 
-  it('the functions: SECURITY DEFINER, owned by erp_migrator, search_path fixed with pg_temp last, only `active` for erp_client', async () => {
+  it('the functions: SECURITY DEFINER, owned by erp_migrator, search_path fixed with pg_temp last, only `active` and `in_use` for erp_client', async () => {
     const rows = await withConn('migrator', 'platform', (c) =>
       c.query(`
         select p.proname::text as name, p.prosecdef as definer,
@@ -745,8 +748,9 @@ describe('who may do what', () => {
     expect(rows).toEqual([
       want('activate', ['erp_admin']),
       want('active', ['erp_admin', 'erp_client']),
-      want('clean', ['erp_admin']),
-      want('put', ['erp_admin']),
+      want('clean', ['erp_admin', 'erp_finder_import']),
+      want('in_use', ['erp_admin', 'erp_client']),
+      want('put', ['erp_admin', 'erp_finder_import']),
     ]);
   });
 });

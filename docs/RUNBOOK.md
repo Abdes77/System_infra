@@ -2252,19 +2252,44 @@ The workflow `finder-catalogue` imports by itself on the 24th of each month once
 `-f countries=SE,FI`; the workflow always adds `--if-new`). Or in a checkout after `pnpm install`, on a machine with
 internet access, about 6 GB of memory and 12 GB of free disk: set `APP_ENV=production`, `FINDER_S3_BUCKET`,
 `FINDER_S3_ACCESS_KEY_ID`, `FINDER_S3_SECRET_ACCESS_KEY` (and `FINDER_S3_REGION` outside `eu-central-1`), and
-`MIGRATOR_PLATFORM_DATABASE_URL` and `MIGRATOR_TENANT_DATABASE_URL` both to the direct address of `erp_migrator` (no
-pooler). Then:
+`FINDER_IMPORT_DATABASE_URL` to the direct address (no pooler) of the role `erp_finder_import` on the platform
+database. That role may note a release and nothing else; the owner's address (`MIGRATOR_*`) is neither needed nor
+read. Then:
 
 `pnpm finder:import --release latest --if-new --report finder-report.md`
 
-- **One bucket belongs to one database. Never let two databases share a bucket**: each would remove or rewrite files
-  the other has in use. The command refuses a bucket together with a local database, and (unless `--dry-run`) a
-  hosted database without a bucket. It cannot tell two hosted databases apart.
+- **One bucket belongs to one database.** The first import writes the marker `p/finder/database.json` with the id of
+  its database (`platform.finder_identity`); an import and a clean compare it before they touch a file. The command also
+  refuses a bucket together with a local database, and (unless `--dry-run`) a hosted database without a bucket. **What
+  the marker does not see: a copy of a database has the same id.** Whoever restores or branches a database that is used
+  beside the first runs on the copy, as `erp_migrator`: `update platform.finder_identity set id = gen_random_uuid();`
 - `--dry-run` reads and counts and writes nothing. `--if-new` does nothing for a release that is already `ready`,
   in use or was. Without it a `ready` release is imported again and cannot be put into use until that ends; one that
   is in use, or was and has its files, is refused. `--countries SE,FI` imports some countries; runs add up.
 - Stopped or failed: run the same command again. It goes on and skips the files already there.
-- `another import or clean is running`: wait for it. `failed with 42P01`: the database lacks migration `3900`.
+- `another import or clean is running`: wait for it. `failed with 42P01` or `42883`: the database lacks migration
+  `3900` or `3902`. `failed with 42501`: the role has not got its rights; as `erp_migrator` run
+  `select platform.finder_import_grants();`, which must answer `granted` (`docs/HUMAN_TODO.md`, 39.TLFC-1).
+- **Refusals before anything is written:**
+  - `FINDER_IMPORT_DATABASE_URL is missing`: set it. With `APP_ENV=production` or a bucket there is no other way.
+  - `signs in as another role than erp_finder_import`: another address was put there, perhaps the owner's. Replace it;
+    if it stood in a secret of the workflow, change that role's password too.
+  - `the key may list the names of tenants' files` or `may read tenants' files, or list them`: the access key reaches
+    more than `p/finder/`. Give it exactly the policy of 39.TLFC-1; do not go on with it.
+  - `whether the key reaches the files of tenants could not be found out: <error>`: the bucket did not answer, or the
+    key, the region or the clock is wrong. Repair that and run again. This check sees reading and listing. It cannot
+    see a right to write or delete outside `p/finder/`, because it writes nothing there, nor one to old versions, to
+    single tenants' folders or to list with a delimiter only: compare the policy by eye.
+  - `the files there belong to another database`: wrong bucket or wrong database. After a restore into a new database
+    that has another id and takes the place of the first: make sure that nothing uses the first any more, then remove
+    the marker by hand and put the new one: `{"database":"<select id from platform.finder_identity>"}`.
+  - `there are files, but no marker says of which database`: the marker was removed. Find out which database the files
+    are of (its `finder.catalogue.list` names the releases), then put the marker back as above.
+  - `there is no file at all, but the database knows releases`: a clean at an empty bucket; it is the wrong one.
+  - `httpfs: the file fetched for <platform> is not the known one`: DuckDB's extension under that address is no longer
+    the build whose hash `tools/finder/httpfs.mjs` holds. DuckDB itself checks the signature and the engine's version,
+    not which build it is. Find out why it changed; a new hash is a change of code that is reviewed. A new version of
+    `@duckdb/node-api` needs new hashes too (a test says so).
 - A file of the release that DuckDB cannot read is tried 3 times; this can take about 52 minutes before the error
   names it. The workflow ends after 300 minutes.
 
@@ -2276,7 +2301,12 @@ pooler). Then:
 - `ATTENTION:` lines: `<country> is not finished` or `did not finish` (run again); `<country>: <file> is missing` or
   `changed` (run again; it sends them); `the import failed: <why>` (fix the cause, run again);
   `the dataset <name> is unknown` (its rows were left out, and the release can be `ready` all the same: do not put it
-  into use before you know why; a dataset is taken only when `tools/finder/datasets.json` says so).
+  into use before you know why; a dataset is taken only when `tools/finder/datasets.json` says so);
+  `not the licence on the list (<dataset>: <licence>)`: rows whose own licence is not the one `datasets.json` has for
+  that dataset were left out. Read the publisher's page: another spelling of the same licence is added by name to
+  `tools/finder/place.mjs`, another licence is a decision.
+- Dropped, `removed`: businesses staff took out, see below.
+- Names of the release are shown shortened and without control characters and Markdown; at most 50 of each kind.
 - A country without any place stops an import (`the import failed: ... has no place in ...`), and running it again
   does not help; a dry run only says `<country> has no place in this release`.
 
@@ -2295,6 +2325,24 @@ switch's `id` from `finder.changes.list` and call `finder.changes.undo` with `id
 it needs `advertising.manage` too). Undo answers `already_undone` the second time, `changed_since` when
 another release is in use by now, `not_undoable` when the earlier one's files were removed.
 Undoing the first switch ever leaves no release in use.
+
+**Take a business out.** Call `finder.removals.add` (`advertising.manage`) with a `reason` and `placeId` (the id of the
+place in the open data), or `source` and `recordId` (the dataset and its id there), best **all three**: a later release
+may give the place another id, and then only the record finds it. No name, address or number goes into the reason.
+The ids are in the release: with the DuckDB command line, `select id, names, addresses, sources from
+read_parquet('https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/release/<release>/theme=places/type=place/<file>.parquet')
+where addresses[1].country = 'SE' and names."primary" ilike '%<name>%'`, for each file of the release.
+
+- By `placeId` it is gone from every answer from the next call; the figure of a count still includes it.
+- By `source` and `recordId` alone nothing changes in the release in use: the next import leaves it out, and then only
+  once that release is put into use. When it is urgent, give the `placeId`.
+- Every import reads the list once at its start and leaves out what is on it. A business listed while an import runs is
+  in that release; the reader hides it by its `placeId`, else run the import again before the release is put into use.
+- When the list has grown, a country that an earlier run made no longer counts: the report says it is not finished,
+  and a run without `--countries` makes it again. A release that is in use, or was, is never rewritten: its files still
+  hold the business, unread, until a clean removes them, and the bucket keeps old versions for 30 days more. A file
+  that a stopped import wrote and that the later run no longer needs stays, unread, just as long.
+- To take a removal back: `finder.changes.undo`. A place that no import left out yet is there again at once.
 
 **Clean.** `pnpm finder:import --clean --dry-run` says what would go; without `--dry-run` it removes. By hand it
 needs the same variables; or `gh workflow run finder-catalogue.yml -f clean=true`. The release in use, the one in

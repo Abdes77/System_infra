@@ -71,6 +71,14 @@ printed by `tools/finder/measure.mjs` from `tools/finder/measured/places.json`; 
 - AllThePlaces is left out, 584,368 places in these countries. Finland loses the largest share: 6.3% of its places name a dataset that is not taken.
 - Licences and the day they were read: `tools/finder/datasets.json`.
 
+### Licences in the rows
+
+Read on 24 December 2026 from release 2026-12-16.0: the field `sources` of the first 600,000 rows of files 1, 8 and 13 of
+16, nothing kept. Every source of every row named a licence, each dataset only one, spelt exactly as in
+`tools/finder/datasets.json` (the last column above). So the import compares the text as it is, and no other spelling had
+to be mapped. Every source but `Overture` has a `record_id` (4 to 36 characters, no `@version` at the end). Krick and
+RenderSEO were not among these rows.
+
 ## Categories
 
 `tools/finder/measured/taxonomy.json` lists each value of `taxonomy.primary` with its hierarchy and its places in the eight countries.

@@ -17,26 +17,30 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { DuckDBInstance } from '@duckdb/node-api';
 import {
-  compareText,
   indexFileKey,
   MAX_ZOOM,
   squareFileKey,
 } from '../../packages/server/src/finder/catalogue/format.ts';
 import { categoryOf } from './categories.mjs';
 import { indexBuilder } from './country-index.mjs';
+import { loadHttpfs, NO_EXTENSIONS } from './httpfs.mjs';
 import { BUCKET, folderFiles, readDatasets, releaseFiles, text } from './measure.mjs';
+import { cleanName, countName, mostFrequent, NAMES_SHOWN } from './names.mjs';
 import { MIN_CONFIDENCE, toPlace } from './place.mjs';
+import { NO_REMOVALS } from './removals.mjs';
 import { cutSquares, packSquare, squareEntry, tileOf } from './squares.mjs';
 
 /** @typedef {import('../../packages/server/src/finder/catalogue/format.ts').CataloguePlace} CataloguePlace */
 /** @typedef {import('./squares.mjs').Square} Square */
 /** @typedef {import('./country-index.mjs').CatalogueFile} CatalogueFile */
 /** @typedef {import('@duckdb/node-api').DuckDBConnection} DuckDBConnection */
-/** @typedef {Record<'country' | 'closed' | 'confidence' | 'dataset' | 'name' | 'position' | 'id' | 'twice', number>} Dropped */
+/** @typedef {Record<'country' | 'closed' | 'confidence' | 'removed' | 'dataset' | 'licence' | 'name' | 'position' | 'id' | 'twice', number>} Dropped */
 /**
+ * The names in it are of the release, so cleaned (names.mjs), and at most `NAMES_SHOWN` of each kind.
+ * `otherLicences`: `<dataset>: <licence>` of the rows left out for their licence.
  * @typedef {{
  *   rows: number, kept: number, dropped: Dropped,
- *   unknownDatasets: Record<string, number>, unmapped: Record<string, number>,
+ *   unknownDatasets: Record<string, number>, otherLicences: Record<string, number>, unmapped: Record<string, number>,
  *   withSite: number, withPhone: number,
  * }} Report
  */
@@ -58,7 +62,6 @@ export const FILE_TRIES = 3;
  */
 const INTERRUPT_AGAIN_MS = 1000;
 const LIST_TIME_MS = 60_000;
-const UNMAPPED_SHOWN = 50;
 /** Everything in it is of this file, also what a run that was killed left there. */
 const FOLDER = 'finder-release.tmp';
 
@@ -75,12 +78,15 @@ const REQUIRED = [
   'sources',
   'confidence',
 ];
+/** Of each source: what decides whether the row may be taken, and whether staff took it out. */
+const OF_SOURCE = ['dataset', 'license', 'record_id'];
 
 const refuse = (what) => {
   throw new Error(`finder release: ${what}`);
 };
 
-const reasonOf = (error) => String(error?.message ?? error).split('\n')[0];
+/** DuckDB quotes the file it stumbled over, and an address holds the file's name. */
+const reasonOf = (error) => cleanName(String(error?.message ?? error).split('\n')[0], 300);
 
 // ---------- the bucket ----------
 
@@ -171,7 +177,7 @@ function copySql(file, countries, hasStatus) {
     hierarchy: 'taxonomy.hierarchy',
     alternates: 'taxonomy.alternates',
     basic_category: 'basic_category',
-    datasets: 'list_transform(sources, lambda s: s.dataset)',
+    sources: `list_transform(sources, lambda s: {${OF_SOURCE.map((name) => `${name}: s.${name}`).join(', ')}})`,
     // `bbox` is rounded; ST_X would need the extension `spatial`.
     position: 'geometry::VARCHAR',
   };
@@ -194,7 +200,7 @@ function copySql(file, countries, hasStatus) {
 const RAW_SQL = `select country, confidence, to_json({
     id: id, name: name, freeform: freeform, locality: locality, postcode: postcode, region: region,
     websites: websites, phones: phones, category: category, hierarchy: hierarchy,
-    alternates: alternates, basic_category: basic_category, datasets: datasets, position: position,
+    alternates: alternates, basic_category: basic_category, sources: sources, position: position,
     operating_status: operating_status
   })::VARCHAR as body
   from raw where confident`;
@@ -213,7 +219,7 @@ function releaseRow(raw) {
     phones: raw.phones,
     taxonomy: { primary: raw.category, hierarchy: raw.hierarchy, alternates: raw.alternates },
     basic_category: raw.basic_category,
-    sources: raw.datasets?.map((dataset) => ({ dataset })),
+    sources: raw.sources,
     confidence: raw.confidence,
     operating_status: raw.operating_status,
     longitude: Number(longitude ?? Number.NaN),
@@ -245,8 +251,10 @@ const readAll = (connection, sql) => connection.runAndReadAll(sql);
  *
  * @param {{
  *   release: string, source?: string, countries: string[], workDir: string, memoryLimit?: string,
- *   log?: (line: string) => void, seams?: Seams,
- * }} options `release` is the name in the keys; `source` a folder, without it the bucket is read
+ *   removed?: import('./removals.mjs').Removals, log?: (line: string) => void, seams?: Seams,
+ * }} options `release` is the name in the keys; `source` a folder, without it the bucket is read;
+ *   `removed` what staff took out, nothing without it. The same release with the same list gives the
+ *   same bytes; with another list only the files that hold one of its places differ
  */
 export async function openRelease({
   release,
@@ -254,6 +262,7 @@ export async function openRelease({
   countries,
   workDir,
   memoryLimit = '2GB',
+  removed = NO_REMOVALS,
   log = () => {},
   seams: { after = setTimer, run = readAll, get = fromBucket } = {},
 }) {
@@ -285,7 +294,7 @@ export async function openRelease({
       memory_limit: memoryLimit,
       temp_directory: join(folder, 'spill'),
       preserve_insertion_order: 'false',
-      autoinstall_known_extensions: 'false',
+      ...NO_EXTENSIONS,
     });
     // A result that is read bit by bit keeps its connection busy, so what is written has its own.
     const reader = await db.connect();
@@ -293,9 +302,19 @@ export async function openRelease({
     const writer = await db.connect();
     connections.push(writer);
     const ask = async (sql, values) => (await writer.runAndReadAll(sql, values)).getRowObjectsJS();
-    if (source === undefined) await ask('install httpfs; load httpfs');
+    if (source === undefined) await loadHttpfs(ask, join(folder, 'extensions'));
 
-    const totals = await readFiles({ files, countries, reader, writer, ask, after, run, log });
+    const totals = await readFiles({
+      files,
+      countries,
+      removed,
+      reader,
+      writer,
+      ask,
+      after,
+      run,
+      log,
+    });
     return { release, countries: [...countries], ...answers({ release, totals, ask }), close };
   } catch (error) {
     close();
@@ -304,17 +323,17 @@ export async function openRelease({
 }
 
 /** All files into the table `places`; gives what was counted on the way. */
-async function readFiles({ files, countries, reader, writer, ask, after, run, log }) {
+async function readFiles({ files, countries, removed, reader, writer, ask, after, run, log }) {
   const datasets = readDatasets();
   const known = new Set(datasets.map((d) => d.dataset));
-  const rules = { countries, datasets };
+  const rules = { countries, datasets, removed };
   const totals = {
     /** Of the whole release: rows of no wanted country. */
     elsewhere: 0,
     countries: new Map(
       countries.map((country) => [
         country,
-        { rows: 0, dropped: noneDropped(), unknownDatasets: new Map() },
+        { rows: 0, dropped: noneDropped(), unknownDatasets: new Map(), otherLicences: new Map() },
       ]),
     ),
   };
@@ -348,6 +367,11 @@ async function readFiles({ files, countries, reader, writer, ask, after, run, lo
     const found = await rowsOf(`describe select * from ${fileSql(file)}`);
     const has = new Set(found.map((column) => column.column_name));
     const missing = REQUIRED.filter((name) => !has.has(name));
+    // Without them a removal or a licence would be passed over without a word.
+    const ofSources = found.find((column) => column.column_name === 'sources')?.column_type;
+    if (ofSources !== undefined)
+      for (const name of OF_SOURCE)
+        if (!new RegExp(`[(,]\\s*"?${name}"? `).test(ofSources)) missing.push(`sources.${name}`);
     if (missing.length > 0) return { missing };
     await run(writer, copySql(file, countries, has.has('operating_status')));
     const [{ rows }] = await rowsOf(`select count(*) as rows from ${fileSql(file)}`);
@@ -379,6 +403,8 @@ async function readFiles({ files, countries, reader, writer, ask, after, run, lo
           if ('dropped' in ruled) {
             total.dropped[ruled.dropped] += 1;
             if (ruled.dropped === 'dataset') countUnknown(total.unknownDatasets, row.sources);
+            if (ruled.dropped === 'licence')
+              countName(total.otherLicences, `${ruled.dataset}: ${ruled.licence}`);
             continue;
           }
           const { place } = ruled;
@@ -391,7 +417,7 @@ async function readFiles({ files, countries, reader, writer, ask, after, run, lo
           appender.appendBoolean(place.phone !== null);
           const unmapped = unmappedOf(row);
           if (unmapped === null) appender.appendNull();
-          else appender.appendVarchar(unmapped);
+          else appender.appendVarchar(cleanName(unmapped));
           appender.appendVarchar(JSON.stringify(place));
           appender.endRow();
         }
@@ -403,12 +429,13 @@ async function readFiles({ files, countries, reader, writer, ask, after, run, lo
 
   const countUnknown = (counts, sources) => {
     // A row counts once for each new name in it, also when a known one had it dropped already.
-    const names = new Set((sources?.length ? sources : [{}]).map((s) => s.dataset ?? '(none)'));
-    for (const name of names) if (!known.has(name)) counts.set(name, (counts.get(name) ?? 0) + 1);
+    const names = (sources?.length ? sources : [{}]).map((s) => s.dataset ?? '(none)');
+    const unknown = names.filter((name) => !known.has(name)).map((name) => cleanName(name));
+    for (const name of new Set(unknown)) countName(counts, name);
   };
 
   for (const file of files) {
-    const name = file.split('/').at(-1);
+    const name = cleanName(file.split('/').at(-1));
     const { missing, rows } = await copyWithTries(file, name);
     if (missing.length > 0) refuse(`${name} has no column ${missing.join(', ')}`);
 
@@ -457,7 +484,9 @@ const noneDropped = () => ({
   country: 0,
   closed: 0,
   confidence: 0,
+  removed: 0,
   dataset: 0,
+  licence: 0,
   name: 0,
   position: 0,
   id: 0,
@@ -533,12 +562,13 @@ function answers({ release, totals, ask }) {
     const read = country === undefined ? [...totals.countries.values()] : [known(country)];
     const dropped = noneDropped();
     const unknown = new Map();
+    const licences = new Map();
     let rows = 0;
     for (const total of read) {
       rows += total.rows;
       for (const reason of Object.keys(dropped)) dropped[reason] += total.dropped[reason];
-      for (const [name, count] of total.unknownDatasets)
-        unknown.set(name, (unknown.get(name) ?? 0) + count);
+      for (const [name, count] of total.unknownDatasets) countName(unknown, name, count);
+      for (const [name, count] of total.otherLicences) countName(licences, name, count);
     }
     if (country === undefined) {
       rows += totals.elsewhere;
@@ -555,7 +585,7 @@ function answers({ release, totals, ask }) {
     const unmapped = await ask(
       `select unmapped as "value", count(*) as places from places
        where ${where} and unmapped is not null
-       group by unmapped order by places desc, unmapped limit ${UNMAPPED_SHOWN}`,
+       group by unmapped order by places desc, unmapped limit ${NAMES_SHOWN}`,
       values,
     );
     return {
@@ -563,9 +593,8 @@ function answers({ release, totals, ask }) {
       kept: Number(sums.kept),
       dropped,
       // The rows come in the order of DuckDB's threads; the report does not.
-      unknownDatasets: Object.fromEntries(
-        [...unknown].sort((a, b) => b[1] - a[1] || compareText(a[0], b[0])),
-      ),
+      unknownDatasets: mostFrequent(unknown),
+      otherLicences: mostFrequent(licences),
       unmapped: Object.fromEntries(unmapped.map((u) => [u.value, Number(u.places)])),
       withSite: Number(sums.sites),
       withPhone: Number(sums.phones),

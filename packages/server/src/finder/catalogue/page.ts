@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { type Area, areaOf } from './area.ts';
 import { withChildren } from './categories.ts';
-import { CatalogueError, type CatalogueFiles, squareFile } from './files.ts';
+import { CatalogueError, type CatalogueFiles, type ReleaseInUse, squareFile } from './files.ts';
 import { type CataloguePlace, compareText, type FinderPlace, type IndexFile } from './format.ts';
 
 /** Places of one page. */
@@ -91,7 +91,7 @@ function decode(cursor: string, search: string): Position {
 /** The squares of all areas, each once, in the order of this salt. */
 async function squaresOf(
   files: CatalogueFiles,
-  release: string,
+  inUse: ReleaseInUse,
   { places }: PageSearch,
   categories: ReadonlySet<string> | null,
   salt: string,
@@ -103,7 +103,7 @@ async function squaresOf(
   );
   const squares = new Map<string, Square>();
   for (const place of sorted) {
-    const area = await areaOf(files, release, place);
+    const area = await areaOf(files, inUse, place);
     for (const key of area.files) asked.add(key);
     if (area.limit(categories) === 0) continue;
     for (const position of area.squares) {
@@ -123,12 +123,13 @@ async function squaresOf(
 }
 
 /**
- * One page: see `page` of `createCatalogueReader`. `releaseInUse` is asked once, after everything
- * that can be refused without it.
+ * One page: see `page` of `createCatalogueReader`, which also leaves out the places staff took out of
+ * the catalogue; here they still count for the size of the page and for the cursor. `releaseInUse` is
+ * asked once, after everything that can be refused without it.
  */
 export async function pageOf(
   files: CatalogueFiles,
-  releaseInUse: () => Promise<string>,
+  releaseInUse: () => Promise<ReleaseInUse>,
   search: PageSearch,
   salt: string,
   cursor: string | null,
@@ -137,13 +138,14 @@ export async function pageOf(
     throw new CatalogueError('search_invalid', `a salt is 1 to ${MAX_SALT} characters`);
   const hash = searchHash(search, salt);
   const given = cursor === null ? null : decode(cursor, hash);
-  const release = await releaseInUse();
+  const inUse = await releaseInUse();
+  const { release } = inUse;
   // The files of another release may be gone: its walk starts again, in the release in use.
   const from = given?.release === release ? given : null;
 
   const categories = search.categories.length === 0 ? null : withChildren(search.categories);
   const asked = new Set<string>();
-  const squares = await squaresOf(files, release, search, categories, salt, asked);
+  const squares = await squaresOf(files, inUse, search, categories, salt, asked);
   // The square of a cursor is only compared: no file key is ever built from its text.
   const start = from ? squares.findIndex(({ id }) => id === from.square) : 0;
   if (start < 0) throw invalid();

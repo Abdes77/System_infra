@@ -1,7 +1,8 @@
 // The import killed at every one of its named points (TLFCS12). A kill is more than an error: from
 // that moment the store and the database are out of reach, so no clean-up code can help, and a file
 // that was being written stays half written. Then the import is started again. On a database and a
-// folder of its own, beside a release that is in use.
+// folder of its own, beside a release that is in use. Every run signs in as `erp_finder_import`, the
+// role of the hosted import, so all it does it can do with that role's rights.
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,7 +30,7 @@ const dir = mkdtempSync(join(tmpdir(), 'finder-import-crash-'));
 const open = openInvented();
 const LAST = COUNTRIES.at(-1) as string;
 /** Points of the whole run: told once, without a country. */
-const ONCE = ['locked', 'row', 'opened', 'checking', 'ready-before'];
+const ONCE = ['locked', 'row', 'marked', 'opened', 'checking', 'ready-before'];
 
 let database: OwnDatabase | undefined;
 let admin: Sql;
@@ -39,9 +40,9 @@ let inUse: { files: Record<string, string>; row: Row | null };
 
 type At = { point: string; country?: string };
 
-/** One process that imports `RELEASE`; killed when it comes to `at`. */
+/** One process that imports `RELEASE`, signed in as a hosted one is; killed when it comes to `at`. */
 async function run(at?: At, points: string[] = []) {
-  const sql = connect((database as OwnDatabase).url);
+  const sql = connect((database as OwnDatabase).importUrl);
   const process: Process = processOn(dir, sql);
   try {
     const answer = await runImport({

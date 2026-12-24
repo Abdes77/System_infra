@@ -1637,7 +1637,7 @@ TikTok names no end (doc 1740578661644289, read 22 December 2026). Look there fi
 ## Read the catalogue of businesses
 
 The reader is in `packages/server/src/finder/catalogue/index.ts` (`docs/ARCHITECTURE.md`, "The catalogue of
-businesses"). `@erp/server` does not export it yet: code in another package needs an export added first.
+businesses"), and `@erp/server/finder/catalogue` for another package.
 
 - `catalogueReader()` gives the one reader of the process: `release()`, `count(search)`,
   `page(search, salt, cursor)`, `describePlace(place)`. A search is `{ categories, places }`; a place is
@@ -1646,13 +1646,16 @@ businesses"). `@erp/server` does not export it yet: code in another package need
 - **`page` can answer no place and still give a `next`.** Loop until `next` is null, not until a page is empty.
   Keep the same search and salt (1 to 200 characters) with a cursor. A new release starts again from the front, so
   a caller drops repeats by the place's `id`.
-- `count` is an upper limit, not a promise of that many places.
+- `count` is an upper limit, not a promise of that many places: it also counts places staff took out.
+- **Do not keep the places of a page.** Staff can take a business out at any time (`finder.removals.add`); only a new
+  `page` leaves it out. Whatever is stored of one is asked again with `platformApi().finder_removed(ids)`.
 - Errors: `CatalogueError` with `catalogue_missing`, `search_invalid` or `cursor_invalid`. A missing file can also
   come as `ObjectStoreError` `store_failed`, because S3 answers 403 to a key that may not list. Handle both; neither
   means "no places".
 - **In tests** write the invented catalogue with `writeInventedCatalogue` (`tools/finder/invented/README.md`), point
-  `FILES_DIR` at its folder, and give `createCatalogueReader` an `activeRelease` of your own, so that no database row
-  is needed. `packages/server/test/finder/catalogue/support.ts` has a store in memory.
+  `FILES_DIR` at its folder, and give `createCatalogueReader` an `inUse` (release and the hash of each index) and a
+  `removed` of your own, so that no database row is needed. `packages/server/test/finder/catalogue/support.ts` has a
+  store in memory and `readerOptions`, which makes both.
 
 ## Add a change that staff can undo
 
@@ -1660,7 +1663,8 @@ For a value of lead finding that holds for all tenants (`packages/server-admin/s
 
 1. In a file of your own, export a `FinderChangeKind` (`types.ts`): the staff `permission` the change needs, and
    `undo`, which reads the present value under a lock and puts `before` back only when the value is still `after`. It
-   answers `undone`, `changed_since` or `not_undoable`. `catalogue.ts` is the example.
+   answers `undone`, `changed_since` or `not_undoable`. What it needs from outside the database is read by
+   `prepare`, before the transaction. `removals.ts` is the plain example, `catalogue.ts` the one with `prepare`.
 2. The change itself runs in one transaction and calls `noteFinderChange` (from `note.ts`, not `changes.ts`) in it,
    with `kind`, `subject` (1 to 200 characters), `before`, `after` (JSON, or null for no value), `reason` (1 to 500
    characters) and `by`. In a procedure, also `context.audit.record(tx, ...)`.
@@ -1671,5 +1675,5 @@ For a value of lead finding that holds for all tenants (`packages/server-admin/s
    `packages/server-admin/test/gate/gate.test.ts` and `test/overrides/no-record-data.test.ts`, and one that only reads
    into `READ_ONLY_PROCEDURES` (`packages/server-admin/src/audit.ts`).
 5. Tests as in `packages/server-admin/test/finder/`: the undo, `changed_since`, a second undo, a role without the
-   permission. A test that commits rows in `platform.finder_catalogues` or `platform.finder_changes` of `erp_test`
+   permission. A test that commits rows in `platform.finder_catalogues`, `finder_changes` or `finder_removals` of `erp_test`
    holds the lock of `packages/db/test/finder-catalogue.ts`, briefly; better roll the transaction back.

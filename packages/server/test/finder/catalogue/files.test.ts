@@ -1,4 +1,5 @@
-import { gzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ObjectStoreError } from '../../../src/adapters/object-store';
 import {
@@ -19,7 +20,15 @@ import {
   regionPartKey,
 } from '../../../src/finder/catalogue/format';
 import { createCatalogueReader } from '../../../src/finder/catalogue/index';
-import { area, type Invented, inventedCatalogue, memoryStore, rewrite } from './support';
+import {
+  area,
+  type Invented,
+  inUseOf,
+  inventedCatalogue,
+  memoryStore,
+  readerOptions,
+  rewrite,
+} from './support';
 
 let invented: Invented;
 beforeAll(() => {
@@ -32,8 +41,9 @@ const missing = { name: 'CatalogueError', code: 'catalogue_missing' };
 describe('readFile', () => {
   it('reads the index, every part and every square of a country', async () => {
     const { release } = invented;
-    const files = filesOf(memoryStore(invented.files));
-    const index = await files.readFile(indexFile(release, 'SE'));
+    const store = memoryStore(invented.files);
+    const files = filesOf(store);
+    const index = await files.readFile(indexFile(await inUseOf(store, release)(), 'SE'));
     expect(index.places).toBe(30);
     expect((await files.readFile(regionPartFile(index, 1))).regions.length).toBeGreaterThan(1);
     expect((await files.readFile(postalPartFile(index, 1))).postal.length).toBeGreaterThan(1);
@@ -49,7 +59,9 @@ describe('readFile', () => {
 
   it('refuses a part or a square the index does not have, before anything is read', async () => {
     const store = memoryStore(invented.files);
-    const index = await filesOf(store).readFile(indexFile(invented.release, 'SE'));
+    const index = await filesOf(store).readFile(
+      indexFile(await inUseOf(store, invented.release)(), 'SE'),
+    );
     expect(() => cityPartFile(index, 2)).toThrow(RangeError);
     expect(() => cityPartFile(index, 0)).toThrow(RangeError);
     expect(() => squareFile(index, index.squares.length)).toThrow(RangeError);
@@ -104,11 +116,11 @@ describe('catalogue_missing', () => {
 
   it.each(Object.keys(causes))('%s', async (cause) => {
     const store = memoryStore(invented.files);
-    const reader = createCatalogueReader({ store, activeRelease: async () => invented.release });
+    const reader = createCatalogueReader(readerOptions(store, invented.release));
     expect(await reader.count(search)).toBeGreaterThan(0);
 
     causes[cause]?.(store);
-    const fresh = createCatalogueReader({ store, activeRelease: async () => invented.release });
+    const fresh = createCatalogueReader(readerOptions(store, invented.release));
     await expect(fresh.count(search)).rejects.toMatchObject(missing);
     await expect(fresh.count(search)).rejects.toBeInstanceOf(CatalogueError);
     await expect(fresh.describePlace(REGION)).rejects.toMatchObject(missing);
@@ -118,7 +130,7 @@ describe('catalogue_missing', () => {
     // The hash in the index is that of the postal part, which is also a good file of this release.
     const store = memoryStore(invented.files);
     const files = filesOf(store);
-    const read = await files.readFile(indexFile(invented.release, 'SE'));
+    const read = await files.readFile(indexFile(await inUseOf(store, invented.release)(), 'SE'));
     const other = postalPartFile(read, 1);
     await expect(
       files.readFile({ ...regionPartFile(read, 1), key: other.key, entry: other.entry }),
@@ -132,17 +144,17 @@ describe('catalogue_missing', () => {
 
   it('no release, no store, a country without an index', async () => {
     const store = memoryStore(invented.files);
-    const activeRelease = async () => invented.release;
-    const none = createCatalogueReader({ store, activeRelease: async () => null });
+    const inUse = inUseOf(store, invented.release);
+    const none = createCatalogueReader({ store, inUse: async () => null });
     expect(await none.release()).toBeNull();
     await expect(none.count(search)).rejects.toMatchObject(missing);
     await expect(none.count({ categories: [], places: [] })).rejects.toMatchObject(missing);
     await expect(none.describePlace(REGION)).rejects.toMatchObject(missing);
 
-    const noStore = createCatalogueReader({ store: null, activeRelease });
+    const noStore = createCatalogueReader({ store: null, inUse });
     await expect(noStore.count(search)).rejects.toMatchObject(missing);
 
-    const reader = createCatalogueReader({ store, activeRelease });
+    const reader = createCatalogueReader({ store, inUse });
     await expect(reader.count({ categories: [], places: [area('DE')] })).rejects.toMatchObject(
       missing,
     );
@@ -150,12 +162,12 @@ describe('catalogue_missing', () => {
 
   it('is not what a failure of the store or of the record gives: that passes through', async () => {
     const down = new ObjectStoreError('store_failed', 'read failed: 503');
-    const activeRelease = async () => invented.release;
+    const good = memoryStore(invented.files);
+    const inUse = inUseOf(good, invented.release);
     const store = { readShared: () => Promise.reject(down) };
-    await expect(createCatalogueReader({ store, activeRelease }).count(search)).rejects.toBe(down);
+    await expect(createCatalogueReader({ store, inUse }).count(search)).rejects.toBe(down);
     // S3 answers 403 for a missing file to a key that may not list: here for the part, not the index.
     const refused = new ObjectStoreError('store_failed', 'read failed: 403');
-    const good = memoryStore(invented.files);
     const reader = createCatalogueReader({
       store: {
         readShared: (key) =>
@@ -163,15 +175,72 @@ describe('catalogue_missing', () => {
             ? Promise.reject(refused)
             : good.readShared(key),
       },
-      activeRelease,
+      inUse,
     });
     await expect(reader.count(search)).rejects.toBe(refused);
     await expect(reader.page(search, 'salt', null)).rejects.toBe(refused);
     await expect(reader.describePlace(REGION)).rejects.toBe(refused);
     const gone = new Error('no connection');
     await expect(
-      createCatalogueReader({ store, activeRelease: () => Promise.reject(gone) }).count(search),
+      createCatalogueReader({ store, inUse: () => Promise.reject(gone) }).count(search),
     ).rejects.toBe(gone);
+  });
+});
+
+describe("the hash of the index in the platform's record", () => {
+  const search = (country: string) => ({ categories: [], places: [area(country)] });
+  const key = () => indexFileKey(invented.release, 'SE');
+  /** The same index packed another way, or with one number changed: a good file, but not this one. */
+  const replaced: Record<string, (bytes: Uint8Array) => Uint8Array> = {
+    'packed again': (bytes) => new Uint8Array(gzipSync(gunzipSync(bytes), { level: 1 })),
+    'with another number of places': (bytes) => {
+      const file = JSON.parse(gunzipSync(bytes).toString()) as IndexFile;
+      return new Uint8Array(gzipSync(JSON.stringify({ ...file, places: file.places + 1 })));
+    },
+  };
+
+  it.each(Object.keys(replaced))(
+    'an index %s is catalogue_missing for its country, never an answer; the others go on',
+    async (how) => {
+      const store = memoryStore(invented.files);
+      const inUse = await inUseOf(store, invented.release)();
+      const options = { ...readerOptions(store, invented.release), inUse: async () => inUse };
+      const bytes = store.files.get(key()) as Uint8Array;
+      store.files.set(key(), replaced[how]?.(bytes) as Uint8Array);
+      const reader = createCatalogueReader(options);
+      await expect(reader.count(search('SE'))).rejects.toMatchObject(missing);
+      await expect(reader.page(search('SE'), 'salt', null)).rejects.toMatchObject(missing);
+      await expect(reader.describePlace(area('SE'))).rejects.toMatchObject(missing);
+      expect(await reader.count(search('NO'))).toBe(20);
+      // Put back, it is read again: the refusal is not kept.
+      store.files.set(key(), bytes);
+      expect(await reader.count(search('SE'))).toBe(30);
+    },
+  );
+
+  it('a country without a hash is catalogue_missing, and its file is not asked for', async () => {
+    const store = memoryStore(invented.files);
+    const { release, index } = await inUseOf(store, invented.release)();
+    const { SE: _, ...others } = index;
+    const reader = createCatalogueReader({
+      ...readerOptions(store, release),
+      inUse: async () => ({ release, index: others }),
+    });
+    await expect(reader.count(search('SE'))).rejects.toMatchObject(missing);
+    expect(store.asked).toEqual([]);
+    expect(await reader.count(search('NO'))).toBe(20);
+  });
+
+  it('an index in memory is not answered once the record names another', async () => {
+    const store = memoryStore(invented.files);
+    let inUse = await inUseOf(store, invented.release)();
+    const reader = createCatalogueReader({
+      ...readerOptions(store, invented.release),
+      inUse: async () => inUse,
+    });
+    expect(await reader.count(search('SE'))).toBe(30);
+    inUse = { ...inUse, index: { ...inUse.index, SE: 'f'.repeat(64) } };
+    await expect(reader.count(search('SE'))).rejects.toMatchObject(missing);
   });
 });
 
@@ -182,12 +251,13 @@ describe('memory', () => {
       key,
       pad: 'x'.repeat(size - JSON.stringify({ key, pad: '' }).length),
     });
+    const bytes = new Uint8Array(gzipSync(text, { level: 1 }));
     const wanted: WantedFile<{ key: string }> = {
       key,
-      entry: null,
+      entry: { sha256: createHash('sha256').update(bytes).digest('hex') },
       isRight: (content) => content.key === key,
     };
-    return { wanted, bytes: new Uint8Array(gzipSync(text, { level: 1 })) };
+    return { wanted, bytes };
   };
   const setUp = (sizes: number[]) => {
     const made = sizes.map((size, n) => file(`file-${n}`, size));
@@ -267,7 +337,7 @@ describe('memory', () => {
   it('a file in memory is not answered to who expects another content', async () => {
     const store = memoryStore(invented.files);
     const files = filesOf(store);
-    const index = await files.readFile(indexFile(invented.release, 'SE'));
+    const index = await files.readFile(indexFile(await inUseOf(store, invented.release)(), 'SE'));
     const wanted = regionPartFile(index, 1);
     await files.readFile(wanted);
     await expect(

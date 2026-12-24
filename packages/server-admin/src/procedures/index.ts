@@ -34,6 +34,8 @@ import {
   finderCatalogueList,
   finderChangesList,
   finderChangesUndo,
+  finderRemovalsAdd,
+  finderRemovalsList,
 } from './finder.ts';
 import {
   alertsAcknowledge,
@@ -247,6 +249,7 @@ export const implemented: Tree = {
   finder: {
     catalogue: { list: finderCatalogueList, activate: finderCatalogueActivate },
     changes: { list: finderChangesList, undo: finderChangesUndo },
+    removals: { list: finderRemovalsList, add: finderRemovalsAdd },
   },
 };
 

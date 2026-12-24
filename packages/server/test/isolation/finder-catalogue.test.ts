@@ -9,6 +9,7 @@ import {
   type Invented,
   inventedCatalogue,
   memoryStore,
+  readerOptions,
   type Search,
 } from '../finder/catalogue/support';
 
@@ -21,7 +22,7 @@ const reader = () => {
   const store = memoryStore(invented.files);
   return {
     store,
-    reader: createCatalogueReader({ store, activeRelease: async () => invented.release }),
+    reader: createCatalogueReader(readerOptions(store, invented.release)),
   };
 };
 

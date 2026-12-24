@@ -1,6 +1,13 @@
-// The staff side of lead finding (track TLFC): the place catalogue in use, and the platform's
+// The staff side of lead finding (track TLFC): the place catalogue in use, the businesses taken out of it, and the platform's
 // record of the changes that hold for every tenant, with undo.
 
-export { activateCatalogue } from './catalogue.ts';
+export { activateCatalogue, CatalogueFilesError, checkCatalogueFiles } from './catalogue.ts';
 export * from './changes.ts';
 export { FINDER_CHANGE_KINDS, finderChangeKind } from './kinds.ts';
+export {
+  addRemoval,
+  type FinderRemovalRow,
+  listRemovals,
+  RemovalExistsError,
+  type RemovedPlace,
+} from './removals.ts';

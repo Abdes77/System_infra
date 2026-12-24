@@ -1,5 +1,5 @@
 // Reads the files of the shared catalogue of places from the file store, checks each against its
-// entry in the index, and keeps the last few in memory (autobuild/SPEC.md Q39.206). What is kept is
+// entry in the index, and the index against the platform's record of the release in use, and keeps the last few in memory (autobuild/SPEC.md Q39.206). What is kept is
 // public data of no tenant: no search, salt or tenant id ever comes here. A file belongs to one
 // release and never changes, and its key names the release, so a change of release mixes nothing.
 import { createHash } from 'node:crypto';
@@ -43,8 +43,11 @@ const missing = (what: string, cause?: unknown): CatalogueError =>
 /** One file, and how it is known to be the right one. */
 export interface WantedFile<T> {
   key: string;
-  /** What the index says of the packed file; null for the index itself. */
-  entry: { bytes: number; sha256: string } | null;
+  /**
+   * What is known of the packed file: of the index its hash, from the release in use; of every other
+   * file its hash and size, from the index. A file nobody vouches for is not read.
+   */
+  entry: { bytes?: number; sha256: string };
   /** Whether the content says it is this file. */
   isRight(content: { [member in keyof T]?: unknown }): boolean;
 }
@@ -71,11 +74,12 @@ async function parsed<T>(
 ): Promise<{ content: T; bytes: number }> {
   const { key, entry } = wanted;
   if (
-    entry &&
-    (packed.byteLength !== entry.bytes ||
-      createHash('sha256').update(packed).digest('hex') !== entry.sha256)
+    (entry.bytes !== undefined && packed.byteLength !== entry.bytes) ||
+    createHash('sha256').update(packed).digest('hex') !== entry.sha256
   )
-    throw missing(`${key} is not the file of the index`);
+    throw missing(
+      `${key} is not the ${entry.bytes === undefined ? 'one of the release in use' : 'file of the index'}`,
+    );
   let content: T | null;
   let bytes: number;
   try {
@@ -125,7 +129,7 @@ export function createCatalogueFiles(
   return {
     async readFile<T>(wanted: WantedFile<T>): Promise<T> {
       // With the hash, so that a file is only answered to who expects this very content.
-      const id = `${wanted.key} ${wanted.entry?.sha256 ?? ''}`;
+      const id = `${wanted.key} ${wanted.entry.sha256}`;
       const known = kept.get(id);
       if (known) {
         kept.delete(id);
@@ -147,16 +151,51 @@ export function createCatalogueFiles(
 
 const areLists = (...members: unknown[]): boolean => members.every(Array.isArray);
 
-export const indexFile = (release: string, country: string): WantedFile<IndexFile> => ({
-  key: indexFileKey(release, country),
-  entry: null,
-  isRight: (file) =>
-    file.v === 1 &&
-    file.release === release &&
-    file.country === country &&
-    areLists(file.categories, file.counts, file.squares) &&
-    areLists(file.regionParts, file.postalParts, file.cityParts),
-});
+/** What the platform's record says of the release in use (`finder_catalogue_in_use`, migration 3902). */
+export interface ReleaseInUse {
+  release: string;
+  /** By country, the SHA-256 of its packed index as the import wrote it. */
+  index: Readonly<Record<string, string>>;
+}
+
+/** `catalogue_missing` for a country the release in use has no hash for: nothing vouches for its file. */
+export function indexFile(
+  { release, index }: ReleaseInUse,
+  country: string,
+): WantedFile<IndexFile> {
+  const key = indexFileKey(release, country);
+  const sha256 = Object.hasOwn(index, country) ? index[country] : undefined;
+  if (!sha256) throw missing(`the release in use names no ${key}`);
+  return {
+    key,
+    entry: { sha256 },
+    isRight: (file) =>
+      file.v === 1 &&
+      file.release === release &&
+      file.country === country &&
+      areLists(file.categories, file.counts, file.squares) &&
+      areLists(file.regionParts, file.postalParts, file.cityParts),
+  };
+}
+
+/**
+ * Whether the index of each of these countries can be read from the store and is the one `release` names,
+ * by the rules of the reader. False also when the store fails or there is none: nobody can then say
+ * that the reader would have an answer. Reads each file once and keeps none.
+ */
+export async function indexesAreRight(
+  store: SharedStore | null,
+  release: ReleaseInUse,
+  countries: readonly string[],
+): Promise<boolean> {
+  try {
+    for (const country of countries)
+      await createCatalogueFiles(() => store).readFile(indexFile(release, country));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 type Part = { v: 1; release: string; country: string; part: number };
 

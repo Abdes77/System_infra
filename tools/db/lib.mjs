@@ -12,6 +12,8 @@ export const roles = {
   erp_admin: 'erp_admin_local',
   // Moves work into the job queue: rights on schemas `jobs` and `pgboss` only (tenancy.md §1.8).
   erp_dispatch: 'erp_dispatch_local',
+  // Signs in for the monthly import of the place catalogue alone (tenancy.md §1.10).
+  erp_finder_import: 'erp_finder_import_local',
 };
 
 // A login superuser for the tests of the role checks (assertSafeDbRole); no app code uses it.

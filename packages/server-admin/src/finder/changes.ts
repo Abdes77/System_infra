@@ -4,9 +4,11 @@
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { storableText } from '../audit.ts';
+import { FinderCursorError } from './cursor.ts';
 import { finderChangeKind } from './kinds.ts';
 import type { FinderChangeRow, UndoResult } from './types.ts';
 
+export { FinderCursorError } from './cursor.ts';
 export { noteFinderChange } from './note.ts';
 export type { FinderChange, FinderChangeKind, FinderChangeRow, UndoResult } from './types.ts';
 
@@ -41,21 +43,21 @@ export async function undoFinderChange(
 ): Promise<UndoResult> {
   if (!UUID.test(id)) return { ok: false, because: 'not_found' };
   const undoId = newId();
+  // Read before the transaction: no app role can change or remove the row.
+  const [change] = await authDb('admin').query<{
+    kind: string;
+    subject: string;
+    before: unknown;
+    after: unknown;
+  }>('select kind, subject, before, after from platform.finder_changes where id = $1::uuid', [id]);
+  if (!change) return { ok: false, because: 'not_found' };
+  const kind = finderChangeKind(change.kind);
+  if (!kind) return { ok: false, because: 'not_undoable' };
+  if (!ctx.permissions.includes(kind.permission)) return { ok: false, because: 'forbidden' };
+  const { subject, before, after } = change;
+  const prepared = await kind.prepare?.({ subject, before, after });
   try {
     await authDb('admin').transaction(async (tx) => {
-      const [change] = await tx.query<{
-        kind: string;
-        subject: string;
-        before: unknown;
-        after: unknown;
-      }>('select kind, subject, before, after from platform.finder_changes where id = $1::uuid', [
-        id,
-      ]);
-      if (!change) throw new UndoRefused('not_found');
-      const kind = finderChangeKind(change.kind);
-      if (!kind) throw new UndoRefused('not_undoable');
-      if (!ctx.permissions.includes(kind.permission)) throw new UndoRefused('forbidden');
-
       // The row comes before the undo itself: while another undo of the same change is open, the
       // insert waits for it at the unique index and then writes nothing. After the undo of the kind,
       // the second of two would find another value and hear `changed_since`.
@@ -70,8 +72,7 @@ export async function undoFinderChange(
       );
       if (noted.length === 0) throw new UndoRefused('already_undone');
 
-      const { subject, before, after } = change;
-      const answer = await kind.undo(tx, { subject, before, after }, ctx.by);
+      const answer = await kind.undo(tx, { subject, before, after }, ctx.by, prepared);
       if (answer !== 'undone') throw new UndoRefused(answer);
       await ctx.recorded?.(tx);
     });
@@ -80,14 +81,6 @@ export async function undoFinderChange(
     throw error;
   }
   return { ok: true, id: undoId };
-}
-
-/** Thrown for a list cursor that cannot be one of `listFinderChanges`. */
-export class FinderCursorError extends TypeError {
-  constructor() {
-    super('finder: the cursor is not a cursor of this list');
-    this.name = 'FinderCursorError';
-  }
 }
 
 const MAX_LIMIT = 100;

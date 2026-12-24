@@ -28,7 +28,9 @@ import './faults.ts';
 import type { DbTarget } from '@erp/db';
 import {
   newTenantId,
+  TEMP_ROLES,
   type TempConn,
+  type TempRole,
   tenantDatabases,
   withConn,
   withTempObjects,
@@ -512,9 +514,9 @@ async function runCalls(c: TempConn, calls: Call[], logged: boolean): Promise<Ca
   return out;
 }
 
-const appRole = (role: string): 'client' | 'admin' | 'dispatch' | null => {
+const appRole = (role: string): TempRole | null => {
   const short = role.slice('erp_'.length);
-  return short === 'client' || short === 'admin' || short === 'dispatch' ? short : null;
+  return TEMP_ROLES.find((r) => r === short) ?? null;
 };
 
 beforeAll(async () => {
@@ -586,7 +588,7 @@ beforeAll(async () => {
   // Short sessions: one per role, database and form; the shadows planted once per session.
   runs = [];
   for (const visit of visits) {
-    const short = appRole(visit.role) as 'client' | 'admin' | 'dispatch';
+    const short = appRole(visit.role) as TempRole;
     const baseline = await withTempObjects(short, visit.target, (c) =>
       runCalls(c, visit.calls, false),
     );

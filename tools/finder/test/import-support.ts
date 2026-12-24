@@ -11,6 +11,7 @@ import datasets from '../datasets.json';
 import type { runImport } from '../import.mjs';
 import { INVENTED_COUNTRIES, inventedRows } from '../invented/rows.mjs';
 import { toPlace } from '../place.mjs';
+import type { Removals } from '../removals.mjs';
 import { openFinderStore } from '../store.mjs';
 
 export type Sql = postgres.Sql;
@@ -31,10 +32,9 @@ export const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).
 
 // ---------- a release ----------
 
-const rules = { countries: COUNTRIES, datasets };
-
 /** The rows of `toPlace`, by country, with the count a release gives of them. */
-function sift(rows: Iterable<unknown>) {
+function sift(rows: Iterable<unknown>, removed?: Removals) {
+  const rules = { countries: COUNTRIES, datasets, removed };
   const sifted = new Map(
     COUNTRIES.map((country) => [
       country,
@@ -67,13 +67,16 @@ const emptyReport = (): Report => ({
     country: 0,
     closed: 0,
     confidence: 0,
+    removed: 0,
     dataset: 0,
+    licence: 0,
     name: 0,
     position: 0,
     id: 0,
     twice: 0,
   },
   unknownDatasets: {},
+  otherLicences: {},
   unmapped: {},
   withSite: 0,
   withPhone: 0,
@@ -81,33 +84,40 @@ const emptyReport = (): Report => ({
 
 /**
  * Opens releases made of these rows, without DuckDB: the same rows under every name. The files are
- * packed once for all runs of a test file. `change` replaces the files of a country.
+ * packed once for all runs of a test file and each list of removed businesses. `change` replaces the
+ * files of a country.
  */
 export function openInvented(
   rows: Iterable<unknown> = inventedRows({ places: ROWS }),
   change: (files: File[], country: string) => File[] = (files) => files,
 ): Open {
-  const sifted = sift(rows);
+  const all = [...rows];
+  const byList = new Map<string, ReturnType<typeof sift>>();
   const packed = new Map<string, File[]>();
-  const known = (country: string) => {
-    const own = sifted.get(country);
-    if (!own) throw new Error(`${country} is not an invented country`);
-    return own;
+  return async ({ release, removed }) => {
+    const list = removed?.digest ?? '';
+    const sifted = byList.get(list) ?? sift(all, removed);
+    byList.set(list, sifted);
+    const known = (country: string) => {
+      const own = sifted.get(country);
+      if (!own) throw new Error(`${country} is not an invented country`);
+      return own;
+    };
+    const filesOf = (country: string) => {
+      const at = `${list} ${release} ${country}`;
+      const files =
+        packed.get(at) ?? packCountry({ release, country, places: known(country).places });
+      packed.set(at, files);
+      return files;
+    };
+    return {
+      async *files(country) {
+        yield* change(filesOf(country), country);
+      },
+      report: async (country) => structuredClone(known(country as string).report),
+      close: () => {},
+    };
   };
-  const filesOf = (release: string, country: string) => {
-    const at = `${release} ${country}`;
-    const files =
-      packed.get(at) ?? packCountry({ release, country, places: known(country).places });
-    packed.set(at, files);
-    return files;
-  };
-  return async ({ release }) => ({
-    async *files(country) {
-      yield* change(filesOf(release, country), country);
-    },
-    report: async (country) => structuredClone(known(country as string).report),
-    close: () => {},
-  });
 }
 
 // ---------- a store that dies ----------
@@ -195,7 +205,7 @@ export interface Row {
   release: string;
   state: string;
   places: number;
-  countries: Record<string, { places: number; files: number; index: string }>;
+  countries: Record<string, { places: number; files: number; index: string; removals: string }>;
   measured: Record<string, Report>;
 }
 

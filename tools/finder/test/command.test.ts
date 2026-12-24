@@ -22,7 +22,7 @@ import { withFinderLock } from '../lock.mjs';
 import { toPlace } from '../place.mjs';
 import { placesImport, USAGE } from '../places-import.mjs';
 import { openRelease, parseReleaseList } from '../release.mjs';
-import { openFinderStore } from '../store.mjs';
+import { DATABASE_FILE, openFinderStore } from '../store.mjs';
 import { DATABASE_TIMEOUT_MS, type OwnDatabase, ownDatabase } from './database.ts';
 import {
   activate,
@@ -59,6 +59,8 @@ const BUCKET = {
 let database: OwnDatabase | undefined;
 let admin: Sql;
 let url = '';
+/** The same database as the role of a hosted import. */
+let importUrl = '';
 let localEnv: Record<string, string>;
 
 type Options = Parameters<typeof placesImport>[0];
@@ -80,7 +82,7 @@ const only = () => ({
   client: { send: never('a bucket') },
   connect: (address: string) => {
     const sql = connect(address); // It refuses some, and opens nothing before the first statement.
-    if (address !== url && address !== CLOSED) never('another database')();
+    if (![url, importUrl, CLOSED].includes(address)) never('another database')();
     return sql;
   },
 });
@@ -109,6 +111,7 @@ async function command(
 beforeAll(async () => {
   database = await ownDatabase();
   url = database.url;
+  importUrl = database.importUrl;
   localEnv = {
     MIGRATOR_PLATFORM_DATABASE_URL: url,
     MIGRATOR_TENANT_DATABASE_URL: url,
@@ -319,6 +322,10 @@ describe('without --if-new', () => {
   });
 });
 
+type Reach = (command: unknown) => unknown;
+const s3Error = (name: string, httpStatusCode?: number) =>
+  Object.assign(new Error('no'), { name, $metadata: { httpStatusCode } });
+
 describe('import and clean-up at once', () => {
   it('a clean-up beside an import ends with 1 and removes nothing', async () => {
     await threeReleases();
@@ -372,8 +379,11 @@ describe('import and clean-up at once', () => {
   });
 });
 
-/** The bucket in memory: every command is kept, and answered as S3 does. */
-function memoryBucket() {
+/**
+ * The bucket in memory: every command is kept, and answered as S3 does to a key that is limited to the
+ * catalogue's files. `reaches` says what of the tenants' the key can do besides.
+ */
+function memoryBucket(reaches: Reach = () => undefined) {
   const files = new Map<string, { bytes: Uint8Array; hash: string }>();
   const sent: { input: { Bucket?: string } }[] = [];
   return {
@@ -381,14 +391,24 @@ function memoryBucket() {
     sent,
     async send(command: unknown) {
       sent.push(command as (typeof sent)[number]);
+      const { Key: key, Prefix: under } = (command as { input: { Key?: string; Prefix?: string } })
+        .input;
+      const isDelete = !(command instanceof ListObjectsV2Command) && key === undefined;
+      if (!isDelete && !(key ?? under ?? '').startsWith('p/finder/')) {
+        const answer = await reaches(command);
+        if (answer !== undefined) return answer;
+        throw s3Error('AccessDenied', 403);
+      }
       if (command instanceof PutObjectCommand) {
-        const { Key, Body, ChecksumSHA256 } = command.input;
+        const { Key, Body, ChecksumSHA256, IfNoneMatch } = command.input;
+        if (IfNoneMatch === '*' && files.has(Key as string))
+          throw s3Error('PreconditionFailed', 412);
         files.set(Key as string, { bytes: Body as Uint8Array, hash: ChecksumSHA256 as string });
         return {};
       }
       if (command instanceof HeadObjectCommand || command instanceof GetObjectCommand) {
         const file = files.get(command.input.Key as string);
-        if (!file) throw Object.assign(new Error('no'), { name: 'NotFound' });
+        if (!file) throw s3Error('NotFound', 404);
         return {
           ContentLength: file.bytes.length,
           ChecksumSHA256: file.hash,
@@ -414,8 +434,7 @@ describe('the settings', () => {
   const workflow = () => ({
     APP_ENV: 'production',
     ...BUCKET,
-    MIGRATOR_PLATFORM_DATABASE_URL: url,
-    MIGRATOR_TENANT_DATABASE_URL: url,
+    FINDER_IMPORT_DATABASE_URL: importUrl,
   });
 
   it('are those of the workflow and no others: import, nothing new, clean', async () => {
@@ -423,7 +442,8 @@ describe('the settings', () => {
     const options = { env: workflow(), seams: { client } };
     const first = await command(['--release', IN_USE, '--if-new', '--report', reportFile], options);
     expect(first).toMatchObject({ code: 0, err: [] });
-    const files = client.files.size;
+    // The marker is no file of a release.
+    const files = client.files.size - 1;
     expect(tableOf(readFileSync(reportFile, 'utf8'), 'Countries').All?.at(-2)).toBe(files);
     expect((await rowOf(admin, IN_USE))?.state).toBe('ready');
 
@@ -437,8 +457,10 @@ describe('the settings', () => {
       code: 0,
       out: [`${IN_USE}: ${files} files removed`],
     });
-    expect([...client.files.keys()].every((key) => key.includes(`/${RELEASE}/`))).toBe(true);
-    expect(client.files.size).toBe(files);
+    const left = [...client.files.keys()].filter((key) => key !== DATABASE_FILE);
+    expect(left.every((key) => key.includes(`/${RELEASE}/`))).toBe(true);
+    expect(left).toHaveLength(files);
+    expect(client.files.size).toBe(files + 1);
     expect(new Set(client.sent.map(({ input }) => input.Bucket))).toEqual(
       new Set([BUCKET.FINDER_S3_BUCKET]),
     );
@@ -447,8 +469,7 @@ describe('the settings', () => {
   });
 
   it.each([
-    ['MIGRATOR_TENANT_DATABASE_URL'],
-    ['MIGRATOR_PLATFORM_DATABASE_URL'],
+    ['FINDER_IMPORT_DATABASE_URL'],
     ['FINDER_S3_BUCKET'],
     ['FINDER_S3_ACCESS_KEY_ID'],
     ['FINDER_S3_SECRET_ACCESS_KEY'],
@@ -504,15 +525,13 @@ describe('the settings', () => {
       for (const argv of [importing(), ['--clean'], ['--clean', '--dry-run']])
         expect(
           await command(argv, {
-            env: { ...workflow(), MIGRATOR_PLATFORM_DATABASE_URL: address },
+            env: { ...workflow(), FINDER_IMPORT_DATABASE_URL: address },
             seams: { client: undefined, connect: refused },
           }),
         ).toMatchObject({
           code: 1,
           out: [],
-          err: [
-            expect.stringMatching(/FINDER_S3_BUCKET is set, but MIGRATOR_PLATFORM_DATABASE_URL/),
-          ],
+          err: [expect.stringMatching(/FINDER_S3_BUCKET is set, but FINDER_IMPORT_DATABASE_URL/)],
         });
     expect(asked).toEqual([]);
     // Nor a folder and a hosted database that only the driver's `?host=` names.
@@ -528,7 +547,7 @@ describe('the settings', () => {
 
   it('name no host when the database cannot be reached or is a pooler', async () => {
     const at = (address: string) => ({
-      env: { ...workflow(), MIGRATOR_PLATFORM_DATABASE_URL: address },
+      env: { ...workflow(), FINDER_IMPORT_DATABASE_URL: address },
       seams: { client: memoryBucket() },
     });
     const closed = at(CLOSED);
@@ -539,12 +558,186 @@ describe('the settings', () => {
         err: ['finder:import: failed with ECONNREFUSED'],
       });
     expect((await command(importing(), at('postgres//erp:hidden@db/erp'))).err).toEqual([
-      'finder:import: MIGRATOR_PLATFORM_DATABASE_URL is not a valid address',
+      'finder:import: FINDER_IMPORT_DATABASE_URL is not a valid address',
     ]);
     const pooler = at('postgres://erp:hidden@db-pooler.invalid/erp');
     expect((await command(importing(), pooler)).err).toEqual([
-      expect.stringMatching(/MIGRATOR_PLATFORM_DATABASE_URL is the address of a pooler/),
+      expect.stringMatching(/FINDER_IMPORT_DATABASE_URL is the address of a pooler/),
     ]);
+  });
+});
+
+describe('who signs in on a hosted run', () => {
+  const production = () => ({
+    APP_ENV: 'production',
+    ...BUCKET,
+    FINDER_IMPORT_DATABASE_URL: importUrl,
+  });
+
+  it('is erp_finder_import; no address of the owner is read, nor asked for', async () => {
+    const read = new Set<string>();
+    const told = {
+      ...production(),
+      MIGRATOR_PLATFORM_DATABASE_URL: CLOSED,
+      MIGRATOR_TENANT_DATABASE_URL: CLOSED,
+      PLATFORM_DATABASE_URL: CLOSED,
+      TENANT_DATABASE_URL: CLOSED,
+    };
+    const env = new Proxy<Record<string, string>>(told, {
+      get(target, name: string) {
+        read.add(name);
+        return target[name];
+      },
+      ownKeys: never('all variables'),
+    });
+    const seams = { client: memoryBucket() };
+    expect((await command(importing(), { env, seams })).code).toBe(0);
+    expect((await command(['--clean'], { env, seams })).code).toBe(0);
+    expect((await command(['--clean', '--dry-run'], { env, seams })).code).toBe(0);
+    expect(read).toContain('FINDER_IMPORT_DATABASE_URL');
+    expect([...read].filter((name) => /MIGRATOR|^PLATFORM|TENANT/.test(name))).toEqual([]);
+    expect((await picture()).row?.state).toBe('ready');
+  });
+
+  it('is nobody else: the owner in the new variable is refused before anything is done', async () => {
+    const client = memoryBucket();
+    for (const argv of [importing(), ['--clean'], ['--clean', '--dry-run'], importing('--dry-run')])
+      expect(
+        await command(argv, {
+          env: { ...production(), FINDER_IMPORT_DATABASE_URL: url },
+          seams: { client },
+        }),
+      ).toMatchObject({
+        code: 1,
+        out: [],
+        err: [expect.stringContaining('signs in as another role than erp_finder_import')],
+      });
+    expect(client.sent).toEqual([]);
+    expect((await picture()).row).toBeNull();
+  });
+
+  it('is not the owner because the variable is missing, whatever else is set', async () => {
+    const owners = { MIGRATOR_PLATFORM_DATABASE_URL: url, MIGRATOR_TENANT_DATABASE_URL: url };
+    const hosted = 'postgres://erp:hidden@db.invalid:5432/erp';
+    const client = memoryBucket();
+    const cases: [Record<string, string>, string[]][] = [];
+    for (const argv of [importing(), ['--clean'], ['--clean', '--dry-run']])
+      cases.push(
+        [{ APP_ENV: 'production', ...BUCKET, ...owners }, argv],
+        [{ APP_ENV: 'production', ...owners }, argv],
+        [{ NODE_ENV: 'Production ', ...owners }, argv],
+        // Without the word production a bucket, or a database elsewhere, is a hosted run as well.
+        [{ ...BUCKET, ...owners }, argv],
+      );
+    cases.push([
+      { MIGRATOR_PLATFORM_DATABASE_URL: hosted, MIGRATOR_TENANT_DATABASE_URL: hosted },
+      ['--clean', '--dry-run'],
+    ]);
+    for (const [env, argv] of cases)
+      expect(await command(argv, { env, seams: { client } })).toMatchObject({
+        code: 1,
+        out: [],
+        err: [expect.stringContaining('FINDER_IMPORT_DATABASE_URL is missing')],
+      });
+    expect(
+      await command(['--clean', '--target', 'feed'], {
+        env: { APP_ENV: 'production', FINDER_IMPORT_DATABASE_URL: importUrl },
+      }),
+    ).toMatchObject({ code: 1, err: [expect.stringContaining('leave --target out')] });
+    expect(client.sent).toEqual([]);
+  });
+});
+
+describe('a key that reaches the files of tenants', () => {
+  const env = () => ({
+    APP_ENV: 'production',
+    ...BUCKET,
+    FINDER_IMPORT_DATABASE_URL: importUrl,
+  });
+  const body = { Body: { transformToByteArray: async () => new Uint8Array(1), destroy() {} } };
+  const failing =
+    (name: string, status?: number, code?: string): Reach =>
+    () => {
+      throw Object.assign(s3Error(name, status), { code });
+    };
+  const listing =
+    (prefix: string | undefined, answer: object): Reach =>
+    (command) =>
+      command instanceof ListObjectsV2Command && command.input.Prefix === prefix
+        ? answer
+        : undefined;
+  const reading =
+    (answer: () => unknown): Reach =>
+    (command) =>
+      command instanceof GetObjectCommand ? answer() : undefined;
+  const missing = () => {
+    throw s3Error('NoSuchKey', 404);
+  };
+  const cases: [string, Reach, string][] = [
+    ['lists them', listing('t/', { Contents: [{ Key: 't/of-a-tenant/file' }] }), 'may list'],
+    ['is answered with an empty list', listing('t/', {}), 'may list'],
+    ['lists the bucket when it names no prefix', listing(undefined, {}), 'may list'],
+    ['lists the bucket when the prefix is empty', listing('', {}), 'may list'],
+    ['reads one', reading(() => body), "may read tenants' files"],
+    ['hears that a file is not there', reading(missing), 'or list them'],
+    ['cannot reach the bucket', failing('Error', undefined, 'ECONNRESET'), 'could not be found'],
+    ['is a wrong key', failing('InvalidAccessKeyId', 403), 'InvalidAccessKeyId (403)'],
+    ['has a clock that is wrong', failing('RequestTimeTooSkewed', 403), 'could not be found'],
+    ['is of another bucket', failing('NoSuchBucket', 404), 'could not be found'],
+    ['meets a server in trouble', failing('InternalError', 500), 'InternalError (500)'],
+  ];
+  it.each(cases)('one that %s: neither an import nor a clean begins', async (_, reach, why) => {
+    // A release to clean, so that a clean would have work.
+    const good = memoryBucket();
+    for (const release of [IN_USE, RELEASE])
+      expect(
+        (await command(['--release', release], { env: env(), seams: { client: good } })).code,
+      ).toBe(0);
+    await activate(admin, RELEASE, null);
+    const before = [await picture(IN_USE), await picture()];
+    const client = memoryBucket(reach);
+    for (const [key, file] of good.files) client.files.set(key, file);
+    for (const argv of [['--release', '2000-03-01.0', '--report', reportFile], ['--clean']]) {
+      const { code, out, err, said } = await command(argv, { env: env(), seams: { client } });
+      expect({ code, out }).toEqual({ code: 1, out: [] });
+      expect(err).toEqual([expect.stringContaining(why)]);
+      expect(said).not.toMatch(/canary|\bt\/|p\/finder|of-a-tenant/);
+    }
+    expect([await picture(IN_USE), await picture()]).toEqual(before);
+    expect(await rowOf(admin, '2000-03-01.0')).toBeNull();
+    expect(existsSync(reportFile)).toBe(false);
+    expect(client.files).toEqual(good.files);
+    // It asked and did nothing else.
+    for (const sent of client.sent)
+      expect(
+        sent instanceof ListObjectsV2Command || sent instanceof GetObjectCommand,
+        sent.constructor.name,
+      ).toBe(true);
+    expect(JSON.stringify(client.sent.map(({ input }) => input))).not.toContain('p/finder');
+  });
+
+  it('one that is refused goes on: it asked before all else, for one name and one byte', async () => {
+    const client = memoryBucket();
+    expect((await command(importing(), { env: env(), seams: { client } })).code).toBe(0);
+    const { FINDER_S3_BUCKET: Bucket } = BUCKET;
+    expect(client.sent.slice(0, 4).map(({ input }) => input)).toEqual([
+      { Bucket, Prefix: 't/', MaxKeys: 1 },
+      { Bucket, MaxKeys: 1 },
+      { Bucket, Prefix: '', MaxKeys: 1 },
+      { Bucket, Key: 't/finder-canary', Range: 'bytes=0-0' },
+    ]);
+    const outside = client.sent
+      .slice(4)
+      .map(({ input }) => input as { Key?: string; Prefix?: string })
+      .filter(({ Key, Prefix }) => !(Key ?? Prefix)?.startsWith('p/finder/'));
+    expect(outside).toEqual([]);
+  });
+
+  it('is not asked of a dry run, which opens no store', async () => {
+    const client = memoryBucket(never('the bucket'));
+    for (const argv of [importing('--dry-run'), ['--clean', '--dry-run']])
+      expect((await command(argv, { env: env(), seams: { client } })).code).toBe(0);
+    expect(client.sent).toEqual([]);
   });
 });
 

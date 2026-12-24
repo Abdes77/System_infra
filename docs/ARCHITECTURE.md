@@ -180,6 +180,7 @@ No SQL statement names tables of both a platform schema and `tenant`. Code never
 | `erp_client` | the client app | `auth`: nothing since migration `0101` (F-01, T01AS04): no table privilege and no `USAGE` on the schema; the sign-in library reaches its tables only through the keyed `platform_api.auth_*` functions (§3 "Narrow functions", `docs/contracts/tenancy.md` §1.3). `platform`, `staff`: none. `platform_api`: `EXECUTE` on the functions below. `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables; `INSERT` only on `audit_log`; `SELECT, INSERT` only on `config_versions`. |
 | `erp_admin` | the admin app | `staff`, `platform`, `auth`: table privileges. `tenant`: as `erp_client`, plus `SELECT` on `audit_log`. `tenant_fn.purge_tenant`: `EXECUTE`. No `UPDATE` or `DELETE` on `audit_log`, `platform.staff_audit`. |
 | `erp_dispatch` | the job queue (track T02A, section 20.3) | schemas `jobs` and `pgboss` only (pointers, schedules, heartbeats, failures and pg-boss's tables), nothing on `tenant`, `platform`, `staff` or `auth`; owns nothing; no `BYPASSRLS` |
+| `erp_finder_import` | the import of the place catalogue (track TLFC, `tools/finder`; migration `3902`) | on the platform database only: reads `platform.finder_catalogues` and the ids in `platform.finder_removals`, runs `finder_catalogue_put`, `finder_catalogue_clean` and `finder_database_id` of `platform_api`; nothing else (tenancy.md §1.10) |
 
 Neither app role can create objects, and neither bypasses row-level security: the admin app
 reaches tenant data by setting one tenant at a time, exactly like the client. Both API
@@ -2633,8 +2634,8 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `rollouts.create`, `list`, `get`, `targets`, `start`, `pause`, `resume`, `cancel`, `rollback` (track T11E) | `upgrades.run` |
 | `changeSets.list`, `get`, `preview` (track T11E) | `templates.read` |
 | `changeSets.create`, `apply` (track T11E) | `templates.write` |
-| `finder.catalogue.list`, `finder.changes.list` (track TLFC) | `advertising.read` |
-| `finder.catalogue.activate` (track TLFC) | `advertising.manage` |
+| `finder.catalogue.list`, `finder.changes.list`, `finder.removals.list` (track TLFC) | `advertising.read` |
+| `finder.catalogue.activate`, `finder.removals.add` (track TLFC) | `advertising.manage` |
 | `finder.changes.undo` (track TLFC) | `advertising.read` at the gate, then the permission of the change's own kind |
 
 `staff.roles` holds `owner` (all eleven permissions, `audit.read` and `usage.read` included) and
@@ -7870,7 +7871,9 @@ Keys are `p/finder/places/<release>/<country>/<file>.json.gz`, gzip JSON, at mos
 **Reading** (`reader.ts`, `area.ts`, `page.ts`, `files.ts`). `createCatalogueReader` gives `release`, `count`,
 `page` and `describePlace`; `catalogueReader()` is the one reader of a process. It keeps at most 8 files and 32 MiB
 of unpacked text (what the parsed objects take was not measured), under key and hash, and nothing of who asked. A
-file whose hash or content does not fit is refused. The release in use is asked anew by every call.
+file whose hash or content does not fit is refused: the hash of an index stands in the row of the release
+(`finder_catalogue_in_use`), those of all other files in the index. A country without a noted hash, or with another
+index than the imported one, is `catalogue_missing`. The release in use is asked anew by every call.
 
 - `count` reads the index and the parts it needs, never a square. It is an **upper limit**, exact only for a country,
   region, city or postal prefix of at most 3 characters alone, with no category or one that has none
@@ -7880,6 +7883,10 @@ file whose hash or content does not fit is refused. The release in use is asked 
   empty and still have a `next`.** The cursor (base64url, at most 1,000 characters) holds the release, a hash of
   search and salt, the square, a hash of the last id and a checksum; only the exact text the reader would write is
   taken. A cursor of an older release starts again from the front.
+- `page` asks `finder_removed` for its own places last, and leaves out those staff took out of the catalogue: a place
+  is gone from the next page on, also when its file is in memory. An error of that question is an error of the page.
+  The page is shorter then; order and cursor stay. `count` does not subtract them.
+- A `count` alone reads each file at most once: 47 for all eight countries of release 2026-12-16.0.
 - Places that name a city but no region count for the city within 25 km of its box. A search by region alone does
   not find places without a region.
 
@@ -7888,13 +7895,31 @@ method that takes a key. `sharedKey` lets through only `p/finder/` and 1 to 6 pl
 checked. Every tenant's key starts with `t/`, so no key given to it names a tenant's file. It only reads, at most
 4 MiB, and no route answers one (threat model, "Files, shared reading").
 
-**The platform's record** (migrations `3900` and `3901`). `platform.finder_catalogues` has one row per release:
+**The platform's record** (migrations `3900` to `3902`). `platform.finder_catalogues` has one row per release:
 `importing`, `ready`, `active` (at most one) or `old`, and `cleaned_at` once its files are gone. Definer functions
-of `platform_api` are the only writers: `finder_catalogue_put` and `_clean` (the owner of the tables alone, the
-import), `finder_catalogue_activate` (`erp_admin`); `finder_catalogue_active` is read by the app. Each change that
+of `platform_api` are the only writers: `finder_catalogue_put` and `_clean` (the import alone,
+which signs in as `erp_finder_import`, or the owner of the tables), `finder_catalogue_activate` (`erp_admin`);
+`finder_catalogue_active` is read by the app. Each change that
 holds for every tenant is a row of `platform.finder_changes` (insert only), written in the transaction of the change
 with the value before and after. `packages/server-admin/src/finder` undoes one by its kind (`FINDER_CHANGE_KINDS`,
-today `catalogue`): once, only while the value is still the one the change left, with the permission of the kind.
+today `catalogue` and `removal`): once, only while the value is still the one the change left, with the permission
+of the kind.
+
+**Before a release is switched on**, by staff or by an undo that brings one back, the staff server reads the index
+file of each of its countries from the store and compares it with the row. That happens before the transaction;
+under the lock the row must still name what was compared. A file that is missing, differs or cannot be read:
+`files_changed` (an undo: `not_undoable`), and the release in use stays.
+
+**Businesses taken out** (`platform.finder_removals`, `finder.removals.list` and `.add`). A row names a business by its
+place id, by a dataset and the record's id there, or by both, with a reason; never its name, address or number.
+**A place id hides the place at once. A dataset and record alone do not hide it in the release in use**: every tenant
+still gets it until a release that was imported afterwards is put into use, so whoever builds the screen asks for the
+place id. The import reads the list and leaves out both kinds. Adding one is a change of kind `removal`; its undo takes
+the row away, and the undo of that puts it back.
+
+**Which database this is.** `platform.finder_identity` holds one random id, which the import writes into the bucket, so
+that a clean-up from another database does not remove its files. A copy of the database has the same id until it is
+given a new one.
 
 **Norway's register** (`register.ts`). `registerFormOf` asks data.brreg.no through the egress gate which form a
 business has, and gives one code or null, never a guess. A good number decides alone; else the name with the postal

@@ -4576,6 +4576,8 @@ passed (`autobuild/reviews/TLFC-isolation-permissions.md`, open: none).
 | TLFCS16 | The monthly workflow, the notices, and the owner's lines | done |
 | TLFCS17 | Measure and accept | done |
 | TLFCS18 | Documents | this section |
+| TLFCS21 | Repair: the import's own database role, index files checked, removals (migration 3902) | done, review passed |
+| TLFCS22 | Repair: the import's address and key, removals, the marker, pinned actions and `httpfs` | done, review passed |
 
 | Command | Result |
 | --- | --- |
@@ -4616,6 +4618,13 @@ hangs; Norway's register, which was never called; the workflow on a GitHub runne
 memory the reader uses, which nobody measured. Paging in a search of a whole country was timed only by the review of
 TLFCS17, once and for its first 40 pages, on the index of the size of the US with 40 ms a read: up to about 330 ms a
 page.
+
+TLFCS21 and TLFCS22 repair what a second reading of isolation and permissions found (24 December 2026), after the figures
+above were measured; their reviews are `autobuild/archive/TLFC/reports/TLFCS21.review.md` and `TLFCS22.review.md`.
+Before the first import on the hosted database the role `erp_finder_import` is made (`docs/HUMAN_TODO.md`,
+39.TLFC-1). Nobody lists a removal while an instance of the app from before migration 3902 still runs: it does not
+know the list. Not verified besides: the role on the hosted database, what S3 answers to the four questions about
+the key, and `httpfs` on another platform than linux_amd64.
 
 Left to the chain session: the merge into `main` and its gate; the line for
 `autobuild/UI_DEFERRED.md` (the staff page of the catalogue and of the changes). Owner lines are in

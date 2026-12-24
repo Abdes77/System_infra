@@ -1,6 +1,7 @@
 // Which place catalogue is in use (platform.finder_catalogues, migration 3900) is one answer for
 // the whole of `erp_test`, which every test file shares, and so is the platform's record of its
-// changes (platform.finder_changes, migration 3901). A test of any package that commits a row in one
+// changes (platform.finder_changes, migration 3901) and the list of the businesses taken out
+// (platform.finder_removals, migration 3902). A test of any package that commits a row in one
 // of them holds this lock for that one case, at most 1 second: other files wait for it, inside
 // their own limit of 5 s. Better, where the test can do it, is a transaction that is rolled back;
 // it needs no lock. The lock ends with its connection; a process that is killed while it holds
@@ -12,7 +13,7 @@ import { withConn } from '../src/testing.ts';
  * The tables that are saved and put back, as the migrator: `finder_changes` is insert-only for
  * erp_admin. In the order in which a switch of the catalogue locks them.
  */
-const TABLES = ['finder_catalogues', 'finder_changes'] as const;
+const TABLES = ['finder_catalogues', 'finder_changes', 'finder_removals'] as const;
 type Table = (typeof TABLES)[number];
 /** No test waits for ever behind another one that hangs. */
 const WAIT = '30s';

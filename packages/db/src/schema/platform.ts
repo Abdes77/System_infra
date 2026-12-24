@@ -321,6 +321,52 @@ export const finderChanges = platformSchema.table(
 );
 
 /**
+ * One row, the id of this database, which the import of the place catalogue writes into the bucket
+ * (migration 3902). Only erp_migrator reads it; `platform_api.finder_database_id` gives the id to
+ * the import.
+ */
+export const finderIdentity = platformSchema.table(
+  'finder_identity',
+  {
+    onlyRow: boolean('only_row').primaryKey().default(true),
+    id: uuid('id').notNull().default(sql`gen_random_uuid()`),
+  },
+  (t) => [check('finder_identity_only_row_check', sql`${t.onlyRow}`)],
+);
+
+/**
+ * The businesses staff took out of the place catalogue (migration 3902): ids and the reason, never a
+ * name or an address, and no tenant. erp_admin reads it and writes it through
+ * `platform_api.finder_removal_add` and `finder_removal_take_back`; the reader of the catalogue
+ * asks `platform_api.finder_removed`. erp_finder_import reads the three columns of ids.
+ */
+export const finderRemovals = platformSchema.table(
+  'finder_removals',
+  {
+    id: uuid('id').primaryKey(),
+    placeId: text('place_id'),
+    source: text('source'),
+    recordId: text('record_id'),
+    reason: text('reason').notNull(),
+    by: uuid('by').notNull(),
+    at: at('at').notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    check(
+      'finder_removals_names_check',
+      sql`(${t.source} is null) = (${t.recordId} is null) and (${t.placeId} is not null or ${t.source} is not null)`,
+    ),
+    check('finder_removals_place_id_check', sql`char_length(${t.placeId}) between 1 and 200`),
+    check('finder_removals_source_check', sql`char_length(${t.source}) between 1 and 100`),
+    check('finder_removals_record_id_check', sql`char_length(${t.recordId}) between 1 and 500`),
+    check('finder_removals_reason_check', sql`char_length(${t.reason}) between 3 and 500`),
+    unique('finder_removals_place_key').on(t.placeId),
+    unique('finder_removals_record_key').on(t.source, t.recordId),
+    index('finder_removals_newest_idx').on(t.at.desc(), t.id.desc()),
+  ],
+);
+
+/**
  * A provider's account id held by one tenant's inbox channel (track TINB, migration 3600):
  * reached by erp_client only through `platform_api.inbox_route_*`.
  */

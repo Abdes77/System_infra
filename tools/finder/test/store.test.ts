@@ -19,7 +19,7 @@ import {
   regionPartKey,
   squareFileKey,
 } from '../../../packages/server/src/finder/catalogue/format.ts';
-import { openFinderStore } from '../store.mjs';
+import { DATABASE_FILE, openFinderStore } from '../store.mjs';
 
 const made = vi.hoisted(() => [] as Record<string, unknown>[]);
 vi.mock('@aws-sdk/client-s3', async (importActual) => {
@@ -348,6 +348,87 @@ describe('the bucket', () => {
       const shown = `${thrown?.stack} ${JSON.stringify(thrown)} ${String(thrown?.cause)}`;
       for (const secret of secrets) expect(shown).not.toContain(secret);
     }
+  });
+});
+
+describe('the bucket and a key that may only list by prefix', () => {
+  const denied = () => {
+    throw s3Error('AccessDenied', 403);
+  };
+
+  it('takes a refused read for a missing file only when the list does not name it', async () => {
+    for (const [listed, there] of [
+      [[], false],
+      [[{ Key: `${KEY}.other` }], false],
+      [[{ Key: KEY }], true],
+    ] as const) {
+      const client = recording((command) =>
+        command instanceof ListObjectsV2Command ? { Contents: listed } : denied(),
+      );
+      for (const read of [() => open(client).head(KEY), () => open(client).get(KEY)])
+        if (there) await expect(read()).rejects.toThrow('AccessDenied (403)');
+        else expect(await read()).toBeNull();
+      expect(client.sent[1]?.input).toEqual({
+        Bucket: 'the-finder-bucket',
+        Prefix: KEY,
+        MaxKeys: 1,
+      });
+    }
+  });
+
+  it('gives the refusal when the list is refused too', async () => {
+    await expect(open(recording(denied)).head(KEY)).rejects.toThrow('head failed: AccessDenied');
+  });
+});
+
+describe('the marker of the database', () => {
+  const data = bytes('{}');
+
+  it('is written only where none is, and one that is there already is no error', async () => {
+    const client = recording();
+    await open(client).put(DATABASE_FILE, data, sha(data));
+    expect(client.sent[0]?.input).toMatchObject({
+      Key: 'p/finder/database.json',
+      IfNoneMatch: '*',
+      ContentType: 'application/json',
+    });
+    const there = recording(throwing(s3Error('PreconditionFailed', 412)));
+    await open(there).put(DATABASE_FILE, data, sha(data));
+    // Of a file of a release that would be an error, and such a file is replaced.
+    await expect(open(there).put(KEY, data, sha(data))).rejects.toThrow('(412)');
+    expect(there.sent.at(-1)?.input).not.toHaveProperty('IfNoneMatch');
+  });
+
+  it('is the one key besides the releases', async () => {
+    const store = open(recording());
+    for (const key of [
+      'p/finder/database.json ',
+      '/p/finder/database.json',
+      'p/finder/Database.json',
+      'p/finder/places/database.json',
+      `${PREFIX}database.json`,
+      't/database.json',
+      't/finder-canary',
+    ])
+      await expect(store.get(key), key).rejects.toThrow('not a key of the catalogue');
+  });
+
+  it('is not removed with a release, whatever the bucket lists', async () => {
+    const client = recording((command) =>
+      command instanceof ListObjectsV2Command
+        ? { Contents: [{ Key: DATABASE_FILE }, { Key: KEY }] }
+        : {},
+    );
+    expect(await open(client).removeRelease(RELEASE)).toBe(1);
+    expect(JSON.stringify(client.sent.at(-1)?.input)).not.toContain('database.json');
+    await expect(open(client).removeRelease('../database.json')).rejects.toThrow('not a release');
+  });
+
+  it('is looked for beside any file of the catalogue', async () => {
+    const client = recording((_, at) => (at === 0 ? {} : { Contents: [{ Key: 'p/finder/x' }] }));
+    expect(await open(client).isEmpty()).toBe(true);
+    expect(await open(client).isEmpty()).toBe(false);
+    expect(client.sent[0]?.input).toMatchObject({ Prefix: 'p/finder/', MaxKeys: 1 });
   });
 });
 

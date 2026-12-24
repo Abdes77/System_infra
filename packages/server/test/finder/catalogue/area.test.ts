@@ -19,6 +19,7 @@ import {
   HAND_RELEASE,
   handmadeCatalogue,
   type Invented,
+  inUseOf,
   inventedCatalogue,
   type MemoryStore,
   memoryStore,
@@ -35,12 +36,14 @@ beforeAll(() => {
   invented = inventedCatalogue();
 });
 
-const read = (place: FinderPlace): Promise<Area> =>
-  areaOf(
-    createCatalogueFiles(() => memoryStore(invented.files)),
-    invented.release,
+const read = async (place: FinderPlace): Promise<Area> => {
+  const store = memoryStore(invented.files);
+  return areaOf(
+    createCatalogueFiles(() => store),
+    await inUseOf(store, invented.release)(),
     place,
   );
+};
 const idsOf = (places: readonly CataloguePlace[]) => places.map(({ id }) => id).sort();
 
 /** A country of given places, as the import writes it. */
@@ -71,7 +74,8 @@ function country(places: Partial<CataloguePlace>[]) {
   const files = createCatalogueFiles(() => store);
   return {
     all,
-    find: (members: Partial<FinderPlace>) => areaOf(files, release, area('GB', members)),
+    find: async (members: Partial<FinderPlace>) =>
+      areaOf(files, await inUseOf(store, release)(), area('GB', members)),
   };
 }
 
@@ -361,7 +365,7 @@ describe('what is read', () => {
     store.asked.length = 0;
     const { files } = await areaOf(
       createCatalogueFiles(() => store),
-      release,
+      await inUseOf(store, release)(),
       place,
     );
     expect([...store.asked].sort()).toEqual([...files].sort());

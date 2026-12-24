@@ -7,7 +7,13 @@ export {
   isCatalogueCategory,
   withChildren,
 } from './categories.ts';
-export { CatalogueError, type CatalogueErrorCode } from './files.ts';
+export {
+  CatalogueError,
+  type CatalogueErrorCode,
+  indexesAreRight,
+  type ReleaseInUse,
+  type SharedStore,
+} from './files.ts';
 export type { CataloguePlace, CatalogueReader, FinderPlace } from './format.ts';
 export {
   type CatalogueReaderOptions,

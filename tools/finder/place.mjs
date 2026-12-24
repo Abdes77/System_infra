@@ -2,11 +2,12 @@
 // (autobuild/SPEC.md Q39.202, docs/design/part-39.md 9.2). Pure: no file, no network, no clock.
 // Run under `tsx`: squares.mjs imports the format as TypeScript.
 import { categoryOf } from './categories.mjs';
+import { NO_REMOVALS, recordKey } from './removals.mjs';
 import { roundCoordinate } from './squares.mjs';
 
 /** @typedef {import('../../packages/server/src/finder/catalogue/format.ts').CataloguePlace} CataloguePlace */
-/** @typedef {'country' | 'closed' | 'confidence' | 'dataset' | 'name' | 'position' | 'id'} DropReason */
-/** @typedef {{ place: CataloguePlace } | { dropped: DropReason, dataset?: string }} Ruled */
+/** @typedef {'country' | 'closed' | 'confidence' | 'removed' | 'dataset' | 'licence' | 'name' | 'position' | 'id'} DropReason */
+/** @typedef {{ place: CataloguePlace } | { dropped: DropReason, dataset?: string, licence?: string }} Ruled */
 
 export const MIN_CONFIDENCE = 0.6;
 const NAME_LENGTH = 200;
@@ -92,6 +93,34 @@ function refusedDataset(sources, datasets) {
   return null;
 }
 
+/**
+ * The first licence of the row that is not the one its dataset is on the list with. A source that names
+ * none is as the list says. The spelling is the list's: in release 2026-12-16.0 every row has it so
+ * (docs/research/finder-places.md, "Licences in the rows"). Another spelling of the same licence would
+ * be named here once it was seen; until then its rows are left out and counted.
+ */
+function otherLicence(sources, datasets) {
+  for (const { dataset, license } of sources) {
+    if ((license ?? null) === null) continue;
+    if (!datasets.some((d) => d.dataset === dataset && d.licence === license))
+      return { dataset, licence: license };
+  }
+  return null;
+}
+
+/** Whether staff took the place out: by its id, or by the record of any source the row names. */
+function isRemoved({ id, sources }, { placeIds, records }) {
+  if (placeIds.size > 0 && (placeIds.has(id) || placeIds.has(textOf(id, FIELD_LENGTH))))
+    return true;
+  if (records.size === 0) return false;
+  return (sources ?? []).some(
+    (source) =>
+      typeof source?.dataset === 'string' &&
+      typeof source.record_id === 'string' &&
+      records.has(recordKey(source.dataset, source.record_id)),
+  );
+}
+
 /** The categories of the alternates, without repeats, `own` and those nothing maps. */
 function otherCategoriesOf(alternates, own) {
   const keys = new Set();
@@ -106,10 +135,13 @@ function otherCategoriesOf(alternates, own) {
  * One row of the release as a place, or why it is none. The reasons are asked in one order, and the
  * first one counts.
  * @param {any} row the release's own fields, and `longitude` and `latitude`
- * @param {{ countries: string[], datasets: { dataset: string, take: boolean }[] }} rules
+ * @param {{
+ *   countries: string[], datasets: { dataset: string, licence: string, take: boolean }[],
+ *   removed?: import('./removals.mjs').Removals,
+ * }} rules
  * @returns {Ruled}
  */
-export function toPlace(row, { countries, datasets }) {
+export function toPlace(row, { countries, datasets, removed = NO_REMOVALS }) {
   const address = row.addresses?.[0];
   const country = address?.country;
   if (!countries.includes(country)) return { dropped: 'country' };
@@ -117,8 +149,11 @@ export function toPlace(row, { countries, datasets }) {
   const { confidence } = row;
   if (!(typeof confidence === 'number' && confidence >= MIN_CONFIDENCE))
     return { dropped: 'confidence' };
+  if (isRemoved(row, removed)) return { dropped: 'removed' };
   const dataset = refusedDataset(row.sources, datasets);
   if (dataset !== null) return { dropped: 'dataset', dataset };
+  const other = otherLicence(row.sources, datasets);
+  if (other !== null) return { dropped: 'licence', ...other };
   const name = textOf(row.names?.primary, NAME_LENGTH);
   if (name === null) return { dropped: 'name' };
   const { latitude: lat, longitude: lng } = row;

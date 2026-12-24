@@ -3,7 +3,11 @@
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type DeleteObjectsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
+import {
+  type DeleteObjectsCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+} from '@aws-sdk/client-s3';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { connect } from '../../../packages/db/src/migrate.ts';
 import {
@@ -15,7 +19,7 @@ import {
 } from '../../../packages/server/src/finder/catalogue/format.ts';
 import { cleanReleases, releasesToClean } from '../clean.mjs';
 import { FinderBusyError, FinderLockLostError, withFinderLock } from '../lock.mjs';
-import { openFinderStore } from '../store.mjs';
+import { DATABASE_FILE, openFinderStore } from '../store.mjs';
 import { DATABASE_TIMEOUT_MS, type OwnDatabase, ownDatabase } from './database.ts';
 import {
   activate,
@@ -72,8 +76,16 @@ const put = (release: string, state: 'importing' | 'ready') =>
     [release, state, JSON.stringify({ SE: { places: 1, files: FILES } })],
   );
 
+/** Says, as an import does, that the files are of the database of these tests. */
+async function mark() {
+  const [row] = await admin.unsafe('select platform_api.finder_database_id() as id');
+  const bytes = new TextEncoder().encode(JSON.stringify({ database: row?.id }));
+  await store.put(DATABASE_FILE, bytes, sha256(bytes));
+}
+
 /** A release as an import leaves it. */
 async function imported(release: string, state: 'importing' | 'ready' = 'ready') {
+  await mark();
   for (const key of keysOf(release)) {
     const bytes = new TextEncoder().encode(key);
     await store.put(key, bytes, sha256(bytes));
@@ -167,6 +179,7 @@ describe('cleanReleases', () => {
     await cleanReleases({
       sql: connection(),
       store: {
+        ...store,
         removeRelease: async (release: string) => {
           seen = await rowOf(admin, release);
           isWhole(release);
@@ -195,6 +208,7 @@ describe('cleanReleases', () => {
     const result = cleanReleases({
       sql: connection(),
       store: {
+        ...store,
         removeRelease: async (release: string) => {
           await cutLock(admin);
           await lockIsFree(admin);
@@ -218,6 +232,9 @@ describe('a clean-up that loses the lock between two lots of the bucket', () => 
       async send(command: unknown) {
         if (command instanceof ListObjectsV2Command)
           return { Contents: [...files].map((Key) => ({ Key })) };
+        // The marker of this database, which is in the folder.
+        if (command instanceof GetObjectCommand)
+          return { Body: { transformToByteArray: () => store.get(DATABASE_FILE) } };
         const { Delete } = (command as DeleteObjectsCommand).input;
         for (const { Key } of Delete?.Objects ?? []) files.delete(Key as string);
         lots += 1;
@@ -269,6 +286,7 @@ describe('a clean-up that loses the lock between two lots of the bucket', () => 
 describe('a clean-up that is killed', () => {
   /** Removes `count` files of a release, then neither the store nor the database is reached. */
   const dying = (sql: Sql, count: number, at: string) => ({
+    ...store,
     async removeRelease(release: string) {
       if (release !== at) return store.removeRelease(release);
       for (const key of keysOf(release).slice(0, count)) rmSync(join(dir, key));

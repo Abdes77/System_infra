@@ -27,6 +27,7 @@ import { parseArgs } from 'node:util';
 import { gzipSync } from 'node:zlib';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { isMain } from '../kpi/lib.mjs';
+import { loadHttpfs, NO_EXTENSIONS } from './httpfs.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const OPEN_COUNTRIES = ['SE', 'FI', 'NO', 'FR', 'IE', 'GB', 'US', 'CA'];
@@ -279,11 +280,13 @@ export async function measure({
     memory_limit: '8GB',
     temp_directory: work,
     preserve_insertion_order: 'false',
+    ...NO_EXTENSIONS,
   });
   const connection = await db.connect();
   const run = async (sql) => (await connection.runAndReadAll(sql)).getRowObjectsJson();
   try {
-    if (files.some((f) => f.startsWith('https://'))) await run('install httpfs; load httpfs');
+    if (files.some((f) => f.startsWith('https://')))
+      await loadHttpfs(run, join(work, 'extensions'));
     const schema = (await run(`describe select * from read_parquet(${text(files[0])})`)).map(
       (r) => ({ column: r.column_name, type: r.column_type }),
     );

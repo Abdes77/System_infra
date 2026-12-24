@@ -18,6 +18,7 @@ import {
   inventedCatalogue,
   memoryStore,
   plainSearch,
+  readerOptions,
   type Search,
   seeded,
   seededArea,
@@ -96,7 +97,7 @@ beforeAll(() => {
 
 const readerOf = (files: Map<string, Uint8Array>, release = invented.release) => {
   const store = memoryStore(files);
-  return { store, reader: createCatalogueReader({ store, activeRelease: async () => release }) };
+  return { store, reader: createCatalogueReader(readerOptions(store, release)) };
 };
 
 interface Walk {
@@ -246,10 +247,7 @@ describe('page', () => {
     vi.resetModules();
     const fresh = await import('../../../src/finder/catalogue/index');
     expect(fresh.createCatalogueReader).not.toBe(createCatalogueReader);
-    const reader = fresh.createCatalogueReader({
-      store: memoryStore(wideFiles),
-      activeRelease: async () => RELEASE,
-    });
+    const reader = fresh.createCatalogueReader(readerOptions(memoryStore(wideFiles), RELEASE));
     expect(await walk(reader, WIDE, 'one')).toEqual(first);
   });
 
@@ -449,6 +447,85 @@ describe('page', () => {
   });
 });
 
+describe('places staff took out of the catalogue', () => {
+  const setUp = (files: Map<string, Uint8Array>, release: string) => {
+    const listed = new Set<string>();
+    const asked: string[][] = [];
+    const store = memoryStore(files);
+    const reader = createCatalogueReader({
+      ...readerOptions(store, release),
+      removed: async (ids) => {
+        asked.push(ids);
+        return ids.filter((id) => listed.has(id));
+      },
+    });
+    return { listed, asked, store, reader };
+  };
+
+  it('are gone from the next page on, also from files in memory, and back when they are taken off the list', async () => {
+    const { listed, store, reader } = setUp(wideFiles, RELEASE);
+    const before = await reader.page(WIDE, 'one', null);
+    const [first, second] = before.places;
+    const last = before.places.at(-1);
+    for (const one of [first, second, last]) listed.add(one?.id as string);
+    store.asked.length = 0;
+    const without = await reader.page(WIDE, 'one', null);
+    expect(store.asked).toEqual([]);
+    expect(without.places).toEqual(before.places.filter(({ id }) => !listed.has(id)));
+    expect(without.places).toHaveLength(before.places.length - 3);
+    // The walk goes on where it would have.
+    expect(without.next).toBe(before.next);
+    listed.clear();
+    expect(await reader.page(WIDE, 'one', null)).toEqual(before);
+  });
+
+  it('change neither the order nor the cursors of a walk; a page of them alone is empty and goes on', async () => {
+    const { listed, reader } = setUp(catalogue('NO', dense()), RELEASE);
+    const search = { categories: [], places: [area('NO')] };
+    const whole = await walk(reader, search, 'one');
+    // The whole second page, and the last place of the third: the cursor stands behind it.
+    for (const { id } of whole.pages[1]?.places ?? []) listed.add(id);
+    listed.add(whole.pages[2]?.places.at(-1)?.id as string);
+    const rest = await walk(reader, search, 'one');
+    expect(rest.pages.map(({ next }) => next)).toEqual(whole.pages.map(({ next }) => next));
+    expect(rest.pages[1]?.places).toEqual([]);
+    expect(rest.ids).toEqual(whole.ids.filter((id) => !listed.has(id)));
+    // `count` stays an upper limit.
+    expect(await reader.count(search)).toBe(whole.ids.length);
+  });
+
+  it('are asked for once a page, with the places of that page alone; not for an empty one', async () => {
+    const { asked, reader } = setUp(wideFiles, RELEASE);
+    const page = await reader.page(WIDE, 'one', null);
+    expect(asked).toEqual([page.places.map(({ id }) => id)]);
+    asked.length = 0;
+    await reader.page({ categories: ['no_such_category'], places: [area('US')] }, 'one', null);
+    expect(asked).toEqual([]);
+  });
+
+  it('one that is listed while the files are read is left out of that very page', async () => {
+    const { listed, store, reader } = setUp(wideFiles, RELEASE);
+    const id = (await setUp(wideFiles, RELEASE).reader.page(WIDE, 'one', null)).places[0]?.id;
+    const { readShared } = store;
+    store.readShared = async (key) => {
+      if (isSquareFile(key)) listed.add(id as string);
+      return readShared(key);
+    };
+    const { places } = await reader.page(WIDE, 'one', null);
+    expect(places.length).toBeGreaterThan(0);
+    expect(places.map((own) => own.id)).not.toContain(id);
+  });
+
+  it('an error of the question is an error of the page', async () => {
+    const down = new Error('the database is down');
+    const reader = createCatalogueReader({
+      ...readerOptions(memoryStore(wideFiles), RELEASE),
+      removed: () => Promise.reject(down),
+    });
+    await expect(reader.page(WIDE, 'one', null)).rejects.toBe(down);
+  });
+});
+
 describe('the cursor', () => {
   const invalid = { name: 'CatalogueError', code: 'cursor_invalid' };
   const start = async () => {
@@ -513,11 +590,12 @@ describe('the cursor', () => {
 
   it('asks for the release once a call', async () => {
     let asked = 0;
+    const options = readerOptions(memoryStore(wideFiles), RELEASE);
     const reader = createCatalogueReader({
-      store: memoryStore(wideFiles),
-      activeRelease: async () => {
+      ...options,
+      inUse: async () => {
         asked += 1;
-        return RELEASE;
+        return options.inUse();
       },
     });
     await reader.page(WIDE, 'one', null);

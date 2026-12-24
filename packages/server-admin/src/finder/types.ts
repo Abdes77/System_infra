@@ -22,6 +22,11 @@ export interface FinderChangeKind {
   /** The staff permission the change itself needs; undoing needs the same. */
   permission: StaffPermission;
   /**
+   * What the undo needs from outside the database, asked before its transaction begins, so that no lock
+   * waits for it. `undo` gets the answer; the row of a change never changes.
+   */
+  prepare?(change: { subject: string; before: unknown; after: unknown }): Promise<unknown>;
+  /**
    * Puts `before` back when the present value still is `after`; reads the present value under a
    * lock. Any answer but `undone` rolls the whole undo back, whatever was written by then.
    */
@@ -29,6 +34,7 @@ export interface FinderChangeKind {
     tx: SqlRunner,
     change: { subject: string; before: unknown; after: unknown },
     by: string,
+    prepared?: unknown,
   ): Promise<'undone' | 'changed_since' | 'not_undoable'>;
 }
 

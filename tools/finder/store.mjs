@@ -24,7 +24,13 @@ const LOT = 1000;
 const TRIES = 3;
 const WAIT_MS = 100;
 
-const ROOT = 'p/finder/places';
+const ALL = 'p/finder/';
+const ROOT = `${ALL}places`;
+/**
+ * Says to which database the files belong (bucket-owner.mjs). The one key besides the releases; it lies
+ * outside the folder of every release, so `removeRelease` never comes by it.
+ */
+export const DATABASE_FILE = 'p/finder/database.json';
 const RELEASE_SHAPE = '20\\d\\d-\\d\\d-\\d\\d\\.\\d{1,3}';
 const RELEASE = new RegExp(`^${RELEASE_SHAPE}$`);
 const WHOLE = '(0|[1-9]\\d{0,4})';
@@ -36,11 +42,17 @@ const KEY = new RegExp(
     `|(8|9|1[0-4])-${WHOLE}-${WHOLE}(?:-[1-9]\\d{0,5})?)\\.json\\.gz$`,
 );
 
+/** Where the app keeps the files of tenants; here only to prove that the key does not reach them. */
+const TENANTS = 't/';
+/** Put there once by hand (docs/HUMAN_TODO.md, 39.TLFC-1); no tenant's: those lie in `t/<uuid>/`. */
+const CANARY = `${TENANTS}finder-canary`;
+
 const refuse = (what) => {
   throw new Error(`finder store: ${what}`);
 };
 
 function checkKey(key) {
+  if (key === DATABASE_FILE) return;
   const found = typeof key === 'string' ? KEY.exec(key) : null;
   if (!found) refuse(`not a key of the catalogue: ${JSON.stringify(key)}`);
   const [, zoom, x, y] = found;
@@ -70,6 +82,10 @@ function checkPut(key, bytes, sha256) {
 /**
  * The store of the import. With `FINDER_S3_BUCKET` the bucket, else (never in production) the
  * folder `FILES_DIR` or `.tmp/objects`, in the layout the app's local store reads.
+ *
+ * `proveLimits` asks the bucket whether the key it was given reaches a tenant's file, and throws unless
+ * the answer is a refusal; for a folder there is nothing to ask. `isEmpty`: no file of the catalogue
+ * is there, whatever its name.
  *
  * `removeRelease(release, before)` waits for `before` ahead of every request that removes files (in
  * the folder: once), also of one that is tried again. When it throws, nothing more is removed.
@@ -113,6 +129,9 @@ const absent = (e) => {
   throw e;
 };
 
+/** A `.part` is what a stopped put left behind, not a file of the catalogue. */
+const isStored = (entry) => !entry.isDirectory() && !entry.name.endsWith('.part');
+
 function folderStore(dir) {
   const get = async (key) => {
     checkKey(key);
@@ -126,6 +145,13 @@ function folderStore(dir) {
   return {
     kind: 'local',
     get,
+    async proveLimits() {},
+    async isEmpty() {
+      const entries = await readdir(join(dir, ALL), { recursive: true, withFileTypes: true }).catch(
+        absent,
+      );
+      return !entries?.some(isStored);
+    },
     // A file of any size is answered, as the bucket does, so that the import replaces a wrong one
     // that is too large for `get`. It is hashed piece by piece.
     async head(key) {
@@ -160,8 +186,7 @@ function folderStore(dir) {
       if (!entries) return 0;
       await before();
       await rm(folder, { recursive: true, force: true });
-      // A `.part` is what a stopped put left behind, not a file of the release.
-      return entries.filter((e) => !e.isDirectory() && !e.name.endsWith('.part')).length;
+      return entries.filter(isStored).length;
     },
   };
 }
@@ -175,6 +200,9 @@ const statusOf = (e) => e?.$metadata?.httpStatusCode;
 const isMissing = (e) =>
   ['NotFound', 'NoSuchKey'].includes(e?.name) ||
   (statusOf(e) === 404 && e?.name !== 'NoSuchBucket');
+
+/** The key was understood and may not: no other 403 (a wrong key, a clock that is wrong) says that. */
+const isRefusal = (e) => e.status === 403 && e.reason === 'AccessDenied';
 
 const PASSING_NAMES = [
   'InternalError',
@@ -216,13 +244,37 @@ function s3Store(bucket, client) {
         const out = failure(action, e?.name, statusOf(e));
         out.missing = isMissing(e);
         out.status = statusOf(e);
+        out.reason = word(e?.name);
         throw out;
       }
     }
   };
-  const orNull = (e) => {
+  const list = (input) => send('list', new ListObjectsV2Command({ Bucket: bucket, ...input }));
+  /**
+   * For a file that is not there S3 answers 403 to a key without the right to list, and it may take a
+   * key for one that may only list by prefix, since a read names none. So the list is asked then.
+   */
+  const orNull = (key) => async (e) => {
     if (e.missing) return null;
+    if (e.status === 403) {
+      const named = await list({ Prefix: key, MaxKeys: 1 }).catch(() => null);
+      if (named !== null && !named?.Contents?.some(({ Key }) => Key === key)) return null;
+    }
     throw e;
+  };
+
+  /** Asks for what the key must not reach. Any answer but a refusal throws, also none at all. */
+  const mustRefuse = async (command, what) => {
+    let answered = true;
+    await send('probe', command, (out) => out?.Body?.destroy?.()).catch((e) => {
+      if (isRefusal(e)) answered = false;
+      else if (!e.missing)
+        refuse(
+          `whether the key reaches the files of tenants could not be found out: ` +
+            `${e.reason}${e.status ? ` (${e.status})` : ''}; nothing was done`,
+        );
+    });
+    if (answered) refuse(`the key ${what}; nothing was done`);
   };
 
   /** One lot, at most `TRIES` requests in all; files that failed for a passing reason go again. */
@@ -251,12 +303,32 @@ function s3Store(bucket, client) {
 
   return {
     kind: 's3',
+    async proveLimits() {
+      const names = "may list the names of tenants' files";
+      await mustRefuse(
+        new ListObjectsV2Command({ Bucket: bucket, Prefix: TENANTS, MaxKeys: 1 }),
+        names,
+      );
+      // A right to list whose condition only counts when a prefix is given refuses the one above.
+      await mustRefuse(new ListObjectsV2Command({ Bucket: bucket, MaxKeys: 1 }), names);
+      // An empty prefix is another thing to a condition than none, and lists as much.
+      await mustRefuse(new ListObjectsV2Command({ Bucket: bucket, Prefix: '', MaxKeys: 1 }), names);
+      // One that may read but not list is answered 403 for a file that is not there: this one is.
+      await mustRefuse(
+        new GetObjectCommand({ Bucket: bucket, Key: CANARY, Range: 'bytes=0-0' }),
+        "may read tenants' files, or list them",
+      );
+    },
+    async isEmpty() {
+      const out = await list({ Prefix: ALL, MaxKeys: 1 });
+      return !out?.Contents?.length;
+    },
     async head(key) {
       checkKey(key);
       const out = await send(
         'head',
         new HeadObjectCommand({ Bucket: bucket, Key: key, ChecksumMode: 'ENABLED' }),
-      ).catch(orNull);
+      ).catch(orNull(key));
       if (!out) return null;
       const checksum = out.ChecksumSHA256;
       return {
@@ -277,7 +349,7 @@ function s3Store(bucket, client) {
       ).catch((e) => {
         // 416: an empty object has no first byte.
         if (e.status === 416) return new Uint8Array(0);
-        return orNull(e);
+        return orNull(key)(e);
       });
       if (bytes && bytes.length > MAX_BYTES) refuse('read failed: the file is larger than 4 MiB');
       return bytes;
@@ -291,25 +363,21 @@ function s3Store(bucket, client) {
           Key: key,
           Body: bytes,
           ContentLength: bytes.length,
-          ContentType: 'application/gzip',
+          ContentType: key === DATABASE_FILE ? 'application/json' : 'application/gzip',
           ChecksumSHA256: Buffer.from(sha256, 'hex').toString('base64'),
+          // The first marker stays.
+          ...(key === DATABASE_FILE ? { IfNoneMatch: '*' } : {}),
         }),
-      );
+      ).catch((e) => {
+        if (key !== DATABASE_FILE || e.status !== 412) throw e;
+      });
     },
     async removeRelease(release, before) {
       const prefix = releasePrefix(release);
       const keys = [];
       let token;
       do {
-        const out = await send(
-          'list',
-          new ListObjectsV2Command({
-            Bucket: bucket,
-            Prefix: prefix,
-            MaxKeys: LOT,
-            ContinuationToken: token,
-          }),
-        );
+        const out = await list({ Prefix: prefix, MaxKeys: LOT, ContinuationToken: token });
         for (const { Key } of out?.Contents ?? []) {
           if (typeof Key === 'string' && Key.startsWith(prefix)) keys.push(Key);
         }

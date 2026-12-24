@@ -118,9 +118,11 @@ export {
 export {
   type FinderCatalogueRelease,
   type FinderChangeEntry,
+  type FinderRemovalEntry,
   finderCatalogueCountrySchema,
   finderCatalogueReleaseSchema,
   finderChangeSchema,
+  finderRemovalSchema,
 } from './finder.ts';
 export { STAFF_ONLY_MARKER } from './marker';
 export { ADMIN_ERRORS, type AdminMeta, adminProcedure } from './meta.ts';

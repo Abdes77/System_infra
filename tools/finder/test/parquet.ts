@@ -16,7 +16,8 @@ const COLUMNS: Record<string, string> = {
   emails: 'VARCHAR[]',
   taxonomy: 'STRUCT("primary" VARCHAR, hierarchy VARCHAR[], alternates VARCHAR[])',
   basic_category: 'VARCHAR',
-  sources: 'STRUCT(property VARCHAR, dataset VARCHAR)[]',
+  sources:
+    'STRUCT(property VARCHAR, dataset VARCHAR, license VARCHAR, record_id VARCHAR, provider VARCHAR)[]',
   confidence: 'DOUBLE',
   operating_status: 'VARCHAR',
   bbox: 'STRUCT(xmin DOUBLE, ymin DOUBLE, xmax DOUBLE, ymax DOUBLE)',
@@ -52,16 +53,22 @@ async function withDuckDb(work: (run: (sql: string) => Promise<unknown>) => Prom
 
 /**
  * Writes the rows, in their order, into a new folder `dir` as one file or two; `without` names columns
- * that the release is to lack.
+ * that the release is to lack, `sources` another type for that column.
  */
 export async function writeParquet(
   dir: string,
   rows: Row[],
-  { files = 1, without = [] }: { files?: 1 | 2; without?: string[] } = {},
+  {
+    files = 1,
+    without = [],
+    sources = COLUMNS.sources as string,
+  }: { files?: 1 | 2; without?: string[]; sources?: string } = {},
 ): Promise<string> {
   mkdirSync(dir, { recursive: true });
   const lines = join(dir, 'rows.ndjson');
-  const types = Object.entries(COLUMNS).map(([name, type]) => `${text(name)}: ${text(type)}`);
+  const types = Object.entries({ ...COLUMNS, sources }).map(
+    ([name, type]) => `${text(name)}: ${text(type)}`,
+  );
   const left = ['geometry', ...without.filter((name) => name !== 'geometry')].join(', ');
   const position = without.includes('geometry') ? '' : ', geometry::GEOMETRY as geometry';
   await withDuckDb(async (run) => {
@@ -103,8 +110,9 @@ export async function writeGenerated(dir: string, rows: number): Promise<string>
         case when i % 4 = 2 then ['+46 70 174 06 ' || lpad((i % 100)::VARCHAR, 2, '0')] end as phones,
         {'primary': 'cafe', 'hierarchy': ['cafe'], 'alternates': []::VARCHAR[]} as taxonomy,
         null::VARCHAR as basic_category,
-        [{'property': '', 'dataset': 'meta'},
-          {'property': '/properties/confidence', 'dataset': 'Overture'}] as sources,
+        [{'property': '', 'dataset': 'meta', 'license': 'CDLA-Permissive-2.0', 'record_id': code},
+          {'property': '/properties/confidence', 'dataset': 'Overture',
+            'license': 'CDLA-Permissive-2.0', 'record_id': null}] as sources,
         0.6 + (i % 400) / 1000.0::DOUBLE as confidence,
         'open' as operating_status,
         ('POINT (' || case when dense then 18 + east / 20 else 12 + east * 6 end || ' '

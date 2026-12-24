@@ -1,3 +1,4 @@
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { packCountry } from '../../../../../tools/finder/country-index.mjs';
@@ -22,11 +23,13 @@ import {
   handmadeCatalogue,
   hasChildren,
   type Invented,
+  inUseOf,
   inventedCatalogue,
   type MemoryStore,
   memoryStore,
   plainArea,
   plainSearch,
+  readerOptions,
   type Search,
   seeded,
   seededArea,
@@ -40,7 +43,7 @@ beforeAll(() => {
 });
 
 const readerOf = (store: MemoryStore, release = invented.release) =>
-  createCatalogueReader({ store, activeRelease: async () => release });
+  createCatalogueReader(readerOptions(store, release));
 const count = (places: FinderPlace[], categories: string[] = []) =>
   readerOf(memoryStore(invented.files)).count({ categories, places });
 
@@ -219,7 +222,7 @@ describe('count', () => {
     const store = memoryStore(invented.files);
     const reader = createCatalogueReader({
       store,
-      activeRelease: () => Promise.reject(new Error('asked')),
+      inUse: () => Promise.reject(new Error('asked')),
     });
     const invalid = { name: 'CatalogueError', code: 'search_invalid' };
     const many = (n: number) => Array.from({ length: n }, () => area('SE', { city: 'Malmö' }));
@@ -308,6 +311,39 @@ describe('what count reads', () => {
     expect(files).toHaveLength(17);
     expect(new Set(files).size).toBe(17);
   });
+
+  it('also when the names are spelled in ways that sort otherwise than their folds', async () => {
+    const store = memoryStore(handmadeCatalogue().files);
+    const spelled = [
+      (letter: string) => `CITY ${letter}`,
+      (letter: string) => `city ${letter.toLowerCase()}`,
+      (letter: string) => `\u200bCity  ${letter}.`,
+    ];
+    const places = Array.from({ length: 48 }, (_, n) =>
+      area('US', { city: spelled[n % 3]?.(String.fromCharCode(65 + ((n * 7) % 16))) ?? '' }),
+    );
+    const files = await asked(store, HAND_RELEASE, places);
+    expect(files).toHaveLength(17);
+    expect(new Set(files).size).toBe(17);
+  });
+
+  it(`the largest search reads no file twice and no square: 40 of 100 places (seed ${SEED})`, async () => {
+    const random = seeded(SEED);
+    const store = memoryStore(invented.files);
+    const lists = [...invented.files.keys()].filter((key) => !/^\d/.test(fileName(key)));
+    let most = 0;
+    for (let n = 0; n < 40; n += 1) {
+      const places = Array.from({ length: 100 }, (_, at) =>
+        seededArea(invented.places, AREA_KINDS[at % AREA_KINDS.length] ?? 'city', random),
+      );
+      await asked(store, invented.release, places);
+      expect(new Set(store.asked).size).toBe(store.asked.length);
+      expect(lists).toEqual(expect.arrayContaining(store.asked));
+      most = Math.max(most, store.asked.length);
+    }
+    // Every list of every country: the bound of the doc comment is reached, not only kept.
+    expect(most).toBe(lists.length);
+  });
 });
 
 describe('describePlace', () => {
@@ -350,7 +386,7 @@ describe('the release in use', () => {
     const { files } = handmadeCatalogue();
     for (const [key, bytes] of files) store.files.set(key, bytes);
     let release = invented.release;
-    const reader = createCatalogueReader({ store, activeRelease: async () => release });
+    const reader = createCatalogueReader({ store, inUse: () => inUseOf(store, release)() });
     const search = { categories: [], places: [area('US')] };
     expect(await reader.count(search)).toBe(300);
     release = HAND_RELEASE;
@@ -364,11 +400,12 @@ describe('the release in use', () => {
 
   it('is asked once by a call, however many countries it has', async () => {
     let asked = 0;
+    const store = memoryStore(invented.files);
     const reader = createCatalogueReader({
-      store: memoryStore(invented.files),
-      activeRelease: async () => {
+      store,
+      inUse: async () => {
         asked += 1;
-        return invented.release;
+        return inUseOf(store, invented.release)();
       },
     });
     await reader.count({ categories: [], places: [area('SE'), area('NO'), area('GB')] });
@@ -377,21 +414,47 @@ describe('the release in use', () => {
 
   it('is the active one of the database when none is given', async () => {
     const held = await holdFinderCatalogue();
+    const store = memoryStore(invented.files);
+    const { index } = await inUseOf(store, invented.release)();
+    // Norway's file is another than the one that was imported, and of Finland nothing was noted.
+    const countries = Object.entries({ ...index, NO: '0'.repeat(64) })
+      .filter(([country]) => country !== 'FI')
+      .map(([country, hash]) => [country, { places: 300, index: hash }]);
     try {
       await withConn('migrator', 'platform', async (c) => {
         await c.query('begin');
         await c.query(`update platform.finder_catalogues set state = 'old' where state = 'active'`);
         await c.query(
-          `insert into platform.finder_catalogues (release, source, state, places)
-           values ($1, 'overture', 'active', 2000)
-           on conflict (release) do update set state = 'active', cleaned_at = null`,
-          [invented.release],
+          `insert into platform.finder_catalogues (release, source, state, places, countries)
+           values ($1, 'overture', 'active', 2000, $2::jsonb)
+           on conflict (release) do update
+             set state = 'active', cleaned_at = null, countries = excluded.countries`,
+          [invented.release, JSON.stringify(Object.fromEntries(countries))],
         );
         await c.query('commit');
       });
-      const reader = createCatalogueReader({ store: memoryStore(invented.files) });
+      const reader = createCatalogueReader({ store });
       expect(await reader.release()).toBe(invented.release);
       expect(await reader.count({ categories: [], places: [area('SE')] })).toBe(300);
+      const missing = { code: 'catalogue_missing' };
+      for (const country of ['NO', 'FI'])
+        await expect(
+          reader.count({ categories: [], places: [area(country)] }),
+          country,
+        ).rejects.toMatchObject(missing);
+
+      // The list of the database, too: a place is gone from the page after it was listed.
+      const search = { categories: [], places: [area('SE', { city: 'Malmö' })] };
+      const before = await reader.page(search, 'one', null);
+      const id = before.places[0]?.id as string;
+      await withConn('admin', 'platform', (c) =>
+        c.query(
+          `select platform_api.finder_removal_add($1::uuid, $2::text, null, null, 'Asked for',
+             $1::uuid)`,
+          [newId(), id],
+        ),
+      );
+      expect((await reader.page(search, 'one', null)).places).toEqual(before.places.slice(1));
     } finally {
       await held.release();
     }
