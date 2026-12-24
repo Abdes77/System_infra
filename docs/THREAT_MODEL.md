@@ -34,7 +34,9 @@ that every proof below is a test file that exists or a finding that exists.
    30 s per tenant and user. They are the values of the role variables (`user.orgUnits`,
    `user.orgUnitsBelow`, `user.groups`, `user.colleagues`, `user.primaryOrgUnit`), replaced on the
    server only, so they decide which records a scoped role reads; the browser never receives them
-   (only the hash in `permissionsVersion`).
+   (only the hash in `permissionsVersion`). The sixth variable, `user.portalRecord` (track T20B), is no
+   org attribute: it comes from the portal user's own row in the request, never from the org tables, and is
+   null for every member.
 
 ## Actors
 
@@ -502,6 +504,81 @@ Residual risks of the portal sign-in, accepted:
   write (`portal.profileSet`) checks the session row again in its transaction.
 - The audit rows of `portal.profileSet` name the portal user in `actor_user_id`, a column that
   otherwise holds members (DECISIONS, T20AS10); readers that resolve it to a member find nobody.
+
+## Portal roles and data (track T20B)
+
+Added by T20BS09a, the pass over track T20B (design `docs/design/part-20.md`, sections 2.9 to 2.17,
+4.3 to 4.5, 5.2 and 5.4; spec Q20.20 to Q20.25 and Q20.30). What is new: a role has an audience, and a
+**portal role** is held only by portal users, through `tenant.portal_users.role_ids`; a rule may
+name `user.portalRecord`, the record a portal user stands for; the portal API answers the
+configuration, the records and the files their roles show, and takes their writes. Actors: a
+portal user of company X who wants what company Y or the office has; a portal user who was disabled,
+unlinked or given other roles a moment ago; a member of the tenant with `manageMembers` who reads
+less than the portal roles they would give; a member with the id of a portal role in
+`tenant.user_roles`; a member or an outsider of tenant B with ids of A. The attacks are the cases
+`T20B attack: ...` of `packages/server/test/isolation/portal-data.test.ts` (part of `pnpm kpi:k1`); the
+rules themselves are compared with a second model in `packages/permissions/test/matrix/portal.test.ts`
+(part of `pnpm kpi:k2`).
+
+| Row | Threat | Control | Proof |
+| --- | --- | --- | --- |
+| PR-1 (T20B) | a portal role gives a member something: a page, a record, a button, a grant, an admin mail, a workflow run | every place that turns role ids into rights asks `rolesOf` with an audience, whose default leaves portal roles out; `members.setRoles` and `members.invite` refuse one (`portal_role`), an open invitation that names one is cancelled when it is accepted; a workflow that runs as one is refused at publish and ends `role_gone`; a stored grant of a portal role is never read | `portal-data.test.ts` (`a portal role in user_roles`, `a portal role opens a workflow button`), `packages/config/test/server/portal-roles.test.ts`, `packages/server/test/procedures/members-portal-roles.test.ts`, `packages/server/test/procedures/builder-portal-roles.test.ts`, `packages/server/test/workflows/portal-roles.test.ts` |
+| PR-2 (T20B) | an id in a portal user's row that is no portal role of the tenant (a member role, a role of B, a removed one) gives them something | `loadPortalAccess` keeps only live portal roles of the tenant's published configuration; the procedures refuse such an id (`not_portal_role`), and one that is stored goes when the user becomes somebody else or stands for another record | `portal-data.test.ts` (`a role id of B`, `a member role id`, `a stored portal role with a grant`), `packages/config/test/server/portal-access.test.ts` |
+| PR-3 (T20B) | a request says for whom it asks: a header, a query string, the body, a page variable, a preview header | roles and `user.portalRecord` come only from the row the session read finds in the tenant of the host; `withPortalAccess` never gets the request; a query that names the role variable is refused; the portal has no preview | `portal-data.test.ts` (`user.portalRecord cannot be set`, `preview headers`), `packages/server/test/portal/access.test.ts` |
+| PR-4 (T20B) | company X reaches a record of company Y: by id, list, filter, sort, total, label, computed value, a cursor of Y, a reference one of their own records names, a file | every read is one call of the record store with the portal user's policy; what is out of reach is absent, a file is reached only through a record and a field they see | `portal-data.test.ts` (`records of another linked record`, `labels`, `files`), `packages/server/test/portal/records.test.ts`, `packages/server/test/portal/files.test.ts` |
+| PR-5 (T20B) | an answer tells a hidden record from none, by its text, its status or its work | the same answer after the same statements for `get`, `labels`, `computed`, `update` and `remove`; one refusal for a reference and for a file that is hidden or was never there | `packages/server/test/portal/access.test.ts`, `packages/server/test/portal/ways-in.test.ts` |
+| PR-6 (T20B) | a write moves a record to another company, or names one to read from it: the link field at a create or an update, a second reference whose record a stored computed field shows | the role's own rule holds on the record before and after the write (the role of design 2.11, which writes through the link, needs no more); and on the portal API a reference that is given must name a record its writer reads (`packages/server/src/portal/references.ts`, T20BS09a), so a role that writes by owner cannot do it either; nor does a portal user name a member, an org unit, which decides the members who read a record (T20BS09b), or a legal entity, which decides its numbers | `packages/server/test/portal/writes.test.ts`, `packages/server/test/portal/ways-in.test.ts` |
+| PR-7 (T20B) | a write goes through after the user was disabled, removed, signed out, unlinked or given other roles while the request ran | each write of a portal store asks again in its own transaction, under a lock on the user and the session (`packages/server/src/portal/access.ts`, T20BS09a): `UNAUTHENTICATED` when the session is over, `FORBIDDEN` when the roles or the linked record changed | `packages/server/test/portal/ways-in.test.ts` |
+| PR-8 (T20B) | what a portal user's write starts acts with other rights, or an outsider fills the office's list of failed runs and uses up its runs of the month | a portal user is no member: a workflow that runs as the person who wrote does not start (T20BS09a); one of a service role runs with that role's own rights, as its author published it; a notification or a comment tells only members of the tenant | `packages/server/test/portal/ways-in.test.ts` |
+| PR-9 (T20B) | a member gives more than they read: a rule they hold only as text (`user.portalRecord` is null for them, their units are not the portal user's), a link rule, a role kept while their own address or another record is put on the user, a role published later | `covers` with `linked`: such a rule is held only by an unconditional rule of the giver; judged for every role added or removed, and for every role kept when the address or the record changes, under the lock of role assignments and by the published roles as they are then | `portal-data.test.ts` (`a member's own null rule`, `a member's own unit rule`), `packages/server/test/procedures/portal-users-roles.test.ts`, `packages/permissions/test/matrix/delegation.test.ts` |
+| PR-10 (T20B) | the portal tells about the workspace: pages, items, views, role names, data sources, plan, limits, how many records there are | pages, items, views and record types are denied by default: only what names a held portal role is answered, no data source and no name of another role (the key and the name of a held one are told). Fields are not: one without an entry in the role is shown (see below). A record type the roles allow nothing on answers as an id that is no type; the text of formulas, checks, defaults, role conditions and tags stays on the server (configuration.md §5.13); a create at the limit of records answers without a number (T20BS09b). How large a type is can still be told (see below) | `packages/config/test/portal-resolve.test.ts`, `packages/server/test/portal/access.test.ts`, `packages/server/test/portal/records.test.ts`, `packages/server/test/portal/writes.test.ts` |
+| PR-11 (T20B) | a kept result is given to somebody else | the audience, the tenant, the version, the features and the held roles are in the key of a resolved configuration, the audience in that of the kept roles; the linked record goes into the policy only, which is never kept; when the policy with that record opens less than the roles alone, the configuration names no more than the policy, and what the policy opens (its types, actions and field lists, no condition and no id of a record) is in the key too; a portal store shares no totals | `packages/config/test/server/portal-access.test.ts` |
+| PR-12 (T20B) | what the store calculates as the system tells of a record or a field out of the reader's reach: a stored computed field or total made of another company's record, in a row, a filter, a sort, a label or a page; whether a save passes a rule that reads such a record, by trying values | a stored field made of records the roles are not known to read is hidden in the policy and the configuration (`packages/config/src/portal-policy.ts`), with what reads it; a rule that takes something the writer does not read is refused with `rule_error`, whatever they send (`packages/server/src/portal/rules.ts`), T20BS09b. The same within one record (T20B-F21): "the price is not below the cost" no longer gives a hidden cost to who tries prices, nor does a condition of the role that compares the two. The total of a record over lines that are read through it stays | `portal-data.test.ts` (`a stored computed field`), `packages/server/test/portal/ways-in.test.ts` (`a rule of a record type`, `a field hidden from a portal user behind a rule on their own record`), `portal-data.test.ts` (`a hidden field behind a rule`), `packages/config/test/portal-resolve.test.ts`, `packages/config/test/server/portal-access.test.ts` |
+
+Residual risks of the portal's roles and data, accepted:
+
+- Each process keeps a tenant's features and limits for up to 30 seconds, so a portal feature that is switched off,
+  or `files.attachments`, still answers that long. The portal user's row, with their roles and linked
+  record, and the published version are read at every request; a member's own roles are kept for up to 30
+  seconds for their requests, but what they give is judged by the stored ones.
+- A read that began before a user was disabled, unlinked or given other roles may still finish. A write
+  that began before a publish that narrows the role is still judged by the role as it was when the request began,
+  as a member's is: a write asks again who the user is and which roles they hold, not what those roles say.
+- All portal users of one company see the same records of it, also what a colleague made, unless a
+  rule names `user.id`. Rows and history that members and colleagues read hold the ids of portal users
+  (`ownerId`, `createdBy`, `updatedBy`); a reader that looks for a member finds nobody.
+- `not` over a null `user.portalRecord` is true, as for every role variable: a rule "not the record I stand
+  for" gives every record to a portal user who stands for none.
+- Fields are not denied by default (permissions.md §1.4): one the office adds to a type a portal role reads, an
+  "internal remark" say, is in `portal.config` and in every row of the customer at once, though no page shows it,
+  until the role hides it. A warning in the field editor waits for the screens (T20B-F19).
+- The portal can tell how large a type is, and that a value exists. A filter or a sort on a field without an index
+  is refused (`QUERY_LIMIT`) once the type has some 50,000 records, all customers' together. And who sends a
+  value of their choice for a field that must be unique learns by `not_unique` that some record of the type has it. A
+  portal role that may write a unique field deserves a warning in the role editor (T20B-F20).
+- A rule on a record's own fields that reads a hidden one is refused (`rule_error`) at every create that could move it and at
+  every update that sends a field it reads (T20B-F21, stopped; permissions.md §1.7 (d)). A tenant that wants the write shows the field, or
+  takes the right to write the compared field from the portal role. A rule that also reads the clock, other records,
+  the last change or a reference a deletion empties refuses every write of theirs. What remains: a write that sends nothing of the rule tells
+  whether it holds on the values the office stored, the one answer the writer cannot steer.
+- A condition of a portal role on a hidden field alone ("the state is open"), or one that compares it with a field the write does not send, is the role's own decision, and whether a
+  write is allowed or a record is seen tells whether it holds. When it is joined by "or" with one on a field they write, one
+  try tells that; it never gives a value by trying, as a comparison of the two fields would, which is refused.
+- A rule that takes something out of a portal user's reach refuses their every write it applies to (PR-12), so a tenant that wants
+  the write lets the role read what the rule reads. So does one that follows a reference with a default, at a create
+  that does not send the reference.
+- A reference field a role shows names the id of the record type it points at (`targetTypeId` in `portal.config`), also when
+  the role allows nothing on that type. The ids of a template's types are the same in every tenant, so this tells that the type is used.
+- The text of a `showWhen` condition is told to whoever sees the field; it names only fields they see.
+- What a rule reads is looked at in the transaction of the write, a moment before the store judges it. An office that moves the
+  record at the end of the reference in just that moment lets one answer through.
+- An id that is taken (`id_taken`), a value that must be unique (`not_unique`), a refusal to remove a record another
+  one points at (`referenced`) and the next number of a numbered field tell that some record exists, never which
+  or whose; so does the store for members. Ids are not guessable.
+- A portal user can take a record of their own out of their own reach, by emptying its link, when the role updates more than
+  it reads.
+- A workflow of a service role does for a portal user's write what it does for a member's, and its runs count
+  for the month; how often one portal user may write is the fair use of track T20C.
 
 ## Custom portal domains (track T20E)
 
@@ -1247,6 +1324,21 @@ What remains, and is accepted:
 - **A delivery whose job was lost waits up to two days**: after a tenant restore, or when the key was
   switched off at the moment it was due, it stays `queued` until the daily cleanup ends it (`stuck`), and
   then can be sent again (`path.test.ts`, `packages/server-admin/test/restore/swap.test.ts`).
+
+## Stored totals (track TS9B)
+
+A new copy of record data: `tenant.totals_rollup_members` holds, per counted record, its id, version,
+date bucket and up to four field values and ten amounts; `tenant.totals_rollup_rows` holds their sums.
+Actors: a member who may not see some records or fields; a member of another tenant; code running as
+`erp_client`; staff.
+
+| Row | Threat | Control | Verdict | Proof |
+| --- | --- | --- | --- | --- |
+| ST-1 (TS9B) | a stored total shows a caller a record, field or amount their read rule or hidden fields withhold | only the public `store.totals` of a signed-in request reads the rows; the caller's own rule is reduced from the same rule the live SQL uses, else the answer is live; refusals are those of the live path | closed; the one exception to "ids re-checked" (permissions.md §5.2) | `packages/records/test/rollup/store-answer.test.ts` (`role-change:`, `field-hidden:`, `hidden-scope:`, `link-rule-live:`), `packages/permissions/test/matrix/part-32.test.ts` (K2) |
+| ST-2 (TS9B) | rows or members of another tenant read or written; a job applies another tenant's changes; staff reach a rollup through the wrong tenant | `tenant_fn.protect` on all three tables, the tenant named in the statements, jobs on the run's own handle, staff procedures open the tenant through `staffTenantDb` (after its log row) | closed | `packages/server/test/isolation/part-32.test.ts` (K1), `packages/db/test/totals-tables.test.ts` |
+| ST-3 (TS9B) | the copy outlives the record: a change, delete, erasure, removed field, restore, export or the feature switched off | members follow the change log; rebuild on `config` and `restore`; `transient` for restore and export; `totals.check` purges a tenant without the key | closed, with two limits: upkeep and deletion are not instant (the key off: within a day); an erasure that bypasses the change log must call `rebuildRollups` and purge (`docs/HOWTO.md`), and no such erasure exists yet | `packages/server-admin/test/totals-lifecycle.test.ts`, `packages/server/test/background/totals-check.test.ts` (`key-off-purge:`), `packages/records/test/rollup/switch-off.test.ts` |
+| ST-4 (TS9B) | a stale or wrong number is served as current | a rollup of another epoch, with a cursor above the horizon or no pass for an hour is not used; pending changes allow 120 seconds, none with `fresh`; a store on a reporting handle never uses them; they are not copied to a standby, whose change log is empty after a switch (`STANDBY_SKIP`); the daily comparison replaces a rollup that differs | one known case left open: records made visible without a change-log row (finding TS9B-16-2) make a total too low until the comparison or a rebuild | `store-answer.test.ts` (`stale-live:`, `epoch-live:`, `cursor-ahead-live:`, `reporting-handle-live:`), `tools/standby/test/tables.test.ts`, `packages/server/test/background/totals-check.test.ts` (`check-rebuild:`) |
+| ST-5 (TS9B) | record values leak into logs, audit rows, events or advice | they hold ids, counts and fixed words only; in the workspace's own audit log the counts of records reach only a reader of all records of every type | closed | `packages/server/test/isolation/part-32.test.ts` (`advice-holds-nothing:`), `packages/server/test/procedures/audit.test.ts` ("the upkeep of stored totals") |
 
 ## Data from a connected platform (track TIMPV1)
 

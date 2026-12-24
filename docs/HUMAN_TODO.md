@@ -1243,6 +1243,11 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
 6. **Live check:** `LIVE_EMAIL_TO=<your address> RESEND_API_KEY=… pnpm test:live portal` sends one real
    code email.
    - Confirm: the test passes and the email arrives.
+7. **T20B: set the client project's file variables on the portal project too** (`FILES_S3_BUCKET`,
+   `FILES_S3_REGION`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY`; read access is enough, the
+   portal only signs downloads) before a tenant shows files in its portal. Without them the portal starts and
+   lists files, and a download answers `files_not_configured`.
+   - Confirm: on tenant one's portal, `portal.files.download` of a clean file answers a link that downloads it.
 - [x] Step T20AS17 (documents) was closed at track closing as done: its documents were re-applied from autobuild/failed/T20AS17.patch; every document check passed and `pnpm verify` exited 0 (950-1010 s on the build machine, over the 900 s step gate only; owner rule of 18 December 2026).
 
 ## AI adapter, EU route, evaluation (track T13C)
@@ -1475,6 +1480,26 @@ Each platform must approve the owner's company's app before it may publish posts
    - Confirm: the open values in `docs/research/posting-<network>.md` are marked as confirmed or corrected.
 12.TPO-9 (**owner, with a lawyer**, before `posts.automatic` and `posts.comments` are switched on for customers) **Have three texts read**: the sentence with which a company agrees to automatic posts per channel; the line "Picture made with AI" (shown only where a channel or law asks for it, or where the company wants it), and whether the EU's rule asks for more; and the lines for the privacy notice on people who comment. Say in the terms that the company is responsible for what it posts.
    - Confirm: the texts are in the catalog and the notice.
+
+## Stored totals (part 32, track TS9B)
+
+Stored totals are built and off. In this order:
+
+- **TS9B-1** **Switch stored totals on for the first workspace that needs them.** When: the first
+  dashboard over a record type with 50,000 or more records appears. In the staff application open the
+  tenant, then Overrides, set `totals.rollups` to on (steps and the one condition:
+  `docs/RUNBOOK.md`, "Stored totals: switching on, reading, repairing"). Confirm: within a day
+  `totalsRollups.tenant` shows the workspace's stored totals as `live`. Usual time: 5 minutes.
+- **TS9B-2** **Measure the answer time on the hosted database, once**, after TS9B-1. Open that
+  dashboard, reload it several times and read the time of the `records.totals` calls in the browser's
+  developer tools; an answer from stored totals carries `computedAt`. The build's target is 150 ms at
+  the database side; the browser's time includes the network. Write the reading as a new row at the
+  end of `docs/KPI_LOG.md`, marked "hosted, TS9B-KT1". Usual time: 15 minutes.
+- **TS9B-3** **A proposal for your decision: one sentence in `CLAUDE.md`.** `CLAUDE.md`, "Data", says
+  a copy of record data is returned only after the record store re-checked the ids. Stored totals are
+  the one exception (`docs/contracts/permissions.md` §5.2). The proposed sentence is "Stored totals
+  (`tenant.totals_*`) answer only through the record store's `totals`, at most 120 seconds old
+  (permissions.md §5.2)." `CLAUDE.md` was not edited. Confirm: you say yes or no. Usual time: 5 minutes.
 
 ## Connected platforms: Pipedrive (track TIMPV1)
 

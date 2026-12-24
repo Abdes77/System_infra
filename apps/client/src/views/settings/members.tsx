@@ -2,6 +2,7 @@
 // used and the limit. Only for a user who holds `manageMembers`; everyone else gets the
 // not-found page. Data comes only from `api.members.*`; every change is shown at once and put
 // back when the API refuses it.
+import { isMemberRole } from '@erp/config';
 import { type LocalizedText, text, useTranslation } from '@erp/i18n';
 import {
   Alert,
@@ -34,7 +35,7 @@ import { orgDeps } from './org-deps';
 
 type Listing = Awaited<ReturnType<typeof api.members.list>>;
 type Member = Listing['members'][number];
-type Role = { id: string; name: LocalizedText };
+type Role = { id: string; name: LocalizedText; audience?: 'portal' | undefined };
 
 // The dialog "Units and groups" is its own chunk and only loaded for a workspace with `org.units`.
 const MemberOrg = lazy(() => import('./member-org'));
@@ -116,7 +117,7 @@ function RoleChoices({
 }) {
   return (
     <div className="flex flex-wrap gap-4">
-      {roles.map((role) => {
+      {roles.filter(isMemberRole).map((role) => {
         const id = `${idPrefix}-${role.id}`;
         return (
           <div key={role.id} className="flex items-center gap-2">

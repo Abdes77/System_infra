@@ -15,13 +15,17 @@
 //   no person: the workflow is not started, as `startRun` would answer `no_user`) or the service
 //   role (`runAs: role`), built by `principalOf`; a principal that cannot be built, a record it
 //   cannot read and a condition that cannot be evaluated start nothing. For `deleted` the record
-//   cannot be read: `fields` and `when` are not applied.
+//   cannot be read: `fields` and `when` are not applied. A person who is no member now, as a user
+//   of the customer portal never is, starts no workflow that runs as them, filtered or not: each
+//   such run could only fail (`principal_gone`), would count against the tenant's runs of the month
+//   and would fill its list of runs with failures an outsider caused (T20BS09).
 // - An event whose version is not in the tenant's history (an event naming another tenant's
 //   record, by construction or by mistake) matches nothing.
 import type { EffectiveConfig } from '@erp/config';
 import type { TenantDb } from '@erp/db';
 import { type HistoryEntry, NotFoundError, type RecordStore, versionActorOf } from '@erp/records';
 import type { Trigger, WorkflowBody } from '@erp/workflow';
+import { tenantMember } from '../auth/members.ts';
 import { RunFailure } from './errors.ts';
 import { stepEvaluator } from './plans.ts';
 import { principalOf, publishedConfig, type RunPrincipal } from './principal.ts';
@@ -259,6 +263,13 @@ export async function matchRecordEvent(
     return found;
   };
 
+  // Whether the person who wrote is a member now, asked once and only when a workflow runs as them.
+  let member: Promise<boolean> | undefined;
+  const byMember = (userId: string): Promise<boolean> => {
+    member ??= tenantMember(db.tenantId, userId).then((found) => found !== null);
+    return member;
+  };
+
   const matches: TriggerMatch[] = [];
   for (const entry of candidates) {
     if (entry.body.runAs.kind === 'trigger' && startedBy === null) continue;
@@ -272,6 +283,8 @@ export async function matchRecordEvent(
         if (!found || !fields.some((field) => Object.hasOwn(found.changes, field))) continue;
       }
       if (!(await conditionHolds(db, entry, ev, startedBy, principal))) continue;
+    } else if (entry.body.runAs.kind === 'trigger') {
+      if (startedBy === null || !(await byMember(startedBy))) continue;
     }
     matches.push({ workflowId: entry.workflowId, startedBy });
   }

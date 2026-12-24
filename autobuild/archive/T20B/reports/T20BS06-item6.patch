@@ -1,0 +1,221 @@
+diff --git a/packages/permissions/src/delegation.ts b/packages/permissions/src/delegation.ts
+--- a/packages/permissions/src/delegation.ts
++++ b/packages/permissions/src/delegation.ts
+@@ -33,8 +33,8 @@
+ /**
+  * The raw JSON holds a `{ var }` operand (`user.id`, a role variable, or any other; with `name`,
+  * that variable): what the rule allows then depends on who holds it, and only a rule of one actor
+- * role equal as written (or an unconditional one) covers it. Fail closed: any object with an own
+- * `var` counts.
++ * role equal as written (or an unconditional one; for a portal role the unconditional one alone,
++ * `onlyUnconditional`) covers it. Fail closed: any object with an own `var` counts.
+  */
+ function namesVar(x: unknown, name?: string): boolean {
+   const stack: unknown[] = [x];
+@@ -90,11 +90,14 @@
+  * a record for the portal user who gets it, so an equal rule of the member's gives them nothing.
+  * The other, when any rule of the target names it or the caller says `linked`, is a rule with
+  * `via`: without a schema nobody can tell whether the link leads to a type such a rule opens.
++ * With `linked` (a portal role) a rule that names any variable is strict as well: a portal user has
++ * no units, groups or colleagues and another `user.id`, so the same text means something else for
++ * them (`not (<unit> eq user.primaryOrgUnit)` gives a member some records and them every one).
+  */
+ function onlyUnconditional(target: RoleDef, linked: boolean): (rule: unknown) => boolean {
+   const links = linked || namesVar(target.rules, PORTAL_RECORD_VARIABLE);
+-  return (rule) =>
+-    namesVar(rule, PORTAL_RECORD_VARIABLE) || (links && isObject(rule) && has(rule, 'via'));
++  const variable = linked ? undefined : PORTAL_RECORD_VARIABLE;
++  return (rule) => namesVar(rule, variable) || (links && isObject(rule) && has(rule, 'via'));
+ }
+ 
+ /** A role's own rule for one action, own members only. */
+@@ -168,8 +171,9 @@
+  * covers it. Otherwise every grant, every allowing action and named action, and every visible or
+  * writable field of the target must be held by the actor; the reasons name each part that is not.
+  * A rule that names `user.portalRecord` is held only by an unconditional one, and so is a rule with
+- * `via` beside it; with `linked` every rule with `via` is judged so (for a portal role: another
+- * portal role of the same user may open the linked type through that variable).
++ * `via` beside it; with `linked`, passed for a portal role, every rule with `via` is judged so
++ * (another portal role of the same user may open the linked type through that variable) and every
++ * rule that names a `{ var }` at all (each stands for something else for a portal user).
+  */
+ export function covers(
+   actorRoles: readonly RoleDef[],
+diff --git a/packages/permissions/test/delegation.test.ts b/packages/permissions/test/delegation.test.ts
+--- a/packages/permissions/test/delegation.test.ts
++++ b/packages/permissions/test/delegation.test.ts
+@@ -513,12 +513,88 @@
+     expect(covers([free], target, { linked: true })).toEqual({ ok: true });
+   });
+ 
+-  it.each(ROWS.filter((row) => !JSON.stringify(row.target).includes('"via"')))(
+-    '`linked` changes nothing for a target without a link rule: $name',
++  const plain = (row: (typeof ROWS)[number]) => !/"(via|var)"/.test(JSON.stringify(row.target));
++  it.each(ROWS.filter(plain))(
++    '`linked` changes nothing for a target without a link rule and without a variable: $name',
+     ({ actor, target }) => {
+       expect(covers(actor, target, { linked: true })).toEqual(covers(actor, target));
+     },
+   );
++
++  it.each(ROWS.filter((row) => !plain(row)))('`linked` only refuses more: $name', (row) => {
++    const reasonsOf = (options?: { linked: boolean }) => {
++      const result = covers(row.actor, row.target, options);
++      return result.ok ? [] : result.reasons;
++    };
++    expect(reasonsOf({ linked: true })).toEqual(expect.arrayContaining(reasonsOf()));
++  });
++
++  // T20BS06: a portal user has no units, groups or colleagues and another `user.id`, so any
++  // variable of the same rule stands for something else for them than for the member.
++  const UNIT_FIELD = { field: G };
++  const OTHER_MEANING: [string, ExprNode][] = [
++    [
++      'not the own unit',
++      not({ op: 'eq', left: UNIT_FIELD, right: { var: 'user.primaryOrgUnit' } }),
++    ],
++    [
++      'not in the own units',
++      not({ op: 'in', left: UNIT_FIELD, right: [{ var: 'user.orgUnits' }] }),
++    ],
++    ['another owner', { op: 'ne', left: { field: 'ownerId' }, right: { var: 'user.id' } }],
++    ['own records', OWN_RECORDS.root],
++    ['a colleague', inVar('user.colleagues')],
++    [
++      'deep inside an or',
++      { op: 'or', args: [TODO, { op: 'and', args: [DONE, not(inVar('user.groups'))] }] },
++    ],
++  ];
++
++  describe.each(OTHER_MEANING)('`linked`, a rule with a variable: %s', (_, root) => {
++    /** The answer without `linked` first: an equal rule covers, as before. */
++    const judged = (mine: TypeRule, wanted: TypeRule) => {
++      const [actor, target] = [[roleOf(1, { [T]: mine })], roleOf(2, { [T]: wanted })];
++      for (const options of [undefined, {}, { linked: false }]) {
++        expect(covers(actor, target, options)).toEqual({ ok: true });
++      }
++      return covers(actor, target, { linked: true });
++    };
++
++    it.each(FOUR)('%s: an equal rule does not cover it, an unconditional one does', (action) => {
++      const rule = { [action]: when(root) };
++      expect(judged(rule, rule)).toEqual(answer(...pathsOf(action)));
++      expect(judged({ [action]: ALLOW }, rule)).toEqual({ ok: true });
++    });
++
++    it.each(['export', 'approve'])('the named action %s: the same', (key) => {
++      const rule = { read: ALLOW, actions: { export: DENY, [key]: when(root) } };
++      expect(judged(rule, rule)).toEqual(answer(`rules.${T}.actions.${key}`));
++      expect(judged({ read: ALLOW, actions: { [key]: ALLOW } }, rule)).toEqual({ ok: true });
++    });
++
++    it('beside `via`: the same', () => {
++      const rule = { read: viaOf(when(root)) };
++      expect(judged(rule, rule)).toEqual(answer(...pathsOf('read')));
++      expect(judged({ read: ALLOW }, rule)).toEqual({ ok: true });
++    });
++
++    it('two actor rules that allow every record together do not cover it', () => {
++      const target = roleOf(2, { [T]: { read: when(root) } });
++      const actors = [
++        roleOf(1, { [T]: { read: when(root) } }),
++        roleOf(3, { [T]: { read: when(not(root)) } }),
++      ];
++      expect(covers(actors, target, { linked: true })).toEqual(answer(...pathsOf('read')));
++    });
++  });
++
++  it('`linked`, `export` as the read: an actor who exports by an equal rule does not cover it', () => {
++    const rule = when(not(inVar('user.orgUnits')));
++    const target = roleOf(2, { [T]: { read: rule } });
++    const actor = roleOf(1, { [T]: { read: ALLOW, actions: { export: rule } } });
++    expect(covers([actor], target)).toEqual({ ok: true });
++    expect(covers([actor], target, { linked: true })).toEqual(answer(`rules.${T}.actions.export`));
++  });
+ });
+ 
+ describe('covers (§2.14)', () => {
+diff --git a/packages/permissions/test/matrix/delegation-oracle.ts b/packages/permissions/test/matrix/delegation-oracle.ts
+--- a/packages/permissions/test/matrix/delegation-oracle.ts
++++ b/packages/permissions/test/matrix/delegation-oracle.ts
+@@ -171,7 +171,8 @@
+ /**
+  * Whether the holder of `actorRoles` may hand out or take away `target`, and why not. `linked`:
+  * the target is for somebody whose other roles may open what a link leads to by the record they
+- * stand for, so a link rule of the target may show more than the same link rule of the actor.
++ * stand for, so a link rule of the target may show more than the same link rule of the actor. They
++ * are no member either: whatever a variable stands for, it is something else for them.
+  */
+ export function delegationOracle(
+   actorRoles: readonly RoleDef[],
+@@ -198,7 +199,9 @@
+     );
+   /** The same words give the actor less than the person who gets the role. */
+   const givesMore = (rule: AccessRule): boolean =>
+-    namesPortalRecord(rule.when) || (linksOpen && rule.via !== undefined);
++    namesPortalRecord(rule.when) ||
++    (linked && namesVariable(rule.when)) ||
++    (linksOpen && rule.via !== undefined);
+ 
+   const paths: string[] = [];
+   const together: string[] = [];
+diff --git a/packages/permissions/test/matrix/delegation.test.ts b/packages/permissions/test/matrix/delegation.test.ts
+--- a/packages/permissions/test/matrix/delegation.test.ts
++++ b/packages/permissions/test/matrix/delegation.test.ts
+@@ -268,7 +268,7 @@
+     );
+   });
+ 
+-  it('refuses every link rule equal as written, and changes no other answer', () => {
++  it('refuses every link rule and every rule with a variable equal as written, and changes no other answer', () => {
+     // The actor holds the target's rules under another id, so nothing is held "as this very role".
+     const twin = (target: string): RoleDef => ({
+       ...roleNamed(target),
+@@ -284,13 +284,22 @@
+       );
+       if (JSON.stringify(plain) !== JSON.stringify(linked)) changed.push(target);
+     }
+-    // 'reads by a link to the own company' is refused without it too: it names the variable.
++    // The rules on the own company are refused without it too: they name the variable.
+     expect(changed).toEqual([
++      'sales',
++      'sales, changed',
+       'reads by a link to todo',
+       'reads by the second link to todo',
+       'reads by both links to todo',
+       'reads by both links to todo, the second first',
+       'reads by a link',
++      'reads what colleagues own',
++      'reads what groups own',
++      'reads what colleagues own, or todo',
++      'updates own records',
++      'reads and approves own',
++      'reads and approves what colleagues own',
++      'reads both types, deletes in the other',
+     ]);
+   });
+ });
+diff --git a/docs/contracts/permissions.md b/docs/contracts/permissions.md
+--- a/docs/contracts/permissions.md
++++ b/docs/contracts/permissions.md
+@@ -40,7 +40,7 @@
+ 
+   So a holder whose `all` allows everything without hidden fields covers every record rule; grants are compared in every case. Empty means the holder holds all of the role. The function is conservative: it refuses whenever it cannot show the holder allows at least as much. Part 12 replaces its body with its delegation rule and keeps the name and the result shape.
+ - **2.13** `actionPolicy(policy: AccessPolicy, key: string): AccessPolicy` (design part 12, 2.14) is pure: no I/O and no clock, the argument is not changed and the result shares no object with it. It is the policy of doing the named action `key` with what one reads: the same type ids, and `all` exactly when `policy` has it; for each entry `read` is the join of its `read` and `namedRule(<entry>, key)` (§2.2), `create`, `update` and `delete` are `{ allow: false }`, `hidden` and `readonly` are kept, and there is no `actions` (so the result's `export` is its `read`). The join is that of one action of §2.10 on one side: `{ allow: false }` unless both allow; an unconditional side (no `when`, no `via`) gives the other; two equal rules (`when` and `via` after `parseExpr`) give that rule; two conditions without `via` give `{ v: 1, root: { op: 'and', args: [<root of read's>, <root of the key's>] } }`. A rule with `via` beside a different conditional rule gives `{ allow: false }` (branches cannot be joined that way; fail closed), as does a condition or branch that `parseExpr` refuses, or a joined condition it refuses; a rule with `via` and no `when` counts with the false condition. A branch of the result follows the target type's `read` in the result, so related records follow their own type's rule for `key`. So the result never allows a record that `read` or the key does not allow. The server builds a PDF under `actionPolicy(policy, 'export')`.
+-- **2.14** `covers(actorRoles: readonly RoleDef[], target: RoleDef, options?: { linked?: boolean }): { ok: true } | { ok: false; reasons: DelegationReason[] }`, with `DelegationReason = { path: string; code: 'exceeds_own_rights' }`, is the delegation rule (design part 12, 2.13; Q12.38): whether the holder of `actorRoles` may hand out or take away `target`. It is pure: no I/O and no clock, the arguments are not changed, and the result is deep-equal for equal input whatever the order of `actorRoles` when their ids are distinct. Both are roles after `expandTagRules` (§1.4); a role id that occurs twice in `actorRoles` counts once, the first (§2.1). A target that still carries `tagRules` or a `TypeRule.tags` is not covered: one reason at `tagRules`. Otherwise an actor role with the target's id whose whole body is equal to the target's in canonical JSON (object keys sorted at every depth, arrays in their order, a member that is `undefined` left out; anything else that is not plain JSON equals nothing) covers it; an older body of the same id does not. Otherwise the target is covered when nothing below gives a reason; the reasons are each once, sorted by `path` in code-unit order. Let `H` be `buildServicePolicy(actorRoles)` (§2.11, which never allows more than the actor's roles allow any user), the holder `{ policy: H, grants: grantsOf(actorRoles) }`, and an actor rule a rule of an actor role without `tagRules` for the type, without `tags`. An actor rule *holds* a target rule when it allows without `when` and without `via`, or when both allow and their `when` (raw, role variables by name, before any expansion) and their `via` list (`{ field }` entries, in order) are equal in canonical JSON. Two kinds of target rule are *strict*: only an actor rule that allows without `when` and without `via` holds them, so neither an equal rule nor §2.12 covers them in (b) and (c). First, a rule that names `{ var: 'user.portalRecord' }` at any depth, `export` as `read` included: the variable is null for the member who hands the role out, so an equal rule gives them nothing (or, under `not`, something else), and it is a record for the portal user who gets it. Second, a rule with `via`, when `options.linked` is `true` or when the target's `rules` name that variable anywhere (a rule that does not allow counts too): no schema is given, so it cannot be told which link leads to a type such a rule opens. The caller passes `linked` for a portal role (§1.7): one portal role may hold the link rule and another the rule on the linked type, and a portal user holds both. For a target that names the variable nowhere, without `linked`, no rule is strict. (a) `grants.<key>`: each `grant` issue of §2.12 (so `customize` covers the five `config.*` keys and is implied by none). (b) `rules.<typeId>.<action>`: for each type of the target's `rules` and each of the four actions whose raw rule has `allow: true`, unless the rule names no `{ var }` (no `user.id`, no role variable), is not strict and §2.12 gives no `action` issue for it against the holder, or one actor rule for the type holds it. (c) `rules.<typeId>.actions.<key>`: the same for each key of a well-formed `actions` map (§1.3) whose rule allows, and for `export` also when the map has no `export` (its rule is then the type rule's `read`); a malformed map gives nothing, `export` included. The actor's rule for a key is read the same way. Without a `{ var }` and not strict, it is covered when `namedRule` of `buildAccessPolicy([target], { id: <the fixed UUID of §2.12> })` for the type and key does not allow, or when §2.12's `action` test (`when`, `or` member, `via`) passes for `namedRule(<H's entry>, key)`; otherwise, or when that refuses, only an actor rule that holds it covers it. (d) `rules.<typeId>.fields.<fieldId>`: each `hidden` and `readonly` issue of §2.12 for the target with every raw allowing action made `{ allow: true }`, so a field the target leaves visible on a type it reads must be visible to the actor (`hidden`, §2.3) and one it leaves writable on a type it may create or update must be writable for the actor (`readonly`, §2.4), whatever the conditions. Conditions are compared by structure, never by meaning: a narrower condition written differently is refused (the safe side). `coverIssues` keeps §2.12 as written; `covers` is built beside it.
++- **2.14** `covers(actorRoles: readonly RoleDef[], target: RoleDef, options?: { linked?: boolean }): { ok: true } | { ok: false; reasons: DelegationReason[] }`, with `DelegationReason = { path: string; code: 'exceeds_own_rights' }`, is the delegation rule (design part 12, 2.13; Q12.38): whether the holder of `actorRoles` may hand out or take away `target`. It is pure: no I/O and no clock, the arguments are not changed, and the result is deep-equal for equal input whatever the order of `actorRoles` when their ids are distinct. Both are roles after `expandTagRules` (§1.4); a role id that occurs twice in `actorRoles` counts once, the first (§2.1). A target that still carries `tagRules` or a `TypeRule.tags` is not covered: one reason at `tagRules`. Otherwise an actor role with the target's id whose whole body is equal to the target's in canonical JSON (object keys sorted at every depth, arrays in their order, a member that is `undefined` left out; anything else that is not plain JSON equals nothing) covers it; an older body of the same id does not. Otherwise the target is covered when nothing below gives a reason; the reasons are each once, sorted by `path` in code-unit order. Let `H` be `buildServicePolicy(actorRoles)` (§2.11, which never allows more than the actor's roles allow any user), the holder `{ policy: H, grants: grantsOf(actorRoles) }`, and an actor rule a rule of an actor role without `tagRules` for the type, without `tags`. An actor rule *holds* a target rule when it allows without `when` and without `via`, or when both allow and their `when` (raw, role variables by name, before any expansion) and their `via` list (`{ field }` entries, in order) are equal in canonical JSON. Three kinds of target rule are *strict*: only an actor rule that allows without `when` and without `via` holds them, so neither an equal rule nor §2.12 covers them in (b) and (c). First, a rule that names `{ var: 'user.portalRecord' }` at any depth, `export` as `read` included: the variable is null for the member who hands the role out, so an equal rule gives them nothing (or, under `not`, something else), and it is a record for the portal user who gets it. Second, a rule with `via`, when `options.linked` is `true` or when the target's `rules` name that variable anywhere (a rule that does not allow counts too): no schema is given, so it cannot be told which link leads to a type such a rule opens. Third, when `options.linked` is `true`, a rule that names any `{ var }` at any depth (`user.id` and every role variable), `export` as `read` included: a portal user has no units, groups or colleagues and another `user.id`, so an equal rule means something else for them than for the member who hands the role out (`not (<unit> eq user.primaryOrgUnit)` gives the member some records and the portal user every record). The caller passes `linked` for a portal role (§1.7), so that no rule of it with a variable or with `via` is held by an equal one: a variable stands for something else for a portal user, and one portal role may hold the link rule and another the rule on the linked type, and a portal user holds both. For a target that names `user.portalRecord` nowhere, without `linked`, no rule is strict. (a) `grants.<key>`: each `grant` issue of §2.12 (so `customize` covers the five `config.*` keys and is implied by none). (b) `rules.<typeId>.<action>`: for each type of the target's `rules` and each of the four actions whose raw rule has `allow: true`, unless the rule names no `{ var }` (no `user.id`, no role variable), is not strict and §2.12 gives no `action` issue for it against the holder, or one actor rule for the type holds it. (c) `rules.<typeId>.actions.<key>`: the same for each key of a well-formed `actions` map (§1.3) whose rule allows, and for `export` also when the map has no `export` (its rule is then the type rule's `read`); a malformed map gives nothing, `export` included. The actor's rule for a key is read the same way. Without a `{ var }` and not strict, it is covered when `namedRule` of `buildAccessPolicy([target], { id: <the fixed UUID of §2.12> })` for the type and key does not allow, or when §2.12's `action` test (`when`, `or` member, `via`) passes for `namedRule(<H's entry>, key)`; otherwise, or when that refuses, only an actor rule that holds it covers it. (d) `rules.<typeId>.fields.<fieldId>`: each `hidden` and `readonly` issue of §2.12 for the target with every raw allowing action made `{ allow: true }`, so a field the target leaves visible on a type it reads must be visible to the actor (`hidden`, §2.3) and one it leaves writable on a type it may create or update must be writable for the actor (`readonly`, §2.4), whatever the conditions. Conditions are compared by structure, never by meaning: a narrower condition written differently is refused (the safe side). `coverIssues` keeps §2.12 as written; `covers` is built beside it.
+ 
+ ## 3. What the store does with a policy: reading
+ 
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -3,7 +3,7 @@
+   "hash": "sha256",
+   "files": {
+     "docs/contracts/configuration.md": "5ba6d93430c2fd2ac8939a9faf007015bfbf8a58c27908f916451642a7747d46",
+-    "docs/contracts/permissions.md": "f9a3a58f646e33e9430adaf121ed4420fa71b78d14055dfdd7b299ba187d8503",
++    "docs/contracts/permissions.md": "7ca831751699125d2369db527cb61706e4709b9961f81a1742d3a5f9a6499a77",
+     "docs/contracts/records.md": "143cee0cf6f88e9d9d22bccb4e50e3f0617435861800c59de3c19e37817ccd2a",
+     "docs/contracts/tenancy.md": "254a0f670fd47a2c429e856fff280ea2364317421db1f43fea1bd05a790d9177",
+     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",

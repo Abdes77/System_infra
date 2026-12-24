@@ -85,8 +85,11 @@ export function actionAccess(
   if (rule === null) throw new ForbiddenError();
   const condition = rule.condition;
   if (condition === null || isReadRule(ctx, type, action)) return access;
+  // Without `read`: the conditions are no longer those of the read rule alone, and stored totals
+  // (track TS9B) answer only for a rule they reduced whole.
+  const { read: _rule, ...narrowed } = access;
   return {
-    ...access,
+    ...narrowed,
     conditions: (params) => [...access.conditions(params), condition(params)],
   };
 }
