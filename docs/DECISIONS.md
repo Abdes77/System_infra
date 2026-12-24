@@ -6130,3 +6130,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADT2S03b: the stand-in's check takes a name of `unheard` as sent only when it stands as a whole value, and `unheard` may name a dotted path and one fixture, because parts of a member (labels, ratios, a past start day) are not sent while the rest is.
 - TADT2S03b: the stand-in reads `marker` from the end of the name instead of naming it unheard.
 - TADT2S03b: the stand-in is stricter than TikTok where `Heard` cannot express TikTok's default (automatic budget increase, other placements, audience suggestions, organic posts, video fixing).
+- TADT2S03b (review): the TikTok stand-in takes only the language codes of TikTok's page 1737174886619138 and refuses custom targeting without `age_groups`, because TikTok promises adults for some ad groups only (doc 1788755983247362); the stand-in's check also fails for a dotted or per-fixture name of `unheard` that is sent or heard all the same.

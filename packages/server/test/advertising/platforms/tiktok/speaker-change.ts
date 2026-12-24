@@ -72,6 +72,12 @@ const CALLS = [
   'VISIT_STORE',
   'WATCH_NOW',
 ];
+/** The codes of TikTok's page 1737174886619138. */
+const LANGUAGES = [
+  ...['ar', 'as', 'bgc', 'bh', 'bn', 'cs', 'de', 'el', 'en', 'es', 'fi', 'fr', 'gu', 'he'],
+  ...['hi', 'hu', 'id', 'it', 'ja', 'kn', 'ko', 'ml', 'mr', 'ms', 'nl', 'or', 'pa', 'pl'],
+  ...['pt', 'raj', 'ro', 'ru', 'sv', 'ta', 'te', 'th', 'tr', 'uk', 'vi', 'zh', 'zh-Hant'],
+];
 const identityMembers: PathRule = {
   identity_id: may('id'),
   identity_authorized_bc_id: may('id'),
@@ -128,7 +134,7 @@ const paths: Record<string, PathRule> = {
     targeting_spec: need({
       object: {
         location_ids: need({ list: 'id' }),
-        languages: may({ list: 'text' }),
+        languages: may({ list: { one: LANGUAGES } }),
         spc_audience_age: may({ one: ['OVER_EIGHTEEN', 'OVER_TWENTY_FIVE'] }),
         age_groups: may({ list: { one: ages }, max: 5 }),
         gender: may({ one: ['GENDER_MALE', 'GENDER_FEMALE', 'GENDER_UNLIMITED'] }),
@@ -229,11 +235,14 @@ function endDayOf(world: SpeakerWorld, account: string, text: string, where: str
   return day;
 }
 
+/** Flags and keycaps too; the signs of ordinary names (©, ®, ™) are letters unless drawn as emoji. */
+const EMOJI = /\p{Emoji_Presentation}|\u{FE0F}|(?![©®™])\p{Extended_Pictographic}/u;
+
 /** A name of an object and the marker at its end. Chinese and Japanese letters count twice. */
 function nameOf(text: string, where: string): { name: string; marker: string } {
   const wide = text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu) ?? [];
   if (text.length + wide.length > 512) fail(where, 'a name of more than 512 characters');
-  if (/\p{Extended_Pictographic}/u.test(text)) fail(where, 'an emoji in a name');
+  if (EMOJI.test(text)) fail(where, 'an emoji in a name');
   return { name: text, marker: / \[([^[\]]+)\]$/.exec(text)?.[1] ?? '' };
 }
 
@@ -323,6 +332,9 @@ function targetingOf(fields: Fields, path: string): WireTargeting {
   if (!automatic && fields.suggestion_audience_enabled !== undefined) {
     fail(path, 'suggestion_audience_enabled with MANUAL');
   }
+  // Without them TikTok promises adults for some ad groups only (page 1788755983247362).
+  if (!automatic && spec.age_groups === undefined)
+    fail(path, 'custom targeting without age_groups');
   // Both are on by TikTok's choice unless said; they widen what was asked for.
   for (const [ids, flag] of [
     ['interest_category_ids', 'smart_interest_behavior_enabled'],
@@ -331,10 +343,9 @@ function targetingOf(fields: Fields, path: string): WireTargeting {
     if (spec[flag] !== (spec[ids] === undefined ? undefined : false)) fail(path, flag);
   }
   const languages = (spec.languages as string[] | undefined) ?? [];
-  if (languages.some((code) => !/^[a-z]{2}(-Han[st])?$/.test(code))) fail(path, 'a language code');
   const age = automatic
     ? { ageMin: spec.spc_audience_age === 'OVER_TWENTY_FIVE' ? 25 : null, ageMax: null }
-    : agesOf((spec.age_groups as string[] | undefined) ?? [...ages], path);
+    : agesOf(spec.age_groups as string[], path);
   const targets = (name: string, facet: 'interest' | 'audience') =>
     ((spec[name] as string[] | undefined) ?? []).map((id) => ({ facet, id, label: '' }));
   return {
@@ -400,7 +411,8 @@ function identityOf(fields: Fields, path: string): { businessCenter: string | nu
   const own = inConfig
     ? (fields.creative_list as Row[]).map((entry) => entry.creative_info as Row)
     : [config];
-  if (own.some((holder) => holder.identity_type ?? holder.identity_id)) {
+  const members = ['identity_type', ...Object.keys(identityMembers)];
+  if (own.some((holder) => members.some((name) => holder[name] !== undefined))) {
     fail(path, 'the identity stands twice');
   }
   const bc = (first!.identity_authorized_bc_id as string | undefined) ?? null;
@@ -589,6 +601,8 @@ function sayAdGroup(traits: Traits): SpeakerPart['says'][string] {
         }
       : {};
     const row: Row = {
+      // Said for custom targeting too, where it cannot be sent.
+      ...(automatic ? {} : { suggestion_audience_enabled: false }),
       ...made,
       ...stamps(world),
       adgroup_id: idOf(value),

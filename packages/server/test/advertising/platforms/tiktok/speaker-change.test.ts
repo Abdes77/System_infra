@@ -86,6 +86,12 @@ describe('a create and an update as TikTok answers them', () => {
     expect(parsed.error?.code).toBe('answer_incomplete');
   });
 
+  it('says for custom targeting that no suggestions are on, though it was not asked', () => {
+    const { data, parsed } = through('createAdGroup/build-manual-no-age.json', {}, id);
+    expect(data).toMatchObject({ suggestion_audience_enabled: false });
+    expect(parsed).toEqual({ ok: true, value: id });
+  });
+
   it('writes the identity once for each video', () => {
     const { data } = through('createAd/build-two-videos.json', {}, id);
     const list = (data as { creative_list: { creative_info: { identity_id: string } }[] })
@@ -259,6 +265,22 @@ describe('broken speakers are found', () => {
   });
 });
 
+describe('a name of `unheard` that is not needed is found', () => {
+  const FIXTURE = 'createAdGroup/build-leads.json';
+  it.each([
+    ['a path that is sent', { createAdGroup: { 'targeting.places.id': '' } }, 'is sent'],
+    ['a member of one fixture', { [FIXTURE]: { name: '' } }, 'is heard'],
+    ['a path of one fixture', { [FIXTURE]: { 'targeting.languages': '' } }, 'is heard'],
+  ])('%s', (_, more, found) => {
+    const unheard = { ...change.unheard };
+    for (const [key, names] of Object.entries(more)) unheard[key] = { ...unheard[key], ...names };
+    const { problems } = checkPart({ ...change, unheard });
+    expect(problems).toContainEqual(
+      expect.stringMatching(`^${FIXTURE}: .* named unheard and ${found}`),
+    );
+  });
+});
+
 describe('what TikTok would refuse or could not mean', () => {
   const speaker = createTiktokSpeaker(WORLD);
   /** The fixture's request with members of its body replaced; undefined takes one out. */
@@ -277,6 +299,13 @@ describe('what TikTok would refuse or could not mean', () => {
     creative_list: { creative_info: object }[];
   };
   const info = creative.creative_list[0]!.creative_info;
+  const CENTRE = { identity_authorized_bc_id: '7100000000000000009' };
+  const CUSTOM = 'createAd/build-website-customized-user.json';
+  const withCentre = (name: string) => {
+    const body = load(name).request.body as unknown as { ad_configuration: object };
+    return { ad_configuration: { ...body.ad_configuration, ...CENTRE } };
+  };
+  const customCreative = load(CUSTOM).request.body as unknown as typeof creative;
   const creatives = (members: object) => ({
     creative_list: [{ creative_info: { ...info, ...members } }],
   });
@@ -293,18 +322,36 @@ describe('what TikTok would refuse or could not mean', () => {
     ['a request id of 65 bits', CAMPAIGN, { request_id: '18446744073709551616' }],
     ['no sales destination', 'createCampaign/build-sales.json', { sales_destination: undefined }],
     ['an emoji in a name', CAMPAIGN, { campaign_name: 'Winter \u{1F600}' }],
+    ['a flag in a name', CAMPAIGN, { campaign_name: 'Winter \u{1F1E9}\u{1F1EA}' }],
     ['a name too long', CAMPAIGN, { campaign_name: '冬'.repeat(257) }],
     ['a click paid by views', GROUP, { billing_event: 'OCPM' }],
     ['no price with a cost cap', GROUP, { bid_price: undefined }],
     ['no end', GROUP, { schedule_end_time: undefined }],
     ['a start long past', GROUP, { schedule_start_time: '2026-12-21 11:00:00' }],
     ['ages with automatic targeting', GROUP, spec(GROUP, { age_groups: ['AGE_25_34'] })],
+    ['custom targeting without ages', MANUAL, spec(MANUAL, { age_groups: undefined })],
     ['a gap between ages', MANUAL, spec(MANUAL, { age_groups: ['AGE_18_24', 'AGE_35_44'] })],
     ['a language with a region', MANUAL, spec(MANUAL, { languages: ['en-US'] })],
+    ['a language TikTok does not have', MANUAL, spec(MANUAL, { languages: ['zh-Hans'] })],
     ['interests widened', MANUAL, spec(MANUAL, { smart_interest_behavior_enabled: true })],
     ['a page and an address', AD, { page_list: [{ page_id: '7500000000000000001' }] }],
     ['an ad without identity', AD, creatives({ identity_type: undefined, identity_id: undefined })],
     ['a centre with another identity', AD, creatives({ identity_authorized_bc_id: '71' })],
+    ['a centre beside the identity of the videos', AD, withCentre(AD)],
+    [
+      'another centre beside that of the videos',
+      'createAd/build-website-bc-auth-tt.json',
+      withCentre('createAd/build-website-bc-auth-tt.json'),
+    ],
+    [
+      'a centre with the video beside an identity of the ad',
+      CUSTOM,
+      {
+        creative_list: customCreative.creative_list.map((entry) => ({
+          creative_info: { ...entry.creative_info, ...CENTRE },
+        })),
+      },
+    ],
     ['six texts', AD, { ad_text_list: Array(6).fill({ ad_text: 'a' }) }],
     ['two statuses', STOP, { operation_status: 'PAUSE' }],
     ['two campaigns', STOP, { campaign_ids: ['1', '2'] }],
@@ -313,6 +360,13 @@ describe('what TikTok would refuse or could not mean', () => {
     ['a file name too long', 'uploadImage/build-by-link.json', { file_name: 'a'.repeat(101) }],
   ])('refuses %s', (_, name, members) => {
     expect(() => speaker.hear(altered(name, members), nobody)).toThrow(/TikTok would refuse/);
+  });
+
+  it.each<[string, string, Record<string, unknown>]>([
+    ['the sign of a trade mark in a name', CAMPAIGN, { campaign_name: 'Winter\u00AE [mk1]' }],
+    ['a language of three letters', MANUAL, spec(MANUAL, { languages: ['raj', 'zh-Hant'] })],
+  ])('takes %s', (_, name, members) => {
+    expect(() => speaker.hear(altered(name, members), nobody)).not.toThrow();
   });
 
   it('refuses an account that does not exist', () => {

@@ -141,9 +141,9 @@ function spoiled(request: WireRequest): [string, WireRequest][] {
 }
 
 /** Every text that stands as a value of a request, JSON texts of a query opened. */
-function valuesOf(value: unknown, into = new Set<string>()): Set<string> {
+function valuesOf(value: unknown, into: string[] = []): string[] {
   if (typeof value === 'string') {
-    into.add(value);
+    into.push(value);
     // A secret's placeholder starts with a brace and is no JSON.
     if (/^(\[|\{(?!\{))/.test(value)) valuesOf(JSON.parse(value), into);
   } else if (value !== null && typeof value === 'object') {
@@ -167,6 +167,15 @@ function without(value: Json, paths: readonly string[]): Json {
         ),
       ]),
   );
+}
+
+/** The member at a dotted path; of a list, that of each entry. */
+function memberAt(value: Json | undefined, path: string): Json | undefined {
+  if (Array.isArray(value)) return value.map((entry) => memberAt(entry as Json, path) ?? null);
+  if (value === null || typeof value !== 'object') return undefined;
+  const [name, ...rest] = path.split('.');
+  const member = (value as Record<string, Json>)[name!];
+  return rest.length > 0 ? memberAt(member, rest.join('.')) : member;
 }
 
 export function checkPart(
@@ -309,8 +318,23 @@ function checkBuild(
   for (const member of new Set([...Object.keys(given), ...Object.keys(got)])) {
     if (isDeepStrictEqual(given[member], got[member])) continue;
     if (!names.includes(member)) wrong(`${member} is heard as ${JSON.stringify(got[member])}`);
-    else if (typeof given[member] === 'string' && sent.has(given[member])) {
+    else if (typeof given[member] === 'string' && sent.includes(given[member])) {
       wrong(`${member} is named unheard and stands in the request`);
+    }
+  }
+  // A path below a member is left out of the comparison above, so it is looked for here.
+  for (const path of paths) {
+    const texts = valuesOf(memberAt(fixture.input, path));
+    // As often as it is given: one entry of a list may send what another entry cannot.
+    const times = (list: string[], text: string) => list.filter((one) => one === text).length;
+    if (texts.length > 0 && texts.every((text) => times(sent, text) >= times(texts, text))) {
+      wrong(`${path} is named unheard and is sent`);
+    }
+  }
+  // A name for this fixture alone is needed only where the member is heard otherwise.
+  for (const path of Object.keys(part.unheard[name] ?? {})) {
+    if (isDeepStrictEqual(memberAt(fixture.input, path), memberAt(heard.input, path))) {
+      wrong(`${path} is named unheard and is heard`);
     }
   }
   // A name that stands in every request that has it is not unheard at all.
@@ -320,7 +344,7 @@ function checkBuild(
       .map((f) => load(`${operation}/${f}`))
       .flatMap((b) => {
         const value = b.input[member];
-        return typeof value === 'string' ? [valuesOf(b.request).has(value)] : [];
+        return typeof value === 'string' ? [valuesOf(b.request).includes(value)] : [];
       });
     if (values.length > 0 && values.every(Boolean)) wrong(`${member} is named unheard and is sent`);
   }
