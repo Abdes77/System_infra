@@ -68,6 +68,8 @@ const ENTRY_FUNCTIONS = [
   'credentialAad',
   'currentDbRole',
   'currentTenantStorage',
+  // TS10BS10 (part 33, 2.9): one entry of what the running transaction read in its prologue.
+  'currentTypePlacement',
   // T11AS08: the tenant database ids with an admin connection, from the environment and the
   // registry (`tenantDatabaseIds`); opens no tenant database.
   'datedPartsDatabaseIds',

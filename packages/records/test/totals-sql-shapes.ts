@@ -66,7 +66,7 @@ holder[SCOPES_KEY] ??= new AsyncLocalStorage<unknown>();
 const scopes = holder[SCOPES_KEY];
 
 const TENANT = '0190a5e0-0000-7000-8000-00000000f00d';
-const storage = Object.freeze({ records: 'split' as const });
+const storage = Object.freeze({ records: 'split' as const, types: {} });
 
 function recordingDb(sent: Sent[]) {
   const tx = {

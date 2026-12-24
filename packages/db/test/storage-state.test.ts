@@ -125,12 +125,12 @@ describe('the storage state of a tenant transaction (§4.1, design 2.15)', () =>
       for (const role of ROLES) {
         const { read, write } = await seenBy(t, role);
         expect(read, `${db.id} ${role} read`).toEqual({
-          storage: { records: expected },
-          current: { records: expected },
+          storage: { records: expected, types: {} },
+          current: { records: expected, types: {} },
         });
         expect(write, `${db.id} ${role} write`).toEqual({
-          storage: { records: expected },
-          current: { records: expected },
+          storage: { records: expected, types: {} },
+          current: { records: expected, types: {} },
         });
       }
     }
@@ -143,16 +143,16 @@ describe('the storage state of a tenant transaction (§4.1, design 2.15)', () =>
       await setRecordStorage(t.tenantId, value);
       for (const role of ROLES) {
         const { read, write } = await seenBy(t, role);
-        expect(read.storage, `${role} read`).toEqual({ records: value });
+        expect(read.storage, `${role} read`).toEqual({ records: value, types: {} });
         expect(read.current, `${role} read`).toBe(read.storage);
-        expect(write?.storage, `${role} write`).toEqual({ records: value });
+        expect(write?.storage, `${role} write`).toEqual({ records: value, types: {} });
         expect(write?.current, `${role} write`).toBe(write?.storage);
       }
       // Removing the row puts the tenant back on the default.
       await setRecordStorage(t.tenantId, null);
       const expected = await recordStorageDefault(t.databaseId);
       const after = await getTenantDb(t.tenantId).read(async (tx) => tx.storage);
-      expect(after).toEqual({ records: expected });
+      expect(after).toEqual({ records: expected, types: {} });
     },
   );
 

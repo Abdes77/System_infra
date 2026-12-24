@@ -132,7 +132,7 @@ describe(`countLiveByType (${testRecordLayout()} layout)`, () => {
     await expect(
       countLiveByType({
         tenantId: a.tenantId,
-        storage: { records: 'split' },
+        storage: { records: 'split', types: {} },
         query: async () => [],
       }),
     ).rejects.toThrow(/no tenant transaction/);

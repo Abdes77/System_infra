@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016VpDmkVzyDBEM6K7ZZEBwp",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS10BS10",
+    "phase": "review",
+    "attempt": 1,
+    "base": "4dbcac24a35e0803564457a0a4695bcd7e5b06e6",
+    "issued": false,
+    "issued_at": "2026-12-23T20:23:28Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS10BS01": {
       "status": "done",
@@ -74,7 +83,7 @@
     },
     "TS10BS10": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS10BS11": {
       "status": "todo",
@@ -266,6 +275,5 @@
     "TS10BS36"
   ],
   "watchdog": "trig_01XGAMALkeciT2pgLJJo4RUY",
-  "runner_started_at": "2026-12-23T00:09:32Z",
-  "reason": "after TS10BS09a: merge origin/main (it holds TS10A and TS7A), pnpm install, validate, then resume and next"
+  "runner_started_at": "2026-12-23T00:09:32Z"
 }

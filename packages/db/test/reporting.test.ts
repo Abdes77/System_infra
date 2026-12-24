@@ -332,7 +332,7 @@ describe('TS9AS01: getTenantDb(tenantId, role?, { copy: "reporting" })', () => {
       expect((await see(tx)).app).toBe(NAME);
       return tx.storage;
     });
-    expect(storage).toEqual({ records: testRecordLayout() });
+    expect(storage).toEqual({ records: testRecordLayout(), types: {} });
   });
 
   it('no tenant is left on the copy connection after a read, a timeout or a throw', async () => {

@@ -18,6 +18,7 @@ import type {
 } from './contract.ts';
 import { commandEnv, loadDbEnv } from './env.ts';
 import { databaseIdOf, type Sql } from './tenant-db.ts';
+import { snapshotPlacements } from './type-placements.ts';
 import { scrubUrlError as scrubbed } from './url-scrub.ts';
 
 /** How a snapshot differs from the configured admin URL: its host and/or its database name. */
@@ -216,14 +217,16 @@ const RECORD_STORAGES: readonly string[] = ['legacy', 'copying', 'split'] satisf
  * The tenant's record layout in a snapshot, as `getTenantDb` reads it live (design part-02 2.15):
  * its `tenant.storage_state` row with key `records`, else the row of `storage.defaults`. A
  * snapshot taken before either table existed (migration 0250) holds the old table only: `legacy`.
+ * Its placements likewise; one taken before migration 3301 has none.
  */
 async function snapshotStorage(
   query: SqlRunner['query'],
   tenantId: string,
 ): Promise<TenantStorage> {
-  const [present] = await query<{ state: boolean; defaults: boolean }>(
+  const [present] = await query<{ state: boolean; defaults: boolean; placements: boolean }>(
     `select to_regclass('tenant.storage_state') is not null as state,
-            to_regclass('storage.defaults') is not null as defaults`,
+            to_regclass('storage.defaults') is not null as defaults,
+            to_regclass('tenant.record_type_placements') is not null as placements`,
   );
   let value: unknown = null;
   if (present?.state === true) {
@@ -244,7 +247,8 @@ async function snapshotStorage(
   if (typeof value !== 'string' || !RECORD_STORAGES.includes(value)) {
     throw new Error(`unknown record storage state "${String(value)}" in the snapshot`);
   }
-  return Object.freeze({ records: value as RecordStorage });
+  const types = await snapshotPlacements(present?.placements === true ? query : null, tenantId);
+  return Object.freeze({ records: value as RecordStorage, types });
 }
 
 /**

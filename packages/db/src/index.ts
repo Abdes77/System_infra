@@ -162,6 +162,7 @@ export {
 } from './snapshot.ts';
 export {
   currentTenantStorage,
+  currentTypePlacement,
   getTenantDb,
   purgeTenantData,
   setTransactionLimitMs,

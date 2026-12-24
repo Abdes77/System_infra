@@ -2012,3 +2012,15 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TINB2S13b | K6 | navigation p95 92.2 ms; shell 319.84 kB gzip | target met; visited p95 92.2 ms, hovered p95 56.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | TWEMS07 | KW1 | 459 of 459 cases | target met; node autobuild/archive/TWEM/steps/twem-checks.mjs code TWEMS06: 459 tests in 11 files (fake and real routes; the count includes the bundle test) |
 | 2026-12-23 | TWEMS07 | KW2 | 5638 bytes gzip | target met; limit 15360; pnpm build:widget |
+| 2026-12-23 | TS10BS10 | KS4 | legacy: 0 fields p50 10.8 ms / p95 13 ms; 3 fields p50 11.8 ms / p95 14.7 ms; 6 fields p50 13.6 ms / p95 17.4 ms | recorded, no target |
+| 2026-12-23 | TS10BS10 | KS4 | split: 0 fields p50 17 ms / p95 20.6 ms; 3 fields p50 17.2 ms / p95 22 ms; 6 fields p50 15.5 ms / p95 19.2 ms | recorded, no target |
+| 2026-12-23 | TS10BS10 | KS4 | legacy: 0 fields p50 10.4 ms / p95 13.4 ms; 3 fields p50 10.5 ms / p95 13.5 ms; 6 fields p50 10.7 ms / p95 14 ms | recorded, no target; the guard trigger of migration 3302 disabled by hand on the test database for this run |
+| 2026-12-23 | TS10BS10 | KS4 | split: 0 fields p50 16.7 ms / p95 21.1 ms; 3 fields p50 18.1 ms / p95 22.9 ms; 6 fields p50 16.9 ms / p95 20.3 ms | recorded, no target; the guard trigger of migration 3302 disabled by hand on the test database for this run |
+| 2026-12-23 | TS10BS10 | KS4 | legacy: 0 fields p50 11.7 ms / p95 14.1 ms; 3 fields p50 14.3 ms / p95 17.4 ms; 6 fields p50 12.5 ms / p95 16.5 ms | recorded, no target |
+| 2026-12-23 | TS10BS10 | KS4 | split: 0 fields p50 18.3 ms / p95 22.6 ms; 3 fields p50 18.5 ms / p95 22.8 ms; 6 fields p50 19.1 ms / p95 23 ms | recorded, no target |
+| 2026-12-23 | TS10BS10 | KS4 | legacy: 0 fields p50 11.8 ms / p95 15.3 ms; 3 fields p50 14.4 ms / p95 19.7 ms; 6 fields p50 13.5 ms / p95 17.3 ms | recorded, no target; the guard trigger of migration 3302 disabled by hand on the test database for this run |
+| 2026-12-23 | TS10BS10 | KS4 | split: 0 fields p50 18.9 ms / p95 22.8 ms; 3 fields p50 18.1 ms / p95 21.7 ms; 6 fields p50 17.6 ms / p95 21.3 ms | recorded, no target; the guard trigger of migration 3302 disabled by hand on the test database for this run |
+| 2026-12-23 | TS10BS10 | KS4 | legacy: 0 fields p50 13.2 ms / p95 16.5 ms; 3 fields p50 13.5 ms / p95 17.4 ms; 6 fields p50 14 ms / p95 16.7 ms | recorded, no target |
+| 2026-12-23 | TS10BS10 | KS4 | split: 0 fields p50 17.7 ms / p95 21.2 ms; 3 fields p50 18.9 ms / p95 22.3 ms; 6 fields p50 19.8 ms / p95 23.4 ms | recorded, no target |
+| 2026-12-23 | TS10BS10 | KS4 | legacy: 0 fields p50 13.4 ms / p95 16.9 ms; 3 fields p50 13.7 ms / p95 16.9 ms; 6 fields p50 14.3 ms / p95 19.1 ms | recorded, no target; the guard trigger of migration 3302 disabled by hand on the test database for this run |
+| 2026-12-23 | TS10BS10 | KS4 | split: 0 fields p50 18.7 ms / p95 22.6 ms; 3 fields p50 19.3 ms / p95 23.3 ms; 6 fields p50 20.3 ms / p95 26.2 ms | recorded, no target; the guard trigger of migration 3302 disabled by hand on the test database for this run |
