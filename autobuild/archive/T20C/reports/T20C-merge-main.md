@@ -103,3 +103,9 @@ Not run, as told: e2e, the full verify, a KPI measurement (KL3 and K1 were not m
 4. `procedures/portal-users.ts`, `invite`: the lock order and the run repeated after a publish.
 
 Decisions: the `- T20C merge (24 December 2026):` lines at the end of `docs/DECISIONS.md`.
+
+## Sentences for the pull request's text (track session, 24 December 2026)
+
+- Behaviour change against main, sign-in: while a tenant is at its cap on database work, a portal sign-in start answers `{ challengeId }` and a verify `CODE_INVALID`, for everybody, where main answered `429 TENANT_BUSY`. A right code refused this way is not used up and not counted as a failed try; it works again.
+- Known and not repaired here (T20C-F10): five sign-in starts by a stranger leave a portal user without a mailed code for the hour, as on main; with T20C, disabling and enabling the user no longer frees the person. The repair is a step of its own right after this pull request.
+- K3 is not met: grouped total 1,170 ms against 1,000 ms on the build machine, where the start of the track missed it too; not measured again on the merged tree.
