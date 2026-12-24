@@ -1,0 +1,3 @@
+- T15IS12: isolation cases 8 to 11 stand in `packages/server/test/isolation/part-15-invoicing.test.ts`, permission cases 4 to 6 in `packages/permissions/test/matrix/part-15-invoicing.test.ts`. An id of another tenant is answered word for word as an id of nobody, and a refusal that rests on a hidden field is `hidden_field` alone, whatever stands behind it.
+- T15IS12: the log and its export keep the names of configuration fields a builder changed (never a value), also of fields a reader may not see; the rows of invoices show no hidden figure.
+- T15IS12: a credit note a reader may read names the invoice it credits by its id, also when a row rule hides that invoice; nothing else of the invoice is told.

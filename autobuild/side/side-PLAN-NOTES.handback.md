@@ -121,3 +121,10 @@ The side agent is told to run nothing until 01b's verify is over: write to it th
 - Tax repair PR 201 is NOT in it (nor in main then): T15IS16b still needs a later merge of main (merge 4, order: after 16, or when PR 201 is in main).
 - FINDINGS rows written: KINB9, switch.test.ts, service_place for quotes and orders, invalid_column. Check gap (errors outside a test) closed.
 - K1 on the merge: still to measure, alone in the lock.
+
+## 24 December 18:45 UTC: next gap (pause BEFORE the review gate of 05c)
+1. `git apply $S/merge3/review.patch`; review.md to autobuild/reports/merge3.review.md. 2. `python3 $S/plan16b/apply.py`, `ab.mjs validate`, `replan` (28 steps). 3. At merge 4 check: `checkWrite`, sharedTotals `fromRequest`, `buttonConditions` for our types. 4. T15IS12 or 17: a test that notices `invoicing.core` missing from the test plan (`server/src/testing.ts`). 5. K1 alone in the lock.
+
+## 24 December 18:40 UTC: PR 201 waits for the OWNER'S yes to go into main (the chain session's merge was refused by its permission check)
+- After T15IS16, before 16b: if 201 is not in main, `git fetch origin claude/repair-tax-oss-services-c && git merge FETCH_HEAD` (26a3e26ae) into OUR branch only; own independent review (packages/tax tests and our callers; no line of ours lost); DECISIONS line "T15I holds pull request 201 by its branch at 26a3e26ae".
+- The ready report AND the text for the pull request say in the first lines that our branch holds 201, not yet approved by the owner by itself. Never put 201 into main ourselves.

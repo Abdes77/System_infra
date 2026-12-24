@@ -1,3 +1,16 @@
+# T15IS14, moved onto a95aa5541 (24 December 2026)
+
+`t15i-side-T15IS14.patch` applies plainly to a95aa5541 (T15IS05c in). It writes the roles over the read rules T15IS01b gave `admin`, so nothing is taken back first. `side-T15IS14.lines` is unchanged.
+
+- **The test of the exact rights:** T15IS01b's "are read by the admin and written by no role" is out of `crm-template.test.ts`. In its place, `invoice roles` pins the whole: the four roles there are; for each role on each of the four types the exact rules, conditions and actions, and the exact hidden fields (`viewer`: every money field, the others: none); then `allows` for seven actions on a draft and a posted invoice, and real writes through the record store for the four roles and a member without one.
+- `autobuild/FABLE_OWED.md` has the row now, without the words that name a model.
+
+Results on that tree, through the lock: typecheck, lint and check exit 0; `crm-template`, `crm-template-reach`, `packages/config`, `packages/permissions/test/matrix` and `server-admin/test/crm-upgrade.test.ts` together 14,283 of 14,283; `pnpm seed:templates` and `pnpm seed` exit 0. Not run: `kpi:k2 --gate`, the full verify.
+
+What follows is the hand-back of the older base; where the two differ, the above counts.
+
+---
+
 # T15IS14: the roles on invoices, and who may post and pay
 
 Built on my T15IS01b; local commit `57e0928c8` in `t15i-side-02a`, never pushed.
@@ -46,7 +59,3 @@ Built on my T15IS01b; local commit `57e0928c8` in `t15i-side-02a`, never pushed.
 `crm-template.test.ts` proves, for the four roles and a member without one: the exact rules; `allows` for read, create, update, delete, `post`, `pay` and an unknown key on each of the four types, on a draft and a posted invoice; real writes on both, with the posted invoice unchanged; no money for a viewer in `get`, `list` and `totals`; `finance` on every other type refused; `covers([admin], finance)` ok, and `sales` and `viewer` may not hand out `finance`.
 
 Not run: full `pnpm verify`, `kpi:k2 --gate` (for the main checkout, as the brief says), K1, K4, K6, browser suites. Read only: the browser suites that name roles pin no list of all roles.
-
-## Open: one test of T15IS01b to replace (24 December 2026)
-
-`packages/server/test/crm-template.test.ts` of T15IS01b now has a test that pins the exact rights of every role on the three invoice types and runs them through the record store. This patch changes those rights, so it must replace that test by one that pins the new rights just as exactly, through the store too; it must not only delete or loosen it. Not done yet: the file comes with the merged base, and this patch is moved onto it then.
