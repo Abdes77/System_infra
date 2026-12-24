@@ -126,9 +126,12 @@ function linkOf(body: JsonObject): string {
   return 'no link';
 }
 
+/** What our own `read` says against an answer, such as a link of a form it does not take. */
+const refused = (a: Answer) =>
+  a.status === 200 && a.read.error ? `, our read: ${word(a.read.error)}` : '';
+
 const page = (a: Answer) =>
-  `${status(a)}, rows ${rowsOf(a.body).length}, ${linkOf(a.body)}` +
-  (a.read.error ? `, our read: ${word(a.read.error)}` : '');
+  `${status(a)}, rows ${rowsOf(a.body).length}, ${linkOf(a.body)}${refused(a)}`;
 
 const whole = (row: JsonObject) => MEMBERS.every((name) => Object.hasOwn(row, name));
 
@@ -174,6 +177,9 @@ async function folderList(folder: string | null) {
           ? { skip_token: next }
           : {};
   } while (Object.keys(at).length > 0 && pages < MOST_PAGES);
+  // A list that ends on an answer that is no page was not read to its end.
+  if (Object.keys(at).length > 0) places.add(`cut after ${MOST_PAGES} pages`);
+  else if (a.status !== 200 || a.read.error) places.add(`${page(a)}, not read to its end`);
   return { a, rows, goesOn: [...places].join(' and ') || 'does not go on', pages };
 }
 
@@ -196,7 +202,7 @@ async function removals(home: string | null) {
   for (const { folder, delta } of kept) {
     const { a, rows } = await changes(folder, delta);
     if (a === null) continue;
-    add(`changes of a folder: ${status(a)}`);
+    add(`changes of a folder: ${status(a)}${refused(a)}`);
     for (const row of rows) {
       const removed = row['@removed'];
       if (!isObject(removed)) {
@@ -227,7 +233,7 @@ describe.skipIf(!token)('live intake-microsoft', () => {
   it('reads the account, the folders, their people and the groups', async () => {
     const failures: string[] = [];
     const must = (what: string, a: Answer) => {
-      if (a.status !== 200) failures.push(`${what}: ${status(a)}`);
+      if (a.status !== 200 || a.read.error) failures.push(`${what}: ${status(a)}${refused(a)}`);
     };
 
     const account = await send('current_user', {});
@@ -286,11 +292,16 @@ describe.skipIf(!token)('live intake-microsoft', () => {
     const others: string[] = [];
     const nested = new Set<string>();
     const seen = new Set<string>(home === null ? [] : [home]);
+    let left = 0;
     const note = (rows: JsonObject[], below: boolean) => {
       for (const row of rows) {
         const id = textOf(row.id);
-        if (id === '' || seen.has(id) || others.length >= MOST_FOLDERS) continue;
+        if (id === '' || seen.has(id)) continue;
         seen.add(id);
+        if (others.length >= MOST_FOLDERS) {
+          left += 1;
+          continue;
+        }
         others.push(id);
         if (below) nested.add(id);
       }
@@ -300,10 +311,12 @@ describe.skipIf(!token)('live intake-microsoft', () => {
     const ways = new Set<string>([top.goesOn, ofHome?.goesOn ?? 'does not go on']);
     for (const id of others) {
       const children = await folderList(id);
+      must('children of a folder', children.a);
       ways.add(children.goesOn);
       note(children.rows, true);
     }
     say(`folders besides the default one: ${others.length}, in a folder ${nested.size}`);
+    if (left > 0) say(`folders not read (more than ${MOST_FOLDERS}): ${left}`);
     say(`lists of folders: ${[...ways].join(', ')}`);
 
     // ---------- the default folder ----------
@@ -424,14 +437,17 @@ describe.skipIf(!token)('live intake-microsoft', () => {
     const groups = await send('import_groups', {});
     const ids = rowsOf(groups.body).map((row) => textOf(row.id));
     say(`distribution lists: ${page(groups)}`);
+    let shown = false;
     for (const id of ids.slice(0, MOST_LOOKUPS)) {
       const a = await send('import_group', { group: id });
       const members = Array.isArray(a.body.members) ? a.body.members.filter(isObject) : [];
       if (a.status === 200 && members.length === 0) continue;
       const names = new Set(members.flatMap((member) => Object.keys(member).map(word)));
       say(`one list: ${status(a)}, members ${members.length}, named ${[...names].join(' ')}`);
+      shown = true;
       break;
     }
+    if (!shown) say(`one list: none with members in ${Math.min(ids.length, MOST_LOOKUPS)} asked`);
 
     mkdirSync(new URL('./', STATE), { recursive: true });
     writeFileSync(STATE, JSON.stringify({ folders: kept }), { mode: 0o600 });
