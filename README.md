@@ -444,6 +444,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 4. Pull request 201, repair of order 263: VAT rule 4 (services under OSS), packages/tax only, chain c. Deploy: nothing
 5. Pull request 208, T15K: tax settings per legal entity, tax registrations and VAT number checks (part 15); feature finance.tax off, chain c. Deploy: tenant migrations 1500_tax_entity_settings, 1501_tax_registrations, 1502_tax_vat_checks (additive); no variable, no start-up check, no online step; with VIES_SOURCE unset a hosted app asks VIES on a call only
 6. Pull request 210, chain D repairs 1: three time-dependent tests of part 40 repaired by cause (ai-map-limits, decide/speed, ai-map 'settles'; order 405), chain d. Deploy: nothing
+7. Pull request 211, keeper's repairs 1b: one JSON encoding on every database connection (the cause of orders 344, 358, 367), with a check json-types in pnpm check; plans.ts, trials.ts and stored rows untouched (TUI08's), chain c. Deploy: no migration, variable or online step; safe before or after TUI08's 5984; best this release first, then 5984 once the last old server stopped; trial-offer limits start to hold (query in docs/BUILD_REPORT.md)
 
 ## Who builds what
 
@@ -526,7 +527,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - a: last heard from 2026-12-24T10:58Z, orders read 322 of 431; marked away until 2026-12-29T16:00Z; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 431; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-24T20:41Z, orders read 430 of 431; 12 places
+- c: last heard from 2026-12-24T20:58Z, orders read 430 of 431; 12 places
 - d: last heard from 2026-12-24T20:53Z, orders read 431 of 431; 13 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 431; marked away until 2026-12-24T21:00Z; 20 places
 

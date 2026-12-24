@@ -36,7 +36,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T20:41:09.735Z",
+   "beat": "2026-12-24T20:58:16.232Z",
    "slots": 12,
    "read": 430
   },
@@ -648,6 +648,14 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-24T19:20:19.221Z"
+  },
+  {
+   "pr": 211,
+   "what": "keeper's repairs 1b: one JSON encoding on every database connection (the cause of orders 344, 358, 367), with a check json-types in pnpm check; plans.ts, trials.ts and stored rows untouched (TUI08's)",
+   "branch": "claude/keeper-repairs-1b-c",
+   "chain": "c",
+   "deploy": "no migration, variable or online step; safe before or after TUI08's 5984; best this release first, then 5984 once the last old server stopped; trial-offer limits start to hold (query in docs/BUILD_REPORT.md)",
+   "at": "2026-12-24T20:58:16.232Z"
   }
  ],
  "laneHeadSince": "2026-12-24T18:05:36.044Z",
