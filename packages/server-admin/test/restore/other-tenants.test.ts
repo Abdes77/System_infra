@@ -59,6 +59,7 @@ import {
   liveRows,
   onTenant,
   snapshotRows,
+  takeEmptySettings,
   VERSIONED,
   versionsOf,
 } from './swap-support.ts';
@@ -264,6 +265,8 @@ async function expectRestored(run: RestoreRun): Promise<void> {
   expect(Object.keys(given).length).toBeGreaterThanOrEqual(VERSIONED.length - 1);
   const live = await liveRows(a.tenantId, cmp);
   const snap = await snapshotRows(a.tenantId, await captureOf(a.tenantId, captures), cmp);
+  // Every tenant here got one more setting after the capture.
+  expect(await takeEmptySettings(a.tenantId, live, snap)).toHaveLength(1);
   for (const table of RESTORE_TABLES) expect([table, live[table]]).toEqual([table, snap[table]]);
 }
 

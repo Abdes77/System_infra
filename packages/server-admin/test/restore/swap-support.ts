@@ -160,6 +160,33 @@ export async function liveRows(
   });
 }
 
+/**
+ * Settings made after the restore point stay in their empty form (`EMPTY_FORMS`,
+ * docs/DECISIONS.md KR3-21). Takes them out of `live.module_settings`, and fails for a row the
+ * snapshot does not have that holds anything.
+ */
+export async function takeEmptySettings(
+  tenantId: string,
+  live: Record<string, Record<string, string>>,
+  snap: Record<string, Record<string, string>>,
+): Promise<string[]> {
+  const rows = live.module_settings ?? {};
+  const more = Object.keys(rows).filter((key) => snap.module_settings?.[key] === undefined);
+  const empty = await onTenant(tenantId, async (q) =>
+    (
+      await q(
+        `select json_build_array(tenant_id, module, key)::text as k from tenant.module_settings
+          where tenant_id = $1::uuid and value is null and cleared_at is not null
+            and updated_by is null`,
+        [tenantId],
+      )
+    ).map((r) => String(r.k)),
+  );
+  expect(empty).toEqual(expect.arrayContaining(more));
+  for (const key of more) delete rows[key];
+  return more;
+}
+
 /** The capture (of `captures`) that holds the tenant's database. */
 export async function captureOf(tenantId: string, captures: readonly string[]): Promise<string> {
   const databaseId = await databaseOf(tenantId);

@@ -86,6 +86,7 @@ import {
   snapshotRows,
   stagePages,
   stateDiff,
+  takeEmptySettings,
   targetOf,
   tenantState,
   VERSIONED,
@@ -289,6 +290,8 @@ async function expectRestored(tenantId: string, newVersion: number): Promise<voi
   const compare = restoreCompare(newVersion);
   const live = await liveRows(tenantId, compare);
   const snap = await snapshotRows(tenantId, await captureOf(tenantId, captures), compare);
+  // Every tenant here got one more setting after the capture.
+  expect(await takeEmptySettings(tenantId, live, snap)).toHaveLength(1);
   for (const table of RESTORE_TABLES) expect([table, live[table]]).toEqual([table, snap[table]]);
 }
 
