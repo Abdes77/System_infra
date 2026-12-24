@@ -1283,7 +1283,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s11.json .tmp/tas5-s11.txt; pnpm exec vitest run packages/server/test/share packages/api-contract/test packages/server/test/billing-stage --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s11.json >.tmp/tas5-s11.txt 2>&1; test -s .tmp/tas5-s11.json || { tail -n 60 .tmp/tas5-s11.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s11.json 'screens.sharedGet=17' 'TAS5 case 4=3' 'TAS5 case 12=4' 'TAS5 case 18=4'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s11.json .tmp/tas5-s11.txt; pnpm exec vitest run packages/server/test/share packages/api-contract/test packages/server/test/billing-stage --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s11.json >.tmp/tas5-s11.txt 2>&1; test -s .tmp/tas5-s11.json || { tail -n 60 .tmp/tas5-s11.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s11.json 'screens.sharedGet=17' 'screens.sharedRevoke=9' 'TAS5 case 4=3' 'TAS5 case 12=4' 'TAS5 case 18=4'",
           "timeout_s": 900
         },
         "grep -qF -- '- **5.7** A shared screen holds references. Its viewer gets only blocks and fields their own policy allows, read through their own store, and no title, caption, text or typed filter value written for the sender.' docs/contracts/permissions.md || { echo 'clause 5.7 is missing or worded otherwise'; exit 1; }",
@@ -1367,7 +1367,8 @@
         "packages/db",
         "packages/i18n",
         "packages/server/src/email",
-        "packages/server/src/adapters"
+        "packages/server/src/adapters",
+        "packages/experiments"
       ]
     },
     {
@@ -1488,7 +1489,478 @@
         "packages/api-contract",
         "packages/i18n",
         "packages/server/src/email",
-        "packages/server/src/adapters"
+        "packages/server/src/adapters",
+        "packages/experiments"
+      ]
+    },
+    {
+      "id": "TAS5S21",
+      "title": "A list that could not be read stops the copy",
+      "milestone": "M2",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The loader every print shares, and what a failed read means to a job that comes again: a wrong step here mails an untrue copy or breaks ordinary printing, so opus at high, reviewed by an agent that did not see the work. The gate runs the step's checks and typecheck, lint and check, and asks for the report line \"Verify: exit 0\" (CHAIN_C.md, difference 8).",
+      "depends_on": [
+        "TAS5S12r"
+      ],
+      "covers": [
+        "Q46.104"
+      ],
+      "checks": [
+        "f=autobuild/reports/TAS5S21.review.md; test ! -s $f || test -z \"$(git status --porcelain -- packages)\" || grep -qE '^Verify: exit 0' $f || { echo 'the reviewer changed code and the review has no line \"Verify: exit 0\" of its own'; exit 1; }",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS5S21.md || { echo 'the report has no line \"Verify: exit 0\"'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s21.json .tmp/tas5-s21.txt; pnpm exec vitest run packages/server/test/share packages/server/test/print packages/server/test/reports --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s21.json >.tmp/tas5-s21.txt 2>&1; test -s .tmp/tas5-s21.json || { tail -n 60 .tmp/tas5-s21.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s21.json 'a list that cannot be read=5' 'a read that fails=7' 'the copy=18' 'the copy from end to end=12' 'the send job=30'",
+          "timeout_s": 1500
+        },
+        "grep -qE '^Mutation: red' autobuild/reports/TAS5S21.md || { echo 'the report has no line \"Mutation: red\"'; exit 1; }",
+        "test \"$(grep -cE '^- TAS5S21: ' docs/DECISIONS.md)\" -ge 2 || { echo 'docs/DECISIONS.md has fewer than 2 lines of TAS5S21'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/api-contract-admin",
+        "packages/builder",
+        "packages/blocks-staff",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "packages/knowledge",
+        "packages/runtime",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "tools/checks",
+        "tools/accept",
+        "tools/kpi",
+        "tools/test",
+        "tools/db",
+        "tools/verify.mjs",
+        ".github",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/print",
+        "packages/blocks",
+        "packages/server/src/assistant/screens.ts",
+        "packages/server/src/assistant/screen-refs.ts",
+        "packages/api-contract/src/schemas/screen.ts",
+        "packages/server/test/assistant",
+        "packages/db",
+        "packages/config",
+        "packages/api-contract",
+        "packages/i18n",
+        "packages/server/src/email",
+        "packages/server/src/adapters",
+        "packages/experiments",
+        "packages/server/src/print/access.ts",
+        "packages/server/src/print/email.ts",
+        "packages/server/src/print/images.ts",
+        "packages/server/src/print/index.ts",
+        "packages/server/src/print/locales",
+        "packages/server/src/print/outputs.ts",
+        "packages/server/src/print/render.ts",
+        "packages/server/src/print/template.ts",
+        "packages/server/src/print/text.ts",
+        "packages/server/src/share/send.ts",
+        "packages/server/src/share/store.ts",
+        "packages/server/src/notifications",
+        "packages/server/src/reports",
+        "packages/server/src/procedures"
+      ]
+    },
+    {
+      "id": "TAS5S22",
+      "title": "The send job asks again before each mail",
+      "milestone": "M2",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Rights, membership and features at the moment of each mail, and a lock held across a call: concurrency in the job that must send once, so opus at high, reviewed by an agent that did not see the work; the kill test runs again. The gate runs the step's checks and typecheck, lint and check, and asks for the report line \"Verify: exit 0\" (CHAIN_C.md, difference 8).",
+      "depends_on": [
+        "TAS5S21"
+      ],
+      "covers": [
+        "Q46.104",
+        "Q46.106"
+      ],
+      "checks": [
+        "f=autobuild/reports/TAS5S22.review.md; test ! -s $f || test -z \"$(git status --porcelain -- packages)\" || grep -qE '^Verify: exit 0' $f || { echo 'the reviewer changed code and the review has no line \"Verify: exit 0\" of its own'; exit 1; }",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS5S22.md || { echo 'the report has no line \"Verify: exit 0\"'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s22.json .tmp/tas5-s22.txt; pnpm exec vitest run packages/server/test/share packages/server/test/isolation/jobs.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s22.json >.tmp/tas5-s22.txt 2>&1; test -s .tmp/tas5-s22.json || { tail -n 60 .tmp/tas5-s22.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s22.json 'asked again before each mail=11' 'the send job=38' 'the copy=20' 'crash points=8' 'two runs=5' 'a provider that never answers=3' 'a claim nobody can confirm=4' 'a list that cannot be read=5'",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s22b.json .tmp/tas5-s22b.txt; ERP_SLOW_TESTS=1 pnpm exec vitest run packages/server/test/share/kill.slow.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s22b.json >.tmp/tas5-s22b.txt 2>&1; test -s .tmp/tas5-s22b.json || { tail -n 60 .tmp/tas5-s22b.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s22b.json 'KAS15=2' && { grep -E 'TAS5 KAS15: shares=200 addresses=500 kills=5 twice=0 lost=0( |$)' .tmp/tas5-s22b.txt || { echo 'no line TAS5 KAS15: ... with 200 shares, 500 addresses, 5 kills and two zeros'; exit 1; }; }",
+          "timeout_s": 1800
+        },
+        "grep -qE '^Mutation: red' autobuild/reports/TAS5S22.md || { echo 'the report has no line \"Mutation: red\"'; exit 1; }",
+        "test \"$(grep -cE '^- TAS5S22: ' docs/DECISIONS.md)\" -ge 4 || { echo 'docs/DECISIONS.md has fewer than 4 lines of TAS5S22'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/api-contract-admin",
+        "packages/builder",
+        "packages/blocks-staff",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "packages/knowledge",
+        "packages/runtime",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "tools/checks",
+        "tools/accept",
+        "tools/kpi",
+        "tools/test",
+        "tools/db",
+        "tools/verify.mjs",
+        ".github",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/print",
+        "packages/blocks",
+        "packages/server/src/assistant/screens.ts",
+        "packages/server/src/assistant/screen-refs.ts",
+        "packages/api-contract/src/schemas/screen.ts",
+        "packages/server/test/assistant",
+        "packages/db",
+        "packages/config",
+        "packages/api-contract",
+        "packages/i18n",
+        "packages/server/src/email",
+        "packages/server/src/adapters",
+        "packages/experiments",
+        "packages/server/src/print",
+        "packages/server/src/notifications",
+        "packages/server/src/middleware",
+        "packages/server/src/reports",
+        "packages/server/src/procedures",
+        "packages/server/src/share/cut.ts",
+        "packages/server/src/share/open.ts",
+        "packages/server/src/share/page.ts"
+      ]
+    },
+    {
+      "id": "TAS5S23",
+      "title": "The store reads and deletes in bounds",
+      "milestone": "M2",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Deletes in slices under a commit that counts, a plan that must use an index, and the row type under the locks: database work, so opus at high, reviewed by an agent that did not see the work; K1 runs because the statements of two tenant tables change. The gate runs the step's checks and typecheck, lint and check, and asks for the report line \"Verify: exit 0\" (CHAIN_C.md, difference 8).",
+      "depends_on": [
+        "TAS5S22"
+      ],
+      "covers": [
+        "Q46.101",
+        "Q46.106"
+      ],
+      "checks": [
+        "f=autobuild/reports/TAS5S23.review.md; test ! -s $f || test -z \"$(git status --porcelain -- packages)\" || grep -qE '^Verify: exit 0' $f || { echo 'the reviewer changed code and the review has no line \"Verify: exit 0\" of its own'; exit 1; }",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS5S23.md || { echo 'the report has no line \"Verify: exit 0\"'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s23.json .tmp/tas5-s23.txt; pnpm exec vitest run packages/server/test/share packages/server/test/isolation/jobs.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s23.json >.tmp/tas5-s23.txt 2>&1; test -s .tmp/tas5-s23.json || { tail -n 60 .tmp/tas5-s23.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s23.json 'openings in slices=5' 'screens.share.expire=13' 'reading a share=9' 'taking back=5' 'opens=4' 'the send job=38'",
+          "timeout_s": 1200
+        },
+        "test \"$(grep -cE '^- TAS5S23: ' docs/DECISIONS.md)\" -ge 3 || { echo 'docs/DECISIONS.md has fewer than 3 lines of TAS5S23'; exit 1; }",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/api-contract-admin",
+        "packages/builder",
+        "packages/blocks-staff",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "packages/knowledge",
+        "packages/runtime",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "tools/checks",
+        "tools/accept",
+        "tools/kpi",
+        "tools/test",
+        "tools/db",
+        "tools/verify.mjs",
+        ".github",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/print",
+        "packages/blocks",
+        "packages/server/src/assistant/screens.ts",
+        "packages/server/src/assistant/screen-refs.ts",
+        "packages/api-contract/src/schemas/screen.ts",
+        "packages/server/test/assistant",
+        "packages/db",
+        "packages/config",
+        "packages/api-contract",
+        "packages/i18n",
+        "packages/server/src/email",
+        "packages/server/src/adapters",
+        "packages/experiments",
+        "packages/server/src/print",
+        "packages/server/src/notifications",
+        "packages/server/src/middleware",
+        "packages/server/src/reports",
+        "packages/server/src/share/copy.ts",
+        "packages/server/src/share/cut.ts",
+        "packages/server/src/share/open.ts",
+        "packages/server/src/share/page.ts"
+      ]
+    },
+    {
+      "id": "TAS5S24",
+      "title": "The words of the mail: whose headline it is",
+      "milestone": "M2",
+      "kind": "harden",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, every text, form and hostile case named: sonnet at medium, with an opus review at high because the mail goes to strangers in the workspace's name. The gate runs the step's checks and typecheck, lint and check, and asks for the report line \"Verify: exit 0\" (CHAIN_C.md, difference 8).",
+      "depends_on": [
+        "TAS5S11r",
+        "TAS5S22"
+      ],
+      "covers": [
+        "Q46.105"
+      ],
+      "checks": [
+        "f=autobuild/reports/TAS5S24.review.md; test ! -s $f || test -z \"$(git status --porcelain -- packages)\" || grep -qE '^Verify: exit 0' $f || { echo 'the reviewer changed code and the review has no line \"Verify: exit 0\" of its own'; exit 1; }",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS5S24.md || { echo 'the report has no line \"Verify: exit 0\"'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s24.json .tmp/tas5-s24.txt; pnpm exec vitest run packages/server/test/share packages/server/test/email --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s24.json >.tmp/tas5-s24.txt 2>&1; test -s .tmp/tas5-s24.json || { tail -n 60 .tmp/tas5-s24.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s24.json 'the share mail=22' 'screens.share=33' 'the send job=39' 'the copy from end to end=12'",
+          "timeout_s": 1200
+        },
+        "node -e 'const fs=require(\"fs\");const d=\"packages/server/src/emails/locales/\";const bad=fs.readdirSync(d).filter((f)=>f.endsWith(\".json\")).filter((f)=>{const s=JSON.parse(fs.readFileSync(d+f,\"utf8\")).sharedScreen;return s&&(!s.missingOne||!s.missingOther||s.missing!==undefined)});if(bad.length){console.error(\"no text for one missing part in \"+bad.join(\", \"));process.exit(1)}'",
+        "test \"$(grep -cE '^- TAS5S24: ' docs/DECISIONS.md)\" -ge 3 || { echo 'docs/DECISIONS.md has fewer than 3 lines of TAS5S24'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/api-contract-admin",
+        "packages/builder",
+        "packages/blocks-staff",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "packages/knowledge",
+        "packages/runtime",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "tools/checks",
+        "tools/accept",
+        "tools/kpi",
+        "tools/test",
+        "tools/db",
+        "tools/verify.mjs",
+        ".github",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/print",
+        "packages/blocks",
+        "packages/server/src/assistant/screens.ts",
+        "packages/server/src/assistant/screen-refs.ts",
+        "packages/api-contract/src/schemas/screen.ts",
+        "packages/server/test/assistant",
+        "packages/db",
+        "packages/config",
+        "packages/api-contract",
+        "packages/i18n",
+        "packages/server/src/email",
+        "packages/server/src/adapters",
+        "packages/experiments",
+        "packages/server/src/print",
+        "packages/server/src/notifications",
+        "packages/server/src/middleware",
+        "packages/server/src/reports",
+        "packages/server/src/emails/layout.tsx",
+        "packages/server/src/share/store.ts",
+        "packages/server/src/share/copy.ts",
+        "packages/server/src/share/cut.ts",
+        "packages/server/src/share/open.ts",
+        "packages/server/src/share/page.ts"
       ]
     },
     {
@@ -1591,7 +2063,8 @@
         "packages/config",
         "packages/api-contract",
         "packages/i18n",
-        "packages/server/src"
+        "packages/server/src",
+        "packages/experiments"
       ]
     },
     {
@@ -1730,7 +2203,8 @@
         "packages/stock",
         "packages/tax",
         "packages/ui",
-        "packages/workflow"
+        "packages/workflow",
+        "packages/experiments"
       ]
     },
     {
@@ -1916,7 +2390,8 @@
         "packages/runtime/src/data/views.ts",
         "packages/runtime/test/data",
         "packages/i18n/src",
-        "packages/runtime/tsconfig.json"
+        "packages/runtime/tsconfig.json",
+        "packages/experiments"
       ]
     },
     {
@@ -1953,7 +2428,7 @@
         "b=$(git log -1 --format=%H -E --grep='^TAS5S19: '); test -n \"$b\" || b=HEAD; git show \"$b:tools/accept/suites.json\" | node -e 'const fs=require(\"fs\");const was=JSON.parse(fs.readFileSync(0,\"utf8\"));const now=JSON.parse(fs.readFileSync(\"tools/accept/suites.json\",\"utf8\"));const bad=[];for(const id of [\"test:e2e\",\"test:a11y\"]){const a=was.suites.find((s)=>s.id===id),n=now.suites.find((s)=>s.id===id);if(!n||!(n.minPassed>a.minPassed))bad.push(id+\": minPassed is not above \"+a.minPassed);else n.minPassed=a.minPassed}if(JSON.stringify(was)!==JSON.stringify(now))bad.push(\"more than the two numbers minPassed changed\");if(bad.length){console.error(bad.join(\"; \"));process.exit(1)}'",
         "node tools/accept/run.mjs --floor",
         "grep -qE '^Mutations: 3 of 3 red' autobuild/reports/TAS5S20.md || { echo 'the report has no line \"Mutations: 3 of 3 red\"'; exit 1; }",
-        "grep -qE '^Suites: test:e2e [0-9.]+ s of 2400, test:a11y [0-9.]+ s of 600' autobuild/reports/TAS5S20.md || { echo 'the report has no line \"Suites: test:e2e <s> s of 2400, test:a11y <s> s of 600\"'; exit 1; }",
+        "grep -qE '^Suites: test:e2e [0-9.]+ s of 2400, test:a11y [0-9.]+ s of 566' autobuild/reports/TAS5S20.md || { echo 'the report has no line \"Suites: test:e2e <s> s of 2400, test:a11y <s> s of 566\"'; exit 1; }",
         "grep -qE '^- TAS5S20: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS5S20'; exit 1; }",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s20.json .tmp/tas5-s20.txt; PLAYWRIGHT_JSON_OUTPUT_FILE=\"$PWD/.tmp/tas5-s20.json\" pnpm exec playwright test e2e/a11y/shared-screens.spec.ts --trace off --reporter=list,json >.tmp/tas5-s20.txt 2>&1; c=$?; test $c = 0 && test -s .tmp/tas5-s20.json || { tail -n 60 .tmp/tas5-s20.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const s=j.stats;const t=[];const walk=(x)=>{for(const p of x.specs||[])for(const y of p.tests)for(const r of y.results)t.push([p.title,r.duration]);for(const y of x.suites||[])walk(y)};j.suites.forEach(walk);const bad=[];if(!(s.expected>=1)||s.unexpected||s.flaky||s.skipped)bad.push(\"passed \"+s.expected+\", failed \"+s.unexpected+\", flaky \"+s.flaky+\", skipped \"+s.skipped);const ms=t.reduce((n,x)=>n+x[1],0);if(ms>120000)bad.push(\"the test took \"+Math.round(ms/1000)+\" s, at most 120 s\");if(bad.length){console.error(bad.join(\"; \"));process.exit(1)}console.log(t.length+\" browser test, \"+Math.round(ms/1000)+\" s\")' .tmp/tas5-s20.json",
@@ -2144,7 +2619,124 @@
         "e2e/a11y/role-apps.spec.ts",
         "e2e/a11y/scan.spec.ts",
         "e2e/a11y/scan.ts",
-        "e2e/a11y/search.spec.ts"
+        "e2e/a11y/search.spec.ts",
+        "packages/experiments",
+        "e2e/dialog-place.spec.ts"
+      ]
+    },
+    {
+      "id": "TAS5S25",
+      "title": "The two notifications lead to one's own shares",
+      "milestone": "M2",
+      "kind": "harden",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two links and two texts in one package, written out in the brief: sonnet at medium; an opus review at high asks whether each sentence is true in every state. The gate runs the step's checks and typecheck, lint and check, and asks for the report line \"Verify: exit 0\" (CHAIN_C.md, difference 8).",
+      "depends_on": [
+        "TAS5S19",
+        "TAS5S20"
+      ],
+      "covers": [
+        "Q46.103",
+        "Q46.104"
+      ],
+      "checks": [
+        "f=autobuild/reports/TAS5S25.review.md; test ! -s $f || test -z \"$(git status --porcelain -- packages)\" || grep -qE '^Verify: exit 0' $f || { echo 'the reviewer changed code and the review has no line \"Verify: exit 0\" of its own'; exit 1; }",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS5S25.md || { echo 'the report has no line \"Verify: exit 0\"'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s25.json .tmp/tas5-s25.txt; pnpm exec vitest run packages/server/test/notifications packages/server/test/share --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s25.json >.tmp/tas5-s25.txt 2>&1; test -s .tmp/tas5-s25.json || { tail -n 60 .tmp/tas5-s25.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s25.json 'the kinds=8' 'the send job=39'",
+          "timeout_s": 1200
+        },
+        "test \"$(grep -c \"'/settings/shared'\" packages/server/src/notifications/kinds.ts)\" -ge 1 || { echo 'the kinds do not lead to /settings/shared'; exit 1; }",
+        "test \"$(grep -cE '^- TAS5S25: ' docs/DECISIONS.md)\" -ge 1 || { echo 'docs/DECISIONS.md has fewer than 1 lines of TAS5S25'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/api-contract-admin",
+        "packages/builder",
+        "packages/blocks-staff",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "packages/knowledge",
+        "packages/runtime",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "tools/checks",
+        "tools/accept",
+        "tools/kpi",
+        "tools/test",
+        "tools/db",
+        "tools/verify.mjs",
+        ".github",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/print",
+        "packages/blocks",
+        "packages/server/src/assistant/screens.ts",
+        "packages/server/src/assistant/screen-refs.ts",
+        "packages/api-contract/src/schemas/screen.ts",
+        "packages/server/test/assistant",
+        "packages/db",
+        "packages/config",
+        "packages/api-contract",
+        "packages/i18n",
+        "packages/server/src/email",
+        "packages/server/src/adapters",
+        "packages/experiments",
+        "packages/server/src/print",
+        "packages/server/src/share",
+        "packages/server/src/middleware",
+        "packages/server/src/reports",
+        "packages/server/src/procedures",
+        "packages/server/src/emails",
+        "packages/server/src/notifications/notify.ts",
+        "packages/server/src/notifications/recipient.ts"
       ]
     },
     {
@@ -2163,7 +2755,12 @@
         "TAS5S13r",
         "TAS5S18",
         "TAS5S19",
-        "TAS5S20"
+        "TAS5S20",
+        "TAS5S21",
+        "TAS5S22",
+        "TAS5S23",
+        "TAS5S24",
+        "TAS5S25"
       ],
       "covers": [
         "Q46.100",
@@ -2204,7 +2801,7 @@
         },
         "f=autobuild/reports/TAS5S14r.review.md; test ! -f $f || { m=$(sed -nE 's/^Reviewed on: (fable|opus)[. ]*$/\\1/p' $f | head -n 1); test -n \"$m\" || { echo 'the review has no line \"Reviewed on: fable\" or \"Reviewed on: opus\"'; exit 1; }; test \"$m\" = fable || grep -qE '^\\| TAS5 \\| TAS5S14r \\|' autobuild/FABLE_OWED.md || { echo 'the review ran on opus and autobuild/FABLE_OWED.md has no row TAS5S14r'; exit 1; }; p=$(node -p \"JSON.parse(require('fs').readFileSync('autobuild/plan.json')).steps.find((s)=>s.id==='TAS5S14r').review.model\"); test \"$m\" = \"$p\" || { echo \"the review says \\\"Reviewed on: $m\\\", the plan names $p\"; exit 1; }; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s14.json .tmp/tas5-s14.txt; SHARE_KPI=1 pnpm exec vitest run packages/server/test/share --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s14.json >.tmp/tas5-s14.txt 2>&1; test -s .tmp/tas5-s14.json || { tail -n 60 .tmp/tas5-s14.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s14.json 'screen to page=16' 'mayExport=4' 'the copy=17' 'the right to export a type=3' 'creating a share=8' 'a repeated command=7' 'the daily limit=4' 'reading a share=7' 'taking back=5' 'opens=4' 'what is written down=3' 'addresses=9' 'screens.sharedList=8' 'screens.sharedRevoke=7' 'the share mail=19' 'member or not=6' 'the send job=30' 'crash points=8' 'two runs=5' 'a provider that never answers=3' 'a claim nobody can confirm=4' 'screens.share.expire=11' 'screens.share=27' 'the texts of the share codes=2' 'screens.sharedGet=17' 'TAS5 case 4=3' 'TAS5 case 12=4' 'TAS5 case 18=4' 'the copy from end to end=12' 'the link from end to end=5' 'TAS5 case 13=4' 'generated viewers=26' 'the judge of the viewers notices=3' 'time of opening and copying=2' && { grep -E 'TAS5 KPI viewers: pairs=5000 types=0 fields=0 texts=0 values=0( |$)' .tmp/tas5-s14.txt || { echo 'no line TAS5 KPI viewers: ... with 5,000 pairs and four zeros'; exit 1; }; } && { grep -E 'TAS5 KPI time: shared_get_p95=[0-9.]+ms copy_12=[0-9.]+ms blocks=12( |$)' .tmp/tas5-s14.txt || { echo 'no line TAS5 KPI time: ...'; exit 1; }; }",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s14.json .tmp/tas5-s14.txt; SHARE_KPI=1 pnpm exec vitest run packages/server/test/share --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s14.json >.tmp/tas5-s14.txt 2>&1; test -s .tmp/tas5-s14.json || { tail -n 60 .tmp/tas5-s14.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s14.json 'screen to page=16' 'mayExport=4' 'the copy=20' 'the right to export a type=3' 'creating a share=8' 'a repeated command=7' 'the daily limit=4' 'reading a share=9' 'taking back=5' 'opens=4' 'what is written down=3' 'addresses=9' 'screens.sharedList=8' 'screens.sharedRevoke=9' 'the share mail=22' 'member or not=6' 'the send job=39' 'a list that cannot be read=5' 'asked again before each mail=11' 'openings in slices=5' 'crash points=8' 'two runs=5' 'a provider that never answers=3' 'a claim nobody can confirm=4' 'screens.share.expire=13' 'screens.share=33' 'the texts of the share codes=2' 'screens.sharedGet=17' 'TAS5 case 4=3' 'TAS5 case 12=4' 'TAS5 case 18=4' 'the copy from end to end=12' 'the link from end to end=5' 'TAS5 case 13=4' 'generated viewers=26' 'the judge of the viewers notices=3' 'time of opening and copying=2' && { grep -E 'TAS5 KPI viewers: pairs=5000 types=0 fields=0 texts=0 values=0( |$)' .tmp/tas5-s14.txt || { echo 'no line TAS5 KPI viewers: ... with 5,000 pairs and four zeros'; exit 1; }; } && { grep -E 'TAS5 KPI time: shared_get_p95=[0-9.]+ms copy_12=[0-9.]+ms blocks=12( |$)' .tmp/tas5-s14.txt || { echo 'no line TAS5 KPI time: ...'; exit 1; }; }",
           "timeout_s": 1500
         },
         {
@@ -2218,6 +2815,10 @@
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s14d.json .tmp/tas5-s14d.txt; PLAYWRIGHT_JSON_OUTPUT_FILE=\"$PWD/.tmp/tas5-s14d.json\" pnpm exec playwright test e2e/a11y/shared-screens.spec.ts --trace off --reporter=list,json >.tmp/tas5-s14d.txt 2>&1; c=$?; test $c = 0 && test -s .tmp/tas5-s14d.json || { tail -n 60 .tmp/tas5-s14d.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const s=j.stats;const t=[];const walk=(x)=>{for(const p of x.specs||[])for(const y of p.tests)for(const r of y.results)t.push([p.title,r.duration]);for(const y of x.suites||[])walk(y)};j.suites.forEach(walk);const bad=[];if(!(s.expected>=1)||s.unexpected||s.flaky||s.skipped)bad.push(\"passed \"+s.expected+\", failed \"+s.unexpected+\", flaky \"+s.flaky+\", skipped \"+s.skipped);const ms=t.reduce((n,x)=>n+x[1],0);if(ms>120000)bad.push(\"the test took \"+Math.round(ms/1000)+\" s, at most 120 s\");if(bad.length){console.error(bad.join(\"; \"));process.exit(1)}console.log(t.length+\" browser test, \"+Math.round(ms/1000)+\" s\")' .tmp/tas5-s14d.json",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s14e.json .tmp/tas5-s14e.txt; pnpm exec vitest run packages/server/test/print packages/server/test/notifications --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s14e.json >.tmp/tas5-s14e.txt 2>&1; test -s .tmp/tas5-s14e.json || { tail -n 60 .tmp/tas5-s14e.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s14e.json 'a read that fails=7' 'the kinds=8'",
           "timeout_s": 900
         }
       ],
@@ -2458,7 +3059,11 @@
         "packages/server/src/assistant/screen-refs.ts",
         "packages/api-contract/src/schemas/screen.ts",
         "packages/server/test/assistant",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "packages/experiments",
+        "e2e/dialog-place.spec.ts",
+        "apps/client/test/reserved-client-names.test.ts",
+        "apps/client/test/members-roles.test.tsx"
       ]
     },
     {
@@ -2485,7 +3090,7 @@
         "Q46.109"
       ],
       "checks": [
-        "node -e 'const s=JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\",\"utf8\"));const bad=[\"TAS5S01\",\"TAS5S02r\",\"TAS5S03r\",\"TAS5S04\",\"TAS5S05\",\"TAS5S06\",\"TAS5S06a\",\"TAS5S07r\",\"TAS5S08r\",\"TAS5S09r\",\"TAS5S10r\",\"TAS5S11r\",\"TAS5S12r\",\"TAS5S13r\",\"TAS5S18\",\"TAS5S19\",\"TAS5S20\",\"TAS5S14r\"].filter((i)=>s.steps?.[i]?.review!==\"applied\");if(bad.length){console.error(\"review not applied: \"+bad.join(\", \"));process.exit(1)}'",
+        "node -e 'const s=JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\",\"utf8\"));const bad=[\"TAS5S01\",\"TAS5S02r\",\"TAS5S03r\",\"TAS5S04\",\"TAS5S05\",\"TAS5S06\",\"TAS5S06a\",\"TAS5S07r\",\"TAS5S08r\",\"TAS5S09r\",\"TAS5S10r\",\"TAS5S11r\",\"TAS5S12r\",\"TAS5S13r\",\"TAS5S18\",\"TAS5S19\",\"TAS5S20\",\"TAS5S21\",\"TAS5S22\",\"TAS5S23\",\"TAS5S24\",\"TAS5S25\",\"TAS5S14r\"].filter((i)=>s.steps?.[i]?.review!==\"applied\");if(bad.length){console.error(\"review not applied: \"+bad.join(\", \"));process.exit(1)}'",
         "grep -qE '^Verdict: ships' autobuild/reports/TAS5S14r.review.md || { echo 'the independent review does not say \"Verdict: ships\"'; exit 1; }",
         "f=autobuild/reports/TAS5S14r.review.md; test ! -f $f || { m=$(sed -nE 's/^Reviewed on: (fable|opus)[. ]*$/\\1/p' $f | head -n 1); test -n \"$m\" || { echo 'the review has no line \"Reviewed on: fable\" or \"Reviewed on: opus\"'; exit 1; }; test \"$m\" = fable || grep -qE '^\\| TAS5 \\| TAS5S14r \\|' autobuild/FABLE_OWED.md || { echo 'the review ran on opus and autobuild/FABLE_OWED.md has no row TAS5S14r'; exit 1; }; }",
         "grep -qF 'Deploy:' autobuild/reports/TAS5S16r.md || { echo 'the report has no line \"Deploy:\"'; exit 1; }",
@@ -2506,7 +3111,7 @@
           "timeout_s": 300
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s16.json .tmp/tas5-s16.txt; SHARE_KPI=1 pnpm exec vitest run packages/server/test/share --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s16.json >.tmp/tas5-s16.txt 2>&1; test -s .tmp/tas5-s16.json || { tail -n 60 .tmp/tas5-s16.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s16.json 'screen to page=16' 'mayExport=4' 'the copy=17' 'the right to export a type=3' 'creating a share=8' 'a repeated command=7' 'the daily limit=4' 'reading a share=7' 'taking back=5' 'opens=4' 'what is written down=3' 'addresses=9' 'screens.sharedList=8' 'screens.sharedRevoke=7' 'the share mail=19' 'member or not=6' 'the send job=30' 'crash points=8' 'two runs=5' 'a provider that never answers=3' 'a claim nobody can confirm=4' 'screens.share.expire=11' 'screens.share=27' 'the texts of the share codes=2' 'screens.sharedGet=17' 'TAS5 case 4=3' 'TAS5 case 12=4' 'TAS5 case 18=4' 'the copy from end to end=12' 'the link from end to end=5' 'TAS5 case 13=4' 'generated viewers=26' 'the judge of the viewers notices=3' 'time of opening and copying=2' && { grep -E 'TAS5 KPI viewers: pairs=5000 types=0 fields=0 texts=0 values=0( |$)' .tmp/tas5-s16.txt || { echo 'no line TAS5 KPI viewers: ... with 5,000 pairs and four zeros'; exit 1; }; } && { grep -E 'TAS5 KPI time: shared_get_p95=[0-9.]+ms copy_12=[0-9.]+ms blocks=12( |$)' .tmp/tas5-s16.txt || { echo 'no line TAS5 KPI time: ...'; exit 1; }; }",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s16.json .tmp/tas5-s16.txt; SHARE_KPI=1 pnpm exec vitest run packages/server/test/share --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s16.json >.tmp/tas5-s16.txt 2>&1; test -s .tmp/tas5-s16.json || { tail -n 60 .tmp/tas5-s16.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s16.json 'screen to page=16' 'mayExport=4' 'the copy=20' 'the right to export a type=3' 'creating a share=8' 'a repeated command=7' 'the daily limit=4' 'reading a share=9' 'taking back=5' 'opens=4' 'what is written down=3' 'addresses=9' 'screens.sharedList=8' 'screens.sharedRevoke=9' 'the share mail=22' 'member or not=6' 'the send job=39' 'a list that cannot be read=5' 'asked again before each mail=11' 'openings in slices=5' 'crash points=8' 'two runs=5' 'a provider that never answers=3' 'a claim nobody can confirm=4' 'screens.share.expire=13' 'screens.share=33' 'the texts of the share codes=2' 'screens.sharedGet=17' 'TAS5 case 4=3' 'TAS5 case 12=4' 'TAS5 case 18=4' 'the copy from end to end=12' 'the link from end to end=5' 'TAS5 case 13=4' 'generated viewers=26' 'the judge of the viewers notices=3' 'time of opening and copying=2' && { grep -E 'TAS5 KPI viewers: pairs=5000 types=0 fields=0 texts=0 values=0( |$)' .tmp/tas5-s16.txt || { echo 'no line TAS5 KPI viewers: ... with 5,000 pairs and four zeros'; exit 1; }; } && { grep -E 'TAS5 KPI time: shared_get_p95=[0-9.]+ms copy_12=[0-9.]+ms blocks=12( |$)' .tmp/tas5-s16.txt || { echo 'no line TAS5 KPI time: ...'; exit 1; }; }",
           "timeout_s": 1500
         },
         {

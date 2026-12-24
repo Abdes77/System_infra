@@ -113,3 +113,36 @@ Test floors raised with the new cases: the shared page 12 to 13 (S18) and 14 to 
 - **Time of the browser suite.** 2,090 s is the reading of 23 December, before the last merge of main; about 2,210 s is expected with this test. If main has grown, S20 blocks rather than trims.
 - The acceptance (S16r) runs with `apps` in the diff for the first time; TUI01 changes `login.tsx`, `router.tsx` and the shell on its branch, so the closing merge will conflict there.
 - `apply.py` only between two steps: TAS5S10r is open now. If TAS5S11r's `sharedGet` comes out different from its brief, S18's table has to follow.
+
+# Hardening steps and the merge of main b069e2035 (24 December 2026)
+
+Two early readings of the code (requirements; security) and a comparison of the open briefs with main b069e2035 led to TAS5S21 to S25 and to corrections in every open brief. An agent that did not write the plan reviewed the draft: 4 must, 9 should. Each was checked in the code of the merged tree. **All 13 applied, none rejected.** Everything here is from reading; no test of the new steps exists yet.
+
+| # | Finding | Answer |
+| --- | --- | --- |
+| M1 | S24: a third case of `mail.test.ts` breaks ("leaves out the quote without a note"), and the template cannot tell a typed title from the catalog's | right; three cases named, the way to tell written down |
+| M2 | S22: features and rights asked at the start would end a share whose mails are all out as `rights_changed`, against the decision of TAS5S07r | right; asked only while a recipient is not final, with a case |
+| M3 | S14r: the independent reviewer's reading list misses the question before each mail and the freed `sharedRevoke` | right; `sendAll`, the contract file and `middleware/allowance.ts` are in the list |
+| M4 | S22: "a read-only plan counts as for a request" is false: `tenantAllowance` takes nothing away without `readonlyFeatures`, nor in `shut` | right; the sentence and the decision line say what is true, no new behaviour; S14r asks about it in Q10 |
+| S5 | S22: the question can eat the time left before a claim | applied: it stands before the checks of the signal and of the time, with a case (11 cases in all) |
+| S6 | S23: with 1,000 shares due, old addresses would wait behind openings after all | right (`left` is 0); a run whose slice was full leaves the other rules the whole 1,000, tested with 1,000 due |
+| S7 | S21: slow is not failed | written down, behaviour stays |
+| S8 | S11r: the table of ARCHITECTURE needs a row of its own for `sharedRevoke` | right (`contract.test.ts` reads the first cell); applied |
+| S9 | S24: the name of the workspace may hold a web address too | written down as accepted: whoever runs the workspace chose it |
+| S10 | C46-1: "as built" and "in no plan until answered" contradict each other | the default is what is built; the condition is gone from the spec and the decision line |
+| S11 | S14r's gate does not run the tests of `print` and `notifications` | a check more; two floors raised in S14r and S16r |
+| S12 | S19: `rights_changed` said "not sent" on the page | applied: "Stopped, because what you may see changed"; the comment in the contract goes with S11r |
+| S13 | S25 depends on S20 in fact | in the plan |
+
+### From the merge (`autobuild/reports/merge-main-b069e2035.md`)
+
+- `noteOpen` is awaited (S11r); `mapped` stands in `store-errors.ts` (S11r); no job sets `fromRequest` (S12r, S22); `jsonbHolds` uses main's `unstorableText` (S24, which owns the file for it); member and portal roles are apart (S11r, S13r, S14r); stored totals, `audiences` and the chat part `proposal` ask nothing of the shared page (S18); an export of a tenant holds the rows of both tables (S14r, S17r).
+- K1 was measured at 70 of 70 jobs, so S12r makes 71. The limit of `test:a11y` is 566 s. The limits of the suites add up to 12,594 s, 15,849 s with the extras. Line numbers and paths in the briefs were compared with the merged tree.
+
+### Findings of the two readings that got no code
+
+- A limit of mails for one address or one person: Q46.101 fixes 50 shares of 5 addresses, and no document names another number; owner question C46-1 with that default.
+- The stored screen that outlives its use (F-TAS5-5) and two duplications (F-TAS5-6): `autobuild/FINDINGS.md`.
+- A repeated `screens.share` is checked anew and may be refused: on purpose, pinned by `share.test.ts`; S11r writes the decision line.
+
+Order from here: S11r, S12r, S21, S22, S23, S24, S13r, S18, S19, S20, S25, S14r, S16r, S17r. S21 to S23 are Opus at high (loader, job, store); S24 and S25 are Sonnet at medium. Every review is Opus at high.

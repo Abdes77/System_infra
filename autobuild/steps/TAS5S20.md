@@ -10,7 +10,7 @@ accessibility, in both directions of writing. The browser suite stays inside its
 
 - `e2e/README.md`; `e2e/plan.ts` (`withPlan`) with `e2e/email.ts` (how a feature that is off everywhere is switched on for one test); `e2e/helpers.ts`, `e2e/ui.ts` (`messagesTo`, `emailedCode`), `e2e/a11y/scan.ts`, `e2e/a11y/email-settings.spec.ts`
 - `apps/client/src/views/shared-screen.tsx`, `apps/client/src/views/settings/shared.tsx`, `packages/runtime/src/share/ShareScreen.tsx`, the group `sharing` of `packages/i18n/locales/en.json`
-- `packages/server/test/assistant/fixtures/screens/every-block.json` (the shape of a screen and its blocks); `docs/HOWTO.md` "Skip or exclude a browser test" and the row of `node tools/accept/run.mjs --floor` (line 587)
+- `packages/server/test/assistant/fixtures/screens/every-block.json` (the shape of a screen and its blocks); `docs/HOWTO.md` "Skip or exclude a browser test" and the row of `node tools/accept/run.mjs --floor` (line 627)
 
 ## Owns
 
@@ -34,16 +34,16 @@ accessibility, in both directions of writing. The browser suite stays inside its
 
 Afterwards the plan is back (`withPlan` does it). The shares left behind belong to nobody else's test.
 
-**Time.** Last reading: `test:e2e` 2,090 s of 2,400, `test:a11y` 377 s of 600 (`docs/acceptance/suites.json`). This test takes at most 120 s, most of it the two waits of `withPlan` for the features. The suites grow by this one test and nothing else. No fixed pause of your own; wait for what the page shows.
+**Time.** Last reading: `test:e2e` 2,090 s of 2,400, `test:a11y` 377 s of 566 (`docs/acceptance/suites.json`); both readings are of 23 December, before main's `e2e/dialog-place.spec.ts` (five tests), so `test:e2e` takes somewhat longer now. This test takes at most 120 s, most of it the two waits of `withPlan` for the features. The suites grow by this one test and nothing else. No fixed pause of your own; wait for what the page shows.
 Take the scans while the features are on anyway, and sign the sender in once. Should `test:e2e` come out above 2,280 s, make this test faster first; the other browser tests are not yours. Then write under `For the chain session:` the reading and the ten slowest tests of the run with their seconds (from its output), so that the time is found there. Over 2,400 s the suite fails and the step is `BLOCKED` with that list: no case is dropped and no limit is raised.
 
 ## Done when
 
 - `pnpm test:e2e e2e/a11y/shared-screens.spec.ts` passes twice in a row on a fresh database each, in at most 120 s; the report has the line `Browser test: <s> s`.
 - The test can fail: with `removed` not drawn, with the sign-in leading to `/`, and with take back doing nothing (three changes tried by hand and put back) it is red each time; the report has the line `Mutations: 3 of 3 red`.
-- `pnpm accept:run --only test:a11y,test:e2e --strict` passes (about 45 minutes, in the background), then `node tools/accept/run.mjs --floor --raise`, and `node tools/accept/run.mjs --floor` exits 0; both `minPassed` are higher than before by the tests that passed, nothing else in `tools/accept/suites.json` differs.
+- `pnpm accept:run --only test:a11y,test:e2e --strict` passes (about 45 minutes, in the background), then `node tools/accept/run.mjs --floor --raise`, and `node tools/accept/run.mjs --floor` exits 0; both `minPassed` are higher than before (`test:e2e` by more than this step's test: main's five of `e2e/dialog-place.spec.ts` are not counted in the 191 yet), nothing else in `tools/accept/suites.json` differs.
 - `node tools/checks/e2e-gate.mjs` passes: nothing skipped, retried or left out of a scan.
-- No browser test but this one is new or changed. The report has the line `Suites: test:e2e <s> s of 2400, test:a11y <s> s of 600`.
+- No browser test but this one is new or changed. The report has the line `Suites: test:e2e <s> s of 2400, test:a11y <s> s of 566`.
 - `Verify:` as in the last section.
 
 ## Out of scope
@@ -55,5 +55,5 @@ Take the scans while the features are on anyway, and sign the sender in once. Sh
 - Rules 4, 8, 14 and 16 of `autobuild/RULES.md` hold. No new dependency, no variable, no change of a frozen file. `@playwright/test` and `@axe-core/playwright` are there; no package search is needed. The report has the lines `Rule 14:` and `Reuse:`.
 - Browser suites share ports and a database: one at a time, never beside `pnpm verify`.
 - Each choice this brief leaves to you: one line `- TAS5S20: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
-- PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. **If you changed anything under `packages/` or `apps/`**: also one full `pnpm verify` to its end (40 to 50 minutes, in the background; do not stop it before 60) and the line `Verify: exit 0 in <s> s`. If not, the line `Verify: no code changed since TAS5S19`. If its only failure is `tools/db/prune-test-tenants.test.ts` at its own 120 s, run that file alone more than 5 minutes after the last run, then all of it again; neither file nor limit changes.
+- PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. **If you changed anything under `packages/` or `apps/`**: also one full `pnpm verify` to its end (40 to 50 minutes, in the background; do not stop it before 60) and the line `Verify: exit 0 in <s> s`. If not, the line `Verify: no code changed since TAS5S19`. If its only failure is `tools/db/prune-test-tenants.test.ts` at its own 120 s, run that file alone, then all of it again; neither file nor limit changes (since the merge of main b069e2035 it touches only its own tenants, so a failure there is no longer expected: name it in the report).
 - **Reviewer:** ask first whether the test can pass with a wrong app. If you change anything under `packages/` or `apps/`, run the test and one full `pnpm verify` in the same way and write **your own** line `Verify: exit 0 in <s> s`: the gate refuses the review without it. If you changed nothing there, say so.

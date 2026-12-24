@@ -71,13 +71,13 @@ reviewer writes. "The strongest model" in `autobuild/ORCHESTRATOR.md` (rescue, r
 ## When TAS10 is merged
 
 **Done on 24 December 2026**: TAS10 came with main d156b873f (`autobuild/reports/merge-main-d156b873f.md`), its run archived and its review with `Verdict: ships`; the briefs TAS5S10r to S17r were compared with the merged code
-(`autobuild/PLAN_REVIEW.md`, "Corrections during the build"). As it was planned: after TAS5S09r. That step is of kind `integrate`, so its gate issues nothing and the tree is clean: `pause`, merge TAS10's branch **with its run archived** (`autobuild/archive/TAS10/`, its review TAS10S08 with `Verdict: ships`), keep both sides in the shared lists (keys in the order
+(`autobuild/PLAN_REVIEW.md`, "Corrections during the build"). Main b069e2035 was merged after that; the briefs TAS5S11r to S17r were compared with it (`autobuild/PLAN_REVIEW.md`). As it was planned: after TAS5S09r. That step is of kind `integrate`, so its gate issues nothing and the tree is clean: `pause`, merge TAS10's branch **with its run archived** (`autobuild/archive/TAS10/`, its review TAS10S08 with `Verdict: ships`), keep both sides in the shared lists (keys in the order
 `assistant.screens`, `assistant.share`; `screens: { ...screens, ...sharedScreens }` in both index files), `pnpm install`, commit, push, `resume`. Correct the briefs TAS5S10r to S13r first where TAS5S09r
 or the merged code says they no longer match, then `replan` when a step changed. The first check of TAS5S10r stops the step without the merge.
 
 ## When the acceptance is red
 
-TAS5S16r repairs nothing and answers `BLOCKED`. The track session replans, it does not block the step (first: when verify's only failure is `tools/db/prune-test-tenants.test.ts` at its own 120 s, run that file alone more than 5 minutes after the last run, then the gate again; nothing is changed for it): TAS5S16a (repair; build and review Opus at high; owns the files of the red suite; checks: that suite
+TAS5S16r repairs nothing and answers `BLOCKED`. The track session replans, it does not block the step (first: when verify's only failure is `tools/db/prune-test-tenants.test.ts` at its own 120 s, run that file alone, then the gate again; nothing is changed for it): TAS5S16a (repair; build and review Opus at high; owns the files of the red suite; checks: that suite
 and the static phases) and TAS5S16b (the brief and checks of TAS5S16r with the new id), and TAS5S17r depends on TAS5S16b.
 
 ## Frozen clauses changed
@@ -96,6 +96,8 @@ Links that open without the app; sharing by chat or telephone; sharing the assis
 - The sign-in page never takes an address from its search string: it knows one member, `shared`, a UUID, and leads to `/shared/<that id>` or to the first page. Company sign-on, a second factor and passkeys have no screen in the app yet; whoever builds one carries the way back along (`next` of `/api/sso/start`).
 - "Share" stands on `/shared/<id>` for the owner only: a colleague's new share would go on after the owner took the first one back.
 - One text for every shared screen that cannot be opened: it does not say whether it was taken back, has expired or never existed.
+- A copy that cannot be read whole is not sent: the job comes again, and after its last attempt the share ends `copy_failed` and the sender is told.
+- 50 shares of 5 addresses a day stay the only limit of this track on mails to outsiders unless the owner answers otherwise (C46-1 in `docs/OPEN_QUESTIONS.md`).
 - Own shares are at `/settings/shared`, for every member with the feature; the menu entry is TUI01's (the board, orders 80 and 97).
 
 ## Screens for later
@@ -112,9 +114,23 @@ Planned on 24 December 2026, after the rule of 9 December (no new screen before 
 **What other tracks add.** No page of the app shows a screen the assistant made before TAS7 (Q46.143), which waits for TAS1 and TAS3. So the form is mounted on `/shared/<id>` for the owner today, and TAS7 adds `<ShareScreen screen={screen} />` beside `AnswerScreen`: until then
 a first share can only be made through the API, and there is no use in switching `assistant.share` on for a customer. TUI01 gives `/settings/shared` its menu entry and keeps the search member `shared` of `/login` when it rebuilds the sign-in page. The track session writes both on the board when TAS5S19 is done.
 
-**The browser suite's limit** (`autobuild/CHAIN.md`): one test, in `e2e/a11y/`, run by both suites, at most 120 s; last reading 2,090 of 2,400 s and 377 of 600 s. No limit is raised and no suite is added.
+**The browser suite's limit** (`autobuild/CHAIN.md`): one test, in `e2e/a11y/`, run by both suites, at most 120 s; last reading 2,090 of 2,400 s and 377 of 566 s. No limit is raised and no suite is added.
+
+## Hardening before the independent review
+
+Two early readings of the code of 24 December 2026 (requirements, security) found what no planned step owned. Five small steps repair it, all in `packages/server` and all before TAS5S14r, which depends on them and reads them. They change no requirement: each makes the code keep what a requirement above already says.
+
+| Step | What | Requirement |
+| --- | --- | --- |
+| TAS5S21 | A list, record, label or formula that could not be read stops the copy, and the job comes again; before, a copy could go out with an empty list and no word. Pages printed by id and templates stay as they are | Q46.104 |
+| TAS5S22 | The job asks for the features (less what a trial's offer or a read-only policy takes away), the membership and, for a copy, the rights again before each mail; no platform call under the lock of the row; the line on exporting looks at the types of the screen only | Q46.104, Q46.106 |
+| TAS5S23 | The daily job removes openings in slices; the rule on old addresses uses its index; lists and locks no longer read the screen | Q46.101, Q46.106 |
+| TAS5S24 | The words of the mail: the headline is ours, the title stands quoted under the sender's name, a web address is in no subject; one part missing; a title of nothing to see; one rule for what the database can hold (main's `unstorableText`) | Q46.105 |
+| TAS5S25 | The two notifications lead to `/settings/shared` and say what is true when some mails were out | Q46.103, Q46.104 |
+
+TAS5S11r frees taking back from the payment stage (`lockExempt`, feature `core`). Left as it is, with a line each: the number of mails to strangers (a question to the owner, `docs/OPEN_QUESTIONS.md`), the screen that stays in an ended row until the row goes, and two small duplications (`autobuild/FINDINGS.md`, F-TAS5-5 and F-TAS5-6).
 
 ## Steps
 
 `autobuild/plan.json` is the plan; the first outline of this spec is replaced by it (`autobuild/PLAN_REVIEW.md` says which step became which). TAS5S01 to S09 need no file of TAS10, TAS5S10r to S14 do. The path
-`/shared/<id>` (Q46.103) is built on the server by TAS5S11r and in the app by TAS5S18; TAS5S18 to TAS5S20 stand before TAS5S14r in the plan, whatever their numbers say ("Screens for later").
+`/shared/<id>` (Q46.103) is built on the server by TAS5S11r and in the app by TAS5S18; TAS5S18 to TAS5S20 stand before TAS5S14r in the plan, whatever their numbers say ("Screens for later"). Order from TAS5S11r on: S11r, S12r, S21, S22, S23, S24, S13r, S18, S19, S20, S25, S14r, S16r, S17r. TAS5S21 to S24 stand before the measurements of S13r; TAS5S25 needs the page of S19 and stands after S20, whose checks compare the tree with the commit of S19.
