@@ -9,8 +9,8 @@ Not proven: S15 (done) closes the canvas's path functions, other native code (`d
 - `autobuild/state.json` says the rest. The loop: `autobuild/ORCHESTRATOR.md`; one agent at a time; the gate commits and pushes.
 
 ## What comes next, in order
-1. S16 (combined CSS selectors, `maybeHidden`, `hidden_unsure`, `bodies_differ`), then a merge of main between the steps (`ab.mjs pause`, gate, merge, resume), S13 (acceptance, documents): `node autobuild/ab.mjs next`. The brief of S15 asks for C40-1 and 12.TIMP-11: deliberately not added, the question D12 is on main.
-2. In the closing: the exact words of D12 in docs/OPEN_QUESTIONS.md (main's text first, change only what the steps measured), HUMAN_TODO.md and the design where they repeat it (chain session, 15:32 UTC): "read a key through a program part on the disk: tried, it worked (before S15)"; "change a file: tried, it worked, the canvas wrote a picture over it (before S15)"; "delete a file, start a program: nobody has tried"; "after S15 and S17: none of 38 attacks and of the reviewers' own runs got through, in JavaScript only" (`require.cache`, `import` with a type and async hooks were run by S18's reviewer: tried); "sending out by UDP and DNS stays open"; the memory figures; the default off. An independent reviewer holds every sentence of D12 against a report or a run (tried, reasoned, not tried).
+1. S19 (question D12 and its repetitions, word by word; an independent reviewer marks every sentence tried, reasoned or not tried), then S13 (acceptance, documents, the full verify): `node autobuild/ab.mjs next`.
+2. The statements D12 must carry stand in autobuild/steps/TIMPU1S19.md, "What to write".
 3. Closing (autobuild/CHAIN.md, "A track session, step by step"): `ab.mjs finish`; FABLE_OWED.md: fill in the commits of the two TIMPU1 lines ("done on Opus, sufficient by the rule of 22 December 2026"); move the run to `autobuild/archive/TIMPU1/`; merge main; full `pnpm verify`, `pnpm test:e2e`, both to exit 0; KPIs; `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`; no deleted files; push; one "ready" to the chain session. No pull request by the track. After "ready" no push and no merge until "at the head, merge main".
 
 ## Rulings not yet built
@@ -20,11 +20,11 @@ Not proven: S15 (done) closes the canvas's path functions, other native code (`d
 - Never weaken a test, also not to save time (chain session, 15:03 UTC). The words for the clock: "5 s without a finished page, 12 s in all". The caller decodes page pictures with the native canvas after a strict check (a named open risk in FINDINGS and THREAT_MODEL).
 - "Open: 0 high, 0 medium" always says "not counting design gaps" and names them.
 - The closing report says in plain words what a taken-over reader can and cannot do, never weaker than D12 in pull request 194; quotes the diffs of `tools/checks` against main word for word; says what each changed file there is for; and what the parent decodes, with which library, after which checks.
-- Test time over 60 s of wall time at closing: a line in FINDINGS and to the chain session. The limit of 100 s (one worker) is not raised; 81 to 93 s are used after S15, by the speed of the machine.
+- Wall time over 60 s at closing: a line in FINDINGS and to the chain session (60.2 to 82 s so far).
 - Every review runs the tests, tries its own attacks, lists what it ran. Processes are ended by id only.
 
 ## Owed to other tracks
-- To the chain session with S16's report: the exact added lines of `hidden_unsure`, `bodies_differ`, `maybeHidden` (for TIMPU2 and TIMPU).
+- Sent to the chain session: the added lines of `hidden_unsure`, `bodies_differ`, `maybeHidden` (types.ts; the review of S16 did not change them).
 - For TIMPU, in FINDINGS: `.dependency-cruiser.cjs` names the package's entries, not its folder; a PDF font can draw other letters than its text says.
 - For the keeper (told already): `ab.mjs` guards `protect` in the build phase only.
 
@@ -34,7 +34,7 @@ Hosted functions (12.TIMP-10: starting a process, the flags, `/proc`), whether a
 ## Traps
 - Red by chance or known, not this track's when alone red (run alone, note, run the whole again): kpi.test.ts KINB9, billing-policies, prune-test-tenants, window.test.ts KINB5, scopes.test.ts, feed.test.ts, ads-wire-tiktok, sso/entry.test.ts "the code is mailed only…"; on main `kpi:k1:selftest`. This track's own: TIMPU1-F3 (pdf-runs, 5 s limit on a slow machine).
 - Rebuild `erp_test` before a full verify (drop, `pnpm db:setup`, `pnpm db:migrate`, `--target test`); newer main does it itself.
-- Merge of main owed (branch holds a72ccf2f), at closing or between two steps, a real merge commit. Keep the section `## Final build, track TIMPU1` last in DECISIONS.md; one `overrides:` in pnpm-workspace.yaml. Afterwards: for each file that was in conflict no line of main is lost (`git diff origin/main HEAD -- <file>`); `fingerprint` in packages/server/test/isolation/world.ts is main's whole; both allow lists hold main's entries and only host.ts of ours; own lines on D12, 12.TIMP-9 and 12.TIMP-10 give way to main's; unawaited promises are lint errors everywhere; tests that call audit or schedule need `calendarBusy`; `pnpm kpi:k1 --gate`.
+- Merge of main (dcf8366bc is in): a real merge commit between two steps. Keep the section `## Final build, track TIMPU1` last in DECISIONS.md; one `overrides:` in pnpm-workspace.yaml; for each file that was in conflict look at what main loses.
 - A step stopped by a usage limit: look at `git status`, start its agent again, run a cut verify again whole.
 
 ## Commands to go on
