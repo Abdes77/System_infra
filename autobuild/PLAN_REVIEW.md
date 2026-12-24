@@ -88,3 +88,5 @@ down for the owner (`intake.documents` stays off until 12.TIMP-10 and a renewed 
 own and lists what it ran and read, and nobody ends a process by name. `timpu1-checks.mjs` gets the entries of the two steps, the line `Memory:`, and lets TIMPU1S15 change the reason in `tools/checks/egress-allow.json`; no limit and no other rule changed.
 
 TIMPU1S17 (same day): the doors TIMPU1S15 closed in JavaScript are attacked by an agent that did not build them, the clock and the picture decoding of the caller are tightened and named. It may change only the reason in `egress-allow.json`. The owner's question D12 is asked anew by the chain session, so no step of this track writes it.
+
+TIMPU1S18 (same day): two claims that the review of TIMPU1S15 had let go to save test time get their cases back (one page with three long pictures within 5 s; a fresh process for every document, with a control on a shared one). No limit changes.

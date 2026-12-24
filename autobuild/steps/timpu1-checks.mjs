@@ -53,6 +53,7 @@ const STEPS = {
   TIMPU1S12: { report: ['Attacks listed before any report:', 'Open: 0 high, 0 medium', 'Design gaps:', 'KIMP31:', 'KIMP32 attacks:', 'KIMP32 damaged:'] },
   TIMPU1S15: { lines: ['memory'], report: ['Child ends with its caller:', 'Time limit inside the child:', 'Memory:', 'Can it read a key of the server:', 'Can it read tenant data:', 'Can it send out what it read:', 'Checks changed:', 'For the chain session:', 'Design gaps:', 'Rule 14:'], dec: 2, full: true },
   TIMPU1S17: { report: ['Attacks listed before any report:', 'Got around:', 'The caller decodes:', 'Clock:', "For the owner's question:", 'Checks changed:', 'Open: 0 high, 0 medium, not counting design gaps', 'Design gaps:', 'Rule 14:'], dec: 2 },
+  TIMPU1S18: { files: ['fresh'], report: ['Three pictures:', 'Production:', 'Fresh process:', 'Once red:', 'Design gaps:', 'Rule 14:'], dec: 1 },
   TIMPU1S16: { files: ['selectors'], report: ['Selectors:', 'Attacks:', 'Open: 0 high, 0 medium, not counting design gaps', 'Design gaps:', 'KIMP31:', 'KIMP32 attacks:', 'KIMP32 damaged:', 'For the chain session:', 'Rule 14:'], dec: 2 },
   TIMPU1S13: { report: ['KIMP31:', 'KIMP32 attacks:', 'KIMP32 damaged:', 'Speed:', 'Test time:', 'Deploy: nothing', 'Deleted files:', 'Checks changed:', 'Doors:', 'For the chain session:'], dec: 1, full: true },
 };
