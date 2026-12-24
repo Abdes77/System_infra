@@ -290,7 +290,7 @@
     "TS10BS35",
     "TS10BS36"
   ],
-  "watchdog": null,
+  "watchdog": "trig_0176G4DtWtw3JosfwGZQKS9y",
   "runner_started_at": "2026-12-23T00:09:32Z",
   "reason": "account pause until 29 Dec 16:00 UTC (chain A, 24 Dec 07:12); before TS10BS14: merge main, and correct TS10BS13/15 because an index on left() is never used under row security (reports/TS10BS13.md)",
   "taken_over_at": "2026-12-24T21:52:56Z"
