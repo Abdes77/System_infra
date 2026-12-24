@@ -16,9 +16,8 @@
 //                                one. Again: a second audit row or trace. One of each per subscription.
 //   checkout.session.async_payment_succeeded   the same two, once a delayed payment arrived; a
 //                                `completed` whose payment_status is `unpaid` changes nothing.
-//   customer.subscription.updated   status, seats, period, and the plan of the price's lookup key. Again,
-//                                or late: a newer state turned back. Only a newer event is believed, any
-//                                other asks Stripe what is true now (`billing_subscription_marks`).
+//   customer.subscription.updated   status, seats, period, and the plan of the price's lookup key, as
+//                                Stripe has them now. Again, or late: see "The order" below.
 //   customer.subscription.deleted   the same, and the row says `canceled`, which nothing undoes.
 //   invoice.payment_failed       starts the clock of non-payment at the event's time. Again, or late: it
 //                                starts after the payment. A running clock keeps its start; an event
@@ -27,10 +26,25 @@
 //   invoice.paid                 stops the clock. Late: it stops a newer one. As above, the other way.
 // Tests: test/billing/events-again.test.ts, every kind twice, after a failure and at the same moment.
 //
+// The order (step TUI08S13b). Stripe promises none, so what an event says of a subscription is never
+// saved, except its end, which is final. `billing_subscription_marks` names the last event applied, by
+// Stripe's own time and id, and an event is one of three:
+//   older        than that one, while the row is still what the events left: the row holds a later state.
+//                Recorded as `older` (`billing_event_older`), answered as received, nothing else.
+//   an end       `canceled` or `incomplete_expired`: applied as it is.
+//   any other    a newer one, one of the same second, one that does not carry the subscription, the first
+//                after a Checkout attached it or `billing.change` wrote it: Stripe is asked once, and what
+//                it says now is saved. A newer event is no exception: the row was read from Stripe, maybe
+//                after that event was made, and only our own clock, not Stripe's, says when.
+// So the row is at any time at least as new as the event the mark names, or the subscription was
+// cancelled as a second one, whose end is still to come. A save changes the token of the subscription
+// (`tokenOf`) even when it leaves the row as it was, so an answer of Stripe from before it is not
+// written over it. Tests: test/billing/events-order.test.ts.
+//
 // No lock is held while Stripe is asked: a save names the state it was decided on and is refused when
 // that changed, and the round starts again. Old servers beside new ones (the release): they record
 // first and write the rows without a mark. An event only they saw is not applied again, as before; a
-// row they wrote is not what the mark knows, so the next event about it asks Stripe.
+// row they wrote is not what the mark knows, so no event about it is taken for older.
 // An event that fails every time holds up no other: Stripe delivers each on its own, and gives it up
 // after three days. The one known to end so is a paid signup whose workspace cannot be made (its
 // address was taken meanwhile): staff hear of it at the first failure (alert `billing_unprovisioned`,
@@ -94,6 +108,9 @@ const ROUNDS = 5;
 /** Statuses of a subscription whose invoice is overdue, and of one that is paid up. */
 const OVERDUE: ReadonlySet<string> = new Set(['past_due', 'unpaid']);
 const PAID_UP: ReadonlySet<string> = new Set(['active', 'trialing']);
+
+/** Statuses Stripe never undoes. */
+const ENDED: ReadonlySet<string> = new Set(['canceled', 'incomplete_expired']);
 
 /** Why `provision_tenant` refuses a signup for its address. */
 const ADDRESS_TAKEN: ReadonlySet<string> = new Set(['SUBDOMAIN_TAKEN', 'RESERVED_SUBDOMAIN']);
@@ -200,7 +217,7 @@ const tokenOf = async (api: PlatformApi, subscriptionId: string): Promise<string
  * Keeps a Stripe subscription as the tenant's, once its organization exists (null while it does not).
  * With a current one the tenant's plan follows: the plan whose key is the lookup key of its price. A
  * key no plan has leaves the plan as it is; so does a subscription that ended (a newer one may name
- * another plan). A retired plan is still followed. `asOf`: when `sub` was true.
+ * another plan). A retired plan is still followed. `token`: `tokenOf` from before `sub` was asked for.
  */
 async function keepSubscription(
   api: PlatformApi,
@@ -208,7 +225,6 @@ async function keepSubscription(
   tenantId: string,
   sub: Stripe.Subscription,
   token: string,
-  asOf: Date | null,
 ): Promise<SubscriptionSaved | null> {
   if (!(await organizationExists(tenantId, deps.db))) return null;
   const signup = signupOf(sub.metadata);
@@ -218,7 +234,8 @@ async function keepSubscription(
     {
       planKey: sub.items.data[0]?.price.lookup_key ?? null,
       token,
-      asOf,
+      // Only `billing_event_applied` says how new the row is, by an event of Stripe, not by our clock.
+      asOf: null,
       // Nobody cancels it, so it is not hidden either.
       beside: madeByStaff(sub),
     },
@@ -262,10 +279,9 @@ async function cancelDuplicate(
   // Only over the state read before Stripe was asked: were the kept one paid in between and its event
   // applied, this older answer would end it here, and two would charge.
   const token = await tokenOf(api, trace.keptSubscriptionId);
-  const asked = new Date();
   const kept = await stripe.subscriptions.retrieve(trace.keptSubscriptionId);
   if (!isCurrent(kept)) {
-    await keepSubscription(api, deps, tenantId, kept, token, asked);
+    await keepSubscription(api, deps, tenantId, kept, token);
     return false;
   }
   const outcome = await cancelSubscription(subscriptionId, { stripe });
@@ -396,7 +412,7 @@ async function attachPaid(
     if (own && own !== customerId) return unattached('other_customer', "not the tenant's customer");
     // The check above and the save as one step under a lock on the tenant (migration 5981): another
     // session of the tenant attached a moment ago is seen here, and this one is not kept.
-    const saved = await keepSubscription(api, deps, tenantId, sub, token, null);
+    const saved = await keepSubscription(api, deps, tenantId, sub, token);
     if (saved === 'saved') {
       // A trace of an earlier delivery whose cancel failed, while the other subscription ended since.
       await api.billing_duplicate_settle(sub.id, 'kept');
@@ -597,45 +613,71 @@ async function invoiceEvent(
   throw new Error('billing: the payment clock of a workspace kept changing');
 }
 
-/** What an event says of a subscription, or, unless the event is newer than all known, Stripe. */
+/** The subscription as an event carries it; null when the event does not carry the whole of it. */
+const carried = (object: Stripe.Subscription | undefined): Stripe.Subscription | null =>
+  object?.status && object.customer && object.items?.data ? object : null;
+
+/**
+ * An event about a subscription, by the order in the head comment: dropped as older, applied as the end
+ * it is, or the reason to ask Stripe. Records the event; answers whether it was applied now.
+ */
 async function subscriptionChanged(
   { api, deps, at, state: before }: Applying,
-  payload: Stripe.Subscription,
-  eventId: string,
-): Promise<void> {
+  event: Stripe.CustomerSubscriptionUpdatedEvent | Stripe.CustomerSubscriptionDeletedEvent,
+  subscriptionId: string | null,
+): Promise<boolean> {
+  if (!subscriptionId) {
+    console.warn(`billing: event ${event.id} names no subscription`);
+    return api.billing_event_done(event.id);
+  }
+  const told = carried(event.data.object);
+  const ended = told && ENDED.has(told.status) ? told : null;
+  if (!ended && (await api.billing_event_older(event.id, subscriptionId, at))) return false;
+  const ownerOf = (sub: Stripe.Subscription) =>
+    tenantOfSubscription(api, deps, sub.id, signupOf(sub.metadata), idOf(sub.customer));
+  // The token when nothing was saved for the event, because the subscription is no tenant's yet, say: a
+  // Checkout that attaches it later reads it then, and one that attached it meanwhile, with an answer of
+  // Stripe from before this event, makes this `changed`.
+  const record = (token: string | null) =>
+    api.billing_event_applied(event.id, { subscriptionId, eventAt: at, token });
   let state = before;
   for (let round = 0; round < ROUNDS; round += 1) {
-    if (round > 0) state = await api.billing_event_state(eventId, payload.id, at);
-    if (state.applied) return;
-    const asked = new Date();
-    const sub = state.believed
-      ? payload
-      : await (deps.stripe ?? stripeClient()).subscriptions.retrieve(payload.id);
-    // A second one does not become the workspace's, nor does an old event revive one that is over.
-    const invoiceId = idOf(sub.latest_invoice);
-    if (isCurrent(sub) && (await secondInEvent(api, deps, sub.id, invoiceId))) return;
-    const customerId = idOf(sub.customer);
-    const signupId = signupOf(sub.metadata);
-    const tenantId = await tenantOfSubscription(api, deps, sub.id, signupId, customerId);
-    if (!tenantId) return;
-    const asOf = state.believed ? at : asked;
-    const saved = await keepSubscription(api, deps, tenantId, sub, state.token, asOf);
-    // `second` without a row: bought through a Checkout, whose event attaches or cancels it. With one:
-    // two were paid at the same moment and the other was first, so the next round cancels this one.
-    const again =
-      saved === 'changed' ||
-      (saved === 'second' && (await findSubscription(sub.id, deps.db)) !== null);
-    if (!again) return;
+    if (round > 0) state = await api.billing_event_state(event.id, subscriptionId, at);
+    if (state.applied) return false;
+    let saved: SubscriptionSaved | null = null;
+    // Stripe is asked for a tenant's subscription only.
+    if (!told || (await ownerOf(told))) {
+      const sub =
+        ended ?? (await (deps.stripe ?? stripeClient()).subscriptions.retrieve(subscriptionId));
+      // A second one does not become the workspace's, nor does an old event revive one that is over.
+      const invoiceId = idOf(sub.latest_invoice);
+      if (isCurrent(sub) && (await secondInEvent(api, deps, sub.id, invoiceId))) {
+        return (await record(null)) === 'first';
+      }
+      const tenantId = await ownerOf(sub);
+      if (tenantId) saved = await keepSubscription(api, deps, tenantId, sub, state.token);
+      // `second` without a row: bought through a Checkout, whose event attaches or cancels it. With one:
+      // two were paid at the same moment and the other was first, so the next round cancels this one.
+      const again =
+        saved === 'changed' ||
+        (saved === 'second' && (await findSubscription(sub.id, deps.db)) !== null);
+      if (again) continue;
+    }
+    const recorded = await record(saved === 'saved' ? null : state.token);
+    if (recorded !== 'changed') return recorded === 'first';
   }
-  throw new Error(`billing: subscription ${payload.id} kept changing`);
+  throw new Error(`billing: subscription ${subscriptionId} kept changing`);
 }
 
-/** The subscription an event is about; null for a Checkout session, which names it by itself. */
+/**
+ * The subscription an event is about; null for a Checkout session, which names it by itself, and for an
+ * event that carries nothing.
+ */
 function subscriptionOf(event: Stripe.Event): string | null {
   switch (event.type) {
     case 'customer.subscription.updated':
     case 'customer.subscription.deleted':
-      return event.data.object.id;
+      return idOf(event.data.object as string | Stripe.Subscription | null | undefined);
     case 'invoice.payment_failed':
     case 'invoice.paid':
       return invoiceRefs(event.data.object).subscriptionId;
@@ -646,8 +688,8 @@ function subscriptionOf(event: Stripe.Event): string | null {
 
 /**
  * Applies one verified Stripe event. Returns false when nothing was done: an event of another
- * kind, or an id that was applied before. Throws when it could not be applied: it is then not
- * recorded, and Stripe delivers it again.
+ * kind, an id that was applied before, or one older than what is known of its subscription. Throws
+ * when it could not be applied: it is then not recorded, and Stripe delivers it again.
  */
 export async function onBillingEvent(
   event: Stripe.Event,
@@ -667,8 +709,7 @@ export async function onBillingEvent(
       return api.billing_event_done(event.id);
     case 'customer.subscription.updated':
     case 'customer.subscription.deleted':
-      await subscriptionChanged(applying, event.data.object, event.id);
-      return api.billing_event_done(event.id, { subscriptionId, eventAt: at });
+      return subscriptionChanged(applying, event, subscriptionId);
     case 'invoice.payment_failed':
       await invoiceEvent(applying, event.data.object, true);
       return api.billing_event_done(event.id);

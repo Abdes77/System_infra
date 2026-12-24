@@ -153,6 +153,8 @@
   "EXECUTE on platform_api.signup_checkout_store",
   "EXECUTE on platform_api.billing_event_state",
   "EXECUTE on platform_api.billing_event_done",
+  "EXECUTE on platform_api.billing_event_older",
+  "EXECUTE on platform_api.billing_event_applied",
   "EXECUTE on platform_api.billing_subscription_save",
   "EXECUTE on platform_api.billing_clock_at",
   "EXECUTE on platform_api.billing_clock_save",

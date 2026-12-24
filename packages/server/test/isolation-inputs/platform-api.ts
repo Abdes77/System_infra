@@ -355,6 +355,34 @@ export const functions: PlatformInputs = {
       { type: 'text', value: () => null },
     ],
   },
+  // The order of the events of a subscription (migration 5983). The world's subscriptions have no
+  // Stripe id, so of an id of B nothing is known: the first answers no and writes nothing; the second
+  // is given a token of no state that was read, so it writes nothing either.
+  billing_event_older: {
+    args: [
+      { type: 'text', value: () => 'evt_k1_older' },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+    ],
+  },
+  billing_event_applied: {
+    args: [
+      { type: 'text', value: () => 'evt_k1_applied' },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+      { type: 'text', value: () => 'no-token' },
+    ],
+  },
   // The clock of an unpaid invoice (migration 5981): B's own id answers one time; an id of B that
   // names no tenant answers nothing and is refused (`TENANT_NOT_FOUND`).
   billing_clock_at: {

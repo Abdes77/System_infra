@@ -206,7 +206,10 @@ export interface BillingEventState {
   applied: boolean;
   /** Changes with every write of the subscription; `billing_subscription_save` takes the one read. */
   token: string;
-  /** No newer state of the subscription is known; false: ask Stripe what is true now. */
+  /**
+   * The event is newer than any time known of the subscription. The payment events no longer decide by
+   * it (TUI08S13b): `billing_event_older` does.
+   */
   believed: boolean;
   /** The last paid invoice of the subscription. */
   paidInvoiceId: string | null;
@@ -217,6 +220,11 @@ export interface BillingEventState {
  * `ended`: the row says it ended for good. `refused`: another tenant's row.
  */
 export type SubscriptionSaved = 'saved' | 'changed' | 'second' | 'ended' | 'refused';
+/**
+ * How `platform_api.billing_event_applied` ended (5983). `first`: recorded; `again`: it had been
+ * recorded before; `changed`: nothing written, the subscription was written meanwhile, look again.
+ */
+export type BillingEventApplied = 'first' | 'again' | 'changed';
 /** A paid signup without a workspace (`platform_api.billing_unprovisioned`, 5981). */
 export interface SignupUnprovisioned {
   subscriptionId: string | null;
@@ -467,10 +475,25 @@ export interface PlatformApi {
     about?: { subscriptionId: string | null; eventAt?: Date; paidInvoiceId?: string | null },
   ): Promise<boolean>;
   /**
+   * True when an event about a subscription is older than the last one applied and the row still holds
+   * what the events left (migration 5983): it is then recorded as `older`, not to be applied.
+   */
+  billing_event_older(eventId: string, subscriptionId: string, eventAt: Date): Promise<boolean>;
+  /**
+   * Records an event about a subscription as applied, with its time and id as the last one unless a
+   * later one was applied (migration 5983). `token` (`billing_event_state`) is given when nothing was
+   * saved for it: `changed`, and nothing recorded, when the subscription was written since.
+   */
+  billing_event_applied(
+    eventId: string,
+    about: { subscriptionId: string; eventAt: Date; token: string | null },
+  ): Promise<BillingEventApplied>;
+  /**
    * Saves a subscription (`row`: the row of `auth_subscription_save`) and, while it is current, the
    * tenant's plan `planKey` when there is such a plan, in one step under the lock of its tenant.
-   * `asOf`: when the row was true; null for a Checkout. `beside`: it may be current beside
-   * another current one (staff made it at Stripe).
+   * `token`: from `billing_event_state`, read before Stripe was asked for what is saved; it changes with
+   * every save and every event applied (5983). `asOf`: null; `billing_event_applied` says by which event
+   * the row is known. `beside`: it may be current beside another current one (staff made it at Stripe).
    */
   billing_subscription_save(
     row: Record<string, unknown>,

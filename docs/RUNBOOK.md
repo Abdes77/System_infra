@@ -246,6 +246,10 @@ So: deploy right after the migrations, let the endpoint in Stripe name the produ
 the address of one deployment, and do not go back to the old code afterwards. If you must, the
 migrations stay (they harm nothing), and the points above hold again from that moment.
 
+Migration 5983 (TUI08S13b) belongs to the same release and the same rule: apply it before the new code,
+which calls its functions for every event of a subscription. To see the events that came late and were
+rightly not applied: `select * from platform.billing_events where outcome = 'older'`.
+
 One day after the release, ask the platform database (reading only) and compare each row with Stripe:
 
 ```sql

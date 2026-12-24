@@ -3112,11 +3112,17 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   `platform/5981_billing_signup_once.sql`; the head comment of `packages/server/src/billing/events.ts`
   is the design, with a table of every kind of event). `billing_event_state` says whether the id is in
   `platform.billing_events`; `billing_event_done` puts it there once the event was applied, so a failure
-  is delivered again by Stripe. Applying twice is harmless for every kind. An event that is not newer than
-  what is known (`platform.billing_subscription_marks`, `tenant_billing.clock_event_at`), or whose row
-  was written by anything but the events, is not believed: Stripe is asked what is true now.
+  is delivered again by Stripe. Applying twice is harmless for every kind. An invoice event that is not
+  newer than the clock (`tenant_billing.clock_event_at`) is not believed: Stripe is asked what is true now.
   `billing_subscription_save` and `billing_clock_save` write only over the state that was read, and the
   first keeps one current subscription per workspace. An id recorded before that release counts as applied.
+- The order of the events of a subscription (TUI08S13b, migration `platform/5983_billing_event_order.sql`).
+  `platform.billing_subscription_marks` names the last event applied by Stripe's time and id. An older one
+  is recorded with `billing_events.outcome` = `older` (`billing_event_older`) and answered as received. The
+  end of a subscription is final and applied as the event says it; for every other event Stripe is asked
+  once and what it says now is saved, then `billing_event_applied` records the event. What an event says is
+  never written by itself. The token of `billing_event_state` changes with every save and every event, so
+  `billing_subscription_save` refuses an answer of Stripe from before one (`changed`).
 - One subscription per workspace (TUI08S12a, migration `platform/5980_billing_checkout_once.sql`).
   `openCheckoutOnce` (`packages/server/src/billing/open-checkout.ts`; its head comment is the
   design, with every race) keeps the workspace's one Checkout session in `tenant_billing` and hands
