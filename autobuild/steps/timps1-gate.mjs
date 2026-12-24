@@ -97,7 +97,7 @@ if (cmd === 'verify') {
   if (existsSync(at(`${dir}/sources.ts`))) bad.push(`${dir}/sources.ts may not exist`);
   const mine = new Set(['4000_intake_projects.sql', '4001_intake_sources.sql', '4002_intake_rows.sql', '4003_intake_links.sql']);
   for (const f of readdirSync(at('packages/db/migrations/tenant')))
-    if (/^400\d_/.test(f) && !mine.has(f) && !f.startsWith('4004_') && !f.startsWith('4005_')) bad.push(`migration ${f} is not one of this track's`);
+    if (/^400\d_/.test(f) && !mine.has(f) && !f.startsWith('4004_') && !f.startsWith('4005_') && !f.startsWith('4006_')) bad.push(`migration ${f} is not one of this track's`);
   // `sources/` came with main (track TIMPV1), so its being there proves nothing: what counts is who changed it.
   const packages = ['packages/intake', 'packages/intake-files', `${dir}/sources`];
   for (const line of lines(git('status', '--porcelain', '--', ...packages))) bad.push(`not this track's to change: ${line.trim()}`);

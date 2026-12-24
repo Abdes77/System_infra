@@ -2196,6 +2196,135 @@
       "skip_verify": true
     },
     {
+      "id": "TIMPS1S08b",
+      "title": "What a person settled, the model leaves alone",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Ruling of the chain session, 24 December 2026: a turn of the model never changes what a person settled.",
+      "depends_on": [
+        "TIMPS1S08"
+      ],
+      "covers": [
+        "Q40.108"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S08b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S08b \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/settled.test.ts packages/server/test/intake/propose.test.ts packages/server/test/intake/plan.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/propose-job.test.ts packages/db/test/intake-tables.test.ts packages/server-admin/test/restore/intake.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs cases 1 3 16",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/procedures.test.ts packages/api-contract",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S08b \"For the chain session:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json",
+        "packages/server/test/isolation/intake-cases/support.ts",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts",
+        "packages/server/test/isolation/intake-cases/settle.ts",
+        "packages/server/test/isolation/intake-cases/staging.ts",
+        "packages/server/test/isolation/intake-cases/plan.ts"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TIMPS1S10c",
       "title": "The whole path, and no value beside staging",
       "milestone": "M6",
@@ -2206,6 +2335,7 @@
       "depends_on": [
         "TIMPS1S06d",
         "TIMPS1S08",
+        "TIMPS1S08b",
         "TIMPS1S09a",
         "TIMPS1S10a",
         "TIMPS1S10b",

@@ -6,7 +6,7 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 
 ## Where it stands
 
-- 17 of 20 steps built, reviewed, closed and pushed: S01 to S05, S06a to S06e, S07, S08a, S08, S09a, S09b, S10a, S10b.
+- 17 of 21 steps built, reviewed, closed and pushed: S01 to S05, S06a to S06e, S07, S08a, S08, S09a, S09b, S10a, S10b.
 - Merged on 24 December at 19:45 UTC: main 41cc376f6 (TIMPA, TIMPCO, TIMPP in it), after S08 was closed. Typecheck, lint and check pass on it; the whole verify of the merged tree comes before S10c.
   The run is paused until that verify is read (`ab.mjs resume`).
 - `node autobuild/ab.mjs status` tells the open step; a check that this file is old: `git log -3 --oneline`.
@@ -14,6 +14,7 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 ## What comes next, in this order
 
 1. Read the whole verify of the merge; repair what is ours. S08's form was sent to the chain session.
+   Then **S08b** (new, ruling of the chain session: a turn of the model never changes what a person settled; brief `autobuild/steps/TIMPS1S08b.md`).
 2. S10c (whole path, no leaked value, the two limits of a file as variables), S11 (independent review by an agent that saw nothing), S12 (acceptance, documents).
 3. Closing: `ab.mjs finish`; `git mv` only this track's run files to `autobuild/archive/TIMPS1/` (CORRECTIONS.md too, reports under `reports/`; leave other tracks' files); merge main;
    whole `pnpm verify`, `pnpm test:e2e`; deleted-files reading empty; the "ready" message with `Deploy:` and the screens owed.

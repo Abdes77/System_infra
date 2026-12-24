@@ -41,6 +41,7 @@ through everything the product keeps or prints finds no value of that file outsi
   default. What holds is the least of the variable, the project's limit and the reader's. Tests, each with a lowered limit and a small file: exactly at the limit is accepted and one more is refused with its named
   code, for cells and for rows; no value and a senseless value give the default. The large measures stay in `collect.slow.test.ts`.
 
+- **S08b**: what a person settled (`plan_settled`) a turn of the model never changes. The whole path has one such turn after a correction, and compares.
 - `plan.propose` without `goOn` starts a run (S08a); the plan is there when the run is `done`. So the path below runs that job too, and its `cursor`, `progress`, `counts`,
   audit entries and events are searched for leaked values like those of a collect.
 
@@ -54,7 +55,7 @@ every column of every tenant table but `intake_objects`, `intake_rows`, `intake_
 named exceptions; the audit log; the outbox; `jobs.failures` and the queue's rows; `usage_daily`; what `console` printed; what
 `reportError` was given, with its cause. The exceptions, and nothing else: `intake_sources.name`, `intake_sources.notices` (names of tables and of entries
 of a zip, never a cell: give the fixture's cells another mark than its names), `file_objects.name`, `intake_projects.plan`,
-`plan_open` and `plan_to_ask` (names of tables and columns, and option names a person maps; they are the owner's and go with the project). Names of tables and columns may stand in
+`plan_open`, `plan_to_ask`, `plan_checks` and `plan_settled` (names of tables and columns, and option names a person maps; they are the owner's and go with the project). Names of tables and columns may stand in
 `counts`, `cursor` and `progress`; values may not. If another place needs an exception, it is a defect.
 
 **Case 15**, `intake-cases/answers.ts`: two projects equal but for one e-mail address, a member's in one, a stranger's in the other. In this

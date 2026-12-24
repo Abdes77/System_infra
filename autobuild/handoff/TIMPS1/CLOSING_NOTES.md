@@ -1,6 +1,6 @@
 # TIMPS1 · Notes for the closing report
 
-**Deploy:** migrations 4000 to 4005 (4005 with S08a), additive; the two optional variables of S10c with their defaults; about 1 GB of free memory for the import job's process (measured: peak 820 MB of the whole test process, 711 MB of it there
+**Deploy:** migrations 4000 to 4006 (4005 with S08a, 4006 with S08b), additive; the two optional variables of S10c with their defaults; about 1 GB of free memory for the import job's process (measured: peak 820 MB of the whole test process, 711 MB of it there
 before the read; a read adds 160 to 260 MB), else 500,000 cells and 100,000 rows. Nothing is visible while `intake.core` is off. Never say that a migration or deployment was done on the strength of GitHub's jobs.
 
 **For later tracks**

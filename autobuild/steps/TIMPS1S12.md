@@ -53,14 +53,14 @@ or staff, finds in the documents what was built and what is theirs to do.
 
 **The readings.** `Before:` K3, K4, K5, K6 and K7 at the branch's start: `git show $(git merge-base origin/main HEAD):autobuild/kpi.json`. The gate runs `pnpm kpi:k3`,
 `kpi:k4`, `kpi:k5`, `kpi:k6` and `kpi:k7`, each with `--gate`; run each yourself first and compare: "not worse" means at target and, for K3 and K6, within 5 %
-of the start or the spread of three runs. K4 (0 failed requests, 0 jobs lost or run twice during an upgrade) is what the six migrations are measured by.
+of the start or the spread of three runs. K4 (0 failed requests, 0 jobs lost or run twice during an upgrade) is what the seven migrations are measured by.
 A worse reading is written as worse. K1's seconds over 240 (S11's `K1:`) go under `For the chain session:`.
 
 **History.** The suite `frozen:reviewed` looks for old merge commits. Only if `git rev-parse --is-shallow-repository`
 says `true` (a new container), run `git fetch --unshallow origin` first; in a shallow clone it fails on lines of docs/DECISIONS.md that are not ours.
 
 **The report** holds, for the orchestrating session's "ready" message: `KPIs:` (K1 to K7, KIMP17, Staging, each with target), `Before:`, `Deploy:` (the
-additive migrations, 4000 to 4005 being six files; the two optional variables of S10c with their defaults and the 1 GB of memory above; no start-up check, nothing visible while `intake.core` is off), `Deleted files:` (the reading of
+additive migrations, 4000 to 4006 being seven files; the two optional variables of S10c with their defaults and the 1 GB of memory above; no start-up check, nothing visible while `intake.core` is off), `Deleted files:` (the reading of
 `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'`: nothing), `For the chain session:` (every such line of the steps; TIMPA's
 changed call; the lines TINT and T09E owe the mark; what the owner of `@erp/intake-files` must still change for Q40.101), `Not verified:`.
 
