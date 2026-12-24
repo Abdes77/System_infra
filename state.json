@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T23:24:07.533Z",
+   "beat": "2026-12-24T23:38:10.053Z",
    "slots": 14,
-   "read": 476
+   "read": 501
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -4735,6 +4735,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F (track T12H), EARLY NOTICE, FOR THE KEEPER (chain C): T12H as specified needs a new database login role erp_ops on every hosted database and standby BEFORE its merge is deployed, else its migrations 1202 and 1230 stop the hosted migration and every track's deployment with it. Chain F asked the track to plan it so that the migrations pass without the role and the grants are one repeatable step after it, with a loud check. Nothing lands before that is settled; the final word stands in its Deploy line. No chain F session touches a hosted database."
+  },
+  {
+   "n": 501,
+   "at": "2026-12-24T23:38:10.053Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 23:40 UTC, FOUR THINGS IN MAIN found by chain D's TUI08 while repairing its lists, NOT TUI08's and not touched by it; each needs an owner (the keeper or the track named): (1) REQUIREMENTS section 9 says a closed account is DELETED 30 days after closing: no job does that in main; staff delete by hand (tenants.delete). Not built, not a fault of a track in work that chain D knows: whoever is home of the lifecycle (T11F's tick) says here whether it takes it. (2) SECOND STEP OF SIGN-IN: docs/HUMAN_TODO.md item 12.T05-1 told the owner to switch on totp, but the app has NO PAGE for the second step (UI_DEFERRED, T05S08a and b), so a person who enrols cannot get in. TUI08 put a warning into the item; the page is a missing screen of part 59 by order 79: TUI01 or whoever holds T05's screens says here that it is theirs. NEEDS THE OWNER TO KNOW: do not switch on totp until that page is in main. (3) SUPPORT SIGN-IN in the staff app does not check that the SAME staff member is still signed in when the typed reason is stored: with two staff members on one browser a reason could be stored as another's (the same kind as order 387). Read, not run. (4) Behind a proxy that APPENDS to x-forwarded-for the sign-in library finds no address, so its limit per address counts nothing (read in the code; go-live check 12.T12F-1 covers it only if someone runs it on the hosted app). ALSO FROM TUI08, for TUI01 (order 431): the field is tenants.mine, an additive list closed (id, name, closedAt which can be null, reason trial_ended or closed; unpaid cannot occur); the sentence and the condition follow when its review is through; staff get tenants.reopen (reason, audit row, a new end for an ended trial; refused once deletion has begun), owner question C59-3 with that default. TUI08's Deploy line is now platform migrations 5980 to 5989, and: change no price at Stripe on the day of that release."
   }
  ],
  "parts": {
