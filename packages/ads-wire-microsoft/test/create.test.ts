@@ -124,16 +124,18 @@ describe('a campaign', () => {
   });
 
   it.each([
-    [1, 2, 0.01],
-    [1999, 2, 19.99],
-    [100000, 2, 1000],
-    [1500, 0, 1500],
-    [12345, 3, 12.345],
-  ])('%i minor units with %i digits are %d', (dailyMinor, currencyDigits, amount) => {
-    expect(campaignOf({ dailyMinor }, { ...BASE_CONTEXT, currencyDigits }).DailyBudget).toBe(
-      amount,
-    );
-  });
+    [1, 'USD', 2, 0.01],
+    [1999, 'USD', 2, 19.99],
+    [100000, 'USD', 2, 1000],
+    [1500, 'JPY', 0, 1500],
+    [12345, 'KWD', 3, 12.345],
+  ])(
+    '%i minor units of %s with %i digits are %d',
+    (dailyMinor, currency, currencyDigits, amount) => {
+      const ctx = { ...BASE_CONTEXT, currency, currencyDigits };
+      expect(campaignOf({ dailyMinor }, ctx).DailyBudget).toBe(amount);
+    },
+  );
 
   it('refuses a budget that is no amount above 0', () => {
     for (const dailyMinor of [0, -1, 12.5, Number.NaN]) {

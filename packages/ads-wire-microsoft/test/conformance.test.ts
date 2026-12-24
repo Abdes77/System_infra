@@ -503,6 +503,22 @@ describe('WIRE_NOTES', () => {
     }
   });
 
+  it('says for budgets and accounts that tax comes on top, and where that stands', () => {
+    const withTax = ALL.filter((name) => WIRE_NOTES[name]?.note.includes('Tax comes on top'));
+    expect(withTax).toEqual(['createCampaign', 'setBudget', 'createAccount']);
+    for (const name of withTax) {
+      const { note = '' } = WIRE_NOTES[name] ?? {};
+      expect(note).toContain('"The insertion order budget only applies to ad spend"');
+      expect(note).toContain('/en-us/advertising/customer-billing-service/insertionorder');
+      expect(note).toContain('https://help.ads.microsoft.com/apex/index/3/en/52032');
+      expect(note).toContain(
+        '"Alaska, Hawaii, and Washington State may be charged in certain areas"',
+      );
+      expect(note).toContain('not a promise');
+      expect(note).toContain('read 2026-12-24');
+    }
+  });
+
   it('says what the wire does about codes, statuses and ids', () => {
     const base = requestsOf('getAccount')[0] as Built;
     const classOf = (name: string, status: number, error: object | null) => {

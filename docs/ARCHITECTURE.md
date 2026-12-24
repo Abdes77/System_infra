@@ -2199,6 +2199,12 @@ before a call. `createCampaign` cannot set places, so a new campaign advertises 
 `microsoftTargeting` has set them; it may be set active only after `readTargets` shows a wanted place in force
 and the intent `PeopleIn`. No app or package imports it yet.
 
+The nine operations that send an amount or whose answer is read as one (`createCampaign`, `setBudget`, `setBid`,
+`sendResults`, `listObjects`, `getObject`, `findByMarker`, `submitReport`, `downloadReport`) take a context only
+when `currencyDigits` are the digits of `currency` in `src/vendor/currencies.json`. Else `build` throws
+`bad_currency` and `parse` answers it, for a change with the outcome `unknown`. A server test keeps that table
+equal to `@erp/money`: whoever changes a currency there changes the file too.
+
 The exports of `src/index.ts` (besides the types of the contract and of the side operations):
 
 - `wire`: the `AdsWire` of the contract (22 operations, `manager.createAccount` and `manager.findAccounts`,

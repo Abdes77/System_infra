@@ -2,7 +2,7 @@
 // what cannot be read looks careful (active, budget null), and nothing is left out without an error.
 import { askUser } from './accounts.ts';
 import { faultOf, partialErrors, unreadable } from './errors.ts';
-import { fromVendor } from './money.ts';
+import { fromVendor, withCurrency } from './money.ts';
 import type { WireNote } from './note.ts';
 import {
   campaignRequest,
@@ -293,7 +293,7 @@ function readList(
 
 // ---------- operations ----------
 
-export const listObjects: WireOperations['listObjects'] = {
+export const listObjects: WireOperations['listObjects'] = withCurrency({
   effect: 'read',
   build: listRequest,
   parse(ctx, input, response) {
@@ -301,9 +301,9 @@ export const listObjects: WireOperations['listObjects'] = {
     if (!answer.ok) return answer;
     return { ok: true, value: { items: answer.value.map(({ item }) => item), nextCursor: null } };
   },
-};
+});
 
-export const getObject: WireOperations['getObject'] = {
+export const getObject: WireOperations['getObject'] = withCurrency({
   effect: 'read',
   build(ctx, { kind, id, parentId }) {
     const { list, ids, asked } = kindOf(kind);
@@ -326,7 +326,7 @@ export const getObject: WireOperations['getObject'] = {
     const object = readObject(ctx, kind, parentId, row);
     return object?.id === id ? { ok: true, value: object } : { ok: false, error: unreadable(list) };
   },
-};
+});
 
 /** Our marker: 12 characters without white space. A shorter one would find what is not ours. */
 export function checkMarker(marker: unknown): void {
@@ -335,7 +335,7 @@ export function checkMarker(marker: unknown): void {
   }
 }
 
-export const findByMarker: WireOperations['findByMarker'] = {
+export const findByMarker: WireOperations['findByMarker'] = withCurrency({
   effect: 'read',
   build(ctx, input) {
     checkMarker(input.marker);
@@ -353,7 +353,7 @@ export const findByMarker: WireOperations['findByMarker'] = {
     }
     return { ok: true, value: { items, nextCursor: null } };
   },
-};
+});
 
 export const findTargets: WireOperations['findTargets'] = {
   effect: 'read',

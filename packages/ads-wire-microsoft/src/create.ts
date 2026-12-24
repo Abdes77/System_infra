@@ -2,7 +2,7 @@
 // request is named in CREATE_NOTES, so that nobody believes it was set.
 import { faultOf, holdsNothing, partialErrors, unreadable } from './errors.ts';
 import { toVendorLanguages } from './languages.ts';
-import { toVendor } from './money.ts';
+import { toVendor, withCurrency } from './money.ts';
 import type { WireNote } from './note.ts';
 import { checkMarker } from './objects.ts';
 import {
@@ -114,7 +114,7 @@ export function createdId(response: WireResponse, member: string): WireAnswer<{ 
 
 // ---------- operations ----------
 
-export const createCampaign: WireOperations['createCampaign'] = {
+export const createCampaign: WireOperations['createCampaign'] = withCurrency({
   effect: 'change',
   build(ctx, input) {
     checkKind(input.kind, 'kind');
@@ -143,7 +143,7 @@ export const createCampaign: WireOperations['createCampaign'] = {
     });
   },
   parse: (_ctx, _input, response) => createdId(response, 'CampaignIds'),
-};
+});
 
 export const createAdGroup: WireOperations['createAdGroup'] = {
   effect: 'change',

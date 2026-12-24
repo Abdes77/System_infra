@@ -3,7 +3,7 @@
 import { createdId } from './create.ts';
 import { changeResult, unreadable } from './errors.ts';
 import { hashedEmail, hashedPhone, valueCutter } from './hash.ts';
-import { fromVendor, toVendor } from './money.ts';
+import { checkCurrency, currencyDoubt, toVendor } from './money.ts';
 import type { WireNote } from './note.ts';
 import { MAX_LIST_BYTES, readRows } from './objects.ts';
 import { campaignRequest, isDay, isObject, refusal, refuse } from './request.ts';
@@ -138,10 +138,8 @@ function worthOf(ctx: WireContext, result: WireResult): { value: Value } | { err
   if (!Number.isSafeInteger(valueMinor) || valueMinor < 0) {
     return badValue('The value is a whole number of minor units, 0 or more.');
   }
-  // Only the digits of the account's own currency are known, and a guess would mislead the bidding.
-  const digitsKnown = CURRENCY.test(ctx.currency) && fromVendor(0, ctx.currencyDigits) !== null;
-  if (currency !== ctx.currency || !digitsKnown) {
-    const message = "The value is not in the account's currency, so its digits are not known.";
+  if (currency !== ctx.currency) {
+    const message = "The value is not in the account's currency.";
     return { error: refusal('currency_mismatch', 'currency', message) };
   }
   try {
@@ -212,6 +210,8 @@ function withoutValues(error: WireError, cut: ReturnType<typeof valueCutter>): W
 export const sendResults: NonNullable<WireOperations['sendResults']> = {
   effect: 'change',
   build(ctx, input) {
+    // For results without a value too, so that one context is right or wrong for all of them.
+    checkCurrency(ctx);
     checkGoalName(input.conversionId, 'conversionId');
     if (input.results.length > MAX_RESULTS) {
       refuse('too_many', 'results', `At most ${MAX_RESULTS} results go in one request.`);
@@ -224,6 +224,11 @@ export const sendResults: NonNullable<WireOperations['sendResults']> = {
     });
   },
   parse(ctx, input, response) {
+    // `plan` looks at the currency: with a wrong one nobody knows which entries were sent.
+    const doubt = currencyDoubt(ctx, 'change');
+    if (doubt !== null) {
+      return { ok: true, value: input.results.map(({ key }) => ({ key, error: doubt })) };
+    }
     const decisions = plan(ctx, input);
     const sent = decisions.filter((decision) => 'entry' in decision).length;
     // For an empty list Microsoft's answer says nothing (it refuses one with 5600).

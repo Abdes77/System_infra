@@ -771,7 +771,11 @@ describe('4. money and days', () => {
   });
 
   it('gives back the spending of a report to the last digit, in every currency', () => {
-    for (const currencyDigits of [0, 2, 3]) {
+    for (const [currency, currencyDigits] of [
+      ['JPY', 0],
+      ['USD', 2],
+      ['KWD', 3],
+    ] as const) {
       const amounts = AMOUNTS.filter((minor) => minor < 10 ** 12);
       const text = (minor: number) => {
         const padded = String(minor).padStart(currencyDigits + 1, '0');
@@ -779,7 +783,8 @@ describe('4. money and days', () => {
         return currencyDigits === 0 ? padded : `${padded.slice(0, at)}.${padded.slice(at)}`;
       };
       const rows = amounts.map((minor) => REPORT_ROW.replace('12.50', text(minor))).join('');
-      const answer = report(zipped(REPORT_HEAD + rows), REPORT, { ...CTX, currencyDigits });
+      const ctx = { ...CTX, currency, currencyDigits };
+      const answer = report(zipped(REPORT_HEAD + rows), REPORT, ctx);
       const spendMinor = Number(amounts.reduce((sum, minor) => sum + BigInt(minor), 0n));
       expect(answer).toMatchObject({ ok: true, value: [{ spendMinor }] });
     }

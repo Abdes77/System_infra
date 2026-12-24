@@ -1803,6 +1803,19 @@ Also read: `/insertionorder`, `/insertionorderpendingchanges`, `/insertionorders
 - Series that repeat exist only in Microsoft's screens.
 - Codes: 475 to 480, 1001.
 
+### Tax on what the ads cost
+
+Read 2026-12-24. It concerns `createCampaign`, `setBudget`, `createAccount` and insertion orders; their notes say the same.
+
+- **Tax comes on top.** "The insertion order budget only applies to ad spend" (https://learn.microsoft.com/en-us/advertising/customer-billing-service/insertionorder, and help
+  article 52094). The page goes on that whoever has a strict limit may need to account for taxes in the amount of the order.
+- **Whose place counts.** The tax follows the business location of the advertiser, not where the ad is shown (https://help.ads.microsoft.com/apex/index/3/en/52032). It is the address in
+  `Account.BusinessAddress`, see `createAccount`.
+- **United States.** Microsoft is not required to charge tax, but "Alaska, Hawaii, and Washington State may be charged in certain areas" (the same article).
+- **No surcharge by country found.** No page read here names a surcharge by the country where an ad is shown. That is not a promise that there is none.
+- For whoever checks this again: both help articles load by script, so a plain fetch gets an error page. They were read in a browser on 24 December 2026 and the quotes compared word for word; article 52032 shows another text for each business location, and none of them names a surcharge.
+- Open: how tax is charged on a prepaid managed account for our own business address (`docs/HUMAN_TODO.md`, TADB-2).
+
 ## What this track uses
 
 Rule 14 and `autobuild/CHAIN_E.md` difference 5. Searched on 2026-12-22: the catalog of `pnpm-workspace.yaml`, then the npm registry.
@@ -1874,3 +1887,5 @@ Added by TADBS15b. Nothing here was tried against Microsoft.
 - `getAccount`, `listAccounts`: the pages above say nothing of a `PauseReason` other than 1, 2 and 4 beside `ClearFinancialStatus`. The wire gives `payable` true only for no reason, 0 and 1, and null for one it does not know (TADBS05).
 - `createKeywords`, `addNegativeKeywords`: an answer without the list of errors is decided by the ids, as "Values in JSON" and "Open: answer of a change" say; the strict rule is for changes only (TADBS07b).
 - `Confirmed:` above and `confirmed` in `WIRE_NOTES` differ for six operations: `listAccounts`, `listObjects`, `findByMarker`, `submitReport`, `createCampaign` and `createAdGroup` are "yes" here and `false` there, because each note names an open part of its own. `WIRE_NOTES` is the more careful one and counts (TADBS12b).
+- **Digits of a currency.** The wire no longer takes `ctx.currencyDigits` on trust: `src/vendor/currencies.json` holds the 176 codes of `@erp/money` with their digits (CLDR, not ISO 4217: HUF, IDR, COP and IQD have
+  none), and an operation with an amount refuses a pair that does not fit (`bad_currency`). `packages/server/test/advertising/wire-microsoft-currencies.test.ts` compares the two tables (2026-12-24).

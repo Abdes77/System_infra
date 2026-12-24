@@ -49,6 +49,29 @@ const NO_CUSTOMER_HEADER =
   'of the address in this service: invalid, not rate. Only 1143 and 2204 are of class billing. No code ' +
   'says that a card was declined or an account is held: payable of getAccount shows that.';
 
+/** The operations that send an amount or whose answer is read as one, whatever the input holds. */
+const SEND_AMOUNTS = ['createCampaign', 'setBudget', 'setBid', 'sendResults'];
+const READ_AMOUNTS = ['listObjects', 'getObject', 'findByMarker', 'submitReport', 'downloadReport'];
+const CURRENCY =
+  'Refused too, whatever the input holds: a ctx whose currency is not one of ours (three capital ' +
+  'letters) or whose currencyDigits are not the digits of that currency (bad_currency). The digits ' +
+  'follow CLDR, as our minor units do, not ISO 4217: HUF, IDR, COP and IQD have none. With such a ctx ' +
+  'the answer is bad_currency as well, whatever Microsoft said, and never an amount';
+const AFTER_CHANGE =
+  `${CURRENCY}; its outcome is unknown, because the change may have been made: put the ctx right and ` +
+  'look before it is sent again.';
+
+/** Read 2026-12-24, on pages that are not those of the operations. */
+const WITH_TAX = ['createCampaign', 'setBudget', 'createAccount'];
+const TAX =
+  'Tax comes on top of what the ads cost: "The insertion order budget only applies to ad spend" ' +
+  '(https://learn.microsoft.com/en-us/advertising/customer-billing-service/insertionorder, and help ' +
+  'article 52094). It follows the business location of the advertiser, not where the ad is shown ' +
+  '(https://help.ads.microsoft.com/apex/index/3/en/52032). For the United States Microsoft is not ' +
+  'required to charge tax, but "Alaska, Hawaii, and Washington State may be charged in certain areas". ' +
+  'No surcharge by the country where an ad is shown was found, which is not a promise that there is ' +
+  'none. These pages were read 2026-12-24.';
+
 /** What the file of the operation does not say. */
 const ADDED: Readonly<Record<string, string>> = {
   listAccounts: 'Refused: a cursor that this operation did not give.',
@@ -72,12 +95,16 @@ const ADDED: Readonly<Record<string, string>> = {
     'capital letters.',
   sendResults:
     'Refused as a whole too: a ctx.now that is not written like at. Of the codes 5600 to 5627 two are not ' +
-    'invalid: 5612 is transient, and 5613 (the feature is not open to the customer) is permission.',
+    'invalid: 5612 is transient, and 5613 (the feature is not open to the customer) is permission. A ' +
+    'bad_currency of the answer stands on every input, also on those the wire refuses for another reason.',
 };
 
 function whole(name: string, note: WireNote): WireNote {
   const parts = [note.note];
   if (ADDED[name] !== undefined) parts.push(ADDED[name]);
+  if (SEND_AMOUNTS.includes(name)) parts.push(AFTER_CHANGE);
+  if (READ_AMOUNTS.includes(name)) parts.push(`${CURRENCY}.`);
+  if (WITH_TAX.includes(name)) parts.push(TAX);
   if (!WITHOUT_SERVICE.includes(name)) {
     parts.push(CUSTOMER_SERVICE.includes(name) ? NO_CUSTOMER_HEADER : ACCOUNT_IN_HEADER, ERRORS);
   }

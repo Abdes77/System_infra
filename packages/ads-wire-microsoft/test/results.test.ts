@@ -187,15 +187,18 @@ describe('what the wire refuses', () => {
     expect(refusedFor({ kind: 'open' as never })).toBe('not_supported');
   });
 
-  it('refuses a value that no number can carry exactly, or whose digits are unknown', () => {
+  it('refuses a value that no number can carry exactly, or in a currency that is none', () => {
     for (const valueMinor of [Number.NaN, Number.POSITIVE_INFINITY, 1.5, Number.MAX_SAFE_INTEGER]) {
       expect(refusedFor({ valueMinor })).toBe('bad_value');
     }
-    expect(refusedFor({}, { ...BASE_CONTEXT, currencyDigits: Number.NaN })).toBe(
-      'currency_mismatch',
+    expect(refusedFor({ currency: 'usd' })).toBe('currency_mismatch');
+    // A context whose digits or currency are none holds for all results: the whole call is refused.
+    const input = inputOf(result({ currency: 'usd' }));
+    refuses('bad_currency', 'currencyDigits', () =>
+      sendResults.build({ ...BASE_CONTEXT, currencyDigits: Number.NaN }, input),
     );
-    expect(refusedFor({ currency: 'usd' }, { ...BASE_CONTEXT, currency: 'usd' })).toBe(
-      'currency_mismatch',
+    refuses('bad_currency', 'currency', () =>
+      sendResults.build({ ...BASE_CONTEXT, currency: 'usd' }, input),
     );
   });
 
@@ -500,9 +503,13 @@ describe('how many go at once', () => {
   });
 
   it('no name or value the wire accepts makes a longer entry', () => {
-    const size = (letter: string, changes: Partial<WireResult> = {}, digits = 2) => {
-      const ctx = { ...BASE_CONTEXT, currencyDigits: digits };
-      const input = { conversionId: letter, results: [{ ...longest, ...changes }] };
+    const size = (
+      letter: string,
+      changes: Partial<WireResult> = {},
+      [currency, currencyDigits]: readonly [string, number] = ['USD', 2],
+    ) => {
+      const ctx = { ...BASE_CONTEXT, currency, currencyDigits };
+      const input = { conversionId: letter, results: [{ ...longest, currency, ...changes }] };
       return bytes(sendResults.build(ctx, input));
     };
     const most = size('\u20ac'.repeat(100));
@@ -512,10 +519,16 @@ describe('how many go at once', () => {
         JSON.stringify(name),
       ).toBeLessThanOrEqual(most);
     }
-    for (const digits of [0, 1, 2, 3, 4]) {
+    // No currency has one digit.
+    for (const pair of [
+      ['JPY', 0],
+      ['USD', 2],
+      ['KWD', 3],
+      ['CLF', 4],
+    ] as const) {
       for (const valueMinor of [0, 1, 1111, 7_036_874_417_766_399, 1_234_567_890_123_457]) {
-        const length = size('\u20ac'.repeat(100), { valueMinor }, digits);
-        expect(length, `${valueMinor} ${digits}`).toBeLessThanOrEqual(most);
+        const length = size('\u20ac'.repeat(100), { valueMinor }, pair);
+        expect(length, `${valueMinor} ${pair}`).toBeLessThanOrEqual(most);
       }
     }
   });

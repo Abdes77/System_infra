@@ -2,6 +2,7 @@
 // goes beside the ids, and Microsoft sends no id back. Done is what `changeResult` says, no more.
 import { amount, biddingScheme, NO_END } from './create.ts';
 import { changeResult } from './errors.ts';
+import { withCurrency } from './money.ts';
 import type { WireNote } from './note.ts';
 import { campaignRequest, dayObject, idText, refuse } from './request.ts';
 import type {
@@ -80,7 +81,7 @@ export const setStatus: WireOperations['setStatus'] = {
   parse: (_ctx, input, response) => changed(response, input.id),
 };
 
-export const setBudget: WireOperations['setBudget'] = {
+export const setBudget: WireOperations['setBudget'] = withCurrency({
   effect: 'change',
   build(ctx, input) {
     campaignOnly(input.kind);
@@ -97,7 +98,7 @@ export const setBudget: WireOperations['setBudget'] = {
     });
   },
   parse: (_ctx, input, response) => changed(response, input.id),
-};
+});
 
 export const setEndDay: WireOperations['setEndDay'] = {
   effect: 'change',
@@ -129,7 +130,7 @@ export const setEndDay: WireOperations['setEndDay'] = {
   },
 };
 
-export const setBid: WireOperations['setBid'] = {
+export const setBid: WireOperations['setBid'] = withCurrency({
   effect: 'change',
   build(ctx, input) {
     campaignOnly(input.kind);
@@ -139,7 +140,7 @@ export const setBid: WireOperations['setBid'] = {
     });
   },
   parse: (_ctx, input, response) => changed(response, input.id),
-};
+});
 
 // ---------- notes ----------
 
