@@ -1736,3 +1736,13 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | S083 | K4 | 0 failed of 5118; old session worked; jobs 1537 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 3814 ms, p95 6413 ms; queue empty after 47 s | target met; pnpm rehearse:upgrade |
 | 2026-12-23 | S083 | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 22 ms, p95 424 ms; queue empty after 34 s | target met; pnpm rehearse:upgrade |
 | 2026-12-23 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 19 ms, p95 148 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | T09ES08 | KC2 | found=0 | target met (0); `pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts`, suite `webhooks`, test/webhooks/leak.test.ts |
+| 2026-12-23 | T09ES08 | KC3 | cases=154 hidden=0 | target met (0); same suite, test/webhooks/payload-matrix.test.ts; this is track T09E's KC3, not T14U's |
+| 2026-12-23 | T09ES08 | KC4 | rows=1 extraCalls=20 crashes=20 | target met (one row; at most one extra call per crash); same suite, test/webhooks/once.test.ts |
+| 2026-12-23 | S066 | K5 | signup 5.51 s; provisioning 0.85 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S083 | K4 | 1 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 18 ms, p95 439 ms; queue empty after 2 s | target missed; pnpm rehearse:upgrade |
+| 2026-12-23 | S081 | K6 | navigation p95 51.6 ms; shell 319.75 kB gzip | target met; visited p95 51.6 ms, hovered p95 26.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | S083 | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 16 ms, p95 402 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | S081 | K6 | navigation p95 43.9 ms; shell 319.75 kB gzip | target met; visited p95 43.9 ms, hovered p95 26.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T09ES08 | KS2 | split of 2000000 records in 4.5 min; longest lock 6 ms | target met; 1001 tenants moved |
+| 2026-12-23 | T09ES08 | K3 | list p95 27.8 ms; total 417.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |

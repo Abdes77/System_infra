@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T02:24:32Z",
   "runner": "01LiNewyVWhzN96aigM3Jxi5",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T09ES08",
+    "phase": "build",
+    "attempt": 1,
+    "base": "32aba39f6518cd37734f02876299da27251ed77a",
+    "issued": true,
+    "issued_at": "2026-12-23T03:35:10Z"
+  },
   "steps": {
     "T09ES01": {
       "status": "done",
@@ -73,7 +80,7 @@
     },
     "T09ES08": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T09ES09": {
       "status": "todo",
@@ -93,5 +100,6 @@
     "T09ES09"
   ],
   "watchdog": "trig_013rmsBBR1w7cUb2w2xPVCwj",
-  "runner_started_at": "2026-12-22T02:24:36Z"
+  "runner_started_at": "2026-12-22T02:24:36Z",
+  "reason": "T09E was taken over by chain A on 23 December 2026 and is in main (pull request 155); this run is over"
 }

@@ -371,7 +371,7 @@
       "id": "S098:test-packages/blocks/test/print",
       "command": "pnpm test packages/blocks/test/print",
       "step": "S098",
-      "timeout": 120,
+      "timeout": 60,
       "extras": true
     },
     {
@@ -577,6 +577,12 @@
       "command": "pnpm kpi:ai --gate",
       "step": "T13CS07",
       "timeout": 120
+    },
+    {
+      "id": "webhooks",
+      "command": "pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts",
+      "step": "T09ES06",
+      "timeout": 60
     }
   ]
 }
