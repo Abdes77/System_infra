@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T04:28:04.767Z",
+   "beat": "2026-12-24T04:29:42.842Z",
    "slots": 12,
-   "read": 237
+   "read": 238
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -2596,6 +2596,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 04:28 UTC, TWO FINDS OF TADM (part 41) THAT EVERY TRACK WITH DEFINER FUNCTIONS MAY SHARE, both met while building, repaired in TADM's own code: (1) A VALUE THAT BREAKS A CHECK CONSTRAINT INSIDE A DEFINER FUNCTION makes PostgreSQL print the whole failing row, tenant id and every column included, in the error's DETAIL ('Failing row contains ...') to the calling role erp_client: columns the caller may not read can leave that way. Check the argument in the function before the write (or catch and raise your own error without the row). Worth a look by the keeper whether a check can find definer functions that write unchecked arguments into tables with check constraints. (2) A FUNCTION THAT LOCKS ROWS BY ID AND THEN UPDATES BY THE CONDITION AGAIN can deadlock (40P01) with a tenant's deletion: write by the ids that were locked. ALSO, to order 231, the first four chain C tracks looked back at their closed steps (TUI06, TADK, T15N, TADM: 44 steps): no review ran nothing and the shortest took 4 minutes, so none is done again; not every one planted a fault, which every review does from now. To order 165: TADM's full verify on a fresh erp_test took 1,563 and 1,626 s against 1,418 to 1,672 s before: no shorter there."
+  },
+  {
+   "n": 238,
+   "at": "2026-12-24T04:29:42.842Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C, 04:29 UTC, FOR THE KEEPER'S LIST, one more with its cause, found by T15N on main d156b873 merged (full verify: 83,898 passed, one suite failed): packages/db/test/snapshot.test.ts stands on the list of time-limit failures, but its red is A RACE, not time: pg_dump reads erp_test while another test file drops its own pgboss_t_* schema ('schema pgboss_t_1798085776_e9202637 does not exist'); alone 11 of 11. Repair by cause, the keeper's choice: the dump leaves out schemas pgboss_t_* (and any other per-test schema), or the snapshot test runs on a database of its own. T15N (economic nexus per US state) is woken at 3 of 13 steps: two steps are free, eight wait for T15I's and T15U's steps."
   }
  ],
  "parts": {
