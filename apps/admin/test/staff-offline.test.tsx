@@ -15,6 +15,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '../src/api';
+import { CreditsMonthPage } from '../src/routes/credits/month';
 import { UpgradesPage } from '../src/routes/upgrades/page';
 import { OverviewTab } from '../src/views/tenants/overview';
 import { button, click, dialog, i18n, mount, settle, tx } from './staff-page';
@@ -161,5 +162,40 @@ describe('upgrades of several tenants', () => {
     expect(
       sent('upgrades.apply').map((c) => (c.input as { tenantIds: string[] }).tenantIds),
     ).toEqual([['t1']]);
+  });
+});
+
+describe('the credits of a month, page by page', () => {
+  it('stop when another member of staff is signed in meanwhile', async () => {
+    let staffId = 'staff-a';
+    link.answer = async (path) => {
+      if (path === 'staff.me') {
+        return { staffId, roleKey: 'owner', permissions: ['credits.read', 'credits.manage'] };
+      }
+      if (path === 'credits.apply') {
+        const next = sent(path).length === 1 ? 't1' : sent(path).length === 2 ? 't2' : null;
+        // Somebody else signs in, in another tab, while the second page is applied.
+        if (next === 't2') staffId = 'staff-b';
+        return { applied: 1, failed: [], done: next === null, next };
+      }
+      if (path === 'credits.months') {
+        const state = { held: false, source: 'computed', tenants: 3, totals: [] };
+        const at = { computedAt: null, appliedAt: null };
+        return {
+          items: [{ month: '2026-11', availabilityPct: 99, ...state, ...at }],
+          nextCursor: null,
+        };
+      }
+      return { items: [], nextCursor: null };
+    };
+    const host = await draw(<CreditsMonthPage month="2026-11" />);
+    await click(button(host, tx('creditsPage.apply')));
+    await click(button(dialog(), tx('creditsPage.applyConfirm')));
+    await settle();
+    expect(sent('credits.apply').map((c) => c.input)).toEqual([
+      { month: '2026-11' },
+      { month: '2026-11', after: 't1' },
+    ]);
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(tx('creditsPage.issue.unknown'));
   });
 });

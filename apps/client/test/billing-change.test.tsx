@@ -896,6 +896,23 @@ describe('another user signs in between the confirmation and the call', () => {
     expect(dialog()).toBeNull();
   });
 
+  it('while the plans are read, which takes long: the change is not sent', async () => {
+    await open();
+    await toConfirm();
+    const look = later<ReturnType<typeof plansOf>>();
+    stub['billing.plans'].mockReturnValueOnce(look.promise);
+    await act(async () => confirm()?.click());
+    await settle();
+    // Only now: whoever was asked for before the slow answer was still the first user.
+    userId = 'u-b';
+    stub['billing.status'].mockResolvedValue({ ...paid, billingUser: false });
+    await act(async () => look.answer(plansOf()));
+    await settle();
+    expect(calls('billing.change')).toHaveLength(0);
+    // The page is that of the user who is signed in: no payment part.
+    expect(host().querySelector('[data-slot="billing-payment"]')).toBeNull();
+  });
+
   it('confirmed without a connection: nothing is sent once it is back', async () => {
     await open();
     await toConfirm();

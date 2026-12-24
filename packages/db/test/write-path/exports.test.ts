@@ -373,10 +373,10 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'migrate.ts',
         'online.ts',
         'platform-api.ts',
-        // TRST1S01: the two owner-function calls of the restore stage on the admin pool.
         // TUI08: `pnpm db:repair-5984` runs the file of that migration once more, as the migrator, on
         // two platform tables; not exported from the entry.
         'repair-5984.ts',
+        // TRST1S01: the two owner-function calls of the restore stage on the admin pool.
         'restore.ts',
         'role-safety.ts',
         // TRST1S03: the snapshot reads (read only) and the fake source's superuser connection.

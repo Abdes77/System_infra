@@ -55,6 +55,11 @@ export function CreditsMonthPage({ month }: { month: string }) {
       const current: Run = { kind, pages: 0, applied: 0, failed: [], finished: false };
       setRun({ ...current });
       for (;;) {
+        // Every page is a call of its own: the rest is only for the one who asked, not for whoever is
+        // signed in by then.
+        if (after && (await api.staff.me()).staffId !== me.data?.staffId) {
+          throw new Error('credits: another member of staff is signed in');
+        }
         const page = after ? { month, after } : { month };
         const answer =
           kind === 'compute' ? await api.credits.compute(page) : await api.credits.apply(page);

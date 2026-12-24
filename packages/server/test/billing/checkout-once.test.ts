@@ -360,6 +360,28 @@ describe('one open session per workspace', () => {
     expect(await subscriptionsOf(t.tenantId)).toEqual([]);
   });
 
+  it('pays again after a subscription that ended, by bank debit: while it is on its way nothing else is sold', async () => {
+    const t = await tenant();
+    const ended = await pay((await checkout(t)).id, true);
+    await rig.stripe.subscriptions.cancel(ended);
+    const { id } = await checkout(t);
+    const subscription = await pay(id);
+    stored(id).payment_status = 'unpaid';
+    atStripe(subscription).status = 'incomplete';
+    // The customer is known by now, so this event alone writes the row.
+    const event = buildEvent('customer.subscription.updated', atStripe(subscription));
+    expect(await deliver(event)).toBe(200);
+    expect(await subscriptionsOf(t.tenantId)).toContainEqual(
+      expect.objectContaining({ stripe_subscription_id: subscription, status: 'incomplete' }),
+    );
+    expect(await refusal(checkout(t))).toBe('payment_processing');
+    expect(await refusal(checkout(t, 2))).toBe('payment_processing');
+    expect(payable(t.tenantId)).toEqual([]);
+    // The debit bounced for good: the workspace is not shut out.
+    atStripe(subscription).status = 'incomplete_expired';
+    expect((await checkout(t)).id).not.toBe(id);
+  });
+
   it('Stripe does not know the stored session, or no longer the subscription bought with it: a new one is sold', async () => {
     const t = await tenant();
     await checkout(t);

@@ -141,8 +141,11 @@ async function afterPayment(
   const subscriptionId =
     typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
   if (subscriptionId) {
-    // Its event was here. Were the subscription current, `billing_checkout_store` would refuse.
-    if (await findSubscription(subscriptionId, deps.db)) return null;
+    // Its event was here. Were the subscription current, `billing_checkout_store` would refuse. One
+    // whose first payment is still on its way (`incomplete`: a bank debit, written by an event of a
+    // known customer) is not over: Stripe is asked, or a second one would be sold beside it.
+    const row = await findSubscription(subscriptionId, deps.db);
+    if (row && row.status !== 'incomplete') return null;
     const sub = await stripe.subscriptions.retrieve(subscriptionId);
     if (OVER_STATUSES.has(sub.status)) return null;
     if (

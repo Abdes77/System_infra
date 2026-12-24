@@ -1,10 +1,11 @@
 // What the billing screens keep in the browser belongs to the user who made it (TUI08): the closed
-// overdue notice of one user does not hide it from the next, and signing out drops what the signup
-// form kept.
+// overdue notice of one user does not hide it from the next, and the end of a session, by signing out
+// or by itself, drops what the signup form kept.
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { queryClient, signOut } from '../src/api';
+import { onAppEvent, queryClient, signOut } from '../src/api';
 import { BillingAlert } from '../src/views/billing/billing-alert';
+import { forgetSession } from '../src/views/root';
 import { en, mount } from './plan-page';
 
 const me = vi.hoisted(() => ({ id: 'u-a' }));
@@ -63,5 +64,32 @@ describe('what stays in the browser', () => {
     vi.stubGlobal('__BUILD_ID__', 'test');
     await signOut();
     expect(window.sessionStorage.getItem('signup.asked')).toBeNull();
+  });
+
+  it('so does a session that ran out, and the next sign-in', () => {
+    window.sessionStorage.setItem('signup.asked', '{"offer":"spring"}');
+    forgetSession();
+    expect(window.sessionStorage.getItem('signup.asked')).toBeNull();
+  });
+
+  it('a browser without a storage signs out to the end', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}')),
+    );
+    vi.stubGlobal('__BUILD_ID__', 'test');
+    // As a browser that blocks storage answers.
+    const blocked = vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('no storage', 'SecurityError');
+    });
+    const out = vi.fn();
+    const stop = onAppEvent('signed-out', out);
+    try {
+      expect(await signOut()).toBe(true);
+      expect(out).toHaveBeenCalledTimes(1);
+    } finally {
+      stop();
+      blocked.mockRestore();
+    }
   });
 });

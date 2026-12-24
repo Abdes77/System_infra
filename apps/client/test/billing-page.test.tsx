@@ -330,6 +330,10 @@ describe('a subscription that ended, without self service', () => {
       expect(filled()).toEqual([ADD]);
       expect(button(PORTAL_BUTTON)?.dataset.variant).toBe('outline');
       expect(slot('billing-state')).not.toBe(en.billing.page.stateOk);
+      // It may be over, or `unpaid` or `paused` and still at Stripe: only that none is active is said.
+      if (name === 'active') {
+        expect(slot('billing-state')).toBe(en.billing.page.stateNoSubscription);
+      }
       await click(button(ADD));
       await submit();
       expect(assign.mock.calls).toEqual([[CHECKOUT]]);

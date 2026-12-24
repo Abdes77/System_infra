@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   brandingQuery,
   designDefaultQuery,
+  forgetSignup,
   type LimitsRefusal,
   limitsTextKey,
   onAppEvent,
@@ -19,8 +20,9 @@ import { applyInstallMeta, RefreshPrompt } from '../pwa';
 import { billingStatusQuery } from './billing/billing';
 import { READ_ONLY_TEXT, type ReadOnlyStatus, readOnlyReasonOf } from './billing/read-only-reason';
 
-/** Everything fetched for a user is dropped; the tenant's branding is not the user's. */
+/** Everything fetched or kept for a user is dropped; the tenant's branding is not the user's. */
 export function forgetSession(): void {
+  forgetSignup();
   queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'branding' });
 }
 
