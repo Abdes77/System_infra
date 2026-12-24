@@ -9,7 +9,7 @@ beside a timed run. Limits (`tools/accept/suites.json`): K1 240 s, K2 100 s, sel
 | --- | --- | --- | --- | --- | --- |
 | K1 | 386.7 s | 353.1 s | 357.2 s | 240 s | 3,614 cases, 130 tables, 306 procedures, 69 jobs, 68 files |
 | K2 | 129.9 s | 114.0 s | 114.1 s | 100 s | 22,533 cases: frozen 737, preview 5,890, workflow 988, keys 371, views 165, webhooks 150, folder 14,232 |
-| selftest | 738.5 s | open | open | 300 s | no fault 3,614 (0 failed), policy 3,614 (1,837 failed), membership 939 (630), handoff 29 (4), workspace-host 8 (1) |
+| selftest | 738.5 s | 814.3 s | 779.5 s | 300 s | no fault 3,614 (0 failed), policy 3,614 (1,837 failed), membership 939 (630), handoff 29 (4), workspace-host 8 (1) |
 
 K1's run 3 had one red case by chance (`experiments.test.ts`, attack 6): it lists the tables of the
 scratch queues of other files and reads one that its file has dropped since. Repaired by cause.
@@ -137,3 +137,87 @@ for the disk.
 | permissions/test/matrix/part-06a.test.ts | 29 | 0.9 | 0.4 |
 | config/test/views-resolve.test.ts | 165 | 0.8 | 0.6 |
 | permissions/test/matrix/part-ts10a-pages.test.ts | 120 | 0.3 | 0.2 |
+
+## What was cut, by cause (no case, comparison or limit changed)
+
+| Cut | Where | Before | After |
+| --- | --- | --- | --- |
+| Three workers wait for the database half their time | `tools/kpi/workers.ts`: one worker more than CPUs, from four CPUs on; one rule for K1 and K2 | 63 % of the CPUs busy | 84 % |
+| K2 started a new process for each of its 24 files | `tools/kpi/k2.vitest.config.ts`: one process per worker with fresh modules, environment and connections per file, as K1 has | 114 to 130 s | 93 to 103 s |
+| The set-up loaded the server's delete procedure with all its modules before it asked whether a tenant is to be deleted | `tools/db/prune-test-tenants.mjs`; every start of Vitest gains, K1 and K2 once, the selftest at each of its runs, GitHub's jobs too | set-up 7.0 s | 2.1 s |
+| Round trips one after another | sign-in cases 11 and 12 of `cross-cutting.test.ts`; the internal hosts of `connectors.test.ts` case 10; `part-14-numbering.test.ts` case 6 | 4.2 / 3.7 / 3.1 s | 1.6 / 1.5 / 2.6 s (under load) |
+| The list of tables came from the view `pg_tables` | `whole.ts` reads `pg_class` | 10 s of workers' time | not measured apart |
+
+The number of workers comes from the CPUs in one place, `kpiWorkersFor`: 4 CPUs give 5, 2 CPUs give 1
+(the ordinary rule), and so on. GitHub's runner for this public repository has 4 CPUs, so the rule gives
+5 there; read in the log of main's run 51599852795, where never more than three files ran at a time
+under the ordinary rule of CPUs less one. K1 and K2 are not among GitHub's jobs today.
+Six workers were tried and are out: 265.7 s and a red case.
+
+## After: K1 five full runs, K2 three
+
+| Suite | Database at the start | Seconds | Red | Counts |
+| --- | --- | --- | --- | --- |
+| K1, run 1 | fresh (0 tenants, 27 MB) | 262.3 | 0 | 3,614 cases, 130 tables, 306 procedures, 69 jobs |
+| K1, run 2 | fresh | 266.7 | 0 | the same |
+| K1, run 3 | fresh | 264.0 | 0 | the same |
+| K1, run 4 | 218 tenants, 81 MB | 281.5 | 0 | the same |
+| K1, run 5 | 389 tenants, 96 MB | 283.8 | 0 | the same |
+| K1, one more | grown (1,976 tenants, 262 MB) | 291.9 | 0 | the same |
+| K2, runs 1 to 3 | 171 tenants, 62 MB (after a K1) | 93.5 / 95.3 / 102.9 | 0 | 22,533 of 22,533 |
+| K2, one more | grown (2,147 tenants, 280 MB) | 93.3 | 0 | the same |
+
+| Selftest, runs 1 to 3 | 111 / 132 / 152 MB | 580.3 / 568.9 / 573.5 | 0 | no fault 3,614 (0 failed), policy 3,614 (1,985 / 2,033 / 2,020 failed), membership 939 (630), handoff 29 (4), workspace-host 8 (1), the job without a case red |
+
+Under `policy` more cases fail than before (1,837 / 1,856 / 1,868): with row security off a case sees the
+rows of every file that runs beside it, and more run beside it now. The review compares the cases by name.
+
+K1's and K2's runs are from before the cut in the set-up (about 5 s less since then); the selftest's include it.
+
+K1 passed six runs of six, but more files at a time make each case longer. The cases nearest to their
+limit, longest reading before and after:
+
+| Case | Limit | Before (longest of 3) | After (longest of 5) |
+| --- | --- | --- | --- |
+| reports: T10B case 3: tenant job reports.export.pdf and tenant job reports.expo | 5 s | 4.35 s, 87 % | 4.90 s, 98 % |
+| knowledge-playbooks: TKNW2 attack 9: only a published version reaches a prompt, of every te | 5 s | 4.31 s, 86 % | 4.03 s, 81 % |
+| lifecycle: lifecycle: the export of A from a branch (the Neon stand-in) holds no  | 5 s | 2.56 s, 51 % | 3.66 s, 73 % |
+| lifecycle: lifecycle: the live export of A holds no marker, id or address of B: r | 5 s | 2.54 s, 51 % | 3.57 s, 71 % |
+| inbox: TINB2 attack 12: GET /api/inbox/widget/messages never returns a messag | 5 s | 2.95 s, 59 % | 3.51 s, 70 % |
+| connectors: connectors: a connection changed in its row (base URL, host, way of se | 5 s | 2.48 s, 50 % | 3.48 s, 70 % |
+| formulas: T07D attack 8: formula texts holding SQL or script fragments are data: | 5 s | 2.46 s, 49 % | 3.08 s, 62 % |
+| print: T10A case 3: print.preview, print.render and print.emailPreview with a | 5 s | 2.37 s, 47 % | 3.02 s, 60 % |
+| webhooks: T09E 4: an address inside gets no connection at create, test or delive | 5 s | 2.79 s, 56 % | 3.00 s, 60 % |
+| inbox: TINB2 attack 4: one body naming A's Page and B's number stages each en | 5 s | 2.52 s, 50 % | 2.98 s, 60 % |
+| lifecycle: lifecycle: no lifecycle procedure answers a record value, also while a | 5 s | 3.98 s, 80 % | 2.96 s, 59 % |
+| connectors: connectors: case 10, update moves no connection to an internal address | 5 s | 2.36 s, 47 % | 2.91 s, 58 % |
+| webhooks: T09E 1: B reaches A's endpoints and deliveries through no procedure th | 5 s | 2.50 s, 50 % | 2.86 s, 57 % |
+| inbox: TINB2 attack 17: a widget visitor's lead joined with other channels' c | 5 s | 2.42 s, 48 % | 2.80 s, 56 % |
+| knowledge-playbooks: TKNW2 attack 12: a tenant at its limits.aiRequests gets no model call  | 5 s | 2.01 s, 40 % | 2.77 s, 55 % |
+| lifecycle: lifecycle: the tick working on the export and the deletion of A opens  | 5 s | 2.43 s, 49 % | 2.74 s, 55 % |
+| connectors: connectors: case 10, rows written by the migrator with internal hosts  | 5 s | 3.48 s, 70 % | 2.68 s, 54 % |
+| access-explain: tenant procedure access.explain: an id of B in a condition of A is a n | 5 s | 1.59 s, 32 % | 2.66 s, 53 % |
+| cross-cutting: signin: 12. an enrolment-only session: SIGNIN_REQUIRED on every tenant | 5 s | 4.24 s, 85 % | 2.61 s, 52 % |
+| webhooks: T09E 5: A's secret is in nothing B can read, and signs no call of B | 5 s | 2.13 s, 43 % | 2.56 s, 51 % |
+
+The first two are in files of batch 1, which has split both (`claude/keeper-repairs-1-c`, ef1e56a1e).
+**Without that branch `reports`, T10B case 3 has 2 % of room with five workers: the two branches belong
+together in main.**
+
+## The test database grows (orders 378 and 381)
+
+- **What stands in main already** (order 165, `tools/db/rebuild-grown.mjs`): a start of Vitest that finds a
+  test database over 300 MB, and no other run beside it, drops and rebuilds it. One full `pnpm verify`
+  leaves about 400 MB and 3,000 tenants, so what follows a verify starts from an empty database.
+  "After three verifies" is therefore the state after one, and never lasts into the next run, unless
+  another run is active at that moment: then the grown database is used and a line says so.
+- **What growth costs below that limit**: K1 264 s fresh, 283 s with 200 to 400 tenants, 292 s at 262 MB. Of
+  the last difference about 14 s are the set-up, which closes and deletes old tenants. The rest is spread
+  over all files alike (about 8 %); no single query stands out. K2 does not notice it (93.3 s grown).
+- **Who leaves tenants**: most test files leave the tenants they make; the set-up closes what is older than
+  5 minutes and deletes what is closed for an hour and older than two. So several runs within two hours
+  add up to the limit.
+- **GitHub's runner** makes its database in each job: always the fresh state.
+- **My first baselines** ran on a database made two hours before and used by nothing else since: near the fresh
+  end. Its tenants were not counted then, so the exact state is not known.
+
