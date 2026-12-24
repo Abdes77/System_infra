@@ -1,10 +1,10 @@
 # TUI19 (part 59, looking after customers as staff): hand-over
 
-Written at 24 December 2026, 13:45 UTC, renewed at every closed step. Branch `claude/final-build-tui19`, started from main 84d043c3. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
+Written at 24 December 2026, 15:30 UTC, renewed at every closed step. Branch `claude/final-build-tui19`, started from main 84d043c3. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
 
 ## Where it stands
 
-- `node autobuild/ab.mjs status` and `autobuild/state.json` are the truth. Done, reviewed and pushed: S01, S02a, S02b, S03, S04, S05a, S05b, S06. Main 4b92b1610 is merged (the merge commit names 42dad6d6b by mistake) (after S05b). S07 is issued to a builder; its unfinished work is only in the container of this session.
+- `node autobuild/ab.mjs status` and `autobuild/state.json` are the truth. Done, reviewed and pushed: S01, S02a, S02b, S03, S04, S05a, S05b, S06, S07. Main 4b92b1610 is merged (the merge commit names 42dad6d6b by mistake) (after S05b). S10a is issued to a builder; its unfinished work is only in the container of this session.
 - Steps run one after the other in the order of `plan.json`; the review of each is by an agent that did not see the work.
 
 ## How to go on
@@ -37,9 +37,10 @@ Written at 24 December 2026, 13:45 UTC, renewed at every closed step. Branch `cl
 ## Owed to others, told to the chain session
 
 - TUI08: double send, lost focus, silent failed refresh in `page-parts.tsx` (repaired there since). TUI01: header controls of the console under 44 px on phones. FABLE_OWED: the row of S13a.
+- The staff API drops an unknown member of a change set's operation without a word (the contract strips it before `createChangeSet` compares); our page refuses it itself.
 - Nobody yet: while `tenant_restore` is off, no procedure tells how far an open restore is, why it failed or its undo point.
 
 ## Not verified, traps
 
 - All browser seconds after S02b are estimates; two scan readings cost 2.1 to 2.7 s, not 1.7. A real restore does not run in the browser (no restore source there).
-- `erp_test` grows: drop it, `pnpm db:setup`, `pnpm db:migrate` before each full verify; nothing runs beside a verify (25 to 33 minutes). A verify across midnight UTC can be red in `sealed-path.test.ts`.
+- `erp_test` grows: drop it, `pnpm db:setup`, `pnpm db:migrate` before each full verify; nothing runs beside a verify (36 to 48 minutes since main 4b92b1610). A verify across midnight UTC can be red in `sealed-path.test.ts`.
