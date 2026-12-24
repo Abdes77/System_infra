@@ -14,6 +14,7 @@
 //   lean on|off           use the lean agent types, or the general-purpose agent
 //   next                  print the next action as JSON (build, review, rescue, finish, ...)
 //   gate [--wait N]       check the action just issued: report, verify command, step checks
+//                         (--accept-origin: the project itself moved to origin's address of now)
 //   replan                re-validate after the plan was edited (rescue, a rescue child that has
 //                         not passed yet, or milestone refresh)
 //   retry                 rescue option: one more attempt on the strongest model
@@ -210,7 +211,9 @@ function protectTree(paths, { ignored = true, lost = null } = {}) {
   };
   try {
     if (head()) must(run('read-tree', 'HEAD'), 'git read-tree HEAD');
-    for (const p of paths) {
+    // All at once when git takes them all; otherwise one by one.
+    const together = paths.length > 0 && run('add', '-A', '--', ...paths.map(topSpec)).status === 0;
+    for (const p of together ? [] : paths) {
       const spec = topSpec(p);
       const r = run('add', '-A', '--', spec);
       if (r.status === 128 && /did not match any file/.test(r.stderr)) continue;
@@ -243,45 +246,103 @@ function protectRestore(files, tree) {
   for (const f of old) git('restore', `--source=${tree}`, '--worktree', '--', spec(f));
 }
 const originUrl = () => { const r = git('remote', 'get-url', 'origin'); return r.status === 0 ? r.stdout.trim() : null; };
-// The newest commit of the default branch, asked of the remote itself: a local branch or tag called
-// origin/main, or the remote-tracking ref, can be set to anything by the agent that is judged here.
-// `known` is the hash of the remote's address when the step was issued. Null without that remote.
-function defaultBranchTip(known) {
-  const url = originUrl();
-  if (!url || (known && sha(url) !== known)) return null;
+// The address of a remote without what may change while it stays the same place, and without what
+// must never be shown: user, password and query, the port of a local proxy (a cloud container gets
+// a new port and token at a restart), the case of the host, a trailing ".git" or slash.
+function address(url) {
+  const end = (p) => p.replace(/\/*(\.git)?\/*$/, '');
+  const scp = /^(?:[^@/]*@)?([^:/@]+):(?!\/\/)(.*)$/.exec(url);
+  if (scp) return `${scp[1].toLowerCase()}:${end(scp[2])}`;
+  try {
+    const u = new URL(url);
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(u.hostname);
+    return `${u.protocol}//${(local ? u.hostname : u.host).toLowerCase()}${end(u.pathname)}`;
+  } catch { return end(url.replace(/\/\/.*@/, '//')); }
+}
+// Fetch one ref from an address, into no ref of this repository. Returns its commit.
+function fetchFrom(url, ref, whole = false) {
   let err = '';
-  for (let i = 0; i < 3; i++) {
-    const r = spawnSync('git', ['fetch', '-q', '--no-tags', url, 'HEAD'], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
-    if (r.status === 0) return git('rev-parse', 'FETCH_HEAD').stdout.trim() || null;
-    err = tail(r.stderr || String(r.error || ''), 300);
-    if (i < 2) sleep(2000 * 2 ** i);
+  for (let i = 0; i < (whole ? 1 : 3); i++) {
+    if (i) sleep(2000 * 2 ** (i - 1));
+    const r = spawnSync('git', ['fetch', '-q', '--no-tags', ...(whole ? ['--unshallow'] : []), url, ref], { encoding: 'utf8', timeout: whole ? 480_000 : 120_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+    if (r.status === 0) return git('rev-parse', 'FETCH_HEAD').stdout.trim();
+    err = tail(r.stderr || String(r.error || ''), 300).replace(/\/\/[^/\s]*@/g, '//');
   }
   throw new Error(`the default branch could not be read from origin: ${err}`);
 }
+// The newest commit of the default branch, asked of the remote itself: a local branch or tag called
+// origin/main, or the remote-tracking ref, can be set to anything by the agent that is judged here.
+// `known` is the remote's address when the step was issued. Null when there was no remote then.
+function defaultBranchTip(known) {
+  const url = originUrl();
+  if (known === 'none' || (!known && !url)) return null;
+  // A guard of an earlier version holds the hash of the whole address.
+  const hashed = /^[0-9a-f]{64}$/.test(known || '');
+  if (known && (!url || (hashed ? sha(url) : address(url)) !== known)) {
+    const was = hashed ? 'another address (only its hash was kept)' : known;
+    throw new Error(`the remote origin was ${was} when the step was issued and is ${url ? address(url) : 'gone'} now, so it cannot say what the default branch brought. To go on, set the old address again (git remote ${url ? 'set-url' : 'add'} origin <address>, with its sign-in or port where it needs one) and run the gate again. Only when you know that the project itself moved to the address of now, run "${ME} gate --wait 540 --accept-origin" once.`);
+  }
+  return fetchFrom(url, 'HEAD');
+}
+// A shallow checkout hides commits, and a base found in what is left can be the wrong one. Fetch
+// what is missing from the history of these commits, or throw.
+function wholeHistory(commits) {
+  const cut = () => {
+    const at = (read(git('rev-parse', '--git-path', 'shallow').stdout.trim()) || '').split('\n').filter(Boolean);
+    return at.length > 0 && git('rev-list', '--max-parents=0', ...commits).stdout.split('\n').some((c) => at.includes(c));
+  };
+  for (const ref of ['HEAD', `refs/heads/${branch()}`]) {
+    if (!cut()) return;
+    try { fetchFrom(originUrl(), ref, true); } catch { /* judged by what is still missing */ }
+  }
+  if (cut()) throw new Error('this checkout is shallow and the missing history could not be fetched. Run "git fetch --unshallow origin", then the gate again.');
+}
 // What the default branch gave this branch since the commit `base`, under the given paths: `tree`
 // is what merging it into `base` gives by itself, `files` are those it changed, `clash` those it
-// changed in conflict with this branch, for which there is no such answer. Null when nothing came.
-// The files of `files` have to look as in `tree`: an edit in the merge commit, a merge that drops
-// one side (-s ours) or an edit after it is not what the default branch gave.
-function fromMain(base, paths, known) {
-  if (!base || !paths.length || !isRepo() || head() === base) return null;
+// changed in conflict with this branch, for which there is no such answer, `came` the commits of it
+// that this branch got. Null when nothing came. The files of `files` have to look as in `tree`: an
+// edit in the merge commit, a merge that drops one side (-s ours) or an edit after it is not what
+// the default branch gave.
+// The remote is asked only when there is something to decide: a file `differs`, or a merge was made
+// (it may have dropped a side, which no file shows).
+function fromMain(base, paths, known, differs) {
+  if (!base || !paths.length || !isRepo()) return null;
+  if (differs && git('rev-parse', '-q', '--verify', 'MERGE_HEAD').status === 0) throw new Error('a merge is not finished in this checkout. Finish it with "git commit" or give it up with "git merge --abort", then run the gate again.');
+  if (head() === base || !(differs || git('rev-list', '--merges', '-1', `${base}..HEAD`).stdout.trim())) return null;
   const tip = defaultBranchTip(known);
-  const common = (c) => git('merge-base', c, tip).stdout.trim();
-  const p = tip && common('HEAD');
-  if (!p || p === common(base)) return null;
-  const r = git('merge-tree', '--write-tree', '-z', '--name-only', '--no-messages', base, p);
-  if (r.status !== 0 && r.status !== 1) throw new Error(`git merge-tree failed (${r.status}): ${tail(r.stderr || '', 300)}`);
-  const [tree, ...conflicts] = r.stdout.split('\0');
+  if (!tip) return null;
+  wholeHistory(['HEAD', base, tip]);
+  // Several, when this branch was itself merged into the default branch in the meantime.
+  const came = git('merge-base', '--all', 'HEAD', tip).stdout.split('\n').filter((c) => c && git('merge-base', '--is-ancestor', c, base).status !== 0);
+  if (!came.length) return null;
+  const must = (r, what) => { if (r.status !== 0 && !(what === 'merge-tree' && r.status === 1)) throw new Error(`git ${what} failed (${r.status}): ${tail(r.stderr || '', 300)}`); return r.stdout; };
+  let tree = base;
+  const conflicts = [];
+  for (const c of came) {
+    const [merged, ...names] = must(git('merge-tree', '--write-tree', '-z', '--name-only', '--no-messages', tree, c), 'merge-tree').split('\0');
+    conflicts.push(...names.filter(Boolean));
+    tree = must(git(...AS_SCRIPT, 'commit-tree', merged, '-p', tree, '-p', c, '-m', 'autobuild: what the default branch gave'), 'commit-tree').trim();
+  }
   const all = protectDiff(paths, base, tree);
-  return { tree, files: new Set(all.filter((f) => !conflicts.includes(f))), clash: all.filter((f) => conflicts.includes(f)) };
+  return { tree, came, files: new Set(all.filter((f) => !conflicts.includes(f))), clash: all.filter((f) => conflicts.includes(f)) };
 }
+const AS_SCRIPT = ['-c', 'user.name=autobuild', '-c', 'user.email=autobuild@localhost'];
+// A file in conflict that was taken over from the default branch as it is there.
+const takenOver = (f, after, main) => main.clash.includes(f) && main.came.some((c) => !protectDiff([f], c, after).length);
 // The files that are not as they were in `before` or, where the default branch changed them, not as
 // it gave them.
 function notAsGiven(paths, before, after, main) {
   const files = protectDiff(paths, before, after);
   if (!main) return files;
   const wrong = protectDiff(paths, main.tree, after).filter((f) => main.files.has(f));
-  return [...new Set([...files.filter((f) => !main.files.has(f)), ...wrong])].sort();
+  return [...new Set([...files.filter((f) => !main.files.has(f) && !takenOver(f, after, main)), ...wrong])].sort();
+}
+// Keep what is about to be replaced: a tree as a commit that a ref of its own holds. Returns it.
+function keepReplaced(tree) {
+  const r = git(...AS_SCRIPT, 'commit-tree', tree, ...(head() ? ['-p', 'HEAD'] : []), '-m', 'autobuild: what the gate replaced');
+  const id = r.stdout.trim();
+  if (r.status !== 0 || git('update-ref', `refs/autobuild/replaced/${id}`, id).status !== 0) throw new Error(`what would be replaced could not be saved, so nothing was replaced: ${tail(r.stderr || 'git update-ref failed', 300)}`);
+  return id;
 }
 const some = (files, n = 20) => `${files.slice(0, n).join(', ')}${files.length > n ? ` and ${files.length - n} more` : ''}`;
 // Protected paths that match nothing in the repository now.
@@ -549,7 +610,10 @@ function setGuard(protect) {
   const files = {};
   for (const f of guardFiles()) files[f] = sha(read(f));
   const paths = Array.isArray(protect) && protect.length ? protect : null;
-  writeJSON(GUARD, { files, state: read(P.state), head: head(), origin: originUrl() ? sha(originUrl()) : 'none', tree: treeHash(), protect: paths && isRepo() ? { paths, tree: protectTree(paths) } : null });
+  const protectedNow = paths && isRepo() ? { paths, tree: protectTree(paths) } : null;
+  // `given`: the files above and the protected paths as they are now, to compare with and put back.
+  const given = isRepo() ? protectTree([...Object.keys(files), ...(paths || [])], { lost: [] }) : null;
+  writeJSON(GUARD, { files, state: read(P.state), head: head(), origin: originUrl() ? address(originUrl()) : 'none', tree: treeHash(), given, protect: protectedNow });
 }
 // The guard is armed between "next issued an agent" and "gate judged it".
 function guardArmed() {
@@ -563,50 +627,65 @@ function guardArmed() {
 function issuedAt(g) {
   try { const c = JSON.parse(g.state).current; return (c.phase === 'review' ? c.built : c.base) || null; } catch { return null; }
 }
-// Returns the list of protected files that changed, after restoring them. What a merge of the
-// default branch changed is not the agent's work and stays.
+// Returns the files an agent must not change and did, after putting them back, and where what they
+// held before is `saved`. What came from the default branch by a merge is not the agent's work and
+// stays, except the state, which is always the one of this run.
 function checkGuard() {
   const g = readJSON(GUARD);
-  if (!g || !g.files) return [];
-  // A guard written by an older version of this script holds no commit; the state in it does.
+  if (!g || !g.files) return { changed: [] };
+  const differs = Object.keys(g.files).filter((f) => sha(read(f)) !== g.files[f]);
+  const state = differs.includes(P.state);
+  if (!isRepo()) {
+    const copy = `${P.logs}/state.replaced.json`;
+    if (state) { writeFile(copy, read(P.state) || ''); writeFile(P.state, g.state); }
+    return { changed: differs, saved: state ? copy : null };
+  }
+  // A guard written by an older version of this script holds no commit (the state in it does) and
+  // no tree (the commit stands in).
   const base = g.head || issuedAt(g);
-  // This script and its rules also change when the default branch is merged while a step is issued.
-  const shared = [P.self, P.orch, P.rules, ...Object.values(AGENTS)].filter((f) => f in g.files);
+  const before = g.given || (g.protect && g.protect.tree) || base || 'HEAD';
+  const guarded = Object.keys(g.files);
   const paths = (g.protect && g.protect.paths) || [];
-  const main = fromMain(base, [...shared, ...paths], g.origin);
-  let changed = Object.keys(g.files).filter((f) => sha(read(f)) !== g.files[f]);
-  if (main) {
-    const wrong = protectDiff(shared, main.tree, protectTree(shared, { lost: [] }));
-    changed = changed.filter((f) => !(shared.includes(f) && main.files.has(f)));
-    changed.push(...wrong.filter((f) => main.files.has(f)));
+  const all = [...guarded, ...paths];
+  const look = (main) => {
+    const lost = [];
+    const after = protectTree(all, { ignored: before !== base, lost });
+    const judged = (f) => f !== P.state && (!guarded.includes(f) || differs.includes(f) || !!(main && main.files.has(f)));
+    return { after, lost: lost.filter(judged), files: notAsGiven(all, before, after, main).filter(judged) };
+  };
+  let seen = look(null);
+  const main = fromMain(base, all, g.origin, state || seen.files.length + seen.lost.length > 0);
+  if (main) seen = look(main);
+  const { after, lost, files } = seen;
+  const clash = main ? main.clash.filter((f) => !guarded.includes(f) && !takenOver(f, after, main)) : [];
+  if (!state && !lost.length && !files.length && !clash.length) return { changed: [] };
+
+  let saved = null;
+  if (state || files.length || lost.length) {
+    const id = keepReplaced(after);
+    saved = `commit ${id} (git show ${id}:<file>)`;
   }
-  for (const f of changed) {
-    if (f === P.state) writeFile(P.state, g.state);
-    // Not from HEAD: an agent that committed its edit would get it back from there.
-    else if (isRepo()) git('checkout', main && main.files.has(f) ? main.tree : base || 'HEAD', '--', f);
-  }
-  // Paths the step was told to leave alone, typically tests written by an earlier, stronger step.
-  if (g.protect) {
-    // A guard written by an older version of this script holds no tree; the commit stands in.
-    const before = g.protect.tree || base || 'HEAD';
-    const compare = () => {
-      const lost = [];
-      const after = protectTree(paths, { ignored: !!g.protect.tree, lost });
-      return { lost, files: notAsGiven(paths, before, after, main) };
-    };
-    const { lost, files } = compare();
-    const clash = main ? protectDiff(paths, base, main.tree).filter((f) => main.clash.includes(f)) : [];
-    if (files.length || lost.length || clash.length) {
-      if (lost.length) git('clean', '-ffdq', '--', ...lost.map(topSpec));
-      protectRestore(files.filter((f) => !(main && main.files.has(f))), before);
-      if (main) protectRestore(files.filter((f) => main.files.has(f)), main.tree);
-      const left = compare();
-      if (files.length || lost.length) changed.push(`${some([...new Set([...lost, ...files])])} (protected for this step: make the code satisfy these files instead of changing them)`);
-      if (clash.length) changed.push(`${some(clash)} (protected, and the default branch changed it in conflict with this branch: it is as it was before that merge, so the change of the default branch is missing and has to be merged by the coordinator)`);
-      if (left.files.length || left.lost.length) changed.push(`${some([...new Set([...left.lost, ...left.files])])} (protected as well, and could not be put back: undo that change yourself)`);
+  // What git cannot read is not in that commit: it is moved away, not deleted.
+  if (lost.length) {
+    const away = `${P.logs}/replaced-${Date.now()}`;
+    const r = spawnSync('git', ['-c', 'core.quotePath=false', 'clean', '-ffdn', '--', ...lost.map(topSpec)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C', LANGUAGE: 'C' } });
+    for (const [, f] of r.stdout.matchAll(/^Would remove (.*?)\/?$/gm)) {
+      try { fs.mkdirSync(path.dirname(`${away}/${f}`), { recursive: true }); fs.renameSync(f, `${away}/${f}`); } catch { /* named below as not put back */ }
     }
+    if (fs.existsSync(away)) saved += ` and the folder ${away}`;
   }
-  return changed;
+  if (state) writeFile(P.state, g.state);
+  protectRestore(files.filter((f) => !(main && main.files.has(f))), before);
+  if (main) protectRestore(files.filter((f) => main.files.has(f)), main.tree);
+  const left = look(main);
+  const changed = files.filter((f) => guarded.includes(f));
+  if (state && !(main && (main.files.has(P.state) || main.clash.includes(P.state)))) changed.push(P.state);
+  // Paths the step was told to leave alone, typically tests written by an earlier, stronger step.
+  const mine = [...new Set([...lost, ...files.filter((f) => !guarded.includes(f))])];
+  if (mine.length) changed.push(`${some(mine)} (protected for this step: make the code satisfy these files instead of changing them)`);
+  if (clash.length) changed.push(`${some(clash)} (protected, and the default branch changed it in conflict with this branch: it is as it was before that merge, so the change of the default branch is missing and has to be merged by the coordinator)`);
+  if (left.files.length || left.lost.length) changed.push(`${some([...new Set([...left.lost, ...left.files])])} (protected as well, and could not be put back: undo that change yourself)`);
+  return { changed, saved };
 }
 
 // ---------- commands: validate, init, replan ----------
@@ -997,7 +1076,7 @@ function reviewedProtected(step, c) {
   const after = protectTree(step.protect, { ignored: false, lost });
   // Without an answer of the remote the files of the default branch are named too: too many, not too few.
   let main = null;
-  try { main = fromMain(built, step.protect, null); } catch { /* named below */ }
+  try { main = fromMain(built, step.protect, (readJSON(GUARD) || {}).origin, lost.length + protectDiff(step.protect, built, after).length > 0); } catch { /* named below */ }
   return [...new Set([...lost, ...notAsGiven(step.protect, built, after, main), ...(main ? main.clash : [])])].sort();
 }
 
@@ -1061,9 +1140,18 @@ async function cmdGate(args) {
   // Undo any edit an agent made to the protected files before trusting what they say.
   const pidNow = readJSON(PID);
   const busy = readJSON(RESULT) || (pidNow && alive(pidNow.pid));
+  if (args.includes('--accept-origin') && guardArmed() && originUrl()) writeJSON(GUARD, { ...readJSON(GUARD), origin: address(originUrl()) });
   let tampered = [];
-  try { if (guardArmed() && !busy) tampered = checkGuard(); } catch (e) {
-    die(`The protected files could not be judged, so the step was not: ${e.message}`, { hint: 'Nothing was decided. Run the same gate command again; when it goes on, repair what the message names.' });
+  let kept = '';
+  try {
+    if (guardArmed() && !busy) {
+      const { changed, saved } = checkGuard();
+      tampered = changed;
+      if (saved) kept = `What they held is saved in ${saved}.`;
+      if (saved && !changed.length) console.error(`The default branch brought its own ${P.state}; the state of this run was put back. ${kept}`);
+    }
+  } catch (e) {
+    die(`The protected files could not be judged, so the step was not: ${e.message}`, { hint: 'Nothing was decided and no file was changed. Run the same gate command again; when it goes on, repair what the message names.' });
   }
   const { plan, error } = loadPlan();
   if (!plan) die(error);
@@ -1076,9 +1164,10 @@ async function cmdGate(args) {
   if (c.phase === 'rescue') die(`Step ${c.id} is in rescue. Run next for the options.`);
   if (!c.issued) die('The next action has not been issued yet. Run next, start the agent it describes, then gate.');
   const step = plan.steps[stepIndex(plan, c.id)];
+  if (!step) die(`Step ${c.id} is not in ${P.plan} any more (the default branch may have brought another plan). Run "${ME} next": it drops the step and goes on.`);
   const key = gateKey(c);
   const failNow = (summary, log) => (c.phase === 'build' ? fail(plan, s, step, summary, log) : failReview(plan, s, step, summary, log));
-  if (tampered.length) { emit(failNow(`The agent changed files it must not touch: ${tampered.join('; ')}. They were restored. Do the work without editing them.`, null)); return; }
+  if (tampered.length) { emit(failNow(`The agent changed files it must not touch: ${tampered.join('; ')}. They were restored. ${kept ? `${kept} ` : ''}Do the work without editing them.`, null)); return; }
 
   let res = readJSON(RESULT);
   if (!res || res.key !== key) {

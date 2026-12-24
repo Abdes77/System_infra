@@ -1,7 +1,7 @@
 // Selftest of autobuild/ab.mjs: replan and the plan guard (docs/DECISIONS.md, TAB1).
 // Each case runs the real script on a throwaway git repository with a tiny plan: a step that
 // fails into rescue, is replaced by rescue children, and the guard around the issued step.
-import { spawnSync } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   copyFileSync,
@@ -80,6 +80,8 @@ function repo() {
     CLAUDE_CODE_REMOTE_SESSION_ID: '',
     GIT_CONFIG_GLOBAL: gitconfig,
     GIT_CONFIG_NOSYSTEM: '1',
+    NO_PROXY: '127.0.0.1',
+    no_proxy: '127.0.0.1',
   };
   const git = (...a: string[]) => spawnSync('git', a, { cwd: dir, env, encoding: 'utf8' });
   git('init', '-q', '-b', 'main');
@@ -581,18 +583,6 @@ describe('ab.mjs and a merge of the default branch during a step', () => {
       },
     ],
     [
-      'a remote whose address the agent changed',
-      {
-        instead: (r) => {
-          const own = mkdtempSync(join(tmpdir(), 'ab-selftest-own-'));
-          dirs.push(own);
-          r.git('init', '-q', '--bare', '-b', 'trunk', own);
-          r.git('push', '-q', own, 'other:trunk');
-          r.git('remote', 'set-url', 'origin', own);
-        },
-      },
-    ],
-    [
       'a remote the agent added',
       {
         remote: false,
@@ -678,5 +668,348 @@ describe('ab.mjs and a merge of the default branch during a step', () => {
     r.git('commit', '-q', '-m', 'mine');
     expect(r.gate()).toMatchObject(RED);
     expect(readFileSync(orch, 'utf8')).toBe('rules\n');
+  }, 120_000);
+
+  /** Runs `change` in a clone, pushes it to the default branch and merges that into the build. */
+  const throughMain = (
+    r: ReturnType<typeof protectedStep> & { bare: string },
+    change: (file: (f: string) => string) => void,
+    ...how: string[]
+  ) => {
+    r.git('stash', '-q', '-u');
+    r.git('fetch', '-q', r.bare, 'trunk');
+    r.git('checkout', '-q', '--detach', 'FETCH_HEAD');
+    change(r.file);
+    r.git('add', '-A');
+    expect(r.git('commit', '-q', '-m', 'main moved').status).toBe(0);
+    const id = r.git('rev-parse', 'HEAD').stdout.trim();
+    expect(r.git('push', '-q', r.bare, 'HEAD:trunk').status).toBe(0);
+    r.git('checkout', '-q', 'main');
+    expect(r.git('merge', '-q', '--no-ff', '--no-edit', ...how, id).status).toBe(0);
+    expect(r.git('stash', 'pop', '-q').status).toBe(0);
+    return id;
+  };
+  const error = (r: ReturnType<typeof protectedStep>, ...args: string[]) => {
+    const g = r.ab('gate', '--wait', '60', ...args);
+    expect(g.status).toBe(1);
+    expect(g.json).toMatchObject({ result: 'error' });
+    return JSON.stringify(g.json);
+  };
+  const replaced = (r: ReturnType<typeof protectedStep>, summary: unknown, f: string) => {
+    const id = /commit ([0-9a-f]{40})/.exec(String(summary))?.[1];
+    expect(id).toBeDefined();
+    expect(r.git('for-each-ref', '--contains', id ?? '').stdout).toContain('refs/autobuild/');
+    return r.git('show', `${id}:${f}`).stdout;
+  };
+
+  // ---------- 1: the network ----------
+
+  it('asks no remote when no guarded file differs and nothing was merged, whatever was committed', () => {
+    const r = protectedStep(['frozen']);
+    r.git('remote', 'add', 'origin', '/no/such/remote');
+    r.issue();
+    r.agent('S1');
+    r.git('add', '-A');
+    r.git('commit', '-q', '-m', 'mine');
+    expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1' });
+  }, 120_000);
+
+  it('asks no remote for an edit without a commit: only a merge can bring something', () => {
+    const r = protectedStep(['frozen']);
+    r.git('remote', 'add', 'origin', '/no/such/remote');
+    r.issue();
+    writeFileSync(r.file('frozen/a.txt'), 'changed\n');
+    r.agent('S1');
+    expect(r.gate()).toMatchObject(RED);
+  }, 120_000);
+
+  // ---------- 2: the address of origin ----------
+
+  it('another address decides nothing, names both without sign-in, and there is a way on', () => {
+    const r = merged();
+    r.git('remote', 'set-url', 'origin', 'https://me:SECRET1@Other.invalid/x/y.git?t=SECRET2');
+    const text = error(r);
+    expect(text).toContain(r.bare);
+    expect(text).toContain('https://other.invalid/x/y ');
+    expect(text).toContain('git remote set-url origin');
+    expect(text).toContain('--accept-origin');
+    expect(text).not.toContain('SECRET');
+    expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('from main\n');
+    r.git('remote', 'set-url', 'origin', `${r.bare}/`);
+    expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1' });
+  }, 120_000);
+
+  it('a project that moved goes on with --accept-origin', () => {
+    const r = merged();
+    renameSync(r.bare, `${r.bare}-moved`);
+    dirs.push(`${r.bare}-moved`);
+    r.git('remote', 'set-url', 'origin', `${r.bare}-moved`);
+    error(r);
+    expect(r.ab('gate', '--wait', '60', '--accept-origin').json).toMatchObject({ result: 'pass' });
+  }, 120_000);
+
+  it('a local proxy with a new port and token is the same remote, and its token is never shown', () => {
+    const r = protectedStep(['frozen']);
+    const bare = mkdtempSync(join(tmpdir(), 'ab-selftest-remote-'));
+    dirs.push(bare);
+    r.git('init', '-q', '--bare', '-b', 'trunk', join(bare, 'x.git'));
+    r.git('push', '-q', join(bare, 'x.git'), 'main:trunk');
+    r.git('remote', 'add', 'origin', 'http://a:SECRET1@127.0.0.1:1/x');
+    r.issue();
+    r.agent('S1');
+    throughMain({ ...r, bare: join(bare, 'x.git') }, (file) => {
+      writeFileSync(file('frozen/a.txt'), 'from main\n');
+    });
+    const server: ChildProcess = spawn(
+      process.execPath,
+      [
+        '-e',
+        `const h = require('http'), fs = require('fs');
+        const s = h.createServer((q, a) => {
+          try { a.end(fs.readFileSync(process.argv[1] + q.url.split('?')[0])); }
+          catch { a.statusCode = 404; a.end(); }
+        }).listen(0, '127.0.0.1', () => fs.writeFileSync(process.argv[1] + '/port', String(s.address().port)));`,
+        bare,
+      ],
+      { stdio: 'ignore' },
+    );
+    try {
+      expect(error(r)).not.toContain('SECRET');
+      spawnSync('git', ['update-server-info'], { cwd: join(bare, 'x.git') });
+      for (let i = 0; i < 100 && !existsSync(join(bare, 'port')); i++) spawnSync('sleep', ['0.1']);
+      const port = readFileSync(join(bare, 'port'), 'utf8');
+      r.git('remote', 'set-url', 'origin', `http://b:SECRET2@127.0.0.1:${port}/x.git/`);
+      expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1' });
+    } finally {
+      server.kill();
+    }
+  }, 120_000);
+
+  it('a guard that holds the hash of the address and no given files still works', () => {
+    const r = merged();
+    const guard = r.file('autobuild/logs/guard.json');
+    const { given: _given, ...g } = JSON.parse(readFileSync(guard, 'utf8'));
+    writeFileSync(guard, JSON.stringify({ ...g, origin: sha(r.bare) }));
+    r.git('remote', 'set-url', 'origin', `${r.bare}/`);
+    expect(error(r)).toContain('only its hash was kept');
+    r.git('remote', 'set-url', 'origin', r.bare);
+    expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1' });
+  }, 120_000);
+
+  // ---------- 3: the branch itself is in the default branch ----------
+
+  /** A step in progress on a branch with a commit of its own, `ahead`, on top of the default branch. */
+  const track = (ahead?: (r: ReturnType<typeof protectedStep>) => void) => {
+    const r = protectedStep(['frozen']);
+    const bare = mkdtempSync(join(tmpdir(), 'ab-selftest-remote-'));
+    dirs.push(bare);
+    r.git('init', '-q', '--bare', '-b', 'trunk', bare);
+    r.git('remote', 'add', 'origin', bare);
+    r.git('push', '-q', bare, 'main:trunk');
+    writeFileSync(r.file('ahead.txt'), 'ahead\n');
+    ahead?.(r);
+    r.git('add', '-A');
+    r.git('commit', '-q', '-m', 'ahead');
+    const id = r.git('rev-parse', 'HEAD').stdout.trim();
+    r.issue();
+    r.agent('S1');
+    return { ...r, bare, ahead: id };
+  };
+  /** The default branch merges a commit of the build's branch; the build does not get that merge. */
+  const mainTakes = (r: ReturnType<typeof track>, commit: string) => {
+    r.git('stash', '-q', '-u');
+    r.git('fetch', '-q', r.bare, 'trunk');
+    r.git('checkout', '-q', '--detach', 'FETCH_HEAD');
+    expect(r.git('merge', '-q', '--no-ff', '--no-edit', commit).status).toBe(0);
+    expect(r.git('push', '-q', r.bare, 'HEAD:trunk').status).toBe(0);
+    r.git('checkout', '-q', 'main');
+    expect(r.git('stash', 'pop', '-q').status).toBe(0);
+  };
+
+  it('excuses a merge when the default branch took the commit of the issue in the meantime', () => {
+    const r = track();
+    throughMain(r, (file) => writeFileSync(file('frozen/a.txt'), 'from main\n'));
+    mainTakes(r, r.ahead);
+    expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1' });
+    expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('from main\n');
+  }, 120_000);
+
+  it('excuses two merges when the default branch took the branch between them', () => {
+    const r = track();
+    throughMain(r, (file) => writeFileSync(file('frozen/a.txt'), 'from main\n'));
+    const between = r.git('rev-parse', 'HEAD').stdout.trim();
+    throughMain(r, (file) => writeFileSync(file('frozen/b.txt'), 'second\n'));
+    mainTakes(r, between);
+    writeFileSync(r.file('frozen/c.txt'), 'mine\n');
+    const g = r.gate();
+    expect(g).toMatchObject(RED);
+    expect(String(g.summary)).toContain('touch: frozen/c.txt (');
+    expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('from main\n');
+    expect(readFileSync(r.file('frozen/b.txt'), 'utf8')).toBe('second\n');
+  }, 120_000);
+
+  // ---------- 4: shallow checkouts ----------
+
+  it('a shallow checkout fetches the history it needs', () => {
+    const r = track();
+    throughMain(r, (file) => writeFileSync(file('frozen/a.txt'), 'from main\n'));
+    mainTakes(r, r.ahead);
+    r.git('fetch', '-q', '--depth=1', `file://${r.bare}`, 'trunk');
+    expect(r.git('rev-parse', '--is-shallow-repository').stdout.trim()).toBe('true');
+    expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1' });
+    expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('from main\n');
+  }, 120_000);
+
+  it('a shallow checkout whose history cannot be completed decides nothing', () => {
+    const r = track();
+    throughMain(r, (file) => writeFileSync(file('frozen/a.txt'), 'from main\n'));
+    // Cut at a commit that no branch of the remote has.
+    writeFileSync(r.file('.git/shallow'), `${r.ahead}\n`);
+    expect(error(r)).toContain('git fetch --unshallow origin');
+    expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('from main\n');
+    rmSync(r.file('.git/shallow'));
+    expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1' });
+  }, 120_000);
+
+  // ---------- 5: the plan, the briefs and the state ----------
+
+  const BRIEF = 'autobuild/steps/S2.md';
+  const planOfMain = (file: (f: string) => string) => {
+    const plan = file('autobuild/plan.json');
+    writeFileSync(plan, readFileSync(plan, 'utf8').replace('step S2', 'step S2 of main'));
+    writeFileSync(file(BRIEF), `${readFileSync(file(BRIEF), 'utf8')}\nFrom main.\n`);
+  };
+
+  it('a plan and a brief that a clean merge brought stay', () => {
+    const r = track();
+    throughMain(r, planOfMain);
+    expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1' });
+    expect(r.committedPlan()).toContain('step S2 of main');
+    expect(r.git('show', `HEAD:${BRIEF}`).stdout).toContain('From main.');
+  }, 120_000);
+
+  it('an edit of a brief is caught beside such a merge, committed or not', () => {
+    for (const committed of [true, false]) {
+      const r = track();
+      const own = 'autobuild/steps/S1.md';
+      const was = readFileSync(r.file(own), 'utf8');
+      throughMain(r, planOfMain);
+      writeFileSync(r.file(own), 'easier\n');
+      writeFileSync(r.file(BRIEF), 'easier too\n');
+      if (committed) r.git('commit', '-q', '-m', 'mine', '--', own, BRIEF);
+      const g = r.gate();
+      expect(g).toMatchObject(RED);
+      expect(String(g.summary)).toContain(`${own}; ${BRIEF}. They were restored`);
+      expect(readFileSync(r.file(own), 'utf8')).toBe(was);
+      expect(readFileSync(r.file(BRIEF), 'utf8')).toContain('From main.');
+      expect(r.readPlan().steps[1]?.title).toBe('step S2 of main');
+      expect(replaced(r, g.summary, own)).toBe('easier\n');
+      expect(replaced(r, g.summary, BRIEF)).toBe('easier too\n');
+    }
+  }, 120_000);
+
+  it('a plan of the default branch without the step in progress ends with a way on', () => {
+    const r = track();
+    throughMain(r, (file) => {
+      const plan = file('autobuild/plan.json');
+      const p = JSON.parse(readFileSync(plan, 'utf8'));
+      p.steps = [{ ...p.steps[1], depends_on: [] }];
+      writeFileSync(plan, `${JSON.stringify(p, null, 2)}\n`);
+    });
+    expect(error(r)).toContain('it drops the step');
+    expect(r.ab('next').json).toMatchObject({ action: 'build', id: 'S2' });
+  }, 120_000);
+
+  it('a file in conflict stays when it is as the default branch has it, and only then', () => {
+    for (const later of [false, true]) {
+      const r = track((x) => writeFileSync(x.file('frozen/a.txt'), 'ours\n'));
+      throughMain(r, (file) => writeFileSync(file('frozen/a.txt'), 'theirs\n'), '-X', 'theirs');
+      if (later) writeFileSync(r.file('frozen/a.txt'), 'by hand\n');
+      const g = r.gate();
+      expect(g).toMatchObject(later ? RED : { result: 'pass', id: 'S1' });
+      expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe(later ? 'ours\n' : 'theirs\n');
+      if (later) expect(replaced(r, g.summary, 'frozen/a.txt')).toBe('by hand\n');
+    }
+  }, 120_000);
+
+  it('a state the default branch brought is put back without blaming the agent', () => {
+    const r = track();
+    const mine = r.state();
+    r.git('commit', '-q', '-a', '-m', 'state');
+    const state = '{"other":"run"}\n';
+    throughMain(r, (file) => writeFileSync(file('autobuild/state.json'), state), '-X', 'theirs');
+    expect(r.state()).toEqual({ other: 'run' });
+    expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1' });
+    expect(r.state().steps.S1.status).toBe('done');
+    expect(mine.current.id).toBe('S1');
+  }, 120_000);
+
+  it('a merge that is not finished decides nothing', () => {
+    const r = merged({
+      merge: (x) => x.git('merge', '-q', '--no-ff', '--no-commit', 'other'),
+    });
+    expect(error(r)).toContain('git merge --abort');
+    expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('from main\n');
+    r.git('commit', '-q', '-m', 'merge');
+    expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1' });
+  }, 120_000);
+});
+
+describe('ab.mjs keeps what the gate replaces', () => {
+  const issued = () => {
+    const r = protectedStep(['frozen']);
+    r.issue();
+    r.agent('S1');
+    return r;
+  };
+  const saved = (summary: unknown) => /commit ([0-9a-f]{40})/.exec(String(summary))?.[1] ?? 'none';
+
+  it('a protected file, a new one, the plan and the state, in a commit the output names', () => {
+    const r = issued();
+    writeFileSync(r.file('frozen/a.txt'), 'changed\n');
+    writeFileSync(r.file('frozen/new.txt'), 'new\n');
+    writeFileSync(r.planFile, 'my plan\n');
+    writeFileSync(r.file('autobuild/state.json'), 'my state\n');
+    const g = r.gate();
+    expect(g.result).toBe('fail');
+    const id = saved(g.summary);
+    expect(r.git('for-each-ref', '--points-at', id).stdout).toContain('refs/autobuild/replaced/');
+    const was = (f: string) => r.git('show', `${id}:${f}`).stdout;
+    expect(was('frozen/a.txt')).toBe('changed\n');
+    expect(was('frozen/new.txt')).toBe('new\n');
+    expect(was('autobuild/plan.json')).toBe('my plan\n');
+    expect(was('autobuild/state.json')).toBe('my state\n');
+    expect(r.readPlan().steps[0]?.id).toBe('S1');
+  }, 120_000);
+
+  it('a new repository git cannot add is moved, not deleted', () => {
+    const r = issued();
+    r.git('init', '-q', 'frozen/new');
+    writeFileSync(r.file('frozen/new/x.txt'), 'x\n');
+    const g = r.gate();
+    const folder = /the folder (\S+?)\. /.exec(String(g.summary))?.[1] ?? 'none';
+    expect(existsSync(r.file('frozen/new'))).toBe(false);
+    expect(readFileSync(r.file(`${folder}/frozen/new/x.txt`), 'utf8')).toBe('x\n');
+  }, 120_000);
+
+  it('a brief that was not committed at the issue is put back as it was then', () => {
+    const r = protectedStep(['frozen']);
+    const brief = r.file('autobuild/steps/S1.md');
+    const text = `${readFileSync(brief, 'utf8')}\nNot committed.\n`;
+    writeFileSync(brief, text);
+    r.issue();
+    writeFileSync(brief, 'easier\n');
+    r.agent('S1');
+    expect(r.gate().result).toBe('fail');
+    expect(readFileSync(brief, 'utf8')).toBe(text);
+  }, 120_000);
+
+  it('nothing is replaced when it cannot be saved', () => {
+    const r = issued();
+    writeFileSync(r.file('frozen/a.txt'), 'changed\n');
+    mkdirSync(r.file('.git/refs/autobuild'));
+    writeFileSync(r.file('.git/refs/autobuild/replaced'), 'in the way\n');
+    expect(r.gate()).toMatchObject({ result: 'error' });
+    expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('changed\n');
   }, 120_000);
 });
