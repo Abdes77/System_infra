@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016VpDmkVzyDBEM6K7ZZEBwp",
   "lean": true,
-  "current": {
-    "id": "TS10BS13",
-    "phase": "review",
-    "attempt": 1,
-    "base": "f885ee6f74f1aaf8413005d1090df1ce3a619937",
-    "issued": false,
-    "issued_at": "2026-12-24T05:53:22Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS10BS01": {
       "status": "done",
@@ -106,8 +97,12 @@
       "review": "applied"
     },
     "TS10BS13": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T07:50:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS10BS14": {
       "status": "todo",
@@ -296,5 +291,6 @@
     "TS10BS36"
   ],
   "watchdog": "trig_01XGAMALkeciT2pgLJJo4RUY",
-  "runner_started_at": "2026-12-23T00:09:32Z"
+  "runner_started_at": "2026-12-23T00:09:32Z",
+  "reason": "account pause until 29 Dec 16:00 UTC (chain A, 24 Dec 07:12); before TS10BS14: merge main, and correct TS10BS13/15 because an index on left() is never used under row security (reports/TS10BS13.md)"
 }
