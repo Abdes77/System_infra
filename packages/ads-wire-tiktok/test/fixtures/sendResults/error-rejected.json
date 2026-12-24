@@ -1,0 +1,104 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1737172488964097",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "Code and meaning from the page of return codes; the message is made up."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "conversionId": "crm:7500000000000000001",
+    "results": [
+      {
+        "key": "evt10000000000000000000000000000",
+        "kind": "won",
+        "at": "2026-12-21T10:15:30.500Z",
+        "valueMinor": 1250050,
+        "currency": "USD",
+        "clickIds": {},
+        "platformLeadId": "7300000000000000001",
+        "email": " ALICE_abc@gmail.com ",
+        "phone": "(+1)2133734253",
+        "consent": "granted"
+      },
+      {
+        "key": "evt20000000000000000000000000000",
+        "kind": "won",
+        "at": "2026-11-24T14:59:59Z",
+        "valueMinor": 1250050,
+        "currency": "USD",
+        "clickIds": {},
+        "platformLeadId": "7300000000000000002",
+        "email": " ALICE_abc@gmail.com ",
+        "phone": "(+1)2133734253",
+        "consent": "granted"
+      },
+      {
+        "key": "evt30000000000000000000000000000",
+        "kind": "won",
+        "at": "2026-12-22T15:00:01Z",
+        "valueMinor": 1250050,
+        "currency": "USD",
+        "clickIds": {},
+        "platformLeadId": "7300000000000000003",
+        "email": " ALICE_abc@gmail.com ",
+        "phone": "(+1)2133734253",
+        "consent": "granted"
+      },
+      {
+        "key": "evt40000000000000000000000000000",
+        "kind": "won",
+        "at": "2026-12-21T10:15:30.500Z",
+        "valueMinor": 1250050,
+        "currency": "USD",
+        "clickIds": {
+          "ttclid": "E.C.P.made-up"
+        },
+        "platformLeadId": null,
+        "email": " ALICE_abc@gmail.com ",
+        "phone": "(+1)2133734253",
+        "consent": "granted"
+      },
+      {
+        "key": "evt50000000000000000000000000000",
+        "kind": "won",
+        "at": "2026-12-21T10:15:30.500Z",
+        "valueMinor": 1250050,
+        "currency": "USD",
+        "clickIds": {},
+        "platformLeadId": "7300000000000000005",
+        "email": " ALICE_abc@gmail.com ",
+        "phone": "(+1)2133734253",
+        "consent": "granted"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 40002,
+      "message": "Invalid value for event_source_id",
+      "request_id": "20261222000000000000000000000001",
+      "data": {}
+    }
+  },
+  "error": {
+    "class": "invalid",
+    "code": "40002",
+    "message": "Invalid value for event_source_id",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

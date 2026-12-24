@@ -170,7 +170,7 @@ committed by hand, or never applied, does not pass.
 - The shared lists: `packages/db/src/{tenant-tables,platform-api,contract}.ts`, `packages/db/src/schema/{tenant,platform}.ts`,
   `packages/db/test/{tenant-rows.ts,client-role.extras.json}`, `packages/server/test/isolation-inputs/platform-api.ts`,
   `packages/server/test/isolation/{world.ts,client-functions.test.ts,platform-api.test.ts}`,
-  `packages/server-admin/src/{procedures/delete.ts,restore/outside.ts}` and
+  `packages/server-admin/src/{lifecycle/delete.ts,restore/outside.ts}` (`deleteTenant` moved there from `procedures/delete.ts` in main, T11F) and
   `packages/server-admin/test/export-delete/export-delete.test.ts`. Other tracks add lines there too: add yours, change nothing else.
 
 ## 6. Settled by the plan, where the spec is open or the running tracks differ from it

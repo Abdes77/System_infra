@@ -14,6 +14,7 @@ import {
   logsTestFlag,
   onceForAllProjects,
   pruneFakeInbox,
+  runTogether,
   SETUP_DELETE,
   setLogsFlagOf,
 } from './global-setup.mjs';
@@ -53,6 +54,37 @@ const message = (idempotencyKey: string) => ({
   headers: {},
   idempotencyKey,
   tags: {},
+});
+
+describe('runTogether', () => {
+  const node = (script: string): [string, string[]] => [process.execPath, ['-e', script]];
+
+  it('runs the commands at the same time, waits for all and names each one that failed', async () => {
+    const dir = await inbox();
+    const written: string[] = [];
+    const spy = vi.spyOn(process.stdout, 'write').mockImplementation((text) => {
+      written.push(String(text));
+      return true;
+    });
+    // The first ends only once the second has written its file: one after the other would not end.
+    const file = JSON.stringify(join(dir, 'second'));
+    const first = `const fs = require('node:fs');
+      const t = setInterval(() => {
+        if (fs.existsSync(${file})) { console.log('first'); clearInterval(t); }
+      }, 20);`;
+    const second = `require('node:fs').writeFileSync(${file}, ''); console.log('second')`;
+    try {
+      await runTogether([node(first), node(second)]);
+      expect(written.join('')).toBe('first\nsecond\n');
+      const failing = node(`console.error('why'); process.exit(3)`);
+      await expect(runTogether([failing, node(second)])).rejects.toThrow(
+        /process\.exit\(3\) failed$/,
+      );
+      expect(written.join('')).toBe('first\nsecond\nwhy\nsecond\n');
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
 
 describe('pruneFakeInbox', () => {
@@ -163,7 +195,40 @@ describe('the setup runs once for every project of a process', () => {
     // A later run in the same process (watch mode) does the work again.
     const endC = await setup(project(0));
     expect(runs).toBe(2);
-    endC();
+    await endC();
+  });
+
+  it('ends what the work left for the end once, at the last teardown', async () => {
+    const ended: string[] = [];
+    const setup = onceForAllProjects(async (atEnd: (end: () => Promise<void>) => void) => {
+      atEnd(async () => {
+        ended.push('ended');
+      });
+      return {};
+    }, Symbol('test-setup-end'));
+    const project = { provide: () => {} };
+    const ends = [await setup(project), await setup(project)];
+    await ends[0]?.();
+    expect(ended).toEqual([]);
+    await ends[1]?.();
+    expect(ended).toEqual(['ended']);
+  });
+});
+
+describe('the moved target in the setup', () => {
+  it('was migrated by the setup of this run, both databases, with the files of the test database', () => {
+    const applied = (db: string, kind: string) =>
+      psql(`select name from meta.schema_migrations where kind = ${literal(kind)} order by name`, {
+        db,
+      });
+    const split = process.env.ERP_TEST_ENV === 'split';
+    expect(applied('erp_moved_platform', 'platform')).toBe(
+      applied(split ? 'erp_test_platform' : 'erp_test', 'platform'),
+    );
+    expect(applied('erp_moved_tenant', 'tenant')).toBe(
+      applied(split ? 'erp_test_tenant' : 'erp_test', 'tenant'),
+    );
+    expect(applied('erp_moved_tenant', 'tenant').split('\n').length).toBeGreaterThan(20);
   });
 });
 

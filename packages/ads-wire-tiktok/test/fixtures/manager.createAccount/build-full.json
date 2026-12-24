@@ -1,0 +1,69 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739939020318721",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "payment_portfolio_id is valid only once TikTok has approved several Payment Portfolios."
+  },
+  "ctx": {
+    "accountId": "7100000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "name": "Fjord Dental [mk12345678]",
+    "marker": "mk12345678",
+    "currency": "USD",
+    "timeZone": "America/Chicago",
+    "country": "US",
+    "advertiser": {
+      "legalName": "Fjord Dental LLC",
+      "websiteUrl": "https://fjord-dental.example/",
+      "trade": "29030301",
+      "street": "1 Oak Street",
+      "city": "Austin",
+      "region": "TX",
+      "postalCode": "73301",
+      "phone": "+15125550100"
+    },
+    "identityId": "TT_USER:7200000000000000001",
+    "billingId": "7500000000000000001"
+  },
+  "account": "7100000000000000001",
+  "request": {
+    "method": "POST",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/bc/advertiser/create/",
+    "headers": {
+      "Content-Type": "application/json",
+      "Access-Token": "{{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken"],
+    "body": {
+      "bc_id": "7100000000000000001",
+      "advertiser_info": {
+        "name": "Fjord Dental [mk12345678]",
+        "currency": "USD",
+        "timezone": "America/Chicago",
+        "type": "AUCTION"
+      },
+      "customer_info": {
+        "company": "Fjord Dental LLC",
+        "industry_id": "29030301",
+        "registered_area": "US"
+      },
+      "qualification_info": {
+        "promotion_link": "https://fjord-dental.example/"
+      },
+      "contact_info": {
+        "number": "+15125550100"
+      },
+      "payment_info": {
+        "payment_portfolio_id": "7500000000000000001"
+      }
+    }
+  }
+}

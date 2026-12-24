@@ -72,6 +72,14 @@ const env = {
   // Every process the stack starts (the APIs, and the job worker) renders through the stand-in.
   PDF_RENDERER_URL: `http://127.0.0.1:${PORTS.pdfRenderer}`,
 };
+// The CSV export reads through the reporting copy (design part 32, 2.14): its local stand-in is
+// the client role's own tenant database under the application name `erp_reporting`, which
+// `reportingState` accepts as a copy that is caught up (not in recovery, lag 0).
+if (target === 'dev' || target === 'e2e') {
+  const standIn = new URL(env.CLIENT_TENANT_DATABASE_URL);
+  standIn.searchParams.set('application_name', 'erp_reporting');
+  env.REPORTING_TENANT_DATABASE_URL = standIn.toString();
+}
 
 function step(args) {
   const r = spawnSync('pnpm', args, { cwd: root, env, stdio: 'inherit' });
@@ -117,7 +125,8 @@ function stop(code = 0) {
     for (const c of children) if (c.exitCode === null) c.kill('SIGKILL');
     process.exit(code);
   }, STOP_GRACE_MS).unref();
-  Promise.all(
+  // Each of these only resolves, and the timer above ends the process in any case.
+  void Promise.all(
     children.map((c) => new Promise((r) => (c.exitCode === null ? c.once('exit', r) : r()))),
   ).then(() => process.exit(code));
 }
