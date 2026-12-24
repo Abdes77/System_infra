@@ -1,24 +1,19 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:04:00Z",
   "runner": "01Mqro97f7xdwmHy6DMVQo9i",
   "lean": false,
-  "current": {
-    "id": "TUI05S00",
-    "phase": "review",
-    "attempt": 1,
-    "base": "2c35c2496e2aeaf97cd7535f528e12a0a8e11d02",
-    "issued": false,
-    "issued_at": "2026-12-24T02:28:47Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI05S00": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-24T03:50:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI05S01": {
       "status": "todo",
@@ -191,12 +186,5 @@
   ],
   "watchdog": "trig_01J9FfvZTa6cEg8uXubPjexs",
   "runner_started_at": "2026-12-23T21:04:05Z",
-  "last_failure": {
-    "id": "TUI05S00",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI05S00.md) says:\nThe work is complete; the check `won 260` counts two files that the chain session took out of this step (`e2e/org-units.spec.ts`, `e2e/a11y/org-units.spec.ts`: track TUI02 changes them). Still open besides that: no full `pnpm verify` of this step has ended with exit 0 (see \"Verify\"); it is run again on the tree with main merged in.\n\nWon: 231.6 s\n\nBrowser time before: 250.3 s for the five changed tests\nBrowser time after: 18.7 s for the five changed tests\n\nCause: the wait, not the work. The server keeps a workspace's plan and features for 30 s (`RUNTIME_TTL_MS`, `packages/server/src/middleware/runtime.ts:14`), and each of these tests changed a plan or an override and waited until `me.get` showed it, most of them once there and once back. Of the 250.3 s of the five tests, 226.5 s (90 %) were these waits. The cache is right for the product and was not changed.\n\nAssertions: 58 before, 56 after, and the same 3 calls of `scanBoth` (counted by hand per test, below)\n\n## What is built\n\n- `tools/seed/platform.mjs`: `BASIC_PLAN` (`basic`: `builder`, `core`, `org.units`, not public) and `seedPlan`, taken out of `seedPlatform` unchanged. Only `pnpm seed` makes the plan, never `pnpm seed:platfor",
-    "log": null,
-    "at": "2026-12-24T02:28:31Z"
-  }
+  "reason": "bring in the corrected plan and main before the next step"
 }
