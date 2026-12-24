@@ -444,3 +444,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 03:14 UTC: part 48: order 203 answered (93f668728); a third independent look at the last two rounds is running.
 - 2026-12-24 03:17 UTC: part 48, third look: 182 may land; six points are written in as the last round.
 - 2026-12-24 03:18 UTC: part 48 closed as a design (d412a6926: 14 tracks, 174 steps), last answers on the board; 182 waits in the lane.
+- 2026-12-24 03:59 UTC: TUI04 1 of 22, S02a in review; a step takes about two hours, most of it full verifies: reminded of the shared verify (order 159).
