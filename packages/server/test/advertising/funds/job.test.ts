@@ -4,7 +4,7 @@
  */
 import { getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant } from '@erp/db/testing';
+import { createTestTenant, grantTenantFeature } from '@erp/db/testing';
 import { registeredJobs, registeredSchedules } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
 import type Stripe from 'stripe';
@@ -19,9 +19,19 @@ import {
   saveCharge,
   unsettledVoids,
 } from '../../../src/advertising/funds/charges.ts';
-import type { FundsDeps, FundsPoint } from '../../../src/advertising/funds/deps.ts';
+import {
+  FUNDS_FEATURE,
+  type FundsDeps,
+  type FundsPoint,
+} from '../../../src/advertising/funds/deps.ts';
 import { markVoid } from '../../../src/advertising/funds/invoice.ts';
-import { type JobDeps, registerFundsJobs, runFunds } from '../../../src/advertising/funds/job.ts';
+import {
+  CLOSEOUT_JOB,
+  type JobDeps,
+  registerFundsJobs,
+  runCloseout,
+  runFunds,
+} from '../../../src/advertising/funds/job.ts';
 import { makeRenewal } from '../../../src/advertising/funds/renewal.ts';
 import { setBudget } from '../../../src/advertising/funds/set-budget.ts';
 import { bookSpend } from '../../../src/advertising/funds/spend.ts';
@@ -38,10 +48,13 @@ import {
   fundsRig,
   invoicesAt,
   jobContext,
+  ledgerRows,
   payableNow,
   receivedOf,
+  refundRows,
   START,
   setCustomer,
+  switchOff,
   whileAt,
   withCall,
 } from './support.ts';
@@ -707,5 +720,109 @@ describe('funds job: a replaced charge that was paid', () => {
     expect(await mediaOf(tenant)).toBe(70_000);
     expect(await paymentsOf(tenant)).toBe(2);
     expect(inForce(await fundingOf(tenant.db), rig.now())).toBe(B200);
+  });
+});
+
+describe('funds job: the key comes back', () => {
+  /** To this many days and seconds after the first run without the key, which is at `START`. */
+  const toDay = (days: number, seconds = 0) =>
+    rig.setClock(new Date(START.getTime() + (days * DAY + seconds) * 1000));
+  const closeout = ({ db }: FundsTenant) =>
+    runCloseout({ ...jobContext(db), job: CLOSEOUT_JOB }, rig.deps());
+  const keyBack = ({ tenantId }: FundsTenant) => grantTenantFeature(tenantId, FUNDS_FEATURE);
+  /** The markers in the order booked: which, and on what day after `START`. */
+  const markersOf = async ({ db }: FundsTenant) =>
+    (await ledgerRows(db)).flatMap(([, key]) => {
+      const [, which, at] = /^(key_on|key_off):(.*)$/.exec(String(key)) ?? [];
+      return at ? [[which, (Date.parse(at) - START.getTime()) / (DAY * 1000)]] : [];
+    });
+  /** 100 in force, and the key away since the first run at `START`. */
+  async function away() {
+    const tenant = await started();
+    await switchOff(tenant);
+    await closeout(tenant);
+    expect(await markersOf(tenant)).toEqual([['key_off', 0]]);
+    return tenant;
+  }
+  /** Collection goes on until this day without the key, and ends on it. */
+  async function expectEndOn(tenant: FundsTenant, days: number) {
+    await toDay(days, -1);
+    await closeout(tenant);
+    expect(await fundingOf(tenant.db)).toMatchObject({ renew: true, refundAfter: null });
+    await toDay(days);
+    await closeout(tenant);
+    expect(await fundingOf(tenant.db)).toMatchObject({ renew: false, stoppedAt: rig.now() });
+  }
+
+  it('back on day 3 and away again: the count begins anew', async () => {
+    const tenant = await away();
+    await toDay(3);
+    await keyBack(tenant);
+    await run(tenant);
+    await run(tenant);
+    expect(await markersOf(tenant)).toEqual([
+      ['key_off', 0],
+      ['key_on', 3],
+    ]);
+    await switchOff(tenant);
+    for (const days of [4, 7, 10]) {
+      await toDay(days);
+      await closeout(tenant);
+      expect(await fundingOf(tenant.db)).toMatchObject({ renew: true, budgetMinor: B100 });
+    }
+    await expectEndOn(tenant, 11);
+    expect(await markersOf(tenant)).toEqual([
+      ['key_off', 0],
+      ['key_on', 3],
+      ['key_off', 4],
+    ]);
+  });
+
+  it('a budget set in between begins it anew, though no run saw the key', async () => {
+    const tenant = await away();
+    await toDay(5);
+    await keyBack(tenant);
+    // A lower one makes no charge: the order alone counts.
+    expect(await set(tenant, 15_500)).toMatchObject({ paid: true, chargeMinor: 0 });
+    await switchOff(tenant);
+    await toDay(7);
+    await closeout(tenant);
+    expect(await fundingOf(tenant.db)).toMatchObject({ renew: true, budgetMinor: 15_500 });
+    await expectEndOn(tenant, 12);
+    expect(await markersOf(tenant)).toEqual([['key_off', 0]]);
+  });
+
+  it('back after the end: a new first charge costs less by what is left, and nothing goes back', async () => {
+    const tenant = await away();
+    await expectEndOn(tenant, 7);
+    await toDay(10);
+    await keyBack(tenant);
+    await run(tenant);
+    expect(await markersOf(tenant)).toEqual([
+      ['key_off', 0],
+      ['key_on', 10],
+    ]);
+    // Back alone begins nothing.
+    expect(await fundingOf(tenant.db)).toMatchObject({ renew: false });
+    expect(await set(tenant, B300)).toMatchObject({ paid: true });
+    // Twelve days of December are left.
+    expect(await last(tenant)).toMatchObject({ purpose: 'first', mediaMinor: 36_000 - REST });
+    expect(await fundingOf(tenant.db)).toMatchObject({ renew: true, refundAfter: null });
+    await switchOff(tenant);
+    await toDay(11);
+    await closeout(tenant);
+    await expectEndOn(tenant, 18);
+    expect(await refundRows(tenant.db)).toEqual([]);
+  });
+
+  it('no marker while the key was never away', async () => {
+    const tenant = await started();
+    for (const days of [0, 1, 8]) {
+      await toDay(days);
+      await run(tenant);
+      await closeout(tenant);
+    }
+    expect(await markersOf(tenant)).toEqual([]);
+    expect(await fundingOf(tenant.db)).toMatchObject({ renew: true, budgetMinor: B100 });
   });
 });

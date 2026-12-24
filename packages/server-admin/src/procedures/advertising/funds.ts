@@ -2,10 +2,12 @@
 // fee on advertising money, per plan (`platform.ads_fees`) and per tenant
 // (`tenant.ads_funding.fee_bp_override`). A plan's fee is written by the admin role in one
 // transaction with its `platform.staff_audit` row. A tenant's is a change of that tenant: it goes
-// through `getTenantDb` with a staff actor, leaves the tenant's `audit_log` row with the staff id,
-// and the app writes the `platform.staff_audit` row after it. No charge that exists is touched.
-import { authDb, getTenantDb } from '@erp/db';
+// through `staffTenantDb` (Q12.119), which logs the access in the tenant's `audit_log` first; the
+// change leaves its own row there with the staff id, and the app writes the `platform.staff_audit`
+// row after it. No charge that exists is touched.
+import { authDb } from '@erp/db';
 import { setFeeOverride } from '@erp/server';
+import { staffProcessRole, staffTenantDb } from '../../tenant-access.ts';
 import { impl } from '../base.ts';
 import { PLAN_KEY } from '../plans.ts';
 
@@ -67,7 +69,8 @@ export const feesSetTenant = impl.advertisingFunds.fees.setTenant.handler(
       staffId: context.staff.staffId,
       requestId: context.requestId,
     };
-    await setFeeOverride(getTenantDb(tenantId), actor, feeBp);
+    const db = await staffTenantDb(context, tenantId, 'config_write', staffProcessRole());
+    await setFeeOverride(db, actor, feeBp);
     return { tenantId, feeBp };
   },
 );

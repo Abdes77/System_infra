@@ -6060,6 +6060,14 @@ Choices of the steps:
 - TADYS13d (plan): `funds.get` also answers `refundableMinor`, `nextBudgetMinor` and `nextFrom`, and `funds.list` says of each row whether it is only a marker (`isMarker`), so that no screen calls a row of 0 a correction.
 - TADYS13d (plan): the step written as `TADYS13a` in older reports and notes; it was given a new id when the plan changed after TADYS12, before anybody had built it. TADYS12b and TADYS13c are new.
 - TADYS12b (plan): the open point of TADYS11b (a key taken away and nobody calls `stop`) is settled in favour of the customer's money: the daily job ends collection after 7 days without the key; the step's own lines say how.
+- TADYS12b: a tenant whose feature key stays away for 7 days without a break is stopped by the closing job, as a person would stop it (`windDown`, 30 days), so its money goes back about 37 days after the key went. This replaces the TADYS11b line that such a tenant keeps `renew` and its money until somebody calls `stop`. An alarm to staff was rejected: the money would depend on somebody reading it.
+- TADYS12b: since when the key is away is remembered by ledger rows of 0, `key_off:<time>` and `key_on:<time>` (kind `adjusted`), as `fee_missing` is. The newest is found by the time in the key, then by the id; a marker is known by its key and never by its note, since staff write notes.
+- TADYS12b: the time of a marker, and "7 days over", are taken after the lock is held, so that markers of workers that wait for each other follow one another in time.
+- TADYS12b: the closing job asks for the feature key a second time just before it writes a marker or ends collection. A run may have waited on Stripe since it asked first, and a key that came back meanwhile must not end anything.
+- TADYS12b: `advertising.funds` notes the return of the key as its very first phase, also for a tenant that is stopped by then, so that an error at Stripe never keeps an old count running.
+- TADYS12b: the 7 days are counted exactly, without an allowance for a daily run that comes some seconds early: such a run ends collection a day later, never a moment too soon.
+- TADYS12b: a marker is booked in the ledger's currency, else the funding's. A tenant whose ledger was empty (a budget in force without any payment, or Stripe silent when its first charge was to be voided) is bound to that currency by it, as `fee_missing` does already.
+- TADYS12b: `advertisingFunds.fees.setTenant` opens the tenant through `staffTenantDb` with the access `config_write` (Q12.119, on `main` since the merge), so the tenant's log has one more row for each change of its fee. The guard on `main` refuses a bare `getTenantDb` in a staff procedure.
 
 ## Preview repair for main
 

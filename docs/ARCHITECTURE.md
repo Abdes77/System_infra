@@ -3428,7 +3428,7 @@ was read.
 | `export` | `tenants.export` |
 | `audit_read` | `audit.list` (staff) |
 | `config_read` | `tenantConfig.draftGet`, `versions` |
-| `config_write` | `tenantConfig.draftApply`, `draftDiscard`, `publish`, `rollback` |
+| `config_write` | `tenantConfig.draftApply`, `draftDiscard`, `publish`, `rollback`; `advertisingFunds.fees.setTenant` |
 | `upgrade` | `upgrades.plan`, `apply`, `rollback`; `rollouts.rollback` |
 | `job_retry` | `jobs.retry` |
 | `job_discard` | `jobs.discard` |

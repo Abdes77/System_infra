@@ -2,7 +2,8 @@
  * The jobs of advertising money (track TADY, Q41.518, contract section 10). `advertising.funds`:
  * every 15 minutes it brings the money of a tenant on, whatever died, was lost or came late before
  * it. `advertising.funds-closeout`: once a day the same for a tenant without the feature key, whose
- * runs of the first job the runner leaves out; it finishes and pays back, and charges nothing.
+ * runs of the first job the runner leaves out; it finishes and pays back, and charges nothing. Once
+ * the key has been away for 7 days it ends collection, so that what is left goes back too.
  *
  * It decides nothing by what it remembers: every phase reads what is to be done, and every function
  * it calls decides again under the lock on `ads_funding`. So two workers at once, a kill at any point
@@ -13,7 +14,8 @@
  * does not stop the others; the run then fails with the class of the error, never its text.
  *
  * Audit volume: one row per sync, try and renewal, and one per run while lead finding holds a refund
- * that is due; none for a tenant with nothing to do.
+ * that is due; one when the key goes, comes back or ends collection; none for a tenant with nothing
+ * to do.
  */
 import type { TenantDb } from '@erp/db';
 import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
@@ -30,6 +32,7 @@ import {
 } from './charges.ts';
 import { changeFunds, type FundsDeps, fundsActor, fundsOn } from './deps.ts';
 import { markVoid } from './invoice.ts';
+import { endAfterKeyOff, noteKeyOn } from './key-off.ts';
 import { startFundsPort } from './port.ts';
 import { beginRefunds } from './refund.ts';
 import type { RefundCause } from './refund-rows.ts';
@@ -269,6 +272,17 @@ async function voidUnpaid(run: Run): Promise<void> {
   if (unpaid.length > 0) await run.attempt(() => endUnpaid(run, unpaid, true));
 }
 
+// ---- The feature key: since when it is away ----
+
+const keyIsBack = ({ db, now }: Run): Promise<void> => noteKeyOn(db, now);
+
+/** Ends collection when the key stays away. What is left is then paid back as after any stop. */
+async function endWithoutKey(run: Run): Promise<void> {
+  if (!(await endAfterKeyOff(run.db, run.now, run.deps))) return;
+  await run.deps.at?.('void_marked');
+  await settleVoids(run);
+}
+
 // ---- Phase 3: the next month ----
 
 /** Writes the next budget over when its month has begun; until then `inForce` answers it too. */
@@ -352,8 +366,14 @@ const syncPaidDaily = (run: Run): Promise<void> =>
 
 type Phase = (run: Run) => Promise<void>;
 /** In this order. */
-const PHASES: readonly Phase[] = [syncUnfinished, tryDue, renew, payBack, syncPaid];
-const CLOSEOUT: readonly Phase[] = [syncUnfinished, voidUnpaid, payBack, syncPaidDaily];
+const PHASES: readonly Phase[] = [keyIsBack, syncUnfinished, tryDue, renew, payBack, syncPaid];
+const CLOSEOUT: readonly Phase[] = [
+  syncUnfinished,
+  voidUnpaid,
+  endWithoutKey,
+  payBack,
+  syncPaidDaily,
+];
 
 async function runPhases(
   ctx: JobContext,

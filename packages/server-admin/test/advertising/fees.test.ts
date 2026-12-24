@@ -171,6 +171,28 @@ describe('advertisingFunds.fees', () => {
     expect(await staffAudit(`tenant:${other.tenantId}`)).toEqual([]);
   });
 
+  it('logs the access in the tenant first, as every staff touch of it', async () => {
+    const { tenantId } = await createTestTenant({ planKey: await newPlan() });
+    await ok('setTenant', { tenantId, feeBp: 500 });
+    const rows = await getTenantDb(tenantId, 'admin').read((tx) =>
+      tx.query(
+        `select a.action, a.actor_staff_id, a.detail ->> 'procedure' as procedure
+           from ${AUDIT_LOG_SOURCE} a
+          where a.tenant_id = $1::uuid and a.actor_staff_id is not null order by a.at, a.id`,
+        [tenantId],
+      ),
+    );
+    const by = { actor_staff_id: owner.staffId };
+    expect(rows).toEqual([
+      {
+        action: 'staff_access.config_write',
+        ...by,
+        procedure: 'advertisingFunds.fees.setTenant',
+      },
+      { action: 'advertising.funds.fee_override', ...by, procedure: null },
+    ]);
+  });
+
   it('a charge that exists keeps its fee', async () => {
     const planKey = await newPlan();
     const { tenantId } = await createTestTenant({ planKey });
