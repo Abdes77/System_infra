@@ -657,14 +657,6 @@
    "at": "2026-12-24T09:19:12.772Z"
   },
   {
-   "pr": 207,
-   "what": "The owner's order 372: new order of the groups, priority values only (documents and catalog, no code)",
-   "branch": "claude/fervent-bell-si90zv",
-   "chain": "owner",
-   "deploy": "nothing",
-   "at": "2026-12-24T14:33:10.220Z"
-  },
-  {
    "pr": 208,
    "what": "T15K: tax settings per legal entity, tax registrations and VAT number checks (part 15); feature finance.tax off",
    "branch": "claude/final-build-t15k",
