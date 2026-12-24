@@ -20,9 +20,9 @@ Words used here. A **unit** is the one identifiable thing of part 48. The **show
 
 ### 2.1 The showroom on a company's own website
 
-**D1. The index finds, the record store shows.** `tenant.showroom_units` holds one row per unit that may be shown, with what is needed to search, filter, sort and count. It is a copy in the sense of `docs/contracts/permissions.md` 5.2: keyed by tenant, type and record id, and only ids leave it. Every answer reads the units again through a record store with a **fixed public policy** (`showroomPolicy`, D2), so a unit sold a second ago is not shown even if the index is late. *Rejected:* a published copy per unit for the own website: it would show a price for as long as a job is late; querying the records alone: filters over fields of a pack at 100,000 units need an index of their own.
+**D1. The index finds, the record store shows.** `tenant.showroom_units` holds one row per unit that may be shown, with what is needed to search, filter, sort and count. It is a copy in the sense of `docs/contracts/permissions.md` 5.2: keyed by tenant, type and record id, and only ids, the number of hits, the facets and the order leave it. The index is written only from what `showroomPolicy` returned, so a unit that was never public leaves no trace in a count; a count may lag one job after a sale. That needs one paragraph in the frozen clause 5.2 (section 6). Every answer reads the units again through a record store with a **fixed public policy** (`showroomPolicy`, D2), so a unit sold a second ago is not shown even if the index is late. *Rejected:* a published copy per unit for the own website: it would show a price for as long as a job is late; querying the records alone: filters over fields of a pack at 100,000 units need an index of their own.
 
-**D2. A visitor's rights are written in code, once.** `showroomPolicy(schema, pack)` allows reading of type `unit` where the state is `for_sale` or `reserved`, `on_hold` is false and `holding` is `own` or `consigned`; every field is hidden except the class's `publicFields` of the pack, `title`, `class`, `asked_price`, `for_sale_since`, `state`, `branch`, the pictures and the equipment. Identifier, holder, costs, margin and expected dates of the purchase can never be named by a setting: `publicFields` that contain one of them are refused by `checkPack` and by the policy. No setting, page or query of a visitor changes the policy.
+**D2. A visitor's rights are written in code, once.** `showroomPolicy(schema, packs)` allows reading of type `unit` where the state is `for_sale` or `reserved`, `on_hold` is false and `holding` is `own` or `consigned`; every field is hidden except the class's `publicFields` of the pack, `title`, `class`, `asked_price`, `for_sale_since`, `state`, `branch`, the pictures and the equipment. Identifier, holder, costs, margin and expected dates of the purchase can never be named by a setting: `publicFields` that contain one of them are refused by `checkPack` and by the policy. No setting, page or query of a visitor changes the policy.
 
 **D3. Which units show: all that are for sale, unless the company says otherwise.** Setting `showroom.which`: `all` (default) or `chosen`. Per unit: *always*, *never*, *as the rule says* (`tenant.showroom_choices`). A reserved unit is shown with the word "reserved" and without a way to buy (setting `showroom.reserved`: `show`, default, or `hide`). A sold unit's address answers "This one is no longer for sale" with similar ones and nothing of the unit, not even its title, for 30 days (status 200, not indexed), after that 410.
 
@@ -30,9 +30,9 @@ Words used here. A **unit** is the one identifiable thing of part 48. The **show
 
 **D5. Filters stand in the address.** `?maker=…&price_to=…&sort=…&page=…`: only names the part declares are read, in one fixed order, everything else is ignored. A filtered address can be shared; search engines are given the unfiltered list and every unit's page. With no hit the page says which filter to drop to get some, with the count.
 
-**D6. Kept for 5 seconds, not 60.** Lists and pages of units are `no-store` for the network, as part 45 has it for live data. The server keeps an answer 5 seconds in memory under tenant, site, version, address in its fixed form, and the parts switched on. What is bought or booked is always read again under a lock.
+**D6. Kept for 5 seconds, not 60.** Lists and pages of units are `no-store` for the network, as part 45 has it for live data. The server keeps the ids, the number, the facets and the advice of an answer 5 seconds in memory (units themselves are always read again) under tenant, site, version, address in its fixed form, and the parts switched on. What is bought or booked is always read again under a lock.
 
-**D7. The content comes from the unit, and from part 51's listing when there is one.** Title, facts, equipment, pictures and price are the unit's. A text for the website, a chosen order of pictures and an attachment come from a registered reader, `registerShowroomContent`; part 51 registers its listing for the channel `website`. Until then the unit's own `description` text (a setting names the field) is used. So TSHO1 does not wait for TLST5.
+**D7. The content comes from the unit, and from part 51's listing when there is one.** Title, facts, equipment, pictures and price are the unit's. A text for the website, a chosen order of pictures and an attachment come from a registered reader, `registerShowroomContent`; part 51 registers its listing for the channel `website`. Until then the unit's own `description` text (a setting names a text field that the pack makes public) is used. So TSHO1 does not wait for TLST5.
 
 **D8. A reduced price shows the lowest price of the last 30 days.** A badge or a crossed-out price on a consumer page may not be typed: `was` is computed from part 48's price history as the lowest asked price in the 30 days before the reduction (Directive 98/6/EC, article 6a; whether it covers single second-hand things was not found, so it is kept for all). A campaign cannot show another one.
 
@@ -96,15 +96,15 @@ This is the fork that matters most in this part. The owner's rules: off until th
 
 **D30. The feature key makes the switch visible, nothing more.** `market.trade` in a company's plan shows the page *Trade with other companies* in the settings. With the key and without the consent nothing is shown, listed or fetched. The keys begin with `market.`, which part 48 already refuses in packs, installs and signup links (its section 5). They are not in the lists of what tests (part 43) and automations (part 44) may vary.
 
-**D31. Off is one row, and it is asked by every read.** `market.consent.set { on: false }` calls the platform first: in one transaction the membership is off, listings and wanted lists are withdrawn, open offers and bids are void, running auctions are cancelled, and those concerned get news. Then the consent row is written. If the second part fails, the company is off and the job writes the row later; the other order could say "off" while others still see. No answer of the market is kept in any memory of ours. Deals that are agreed stay agreed: both sides keep what they wrote in their own books. Pictures are served only through the door, so they are gone too.
+**D31. Off is one row, and it is asked by every read.** `market.consent.set { on: false }` calls the platform first: in one transaction the membership is off, listings and wanted lists are withdrawn, open offers and bids are void, running auctions are cancelled, and those concerned get news. Then the consent row is written. If the second part fails, the company is off and the job writes the row later; the other order could say "off" while others still see. No answer of the market is kept in any memory of ours. Deals that are agreed stay agreed: both sides keep what they wrote in their own books, and the two parties still reach that deal, its papers and its news, and nothing else. Pictures are served only through the door, so they are gone too.
 
 **D32. A listing is what a person saw before he pressed.** *Preview* builds the copy from the person's own view of the unit (a field hidden from him is not in it), shows exactly what others will see, and gives its hash; *Publish* sends the hash back and is refused if the copy would differ. The copy has a strict schema (`@erp/market`, `ListingDoc`): words, class, maker, model, year, usage, chosen facts, equipment, condition text, pictures, price, place, from when. **There is no member for an identifier, a cost, a margin, a purchase, a customer, a record id or a note**, and free text is searched for the unit's identifier, telephone numbers and e-mail addresses before it leaves. Pictures are decoded and encoded again without hidden data and stored under keys of the market (`p/market/…`), never as a link to the company's file.
 
 **D33. A change of the unit does not change the listing by itself, with one exception that the company chooses.** *Keep price and pictures in step* (off) sends the same chosen fields again when they change. When the unit is no longer free, the listing is closed (D23). An auction's copy is frozen at its first bid.
 
-**D34. A fixed price is an offer to be accepted.** A buyer sends an offer (at the asked price or another), binding for 48 hours. The seller accepts one. Accepting first holds the unit in the seller's own tenant (part 52); only when that succeeds the platform makes the deal, under the lock of the listing, and all other offers end. There is no "buy at once": it would let a stranger sell the company's unit while its seller is selling it across the desk.
+**D34. A fixed price is an offer to be accepted, and the offer is where a company binds itself.** So a company's own rule for buying is asked there: the right `bid` has a limit in the company's base currency, and with part 49 on an amount above its `buying.amountLimit` (empty counts as nothing) is allowed only to a person who may approve purchases (`registerBindingGate`; the market does not know part 49). The purchase case of a deal is then already covered, for this origin only. A buyer sends an offer (at the asked price or another), binding for 48 hours. The seller accepts one. Accepting first holds the unit in the seller's own tenant (part 52); only when that succeeds the platform makes the deal, under the lock of the listing, and all other offers end. There is no "buy at once": it would let a stranger sell the company's unit while its seller is selling it across the desk.
 
-**D35. An auction holds its unit from start to end.** Rules in `@erp/market`: start, end, start price, a secret reserve ("reached" or "not yet reached" is shown), steps by a table or fixed, and extension: a bid in the last two minutes moves the end to two minutes after it, at most 60 times. The database's clock, read after the listing's row is locked, decides whether a bid is in time. A bid is binding and cannot be taken back. The end is the time, not a job: a listing whose time is over takes no bid, whoever looks first after it closes it (`market_auction_close`, which can be called by anybody and any number of times), and the seller's job does it if nobody looks. At or above the reserve the highest bid is a deal; below it the unit is free again.
+**D35. An auction holds its unit from start to end.** Rules in `@erp/market`: start, end, start price, a secret reserve ("reached" or "not yet reached" is shown), steps by a table or fixed, and extension: a bid in the last two minutes moves the end to two minutes after it, at most 60 times. The database's clock, read after the rows are locked (own membership, listing, auction, in this order), decides whether a bid is in time. A bid is binding and cannot be taken back. The end is the time, not a job: a listing whose time is over takes no bid, whoever looks first after it closes it (`market_auction_close`, which can be called by anybody and any number of times), and the seller's job does it if nobody looks. Whatever ends things at once (off, a stop, a deletion) first closes the auctions that are already over, so a winner cannot step out after the end. A bid whose answer was lost is asked for by its key and never sent again later. At or above the reserve the highest bid is a deal; below it the unit is free again.
 
 **D36. One deal per listing, one settlement per deal.** `platform.market_deals` has a unique key on the listing. Each company settles in its own tenant, by its own job, with a key made from the deal: the seller gets a sale with a draft invoice (part 52), the buyer a purchase case that is agreed (part 49). Nothing is posted by itself. Both get the same confirmation document with the same hash, each other's legal details, and the buyer now gets the identifier and the full facts. The buyer pays the seller directly. **No fee**: the calculation of a fee exists as data with the value nothing, it is written into the deal, and nothing charges it (C56-1).
 
@@ -126,6 +126,8 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | --- | --- | --- | --- | --- |
 | tenant 5600 | `tenant.showroom_units` | `type_id`, `unit_id` (key), `slug` (unique, never used again), `state`, `class_key`, `maker_norm`, `model_norm`, `model_year`, `price_minor`, `currency`, `usage_amount`, `branch_id`, `facets jsonb` (keys of the pack's filters), `words tsvector`, `first_shown_at`, `gone_at`, `rev` | restore | TSHO1 |
 | tenant 5601 | `tenant.showroom_choices` | `unit_id`, `show` (`rule`, `always`, `never`), `online` (`rule`, `yes`, `no`), `by`, `at` | restore | TSHO1 |
+| tenant 5602 | `tenant.showroom_pictures` | the public sizes of a unit's pictures, made by a job, served at `/_s/u/…` only while the unit is shown | restore | TSHO1 |
+| tenant 5603 | `tenant.showroom_signs` | `unit_id`, `layout`, `price_minor`, `currency`, `printed_at`, `by` | keep | TSHO8 |
 | tenant 5604 | `tenant.showroom_campaigns` | `id`, `name`, `badge` (language maps), `text`, `units` (`{ ids }` or `{ filter }`), `starts_at`, `ends_at`, `page_key`, `state` | restore | TSHO2 |
 | tenant 5605 | `tenant.showroom_alerts` | `id`, `email`, `kind` (`price`, `search`), `unit_id`, `search jsonb`, `language`, `token_hash`, `state` (`waiting`, `on`, `ended`), `last_price_minor`, `sent_at`, `expires_at` | keep | TSHO2 |
 | tenant 5607 | `tenant.showroom_uploads` | pictures a visitor sent before he pressed *Send*: `id`, `ticket_id`, `file_id`, `state`, `expires_at` (1 day) | transient | TSHO3 |
@@ -136,10 +138,11 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | tenant 5615, 5616 | columns: `because` on `tenant.payment_refunds` with a guard, `online_pay` on `tenant.showroom_choices` | D19, D18 | as the tables | TSHO5 |
 | tenant 5613 | `tenant.online_order_events` | `order_id`, `seq`, `from`, `to`, `at`, `by_kind`, `key`; insert only | keep | TSHO5 |
 | tenant 5618 | `tenant.showroom_embeds` | `id`, `key` (unique), `site_id`, `origins text[]`, `what` (`list`, `campaign`, `offer_unit`), `settings`, `on` | restore | TSHO9 |
+| tenant 5619 | `tenant.showroom_embed_seen` | embed, named address, day; nothing about visitors | keep | TSHO9 |
 | platform 5620 | `platform.market_members` | `tenant_id` (key), `ref`, `trade_on`, `trade_consent`, `trade_at`, `public_on`, `public_consent`, `public_at`, `private_on`, `private_consent`, `private_at`, `terms_version`, `terms_until`, `stopped_at`, `stopped_reason`, `profile jsonb`, `rev`; the trigger of D29 | keep | TSHO7 |
 | platform 5621 | `platform.market_listings` | `id`, `tenant_id`, `ref`, `kind` (`price`, `auction`), `doc`, `sha256`, the columns searched (`class_key`, `maker_norm`, `model_norm`, `model_year`, `usage_amount`, `usage_measure`, `price_minor`, `currency`, `price_eur_minor`, `country`, `region`, `words`), `show_name`, `public`, `state` (`live`, `held`, `agreed`, `withdrawn`, `ended`, `cancelled`), `why`, `unit_mark` (D42), `published_at`, `until`, `rev` | keep | TSHO7 |
 | platform 5621 | `platform.market_pictures` | `listing_id`, `n`, `key`, `widths`, `sha256` | keep | TSHO7 |
-| platform 5622 | `platform.market_offers` | `id`, `listing_id`, `buyer`, `bidder_no`, `amount_minor`, `currency`, `message`, `state` (`open`, `accepted`, `declined`, `taken_back`, `expired`, `void`), `until`, `key`, `at` | keep | TSHO7 |
+| platform 5622 | `platform.market_offers` | `id`, `listing_id`, `buyer`, `bidder_no`, `amount_minor`, `currency`, `message`, `state` (`open`, `accepted`, `declined`, `taken_back`, `outbid`, `expired`, `void`), `until`, `key`, `at` | keep | TSHO7 |
 | platform 5622 | `platform.market_deals` | `id`, `listing_id` (unique), `seller`, `buyer`, `how` (`offer`, `auction`), `amount_minor`, `currency`, `price_tax`, `terms jsonb`, `sha256`, `fee_minor` (0), `state` (`agreed`, `handed_over`, `done`, `cancelled`, `disputed`), `seller_state`, `buyer_state`, `agreed_at` | keep | TSHO7 |
 | platform 5623 | `platform.market_news` | `seq`, `tenant_id`, `kind`, `listing_id`, `offer_id`, `deal_id`, `wanted_id`, `at`; deleted after 30 days | keep | TSHO7 |
 | platform 5623 | `platform.market_wanted` | `id`, `tenant_id`, `ref`, `doc`, the columns matched, `state`, `until` | keep | TSHO7 |
@@ -173,7 +176,7 @@ Pure code: `packages/showroom` (`@erp/showroom`): `ShowroomUnit`, the grammar of
 
 ```ts
 // packages/server/src/showroom/index.ts : everything a visitor sees comes through these
-showroomPolicy(schema: SchemaView, pack: IndustryPack | null): AccessPolicy;                       // D2
+showroomPolicy(schema: SchemaView, packs: readonly IndustryPack[]): AccessPolicy;                 // D2; which facts a class shows is a mapper after it
 showroomList(db, i: { siteId: string | null; filters: Filters; sort: Sort; page: number }): Promise<{ units: ShowroomCard[]; total: number; facets: Facet[]; advice: Advice[] }>;
 showroomUnit(db, i: { siteId; slug: string }): Promise<{ state: 'here'; unit: ShowroomUnit; similar: ShowroomCard[] } | { state: 'left'; similar: ShowroomCard[] } | { state: 'gone' } | null>;
 showroomByIds(db, ids: string[] /* <= 50 */): Promise<ShowroomCard[]>;
@@ -184,12 +187,13 @@ SitePage.item?: { source: string };   registerItemSource(key, { find(site, slug,
 SiteLoader.load(site, section, language, request?: { query: ReadonlyMap<string, string> });         // only names the part lists in `query`
 ```
 
-- **The index** is kept by the job `showroom.index { unitId }` on `record.created|updated|deleted` of type `unit`, `unit.state.changed`, `unit.price.changed`, `unit.hold.changed`; a nightly job compares counts and repairs. Not in the index is never an error for a visitor.
+- **The index** is kept by the job `showroom.index { unitId }` on `record.created|updated|deleted` of type `unit`, `unit.state.changed`, `unit.price.changed`, `unit.hold.changed`, `unit.hold.opened`, `unit.hold.decided`; a nightly job compares counts and repairs. Not in the index is never an error for a visitor.
 - **Parts of a site**: `stock` (list, filters, count; variants `grid`, `rows`), `unit` (gallery, facts, price, monthly cost, equipment, similar, questions; the form of TWS8 with the unit's id as a hidden answer the server checks), `stock_teaser` (3 to 12 units on any page). TSHO2 adds `campaign`, `favourites`, `compare`; TSHO3 `offer_unit`; TSHO5 `order_unit`; TSHO11 `service_booking`. All work without a script, except the heart.
+- **Into a site** the pages come with `showroom.pages.add` (always): a new version with the pages *stock* and *unit*, which needs its yes like every version.
 - **Structured data**: `Product` with `Offer`; the pack's section may name one of a closed list of `schema.org` types.
 - **Monthly cost**: `publicFinancing` (TFIN1), only while `financing.public` is on; when its answer is `disclosure_unverified` nothing is shown. With a figure the texts of the country pack stand beside it (a warning about the cost of borrowing is required with it; read only in a summary, TFIN1 checks the text itself).
 - **Section `showroom` of a pack** (`packages/industry-packs/src/sections/showroom.ts`): `filters` (field keys, at most 12), `card` (at most 4 facts), `groups` of facts, `similar` (fields compared), `schemaType`, `questions` (language maps), `sign` (facts on a sign). Neutral default: class, maker, model, year, usage, price, branch.
-- **Procedures**: `showroom.settings.get`/`.set` (`config.edit.data`; read, always), `showroom.units.list` (what shows and why not; read), `showroom.units.choose` (write), `showroom.campaigns.*` (write), `showroom.embeds.*` (`customize`; always), `showroom.signs.print` (`read` of the unit; read), `showroom.designs.apply` (makes a version; `customize`; always).
+- **Procedures**: `showroom.settings.get`/`.set` (`config.edit.data`; read, always), `showroom.units.list` (what shows and why not; read), `showroom.units.choose` (write), `showroom.campaigns.*` (write), `showroom.embeds.*` (`customize`; always), `showroom.signs.preview`, `.list` (read), `.print` (`read` of the unit; write: it notes the price on the sign), `showroom.designs.apply` (makes a version; `customize`; always).
 - **Signs** (TSHO8): `packages/print` gets three layouts (A4, A5, label) with title, facts, price, `was` (D8), monthly cost with its texts, and a QR code of `showroomAddress`. Without a site there is no code and the screen says why. A sign carries the price of the moment and the time of printing; a unit whose price changed after its last sign is marked in the list.
 
 ### 4.2 Selling to us (TSHO3)
@@ -262,21 +266,21 @@ Every function: `security definer`, fixed `search_path`, ids checked against the
 
 ### 4.7 Auctions (TSHO14)
 
-`market.auctions.plan { listingId, startsAt, endsAt, start, reserve?, steps }` (always; at least 1 hour and at most 14 days long), `.cancel` (before the first bid without a reason, after it with one that the bidders read), `.state { ref }` (read: highest amount, number of bids, reached or not, the time of the platform, the end, "you are the highest"), `.bid { ref, amount, commandId }` (always; action `bid`). `platform_api.market_bid` locks the auction's row, reads `clock_timestamp()`, then checks: open, in time, both members, not the seller, at least the next step, currency; writes the offer, the new highest, the new end; news to the one outbid and to the seller. The page asks `.state` every 3 seconds in the last 10 minutes, else every 15; there is no live connection in the platform and none is built.
+`market.auctions.plan { listingId, startsAt, endsAt, start, reserve?, steps }` (always; at least 1 hour and at most 14 days long), `.cancel` (before the first bid without a reason, after it with one that the bidders read), `.state { ref }` (read: highest amount, number of bids, reached or not, the time of the platform, the end, "you are the highest"), `.bid { ref, amount, commandId }` (always; action `bid`). `platform_api.market_bid` locks the auction's row, reads `clock_timestamp()`, then checks: open, in time, both members, not the seller, at least the next step, currency; writes the offer, the new highest, the new end; news to the one outbid; to the seller at the first bid, when the reserve is reached and at the end. The page asks `.state` every 3 seconds in the last 10 minutes, else every 15; there is no live connection in the platform and none is built.
 
 A person who is a member of the seller's company and bids for another is not refused (that would tell who sells) but noted for staff.
 
 ### 4.8 Settling (TSHO15)
 
-`market.deals.*` and the job `market.settle { dealId }` on each side, started by its own news:
+A unit of another legal entity than the one in the profile is refused at publishing. `market.deals.*` and the job `market.settle { dealId }` on each side, started by its own news:
 
 | Seller's company | Buyer's company |
 | --- | --- |
 | customer: found by registration number, else made from the buyer's profile | supplier: the same from the seller's profile |
-| `openSaleInChange` (origin `market_deal`), hold turned into the sale's; draft invoice by part 52's way, tax by the documents that exist | purchase case in the state `agreed` (12, A56-49-2), identifier and facts from the paper `handover`, transport asked for with part 50 when it is on |
-| the confirmation as a PDF on the sale | the same file, same hash, on the case |
+| `openSaleInChange` (origin `market_deal`), hold turned into the sale's; draft invoice by part 52's way, tax by the documents that exist | purchase case in the state `agreed` (12, A56-49-2); identifier and facts are completed from the paper `handover`; transport is a button once the unit is on its way (part 50) |
+| the confirmation, made as a PDF once and kept with the deal, on the sale | the same file, same hash, on the case |
 
-`handed_over` is said by the seller, `done` by the buyer or 14 days later. *Cancel* needs both; one side can say *there is a problem* (`disputed`, 4.9). Nothing is ever booked twice: each side's rows have the key `market_deal:<id>`.
+`handed_over` is said by the seller, `done` by the buyer or 14 days later. A side without the module it needs (part 49 or 52) reads "settle by hand", with *Settle now* once it has it; the other side goes on. *Cancel* needs both; the seller's sale was won at once, so part 52 asks a person to undo it, and a unit already on its way or taken in is given back by a person too. One side can say *there is a problem* (`disputed`, 4.9). Nothing is ever booked twice: each side's rows have the key `market_deal:<id>`.
 
 ### 4.9 Moderation (TSHO17), the public side (TSHO6), private sellers (TSHO16)
 
@@ -328,8 +332,9 @@ What changes: for the first time a company sees something of another one, on pur
 | --- | --- | --- | --- |
 | `docs/contracts/tenancy.md` 3 (functions) | the table gets the functions `market_*`, with one paragraph: "They hold what companies published for each other. None returns a tenant id except `market_news_tenants` (scheduler) and `market_enquiry_target` (one caller)" | D24 | TSHO7, 14 to 17, 6 |
 | `docs/contracts/tenancy.md`, deviations | a trigger on `platform.market_members` judges by the session's role | D29 | TSHO7 |
+| `docs/contracts/permissions.md` 5.2 | one paragraph: the showroom's index may give a visitor numbers, facets and an order, because it holds only what the public policy returned | D1 | TSHO1 |
 | `docs/contracts/permissions.md` 5.2 | one paragraph: a listing published to other companies is not a copy in the sense of this clause but a document its company released; it may hold only what its publisher could read; it is never joined, searched or counted with records | D32, D39 | TSHO7 |
-| `docs/contracts/permissions.md` 6.1, 6.2 | importers of the system policy: `showroom/`, `market/`, `online-orders/`, `work/outside.ts` | | each |
+| `docs/contracts/permissions.md` 6.1, 6.2 | importers of the system policy: `market/`, `online-orders/`, `work/outside.ts` | | each |
 | `CLAUDE.md`, Data | one line: "What companies show each other is a published copy in `platform.market_*`, reached only through `packages/server/src/market/door.ts`." | | TSHO7 |
 
 Each with its line in `docs/DECISIONS.md` and an independent review. `packages/site` is not frozen; its strict page schema grows by `item`.
@@ -382,6 +387,7 @@ Suites: `pnpm accept:run --only showroom,market --strict`, `pnpm test:e2e`, `pnp
 showroomAddress(db, unitId): Promise<string | null>;                      // parts 51, 57, 58: the page of a unit
 showroomList, showroomUnit, showroomByIds;                                 // for anything a visitor sees; nobody else reads units for visitors
 registerShowroomContent(read);                                             // part 51
+registerShowroomSheet(read);                                               // part 52, TSAL3: the condition sheet
 registerItemSource(key, source);                                           // any part with one page per thing
 registerUnitChannel({ key, title, keepsOn?, close(c: JobContext, i: { unitId; ref }): Promise<'closed' | 'again'>, state }); openUnitChannel(c, …); unitChannels(ctx, unitId);   // part 51 (TLST6)
 freeWorkTimes, bookWork;                                                   // packages/server/src/work/outside.ts
@@ -402,7 +408,7 @@ freeWorkTimes, bookWork;                                                   // pa
 | TSHO1 | Units on the company's website: index, search, page | TIP3, TIP11, TFIN1, TWS1, TWS8 | 18 |
 | TSHO13 | One register of channels: sold in one, closed in all | TSAL1, TIP14 | 8 |
 | TSHO2 | Campaigns, favourites, comparing, alerts, complete designs | TSHO1 | 13 |
-| TSHO8 | Signs with price and code | TSHO1 | 6 |
+| TSHO8 | Signs with price and code | TSHO1 | 7 |
 | TSHO9 | The showroom in a website built elsewhere | TSHO1 | 8 |
 | TSHO3 | Visitors offer their unit with photos, and a range of its value | TWS8, TBUY2 | 14 |
 | TSHO10 | The chat knows the stock; figures per unit and search | TSHO1, TWS13, TWS17 | 13 |
@@ -436,10 +442,11 @@ freeWorkTimes, bookWork;                                                   // pa
 | A56-52-5 | TSAL13 | `askCheckInChange`, event `customer.check.decided` | agreed; the company may still tick "checked by hand" |
 | A56-52-6 | TSAL20 | enquiries from marketplaces and from the public marketplace get the channel `marketplace` in the inbox | agreed; until then an enquiry is a lead without that word |
 | A56-49-1 | TBUY1 | `openCase` with `unitsJobChange`-like context, sources `website` and `partner` | TSHO3's first step adds it |
-| A56-49-2 | TBUY1 | a case that begins `agreed`, with seller company, price, terms' hash and origin | TSHO15's first step adds it |
+| A56-49-2 | TBUY1 | `openAgreedCase`, `completeAgreedCase` (the identifier once, later), `endAgreedCase`, for the origin `market_deal` only; its approval gate treats this origin as covered (D34) | TSHO15 adds them, reviewed as money |
 | A56-51-1 | TLST6 | registers each outside marketplace with `registerUnitChannel` | channels: website, market |
 | A56-51-2 | TLST5 | `registerShowroomContent` for its channel `website` | the unit's own text |
-| A56-45-1 | TWS1 | the query of a request reaches a loader; a page with a source; a header rule per route | TSHO1's and TSHO9's steps add them, with TWS1's tests unchanged |
+| A56-45-1 | TWS1 | the query of a request reaches a loader; a page with a source (the strict page schema, `changes.ts` and `check/rules.ts` of `@erp/site`); a framed route for `/_s/embed/` only | TSHO1's and TSHO9's steps add them, with TWS1's tests unchanged |
+| A56-52-8 | TSAL3 | registers `publicConditionSheet` with `registerShowroomSheet(read)` | the unit's page has no condition sheet |
 | A56-45-2 | TWS9 | `refundWhole` (D19) | TSHO5 adds it, reviewed as money |
 | A56-45-3 | TWS10 | its withdrawal page takes other kinds of order (`registerWithdrawal`) | TSHO5 adds it |
 | A56-53-1 | TFIN6 | `requestAdvanceInChange` beside `requestAdvance` | TSHO5 takes the inside out, tests of TFIN6 unchanged |
