@@ -23,6 +23,9 @@ const OWNER_BY_DEFINITION: readonly string[] = [
   'tenants.restore',
   'design.manage',
   'totals.manage',
+  'experiments.read',
+  'experiments.manage',
+  'experiments.limits',
 ];
 
 const EIGHT = [

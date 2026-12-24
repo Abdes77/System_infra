@@ -61,6 +61,16 @@ describe('collectGrounds', () => {
     expect(collector.result()).toEqual({ grounds: { deal: ['a'] }, overflow: true });
   });
 
+  it('says whether rows fit without noting them', () => {
+    const g = collectGrounds(2);
+    g.add(rows(DEAL, 0, 1));
+    expect(g.fits([...rows(DEAL, 0, 2), ...rows(DEAL, 1, 1)])).toBe(true);
+    expect(g.fits(rows(DEAL, 0, 3))).toBe(false);
+    expect(g.result()).toEqual({ grounds: { [DEAL]: [`${DEAL}-0`] }, overflow: false });
+    g.markOverflow();
+    expect(g.fits([])).toBe(false);
+  });
+
   it('takes its own bound', () => {
     const g = collectGrounds(2);
     g.add(rows(DEAL, 0, 3));
