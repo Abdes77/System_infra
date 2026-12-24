@@ -4613,8 +4613,9 @@ Shares of the places kept by the import's three rules, release 2026-12-16.0 (`do
 Not verified: a real bucket (speed, checksums, ranges, lists, deletes); a hosted database and the migrations there; a
 real release imported whole; a kill during an upload to S3 or within one lot of removals; a read over https that
 hangs; Norway's register, which was never called; the workflow on a GitHub runner, its memory and disk there; the
-memory the reader uses, which nobody measured. Paging through a whole country was timed only by the review of
-TLFCS17, on the index of the size of the US with 40 ms a read: up to about 330 ms a page.
+memory the reader uses, which nobody measured. Paging in a search of a whole country was timed only by the review of
+TLFCS17, once and for its first 40 pages, on the index of the size of the US with 40 ms a read: up to about 330 ms a
+page.
 
 Left to the chain session: the merge into `main` and its gate; the line for
 `autobuild/UI_DEFERRED.md` (the staff page of the catalogue and of the changes). Owner lines are in

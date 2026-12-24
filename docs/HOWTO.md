@@ -1668,7 +1668,8 @@ For a value of lead finding that holds for all tenants (`packages/server-admin/s
    line the change is listed and cannot be undone. `finder.changes.list` and `undo` then work for it with no further
    code.
 4. A new permission follows "Add a staff permission". A new procedure also goes into the lists of
-   `packages/server-admin/test/coverage.test.ts` and `test/gate/gate.test.ts`.
+   `packages/server-admin/test/gate/gate.test.ts` and `test/overrides/no-record-data.test.ts`, and one that only reads
+   into `READ_ONLY_PROCEDURES` (`packages/server-admin/src/audit.ts`).
 5. Tests as in `packages/server-admin/test/finder/`: the undo, `changed_since`, a second undo, a role without the
    permission. A test that commits rows in `platform.finder_catalogues` or `platform.finder_changes` of `erp_test`
    holds the lock of `packages/db/test/finder-catalogue.ts`, briefly; better roll the transaction back.

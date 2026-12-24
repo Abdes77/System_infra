@@ -7869,12 +7869,12 @@ Keys are `p/finder/places/<release>/<country>/<file>.json.gz`, gzip JSON, at mos
 
 **Reading** (`reader.ts`, `area.ts`, `page.ts`, `files.ts`). `createCatalogueReader` gives `release`, `count`,
 `page` and `describePlace`; `catalogueReader()` is the one reader of a process. It keeps at most 8 files and 32 MiB
-unpacked in memory, under key and hash, and nothing of who asked. A file whose hash or content does not fit is
-refused. The release in use is asked anew by every call.
+of unpacked text (what the parsed objects take was not measured), under key and hash, and nothing of who asked. A
+file whose hash or content does not fit is refused. The release in use is asked anew by every call.
 
 - `count` reads the index and the parts it needs, never a square. It is an **upper limit**, exact only for a country,
-  region or city with no category, or one that has none beneath it (the cases are in the comment of
-  `createCatalogueReader`). It is never lower than what `page` gives.
+  region, city or postal prefix of at most 3 characters alone, with no category or one that has none
+  beneath it (the cases are in the comment of `createCatalogueReader`). It is never lower than what `page` gives.
 - `page` walks the squares of the search in the order of SHA-256 of salt and square name, so two salts start in
   different places. A page ends at 500 places, or when the call has asked for 8 files and read a square. **It can be
   empty and still have a `next`.** The cursor (base64url, at most 1,000 characters) holds the release, a hash of

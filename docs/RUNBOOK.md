@@ -2249,48 +2249,61 @@ The workflow `finder-catalogue` imports by itself on the 24th of each month once
 (`docs/HUMAN_TODO.md`, 39.TLFC-1). It never puts a release into use.
 
 **Import by hand.** `gh workflow run finder-catalogue.yml -f release=latest` (from `main` only; also
-`-f countries=SE,FI`; the workflow always adds `--if-new`). Or on a machine with about 6 GB of memory and 12 GB of free disk: set `APP_ENV=production`,
-`FINDER_S3_BUCKET`, `FINDER_S3_ACCESS_KEY_ID`, `FINDER_S3_SECRET_ACCESS_KEY` (and `FINDER_S3_REGION` outside
-`eu-central-1`), and `MIGRATOR_PLATFORM_DATABASE_URL` and `MIGRATOR_TENANT_DATABASE_URL` both to the direct address
-(no pooler). Then:
+`-f countries=SE,FI`; the workflow always adds `--if-new`). Or in a checkout after `pnpm install`, on a machine with
+internet access, about 6 GB of memory and 12 GB of free disk: set `APP_ENV=production`, `FINDER_S3_BUCKET`,
+`FINDER_S3_ACCESS_KEY_ID`, `FINDER_S3_SECRET_ACCESS_KEY` (and `FINDER_S3_REGION` outside `eu-central-1`), and
+`MIGRATOR_PLATFORM_DATABASE_URL` and `MIGRATOR_TENANT_DATABASE_URL` both to the direct address of `erp_migrator` (no
+pooler). Then:
 
-`pnpm finder:import --release latest --report finder-report.md`
+`pnpm finder:import --release latest --if-new --report finder-report.md`
 
 - **One bucket belongs to one database. Never let two databases share a bucket**: each would remove or rewrite files
   the other has in use. The command refuses a bucket together with a local database, and (unless `--dry-run`) a
   hosted database without a bucket. It cannot tell two hosted databases apart.
 - `--dry-run` reads and counts and writes nothing. `--if-new` does nothing for a release that is already `ready`,
-  in use or was. `--countries SE,FI` imports some countries; runs add up.
+  in use or was. Without it a `ready` release is imported again and cannot be put into use until that ends; one that
+  is in use, or was and has its files, is refused. `--countries SE,FI` imports some countries; runs add up.
 - Stopped or failed: run the same command again. It goes on and skips the files already there.
-- `another import or clean is running`: wait for it.
+- `another import or clean is running`: wait for it. `failed with 42P01`: the database lacks migration `3900`.
 - A file of the release that DuckDB cannot read is tried 3 times; this can take about 52 minutes before the error
   names it. The workflow ends after 300 minutes.
 
 **Read the report** (the command prints it; a workflow run shows it in its summary).
 
 - `ready: it can be put in use`: done. `importing: ... not ready`: countries are missing, or files are not as they
-  were written. Run again. **Missing countries alone end with exit code 0**, so read the report.
+  were written. Run again, without `--countries` or with the missing ones. **Missing countries alone end with exit
+  code 0**, so read the report.
 - `ATTENTION:` lines: `<country> is not finished` or `did not finish` (run again); `<country>: <file> is missing` or
   `changed` (run again; it sends them); `the import failed: <why>` (fix the cause, run again);
-  `<country> has no place in this release` and `the dataset <name> is unknown` (do not put the release into use
-  before you know why; a dataset is taken only when `tools/finder/datasets.json` says so).
+  `the dataset <name> is unknown` (its rows were left out, and the release can be `ready` all the same: do not put it
+  into use before you know why; a dataset is taken only when `tools/finder/datasets.json` says so).
+- A country without any place stops an import (`the import failed: ... has no place in ...`), and running it again
+  does not help; a dry run only says `<country> has no place in this release`.
 
-**Put it into use.** There is no page yet: call the staff procedures on the admin app's API with a staff session.
+**Put it into use.** There is no page yet: call the staff procedures on the admin app's API with a staff session. Each
+is a `POST` to `/api/rpc/` and its name with slashes, the input under `json`. Signed in to the admin app, in the
+browser's console:
+
+`await (await fetch('/api/rpc/finder/catalogue/list', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ json: {} }) })).json()`
+
 `finder.catalogue.list` must show the release as `ready`. Then `finder.catalogue.activate` with `release` and a
 `reason` of 3 to 500 characters (`advertising.manage`). Every tenant reads it from the next call. `not_ready`: it is
 still importing or its files are gone. `changed_since`: somebody else switched; list again.
 
 **Go back to the one before.** Call `finder.catalogue.activate` with the earlier release (state `old`), or take the
-switch's `id` from `finder.changes.list` and call `finder.changes.undo` with `id` and `reason`. Undo answers
-`changed_since` when another release is in use by now, `not_undoable` when the earlier one's files were removed.
+switch's `id` from `finder.changes.list` and call `finder.changes.undo` with `id` and `reason` (3 to 500 characters;
+it needs `advertising.manage` too). Undo answers `already_undone` the second time, `changed_since` when
+another release is in use by now, `not_undoable` when the earlier one's files were removed.
 Undoing the first switch ever leaves no release in use.
 
 **Clean.** `pnpm finder:import --clean --dry-run` says what would go; without `--dry-run` it removes. By hand it
 needs the same variables; or `gh workflow run finder-catalogue.yml -f clean=true`. The release in use, the one in
-use before it and newer imports stay. A removed release can only be imported anew.
+use before it and newer imports stay. A removed release can only be imported anew: by hand and without `--if-new`,
+which skips it (so the workflow does too), and only while Overture still offers it (60 days).
 
 **`catalogue_missing`** from the reader means: no release is in use, there is no file store, or a file of the release
 in use is not there or is not the right one. Check `finder.catalogue.list`; go back to the one before if it has its
-files. **In production a missing file usually shows as `store_failed` instead**: the app's key may not list, so S3
+files, else import another release and put that into use (the one in use cannot be imported anew).
+**In production a missing file usually shows as `store_failed` instead**: the app's key may not list, so S3
 answers 403. It answers 404, and so `catalogue_missing`, only to a key with `ListBucket`. Do not give the app that
 right for this.
