@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T02:40:31Z",
   "runner": "01Mqro97y8AxoRG6GdPWfC89",
   "lean": true,
@@ -9,8 +9,8 @@
     "phase": "build",
     "attempt": 3,
     "base": "b33e818aaa2d20b8974516a4f4f63f34251da362",
-    "issued": false,
-    "issued_at": "2026-12-24T16:22:36Z",
+    "issued": true,
+    "issued_at": "2026-12-24T16:24:01Z",
     "idle": 0
   },
   "steps": {
@@ -188,6 +188,5 @@
     "summary": "\"node autobuild/steps/timps1-gate.mjs fences\" exited with code 1 (twice in a row). Last output:\npackages/server/src/intake/sources is track TIMPV1's: this track makes nothing there",
     "log": "autobuild/logs/TIMPS1S08.build.2.log",
     "at": "2026-12-24T16:23:44Z"
-  },
-  "reason": "a check of S08 and a sentence of its brief are wrong"
+  }
 }
