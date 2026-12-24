@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:42:10Z",
   "runner": "016VpDmmKVEQPWmQ7FxHwkrQ",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI04S01b",
+    "phase": "build",
+    "attempt": 1,
+    "base": "b6c9733e9caef2a6e34a6f3d93171fa8ba5e1286",
+    "issued": true,
+    "issued_at": "2026-12-24T10:28:33Z"
+  },
   "steps": {
     "TUI04S01": {
       "status": "done",
@@ -109,6 +116,10 @@
     "TUI04S19": {
       "status": "todo",
       "attempts": 0
+    },
+    "TUI04S01b": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -137,5 +148,6 @@
     "TUI04S19"
   ],
   "watchdog": "trig_01SL9F8wnUjjzdjaFN2cjiJo",
-  "runner_started_at": "2026-12-23T21:42:22Z"
+  "runner_started_at": "2026-12-23T21:42:22Z",
+  "reason": "account pause until 29 December 16:00 UTC; S01b half built, see autobuild/handoff/TUI04.md"
 }
