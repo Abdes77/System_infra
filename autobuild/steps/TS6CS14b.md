@@ -15,10 +15,12 @@ one test of the split run. Main was merged again since. Use the first run's meas
    packages/jobs/test/registry-databases.test.ts packages/server/test/isolation/registry-worker.test.ts`, step `TS6CS08`),
    `backup-registry` (`pnpm test tools/backup/test/registry.test.ts`, step `TS6CS12`). Leave out what a step that was not built would have
    made (`autobuild/state.json`). Each timeout is at least 1.5 times its measured wall time.
-2. **Room, before the strict run.** First the K1 run of the common file (section 1): it also gives K1's time. main runs K1 faster since 0f71ee65 (about 191 s there): give `kpi:k1`, `S097:kpi:k1` and `S099:kpi:k1` at least 1.5 times what it takes now. No case is left out or skipped for time.
-   The caps (core 12,600 s, with extras 16,200 s) never move; read both sums first (main before this merge: core 12,600, all 16,120, so there is no core room at all). Core room comes only from core suites, by the rule of
-   autobuild/CHAIN.md, "Room in the acceptance time budget". What the first run measured (seconds taken, old limit -> its limit): `rehearse:split` 288.4, 600 -> 450; `kpi:jobs` 332.1, 600 -> 500;
-   `kpi:fleet` 52.3, 130 -> 90; `kpi:ai` 19.8, 120 -> 40; `signin:takeover` 20.1, 75 -> 40; `signin:routes` 8.9, `signin:existing-sessions` 9.2, `signin:library-facts` 9.6, 75 -> 25 (see the ids in the file). Lower only as many as are needed.
+2. **Room, before the strict run.** First the K1 run of the common file (section 1): it also gives K1's time. K1 took 289 s on this machine on the merged code against main's limit of 240 s: give `kpi:k1`, `S097:kpi:k1` and `S099:kpi:k1` at least 1.5 times what it takes now (about 434 s). No case is left out or skipped for time.
+   The caps (core 12,600 s, with extras 16,200 s) never move. The sums now are core 12,600 (full) and all 16,120, so about 314 s of core and 742 s in all are needed, less the 80 s that are free. Core room comes only from core suites, by the rule of
+   autobuild/CHAIN.md, "Room in the acceptance time budget". What the first run measured (seconds taken, limit now -> its limit): core `rehearse:split` 288.4, 600 -> 450; `kpi:jobs` 332.1, 600 -> 500 (TS6CS14a made it a few seconds longer);
+   `kpi:fleet` 52.3, 100 -> 90; `kpi:ai` 19.8, 60 -> 40; `signin:takeover` 20.1, 75 -> 40; the suites of sign-in routes 8.9, existing sessions 9.2 and library facts 9.6, 75 -> 25 (ids in the file): about 475 s. Extras: S093 puck 9.5, 120 -> 40;
+   S095 csv 25.7, 60 -> 50; S096 ai 48.1, 120 -> 80; S099 search 17.5, 120 -> 40; S099 contract 22.8, 120 -> 40: 290 s. Lower only as many as are needed, and record a new time for each. The line `TS6CS14:` of the first run is not in
+   docs/DECISIONS.md any more or tells limits that are not in the file: your line says it replaces it.
    `kpi:k1:selftest` (300 s) runs the isolation folder five times and cannot pass in its limit, on main neither: leave its limit, do not run it, and put main's entry of docs/acceptance/suites.json where it is; it is a finding for the keeper. Run
    each one you lower with `pnpm accept:run --only <ids>`, keep its timeout at least 1.5 times its wall time, never touch `minPassed`, nor `test:split` in any way. The
    measurements stand in the report and one line in docs/DECISIONS.md. `suites` compares every changed or new timeout with the recorded time.
@@ -61,7 +63,7 @@ The browser suite (`pnpm test:e2e`) runs at the track's closing; this track chan
 
 - `node autobuild/steps/ts6c-checks.mjs fullrun TS6CS14b`, `suites`, `split`, `accepted` and `report TS6CS14b` pass; `node tools/checks/kpi-log.mjs KDB9` exits 0
 - the report has: `Whole suite:` (files, tests, failures, time); `Readings:` with one line per KPI K1 to K7 and KDB9 (reading, target, verdict); `Before
-  (main):` with the values of K1 to K7 at the commit that `node autobuild/steps/ts6c-checks.mjs base` prints, as numbers (main's 4258035c0: K1 0, K2 100, K3 59.9 ms, K4 0, K5 6.11 s, K6 76.7 ms and 319.73 KB, K7 100; compare with the file); `Worse than main:` naming every KPI whose reading is worse, with the reason you see, or `none`;
+  (main):` with the values of K1 to K7 at the commit that `node autobuild/steps/ts6c-checks.mjs base` prints, as numbers (main's 3dc414200: K1 0, K2 100, K3 57.2 ms, K4 0, K5 7.86 s, K6 102.9 ms and 331.26 KB, K7 100; compare with the file); `Worse than main:` naming every KPI whose reading is worse, with the reason you see, or `none`;
   `Not verified:` (Neon really suspending; the hosted copy job); `Deploy:` in one line: every variable a process needs to start (expected: none), every
   start-up check (none), every migration (platform 3020 to 3023, and later ones)
 - and `K1 run:`; `Split run:` with the failed tests by name, each beside the one of the nine it is, or `none`; the line `Verify: exit 0`

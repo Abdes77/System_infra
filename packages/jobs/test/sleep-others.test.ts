@@ -523,6 +523,34 @@ describe('the drain pass', () => {
     },
   );
 
+  // Both passes of one call of the route, one after the other, each over its part of the queues.
+  it('sleep-drain-pair: the two passes of a minute keep one watch: the second knows what the first claimed, and its sleep keeps the first away', async () => {
+    const scheduled = { scheduleNames: ['sleeptest.waits'] };
+    const first = { ...scheduled, queues: ['interactive', 'automation', 'bulk', 'pdf'] } as const;
+    const second = { ...scheduled, queues: ['webhooks'] } as const;
+    // The schedule that may wait runs once after the opening, in the pass that serves its queue.
+    expect(await drain(first)).toMatchObject({ ran: true, jobs: 1 });
+    expect(await drain(second)).toMatchObject({ ran: true, jobs: 0 });
+    for (const minutes of [1, 5]) {
+      await pass(minutes * MINUTE);
+      expect(await drain(first)).toMatchObject({ ran: true, jobs: 0 });
+      expect(await drain(second)).toMatchObject({ ran: true, jobs: 0 });
+    }
+    expect(slept()).toBe(0);
+    // Eleven minutes on the schedule is due by the database, and the pass over `webhooks` comes
+    // first. It does not claim what the other pass claimed, so no job waits and it may sleep.
+    await pass(5 * MINUTE);
+    expect(await drain(second)).toMatchObject({ ran: true, jobs: 0 });
+    const [waiting] = await at.inY<{ n: number }>(
+      `select count(*)::int as n from pgboss.job where state in ('created', 'retry', 'active')`,
+    );
+    expect([ran('scheduled'), waiting?.n, slept()]).toEqual([1, 0, 1]);
+    // The other pass reads that note and leaves the database alone, without a connection.
+    const before = { opened: toY.opened(), bytes: toY.bytes() };
+    expect(await drain(first)).toMatchObject({ ran: false });
+    expect({ opened: toY.opened(), bytes: toY.bytes() }).toEqual(before);
+  });
+
   it('a schedule that may wait is not claimed again by the next pass, by the clock of the product too', async () => {
     // Without the seam `now` a claim is later than the start of its pass.
     const { now: _, ...real } = { ...passOptions(), scheduleNames: ['sleeptest.waits'] };

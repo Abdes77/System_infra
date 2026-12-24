@@ -56,7 +56,7 @@ to. *Asleep*: nothing queries the database, so its host suspends it.
 - "The gate also runs" names long suites the gate runs for you: do not run them, unless the gate failed on one. K1 is the exception, below.
 - **K1.** `pnpm kpi:k1` deletes the report of its run, so nobody learns which case failed. The builder of a step whose "Done when" names the
   line `K1 run:` therefore runs the folder itself once, when the work is complete, with nothing beside it (about 240 s; tool timeout 600,000 ms):
-  `mkdir -p .tmp; ERP_CONTRACT=1 pnpm exec vitest run packages/server/test/isolation --reporter=json --outputFile=.tmp/k1-<step>.json > .tmp/k1-<step>.log 2>&1`
+  `mkdir -p .tmp; ERP_CONTRACT=1 pnpm exec vitest run --config tools/kpi/k1.vitest.config.ts --reporter=json --outputFile=.tmp/k1-<step>.json > .tmp/k1-<step>.log 2>&1`
   and reports `K1 run: <cases> cases, <failed> failed`, then file, name and first line of the message of **every** failed case. A failed isolation
   assertion is never called flaky, nor run again until it passes: repair it, or `STATUS: BLOCKED`. Only a case that ended at its time limit (the message
   says so) may be run once more, its file alone; it is named all the same.

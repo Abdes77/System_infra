@@ -10,9 +10,9 @@ to the code: check each statement against the file it describes.
   60 s list; `dispatch_endpoint` and why `erp_dispatch` still reaches no platform database; `database_tenants` and its index; the
   touch (`database_touch`, once a minute, after the commit, kept alive with `waitUntil`); the sleep rule with its four times, `mayWait`,
   the switch `jobs.sleep`, the note `jobs.sleep:<kind>:<id>` and `jobs.serves:<kind>`, and who reads them; what still wakes a database (the health pass every 15 minutes, the hourly loops, the
-  nightly copy; the design said hourly; main's three schedules that run once a day; the rollout gate; the GitHub job `generated-migrations`, hourly, for each tenant database whose migrator URL it is given, today `main` only;
+  nightly copy; the design said hourly; main's six schedules that run once a day (the three of TS6CmergeMain.md and `sso.domains.recheck`, `webhooks.cleanup`, `assistant.files.sweep`), `api_keys.audit` hourly where the feature `api.keys` is on; the rollout gate; the GitHub job `generated-migrations`, hourly, for each tenant database whose migrator URL it is given, today `main` only;
   a staff member who opens a tenant's data, since `staffTenantDb` writes a log row first; a standby, whose watcher looks every 60 s and whose copy stays connected, so a database with a standby is never really suspended: read in the code, not tried), that the expiry of the change feed (`feed-expire`) leaves a sleeping one alone and what that does to the lifetime of its rows, how long
-  a `mayWait` schedule can really wait (about 70 minutes; the line in HOWTO says an hour), and which feature keeps one awake (`inbox.email.poll`); `databaseCapacityTick`;
+  a `mayWait` schedule can really wait (about 70 minutes; the line in HOWTO says an hour), and which features keep one awake (`inbox.email.poll`, and `schedule.calendars` every 5 minutes); that the client side asks for the work of all five client queues, whichever the lane or pass serves, because the cron route makes two passes (`webhooks` has its own), and that without a worker and with many awake databases the first pass can use its time every minute, so the pass over `webhooks` is not reached (finding TS6C-M2-1): a worker must run before many databases are registered; say this in the RUNBOOK too; `databaseCapacityTick`;
   `BACKUP_DATABASES=registry`. One added sentence in section 20.7 that points there; one in section 20.8: schedules ask
   `database_tenants`, and `sweep_tenants`, which the text there names, is only the fallback before migration `3022`; a row each for `database_tenants`, `database_touch` and
   `dispatch_endpoint` in the table of narrow functions (the one with `sweep_tenants(after, limit)`); one sentence where TS6A says that a pool pushed out gets 5 s: it gets the transaction limit of the process.
@@ -30,7 +30,7 @@ to the code: check each statement against the file it describes.
   tried; TS7C owns the rest); a dead worker of a sleeping database that nobody writes to is reported after about 65 minutes at the latest, one that is written to about 5 minutes after the first write;
   a variable that names a retired database or a restored copy: no worker serves it, but `/ready` still reads its queue figures, so remove the variable.
   The rule of main that the credential of `erp_backup` never goes into a hosting project stays in the text on the copy job.
-- Places on the merged tree: ARCHITECTURE 20.7 (about line 4248), 20.8 (4281), the table of narrow functions (324), "ended with 5 s" (815); HOWTO "Until TS6C the worker reaches only" (1850).
+- Places on the merged tree: ARCHITECTURE 20.7 (about line 4631), 20.8 (4664), the table of narrow functions (352), "ended with 5 s" (850); HOWTO "Until TS6C the worker reaches only" (2041); RUNBOOK "Rotate DATABASE_SECRET_KEYS" (2543).
 - `docs/HUMAN_TODO.md`: once databases are registered: `BACKUP_DATABASES=registry`, `BACKUP_PLATFORM_URL`, `DATABASE_SECRET_KEYS` in
   the copy job (its secrets, never a hosting project: the parameters `PlatformSecretArn` and `DatabaseKeysSecretArn` of the template), the command that proves it (`pnpm backup:verify --registry` the next
   morning), and that the platform and `main` are copied twice while they are one database. A second line: sleeping stays off until the workers and the
@@ -59,7 +59,7 @@ to the code: check each statement against the file it describes.
 
 - `node autobuild/steps/ts6c-checks.mjs docs` and `node tools/checks/report.mjs` pass; `node tools/verify.mjs --only check` exits 0
 - the report has `Shared documents:` (each file and section) and `For the chain session:` (the `Deploy:` line; screens for
-  `autobuild/UI_DEFERRED.md` or `none`; and, only when `Independent review:` in autobuild/reports/TS6CS13.review.md or in TS6CmergeMain.review.md does not name Fable, one line for the whole track in the form of `autobuild/FABLE_OWED.md`, else `Fable owed: none`: `| TS6C | TS6CS01, TS6CS06, TS6CS07 |
+  `autobuild/UI_DEFERRED.md` or `none`; and, only when `Independent review:` in autobuild/reports/TS6CS13.review.md, TS6CmergeMain.review.md or TS6CmergeMain2.review.md does not name Fable, one line for the whole track in the form of `autobuild/FABLE_OWED.md`, else `Fable owed: none`: `| TS6C | TS6CS01, TS6CS06, TS6CS07 |
   independent review (section 12) of the functions database_tenants, database_touch and dispatch_endpoint, of the path of the sealed dispatch
   credential in registry.ts, and of the filter that keeps restored copies away from the queue; done on Opus at high | <commits of the three steps> |`)
 - under `For the chain session:` also a line for track TS7B: the tests that prove that jobs and the nightly copy reach a database only the registry knows
