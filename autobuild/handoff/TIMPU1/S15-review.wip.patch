@@ -1,0 +1,946 @@
+diff --git a/packages/intake-docs/src/process/clock.ts b/packages/intake-docs/src/process/clock.ts
+index fbde8fbc5..27bdf2088 100644
+--- a/packages/intake-docs/src/process/clock.ts
++++ b/packages/intake-docs/src/process/clock.ts
+@@ -18,16 +18,20 @@ const LATER_MS = 1_000;
+ /** The longest time a timer holds; a longer one would run out at once. */
+ const MAX_MS = 2 ** 31 - 1;
+ const TIMERS = ['setTimeout', 'setInterval', 'setImmediate'] as const;
++/** V8 settles what these give by itself, and Node calls no hook then. pdf.js waits for one. */
++const COMPILERS = ['compile', 'instantiate', 'compileStreaming', 'instantiateStreaming'] as const;
+ 
+ interface Limits {
+   maxPageMs: number;
+   maxMs: number;
+ }
+ export interface Clock {
+-  /** A job begins: `maxMs` and the first `maxPageMs` run. */
+-  begin(limits: Limits): void;
++  /** A job begins: `maxMs` and the first `maxPageMs` run. Waited for, like `page`: the time of a
++   * script that runs already cannot be lengthened, so a page that follows starts in a fresh one, with
++   * the window this reset gives it (else a long page would run under the window of the page before). */
++  begin(limits: Limits): Promise<void>;
+   /** `maxPageMs` runs again. */
+-  page(): void;
++  page(): Promise<void>;
+   /** The job is over. What it left running has one more `maxPageMs`. */
+   end(): void;
+ }
+@@ -39,7 +43,7 @@ type Below = Record<'_kill' | '_tickCallback', (...given: number[]) => unknown>;
+ export function startClock(): Clock {
+   const { _kill: kill, _tickCallback: runWhatWaits } = process as unknown as Below;
+   const later = setTimeout;
+-  const { pid } = process;
++  const { nextTick, pid } = process;
+   // Not `exit`, which runs JavaScript, and not `abort`, which may leave a core file with the document.
+   const die = (): void => {
+     kill(pid, 9);
+@@ -77,7 +81,14 @@ export function startClock(): Clock {
+       isInside = false;
+     }
+   }
+-  const hook = createHook({ after: () => inside() });
++  // What a timer set going has run with it already, so the hook after it has nothing to do.
++  let hasRun = false;
++  const hook = createHook({
++    after() {
++      if (hasRun) hasRun = false;
++      else inside();
++    },
++  });
+   // Node also calls a hook after each step of each promise, which made reading a fifth slower. Its
+   // own hooks can say no to that; a Node without the sign is slower and as right.
+   for (const sign of Object.getOwnPropertySymbols(hook)) {
+@@ -85,22 +96,44 @@ export function startClock(): Clock {
+   }
+   hook.enable();
+   for (const name of TIMERS) {
+-    const set = globalThis[name] as (work: () => void, ms?: number) => unknown;
+-    const bounded = (work: (...given: unknown[]) => void, ms?: number, ...given: unknown[]) =>
+-      set(() => inside(() => work(...given)), ms);
++    const set = globalThis[name] as (work: () => void, ms?: unknown) => unknown;
++    const bounded = (work: (...given: unknown[]) => void, ...rest: unknown[]) => {
++      const ms = name === 'setImmediate' ? undefined : rest.shift();
++      return set(() => {
++        inside(() => work(...rest));
++        hasRun = true;
++      }, ms);
++    };
++    // With what `util.promisify` looks for.
++    Object.defineProperties(bounded, Object.getOwnPropertyDescriptors(set));
+     Object.defineProperty(globalThis, name, { value: bounded });
+   }
++  // What it runs is inside a script the clock can stop, in a stretch of its own.
++  const { setImmediate: soon } = globalThis;
++  for (const name of COMPILERS) {
++    const compile = WebAssembly[name] as (...given: unknown[]) => Promise<unknown>;
++    const bounded = (...given: unknown[]) =>
++      new Promise((settled, failed) => {
++        // In the same turn of the event loop, but behind what V8 runs now.
++        compile(...given).then(
++          (made) => nextTick(() => inside(() => settled(made))),
++          (error) => nextTick(() => inside(() => failed(error))),
++        );
++      });
++    Object.defineProperty(WebAssembly, name, { value: bounded });
++  }
+ 
+-  function run(): void {
++  function run(): Promise<void> {
+     ends = Math.min(performance.now() + maxPageMs, callEnds);
+     clearTimeout(timer);
+     timer = later(die, Math.min(MAX_MS, Math.ceil(ends - performance.now())));
++    return new Promise((go) => soon(() => go()));
+   }
+   return {
+     begin(limits) {
+       maxPageMs = limits.maxPageMs + LATER_MS;
+       callEnds = performance.now() + limits.maxMs + LATER_MS;
+-      run();
++      return run();
+     },
+     page: run,
+     end() {
+diff --git a/packages/intake-docs/src/process/entry.ts b/packages/intake-docs/src/process/entry.ts
+index 845e28229..6ec0ad46b 100644
+--- a/packages/intake-docs/src/process/entry.ts
++++ b/packages/intake-docs/src/process/entry.ts
+@@ -150,7 +150,12 @@ function refuseOtherNativeCode(): void {
+  * (docs/design/part-40-documents.md, D14).
+  */
+ function close(): void {
+-  for (const name of ['fetch', 'WebSocket', 'EventSource']) refuse(globalThis, name);
++  for (const name of ['fetch', 'WebSocket', 'EventSource']) {
++    // Taken away first: Node makes them when they are first looked at, and putting another in their
++    // place looks at them. That loaded the whole HTTP client of Node at each start.
++    Reflect.deleteProperty(globalThis, name);
++    refuse(globalThis, name);
++  }
+   refuseConnect(); // the one place where the network is closed
+   // To signal the caller; the last one would open the debugger of the caller.
+   for (const name of ['kill', '_kill', '_debugProcess']) refuse(process, name);
+@@ -189,7 +194,7 @@ export async function serve(tasks: Tasks): Promise<void> {
+         if (size > MAX_REST) throw new RangeError('what a reader keeps for going on is too large');
+       }
+       await send({ type: 'page', page, next });
+-      if (next) clock.page();
++      if (next) await clock.page();
+     },
+     picture: ({ jpeg, ...image }) => send({ type: 'picture', ...image }, jpeg),
+   };
+@@ -217,7 +222,7 @@ export async function serve(tasks: Tasks): Promise<void> {
+     for (let job = frames.next(); job !== null; job = frames.next()) {
+       const head = job.head as { task: string; input: { limits: DocLimits } };
+       let outcome: Outcome;
+-      clock.begin(head.input.limits);
++      await clock.begin(head.input.limits);
+       try {
+         outcome = await answer(head, job.bytes);
+       } catch {
+diff --git a/packages/intake-docs/test/damaged.test.ts b/packages/intake-docs/test/damaged.test.ts
+index 7d9be08b0..5803e6e2b 100644
+--- a/packages/intake-docs/test/damaged.test.ts
++++ b/packages/intake-docs/test/damaged.test.ts
+@@ -2,6 +2,7 @@
+ // 1,000 damaged files (KIMP32, design 10.1), made by damage.ts from a fixed seed: each ends with a
+ // document that keeps its rules or with an error code; none throws, goes out or passes a limit.
+ import { createHash } from 'node:crypto';
++import { readFileSync } from 'node:fs';
+ import { isDeepStrictEqual } from 'node:util';
+ import { afterAll, beforeAll, beforeEach, describe, expect, it, type RunnerTask } from 'vitest';
+ import { DOC_LIMITS } from '../src/limits.ts';
+@@ -15,10 +16,15 @@ import { isAlive, type Watched, watchedRunner } from './watch.ts';
+ 
+ /** docs/DECISIONS.md, "Tests that start an entry": the machine may be slow to start a process. */
+ const SPAWN_TIMEOUT = 70_000;
+-/** Processes at one time. A third made hostile.test.ts fail now and then when both run beside each
+- * other: its slow pages have a clock that also runs on a busy machine. */
++/** Processes at one time, whatever else the machine does. A third made hostile.test.ts fail now and
++ * then when both run beside each other: its slow pages have a clock that also runs on a busy
++ * machine. */
+ const LANES = 2;
++/** While cores have nothing to do, as when no other test file runs. */
++const MOST_LANES = 4;
+ const TICK_MS = 20;
++/** The time over which it is seen how busy the machine is. */
++const LOOK_MS = 200;
+ /** What takes longer is read again alone. */
+ const SLOW_MS = 2_000;
+ const CHOSEN = 40;
+@@ -128,24 +134,54 @@ const pids: number[] = [];
+ 
+ let running = 0;
+ const waiting: (() => void)[] = [];
+-/** Runs `work` when fewer than LANES others do. */
++/** How many cores had nothing to do, over the last LOOK_MS. */
++let free = 0;
++let looked = { at: 0, idle: 0 };
++
++/** Counts the free cores, and starts one more of those that wait when there is one. */
++function useFreeCore(): void {
++  const at = performance.now();
++  if (at - looked.at < LOOK_MS) return;
++  let idle = 0;
++  try {
++    // user, nice, system, idle: in hundredths of a second, of all cores together.
++    idle = Number(readFileSync('/proc/stat', 'latin1').split(/\s+/, 5)[4]) * 10;
++  } catch {
++    return; // not Linux
++  }
++  free = looked.at === 0 ? 0 : (idle - looked.idle) / (at - looked.at);
++  looked = { at, idle };
++  if (free < 1 || running < LANES || running >= MOST_LANES) return;
++  const next = waiting.shift();
++  if (!next) return;
++  running++;
++  next();
++}
++
++/** Runs `work` when fewer than LANES others do, or a core is free for it. */
+ async function inTurn<T>(work: () => Promise<T>): Promise<T> {
+   if (running >= LANES) await new Promise<void>((go) => waiting.push(go));
+   else running++;
+   try {
+     return await work();
+   } finally {
+-    const next = waiting.shift();
++    // One more than LANES goes on only while the machine is not full.
++    const next = running <= LANES || free > 0.25 ? waiting.shift() : undefined;
+     if (next) next();
+     else running--;
+   }
+ }
+ 
+-/** Runs `work` with the package's own entry, or with `entry` in its place. */
+-async function withRunner<T>(
+-  work: (runner: ReaderRunner, ended: () => number) => Promise<T>,
+-  entry?: URL,
+-): Promise<T> {
++interface Counting {
++  runner: ReaderRunner;
++  /** How many of its processes have ended. */
++  ended(): number;
++  /** Tells what its processes did; called when they are closed. */
++  finish(): void;
++}
++
++/** A runner with the package's own entry, or with `entry` in its place. */
++function countingRunner(entry?: URL): Counting {
+   // Node starts the first file it is given; the package's entry is then only an argument of it.
+   const runner = watchedRunner(entry ? [entry.pathname] : []);
+   let ended = 0;
+@@ -171,11 +207,35 @@ async function withRunner<T>(
+       };
+     },
+   };
++  return {
++    runner: counting,
++    ended: () => ended,
++    finish() {
++      watched.push(...runner.watched);
++      pids.push(...runner.pids);
++    },
++  };
++}
++
++/** Runs `work` with a runner of its own. */
++async function withRunner<T>(
++  work: (runner: ReaderRunner, ended: () => number) => Promise<T>,
++): Promise<T> {
++  const { runner, ended, finish } = countingRunner();
+   try {
+-    return await work(counting, () => ended);
++    return await work(runner, ended);
+   } finally {
+-    watched.push(...runner.watched);
+-    pids.push(...runner.pids);
++    finish();
++  }
++}
++
++/** The readers of the parts that no part uses now. The next part goes on with one, so that a
++ * process is started for each lane and not for each part. */
++const readers: { reader: ReturnType<typeof openReader>; counting: Counting }[] = [];
++async function closeReaders(): Promise<void> {
++  for (const { reader, counting } of readers.splice(0)) {
++    await reader.close();
++    counting.finish();
+   }
+ }
+ 
+@@ -183,33 +243,33 @@ async function withRunner<T>(
+  * the time of each nor whether it ended the process. */
+ async function readPart(part: number): Promise<Read[]> {
+   const reads: Read[] = [];
+-  await withRunner(
+-    async (runner, ended) => {
+-      const reader = openReader(runner, DOC_LIMITS);
+-      for (const file of damagedFiles(part)) {
+-        const { bytes, hint, name } = file;
+-        const before = ended();
+-        const since = performance.now();
+-        try {
+-          const answer = await reader.run({
+-            task: 'read',
+-            input: { bytes, ...(hint && { hint }) },
+-          });
+-          const ms = performance.now() - since;
+-          const one = { file, ms, wasEnded: ended() > before };
+-          if (answer.ok || answer.detail === undefined) reads.push({ ...one, result: answer });
+-          else {
+-            const { detail: unexpected, ...result } = answer;
+-            reads.push({ ...one, result, unexpected });
+-          }
+-        } catch (error) {
+-          exceptions.push(`${name}: ${error}`);
+-        }
++  let one = readers.pop();
++  if (!one) {
++    const counting = countingRunner(new URL('./damaged-tasks.ts', import.meta.url));
++    one = { reader: openReader(counting.runner, DOC_LIMITS), counting };
++  }
++  const { reader, counting } = one;
++  for (const file of damagedFiles(part)) {
++    const { bytes, hint, name } = file;
++    const before = counting.ended();
++    const since = performance.now();
++    try {
++      const answer = await reader.run({
++        task: 'read',
++        input: { bytes, ...(hint && { hint }) },
++      });
++      const ms = performance.now() - since;
++      const one = { file, ms, wasEnded: counting.ended() > before };
++      if (answer.ok || answer.detail === undefined) reads.push({ ...one, result: answer });
++      else {
++        const { detail: unexpected, ...result } = answer;
++        reads.push({ ...one, result, unexpected });
+       }
+-      await reader.close();
+-    },
+-    new URL('./damaged-tasks.ts', import.meta.url),
+-  );
++    } catch (error) {
++      exceptions.push(`${name}: ${error}`);
++    }
++  }
++  readers.push(one);
+   return reads;
+ }
+ 
+@@ -242,8 +302,11 @@ const parts = PARTS.map(({ name, files }, part) => ({
+   read: later(() => inTurn(() => readPart(part))),
+ }));
+ 
+-const readAll = async (): Promise<Read[]> =>
+-  (await Promise.all(parts.map(({ read }) => read()))).flat();
++const readAll = async (): Promise<Read[]> => {
++  const reads = await Promise.all(parts.map(({ read }) => read()));
++  await closeReaders();
++  return reads.flat();
++};
+ 
+ interface DrawnFile {
+   file: Damaged;
+@@ -276,7 +339,9 @@ const drawings = later(async (): Promise<DrawnFile[]> => {
+     .filter(({ result }) => result.ok && ['pdf', 'image'].includes(result.document.format))
+     .map(({ file }) => file)
+     .filter((_, i) => i % DRAWN_EACH === 0);
+-  const lanes = oneTo(LANES).map((lane) => files.filter((_, i) => i % LANES === lane - 1));
++  const lanes = oneTo(MOST_LANES).map((lane) =>
++    files.filter((_, i) => i % MOST_LANES === lane - 1),
++  );
+   return (await Promise.all(lanes.map((some) => inTurn(() => drawSome(some))))).flat();
+ });
+ 
+@@ -322,6 +387,7 @@ function tick(): void {
+   const now = performance.now();
+   held = Math.max(held, now - last - TICK_MS);
+   last = now;
++  useFreeCore();
+ }
+ beforeAll(() => {
+   // Made before the clock runs: what holds this process then is the package, and the test's looks
+@@ -332,8 +398,9 @@ beforeAll(() => {
+   last = performance.now();
+   timer = setInterval(tick, TICK_MS);
+ });
+-afterAll(() => {
++afterAll(async () => {
+   clearInterval(timer);
++  await closeReaders();
+   expect(pids.filter(isAlive)).toEqual([]);
+ });
+ 
+diff --git a/packages/intake-docs/test/exact.test.ts b/packages/intake-docs/test/exact.test.ts
+index 00e40d3c0..abd25e1da 100644
+--- a/packages/intake-docs/test/exact.test.ts
++++ b/packages/intake-docs/test/exact.test.ts
+@@ -2,7 +2,7 @@
+ // KIMP31 over the 60 made-up documents, each read once through the public entry: the cells of the
+ // tables found, the places of every value and line (looked up by test/second-reading.ts), and what
+ // holds over all kinds of documents.
+-import { beforeAll, beforeEach, describe, expect, it, type RunnerTask } from 'vitest';
++import { afterAll, beforeAll, beforeEach, describe, expect, it, type RunnerTask } from 'vitest';
+ import { readDocument } from '../src/index.ts';
+ import { DOC_LIMITS, type DocLimits } from '../src/limits.ts';
+ import { openReader } from '../src/process/parent.ts';
+@@ -13,6 +13,7 @@ import {
+   madeUpDocuments,
+ } from '../src/testing/index.ts';
+ import type { DocResume, FoundTable, Place, ReadDocument } from '../src/types.ts';
++import { keptRunner } from './kept-runner.ts';
+ import { nodeRunner } from './node-runner.ts';
+ import { checkPlaces, openSecond, plain, type SecondReading } from './second-reading.ts';
+ 
+@@ -24,6 +25,13 @@ const NEAR = 0.003;
+ 
+ const set = madeUpDocuments();
+ const borders = borderDocuments();
++/** The first document of each format has a process of its own, as every document has outside of the
++ * tests. The others are read by a few that have read before. */
++const alone = new Set(
++  [...new Map(set.toReversed().map(({ format, id }) => [format, id]))].map(([, id]) => id),
++);
++const kept = keptRunner();
++afterAll(() => kept.close());
+ 
+ // ---------- reading ----------
+ 
+@@ -49,7 +57,7 @@ async function readWhole(
+ ): Promise<ReadDocument> {
+   const { id, hint } = document;
+   const input = { bytes: documentBytes(document), limits, ...(hint && { hint }) };
+-  const result = await readDocument(input, nodeRunner());
++  const result = await readDocument(input, alone.has(id) ? nodeRunner() : kept);
+   if (!result.ok) throw new Error(`${id}: ${result.code}`);
+   if (result.resume) throw new Error(`${id} is not read to its end`);
+   return result.document;
+diff --git a/packages/intake-docs/test/host.test.ts b/packages/intake-docs/test/host.test.ts
+index c10a43e77..19f7878df 100644
+--- a/packages/intake-docs/test/host.test.ts
++++ b/packages/intake-docs/test/host.test.ts
+@@ -135,6 +135,7 @@ async function tryDoors(flags: string[]): Promise<Tried> {
+ /** Loaded before the entry: what the entry closes stays as Node made it. */
+ const LEFT_OPEN = `data:text/javascript,${encodeURIComponent(`
+   const { defineProperty } = Object;
++  Reflect.deleteProperty = () => true;
+   Object.defineProperty = (of, key, how) =>
+     (how.value ?? how.set)?.name === 'refused' ? of : defineProperty(of, key, how);
+ `)}`;
+@@ -288,6 +289,8 @@ const REACHED_BY_CLOCK = [
+   'loop in a timer',
+   'loop of promises',
+   'loop with a catch',
++  'loop after a compiler',
++  'loop after a timer and a callback',
+   'wait',
+ ];
+ const NOT_REACHED = ['loop in a callback of Node', 'native code'];
+diff --git a/packages/intake-docs/test/hostile.test.ts b/packages/intake-docs/test/hostile.test.ts
+index 17299445f..f8a4bb130 100644
+--- a/packages/intake-docs/test/hostile.test.ts
++++ b/packages/intake-docs/test/hostile.test.ts
+@@ -17,6 +17,14 @@ const TICK_MS = 20;
+  * is not that of the test. */
+ const LONGEST = 'Word: merged cells in every row of a long table';
+ 
++/** The next longest: they come early, or the last lane would end long after the others. */
++const LONG = [
++  'PDF: a picture of 600 MB that says 10 by 10, drawn',
++  'PDF: a million objects',
++  'PDF: 10 million text operators on a page',
++  'PDF: a page that unpacks to 800 MB, between two others',
++];
++
+ const names = Object.keys(ATTACKS);
+ const ends = new Map<string, { answer: string; text: string; watched: Watched[] }>();
+ const errors: string[] = [];
+@@ -50,8 +58,11 @@ async function readAttacks(): Promise<void> {
+   // Made before the clock of this process runs: what holds it then is the package.
+   const files = Object.entries(ATTACKS).map(([name, one]) => ({ name, one, bytes: one.make() }));
+   // Those that wait for a clock of the package come early, so that the others run beside them.
+-  const rank = ({ name, one }: (typeof files)[number]) =>
+-    name === LONGEST ? 2 : Number(one.limits !== undefined && !one.limits.maxMemory);
++  const rank = ({ name, one }: (typeof files)[number]) => {
++    if (name === LONGEST) return 3;
++    if (one.limits !== undefined && !one.limits.maxMemory) return 2;
++    return Number(LONG.includes(name));
++  };
+   files.sort((a, b) => rank(b) - rank(a));
+ 
+   let held = 0;
+diff --git a/packages/intake-docs/test/html.test.ts b/packages/intake-docs/test/html.test.ts
+index 56c30641e..495dde745 100644
+--- a/packages/intake-docs/test/html.test.ts
++++ b/packages/intake-docs/test/html.test.ts
+@@ -187,6 +187,8 @@ const encode = (text: string) => new TextEncoder().encode(text);
+ 
+ describe('an HTML page', () => {
+   const runner = nodeRunner();
++  /** For the few pages that take longer than all others together: side by side with them. */
++  const large = nodeRunner();
+   const read = new Map<string, DocResult>();
+   const madeUp = madeUpDocuments().filter(({ format }) => format === 'html');
+   const hiding = HIDING.flatMap((style) => everywhere(style, SECRET));
+@@ -204,7 +206,15 @@ describe('an HTML page', () => {
+       ...madeUp.map((document) => ({ bytes: documentBytes(document), hint: document.hint })),
+       { bytes: Uint8Array.from('<p>Sm\xf6r', (letter) => letter.charCodeAt(0)) },
+     ];
+-    const results = await readMany(inputs, { runner });
++    const isLarge = ({ bytes }: (typeof inputs)[number]) => bytes.length > 100_000;
++    const [some, others] = await Promise.all([
++      readMany(inputs.filter(isLarge), { runner: large }),
++      readMany(
++        inputs.filter((input) => !isLarge(input)),
++        { runner },
++      ),
++    ]);
++    const results = inputs.map((input) => (isLarge(input) ? some : others).shift() as DocResult);
+     for (const [i, name] of [...names, ...madeUp.map(({ id }) => id)].entries()) {
+       read.set(name, results[i] as DocResult);
+     }
+@@ -212,7 +222,7 @@ describe('an HTML page', () => {
+   }, SPAWN_TIMEOUT);
+ 
+   afterAll(() => {
+-    expect(runner.pids).toHaveLength(1);
++    expect([runner, large].map(({ pids }) => pids.length)).toEqual([1, 1]);
+   });
+ 
+   function document(result: DocResult | undefined): ReadDocument {
+diff --git a/packages/intake-docs/test/kept-runner.ts b/packages/intake-docs/test/kept-runner.ts
+new file mode 100644
+index 000000000..5c0f9c8f4
+--- /dev/null
++++ b/packages/intake-docs/test/kept-runner.ts
+@@ -0,0 +1,107 @@
++// A runner that keeps its processes: `readDocument` ends the process of each document, and here the
++// next document goes to one that has answered the last whole. So a test file can read many documents
++// through the public entry without a start for each. The processes are those of node-runner.ts.
++import { writeFrame } from '../src/process/frames.ts';
++import type { ReaderProcess, ReaderRunner } from '../src/types.ts';
++import { nodeRunner } from './node-runner.ts';
++
++/** The last frame of an answer that is whole. */
++const DONE = '{"type":"done"}';
++const READY = writeFrame({ type: 'ready' });
++
++type End = { reason: 'ended' | 'memory' };
++
++/** One process, and the caller it has now. */
++class Kept {
++  readonly #process: ReaderProcess;
++  readonly maxMemory: number;
++  /** How its last output ends. */
++  #tail = '';
++  #isReady = false;
++  #onData: ((bytes: Uint8Array) => void) | null = null;
++  #onEnd: ((end: End) => void) | null = null;
++  readonly ended: Promise<void>;
++  isGone = false;
++
++  constructor(process: ReaderProcess, maxMemory: number) {
++    this.#process = process;
++    this.maxMemory = maxMemory;
++    process.onData((bytes) => {
++      this.#isReady = true;
++      this.#tail = (this.#tail + Buffer.from(bytes).toString('latin1')).slice(-DONE.length);
++      this.#onData?.(bytes);
++    });
++    this.ended = new Promise((over) => {
++      process.onEnd((end) => {
++        this.isGone = true;
++        this.#leave(end);
++        over();
++      });
++    });
++  }
++
++  #leave(end: End): void {
++    const onEnd = this.#onEnd;
++    this.#onData = null;
++    this.#onEnd = null;
++    onEnd?.(end);
++  }
++
++  kill(): void {
++    this.#process.kill();
++  }
++
++  /** What a caller sees of it; `release` is told when it can take another document. */
++  lend(release: () => void): ReaderProcess {
++    let isMine = true;
++    this.#tail = '';
++    return {
++      send: (bytes) => this.#process.send(bytes),
++      onData: (listener) => {
++        this.#onData = listener;
++        // One that is new says so itself.
++        if (this.#isReady) setImmediate(() => isMine && READY.forEach(listener));
++      },
++      pause: () => this.#process.pause(),
++      resume: () => this.#process.resume(),
++      onEnd: (listener) => {
++        this.#onEnd = listener;
++      },
++      kill: () => {
++        if (!isMine) return;
++        isMine = false;
++        if (this.isGone || this.#tail !== DONE) return this.kill();
++        this.#process.resume();
++        this.#leave({ reason: 'ended' });
++        release();
++      },
++    };
++  }
++}
++
++export interface KeptRunner extends ReaderRunner {
++  /** Ends them all. */
++  close(): Promise<void>;
++}
++
++export function keptRunner(): KeptRunner {
++  const runner = nodeRunner();
++  const all: Kept[] = [];
++  const free: Kept[] = [];
++  return {
++    start(input) {
++      const at = free.findIndex((one) => !one.isGone && one.maxMemory === input.maxMemory);
++      let kept = at < 0 ? undefined : free.splice(at, 1)[0];
++      if (!kept) {
++        kept = new Kept(runner.start(input), input.maxMemory);
++        all.push(kept);
++      }
++      const one = kept;
++      return one.lend(() => free.push(one));
++    },
++    async close() {
++      for (const one of all) one.kill();
++      await Promise.all(all.map(({ ended }) => ended));
++    },
++  };
++}
+diff --git a/packages/intake-docs/test/pdf-tables.test.ts b/packages/intake-docs/test/pdf-tables.test.ts
+index 2553b8250..1d746dd6f 100644
+--- a/packages/intake-docs/test/pdf-tables.test.ts
++++ b/packages/intake-docs/test/pdf-tables.test.ts
+@@ -998,7 +998,8 @@ interface Known {
+   pages: PageRead[];
+ }
+ let reading: Promise<Known[]> | undefined;
+-/** The runs of the made-up PDFs, read once. */
++/** The runs of the made-up PDFs, read once. The page of a scan has none, whatever lies under it, as
++ * pdf-runs.test.ts reads it: here it is only measured, for its picture takes long to be decoded. */
+ function madeUp(): Promise<Known[]> {
+   reading ??= (async () => {
+     const known: Known[] = [];
+@@ -1006,7 +1007,14 @@ function madeUp(): Promise<Known[]> {
+       if (document.format !== 'pdf') continue;
+       const pdf = (await openPdf(documentBytes(document), DOC_LIMITS)) as OpenPdf;
+       const pages: PageRead[] = [];
+-      for (let page = 1; page <= pdf.pages; page++) pages.push(await readPage(pdf, page));
++      for (let page = 1; page <= pdf.pages; page++) {
++        if (document.group !== 'scan' && document.group !== 'hand') {
++          pages.push(await readPage(pdf, page));
++          continue;
++        }
++        const { width, height } = (await pdf.document.getPage(page)).getViewport({ scale: 1 });
++        pages.push({ width, height, kind: 'picture', runs: [], hidden: 0, pictures: 1 });
++      }
+       await pdf.close();
+       known.push({ document, pages });
+     }
+diff --git a/packages/intake-docs/test/process-tasks.ts b/packages/intake-docs/test/process-tasks.ts
+index 6a4f85b89..3270ae14f 100644
+--- a/packages/intake-docs/test/process-tasks.ts
++++ b/packages/intake-docs/test/process-tasks.ts
+@@ -455,6 +455,18 @@ async function read({ bytes }: ReadTaskInput, emit: Emit): Promise<Outcome> {
+     case 'loop of promises':
+       await emit.format('text');
+       for (;;) await null;
++    case 'loop after a compiler':
++      await emit.format('text');
++      // The smallest module there is.
++      await WebAssembly.instantiate(Uint8Array.from([0, 97, 115, 109, 1, 0, 0, 0]));
++      for (;;);
++    // After a timer the hook does nothing; the callback behind it must be seen again.
++    case 'loop after a timer and a callback': {
++      const { deflate } = await import('node:zlib');
++      await emit.format('text');
++      await new Promise((later) => setTimeout(() => deflate('a', later), 1));
++      for (;;);
++    }
+     case 'loop with a catch':
+       await emit.format('text');
+       for (;;) {
+@@ -466,6 +478,37 @@ async function read({ bytes }: ReadTaskInput, emit: Emit): Promise<Outcome> {
+           held.length = 0;
+         }
+       }
++    // What the clock put in the place of the timers takes what those of Node take.
++    case 'timers': {
++      const { promisify } = await import('node:util');
++      const given = [
++        await new Promise((later) => setTimeout((...all) => later(all), 1, 'a', 'b')),
++        await new Promise((later) => setImmediate((...all) => later(all), 'a', 'b')),
++        await promisify(setTimeout)(1, 'a'),
++        await promisify(setImmediate)('a'),
++      ];
++      return lines(
++        emit,
++        given.map((one) => JSON.stringify(one)),
++      );
++    }
++    // A PDF of ten quick pages whose work together passes `maxPageMs`: each page is a stretch of its
++    // own, so the whole reads within `maxMs` (process.test.ts). The caller resets its page clock, and
++    // the process resets the one it counts itself.
++    case 'slow pages': {
++      await emit.format('pdf');
++      const pages = 10;
++      await emit.page(null, { page: 1, pages });
++      const spin = (ms: number) => {
++        const until = performance.now() + ms;
++        while (performance.now() < until);
++      };
++      for (let page = 1; page <= pages; page++) {
++        spin(230);
++        await emit.page({ page, kind: 'text', width: 9, height: 9 }, { page: page + 1, pages });
++      }
++      return;
++    }
+     // Two that the clock does not reach.
+     case 'loop in a callback of Node':
+       await emit.format('text');
+diff --git a/packages/intake-docs/test/process.test.ts b/packages/intake-docs/test/process.test.ts
+index be9cdee98..40b23aae2 100644
+--- a/packages/intake-docs/test/process.test.ts
++++ b/packages/intake-docs/test/process.test.ts
+@@ -36,13 +36,103 @@ function madeUp(id: string): Uint8Array {
+   return documentBytes(document);
+ }
+ 
+-describe('the reading process is ended', { timeout: SPAWN_TIMEOUT }, () => {
++/** Most of it waits for a clock, so these tests run side by side. No figure is measured in them. */
++const SIDE_BY_SIDE = { timeout: SPAWN_TIMEOUT, concurrent: true };
++
++describe('no process stays', SIDE_BY_SIDE, () => {
++  /** A caller in a process of its own that starts one reading process and then ends. `ms`: the
++   * clocks, which the reading process counts too; long, so that they are not what ends it. */
++  async function caller(job: string, end: string, ms = 60_000): Promise<number> {
++    const runner = fileURLToPath(new URL('./node-runner.ts', import.meta.url));
++    const parent = fileURLToPath(new URL('../src/process/parent.ts', import.meta.url));
++    const limits = fileURLToPath(new URL('../src/limits.ts', import.meta.url));
++    const code = `
++      import { nodeRunner } from ${JSON.stringify(runner)};
++      import { openReader } from ${JSON.stringify(parent)};
++      import { DOC_LIMITS } from ${JSON.stringify(limits)};
++      const runner = nodeRunner({ entry: new URL(${JSON.stringify(TASKS.href)}) });
++      let begun;
++      // The task writes this and goes on at once.
++      const working = new Promise((told) => { begun = told; });
++      const telling = {
++        start(input) {
++          const child = runner.start(input);
++          const onData = (listener) => child.onData((bytes) => {
++            if (Buffer.from(bytes).includes('"format"')) begun();
++            listener(bytes);
++          });
++          return { ...child, onData };
++        },
++      };
++      const reader = openReader(telling, { ...DOC_LIMITS, maxPageMs: ${ms}, maxMs: ${ms} });
++      const input = (name) => ({ task: 'read', input: { bytes: new TextEncoder().encode(name) } });
++      ${job}
++      process.stdout.write(String(runner.pids[0]), () => { ${end} });`;
++    const child = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', code], {
++      stdio: ['ignore', 'pipe', 'inherit'],
++    });
++    let said = '';
++    child.stdout.on('data', (chunk) => {
++      said += chunk;
++    });
++    await new Promise((closed) => child.on('close', closed));
++    expect(said).toMatch(/^\d+$/);
++    return Number(said);
++  }
++
++  const KILLED = "process.kill(process.pid, 'SIGKILL')";
++  const during = (task: string) => `void reader.run(input('${task}')); await working;`;
++
++  it('when the caller exits while a document loops, or is killed while none is read', async () => {
++    const pids = await Promise.all([
++      caller(during('loop'), 'process.exit(0)'),
++      caller("await reader.run(input('ready'));", KILLED),
++    ]);
++    await vi.waitFor(() => expect(pids.filter(runs)).toEqual([]), { timeout: 30_000 });
++  });
++
++  it('when the caller is killed while a document waits, and one in an endless loop GOES too', async () => {
++    const [waits, loops] = await Promise.all([
++      caller(during('wait'), KILLED),
++      caller(during('loop'), KILLED, 1_000),
++    ]);
++    try {
++      // The one that waits sees its standard input close. The one in the loop never does: the clock
++      // it counts itself ends it, a second after `maxPageMs` (clock.ts).
++      await vi.waitFor(() => expect([runs(waits), runs(loops)]).toEqual([false, false]), {
++        timeout: 30_000,
++      });
++    } finally {
++      for (const pid of [waits, loops].filter(runs)) process.kill(pid, 'SIGKILL');
++    }
++  });
++});
++
++describe('the reading process is ended', SIDE_BY_SIDE, () => {
+   it('in an endless loop, at the limit of a page; a new one reads on', async () => {
+     const results = await read(['loop', 'after'], { ...PATIENT, maxPageMs: 1_000 });
+     expect(results[0]).toEqual({ ok: false, code: 'time' });
+     expect(texts(results[1])).toEqual(['after']);
+   });
+ 
++  it('reads every page of a document whose pages together pass maxPageMs, within maxMs', async () => {
++    // Each page is a stretch of its own: a document of ten quick pages reads whole, although their
++    // work together is more than `maxPageMs`. The loop beside it, over `maxPageMs` in one stretch, is
++    // still ended for time, so the clock the process counts itself is not weakened here.
++    const limits = { ...PATIENT, maxPageMs: 1_000, maxMs: 15_000 };
++    const [[slow], [one]] = await Promise.all([
++      read(['slow pages'], limits),
++      read(['loop'], limits),
++    ]);
++    expect(slow?.ok ? slow.document.pages.length : slow).toBe(10);
++    expect(one).toEqual({ ok: false, code: 'time' });
++  });
++
++  it('by clocks that give the timers what is meant for them', async () => {
++    const [timers] = await read(['timers']);
++    expect(texts(timers)).toEqual(['["a","b"]', '["a","b"]', '"a"', '"a"']);
++  });
++
+   it('at maxMemory for typed arrays, and at the heap limit, with the reason memory', async () => {
+     const small = { ...PATIENT, maxMemory: 160 * MB };
+     // With a heap of 40 MB and the default maxMemory it is V8 that ends the process.
+@@ -67,7 +157,7 @@ describe('the reading process is ended', { timeout: SPAWN_TIMEOUT }, () => {
+   });
+ });
+ 
+-describe('inside the reading process', { timeout: SPAWN_TIMEOUT }, () => {
++describe('inside the reading process', SIDE_BY_SIDE, () => {
+   it('nothing can be written, started or fetched, and the parsers and the canvas work', async () => {
+     const [probes, environment, pdf, word] = await readMany(
+       [
+@@ -125,6 +215,7 @@ describe('inside the reading process', { timeout: SPAWN_TIMEOUT }, () => {
+   });
+ });
+ 
++// By itself, for the time of a start.
+ describe('the entry of the package', { timeout: SPAWN_TIMEOUT }, () => {
+   it('starts with plain node and says first that it is ready', async () => {
+     const runner = nodeRunner();
+@@ -155,77 +246,8 @@ describe('the entry of the package', { timeout: SPAWN_TIMEOUT }, () => {
+   });
+ });
+ 
+-describe('no process stays', { timeout: SPAWN_TIMEOUT }, () => {
+-  /** A caller in a process of its own that starts one reading process and then ends. `ms`: the
+-   * clocks, which the reading process counts too; long, so that they are not what ends it. */
+-  async function caller(job: string, end: string, ms = 60_000): Promise<number> {
+-    const runner = fileURLToPath(new URL('./node-runner.ts', import.meta.url));
+-    const parent = fileURLToPath(new URL('../src/process/parent.ts', import.meta.url));
+-    const limits = fileURLToPath(new URL('../src/limits.ts', import.meta.url));
+-    const code = `
+-      import { nodeRunner } from ${JSON.stringify(runner)};
+-      import { openReader } from ${JSON.stringify(parent)};
+-      import { DOC_LIMITS } from ${JSON.stringify(limits)};
+-      const runner = nodeRunner({ entry: new URL(${JSON.stringify(TASKS.href)}) });
+-      let begun;
+-      // The task writes this and goes on at once.
+-      const working = new Promise((told) => { begun = told; });
+-      const telling = {
+-        start(input) {
+-          const child = runner.start(input);
+-          const onData = (listener) => child.onData((bytes) => {
+-            if (Buffer.from(bytes).includes('"format"')) begun();
+-            listener(bytes);
+-          });
+-          return { ...child, onData };
+-        },
+-      };
+-      const reader = openReader(telling, { ...DOC_LIMITS, maxPageMs: ${ms}, maxMs: ${ms} });
+-      const input = (name) => ({ task: 'read', input: { bytes: new TextEncoder().encode(name) } });
+-      ${job}
+-      process.stdout.write(String(runner.pids[0]), () => { ${end} });`;
+-    const child = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', code], {
+-      stdio: ['ignore', 'pipe', 'inherit'],
+-    });
+-    let said = '';
+-    child.stdout.on('data', (chunk) => {
+-      said += chunk;
+-    });
+-    await new Promise((closed) => child.on('close', closed));
+-    expect(said).toMatch(/^\d+$/);
+-    return Number(said);
+-  }
+-
+-  const KILLED = "process.kill(process.pid, 'SIGKILL')";
+-  const during = (task: string) => `void reader.run(input('${task}')); await working;`;
+-
+-  it('when the caller exits while a document loops, or is killed while none is read', async () => {
+-    const pids = await Promise.all([
+-      caller(during('loop'), 'process.exit(0)'),
+-      caller("await reader.run(input('ready'));", KILLED),
+-    ]);
+-    await vi.waitFor(() => expect(pids.filter(runs)).toEqual([]), { timeout: 30_000 });
+-  });
+-
+-  it('when the caller is killed while a document waits, and one in an endless loop GOES too', async () => {
+-    const [waits, loops] = await Promise.all([
+-      caller(during('wait'), KILLED),
+-      caller(during('loop'), KILLED, 1_000),
+-    ]);
+-    try {
+-      // The one that waits sees its standard input close. The one in the loop never does: the clock
+-      // it counts itself ends it, a second after `maxPageMs` (clock.ts).
+-      await vi.waitFor(() => expect([runs(waits), runs(loops)]).toEqual([false, false]), {
+-        timeout: 30_000,
+-      });
+-    } finally {
+-      for (const pid of [waits, loops].filter(runs)) process.kill(pid, 'SIGKILL');
+-    }
+-  });
+-
+-  // Last, when every reader of this file is closed.
+-  afterAll(() => {
+-    expect(tasks.pids.length).toBeGreaterThan(0);
+-    expect(tasks.pids.filter(runs)).toEqual([]);
+-  });
++// Last, when every reader of this file is closed.
++afterAll(() => {
++  expect(tasks.pids.length).toBeGreaterThan(0);
++  expect(tasks.pids.filter(runs)).toEqual([]);
+ });
+diff --git a/packages/intake-docs/test/text.test.ts b/packages/intake-docs/test/text.test.ts
+index 964bdf6c7..f54d725b3 100644
+--- a/packages/intake-docs/test/text.test.ts
++++ b/packages/intake-docs/test/text.test.ts
+@@ -367,7 +367,8 @@ describe('a text', () => {
+ });
+ 
+ describe('a text with a limit', { timeout: SPAWN_TIMEOUT }, () => {
+-  it('is cut at maxChars: a line there, a row before it', async () => {
++  // These two side by side; the third is measured, so it runs alone.
++  it.concurrent('is cut at maxChars: a line there, a row before it', async () => {
+     const text = lines('12345', 'A;B', '1;2', '3;45', '6;7', '', 'end');
+     const at = async (maxChars: number) => {
+       const [result] = await readMany([{ bytes: encode(text) }], { limits: { maxChars } });
+@@ -389,7 +390,7 @@ describe('a text with a limit', { timeout: SPAWN_TIMEOUT }, () => {
+     expect(first).toEqual([['1234'], undefined, cut(8)]);
+   });
+ 
+-  it('is not cut for its separators, which are no characters of the document', async () => {
++  it.concurrent('is not cut for its separators, which are no characters of the document', async () => {
+     const count = 190_000;
+     const text = '|a|b|\n'.repeat(count);
+     // 380,000 characters in cells and two of the names, in lines of 950,000.

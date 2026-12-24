@@ -3,9 +3,11 @@
 **The process host of `packages/intake-docs` (`src/process/host.ts`) is NOT safe to switch on** (board orders 220 and 275; D12 in pull request 194). `intake.documents` stays off, nothing calls host.ts in a running server, `doors.ts` is not allowed, a server never falls back to host.ts.
 Not proven: S15 closes the canvas's path functions, other native code (`dlopen`), endless loops and memory **in JavaScript only or by measuring**; UDP, DNS, listening and raw handles stay open. S17 (an attack on that by one who did not build it) is not done, so nothing of S15 is to be called closed.
 
-## Where it stands (24 December 2026, 08:52 UTC)
+## Where it stands (24 December 2026, 12:21 UTC)
 - Steps closed, reviewed, pushed: S01, S02a, S02B, S03, S01B, S04, S04B, S05, S06, S07, S07B, S08, S09, S10, S11, S11Ba, S14, S12 (18).
-- S15: built (attempt 2, full verify exit 0 in 1959.9 s), committed and pushed with this file; its independent review is NOT done. `ab.mjs next` says what is issued.
+- S15: built, pushed (84618ae0c). Its review is NOT closed. Review 1 repaired a real fault (the inner clock ended honest PDFs of many slow pages as `corrupt`: `clock.ts`, `entry.ts`) and confirmed the figures; its gate failed on test time only (105.8 s of 100 s, all green, on a container a third slower than before). Review 2 is at work on that: shared processes, shorter clocks, no case dropped.
+- **Unfinished work of the review is in `S15-review.wip.patch` beside this file** (taken while the reviewer worked: untested as a whole). In a fresh clone: `git apply autobuild/handoff/TIMPU1/S15-review.wip.patch`, then start the reviewer again through `ab.mjs next`. When a later commit "TIMPU1S15: review" exists, the patch is out of date: delete it.
+- Test time by file at 105.8 s, hooks included: damaged 23.3 ("read again alone" 7.2), hostile 18.8 (hooks), exact 12.9, process 9.4 (many slow pages 3.0, killed callers 2.3), pictures 7.2, host 6.4, pdf-tables 4.3. Aim: 80 s, as S17 and S16 still add cases. The chain session also allows a slow suite inside the package that the full verify runs (12:21 UTC).
 - `autobuild/state.json` says the rest. The loop: `autobuild/ORCHESTRATOR.md`; one agent at a time; the gate commits and pushes.
 
 ## What comes next, in order
