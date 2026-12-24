@@ -947,9 +947,36 @@ the currency in doubt, the column is `column_unmatched`, a question to the perso
 nothing is multiplied, while a number or text field still takes such a column as it stands, unscaled. Some rare forms
 of a scale (`5M SEK`) are not recognised and are read as plain amounts. A plan
 may hold a fixed currency that is not the workspace's (`Price (USD)` in a workspace with SEK gives
-`currency: { fixed: 'USD' }`), and it stands in the plan, so that the preview shows it to the person. (Built on
-`claude/final-build-timpa` at `cd799445b`, `src/propose.ts` and `src/shapes.ts`; not in `main` yet. The preview
+`currency: { fixed: 'USD' }`), and it stands in the plan, so that the preview shows it to the person. (Built by
+track TIMPA, `src/propose.ts` and `src/shapes.ts`. The preview
 is TIMPS's and not built.)
+
+The currency of an amount is that of the currency column, else of the marks in the cells, else the
+one its header names (`Price EUR`, `price_eur`, `Amount (USD)`, `Price (€)`), else the workspace's.
+Where the header and the table disagree, or nobody can be sure what the header names (two
+currencies, a code that is a word as in `Price all`, a `$` that cannot mean the workspace's
+currency), the column is `column_unmatched` and no amount is read on a guess.
+
+A header that says thousands or millions (`kEUR`, `M$`, `Tkr`, `SEK m`, `Belopp i miljoner`) makes a
+money column `column_unmatched`, whatever the cells, a currency column or the workspace say, and the
+merge refuses the model's money field there with `bad_currency` (TIMPAS08D). Nothing is multiplied,
+what follows `per`, and a `t` or `m` after a `/`, is a unit and no scale (`Pris/m SEK`), and a number or text field reads
+such a column as before, its label still saying the scale.
+
+Since TIMPAS08E that is one rule for thousands, millions and billions alike: a header says a scale by a
+word (`miljarder`, `bn`, `mdkr`), by letters fused to its currency on either side (`TEUR`, `USDM`,
+`pricekEUR`, `€bn`, or `USD (in M)`) or by a power of ten (`1000 SEK`, `x1000`, `'000`), and where doubt
+remains it says one. A currency with a year, another number or a plain word (`Budget EUR 2024`,
+`Konto 3000 SEK`), a unit after `per` or a `/`, and a code that only looks like a scale (`KMF`) say none.
+
+A header of over 10,000 signs as it is written, blanks included, is no name: no field, id, currency
+or reference reads its column, which is `column_unmatched` (TIMPAS08C1). A plan over its limit of
+bytes is cut at the table that takes the most at that moment, its largest map first, then its last
+field, and a table that is too large by its names alone goes whole, with the references to it
+(`reference_unresolved`); so an ordinary table never pays for another's size. In `price_all` the
+`_` is only a space: a code that is a word is one between brackets (`Price (all)`) or as the only
+capitals (`Price ALL`).
+
 
 **Fingerprints.** `tableSignature(table)` (the normalized column names, sorted, joined by a line
 break) and `signatureHash(signature)` (SHA-256 in hexadecimal, through `@noble/hashes`, which is
