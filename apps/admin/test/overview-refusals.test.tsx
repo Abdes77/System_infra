@@ -150,3 +150,14 @@ describe.each(['en', 'ar-XB'])('the refusals of the Overview tab in %s', (lang) 
     expect(alertText()).toBe(noStore ? texts().delete.refused.no_store : texts().delete.failed);
   });
 });
+
+describe('the confirmation of a deletion', () => {
+  // The deletion cancels the subscriptions in its first phase (`lifecycle/delete.ts`, `check`).
+  it('says that the Stripe subscriptions are cancelled, not that staff must cancel them', async () => {
+    await mount('en');
+    await press(catalogs.en?.admin.delete.open as string);
+    const text = document.querySelector('[role="dialog"]')?.textContent ?? '';
+    expect(text).toContain('Its Stripe subscriptions are cancelled first');
+    expect(text).not.toMatch(/nothing is cancelled at stripe/i);
+  });
+});

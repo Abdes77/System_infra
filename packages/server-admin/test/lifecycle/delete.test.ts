@@ -26,6 +26,7 @@ import {
   LIFECYCLE_RESTORE_GUARD,
 } from '../../src/lifecycle/operations.ts';
 import { opsStore, retainedKey } from '../../src/lifecycle/ops-store.ts';
+import { correctExpiry, registerRetainedFile } from '../../src/lifecycle/retained.ts';
 import { openWriter } from '../../src/lifecycle/writer.ts';
 import { restoreGuards } from '../../src/restore/replay.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
@@ -525,6 +526,51 @@ describe('the deletion operation', () => {
       end.setUTCFullYear(end.getUTCFullYear() + 12);
       expect(f.expires_at).toBe(end.toISOString().replace('.000Z', 'Z'));
     }
+  });
+
+  it('waits for a change of the years that is in progress before it corrects a file', async () => {
+    const t = await newTenant('dlw');
+    const file = await registerRetainedFile(
+      t.tenantId,
+      {
+        key: retainedKey(t.tenantId, 'audit', `2025-03-deletion-${newId()}`),
+        kind: 'audit',
+        source: 'deletion',
+        periodFrom: '2025-03-01T00:00:00.000Z',
+        periodTo: '2025-04-01T00:00:00.000Z',
+        expiresAt: '2032-04-01T00:00:00.000Z',
+        rows: 1,
+        after: null,
+        writer: null,
+      },
+      { bytes: 1, sha256: 'a'.repeat(64) },
+    );
+    expect(file.expiresAt).toBe('2032-04-01T00:00:00.000Z');
+    // As `lifecycle.setRetention`: the tenant's row locked, the years changed, its files moved
+    // (this one was registered after that statement), not committed yet.
+    let waited = false;
+    let corrected: Promise<void> = Promise.resolve();
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      await c.query('select 1 from platform.tenants where id = $1::uuid for update', [t.tenantId]);
+      await c.query(
+        `insert into platform.tenant_retention (tenant_id, audit_keep_years, reason, updated_by)
+         values ($1, 12, 'asked by the tenant', $2)`,
+        [t.tenantId, owner.staffId],
+      );
+      let ended = false;
+      corrected = correctExpiry(t.tenantId, file).then(() => {
+        ended = true;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      waited = !ended;
+      await c.query('commit');
+    });
+    await corrected;
+    expect(waited).toBe(true);
+    expect((await registered(t.tenantId)).map((f) => f.expires_at)).toEqual([
+      '2037-04-01T00:00:00Z',
+    ]);
   });
 
   it('takes over a queued automatic deletion when staff delete, and runs it in the request', async () => {

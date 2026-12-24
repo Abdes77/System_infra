@@ -1653,7 +1653,7 @@
     "delete": {
       "open": "Delete",
       "title": "Delete {{name}}?",
-      "description": "All data of this tenant, its sign-in rows and its platform rows are removed for good. Export it first. Nothing is cancelled at Stripe: cancel the subscription there.",
+      "description": "All data of this tenant, its sign-in rows and its platform rows are removed for good. Export it first. Its Stripe subscriptions are cancelled first; when Stripe does not cancel one, nothing is deleted.",
       "closedFirst": "Close the tenant before it can be deleted.",
       "confirmLabel": "Type the subdomain {{subdomain}} to confirm",
       "cancel": "Cancel",

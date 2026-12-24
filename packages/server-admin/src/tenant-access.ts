@@ -8,8 +8,9 @@
 // row cannot be written the call throws and the procedure has read nothing (fail closed). One row
 // per request and tenant: a second open of the same tenant in the same request writes none.
 // While a deletion of the tenant runs it refuses (`CONFLICT` `deletion_running`, T11F): a row
-// written after the deletion kept the log's tail would be purged without being kept. The deletion
-// itself opens the tenant with `getTenantDb`.
+// written after the deletion kept the log's tail would be purged without being kept. It looks
+// before the row and again after it committed, so a database is handed out only for a row that a
+// deletion beginning later still finds. The deletion itself opens the tenant with `getTenantDb`.
 import { ADMIN_ERRORS } from '@erp/api-contract-admin';
 import {
   authDb,
@@ -150,6 +151,9 @@ export async function staffTenantDb(
     const done = logged.get(context) ?? new Set<string>();
     done.add(key);
     logged.set(context, done);
+    // Looked at again now that the row is there: a deletion claimed since the look above may
+    // have kept the log's tail before the row committed. One claimed after this finds the row.
+    if (await deletionRunning(tenantId)) throw deletionRunningError();
   }
   const db = getTenantDb(tenantId, role);
   seam?.opened?.(entry);

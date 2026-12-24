@@ -61,15 +61,15 @@ store for 7 days and is then removed; export again after that.
 Deleting is final and only works on a closed tenant. First export the tenant (above) and keep
 the archive. Then, in the staff application: open the tenant, choose Close, then Delete and type the
 subdomain to confirm. All its rows, its files and its sign-in rows are removed; people who also
-belong to other customers keep their accounts. Nothing is cancelled at Stripe: the delete answer
-and the audit entry give the Stripe customer and subscription ids; cancel them by hand in the
-Stripe dashboard. Practise on your computer with `pnpm rehearse:restore`.
+belong to other customers keep their accounts. The deletion first cancels the tenant's Stripe
+subscriptions; nothing has to be cancelled by hand. What it needs, how it goes on and what to do
+when it fails: "Delete a tenant (track T11F)" below. Practise on your computer with
+`pnpm rehearse:restore`.
 
-When to delete: a customer who closed their account is deleted 30 days after closing
-(`docs/REQUIREMENTS.md` section 9, B4). Nothing deletes
-accounts by itself yet (planned in roadmap group S5), so once a week open the closed tenants
-in Tenants (each tenant's overview shows the date it was closed), and export and delete each one
-closed more than 30 days ago. Never delete a tenant only because it has not paid: non-payment restricts and then shuts
+When to delete: a customer who closed their account is deleted by itself 30 days after closing
+(`docs/REQUIREMENTS.md` section 9, B4), after a notice by email; see "Automatic deletion of closed
+tenants, and how to hold it" below. Delete by hand only when it has to be sooner.
+Never delete a tenant only because it has not paid: non-payment restricts and then shuts
 access but keeps the data (`docs/REQUIREMENTS.md` section 9).
 
 ## Run migrations and online steps
@@ -2738,7 +2738,7 @@ Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }
 4. `purge`: the rows are deleted table by table, in small batches, the audit tables last (after a `-tail` file with the rows written since step 2).
 5. `platform`: the platform and sign-in rows go, and in the same transaction the certificate is written and the operation ends `done`.
 
-**A tenant reopened while it is being deleted.** Each slice of `retain` and the start of `objects` read the tenant again: when it is no longer closed, the deletion ends `cancelled` with `not_closed` and every row is still there. What the tenant has lost by then: its Stripe subscriptions, cancelled in `check` (it needs a new one), and, only when a slice stopped in the middle of `objects`, some or all of its uploaded files and its export files (the rows that name the files stay). From `purge` on the deletion goes to its end.
+**A tenant reopened while it is being deleted.** Each slice of `retain` and the start of `objects` read the tenant again: when it is no longer closed, the deletion ends `cancelled` with `not_closed` and every row is still there. What the tenant has lost by then: its Stripe subscriptions, cancelled in `check` (it needs a new one), and, only when a slice stopped in the middle of `objects`, some or all of its uploaded files and its export files (the rows that name the files stay). From `purge` on the deletion goes to its end. After reopening a tenant, read `lifecycle.operations { tenantId }`: only a deletion that ended `cancelled` `not_closed` has stopped; one whose `progress.phase` reaches `purge` had passed its last look (no lock is held between that look and the first removal) and deletes the tenant although it is open again.
 
 **While a deletion runs** staff cannot open the tenant: `audit.list`, `tenantConfig.*`, `recordStorage.tenant`, the links to its files and the others that write to its log answer `CONFLICT` `deletion_running` (`upgrades.plan`, `upgrades.apply` and `rollouts.rollback` name this tenant as refused and go on with the others).
 

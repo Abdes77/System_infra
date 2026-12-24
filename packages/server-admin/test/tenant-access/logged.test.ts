@@ -990,6 +990,52 @@ describe('while the deletion of the tenant runs', () => {
     },
   );
 
+  it('hands out nothing when the deletion began while the log row was being written', async () => {
+    // The look before the row found no deletion; one is claimed before the row commits. Its tail
+    // may be over before the row is there, so the row may go unkept: nothing may be read for it.
+    const id = newId();
+    const archiveId = await plantArchive(a.tenantId);
+    const from = opened.length;
+    setStaffTenantAccessForTests({
+      write: async () => {
+        await withConn('migrator', 'platform', (conn) =>
+          conn.query(
+            `insert into platform.tenant_operations
+               (id, tenant_id, kind, state, not_before, lease_until)
+             values ($1::uuid, $2::uuid, 'delete', 'running', now() + interval '1 day',
+                     now() + interval '1 day')
+             on conflict do nothing`,
+            [id, a.tenantId],
+          ),
+        );
+      },
+      opened: (entry) => void opened.push(entry),
+    });
+    try {
+      for (const [procedure, input] of [
+        ['audit.list', { tenantId: a.tenantId }],
+        ['lifecycle.archiveLink', { archiveId }],
+      ] as const) {
+        const res = await staff.call(procedure, input, owner.cookie);
+        expect(res.status, `${procedure} ${JSON.stringify(res.data)}`).toBe(409);
+        expect(res.data, procedure).toMatchObject({
+          code: 'CONFLICT',
+          data: { reason: 'deletion_running' },
+        });
+        expect(JSON.stringify(res.data), procedure).not.toContain('/api/ops/');
+        await withConn('migrator', 'platform', (conn) =>
+          conn.query('delete from platform.tenant_operations where id = $1::uuid', [id]),
+        );
+      }
+    } finally {
+      setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
+      await withConn('migrator', 'platform', (conn) =>
+        conn.query('delete from platform.tenant_operations where id = $1::uuid', [id]),
+      );
+    }
+    expect(opened.slice(from)).toEqual([]);
+  });
+
   it('goes on while the deletion only waits: its rows are still to be kept', async () => {
     const res = await whileDeleting('queued', () =>
       staff.call('audit.list', { tenantId: a.tenantId }, owner.cookie),

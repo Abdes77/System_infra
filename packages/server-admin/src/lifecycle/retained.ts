@@ -360,20 +360,26 @@ export async function registerRetainedFile(
  * Corrects `expires_at` of a file just registered to the years of now: `lifecycle.setRetention`
  * moves only the files registered when it runs, not one that is being written. Without a
  * retention row nobody changed the years (or the tenant is gone), and the file keeps its own.
+ * The tenant's row is locked first, as `lifecycle.setRetention` locks it: a change of the years in
+ * progress commits before the years are read here, and one that comes after finds the file
+ * registered, so no file keeps the years of before.
  */
 export async function correctExpiry(tenantId: string, file: RetainedFile): Promise<void> {
-  const [row] = await authDb('admin').query<{ years: number }>(
-    'select audit_keep_years as years from platform.tenant_retention where tenant_id = $1::uuid',
-    [tenantId],
-  );
-  if (!row) return;
-  const expiresAt = expiresAfter(file.periodTo, Number(row.years));
-  if (expiresAt === file.expiresAt) return;
-  await authDb('admin').query(
-    `update platform.retained_archives set expires_at = $2::timestamptz
-      where id = $1::uuid and removed_at is null`,
-    [file.id, expiresAt],
-  );
+  await authDb('admin').transaction(async (tx) => {
+    await tx.query('select 1 from platform.tenants where id = $1::uuid for share', [tenantId]);
+    const [row] = await tx.query<{ years: number }>(
+      'select audit_keep_years as years from platform.tenant_retention where tenant_id = $1::uuid',
+      [tenantId],
+    );
+    if (!row) return;
+    const expiresAt = expiresAfter(file.periodTo, Number(row.years));
+    if (expiresAt === file.expiresAt) return;
+    await tx.query(
+      `update platform.retained_archives set expires_at = $2::timestamptz
+        where id = $1::uuid and removed_at is null`,
+      [file.id, expiresAt],
+    );
+  });
 }
 
 /**
