@@ -135,3 +135,20 @@ Verdict: **may land after two musts**, both in section 14. The ruling was a cut,
 | Notes | Eight | 6.1 (booker: one of the two); TPREP2 "Needs"; 6.6; 6.5 (`assertPeriodOpen` through the port; a difference in a closed month); 4 "Known limits"; 5.2 (a second card cancelled gives back what the person set); 5.1 (a unit back on the same day) |
 | Own | `transports.arrived` that ran days late would have moved a unit back that a person had moved meanwhile | 6.5 "Delivered": after a day the branch is not moved, *Write it now* |
 | Others | Chain A: the test that compares `REPLAY_REQUIRED`; part 54: the code `order_reopened`, and who makes the two shared files | TPREP1S10, Q50.124; 5.1 |
+
+### After the cut, read by a fresh reviewer
+
+Verdict: the mechanism is sound, not ready before repairs: 4 musts and 6 shoulds. All are repaired as proposed or as said here. The designer checked these last repairs against text and code; no further reviewer has.
+
+| # | Found | Repaired in |
+| --- | --- | --- |
+| G-M1 | `unit_left` ended too early, and `unit_state` could overtake it: a returned unit stood in `ready` or `in_preparation` without a card | 14 "Waiting"; 4, the table; 5.2: `unit_left` queues `unit_state`, which gives the state back; a return is worked off by whichever job comes first; TPREP2S17 |
+| G-M2 | A delivery learned late moved a unit back | 6.5 "Delivered": the earlier of the two times |
+| G-M3 | *Write it now* for the branch did nothing after a day | 6.5, 6.1: `byHand` |
+| G-M4 | A restore wrote over a state set by hand | 4, the table: only where the card moved later than `state_since`; 5.2: *Write it now* whenever the two differ |
+| G-S1, G-S2 | Following ended for good after 30 days, or ran twice after a restore | 6.5 "State": `follow_at`; `transports.retry` |
+| G-S3 | `taken_over` was missed after a restore | 4: `cost_at` also for `cost_state` |
+| G-S4 | The next page did not know the restore point | 4; TPREP1 Q50.124 |
+| G-S5 | `ctx.commit` would end a job of two changes after the first | 6.5 "Booking"; TPREP5 Q50.506, S09 |
+| G-S6 | A `close_ready` queued anew ended at once | 14: the later of the two times |
+| Notes | The filter of `stats()`; which steps are open; wording of TPREP2S09; the key of following | 14, 4, 6.5; TPREP2S09. Known limit: readings completed more than 31 days before the second of two restores are written by hand |
