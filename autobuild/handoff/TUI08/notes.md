@@ -35,6 +35,13 @@ CLOSED WORKSPACE (chain 21:00): BRIEF-E.md; design silent -> owner question + de
 SIGNUP second look done 30f6222d8, joined; third reader running (fresh). e2e/signup.spec 3 of 4 under load: heading > 5 s: compare with 0429074ed when calm, nobody else on erp_e2e.
 SERVER D BUILT 21:40 37eb7027f tui08-e (5988 tenant_own_plan); N1 was a MUST (run). Review running. DEPLOY 5980 to 5988.
 PAYMENTS C BUILT 22:00 640fabfcf tui08-iv (5987 billing_unmatched, billing_current_subscriptions); review running. AT JOIN write: RUNBOOK release step names 5987 and what a new server does before it. Reviewer writes: RUNBOOK close by hand, still read-only; HUMAN_TODO 9.TUI08-1.
+SIGNUP third reading 35224c975 joined: sign-in on the page (account-form.tsx, root.tsx): last independent look running, repairs only MUST. Tell chain: stronger look at these files. Findings: /login and invitation silent without network; picker 'no workspaces' to a payer.
+SIGNUP page fourth look SHIP f9d0cc855, joined. Closed. Finding: totp without second-step page (HUMAN_TODO 12.T05-1 warned).
+SERVER D REVIEWED 22:45 000c65bf7; 2 medium repaired by the reviewer (address behind proxies, plans without 5988). Finding for board: better-auth's per-address limit behind an appending proxy counts nothing (12.T12F-1).
+PAYMENTS C REVIEWED 23:00 69a54b20e; reviewer repaired 3 (events.ts): last reader of joined server parts needed. DEPLOY: leave Stripe prices alone on release day; run 9.TUI08-1 (9),(10) before customers.
+LAST SERVER READER running in tui08-iv on 126fe8960 (joined).
+PAGES STAFF REVIEWED 23:15 85bd0a972. e2e plans-billing 34-41 s under load: measure alone. Board: support sign-in lacks the same-staff check (older).
+CLOSED WORKSPACE BUILT 23:25 fdec59ca8 tui08-r16 (5989 removal_started_at, closed_tenants_of); question renamed C59-3; review running. erp_test holds 5988/5989 of that tree: rebuilt at the verify. TUI01 sentence in report item 7.
 
 ## S05
 S05: early review fixed ten faults in /home/user/tui08-s05; 253 tests, typecheck, lint, plans.spec 2/2 on the second run (first: 30 s limit under load 9; long test 18.5 s).
