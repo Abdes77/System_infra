@@ -2,7 +2,7 @@
 // autobuild/archive/T14K/steps/t14k-checks.mjs). Every command exits 1 with a message when its
 // fact does not hold. <id> is a step id (T15US01 ...); `review` names the reviewer's own run.
 //   waits <id>              the orchestrator's proof that what a waiting step needs is in the branch
-//   verify <id> [review]    starts a full `pnpm verify` detached; the log is .tmp/<id>[-review]-verify.log
+//   verify <id> [review]    rebuilds erp_test, then a full `pnpm verify`, detached; the log is .tmp/<id>[-review]-verify.log
 //   wait <id> [review]      waits up to 8.5 minutes for that run and prints its last line
 //   verified <id>           a full verify of the code as it is now exited 0 and is in the report
 //   beside <test path>...   typecheck, lint and check in one lane beside `pnpm test <paths>`
@@ -63,7 +63,10 @@ function verify() {
   const { log } = stepArgs();
   const tree = codeTree();
   writeFileSync(join(root, log), `tree ${tree}\n`);
-  const script = `s=$(date +%s); pnpm verify >> ${log} 2>&1; c=$?; echo "exit $c in $(( $(date +%s) - s )) s" >> ${log}`;
+  // The local test database only grows, and tests that read every tenant table slow with it (board
+  // orders 165, 166): each full verify starts on a new one. dropdb refuses while anything uses it.
+  const fresh = `su postgres -c "dropdb --if-exists erp_test" && pnpm db:setup && pnpm db:migrate --target test`;
+  const script = `( ${fresh} ) >> ${log} 2>&1 || { printf "erp_test was not rebuilt\\nexit 1 in 0 s\\n" >> ${log}; exit 1; }; s=$(date +%s); pnpm verify >> ${log} 2>&1; c=$?; echo "exit $c in $(( $(date +%s) - s )) s" >> ${log}`;
   spawn('bash', ['-c', script], { cwd: root, detached: true, stdio: 'ignore' }).unref();
   ok(`started; log ${log}`);
 }
