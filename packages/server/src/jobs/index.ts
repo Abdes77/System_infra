@@ -31,6 +31,7 @@ import { registerLimitsMeasureJob } from './limits-measure.ts';
 import { registerNotificationsCleanupJob } from './notifications-cleanup.ts';
 import { registerNotificationsDeliverJob } from './notifications-deliver.ts';
 import { registerNotificationsDigestJob } from './notifications-digest.ts';
+import { registerPersonalSweepJob } from './personal-sweep.ts';
 import { registerPrintOutputsCleanupJob } from './print-outputs-cleanup.ts';
 import { registerPrintRenderJob } from './print-render.ts';
 import { registerRecordJobs } from './record-jobs.ts';
@@ -104,6 +105,7 @@ export function registerServerJobs(): void {
   registerConnectionsOAuthRefreshJob();
   registerLifecycleSweepJob();
   registerAiConversationsExpireJob();
+  registerPersonalSweepJob();
   registerExperimentsTenantTickJob();
   registerApiKeysAuditJob();
   registerSsoDomainsRecheckJob();

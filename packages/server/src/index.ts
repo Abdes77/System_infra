@@ -106,6 +106,7 @@ export {
   packRegistry,
   requirePack,
 } from './packs/index.ts';
+export { forgetPersonal, forgetPersonalIn } from './personal/forget.ts';
 export { procedures } from './procedures/index.ts';
 export {
   ProvisionError,

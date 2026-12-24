@@ -28,7 +28,7 @@
 // reason beside it: the sweep's walk through `personal_users` and its stamp of `swept_at` there; a
 // grantee's search in `personal_page_shares` and the deletion of the rows made **to** a person who
 // is forgotten; `openShares`' test that the page of a share exists (it selects the id alone).
-import { type PersonalUser, personalUser } from '@erp/db';
+import { type PersonalUser, personalUser, type TenantReadTx, type TenantWriteTx } from '@erp/db';
 import type { RequestContext, TenantContext } from '../middleware/context.ts';
 import {
   type AllowedParts,
@@ -79,6 +79,80 @@ export async function personalReader(
 /** The user of a row the sweep's walk read from the tenant's `personal_users`. */
 export function sweepUser(row: { tenantId: string; userId: string }): PersonalUser {
   return personalUser(row.tenantId, row.userId);
+}
+
+/** A user of the walk, as their row of `personal_users` was read. */
+export interface SweepRow {
+  tenantId: string;
+  userId: string;
+  goneSince: Date | null;
+  /** The text of `swept_at`, which loses none of its digits; null when never swept. */
+  sweptAt: string | null;
+}
+
+/** A page of the walk; `more` when it was full, so that another may follow. */
+export interface SweepPage {
+  rows: SweepRow[];
+  more: boolean;
+}
+
+/** Rows of `personal_users` one page of the walk reads. */
+const SWEEP_PAGE = 100;
+
+/**
+ * The next page of the sweep's walk: the tenant's users that were not swept since `before`, those
+ * never swept first, then the oldest, from behind `after` on. It cannot go by one user: it finds
+ * whose turn it is. It reads no more of anybody than when they were last seen.
+ */
+export async function sweepPage(
+  tx: TenantReadTx,
+  before: Date,
+  after: Pick<SweepRow, 'userId' | 'sweptAt'> | null,
+): Promise<SweepPage> {
+  const found = await tx.query<{
+    user_id: string;
+    gone_since: Date | null;
+    swept_at: string | null;
+  }>(
+    `select user_id, gone_since, swept_at::text as swept_at
+       from tenant.personal_users
+      where tenant_id = $1::uuid and (swept_at is null or swept_at < $2::timestamptz)
+        and ($3::uuid is null or (coalesce(swept_at, '-infinity'), user_id)
+                               > (coalesce($4::timestamptz, '-infinity'), $3::uuid))
+      order by swept_at nulls first, user_id
+      limit $5`,
+    [tx.tenantId, before.toISOString(), after?.userId ?? null, after?.sweptAt ?? null, SWEEP_PAGE],
+  );
+  const rows = found.map((row) => ({
+    tenantId: tx.tenantId,
+    userId: row.user_id,
+    goneSince: row.gone_since === null ? null : new Date(row.gone_since),
+    sweptAt: row.swept_at,
+  }));
+  return { rows, more: rows.length === SWEEP_PAGE };
+}
+
+/**
+ * Stamps the users a run of the sweep finished, in one change for all of them: a change for each
+ * would tell in the log how many they are. The rows are locked in one order, so that two runs at
+ * once do not wait on each other; a user whose row is gone meanwhile is passed.
+ */
+export async function stampSwept(
+  tx: TenantWriteTx,
+  users: readonly PersonalUser[],
+  at: Date,
+): Promise<void> {
+  await tx.query(
+    `with mine as materialized (
+       select user_id from tenant.personal_users
+        where tenant_id = $1::uuid and user_id = any($2::uuid[])
+        order by user_id
+          for update
+     )
+     update tenant.personal_users p set swept_at = $3::timestamptz
+       from mine where p.tenant_id = $1::uuid and p.user_id = mine.user_id`,
+    [tx.tenantId, users.map((who) => who.userId), at.toISOString()],
+  );
 }
 
 /** The person `forgetPersonal` deletes: no member any more, or erased. */

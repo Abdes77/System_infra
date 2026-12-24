@@ -56,7 +56,12 @@ export interface PersonalPartEntry {
    * many of exactly those were deleted. `read` 0: nothing is left.
    */
   forget(tx: TenantWriteTx, who: PersonalUser): Promise<{ read: number; deleted: number }>;
-  /** Cleans up what the user can no longer reach. */
+  /**
+   * Cleans up what the user can no longer reach. It reads first, outside any write, and writes
+   * short batches through `commit`, in the form of `personalBatch` (batch.ts). What is to be deleted
+   * is judged once more right before, and what was deleted is counted against it: a difference
+   * throws and is reported. It may run twice for a user, and may be cut off between two batches.
+   */
   sweep?(input: PersonalSweepInput): Promise<PersonalSweepResult>;
 }
 

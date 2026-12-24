@@ -4,7 +4,16 @@
   "started_at": "2026-12-24T08:20:16Z",
   "runner": "01Mqro99PJznzbAJRwRLe4tm",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUP5S07",
+    "phase": "review",
+    "attempt": 1,
+    "base": "e6fcd9f857a062e819dfbd404d93d72357acb967",
+    "issued": false,
+    "issued_at": "2026-12-24T21:05:01Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUP5S01": {
       "status": "done",
@@ -64,7 +73,10 @@
     },
     "TUP5S07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/server/test/background packages/jobs/test/schedules.test.ts"
+      ]
     },
     "TUP5S08": {
       "status": "todo",
