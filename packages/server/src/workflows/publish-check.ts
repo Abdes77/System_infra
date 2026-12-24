@@ -152,7 +152,7 @@ export function entryIds(doc: unknown): Set<string> {
 const CONDITION_USER_ID = '00000000-0000-7000-8000-000000000000';
 
 /** Every field operand of a condition (system names included), each once, ascending. */
-function fieldsOf(expr: Expr): string[] {
+export function fieldsOf(expr: Expr): string[] {
   const out = new Set<string>();
   const operand = (o: Operand): void => {
     if ('field' in o) out.add(o.field);

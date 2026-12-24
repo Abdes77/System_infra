@@ -3,13 +3,16 @@
 // configuration.md §7.15, §10.7). An upgrade has no author, so what each workflow is judged against
 // is what it ran as before the write: a workflow the tenant holds (it or its service role) and that
 // the write makes new or changes may run as no more than it did. Staff's work alone (a template
-// workflow on a template role the tenant has no entry for) is not judged, nor is what the
+// workflow on a template role the tenant has no entry for) is allowed, and so is what the
 // template's own version of a workflow gives, except a widened role; that version speaks only for
 // a workflow the tenant left to do what the template has it do (the same trigger, first step and
 // steps: one changed step makes the whole workflow the tenant's, because a step works on what the
 // others hand it), and for a run as the triggering user only when it runs as that user too. A body
 // that was switched off covers nothing, because publishing never judged it (TUI04S01c and its
-// review). Built on the publish check's helpers (`@erp/server`, `publish-check.ts`). Pure: no I/O;
+// review). What a workflow reads and names also depends on the schema, so a write that changes only
+// the schema is judged too (TUI04S01d, `schemaGives`): an unchanged workflow the tenant holds for
+// what the new schema gives it and the old one did not, and a workflow of staff's alone for what the
+// tenant's own part of the schema gives it. Built on the publish check's helpers (`@erp/server`, `publish-check.ts`). Pure: no I/O;
 // the stacks are not changed.
 import { isDeepStrictEqual } from 'node:util';
 import {
@@ -23,12 +26,22 @@ import {
   workflowFormulaIssues,
 } from '@erp/config';
 import { buildAccessPolicy, type CoverIssue, coverIssues, grantsOf } from '@erp/permissions';
+import { parseExpr } from '@erp/records/expr';
+import { plansOf } from '@erp/records/formula/server';
+import {
+  type AccessPolicy,
+  type AccessRule,
+  effectivePolicy,
+  type SchemaView,
+} from '@erp/records/model';
 import {
   conditionIssues,
   entryIds,
+  exprFieldsOf,
   hiddenFor,
   hiddenNames,
   type PublishHolder,
+  readsEveryRecord,
   roleDefOf,
   roleDiffers,
   rolePersonReads,
@@ -75,10 +88,7 @@ const NOBODY: PublishHolder = { policy: { types: {} }, grants: grantsOf([]) };
  * The rights a role gave before the write: the holder of a workflow that runs as it. `schema` is
  * the schema of `before`, the stack the role is live in, which expands its tag rules.
  */
-const holderOf = (
-  role: LiveRole | undefined,
-  schema: () => ReturnType<typeof toSchemaView>,
-): PublishHolder => {
+const holderOf = (role: LiveRole | undefined, schema: () => SchemaView): PublishHolder => {
   if (role === undefined) return NOBODY;
   const def = roleDefOf(role, schema());
   return { policy: buildAccessPolicy([def], { id: ROLE_USER_ID }), grants: grantsOf([def]) };
@@ -126,12 +136,184 @@ const sameWork = (body: LiveWorkflow['body'], staffs: LiveWorkflow['body']): boo
  */
 const personReads = (
   body: LiveWorkflow['body'],
-  schema: ReturnType<typeof toSchemaView>,
+  schema: SchemaView,
   roles: ReadonlyMap<string, LiveRole>,
 ): WorkflowRead[] => {
   const role = body.runAs?.kind === 'role' ? roles.get(body.runAs.roleId) : undefined;
   return rolePersonReads(schema, body, role === undefined ? undefined : roleDefOf(role, schema));
 };
+
+/** A field of a record type; `fieldId` may be a system name. */
+type FieldAt = Pick<WorkflowRead, 'typeId' | 'fieldId'>;
+
+/**
+ * What the value of a field shows of other fields, at any depth, in `schema`: what the formula of
+ * a computed field reads (its own fields, those it reaches through references, the records and
+ * the condition of a rollup), and the fields a number pattern is dated by or counted per (the
+ * inputs `effectivePolicy` hides such a field with; here with their record types, and system
+ * names too). A formula that does not plan shows nothing: the stack's own issues refuse it.
+ */
+function shownBy(schema: SchemaView): (field: FieldAt) => FieldAt[] {
+  const plans = plansOf(schema);
+  const defs = new Map(
+    schema.types.flatMap((t) => t.fields.map((f) => [f.id, { typeId: t.id, def: f }] as const)),
+  );
+  const inputsOf = ({ typeId, fieldId }: FieldAt): FieldAt[] => {
+    const own = (id: string): FieldAt => ({ typeId, fieldId: id });
+    const auto = defs.get(fieldId)?.def.autoNumber;
+    const inputs = [auto?.dateFieldId, auto?.perFieldId].flatMap((id) =>
+      id === undefined ? [] : [own(id)],
+    );
+    const plan = plans.types.get(typeId)?.computed.get(fieldId)?.plan;
+    inputs.push(...(plan?.deps ?? []).map(own));
+    for (const need of plan?.needs ?? []) {
+      if (need.k === 'rollup') {
+        const ids = [need.fieldId, ...(need.measure === undefined ? [] : [need.measure])];
+        if (need.where !== undefined) ids.push(...exprFieldsOf(parseExpr(need.where)));
+        inputs.push(...ids.map((id) => ({ typeId: need.typeId, fieldId: id })));
+        continue;
+      }
+      // Each reference walked, on the type it stands on, then the fields of the type it leads to.
+      let at = typeId;
+      for (const ref of need.path) {
+        inputs.push({ typeId: at, fieldId: ref });
+        at = defs.get(ref)?.def.targetTypeId ?? at;
+      }
+      inputs.push(...need.fields.map((id) => ({ typeId: at, fieldId: id })));
+    }
+    return inputs;
+  };
+  return (field) => {
+    const found = new Map<string, FieldAt>();
+    const open = [field];
+    for (let next = open.pop(); next !== undefined; next = open.pop()) {
+      for (const input of inputsOf(next)) {
+        const key = JSON.stringify([input.typeId, input.fieldId]);
+        if (found.has(key)) continue;
+        found.set(key, input);
+        open.push(input);
+      }
+    }
+    return [...found.values()];
+  };
+}
+
+/** A body in one schema, with the roles live beside it. */
+interface Side {
+  body: LiveWorkflow['body'];
+  schema: SchemaView;
+  roles: ReadonlyMap<string, LiveRole>;
+}
+
+/** The policy as the record store applies it on `schema`: hidden is inherited by computed fields. */
+const seenIn = (holder: PublishHolder, schema: SchemaView): PublishHolder => ({
+  ...holder,
+  policy: effectivePolicy(holder.policy, schema),
+});
+
+const readRuleOf = ({ types, all }: AccessPolicy, typeId: string): AccessRule | undefined =>
+  (Object.hasOwn(types, typeId) ? types[typeId] : all)?.read;
+
+/** What a run as the triggering user reads on a side, what the fields it reads show included. */
+const readsAsTrigger = ({ schema, body }: Side): WorkflowRead[] => {
+  const shown = shownBy(schema);
+  return workflowReads(schema, body).flatMap((read) => [
+    read,
+    ...shown(read).map((field) => ({ path: read.path, ...field })),
+  ]);
+};
+
+/** The role a side's body runs as, as a holder whose policy is the one the store applies there. */
+const runRoleOf = ({ body, schema, roles }: Side): PublishHolder =>
+  seenIn(
+    holderOf(body.runAs?.kind === 'role' ? roles.get(body.runAs.roleId) : undefined, () => schema),
+    schema,
+  );
+
+/** What a side's body reads there: run as a role, only what that role sees. */
+const readsOn = (side: Side): WorkflowRead[] => {
+  if (side.body.runAs?.kind === 'trigger') return readsAsTrigger(side);
+  const hidden = hiddenFor(runRoleOf(side));
+  return workflowReads(side.schema, side.body).filter((r) => !hidden(r.typeId, r.fieldId));
+};
+
+/** Those of `reads` that none of `known` is, each record type and field once, in order. */
+function unseen(reads: readonly WorkflowRead[], known: readonly WorkflowRead[]): WorkflowRead[] {
+  const seen = new Set(known.map(readKey));
+  return reads.filter((read) => {
+    const key = readKey(read);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Whether two bodies have the same trigger or step where the body path `path` points. */
+function samePart(a: LiveWorkflow['body'], b: LiveWorkflow['body'], path: string): boolean {
+  const stepId = /^steps\.([^.]+)/.exec(path)?.[1];
+  if (stepId === undefined) return isDeepStrictEqual(a.trigger, b.trigger);
+  const stepOf = (body: LiveWorkflow['body']) => body.steps.find((s) => s.id === stepId);
+  return isDeepStrictEqual(stepOf(a), stepOf(b));
+}
+
+/** What a schema gives a workflow: reads, hidden names and formula issues, as publishing has them. */
+interface SchemaGives {
+  reads: WorkflowRead[];
+  names: WorkflowName[];
+  formulas: { path: string; code: string }[];
+}
+
+/**
+ * What the schema of `now` gives its workflow that none of `known` has (TUI04S01d), as publishing
+ * judges an unchanged workflow under a changed schema:
+ * - run as the triggering user, nobody is fixed, so every read counts, by record type and field,
+ *   and with it what a computed or numbered field it reads shows. A known side counts only when it
+ *   runs as the triggering user itself. What it writes and the names of its trigger are ids of the
+ *   body, the same in every schema;
+ * - run as a role, against `holder`, the role as it was before the write: who saved the record
+ *   where the workflow names them (no role covers it, as for a changed workflow); a name or a
+ *   formula hidden from the holder, a computed field that reads what is hidden from it included;
+ *   and, where staff gave the role more in the same write, a read the role now has and the holder
+ *   had not on the same records.
+ */
+function schemaGives(now: Side, known: readonly Side[], holder: PublishHolder): SchemaGives {
+  if (now.body.runAs?.kind === 'trigger') {
+    const same = known.filter((side) => side.body.runAs?.kind === 'trigger');
+    return { reads: unseen(readsOn(now), same.flatMap(readsOn)), names: [], formulas: [] };
+  }
+  const namesOn = (side: Side) => hiddenNames(seenIn(holder, side.schema), side.body);
+  const knownNames = new Set(known.flatMap(namesOn).map(nameKey));
+  const names = namesOn(now).filter((n) => !knownNames.has(nameKey(n)));
+  const formulasOn = (side: Side) =>
+    workflowFormulaIssues(side.schema, side.body, {
+      hidden: hiddenFor(seenIn(holder, side.schema)),
+    });
+  // An issue is known by its place, so only where that place holds the same text.
+  const knownFormulas = new Set(
+    known.flatMap((side) =>
+      formulasOn(side)
+        .filter((i) => samePart(side.body, now.body, i.path))
+        .map(formulaKey),
+    ),
+  );
+  const formulas = formulasOn(now).filter((i) => !knownFormulas.has(formulaKey(i)));
+
+  const personOn = (side: Side) => personReads(side.body, side.schema, side.roles);
+  const person = unseen(personOn(now), known.flatMap(personOn));
+  const refused = new Set([...names, ...formulas].map((i) => i.path));
+  const was = seenIn(holder, now.schema);
+  const hidden = hiddenFor(was);
+  const everyRecord = readsEveryRecord(was);
+  const role = runRoleOf(now);
+  const covered = ({ typeId, fieldId }: WorkflowRead): boolean =>
+    everyRecord(typeId, fieldId) ||
+    (!hidden(typeId, fieldId) &&
+      isDeepStrictEqual(readRuleOf(was.policy, typeId), readRuleOf(role.policy, typeId)));
+  const reads = unseen(readsOn(now), [...person, ...known.flatMap(readsOn)]).filter(
+    (r) => !covered(r) && !refused.has(r.path),
+  );
+  return { reads: [...person, ...reads], names, formulas };
+}
 
 /**
  * The issues of a template upgrade or an `upgrades.rollback` that makes `after` live in place of
@@ -165,6 +347,15 @@ const personReads = (
  * version does (`sameWork`: the tenant left the trigger, the first step and every step as the
  * template has them). A workflow the tenant changed in any of these is judged whole as the tenant's,
  * the steps he left alone included (TUI04S01c review).
+ * TUI04S01d: a live, enabled workflow the write leaves as it was is judged for what the schema gives
+ * it (`schemaGives`, the same codes), and so is staff's work:
+ * - one the tenant document holds (it or its service role), when the schemas of `before` and `after`
+ *   differ: for what it has in the schema of `after` and had not in that of `before`. The template's
+ *   own version does not count here, as it does not when a tenant publishes;
+ * - one the tenant document has no entry of, neither it nor its service role, new, changed or
+ *   unchanged, when the tenant's own part changes the schema: for what it has in the whole schema of
+ *   `after` and neither in that of the template layers alone nor, when it was enabled, before the
+ *   write. Whatever else staff changed is staff's work.
  * Workflows in the order of `effectiveConfig(after)`, per workflow `run_as_exceeds`, `missing_ref`,
  * `invalid_formula`; then `too_many_active` when more workflows of `after` are live and enabled
  * (templates included) than `activeLimit`.
@@ -181,7 +372,7 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
   const prevRoles = byId(prev, 'role');
   const nextRoles = byId(next, 'role');
   const schema = toSchemaView(next);
-  let prevSchema: ReturnType<typeof toSchemaView> | undefined;
+  let prevSchema: SchemaView | undefined;
   const prevSchemaOf = () => {
     prevSchema ??= toSchemaView(prev);
     return prevSchema;
@@ -191,7 +382,7 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
     | {
         workflows: Map<string, LiveWorkflow>;
         roles: Map<string, LiveRole>;
-        schema: ReturnType<typeof toSchemaView>;
+        schema: SchemaView;
       }
     | undefined;
   const templateOf = () => {
@@ -208,42 +399,90 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
     }
     return template;
   };
+  let schemaMoved: boolean | undefined;
+  /** Whether the write changes the schema. */
+  const schemaChanged = () => {
+    schemaMoved ??= !isDeepStrictEqual(prevSchemaOf(), schema);
+    return schemaMoved;
+  };
+  let tenantPart: boolean | undefined;
+  /** Whether the tenant's own part of the configuration changes the schema of the template. */
+  const tenantShapesSchema = () => {
+    tenantPart ??= !isDeepStrictEqual(templateOf().schema, schema);
+    return tenantPart;
+  };
   const issues: ConfigIssue[] = [];
+  const reportGiven = (path: string, { reads, names, formulas }: SchemaGives): void => {
+    const add = (code: ConfigIssue['code'], found: unknown[]): void => {
+      if (found.length > 0) issues.push({ path, code, message: JSON.stringify(found) });
+    };
+    const exceeds: TriggerReadIssue[] = reads.map((r) => ({
+      path: r.path,
+      typeId: r.typeId,
+      field: r.fieldId,
+    }));
+    add('run_as_exceeds', exceeds);
+    add(
+      'missing_ref',
+      names.map((n) => n.path),
+    );
+    add(
+      'invalid_formula',
+      formulas.map((i) => ({ path: i.path, code: i.code })),
+    );
+  };
 
   for (const w of enabled) {
     const runAs = w.body.runAs;
     const roleId = runAs?.kind === 'role' ? runAs.roleId : undefined;
-    // Staff's work alone: the template grants it.
-    if (!own.has(w.id) && (roleId === undefined || !own.has(roleId))) continue;
     const was = prevWorkflows.get(w.id);
+    const path = `objects.${w.id}`;
+    // The body before, when somebody judged it: nobody judges a workflow that is switched off.
+    const judged = was?.body.enabled === true ? was.body : undefined;
+    // What a role's run is judged against: the role it ran as before, as it was (a template that
+    // moves a tenant-held workflow to another role must not widen it either); nobody when it ran as
+    // the triggering user, who is no fixed holder, or was switched off; R as it was when the
+    // workflow is new, or staff switch on one of theirs that the tenant never patched.
+    const holderBefore = (): PublishHolder => {
+      const wasRunAs = judged?.runAs;
+      if (was === undefined || (judged === undefined && !own.has(w.id))) {
+        return holderOf(roleId === undefined ? undefined : prevRoles.get(roleId), prevSchemaOf);
+      }
+      return wasRunAs?.kind === 'role'
+        ? holderOf(prevRoles.get(wasRunAs.roleId), prevSchemaOf)
+        : NOBODY;
+    };
+    const now: Side = { body: w.body, schema, roles: nextRoles };
+    const beforeSide = (): Side[] =>
+      judged === undefined ? [] : [{ body: judged, schema: prevSchemaOf(), roles: prevRoles }];
+    // Staff's work alone: the template grants it, but not what the tenant's part of the schema
+    // makes of it.
+    if (!own.has(w.id) && (roleId === undefined || !own.has(roleId))) {
+      if (tenantShapesSchema()) {
+        const { schema: staffSchema, roles } = templateOf();
+        const alone: Side = { body: w.body, schema: staffSchema, roles };
+        reportGiven(path, schemaGives(now, [alone, ...beforeSide()], holderBefore()));
+      }
+      continue;
+    }
     const role = roleId === undefined ? undefined : nextRoles.get(roleId);
     const changed =
       was === undefined ||
       !isDeepStrictEqual(was.body, w.body) ||
       (roleId !== undefined &&
         roleDiffers(prev, next, roleId, { before: prevSchemaOf, after: () => schema }));
-    if (!changed) continue;
-    const path = `objects.${w.id}`;
+    if (!changed) {
+      if (schemaChanged()) reportGiven(path, schemaGives(now, beforeSide(), holderBefore()));
+      continue;
+    }
     // The template's own version speaks for the workflow only when the tenant left what it does
     // as the template has it; one the tenant changed is judged whole as his.
     const ofTemplate = templateOf().workflows.get(w.id);
     const staffs =
       ofTemplate !== undefined && sameWork(w.body, ofTemplate.body) ? ofTemplate : undefined;
-    // The body before, when somebody judged it: nobody judges a workflow that is switched off.
-    const judged = was?.body.enabled === true ? was.body : undefined;
 
     if (roleId !== undefined) {
-      // What the workflow ran as before: the role it ran as then, as it was (a template that moves
-      // a tenant-held workflow to another role must not widen it either); nobody when it ran as
-      // the triggering user, who is no fixed holder, or was switched off; R as it was when the
-      // workflow is new, or staff switch on one of theirs that the tenant never patched.
-      const wasRunAs = judged?.runAs;
-      const holder =
-        was === undefined || (judged === undefined && !own.has(w.id))
-          ? holderOf(prevRoles.get(roleId), prevSchemaOf)
-          : wasRunAs?.kind === 'role'
-            ? holderOf(prevRoles.get(wasRunAs.roleId), prevSchemaOf)
-            : NOBODY;
+      const holder = holderBefore();
       const exceeds: (CoverIssue | TriggerReadIssue)[] = [];
       if (role !== undefined) {
         const def = roleDefOf(role, schema);
@@ -319,7 +558,7 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
       }
       // What it reads, as a run as a wider user reads it: nothing new either (D1). Its trigger
       // fields are the trigger names judged below (`missing_ref`).
-      const readsOf = (s: ReturnType<typeof toSchemaView>, body: unknown): WorkflowRead[] =>
+      const readsOf = (s: SchemaView, body: unknown): WorkflowRead[] =>
         workflowReads(s, body).filter((r) => !r.path.startsWith('trigger.fields.'));
       const coveredReads = new Set(
         wasBody === undefined ? [] : readsOf(prevSchemaOf(), wasBody).map(readKey),

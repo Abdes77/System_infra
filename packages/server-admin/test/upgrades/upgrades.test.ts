@@ -15,6 +15,8 @@
 // cover anything of a workflow the tenant changed in its trigger or a step (judged whole as the
 // tenant's, its trigger's record type included: the review of TUI04S01c), nor a body that was
 // switched off (TUI04S01c).
+// TUI04S01d: an upgrade or a rollback that changes only the schema is refused for what it gives a
+// workflow it leaves unchanged; a tenant without such a workflow is upgraded and rolled back.
 import { effectiveConfig, planUpgrade } from '@erp/config';
 import {
   applyDraftOps,
@@ -1023,6 +1025,84 @@ describe('T08ES18b: template upgrades and upgrades.rollback run the workflow che
       ]);
       await platform('delete from platform.rollouts where id = $1::uuid', [rollout.id]);
     }
+  });
+
+  // TUI04S01d. `{{ trigger_user }}` means the ticket's field of that key while there is one, and
+  // who saved the ticket when there is none.
+  const NAMED = add(newId(), 'field', 'trigger_user', field(T.type, 'Handled by', 20));
+  const telling = (runAs: Record<string, unknown>) => {
+    const step = newId();
+    const mail = {
+      id: step,
+      type: 'email',
+      to: [{ formula: '"someone@example.test"' }],
+      subject: { en: 'Ticket' },
+      body: { en: '{{ trigger_user }}' },
+    };
+    return { step, body: { ...workflowBody('Tell', { runAs }), start: step, steps: [mail] } };
+  };
+  const namesPerson = (workflowId: string, step: string) => [
+    {
+      path: `objects.${workflowId}`,
+      code: 'run_as_exceeds',
+      message: JSON.stringify([
+        { path: `steps.${step}.body.en`, typeId: T.type, field: 'updatedBy' },
+      ]),
+    },
+  ];
+
+  it('TUI04S01d apply: an upgrade that only drops a field is refused for the tenant whose unchanged workflow then names who saved the record, and writes nothing; one whose workflow names nobody is upgraded', async () => {
+    const templateId = await template([
+      [...base(false), NAMED],
+      [{ op: 'remove', id: NAMED.object.id }],
+    ]);
+    for (const runAs of [{ kind: 'role', roleId: T.svc }, { kind: 'trigger' }]) {
+      const flow = newId();
+      const { step, body } = telling(runAs);
+      const refused = await tenantWith(templateId, [[flow, body]]);
+      const passed = await tenantWith(templateId, [[newId(), workflowBody('Notify', { runAs })]]);
+      const stateBefore = await stateOf(refused.db);
+
+      const results = await apply(templateId, [refused.tenantId, passed.tenantId]);
+      expect(results[0]).toMatchObject({
+        tenantId: refused.tenantId,
+        ok: false,
+        code: 'VALIDATION',
+      });
+      expect(results[0]?.issues).toEqual(namesPerson(flow, step));
+      expect(await stateOf(refused.db)).toEqual(stateBefore);
+      expect(results[1]).toMatchObject({ tenantId: passed.tenantId, ok: true, version: 3 });
+    }
+  });
+
+  it('TUI04S01d rollback: the way back from an upgrade that only added a field is refused for the tenant whose unchanged workflow would name who saved the record again, and writes nothing; one whose workflow names nobody goes back', async () => {
+    const templateId = await template([base(false), [NAMED]]);
+    const flow = newId();
+    const { step, body } = telling({ kind: 'role', roleId: T.svc });
+    const refused = await tenantWith(templateId, [[flow, body]]);
+    const passed = await tenantWith(templateId, [[newId(), workflowBody('Notify')]]);
+    // The role reads the new field on every ticket it reads: the upgrade gives nothing new.
+    expect(await apply(templateId, [refused.tenantId, passed.tenantId])).toMatchObject([
+      { ok: true, version: 3 },
+      { ok: true, version: 3 },
+    ]);
+    const stateBefore = await stateOf(refused.db);
+
+    const back = await staffCall('upgrades.rollback', { tenantId: refused.tenantId });
+    expect(back.status, JSON.stringify(back.data)).toBe(422);
+    // The whole answer: `apps/admin/test/rollback-refusal.test.tsx` shows one of this shape.
+    expect(back.data).toEqual({
+      defined: true,
+      code: 'VALIDATION',
+      status: 422,
+      message: 'Invalid input',
+      data: { issues: namesPerson(flow, step) },
+    });
+    expect(await stateOf(refused.db)).toEqual(stateBefore);
+
+    const went = await staffCall('upgrades.rollback', { tenantId: passed.tenantId });
+    expect(went.status, JSON.stringify(went.data)).toBe(200);
+    expect(went.data).toMatchObject({ version: 4, pins: [{ templateId, version: 1 }] });
   });
 
   it('T08ES18b limit: an upgrade making more workflows live than the tenant’s workflows.active is too_many_active and writes nothing', async () => {

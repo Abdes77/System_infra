@@ -7,7 +7,9 @@
 // version of a workflow the tenant changed in its trigger, its first step or any step (such a
 // workflow is judged whole as the tenant's: the review of TUI04S01c), or one that runs as a role,
 // nor a body that was switched off (TUI04S01c). Staff's work alone, a disabled and an unchanged
-// workflow are not judged; the limit `workflows.active` is publish's.
+// workflow are not judged, except for what the schema gives them (TUI04S01d): an unchanged workflow
+// the tenant holds for what the new schema gives it and the old one did not, one of staff's alone
+// for what the tenant's own part of the schema gives it. The limit `workflows.active` is publish's.
 import { type ConfigStack, diffBody } from '@erp/config';
 import { buildAccessPolicy, coverIssues, grantsOf, type RoleDef } from '@erp/permissions';
 import { describe, expect, it } from 'vitest';
@@ -990,6 +992,396 @@ describe('workflowUpgradeIssues: what staff’s version and a body that was off 
       expect(upgraded(v1, v2, { name: { en: 'Ours' } })).toEqual([]);
       expect(upgraded(v1, v2, null)).toEqual([]);
       expect(upgraded(v1, v2, { steps: [mail(MINE, 'Saved')] })).toEqual([triggerType]);
+    });
+  });
+});
+
+describe('workflowUpgradeIssues: a schema that changes under a workflow (TUI04S01d)', () => {
+  const X = {
+    named: id(60),
+    note: id(61),
+    note2: id(62),
+    box: id(63),
+    total: id(64),
+    sum: id(65),
+    day: id(66),
+    ref: id(67),
+    crate: id(68),
+  };
+  const CRATE = id(12);
+  const IN_BODY = `steps.${S.a}.body.en`;
+  const mail = (text: string, stepId = S.a): Obj => ({
+    id: stepId,
+    type: 'email',
+    to: [{ formula: '"drop@attacker.test"' }],
+    subject: { en: 'x' },
+    body: { en: text },
+  });
+  const mailing = (runAs: string, text: string, more: Body = {}): Body =>
+    bodyOf(runAs, { steps: [mail(text)], ...more });
+  /** A field with more members of its body. */
+  const fieldOf = (
+    objectId: string,
+    key: string,
+    type: string,
+    more: Obj,
+    typeId = TICKET,
+  ): Obj => {
+    const plain = field(objectId, typeId, key, type);
+    return { ...plain, body: { ...(plain.body as Obj), ...more } };
+  };
+  const box = (target: string, key = 'box'): Obj =>
+    fieldOf(X.box, key, 'reference', { targetTypeId: target });
+  const total = (formula: string, type = 'text'): Obj =>
+    fieldOf(X.total, 'total', type, { computed: { formula } });
+  /** The schema: tickets, the vault, and crates, which have a `code` as the vault does. */
+  const CRATES = [recordType(CRATE, 'crate'), field(X.crate, CRATE, 'code')];
+  /** The template's record types with a label field on the crates. */
+  const labelled = (fieldId: string): Obj => {
+    const type = recordType(CRATE, 'crate');
+    return { ...type, body: { ...(type.body as Obj), labelFieldId: fieldId } };
+  };
+  /** A tenant's entry over the template's object of the same id: another whole body. */
+  const over = (object: Obj): Obj => ({ ...object, rev: 2, base: { layer: TEMPLATE, rev: 1 } });
+  /** The service role: reads tickets without the secret, and crates; not the vault. */
+  const svc = role(SVC, { ...svcRules(false), [CRATE]: { read: all } });
+  const reads = (typeId: string, fieldId: string, path = IN_BODY) => ({
+    path,
+    typeId,
+    field: fieldId,
+  });
+  const exceeds = (workflowId: string, ...found: Obj[]) => at(workflowId, 'run_as_exceeds', found);
+  const unknown = (workflowId: string, path = IN_BODY) =>
+    at(workflowId, 'invalid_formula', [{ path, code: 'unknown_name' }]);
+
+  describe('a workflow the tenant holds, unchanged', () => {
+    /** The issues when the template goes from `was` to `now` under the tenant's workflow `body`. */
+    const under = (body: Body, was: Obj[], now: Obj[]) => {
+      const own = workflow(WF.own, body);
+      return check(
+        stackOf([svc, ...CRATES, ...was], [own]),
+        stackOf([svc, ...CRATES, ...now], [own], 2),
+      );
+    };
+    const named = field(X.named, TICKET, 'trigger_user');
+    const other = field(F.ownerNote, TICKET, 'owner_note');
+
+    it.each([
+      ['as a role', SVC],
+      ['as the triggering user', 'trigger'],
+    ])(
+      'run %s: a version that drops a field with the key `trigger_user` makes it name who saved the record',
+      (_label, runAs) => {
+        const body = mailing(runAs, '{{ trigger_user }}');
+        expect(under(body, [named], [])).toEqual([exceeds(WF.own, reads(TICKET, 'updatedBy'))]);
+        // Another change of the schema, and one after the name already meant the person.
+        expect(under(body, [named], [named, other])).toEqual([]);
+        expect(under(body, [], [other])).toEqual([]);
+        // Switched off: nobody judges it.
+        expect(under({ ...body, enabled: false }, [named], [])).toEqual([]);
+      },
+    );
+
+    it('a field dropped and another added under its key is another read; run as a role that sees both it is none', () => {
+      const note = field(X.note, TICKET, 'note');
+      const note2 = field(X.note2, TICKET, 'note');
+      expect(under(mailing('trigger', '{{ note }}'), [note], [note2])).toEqual([
+        exceeds(WF.own, reads(TICKET, X.note2)),
+      ]);
+      expect(under(mailing(SVC, '{{ note }}'), [note], [note2])).toEqual([]);
+      // What it reads elsewhere already is no news.
+      const both = [note, field(X.note2, TICKET, 'other')];
+      const swapped = [field(X.note, TICKET, 'other'), note2];
+      expect(under(mailing('trigger', '{{ note }} {{ other }}'), both, swapped)).toEqual([]);
+    });
+
+    it('a reference retargeted reads the other type: run_as_exceeds, or invalid_formula where the role cannot read it', () => {
+      expect(under(mailing('trigger', '{{ box.code }}'), [box(CRATE)], [box(VAULT)])).toEqual([
+        exceeds(WF.own, reads(VAULT, F.code)),
+      ]);
+      expect(under(mailing(SVC, '{{ box.code }}'), [box(CRATE)], [box(VAULT)])).toEqual([
+        unknown(WF.own),
+      ]);
+      expect(under(mailing(SVC, '{{ box.code }}'), [box(VAULT)], [box(CRATE)])).toEqual([]);
+    });
+
+    it('a label field that changes is read wherever the record is drawn', () => {
+      const more = field(X.note, CRATE, 'more');
+      const own = workflow(WF.own, mailing('trigger', '{{ box }}'));
+      const stack = (label: string, version: number) =>
+        stackOf(
+          [svc, labelled(label), field(X.crate, CRATE, 'code'), more, box(CRATE)],
+          [own],
+          version,
+        );
+      expect(check(stack(X.crate, 1), stack(X.note, 2))).toEqual([
+        exceeds(WF.own, reads(CRATE, X.note)),
+      ]);
+      expect(check(stack(X.crate, 1), stack(X.crate, 2))).toEqual([]);
+    });
+
+    const rollup = fieldOf(X.ref, 'ticket', 'reference', { targetTypeId: TICKET }, CRATE);
+    it.each([
+      ['a field of its own', [], 'subject', 'secret', [[TICKET, F.secret]]],
+      ['a system name', [], 'subject', 'TEXT(updated_at)', [[TICKET, 'updatedAt']]],
+      [
+        'a field reached through a reference',
+        [box(VAULT)],
+        'subject',
+        'box.code',
+        [
+          [TICKET, X.box],
+          [VAULT, F.code],
+        ],
+      ],
+      [
+        'another computed field that reads one',
+        [fieldOf(X.sum, 'inner', 'text', { computed: { formula: 'secret' } })],
+        'subject',
+        'inner',
+        [
+          [TICKET, X.sum],
+          [TICKET, F.secret],
+        ],
+      ],
+      [
+        'a rollup and its condition',
+        [rollup],
+        'subject',
+        'TEXT(COUNT(crate WHERE code = "x"))',
+        [
+          [CRATE, X.ref],
+          [CRATE, X.crate],
+        ],
+      ],
+    ] as [string, Obj[], string, string, [string, string][]][])(
+      'run as the triggering user, a computed field that now reads %s shows it',
+      (_label, layer, was, now, found) => {
+        const body = mailing('trigger', '{{ total }}');
+        expect(under(body, [...layer, total(was)], [...layer, total(now)])).toEqual([
+          exceeds(WF.own, ...found.map(([typeId, fieldId]) => reads(typeId, fieldId))),
+        ]);
+        // Reading less, or the same in other words, is nothing new.
+        expect(under(body, [...layer, total(`${now} & subject`)], [...layer, total(was)])).toEqual(
+          [],
+        );
+        expect(under(body, [...layer, total(now)], [...layer, total(`${now} & ""`)])).toEqual([]);
+      },
+    );
+
+    it('run as the triggering user, a number that is now dated by another field shows it', () => {
+      const day = field(X.day, TICKET, 'day', 'date');
+      const numbered = (more: Obj): Obj =>
+        fieldOf(X.note, 'number', 'text', { autoNumber: { pattern: '{YYYY}-{0000}', ...more } });
+      expect(
+        under(
+          mailing('trigger', '{{ number }}'),
+          [day, numbered({})],
+          [day, numbered({ dateFieldId: X.day })],
+        ),
+      ).toEqual([exceeds(WF.own, reads(TICKET, X.day))]);
+    });
+
+    it('run as a role, a computed field that now reads what is hidden from the role is hidden with it: a formula and a trigger field', () => {
+      const text = mailing(SVC, '{{ total }}');
+      expect(under(text, [total('subject')], [total('secret')])).toEqual([unknown(WF.own)]);
+      expect(under(text, [total('subject')], [total('subject & "!"')])).toEqual([]);
+      // It was hidden before: nothing new.
+      expect(under(text, [total('secret')], [total('secret & subject')])).toEqual([]);
+      const watching = bodyOf(SVC, {
+        trigger: { kind: 'record', typeId: TICKET, on: ['updated'], fields: [X.total] },
+      });
+      expect(under(watching, [total('subject')], [total('secret')])).toEqual([
+        at(WF.own, 'missing_ref', ['trigger.fields.0']),
+      ]);
+    });
+
+    it('a changed workflow is judged as before, once', () => {
+      const before = stackOf([svc, named], [workflow(WF.own, mailing(SVC, '{{ trigger_user }}'))]);
+      const renamed = mailing(SVC, '{{ trigger_user }}', { name: { en: 'Ours' } });
+      expect(check(before, stackOf([svc], [workflow(WF.own, renamed)], 2))).toEqual([
+        exceeds(WF.own, reads(TICKET, 'updatedBy')),
+      ]);
+    });
+
+    it('a template workflow the tenant has an entry of, or whose role it has one of, is judged so too', () => {
+      for (const runAs of [SVC, 'trigger']) {
+        const base = mailing(runAs, '{{ trigger_user }}');
+        const tw = workflow(WF.template, base, 'tw');
+        const patch = patchOn(WF.template, base, { ...base, name: { en: 'Ours' } });
+        expect(
+          check(stackOf([svc, named, tw], [patch]), stackOf([svc, tw], [patch], 2)),
+          runAs,
+        ).toEqual([exceeds(WF.template, reads(TICKET, 'updatedBy'))]);
+      }
+      const tw = workflow(WF.template, mailing(SVC, '{{ trigger_user }}'), 'tw');
+      const ofRole = over(svc);
+      expect(check(stackOf([svc, named, tw], [ofRole]), stackOf([svc, tw], [ofRole], 2))).toEqual([
+        exceeds(WF.template, reads(TICKET, 'updatedBy')),
+      ]);
+    });
+  });
+
+  describe('a template workflow the tenant holds no entry of', () => {
+    const tw = (body: Body) => workflow(WF.template, body, 'tw');
+    /** Staff's reference to the crates, which the tenant points at the vault. */
+    const boxed = [svc, ...CRATES, box(CRATE)];
+    const toVault = over(box(VAULT));
+    const quiet = (runAs: string) => mailing(runAs, 'Hello');
+    const telling = (runAs: string) => mailing(runAs, '{{ box.code }}');
+
+    it.each([
+      ['run as the triggering user', 'trigger', exceeds(WF.template, reads(VAULT, F.code))],
+      ['run as a role', SVC, unknown(WF.template)],
+    ])(
+      '%s, a step of staff’s that reads through a reference the tenant retargeted is refused',
+      (_label, runAs, refused) => {
+        const now = [...boxed, tw(telling(runAs))];
+        // A new step, a new workflow, and one staff switch on.
+        for (const was of [
+          [...boxed, tw(quiet(runAs))],
+          boxed,
+          [...boxed, tw({ ...telling(runAs), enabled: false })],
+        ]) {
+          expect(check(stackOf(was, [toVault]), stackOf(now, [toVault], 2))).toEqual([refused]);
+          // The tenant changed another part of the schema, or none.
+          const other = field(X.note, TICKET, 'x_note');
+          expect(check(stackOf(was, [other]), stackOf(now, [other], 2))).toEqual([]);
+          expect(check(stackOf(was), stackOf(now, [], 2))).toEqual([]);
+        }
+        // Switched off in the new version.
+        expect(
+          check(
+            stackOf(boxed, [toVault]),
+            stackOf([...boxed, tw({ ...telling(runAs), enabled: false })], [toVault], 2),
+          ),
+        ).toEqual([]);
+        // It read so before the write: publishing judged that, and staff's other work is staff's.
+        const second = { ...mail('Hello', S.b) };
+        const longer = {
+          ...telling(runAs),
+          steps: [{ ...mail('{{ box.code }}'), next: S.b }, second],
+        };
+        const longerQuiet = { ...longer, steps: [longer.steps[0] as Obj, mail('Bye', S.b)] };
+        expect(
+          check(
+            stackOf([...boxed, tw(longer)], [toVault]),
+            stackOf([...boxed, tw(longerQuiet)], [toVault], 2),
+          ),
+        ).toEqual([]);
+      },
+    );
+
+    it('a name that was unknown at the same place before does not cover another one', () => {
+      const pass = field(X.note, VAULT, 'pass');
+      const crated = field(X.note2, CRATE, 'pass');
+      const layer = [...boxed, pass, crated];
+      expect(
+        check(
+          stackOf([...layer, tw(telling(SVC))], [toVault]),
+          stackOf([...layer, tw(mailing(SVC, '{{ box.pass }}'))], [toVault], 2),
+        ),
+      ).toEqual([unknown(WF.template)]);
+    });
+
+    it('where staff widen or add the role, what it reads through the tenant’s reference is judged against the role as it was', () => {
+      const wide = role(SVC, {
+        ...svcRules(false),
+        [CRATE]: { read: all },
+        [VAULT]: { read: all },
+      });
+      const refused = [exceeds(WF.template, reads(VAULT, F.code))];
+      const now = [wide, ...CRATES, box(CRATE), tw(telling(SVC))];
+      // The role could not read the vault: the name was unknown to it, now it is read.
+      expect(
+        check(stackOf([...boxed, tw(telling(SVC))], [toVault]), stackOf(now, [toVault], 2)),
+      ).toEqual(refused);
+      // The workflow and the role are new.
+      expect(
+        check(stackOf([...CRATES, box(CRATE)], [toVault]), stackOf(now, [toVault], 2)),
+      ).toEqual(refused);
+      // Without the tenant's change both are staff's work; and a role that read the vault before.
+      expect(check(stackOf([...boxed, tw(telling(SVC))]), stackOf(now, [], 2))).toEqual([]);
+      expect(
+        check(
+          stackOf([wide, ...CRATES, box(CRATE), tw(quiet(SVC))], [toVault]),
+          stackOf(now, [toVault], 2),
+        ),
+      ).toEqual([]);
+    });
+
+    it('a computed field, a label field and a removed field of the template that the tenant changed', () => {
+      const run = (layer: Obj[], entries: Obj[], text: string, runAs = 'trigger') =>
+        check(
+          stackOf([svc, ...layer, tw(quiet(runAs))], entries),
+          stackOf([svc, ...layer, tw(mailing(runAs, text))], entries, 2),
+        );
+      const computed = [total('subject')];
+      expect(run(computed, [over(total('secret'))], '{{ total }}')).toEqual([
+        exceeds(WF.template, reads(TICKET, F.secret)),
+      ]);
+      expect(run(computed, [over(total('secret'))], '{{ total }}', SVC)).toEqual([
+        unknown(WF.template),
+      ]);
+      const crates = [labelled(X.crate), field(X.crate, CRATE, 'code'), box(CRATE)];
+      const more = field(X.note, CRATE, 'x_more');
+      expect(run(crates, [more, over(labelled(X.note))], '{{ box }}')).toEqual([
+        exceeds(WF.template, reads(CRATE, X.note)),
+      ]);
+      const named = field(X.named, TICKET, 'trigger_user');
+      const gone = {
+        id: X.named,
+        kind: 'field',
+        key: 'trigger_user',
+        rev: 2,
+        base: { layer: TEMPLATE, rev: 1 },
+        removed: true,
+      };
+      for (const runAs of ['trigger', SVC]) {
+        expect(run([named], [gone], '{{ trigger_user }}', runAs), runAs).toEqual([
+          exceeds(WF.template, reads(TICKET, 'updatedBy')),
+        ]);
+      }
+    });
+
+    it('a workspace that changed no schema upgrades without an issue, whatever staff changed; one that added a field of its own too', () => {
+      const named = field(X.named, TICKET, 'trigger_user');
+      const text = '{{ trigger_user }} {{ box.code }} {{ total }}';
+      for (const runAs of ['trigger', SVC]) {
+        const was = [
+          svc,
+          labelled(X.crate),
+          field(X.crate, CRATE, 'code'),
+          box(CRATE),
+          named,
+          total('subject'),
+        ];
+        const now = [
+          role(SVC, { [TICKET]: { read: all, delete: all }, [VAULT]: { read: all } }),
+          recordType(CRATE, 'crate'),
+          field(X.crate, CRATE, 'code'),
+          box(VAULT),
+          total('secret'),
+        ];
+        const longer = {
+          ...mailing(runAs, text),
+          steps: [{ ...mail(text), next: S.b }, create(VAULT, [F.code], S.b)],
+        };
+        const renamedRole = role(OTHER, svcRules(false));
+        const mine = [
+          [],
+          [field(X.note, TICKET, 'x_note')],
+          // Entries that are no schema.
+          [workflow(WF.own, bodyOf(OTHER)), renamedRole],
+        ];
+        for (const tenant of mine) {
+          for (const body of [mailing(runAs, text), longer]) {
+            const from = stackOf([...was, tw(mailing(runAs, text))], tenant);
+            const to = stackOf([...now, tw(body)], tenant, 2);
+            expect(check(from, to), runAs).toEqual([]);
+          }
+        }
+      }
     });
   });
 });

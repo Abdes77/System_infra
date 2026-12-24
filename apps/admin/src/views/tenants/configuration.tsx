@@ -47,7 +47,7 @@ export function ConfigurationTab({
 
   return (
     <div className="flex flex-col gap-6" data-slot="configuration-tab">
-      {canUpgrade ? <RollbackUpgrade tenantId={tenantId} /> : null}
+      {canUpgrade ? <RollbackUpgrade tenantId={tenantId} canEdit={canEdit} /> : null}
       {canEdit ? (
         <Suspense fallback={<p className="text-sm text-muted-foreground">{t('common:loading')}</p>}>
           <LazyBuilder

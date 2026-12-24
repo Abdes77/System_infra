@@ -1881,7 +1881,19 @@
       "confirm": "Roll back",
       "done": "Rolled back. The configuration is now version {{version}}.",
       "nothing": "The newest version of this tenant is not an upgrade, so there is nothing to roll back.",
-      "failed": "The rollback could not be made. Try again."
+      "failed": "The rollback could not be made. Try again.",
+      "refused": {
+        "title": "The workflows of this tenant refuse the way back. Nothing was changed.",
+        "workspace": "All workflows together",
+        "code": {
+          "run_as_exceeds": "With the version from before the upgrade it could read or change more than it can now.",
+          "missing_ref": "With the version from before the upgrade it names a record type or field that it may not see.",
+          "invalid_formula": "With the version from before the upgrade one of its formulas names something that it may not see.",
+          "too_many_active": "More workflows would be switched on than the plan of this tenant allows.",
+          "other": "A check of the workflows refuses it."
+        },
+        "instead": "Do this instead: publish a new version of the template that takes the bad change back, then upgrade this tenant to it."
+      }
     },
     "configTab": {
       "forbidden": "Your role may not edit the configuration of a tenant.",

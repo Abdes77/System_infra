@@ -2305,13 +2305,37 @@ longer the one the rollout wrote (they published a change, were rolled back alre
 again since). Nothing was changed; look at their versions and agree with them before doing
 anything, and if a later upgrade lies on top, undo that one first. `workflow_issues`: going back
 is refused by the customer's workflow checks; `upgrades.rollback` for that customer answers the
-issues in full. `not_provisioned`: the customer has no configuration. `ERROR` or another code:
+issues in full (see "Rollback refused for a customer" below). `not_provisioned`: the customer has no configuration. `ERROR` or another code:
 read the error reports and try again.
 
 **When to use `upgrades.rollback` instead:** for one customer whose newest upgrade was not made by
 this rollout (an upgrade with `upgrades.apply`), or to see the workflow issues of a refused one. It
 takes only `tenantId`, undoes only the newest upgrade, and does not mark the rollout's target (a
 later `rollouts.rollback` then answers `not_upgraded` for it).
+
+**Rollback refused for a customer: why, and what to do instead.** Going back would let a workflow of
+that customer do more than it does now, so it is refused and nothing is written. This happens
+although the target is what the customer had before the upgrade: a workflow is judged against what
+it may do today, because a rollback has no publisher whose own rights could cover more. Trying
+again gives the same answer. Instead:
+
+1. Read the issues: press "Roll back the last upgrade" on the Configuration tab of the customer in
+   the console, or call `upgrades.rollback`. The console names each workflow (its id when your role
+   may not read the configuration) with the reason and the code; the `message` of the issue in the
+   answer of the call names the steps, record types and fields. An issue at `objects.<id>` is about
+   the workflow with that id, one at `objects` about all of them.
+   - `run_as_exceeds`: it could read or change more than it can now, or its role would be wider.
+   - `missing_ref`: it names a record type or field that it may not see.
+   - `invalid_formula`: one of its formulas names something that it may not see.
+   - `too_many_active`: more workflows would be switched on than the customer's plan allows
+     (`workflows.active`). For this one, raise the limit and roll back again. When the customer
+     switches a workflow off instead, that publishes a version, and the rollback then answers
+     `not_upgraded`.
+2. Publish a new version of the template that takes the bad change back and leaves what the refused
+   workflow leans on as it is now: keep the field, the reference or the role the issues name.
+3. Upgrade that customer to it (`upgrades.apply`, or "Upgrades" in the console). An upgrade is
+   checked the same way: when it is refused as well, the new version still takes back what the
+   issues name.
 
 ## Legal entities and the default entity (track T14E)
 

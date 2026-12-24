@@ -144,6 +144,7 @@ export {
 export {
   conditionIssues,
   entryIds,
+  fieldsOf as exprFieldsOf,
   hiddenFor,
   hiddenNameIssues,
   hiddenNames,
