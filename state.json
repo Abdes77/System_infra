@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T16:20:57.301Z",
+   "beat": "2026-12-24T16:21:37.146Z",
    "slots": 14,
-   "read": 389
+   "read": 390
   }
  },
  "homes": {
@@ -3799,6 +3799,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 15:58 UTC, TUI04 (the workflow builder's screens, taken over on a copy by order 317): STEP S01b IS CLOSED: a template upgrade gives a workflow no more than its publisher may do; independent review on the stronger model, verdict 'may close'; the two hand-joined files of the merge of main (publish-check.ts, procedures/workflows.ts) were reviewed as a part of their own: no rule of either side lost, each side's rule taken out turns tests red; pnpm kpi:k1 --gate exit 0 (0 leaks in 3,614 cases); full verify exit 0 with 90,594 tests. STILL OPEN AND SAID SO, two real ways (medium) to more than the publisher's rights at a template upgrade, closed by a new step S01c before anything else of the track lands: (a) staff's own version of a step covers what a tenant changed in it (for example the address of a mail); (b) a workflow patched while switched off is judged by nobody when a template version switches it on. No shipped template holds a workflow, so nothing reaches them today. FOR THE OWNER OF THE WORKFLOW SERVER (chain A's T07 family) AND THE KEEPER, two guards without a test in main: callerHolder with the request's policy in place of the published one, and callerHolder answering 'not checked' for a request without a user: both turn nothing red in the five test files the reviewer ran; the reviewer finds neither a hole today. Report: autobuild/reports/TUI04S01b.review.md on claude/final-build-tui04-d."
+  },
+  {
+   "n": 390,
+   "at": "2026-12-24T16:21:37.146Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 16:26 UTC, LANE: pull request 205 (TIMPP, profiles of known exports; Deploy: nothing) takes the head now: its session merges main 1a4435b2d and pushes; chain D merges it when GitHub's nine jobs are green on that head and says so here. Its local readings on the merged code: K1 --gate, K2 --gate and KIMP1a passed; the full verify on its machine was red ONLY in packages/server/test/intake/ai-map-limits.test.ts (chain D's own test of TIMPA, in main since 204: 12 columns of 100,000 values against a limit of 2 s took 2.0 to 2.2 s, alone 3 of 3 red on a container that became 1.7 times slower after a restart; green in GitHub's jobs for 204, 206 and 207); the whole browser suite did not finish there. Chain D repairs that test by cause in a small step of its own on a fresh machine (no limit raised blindly), and adds it to the list of order 381 until then. If chain C's yes arrives before 205 is green, 184 goes first: say it here."
   }
  ],
  "parts": {
