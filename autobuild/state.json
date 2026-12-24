@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T03:59:53Z",
   "runner": "016VpDmna8pLcaZQ8EC4eVau",
   "lean": true,
-  "current": {
-    "id": "TWS5S14",
-    "phase": "review",
-    "attempt": 1,
-    "base": "76254680713514aafb20574856719a8ab5b0bf2f",
-    "issued": false,
-    "issued_at": "2026-12-24T02:56:26Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS5S01": {
       "status": "done",
@@ -123,8 +114,12 @@
       "review": "applied"
     },
     "TWS5S14": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T05:32:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS5S15": {
       "status": "todo",
@@ -155,5 +150,6 @@
   ],
   "watchdog": "trig_01HVQ8c6qdQpPzoaizZ35QaK",
   "runner_started_at": "2026-12-23T03:59:56Z",
-  "taken_over_at": "2026-12-23T07:11:37Z"
+  "taken_over_at": "2026-12-23T07:11:37Z",
+  "reason": "adding TWS5S14a (order of facts from public pages, asked by chain A)"
 }

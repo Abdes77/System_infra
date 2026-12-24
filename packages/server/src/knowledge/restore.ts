@@ -7,16 +7,27 @@
 // - the setting `ai.sends` never comes back looser than it was (`off`, then `public`, then `all`).
 //
 // What was in force before is read from the audit log, which a restore never rewinds: the last
-// entry after the restore point. No text of a fact is read. The replay hook `knowledge.audience`
-// of `@erp/server-admin` calls this inside the swap's transaction, after the rows were replaced.
+// entry after the restore point, or shortly before it (`STRADDLE_MS`). No text of a fact is read.
+// The replay hook `knowledge.audience` of `@erp/server-admin` calls this inside the swap's
+// transaction, after the rows were replaced.
 import { AUDIT_LOG_SOURCE, type TenantWriteTx } from '@erp/db';
 import { aiSendsOf } from './may-leave.ts';
 import { AI_SENDS, AI_SENDS_DEFAULT, type AiSends, KNOWLEDGE_MODULE } from './settings.ts';
 
+/**
+ * How long before the restore point an entry of the audit log still counts (F-4543). An entry is
+ * dated when its transaction began, and the snapshot holds what was committed by the point: a mark
+ * begun before the point and committed after it is dated before the point and missing in the
+ * snapshot. No write of a tenant lasts longer than the workers' 30 s and the server's 2 s on top.
+ * An older entry does no harm: the last one that names an audience, or sets the setting, says what
+ * was in force, whenever it was written, and only the stricter of it and the snapshot is kept.
+ */
+const STRADDLE_MS = 60_000;
+
 /** How much leaves at each value: the smaller number is the stricter one. */
 const LEAVES: Readonly<Record<AiSends, number>> = { off: 0, public: 1, all: 2 };
 
-/** Facts restored as public whose last named audience after `at` is internal become internal. */
+/** Facts restored as public whose last named audience since `at` is internal become internal. */
 async function keepInternalFacts(tx: TenantWriteTx, at: string): Promise<void> {
   await tx.query(
     `update tenant.knowledge_items i
@@ -49,7 +60,7 @@ async function keepStricterSends(tx: TenantWriteTx, at: string): Promise<void> {
       order by a.at desc, a.id desc limit 1`,
     [tx.tenantId, at, `${KNOWLEDGE_MODULE}.${AI_SENDS}`],
   );
-  // Not changed since the point: the restored value was in force.
+  // Not changed since then: the restored value was in force.
   if (last === undefined) return;
   const before = last.reset ? AI_SENDS_DEFAULT : aiSendsOf(tx.tenantId, { value: last.value });
 
@@ -80,7 +91,7 @@ async function keepStricterSends(tx: TenantWriteTx, at: string): Promise<void> {
  * them; `at` is the restore point. Run again in the same transaction it changes nothing.
  */
 export async function keepStricterAfterRestore(tx: TenantWriteTx, at: Date): Promise<void> {
-  const since = at.toISOString();
+  const since = new Date(at.getTime() - STRADDLE_MS).toISOString();
   await keepInternalFacts(tx, since);
   await keepStricterSends(tx, since);
 }

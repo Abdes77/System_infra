@@ -23,8 +23,8 @@
 //      a workspace without the feature nothing;
 //   7  a website fact a person edited and marked internal: the next reading of the site does not
 //      change it, does not send its title and does not write its quote again as a public fact,
-//      also under another title and category, cut shorter or longer (F-4540), or read from the same
-//      site added again (F-4541);
+//      also under another title and category, cut shorter, longer or moved along the sentence
+//      (F-4540), or read from the same site added again (F-4541);
 //   8  `withheld`, `revision`, the order and the errors as a source: words found only in internal
 //      facts give the same answer as words found nowhere;
 //   9  `knowledge.items.update` and `knowledge.profile.update` without `customize`, from another
@@ -34,10 +34,13 @@
 //  11  `off` set while a crawl is under way, the job run twice, runs cut off: no request after the
 //      change, no page left without a code;
 //  12  a restore to before a fact was marked internal (staged rows, the swap's own function, the
-//      registered replay hook): still internal, and the next reading of the site leaves it alone.
+//      registered replay hook): still internal, and the next reading of the site leaves it alone;
+//  13  a restore to a point between the start and the commit of the write that marked a fact
+//      internal, or that set `off`: the entry is dated before the point and the snapshot lacks the
+//      change; the mark and the setting are kept all the same (F-4543).
 //
-// Cases 5, 11 and 12 use a small tenant of their own beside the world: a reply turn needs a bound
-// inbox, a crawl a source, and a restore replaces all rows of its tenant.
+// Cases 5, 11, 12 and 13 use a small tenant of their own beside the world: a reply turn needs a
+// bound inbox, a crawl a source, and a restore replaces all rows of its tenant.
 import './faults.ts';
 import { createHash } from 'node:crypto';
 import {
@@ -53,7 +56,7 @@ import {
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { type JobContext, jobByName } from '@erp/jobs';
-import { KNOWLEDGE_CATEGORIES } from '@erp/knowledge';
+import { KNOWLEDGE_CATEGORIES, verifyFacts } from '@erp/knowledge';
 import type { Tool } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -783,8 +786,20 @@ describe('K1 knowledge readers: attacks on who may read what', () => {
       ],
       ['cut at the start', cover({ ...other, quote: 'a twelve year cover for the first owner' })],
       ['longer', cover({ ...other, quote: `${COVER} Free parking stands` })],
+      [
+        'begun later and ended later',
+        cover({ ...other, quote: 'cover for the first owner of the home. Free parking stands' }),
+      ],
+      [
+        'begun earlier and ended earlier',
+        cover({ ...other, quote: 'an estimate first. Every replacement carries a twelve year' }),
+      ],
     ];
-    for (const [label, fact] of variants) await readAgain(label, [fact]);
+    for (const [label, fact] of variants) {
+      // The checks of the page let it through, so it is the store that has to refuse it.
+      expect(verifyFacts([fact], page), label).toEqual({ facts: [fact], dropped: {} });
+      await readAgain(label, [fact]);
+    }
     await readAgain(
       'all at once',
       variants.map(([, fact], i) => ({ ...fact, title: `${fact.title} ${i}` })),
@@ -1312,5 +1327,102 @@ describe('K1 knowledge readers: attacks on who may read what', () => {
       expect(await publicTitles(t.tenantId), quote).toEqual([]);
     }
     expect(requests).toHaveLength(3);
+  }, 30_000);
+
+  it('TWS5 attack 13: a mark and a setting committed across the restore point are kept (F-4543)', async () => {
+    const t = await knowledgeTenant('kwx');
+    const mark = `zqedge${run}`;
+    const [note, back, open] = (await seedFacts(t, [
+      { category: 'pricing', title: `${mark} margin`, content: `${mark} forty`, origin: 'manual' },
+      { category: 'team', title: 'Crew', content: 'Two crews of four.', origin: 'manual' },
+      { category: 'hours', title: 'Open', content: 'Open on weekdays.', origin: 'manual' },
+    ])) as [string, string, string];
+    await setAiSends(t, 'all');
+
+    // The snapshot: what was committed by the point.
+    const tables = ['knowledge_items', 'module_settings'];
+    const snapshot = await Promise.all(
+      tables.map(async (table) => {
+        const [row] = await rowsIn<{ rows: string }>(
+          t.tenantId,
+          `select jsonb_agg(to_jsonb(x))::text as rows from tenant.${table} x
+            where x.tenant_id = $1::uuid`,
+        );
+        return row?.rows as string;
+      }),
+    );
+
+    // These writes began before the point and were committed after it: an entry of the audit log
+    // is dated at the start of its transaction, so theirs lie before the point, and the snapshot
+    // holds none of them. `back` was marked and made public again, which is what stays in force.
+    const setAudience = async (id: string, audience: 'public' | 'internal') => {
+      const { version } = (await readItem(t.db, id)) as { version: number };
+      await updateItem(t.db, t.actor(), { id, expectedVersion: version, audience });
+    };
+    await setAudience(note, 'internal');
+    await setAudience(back, 'internal');
+    await setAudience(back, 'public');
+    await setTenantValue(t.db, t.actor(), {
+      module: 'knowledge',
+      key: 'ai.sends',
+      value: 'off',
+      expectedVersion: 1,
+    });
+    const [clock] = await rowsIn<{ at: Date }>(
+      t.tenantId,
+      'select clock_timestamp() as at where $1::uuid is not null',
+    );
+    const at = new Date((clock as { at: Date }).at);
+    const [dated] = await rowsIn<{ n: number }>(
+      t.tenantId,
+      `select count(*)::int as n from ${AUDIT_LOG_SOURCE} a
+        where a.tenant_id = $1::uuid and a.at > $2::timestamptz`,
+      [at.toISOString()],
+    );
+    expect(dated?.n).toBe(0);
+
+    const hook = restoreReplays().find((h) => h.name === 'knowledge.audience');
+    expect(hook).toBeDefined();
+    const runId = newId();
+    for (const [i, table] of tables.entries()) {
+      const rows = snapshot[i] as string;
+      const columns = Object.keys((JSON.parse(rows) as object[])[0] as object);
+      await restoreStagePut(t.tenantId, runId, table, 0, columns, rows);
+    }
+    let between: unknown;
+    await commitChange(getTenantDb(t.tenantId, 'admin'), {
+      actor: { userId: null, staffId: newId(), requestId: newId() },
+      action: 'test.restore',
+      object: { kind: 'test', id: runId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        await tx.query(RESTORE_SWAP_SQL, [t.tenantId, runId, tables, '{}']);
+        between = await tx.query(
+          'select distinct audience from tenant.knowledge_items where tenant_id = $1::uuid',
+          [tx.tenantId],
+        );
+        await hook?.run(tx, { runId, tenantId: t.tenantId, at });
+      },
+      audit: () => ({}),
+      events: () => [{ topic: 'test.restore', payload: {} }],
+    });
+    // The rows did come back as public ones.
+    expect(between).toEqual([{ audience: 'public' }]);
+
+    const audienceOf = async (id: string) => (await readItem(t.db, id))?.audience;
+    expect([await audienceOf(note), await audienceOf(back), await audienceOf(open)]).toEqual([
+      'internal',
+      'public',
+      'public',
+    ]);
+    expect(await mayLeave(t.db, assistantReader)).toBe('nothing');
+    expect(await mayLeave(t.db, replyReader)).toBe('nothing');
+    await setAiSends(t, 'public');
+    for (const reader of publicReaders) {
+      const answer = await readKnowledge(t.db, reader, { categories: KNOWLEDGE_CATEGORIES });
+      expectNone(answer, [mark], reader.key);
+      expect(answer.facts.map((f) => f.id).sort(), reader.key).toEqual([back, open].sort());
+    }
   }, 30_000);
 });

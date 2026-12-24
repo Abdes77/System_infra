@@ -3,13 +3,16 @@
 // of apps/** and packages/** (tests and packages/db left out) it fails on
 // - an import or `export … from` of packages/server/src/knowledge/ that names a function that
 //   reads past that door, also renamed; `import *`, `export *`, `import()` and `require` of it;
+//   the folder is also reached by a name a package.json gives to one of its files (`exports`:
+//   `@erp/server/facts`; `imports`: `#facts`), with a `*` or a folder in it too (F-4542);
 // - SQL naming one of the five tables of facts, and their Drizzle definitions of @erp/db;
 // - `searchReader` outside the one procedure file, and `assistantReader` outside its listed files;
 // - `defineKnowledgeReader` outside readers.ts, and the inner parts of the list (that function,
 //   `KNOWLEDGE_READERS`, which holds every reader, `assertKnowledgeReader`, `readHooks`) outside
 //   the folder or exported from index.ts;
-// - inside the knowledge folder, SQL naming the tables in a file that is not listed, and an export
-//   of a guarded name under another name, which would hide it from the rules above.
+// - inside the knowledge folder, SQL naming the tables in a file that is not listed, a use of
+//   `KNOWLEDGE_READERS` outside readers.ts, and an export of a guarded name under another name
+//   (also through a constant or a cast), which would hide it from the rules above.
 // The exceptions are tools/checks/knowledge-door-allow.json; an entry without a reason, or one
 // that is no longer used, fails. The files are parsed with @swc/core, so comments are no code.
 //
@@ -17,10 +20,13 @@
 // - a table name or a module path put together, of literals too (`'tenant.' + 'knowledge_items'`,
 //   `knowledge_${kind}`, `import(path)`), SQL that relies on a search path or has a comment inside
 //   the name, or a Drizzle table defined anew (`pgSchema('tenant').table('knowledge_items', …)`);
-// - a loader that is no `import` or `require` (`createRequire(…)(path)`, `import.meta.glob`);
+// - a loader that is no `import` or `require` (`createRequire(…)(path)`, `import.meta.glob`), and a
+//   name for a file that no package.json of apps/** or packages/** gives (a bundler's alias);
+// - a file of a test folder that the product's code loads: test folders are not read;
 // - a function that hands on what it read, in a listed file or in a file of the folder under a new
 //   name (`export const all = (db) => listItems(db)`), and the fact that a write of the fact store
 //   answers with the row it wrote;
+// - a call of the handler of `knowledge.search` or `knowledge.items.list` through the router;
 // - whether the reader that a caller passes is the right one for who hears the text.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
@@ -33,6 +39,7 @@ import {
   read,
   rootFromArgs,
   sourceFiles,
+  workspaceFolders,
 } from './lib.mjs';
 
 const root = rootFromArgs();
@@ -58,7 +65,8 @@ const DOORS = new Set([
 const INSIDERS = new Set(['searchReader', 'assistantReader']);
 const DEFINE = 'defineKnowledgeReader';
 /** Parts of the folder's own machinery; `KNOWLEDGE_READERS` holds the two insiders too. */
-const INNER = new Set([DEFINE, 'KNOWLEDGE_READERS', 'assertKnowledgeReader', 'readHooks']);
+const LIST = 'KNOWLEDGE_READERS';
+const INNER = new Set([DEFINE, LIST, 'assertKnowledgeReader', 'readHooks']);
 /** The names that must stay visible under their own name. */
 const GUARDED = new Set([...DOORS, ...INSIDERS, ...INNER]);
 const DRIZZLE = new Set([
@@ -159,17 +167,103 @@ function* nodes(value, at) {
 
 // ---- where a module path leads ----
 
-const resolved = (rel, spec) =>
-  spec.startsWith('.') ? posix.join(posix.dirname(rel), spec) : spec;
+/** The texts of an `exports` or `imports` entry of a package.json, whatever its conditions. */
+function targetsOf(value) {
+  if (typeof value === 'string') return [value];
+  if (value === null || typeof value !== 'object') return [];
+  return Object.values(value).flatMap(targetsOf);
+}
+
+/**
+ * The names the packages of the workspace give to their files: `exports` (`@erp/server/facts`,
+ * for everyone) and `imports` (`#facts`, for the files of the package `own`). `to` is a path from
+ * the root when `file` is true, else another module path. A name may hold one `*` or end with `/`.
+ */
+function readAliases() {
+  const out = [];
+  for (const folder of workspaceFolders(root)) {
+    let json;
+    try {
+      json = JSON.parse(readFileSync(join(root, folder, 'package.json'), 'utf8'));
+    } catch {
+      continue;
+    }
+    const add = (from, value, own) => {
+      for (const to of targetsOf(value)) {
+        const file = to.startsWith('.');
+        out.push({ from, to: file ? posix.join(folder, to) : to, file, own });
+      }
+    };
+    const { name, exports: given, imports } = json ?? {};
+    if (typeof name === 'string' && given !== undefined) {
+      const byPath =
+        given !== null &&
+        typeof given === 'object' &&
+        !Array.isArray(given) &&
+        Object.keys(given).some((key) => key.startsWith('.'));
+      if (!byPath) add(name, given);
+      else {
+        for (const [key, value] of Object.entries(given)) {
+          if (key.startsWith('.')) add(posix.join(name, key), value);
+        }
+      }
+    }
+    if (imports !== null && typeof imports === 'object') {
+      for (const [key, value] of Object.entries(imports)) add(key, value, folder);
+    }
+  }
+  return out;
+}
+const aliases = readAliases();
+
+/** The paths a module path of the file `rel` can lead to: itself and what package.json names by it. */
+function leadsTo(rel, spec, depth = 0) {
+  if (spec.startsWith('.')) return [posix.join(posix.dirname(rel), spec)];
+  const out = [spec];
+  if (depth > 3) return out;
+  for (const alias of aliases) {
+    if (alias.own !== undefined && !rel.startsWith(`${alias.own}/`)) continue;
+    const star = alias.from.indexOf('*');
+    let to = null;
+    if (star !== -1) {
+      const [head, tail] = [alias.from.slice(0, star), alias.from.slice(star + 1)];
+      if (
+        spec.length >= head.length + tail.length &&
+        spec.startsWith(head) &&
+        spec.endsWith(tail)
+      ) {
+        to = alias.to.replaceAll('*', spec.slice(head.length, spec.length - tail.length));
+      }
+    } else if (alias.from.endsWith('/') ? spec.startsWith(alias.from) : spec === alias.from) {
+      to = alias.to + spec.slice(alias.from.length);
+    }
+    if (to !== null) out.push(...(alias.file ? [to] : leadsTo(rel, to, depth + 1)));
+  }
+  return out;
+}
 
 function reachesFolder(rel, spec) {
   if (/^@erp\/server\/(src\/)?knowledge(\/|$)/.test(spec)) return true;
-  return `${resolved(rel, spec)}/`.includes(`${FOLDER}/`);
+  return leadsTo(rel, spec).some((path) => `${path}/`.includes(`${FOLDER}/`));
 }
 
 function reachesDb(rel, spec) {
-  return /^@erp\/db(\/|$)/.test(spec) || `${resolved(rel, spec)}/`.startsWith('packages/db/');
+  return (
+    /^@erp\/db(\/|$)/.test(spec) ||
+    leadsTo(rel, spec).some((path) => `${path}/`.startsWith('packages/db/'))
+  );
 }
+
+// The start of every name that leads into the folder: a file that holds one is parsed, also when
+// it does not say "knowledge". A name whose `*` stands for the folder says the word itself.
+const ALIAS_WORDS = aliases
+  .filter((alias) =>
+    leadsTo(`${alias.own ?? '.'}/x`, alias.from.replace('*', '')).some((path) =>
+      path.includes(FOLDER),
+    ),
+  )
+  .map((alias) => alias.from.split('*')[0])
+  .filter((head) => head !== '');
 
 /** The path of an `import()` or `require()` argument when it is written out. */
 function literalOf(expression) {
@@ -178,6 +272,21 @@ function literalOf(expression) {
     return expression.quasis[0].cooked ?? expression.quasis[0].raw;
   }
   return null;
+}
+
+const WRAPPERS = new Set([
+  'ParenthesisExpression',
+  'TsAsExpression',
+  'TsSatisfiesExpression',
+  'TsNonNullExpression',
+  'TsTypeAssertion',
+  'TsConstAssertion',
+]);
+/** The expression inside brackets, casts and `!`. */
+function bare(expression) {
+  let inner = expression;
+  while (WRAPPERS.has(inner?.type)) inner = inner.expression;
+  return inner;
 }
 
 // ---- one file ----
@@ -250,6 +359,16 @@ function checkFile(rel, text, allow) {
   };
   /** The original name of a local one; a file of the folder may also declare it itself. */
   const originOf = (local) => origins.get(local) ?? (inside ? local : null);
+  // `const other = listItems` at the top of the file: `other` is that name too.
+  for (const statement of tree.body) {
+    for (const d of statement.type === 'VariableDeclaration' ? statement.declarations : []) {
+      const init = bare(d.init);
+      const name = init?.type === 'Identifier' ? originOf(init.value) : null;
+      if (d.id.type === 'Identifier' && (name === '*' || GUARDED.has(name))) {
+        origins.set(d.id.value, name);
+      }
+    }
+  }
 
   // A load that hands over everything a module has.
   const whole = (node, spec, how) => {
@@ -301,15 +420,15 @@ function checkFile(rel, text, allow) {
         break;
       }
       case 'ExportDefaultExpression': {
-        if (node.expression.type === 'Identifier') {
-          handsOn(node, originOf(node.expression.value), 'default');
-        }
+        const given = bare(node.expression);
+        if (given.type === 'Identifier') handsOn(node, originOf(given.value), 'default');
         break;
       }
       case 'ExportDeclaration': {
         // `export const other = listItems`.
         for (const d of node.declaration.declarations ?? []) {
-          if (d.init?.type === 'Identifier') handsOn(d, originOf(d.init.value), d.id.value);
+          const init = bare(d.init);
+          if (init?.type === 'Identifier') handsOn(d, originOf(init.value), d.id.value);
         }
         // `export const readHooks …` written in index.ts itself.
         if (rel !== INDEX) break;
@@ -368,9 +487,13 @@ function checkFile(rel, text, allow) {
     }
   }
 
-  // The two readers that may give internal facts, however they are written.
+  // The two readers that may give internal facts, however they are written, and inside the folder
+  // the list that holds them (the rules above keep it from every other file and from index.ts).
   if (rel !== READERS) {
     for (const { node, at } of all) {
+      if (inside && rel !== INDEX && node.type === 'Identifier' && node.value === LIST) {
+        report(at, `uses ${LIST}, which holds the readers that may give internal facts`);
+      }
       const name = node.type === 'Identifier' || node.type === 'StringLiteral' ? node.value : null;
       if (!INSIDERS.has(name)) continue;
       if (name === 'assistantReader' && (rel === INDEX || listed(name))) continue;
@@ -400,7 +523,11 @@ const files = sourceFiles(root, {
 });
 for (const rel of files) {
   const text = read(root, rel);
-  if (rel.startsWith(`${FOLDER}/`) || WORTH_PARSING.test(text)) checkFile(rel, text, allow);
+  const worth =
+    rel.startsWith(`${FOLDER}/`) ||
+    WORTH_PARSING.test(text) ||
+    ALIAS_WORDS.some((word) => text.includes(word));
+  if (worth) checkFile(rel, text, allow);
 }
 
 for (const [file, entry] of allow.outside) {

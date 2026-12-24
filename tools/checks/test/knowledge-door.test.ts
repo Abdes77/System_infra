@@ -179,6 +179,19 @@ describe('knowledge-door check', () => {
         "import { defineKnowledgeReader as d } from './readers.ts';\nd({});\n",
         [2],
       ],
+      // Through a constant, a cast or brackets.
+      [`${SRC}/knowledge/h.ts`]: [
+        "import { listItems } from './items.ts';\nconst some = (listItems as unknown)!;\n" +
+          'const all = some;\nexport { all };\nexport const every = listItems as unknown;\n' +
+          'export default (listItems satisfies unknown);\n',
+        [4, 5, 6],
+      ],
+      // The list of all readers, also in a file of the folder.
+      [`${SRC}/knowledge/i.ts`]: [
+        "import { KNOWLEDGE_READERS as l } from './readers.ts';\n" +
+          'export const r = l.find((x) => !x.toModel);\n',
+        [1],
+      ],
       [`${SRC}/knowledge/index.ts`]: [
         "import { readHooks as h } from './read.ts';\nexport { h };\n" +
           "export { assistantReader as helper } from './readers.ts';\n" +
@@ -202,6 +215,48 @@ describe('knowledge-door check', () => {
         .flatMap(([rel, [, at]]) => at.map((n) => `${rel}:${n}`))
         .sort(),
     );
+  });
+
+  it('fails a way in by a name that package.json gives to a file of the folder (F-4542)', () => {
+    put(
+      'packages/server/package.json',
+      JSON.stringify({
+        name: '@erp/server',
+        exports: {
+          '.': './src/index.ts',
+          './facts': './src/knowledge/items.ts',
+          './k/*': { import: './src/knowledge/*.ts' },
+          './dir/': './src/knowledge/',
+          './testing': './src/testing.ts',
+        },
+        imports: { '#facts': './src/knowledge/items.ts', '#far': '@erp/server/facts' },
+      }),
+    );
+    // None of these files says "knowledge".
+    const files: Record<string, string> = {
+      'apps/worker/src/a.ts': "import { listItems } from '@erp/server/facts';\n",
+      'apps/worker/src/b.ts': "import * as store from '@erp/server/facts';\n",
+      'packages/server-admin/src/c.ts': "export { readImages } from '@erp/server/k/profile';\n",
+      'packages/server-admin/src/d.ts': "const k = await import('@erp/server/dir/items.ts');\n",
+      [`${SRC}/inbox/e.ts`]: "import { listItems as all } from '#facts';\n",
+      [`${SRC}/inbox/f.ts`]: "import { readProfile } from '#far';\n",
+    };
+    for (const [rel, text] of Object.entries(files)) put(rel, text);
+    // A name that leads elsewhere passes, and `#facts` is a name inside its own package only.
+    put(
+      'apps/worker/src/ok.ts',
+      "import { seedTenant } from '@erp/server/testing';\nimport { listItems } from '@erp/server';\n" +
+        "import { readItem } from '#facts';\n",
+    );
+    const r = run();
+    expect(r.status).toBe(1);
+    expect(places(r.stderr)).toEqual(
+      Object.keys(files)
+        .map((rel) => `${rel}:1`)
+        .sort(),
+    );
+    expect(r.stderr).toContain('apps/worker/src/a.ts:1: names listItems of the knowledge folder');
+    expect(r.stderr).toContain("import() of the knowledge folder ('@erp/server/dir/items.ts')");
   });
 
   it('fails a file that holds or hands on @erp/db whole and so its knowledge tables', () => {

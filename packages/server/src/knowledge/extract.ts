@@ -41,6 +41,7 @@ import {
   comparable,
   type ExtractedFact,
   type KnowledgeCategory,
+  MIN_QUOTE_WORDS,
   shortHash,
   slug,
   type VerifiedFacts,
@@ -262,10 +263,20 @@ type KeyedRow = {
 const siteKey = (url: string | null): string | null =>
   url === null ? null : (siteOf(url)?.hosts[0] ?? null);
 
-/** Whether one of the two quotes holds the other as whole words. */
+/**
+ * Whether two quotes can be cut from the same statement, compared as whole words: one holds the
+ * other, or one ends with the words the other begins with, at least `MIN_QUOTE_WORDS` of them (as
+ * many as a quote needs to say something).
+ */
 function overlaps(one: string, other: string): boolean {
-  const [a, b] = [` ${comparable(one)} `, ` ${comparable(other)} `];
-  return a.includes(b) || b.includes(a);
+  const [a, b] = [comparable(one), comparable(other)];
+  if (` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `)) return true;
+  const [left, right] = [a.split(' '), b.split(' ')];
+  for (let n = MIN_QUOTE_WORDS; n < Math.min(left.length, right.length); n += 1) {
+    const meets = (x: string[], y: string[]) => x.slice(-n).join(' ') === y.slice(0, n).join(' ');
+    if (meets(left, right) || meets(right, left)) return true;
+  }
+  return false;
 }
 
 /**
@@ -273,10 +284,10 @@ function overlaps(one: string, other: string): boolean {
  * the page its hash back with no error code:
  * - a fact is not stored when a public `manual` or `import` fact has the same category and title
  *   (compared loosely), or any other active fact the same content;
- * - nor when its quote is the quote of an internal fact of the same site, archived or not, or one
- *   of the two is a part of the other: what a person marked internal does not come back as a
- *   public fact under another key, cut elsewhere (F-4540), or from the site added again, which is
- *   another source (F-4541);
+ * - nor when its quote is the quote of an internal fact of the same site, archived or not, or the
+ *   two share a run of words as `overlaps` tells it: what a person marked internal does not come
+ *   back as a public fact under another key, cut elsewhere (F-4540), or from the site added again,
+ *   which is another source (F-4541);
  * - a website fact of the same source and key that is internal, or that a person edited or
  *   archived, is left alone (after a tenant restore an internal fact can lack `edited_by`);
  * - otherwise the source's fact of that key is updated in place (title, content, quote, page
