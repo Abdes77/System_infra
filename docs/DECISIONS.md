@@ -9685,3 +9685,4 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 ## Final build, track TUI16
 
 - TUI16S01: the core limits added up to 12,640 s of 12,600. `rehearse:split` took 283.9 s on 24 December (pass; the run before it took 293.5 s and failed 1 of 10,878 requests with a 502 "socket hang up" during the build switch), so its limit goes from 600 to 560 s; no other limit, cap or `minPassed` changed.
+- TUI16S01a: `packages/server/test/ai/actions.test.ts` (T13B) now registers `afterAll(removeSupportStaff)`: it makes a staff member through `supportSession`, and the rule of T12G (`support/staff-member.test.ts`) wants every such file to remove it.

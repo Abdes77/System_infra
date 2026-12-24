@@ -2334,3 +2334,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | T13BS09 | K3 | list p95 60.4 ms; total 856.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-24 | S066 | K5 | signup 7.12 s; provisioning 1.46 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-24 | S081 | K6 | navigation p95 85.1 ms; shell 320.35 kB gzip | target met; visited p95 85.1 ms, hovered p95 37.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | TUI16S01 | KS1 | 1 failed of 10878, 9741 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1107 records differ; longest lock 31 ms | target missed: 1 request(s) failed; pnpm rehearse:split |
+| 2026-12-24 | TUI16S01 | KS1 | 0 failed of 10866, 9747 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1101 records differ; longest lock 16 ms | target met; pnpm rehearse:split |
