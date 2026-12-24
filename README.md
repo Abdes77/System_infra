@@ -437,6 +437,8 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TINT: order 5
 - TINT2: order 5
 - TLFR: order 48
+- TS7B: order 323
+- TVSP2: order 323
 - part:42: order 14
 - part:48: order 61
 - part:49: order 61
