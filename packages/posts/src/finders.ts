@@ -22,7 +22,8 @@ const LABEL_SIGN = 'A-Za-z0-9\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u024F';
 const LABEL = new RegExp(`[${LABEL_SIGN}]+(?:-+[${LABEL_SIGN}]+)*`, 'y');
 const LABEL_START = new RegExp(`[${LABEL_SIGN}]`, 'y');
 const SCHEME = /https?:\/\//iy;
-const PORT = /:[0-9]+/y;
+/** A port has five digits at most: `example.com:0812345678` is an address and a phone number behind it. */
+const PORT = /:[0-9]{1,5}(?![0-9])/y;
 /** What may stand between a `:` and the `@` of a user name with password. */
 const USER_INFO = /:[A-Za-z0-9._~!$&'*+,;=%:-]*/y;
 const PATH = new RegExp(`[/?#][${LABEL_SIGN}._~:/?#@!$&'*+,;=%-]*`, 'y');
@@ -56,18 +57,20 @@ function infoEndOf(text: string, at: number, run: Found): number {
 function hostAt(text: string, at: number, run: Found): { to: number | null; next: number } {
   let end = endOf(LABEL, text, at);
   if (end < 0) return { to: null, next: at + 1 };
-  let dot = -1;
+  // The end of the longest host with a known last label: X reads `example.com.nosuch` as `example.com`.
+  let known = -1;
   while (text[end] === '.') {
     const after = endOf(LABEL, text, end + 1);
     if (after < 0) break;
-    dot = end;
+    if (TOP_LEVEL.has(text.slice(end + 1, after).toLowerCase())) known = after;
     end = after;
   }
   const none = { to: null, next: end };
-  if (dot < 0 || !TOP_LEVEL.has(text.slice(dot + 1, end).toLowerCase())) return none;
+  if (known < 0) return none;
   if (text[end] === '_' || text[end] === '@') return none;
   const info = infoEndOf(text, end, run);
   if (info >= 0 && text[info] === '@') return { to: null, next: info };
+  if (known < end) return { to: known, next: known };
   const port = endOf(PORT, text, end);
   if (port >= 0) end = port;
   let to = endOf(PATH, text, end);
@@ -144,20 +147,22 @@ function outside<T extends Found>(items: readonly T[], ranges: readonly Found[])
   });
 }
 
-/** Addresses (rules 1 and 2). A mail address holds no doubtful one. */
+/** Addresses (rules 1 and 2). A mail address holds no doubtful one; what begins in a certain one is none. */
 export function addressesIn(text: string): FoundAddress[] {
   const all = scanAddresses(text);
+  const certain = all.filter((a) => a.certain);
+  const mails = outside(mailsIn(text), certain);
   const doubtful = new Set(
     outside(
       all.filter((a) => !a.certain),
-      mailsIn(text),
+      mails,
     ),
   );
   return all.filter((a) => a.certain || doubtful.has(a));
 }
 
-const HASHTAG = /[#＃]([\p{L}\p{M}\p{N}_]+)/gu;
-const BEFORE_HASHTAG = /[\p{L}\p{M}\p{N}_&/]$/u;
+const HASHTAG = /[#＃]([\p{L}\p{M}\p{Nd}_]+)/gu;
+const BEFORE_HASHTAG = /[\p{L}\p{M}\p{Nd}_&/]$/u;
 const LETTER = /\p{L}/u;
 
 /** Hashtags (rule 4), the sign included. */
@@ -174,7 +179,7 @@ export function hashtagsIn(text: string): Found[] {
 }
 
 const MENTION = /[@＠][A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*/g;
-const BEFORE_MENTION = /[\p{L}\p{M}\p{N}_@.+-]$/u;
+const BEFORE_MENTION = /[\p{L}\p{M}\p{Nd}_@.+-]$/u;
 
 /** Mentions (rule 5), the sign included. */
 export function mentionsIn(text: string): Found[] {

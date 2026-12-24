@@ -94,13 +94,28 @@ function look(text: string, wantCertain: boolean, taken: readonly Span[]): Found
   return found;
 }
 
+/** Without those that begin in the path of an address without `http(s)://`: that one goes on over them. */
+function outsideDoubtful(
+  certain: readonly FoundAddress[],
+  doubtful: readonly FoundAddress[],
+): FoundAddress[] {
+  let next = 0;
+  return certain.filter(({ from }) => {
+    while (next < doubtful.length && (doubtful[next]?.to ?? 0) <= from) next += 1;
+    return from <= (doubtful[next]?.from ?? Infinity);
+  });
+}
+
+const inOrder = <T extends Span>(spans: readonly T[]) => [...spans].sort((a, b) => a.from - b.from);
+
 /** All addresses of a text, in order (1, 2), and its mail addresses (3). */
 export function placesIn(text: string): { addresses: FoundAddress[]; mails: Span[] } {
-  const certain = look(text, true, []);
-  const mails = mailsIn(text, certain);
-  const taken = [...certain, ...mails].sort((a, b) => a.from - b.from);
-  const addresses = [...certain, ...look(text, false, taken)].sort((a, b) => a.from - b.from);
-  return { addresses, mails };
+  const all = look(text, true, []);
+  const mails = mailsIn(text, all);
+  // X counts `a.com/?to=https://b.com` as one address.
+  const certain = outsideDoubtful(all, look(text, false, mails));
+  const doubtful = look(text, false, inOrder([...certain, ...mails]));
+  return { addresses: inOrder([...certain, ...doubtful]), mails };
 }
 
 const HASHTAG = /(?<![\p{L}\p{Nd}\p{M}_&/])[#＃](?=[\p{Nd}\p{M}_]*\p{L})[\p{L}\p{M}\p{Nd}_]+/gu;
@@ -128,33 +143,77 @@ export function marksIn(text: string): { hashtags: number; mentions: number } {
 
 const DAY = '(?:[012]?\\d|3[01])';
 const MONTH = '(?:0?[1-9]|1[0-2])';
+const YEAR = '(?:19|20)\\d{2}';
 const DATE = [
-  '\\d{4}[./-]\\d{1,2}[./-]\\d{1,2}',
-  ...['\\.', '-', '/'].flatMap((sign) => [
-    `${DAY}${sign}${MONTH}${sign}(?:\\d{4}|\\d{2})`,
-    `${MONTH}${sign}${DAY}${sign}(?:\\d{4}|\\d{2})`,
-  ]),
+  `${YEAR}[./-]\\d{1,2}[./-]\\d{1,2}`,
+  ...['\\.', '-', '/'].map((sign) => `${DAY}${sign}${MONTH}${sign}(?:${YEAR}|\\d{2})`),
+  // The month first, as in the United States, where no dots stand in a date.
+  ...['-', '/'].map((sign) => `${MONTH}${sign}${DAY}${sign}(?:${YEAR}|\\d{2})`),
 ].join('|');
-/** A date, or the span from one to another, the first of which may lack its year or month (`01.02.-03.02.2027`). */
-const DATES = new RegExp(
-  `(?<![\\d./-])(?:(?:${DATE}|${DAY}\\.(?:${MONTH}\\.)?)[/-])?(?:${DATE})(?![./-]?\\d)`,
+const DAY_ALONE = `${DAY}[./]${MONTH}\\.?|${MONTH}/${DAY}`;
+const HOUR = '(?:[01]?\\d|2[0-4])\\.[0-5]\\d';
+/** What reads as a date, an hour of the day, a share of one or `24/7`, or as two of a kind from one to the other. */
+const NO_NUMBER = [
+  // Of two dates each may lack its year (`01.02.-03.02.2027`, `01/02-05/02`), the first its month too.
+  `(?:${DATE}|${DAY_ALONE})[/-](?:${DATE}|${DAY_ALONE})`,
+  `(?:${DAY}\\.[/-])?(?:${DATE})`,
+  `${HOUR}(?:-${HOUR})?`,
+  '0\\.\\d+(?:-0\\.\\d+)?',
+  '24/7',
+].join('|');
+const PLAIN = new RegExp(`(?<!\\d[./-]?)(?:${NO_NUMBER})(?![./-]?\\d)`, 'g');
+/** An amount written in groups of three, `1 050 000`, or two from one to the other. */
+const GROUPS = '[1-9]\\d{0,2}(?:[ \\u00a0]\\d{3}){1,5}';
+const AMOUNT = new RegExp(
+  `(?<![\\d+(]|\\d[ \\u00a0./()-]{1,2})${GROUPS}(?:\\.\\d{1,2})?(?:-(?:${GROUPS}|[1-9]\\d{3}))?` +
+    // Two digits or more behind it go on: then it was the beginning of something else.
+    '(?!\\d|[./-]\\d|[ \\u00a0](?:[1-9]\\d|000))',
   'g',
 );
-const PHONE = /(?<![\p{L}\p{N}])\(?(?:\+|(?=0))\d(?:[ \u00a0.\-/()]{0,2}\d){5,14}(?![\p{L}\p{N}])/u;
-const PHONE_334 =
-  /(?<![\p{L}\p{N}])\(?\d{3}[ \u00a0.\-/()]{1,2}\d{3}[ \u00a0.\-/()]{1,2}\d{4}(?![\p{L}\p{N}])/u;
+
+const BETWEEN = '[ \\u00a0.\\-/()]';
+const LETTER = '[\\p{L}\\p{N}]';
+const TOUCHES = new RegExp(LETTER, 'u');
+/** What a number without `+` does not follow: it would be that of a model or article (`XJ-0042 1200`). */
+const NO_ARTICLE = `(?<!${LETTER}[-_/#])`;
+/** Behind other digits a number begins only after a blank, and never with `000`. */
+const NO_REST = `(?<!\\d[.\\-/()]{1,2})(?!(?<=\\d${BETWEEN}{1,2})\\(?000)`;
+/** A bracket may stand between a word and the number; what stands behind a `+` belongs to that one. */
+const HEAD = `(?:(?<!\\d)\\(|(?<!${LETTER}|[(+]))`;
+/**
+ * Three, three and four behind other digits: only after a blank, a `/` or the 1 of the country, and not
+ * where blanks alone stand between, which is how an amount is written.
+ */
+const NO_REST_334 =
+  `(?:(?<!\\d[.\\-()]{1,2})|(?<=(?<!\\d)1[.\\-()]{1,2}))` +
+  `(?!(?<=\\d${BETWEEN}{1,2})\\d{3}${BETWEEN}{1,2}\\d{3}[ \\u00a0])`;
+const PHONES = [
+  `\\+\\d(?:${BETWEEN}{0,2}\\d){5,14}(?!${LETTER})`,
+  `${NO_ARTICLE}${NO_REST}${HEAD}0(?:${BETWEEN}{0,2}\\d){5,14}(?!${LETTER})`,
+  `(?:${NO_ARTICLE}|(?<=\\d[-/]))${NO_REST_334}(?:${HEAD}|(?<=(?<!\\d)1)\\()\\d{3}${BETWEEN}{1,2}\\d{3}${BETWEEN}{1,2}\\d{4}(?!${LETTER})`,
+].map((one) => new RegExp(one, 'u'));
 
 /** Whether a phone number stands in the text (6). */
 export function hasPhone(text: string): boolean {
+  const { addresses, mails } = placesIn(text);
+  const none: Span[] = [...addresses, ...mails];
+  for (const pattern of [PLAIN, AMOUNT]) {
+    for (const { 0: one, index } of text.matchAll(pattern)) {
+      none.push({ from: index, to: index + one.length });
+    }
+  }
+  none.sort((a, b) => a.from - b.from);
   let rest = '';
   let at = 0;
-  for (const { from, to } of placesIn(text).addresses) {
-    rest += text.slice(at, from) + BLANK;
+  // What is taken out still touches what stands beside it, as the letter or digit it ends with.
+  const edge = (sign = '') => (TOUCHES.test(sign) ? 'x' : BLANK);
+  for (const { from, to } of none) {
+    if (to <= at) continue;
+    rest += text.slice(at, from) + edge(text[from]) + BLANK + edge(text[to - 1]);
     at = to;
   }
   rest += text.slice(at);
-  rest = rest.replace(DATES, BLANK);
-  return PHONE.test(rest) || PHONE_334.test(rest);
+  return PHONES.some((one) => one.test(rest));
 }
 
 /** No half of a surrogate pair (7). */

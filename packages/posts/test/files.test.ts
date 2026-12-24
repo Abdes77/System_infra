@@ -236,8 +236,9 @@ describe('the shape of a picture', () => {
   });
 
   it('names the least and most bytes of the finished file', () => {
+    // No file has 0 bytes, also where no page names a least number.
     expect(one(picture(800, 800), 'instagram')).toMatchObject({
-      minBytes: 0,
+      minBytes: 1,
       maxBytes: 5_000_000,
       format: 'jpeg',
     });
@@ -289,6 +290,14 @@ describe('every problem, with its neighbour just inside', () => {
     expect(one(video({ format: 'mov' }), 'instagram').problem).toBeNull();
     expect(one(video({ seconds: null }), 'facebook').problem).toBe('format');
     expect(one(video({ seconds: null }), 'tiktok').problem).toBeNull();
+  });
+
+  it('too_short: a video without any length, also where no page names a least one', () => {
+    for (const network of ['tiktok', 'x', 'youtube', 'facebook'] as const) {
+      expect(one(video({ seconds: 0 }), network).problem).toBe('too_short');
+    }
+    expect(one(video({ seconds: -1 }), 'x').problem).toBe('too_short');
+    expect(one(video({ seconds: 0.001 }), 'x').problem).toBeNull();
   });
 
   it('codec', () => {
@@ -391,7 +400,7 @@ describe('every problem, with its neighbour just inside', () => {
       height: 1920,
       from: { x: 0, y: 0, width: 1080, height: 1920 },
       on: { x: 0, y: 0, width: 1080, height: 1920 },
-      minBytes: 0,
+      minBytes: 1,
     });
   });
 });
@@ -474,6 +483,8 @@ describe('shapes of any pictures', () => {
           const right =
             v !== null &&
             (!timed || seconds !== null) &&
+            // A video without any length is none.
+            seconds !== 0 &&
             (seconds ?? 0) >= (v.secondsFrom ?? 0) &&
             (seconds ?? 0) <= (v.secondsTo ?? Number.POSITIVE_INFINITY) &&
             bytes <= Math.min(v.bytes ?? OUR_LIMITS.videoBytes, OUR_LIMITS.videoBytes) &&
