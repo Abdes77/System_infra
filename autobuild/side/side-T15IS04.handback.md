@@ -1,3 +1,22 @@
+# T15IS04, moved onto a95aa5541 with T15IS14 (24 December 2026)
+
+`t15i-side-T15IS04.patch` applies plainly after T15IS14; `side-T15IS04.lines` is unchanged. New since the older base: the reading of the pages, and tests.
+
+- **"Today" is read once per run.** `sellerOf` in `load.ts` is the only reading that decides a tax point. The same value goes into the tax context (`taxPointOf(header, today)`) and into `entity.today` of the computation, and `inputFor` compares with it. The code was already so; calculate, job, posting, credit draft and credit posting all go through it. Test: "reads its own day once: midnight between two readings changes nothing" (`calculate.test.ts`, clock `pastMidnight` in `support.ts`).
+
+- **Repair, slow reads:** the pages of an invoice's lines are asked for by id descending and the answer is turned round, so the rows come by id as before. By id ascending the store's page statement ran once for every line of the workspace when the statistics of the table were older than the workspace: a one-line invoice beside 3,000 lines read 9 million rows in 1.2 s, now 6,002 rows in 2.7 ms. A sort by `createdAt` was tried first and is wrong: its cursor repeats lines. Both are findings for T15D (`finding-list-analyze.md`).
+- Tests of it (`calculate.test.ts`): 199, 200, 201, 400, 401 and 1,000 lines of one `created_at`, each once and by position; all times changed between two pages; the page statement on a copy of the table with 3,000 lines that came after its `analyze`, judged by the rows it reads.
+
+Results on this tree, through the lock:
+- typecheck, lint and check exit 0; `packages/server/test/invoicing` with `packages/api-contract` 338 of 338; `isolation/procedures`, `isolation/jobs`, `isolation/part-15` and `billing-stage/matrix` 586 of 586.
+- Planted faults, each red: pages by id ascending (9,006,001 rows read, limit 9,000; six later tests of the file ran past 5 s with it); pages by `createdAt` ascending and descending (201 lines and more).
+- `sales` gets the figures, `viewer` is refused (function and procedure), as the roles say.
+- Tested on a95aa5541 with T15IS14; the patch also applies plainly on 3d3935ef1. Not run: K1, K2, the full verify.
+
+What follows is the hand-back of the older base; where the two differ, the above counts.
+
+---
+
 # T15IS04, side build
 
 Base 57e0928c8, one local commit in t15i-side-02a. Patch: t15i-side-T15IS04.patch (without docs/DECISIONS.md and .env.test); lines: side-T15IS04.lines. Built to the corrected brief (t15i-plan) and the coordinator's two later messages.

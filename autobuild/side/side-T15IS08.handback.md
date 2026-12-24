@@ -1,3 +1,25 @@
+# T15IS08, moved onto a95aa5541 with T15IS14 and 04 (24 December 2026)
+
+`t15i-side-T15IS08.patch` applies plainly after T15IS04. Three `- CONTRACT` lines have the hashes of this tree (`pnpm contract:record`).
+
+- **Batch form:** `recalc.ts` writes all lines in one `writeSystemRows` call; a line that already holds its figures is not written.
+- **Range before the call:** a rate `numeric(7,4)` cannot hold is `out_of_range` on its line in `compute.ts`. Tested in `compute.test.ts` and in the job with one such line among 1,000. Our own engine already refuses a rate above 100. The amounts are held to safe integers by the computation, well inside `bigint`.
+- **Midnight:** "are those of one day when midnight falls between two readings of the clock" (`recalc.test.ts`).
+- **Repair, slow reads:** the pages of an invoice's lines are asked for by id descending and the answer is turned round, so the rows come by id as before. By id ascending the store's page statement ran once for every line of the workspace when the statistics of the table were older than the workspace: a one-line invoice beside 3,000 lines read 9 million rows in 1.2 s, now 6,002 rows in 2.7 ms. A sort by `createdAt` was tried first and is wrong: its cursor repeats lines. Both are findings for T15D (`finding-list-analyze.md`).
+- **A line saved while the job runs is not lost.** The job locks the invoice, reads the lines again under that lock and computes from them; `writeSystemRows` locks the same rows. A save waits for the lock, and its own event starts the next run. A line saved after the reading and before the lock: "takes a line changed after it was read". New, a line saved while the job holds the draft: "a line saved while the job holds the draft". The total is then old until the next run, never for good; a posting computes anew under its own lock ("is computed from its lines, whatever stood in the draft").
+- **The one wrong total (450,000 for 480,000):** @RACE@
+- **Found, not repaired:** every line the job or a posting writes sends its own `record.updated`, and the job listens to it. So the first figures of an invoice of 1,000 lines start about 1,000 runs that each read the history and write nothing. In a test 200 passes of the queue did not end them. It was so before the batch form too. The answer belongs to the queue (one run per document), not to this step. The test of the 1,000 lines leaves the line events out for this reason.
+
+1,000 lines, whole run with the 5 s limit on, measured on the tree with T15IS09:
+@T8@
+
+Results on this tree, through the lock:
+@08@
+
+What follows is the hand-back of the older base; where the two differ, the above counts.
+
+---
+
 # T15IS08, the job invoicing.recalc: hand-back of the side agent (24 December 2026)
 
 - Patch `t15i-side-T15IS08.patch`, lines `side-T15IS08.lines` (three `- CONTRACT` lines among them: `docs/contracts/permissions.md` 6.1 and 6.2, and the two files under `packages/permissions/test/contract/`).

@@ -1,3 +1,21 @@
+# T15IS06, moved onto a95aa5541 with T15IS14, 04 and 08 (24 December 2026)
+
+`t15i-side-T15IS06.patch` applies plainly after T15IS08. Three `- CONTRACT` lines have the hashes of this tree (`pnpm contract:record`).
+
+- **Batch form:** `post.ts` writes all lines in one `writeSystemRows` call.
+- **Ranges before the call:** the rate as in T15IS08, the base amounts by `basesOf` (`out_of_range` at `total`), the exchange rate by `storedRate`. Test: one line among 1,000 with a rate no table holds is refused `lines.<id>`, `out_of_range`, nothing written.
+- An import that nothing used (`isRate`) is out of `post.ts`.
+- **Midnight:** the tax point is read once, as in T15IS04. `posted_at` is a second reading, on purpose: it is the moment of posting and decides no tax. An invoice without a day is refused `issue_date`, `required`.
+- **The point "1,000 lines do not fit" below is closed.** Whole call with the 5 s limit on, measured on the tree with T15IS09:
+@T6@
+
+Results on this tree, through the lock:
+@06@
+
+What follows is the hand-back of the older base; where the two differ, the above counts.
+
+---
+
 # T15IS06, posting an invoice: hand-back of the side agent (24 December 2026)
 
 - Patch `t15i-side-T15IS06.patch`, lines `side-T15IS06.lines` (three `- CONTRACT` lines). **Apply after the patch of T15IS08.** Its tests need `t15i-side-T15IS01b-number.patch` too (the template's `autoNumber` with `at: 'post'`); that one is not inside this patch.

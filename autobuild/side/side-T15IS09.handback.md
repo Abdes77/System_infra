@@ -1,3 +1,20 @@
+# T15IS09, moved onto a95aa5541 with T15IS14, 04, 08 and 06 (24 December 2026)
+
+`t15i-side-T15IS09.patch` applies plainly after T15IS06.
+
+- **Batch form:** the lines of a credit draft already went in one `insertSystemRows` call, which T15DS08b groups; `service_place` joins what is copied. Without the field in the template nothing is copied. Test: "takes over the place of a service, where the workspace has the field", with an own field `x_service_place` on that column.
+- **Repair, slow reads:** `everyRow` asks for its pages by id descending, as `rowsOf` of T15IS08 does. New test: a credit of 401 lines takes each over once, at its place, and its total is the invoice's.
+- **Midnight:** a credit draft gets its day from one reading; the figures of a note without a day have a test with the clock.
+- **The point "1,000 lines do not fit" below is closed.** Whole call with the 5 s limit on:
+@T9@
+
+Results on this tree, through the lock:
+@09@
+
+What follows is the hand-back of the older base; where the two differ, the above counts.
+
+---
+
 # T15IS09, credit notes: hand-back of the side agent (24 December 2026)
 
 - Patch `t15i-side-T15IS09.patch`, lines `side-T15IS09.lines`. Apply after 01b, 01b-number, 14, 05c, 04, 08, 06, in this order on cef9c4545; the eight apply with plain `git apply`.

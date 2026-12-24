@@ -41,14 +41,14 @@ index 71cc0fe29..525e50615 100644
        'packages/server/src/schedule/records.ts',
        'packages/server/src/usage-sweep.ts',
 diff --git a/packages/server/src/invoicing/calculate.ts b/packages/server/src/invoicing/calculate.ts
-index 90d0ecee6..3c9a1e005 100644
+index 72daf6fb7..3c9a1e005 100644
 --- a/packages/server/src/invoicing/calculate.ts
 +++ b/packages/server/src/invoicing/calculate.ts
 @@ -2,11 +2,11 @@
  // what stands against posting it, for one caller. Everything is read through the caller's own
  // store, nothing is written and VIES is never asked. Server only.
  import { ForbiddenError } from '@erp/db';
--import type { Expr, RecordRow, RecordTypeDef } from '@erp/records';
+-import type { Expr, RecordRow, RecordTypeDef, Sort } from '@erp/records';
 +import type { RecordRow } from '@erp/records';
  import { effectivePolicy } from '@erp/records/model';
 -import { type TaxCategory, toDecimalString } from '@erp/tax';
@@ -77,11 +77,19 @@ index 90d0ecee6..3c9a1e005 100644
  /**
   * The columns the answer is made of, read or shown. A caller who may not see one of them gets no
   * answer: a hidden figure is not computed anew, and a hidden value taken as empty would give
-@@ -89,40 +87,6 @@ function assertVisible(ctx: InvoicingContext, types: InvoicingTypes): void {
+@@ -89,49 +87,6 @@ function assertVisible(ctx: InvoicingContext, types: InvoicingTypes): void {
    }
  }
  
--/** The rows of a line type of an invoice the caller may read; one more than allowed at most. */
+-/**
+- * The order in which the pages are asked for; the answer is turned round. By id ascending, which is
+- * the store's own order, the database may run the page's query again for every line of the workspace
+- * while it has no statistics of the table. By `createdAt` a page would repeat lines: a cursor holds
+- * milliseconds, the column more.
+- */
+-const FROM_LAST: Sort[] = [{ field: 'id', dir: 'desc' }];
+-
+-/** The rows of a line type of an invoice the caller may read, by id; one more than allowed at most. */
 -async function rowsOf(
 -  { store }: InvoicingContext,
 -  type: RecordTypeDef,
@@ -102,13 +110,14 @@ index 90d0ecee6..3c9a1e005 100644
 -    const page = await store.list({
 -      typeId: type.id,
 -      filter,
+-      sort: FROM_LAST,
 -      limit,
 -      ...(cursor === null ? {} : { cursor }),
 -    });
 -    rows.push(...page.rows);
 -    cursor = page.nextCursor;
 -  } while (cursor !== null && rows.length <= MAX_LINES);
--  return rows;
+-  return rows.reverse();
 -}
 -
 -/** A stored rate as the computation writes one: without trailing zeros. */
@@ -118,7 +127,7 @@ index 90d0ecee6..3c9a1e005 100644
  /** The figures a posted document was posted with. */
  function storedFigures(
    types: InvoicingTypes,
-@@ -185,9 +149,9 @@ export async function calculateInvoice(
+@@ -194,9 +149,9 @@ export async function calculateInvoice(
    const [header] = await ctx.store.getMany(types.invoice.id, [id]);
    if (header === undefined) throw new InvoicingNotFound();
    assertVisible(ctx, types);
@@ -700,10 +709,10 @@ index 000000000..e8d0efa1e
 +}
 diff --git a/packages/server/src/invoicing/rows.ts b/packages/server/src/invoicing/rows.ts
 new file mode 100644
-index 000000000..d964ac777
+index 000000000..bc83ebf30
 --- /dev/null
 +++ b/packages/server/src/invoicing/rows.ts
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,171 @@
 +// The rows of an invoice as this track reads and writes them (design part 15, 4.6): the document
 +// with its lines in one read transaction, and the values of its tax rows. The job, the posting and
 +// credits write tax rows through here only, so one key names a row everywhere. Server only; who
@@ -719,6 +728,7 @@ index 000000000..d964ac777
 +  type RecordStore,
 +  type RecordTypeDef,
 +  type SchemaView,
++  type Sort,
 +} from '@erp/records';
 +import { toDecimalString } from '@erp/tax';
 +import { type ComputedInvoice, type ComputedRow, MAX_LINES } from './compute.ts';
@@ -729,8 +739,15 @@ index 000000000..d964ac777
 +
 +/** A page of `store.list`. */
 +const PAGE = 200;
++/**
++ * The order in which the pages are asked for; the answer is turned round. By id ascending, which is
++ * the store's own order, the database may run the page's query again for every line of the workspace
++ * while it has no statistics of the table. By `createdAt` a page would repeat lines: a cursor holds
++ * milliseconds, the column more.
++ */
++const FROM_LAST: Sort[] = [{ field: 'id', dir: 'desc' }];
 +
-+/** The rows of a line type of the invoice `id`; one more than `MAX_LINES` at most. */
++/** The rows of a line type of the invoice `id`, by id; one more than `MAX_LINES` at most. */
 +export async function rowsOf(
 +  store: Pick<RecordStore, 'list'>,
 +  type: RecordTypeDef,
@@ -743,13 +760,14 @@ index 000000000..d964ac777
 +    const page = await store.list({
 +      typeId: type.id,
 +      filter: ofInvoice(type, id),
++      sort: FROM_LAST,
 +      limit,
 +      ...(cursor === null ? {} : { cursor }),
 +    });
 +    rows.push(...page.rows);
 +    cursor = page.nextCursor;
 +  } while (cursor !== null && rows.length <= MAX_LINES);
-+  return rows;
++  return rows.reverse();
 +}
 +
 +const ofInvoice = (type: RecordTypeDef, id: string): Expr => ({
@@ -887,10 +905,10 @@ index 393692410..96d68d563 100644
    registerFormulaReconcileJob();
    registerFormulaRecalcJob();
 diff --git a/packages/server/test/invoicing/compute.test.ts b/packages/server/test/invoicing/compute.test.ts
-index 600dbb9cf..86af758ac 100644
+index 49fb4cded..f77c9965b 100644
 --- a/packages/server/test/invoicing/compute.test.ts
 +++ b/packages/server/test/invoicing/compute.test.ts
-@@ -324,6 +324,28 @@ describe('computeInvoice', () => {
+@@ -347,6 +347,31 @@ describe('computeInvoice', () => {
      expect(unfit.issues).toEqual([{ path: 'lines.a', code: 'too_precise' }]);
    });
  
@@ -911,7 +929,10 @@ index 600dbb9cf..86af758ac 100644
 +        breakdown: [],
 +        issues: [{ path: 'lines.b', code: 'out_of_range' }],
 +      });
-+      expect(answer.lines.map((l) => l.rate), rate).toEqual(['25', null]);
++      expect(
++        answer.lines.map((l) => l.rate),
++        rate,
++      ).toEqual(['25', null]);
 +    }
 +    expect((await run([line('b')], { engine: answers('999.9999') })).issues).toEqual([]);
 +  });
@@ -921,10 +942,10 @@ index 600dbb9cf..86af758ac 100644
      const most = await run(lines.slice(0, 1000));
 diff --git a/packages/server/test/invoicing/recalc.test.ts b/packages/server/test/invoicing/recalc.test.ts
 new file mode 100644
-index 000000000..a99317b85
+index 000000000..529d882c1
 --- /dev/null
 +++ b/packages/server/test/invoicing/recalc.test.ts
-@@ -0,0 +1,594 @@
+@@ -0,0 +1,669 @@
 +// The job `invoicing.recalc` (step T15IS08, Q15.64; design part 15, D15): a draft's line amounts, tax
 +// rows and totals follow its lines. Run through the real queue on records of a CRM workspace with
 +// the shipped Swedish pack. Its adapter for VIES counts its calls and must never get one. A posted
@@ -959,12 +980,14 @@ index 000000000..a99317b85
 +  type InvoicingWorkspace,
 +  invoicingWorkspace,
 +  memberOf,
++  pastMidnight,
 +  SEK,
 +  sql,
 +  storedInvoice,
 +  storedRows,
 +  TYPES,
 +  templateRole,
++  untilWaiting,
 +  vies,
 +} from './support.ts';
 +
@@ -991,9 +1014,19 @@ index 000000000..a99317b85
 +  await closeJobsHarness();
 +});
 +
-+/** Runs the jobs until nothing is left: every run ended well and VIES was never asked. */
++let draining: Promise<unknown> = Promise.resolve();
++/**
++ * Runs the jobs until nothing is left. One drain at a time: a second one beside it finds the queue
++ * empty while the first still runs a job, and would answer before the figures are written.
++ */
++function drain() {
++  const mine = draining.catch(() => {}).then(() => runJobsUntilIdle({ tenantIds: [tenantId] }));
++  draining = mine;
++  return mine;
++}
++/** `drain`, in which every run ended well and VIES was never asked. */
 +async function settle(): Promise<void> {
-+  const ran = await runJobsUntilIdle({ tenantIds: [tenantId] });
++  const ran = await drain();
 +  expect(ran.filter((run) => run.outcome !== 'done')).toEqual([]);
 +  expect(adapter.calls).toEqual([]);
 +}
@@ -1247,6 +1280,21 @@ index 000000000..a99317b85
 +    expect((await same()).issues).toEqual([expect.objectContaining({ code: 'supply_mismatch' })]);
 +  });
 +
++  it('are those of one day when midnight falls between two readings of the clock', async () => {
++    const { id } = await draft();
++    await settle();
++    await to.change('invoice', id, { issue_date: null });
++    await to.change('line', String((await lines(id))[0]?.id), { quantity: 3 });
++    const now = pastMidnight();
++    await recalcInvoices(delivery(`job.${INVOICING_RECALC_JOB}`, { typeId: TYPES.invoice, id }), {
++      adapter,
++      now,
++    });
++    expect(await figures(id)).toEqual([30_000, 7_500, 37_500, 'S 25 30000 7500']);
++    expect(now().toISOString()).toBe('2026-06-15T22:00:01.000Z');
++    await settle();
++  });
++
 +  it('are empty without a pack or an engine, after one run, and come with the next save', async () => {
 +    const { id: bare } = await w.addEntity();
 +    const { id } = await draft({ legal_entity: bare });
@@ -1297,11 +1345,27 @@ index 000000000..a99317b85
 +
 +  it('are left out for the one line of 1,000 whose rate no table holds, and the job is done', async () => {
 +    const { id } = await draft({}, [{ unit_price: { amount: 4_321, currency: 'SEK' } }]);
++    await settle();
 +    await plant(id, 999);
++    // Run by hand without the events of its lines: the queue would start a run for each of 1,000.
++    const run = async () => {
++      const ctx = delivery(`job.${INVOICING_RECALC_JOB}`, { typeId: TYPES.invoice, id });
++      const quiet: JobContext = {
++        ...ctx,
++        commit: (change) =>
++          ctx.commit({
++            ...change,
++            events: (result) =>
++              change
++                .events(result)
++                .filter(({ payload }) => (payload as JsonObject).typeId !== TYPES.line),
++          }),
++      };
++      await recalcInvoices(quiet, { adapter });
++    };
 +    const back = useTaxEnginesForTests([tooHighAt(4_321)]);
 +    try {
-+      await to.change('invoice', id, { note: 'x' });
-+      await settle();
++      await run();
 +    } finally {
 +      back();
 +    }
@@ -1310,9 +1374,8 @@ index 000000000..a99317b85
 +    const none = stored.filter((line) => line.tax_rate === null);
 +    expect(none).toMatchObject([{ unit_price: 4_321, net_amount: null, tax_category: null }]);
 +    expect(stored.filter((line) => Number(line.tax_rate) === 25)).toHaveLength(999);
-+    // With a sound rate the same draft gets all of them, each line in one more version at most.
-+    await to.change('invoice', id, { note: 'y' });
-+    await settle();
++    // With a sound rate the same draft gets all its figures.
++    await run();
 +    expect(await figures(id)).toEqual([104_221, 26_055, 130_276, 'S 25 104221 26055']);
 +  }, 30_000);
 +
@@ -1381,7 +1444,7 @@ index 000000000..a99317b85
 +    let id = '';
 +    try {
 +      ({ id } = await draft());
-+      const ran = await runJobsUntilIdle({ tenantIds: [tenantId] });
++      const ran = await drain();
 +      expect(ran.some((run) => run.outcome === 'failed')).toBe(false);
 +      expect(await versions(id)).toEqual([1, 1]);
 +    } finally {
@@ -1492,6 +1555,39 @@ index 000000000..a99317b85
 +    await expectEventPerVersion(tenantId, id);
 +  }, 30_000);
 +
++  it('a line saved while the job holds the draft: the save waits, and its own event brings the figures', async () => {
++    const { id, lines: made } = await draft({}, [{}, {}]);
++    await settle();
++    const [first, second] = made as [string, string];
++    await to.change('line', second, { quantity: 2 });
++    const ctx = delivery(`job.${INVOICING_RECALC_JOB}`, { typeId: TYPES.invoice, id });
++    let save: Promise<unknown> | null = null;
++    const held: JobContext = {
++      ...ctx,
++      commit: (change) =>
++        ctx.commit({
++          ...change,
++          // Everything is computed and written, nothing is committed: the save starts now.
++          apply: async (tx) => {
++            const result = await change.apply(tx);
++            const [own] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
++            save = to.change('line', first, { quantity: 5 });
++            await untilWaiting(Number(own?.pid));
++            return result;
++          },
++        }),
++    };
++    await recalcInvoices(held, { adapter });
++    expect(save).not.toBeNull();
++    await save;
++    // The job wrote the figures of the lines it held, and nothing of the person's was lost.
++    expect(await figures(id)).toEqual([30_000, 7_500, 37_500, 'S 25 30000 7500']);
++    expect((await lines(id)).map((line) => line.quantity)).toEqual([5, 2]);
++    await settle();
++    expect(await figures(id)).toEqual([70_000, 17_500, 87_500, 'S 25 70000 17500']);
++    await expectEventPerVersion(tenantId, id);
++  }, 30_000);
++
 +  it('a person saving a line beside the job: no deadlock, nobody`s work is lost', async () => {
 +    const { id, lines: made } = await draft({}, [{}, {}, {}]);
 +    const save = async (line: string, quantity: number) => {
@@ -1520,7 +1616,7 @@ index 000000000..a99317b85
 +  }, 60_000);
 +});
 diff --git a/packages/server/test/invoicing/support.ts b/packages/server/test/invoicing/support.ts
-index 0a625850a..6ed65bcf8 100644
+index 270f5ab34..a6070c353 100644
 --- a/packages/server/test/invoicing/support.ts
 +++ b/packages/server/test/invoicing/support.ts
 @@ -9,7 +9,10 @@ import { withConn } from '@erp/db/testing';
@@ -1687,6 +1783,15 @@ index 0a625850a..6ed65bcf8 100644
  /** One statement in a workspace's tenant as the database's admin; kept with `commit`. */
  export const sql = <T = Record<string, unknown>>(
    tenantId: string,
+@@ -233,3 +375,8 @@ export function pastMidnight(): () => Date {
+     return new Date(read === 1 ? '2026-06-15T21:59:59Z' : '2026-06-15T22:00:01Z');
+   };
+ }
++
++/** Waits until one backend waits for a lock the backend `pid` holds. */
++export async function untilWaiting(pid: number): Promise<void> {
++  await withConn('admin', 'tenant', (c) => untilBlocked((t, p) => c.query(t, p), pid, 1));
++}
 diff --git a/packages/server/test/isolation-jobs/invoicing.ts b/packages/server/test/isolation-jobs/invoicing.ts
 new file mode 100644
 index 000000000..e8e6a09bf

@@ -221,7 +221,7 @@ index 000000000..33c4c888e
 +  }
 +}
 diff --git a/packages/server/src/invoicing/post.ts b/packages/server/src/invoicing/post.ts
-index 2da4ca68c..a06d90e15 100644
+index b859478fb..df8ffcbf8 100644
 --- a/packages/server/src/invoicing/post.ts
 +++ b/packages/server/src/invoicing/post.ts
 @@ -10,7 +10,13 @@
@@ -243,9 +243,9 @@ index 2da4ca68c..a06d90e15 100644
    type TenantWriteTx,
    ValidationError,
  } from '@erp/db';
--import { CURRENCY_CODES, isRate } from '@erp/money';
+-import { CURRENCY_CODES } from '@erp/money';
 -import type { FieldValue, RecordRow, RecordTypeDef } from '@erp/records';
-+import { CURRENCY_CODES, isRate, localDay } from '@erp/money';
++import { CURRENCY_CODES, localDay } from '@erp/money';
 +import type { AccessPolicy, FieldValue, RecordRow, RecordTypeDef } from '@erp/records';
  import { type LegalEntity, lockEntityCurrency } from '@erp/records/entities';
  import { effectivePolicy } from '@erp/records/model';
@@ -966,10 +966,10 @@ index e8d0efa1e..8fb38774e 100644
        throw new Moved();
      }
 diff --git a/packages/server/src/invoicing/rows.ts b/packages/server/src/invoicing/rows.ts
-index 0a8dbd0d8..4570ffc23 100644
+index 3d5ab4e60..e6c93f886 100644
 --- a/packages/server/src/invoicing/rows.ts
 +++ b/packages/server/src/invoicing/rows.ts
-@@ -31,6 +31,8 @@ export async function rowsOf(
+@@ -39,6 +39,8 @@ export async function rowsOf(
    store: Pick<RecordStore, 'list'>,
    type: RecordTypeDef,
    id: string,
@@ -978,19 +978,19 @@ index 0a8dbd0d8..4570ffc23 100644
  ): Promise<RecordRow[]> {
    const rows: RecordRow[] = [];
    let cursor: string | null = null;
-@@ -40,6 +42,7 @@ export async function rowsOf(
-       typeId: type.id,
+@@ -49,6 +51,7 @@ export async function rowsOf(
        filter: ofInvoice(type, id),
+       sort: FROM_LAST,
        limit,
 +      ...(action === undefined ? {} : { action }),
        ...(cursor === null ? {} : { cursor }),
      });
      rows.push(...page.rows);
-@@ -48,6 +51,28 @@ export async function rowsOf(
-   return rows;
+@@ -57,6 +60,29 @@ export async function rowsOf(
+   return rows.reverse();
  }
  
-+/** Every row of `type` that `filter` takes, however many. */
++/** Every row of `type` that `filter` takes, however many, by id. */
 +export async function everyRow(
 +  store: Pick<RecordStore, 'list'>,
 +  type: RecordTypeDef,
@@ -1003,19 +1003,20 @@ index 0a8dbd0d8..4570ffc23 100644
 +    const page = await store.list({
 +      typeId: type.id,
 +      filter,
++      sort: FROM_LAST,
 +      limit: PAGE,
 +      ...(next === null ? {} : { cursor: next }),
 +    });
 +    rows.push(...page.rows);
 +    cursor = page.nextCursor;
 +  } while (cursor !== null);
-+  return rows;
++  return rows.reverse();
 +}
 +
  const ofInvoice = (type: RecordTypeDef, id: string): Expr => ({
    v: 1,
    root: { op: 'eq', left: { field: columns(type).invoice_id as string }, right: { value: id } },
-@@ -60,7 +85,7 @@ export interface ReadAs {
+@@ -69,7 +95,7 @@ export interface ReadAs {
  }
  
  /** A store whose reads all run on `tx`: no connection of their own. It cannot write. */
@@ -1024,7 +1025,7 @@ index 0a8dbd0d8..4570ffc23 100644
    createRecordStore({ ...as, db: { tenantId: tx.tenantId, read: (fn) => fn(tx) } });
  
  export interface InvoiceDocument {
-@@ -186,7 +211,7 @@ export function taxRow(
+@@ -195,7 +221,7 @@ export function taxRow(
  }
  
  /** The most digits after the point an exchange rate is stored with. */
@@ -1057,10 +1058,10 @@ index cb11128a7..1fea6202c 100644
    settings: {
 diff --git a/packages/server/test/invoicing/credit.test.ts b/packages/server/test/invoicing/credit.test.ts
 new file mode 100644
-index 000000000..b3531ee5c
+index 000000000..1431b14a5
 --- /dev/null
 +++ b/packages/server/test/invoicing/credit.test.ts
-@@ -0,0 +1,1046 @@
+@@ -0,0 +1,1092 @@
 +// Credit notes (step T15IS09; design part 15, 4.6; Q15.66): the draft made of a posted invoice, what
 +// posting it says and costs the invoice, sums to the last cent in both currencies, who may do and
 +// learn what, and credits at the same time as other work. Every posting goes through `post` of
@@ -1098,6 +1099,7 @@ index 000000000..b3531ee5c
 +  invoicingWorkspace,
 +  memberOf,
 +  type PostOutcome,
++  pastMidnight,
 +  post,
 +  refusal,
 +  SEK,
@@ -1372,12 +1374,49 @@ index 000000000..b3531ee5c
 +    });
 +  });
 +
++  it('of more lines than one page takes each over once, at its place', async () => {
++    const { id } = await to.draft({ legal_entity: seller, buyer_name: 'Kim Berg' }, []);
++    await sql(
++      tenantId,
++      `insert into tenant.rt_invoice_line
++         (tenant_id, id, type_id, invoice_id, position, description, quantity, unit_price,
++          unit_price_currency)
++       select $1::uuid, gen_random_uuid(), $2::uuid, $3::uuid, n, 'Line ' || n, n, 100, 'SEK'
++         from generate_series(1, 401) n`,
++      [tenantId, TYPES.line, id],
++      true,
++    );
++    const { refused } = await post(admin, { id });
++    expect(refused).toBeNull();
++    const note = await credit(id);
++    const places = async (of: string) =>
++      (await storedRows(tenantId, 'rt_invoice_line', of))
++        .map((line) => [line.position, line.description, Number(line.quantity)] as const)
++        .sort((a, b) => Number(a[0]) - Number(b[0]));
++    const expected = Array.from({ length: 401 }, (_, i) => [i + 1, `Line ${i + 1}`, i + 1]);
++    expect(await places(id)).toEqual(expected);
++    expect(await places(note)).toEqual(expected);
++    const total = (401 * 402 * 100 * 1.25) / 2;
++    expect((await storedInvoice(tenantId, id)).total).toBe(total);
++    expect((await calculateInvoice(admin, note, { adapter: null })).total).toBe(total);
++  }, 30_000);
++
++  it('without a day is computed on one day when midnight falls between two readings', async () => {
++    const note = await credit(await sale());
++    await to.change('invoice', note, { issue_date: null });
++    const deps = { adapter: null, now: pastMidnight() };
++    expect(await calculateInvoice(admin, note, deps)).toMatchObject({
++      taxPoint: '2026-06-15',
++      total: 12_500,
++    });
++  });
++
 +  it('takes over the place of a service, where the workspace has the field', async () => {
 +    const supply = objectOf('field', 'supply', TYPES.line);
 +    const place = {
 +      ...supply,
 +      id: newId(),
-+      key: 'service_place',
++      key: 'x_service_place',
 +      body: {
 +        ...supply.body,
 +        name: { en: 'Place of service' },
@@ -1495,7 +1534,13 @@ index 000000000..b3531ee5c
 +    const meets = adminRule('invoice', { create: only('invoice', 'kind', 'credit_note') });
 +    await credit(id, await memberOf(w, meets));
 +    await credit(id, await memberOf(w, adminWithout({ invoice: ['note', 'due_date'] })));
-+    await credit(id, await memberOf(w, templateRole('finance')));
++    const note = await credit(id, await memberOf(w, templateRole('finance')));
++    // Who may not make one may not post one that another made.
++    for (const role of ['sales', 'viewer'] as const) {
++      const { refused } = await post(await memberOf(w, templateRole(role)), { id: note });
++      expect(refused, role).toBe('FORBIDDEN');
++    }
++    expect((await invoice(note)).status).toBe('draft');
 +  });
 +});
 +
@@ -2081,14 +2126,16 @@ index 000000000..b3531ee5c
 +// ---------- through the API ----------
 +
 +describe('invoicing.documents.credit', () => {
-+  const as = (role: 'admin' | 'viewer') => testApp().as(w.ws.members[role].session, w.ws.host);
-+  const call = (role: 'admin' | 'viewer', input: unknown) =>
++  const as = (role: 'admin' | 'sales' | 'viewer') =>
++    testApp().as(w.ws.members[role].session, w.ws.host);
++  const call = (role: 'admin' | 'sales' | 'viewer', input: unknown) =>
 +    as(role).call('invoicing.documents.credit', input);
 +
 +  it('answers the id of the draft, and the refusals with the contract`s codes', async () => {
 +    const id = await sale();
 +    const input = { id, commandId: newId() };
 +    expect((await call('viewer', input)).status).toBe(403);
++    expect((await call('sales', input)).status).toBe(403);
 +    const res = await call('admin', input);
 +    expect(res).toMatchObject({ status: 200, data: { id: expect.any(String) } });
 +    expect(await call('admin', input)).toMatchObject({ status: 200, data: res.data });

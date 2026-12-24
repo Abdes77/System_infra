@@ -1,3 +1,14 @@
+# T15IS10, moved onto a95aa5541 with T15IS14, 04, 08, 06 and 09 (24 December 2026)
+
+`t15i-side-T15IS10.patch` applies plainly after T15IS09; its code is the same. Three `- CONTRACT` lines have the hashes of this tree (`pnpm contract:record`).
+
+Results on this tree, through the lock:
+@10@
+
+What follows is the hand-back of the older base; where the two differ, the above counts.
+
+---
+
 # T15IS10, payments: hand-back of the side agent (24 December 2026)
 
 - Patch `t15i-side-T15IS10.patch`, lines `side-T15IS10.lines` (three `CONTRACT` lines among them). Apply after 01b, 01b-number, 14, 05c, 04, 08, 06, 09 on cef9c4545; all nine apply in this order with `git apply --cached` and give the local head, `docs/DECISIONS.md` aside.

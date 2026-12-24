@@ -674,10 +674,10 @@ index f875cfcbe..2e2fbbf18 100644
      const spends = [
 diff --git a/packages/server/test/invoicing/payments.test.ts b/packages/server/test/invoicing/payments.test.ts
 new file mode 100644
-index 000000000..fed5800c9
+index 000000000..a0d3dc1d7
 --- /dev/null
 +++ b/packages/server/test/invoicing/payments.test.ts
-@@ -0,0 +1,744 @@
+@@ -0,0 +1,746 @@
 +// Payments of invoices (step T15IS10; design part 15, 3.3 and 4.6; Q15.67): what an invoice has
 +// left to pay after any order of payments, refunds, voids and credits, what is refused and to whom
 +// it is told, and payments at the same time as other work. After each change `kept` compares the
@@ -1384,13 +1384,14 @@ index 000000000..fed5800c9
 +// ---------- through the API ----------
 +
 +describe('invoicing.payments', () => {
-+  const call = (role: 'admin' | 'viewer', name: string, sent: unknown) =>
++  const call = (role: 'admin' | 'sales' | 'viewer', name: string, sent: unknown) =>
 +    testApp().as(w.ws.members[role].session, w.ws.host).call(`invoicing.payments.${name}`, sent);
 +
 +  it('records, lists and voids, and answers the refusals with the contract`s codes', async () => {
 +    const id = await sale();
 +    const sent = input(id, 5_000);
 +    expect((await call('viewer', 'record', sent)).status).toBe(403);
++    expect((await call('sales', 'record', sent)).status).toBe(403);
 +    const made = await call('admin', 'record', sent);
 +    expect(made).toMatchObject({ status: 200, data: { documentId: id, amount: SEK(5_000) } });
 +    expect((await call('viewer', 'list', { documentId: id })).status).toBe(403);
@@ -1409,6 +1410,7 @@ index 000000000..fed5800c9
 +    }
 +    const { id: paymentId } = made.data as { id: string };
 +    expect((await call('viewer', 'void', { id: paymentId, reason: 'x' })).status).toBe(403);
++    expect((await call('sales', 'void', { id: paymentId, reason: 'x' })).status).toBe(403);
 +    expect(await call('admin', 'void', { id: paymentId, reason: 'x' })).toMatchObject({
 +      status: 200,
 +      data: { id: paymentId, voidReason: 'x' },

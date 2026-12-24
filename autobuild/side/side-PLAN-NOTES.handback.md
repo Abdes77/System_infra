@@ -128,3 +128,15 @@ The side agent is told to run nothing until 01b's verify is over: write to it th
 ## 24 December 18:40 UTC: PR 201 waits for the OWNER'S yes to go into main (the chain session's merge was refused by its permission check)
 - After T15IS16, before 16b: if 201 is not in main, `git fetch origin claude/repair-tax-oss-services-c && git merge FETCH_HEAD` (26a3e26ae) into OUR branch only; own independent review (packages/tax tests and our callers; no line of ours lost); DECISIONS line "T15I holds pull request 201 by its branch at 26a3e26ae".
 - The ready report AND the text for the pull request say in the first lines that our branch holds 201, not yet approved by the owner by itself. Never put 201 into main ourselves.
+
+## 24 December 21:15 UTC
+- FABLE_OWED rows: never with a model's name ("done on Opus at high" is left out); the check needs only `| T15I | <ID> |`. Tell the builders of 06, 07, 09, 10, 12.
+- T15IS14 built 2362d157f, review running. For TUI12: `finance` has no CRM page or navigation entry yet.
+- Time-only in 14's verify: packages/records/test/documents/system-batch.test.ts (T15D, "batch refusals", 5,124 ms of 5,000): tell T15D in the ready message; not ours.
+
+## 24 December 22:00 UTC: next gap (after 14's review gate; pause first)
+- finding-list-analyze.md into autobuild/FINDINGS.md (two rows, the text itself as autobuild/reports/finding-list-analyze.md). Both reported to the chain session and T15D.
+- T15IS04 only after the side agent's "green" (patch of 21:54 or later; the one of 21:51 is WRONG). 08, 06 closed until the forced-order tests for the wrong total have run.
+
+## 24 December 22:05 UTC: the keeper repairs both store faults ("repairs 5"); for our next commit
+- autobuild/reports/finding-list-analyze.md (whole text) with the scripts' SQL from s09/listplan2.py, listplan4.py, plus: records_v2 of the seeded tenant has microseconds in 289 of 290 rows, 290 different times: "oldest first" repeats the last row at nearly every page end; FINDINGS.md rows point there; say which reads of ours avoid them (lines of an invoice: 04 load.ts, 08 recalc.ts, 09 credit draft: sort id desc, answer turned round) and that they can be simplified once main is repaired.

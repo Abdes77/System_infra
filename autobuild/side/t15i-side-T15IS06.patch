@@ -272,7 +272,7 @@ index 6b9efedf1..3ca795231 100644
        const input = inputOf(rows, vatValid);
 diff --git a/packages/server/src/invoicing/post.ts b/packages/server/src/invoicing/post.ts
 new file mode 100644
-index 000000000..2da4ca68c
+index 000000000..b859478fb
 --- /dev/null
 +++ b/packages/server/src/invoicing/post.ts
 @@ -0,0 +1,651 @@
@@ -302,7 +302,7 @@ index 000000000..2da4ca68c
 +  type TenantWriteTx,
 +  ValidationError,
 +} from '@erp/db';
-+import { CURRENCY_CODES, isRate } from '@erp/money';
++import { CURRENCY_CODES } from '@erp/money';
 +import type { FieldValue, RecordRow, RecordTypeDef } from '@erp/records';
 +import { type LegalEntity, lockEntityCurrency } from '@erp/records/entities';
 +import { effectivePolicy } from '@erp/records/model';
@@ -928,7 +928,7 @@ index 000000000..2da4ca68c
 +  return shown();
 +}
 diff --git a/packages/server/src/invoicing/rows.ts b/packages/server/src/invoicing/rows.ts
-index d964ac777..0a8dbd0d8 100644
+index bc83ebf30..3d5ab4e60 100644
 --- a/packages/server/src/invoicing/rows.ts
 +++ b/packages/server/src/invoicing/rows.ts
 @@ -4,6 +4,7 @@
@@ -939,8 +939,8 @@ index d964ac777..0a8dbd0d8 100644
  import {
    type AccessPolicy,
    createRecordStore,
-@@ -15,9 +16,10 @@ import {
-   type SchemaView,
+@@ -16,9 +17,10 @@ import {
+   type Sort,
  } from '@erp/records';
  import { toDecimalString } from '@erp/tax';
 +import { type BaseAmounts, baseAmounts } from './amounts.ts';
@@ -951,7 +951,7 @@ index d964ac777..0a8dbd0d8 100644
  
  // ---------- reading ----------
  
-@@ -67,20 +69,42 @@ export interface InvoiceDocument {
+@@ -76,20 +78,42 @@ export interface InvoiceDocument {
    lines: RecordRow[];
  }
  
@@ -998,7 +998,7 @@ index d964ac777..0a8dbd0d8 100644
  /**
   * How many lines the invoice `id` has, on `tx`: asked before `readChildren`, which throws above
   * `MAX_LINES`. Under the document's lock the number stays what it is.
-@@ -160,3 +184,64 @@ export function taxRow(
+@@ -169,3 +193,64 @@ export function taxRow(
      }),
    };
  }
@@ -1130,10 +1130,10 @@ index fd9248b26..cb11128a7 100644
    settings: {
 diff --git a/packages/server/test/invoicing/post.test.ts b/packages/server/test/invoicing/post.test.ts
 new file mode 100644
-index 000000000..9c7231b8a
+index 000000000..5e04cebed
 --- /dev/null
 +++ b/packages/server/test/invoicing/post.test.ts
-@@ -0,0 +1,1384 @@
+@@ -0,0 +1,1399 @@
 +// Posting an invoice (step T15IS06; design part 15, D12 to D16; Q15.65, Q15.70): every refusal
 +// leaves nothing behind, what a posted document holds, what a poster may learn, and postings at the
 +// same time as other work. Every posting goes through `post` of `support.ts`, which checks that the
@@ -1180,6 +1180,7 @@ index 000000000..9c7231b8a
 +  ISSUED,
 +  invoicingWorkspace,
 +  memberOf,
++  pastMidnight,
 +  post,
 +  postByCall,
 +  refusal,
@@ -1625,6 +1626,18 @@ index 000000000..9c7231b8a
 +    } finally {
 +      back();
 +    }
++  });
++
++  it('for want of a day is said in words when midnight falls between two readings', async () => {
++    const { id } = await draft({ issue_date: null });
++    await to.change('invoice', id, { issue_date: null });
++    const deps = { adapter: null, now: pastMidnight() };
++    expect(await refusedPost(id, {}, deps)).toEqual(issue('issue_date', 'required'));
++    // With a day of its own the clock does not decide the tax, only when it was posted.
++    const dated = await draft({ issue_date: '2026-06-15' });
++    const { refused } = await post(admin, { id: dated.id }, { ...deps, now: pastMidnight() });
++    expect(refused).toBeNull();
++    expect(await invoice(dated.id)).toMatchObject({ issue_date: '2026-06-15', total: 12_500 });
 +  });
 +
 +  it('for one line of 1,000 whose rate no table holds, named, with nothing written', async () => {
@@ -2455,8 +2468,9 @@ index 000000000..9c7231b8a
 +// ---------- through the API ----------
 +
 +describe('the procedure that posts', () => {
-+  const as = (role: 'admin' | 'viewer') => testApp().as(w.ws.members[role].session, w.ws.host);
-+  const call = (role: 'admin' | 'viewer', sent: { id: string }) =>
++  const as = (role: 'admin' | 'sales' | 'viewer') =>
++    testApp().as(w.ws.members[role].session, w.ws.host);
++  const call = (role: 'admin' | 'sales' | 'viewer', sent: { id: string }) =>
 +    postByCall(tenantId, as(role), sent);
 +  const input = async (id: string) => ({
 +    id,
@@ -2467,6 +2481,7 @@ index 000000000..9c7231b8a
 +  it('answers the record, and the refusals with the contract`s codes', async () => {
 +    const { id } = await draft();
 +    const first = await input(id);
++    expect((await call('sales', first)).status).toBe(403);
 +    expect(await call('viewer', first)).toMatchObject({
 +      status: 403,
 +    });
@@ -2519,7 +2534,7 @@ index 000000000..9c7231b8a
 +  });
 +});
 diff --git a/packages/server/test/invoicing/support.ts b/packages/server/test/invoicing/support.ts
-index 6ed65bcf8..7c468779b 100644
+index a6070c353..c9e7d3ce1 100644
 --- a/packages/server/test/invoicing/support.ts
 +++ b/packages/server/test/invoicing/support.ts
 @@ -7,14 +7,15 @@ import { ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
@@ -2540,11 +2555,10 @@ index 6ed65bcf8..7c468779b 100644
  import {
    createEntity,
    type EntityInput,
-@@ -366,3 +367,81 @@ export async function whileHeld<T>(
-     }
-   });
+@@ -376,6 +377,79 @@ export function pastMidnight(): () => Date {
+   };
  }
-+
+ 
 +// ---------- posting ----------
 +
 +export interface PostOutcome {
@@ -2618,10 +2632,9 @@ index 6ed65bcf8..7c468779b 100644
 +  expect(sum([header], 'total_base')).toBe(net + tax);
 +}
 +
-+/** Waits until one backend waits for a lock the backend `pid` holds. */
-+export async function untilWaiting(pid: number): Promise<void> {
-+  await withConn('admin', 'tenant', (c) => untilBlocked((t, p) => c.query(t, p), pid, 1));
-+}
+ /** Waits until one backend waits for a lock the backend `pid` holds. */
+ export async function untilWaiting(pid: number): Promise<void> {
+   await withConn('admin', 'tenant', (c) => untilBlocked((t, p) => c.query(t, p), pid, 1));
 diff --git a/packages/server/test/invoicing/tax-context.test.ts b/packages/server/test/invoicing/tax-context.test.ts
 index 1903966fe..e275835cb 100644
 --- a/packages/server/test/invoicing/tax-context.test.ts

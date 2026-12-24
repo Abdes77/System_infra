@@ -117,15 +117,15 @@ index 0146bcf29..069cc1223 100644
  export type InvoicingSettingsPatchInput = z.infer<typeof invoicingSettingsPatchSchema>;
 diff --git a/packages/server/src/invoicing/calculate.ts b/packages/server/src/invoicing/calculate.ts
 new file mode 100644
-index 000000000..90d0ecee6
+index 000000000..72daf6fb7
 --- /dev/null
 +++ b/packages/server/src/invoicing/calculate.ts
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,219 @@
 +// `invoicing.documents.calculate` (design part 15, 4.6; Q15.63): what an invoice amounts to and
 +// what stands against posting it, for one caller. Everything is read through the caller's own
 +// store, nothing is written and VIES is never asked. Server only.
 +import { ForbiddenError } from '@erp/db';
-+import type { Expr, RecordRow, RecordTypeDef } from '@erp/records';
++import type { Expr, RecordRow, RecordTypeDef, Sort } from '@erp/records';
 +import { effectivePolicy } from '@erp/records/model';
 +import { type TaxCategory, toDecimalString } from '@erp/tax';
 +import type { VatDeps } from '../finance/vat.ts';
@@ -212,7 +212,15 @@ index 000000000..90d0ecee6
 +  }
 +}
 +
-+/** The rows of a line type of an invoice the caller may read; one more than allowed at most. */
++/**
++ * The order in which the pages are asked for; the answer is turned round. By id ascending, which is
++ * the store's own order, the database may run the page's query again for every line of the workspace
++ * while it has no statistics of the table. By `createdAt` a page would repeat lines: a cursor holds
++ * milliseconds, the column more.
++ */
++const FROM_LAST: Sort[] = [{ field: 'id', dir: 'desc' }];
++
++/** The rows of a line type of an invoice the caller may read, by id; one more than allowed at most. */
 +async function rowsOf(
 +  { store }: InvoicingContext,
 +  type: RecordTypeDef,
@@ -233,13 +241,14 @@ index 000000000..90d0ecee6
 +    const page = await store.list({
 +      typeId: type.id,
 +      filter,
++      sort: FROM_LAST,
 +      limit,
 +      ...(cursor === null ? {} : { cursor }),
 +    });
 +    rows.push(...page.rows);
 +    cursor = page.nextCursor;
 +  } while (cursor !== null && rows.length <= MAX_LINES);
-+  return rows;
++  return rows.reverse();
 +}
 +
 +/** A stored rate as the computation writes one: without trailing zeros. */
@@ -904,10 +913,10 @@ index 35b727834..f875cfcbe 100644
      const spends = [
 diff --git a/packages/server/test/invoicing/calculate.test.ts b/packages/server/test/invoicing/calculate.test.ts
 new file mode 100644
-index 000000000..6d940ee7b
+index 000000000..c1359fa44
 --- /dev/null
 +++ b/packages/server/test/invoicing/calculate.test.ts
-@@ -0,0 +1,1040 @@
+@@ -0,0 +1,1196 @@
 +// The figures of an invoice through the caller's rights (step T15IS04, Q15.63; design part 15, D11,
 +// D13 and D16): `calculateInvoice` and `invoicing.documents.calculate` on real records of a CRM
 +// workspace, with the shipped Swedish pack applied. What VIES said is stored by `checkVatNumber`
@@ -918,9 +927,10 @@ index 000000000..6d940ee7b
 +import { commitVersion } from '@erp/config/server';
 +import { getTenantDb, type TenantDb } from '@erp/db';
 +import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
 +import type { RoleDef } from '@erp/permissions';
 +import { setUserRoles } from '@erp/permissions/server';
-+import type { ValuesPatch } from '@erp/records';
++import { createRecordStore, type ValuesPatch } from '@erp/records';
 +import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 +import { inTenant } from '../../../db/test/contract/support.ts';
 +import { documentWrite, must, OK, postOutcome } from '../../../db/test/documents/support.ts';
@@ -950,6 +960,7 @@ index 000000000..6d940ee7b
 +  type InvoicingWorkspace,
 +  invoicingWorkspace,
 +  memberOf,
++  pastMidnight,
 +  refusal,
 +  sql,
 +  TYPES,
@@ -1468,7 +1479,161 @@ index 000000000..6d940ee7b
 +    expect(await day('Pacific/Kiritimati')).toBe('2026-06-16');
 +    expect(await day('Pacific/Pago_Pago')).toBe('2026-06-15');
 +  });
++
++  it('reads its own day once: midnight between two readings changes nothing', async () => {
++    const { id } = await draft();
++    const [row] = await sql<{ version: number }>(
++      w.ws.tenantId,
++      'select version from tenant.rt_invoice where id = $1::uuid',
++      [id],
++    );
++    await admin.store.update(TYPES.invoice, id, {
++      expectedVersion: Number(row?.version),
++      values: valuesOf('invoice', { issue_date: null }),
++    });
++    const now = pastMidnight();
++    const answer = await calculateInvoice(admin, id, { adapter: null, now });
++    expect(answer).toMatchObject({ taxPoint: '2026-06-15', netTotal: 10_000, issues: [] });
++    expect(now().toISOString()).toBe('2026-06-15T22:00:01.000Z');
++  });
 +});
++
++// ---------- the pages ----------
++
++describe('an invoice of more lines than one page', () => {
++  /** `count` lines in one statement, so all of one `created_at`; their positions are not in id order. */
++  const plant = (id: string, count: number) =>
++    sql(
++      w.ws.tenantId,
++      `insert into tenant.rt_invoice_line
++         (tenant_id, id, type_id, invoice_id, position, description, quantity, unit_price,
++          unit_price_currency)
++       select $1::uuid, gen_random_uuid(), $2::uuid, $3::uuid, n, 'Line', 1, 100, 'SEK'
++         from generate_series(1, $4::int) n`,
++      [w.ws.tenantId, TYPES.line, id, count],
++      true,
++    );
++  const byPosition = async (id: string) =>
++    (
++      await sql<{ id: string }>(
++        w.ws.tenantId,
++        'select id::text as id from tenant.rt_invoice_line where invoice_id = $1::uuid order by position',
++        [id],
++      )
++    ).map((line) => line.id);
++
++  it.each([199, 200, 201, 400, 401, 1000])(
++    '%i lines made at one moment: each once, by position',
++    async (count) => {
++      const { id } = await draft({}, []);
++      await plant(id, count);
++      const answer = await calculated(id);
++      expect(answer.lines.map((line) => line.id)).toEqual(await byPosition(id));
++      expect(answer.lines).toHaveLength(count);
++      expect(answer).toMatchObject({ netTotal: count * 100, total: count * 125, issues: [] });
++    },
++  );
++
++  it('is read whole when its times change between two pages', async () => {
++    const { id } = await draft({}, []);
++    await plant(id, 401);
++    let pages = 0;
++    const list: typeof admin.store.list = async (query) => {
++      const page = await admin.store.list(query);
++      if (query.typeId === TYPES.line) {
++        pages += 1;
++        await sql(
++          w.ws.tenantId,
++          `update tenant.rt_invoice_line
++              set created_at = clock_timestamp(), updated_at = clock_timestamp()
++            where invoice_id = $1::uuid`,
++          [id],
++          true,
++        );
++      }
++      return page;
++    };
++    const answer = await calculated(id, { ...admin, store: { ...admin.store, list } });
++    expect(pages).toBe(3);
++    expect(answer.lines.map((line) => line.id)).toEqual(await byPosition(id));
++    expect(answer.netTotal).toBe(40_100);
++  });
++
++  it('reads the lines of a small invoice once, in a workspace the statistics do not know yet', async () => {
++    const { id } = await draft();
++    // The statement of the page as the store sends it.
++    const sent: { text: string; params: unknown[] }[] = [];
++    const read: TenantDb['read'] = (fn) =>
++      admin.db.read((tx) => {
++        const query: typeof tx.query = (text, params) => {
++          if (text.includes('"rt_invoice_line"') && text.includes(' r.id in (')) {
++            sent.push({ text, params: params ?? [] });
++          }
++          return tx.query(text, params);
++        };
++        return fn(Object.assign(Object.create(tx), { query }));
++      });
++    const { schema, policy, actor } = admin;
++    const store = createRecordStore({
++      schema,
++      policy,
++      actor,
++      db: { tenantId: w.ws.tenantId, read },
++    });
++    await calculated(id, { ...admin, store });
++    const page = sent.find(({ params }) => params.includes(id));
++    expect(page).toBeDefined();
++
++    // The same statement on a copy of the table with 3,000 lines more, which came after the last
++    // `analyze`: nothing analyzes a temporary table by itself.
++    const LINES = 3_000;
++    const plan = await withConn('migrator', 'tenant', async (c) => {
++      await c.query(
++        'create temporary table probe (like tenant.rt_invoice_line including defaults including generated including indexes)',
++      );
++      const add = (tenant: string, first: string, count: number) =>
++        c.query(
++          `insert into probe (tenant_id, id, type_id, invoice_id, position, description, quantity)
++           select $1::uuid, gen_random_uuid(), $2::uuid,
++                  case when n = 0 then $3::uuid else $1::uuid end, n, 'Line', 1
++             from generate_series(0, $4::int) n`,
++          [tenant, TYPES.line, first, count],
++        );
++      await add(newId(), newId(), 200);
++      await c.query('analyze probe');
++      await add(w.ws.tenantId, id, LINES);
++      await c.query("select set_config('app.tenant_id', $1, false)", [w.ws.tenantId]);
++      // The row security of the table, as a condition.
++      const own = `(select * from probe
++        where tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid) r`;
++      const text = (page?.text ?? '').replaceAll('tenant."rt_invoice_line" r', own);
++      expect(text).not.toContain('rt_invoice_line');
++      const [row] = await c.query<{ 'QUERY PLAN': [{ Plan: PlanNode }] }>(
++        `explain (analyze, format json) ${text}`,
++        page?.params,
++      );
++      return row?.['QUERY PLAN'][0].Plan as PlanNode;
++    });
++    expect(plan['Actual Rows']).toBe(1);
++    // Twice through the table at most, and not 3,000 times.
++    expect(rowsRead(plan)).toBeLessThanOrEqual(3 * LINES);
++  });
++});
++
++/** What `explain (analyze, format json)` says of one node. */
++interface PlanNode {
++  'Relation Name'?: string;
++  'Actual Rows': number;
++  'Actual Loops': number;
++  'Rows Removed by Filter'?: number;
++  Plans?: PlanNode[];
++}
++/** How many rows the scans of the plan read, repetitions included. */
++const rowsRead = (node: PlanNode): number =>
++  (node['Relation Name'] === undefined
++    ? 0
++    : (node['Actual Rows'] + (node['Rows Removed by Filter'] ?? 0)) * node['Actual Loops']) +
++  (node.Plans ?? []).reduce((sum, child) => sum + rowsRead(child), 0);
 +
 +// ---------- rights ----------
 +
@@ -1949,10 +2114,10 @@ index 000000000..6d940ee7b
 +  });
 +});
 diff --git a/packages/server/test/invoicing/compute.test.ts b/packages/server/test/invoicing/compute.test.ts
-index 62ab20a8f..600dbb9cf 100644
+index 62ed16200..49fb4cded 100644
 --- a/packages/server/test/invoicing/compute.test.ts
 +++ b/packages/server/test/invoicing/compute.test.ts
-@@ -399,6 +399,11 @@ describe('computeInvoice of a credit note', () => {
+@@ -424,6 +424,11 @@ describe('computeInvoice of a credit note', () => {
        exemptionText: credited.rows[0]?.exemptionText,
      });
      expect(row?.exemptionText).not.toBeNull();
@@ -1965,7 +2130,7 @@ index 62ab20a8f..600dbb9cf 100644
  
    it('keeps the rate of the invoice after a rate change', async () => {
 diff --git a/packages/server/test/invoicing/support.ts b/packages/server/test/invoicing/support.ts
-index e610b45ca..0a625850a 100644
+index e610b45ca..270f5ab34 100644
 --- a/packages/server/test/invoicing/support.ts
 +++ b/packages/server/test/invoicing/support.ts
 @@ -1,11 +1,16 @@
@@ -2087,6 +2252,19 @@ index e610b45ca..0a625850a 100644
    if (e instanceof InvoicingNotFound || e instanceof MoneyEntityNotFound) return 'NOT_FOUND';
    return e;
  };
+@@ -151,3 +224,12 @@ export async function whileHeld<T>(
+     }
+   });
+ }
++
++/** A clock that is at a second before midnight in Stockholm at its first reading, and past it later. */
++export function pastMidnight(): () => Date {
++  let read = 0;
++  return () => {
++    read += 1;
++    return new Date(read === 1 ? '2026-06-15T21:59:59Z' : '2026-06-15T22:00:01Z');
++  };
++}
 diff --git a/packages/server/test/invoicing/terms.test.ts b/packages/server/test/invoicing/terms.test.ts
 index dbe4d8349..18f57b28a 100644
 --- a/packages/server/test/invoicing/terms.test.ts
@@ -2133,10 +2311,10 @@ index dbe4d8349..18f57b28a 100644
  describe('dueDate', () => {
    it('adds calendar days', () => {
 diff --git a/packages/server/test/isolation-inputs/finance.ts b/packages/server/test/isolation-inputs/finance.ts
-index c21ab5e0c..239f19d83 100644
+index d6fb686b3..ed51b20b4 100644
 --- a/packages/server/test/isolation-inputs/finance.ts
 +++ b/packages/server/test/isolation-inputs/finance.ts
-@@ -24,7 +24,8 @@ async function answered(call: PrepareCall, path: string, input: unknown): Promis
+@@ -25,7 +25,8 @@ async function answered(call: PrepareCall, path: string, input: unknown): Promis
    return res.data;
  }
  
