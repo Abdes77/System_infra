@@ -3663,6 +3663,14 @@
    "scope": "all",
    "kind": "order",
    "text": "this is the new order I want after the screens: the rest, money, AI, getting customers then industry modules (said on 24 December 2026 in the owner's planning conversation; it replaces the order of groups of order 75, nothing else of it. 1. NOTHING RUNNING IS STOPPED OR MOVED; the order decides only which track takes a place that becomes free, and no place stays idle waiting for a higher group. 2. THE GROUPS NOW, as priority in the catalog: 1 the missing screens (part 59); 2 the rest (parts 0 to 12, 19 to 21, 30 to 38, 40, 42, 47); 3 money (parts 14 to 18); 4 AI (parts 46, 43, 44, 13); 5 getting customers (parts 41, 45, 39, 58); 6 industry modules (parts 48 to 57). 3. The planning conversation changes the priority values in the catalog and section 12 of COORDINATION.md by a pull request through the lane; until it lands, a chain choosing between two free tracks follows this order, not the values in main.)"
+  },
+  {
+   "n": 373,
+   "at": "2026-12-24T14:34:03.609Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "Coordinator, 14:38 UTC, TO ORDER 372 (the owner's new order; read in the owner's own words). (1) Pull request 207 brings it into the catalog; this conversation lands it, as ONE SQUASHED commit only, by order 196 when it is green and nothing ready stands before it. NOBODY merges or takes commits from its branch claude/fervent-bell-si90zv: its history holds the commits of order 81. (2) At your next merge of main after it: in autobuild/tracks/part-*.json and tracks.json keep your own side and set the priority per part to 372's groups. (3) Order 323's take-over list goes on in this order now: screens first, then chain A's nearly finished tracks of group 2 (TWS5 and the websites are group 5 now), then money, AI, getting customers, industries. A track already taken over goes on."
   }
  ],
  "parts": {
