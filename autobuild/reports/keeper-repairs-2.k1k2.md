@@ -166,7 +166,6 @@ Six workers were tried and are out: 265.7 s and a red case.
 | K1, one more | grown (1,976 tenants, 262 MB) | 291.9 | 0 | the same |
 | K2, runs 1 to 3 | 171 tenants, 62 MB (after a K1) | 93.5 / 95.3 / 102.9 | 0 | 22,533 of 22,533 |
 | K2, one more | grown (2,147 tenants, 280 MB) | 93.3 | 0 | the same |
-
 | Selftest, runs 1 to 3 | 111 / 132 / 152 MB | 580.3 / 568.9 / 573.5 | 0 | no fault 3,614 (0 failed), policy 3,614 (1,985 / 2,033 / 2,020 failed), membership 939 (630), handoff 29 (4), workspace-host 8 (1), the job without a case red |
 
 Under `policy` more cases fail than before (1,837 / 1,856 / 1,868): with row security off a case sees the
@@ -174,7 +173,21 @@ rows of every file that runs beside it, and more run beside it now. The review c
 
 K1's and K2's runs are from before the cut in the set-up (about 5 s less since then); the selftest's include it.
 
-K1 passed six runs of six, but more files at a time make each case longer. The cases nearest to their
+## The same hour, before and after (19:05 to 19:25 UTC, after the last cut)
+
+The container's speed changes by the hour, so old and new were read once more side by side.
+
+| Suite | 615c860cc with the race repaired | This branch | This branch and batch 1 together |
+| --- | --- | --- | --- |
+| K1 | 329.8 s, 837 CPU-seconds | 230.8 s, 780 CPU-seconds | 239.2 / 221.4 / 226.7 s, 3,637 cases, 0 failed |
+| K2 | 109.6 s | 82.4 s | not run |
+
+So the cuts take 30 % off K1 and 25 % off K2. In a fast hour both are inside their limits (240 s, 100 s); in a
+slow one K1 is not (262 to 284 s above). The selftest is outside in either.
+
+## How near the cases are to their own limits
+
+K1 passed every run after the cuts (seven, and three more with batch 1), but more files at a time make each case longer. The cases nearest to their
 limit, longest reading before and after:
 
 | Case | Limit | Before (longest of 3) | After (longest of 5) |
@@ -200,9 +213,9 @@ limit, longest reading before and after:
 | cross-cutting: signin: 12. an enrolment-only session: SIGNIN_REQUIRED on every tenant | 5 s | 4.24 s, 85 % | 2.61 s, 52 % |
 | webhooks: T09E 5: A's secret is in nothing B can read, and signs no call of B | 5 s | 2.13 s, 43 % | 2.56 s, 51 % |
 
-The first two are in files of batch 1, which has split both (`claude/keeper-repairs-1-c`, ef1e56a1e).
-**Without that branch `reports`, T10B case 3 has 2 % of room with five workers: the two branches belong
-together in main.**
+The first two are in files of batch 1, which has split both (`claude/keeper-repairs-1-c`, ef1e56a1e). With both
+branches together no case was over 65 % of its limit in three runs. **Without batch 1 the first one has 2 % of
+room with five workers in a slow hour: the two branches belong together in main.**
 
 ## The test database grows (orders 378 and 381)
 
