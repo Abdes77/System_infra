@@ -128,7 +128,9 @@ export function SignupPage({
   const check = useCallback(() => {
     setStep('checking');
     // `signedIn` never rejects: a failed request is "nobody can say" (null).
-    void signedIn().then((yes) => setStep(yes === null ? 'unreachable' : yes ? 'workspace' : 'email'));
+    void signedIn().then((yes) =>
+      setStep(yes === null ? 'unreachable' : yes ? 'workspace' : 'email'),
+    );
   }, []);
   useEffect(check, [check]);
 
