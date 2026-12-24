@@ -999,15 +999,16 @@ reading and the writing over were tried with made-up values and worked; to write
 program, through such an add-on was not tried; the hosted build was not checked; `docs/DECISIONS.md`, "D12
 corrected"). Step TIMPU1S15 has narrowed it since, and that version is the one in `main`. The reading process is
 ended when it reaches a mark of 471 MB. It can pass 512 MB when the server is busy: 645 MB was the most we saw,
-with the server held for 50 thousandths of a second at a time (up to 588 MB in the reviewer's own runs of that
+with the server held for 50 thousandths of a second at a time (up to 631 MB in the reviewers' own runs of that
 kind; 468 to 492 MB with a server that nothing held up on purpose). This is measured, not guaranteed. If the
 server is killed, an endless loop ends by itself about a second after the time for a page. Two kinds of cases are
 known in which it does not: a loop in the first part of a callback that Node calls stays until something ends it,
-and a call into native code stays for as long as it takes. The server's files and keys, and the writing over
+and a call into native code stays for as long as it takes. Code that has taken the process over could choose
+either. The server's files and keys, and the writing over
 files, are closed to it in JavaScript only. Whoever gets around that has the rights of the server. It can still
 send out what it has: in the trial, on our test machine, a made-up secret arrived by UDP and inside a DNS
-question. None of the 38 attacks of step TIMPU1S17 and of the runs of the reviewer of TIMPU1S18 got through what
-is closed; that holds in JavaScript only and for what was tried (`part-40-documents.md`, D14, also for what was
+question. None of the 38 attacks of step TIMPU1S17 and of the runs of the reviewer of TIMPU1S18 gets through what
+is closed now (forged page pictures did, until TIMPU1S17 added the check named below); that holds in JavaScript only and for what was tried (`part-40-documents.md`, D14, also for what was
 not). In both versions the server itself would decode the page pictures the process sends back
 (`src/pictures/bands.ts`), so a harmful picture could reach a decoder inside the process that holds the keys;
 since TIMPU1S17 a strict check of the picture's form stands before it, which does not rule out a harmful picture
@@ -1167,7 +1168,7 @@ stays off.
 
 | Track | What changes |
 | --- | --- |
-| TIMPU1 (documents to text) | parsers, shapes and limits stay. `processRunner` is for no customer. Its closing report says that the process, when taken over, can reach the network, and the server's files and keys where a suitable native add-on lies on the disk (not checked on the hosted build) and, since TIMPU1S15, for whoever gets around what is closed in JavaScript only, and claims no safe reading. Its lines on D12 (`OPEN_QUESTIONS.md`), 12.TIMP-9 and 12.TIMP-10 (`HUMAN_TODO.md`) gave way to those of `main`, in which step TIMPU1S19 then corrected what the track had changed or measured: the trial of 15.8 takes the place of 12.TIMP-10 |
+| TIMPU1 (documents to text) | parsers, shapes and limits stay. `processRunner` is for no customer. Its closing report says that the process, when taken over, can reach the network, and the server's files and keys where a suitable native add-on lies on the disk (not checked on the hosted build) and, since TIMPU1S15, for whoever gets around what is closed in JavaScript only, and claims no safe reading. Its lines on D12 (`OPEN_QUESTIONS.md`), 12.TIMP-9 and 12.TIMP-10 (`HUMAN_TODO.md`) gave way to those of `main`, in which step TIMPU1S19 then corrected what the track had changed or measured: the trial of 15.8, with 12.TIMP-12 for the limits of time and memory, takes the place of 12.TIMP-10 |
 | TIMPU2 (rows from text) | nothing to build differently: it gets lines and tables. They are untrusted, also in their shape; its closing report does not call a document safe because it was read |
 | TIMPU3, TIMPU | pictures are cut in the reader (Q40.452, Q40.476); Q40.457 and Q40.482 put the parsers and the canvas into the reader's image, no longer into the server's build |
 | TAS12, TWS16 and part 46 (other parts that read documents) | where they say that the reading process has no keys and no network, or that an answer to D12 makes documents work, this section holds: they wait for the trial of 15.8 as well |

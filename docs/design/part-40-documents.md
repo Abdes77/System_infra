@@ -17,8 +17,8 @@ delete a file, or to start a program, through an add-on was not tried. The 512 M
 process is meant to stay under, not a bound that holds: it can pass it, before and after that step. Step
 TIMPU1S15 has narrowed it since; that version is in `main`, and nothing in a running server uses it: The
 reading process is ended when it reaches a mark of 471 MB. It can pass 512 MB when the server is busy: 645 MB
-was the most we saw, with the server held for 50 thousandths of a second at a time (up to 588 MB in the
-reviewer's own runs of that kind; 468 to 492 MB with a server that nothing held up on purpose). This is
+was the most we saw, with the server held for 50 thousandths of a second at a time (up to 631 MB in the
+reviewers' own runs of that kind; 468 to 492 MB with a server that nothing held up on purpose). This is
 measured, not guaranteed. If the server is killed, an endless loop ends by itself about a second after the time
 for a page. In the two kinds of cases that D14 names it does not. The server's files and keys, and the writing
 over files, are closed to it in JavaScript only. Whoever gets around that has the rights of the server. It can
@@ -243,9 +243,10 @@ What holds the reader's process (`packages/intake-docs/src/process/host.ts`; Nod
 | Closed in JavaScript only | connecting by `net`, `tls`, `http`, `https`, `http2`, a raw or a unix socket, `fetch`, `WebSocket`, `EventSource`; signals to the caller, and opening its debugger; the functions of the canvas that open a file by its path (`savePng`, `registerFromPath`, `loadFontsFromDir`, `loadSystemFonts`, `Image.src` with a string, its class for Lottie films); loading native code other than the canvas (`process.dlopen`) | functions that throw, set by `entry.ts` before a parser loads, those of the canvas when it loads. The runtime refuses none of it: without them files were read and written by path, and a compiler that lay on the disk quoted a made-up key out of the environment of the caller. Code that gets around this JavaScript has the rights of the user of the server, its files and keys included |
 | Open | native code (`--allow-addons`, for the canvas): a document that takes over the canvas itself has the rights of the user of the server, its files and keys included (not tried; no such fault is known here); UDP (`dgram`), DNS questions (`dns`), listening (on a path it leaves an empty file there), the raw handles under the sockets (TCP and unix), which reach the database of the server and every server that this machine reaches; the priority of the caller; code from a string by `node:vm`; a link in a folder that may be read is followed wherever it leads (JavaScript cannot make one) | closing UDP, DNS questions and listening needs a second allowed file, `src/process/doors.ts`, which the owner has not allowed, and would be JavaScript too. A guarantee needs the reader outside the server: its own machine or user, no keys, no network |
 
-- What was tried against the row "Closed in JavaScript only": none of the 38 attacks of TIMPU1S17 got through
-  (they went at the loading of native code, the paths of the canvas, the clocks and the check of a page's
-  picture), nor did the runs of the reviewer of TIMPU1S18 with `require.cache`, `import` with a type and
+- What was tried against the row "Closed in JavaScript only": none of the 38 attacks of TIMPU1S17 gets through
+  now (they went at the loading of native code, the paths of the canvas, the clocks and the check of a page's
+  picture; forged pictures with a foreign block did reach the decoder of the caller, until that step added
+  `oneBaselineJpeg`, 10.1), nor did the runs of the reviewer of TIMPU1S18 with `require.cache`, `import` with a type and
   `node:async_hooks` (`test/doors.test.ts`, 43 answers). That holds in JavaScript only and proves no more than
   what was tried. Not tried: `module.register`, other events of `node:async_hooks` than `init` and `before`,
   `node:diagnostics_channel`, and making the closing of the canvas fail half-way. The hosted machine was not
@@ -264,8 +265,9 @@ What holds the reader's process (`packages/intake-docs/src/process/host.ts`; Nod
   input close and ends itself; one that is busy sees nothing, but it counts the clocks itself
   (`src/process/clock.ts`: the `timeout` of `node:vm`, which Node counts beside the busy thread) and
   ends a second after the clock of its caller would have. Two cases stay: a call into native code, for
-  as long as it takes, and a loop in the first part of a callback that Node calls. A caller that is
-  there ends both. A job worker stopped with `SIGTERM` exits and takes its processes along. What a
+  as long as it takes, and a loop in the first part of a callback that Node calls. Code that has
+  taken the process over can choose either, or get around these clocks (`clock.ts`; not tried as an attack).
+  A caller that is there ends both. A job worker stopped with `SIGTERM` exits and takes its processes along. What a
   hosted function does with one that stays is untested.
 - The clocks, in the caller's words (TIMPU1S17): 5 s without a finished page, 12 s in all, for a
   call; not when the caller itself is killed, then as TIMPU1S15 measured; a program that a taken-over
