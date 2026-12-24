@@ -56,6 +56,7 @@ import type {
 import { effectiveConfig, rolesOf, toSchemaView } from './format/index.ts';
 import { byCodeUnit } from './format/issues.ts';
 import { conditionFields, viewFieldRefs } from './format/refs.ts';
+import { withinMember } from './member-policy.ts';
 import { soloSettingsOf } from './solo-settings.ts';
 
 type Of<K extends LiveObject['kind']> = Extract<LiveObject, { kind: K }>;
@@ -755,6 +756,8 @@ export interface LiveSide {
   held: readonly RoleDef[];
   /** A preview as roles: those of them that are published; absent for the user's own preview. */
   viewed?: readonly RoleDef[] | undefined;
+  /** The user's policy as the record store applies it, but for `readOnly` (`resolveWithin`). */
+  member?: AccessPolicy | undefined;
 }
 
 /**
@@ -852,6 +855,20 @@ export function resolveConfig(
   return resolve(input, roles, user).config;
 }
 
+/**
+ * `resolveConfig` within `member`, the access policy of one user built with their attributes from
+ * the same roles: nothing that policy does not open is named (`withinMember`). Without `member`
+ * it is `resolveConfig`.
+ */
+export function resolveWithin(
+  input: ConfigInput,
+  roles: readonly string[],
+  user: PolicyUser,
+  member: AccessPolicy | undefined,
+): ResolvedConfig {
+  return resolve(input, roles, user, undefined, member).config;
+}
+
 /** What `resolvePreview` gives. */
 export interface ResolvedPreview {
   /**
@@ -888,6 +905,7 @@ function resolve(
   roles: readonly string[],
   user: PolicyUser,
   live?: LiveSide,
+  member: AccessPolicy | undefined = live?.member,
 ): ResolvedPreview {
   // §5.2, §5.3: every document is read (a bad one throws), the layers laid over each other
   const effective = effectiveConfig(input);
@@ -908,8 +926,8 @@ function resolve(
   const held = new Set(heldRoleIds);
   // The data side: this stack and the held roles or, for a preview, the published ones (§8.3).
   const data: LiveSide = live ?? { effective, held: heldRoles };
-  // Only the id: the result is cached per held roles (`loader.ts`), so it never depends on a
-  // user's attributes; a rule that uses them is opaque (§5.8).
+  // Only the id: a rule that uses a user's attributes is opaque (§5.8), and no attribute reaches
+  // the result. What the user's own policy does not open is taken out below (`member`).
   let policy = buildAccessPolicy(data.held, { id: user.id });
   let grants = grantsOf(data.held);
   if (data.viewed !== undefined) {
@@ -918,6 +936,7 @@ function resolve(
     grants = { ...grants };
     for (const key of GRANT_KEYS) grants[key] = grants[key] && theirs[key];
   }
+  if (member !== undefined) policy = withinMember(policy, member);
 
   // §5.8
   const recordTypes = resolveRecordTypes(
