@@ -2,7 +2,7 @@
 
 Part 15 of `docs/plan/BUILD_ORDER.md`, the link between M1's quotes and M2's invoices
 (`docs/plan/ROADMAP.md`). The design is `docs/design/part-15.md` (sections 4.9, 5, 9); it holds
-the exact names and this spec points at them. Step ids are `T15QS01` to `T15QS03`. No migration,
+the exact names and this spec points at them. Step ids are `T15QS01` to `T15QS04`. No migration,
 no online step. Branch `claude/final-build-t15q`. Needs: T15I (invoices), T10D (quotes).
 
 ## Where the track starts
@@ -96,11 +96,14 @@ same transaction as their own rows. They all use the function below; nobody writ
   - A private person: `customerId` null, `buyer` filled; name, address and country are required
     (`buyer_incomplete`). Further refusals: `unknown_entity`,
     `no_lines`. `currency_mix` stays in the wrapper (Q15.100).
+  - A quote without a company: the wrapper fills `buyer` from the quote's contact, as the caller may read it;
+    with neither, or without name, address or country, it answers `buyer_incomplete`. This is a named change
+    against `docs/design/part-15.md` 4.9, which gave a draft without a buyer.
   - What must stand or fall with the draft belongs in the same change: a claim on work to be billed, the
     caller's own link row. If the claim refuses, there is no draft.
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| T15QS04 | A draft inside another change | build | `draft.ts`, the wrapper, `create-draft.test.ts` (every member of the shape; a private person; a fixed id used twice gives one draft; a claim that refuses leaves no draft; a caller without the right to create invoices is refused). Proven by the test and by `from-quote.test.ts` unchanged | opus, high | fable, high | Q15.104 |
+| T15QS04 | A draft inside another change | build | `draft.ts`, the wrapper, `create-draft.test.ts` (every member of the shape; a private person; a fixed id used twice gives one draft; a claim that refuses leaves no draft; a caller without the right to create invoices is refused). Proven by the test and by `from-quote.test.ts`, which gains the quote without a company and is else unchanged | opus, high | fable, high | Q15.104 |
 
 Order: T15QS04 after T15QS01, before T15QS02. The track has 4 steps.

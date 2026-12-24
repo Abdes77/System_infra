@@ -8,7 +8,7 @@ Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 
 
 - T15I (`packages/server/src/invoicing/`): `postInvoice`, `creditInvoice` (copies every line into a draft a person may edit; no member names the credited line), `recordPayment`, `voidPayment`; table `tenant.invoicing_payments` with its period guard.
 - T15Q: `createDraftInChange(c, …)` in the shape of design 4.0 (Q15.104, step T15QS04).
-- T15U: an invoice whose tax provider is silent answers `waiting_tax_provider`; the job `invoicing.taxRetry` posts it later.
+- T15U, if it is merged (it is no need): an invoice whose tax provider is silent answers `waiting_tax_provider`; the job `invoicing.taxRetry` posts it later.
 - `document_line_guard` (T15D) lets a line change its parent while both parents are drafts.
 - Waiting for these functions: TBUY3 and TBUY4 (part 49), TFIN5, TFIN6, TFIN9, TFIN10, TFIN11, TWRK2 (part 54), TRNT2 (part 55).
 
@@ -23,18 +23,18 @@ The checks and writes of T15I, cut in two: the inner half works in an open chang
 - **Q53.212 Credit under a linked payment.** `definePaymentOrigin({ kind, onCredit })`: with `refuse`, a credit note that would bring the invoice under its payments of that kind answers `linked_payment` at posting; with `allow` it goes on, because a refund follows. An unknown kind is refused at start.
 - **Q53.213 Credit notes inside a change.** `creditInvoiceInChange` drafts a credit note with all lines or chosen ones (quantity, price, text); tax code, category, supply and product come from the credited line. `creditInvoice` calls it with `'all'`. More than what is left of the invoice is refused at posting as today.
 - **Q53.214 The link of a credit line.** `tenant.invoice_credit_lines` (5336) is written for every credit note, by hand or by code; `creditedLines(db, id)` reads it; a line a person adds has none; a credited line belongs to the credited invoice (checked in the database). `closesCredited` is true only when every line of the invoice is credited in full through its links, lines of an advance too.
-- **Q53.215 Extensions of posting.** `definePostingExtension` with `check` and `apply`, `PostingDocument` as design 4.0, the fixed order `recurring`, `sources`, `advances`, `consignment`, `margin`. All checks run before the number is taken; any issue refuses, for credit notes too; all `apply` run in the transaction of the document; an error in one leaves nothing. They run with features off, and in the delayed completion of T15U.
+- **Q53.215 Extensions of posting.** `definePostingExtension` with `check` and `apply`, `PostingDocument` as design 4.0, the fixed order `recurring`, `sources`, `advances`, `consignment`, `margin`. All checks run before the number is taken; any issue refuses, for credit notes too; all `apply` run in the transaction of the document; an error in one leaves nothing. They run with features off, and in the delayed completion of T15U: if T15U is in `main`, its tests run here; if not, a pretended late completion calls the same function, and T15U runs `extensions.test.ts` when it comes.
 - **Q53.216 Owners of a draft.** `defineDraftSource` with `owns`, `moved`, `removed`; `removeDraftInChange` refuses `not_draft` and `draft_owned`. `tools/checks/draft-sources.mjs`, with a self-test, finds tenant tables that name an invoice and are neither registered nor listed with a reason.
 - **Q53.217 Drafts.** A test holds every member of `createDraftInChange` that design 4.0 lists: customer or `buyer_*`, days, references, note, owner, org unit, attachments, discount, own fields, line ids in order. T15Q builds this shape itself (Q15.104, step T15QS04); only if the merged function lacks a member, this step adds it, with T15Q's tests unchanged. A private person: `customer` empty, name, address and country required (`buyer_incomplete`), taxed as a consumer.
 - **Q53.218 Rights.** Every function works with the store of the change: a person needs `pay` for payments, `post` for credit notes, `update` for removing a draft; a job uses the system store and is named in the audit row. No function opens a change of its own.
-- **Q53.219 Undoing in a locked month.** `reverseLinkedPayment` and `undoDayOf` as design 4.0: a void while the payment's day is open; else a counter-payment with the same origin, method and currency and the opposite amount on `on` or the first open day after it, allowed although the open amount is not negative; `way: 'counter'` on request, for pairs. Once per payment (`reverses_id`, unique). `onCredit` counts both together. In the ledger the mirror of the first entry with its base amounts, on the new day. Test: the December and January example of design 4.0, all seven rows and the zero at the end; the same in a foreign currency; the figures of December before and after.
+- **Q53.219 Undoing in a locked month.** `reverseLinkedPayment` and `undoDayOf` as design 4.0: a void while the payment's day is open; else a counter-payment with the same origin, method and currency and the opposite amount on `on` or the first open day after it, allowed although the open amount is not negative; `way: 'counter'` on request, for pairs. Once per payment (`reverses_id`, unique). `onCredit` counts both together. The ledger entry, the mirror of the first one, is TFIN6's (Q53.118), so this track needs no T18A. Until it is registered (`setCounterPaymentLedger`), a counter-payment in a legal entity with the key `ledger.autopost` on answers `counter_not_booked`; a void works. Test: the payments of the December and January example of design 4.0 and what is open after each; a foreign currency; December unchanged; the refusal with a pretended key.
 - **Q53.220 A refund on its way.** `holdRefundInChange`, `releaseRefundInChange`, `tenant.invoice_refund_holds` (5337): while a hold stands, no payment, void, counter-payment or refund of another origin may use the sum (`refund_on_its_way`).
 
 ## KPIs of this track
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| T15I, T15Q, T15U unchanged | all their tests pass without an edit | `pnpm test packages/server/test/invoicing` |
+| T15I, T15Q, and T15U if merged, unchanged | all their tests pass without an edit | `pnpm test packages/server/test/invoicing` |
 | 2,000 random mixes of payment, void, counter-payment, hold, credit and removal by two callers, over locked months, killed at each write | open amount = total less payments less credits; 0 linked payments undone by others; 0 half changes; a locked month never changes; every bill can be credited in the end (KFN15) | `pnpm test packages/server/test/invoicing/in-change.test.ts` |
 | Posting without a registered line | at most 5 ms slower at p95 with all five extensions | `pnpm test packages/server/test/invoicing/extensions.test.ts` |
 | K1 isolation | 0 leaks, every new table, procedure and job covered | `pnpm kpi:k1 --gate` |
@@ -55,7 +55,7 @@ S08, on **Fable at high effort** (`COORDINATION.md` section 13, point 2: these f
 
 ## Out of scope
 
-Creating a draft (T15Q); the supplier side, `recordSupplierPaymentInChange` and `voidSupplierPaymentInChange` with `origin`, and the counter-payment for bills (T17I, Q17.57, step T17IS25; nobody else writes them); any rule of tax, advances, billing or consignment: those are the extensions of their tracks.
+Creating a draft (T15Q); the supplier side, `recordSupplierPaymentInChange` and `voidSupplierPaymentInChange` with `origin`, and the counter-payment for bills (T17I, Q17.96, step T17IS25; nobody else writes them); the ledger entry of a counter-payment (TFIN6 and T17L); any rule of tax, advances, billing or consignment: those are the extensions of their tracks.
 
 ## Decisions taken by default
 
@@ -66,7 +66,6 @@ Creating a draft (T15Q); the supplier side, `recordSupplierPaymentInChange` and 
 ## For the planner of the track
 
 - T15I's period guard on payments is said to refuse a void in a locked month (`docs/design/part-15.md` 4.6; plan, not built when this was written). If the built form differs, only Q53.219's choice of the way changes.
-- Which entry T18A makes for a payment in a foreign currency decides how the mirror is read back; it is read from the posted entry, never computed again.
 
 ## What this track uses of part 48
 
@@ -85,9 +84,9 @@ Models by section 13: Sonnet at medium for a step in one package with its tests 
 | TFIN13S01 | Tables | build | 5335 to 5337, triggers, factories, matrix, restore kinds. `pnpm db:migrate` twice, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, high | opus, high | Q53.211, Q53.214 |
 | TFIN13S02 | Payments inside a change | build | `payments.ts` cut in two, origin, `definePaymentOrigin`. `pnpm test packages/server/test/invoicing` | opus, high | opus, high | Q53.210, Q53.211, Q53.212, Q53.218 |
 | TFIN13S03 | Credit notes inside a change | build | `creditInvoiceInChange`, links for every credit note, the check of linked payments at posting. The same suite | opus, high | opus, high | Q53.212, Q53.213, Q53.214 |
-| TFIN13S04 | Extensions of posting | build | `posting-extensions.ts`, called by the one function that completes a posting; T15U's way. `extensions.test.ts` | opus, high | opus, high | Q53.215 |
+| TFIN13S04 | Extensions of posting | build | `posting-extensions.ts`, called by the one function that completes a posting, at once or late. `extensions.test.ts` | opus, high | opus, high | Q53.215 |
 | TFIN13S05 | Drafts and their owners | build | `draft-sources.ts`, `removeDraftInChange`, the test over `createDraftInChange`, the check. The same suite, `pnpm check:selftest` | opus, high | opus, high | Q53.216, Q53.217 |
-| TFIN13S06 | Undoing in a locked month, refunds on their way | build | `reverseLinkedPayment`, `undoDayOf`, the two hold functions, the mirror entry in T18A's payment source. `in-change.test.ts` with the December and January example | opus, high | opus, high | Q53.219, Q53.220 |
+| TFIN13S06 | Undoing in a locked month, refunds on their way | build | `reverseLinkedPayment`, `undoDayOf`, the two hold functions, `setCounterPaymentLedger`. `in-change.test.ts` with the December and January example | opus, high | opus, high | Q53.219, Q53.220 |
 | TFIN13S07 | Two at once, kills, foreign tenants | test | `in-change.test.ts`, attack cases 3, 7, 9, 11 of design section 5. `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, high | Q53.210 to Q53.220 |
 | TFIN13S08 | Independent review | review | A payment undone by the wrong module, a credit past a linked payment, a half change, a way round a check; findings repaired with a case each. `node tools/checks/findings.mjs --closed TFIN13S08` | opus, high | **fable, high** | all |
 | TFIN13S09 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `docs/HOWTO.md` ("Pay, credit or check an invoice from another module", "Tell invoicing that your module owns a draft"), `docs/ARCHITECTURE.md`, `docs/DECISIONS.md` | sonnet, medium | sonnet, medium | all |

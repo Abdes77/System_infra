@@ -200,7 +200,7 @@ By the designer, against `docs/design/part-48.md` with its sections 10 and 14. N
 | Taking in | One change with `receiveUnit` in place of two with a command id of its own; what happens for each case; a set that comes back | design D20, D20a, 5.5; Q55.88, Q55.92 |
 | In stock | `own` and `received_on`: an ordered set is neither here nor offered, a missing own set stays in stock until archived, days count from `received_on` | design D20; Q55.81, Q55.96, Q55.98, Q55.116, Q55.131 |
 | Renting | Own units only, ordered ones not before they came; nothing written on the unit but readings; both units locked in an exchange | design D29, 5.2; Q55.36, Q55.38, Q55.39, Q55.70 |
-| Cost of a used set | Two entries `goods` on stored holdings, purchase cost untouched, then `archived` in place of "marked as sold" (the state `sold` is part 52's) | design D26, 3.6; Q55.117 |
+| Cost of a used set (written again after the second review, below) | Two entries `goods` on stored holdings, purchase cost untouched, then `archived` in place of "marked as sold" (the state `sold` is part 52's) | design D26, 3.6; Q55.117 |
 | Hidden | A hidden cost is absent, never 0; who may not see whose a unit is gets `holder_unknown` | design 6; Q55.36, Q55.119 |
 | Panels | `storage.set`, `storage.fit`, `storage.exchange`, `recurring.recharge` are registered; the rental's page takes panels of others | design 5.7, 7; Q55.48, Q55.58, Q55.123 to Q55.125 |
 | Camera | `CodeReader` of TIP10, needed by TRNT7 and TRNT5 | Q55.123, Q55.128, Q55.129 |
@@ -210,10 +210,42 @@ Asked of part 48 and others (nothing waits for it but where said):
 
 | Of | What | Until then |
 | --- | --- | --- |
-| Part 48, 11 point 6 and Q48.413 | `activePack`, `packSection`, `packSections` are built in TIP4, but no module may wait for TIP4: move them to TIP2 or TIP8 | `pack.ts` gives the neutral value; the packs are proven by tests that hand it a section. `storage.core` is of use to a company with measured classes only after it |
+| Part 48, 11 point 6 and Q48.413 | `activePack`, `packSection`, `packSections` are built in TIP4, but no module may wait for TIP4: move them to TIP2 or TIP8 | `pack.ts` gives the neutral value and tests hand it a section; TRNT3 and TRNT5 need TIP4 and prove the real call. The need falls away when the functions move |
 | Part 48, 10.4 | `unitClass(ctx, classKey)`, answering `storable`, `measure`, `measureUnit`, `fields` of the class from its own pack | a class counts as storable when its pack's section `storage` names it |
 | Part 48, 10.5 | A panel's `needs` by class (`storable`), so that a unit that is never stored has no tab for it | the panel says so in one sentence |
 | Part 48, 10.2 | `changeUnitHolder` with `to: null` empties `received_on` | our lists go by `holding` |
 | Part 48, D11 | A word: a closed list of comparisons between two fields (`fits`) in a section is no "condition" | taken as allowed |
 | Part 48, 11 point 6 | "TRNT4 needs TIP10" becomes "TRNT7 and TRNT5" | our catalog says so |
 | Part 54 (TWRK1) | The block `module_panels` with `on: 'work_order'` on the job's page; part 48's 10.6 names only T15I, T17I and part 52 | the exchange is opened from the agreement's page |
+| Part 48, D7 and Q48.809 | "`types` never change" means that an entry that is there never changes; a later version may add one (TRNT3 adds `rental_damage`, TRNT5 `storage_agreement`) | read so |
+| Part 48, Q48.803 | A role's rules for the module's own types that `when` leaves out are left out too (`storage` without `unit` or `billing`) | `composeStack(['storage'])` in TRNT4S03 shows whether it holds |
+| Part 52 (TSAL2) | An offer line can say that its unit goes into another one (`into`); part 52 then moves neither state nor holder of it | the port's stand-in |
+| Part 53 (TFIN12) | A pair of `goods` entries with one source moves the ledger value from holding to holding (decided between the parts) | the set waits there as "to be taken out of stock" |
+
+## Second independent review, 24 December 2026
+
+By an agent that did not see the work, at `e89745862`. Of its findings these are for part 55, shortened:
+
+| Finding | What it says |
+| --- | --- |
+| M1, must | The cost of a used set lands on the holding that is present when the job runs: after the handover, or for a customer's own unit, on a holding whose cost no figure shows (400.00 lost) |
+| M2, must | A period that people credited in full: D7 promises a new draft of 620.00, the rule of D6 gives 0, because "given" is not limited to live invoices. KRS12 would not find it |
+| S1 | The ledger does not follow a used set: its value stays in stock and never becomes cost of the sale |
+| S2 | A bill for a set that comes after its use never reaches the unit |
+| S3 | Nobody owns the real call of `packSection`: both `pack.ts` files could stay neutral for ever |
+| S4 | `storage.checkout` to the owner has no lock order and can deadlock with an intake |
+| S5 | Taking in a set that is here in another customer's name is not decided; `receiveUnit` alone would change the owner without a word |
+| S6 | `class_key` must be a field of the type `storage_piece`, not only a system column |
+
+| Point | What changed | Where |
+| --- | --- | --- |
+| M1 | The holdings of the day of acceptance, whenever the job runs. For a customer's unit the set is sold as a unit of its own and keeps its cost; a unit without a holding of ours on that day: nothing moves and a person decides. Tests for the late job and for the customer's unit | design D26, 3.6, 5.6, 11; Q55.116, Q55.117 |
+| M2 | "Given" counts only on live invoices; a full credit by hand counts as never sent. Billed again: 620.00; final bill: the used 200.00, named by its preview. KRS12 compares such a period with the terms and not with the rule | design D6, D7, E6, KRS12; Q55.2 to Q55.4, Q55.17, Q55.18, Q55.70 |
+| S1 | Both entries have one source, `storage_use` with offer line and number of the move; TFIN12 moves the value by the pair | design D26, 11; Q55.117 |
+| S2 | A handler on `unit.cost.added` does the same move again with what the set's holding stands at, credits and replaced purchase costs included | design D26, 3.6 (`cost_moves`); Q55.117, step TRNT5S10 |
+| S3 | A last track per module, because no single track of the part stands on both: TRNT3S05 for `rental`, TRNT5S02 for `storage`. Both need TIP4. The request to move `packSection` to TIP8 stays | design 1, 5.7; Q55.33, Q55.60, Q55.82; TRNT3, TRNT5; catalog |
+| S4 | Units, places, stays wherever a holding ends, with a test of intake against fetching | design D20a, 5.5; Q55.85, Q55.88 |
+| S5 | `other_holder`, nothing written; a person changes the holder first | design D20a; Q55.92 |
+| S6 | Mapped as the text field `class_key`, written by the system only | design D20b, 3.5, 5.7; Q55.82 |
+
+The amounts of M1, M2 and S2 were worked out by a script, and the rule of D6 with the new limit in 200,000 random cases: a period credited in full by hand and billed again always came to what the terms cost, one credited in part never went above what the person had left. Steps (96), migrations and feature keys are unchanged. These repairs were not reviewed again.

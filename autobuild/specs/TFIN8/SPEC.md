@@ -66,7 +66,7 @@ A real maker's interface (a later step per contract); changing a placed order; t
 
 ## What this track uses of part 48
 
-The purpose `maker` of the section `suppliers` (TIP1), `orderUnit`, `lockIdentifiers`, `unitType` and the event `unit.received` (TIP2), the module `sale_money`, to which this track adds two types, their rules, two pages and the portal role (TIP8), the panel on the sale (TIP14); `hiddenMilestones` through `ports/pack.ts` (TFIN1). Without units the field and `incoming.makeUnit` are absent and everything else works. No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
+The purpose `maker` of the section `suppliers` (TIP1), `orderUnit`, `lockIdentifiers`, `unitType` and the event `unit.received` (TIP2), the module `sale_money`, to which this track adds two types, their rules, two pages and the portal role (TIP8), the panel on the sale (TIP14); `hiddenMilestones` through `ports/pack.ts` (TFIN1; connected by TFIN2), by the class of the order's unit. Without units the field and `incoming.makeUnit` are absent and everything else works. No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
 
 ## Screens
 

@@ -9,7 +9,7 @@ Words used here. A **figure** is a number worked out from records: a count, a su
 **sale** is whatever record type a company uses for something it won or lost: a deal, an order, an
 assignment. A **unit** is one identifiable thing a company buys, holds, sells or services. **In
 stock** means our own and here: `holding` is `own` and `received_on` is set (part 48, D19); own and not
-here yet is **on its way**. **Basis points** are hundredths of a percent: 926 basis points is 9.26 %. **Stored totals** are the sums the
+here yet is **on its way**. Its **age** counts from the later of `acquired_on` and `received_on`, as `days_held` does. **Basis points** are hundredths of a percent: 926 basis points is 9.26 %. **Stored totals** are the sums the
 record store keeps up to date for large record types (part 32).
 
 Two example companies run through the text.
@@ -245,8 +245,8 @@ The sentence comes from the catalog; there is no AI wording, because the sentenc
 and the assistant can explain it. *Rejected:* a stored list of advice, filled at night: old after every
 change, and one more copy of record data.
 
-- "Dismiss", "remind me later" and "done" are kept in `tenant.advice_decisions`: rule, record id, a
-  level from 1 to 10, the day the situation began, and who. The server works the item out again for that one record with the caller's rights; what is no item for the caller is `NOT_FOUND`. The caller sends no level.
+- "Dismiss", "remind me later" and "done" are kept in `tenant.advice_decisions`: rule, what it is about (a record's id, or a key for a kind of unit), a
+  level from 1 to 10, the day the situation began, and who. The server works the item out again for that one subject with the caller's rights; what is no item for the caller is `NOT_FOUND`. The caller sends no level.
 - A decision counts for the person who made it. It counts for everybody only when that person holds the named action `advice_decide` on the record type. So a seller cannot make a thin margin disappear for the manager.
 - Decided items can be listed, with who, when and why.
 - An item comes back when its level has risen, the date has passed, or a new situation began (the price was changed after the decision). Every decision ends after 400 days.
@@ -336,8 +336,8 @@ as the measure says). Primary key: all but `value`. At most 20,000 lines per pla
 
 **5760 `tenant.advice_decisions`** (TFIG4; `restore`)
 
-`tenant_id`, `rule_key`, `type_id`, `record_id`, `for_user` (primary key; the zero uuid: everybody), `decision` (`dismissed`, `snoozed`, `done`), `seen_level` (1 to 10, worked out by the server), `situation_on` (date),
-`until` (date or null), `reason` (a key from a fixed list), `decided_by`, `decided_at`, `version`. No record data: a level, dates and ids. `decide` also removes the tenant's rows older than 400 days, so no job is needed.
+`tenant_id`, `rule_key`, `type_id`, `subject` (text, at most 200), `for_user` (primary key; the zero uuid: everybody), `decision` (`dismissed`, `snoozed`, `done`), `seen_level` (1 to 10, worked out by the server), `situation_on` (date),
+`until` (date or null), `reason` (a key from a fixed list), `decided_by`, `decided_at`, `version`. `subject` is the record's id; for a kind of unit (purchasing gap) `<field key>:<value>`, with the id of an option or a record as the value, and for a text field its SHA-256. No record data: a level, dates, ids and keys. `decide` also removes the tenant's rows older than 400 days, so no job is needed.
 
 **5770 `platform.trade_statistics`** (TFIG9; platform schema, public data)
 
@@ -351,7 +351,7 @@ as the measure says). Primary key: all but `value`. At most 20,000 lines per pla
 
 ### 3.2 No table for
 
-Sales, sellers, stock, jobs, group totals, calculators: read live. The bindings, limits, own parties, plan editors and the
+Sales, sellers, stock, jobs, group totals, calculators: read live. The bindings, limits, units not for selling, own parties, plan editors and the
 map to the statistic: module settings (`tenant.module_settings`, module `figures`).
 
 ### 3.3 Migration numbers
@@ -414,12 +414,12 @@ for the assistant (part 46, D4). Every read of a figure answers `{ asOf, sources
 | `figures.scenarios.evaluate` | same | plan editors | read | `{ basePlanId?, assumptions }` | months, year, gap | TFIG6 |
 | `figures.sales.summary` | `figures.sales` | member | read | `{ from, to, by: 'none' \| 'channel' \| 'orgUnit' \| 'legalEntity' \| 'category' \| 'month', currency?, compare? }` | won, lost, conversion, amount, cost, margin, extras, open; `filter` per row; without `currency` and with several of them, amounts per currency and no share | TFIG2 |
 | `figures.sales.sellers` | same | member; all rows with `people_figures` | read | `{ from, to, orgUnitId?, sort, currency? }` | rows, `rank` or null, rates used | TFIG2 |
-| `figures.units.outcome` | `figures.units` | who may read the unit and its costs | read | `{ unitId }` | per kind expected, actual, difference, entries with source type and id; margin with its state; financing income apart | TFIG2 |
-| `figures.stock.summary` | `figures.stock` | member | read | `{ orgUnitId?, classKey? }` | of the units in stock: count, count by life-cycle state (18.08, availability), value, sum of asked prices, average age, buckets, holding cost a day, turnover; apart from them the units on their way | TFIG7 |
+| `figures.units.outcome` | `figures.units` | who may read the unit and its costs | read | `{ unitId }` | per kind expected, actual, difference, entries with source type and id; margin with its state; price and margin without tax on both sides; financing income and financing planned apart | TFIG2 |
+| `figures.stock.summary` | `figures.stock` | member | read | `{ orgUnitId?, classKey?, currency? }` | of the units in stock: count, count by life-cycle state (18.08, availability), value, sum of asked prices, average age, buckets, holding cost a day, turnover; amounts per currency, or converted when `currency` is given; apart from them the units on their way and those not for selling | TFIG7 |
 | `figures.stock.startingValues` | same | `customize` | read | `{}` | the packs' `dayCost`, per pack and currency, for the settings; accepting one is `settings.module.set` | TFIG7 |
 | `figures.stock.units` | same | member | read | `{ bucket?, group?, cursor? }` | units of a bucket through `store.list` | TFIG7 |
-| `figures.stock.slow` | same | member | read | `{ days, limit }` | groups with stock, on their way, sold, days of supply | TFIG7 |
-| `figures.calculators.turnover`, `.work` | `figures.calculators` | member | read | the inputs of 4.1; `fromStock?` | result with every step | TFIG7 |
+| `figures.stock.slow` | same | member | read | `{ days, limit }` | groups with stock, on their way, sold, days of supply and what these count (`basis`) | TFIG7 |
+| `figures.calculators.turnover`, `.work` | `figures.calculators` | member | read | the inputs of 4.1; `fromStock?`, `currency?` | result with every step | TFIG7 |
 | `figures.work.summary` | `figures.work` | member | read | `{ from, to, orgUnitId? }` | capacity, attendance, worked, billed, three shares, open work, revenue, discount | TFIG3 |
 | `figures.work.people` | same | own row; all with `people_figures` | read | the same | rows with filters | TFIG3 |
 | `figures.work.parts` | same | member | read | `{ planId, orgUnitId? }` | sold, target, what is left per month | TFIG3 |
@@ -427,7 +427,7 @@ for the assistant (part 46, D4). Every read of a figure answers `{ asOf, sources
 | `figures.group.internalEntries` | same | the same | read | `{ legalEntityIds, from, to, side }` | entry ids and amounts | TFIG8 |
 | `figures.group.ownParties.get`, `.suggest` / `.set` | same | `customize` | read / always | links | links, suggestions | TFIG8 |
 | `figures.advice.list` | `figures.advice` | member | read | `{ rule?, orgUnitId?, decided?, limit }` | items by rule with facts, evidence ids, freshness, action; with `decided: true` the decided ones with who, when, why | TFIG4 |
-| `figures.advice.decide` | same | who sees the item now; for everybody with `advice_decide` | write | `{ rule, typeId, recordId, decision, until?, reason, expectedVersion, commandId }` (`null`: no decision known) | decision, its version and whom it counts for | TFIG4 |
+| `figures.advice.decide` | same | who sees the item now; for everybody with `advice_decide` | write | `{ rule, typeId, subject, decision, until?, reason, expectedVersion, commandId }` (`null`: no decision known) | decision, its version and whom it counts for | TFIG4 |
 | `figures.statistic.series` / `.compare` | `figures.statistic` | member | read | `{}` / `{ series, region, periods }` | series; own, market, share or growth, period, source | TFIG9 |
 | `help.search`, `.get`, `.forPlace` | `help.articles` | member | read | `{ query }` / `{ key }` / `{ page?, code? }` | articles in the pack's words | TFIG5 |
 | `help.steps.list` / `.mark` | `help.first_steps` | the person | read / write | `{}` / `{ key, state, commandId }` | steps with state | TFIG5 |
@@ -505,14 +505,16 @@ one more statement per month of the period (won in that month, by group), so tha
 
 **Outcome of a unit.** Expected: purchase 150,000, transport 2,000, preparation 6,000, selling 1,000 = 159,000; price 175,000; margin 16,000. Real:
 150,000, 1,800, 11,400, 1,000 = 164,200; price 172,000; margin 7,800. Preparation is 5,400 over; opening it lists the entries, among them the job line that
-caused it. `cost_over` of the unit is 164,200 - 159,000 = 5,200: transport stayed 200 under.
+caused it. `cost_over` of the unit is 164,200 - 159,000 = 5,200: transport stayed 200 under. All prices here are without tax.
+**The same with tax,** design 49, 13.1 (25 % on the margin): price 200,000.00 with 7,895.80 tax in it is 192,104.20; bought for 160,520.98, costs 10,000.00. All as planned: margin 21,583.22 expected and real, difference 0.00. Taken with tax, the plan would say 29,479.02 and show a loss that never was. The planned financing, 1,583.22, is no cost of the unit and stands apart: 21,583.22 - 1,583.22 = 20,000.00, the wanted margin.
 
-**Stock on 31 December.** Age is counted from the day received. Two units 20 days old worth 300,000; one of 60 days, 200,000; three of 130 days, 420,000; one of 200 days, 90,000. Seven units,
+**Stock on 31 December.** Age is counted from the later of the days bought and received; here each unit was bought before it came. Two units 20 days old worth 300,000; one of 60 days, 200,000; three of 130 days, 420,000; one of 200 days, 90,000. Seven units,
 1,010,000, average age 98.6 days. An eighth was ordered on 20 December for 120,000 and is not here: it stands apart as "on its way: 1, 120,000" and is in none of these numbers. A ninth, on consignment, is nowhere in them. Limits 30, 60, 90 give 2, 1, 0, 4. At 7 % a year the money costs 193.70 a day; at 40.00 a day per unit the rest costs 280.00.
-**One unit,** ordered 83 and received 73 days ago: 150,000 for 73 days (not 83) and a 6,000 job for 63 days, 7 %: 2,172.49; plus 73 x 40 = 2,920.00; together 5,092.49.
+**One unit,** ordered 83 and received 73 days ago: 150,000 for 73 days (not 83) and a 6,000 job for 63 days, 7 %: 2,172.49; plus 73 x 40 = 2,920.00; together 5,092.49. A unit stored here for two years and bought today is 0 days old and has cost nothing yet.
+**Two currencies.** The seven units belong to the Swedish company; its Finnish one has two more worth 30,000 EUR. Costs per day 40.00 SEK and 4.00 EUR. Without a chosen currency: 1,010,000 SEK and 30,000 EUR; a day 193.70 and 280.00 SEK, 5.75 and 8.00 EUR. In SEK at 11.20: 1,346,000; 258.10 and 369.60 a day. Without a rate for EUR the two units are named in a note and in no sum.
 
-**Turnover.** Month-end counts 50, 52, 55, 58, 60, 62, 60, 58, 57, 60, 63, 64, 61: average 58.46. 240 sold: 4.11 times a year, 88.9 days. A unit ordered on 20 December and received on 8 January is first counted at the end of January.
-**Days of supply.** Two of a kind in stock, nine sold in 90 days: 20 days. With one more on its way 30 days: no purchasing gap under a floor of 30.
+**Turnover.** Month-end counts 50, 52, 55, 58, 60, 62, 60, 58, 57, 60, 63, 64, 61: average 58.46. 240 sold: 4.11 times a year, 88.9 days. A unit ordered on 20 December and received on 8 January is first counted at the end of January. One sold on 28 December and handed over on 4 January is in stock at the end of December and counts as sold in January, once.
+**Days of supply.** Two of a kind in stock, nine sold in 90 days: 20 days. With one more on its way 30 days: no purchasing gap under a floor of 30. That is a count of what is here. Part 49 counts what is on sale, here or not: two on sale and an advertised one on its way is 30 at once, and nothing is added to it; six in preparation and one on sale is 70 by ours and 10 by theirs.
 
 **Gain from faster turnover.** 240 sales a year, 60 units in stock at 150,000: 91.25 days. At 60 days the same sales need 39.45 units: 3,082,191.78 less tied up,
 saving 215,753.42 at 7 % and 300,000.00 at 40 a day, together 515,753.42 a year. A change that costs 200,000 is paid back in 4.65 months. Or the same stock sells 125 more
@@ -572,7 +574,7 @@ module not in the plan (the lock of section 23, drawn by the menu). A hidden col
 | What if | plan editors | lines per kind with volume, price, margin share; gap beside the real result; keep as scenario | says "changes nothing" at all times; phone: sliders one under the other | `figures.scenario` (26) | `figures.scenarios.evaluate`, `figures.plans.save` | TFIG6S15 |
 | Results | managers; sellers for themselves | by channel, branch, kind and month, with the period before; sellers with rank, or only the own row | figures of people off: own row and why | `report.figures` (26) | `figures.read` | TFIG2S09 |
 | Outcome of one unit | who sees its costs | registered panel on the unit: expected, real, difference, folding out to the entry and its source | no costs visible: the panel is not there; tax not yet taken off, or a cost without a rate: said beside the margin | detail 24, `report.figures` | `figures.read` | TFIG2S09 |
-| Stock | managers, buyers | count, state, value, asked prices, age by bucket, cost a day, turnover; open a bucket; kinds that stand still; what is on its way, apart | rate or cost per day not set: says so and links to it | `report.figures` (26), list 13 | `figures.read` | TFIG7S08 |
+| Stock | managers, buyers | count, state, value, asked prices, age by bucket, cost a day, turnover; open a bucket; kinds that stand still; what is on its way and what is not for selling, apart; per currency or in one | rate or cost per day not set: says so and links to it | `report.figures` (26), list 13 | `figures.read` | TFIG7S08 |
 | Holding cost (settings) | admin | the pack's starting value for the cost per unit and day: use it, or type another | no pack or none offered: only the field | settings 21, form 25 | `figures.stock.startingValues`, `settings.module.*` | TFIG7S08 |
 | Calculators | managers | faster turnover, more billed hours; every step; filled from real stock on request | alternatives stand side by side, never as a sum | `figures.calculator` (26) | `figures.calculators.*` | TFIG7S09 |
 | Hours and jobs | service managers; workers for themselves | three shares by branch, people with the right, open and unbilled work, parts against target | entries still running; entries of others only with the right | `report.figures` (26) | `figures.read` | TFIG3S07 |
@@ -613,7 +615,7 @@ Sign-in does not change. No new door to tenant data: `getTenantDb`, the record s
 | plans, plan against result | lines of margin absent | lines of their branches and their own | own line, also for plan editors; others' lines counted, not shown | refused |
 | hours | not relevant | their branch | own hours and own entries; others only as totals per branch | refused |
 | unit outcome | costs hidden: no panel, and `NOT_FOUND` for the whole answer; only the price hidden: costs stay, price and margin absent | as the unit | not relevant | refused |
-| stock | value and holding cost absent, also of units on their way; count and age stay | their branch | not relevant | refused |
+| stock | value and holding cost absent, also of units on their way or not for selling; count and age stay | their branch | not relevant | refused |
 | advice, list and decision | thin margin and overrun rules absent, not empty | their branch | not relevant | refused |
 | group | not relevant | needs the ledger read right for each entity | not relevant | refused |
 
@@ -687,7 +689,7 @@ Its text (`docs/design/part-48.md`, 10) wins over this one. The unit and the pac
 | What | Names | Used by |
 | --- | --- | --- |
 | The unit's record, by the caller's own store | `unitType(schema)` (null: no units here). Fields `state`, `class`, `branch`, `legal_entity`, `holding` (`own`, `consigned`, `customer`, `stored`, `none`), `received_on`, `acquired_on`, `disposed_on`, `sold_on`, `sold_internally`, `days_held`, `asked_price`, `asked_price_changed_on` | `ports/unit.ts`: TFIG2, TFIG7, TFIG4 |
-| In stock | `holding = own` and `received_on` set (`inStock` of `@erp/units`); age from `received_on`; `days_held` from the later of acquired and received. `received_on` is emptied when a unit leaves; the holding keeps its own copy: `unitHoldings(ctx, ids)`, at most 200 | `ports/unit.ts`: TFIG7, TFIG4 |
+| In stock | `holding = own` and `received_on` set (`inStock` of `@erp/units`); age from the later of `acquired_on` and `received_on`, as `days_held` (`ageFrom`, `agedAtLeast`: one place, Q57.50; part 48, D19 says `received_on` and is asked to say this). `received_on` is emptied when a unit leaves; the holding keeps its own copy: `unitHoldings(ctx, ids)`, at most 200 | `ports/unit.ts`: TFIG7, TFIG4 |
 | Costs | Stored `cost_total`, `cost_expected`, `cost_over` (total less all expected, empty while nothing is expected), `cost_incomplete`, all with the tag `unit_cost`, in the currency of the holding's legal entity | `ports/unit-costs.ts`: TFIG2, TFIG7, TFIG4 |
 | Cost entries and margin | `canSeeUnitCosts(ctx)`; `unitCostEntries(ctx, ids)`, at most 200: `holdingId`, `kind`, `expected`, `amount`, `base` (null: no rate yet), `date`, `legalEntityId` (who bore it), `source` with `line`, `reverses`, `reversed`; `unitMargin(ctx, id)`: `holdingId`, `state`, `net`, `costs`, `margin`. Money is `{ amount, currency }` | `ports/unit-costs.ts`: TFIG2, TFIG7 |
 | The module's layer | `templates/modules/figures/module.json`; `composeStack` of `@erp/config/testing`; the check `module-layers` | TFIG6; the other tracks add pages |
@@ -700,7 +702,7 @@ Its text (`docs/design/part-48.md`, 10) wins over this one. The unit and the pac
 | Section, member | Holds | Neutral value | Read | Made by |
 | --- | --- | --- | --- | --- |
 | `figures.salesSource` | the roles of D4 by keys: a proposal | none | active pack | TFIG6S03; filled in the packs by TFIG2S07 |
-| `figures.stockGroupField` | the field that says what "same kind" is | `class` | by class | TFIG7S03 |
+| `figures.stockGroupField` | the field that says what "same kind" is: a choice, reference or text field of the unit, checked with `PackRefs` | `class` | by class | TFIG7S03 |
 | `figures.ageLimits` | days, rising, 1 to 6 | 30, 60, 90 | by class | TFIG7S03 |
 | `figures.dayCost` | `startingAmount()`: a starting value (D19) | none | all packs, in the settings only | TFIG7S03 |
 | `figures.statistics` | series of Q57.100, without an address | one Eurostat series | all packs | TFIG9S03 |
@@ -716,8 +718,8 @@ Who belongs to an audience of first steps follows from rights (Q57.114), not fro
 | TS9B | `wantedOf` accepts shapes from a registry; no change of its tables | not there; TFIG2 makes the change after its merge | live totals only, up to the 2 second guard |
 | TUI10 | the parameter bar and the screen halves of the report blocks | yes | `report.figures` has fixed parameters until then |
 | TBUY6 | `moduleStopped(key)` and `defineModuleStop` with `reading: 'goes_on'` or `'stops'` per key | design 49, 4.6 | TFIG1 waits for it |
-| TBUY1 | expected purchase price, costs and margin written as TIP3's expected entries | design 49, section 10: `latestCalculation(ctx, caseId)` | port `ports/purchase-case.ts` finds the case of a unit (`rt_buying_case.unit_id`, indexed by part 49, through the caller's store) and reads the expected price from its calculation, and the expected costs when the unit has no expected entries |
-| TBUY2 | `marketValueOf(ctx, unitIds)`: the last saved valuation with day and source, for the price review; `demandOf(ctx, filter, period)`: stock, sold and days of supply of one profile, for the purchasing gap, so that TFIG4 shows the number the buyer sees; TFIG7's list of slow kinds asks the same port | design 49, section 10 | the price review uses only the time since the last price change; the purchasing gap uses TFIG7's own days of supply (the same formula) |
+| TBUY1 | expected purchase price, costs and margin written as TIP3's expected entries | design 49, section 10: `latestCalculation(ctx, { holdingId })`: `expected_price` including tax, `tax` beside it, `null` when there is none or it may not be read | port `ports/purchase-case.ts` asks by holding, so a unit bought twice has the plan of the right purchase. Expected price = `expected_price` less `tax`; the expected costs only when the unit has no expected entries. Without an answer: no expected price and margin, the costs stay |
+| TBUY2 | `marketValueOf(ctx, unitIds)`, at most 50 a call: the last saved valuation with day and source, or `price_hidden` (then judged by date only, without a trace), for the price review; `demandOf(ctx, filter, period)`: units on sale at the end of the period, sold and days of supply, for the purchasing gap, so that TFIG4 shows the number the buyer sees; TFIG7's list of slow kinds asks the same port | design 49, section 10 | the price review uses only the time since the last price change; the purchasing gap uses TFIG7's own days of supply. That is another measure: units in stock, also in preparation, against units on sale, also not here yet (Q57.55, Q57.86) |
 | TSAL2 | on the sale record, stored fields: `cost`, `margin`, `margin_share`, `extras_amount`, `extras_count`, `extras_margin`; state with won and lost; `decided_on`; the reason for a loss. `cost`, `margin`, `margin_share` and `extras_margin` carry one field tag. The margin is without financing income | margin, extras and reason yes; stored fields no | margin and extras are absent for that sale type |
 | TFIN2 | `saleIncome(ctx, saleIds)`, expected and realised income from financing, nothing for a caller who may not read `sale_income` | design 53, 10.3 | that line is absent. It always stands apart: it is never on the sale and never added into the stored margin |
 | TFIN12 | `unitLedgerOf(ctx, unitIds)`: what the ledger holds for the unit. The outcome of a unit shows a named difference as a note | design 53, 10 | no note |
@@ -727,7 +729,7 @@ Who belongs to an audience of first steps follows from rights (Q57.114), not fro
 | T18R, T18L | `ledger.reports.incomeStatement`; the types `ledger_entry` and `ledger_line` with `entry`, `partner`, `account`, `legal_entity`, `entry_date` | yes | no group totals |
 | T17L | partner on the payable line of a supplier bill | yes | purchases between own companies stay unmatched and are shown so |
 | T18A | failed postings as a figure source | no | the note "postings failed" is missing |
-| Part 55 | nothing is read by a function of its own: rentals, service contracts and storage reach the figures as invoices, and their costs through TIP3. Its section 11 lists no function for figures, and none is needed for these rows | | |
+| Part 55 | nothing is read by a function of its own: rentals, service contracts and storage reach the figures as invoices, and their costs through TIP3. Its section 11 lists no function for figures, and none is needed for these rows. A rented unit stays in stock there (design 55, D29) | | a company names its rental units in the setting `figures.not_for_sale`; they stand apart and are in no old stock, turnover or days of supply (Q57.50) |
 | Part 45, TWS5 | nothing; product help stays apart from the company's knowledge | | |
 | Part 46 | one row per procedure with the class of 4.2 | yes, by its check | |
 | Part 47 | nothing | | |

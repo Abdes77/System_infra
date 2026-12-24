@@ -304,3 +304,33 @@ By the designer, after part 48 was designed (`docs/design/part-48.md`). "Assumes
 | Needs | Each track names the tracks of part 48 it uses; none starts before TIP2 and TIP8 are in | 11; the catalog |
 
 **The second repairs read once more.** N1 to N13 stand in design and specs as the table above this section says. Checked by hand again: the example of N1 ends at 0 on every account; N2 gives 13,700.00 and 2,740.00, and 640.00 + 9,200.00 + 160.00 = 10,000.00. Two texts were made exact: N9 asks about people with all their roles together, not about single roles (D14); N13's late costs now go by holding (4.12).
+
+## Second independent review, 24 December 2026
+
+An agent that had not seen the work read parts 49 and 53 against part 48; another read parts 55 and 57 and found one point here. The findings for this part, shortened:
+
+- **M1 (with part 49).** The row of a purchase and the unit are locked in two orders: a settlement's job holds the row and waits for the unit, a posting holds the unit and waits for the row. And `marginSold` is asked without the lock of the unit, so a sale can be posted with old facts.
+- **M5 (with part 49).** The bill of a settlement can be paid by hand or through the bank's file, and then once more by "send"; the second payment is booked nowhere.
+- **M6.** `TFIN12`: taking back a cost after a full credit of a consignment books 135,500.00 twice; costs from before the start day stand as one sum per unit, so a replaced purchase cost leaves 160,000.00 for a unit of 80,000.00.
+- **M8.** `TFIN13` builds in `T18A` without needing it; `T15U` is no need either.
+- **M9.** No track connects the packs' sections, so starting plans and hidden milestones never appear.
+- **S1.** After a part credit the margin on the unit's page is too high: 18,960.00 instead of 8,960.00.
+- **S5.** Nobody gives `T17I` the kinds of origins. **S7.** `TFIN1S08` says three packs, the design two. **S8.** The bank pages are neutral but stand in `sale_money`. **S9.** A cover can cost twice, once at activation and once by the insurer's bill. **S10.** A sale in the owner's name has a difference without a name. **S11.** `TFIN10`'s title names payouts.
+- **S1 of the second report.** The ledger does not follow an own set that goes with a sold unit (part 55): the stock stays too high, and later the cost lands in the wrong account.
+
+| Point | What changed | Where |
+| --- | --- | --- |
+| M1 | One order: consignments, purchases by id, identifiers, all units, the rest; `consignment.check` first; facts judged and written only under the lock of the unit; test with 20 callers | 4.0; Q53.86 |
+| M5 | An owned bill is no target; `settlement_line` stands in its place and calls part 49; a payout on its way offers nothing; `TFIN11` needs `TBUY3`; `TFIN14` tests both orders | 4.9, 4.11; Q53.193, Q53.231 |
+| M6 | Replaced by one rule: every cost has a place, worked out from the facts, and goes there from where it stands. The opening is a list of cost entries; a cost without a bill only when ticked; new table `unit_stock_costs` | 3, 4.12; Q53.200 to Q53.206, Q53.221 |
+| M8 | The mirror moves to `TFIN6S07`, which needs `T18A`, so `TFIN13` starts after `T15I` and `T15Q`, not after the ledger. No hole: until then a counter-payment is refused where the ledger posts by itself. `T15U`: whoever comes later runs the tests | 4.0; Q53.118, Q53.215, Q53.219 |
+| M9 | `TFIN2` needs `TIP4` and connects `ports/pack.ts` for the part, tested with cars and boats in one company. `TFIN2` and not `TFIN8`, because it comes earlier and `TFIN8` needs it | 11; Q53.33 |
+| S1 | A posted line answers what is left of the line less its tax: 137,260.00 net, 8,960.00; for an own unit 12,000.00 | 4.6; Q53.97 |
+| S5 | `TFIN11S05` connects the kinds; test with `bank_match` | 4.0; Q53.194 |
+| S7, S11 | Corrected | TFIN1S08; the title of TFIN10 |
+| S8 | The two bank pages, their key and table are in `billing`; `TFIN11` is the fifth track of that module. Payouts stay | D30, 3.1; Q53.191 |
+| S9 | A smaller repair than asked: the own cost of a supplier's cover is an expected cost, so the insurer's bill cannot double it; part 49's split also offers to take the entry back, and a cancelling accepts that. A guarantee of our own is real at once | 4.3; Q53.52 |
+| S10 | Named `sold_for_owner`, not compared | 4.12; Q53.208 |
+| S1 of the second report | A pair of `goods` entries makes one holding carried by the other; its costs, later bills too, go where the other's go: 10,450.00 cost of goods sold, margin 1,550.00 | 4.12; Q53.222 |
+
+Checked by a new script of the rule of 4.12: both cases of M6 and the set, in every order of the events, end as the examples say; 200,000 random lives with own and consigned holdings, sales, credits, releases, taken-back and rewritten costs, a set put into a unit and taken out again, events late, swapped and doubled: 0 differences between the accounts and the facts. The script leaves out days, locked months, currencies and several legal entities; KFN11 has them.

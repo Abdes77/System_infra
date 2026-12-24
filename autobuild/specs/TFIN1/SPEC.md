@@ -71,7 +71,7 @@ Applications and commission (TFIN2); tax on lease payments; credit checks; a loa
 
 ## What this track uses of part 48
 
-The section registry with its starting values, the words (TIP1); the fields and `unitForSale`, `unitsJobCtx` (TIP2); the module layer (TIP8); the panel on the offer (TIP14); `packSection` and `packSections`, for which `ports/pack.ts` answers the neutral value until TIP4 has merged them, so that the list of starting plans is empty until then. All server code goes through `packages/server/src/sale-money/ports/unit.ts` and `ports/pack.ts`. S01 to S07 use nothing of it. No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
+The section registry with its starting values, the words (TIP1); the fields and `unitForSale`, `unitsJobCtx` (TIP2); the module layer (TIP8); the panel on the offer (TIP14); `packSection` and `packSections`, for which `ports/pack.ts` answers the neutral value here, so the list of starting plans is empty in the product until TFIN2, which needs TIP4, connects the port; the tests of S08 use a pretended pack. All server code goes through `packages/server/src/sale-money/ports/unit.ts` and `ports/pack.ts`. S01 to S07 use nothing of it. No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
 
 ## Screens
 
@@ -95,7 +95,7 @@ Models by section 13: Sonnet at medium for a step in one package with its tests 
 | TFIN1S05 | Plans over the API | build | `financing.plans.*`, matrix rows, assistant classes. `pnpm test packages/server/test/financing`, `pnpm kpi:k2 --gate` | sonnet, medium | opus, high | Q53.6, Q53.11 |
 | TFIN1S06 | Facts and rules | build | `facts.ts`, `fitOf`, fallback. The same suite | opus, high | opus, high | Q53.7 |
 | TFIN1S07 | Country data | build | Q53.10: format, validator, vocabulary, tests; empty in every pack. `pnpm test packages/country-packs` | opus, high | opus, high | Q53.10 |
-| TFIN1S08 | Section and starting plans | build | Q53.13: the section, its lines in the three packs, the word, `ports/pack.ts`, `financing.plans.starting`, `startKey`; a pack full of templates reaches no offer. `pnpm test packages/industry-packs packages/server/test/financing` | opus, high | opus, high | Q53.11, Q53.13 |
+| TFIN1S08 | Section and starting plans | build | Q53.13: the section, its lines in the packs `vehicles` and `boats`, the word, `ports/pack.ts`, `financing.plans.starting`, `startKey`; a pack full of templates reaches no offer. `pnpm test packages/industry-packs packages/server/test/financing` | opus, high | opus, high | Q53.11, Q53.13 |
 | TFIN1S09 | The unit port and `financing.offers` | build | `ports/unit.ts` with the facts, also for a workspace without units; `financing.offers`, `.calculate`. The financing suite | opus, high | opus, high | Q53.5, Q53.7 |
 | TFIN1S10 | The public function | build | `publicFinancing`, KFN2. `same.test.ts` | sonnet, medium | opus, high | Q53.8, Q53.9 |
 | TFIN1S11 | Screen: financing plans | build | Block `financing.plan` with the starting plans, the module `sale_money` with page and menu line, hook member `financing`. Component tests, `pnpm check` (`module-layers`), `pnpm test:a11y` | opus, high | opus, high | Q53.12 to Q53.14, Q53.6 |

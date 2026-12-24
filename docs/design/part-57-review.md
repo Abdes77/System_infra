@@ -199,3 +199,36 @@ By the designer, against `docs/design/part-48.md` sections 2, 3.2, 4 and 10. Not
 | Words | `$t(words:…)` in place of the form of our own; one word of ours, `sale` | TFIG5 Q57.110; TFIG6 Q57.122; design 4.7 |
 | Rights in a pack | A pack gives nobody `advice_decide` and puts no block on a home page | TFIG4, decisions; TFIG5 Q57.121 |
 | Index on `rt_buying_case.unit_id` | Part 49 has it; 5720 goes | Design 3.3, 3.4; TFIG2; catalog |
+
+## Second independent review, 24 December 2026
+
+By a reviewer who had not seen the work, of the fit to part 48. Found right: hold, needs, module, in stock, `cost_over`, hidden and none, `dayCost`, sections, words, rights, and all worked numbers of 4.6 by a script of the reviewer's own. The findings, shortened:
+
+- **M3 (must). The outcome compares a plan with tax to a result without.** The expected price of the purchase calculation includes tax, `unitMargin.net` does not. With design 49, 13.1, all as planned, the panel shows 29,479.02 against 21,583.22: a loss of 7,895.80 that never was. Nothing says that the planned financing is not booked on the unit. The example in 4.6 has no tax and hides it.
+- **S7. A rental fleet and sold units are "old stock".** Rented units stay in stock at their age; a unit in state `sold` waits only for its buyer. Turnover and days of supply count the fleet as unsold goods.
+- **S8. Days of supply are not "the same formula".** `demandOf` counts units on sale, also not here yet; we count units in stock, also in preparation. 20 against 30, and 70 against 10; Q57.86 adds units on their way a second time.
+- **S9. Nothing is said about two currencies** in stock, cost per day and the limit for overruns.
+- **S10. A kind may have no id,** as when `stockGroupField` is `model`; then `record_id` cannot be filled and the item not be decided.
+- **S11. Sold in one year and handed over in the next** is counted in neither.
+- **S12. Which purchase is the plan?** Found by `unit_id`, a unit bought twice has two.
+- **S13. `price_hidden`** of `marketValueOf` is not dealt with, and 500 units are ten calls.
+- **For part 48, and so for us:** a unit stored here for two years is 730 days old on the day we buy it, when age counts from `received_on`.
+
+### Repairs (by the designer, 24 December 2026)
+
+All accepted. Not reviewed by somebody else yet. Still 106 steps; needs and catalog unchanged.
+
+| Point | What changed | Where |
+| --- | --- | --- |
+| M3 | Expected price = `expected_price` less `tax`, in the currency of the holding's entity; planned financing on a line of its own; no difference for price and margin while the tax is still open; 13.1 is a test with difference 0.00 | Design 4.2, 4.6, row TBUY1; TFIG2 Q57.42, S05, S06 |
+| S7 | `old_stock` leaves out `sold`. Setting `figures.not_for_sale`, default empty: conditions as JSON; such units stand apart and are in no other stock figure. Days of supply leave out units already sold | Design 3.2, 4.2, 4.7, 5.2, row Part 55; TFIG7 Q57.50, Q57.54 to Q57.56, S03, S04; TFIG4 Q57.86 |
+| S8 | Two measures, each named in the answer (`basis`). Units on their way that are on sale are not added to `demandOf`; own unsold units not on sale are. The reviewer's two cases are tests | Design 4.2, 4.6, row TBUY2; TFIG7 Q57.55; TFIG4 Q57.86 |
+| S9 | Amounts per currency, or converted when `currency` is given; missing rate: note. `figures.day_cost` and `figures.overrun_limit` hold one amount per currency; overruns are read per currency | Design 4.2, 4.6; TFIG7 Q57.51, Q57.53, Q57.59; TFIG4 Q57.86, Q57.90 |
+| S10 | The second way of the reviewer: the key of a decision is a text, `subject`. The first way would not do: the option ids of `class`, the neutral value, are keys and no uuids, and `model` is the kind a dealer thinks in. A text value is stored as its SHA-256, so the table still holds no record data | Design D14, 3.1 (5760), 4.2, table of members; TFIG4 Q57.85, Q57.86, Q57.92; TFIG7 Q57.55 |
+| S11 | A sale counts on the day the unit leaves, the same day it leaves the month-end counts | Design 4.6; TFIG7 Q57.54 |
+| S12 | `latestCalculation(ctx, { holdingId })`; the search by `unit_id` is gone, and with it our use of that index | Design, row TBUY1; TFIG2 Q57.35 |
+| S13 | Judged by date only, the same text as a unit without a valuation; the ten calls are inside the 1,000 ms | TFIG4 Q57.86; design, row TBUY2 |
+| Age | From the later of `acquired_on` and `received_on`, in one place (`ageFrom`, `agedAtLeast`). Age now needs two days, so the total has more groups: the speed target for 20,000 units in stock is 1,000 ms, 500 ms holds for 2,000 | Design, words, 4.6, "uses of part 48"; TFIG7 Q57.50, Q57.51, Q57.53, KPIs; TFIG4 Q57.86, Q57.90 |
+
+**For part 48:** D19 and A48-57-1 say that age counts from `received_on`; it should be the later of the two days, as `days_held`. A stored, indexed day `in_stock_since` on the unit would bring the summary back to one total and 500 ms.
+**For part 49:** `latestCalculation` by `holdingId`, with the sentence that `expected_price` includes tax.

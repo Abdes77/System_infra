@@ -72,7 +72,7 @@ What a job costs (TWRK2); billing periods (TRNT2); a combined invoice over two c
 
 ## What this track uses of part 48
 
-The module `billing` (TIP8): its `module.json` if none of TRNT2, TRNT6 and TFIN6 has made it (then also its line in the three packs), else our lines in it; the pages `billing_to_invoice` and `billing_runs` in a file of its own in `objects/`, with the feature keys `invoicing.combine` and `invoicing.runs`. S01 to S07 use nothing of it. No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
+The module `billing` (TIP8): its `module.json` if none of TRNT2, TRNT6, TFIN6 and TFIN11 has made it (then also its line in the three packs), else our lines in it; the pages `billing_to_invoice` and `billing_runs` in a file of its own in `objects/`, with the feature keys `invoicing.combine` and `invoicing.runs`. S01 to S07 use nothing of it. No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
 
 ## Screens
 

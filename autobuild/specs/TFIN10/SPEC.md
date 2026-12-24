@@ -1,4 +1,4 @@
-# Spec of track TFIN10: paying an invoice by link or code, refunds and payouts
+# Spec of track TFIN10: paying an invoice by link or code, and refunds
 
 Part 53 (`docs/design/part-53.md`; read D10, D11, D22, D23, section 3 (TFIN10), 4.0, 4.9, 5 and 10.3). A customer pays an invoice or an advance by card or a local method; money comes back through the same provider; nothing is counted twice, and what arrives too much is kept as money held. Needs: TFIN6 (money held; brings TFIN13, T15I, T18A and TBUY6), TWS9 (card payments), TIP14 (the panel; only step S10 uses it). Migrations 5365 to 5371 and 5374. Feature keys `payments.invoices`, `payments.swish`, `connectors.swish`. Paying out is TFIN14. Branch `claude/final-build-tfin10`.
 

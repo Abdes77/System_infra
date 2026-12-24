@@ -204,7 +204,7 @@ Open for a planner, in the specs under "For the planner of the track": a unit ma
 
 | Point | Now | Where |
 | --- | --- | --- |
-| Supplier payments with an origin | T17I brings functions and columns (Q17.57, `1711`); `4943` is gone; TBUY3S03 holds the pair of payments and its tests | D17, 3.3, 10, 11; Q49.42, Q49.54 |
+| Supplier payments with an origin | T17I brings functions and columns (Q17.96, `1711`); `4943` is gone; TBUY3S03 holds the pair of payments and its tests | D17, 3.3, 10, 11; Q49.42, Q49.54 |
 | A locked month | As soon as one of the two is locked, both halves are undone by counter-payment on one day (`reverseLinkedPayment`, `reverseLinkedSupplierPayment`) | D17, 4.4, attack case 12; Q49.50 |
 | Payouts | `approvedBy`; line state `waiting`; reasons `not_sent`, `payee_changed`; `payout_reporting_rule` refuses the sending; method `card` | D20, 3.3, 4.4, 10; Q49.49 |
 | Part credit of a consignment | No refusal any more; `consignmentPurchase` answers for a sold consignment; tax 2,740.00 as in design 53 | D22, 10, 13.5; Q49.66, Q49.74 |
@@ -232,3 +232,39 @@ By the designer, against `docs/design/part-48.md` (sections 2, 3.2, 4, 10, 11, 1
 | Needs, hold, steps | Needs name the TIP tracks used; one hold sentence; TBUY1 has 19 steps (S18 purchase cost, S19 ports, settings, sweep and stop, taken out of S08 and S03); 77 in all | `part-49.json`; specs; design 11 |
 
 Open, in TBUY1 and TBUY4 "For the planner of the track": a unit we know that is ordered again; released identifiers in `findUnits`; `packSection` before TIP4; the order of `registerSaleNet` readers.
+
+## Second independent review, 24 December 2026
+
+By an agent that did not see the work; the points about part 49, shortened. Nothing was run: none of the code exists yet. The reviewer recomputed the numbers of 13.1 and 13.4 to 13.6 and found them right.
+
+- **M1.** A purchase row and the unit are locked in two orders (`setPurchaseCost` row first, the posting extensions unit first): deadlock between `buying.settlement.bill` and a credit note, also through the consignment's row; `marginSold` is asked without the unit locked.
+- **M2.** The expected purchase cost of a consignment is wrong with full tax (144,700.00 instead of 115,760.00: expected margin −18,700.00) and after every sale (nobody replaces it: 400.00 instead of 9,600.00).
+- **M3.** Full credit after the settlement: with the holder changed first, `back` is refused and the unit stays `sold` for good; a delivered unit comes back on a new holding while its 135,500.00 stay on the old one.
+- **M4.** A draft bill has no way back, and a removed record's id stays taken, so `prepare` cannot make the documents again after a part credit; the settlement cannot be closed.
+- **M5.** The bill of a settlement can be paid by hand or by the bank's file while its line stays `planned`; `send` then pays 95,500.00 a second time.
+- **M9 (half).** No track connects `ports/pack.ts` to TIP4, so the packs' sections are never used.
+- **S2.** Which of a settlement's two bills sets the purchase cost is not said; a sale in the owner's name has no purchase.
+- **S3.** "Same amount and source writes nothing" leaves a cost that a person typed while the module was off.
+- **S4.** `check` looks at the price only; a wrong tax code brings the loss that `activate` refuses.
+- **S1, S9, S10** (part 53, with a line here). After a part credit the unit's page shows 18,960.00 instead of 8,960.00; a cover's own cost and the insurer's bill can both stand on the unit; a sale in the owner's name differs from the books without a name.
+
+### Repairs (by the designer, 24 December 2026)
+
+All accepted. No independent agent has looked at this round yet. The amounts of M2 and S1 were recomputed with a script for all three ways.
+
+| Point | What changed | Where |
+| --- | --- | --- |
+| M1 | One order: case or consignment, purchase rows by id, `lockIdentifiers`, `lockUnits`, the rest; `consignment.check` takes it before `margin.check`; rows are read again under the locks; `marginSold` only after `lockUnits`; 20 callers at once | D10, D22, D24, 4.4, KBUY8; Q49.12, Q49.20, Q49.55, Q49.66, Q49.83 |
+| M2 | Return less the tax we deduct; replaced at the sale and at a part credit, put back by a full one; both figures of `unitMargin` tested | D21, D22, 13.5; Q49.63, Q49.66, Q49.74, Q49.75 |
+| M3 | `apply` calls `back` itself before the holder changes; for a delivered unit holder, holding and cost wait (`awaiting_return`) for `consignments.returned` or the job `buying.intake`; one test per state. New requirement and step, because S06 had grown too long | D22, 3.4, 4.2, 4.3; Q49.75, TBUY4S14 |
+| M4 | A draft bill is removed by the system store in the same change; every document taken back gets a new id | D18, D22, 4.4; Q49.46, Q49.48, Q49.74 |
+| M5 | `defineBillOwner` of T17I (`owned_bill`); `send` and `record` refuse `bill_paid_elsewhere`; three functions for the bank's file. Found on the way: a payout that has left while the bill was credited is kept and shown (`not_booked`) | D17, 4.4, attack case 17, 10; Q49.49, Q49.54 |
+| M9 | TBUY5 needs TIP4; S02 connects the port, tested with two packs in one company | 4.3, 10, 11; Q49.89; `part-49.json` |
+| S2 | Only `bill_id`, only where the settlement has a purchase | D24, 4.3; Q49.55 |
+| S3 | Compared with the entry that stands in part 48 | D24; Q49.20 |
+| S4 | `tax_code_of_way` | D22, attack case 13; Q49.66 |
+| S1 | 8,960.00 in all three ways; our reader takes the commission that is left. TFIN5's reader is part 53's | 13.5; Q49.68, Q49.74 |
+| S9 | `preview` shows a cost of kind `cover` that is there and offers to replace it | D23, 3.5; Q49.82, Q49.83, Q49.88 |
+| S10 | Not compared, and said so; the words on the screen are TFIN12's | D22; Q49.68 |
+| Part 57 | `latestCalculation` by case or holding, with `expected_price`, `tax` and `null` | 10 |
+| Steps | TBUY4 has 14, the part 78 | 11; `part-49.json` |

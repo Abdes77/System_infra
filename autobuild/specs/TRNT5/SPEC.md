@@ -1,7 +1,7 @@
 # Spec of track TRNT5: storage agreements, exchange, goods that fit
 
 Part 55, rental and storage (`docs/design/part-55.md`; read D20 to D22, D25, D26, D28, sections 3.6, 4 (E1 seasons), 5.6, 5.7, 6, 7, 11). A customer's goods are stored under an agreement billed once per season; one stored set is exchanged for another in one step with its job;
-an own set that fits a unit is added to an offer and, when the offer is accepted, leaves its place once and its cost goes to the unit. Needs: TRNT2, TRNT4, TWRK1, TSAL2, TSAL4, and of part 48 TIP1, TIP2, TIP3, TIP8, TIP9, TIP10, TIP14. Migrations 5570 to 5584. Step ids `TRNT5S01` and on. Branch `claude/final-build-trnt5`.
+an own set that fits a unit is added to an offer and, when the offer is accepted, leaves its place once and its cost goes to the unit, or, for a customer's unit, is sold by itself. Needs: TRNT2, TRNT4, TWRK1, TSAL2, TSAL4, and of part 48 TIP1, TIP2, TIP3, TIP4, TIP8, TIP9, TIP10, TIP14. Migrations 5570 to 5584. Step ids `TRNT5S01` and on. Branch `claude/final-build-trnt5`.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models), 14 (context) and 15 (scale) of `autobuild/COORDINATION.md`. Step gates run the step's own checks plus
 `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and need the builder's report line `Verify: exit 0`. New texts come from `packages/i18n/locales` in every language file
@@ -35,8 +35,13 @@ Billing, signing, availability, offers, jobs and costs are called. New: the agre
 - **Q55.113 The incoming set is new.** It is taken in first with `storage.intake` (its unit and pieces), standing "on the unit"; the exchange then only moves it. An exchange that fails leaves a set on the unit, which is true.
 - **Q55.114 The job.** The work order is read through the caller's store and must be for that unit; done and cancelled exchanges are shown on it (`exchange.list { workOrderId }`); a cancelled exchange, or a cancelled work order, frees the place. After `make`, `labels` names the pieces to print.
 - **Q55.115 What fits.** `fits(rule, unit, pieces)` in `@erp/storage` from `fits` of the section `storage` for the set's class: pairs of a field of the unit and a field of the piece with one word of a closed list (`same`, `at_most`, `at_least`, `within`), judged by our code; this track adds the member to the section and lines to `vehicles` and `boats`. A value that is missing, or a field the caller may not see, answers "unknown", never "fits". `fit.find` for a unit: sets of the caller's branches, our own that are in stock (`inStock`) or, for looking up, customers', with place and pieces.
-- **Q55.116 Added to an offer.** `fit.addToOffer`: own sets only (`not_own`), here (`not_arrived` while ordered), readable, not held; holds the set through TSAL1 until the offer ends; a line with price and, for those who may see it, cost; a row in `5572`. Two offers for one set: one wins.
-- **Q55.117 Accepted, once** (D26). On the event, job `storage.use` (reads with `unitsJobCtx`) asks again whose the set is: not ours any more: nothing moves, issue `not_own`, a notification. Else it stores the present holdings of set and unit (`unitHoldings`) and does three changes, each remembered: (1) stay ended with reason `sale`; (2) after `lockUnits` with both, two `addUnitCost` of kind `goods` with fixed keys, the day of acceptance and the stored holdings: the set's `cost_total` with a minus on the set, the same amount and currency on the unit, which part 48 converts when the unit's company has another (the set stands at 0, the sum over both is unchanged, the unit's margin is lower by it); the set's purchase cost is not touched; `cost_incomplete` on the set: it waits with the issue `no_rate`; a set without cost: no entry; (3) TSAL1's hold released and the set `archived` by `moveUnitState`, so its holding ends and it is in no stock; `moved: false`: issue with the reason, a notification. Killed anywhere and repeated: once each.
+- **Q55.116 Added to an offer.** `fit.addToOffer`: own sets only (`not_own`), here (`not_arrived` while ordered), readable, not held; holds the set through TSAL1 until the offer ends; a line with price and, for those who may see it, cost; a row in `5572`. Two offers for one set: one wins. The offer's unit is `own` or `consigned`: the line says that the set goes into it (`into`). Who may not see whose the unit is: `holder_unknown`. Else (a customer's unit, or none): `own_sale`, an ordinary line for the set, and the answer says so.
+- **Q55.117 Accepted, once** (D26). On the event, job `storage.use` (reads with `unitsJobCtx`) stores the day of acceptance and asks whose the set was on that day (part 52 may have handed it over since): not ours: nothing moves, issue `not_own`, a notification.
+  `own_sale`: the stay ends with reason `sale`, no `goods` entry, no archiving; the set, its cost and its hold are part 52's from then on.
+  Else it stores the holdings **of the day of acceptance**, not those of the day it runs: the set's own one, the unit's `own` or `consigned` one; the unit has none: nothing moves, issue `unit_not_ours`, a notification. Then three changes, each remembered: (1) stay ended with reason `sale`; (2) the cost; (3) TSAL1's hold released and the set `archived` by `moveUnitState`, so its holding ends and it is in no stock; `moved: false`: issue with the reason, a notification.
+  **The cost**, `moveSetCost`: lock the row, `lockUnits` with both, add up what the set's holding stands at (`totalsOf` its entries); not 0: two `addUnitCost` of kind `goods` on the two stored holdings, minus on the set, the same amount and currency plus on the unit (part 48 converts when the unit's company has another), both with the source `{ typeId: 'storage_use', id: <offer line>, line: <cost_moves + 1> }`, keys from it with `out` and `in`, `cost_moves` counted up. The set's purchase cost is not touched. An entry without a rate: issue `no_rate`, tried again daily.
+  **Late bills**: our outbox handler on `unit.cost.added` finds a used set by its holding and calls `moveSetCost` again, so a bill, a credit note or a replaced purchase cost reaches the unit; at 0 it does nothing, so our own entries start no circle.
+  Tests, with a unit of 10,000.00 cost sold at 12,000.00 net and a set of 400.00: margin 1,600.00, set at 0; the same when the stop holds the job until after the unit was handed over; a bill of 50.00 for the set a week later: 1,550.00, set at 0; an offer for a customer's unit: no `goods` entry, the set still at 400.00; the event twice, the job killed anywhere and repeated: once each; the two entries of a pair have one source, which TFIN12 reads to move the value in the ledger.
 - **Q55.118 Not accepted.** Offer refused, ended, or the line removed: the hold ends, the set stays where it was.
 - **Q55.119 Hidden cost.** The cost of a set is absent from find, offer and answers for a role that may not see it (`canSeeUnitCosts`), never 0, and nothing is added up with an absent one.
 - **Q55.120 Isolation**: inputs, cases 1, 4, 5, 11; matrix with `bill` on `storage_agreement`; assistant's rows by design 5.6 (all changes ask).
@@ -51,7 +56,7 @@ Screens: Q55.122 to Q55.124.
 | --- | --- | --- |
 | KRS7 | 0 sets in two places, 0 places with two sets, 0 half exchanges in 300 | `pnpm test packages/server/test/storage/exchange.test.ts` |
 | Season for 2,000 agreements, run three times, by job and by hand at once | 2,000 drafts | `pnpm test packages/server/test/storage/season.test.ts` |
-| 100 accepted sets, killed after each part | 1 stay ended, 1 cost moved, sums unchanged | `pnpm test packages/server/test/storage/use.test.ts` |
+| 100 accepted sets, killed after each part | 1 stay ended, 1 pair of entries, sums unchanged; the same after a late bill | `pnpm test packages/server/test/storage/use.test.ts` |
 | KRS6, KRS9, K1, K2, K4 | their gates | `pnpm kpi:k5`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k4 --gate` |
 
 ## What changes for people using the app
@@ -68,7 +73,7 @@ S15 on Fable, high (money): the price a signature fixes for each season, the cre
 
 ## Out of scope
 
-A charge for the exchange (a line of the job, TWRK2); telling customers that the season begins (TWRK5's reminder); an accepted sale that falls through later (a person takes the set in again and takes the entry `goods` back on the unit); selling a customer's set; products by quantity that fit (TSAL2's own lines).
+A charge for the exchange (a line of the job, TWRK2); telling customers that the season begins (TWRK5's reminder); an accepted sale that falls through later (a person takes the set in again and takes the pair of `goods` entries back); selling a customer's set; products by quantity that fit (TSAL2's own lines).
 
 ## Decisions taken by default
 
@@ -77,7 +82,7 @@ A charge for the exchange (a line of the job, TWRK2); telling customers that the
 
 ## What this track uses of part 48
 
-The unit: `unitHolder`, `unitHoldings`, `unitsJobCtx`, `lockUnits`, `moveUnitState` to `archived` (TIP2); `addUnitCost`, `canSeeUnitCosts`, `cost_total`, `cost_incomplete` (TIP3), in `storage/ports/units.ts` and `costs.ts`; `inStock` (TIP9). The module's layer (TIP8), the section and the packs (TIP1), `CodeReader` (TIP10), panels (TIP14).
+The unit: `unitHolder`, `unitHoldings`, `unitsJobCtx`, `lockUnits`, `moveUnitState` to `archived` (TIP2); `addUnitCost`, `canSeeUnitCosts`, `unitCostEntries`, the event `unit.cost.added` (TIP3), in `storage/ports/units.ts` and `costs.ts`; `inStock`, `totalsOf` (TIP9). `packSection` (TIP4): the last track of the module, so S02 makes `storage/pack.ts` call it if TRNT4 could not, and proves it (`…/storage/pack.test.ts`: a company with `vehicles` active and `boats` offered; each set gets the positions and seasons of the pack its class comes from, a class without a section the neutral value). The module's layer (TIP8), the section and the packs (TIP1), `CodeReader` (TIP10), panels (TIP14).
 
 ## Screens
 
@@ -93,7 +98,7 @@ Rules for all screens: design section 7 (states, phone, words, hidden amounts). 
 | Step | Title | Kind | Produces, proven by | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TRNT5S01 | Neighbours compared | check | merged names of TWRK1, TSAL2, TSAL4, TIP2, TIP3, TIP14 against the ports; rules on renewal for private customers at official pages | opus, high | opus, high | Q55.108 |
-| TRNT5S02 | Tables, types, ports | build | `5570` to `5572`, the types under `when`, stand-ins; `pnpm check`. `pnpm db:migrate` twice, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, high | opus, high | Q55.105 |
+| TRNT5S02 | Tables, types, ports | build | `5570` to `5572`, the types under `when`, stand-ins, the real `packSection` in `storage/pack.ts` with `pack.test.ts`; `pnpm check`. `pnpm db:migrate` twice, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, high | opus, high | Q55.105 |
 | TRNT5S03 | Agreement and signing | build | `…/agreement.test.ts` | opus, high | opus, high | Q55.105 |
 | TRNT5S04 | Seasons, drafts, ending | build | `season.test.ts`, `…/end.test.ts` | opus, high | opus, high | Q55.106, Q55.107, Q55.109 |
 | TRNT5S05 | Renewal | build | `…/renewal.test.ts` | sonnet, medium | opus, high | Q55.108 |
@@ -101,7 +106,7 @@ Rules for all screens: design section 7 (states, phone, words, hidden amounts). 
 | TRNT5S07 | The exchange | build | `exchange.test.ts`, KRS7 | opus, high | opus, high | Q55.111, Q55.112 |
 | TRNT5S08 | Fit | build | `packages/storage` `fits`, the member of the section, `fit.find`; `pnpm test packages/storage packages/industry-packs` | sonnet, medium | opus, high | Q55.115 |
 | TRNT5S09 | On an offer | build | `…/offer.test.ts` | opus, high | opus, high | Q55.116, Q55.118 |
-| TRNT5S10 | Accepted | build | `use.test.ts` | opus, high | opus, high | Q55.117 |
+| TRNT5S10 | Accepted, late bills | build | `use.test.ts` | opus, high | opus, high | Q55.117 |
 | TRNT5S11 | Screens: agreement and season | build | block `storage.agreement`, page; `pnpm test packages/blocks/test/storage.agreement`, `pnpm test:a11y` | opus, high | opus, high | Q55.122 |
 | TRNT5S12 | Screen: exchange at the job | build | block `storage.exchange` and its panel; `pnpm test:e2e e2e/storage-agreements.spec.ts`, `pnpm test:a11y` | opus, high | opus, high | Q55.123 |
 | TRNT5S13 | Screen: sets that fit | build | block `storage.fit` and its two panels, absent without the right; `pnpm test packages/blocks/test/storage.fit` | opus, high | opus, high | Q55.124 |

@@ -8,12 +8,12 @@ Part 48 is designed (`docs/design/part-48.md`; sections 10 and 14 are the interf
 
 - **The unit** (A48-1 to A48-3): a record of type `unit`, read and written through the record store; side facts (identifiers, holdings, costs, sale periods) only through `packages/server/src/units/`. Whose it is stands in `holding` (`own`, `consigned`, `customer`, `stored`, `none`). An ordered unit is `own` from the day of the order; **in stock means `own` and `received_on` set**, and age counts from `received_on`. The branch field is `branch`.
 - **Money of a unit** (A48-4): `addUnitCost` with `{ amount, currency }` and, when known, `holdingId`; `reverseUnitCost` takes a whole cost back. Only `setUnitPurchaseCost` writes the real purchase cost, and buying is its registered owner. A hidden price is absent, no price is `null`; an absent one is never added up as zero.
-- **A module** (A48-7): `templates/modules/<key>/` with `module.json`. Ours: `buying`, `billing` (pages of TRNT2, TRNT6, TFIN6 and TFIN9; the first to merge makes the file), `sale_money`, `rental` (requires `billing`), `storage`, `figures`. Role and other keys are unique per kind over all layers. The pack names the modules; the plan and staff decide the feature keys, which start off.
+- **A module** (A48-7): `templates/modules/<key>/` with `module.json`. Ours: `buying`, `billing` (pages of TRNT2, TRNT6, TFIN6, TFIN9 and the bank pages of TFIN11; the first to merge makes the file), `sale_money`, `rental` (requires `billing`), `storage`, `figures`. Role and other keys are unique per kind over all layers. The pack names the modules; the plan and staff decide the feature keys, which start off.
 - **The section of a pack** (A48-5): schema and neutral value in `packages/industry-packs/src/sections/<key>.ts`, read with `packSection(ctx, key, { classKey })`: the pack the class comes from, else the neutral value. No price, rate, formula, server address, right or feature key. Starting values count only after a person accepts them in the settings.
 - **Words** (A48-6): `$t(words:<word>.<form>)`; a module's own words in `packages/industry-packs/src/words/<module>.ts`.
 - **Suppliers** (A48-8): part 48 names the purposes; our adapters follow their own interface with a stand-in.
 - **Panels**: a block on another module's page is registered for a place, and is absent, not empty, for who may not see it. Nobody edits another module's page.
-- **Several units in one change**: `lockIdentifiers`, then `lockUnits`, before the first write.
+- **Several units in one change**: `lockIdentifiers`, then `lockUnits`, before the first write; a module's own rows come before both (a consignment, then purchases by id).
 
 Each design reaches part 48 through one port file.
 

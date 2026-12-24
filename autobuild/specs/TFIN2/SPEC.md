@@ -1,6 +1,6 @@
 # Spec of track TFIN2: applications to lenders, and the income from them
 
-Part 53 (`docs/design/part-53.md`; read D7 to D11, section 3 (TFIN2), 3.1, 4.0, 4.2, 5 and 10.3). An application goes to a lender behind an adapter with a stand-in and is followed to its decision and expiry. Expected and received income is kept where the customer can never see it. This track also writes the shared code for suppliers of a sale, which TFIN3 and TFIN8 use. Needs: TSAL2 (and through it TFIN1), TBUY6 (the stop for all), TIP1, TIP2, TIP8, TIP14 (the purpose `lender`, the unit, the module, the panels). Migrations 5305 to 5314. Feature key `financing.applications`, and `connectors.lender_demo`. Branch `claude/final-build-tfin2`.
+Part 53 (`docs/design/part-53.md`; read D7 to D11, section 3 (TFIN2), 3.1, 4.0, 4.2, 5 and 10.3). An application goes to a lender behind an adapter with a stand-in and is followed to its decision and expiry. Expected and received income is kept where the customer can never see it. This track also writes the shared code for suppliers of a sale, which TFIN3 and TFIN8 use. Needs: TSAL2 (and through it TFIN1), TBUY6 (the stop for all), TIP1, TIP2, TIP4, TIP8, TIP14 (the purpose `lender`, the unit, the packs' sections, the module, the panels). Migrations 5305 to 5314. Feature key `financing.applications`, and `connectors.lender_demo`. Branch `claude/final-build-tfin2`.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; its report has the line `Verify: exit 0`. Built-in texts come from the catalog in every language file, with neutral words only (unit, seller, buyer, maker). Nothing may stop a hosted app from starting when a variable is missing. Screens are part of the track (design, section "Screens"). The numbers in this spec were computed by a script on 23 December 2026 and become tests; a legal detail is checked against its official source in the step that names it, and stays off if it cannot be checked.
 
@@ -31,6 +31,7 @@ Connectors, egress, the outbox and jobs, `storeSystemAttachment`, `notify`, `cla
 - **Q53.30 Documents**: `docs/THREAT_MODEL.md` (the open route, personal data), `docs/RUNBOOK.md` (a supplier is down), `docs/HOWTO.md` ("Add a lender").
 - **Q53.31 Screens.** Application: list by state, send, open the lender's page, expiry, withdraw; after a change of price it says that a new one is needed. Income, only for who may read `sale_income`: expected and realised per sale and lender, entering what came, rules. Both also stand on the sale as panels (`financing_application`, `sale_income`), absent for who may not read the type. The restore kinds of design section 3 hold for the tables; after a restore no sealed row is back.
 - **Q53.32 Roles of the module.** `sale_money_manager` (`admins`), `sale_money_seller` and `sale_money_income` (`choose`) as in design 3.1, with rules for the types of this track; no member gets one but by the rules of part 48, and the role set `seller` of the packs names `sale_money.sale_money_seller`. A seller with that role and nothing else finds no trace of `sale_income`.
+- **Q53.33 The packs' sections are connected.** `ports/pack.ts` (TFIN1) calls part 48's `packSection(ctx, 'financing', { classKey })` and `packSections(ctx, 'financing')`, for the whole part. Test in a company with `vehicles` active and `boats` offered: the starting plans of both, the active pack first; the programmes and hidden milestones of a boat come from the pack `boats`, those of a car from `vehicles`; without a pack the neutral value; still no offer from a plan nobody published.
 
 ## KPIs of this track
 
@@ -68,7 +69,7 @@ A real lender (each is a later step of its own once the contract exists: a conne
 
 ## What this track uses of part 48
 
-The purpose `lender` of the section `suppliers` (TIP1), `unitType` and the field `unit` (TIP2), the module `sale_money` with its types and roles (TIP8), panels on the sale (TIP14). The adapters are ours and do not wait for TIP7. S01 and S02 use nothing of it. No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
+The purpose `lender` of the section `suppliers` (TIP1), `packSection` and `packSections` (TIP4), `unitType` and the field `unit` (TIP2), the module `sale_money` with its types and roles (TIP8), panels on the sale (TIP14). The adapters are ours and do not wait for TIP7. S01 and S02 use nothing of it. No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
 
 ## Screens
 
@@ -88,7 +89,7 @@ Models by section 13: Sonnet at medium for a step in one package with its tests 
 | TFIN2S01 | Suppliers of a sale | build | Q53.20: 5308, 5309, route, job, limiter, the stop. `pnpm test packages/server/test/sale-suppliers`, `pnpm check` | opus, high | opus, high | Q53.20 |
 | TFIN2S02 | States | build | `nextState` with a full table. `pnpm test packages/server/test/financing/states.test.ts` | sonnet, medium | opus, high | Q53.22 |
 | TFIN2S03 | Record types and tables | build | 5305, 5306, 5307, 5310, the types and roles in the module, factories, matrix, `composeStack` with and without `unit`. `pnpm db:migrate` twice, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, high | Q53.21, Q53.26, Q53.32 |
-| TFIN2S04 | Adapter and stand-in | build | `LenderAdapter`, `lender_demo` with all its behaviours. The financing suite | sonnet, medium | opus, high | Q53.29 |
+| TFIN2S04 | Adapter, stand-in, the packs' sections | build | `LenderAdapter`, `lender_demo` with all its behaviours; `ports/pack.ts` connected, `pack.test.ts` with two packs. The financing suite | sonnet, medium | opus, high | Q53.29, Q53.33 |
 | TFIN2S05 | Sending and following | build | submit, refresh, withdraw, expiry, KFN4. `sending.test.ts` | opus, high | opus, high | Q53.22, Q53.23, Q53.24 |
 | TFIN2S06 | Personal data | build | Sealed row, sweep, `forgetApplicant`, a test that searches logs, audit and events. The financing suite | opus, high | opus, high | Q53.25 |
 | TFIN2S07 | Income | build | Rules, expectation, realised, `saleIncome`. `pnpm test packages/server/test/sale-money` | opus, high | opus, high | Q53.26, Q53.27 |

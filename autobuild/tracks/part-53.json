@@ -24,6 +24,7 @@
     "TBUY6",
     "TIP1",
     "TIP2",
+    "TIP4",
     "TIP8",
     "TIP14"
    ],
@@ -164,6 +165,7 @@
     "TFIN6",
     "T17I",
     "T18A",
+    "TBUY3",
     "TIP8"
    ],
    "steps_estimate": 12,
