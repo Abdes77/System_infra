@@ -139,6 +139,15 @@ export async function deleteTenant(
     // lose the tenant only: the account id stays blocked for every other tenant and still counts
     // under the platform's limit, and the platform looks after the account from now on. What may
     // still lie at an account (`left_minor`, the task `money_left`, Q41.1202) is TADMS23b's.
+    // The locks come in the order of the platform functions, or the two could wait for each other:
+    // the tenant's row (`ads_slot_take` locks it before the place), then the places by id.
+    await tx.query('select 1 as one from platform.tenants where id = $1::uuid for update', [
+      tenantId,
+    ]);
+    await tx.query(
+      `select 1 as one from platform.ads_slots where tenant_id = $1::uuid order by id for update`,
+      [tenantId],
+    );
     await tx.query(
       `delete from platform.ads_slots
         where tenant_id = $1::uuid and state in ('waiting', 'held') and external_id is null`,

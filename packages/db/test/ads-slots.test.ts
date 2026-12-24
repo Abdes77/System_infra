@@ -404,6 +404,36 @@ describe('ads_slot_take', () => {
     },
   );
 
+  it('a take that meets the closing of its tenant waits for it and is refused; the closing waits for an open take', async () => {
+    await open('meta');
+    const [a, b] = [await tenant(), await tenant()];
+    const [first, second] = [connect('admin'), connect('client')];
+    const pid = async (c: postgres.Sql) =>
+      Number((await c.unsafe('select pg_backend_pid() as pid'))[0]?.pid);
+    const [closer, taker] = [await pid(first), await pid(second)];
+    const waits = (who: number, holder: number) =>
+      expect
+        .poll(async () => (await sql('select pg_blocking_pids($1) as p', [who]))[0]?.p)
+        .toEqual([holder]);
+    const close = (t: string) =>
+      first.unsafe(`update platform.tenants set status = 'closed' where id = $1`, [t]);
+    await first.unsafe('begin');
+    await close(a);
+    const refused = takeOn(second, 'meta', a).catch((e: Error) => e.message);
+    await waits(taker, closer);
+    await first.unsafe('commit');
+    expect(await refused).toBe('TENANT_NOT_FOUND');
+    expect(await slots(a)).toEqual([]);
+
+    await second.unsafe('begin');
+    expect(await takeOn(second, 'meta', b)).toBe('taken');
+    const closing = close(b).execute();
+    await waits(closer, taker);
+    await second.unsafe('commit');
+    await closing;
+    expect(await only(b)).toMatchObject({ state: 'held' });
+  });
+
   it('refuses a transaction whose snapshot could be older than the lock', async () => {
     await open('meta');
     const t = await tenant();
@@ -766,6 +796,29 @@ describe('ads_slot_free and ads_slots_waiting', () => {
     const [ofA, ofB] = [await only(a), await only(b)];
     expect([ofA.state, iso(ofA.closed_at), iso(ofA.freed_at)]).toEqual(['freed', at(-DAY), NOW]);
     expect([ofB.state, ofB.external_id, iso(ofB.closed_at)]).toEqual(['freed', 'b', NOW]);
+  });
+
+  it('a place that is taken while an earlier one is given back stays: the giving back neither fails nor frees it', async () => {
+    await open('meta');
+    const t = await tenant();
+    await slot({ tenant_id: t });
+    const [first, second] = [connect('client'), connect('client')];
+    const free = (c: postgres.Sql) =>
+      c.unsafe(`select platform_api.ads_slot_free('meta', $1::uuid, $2::timestamptz)`, [t, NOW]);
+    const [me] = await second.unsafe('select pg_backend_pid() as pid');
+    await first.unsafe('begin');
+    await free(first);
+    expect(await takeOn(first, 'meta', t, at(HOUR))).toBe('taken');
+    const late = failure(free(second).execute());
+    await expect
+      .poll(async () =>
+        sql('select 1 as n from pg_locks where pid = $1 and not granted', [me?.pid]),
+      )
+      .toHaveLength(1);
+    await first.unsafe('commit');
+    expect(await late).toBe('resolved');
+    const row = await only(t);
+    expect([row.state, iso(row.taken_at), row.freed_at]).toEqual(['held', at(HOUR), null]);
   });
 
   it('the number leaves out who stopped asking and other platforms, and counts a held place after a day', async () => {

@@ -341,10 +341,12 @@ begin
   delete from platform.ads_slots s
    where s.platform = p_platform and s.tenant_id = p_tenant_id
      and s.state in ('waiting', 'held') and s.external_id is null;
+  -- Only with an account: a place without one that is seen here was taken after the statement
+  -- above, by a call that comes after this one.
   update platform.ads_slots s
      set state = 'freed', freed_at = p_now, closed_at = coalesce(s.closed_at, p_now)
    where s.platform = p_platform and s.tenant_id = p_tenant_id
-     and s.state in ('held', 'used');
+     and s.state in ('held', 'used') and s.external_id is not null;
 end
 $fn$;
 
