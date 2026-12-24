@@ -1,4 +1,4 @@
-Reviewed on: claude-fable-5-2 at high (the effort the plan sets for this review; the session does not show its own effort)
+Reviewed on: fable at high (the effort the plan sets for this review; the session does not show its own effort)
 
 # TUI10S06a review: a calendar, list, detail view or form that lost its whole list to hidden fields goes
 

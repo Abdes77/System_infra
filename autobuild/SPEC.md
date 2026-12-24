@@ -98,6 +98,9 @@ An error text comes from the catalog by code. The server's own message, a field'
 - The screen computes no right. Blocks reach data only through the hooks. What a member may not see is not named, not counted, not hinted at.
 - Kept as they are: the look of the blocks `form` and `detail` (TUI09), the shell, navigation, Today page and tokens (TUI01). Existing browser tests stay unchanged and green.
 - First load: definitions only (settings schemas); components, the SVG, the report models and the parser are loaded when a page draws them. `tui10-checks.mjs shell` proves it in the gates of S06, S07, S09, S12 to S15 and S19.
+- **State on the client** (board order 387): what a screen keeps beyond the runtime's cache (a map of a module, a store, `sessionStorage`, `localStorage`, a draft kept between visits) is keyed by the user id of `me.get`, or dropped when that id changes; record values never go to `localStorage`. The reviewer of such a step asks and runs: signed in as B in the same browser, is anything of A's shown or sent? The cache keys of `packages/runtime` hold no user yet: chain C repairs that, not this track.
+- **Every form and switch**, asked AND run by the reviewer: what does it send when a person opens it and saves without touching anything, and is that what the server would do by itself? Does an untouched save of an edit change nothing? Does the procedure behind it read a missing member as "none", "off" or "unlimited"?
+- The reviewer runs the step's tests, plants faults and sees a test go red for each, follows each changed function to all its callers, and lists what was run and read. A setting added to a block the assistant may put on a screen needs its entry in `packages/server/src/assistant/screen-refs.ts`, reviewed as a question of permissions.
 - fast-check 5: every `fc.assert` is awaited or returned. Builder rules 14 to 16 of `autobuild/RULES.md`.
 
 ## The shell: one place each

@@ -5,13 +5,11 @@ Branch `claude/final-build-tui10-d`, all work pushed.
 ## Where it stands
 
 - **Taken over by chain D on 24 December 2026** on the copy `claude/final-build-tui10-d`; chain A's branch is not touched.
-- Closed and reviewed: TUI10S01 to TUI10S06, 6 of 21. **Next: TUI10S06a** (board order 306), whose first half is `6efd06208`;
-  its brief has a section added at the take-over (three files of expectations, what the review covers of the merge).
-- Main 615c860cc is merged (`140dbc181`, repair `2aab6dc90`). Verified on `2aab6dc90` with S06a's code set aside in the tree:
-  K1 `--gate` exit 0, 0 leaks of 3615 cases, 350 s; typecheck, lint, check green; full verify exit 1: 90,726 passed, 1 red,
-  `packages/server/test/procedures/audit-export-limits.test.ts` (main's; a race: the export reads its later page before the
-  test's `hold` has the slot; its unfinished `hold` is also the one unhandled error). Alone 3 of 3 green.
-- With S06a's code in, packages/config is red until S06a is finished (45 tests of three files; reason in the brief).
+- Closed and reviewed: TUI10S01 to TUI10S06 and TUI10S06a (`8d35c67cd`), 7 of 21. **Next: TUI10S07.**
+- Main 615c860cc is merged (`140dbc181`, repair `2aab6dc90`). K1 `--gate` on it: 0 leaks of 3615 cases. Full verify on S06a's
+  reviewed code: exit 0 in 2682 s, 90,864 tests passed; K2 100 %.
+- Merge main again before S16 (the formula editor, `@erp/ui/formula-editor`, pull request 206); at that merge the priority of
+  the part file by board order 372, and K1 may ask for new entries (pull request 184).
 
 ## To go on
 
