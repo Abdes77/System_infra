@@ -62,3 +62,4 @@ Strike every promise the code does not keep. A reviewer does not run the full `p
 ## From steps that were built before
 
 - TADMS05c, for TADO: an account that spent earlier and that a platform goes on listing comes back into `ads_closed_accounts()` for a short time each day, so the critical alert could repeat daily unless its rule also looks at `new_at`.
+- TADMS12a (review): docs/RUNBOOK.md, "Alerts and fleet health", says that the tick evaluates five rules and explains each; add `ads_task_old`, `ads_deposit_unclear` and `ads_account_twice`.

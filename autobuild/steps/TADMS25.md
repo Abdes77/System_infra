@@ -69,3 +69,4 @@ overflow. Who learns what? A reviewer does not run the full `pnpm verify` (contr
 
 - TADMS12a: TADY's alarms carry Stripe ids such as `in_…`, which the parameter check of `putAdsTask` refuses, and TADY's contract has a sixth alarm code, `share_open`, that is not in our table. Settle both here.
 - TADMS05b: `platform.ads_invoice_lines`: `set_by` is required; `ok` and `compared_at` are null together until a line is compared; `ledger_minor` may be negative or null; `account_id` needs a `tenant_id`; `tenant_id` may be null.
+- TADMS12a (review): an alarm code with a digit is refused by `putAdsTask`; a listener must not fail its caller for it.

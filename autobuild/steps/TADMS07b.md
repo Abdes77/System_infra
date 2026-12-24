@@ -82,3 +82,7 @@ for one named account each where they name one, and nothing else does.
 
 By an agent that did not see the work, on Opus at high effort. As a frozen contract: read the four rows against TikTok's pages, and
 try two ids, an id as a number, a nested or repeated member. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- The chain session, from TADH: what the door gives stands in autobuild/archive/TADH/reports/TADHS17.md, section "For the chain session"; the table to copy for a call through the door is packages/server/test/advertising/transport/door.test.ts. TADH-F8: `feature_off` as the answer to a pause means "not stopped" (a token that ran out, a plan without advertising). A stop pauses campaigns, ad sets or ads, never a Google keyword or a Microsoft insertion order.

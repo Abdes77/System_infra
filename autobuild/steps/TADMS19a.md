@@ -60,3 +60,7 @@ Money that lies unused at TikTok cannot be spent a second time elsewhere, and Ti
 By an agent that did not see the work, on Opus at high effort. Find a raise that the guard now allows and should not, and a paused
 campaign that its own account's money could pay and that is refused. A reviewer does not run the full `pnpm verify` (contract
 section 1).
+
+## From steps that were built before
+
+- TADMS20b (review): the base of a month can be too high, and the customer's month limit is then passed until the figures arrive, at most 24 hours. It was in about 280 of 40,000 histories. Causes: the last reading of the old month finds the account suspended (balance 0); money back by hand is read or settled only after the turn; money we asked back moved after its silence and is found after the turn. Store no `out_minor` from a reading of a suspended or unreadable account, and lower `base_minor` when such money back is found.

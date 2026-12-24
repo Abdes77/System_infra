@@ -72,6 +72,8 @@ share no file are built side by side, also with a database: `autobuild/steps/lan
   Look at every exit code. Long test folders are split into two runs that share no file, never more than two at once in a lane. A script you write
   to check or measure ends in about a minute, unless a reliable answer needs longer. A run that fails under load on a time limit: run that file
   alone before you call it a failure or a pass.
+- **The review of a step may be made in its lane, before the join** (24 December 2026): by an agent that did not see the work, on Opus at
+  high effort, with its report beside the builder's. Then the one full run covers the reviewer's changes too. The gates stay as they are.
 - **Lock order of managed advertising** (TADMS04's review, TADMS05c): the tenant's row, then its slots by id, then its tasks. A function
   that writes a task for a tenant, or reads its row, while it holds a slot locks the tenant's row (`for key share`) first; several
   tenants in the order of their ids. Test a function that locks against the real `deleteTenant` in both orders.

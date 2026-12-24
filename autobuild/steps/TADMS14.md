@@ -69,3 +69,4 @@ two accounts or with an account nobody knows. A reviewer does not run the full `
 - TADMS13a (review): pass `sentAt` of your own claim with every answer of a call. It is optional in `moveRequest`, and without it a late answer can meet a later claim or round with the same number of `attempt`.
 - TADMS13a (review): a request that goes `waiting` (`slot`) to `ready` and back gets a new `reason_since` each time, so the 24 hours of Q41.1217 (passed over) would never end. Try the slot again without leaving `waiting`.
 - TADMS11a: `sentAdvertiser` returns our own trade key; whoever calls `createAccount` replaces it with the platform's value.
+- TADMS13b (review): `mayStillSend` false means "not now". Test the reasons of Q41.1220 first and give the request its reason; end it (`left`) only when `accountsToOpen` names it in `leave`. Otherwise a request that was asked for is lost while its platform is shut.

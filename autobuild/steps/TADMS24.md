@@ -78,3 +78,6 @@ tenant B through the look of tenant A. A reviewer does not run the full `pnpm ve
 - TADMS01a (review): Q41.1240 reads the list again "from the account's first day". TikTok gives at most 365 days in one request, so an account older than 363 days needs several reads, and the read is complete only when all of them are.
 - TADMS04 (review): `ads_slots_waiting` answers 0 for a platform name it does not know, which would end the staff task; pass only the five names.
 - TADMS05b: `account_gone` ends by itself in `ads_look_end`; the job does nothing for it. A list page above 500 ids is split for `ads_look_note` and `ads_unknown_accounts`. Age is counted from `taken_at`, so a place held for more than 48 hours whose account is made while a look runs can be called gone once; the next look ends that task.
+- TADMS05a (review): a transaction that writes several tasks writes them in a fixed order (by code, then subject), and calls `ads_slot_take` before them. Tasks without a tenant have no tenant's row to lock, so there the order is all there is.
+- TADMS06a (review): pass only `Object.keys(PLATFORM_RULES)` to `ads_slots_waiting`; it answers 0 for any other name, which would end the staff task.
+- TADMS12a (review): put and end `center_empty` with `tenantId` null and no id in `params`; anything else throws.

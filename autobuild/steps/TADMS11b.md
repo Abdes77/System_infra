@@ -65,3 +65,9 @@ missing is one question and not ten.
 
 By an agent that did not see the work, on Opus at high effort. Call both as every kind of member. Look for a value of the customer
 in an error, a task or an event. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS11a (review): a tenant that changes one part of an address that came from the legal entity makes the other parts missing. Let the form send the five address members together.
+- TADMS11a (review): a short failure of Stripe looks like missing data and can put `advertiser_data`; the next read ends it. Do not send a message to the tenant on the first one.
+- TADMS11a (review): the zone of the legal entity is not compared with a country the tenant saved; show it with its source, because Google's can never be changed.

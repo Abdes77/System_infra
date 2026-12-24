@@ -76,3 +76,4 @@ that already belongs to a new round. A reviewer does not run the full `pnpm veri
 
 - TADMS13a: for a request in `unclear` the `external_id` may be another tenant's account (case M5-1). Close only an account that has a row of this tenant.
 - TADMS13a (review): a request that was `made`, then given up (`refused`) and is `leaving` goes back to `made` when a wish cancels the leaving, with an account that was not usable. Decide whether such a leaving is cancelled or the wish waits for `left`.
+- The chain session, from TADH: what the door gives stands in autobuild/archive/TADH/reports/TADHS17.md, section "For the chain session"; the table to copy for a call through the door is packages/server/test/advertising/transport/door.test.ts. TADH-F8: `feature_off` as the answer to a pause means "not stopped" (a token that ran out, a plan without advertising). A stop pauses campaigns, ad sets or ads, never a Google keyword or a Microsoft insertion order.

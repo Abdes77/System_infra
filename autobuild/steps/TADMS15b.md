@@ -70,3 +70,4 @@ does not run the full `pnpm verify` (contract section 1).
 - TADMS20a (review): `judgeSearch` takes only a name that ends with exactly ` [<marker>]`; when a hit holds the marker elsewhere in its name, ask staff instead of trying again. Pass account ids as bare numbers: with several hits `act_1` throws.
 - TADMS20a: early complete reads followed only by broken ones answer `wait` without end: a list that has not been read completely for long opens a task for staff.
 - TADMS13a (review): pass `sentAt` of your own claim with every answer of a call. It is optional in `moveRequest`, and without it a late answer can meet a later claim or round with the same number of `attempt`.
+- TADMS06a (review): the function reads `opening` more loosely than `managedSetting` (it ignores a wrong value of another platform). Ask `managedSetting('opening')` too.

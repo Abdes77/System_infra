@@ -79,3 +79,7 @@ through because no tenant stands behind the request.
 By an agent that did not see the work, on Opus at high effort. As a frozen contract: find a request that raises, starts or makes
 something and passes, and one that reaches another account than the slot's, or our manager itself. A reviewer does not run the full
 `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- The chain session, from TADH: what the door gives stands in autobuild/archive/TADH/reports/TADHS17.md, section "For the chain session"; the table to copy for a call through the door is packages/server/test/advertising/transport/door.test.ts. TADH-F8: `feature_off` as the answer to a pause means "not stopped" (a token that ran out, a plan without advertising). A stop pauses campaigns, ad sets or ads, never a Google keyword or a Microsoft insertion order.

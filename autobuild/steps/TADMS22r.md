@@ -56,3 +56,7 @@ Every finding of review 3 is mended at its cause and kept from coming back by it
 
 By an agent that did not see the work, on Opus at high effort. Undo each repair in your head: does its test fail? Compute one
 repaired case on paper. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS20b (review): `Account.claim(limitMinor, send)` has a new first argument; `Entry` has `askedMinor` and `shown`; `wrongs` has `over_month`; `faults` has nine members.

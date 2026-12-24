@@ -66,3 +66,7 @@ an account shows whether it is being prepared.
 By an agent that did not see the work, on Opus at high effort. Raise an alarm inside each kind of process and look for the task.
 Look for an alarm that is lost when the platform database is away. A reviewer does not run the full `pnpm verify` (contract section
 1).
+
+## From steps that were built before
+
+- TADMS12a (review): an alarm code with a digit is refused by `putAdsTask`; a listener must not fail its caller for it.

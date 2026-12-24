@@ -68,3 +68,7 @@ locks, and every answer leaves a row that says what may have happened.
 
 By an agent that did not see the work, on Opus at high effort. Make I1 fail by any order of two claims, a refund, a late answer and
 a new month. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS20b (review): the base of a month can be too high, and the customer's month limit is then passed until the figures arrive, at most 24 hours. It was in about 280 of 40,000 histories. Causes: the last reading of the old month finds the account suspended (balance 0); money back by hand is read or settled only after the turn; money we asked back moved after its silence and is found after the turn. Store no `out_minor` from a reading of a suspended or unreadable account, and lower `base_minor` when such money back is found.
