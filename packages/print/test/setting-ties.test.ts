@@ -2,10 +2,12 @@
 // (`packages/config/src/setting-ties.ts`, configuration.md §5.9, step TUI10S03) is data in
 // `@erp/config`, which cannot import these settings. This keeps it true: every needed list is one
 // the block cannot be without, every tied setting names a key of the block, the block refuses a
-// name that stayed behind, and it parses what is left once the naming parts are gone.
+// name that stayed behind, and it parses what is left once the naming parts are gone. The rows of the
+// standard blocks are proven by `packages/blocks/test/setting-ties.test.ts`; here they are only
+// named. It also proves the settings that are one path through references (TUI10S06a).
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { SETTING_TIES } from '../../config/src/setting-ties.ts';
+import { PATH_SETTINGS, SETTING_TIES } from '../../config/src/setting-ties.ts';
 import { printBlockSettings } from '../src/blocks/settings/index.ts';
 import { reportBlockSettings } from '../src/report/settings/index.ts';
 
@@ -52,6 +54,8 @@ interface Schema {
   items?: Schema;
   type?: string;
   minItems?: number;
+  anyOf?: Schema[];
+  oneOf?: Schema[];
   'x-widget'?: string;
 }
 const defOf = (type: string) => {
@@ -65,7 +69,11 @@ const fits = (type: string, settings: Obj) => defOf(type).settings.safeParse(set
 const without = (settings: Obj, ...members: string[]): Obj =>
   Object.fromEntries(Object.entries(settings).filter(([name]) => !members.includes(name)));
 
-const TYPES = Object.entries(SETTING_TIES).map(([type, ties]) => ({ type, ...ties }));
+/** Rows of the standard blocks, whose settings are in `@erp/blocks`. */
+const STANDARD = ['calendar', 'detail', 'form', 'list'];
+const TYPES = Object.entries(SETTING_TIES)
+  .filter(([type]) => DEFS.has(type))
+  .map(([type, ties]) => ({ type, ...ties }));
 const TIED = TYPES.flatMap(({ type, needed, tied }) => tied.map((t) => ({ type, needed, ...t })));
 
 describe('the settings that are made of other settings of a block', () => {
@@ -83,7 +91,16 @@ describe('the settings that are made of other settings of a block', () => {
       'print.lines': { needed: 'columns', tied: [{ member: 'totals', names: 'columnKey' }] },
       'print.fields': { needed: 'fields', tied: [] },
       'print.totals': { needed: 'rows', tied: [] },
+      calendar: { needed: 'sources', tied: [] },
+      list: { needed: 'columns', tied: [] },
+      detail: { needed: 'sections', tied: [] },
+      form: { needed: 'sections', tied: [] },
     });
+  });
+
+  it('are of blocks of this package, but for exactly the four standard blocks', () => {
+    const rest = Object.keys(SETTING_TIES).filter((type) => !DEFS.has(type));
+    expect(rest.sort()).toEqual(STANDARD);
   });
 
   it('list every block of the package whose needed list can lose its last field', () => {
@@ -98,7 +115,7 @@ describe('the settings that are made of other settings of a block', () => {
         (p) => p.type === 'array' && (p.minItems ?? 0) > 0 && namesField(p),
       ),
     );
-    expect(needing.sort()).toEqual(Object.keys(SETTING_TIES).sort());
+    expect(needing.sort()).toEqual(TYPES.map(({ type }) => type).sort());
   });
 
   it.each(TYPES)('$type cannot be without an element in $needed', ({ type, needed }) => {
@@ -143,4 +160,50 @@ describe('the settings that are made of other settings of a block', () => {
       }
     },
   );
+});
+
+describe('the settings that are one path through references', () => {
+  /** Every array of field ids or keys in a schema, at any depth, by its place in the settings. */
+  const fieldArrays = (at: Schema, place = ''): { place: string; path: boolean }[] =>
+    Object.entries(at.properties ?? {}).flatMap(([name, s]) => {
+      const here = `${place}${name}`;
+      const ofFields =
+        s.type === 'array' && [s['x-widget'], s.items?.['x-widget']].includes('field');
+      // A path leads to the field its own object names beside it; a list of fields stands alone.
+      const found = ofFields ? [{ place: here, path: at.properties?.fieldId !== undefined }] : [];
+      const inside = [s, ...(s.items === undefined ? [] : [s.items])].flatMap((x) => [
+        x,
+        ...(x.anyOf ?? []),
+        ...(x.oneOf ?? []),
+      ]);
+      const under = s.items === undefined ? `${here}.` : `${here}[].`;
+      return [...found, ...inside.flatMap((x) => fieldArrays(x, under))];
+    });
+  const ALL = [...DEFS.keys()].flatMap((type) =>
+    fieldArrays(schemaOf(type)).map((found) => ({ type, ...found })),
+  );
+
+  it('are the only ones of the print and report blocks', () => {
+    const listed = Object.entries(PATH_SETTINGS).flatMap(([type, places]) =>
+      places.map(({ list, member }) => ({
+        type,
+        place: list === undefined ? member : `${list}[].${member}`,
+        path: true,
+      })),
+    );
+    expect(listed).toEqual([
+      { type: 'print.field', place: 'via', path: true },
+      { type: 'print.fields', place: 'fields[].via', path: true },
+    ]);
+    // Whatever else is an array of fields is a list, whose elements go one by one.
+    expect(ALL).toEqual([...listed, { type: 'report.list', place: 'columns', path: false }]);
+  });
+
+  it.each([
+    ['print.field', (via: unknown) => ({ fieldId: id(1), via })],
+    ['print.fields', (via: unknown) => ({ fields: [{ fieldId: id(1), via }], columns: 1 })],
+  ])('%s takes a path cut short, so its schema would not refuse another path', (type, of) => {
+    for (const via of [[id(2), id(3)], [id(3)], []]) expect(fits(type, of(via))).toBe(true);
+    expect(fits(type, of(id(2)))).toBe(false);
+  });
 });

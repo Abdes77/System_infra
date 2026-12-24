@@ -16,6 +16,8 @@
 // A report page and print lines (TUI10S03): what is made of the hidden amount (the calculated
 // column over the measure, the sort by it, the total of the column) goes with it, headings and
 // keys included, and a block that lost its whole needed list goes.
+// A calendar, a list, a detail view and a form whose every source, column or section names the
+// amount (TUI10S06a) go too: at the root with the page and its menu entry, else alone.
 import './faults.ts';
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
@@ -216,7 +218,6 @@ const limitedRoot = (): Node =>
           columns: [{ field: NAME }, { field: STAGE }],
           sort: [{ field: NAME, dir: 'asc' }],
         }),
-        node(N.companies, 'list', { typeId: COMPANY, columns: [] }),
         node(N.form, 'form', {
           typeId: DEAL,
           mode: 'create',
@@ -334,6 +335,97 @@ const reportRoot = node(
     ],
   },
 );
+/** Four blocks made of the amount alone, and beside each one of its kind that keeps a part. */
+const LISTS_PAGE = newId();
+const payTitle = text('Pay section');
+const paySource = { typeId: DEAL, startFieldId: AMOUNT };
+const closeSource = { typeId: DEAL, startFieldId: CLOSE };
+const record = { recordId: { value: null } };
+const kinds = (label: string) => ({
+  calendar: (sources: unknown[]) => node(newId(), 'calendar', { sources, label: text(label) }),
+  list: (columns: unknown[]) => node(newId(), 'list', { typeId: DEAL, columns }),
+  detail: (sections: unknown[]) => node(newId(), 'detail', { typeId: DEAL, ...record, sections }),
+  form: (sections: unknown[]) => node(newId(), 'form', { typeId: DEAL, mode: 'create', sections }),
+});
+const goingKinds = kinds('Pay days');
+const going: Node[] = [
+  goingKinds.calendar([paySource, { ...closeSource, endFieldId: AMOUNT }]),
+  goingKinds.list([{ field: AMOUNT, total: 'sum' }]),
+  goingKinds.detail([{ title: payTitle, fields: [AMOUNT] }]),
+  goingKinds.form([
+    { title: payTitle, fields: [AMOUNT] },
+    { title: text('Paid {= amount }'), fields: [NAME] },
+  ]),
+];
+const keptKinds = kinds('Closing days');
+const keepingStored: Node[] = [
+  keptKinds.calendar([paySource, closeSource]),
+  keptKinds.list([{ field: AMOUNT }, { field: NAME }]),
+  keptKinds.detail([
+    { title: payTitle, fields: [AMOUNT] },
+    { title: text('Main'), fields: [NAME, AMOUNT] },
+  ]),
+  keptKinds.form([{ title: text('Main'), fields: [NAME] }, { fields: [AMOUNT] }]),
+];
+const keepingSettings = [
+  { sources: [closeSource] },
+  { columns: [{ field: NAME }] },
+  { sections: [{ title: text('Main'), fields: [NAME] }] },
+  { sections: [{ title: text('Main'), fields: [NAME] }] },
+];
+const keepingSeen = keepingStored.map((n, i) => ({
+  ...n,
+  settings: { ...n.settings, ...keepingSettings[i] },
+}));
+const [LISTS_ROOT, LISTS_TABS] = [newId(), newId()];
+/** `going` stands under the stack and in a slot (with ids of its own there). */
+const listsRoot = (under: Node[], inSlot: Node[]) =>
+  node(
+    LISTS_ROOT,
+    'stack',
+    {},
+    {
+      children: [
+        ...under,
+        node(
+          LISTS_TABS,
+          'tabs',
+          { tabs: [{ key: 'one', label: text('One') }] },
+          { slots: { one: inSlot } },
+        ),
+      ],
+    },
+  );
+const inSlot = going.map((n) => ({ ...n, id: newId() }));
+const storedLists = listsRoot([...going, ...keepingStored], inSlot);
+const object = (id: string, kind: string, key: string, body: object) =>
+  ({ id, kind, key, rev: 1, body }) as unknown as ConfigObject;
+const listsPage = object(LISTS_PAGE, 'page', 'x_tui10_lists', {
+  title: text('Lists'),
+  params: [],
+  vars: [],
+  root: storedLists,
+});
+/** Per block a page with it as the root, and the page's menu entry. */
+const rootPages = going.map((n) => ({
+  pageId: newId(),
+  navId: newId(),
+  root: { ...n, id: newId() },
+}));
+const rootObjects = rootPages.flatMap(({ pageId, navId, root }) => [
+  object(pageId, 'page', `x_tui10_root_${root.type}`, {
+    title: text(`Root ${root.type}`),
+    params: [],
+    vars: [],
+    root,
+  }),
+  object(navId, 'nav_item', `x_tui10_nav_${root.type}`, {
+    label: text(`Menu ${root.type}`),
+    order: 90,
+    pageId,
+  }),
+]);
+
 /** The same page for a member who may not read the amount. */
 const reportRootWithoutAmount = node(
   R.root,
@@ -357,7 +449,7 @@ const reportPage = {
 } as unknown as ConfigObject;
 
 beforeAll(async () => {
-  ws = await crmWorkspace('standard', [page, reportPage]);
+  ws = await crmWorkspace('standard', [page, reportPage, listsPage, ...rootObjects]);
 }, 180_000);
 
 const resolvedAs = async (m: Member): Promise<Resolved> => {
@@ -456,6 +548,32 @@ describe('config.resolved pages name no hidden field', () => {
       for (const member of [ws.members.limited, ws.members.viewer]) {
         const answer = await resolvedAs(member);
         expect(reportOf(answer)).toEqual(reportRootWithoutAmount);
+        const seen = JSON.stringify(answer);
+        for (const word of words) expect(seen, word).not.toMatch(new RegExp(`\\b${word}\\b`));
+      }
+    }
+  });
+
+  it('TUI10 lists page: a calendar, list, detail view or form made of a hidden field alone is not in the answer, nor its page and menu entry', async () => {
+    // What only the blocks that go hold: their ids, and every word of them.
+    const words = [
+      ...[AMOUNT, 'amount', 'Pay section', 'Pay days', 'Paid'],
+      ...[...going, ...inSlot].map((n) => n.id),
+      ...rootPages.flatMap(({ pageId, navId, root }) => [
+        ...[pageId, navId, root.id],
+        ...[`x_tui10_root_${root.type}`, `Root ${root.type}`, `Menu ${root.type}`],
+      ]),
+    ];
+    const rootOf = (r: Resolved, id: string) => r.pages.find((p) => p.id === id)?.root;
+    for (let round = 0; round < 2; round++) {
+      const admin = await resolvedAs(ws.members.admin);
+      expect(rootOf(admin, LISTS_PAGE)).toEqual(storedLists);
+      for (const { pageId, root } of rootPages) expect(rootOf(admin, pageId)).toEqual(root);
+      const whole = JSON.stringify(admin);
+      for (const word of words) expect(whole).toContain(word);
+      for (const member of [ws.members.limited, ws.members.viewer]) {
+        const answer = await resolvedAs(member);
+        expect(rootOf(answer, LISTS_PAGE)).toEqual(listsRoot(keepingSeen, []));
         const seen = JSON.stringify(answer);
         for (const word of words) expect(seen, word).not.toMatch(new RegExp(`\\b${word}\\b`));
       }
@@ -626,16 +744,13 @@ describe('config.resolved pages of a preview name no field the published policy 
     const r = await seen(admin, headersOf('1', LIMITED_ROLE));
     namesNothingHidden(r);
     expect(draftPageOf(r)?.root).toEqual(withDraftBlocks(limitedRoot()));
-    // Control: the admin's own preview has the page as the draft stores it, save the column of the
-    // new type, for which the draft gives the admin's role no rule.
+    // Control: the admin's own preview has the page as the draft stores it, save the list on the
+    // new type, for which the draft gives the admin's role no rule: it lost its only column.
     const own = await seen(admin, headersOf('1'));
     const stored = withDraftBlocks(storedRoot(AMOUNT, INDUSTRY));
     expect(draftPageOf(own)?.root).toEqual({
       ...stored,
-      children: [
-        ...(stored.children ?? []).slice(0, -1),
-        { ...onDraftType, settings: { typeId: DRAFT_TYPE, columns: [] } },
-      ],
+      children: (stored.children ?? []).slice(0, -1),
     });
   });
 

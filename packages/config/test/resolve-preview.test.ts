@@ -257,8 +257,16 @@ describe('the pages of a preview', () => {
   });
 
   it('name no field of a type the published policy closes, one only the draft has included', () => {
+    // The list lost every column, so it goes (§5.9), as the value over the field's key does.
     const r = preview([...draft, page(OTHER, [OTHER_NAME, NOT_SEEN], ['x_other_name'])]);
-    both(r, (pages) => expect(named(pages)).toEqual({ columns: [], formulas: [] }));
+    both(r, (pages) => {
+      expect(pages.map((p) => p.id)).toEqual([PAGE]);
+      expect(settings(pages)).toEqual([]);
+    });
+    // The same on a type only the draft has, when the draft hides the one field from the roles.
+    both(preview([...draft, page(DRAFT_TYPE, [DRAFT_CLOSED])]), (pages) =>
+      expect(settings(pages)).toEqual([]),
+    );
   });
 
   it('keep a block on a type only the draft has, with the fields the draft shows', () => {

@@ -1,14 +1,15 @@
 // K2: the pages of `config.resolved` name no hidden field (step TS10AS15; configuration.md §5.9,
 // §5.8; permissions.md §3.10). `resolveConfig` builds the pages after the record types, with the
 // same effective policy: an id of a live field that is in no resolved type's `fields` is in no
-// page. The grid is every place a page can name a field (28) × how the field is hidden from the
+// page. The grid is every place a page can name a field (37) × how the field is hidden from the
 // clerk (3: a field rule, the record type's access, a computed field over a hidden input that only
 // `effectivePolicy` hides) × the reader (2: the clerk, who may not read it, and the admin, who
 // may). Beside each place stands a formula that names the field by its key. The clerk's page holds neither the hidden id nor the field's key, and is exactly the
 // stored page with the smallest part around the field removed (an array element, else the node,
 // else the page; the three optional settings of `solo-settings.ts` go alone, TS10AS20), and what is made of a removed measure or
-// column goes with it, as does a block without its needed list (`setting-ties.ts`, TUI10S03); the
-// admin's page is the stored page as before. Pure: no database, no stubs.
+// column goes with it, as does a block without its needed list (`setting-ties.ts`, TUI10S03,
+// TUI10S06a), its words with it; a path with a hidden step is never cut; the admin's page is the
+// stored page as before. Pure: no database, no stubs.
 import { describe, expect, it } from 'vitest';
 import {
   type BlockNode,
@@ -75,6 +76,9 @@ const HIDDEN_BY = [
   ['the effective policy (a computed field over the hidden price)', F.total, 'x_secret_total'],
 ] as const;
 type HiddenBy = (typeof HIDDEN_BY)[number];
+const KEY_OF: Record<string, string> = Object.fromEntries(HIDDEN_BY.map(([, h, key]) => [h, key]));
+/** Titles and headings of the parts that go: the clerk's answer holds none of them. */
+const GONE_WORDS = 'Words of what went';
 
 const gt = (fieldId: string) => ({
   v: 1,
@@ -442,6 +446,110 @@ const PLACES: Record<string, Place> = {
     stored: (h) => node('fig', 'print.totals', { rows: [{ fieldId: h }] }),
     clerk: () => null,
   },
+  'the only source of a calendar (the node goes)': {
+    stored: (h) =>
+      node('cal', 'calendar', {
+        sources: [{ typeId: DEAL, startFieldId: h, titleFieldId: F.name }],
+        label: text(GONE_WORDS),
+      }),
+    clerk: () => null,
+  },
+  'the end and the filter of the two sources of a calendar (the node goes)': {
+    stored: (h) =>
+      node('cal', 'calendar', {
+        sources: [
+          { typeId: DEAL, startFieldId: F.closeOn, endFieldId: h },
+          { typeId: DEAL, startFieldId: F.closeOn, filter: gt(h) },
+        ],
+        label: text(GONE_WORDS),
+      }),
+    clerk: () => null,
+  },
+  'the only column of a list (the node goes, its sort and total with it)': {
+    stored: (h) =>
+      node('list', 'list', {
+        typeId: DEAL,
+        columns: [{ field: h, total: 'sum' }],
+        sort: [{ field: F.name, dir: 'asc' }],
+      }),
+    clerk: () => null,
+  },
+  'every section of a detail view, by a field and by a title (the node goes)': {
+    stored: (h) =>
+      node('fig', 'detail', {
+        typeId: DEAL,
+        recordId: { var: 'page.id' },
+        sections: [
+          { title: text(GONE_WORDS), fields: [h] },
+          { title: text(`${GONE_WORDS} {= ${KEY_OF[h]} }`), fields: [F.name] },
+        ],
+      }),
+    clerk: () => null,
+  },
+  'a section of a detail view beside one that stays': {
+    stored: (h) =>
+      node('fig', 'detail', {
+        typeId: DEAL,
+        recordId: { var: 'page.id' },
+        sections: [
+          { title: text(GONE_WORDS), fields: [h] },
+          { title: text('Main'), fields: [h, F.name] },
+        ],
+      }),
+    clerk: () =>
+      node('fig', 'detail', {
+        typeId: DEAL,
+        recordId: { var: 'page.id' },
+        sections: [{ title: text('Main'), fields: [F.name] }],
+      }),
+  },
+  'the only section of a form (the node goes, its starting values with it)': {
+    stored: (h) =>
+      node('form', 'form', {
+        typeId: DEAL,
+        mode: 'create',
+        sections: [{ title: text(GONE_WORDS), fields: [h] }],
+        defaults: [{ field: F.name, from: { value: 'n' } }],
+      }),
+    clerk: () => null,
+  },
+  'a step of a path of print fields (never cut: the element goes)': {
+    stored: (h) =>
+      node('fig', 'print.fields', {
+        fields: [
+          { fieldId: F.name, via: [h, F.qty] },
+          { fieldId: F.name, via: [F.qty, F.closeOn] },
+        ],
+        columns: 1,
+      }),
+    clerk: () =>
+      node('fig', 'print.fields', {
+        fields: [{ fieldId: F.name, via: [F.qty, F.closeOn] }],
+        columns: 1,
+      }),
+  },
+  'a step of the path of a print field (the node goes)': {
+    stored: (h) =>
+      node('fig', 'print.field', { fieldId: F.name, via: [F.qty, h], label: text(GONE_WORDS) }),
+    clerk: () => null,
+  },
+  'a sort and a calculated column of a report table stored as strings': {
+    stored: (h) =>
+      node('fig', 'report.table', {
+        typeId: DEAL,
+        groupBy: { field: F.name },
+        measures: [{ key: 'deals', fn: 'count' }, measureOf(h)],
+        calculated: ['hid_sum / deals', `${KEY_OF[h]} * 2`, 'deals * 2'],
+        sort: 'hid_sum',
+      }),
+    clerk: () =>
+      node('fig', 'report.table', {
+        typeId: DEAL,
+        groupBy: { field: F.name },
+        measures: [{ key: 'deals', fn: 'count' }],
+        calculated: ['deals * 2'],
+      }),
+  },
 };
 
 /** A formula naming a field by its key, as print templates do: removed for the clerk. */
@@ -520,6 +628,8 @@ describe('config.resolved pages name no hidden field (configuration.md §5.9)', 
         expect(shown).toBe(false);
         expect(answer).not.toContain(h);
         expect(answer).not.toContain(key);
+        expect(answer).not.toContain(GONE_WORDS);
+        expect(answer).not.toContain('hid_sum');
         const seen = place.clerk(h);
         expect(page.root).toEqual(
           node('root', 'stack', {}, { children: seen === null ? [] : [seen] }),
@@ -712,6 +822,6 @@ describe('config.resolved pages name no hidden field (configuration.md §5.9)', 
   );
 
   it('TS10A pages: the size of the grid', () => {
-    expect(CASES).toHaveLength(28 * 3 * 2);
+    expect(CASES).toHaveLength(37 * 3 * 2);
   });
 });
