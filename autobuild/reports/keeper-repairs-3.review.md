@@ -414,3 +414,169 @@ transactions), `change-feed.ts`, `purge.ts`, the function `feed.expire()`, the h
 `restore/replay.ts`, `lifecycle/delete.ts` (the open-run check), `waiterOf` of `swap-support.ts`;
 by search: every file that works as the migrator, and every write of a tenant table next to a
 connection of its own.
+
+## Closing 3: b5e778565..d6bc1a7d8 (KR3-21 to KR3-23) and the merge cbee652db
+
+Reviewed at the local head 5a7ad163c. I did not see the work. I repaired nothing.
+
+### Part 1: the settings rows, the old sources, the held-up save
+
+Verdict: **not approved, one must.** The change does what its two goals say, as far as I could
+break it. But the ruling it rests on (KR3-21: "a new record has a new id") is not true, and a run
+shows the fault of the need itself for such a record.
+
+**Must**
+
+- M1, `packages/records/src/store/write.ts:235-236` and `:264-265`,
+  `packages/api-contract/src/schemas/records.ts:232`, `packages/server/src/procedures/records.ts:34-35`,
+  `packages/server-admin/src/restore/versions.ts:234-251`. A record made with an id its caller
+  gave can come back at version 1 under the same id. `records.create` takes an `id` (public API
+  too; the offline app always sends one). The swap raises only rows that exist after it. A record
+  made after the restore point is gone after the restore, the id is free again (`id_taken` no
+  longer answers), and a new create under that id begins at 1.
+  My run (own test, not in the tree): made with a given id, v1; changed, v2; the client reads v2;
+  restore to the point (the entry says `records_v2: 3`), the record is gone; made again under the
+  same id, v1; changed by somebody else, v2; the client's save with v2 is **accepted** and
+  overwrites content it never saw. It needs a caller that makes the record again under its own
+  id. An integration that syncs by its own ids does that after a restore by design.
+  Read, not run: `tenant.import_schedules` is the same (the client makes the id,
+  `packages/api-contract/src/contract/import-schedules.ts:207`,
+  `packages/server/src/import-schedules/store.ts:244-250`); there a removal and a new add under
+  the same id begin at 1 even without a restore.
+  The guard "every restored table with a version and a fixed key ..." of `record-version.test.ts`
+  sorts tables by "no `id` in the key", so it cannot see this.
+
+**Should**
+
+- S1, goal 2 is met only where `procedureErrors` runs
+  (`packages/server/src/middleware/procedure-errors.ts:46`: the client API, the portal API, the
+  API by key). Nothing else reads the mark. A held-up save still answers 500 through
+  `packages/server/src/app.ts:241-249`, `routes/scim.ts:151`, `routes/sso.ts:136`,
+  `routes/oauth-callback.ts:91`, `portal/app.ts`, and through the staff API
+  (`packages/server-admin/src/app.ts:307` and `:491`). Jobs do not use the mark; they are tried
+  again as before. The audit export only reads and is never held up. Read, not run.
+- S2, "wrote nothing" is true of the held-up change, not of the request. The mark is set per
+  transaction (`packages/db/src/tenant-db.ts:1053-1058`, `:1103-1107`). A procedure with several
+  changes gets `TENANT_BUSY` when a later one is held up, though the earlier ones are saved.
+  Example: `queueOutbound` (`packages/server/src/inbox/outbound.ts:285`, the record create after
+  it, `:402`), called by `packages/server/src/procedures/inbox.ts:456`. After a restore's swap the
+  earlier rows of restored tables are gone anyway; rows of kept tables and work outside the
+  database stay. The web client does not repeat a save by itself (`apps/client/src/api.ts:208`);
+  a caller of the API that repeats on 429 would. KR3-23 and the comment at
+  `procedure-errors.ts:30-32` should say "this change", or the answer should be given only when
+  no earlier change of the request was saved. Read, not run.
+
+**Note**
+
+- 1: the empty rows, every reader. `schedule_settings`: `schedule/settings.ts:55-61` and `:98-115`
+  (defaults; version counts on), `holds.ts:136-144` (empty bindings: not bound, as no row),
+  `book.ts:539-544` (finds a row now and goes on to `writeHold`, which refuses the same way),
+  `sweep.ts:185`, `calendly.ts:337`, `calendars/link.ts:253` (lock only), `binding/by-keys.ts:173-177`
+  and `:242-248` (`{}` reads as not bound). `inbox_settings`: `inbox/ai/settings.ts:414-419` and
+  `inbox/handoff/locks.ts:100-104` (`{}` parses to the defaults; I ran the parse, it equals the
+  defaults), `inbox/leads-resolve.ts:223-229` (no lead type: not bound), `procedures/inbox.ts:187-193`
+  and `:231-246` (version counts on). `module_settings`: `settings-module/store.ts:44-60`,
+  `packages/settings-registry/src/resolve.ts:134`, `:159`, `:222`, `settings-module/resolver.ts:82`
+  (a tombstone is skipped as no row; the preset or default below applies). Every insert of the
+  three tables is an upsert or does nothing on a row. No job, seed, template or tool names the
+  tables. No reader treats the empty row differently, but for the version, which is wanted.
+- 2: `HARMLESS_KEYS` holds for the real writers. `applyPack` (`packages/server/src/packs/apply.ts:155-240`)
+  takes a version but sends no content. `setOverride` sends no version.
+- 3: the count of entries bounds a source's version. Every writer that raises
+  `knowledge_sources.version` is one `commitChange` on the source, one step each
+  (`knowledge/crawl-job.ts:94-116`, `knowledge/sources.ts:246-250`). Each crawled page writes one
+  more entry on the source (`crawl-job.ts:169-171`), so the count can be far above the last
+  version: all sources then jump by the number of pages once. No migration or SQL function writes
+  the column. The count holds because a removal without a number is older than any raise.
+- 4: the count query (`versions.ts:205-218`) reads the tenant's log once more under the swap's
+  lock. The log has only its primary key as an index. The query beside it does the same.
+- 5: the mark. `waiting` belongs to one try and is true only during the statement that enters and
+  takes the lock, so an error after work of the change ran is not marked (plants K1, K3). An inner
+  save that is held up marks its own error; the outer change is rolled back by it.
+- 6: the settings case does not send a stale save of the inbox's AI settings; it reads the row.
+  The other two tables are proved through their real saves.
+- 7: the test changes weaken nothing. `after-restore.test.ts` now expects 429 `TENANT_BUSY` in
+  place of 500. `other-tenants.test.ts` and `swap.test.ts` take the empty settings out of the
+  comparison with `takeEmptySettings`, which fails for a row that holds anything.
+
+Planted faults (one at a time, each file put back with `git checkout`):
+
+| # | Fault | Caught by |
+|---|---|---|
+| K1 | the mark is set whether the write waited or not | `storage-state.test.ts`: "a write that got the lock and ran out of time in its own work is not marked as held up" |
+| K2 | `waiting` is never set | `storage-state.test.ts`: the two cases of a write that waits for the lock |
+| K3 | `waiting` is not cleared after the lock | `storage-state.test.ts`: the same case as K1 |
+| K4 | the API does not map the mark | `after-restore.test.ts`: "a save sent while the swap runs waits for it ..." |
+| K5 | no empty form is left | `record-version.test.ts`: the settings case (and the source case after it, which needs the same two restores) |
+| K6 | entries without a number are not counted | `record-version.test.ts`: the source case |
+| K7 | `inbox_settings` taken out of `EMPTY_FORMS` | `record-version.test.ts`: the settings case and the guard of the two lists |
+
+### Part 2: the merge cbee652db
+
+Verdict: **approved.** One should on a test, one on the bookkeeping.
+
+- Lines. The merge equals main in every file the branch did not change. It equals the branch in
+  every file main did not change, but for `record-version.test.ts` (the two new cases). Both sides
+  changed five documents: every line either side added is there, and no removed line came back.
+  One line of main was rewritten by hand: the finding of need A12-54-3 in `autobuild/FINDINGS.md`
+  lost "OPEN" and got "closed by the keeper repairs 3 entry of the same need".
+- New tables with a whole-number version: none. Main adds no tenant migration. Its platform
+  tables (`finder_catalogues`, `finder_changes`, `finder_identity`, `finder_removals`, `ads_pace`,
+  `ads_pace_tenants`, `ads_holds`, `ads_alarms`, `ads_managers`) have no such column; two
+  migrations raise `staff.roles.version`, which no restore touches.
+- New writers of tenant rows: one, `setRecordOwner` (`packages/records/src/store/owner.ts:61`). It
+  goes through `withCommand` and `commitChange`, so it takes the records lock before its first row.
+  My search of main's changes found no other: no new pool or statement of its own on a tenant
+  table; the advertising, finder and intake code writes platform tables or calls stores that were
+  there. `platform.ads_pace_tenants` and `platform.ads_alarms` are named `keep` in `outside.ts`.
+
+**Should**
+
+- S3, `packages/server-admin/test/restore/record-version.test.ts:399-418`. The first new case is
+  half a proof. It fails when the hand-over does not compare the version (plant M3). It passes
+  when the swap does not raise the records at all (plant M2): the case before it has then already
+  moved the record on with its own stale save. Give the hand-over a restored record of its own,
+  as the first stale write after the restore.
+- S4, `autobuild/wip/restore-version.test.patch` and `restore-version.test.output.txt` are still
+  in the tree. Main's finding says whoever repairs the swap deletes both. The merge marked that
+  finding closed; with M1 open, that is early.
+
+**Note**
+
+- 8: the second new case (`:550-586`) is a real proof: without the shared lock the hand-over does
+  not wait and the case fails (plant M1). It also shows that no row lock is held while it waits.
+
+| # | Fault | Caught by |
+|---|---|---|
+| M1 | a write takes no shared records lock | "the hand-over of a record waits for the lock of a swap before it holds a row" |
+| M2 | the swap does not raise the record tables | seven cases; **not** the first hand-over case |
+| M3 | the hand-over does not compare the version | "the hand-over of a record to another owner refuses the version from before the restore too" |
+
+### What I could not check
+
+- `pnpm verify` and the browser suites: not run. The legacy record layout and the split
+  environment: not run in this round.
+- What the preview and its counts show for the empty rows after a restore: not looked at.
+- S1 and S2: read, not produced by a run. The import schedule side of M1: read, not run.
+- A stale save of the inbox's AI settings after a restore: not run.
+
+### What I ran
+
+One vitest process at a time. At the head, all passed: `record-version.test.ts` (16), the same
+with `LOGS_TEST_FLAG=v2` (16), `swap.test.ts` (28), `other-tenants.test.ts` (3),
+`after-restore.test.ts` (2), `commit-order.test.ts` (7), `packages/db/test/storage-state.test.ts`
+(29), `packages/records/test/owner` with `tenant-access/logged.test.ts` and `restore/outside.test.ts`
+(9 files, 346). Ten plants, each with the file named in its table. My own scenario for M1 as a
+test file copied into `packages/server-admin/test/restore/` for one run and removed again
+(1 failed, as M1 says). A parse of empty AI settings against the defaults.
+
+### What I read
+
+The diff `b5e778565..d6bc1a7d8` whole, code and tests; KR3-21 to KR3-23. Every file that names
+`module_settings`, `schedule_settings` or `inbox_settings` (migrations 3600, 3620, 3720, 3721,
+3790, 3791 and the readers in note 1). `packs/apply.ts`, `knowledge/sources.ts`,
+`knowledge/crawl-job.ts`, `records/src/store/write.ts` (create), `records/src/store/owner.ts`,
+`import-schedules/store.ts` (add), `inbox/outbound.ts`, the catch of `transactionOn`, every reader
+of the mark and every place that maps `TenantBusyError`. For the merge: the three-way comparison
+of file lists and of the five documents by a script of my own, main's migrations, and a search of
+every file main added or changed for writers of tenant rows.

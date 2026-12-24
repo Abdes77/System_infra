@@ -109,10 +109,15 @@ test they can run. Their branches were not touched.
 - **Settings with a fixed key** (KR3-21): a settings row a restore took away and somebody made again
   began at version 1, so a save from before was accepted. Now the restore leaves its empty form at
   the new version. Red without it. No migration.
+- **Still open, found by the review** (KR3-24): a record made after the point under an id its caller
+  chose, and made again under that id after the restore, begins at version 1. It needs a migration,
+  the record store's create and a contract clause; shown red by
+  `autobuild/wip/restore-chosen-id.test.patch`.
 - **Website sources removed before this repair** (KR3-22): the source came back at a version it had
   had, so a stale removal of it could be accepted after a few changes. Their audit entries are
   counted instead: 7 where it was 2 in the test, which had versions 1 to 4.
-- **The 500** (KR3-23): now 429 `TENANT_BUSY`, only when the save was still waiting for the lock.
+- **The 500** (KR3-23): now 429 `TENANT_BUSY`, only when the save was still waiting for the lock,
+  and only in the client, portal and key APIs.
 
 ### The merge of main (60cd040ec)
 

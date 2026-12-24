@@ -28,7 +28,8 @@ function reportable(error: unknown): boolean {
  * a failing reporter changes no answer). A refusal of the tenant's database (a move or restore,
  * design part 30, 2.4) becomes `TENANT_MOVING` and one of the database cap `TENANT_BUSY` before
  * that: answers to retry, not reported. A save that ran out of time waiting for the tenant's locks
- * (`isWriteHeldUp`: a tenant restore is swapping the rows) wrote nothing and is `TENANT_BUSY` too;
+ * (`isWriteHeldUp`: a tenant restore is swapping the rows) is `TENANT_BUSY` too: that change wrote
+ * nothing, though the request may have saved another one before it;
  * any other end by the time limit stays a 500. A connection failure of the database is reported and
  * becomes `SERVICE_UNAVAILABLE` (design part 31, 2.10); one inside a started transaction stays a
  * 500. The caller gives the answer to `withRetryAfter`. `deps.report` is read when an error happens.

@@ -152,6 +152,8 @@ interface Case {
     expectedVersion: number,
     field?: string,
   ): Promise<'accepted' | 'conflict' | 'gone'>;
+  /** The client gives the record to its owner again, with a version it read earlier. */
+  handOver(expectedVersion: number): Promise<number | 'conflict'>;
   /** Somebody else deletes the record. */
   remove(): Promise<void>;
 }
@@ -189,6 +191,25 @@ async function caseOf(tenant: RestoreTestTenant): Promise<Case> {
       } catch (error) {
         if (error instanceof ConflictError) return 'conflict';
         if (error instanceof NotFoundError) return 'gone';
+        throw error;
+      }
+    },
+    handOver: async (expectedVersion) => {
+      try {
+        const row = await setRecordOwner(
+          {
+            db: getTenantDb(tenant.tenantId),
+            schema,
+            policy: systemPolicy(),
+            actor: { userId: tenant.ownerId, staffId: null, requestId: newId() },
+          },
+          type.id,
+          id,
+          { expectedVersion, ownerId: tenant.ownerId },
+        );
+        return row.version;
+      } catch (error) {
+        if (error instanceof ConflictError) return 'conflict';
         throw error;
       }
     },
@@ -389,6 +410,8 @@ describe('a save with a version read before a tenant restore', () => {
       const restored = await a.read();
       expect(restored.text).toBe('at the point');
       const theirs = await a.change('by somebody else');
+      // The first stale write after the restore, so nothing but the swap moved the version on.
+      expect(await a.handOver(held.version)).toBe('conflict');
       const save = await a.save('by the client', held.version);
       const steps = `held ${JSON.stringify(held)}, restored ${JSON.stringify(restored)}, changed by somebody else ${JSON.stringify(theirs)}`;
       expect({ save, record: await a.read() }, steps).toEqual({ save: 'conflict', record: theirs });
@@ -396,25 +419,10 @@ describe('a save with a version read before a tenant restore', () => {
     RUN_CASE_MS,
   );
 
-  it('the hand-over of a record to another owner refuses the version from before the restore too', async () => {
-    // After the case above: A is restored and changed once since.
-    const now = await a.read();
-    const hand = (expectedVersion: number) =>
-      setRecordOwner(
-        {
-          db: getTenantDb(a.tenant.tenantId),
-          schema,
-          policy: systemPolicy(),
-          actor: { userId: a.tenant.ownerId, staffId: null, requestId: newId() },
-        },
-        type.id,
-        a.id,
-        { expectedVersion, ownerId: a.tenant.ownerId },
-      );
-    await expect(hand((kept.get(a) as Seen).version)).rejects.toBeInstanceOf(ConflictError);
-    expect(await a.read()).toEqual(now);
-    // The version is the only reason: with the one of now it is accepted.
-    expect((await hand(now.version)).version).toBe(now.version + 1);
+  it('a hand-over with the version of now is accepted', async () => {
+    // The control of the refused one above: the version was its only reason.
+    const { version } = await a.read();
+    expect(await a.handOver(version)).toBe(version + 1);
   });
 
   it(
@@ -548,24 +556,14 @@ describe('a save with a version read before a tenant restore', () => {
   );
 
   it('the hand-over of a record waits for the lock of a swap before it holds a row', async () => {
-    const { tenantId, ownerId } = w.tenant;
+    const { tenantId } = w.tenant;
     const before = await w.read();
     let hand: Promise<unknown> | undefined;
     await onTenant(tenantId, async (q) => {
       await q(`select pg_advisory_xact_lock(hashtextextended('erp.records:' || $1, 0))`, [
         tenantId,
       ]);
-      hand = setRecordOwner(
-        {
-          db: getTenantDb(tenantId),
-          schema,
-          policy: systemPolicy(),
-          actor: { userId: ownerId, staffId: null, requestId: newId() },
-        },
-        type.id,
-        w.id,
-        { expectedVersion: before.version, ownerId },
-      );
+      hand = w.handOver(before.version);
       hand.catch(() => {});
       const waiting = await waiterOf(tenantId, await backendOf(q));
       expect(waiting.written).toEqual([]);
@@ -582,7 +580,7 @@ describe('a save with a version read before a tenant restore', () => {
       );
       expect(rows.length + split.length).toBe(1);
     });
-    expect(await hand).toMatchObject({ version: before.version + 1 });
+    expect(await hand).toBe(before.version + 1);
   });
 
   it(
