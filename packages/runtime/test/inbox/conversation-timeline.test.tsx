@@ -362,7 +362,8 @@ describe('the timeline', () => {
     };
     s.addMessage(conversation, { body: '', files: [file], at: NOW });
     await show(s, lead);
-    expect(bodies()).toEqual(['This message has no text.', 'File']);
+    // A file is named where its bytes may be read (TUI17S10; without the feature: "File").
+    expect(bodies()).toEqual(['This message has no text.', 'a.pdf1 byteDownload']);
   });
 
   it('gives an unknown channel its key as the name, also from the conversation’s record', async () => {

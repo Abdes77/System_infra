@@ -9,6 +9,7 @@ import { ChannelIcon, channelName } from '../../inbox/channels.tsx';
 import type { KeyedType } from '../../inbox/keyed-type.ts';
 import { notSentKey } from '../../inbox/not-sent.ts';
 import type { InboxAttempt, InboxMessageItem } from '../../inbox.ts';
+import { Attachments } from './Attachments.tsx';
 import { AttemptActions } from './AttemptActions.tsx';
 import { RetryButton } from './RetryButton.tsx';
 import { customerWritesFirst } from './reply-model.ts';
@@ -231,10 +232,14 @@ export const MessageItem = memo(
         <Meta who={<Who view={view} name={name} />} channel={channel} iso={view.sentAt} />
         <Bubble look={view.draft ? 'draft' : view.side}>
           {view.subject ? <Subject>{view.subject}</Subject> : null}
-          {view.body ? (
-            <PlainText>{view.body}</PlainText>
-          ) : (
-            <p className="italic">{t(view.hasFiles ? 'files.file' : 'conversation.noText')}</p>
+          {view.body ? <PlainText>{view.body}</PlainText> : null}
+          {view.hasFiles ? (
+            <Attachments
+              messageId={item.row.id}
+              fallback={view.body ? null : <p className="italic">{t('files.file')}</p>}
+            />
+          ) : view.body ? null : (
+            <p className="italic">{t('conversation.noText')}</p>
           )}
         </Bubble>
         {view.senderNotConfirmed ? <SenderNotConfirmed /> : null}

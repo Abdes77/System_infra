@@ -21,6 +21,8 @@ export interface MountedInbox<R> {
   now(): R;
   /** How often the component was drawn. */
   renders(): number;
+  /** The configuration gives the member other rights while the page stands. */
+  setAccess(access: Access): Promise<void>;
   unmount(): Promise<void>;
 }
 
@@ -34,12 +36,13 @@ export async function mountInbox<R>(
     beside?: (inbox: InboxAccess) => void;
   } = {},
 ): Promise<MountedInbox<R>> {
-  const page: PageScope = {
+  const pageWith = (access?: Access): PageScope => ({
     pageId: 'page',
     scope: { user: { id: null }, now: '', page: {}, vars: {} },
-    recordTypes: templateRecordTypes(options.access),
+    recordTypes: templateRecordTypes(access),
     setVariable() {},
-  };
+  });
+  let page = pageWith(options.access);
   const extension: RuntimeExtension = { usePageScope: () => page };
   let last: { value: R } | undefined;
   let renders = 0;
@@ -59,16 +62,18 @@ export async function mountInbox<R>(
   document.body.append(host);
   const root = createRoot(host);
   const client = options.client ?? createRuntimeQueryClient();
-  await act(async () => {
-    root.render(
-      <RuntimeDataProvider api={standIn.api} queryClient={client} extension={extension}>
-        <Suspense>
-          <Probe />
-          {options.beside ? <Beside /> : null}
-        </Suspense>
-      </RuntimeDataProvider>,
-    );
-  });
+  const draw = () =>
+    act(async () => {
+      root.render(
+        <RuntimeDataProvider api={standIn.api} queryClient={client} extension={extension}>
+          <Suspense>
+            <Probe />
+            {options.beside ? <Beside /> : null}
+          </Suspense>
+        </RuntimeDataProvider>,
+      );
+    });
+  await draw();
   for (let i = 0; i < 200 && !last; i += 1) await flush();
   if (!last) throw new Error('the inbox was not drawn');
   await flush();
@@ -76,6 +81,10 @@ export async function mountInbox<R>(
     client,
     now: () => (last as { value: R }).value,
     renders: () => renders,
+    setAccess: async (access) => {
+      page = pageWith(access);
+      await draw();
+    },
     unmount: async () => {
       await act(async () => root.unmount());
       host.remove();

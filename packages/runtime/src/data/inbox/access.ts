@@ -16,7 +16,7 @@ import {
   usePageScope,
 } from '@erp/blocks';
 import type { RecordRow } from '@erp/records/model';
-import { type QueryKey, useQuery } from '@tanstack/react-query';
+import { type QueryKey, type UseQueryOptions, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { feedPolling } from '../cache.ts';
 import { RuntimeDataError } from '../errors.ts';
@@ -33,6 +33,7 @@ import { asked, type Refusal, toRefusal } from '../live/attempts.ts';
 import { memoryOf, useMemory } from '../live/memory.ts';
 import { feedNames, orForget, QUIET, useFeedChange } from '../live/newest-page.ts';
 import { createChanges } from './changes.ts';
+import { inboxFilesKey, useFileChecks } from './checking.ts';
 import { createDrafts } from './drafts.ts';
 import { createLayer, INBOX_TIMELINE_PAGE, type InboxTypes, NO_DRAFT } from './layer.ts';
 import { ATTEMPTS, DRAFT } from './leaving.ts';
@@ -110,16 +111,15 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
     queryKey: QueryKey,
     read: (() => Promise<T>) | null,
     names: (answer: FeedAnswer, data: T | undefined) => boolean,
-    /** Whether an answer still holds when it is asked for again; by default it is read anew. */
-    holds: (data: T) => boolean = () => false,
+    /** When it is read anew by itself; by default at each opening and when the device is back. */
+    own: Pick<UseQueryOptions<T>, 'staleTime' | 'refetchOnReconnect'> = { staleTime: 0 },
   ) {
     const query = useQuery<T>({
       queryKey,
       queryFn: ({ signal }) =>
         orForget(client, [queryKey], signal, () => asked(read as () => Promise<T>)),
       enabled: read !== null,
-      staleTime: ({ state }) =>
-        state.data !== undefined && holds(state.data) ? Number.POSITIVE_INFINITY : 0,
+      ...own,
       ...QUIET,
     });
     const { status, refetch } = query;
@@ -342,12 +342,20 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
       const known = useTypes();
       const input = messageId === null ? null : filesOf(messageId, known);
       const { data, ...state } = useQuiet<InboxFile[]>(
-        [...inboxPrefix(tenantId), 'files', messageId],
+        inboxFilesKey(tenantId, messageId),
         files && input ? async () => (await files.info(input)).files : null,
         () => false,
-        // One that is still being stored or checked changes by itself; the others do not.
-        (all) => all.every((f) => f.status !== 'uploading' && f.status !== 'scanning'),
+        {
+          // One that is still being stored or checked changes by itself; the others do not.
+          staleTime: ({ state }) =>
+            state.data?.every((f) => f.status !== 'uploading' && f.status !== 'scanning')
+              ? Number.POSITIVE_INFINITY
+              : 0,
+          // What was read before is left to `useFileChecks`, whose reads are counted.
+          refetchOnReconnect: ({ state }) => state.data === undefined,
+        },
       );
+      useFileChecks(client, tenantId, files && input ? messageId : null);
       return { ...state, files: data ?? NO_ITEMS };
     },
 

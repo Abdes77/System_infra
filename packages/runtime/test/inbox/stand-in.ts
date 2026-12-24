@@ -810,6 +810,11 @@ export function createStandIn(options: StandInOptions = {}) {
         ...(state === 'failed' ? { failedAt: at } : {}),
       });
     },
+    /** The scanner has answered for a file of a message, or something else happened to it. */
+    setFile(messageId: string, fileId: string, status: InboxFile['status']): void {
+      const message = messageOf(messageId);
+      message.files = message.files.map((x) => (x.id === fileId ? { ...x, status } : x));
+    },
     closeWindow(conversationId: string): void {
       const thread = conversations.get(conversationId)?.thread;
       if (thread) thread.shut = true;
