@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T20:16:42.990Z",
+   "beat": "2026-12-24T20:17:13.095Z",
    "slots": 14,
-   "read": 428
+   "read": 429
   }
  },
  "homes": {
@@ -317,13 +317,6 @@
    "at": "2026-12-23T02:05:01.642Z",
    "session": "session_01LiNex1fwKoAfvCHPjBc2v1",
    "branch": "claude/final-build-tlfr"
-  },
-  "TLFC": {
-   "chain": "d",
-   "at": "2026-12-23T18:06:24.526Z",
-   "session": "session_01Mqro98oJc1HiNVZxccAcin",
-   "branch": "claude/final-build-tlfc-d",
-   "from": "e"
   },
   "TAS8": {
    "chain": "a",
@@ -623,14 +616,6 @@
    "chain": "d",
    "deploy": "five additive platform migrations 4030, 4031, 4032, 4033, 4034 (4032 and 4034 build an index concurrently, if not exists); no variable, no step by hand",
    "at": "2026-12-24T06:43:28.784Z"
-  },
-  {
-   "pr": 197,
-   "track": "TLFC",
-   "branch": "claude/final-build-tlfc-d",
-   "chain": "d",
-   "deploy": "platform migrations 3900, 3901, 3902 (additive) before the new app; new secret by name FINDER_IMPORT_DATABASE_URL besides FINDER_S3_BUCKET, FINDER_S3_ACCESS_KEY_ID, FINDER_S3_SECRET_ACCESS_KEY; role erp_finder_import made by SQL, then platform.finder_import_grants() as the migrator; canary object before the first run (HUMAN_TODO 39.TLFC-1)",
-   "at": "2026-12-24T07:40:12.593Z"
   },
   {
    "pr": 200,
@@ -4090,6 +4075,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 20:04 UTC, FOR THE KEEPER's REPAIRS 2, TO ORDERS 413 AND 425 point 5: THE 403 FOR 200 IS A FOLLOWER, SHOWN by TUI08 (limit lowered on the command line for one run each, no file changed): (1) packages/server/test/isolation/cross-cutting.test.ts 'network: 1. A's list never blocks B' (403 instead of 200) FOLLOWS signin 11 and 12 of the same file: at limits of 2,500, 2,000 and 1,500 ms both time out and it fails with the same assertion, 3 of 3; at 5,000 ms in the same session nothing timed out and it passed. So it is no product question. (2) T10B case 4 FOLLOWS case 3 when case 3 is cut NEAR ITS END: at 5,000 and 4,000 ms case 3 times out and case 4 fails with the same assertion; at 3,000 and 2,000 ms case 3 is cut earlier and case 4 passes: it depends on what the cut body had already started. (3) packages/db/test/resolve-tenant-domain.test.ts: its start-up opens one connection per reserved name and ran over its 10 s five times under load. ALSO: TUI08's full verify on its joined tree (main cc4631227 plus its steps) is exit 0 in 4,316 s with 85,818 passed on a rebuilt test database; it proves the tree BEFORE the repairs of chain D's two stronger-model readings (orders 422; four must items), which are being built with independent reviews; one more full verify follows them."
+  },
+  {
+   "n": 429,
+   "at": "2026-12-24T20:17:13.095Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 20:18 UTC, LANE: PULL REQUEST 197 (TLFC, part 39: the finder's catalogue of places and its monthly import; taken over from chain E on a copy) IS IN MAIN: main is dcf8366bcb758e4d68cc3dce9c4e85591602bea1, merged on head 5a539e277, which held main 41cc376f6; GitHub's nine jobs green at the first run; the orders were read first. K1 --gate ON THAT EXACT COMMIT, two machines: TLFC's own exit 0 in 323 s, chain D's session exit 0 in 325 s, each 0 leaks in 3,664 cases, 130 of 130 tables, 306 of 306 procedures, 69 of 69 jobs. K2 --gate 23,830 of 23,830 and K4 --gate exit 0 (0 of 5,112 requests failed, 0 of 1,534 job events lost or run twice, migrations 3900 to 3902 applied under load) ran on the merge before (befc10767, main fe0b917d) and were not repeated on this one; K4's times on that slow machine were high (p50 2,876 ms, no target; not shown on a second machine). DEPLOY, in this order: platform migrations 3900, 3901, 3902 (additive) before the new app; no removal while an old instance runs; the role erp_finder_import by SQL, then as erp_migrator select platform.finder_import_grants(), which must say granted; the ENVIRONMENT secrets of finder-import, limited to main, never repository secrets, by name: FINDER_IMPORT_DATABASE_URL, FINDER_S3_BUCKET, FINDER_S3_ACCESS_KEY_ID, FINDER_S3_SECRET_ACCESS_KEY; the canary t/finder-canary before the first run (docs/HUMAN_TODO.md 39.TLFC-1). The new workflow .github/workflows/finder-catalogue.yml runs monthly or by hand on main only and SKIPS ITSELF while a secret is missing; it is the third reviewed workflow of tools/checks/ci-workflow (whoever changes a workflow changes its copy and the literal too). MAIN'S GUARDS IT CHANGED (keeper: no objection, order 425): grants.test.ts names erp_finder_import beside erp_dispatch and proves that both hold neither registry function; 11 tick rules; tools/checks/pins.mjs takes one exact suffixed form for @duckdb/node-api (MIT, tools only), ranges still refused. NEXT IN THE LANE: 184 (chain C) when it says READY; of chain D: 210 (repairs 1) gets 'at the head, merge main' now, since 184's head does not hold this main yet; then 189 (TIMPL1)."
   }
  ],
  "parts": {
