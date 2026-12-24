@@ -214,7 +214,7 @@ describe('the members `inbox` and `meetings` of the runtime', () => {
 
 describe('the query keys', () => {
   it('have the tenant second, where the feed’s `all` looks, and are not under `records`', () => {
-    expect(inboxPrefix('t1')).toEqual(['inbox', 't1']);
+    expect(inboxPrefix('t1', 'u1')).toEqual(['inbox', 't1', 'u1']);
     expect(meetingsPrefix('t1')).toEqual(['meetings', 't1']);
   });
 });

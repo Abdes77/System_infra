@@ -19,7 +19,7 @@ import type { InboxLayer } from './layer.ts';
 import { changePages } from './pages.ts';
 
 export function createChanges(layer: InboxLayer) {
-  const { api, client, tenantId, inbox } = layer;
+  const { api, client, tenantId, userId, inbox } = layer;
 
   /** A write of a record at its version: `show` puts the row it leaves on screen, also at a conflict. */
   const change = async <T>(
@@ -48,7 +48,7 @@ export function createChanges(layer: InboxLayer) {
 
   /** The loaded conversations, of whichever lead. */
   const conversations = {
-    queryKey: [...inboxPrefix(tenantId), 'lead'],
+    queryKey: [...inboxPrefix(tenantId, userId), 'lead'],
     predicate: ({ queryKey }: Query) => queryKey.at(-1) === 'conversations',
   };
   const changeConversation = async (
@@ -82,8 +82,10 @@ export function createChanges(layer: InboxLayer) {
     try {
       const { aiState: state, pausedUntil } = await asked(call);
       if (state !== 'paused' || pausedUntil !== undefined) {
-        client.setQueryData<InboxReplyOptions>([...inboxReplyKey(tenantId), id], (options) =>
-          options?.ai ? { ...options, ai: { state, pausedUntil: pausedUntil ?? null } } : options,
+        client.setQueryData<InboxReplyOptions>(
+          [...inboxReplyKey(tenantId, userId), id],
+          (options) =>
+            options?.ai ? { ...options, ai: { state, pausedUntil: pausedUntil ?? null } } : options,
         );
       }
       return { aiState: state, pausedUntil: pausedUntil ?? null };
@@ -105,15 +107,15 @@ export function createChanges(layer: InboxLayer) {
         inbox.conversations.assign({ id, expectedVersion, userId }),
       );
     },
-    async assignLead(row: RecordRow, userId: string | null): Promise<RecordRow> {
+    async assignLead(row: RecordRow, person: string | null): Promise<RecordRow> {
       const { id, typeId, version: expectedVersion } = row;
       const assignee = layer.types().lead?.field('assignee');
       if (!assignee) {
         throw toRefusal(new RuntimeDataError('FORBIDDEN', 'The assignee of a lead is hidden'));
       }
-      const values = { [assignee]: userId };
+      const values = { [assignee]: person };
       const { commandId } = attemptFor(undefined, values);
-      const leadKey = inboxLeadKey(tenantId, id);
+      const leadKey = inboxLeadKey(tenantId, userId, id);
       try {
         return await change(
           typeId,

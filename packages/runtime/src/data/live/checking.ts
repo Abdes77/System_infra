@@ -97,6 +97,7 @@ function startWatch(client: QueryClient, queryKey: QueryKey): () => void {
 export function useFileChecks(
   client: QueryClient,
   tenantId: string,
+  userId: string,
   messageId: string | null,
 ): void {
   useEffect(() => {
@@ -105,7 +106,7 @@ export function useFileChecks(
     watches.set(client, mine);
     const watch = mine.get(messageId) ?? {
       users: 0,
-      stop: startWatch(client, inboxFilesKey(tenantId, messageId)),
+      stop: startWatch(client, inboxFilesKey(tenantId, userId, messageId)),
     };
     watch.users += 1;
     mine.set(messageId, watch);
@@ -115,5 +116,5 @@ export function useFileChecks(
       watch.stop();
       mine.delete(messageId);
     };
-  }, [client, tenantId, messageId]);
+  }, [client, tenantId, userId, messageId]);
 }

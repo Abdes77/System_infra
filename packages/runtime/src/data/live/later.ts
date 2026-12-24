@@ -21,9 +21,9 @@ const notLoaded = ({ cause }: BlockChunkError): Refusal => {
 };
 
 /**
- * Loads one module once. `members(make)` gives, for what `make` builds from the module, the way to
- * name a hook and a call before the module is there. Once loaded nothing suspends again, also for
- * a layer built anew.
+ * Loads one module once, also ahead of its first use with `load`. Called with `make`, it gives for
+ * what that builds from the module the way to name a hook and a call before the module is there. Once
+ * loaded nothing suspends again, also for a layer built anew.
  */
 export function later<M>(load: () => Promise<M>) {
   let loaded: M | undefined;
@@ -48,7 +48,7 @@ export function later<M>(load: () => Promise<M>) {
     );
     return loading;
   };
-  return <T extends Members<T>>(make: (module: M) => T) => {
+  const members = <T extends Members<T>>(make: (module: M) => T) => {
     let made: T | undefined;
     const from = (module: M): T => {
       made ??= make(module);
@@ -78,4 +78,5 @@ export function later<M>(load: () => Promise<M>) {
         }) as T[K],
     };
   };
+  return Object.assign(members, { load: start });
 }

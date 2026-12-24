@@ -2,20 +2,14 @@
 // is in the shell of the app and says which members there are; what they do is `inbox/access.ts`,
 // loaded when a block first uses one.
 import type { InboxAccess, InboxRefusal } from '@erp/blocks';
-import type { QueryClient } from '@tanstack/react-query';
+import { type AheadInput, offerAhead } from './ahead.ts';
 import { later } from './live/later.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
 
 /** The `inbox` procedures the runtime calls. */
 export type InboxApi = NonNullable<RuntimeApi['inbox']>;
 
-export interface InboxAccessInput {
-  api: RuntimeApi;
-  client: QueryClient;
-  tenantId: string;
-  userId: string;
-  /** The tenant's feature keys. */
-  features: readonly string[];
+export interface InboxAccessInput extends AheadInput {
   /** `me.grants.customize`: it chooses a sentence or a link, the server decides every right. */
   mayCustomize: boolean;
 }
@@ -23,6 +17,14 @@ export interface InboxAccessInput {
 const layer = later(() => import('./inbox/access.ts'));
 /** The answer of a call that never rejects when its layer could not be loaded: nothing was sent. */
 const refused = (error: InboxRefusal) => ({ result: 'refused' as const, error });
+
+offerAhead('inbox', () => layer.load());
+offerAhead('inbox.leads', async (input, staleTime) => {
+  const { inbox } = input.api;
+  if (inbox === undefined) return;
+  const { createInboxMembers } = await layer.load();
+  await createInboxMembers({ ...input, inbox }).readLeads(staleTime);
+});
 
 /** The inbox; undefined without the feature `inbox.core` or the client's `inbox`. */
 export function createInboxAccess(input: InboxAccessInput): InboxAccess | undefined {

@@ -8,6 +8,11 @@ Follow `docs/BLOCKS.md`: a folder under `packages/blocks/src/blocks/<type>/`, on
 `packages/blocks/src/standard.ts`, a feature key written as a string literal. Staff-only blocks
 go in `packages/blocks-staff`. Blocks get data only through the hooks of `@erp/blocks`.
 
+A block whose page can be opened from the menu names what it reads first, so that the read starts
+when the menu item is hovered: records in `data`, anything else by name in the optional `ahead`.
+The part of the data layer that owns the read offers that name (`offerAhead`,
+`packages/runtime/src/data/ahead.ts`), under the key and with the input of the block's hook.
+
 ## After adding or changing a block type
 
 Run `pnpm ai:catalogue` and commit `packages/server/src/ai/block-catalogue.json`, else `pnpm check`

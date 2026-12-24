@@ -181,13 +181,15 @@ export function createSending(layer: InboxLayer) {
     if (find(leadId, commandId)) {
       const sent = item;
       // The message first, then the end of the attempt: neither is missing for a moment.
-      await changePages<InboxMessageItem>(client, inboxTimelineKey(tenantId, leadId), (items) =>
-        withItem(items, sent, layer.order),
+      await changePages<InboxMessageItem>(
+        client,
+        inboxTimelineKey(tenantId, userId, leadId),
+        (items) => withItem(items, sent, layer.order),
       );
       end(leadId, commandId);
       await unread(leadId);
     }
-    void client.invalidateQueries({ queryKey: inboxLeadKey(tenantId, leadId) });
+    void client.invalidateQueries({ queryKey: inboxLeadKey(tenantId, userId, leadId) });
     layer.rereadOptions();
     return { result: 'sent' };
   };
@@ -202,8 +204,10 @@ export function createSending(layer: InboxLayer) {
     try {
       const { found } = await layer.search(leadId, isIt, Date.parse(layer.order.at(shown)));
       if (!found) return;
-      await changePages<InboxMessageItem>(client, inboxTimelineKey(tenantId, leadId), (items) =>
-        items.map((i) => (isIt(i) ? found : i)),
+      await changePages<InboxMessageItem>(
+        client,
+        inboxTimelineKey(tenantId, userId, leadId),
+        (items) => items.map((i) => (isIt(i) ? found : i)),
       );
     } catch {
       // What is shown stays; the polling goes on.
@@ -259,8 +263,8 @@ export function createSending(layer: InboxLayer) {
 
     async retry(leadId: string, messageId: string): Promise<void> {
       const name = `inbox.retry.${messageId}`;
-      const timelineKey = inboxTimelineKey(tenantId, leadId);
-      await once(client, name, async () => {
+      const timelineKey = inboxTimelineKey(tenantId, userId, leadId);
+      await once(client, `${tenantId} ${userId} ${name}`, async () => {
         let state = 'queued';
         try {
           const answer = await repeated(

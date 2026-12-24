@@ -18,10 +18,11 @@ import {
 import type { RecordRow } from '@erp/records/model';
 import { type QueryKey, type UseQueryOptions, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import type { AheadInput } from '../ahead.ts';
 import { feedPolling } from '../cache.ts';
 import { RuntimeDataError } from '../errors.ts';
 import type { FeedAnswer } from '../feed.ts';
-import type { InboxAccessInput, InboxApi } from '../inbox.ts';
+import type { InboxApi } from '../inbox.ts';
 import {
   inboxFilesKey,
   inboxLeadKey,
@@ -38,11 +39,14 @@ import { feedNames, orForget, QUIET, useFeedChange } from '../live/newest-page.t
 import { createChanges } from './changes.ts';
 import { createDrafts } from './drafts.ts';
 import { createLayer, INBOX_TIMELINE_PAGE, type InboxTypes, NO_DRAFT } from './layer.ts';
-import { type Page, type Pages, usePages } from './pages.ts';
+import { type Page, type Pages, readPagesAhead, usePages } from './pages.ts';
 import { createSending } from './sending.ts';
 
 /** Every member that does something; `createInboxAccess` offers those the tenant has. */
-type InboxMembers = Required<Omit<InboxAccess, 'ai' | 'files' | 'mayCustomize'>>;
+type InboxMembers = Required<Omit<InboxAccess, 'ai' | 'files' | 'mayCustomize'>> & {
+  /** Reads the list as the member left it ahead of its drawing; never rejects. */
+  readLeads(staleTime: number): Promise<void>;
+};
 
 /** Rows of a page of the list, and of the conversations (the store's most). */
 const INBOX_LEADS_PAGE = 25;
@@ -93,7 +97,7 @@ function showsChange(page: Page<InboxMessageItem>, before: Pages<InboxMessageIte
   return page.items.some((i) => known.get(i.row.id) !== i.row.version);
 }
 
-export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }): InboxMembers {
+export function createInboxMembers(input: AheadInput & { inbox: InboxApi }): InboxMembers {
   const { api, client, tenantId, userId, inbox } = input;
   const files = api.files;
   const memory = memoryOf(client, tenantId, userId);
@@ -148,7 +152,9 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
   const unreadOf = (leadId: string, inboundAt: number): boolean | null => {
     let found: InboxLeadItem | undefined;
     let at = 0;
-    const lists = client.getQueryCache().findAll({ queryKey: [...inboxPrefix(tenantId), 'leads'] });
+    const lists = client
+      .getQueryCache()
+      .findAll({ queryKey: [...inboxPrefix(tenantId, userId), 'leads'] });
     for (const { queryKey, state } of lists) {
       if (queryKey.at(-1) !== 'pages' || state.dataUpdatedAt < at) continue;
       const items = (state.data as Pages<InboxLeadItem> | undefined)?.items;
@@ -169,23 +175,30 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
     return message && fieldId ? { typeId: message.typeId, recordId: messageId, fieldId } : null;
   };
 
+  const leadsOf = (filter: InboxLeadFilter) => ({
+    key: inboxLeadsKey(tenantId, userId, filter),
+    read: (cursor: string | undefined): Promise<Page<InboxLeadItem>> =>
+      inbox.leads.list({
+        filter: filter as Parameters<InboxApi['leads']['list']>[0]['filter'],
+        limit: INBOX_LEADS_PAGE,
+        ...(cursor ? { cursor } : {}),
+      }),
+    at: (item: InboxLeadItem) => item.lastMessageAt ?? '',
+    // The unread list is read from the leads' inbox state, whose order is its own.
+    ties: filter.unreadOnly ? ('desc' as const) : ('asc' as const),
+  });
+
   return {
+    readLeads: (staleTime) =>
+      readPagesAhead(client, leadsOf((memory.get<ListView>(LIST) ?? FIRST_VIEW).filter), staleTime),
+
     useLeads() {
       const types = useTypes();
       const view = useMemory<ListView>(memory, LIST) ?? FIRST_VIEW;
       const { filter, depth } = view;
       const { count, ...list } = usePages<InboxLeadItem>({
         tenantId,
-        key: inboxLeadsKey(tenantId, filter),
-        read: (cursor) =>
-          inbox.leads.list({
-            filter: filter as Parameters<InboxApi['leads']['list']>[0]['filter'],
-            limit: INBOX_LEADS_PAGE,
-            ...(cursor ? { cursor } : {}),
-          }),
-        at: (item) => item.lastMessageAt ?? '',
-        // The unread list is read from the leads' inbox state, whose order is its own.
-        ties: filter.unreadOnly ? 'desc' : 'asc',
+        ...leadsOf(filter),
         typeIds: [types.lead?.typeId, types.conversation?.typeId, types.message?.typeId],
       });
       const { hasMore, loadingMore, loadMore, error } = list;
@@ -209,7 +222,7 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
     useLead(leadId) {
       const typeId = useTypes().lead?.typeId;
       const { data, ...state } = useQuiet<RecordRow | null>(
-        [...inboxLeadKey(tenantId, leadId), 'row'],
+        [...inboxLeadKey(tenantId, userId, leadId), 'row'],
         typeId ? () => api.records.get({ typeId, id: leadId }) : null,
         (answer) => feedNames(answer, typeId, [leadId]),
       );
@@ -224,7 +237,7 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
       const { items, count, hasMore, loadingMore, loadMore, ...state } = usePages<InboxMessageItem>(
         {
           tenantId,
-          key: inboxTimelineKey(tenantId, leadId),
+          key: inboxTimelineKey(tenantId, userId, leadId),
           read: (cursor) =>
             inbox.leads.timeline({
               leadId,
@@ -238,8 +251,8 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
           onNewest(page, before) {
             // With the feed the changed rows are named, and each of these reads itself again.
             if (feedPolling(client) || !showsChange(page, before)) return;
-            void client.invalidateQueries({ queryKey: inboxLeadKey(tenantId, leadId) });
-            void client.invalidateQueries({ queryKey: inboxReplyKey(tenantId) });
+            void client.invalidateQueries({ queryKey: inboxLeadKey(tenantId, userId, leadId) });
+            void client.invalidateQueries({ queryKey: inboxReplyKey(tenantId, userId) });
           },
         },
       );
@@ -281,7 +294,7 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
       const lead = types.conversation?.field('lead');
       const last = types.conversation?.field('last_message_at');
       const { data, ...state } = useQuiet<InboxConversationItem[]>(
-        [...inboxLeadKey(tenantId, leadId), 'conversations'],
+        [...inboxLeadKey(tenantId, userId, leadId), 'conversations'],
         lead
           ? async () => {
               const items: InboxConversationItem[] = [];
@@ -317,7 +330,7 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
     useReplyOptions(conversationId) {
       const typeId = useTypes().conversation?.typeId;
       const { data, ...state } = useQuiet<InboxReplyOptions>(
-        [...inboxReplyKey(tenantId), conversationId],
+        [...inboxReplyKey(tenantId, userId), conversationId],
         conversationId !== null
           ? () => inbox.conversations.replyOptions({ id: conversationId })
           : null,
@@ -343,7 +356,7 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
       const known = useTypes();
       const input = messageId === null ? null : filesOf(messageId, known);
       const { data, ...state } = useQuiet<InboxFile[]>(
-        inboxFilesKey(tenantId, messageId),
+        inboxFilesKey(tenantId, userId, messageId),
         files && input ? async () => (await files.info(input)).files : null,
         () => false,
         {
@@ -356,7 +369,7 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
           refetchOnReconnect: ({ state }) => state.data === undefined,
         },
       );
-      useFileChecks(client, tenantId, files && input ? messageId : null);
+      useFileChecks(client, tenantId, userId, files && input ? messageId : null);
       return { ...state, files: data ?? NO_ITEMS };
     },
 

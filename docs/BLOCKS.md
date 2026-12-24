@@ -64,6 +64,9 @@ date-time type) holding an ISO instant with `Z` or an offset.
   `recordTypes` (the record types the user sees) is optional: callers that have them pass them
   (print does); a block that must type a value by its field (`calendar`) declares nothing
   without them.
+- `ahead(settings)` is optional: the names of the first reads that are no records (the inbox, the
+  meetings), offered by the data layer (HOWTO.md, "Add a block"); nothing is read for a
+  name nobody offers.
 - The component reads data only through the hooks of `@erp/blocks`: `useRecords` (pages,
   `hasMore`, `loadMore`), `useRecord`, `useTotals`, `useLabels`, `useAction`, `usePageScope`.
   No API client, no fetch, no TanStack Query.

@@ -11,6 +11,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { AHEAD } from '../ahead.ts';
 import { asked, type Refusal } from '../live/attempts.ts';
 import { orForget, QUIET, useFeedChange, useNewestPage } from '../live/newest-page.ts';
 
@@ -140,15 +141,17 @@ export async function takeNewest<T extends Item>(
   }
 }
 
-interface PagesInput<T extends Item> extends Order<T> {
-  tenantId: string;
+interface ReadInput<T extends Item> extends Order<T> {
   key: QueryKey;
   read(cursor: string | undefined): Promise<Page<T>>;
+  /** Called after a newest page was merged into rows loaded before. */
+  onNewest?(page: Page<T>, before: Pages<T>): void;
+}
+interface PagesInput<T extends Item> extends ReadInput<T> {
+  tenantId: string;
   typeIds: readonly (string | undefined)[];
   /** Whether an item is still on its way. */
   underWay?(item: T): boolean;
-  /** Called after a newest page was merged into rows loaded before. */
-  onNewest?(page: Page<T>, before: Pages<T>): void;
 }
 
 interface PagesState<T> {
@@ -172,13 +175,65 @@ const failedAgain = new WeakMap<object, number>();
 /** For an entry that is only filled from outside: nothing here fetches it. */
 const FILLED = { queryFn: skipToken, enabled: false, ...QUIET } as const;
 
+/** The entries of one list. */
+const entriesOf = (key: QueryKey) => ({
+  newestKey: [...key, 'newest'],
+  pagesKey: [...key, 'pages'],
+  olderKey: [...key, 'older'],
+});
+
+/**
+ * Reads the newest page and puts it into the loaded rows: with none loaded, further ones too while
+ * the pages hold no row.
+ */
+async function readNewest<T extends Item>(
+  client: QueryClient,
+  { key, read, onNewest, ...order }: ReadInput<T>,
+  signal: AbortSignal,
+): Promise<Page<T>> {
+  const { newestKey, pagesKey } = entriesOf(key);
+  const loaded = (): Pages<T> | undefined => client.getQueryData<Pages<T>>(pagesKey);
+  return orForget(client, [newestKey, pagesKey], signal, async () => {
+    let page = await asked(() => read(undefined));
+    for (let n = 1; n < EMPTY_PAGES_MAX && !signal.aborted; n += 1) {
+      const cursor = page.nextCursor;
+      if (loaded() || page.items.length > 0 || cursor === null) break;
+      page = await asked(() => read(cursor));
+    }
+    // An aborted read may be of the rights before: nothing of it is kept.
+    if (!signal.aborted) {
+      const before = loaded();
+      client.setQueryData<Pages<T>>(pagesKey, mergeNewest(before, page, order));
+      if (before) onNewest?.(page, before);
+    }
+    return page;
+  });
+}
+
+/**
+ * Reads the newest page of a list ahead of its first drawing, unless an answer is younger than
+ * `staleTime`. Never rejects. It ends at once when rows are loaded: those are drawn meanwhile.
+ */
+export async function readPagesAhead<T extends Item>(
+  client: QueryClient,
+  input: ReadInput<T>,
+  staleTime: number,
+): Promise<void> {
+  const { newestKey, pagesKey } = entriesOf(input.key);
+  const read = client.prefetchQuery({
+    queryKey: newestKey,
+    queryFn: ({ signal }) => readNewest(client, input, signal),
+    staleTime,
+    ...AHEAD,
+  });
+  if (client.getQueryData(pagesKey) === undefined) await read;
+}
+
 /** The rows of one list: the newest page polled, the others read once. */
 export function usePages<T extends Item>(input: PagesInput<T>): PagesState<T> {
-  const { tenantId, key, typeIds, underWay, onNewest } = input;
+  const { tenantId, key, typeIds, underWay } = input;
   const client = useQueryClient();
-  const newestKey = [...key, 'newest'];
-  const pagesKey = [...key, 'pages'];
-  const olderKey = [...key, 'older'];
+  const { newestKey, pagesKey, olderKey } = entriesOf(key);
   const loaded = (): Pages<T> | undefined => client.getQueryData<Pages<T>>(pagesKey);
   const put = (pages: Pages<T>): void => void client.setQueryData<Pages<T>>(pagesKey, pages);
   const read = (cursor?: string): Promise<Page<T>> => asked(() => input.read(cursor));
@@ -191,22 +246,8 @@ export function usePages<T extends Item>(input: PagesInput<T>): PagesState<T> {
     typeIds,
     underWay: (page) =>
       underWay ? page.items.flatMap((i) => (underWay(i) ? [i.row.id] : [])) : NONE,
-    read: (signal) => checked(signal, () => readNewest(signal)),
+    read: (signal) => readNewest(client, input, signal),
   });
-  const readNewest = async (signal: AbortSignal): Promise<Page<T>> => {
-    let page = await read();
-    for (let n = 1; n < EMPTY_PAGES_MAX && !signal.aborted; n += 1) {
-      if (loaded() || page.items.length > 0 || page.nextCursor === null) break;
-      page = await read(page.nextCursor);
-    }
-    // An aborted read may be of the rights before: nothing of it is kept.
-    if (!signal.aborted) {
-      const before = loaded();
-      put(mergeNewest(before, page, input));
-      if (before) onNewest?.(page, before);
-    }
-    return page;
-  };
   // Read here, so that the component is drawn again when new rights drop the page: its rows leave
   // the cache with it, and an entry nobody fetches tells nobody.
   const { data: top, error: topError } = newest;

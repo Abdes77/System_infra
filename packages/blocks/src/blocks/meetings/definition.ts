@@ -9,5 +9,7 @@ export const meetingsBlock = defineBlock<MeetingsSettings>({
   settings: meetingsSettings,
   migrate: (settings) => meetingsSettings.parse(settings),
   data: () => [],
+  // With `bookingId` it shows that one booking.
+  ahead: ({ bookingId }) => (bookingId ? [] : ['meetings.upcoming']),
   component: () => import('./Component.tsx'),
 });

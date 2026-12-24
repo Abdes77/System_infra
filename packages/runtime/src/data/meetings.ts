@@ -2,7 +2,7 @@
 // This file is in the shell of the app and says which members there are; what they do is
 // `meetings/access.ts`, loaded when a block first uses one.
 import type { MeetingRefusal, MeetingsAccess } from '@erp/blocks';
-import type { QueryClient } from '@tanstack/react-query';
+import { type AheadInput, offerAhead } from './ahead.ts';
 import { later } from './live/later.ts';
 import { browserTimeZone } from './print.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
@@ -10,13 +10,7 @@ import type { RuntimeApi } from './RuntimeDataProvider.tsx';
 /** The `schedule` procedures the runtime calls. */
 export type ScheduleApi = NonNullable<RuntimeApi['schedule']>;
 
-export interface MeetingsAccessInput {
-  api: RuntimeApi;
-  client: QueryClient;
-  tenantId: string;
-  userId: string;
-  /** The tenant's feature keys. */
-  features: readonly string[];
+export interface MeetingsAccessInput extends AheadInput {
   /** `me.grants.customize`: it chooses a sentence or a link, the server decides every right. */
   mayCustomize: boolean;
 }
@@ -24,6 +18,13 @@ export interface MeetingsAccessInput {
 const layer = later(() => import('./meetings/access.ts'));
 /** The answer of `book` when its layer could not be loaded: nothing was sent. */
 const refused = (error: MeetingRefusal) => ({ result: 'refused' as const, error });
+
+offerAhead('meetings.upcoming', async (input, staleTime) => {
+  const { schedule } = input.api;
+  if (schedule === undefined) return;
+  const { createMeetingsMembers } = await layer.load();
+  await createMeetingsMembers({ ...input, schedule }).readUpcoming(staleTime);
+});
 
 /** The meetings; undefined without the feature `schedule.core` or the client's `schedule`. */
 export function createMeetingsAccess(input: MeetingsAccessInput): MeetingsAccess | undefined {

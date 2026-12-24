@@ -885,7 +885,7 @@ describe('marking the lead read', () => {
       };
       mounted?.client.setQueryData(['inbox-list-probe'], null);
       const { inboxLeadsKey } = await import('../../src/data/keys.ts');
-      mounted?.client.setQueryData([...inboxLeadsKey('t1', {}), 'pages'], {
+      mounted?.client.setQueryData([...inboxLeadsKey('t1', 'u1', {}), 'pages'], {
         items: [item],
         nextCursor: null,
       });

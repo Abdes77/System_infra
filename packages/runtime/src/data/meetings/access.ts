@@ -15,6 +15,7 @@ import { addDays, fromLocal, localDate } from '@erp/formula/dates';
 import type { RecordRow } from '@erp/records/model';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
+import { AHEAD, type AheadInput } from '../ahead.ts';
 import { markFresh } from '../cache.ts';
 import { meetingsBookingKey, meetingsFreeKey, meetingsUpcomingKey, typeKey } from '../keys.ts';
 import { type Attempt, asked, attemptFor, once, type Refusal, repeated } from '../live/attempts.ts';
@@ -28,9 +29,12 @@ import {
   useFeedChange,
   useNewestPage,
 } from '../live/newest-page.ts';
-import type { MeetingsAccessInput, ScheduleApi } from '../meetings.ts';
+import type { ScheduleApi } from '../meetings.ts';
 
-type MeetingsMembers = Omit<MeetingsAccess, 'timeZoneOfMember' | 'mayCustomize'>;
+type MeetingsMembers = Omit<MeetingsAccess, 'timeZoneOfMember' | 'mayCustomize'> & {
+  /** Reads the coming meetings and the zone ahead of their drawing; never rejects. */
+  readUpcoming(staleTime: number): Promise<void>;
+};
 
 /** The most rows `schedule.bookings.upcoming` gives; it has no cursor. */
 const MEETINGS_UPCOMING_LIMIT = 100;
@@ -117,7 +121,7 @@ function inTimeOrder(spans: readonly Span[]): MeetingSlot[] {
 const AT_ONCE = { networkMode: 'always', refetchOnReconnect: true, ...QUIET } as const;
 
 export function createMeetingsMembers(
-  input: MeetingsAccessInput & { schedule: ScheduleApi },
+  input: AheadInput & { schedule: ScheduleApi },
 ): MeetingsMembers {
   const { api, client, tenantId, userId, schedule } = input;
   const memory = memoryOf(client, tenantId, userId);
@@ -141,23 +145,26 @@ export function createMeetingsMembers(
   /**
    * Only `slots` names the zone, so it is asked once, for one day, and kept. After a failed call it
    * is asked again when a page of the meetings is opened next, not by the page that was told so.
+   * All who ask at once get the one answer.
    */
-  const askZone = (): void => {
+  const askZone = (): Promise<void> => {
     memory.set<Zone>(ZONE, { timeZone: undefined });
-    schedule.slots({ days: 1 }).then(
-      (answer) => noteZone(answer.timeZone),
-      () => {
-        if (!memory.get<Zone>(ZONE)?.timeZone) memory.set<Zone>(ZONE, { timeZone: null });
-      },
+    return once(client, `zone ${tenantId} ${userId}`, () =>
+      schedule.slots({ days: 1 }).then(
+        (answer) => noteZone(answer.timeZone),
+        () => {
+          if (!memory.get<Zone>(ZONE)?.timeZone) memory.set<Zone>(ZONE, { timeZone: null });
+        },
+      ),
     );
   };
   function useZone(): Zone['timeZone'] {
     const zone = useMemory<Zone>(memory, ZONE);
     useEffect(() => {
-      if (memory.get<Zone>(ZONE)?.timeZone === null) askZone();
+      if (memory.get<Zone>(ZONE)?.timeZone === null) void askZone();
     }, []);
     useEffect(() => {
-      if (!memory.get<Zone>(ZONE)) askZone();
+      if (!memory.get<Zone>(ZONE)) void askZone();
     }, [zone]);
     return zone?.timeZone;
   }
@@ -167,11 +174,20 @@ export function createMeetingsMembers(
   const upcomingKey = meetingsUpcomingKey(tenantId, userId);
   const bookingKey = meetingsBookingKey(tenantId, userId);
   const freeKey = meetingsFreeKey(tenantId, userId);
-  const rereadBookings = () =>
-    Promise.all([
+  const readUpcoming = async (signal: AbortSignal): Promise<RecordRow[]> => {
+    const answer = await orForget(client, [upcomingKey], signal, () =>
+      asked(() => schedule.bookings.upcoming({ limit: MEETINGS_UPCOMING_LIMIT })),
+    );
+    return answer.rows as RecordRow[];
+  };
+  const rereadBookings = async () => {
+    // A first read under way may know nothing of the write, and an invalidation leaves it alone.
+    await client.cancelQueries({ queryKey: upcomingKey });
+    await Promise.all([
       client.invalidateQueries({ queryKey: upcomingKey }),
       client.invalidateQueries({ queryKey: bookingKey }),
     ]);
+  };
   /** Only a drawer that is open reads now; a closed one when it is opened. */
   const rereadFree = () => client.invalidateQueries({ queryKey: freeKey });
   /** A booking was made or cancelled: also the calendar over the records shows it. */
@@ -287,18 +303,27 @@ export function createMeetingsMembers(
   };
 
   return {
+    async readUpcoming(staleTime) {
+      const kept = memory.get<Zone>(ZONE);
+      // Also one that a pointer asked for just before: the block draws nothing without it.
+      const zone = kept && kept.timeZone !== undefined ? undefined : askZone();
+      const read = client.prefetchQuery({
+        queryKey: upcomingKey,
+        queryFn: ({ signal }) => readUpcoming(signal),
+        staleTime,
+        ...AHEAD,
+      });
+      await zone;
+      if (client.getQueryData(upcomingKey) === undefined) await read;
+    },
+
     useUpcoming() {
       const typeId = useTypeId();
       const zone = useZone();
       const query = useNewestPage<RecordRow[]>({
         tenantId,
         queryKey: upcomingKey,
-        read: async (signal) => {
-          const answer = await orForget(client, [upcomingKey], signal, () =>
-            asked(() => schedule.bookings.upcoming({ limit: MEETINGS_UPCOMING_LIMIT })),
-          );
-          return answer.rows as RecordRow[];
-        },
+        read: readUpcoming,
         typeIds: [typeId],
       });
       const error = query.error as Refusal | null;

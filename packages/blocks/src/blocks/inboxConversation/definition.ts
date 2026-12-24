@@ -11,6 +11,7 @@ export const inboxConversationBlock = defineBlock<InboxConversationSettings>({
   settings: inboxConversationSettings,
   migrate: (settings) => inboxConversationSettings.parse(settings),
   data: () => [],
+  ahead: () => ['inbox'],
   slots: ['subject'],
   events: ['conversation'],
   component: () => import('./Component.tsx'),

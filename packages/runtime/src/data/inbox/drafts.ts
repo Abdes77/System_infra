@@ -19,8 +19,8 @@ const mayHaveChanged = ({ code, refusal, noAnswer }: Refusal): boolean =>
 const isDraft = (item: InboxMessageItem): boolean => item.deliveryState?.state === 'draft';
 
 export function createDrafts(layer: InboxLayer) {
-  const { client, tenantId, inbox, fieldOf } = layer;
-  const keyOf = (leadId: string) => inboxTimelineKey(tenantId, leadId);
+  const { client, tenantId, userId, inbox, fieldOf } = layer;
+  const keyOf = (leadId: string) => inboxTimelineKey(tenantId, userId, leadId);
 
   /** The edited text went out: an edit that is still kept after a result did not. */
   const forgetEdit = (leadId: string, messageId: string, text: string | undefined): void => {

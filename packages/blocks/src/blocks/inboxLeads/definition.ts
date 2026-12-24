@@ -9,6 +9,7 @@ export const inboxLeadsBlock = defineBlock<InboxLeadsSettings>({
   settings: inboxLeadsSettings,
   migrate: (settings) => inboxLeadsSettings.parse(settings),
   data: () => [],
+  ahead: () => ['inbox.leads'],
   events: ['open'],
   component: () => import('./Component.tsx'),
 });

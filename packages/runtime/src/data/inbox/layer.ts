@@ -1,8 +1,9 @@
 // What the parts of the inbox layer share (TUI17): the client, what is kept in memory for each
 // lead, the record types of the page, and a lead's messages read beside the polling.
 import type { InboxAttempt, InboxDraft, InboxMessageItem, KeyedType } from '@erp/blocks';
-import type { QueryKey } from '@tanstack/react-query';
-import type { InboxAccessInput, InboxApi } from '../inbox.ts';
+import { hashKey, type QueryKey } from '@tanstack/react-query';
+import type { AheadInput } from '../ahead.ts';
+import type { InboxApi } from '../inbox.ts';
 import { inboxPrefix, inboxReplyKey, inboxTimelineKey } from '../keys.ts';
 import { asked } from '../live/attempts.ts';
 import { ATTEMPTS, askBeforeLeaving, DRAFT } from '../live/leaving.ts';
@@ -17,7 +18,7 @@ export type InboxTypes = Record<'lead' | 'conversation' | 'message', KeyedType |
 
 export const NO_DRAFT: InboxDraft = { text: '', conversationId: null, template: null, edits: {} };
 
-interface InboxLayerInput extends InboxAccessInput {
+interface InboxLayerInput extends AheadInput {
   inbox: InboxApi;
   memory: Memory;
   /** As the hook drawn last found them: a write is no hook and cannot ask the page. */
@@ -27,7 +28,7 @@ interface InboxLayerInput extends InboxAccessInput {
 export type InboxLayer = ReturnType<typeof createLayer>;
 
 export function createLayer(input: InboxLayerInput) {
-  const { client, tenantId, memory, inbox, types } = input;
+  const { client, tenantId, userId, memory, inbox, types } = input;
 
   /** The value of a field of a message by the field's key; undefined when it is hidden. */
   const fieldOf = ({ row }: InboxMessageItem, key: string): unknown =>
@@ -67,8 +68,10 @@ export function createLayer(input: InboxLayerInput) {
 
     /** The messages of a lead that are loaded, newest first. */
     loadedOf: (leadId: string): InboxMessageItem[] | undefined =>
-      client.getQueryData<Pages<InboxMessageItem>>([...inboxTimelineKey(tenantId, leadId), 'pages'])
-        ?.items,
+      client.getQueryData<Pages<InboxMessageItem>>([
+        ...inboxTimelineKey(tenantId, userId, leadId),
+        'pages',
+      ])?.items,
 
     /**
      * Reads a lead's messages from the top until one meets `isIt`, or they are older than `from`
@@ -90,7 +93,7 @@ export function createLayer(input: InboxLayerInput) {
           }),
         );
         if (cursor === null) {
-          await takeNewest(client, inboxTimelineKey(tenantId, leadId), page, order);
+          await takeNewest(client, inboxTimelineKey(tenantId, userId, leadId), page, order);
         }
         read.push(...page.items);
         const found = page.items.find(isIt);
@@ -102,13 +105,19 @@ export function createLayer(input: InboxLayerInput) {
     },
 
     /** The reply options are read again: the window, the hold of the AI. */
-    rereadOptions: (): void => void client.invalidateQueries({ queryKey: inboxReplyKey(tenantId) }),
+    rereadOptions: (): void =>
+      void client.invalidateQueries({ queryKey: inboxReplyKey(tenantId, userId) }),
 
-    /** The keys of the lists of leads that are loaded, one per filter. */
-    listKeys: (): QueryKey[] =>
-      client
+    /**
+     * The keys of the lists of leads, one per filter, that are loaded or on their way: one read
+     * ahead has no rows yet, and its answer may know nothing of a write.
+     */
+    listKeys: (): QueryKey[] => {
+      const keys = client
         .getQueryCache()
-        .findAll({ queryKey: [...inboxPrefix(tenantId), 'leads'] })
-        .flatMap(({ queryKey }) => (queryKey.at(-1) === 'pages' ? [queryKey.slice(0, -1)] : [])),
+        .findAll({ queryKey: [...inboxPrefix(tenantId, userId), 'leads'] })
+        .map(({ queryKey }) => queryKey.slice(0, -1));
+      return [...new Map(keys.map((key) => [hashKey(key), key])).values()];
+    },
   };
 }

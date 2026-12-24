@@ -32,6 +32,7 @@ import {
 import { rawKey, rawRows } from './fake-idb.ts';
 
 const TENANT = '0190f400-0000-7000-8000-00000000000a';
+const USER = '0190f400-0000-7000-8000-00000000000b';
 const PROFILE = `${TENANT}:0190f400-0000-7000-8000-00000000000b`;
 const STORE_ID = 'AAAAAAAAAAAAAAAAAAAAAA';
 const V = { permissionsVersion: 3, configVersion: 7 };
@@ -264,20 +265,25 @@ describe('persistQueries: what is written', () => {
     start();
     const message = { items: [{ row: row(DEAL, 'message-1', 1, { body: MARKER }) }] };
     const keys: QueryKey[] = [
-      [...inboxLeadsKey(TENANT, {}), 'newest'],
-      [...inboxLeadsKey(TENANT, { unreadOnly: true }), 'pages'],
-      [...inboxTimelineKey(TENANT, 'lead-1'), 'newest'],
-      [...inboxTimelineKey(TENANT, 'lead-1'), 'pages'],
-      [...inboxLeadKey(TENANT, 'lead-1'), 'row'],
-      [...inboxLeadKey(TENANT, 'lead-1'), 'conversations'],
-      [...inboxReplyKey(TENANT), 'conversation-1'],
-      [...inboxPrefix(TENANT), 'files', 'message-1'],
+      [...inboxLeadsKey(TENANT, USER, {}), 'newest'],
+      [...inboxLeadsKey(TENANT, USER, { unreadOnly: true }), 'pages'],
+      [...inboxTimelineKey(TENANT, USER, 'lead-1'), 'newest'],
+      [...inboxTimelineKey(TENANT, USER, 'lead-1'), 'pages'],
+      [...inboxLeadKey(TENANT, USER, 'lead-1'), 'row'],
+      [...inboxLeadKey(TENANT, USER, 'lead-1'), 'conversations'],
+      [...inboxReplyKey(TENANT, USER), 'conversation-1'],
+      [...inboxPrefix(TENANT, USER), 'files', 'message-1'],
       [...meetingsPrefix(TENANT), 'upcoming'],
     ];
     for (const queryKey of keys)
-      await client.fetchQuery({ queryKey, queryFn: async () => message });
+      await client.fetchQuery({
+        queryKey,
+        // The entry `row` holds a record as `records` does: only its key keeps it from the device.
+        queryFn: async () =>
+          queryKey.at(-1) === 'row' ? row(DEAL, 'lead-1', 1, { body: MARKER }) : message,
+      });
     // As a write puts it there, without a read.
-    client.setQueryData([...inboxTimelineKey(TENANT, 'lead-2'), 'pages'], message);
+    client.setQueryData([...inboxTimelineKey(TENANT, USER, 'lead-2'), 'pages'], message);
     await fetchRecord(DEAL, row(DEAL, 'deal-1'));
     await flush();
 
