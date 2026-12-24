@@ -33,7 +33,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Main branch only, as the jobs of ci.yml that hold a secret: a run by hand can name any branch,
+  # and that branch's code would be given the bucket's key and the address of the hosted database.
+  # A scheduled run is always one of the default branch.
   import:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:

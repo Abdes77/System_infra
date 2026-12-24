@@ -89,6 +89,23 @@ describe('workflow finder-catalogue', () => {
     expect(section('jobs').match(/^ {2}[\w-]+:$/gm)).toEqual(['  import:']);
   });
 
+  it('runs on main alone, as every job of ci.yml that holds a secret', () => {
+    // The condition is the job's, so on another branch no step runs, not even the check.
+    const main = "if: github.ref == 'refs/heads/main'";
+    const jobOf = (yaml: string) =>
+      yaml
+        .slice(yaml.indexOf('\njobs:\n'))
+        .split(/\n(?= {2}[\w-]+:\n)/)
+        .slice(1);
+    const holding = (yaml: string) => jobOf(yaml).filter((job) => job.includes('secrets.'));
+    expect(holding(code)).toHaveLength(1);
+    expect(holding(code)[0]).toContain(`\n    ${main}\n`);
+    expect(code.match(/^ {4}if:/gm)).toHaveLength(1);
+    const inCi = holding(read('.github/workflows/ci.yml'));
+    expect(inCi.length).toBeGreaterThan(0);
+    for (const job of inCi) expect(job).toContain(`\n    ${main}`);
+  });
+
   it('checks the secrets first, and every later step waits for that check', () => {
     expect(steps[0]).toContain('id: gate');
     expect(steps.length).toBeGreaterThan(1);
