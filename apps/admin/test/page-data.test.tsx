@@ -26,6 +26,9 @@ const CALLS = [
   'templates.get',
   'templates.versions',
   'billingPolicies.list',
+  'trials.offers.list',
+  'plans.list',
+  'limits.report',
 ] as const;
 type Call = (typeof CALLS)[number];
 
@@ -47,9 +50,15 @@ const fake = vi.hoisted(() => ({
 function fakeApi(): unknown {
   const groups: Record<string, Record<string, (input?: unknown) => Promise<unknown>>> = {};
   for (const name of CALLS) {
-    const [group, procedure] = name.split('.') as [string, string];
-    groups[group] ??= {};
-    groups[group][procedure] = async () => {
+    // `group.procedure`, or `group.part.procedure`.
+    const path = name.split('.');
+    const procedure = path.pop() as string;
+    let group = groups as unknown as Record<string, unknown>;
+    for (const part of path) {
+      group[part] ??= {};
+      group = group[part] as Record<string, unknown>;
+    }
+    group[procedure] = async () => {
       fake.counts[name] = (fake.counts[name] ?? 0) + 1;
       // An answer comes from the network: never in the same task as the call.
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -198,6 +207,41 @@ const ANSWERS: Record<Call, unknown> = {
       },
     ],
   },
+  'trials.offers.list': {
+    offers: [
+      {
+        id: 'o1',
+        scope: 'campaign',
+        code: 'spring-offer',
+        planKey: 'pro',
+        email: null,
+        days: 30,
+        cardRequired: false,
+        featuresOff: [],
+        limits: {},
+        maxUses: null,
+        uses: 0,
+        validUntil: null,
+        status: 'active',
+        createdBy: 'staff-1',
+        createdAt: '2026-01-02T03:04:05.000Z',
+        version: 'v1',
+      },
+    ],
+  },
+  'plans.list': { plans: [] },
+  'limits.report': {
+    rows: [
+      {
+        tenantId: 't1',
+        name: 'Globex Holdings',
+        planKey: 'pro',
+        key: 'records.count',
+        over: 12,
+        lastDay: '2026-01-02',
+      },
+    ],
+  },
 };
 
 const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as {
@@ -220,7 +264,8 @@ type Page = {
     | 'tenant-plan'
     | 'tenant-billing'
     | 'template'
-    | 'billing-policies';
+    | 'billing-policies'
+    | 'trials';
   path: string;
   /** The tab of the tenant page this entry opens after the page, if any. */
   tab?: 'plan' | 'billing';
@@ -259,7 +304,7 @@ const PAGES: Page[] = [
   {
     name: 'tenant',
     path: '/tenants/t1',
-    calls: ['tenants.get', 'overrides.get', 'tenants.plans'],
+    calls: ['tenants.get', 'overrides.get', 'plans.list'],
     failing: 'tenants.get',
     failedText: tx('tenant.notFound'),
     hasData: (host) => has(host, 'Globex Holdings'),
@@ -268,7 +313,7 @@ const PAGES: Page[] = [
     name: 'tenant-plan',
     path: '/tenants/t1',
     tab: 'plan',
-    calls: ['tenants.get', 'overrides.get', 'tenants.plans'],
+    calls: ['tenants.get', 'overrides.get', 'plans.list'],
     failing: 'overrides.get',
     failedText: tx('planTab.failed'),
     hasData: (host) => host.querySelector('[data-slot="plan-tab"]') !== null,
@@ -277,7 +322,7 @@ const PAGES: Page[] = [
     name: 'tenant-billing',
     path: '/tenants/t1',
     tab: 'billing',
-    calls: ['tenants.get', 'overrides.get', 'tenants.plans'],
+    calls: ['tenants.get', 'overrides.get', 'plans.list'],
     failing: 'overrides.get',
     failedText: tx('billingTab.failed'),
     hasData: (host) => host.querySelector('[data-slot="billing-tab"]') !== null,
@@ -298,6 +343,14 @@ const PAGES: Page[] = [
     failing: 'billingPolicies.list',
     failedText: tx('policiesPage.failed'),
     hasData: (host) => has(host, 'Standard terms'),
+  },
+  {
+    name: 'trials',
+    path: '/trials',
+    calls: ['trials.offers.list', 'plans.list'],
+    failing: 'trials.offers.list',
+    failedText: tx('trialsPage.failed'),
+    hasData: (host) => has(host, 'spring-offer'),
   },
 ];
 
@@ -591,6 +644,9 @@ describe('admin pages load their data before they show', () => {
     async (app, page) => {
       fake.failures = { [page.failing]: 'INTERNAL_SERVER_ERROR' };
       fake.counts = {};
+      // A first load: the plan tab keeps what an earlier entry read and only says that the
+      // newest values could not be loaded (tenant-plan.test.tsx holds that).
+      app.queryClient.removeQueries({ queryKey: ['tenants', 'overrides'] });
       await app.go(page.path);
       await vi.waitFor(() => expect(app.tenantsPage(), page.name).toBe(false));
       if (page.tab) await app.openTab(page.tab);
@@ -699,6 +755,50 @@ describe('admin pages load their data before they show', () => {
     }
     await app.home();
   });
+
+  it(
+    'the filters in the address of /trials reach its loader and its page through the router',
+    whole(async () => {
+      const app = await mountApp('/trials?scope=campaign&status=active&plan=pro');
+      await vi.waitFor(() => expect(has(app.host, 'spring-offer')).toBe(true));
+      await settle();
+      expect(app.router.state.location.search).toEqual({
+        scope: 'campaign',
+        status: 'active',
+        plan: 'pro',
+      });
+      const chosen = app.host.querySelectorAll('[data-filter] [aria-pressed="true"]');
+      expect([...chosen].map((el) => el.getAttribute('data-value'))).toEqual([
+        'campaign',
+        'active',
+        'pro',
+      ]);
+      // One call: the loader asked for exactly the list that the page draws.
+      expect(fake.counts['trials.offers.list']).toBe(1);
+    }),
+  );
+
+  it(
+    'the range in the address of /limits reaches its page through the router; a role without the right asks for nothing',
+    whole(async () => {
+      const as = (permissions: string[]) => (name: string) =>
+        name === 'staff.me' ? { ...ME, permissions } : ANSWERS[name as Call];
+      fake.answer = as(['tenants.read', 'usage.read']);
+      const app = await mountApp('/limits?days=30');
+      await vi.waitFor(() => expect(has(app.host, 'Globex Holdings')).toBe(true));
+      const chosen = app.host.querySelectorAll('[data-filter="days"] [aria-pressed="true"]');
+      expect([...chosen].map((el) => el.getAttribute('data-value'))).toEqual(['30']);
+      expect(app.host.querySelector('table a')?.getAttribute('href')).toBe('/tenants/t1?tab=plan');
+      expect(fake.counts['limits.report']).toBe(1);
+
+      fake.counts = {};
+      fake.answer = as(['tenants.read']);
+      const refused = await mountApp('/limits');
+      await vi.waitFor(() => expect(has(refused.host, tx('pageParts.notAllowed'))).toBe(true));
+      expect(refused.host.querySelector('a[href="/limits"]')).toBeNull();
+      expect(fake.counts['limits.report']).toBeUndefined();
+    }),
+  );
 
   walk('waits again for the data on a second visit', PAGES, async (app, page) => {
     await app.go(page.path);

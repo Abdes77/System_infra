@@ -2,7 +2,13 @@
 // knows has a name in `admin.limitNames` (the key with `_` for each dot: a dot would nest in the
 // catalog); any other key is shown as it is (the limits come from the data, board order 119).
 import { QUOTA_KEYS } from '@erp/api-contract';
-import { CONFIG_LIMIT_KEYS, DEFAULT_CONFIG_LIMITS, FAIR_USE } from '@erp/config';
+import {
+  CONFIG_LIMIT_KEYS,
+  configLimitsOf,
+  DEFAULT_CONFIG_LIMITS,
+  FAIR_USE,
+  fairUseOf,
+} from '@erp/config';
 import type { useTranslation } from '@erp/i18n';
 
 /** Roles per user without a value (`ROLES_PER_USER_DEFAULT`; a test compares the two). */
@@ -52,3 +58,53 @@ const DEFAULTS = new Map<string, number | null>([
 
 /** What holds where neither the plan nor an override sets the limit; null: nothing to say. */
 export const limitDefault = (key: string): number | null => DEFAULTS.get(key) ?? null;
+
+/** What a limit of 0 does: it does not block. */
+export type Zero = { kind: 'noLimit' } | { kind: 'default'; value: number };
+
+/**
+ * What 0 does for a key, asked of the code that reads it; null where that is not known here (the
+ * limit may well block at 0, so nothing is said). `limits.enforce` reads 0 as a value of its own.
+ */
+export function zeroMeaning(key: string): Zero | null {
+  const zero = { [key]: 0 };
+  for (const member of Object.keys(FAIR_USE) as (keyof typeof FAIR_USE)[]) {
+    if (FAIR_USE[member].key !== key) continue;
+    const read = fairUseOf(zero)[member];
+    if (read === null) return { kind: 'noLimit' };
+    return read === 0 ? null : { kind: 'default', value: read };
+  }
+  for (const member of Object.keys(CONFIG_LIMIT_KEYS) as (keyof typeof CONFIG_LIMIT_KEYS)[]) {
+    if (CONFIG_LIMIT_KEYS[member] === key) {
+      return { kind: 'default', value: configLimitsOf(zero)[member] };
+    }
+  }
+  // Read by `@erp/permissions`, which this app does not depend on: a positive number or this.
+  return key === 'roles.perUser' ? { kind: 'default', value: ROLES_PER_USER } : null;
+}
+
+/** The help line at the field of a limit's value; undefined where nothing is known of 0. */
+export function zeroHelp(
+  t: ReturnType<typeof useTranslation>['t'],
+  key: string,
+  number: Intl.NumberFormat,
+): string | undefined {
+  const zero = zeroMeaning(key);
+  if (!zero) return undefined;
+  return zero.kind === 'noLimit'
+    ? String(t('limitZero.helpNoLimit'))
+    : String(t('limitZero.helpDefault', { value: number.format(zero.value) }));
+}
+
+/** What stands for a value of 0 in a row; null: the 0 itself. */
+export function zeroValue(
+  t: ReturnType<typeof useTranslation>['t'],
+  key: string,
+  number: Intl.NumberFormat,
+): string | null {
+  const zero = zeroMeaning(key);
+  if (!zero) return null;
+  return zero.kind === 'noLimit'
+    ? String(t('limitZero.noLimit'))
+    : String(t('limitZero.default', { value: number.format(zero.value) }));
+}
