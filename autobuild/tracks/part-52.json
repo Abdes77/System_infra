@@ -94,7 +94,8 @@
    "part": 52,
    "name": "Agreements of every type filled from the sale with terms and exceptions, templates inherited by branch, filling of an uploaded PDF, and condition sheets per class of unit and country (B: 10.01, 10.02, 10.03)",
    "needs": [
-    "TIP8",
+    "TIP2",
+    "TIP14",
     "TUI01"
    ],
    "steps_estimate": 14,
@@ -211,7 +212,8 @@
    "part": 52,
    "name": "Enquiries from marketplaces in the inbox (B: 02.02, 08.05)",
    "needs": [
-    "TLST6"
+    "TLST6",
+    "TUI01"
    ],
    "steps_estimate": 7,
    "branch": "claude/final-build-tsal20",
@@ -234,7 +236,7 @@
    "name": "E-mail campaigns: groups by history, an editor, sending apart from other mail, results (B: 02.04)",
    "needs": [
     "TSAL15",
-    "TIP8"
+    "TIP2"
    ],
    "steps_estimate": 15,
    "branch": "claude/final-build-tsal7",
