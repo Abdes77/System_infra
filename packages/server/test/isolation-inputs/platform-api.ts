@@ -10,6 +10,8 @@ const FOREIGN: IdKind[] = ['memberRowId', 'invitationId', 'subscriptionId'];
 
 const HOUR = 3_600_000;
 const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
+/** The start of the current UTC hour. */
+const wholeHour = (): string => new Date(Math.floor(Date.now() / HOUR) * HOUR).toISOString();
 const k1Email = (): string => `k1.${newId().slice(-12)}@example.test`;
 /** The SHA-256 (hex) of a text, as OAuth states are stored. */
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
@@ -206,6 +208,30 @@ export const functions: PlatformInputs = {
   // The tenant's measured usage (migration 0620): like usage_add it takes a tenant id and trusts
   // the caller; an id of another kind or of tenant B names no row of A.
   usage_now: {
+    args: [{ type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN }],
+  },
+  // The hourly use of the API keys (T09AS01, migration 0901): like usage_add and usage_now each
+  // function takes a tenant id and trusts the caller (tenancy.md §3); an id of another kind names
+  // no tenant: the add is refused by the foreign key, the read answers no row and the prune deletes
+  // none. The key id is free inside the tenant: with B's id as A's key id the add writes A's row only.
+  api_key_usage_add: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId'] },
+      { type: 'timestamptz', value: () => wholeHour() },
+      { type: 'int', value: () => 1 },
+      { type: 'int', value: () => 0 },
+      { type: 'text', value: () => '192.0.2.1' },
+    ],
+  },
+  api_key_usage_of: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'timestamptz', value: () => later(-24 * HOUR) },
+      { type: 'timestamptz', value: () => later(HOUR) },
+    ],
+  },
+  api_key_usage_prune: {
     args: [{ type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN }],
   },
   funnel_track: {
@@ -1057,6 +1083,30 @@ export const functions: PlatformInputs = {
       { type: 'boolean', value: () => true },
     ],
   },
+  // A's tenant id with B's swapped in. It is no dry run, so the method is one no seeded session
+  // holds (`sso`): nothing of B (or of A) ends.
+  signin_sessions_end_method: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'sso' },
+    ],
+  },
+  // A dry run, as `signin_sessions_apply_policy`: it counts, and changes nothing even with B's
+  // tenant id.
+  signin_sessions_sso_required: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text[]', value: () => '{example.test}' },
+      { type: 'uuid', value: () => null },
+      { type: 'text[]', value: () => '{email-code}' },
+      { type: 'boolean', value: () => false },
+      { type: 'int', value: () => 3600 },
+      { type: 'int', value: () => null },
+      { type: 'int', value: () => 86400 },
+      { type: 'text', value: (t) => t.sessionToken },
+      { type: 'boolean', value: () => true },
+    ],
+  },
   signin_handoff_create: {
     args: [
       { type: 'uuid', value: (t) => t.ownerId },
@@ -1155,6 +1205,19 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
     trusted: ['tenantId'],
+  },
+  // Industry playbooks (TKNW2S02). A published playbook is platform data of no tenant, read by its
+  // segment: the segment `k1-<tenant id>` (a valid one) carries A's id, and with B's id in its
+  // place the call answers only the playbook of the segment so named, nothing of B's.
+  knowledge_playbook_published: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
   },
   // Calendly routes (TSCHS03b). The world plants for each tenant the route `test` /
   // `k1-sroute-<tenant id>` of a connection with the id of its record. With B's tenant id and A's

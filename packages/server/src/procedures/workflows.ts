@@ -6,7 +6,7 @@
 // `trigger_needs_type` and `missing_ref` at the paths `workflowRefs` gives, and the feature keys
 // the body needs that are off. It writes nothing.
 //
-// The caller's rights are their own in the published configuration (`publishedHolder`, the user of
+// The caller's rights are their own in the published configuration (`callerHolder`, the user of
 // `actor` and the roles they hold), never `ctx.policy`, which a preview header replaces. A record
 // type the caller cannot read and a field hidden from them are taken out of the draft schema
 // before anything is checked, so each is answered exactly as one that does not exist: in a
@@ -37,9 +37,7 @@ import {
   toSchemaView,
   workflowFormulaIssues,
 } from '@erp/config';
-import { holderAttributes, loadConfigInput } from '@erp/config/server';
 import { ForbiddenError, type Json, type TenantDb, ValidationError } from '@erp/db';
-import { grantsOf } from '@erp/permissions';
 import { getUserRoleIds } from '@erp/permissions/server';
 import { NotFoundError } from '@erp/records';
 import { effectivePolicy, type SchemaView } from '@erp/records/model';
@@ -53,9 +51,10 @@ import {
 } from '@erp/workflow';
 import { accessFor, PREVIEW_HEADER, previewOptions } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { callerHolder, NOBODY } from '../workflows/caller-holder.ts';
 import { workflowLimitsOf } from '../workflows/limits.ts';
 import { publishedConfig } from '../workflows/principal.ts';
-import { hiddenFor, type PublishHolder, publishedHolder } from '../workflows/publish-check.ts';
+import { hiddenFor, type PublishHolder } from '../workflows/publish-check.ts';
 import { textIn } from '../workflows/render.ts';
 import {
   cancelRun,
@@ -77,9 +76,6 @@ import { readOnlyPreview } from './preview-guard.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 type Hidden = (typeId: string, fieldId: string) => boolean;
-
-/** The rights of nobody: every type unreadable, every field hidden. */
-const NOBODY: PublishHolder = { policy: { types: {} }, grants: grantsOf([]) };
 
 /**
  * Not a field id (ids are UUIDs): `hidden(typeId, NO_FIELD)` is true exactly when the type cannot
@@ -556,17 +552,7 @@ export const workflows = {
     const found = await draftWithLayers(t.db);
     if (!found) throw (errors as unknown as Raise).NOT_FOUND?.();
     const draft: ConfigStack = { layers: found.layers, doc: found.draft.doc };
-    const userId = t.actor.userId;
-    const staff = t.actor.staffId !== null && t.actor.staffId !== undefined;
-    let holder: PublishHolder | null = staff ? null : NOBODY;
-    if (!staff && userId !== null && userId !== undefined) {
-      const published = await loadConfigInput(t.db.tenantId);
-      const stack: ConfigStack = { layers: published.layers, doc: published.doc };
-      // The holder's attributes through the process-wide cache, only when a live role of the
-      // published configuration names a role variable (design part 12, 2.8).
-      const attributes = await holderAttributes(published, t.db, userId);
-      holder = publishedHolder(stack, await getUserRoleIds(t.db, userId), userId, attributes);
-    }
+    const holder = await callerHolder(t);
     return workflowCheck({
       id: input.id,
       body: input.body,

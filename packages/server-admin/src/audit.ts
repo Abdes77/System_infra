@@ -17,6 +17,7 @@ import { newId } from '@erp/db/id';
 export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'staff.me',
   'staff.settingPresets.list',
+  'staff.playbooks.list',
   'staffRoles.list',
   'staffUsers.list',
   'tenants.list',
@@ -162,7 +163,8 @@ export const REDACTED = '[redacted]';
 /**
  * Top-level input fields an audit row records as set (`"[redacted]"`) but never with their value,
  * per procedure: a preset value of module settings may hold anything a setting declares, a request
- * to the builder help anything a person writes.
+ * to the builder help or to a playbook's research anything a person writes, and a playbook
+ * document stays in its own table.
  */
 export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.settingPresets.set': ['value'],
@@ -171,6 +173,8 @@ export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   // The content of a version is kept with the test alone, and so are the words of a tenant's test:
   // this log is on the platform's side. The row names the test by its id.
   'experiments.create': ['versions', 'goals', 'name', 'subject', 'key'],
+  'staff.playbooks.generate': ['description'],
+  'staff.playbooks.edit': ['document'],
 };
 
 /**

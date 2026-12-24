@@ -293,6 +293,13 @@ export interface SigninPolicyApply {
   /** Count only; change nothing. */
   dryRun: boolean;
 }
+/** The arguments of `signin_sessions_sso_required`: the policy of `apply_policy` plus who it ends. */
+export interface SigninSsoRequired extends SigninPolicyApply {
+  /** The email domains of the verified company domains, lower case. */
+  domains: string[];
+  /** The break-glass person: never ended. */
+  exemptUserId: string | null;
+}
 export interface UsageItem {
   tenantId: string;
   /** `YYYY-MM-DD` (UTC). */
@@ -311,6 +318,16 @@ export interface UsageNow {
   latestDay: string;
   /** The sum from the first UTC day of the current month. */
   monthSum: number;
+}
+/** The calls of one API key in one UTC hour, from `api_key_usage_of`. */
+export interface ApiKeyHour {
+  keyId: string;
+  /** The start of the hour. */
+  hour: Date;
+  calls: number;
+  errors: number;
+  /** At most five caller addresses, each of at most 64 characters, in the order first seen. */
+  addresses: string[];
 }
 export type FunnelEvent =
   | 'signup_started'
@@ -416,6 +433,18 @@ export interface PlatformApi {
    * would be with `dryRun`. `SIGNIN_POLICY_INVALID`.
    */
   signin_sessions_apply_policy(input: SigninPolicyApply): Promise<number>;
+  /**
+   * Ends the sessions of that tenant that hold `method` (a null `methods` read as `email-code`),
+   * support sessions excepted; the number ended. A null tenant or an empty method: 0.
+   */
+  signin_sessions_end_method(tenantId: string, method: string): Promise<number>;
+  /**
+   * The sessions of that tenant that `signin_sessions_apply_policy` with the same policy keeps,
+   * that hold no `sso`, and whose user's email domain (after the last `@`, lower case) is one of
+   * `domains`, except `keepToken` and `exemptUserId`: counted with `dryRun`, else ended. Disjoint
+   * from what `apply_policy` ends. `SIGNIN_POLICY_INVALID`.
+   */
+  signin_sessions_sso_required(input: SigninSsoRequired): Promise<number>;
   /** As `handoff_create`, plus the sign-in the hand-off carries. `TENANT_NOT_FOUND`. */
   signin_handoff_create(
     userId: string,
@@ -433,6 +462,26 @@ export interface PlatformApi {
    * names the tenant and has checked it (tenancy.md §3). An unknown tenant gives no row.
    */
   usage_now(tenantId: string): Promise<UsageNow[]>;
+  /**
+   * Adds the calls and errors of one key in one UTC hour, and its caller's address when one is
+   * given; the caller names the tenant and has checked it (tenancy.md §3). `INVALID_HOUR`,
+   * `INVALID_COUNT`.
+   */
+  api_key_usage_add(
+    tenantId: string,
+    keyId: string,
+    hour: Date,
+    calls: number,
+    errors: number,
+    address: string | null,
+  ): Promise<void>;
+  /**
+   * The tenant's key hours with `from <= hour < to`, by key and hour. `INVALID_RANGE` over 35
+   * days or when `to` is before `from`.
+   */
+  api_key_usage_of(tenantId: string, from: Date, to: Date): Promise<ApiKeyHour[]>;
+  /** Deletes at most 5,000 of the tenant's key hours older than 100 days; the number deleted. */
+  api_key_usage_prune(tenantId: string): Promise<number>;
   funnel_track(
     signupId: string | null,
     tenantId: string | null,
@@ -643,6 +692,11 @@ export interface PlatformApi {
    * `plan:<plan key>` from the tenant runtime.
    */
   module_setting_preset_name(tenantId: string): Promise<string | null>;
+  /**
+   * The published industry playbook of a segment (a trade): its version and document only; null
+   * when the segment has none. Platform data of no tenant, the same for every caller (TKNW2).
+   */
+  knowledge_playbook_published(segment: string): Promise<KnowledgePlaybookPublished | null>;
   /**
    * Claims a Calendly route key (`kind`, `externalId`) for the tenant's scheduling connection.
    * Held already by the same tenant and connection: nothing changes. `ROUTE_TAKEN` when another
@@ -873,6 +927,12 @@ export interface ModuleSettingPresetRow {
   value: Json;
 }
 
+/** What `knowledge_playbook_published` answers: the published version and its document. */
+export interface KnowledgePlaybookPublished {
+  version: number;
+  document: Json;
+}
+
 /** What `schedule_route_find` answers: the tenant and connection of a route key, nothing else. */
 export interface ScheduleRouteTarget {
   tenantId: string;
@@ -1030,7 +1090,10 @@ export type PlatformErrorCode =
   | 'USER_REQUIRED'
   | 'INVALID_DRAW'
   | 'INVALID_UNIT'
-  | 'TEST_TAKEN';
+  | 'TEST_TAKEN'
+  | 'INVALID_HOUR'
+  | 'INVALID_COUNT'
+  | 'INVALID_RANGE';
 
 // ---------- write path (tenancy.md §5) ----------
 

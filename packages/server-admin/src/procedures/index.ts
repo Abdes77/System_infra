@@ -58,6 +58,7 @@ import {
   overridesSetStage,
 } from './overrides.ts';
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
+import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
 import {
   rolloutsCancel,
@@ -127,6 +128,12 @@ export const implemented: Tree = {
       set: settingPresetsSet,
       remove: settingPresetsRemove,
       assign: settingPresetsAssign,
+    },
+    playbooks: {
+      list: playbooksList,
+      generate: playbooksGenerate,
+      publish: playbooksPublish,
+      edit: playbooksEdit,
     },
   },
   staffRoles: { list: staffRolesList, save: staffRolesSave, remove: staffRolesRemove },
