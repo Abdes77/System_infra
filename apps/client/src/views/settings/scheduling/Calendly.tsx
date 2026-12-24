@@ -21,14 +21,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@erp/ui';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, errorCode, queryClient } from '../../../api';
 import type { PageMe } from '../../../page-chunk';
-import { calendlyConnections, calendlyRefusalKey, mayListConnections } from './calendly-model';
+import {
+  calendlyConnections,
+  calendlyRefusalKey,
+  keyAfterRead,
+  mayListConnections,
+  type Wanted,
+} from './calendly-model';
 import { CONTROL, Section } from './fields';
-import { refusalTextKey } from './model';
 
 type CalendlyState = Awaited<ReturnType<typeof api.schedule.settings.get>>['calendly'];
 
@@ -39,28 +44,45 @@ export const connectionsQuery = () => ({
   queryFn: () => api.connections.list(),
 });
 
+const ROOT_ID = 'scheduling-calendly';
 const STATE_ID = 'scheduling-calendly-state';
 const NOTICE_ID = 'scheduling-calendly-notice';
+const DISCONNECT_ID = 'scheduling-calendly-disconnect';
+
+/** One change at a time, also over leaving the page and coming back while it is out. */
+const CHANGE = { mutationKey: ['schedule', 'calendly', 'change'] } as const;
 
 type Changed = { state: CalendlyState | null; failed: string | null };
 
 /**
- * One connect or disconnect. A refusal that names no cause (also a lost answer, a 5xx or a busy
- * workspace) reads the state first: what was wanted and holds counts as done.
+ * One connect or disconnect. A refusal that does not say how it stands (no answer, a 5xx, a busy
+ * workspace, connected already) reads the state first: what was wanted and holds counts as done.
  */
-async function change(run: () => Promise<CalendlyState>, wanted: boolean): Promise<Changed> {
+async function change(wanted: Wanted): Promise<Changed> {
   try {
-    return { state: await run(), failed: null };
+    const state =
+      wanted === null
+        ? await api.schedule.calendly.disconnect()
+        : await api.schedule.calendly.connect({ connectionId: wanted });
+    return { state, failed: null };
   } catch (error) {
-    const key = calendlyRefusalKey(error);
-    // Connected by somebody else: the state is read, so the section shows it.
-    const read =
-      key === null || errorCode(error) === 'CONFLICT'
-        ? await api.schedule.settings.get().catch(() => null)
-        : null;
-    const state = read?.calendly ?? null;
-    if (key !== null) return { state, failed: key };
-    return { state, failed: state?.connected === wanted ? null : refusalTextKey(errorCode(error)) };
+    const failed = calendlyRefusalKey(error, wanted);
+    if (failed === null) {
+      const state = await api.schedule.settings.get().then(
+        (read) => read.calendly,
+        () => null,
+      );
+      return { state, failed: keyAfterRead(error, wanted, state) };
+    }
+    if (wanted !== null && errorCode(error) === 'NOT_FOUND') {
+      const list = await api.connections.list().catch(() => null);
+      if (list) queryClient.setQueryData(CONNECTIONS_KEY, list);
+      // The connection is still there: it is the feature that was switched off meanwhile.
+      if (list?.items.some((c) => c.id === wanted)) {
+        return { state: null, failed: 'settings.calendly.error.feature_off' };
+      }
+    }
+    return { state: null, failed };
   }
 }
 
@@ -85,56 +107,65 @@ export function Calendly({
     queryClient,
   );
   const [chosen, setChosen] = useState('');
-  const [failed, setFailed] = useState<string | null>(null);
+  /**
+   * How the last change ended (`failed` is a catalog key), and the state it left. It is not shown
+   * once the state is another one: a later read, or somebody else's change.
+   */
+  const [ended, setEnded] = useState<{ failed: string | null; connected: boolean } | null>(null);
   const [asking, setAsking] = useState(false);
-  const [focusId, setFocusId] = useState<{ id: string } | null>(null);
-  /** Drops a second press at once, before the button is drawn as busy. */
-  const running = useRef(false);
-
-  useEffect(() => {
-    if (focusId) document.getElementById(focusId.id)?.focus();
-  }, [focusId]);
+  const [focusId, setFocusId] = useState<string | null>(null);
 
   const changing = useMutation(
     {
-      mutationFn: ({ connectionId }: { connectionId: string | null }) =>
-        connectionId === null
-          ? change(() => api.schedule.calendly.disconnect(), false)
-          : change(() => api.schedule.calendly.connect({ connectionId }), true),
-      onSuccess: (result) => {
-        if (result.state) onState(result.state);
-        setFailed(result.failed);
-        const gone = result.failed === 'settings.calendly.error.NOT_FOUND';
-        if (gone && listable) void listing.refetch();
-        setFocusId({ id: result.failed ? NOTICE_ID : STATE_ID });
-      },
-      onSettled: () => {
-        running.current = false;
+      ...CHANGE,
+      // Offline it is tried at once and says so; held back it would be sent after leaving.
+      networkMode: 'always',
+      mutationFn: change,
+      onSuccess: ({ state, failed }) => {
+        if (state) onState(state);
+        setEnded({ failed, connected: (state ?? calendly).connected });
+        setFocusId(failed ? NOTICE_ID : STATE_ID);
       },
     },
     queryClient,
   );
-  const busy = changing.isPending;
-  const run = (connectionId: string | null) => {
-    if (running.current) return;
-    running.current = true;
-    setFailed(null);
-    changing.mutate({ connectionId });
+  const busy = useIsMutating(CHANGE, queryClient) > 0;
+  const run = (wanted: Wanted) => {
+    // Asked of the client, so a second press is dropped before the button is drawn as busy.
+    if (queryClient.isMutating(CHANGE) > 0) return;
+    setEnded(null);
+    changing.mutate(wanted);
   };
+  const last = ended?.connected === calendly.connected ? ended : null;
+
+  // After every drawing until the state the change left is drawn, and its target with it.
+  useEffect(() => {
+    const target = focusId && (last || !ended) ? document.getElementById(focusId) : null;
+    if (!target) return;
+    setFocusId(null);
+    // The call is slow: a member who went on typing the hours meanwhile keeps the keyboard there.
+    const at = document.activeElement;
+    if (at && at !== document.body && !document.getElementById(ROOT_ID)?.contains(at)) return;
+    target.focus();
+  });
 
   const { active, inactive } = calendlyConnections(listing.data?.items ?? []);
   const selected = active.find((c) => c.id === chosen)?.id ?? active[0]?.id;
 
+  /** The last check that found it working (`syncedAt`), so not the one that failed since. */
   const checked = () => {
-    if (!calendly.syncedAt) return t('settings.calendly.neverChecked');
-    const at = new Date(calendly.syncedAt);
-    return t('settings.calendly.lastCheck', {
-      time: new Intl.DateTimeFormat(i18n.language, {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      }).format(at),
+    if (!calendly.syncedAt) {
+      return calendly.errorCode ? null : t('settings.calendly.neverChecked');
+    }
+    const time = new Intl.DateTimeFormat(i18n.language, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(new Date(calendly.syncedAt));
+    return t(calendly.errorCode ? 'settings.calendly.lastGood' : 'settings.calendly.lastCheck', {
+      time,
     });
   };
+  const checkedText = calendly.connected ? checked() : null;
 
   const toConnections = (label: string) => (
     <Link
@@ -160,7 +191,7 @@ export function Calendly({
               type="button"
               variant="outline"
               className="max-md:h-11"
-              onClick={() => void listing.refetch()}
+              onClick={() => void listing.refetch().then(() => setFocusId(ROOT_ID))}
             >
               {t('tryAgain')}
             </Button>
@@ -193,7 +224,7 @@ export function Calendly({
             </SelectTrigger>
             <SelectContent>
               {active.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
+                <SelectItem key={c.id} value={c.id} className="max-md:min-h-11">
                   {c.name}
                 </SelectItem>
               ))}
@@ -220,27 +251,31 @@ export function Calendly({
       title={t('settings.calendly.title')}
       intro={t('settings.calendly.intro')}
     >
-      <div className="flex flex-col items-start gap-2 text-sm">
-        {failed ? (
+      <div id={ROOT_ID} tabIndex={-1} className="flex flex-col items-start gap-2 text-sm">
+        {last?.failed ? (
           <Alert id={NOTICE_ID} tabIndex={-1} variant="destructive">
-            <AlertDescription>{t(failed)}</AlertDescription>
+            <AlertDescription>{t(last.failed)}</AlertDescription>
           </Alert>
         ) : null}
-        {/* Always drawn, so "Connected" is announced when it appears. */}
-        <div id={STATE_ID} tabIndex={-1} role="status" className="empty:hidden">
+        {/* Always there, also for a screen reader (`hidden` would take it away), so what appears
+            in it is announced. */}
+        <div id={STATE_ID} tabIndex={-1} role="status" className="empty:sr-only">
           {calendly.connected ? (
             <Badge variant="secondary" className="px-2 py-0.5 text-xs font-semibold">
               {t('settings.calendly.connected')}
             </Badge>
+          ) : last && !last.failed ? (
+            t('settings.calendly.disconnected')
           ) : null}
         </div>
         {calendly.connected ? (
           <>
-            <p className="text-muted-foreground">{checked()}</p>
+            {checkedText ? <p className="text-muted-foreground">{checkedText}</p> : null}
             {calendly.errorCode ? (
               <p className="text-[13px] text-destructive">{t('settings.calendly.lastError')}</p>
             ) : null}
             <Button
+              id={DISCONNECT_ID}
               type="button"
               variant="outline"
               className={`${CONTROL} aria-disabled:opacity-50`}
@@ -257,7 +292,14 @@ export function Calendly({
       </div>
 
       <Dialog open={asking} onOpenChange={setAsking}>
-        <DialogContent closeLabel={t('common:close')}>
+        <DialogContent
+          closeLabel={t('common:close')}
+          onCloseAutoFocus={(e) => {
+            // A dialog without a trigger of its own would leave the keyboard nowhere.
+            e.preventDefault();
+            (document.getElementById(DISCONNECT_ID) ?? document.getElementById(STATE_ID))?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{t('settings.calendly.disconnectTitle')}</DialogTitle>
             <DialogDescription>{t('settings.calendly.disconnectText')}</DialogDescription>

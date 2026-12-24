@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { scheduleRulesSchema } from '@erp/api-contract/schedule';
 import { I18nextProvider, initI18n } from '@erp/i18n';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import {
   createRootRoute,
   createRoute,
@@ -124,6 +124,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  onlineManager.setOnline(true);
   act(() => root.unmount());
   host.remove();
   document.body.innerHTML = '';
@@ -189,6 +190,10 @@ async function key(target: Element, name: string) {
   });
   await settle();
 }
+const goOnline = (online: boolean) =>
+  act(async () => {
+    onlineManager.setOnline(online);
+  });
 const connect = () => click(button(calendlyTexts.connect, section()));
 async function disconnect() {
   await click(button(calendlyTexts.disconnect, section()));
@@ -255,8 +260,11 @@ describe('when the section is there', () => {
     await act(async () => fail(refusal('INTERNAL_SERVER_ERROR')));
     await settle();
     expect(section().textContent).toContain(en.meetings.loadFailed);
-    await click(button(en.meetings.tryAgain, section()));
+    const again = button(en.meetings.tryAgain, section());
+    again.focus();
+    await click(again);
     expect(button(calendlyTexts.connect, section())).toBeDefined();
+    expect(document.activeElement?.id).toBe('scheduling-calendly');
   });
 });
 
@@ -293,9 +301,11 @@ describe('choosing a connection', () => {
     const trigger = section().querySelector('[data-slot="select-trigger"]') as HTMLElement;
     expect(trigger.textContent).toBe('Account c1');
     expect(section().querySelector('label')?.getAttribute('for')).toBe(trigger.id);
+    expect(trigger.className).toContain('max-md:data-[size=default]:h-11');
     await key(trigger, 'Enter');
     const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
     expect(options.map((o) => o.textContent)).toEqual(['Account c1', 'Account c2']);
+    for (const option of options) expect(option.className).toContain('max-md:min-h-11');
     await key(options[1] as HTMLElement, 'Enter');
     await connect();
     expect(stub.connect).toHaveBeenCalledWith({ connectionId: 'c2' });
@@ -373,8 +383,43 @@ describe('connecting', () => {
     stub.get.mockResolvedValue(settings({ calendly: connected({ connectionId: 'c9' }) }));
     await connect();
     expect(alertText()).toBe(calendlyTexts.error.schedule_calendly_connected);
+    expect(document.activeElement?.id).toBe('scheduling-calendly-notice');
     expect(state().textContent).toBe(calendlyTexts.connected);
     expect(button(calendlyTexts.disconnect, section())).toBeDefined();
+  });
+
+  it('is done when an earlier try without an answer had connected it', async () => {
+    stub.connect.mockRejectedValue(refusal('CONFLICT', { reason: 'schedule_calendly_connected' }));
+    await render();
+    stub.get.mockResolvedValue(settings({ calendly: connected() }));
+    await connect();
+    expect(alertText()).toBeUndefined();
+    expect(state().textContent).toBe(calendlyTexts.connected);
+  });
+
+  it('does not say it is connected when it was disconnected again meanwhile', async () => {
+    stub.connect.mockRejectedValue(refusal('CONFLICT', { reason: 'schedule_calendly_connected' }));
+    await render();
+    await connect();
+    expect(alertText()).toBe(calendlyTexts.error.general);
+    expect(button(calendlyTexts.connect, section())).toBeDefined();
+  });
+
+  it('after a lost answer does not take somebody else’s connection for its own', async () => {
+    stub.connect.mockRejectedValue(refusal('INTERNAL_SERVER_ERROR'));
+    await render();
+    stub.get.mockResolvedValue(settings({ calendly: connected({ connectionId: 'c9' }) }));
+    await connect();
+    expect(alertText()).toBe(calendlyTexts.error.schedule_calendly_connected);
+    expect(state().textContent).toBe(calendlyTexts.connected);
+  });
+
+  it('says it is the plan, not the connection, when the connection is still there', async () => {
+    stub.connect.mockRejectedValue(refusal('NOT_FOUND'));
+    await render();
+    await connect();
+    expect(calls('connections.list')).toBe(2);
+    expect(alertText()).toBe(calendlyTexts.error.feature_off);
   });
 
   it('reads the list again when the connection is gone', async () => {
@@ -431,7 +476,86 @@ describe('connecting', () => {
     await connect();
     expect(alertText()).toBe(en.meetings.error.no_answer);
     expect(button(calendlyTexts.connect, section())).toBeDefined();
+    // A later read shows it did connect: the words are no longer true.
+    stub.get.mockResolvedValue(settings({ calendly: connected() }));
+    await act(async () => queryClient.refetchQueries({ queryKey: ['schedule', 'settings'] }));
+    await settle();
+    expect(state().textContent).toBe(calendlyTexts.connected);
+    expect(alertText()).toBeUndefined();
   });
+
+  it('is tried at once offline, and nothing is sent later', async () => {
+    stub.connect.mockRejectedValue(new Error('offline'));
+    await render();
+    stub.get.mockRejectedValue(new Error('offline'));
+    await goOnline(false);
+    await connect();
+    expect(calls('schedule.calendly.connect')).toBe(1);
+    expect(alertText()).toBe(en.meetings.error.no_answer);
+    await goOnline(true);
+    await settle();
+    expect(calls('schedule.calendly.connect')).toBe(1);
+  });
+
+  it('leaves the keyboard with a member who went on typing the hours', async () => {
+    let done: (value: unknown) => void = () => {};
+    stub.connect.mockReturnValue(new Promise((resolve) => (done = resolve)));
+    await render();
+    await connect();
+    act(() => meetingMinutes().focus());
+    await act(async () => done(connected()));
+    await settle();
+    expect(state().textContent).toBe(calendlyTexts.connected);
+    expect(document.activeElement).toBe(meetingMinutes());
+  });
+
+  it('is still busy after leaving the page and coming back, and shows how it ended', async () => {
+    let done: (value: unknown) => void = () => {};
+    stub.connect.mockReturnValue(new Promise((resolve) => (done = resolve)));
+    await render();
+    await connect();
+    act(() => root.unmount());
+    root = createRoot(host);
+    await render();
+    const press = button(calendlyTexts.connect, section());
+    expect(press.getAttribute('aria-busy')).toBe('true');
+    await click(press);
+    expect(calls('schedule.calendly.connect')).toBe(1);
+    await act(async () => done(connected()));
+    await settle();
+    expect(state().textContent).toBe(calendlyTexts.connected);
+  });
+
+  for (const [name, start] of [
+    ['a save', () => click(button(texts.save))],
+    [
+      'a read',
+      async () => {
+        await act(async () => {
+          void queryClient.refetchQueries({ queryKey: ['schedule', 'settings'] });
+        });
+      },
+    ],
+  ] as const) {
+    it(`stays connected when ${name} that began before answers after it`, async () => {
+      await render();
+      let answer: (value: unknown) => void = () => {};
+      const late = new Promise((resolve) => (answer = resolve));
+      stub.set.mockReturnValue(late);
+      stub.get.mockReturnValue(late);
+      await start();
+      await connect();
+      expect(state().textContent).toBe(calendlyTexts.connected);
+      await act(async () => answer(settings({ version: 4 })));
+      await settle();
+      expect(state().textContent).toBe(calendlyTexts.connected);
+      // What a later read says counts again.
+      stub.get.mockResolvedValue(settings({ version: 4 }));
+      await act(async () => queryClient.refetchQueries({ queryKey: ['schedule', 'settings'] }));
+      await settle();
+      expect(button(calendlyTexts.connect, section())).toBeDefined();
+    });
+  }
 });
 
 describe('a connected account', () => {
@@ -445,15 +569,25 @@ describe('a connected account', () => {
       dateStyle: 'medium',
       timeStyle: 'short',
     }).format(new Date(syncedAt));
-    expect(section().textContent).toContain(`Last check: ${time}`);
+    // `syncedAt` is the last check that found it working, not the one that failed.
+    expect(section().textContent).toContain(`Last check that worked: ${time}`);
     expect(section().textContent).toContain(calendlyTexts.lastError);
     expect(section().textContent).not.toContain('http_401');
   });
 
   it('has no error line while the last check went well', async () => {
-    stub.get.mockResolvedValue(settings({ calendly: connected() }));
+    const syncedAt = '2026-12-20T10:30:00.000Z';
+    stub.get.mockResolvedValue(settings({ calendly: connected({ syncedAt }) }));
     await render();
+    expect(section().textContent).toContain('Last check: Dec 20, 2026');
     expect(section().textContent).not.toContain(calendlyTexts.lastError);
+  });
+
+  it('does not call an account whose first check failed not checked', async () => {
+    stub.get.mockResolvedValue(settings({ calendly: connected({ errorCode: 'http_401' }) }));
+    await render();
+    expect(section().textContent).toContain(calendlyTexts.lastError);
+    expect(section().textContent).not.toContain(calendlyTexts.neverChecked);
   });
 
   it('asks before it disconnects, and keeps it when the answer is no', async () => {
@@ -466,6 +600,7 @@ describe('a connected account', () => {
     expect(dialog()).toBeNull();
     expect(calls('schedule.calendly.disconnect')).toBe(0);
     expect(state().textContent).toBe(calendlyTexts.connected);
+    expect(document.activeElement).toBe(button(calendlyTexts.disconnect, section()));
   });
 
   it('disconnects when confirmed, and leaves the typed hours alone', async () => {
@@ -474,7 +609,10 @@ describe('a connected account', () => {
     await type(meetingMinutes(), '45');
     await disconnect();
     expect(calls('schedule.calendly.disconnect')).toBe(1);
-    expect(state().textContent).toBe('');
+    expect(state().textContent).toBe(calendlyTexts.disconnected);
+    expect(document.activeElement).toBe(state());
+    // Hidden while empty it could take no focus and would not be announced.
+    expect(state().className).not.toContain('hidden');
     expect(button(calendlyTexts.connect, section())).toBeDefined();
     expect(meetingMinutes().value).toBe('45');
     await click(button(texts.save));
@@ -508,7 +646,8 @@ describe('a connected account', () => {
     stub.get.mockResolvedValue(settings({ calendly: connected() }));
     await render();
     await disconnect();
-    expect(alertText()).toBe(calendlyTexts.error.NOT_FOUND);
+    // It names no connection, so none can be gone: the feature was switched off.
+    expect(alertText()).toBe(calendlyTexts.error.feature_off);
     expect(calls('connections.list')).toBe(0);
   });
 
@@ -529,5 +668,19 @@ describe('a connected account', () => {
     await disconnect();
     expect(alertText()).toBe(en.meetings.error.no_answer);
     expect(state().textContent).toBe(calendlyTexts.connected);
+  });
+
+  it('is tried at once offline, and nothing is sent later', async () => {
+    stub.disconnect.mockRejectedValue(new Error('offline'));
+    stub.get.mockResolvedValue(settings({ calendly: connected() }));
+    await render();
+    stub.get.mockRejectedValue(new Error('offline'));
+    await goOnline(false);
+    await disconnect();
+    expect(calls('schedule.calendly.disconnect')).toBe(1);
+    expect(alertText()).toBe(en.meetings.error.no_answer);
+    await goOnline(true);
+    await settle();
+    expect(calls('schedule.calendly.disconnect')).toBe(1);
   });
 });

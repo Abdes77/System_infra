@@ -46,7 +46,21 @@ import { TimeZoneField } from './scheduling/zone';
 type Settings = Awaited<ReturnType<typeof api.schedule.settings.get>>;
 
 const KEY = ['schedule', 'settings'] as const;
-const settingsQuery = () => ({ queryKey: KEY, queryFn: () => api.schedule.settings.get() });
+const settingsQuery = () => ({ queryKey: KEY, queryFn: getSettings });
+
+/** Counts the changes of the Calendly section (`cacheCalendly`). */
+let calendlyChanges = 0;
+/**
+ * An answer that holds the settings. When Calendly was connected or disconnected while it was
+ * under way, its Calendly part may be older than what the section shows, which is then kept.
+ */
+async function answered(ask: () => Promise<Settings>): Promise<Settings> {
+  const began = calendlyChanges;
+  const read = await ask();
+  const held = queryClient.getQueryData<Settings>(KEY);
+  return held && began !== calendlyChanges ? { ...read, calendly: held.calendly } : read;
+}
+const getSettings = () => answered(() => api.schedule.settings.get());
 
 /** The page's check, for the loader and the page alike. */
 const mayOpen = (me: PageMe): boolean =>
@@ -145,7 +159,7 @@ function useBottomBarHeight(): number {
 /** Keeps the cached settings no older than what was just read. */
 const cache = (read: Settings) => queryClient.setQueryData<Settings>(KEY, read);
 const readSettings = async (): Promise<Settings> => {
-  const read = await api.schedule.settings.get();
+  const read = await getSettings();
   cache(read);
   return read;
 };
@@ -172,13 +186,13 @@ async function save(
   mine: readonly string[],
 ): Promise<Saved> {
   try {
-    const read = await api.schedule.settings.set({ rules, expectedVersion });
+    const read = await answered(() => api.schedule.settings.set({ rules, expectedVersion }));
     cache(read);
     return { kind: 'saved', read };
   } catch (error) {
     const code = errorCode(error);
     if (code === 'CONFLICT') {
-      const read = await api.schedule.settings.get().catch(() => null);
+      const read = await getSettings().catch(() => null);
       if (read && sameRules(read.rules, rules)) {
         cache(read);
         return { kind: 'saved', read };
@@ -205,8 +219,10 @@ async function save(
 }
 
 /** Only the Calendly part changes: the rules and the version a save sends stay as they are. */
-const cacheCalendly = (calendly: Settings['calendly']) =>
+const cacheCalendly = (calendly: Settings['calendly']) => {
+  calendlyChanges += 1;
   queryClient.setQueryData<Settings>(KEY, (old) => old && { ...old, calendly });
+};
 
 function SchedulingForm({ me, settings }: { me: PageMe; settings: Settings }) {
   const { t } = useTranslation('meetings');
