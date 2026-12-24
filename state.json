@@ -42,7 +42,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T11:41:24.151Z",
+   "beat": "2026-12-24T11:41:49.557Z",
    "slots": 14,
    "read": 327
   }
@@ -575,11 +575,6 @@
    "by": "owner",
    "at": "2026-12-23T16:34:51.454Z"
   },
-  "part:50": {
-   "order": 61,
-   "by": "owner",
-   "at": "2026-12-23T16:34:51.454Z"
-  },
   "part:51": {
    "order": 61,
    "by": "owner",
@@ -650,14 +645,6 @@
    "chain": "d",
    "deploy": "five additive platform migrations 4030, 4031, 4032, 4033, 4034 (4032 and 4034 build an index concurrently, if not exists); no variable, no step by hand",
    "at": "2026-12-24T06:43:28.784Z"
-  },
-  {
-   "pr": 190,
-   "what": "design of part 50, inspection and preparation (TPREP1 to TPREP7, 97 steps): documents only; lands only after chain D's last reading of its newest repairs",
-   "branch": "claude/part-50-design-b",
-   "chain": "d",
-   "deploy": "nothing (documents only)",
-   "at": "2026-12-24T07:00:29.250Z"
   },
   {
    "pr": 194,
