@@ -173,6 +173,8 @@ export interface MountBlockOptions {
   vars?: Readonly<Record<string, ScopeValue>>;
   /** The node's actions by event, run as a page runs them. */
   on?: BlockNode['on'];
+  /** The query client of an earlier mount, for what is kept in memory beside its cache. */
+  client?: QueryClient;
 }
 
 export interface MountedBlock {
@@ -208,6 +210,7 @@ export async function mountBlock({
   access,
   vars: initial = {},
   on,
+  client: kept,
 }: MountBlockOptions): Promise<MountedBlock> {
   const registry = createRegistry();
   registerStandardBlocks(registry);
@@ -227,7 +230,7 @@ export async function mountBlock({
     me: { get: async () => ({ ...(await given.me.get()), features: [...features] }) },
   } as unknown as RuntimeApi;
   const recordTypes = templateRecordTypes(access);
-  const client = createRuntimeQueryClient();
+  const client = kept ?? createRuntimeQueryClient();
   const events: MountedBlock['events'] = [];
   const opened: MountedBlock['opened'] = [];
   // As `OpenPageProvider`: an undeclared variable is ignored, an equal value draws nothing anew.

@@ -245,7 +245,8 @@ describe('the three blocks before their data layers', () => {
       slot: 'inbox-leads-block',
       ns: 'inbox',
       feature: 'inbox.core',
-      client: { inbox: {} },
+      // The list is built (TUI17S06): it stays loading while its first read is under way.
+      client: { inbox: { leads: { list: () => new Promise(() => {}) } } },
       settings: {},
       gone: [{ lead: false }, { lead: { hide: ['last_message_at'] } }],
     },
