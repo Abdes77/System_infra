@@ -229,9 +229,11 @@ test.describe('on a phone', () => {
     await expect(messages.filter({ hasText: more })).toBeInViewport({ ratio: 1 });
     await expect(news).toHaveCount(0);
 
-    // Back to the list, and into the same lead again: it is drawn from what was kept, before the
-    // router puts the page to its top.
+    // Back to the list, and into the same lead again, from a list that is scrolled: it is drawn from
+    // what was kept, before the router puts the page to its top.
     await page.goBack();
+    await name.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
     await name.click();
     await expectAtEnd(more);
   });

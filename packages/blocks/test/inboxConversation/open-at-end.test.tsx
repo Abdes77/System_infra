@@ -119,6 +119,34 @@ it('is at the end again when the router puts the page to its top after the drawi
   expect(place.bottom).toBe(800);
 });
 
+it('goes to the end when it is drawn at once, while the page stands where the list was scrolled to', async () => {
+  vi.stubGlobal('scrollY', 268);
+  standsAt(-152, 1_044);
+  await draw(true);
+  expect(scrolled).toHaveBeenCalledTimes(1);
+  // The router puts the page to its top.
+  standsAt(116, 1_312);
+  window.dispatchEvent(new Event('scroll'));
+  expect(scrolled).toHaveBeenCalledTimes(2);
+  expect(place.bottom).toBe(800);
+});
+
+it('leaves the page where the member scrolled it while the conversation was read', async () => {
+  standsAt(116, 1_312);
+  await draw(false);
+  vi.stubGlobal('scrollY', 268);
+  standsAt(-152, 1_044);
+  await draw(true);
+  expect(scrolled).not.toHaveBeenCalled();
+});
+
+it('leaves a page with much above the conversation, also when the list was scrolled', async () => {
+  vi.stubGlobal('scrollY', 700);
+  standsAt(-100, 1_000);
+  await draw(true);
+  expect(scrolled).not.toHaveBeenCalled();
+});
+
 it('moves nothing any more after the page was scrolled back by its scroll bar', async () => {
   vi.spyOn(Date, 'now').mockReturnValue(5_000);
   standsAt(116, 1_200);

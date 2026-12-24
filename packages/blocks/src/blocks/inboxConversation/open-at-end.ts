@@ -14,15 +14,21 @@ const OPENING_MS = 1_000;
  * page to its top (after a conversation that was kept is drawn), until the member does something.
  * Only where the page opens with the conversation: it begins in the upper half of the
  * screen. A page with something else above it, or one that was scrolled meanwhile, stays as it is.
+ * One that was kept is drawn at once, while the browser still stands where the list was scrolled to:
+ * that is no scroll of this page, and the router undoes it.
  */
 export function useOpenAtEnd(ready: boolean): RefObject<HTMLElement | null> {
   const frame = useRef<HTMLElement>(null);
   const state = useRef<'waiting' | 'following' | 'done'>('waiting');
+  const isFirstDraw = useRef(true);
   useLayoutEffect(() => {
+    const atOnce = isFirstDraw.current;
+    isFirstDraw.current = false;
     const el = frame.current;
     if (!ready || !el || state.current === 'done') return;
     let { top } = el.getBoundingClientRect();
-    if (state.current === 'waiting' && (top < 0 || top >= window.innerHeight / 2)) {
+    const begins = atOnce && top < 0 ? top + window.scrollY : top;
+    if (state.current === 'waiting' && (begins < 0 || begins >= window.innerHeight / 2)) {
       state.current = 'done';
       return;
     }
