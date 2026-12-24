@@ -30,6 +30,7 @@
     "feed:reset": "tsx tools/db/feed-reset.mjs",
     "db:reporting": "tsx tools/db/reporting.mjs",
     "db:replica": "node tools/db/replica.mjs",
+    "db:create": "tsx tools/db/create.mjs",
     "db:databases": "tsx tools/db/databases.mjs",
     "db:versions": "tsx tools/db/versions.mjs",
     "secrets:key": "node tools/secrets/key.mjs",
