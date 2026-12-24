@@ -307,6 +307,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 11. Pull request 196, TVSP2, chain a. Deploy: nothing
 12. Pull request 197, TLFC, chain d. Deploy: platform migrations 3900, 3901, 3902 (additive) before the new app; new secret by name FINDER_IMPORT_DATABASE_URL besides FINDER_S3_BUCKET, FINDER_S3_ACCESS_KEY_ID, FINDER_S3_SECRET_ACCESS_KEY; role erp_finder_import made by SQL, then platform.finder_import_grants() as the migrator; canary object before the first run (HUMAN_TODO 39.TLFC-1)
 13. Pull request 199, bundle of TS9B (stored totals) and T20B (portal roles), chain a. Deploy: migration tenant/3200 (additive); no new variable, no start-up check
+14. Pull request 200, repair of chain C's Stripe Tax driver (T15P): amounts converted at the border for the thirteen currencies Stripe counts in hundredths (order 224 point 1); brings the shared packages/server/src/adapters/stripe-decimals.ts, byte for byte TUI08's 20f7fd2f8, chain c. Deploy: nothing: no migration, no variable, no start-up check; the tax provider stays off without its key
 
 ## Who builds what
 
@@ -397,7 +398,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - a: last heard from 2026-12-24T07:55Z, orders read 284 of 287; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 287; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-24T08:01Z, orders read 287 of 287; 12 places
+- c: last heard from 2026-12-24T08:06Z, orders read 287 of 287; 12 places
 - d: last heard from 2026-12-24T07:56Z, orders read 285 of 287; 14 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 287; marked away until 2026-12-24T21:00Z; 20 places
 
