@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TUI17S02b",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 4,
     "base": "661dda8e352fd6696cd2f0510c2eefeea9e56d9a",
-    "issued": true,
-    "issued_at": "2026-12-24T02:38:40Z"
+    "issued": false,
+    "issued_at": "2026-12-24T04:30:33Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TUI17S01": {
@@ -31,7 +33,7 @@
     },
     "TUI17S02b": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 4
     },
     "TUI17S03a": {
       "status": "todo",
@@ -150,5 +152,13 @@
     "TUI17S21"
   ],
   "watchdog": "trig_01RkinAwSuApVnLDa3TqX1TD",
-  "runner_started_at": "2026-12-23T21:15:31Z"
+  "runner_started_at": "2026-12-23T21:15:31Z",
+  "last_failure": {
+    "id": "TUI17S02b",
+    "phase": "build",
+    "attempt": 3,
+    "summary": "The agent changed files it must not touch: autobuild/plan.json; autobuild/steps/TUI17S02b.md; autobuild/steps/TUI17S04.md; autobuild/steps/TUI17S05.md; autobuild/steps/TUI17S18.md; autobuild/steps/TUI17S20.md; packages/blocks/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/config/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/contract (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); tools/contract-frozen.json (protected for this step: make the code satisfy these files instead of changing them); tools/contract-baseline.json (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/README.md (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); autobuild/archive (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them); playwright.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.perf.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.pwa.config.ts (protected for this step: make the code satisfy these files instead of changing them); packages/ui (protected for this step: make the code satisfy these files instead of changing them); apps/client/src/views/shell.tsx (protected for this step: make the code satisfy these files instead of changing them); packages/runtime/src/nav (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them); packages/config/src (protected for this step: make the code satisfy these files instead of changing them); templates (protected for this step: make the code satisfy these files instead of changing them); packages/formula (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-24T04:30:33Z"
+  }
 }

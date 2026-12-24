@@ -1089,7 +1089,10 @@
         "tabs": "Tabs",
         "button": "Button",
         "chat": "Chat",
-        "calendar": "Calendar"
+        "calendar": "Calendar",
+        "inboxLeads": "Inbox: leads",
+        "inboxConversation": "Inbox: conversation",
+        "meetings": "Meetings"
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
       "visual": {
@@ -3265,5 +3268,33 @@
   },
   "money": {
     "unknownEntity": "Unknown company"
+  },
+  "inbox": {
+    "loading": "Loading…",
+    "unavailable": "The inbox is not available here.",
+    "missingFields": "Something this view needs is not there. You may not see it, or it was changed.",
+    "settings": {
+      "inboxLeads": {
+        "label": "Label"
+      },
+      "inboxConversation": {
+        "leadId": "Lead",
+        "recordValue": "Record id",
+        "recordVar": "Page variable"
+      }
+    }
+  },
+  "meetings": {
+    "loading": "Loading…",
+    "unavailable": "Meetings are not available here.",
+    "missingFields": "Something this view needs is not there. You may not see it, or it was changed.",
+    "settings": {
+      "block": {
+        "label": "Label",
+        "bookingId": "Booking",
+        "recordValue": "Record id",
+        "recordVar": "Page variable"
+      }
+    }
   }
 }

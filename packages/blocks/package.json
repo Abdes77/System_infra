@@ -19,6 +19,7 @@
     "@erp/records": "workspace:*",
     "@erp/ui": "workspace:*",
     "@tanstack/react-table": "catalog:",
+    "lucide-react": "catalog:",
     "react": "catalog:",
     "react-querybuilder": "catalog:",
     "recharts": "catalog:",

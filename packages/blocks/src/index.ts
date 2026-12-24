@@ -14,6 +14,8 @@ export * from './contract.ts';
 export * from './fields/index.ts';
 export * from './hooks.ts';
 export { type KeyedType, keyedType, REQUIRED_FIELD_KEYS } from './inbox/keyed-type.ts';
+export * from './inbox.ts';
+export * from './meetings.ts';
 export * from './registry.ts';
 export { ShowOnlyContext } from './show-only.ts';
 export { registerStandardBlocks } from './standard.ts';

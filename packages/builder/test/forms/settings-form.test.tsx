@@ -76,6 +76,9 @@ const SAMPLES: Record<string, Settings> = {
     weekStart: 'locale',
     allowMove: true,
   },
+  inboxLeads: { label: { en: 'Inbox' } },
+  inboxConversation: { leadId: { var: 'page.lead' } },
+  meetings: { label: { en: 'Meetings' }, bookingId: { var: 'page.booking' } },
 };
 
 /** What a person does to one block's form, and the value the settings then hold. */
@@ -125,6 +128,18 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'View'), 'week');
     return (s) => s.view;
   },
+  inboxLeads: async (h) => {
+    await setValue(byLabel(h, 'Text in en'), 'Leads');
+    return (s) => s.label;
+  },
+  inboxConversation: async (h) => {
+    await setValue(byLabel(h, 'Page variable'), 'page.other');
+    return (s) => s.leadId;
+  },
+  meetings: async (h) => {
+    await setValue(byLabel(h, 'Page variable'), 'page.other');
+    return (s) => s.bookingId;
+  },
 };
 const EXPECTED: Record<string, unknown> = {
   list: 50,
@@ -138,6 +153,9 @@ const EXPECTED: Record<string, unknown> = {
   button: 'outline',
   chat: { en: 'Ask me' },
   calendar: 'week',
+  inboxLeads: { en: 'Leads' },
+  inboxConversation: { var: 'page.other' },
+  meetings: { var: 'page.other' },
 };
 
 interface Seen {

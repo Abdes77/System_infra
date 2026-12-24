@@ -69,6 +69,13 @@ export const timelineKey = (
   limit: number,
 ) => [...timelineRecordKey(tenantId, typeId, recordId), limit] as const;
 
+// The inbox (`inbox.*`) and the meetings (`schedule.*`): `['inbox', tenantId, ...]` and
+// `['meetings', tenantId, ...]`. Not under `records`, so the device copy never stores customers'
+// messages; the tenant is the second part, so the feed's `all` and `reset` reach them.
+export const inboxPrefix = (tenantId: string) => ['inbox', tenantId] as const;
+
+export const meetingsPrefix = (tenantId: string) => ['meetings', tenantId] as const;
+
 // Printing (`print.*`): `['print', tenantId, ...]`, so a tenant switch never reads the previous
 // tenant's templates, previews or files.
 export const printKey = (tenantId: string) => ['print', tenantId] as const;
