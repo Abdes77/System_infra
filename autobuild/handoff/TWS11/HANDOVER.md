@@ -4,7 +4,7 @@ Written 24 December 2026, 18:58 UTC. Branch `claude/final-build-tws11`; everythi
 
 ## Where it stands
 - Done, reviewed, pushed (13 of 27): S01a, S01c, S01, S01b, S02, S03, S04, S04z, S05a, S05b, S05d, S05c, S06. Last review commit 5bdc82cea.
-- Issued: S07b (build, attempt 1), a builder is on it. Its work is NOT on the branch until its gate has passed. If it is lost, build it again from its brief.
+- Issued: S07b (build, attempt 1), a builder is on it. Saved unfinished in ccaf32e80 (22:25 UTC): two full verifies red on its own 5 ms limit in `people.test.ts`; not gated, not reviewed. An open step's state is committed at least every hour (`git commit --only <its files>`, never `state.json`).
 - Last full `pnpm verify`: S06, exit 0 in 2,252 s, before its review (which changed `brand-pictures.ts`, the staff export and tests; the gate's checks ran on those). **S06: not yet proven by a full run after its review**; S07b's run proves it only when green on a pruned or rebuilt database.
 
 ## What comes next, in order
@@ -26,12 +26,12 @@ Written 24 December 2026, 18:58 UTC. Branch `claude/final-build-tws11`; everythi
 - Main was cc4631227 at 07:22. TKNW2 is in it and works in the same folder: compare the briefs from S09 on with it; is migration 4549 still free (S08)?
 - For each file that was in conflict read `git diff origin/main HEAD -- <file>` for lines removed from main's side: explain in the merge note or put back.
 - Keeper's repairs 3 (orders 334, 362, 365): when in main, the restore's hooks have a step `before`; move the knowledge hook's part there as the row in FINDINGS on that branch says, keep a test of both orders (TWS11-S05d-1), tell the chain session. Until then change nothing in `restore.ts`.
-- PR 184: a platform or auth table with `tenant_id`, `organization_id` or `reference_id` needs a line in `readFingerprint` or a reason in `NOT_COMPARED`. We add no such table.
+- PR 184: a platform or auth table with `tenant_id`, `organization_id` or `reference_id` needs a line in `readFingerprint` or a reason in `NOT_COMPARED`. Main 72a6fb265 has it: every table of ours that names a tenant, picture rows included, gets its entry at the merge.
 - `fingerprint` in `packages/server/test/isolation/world.ts` is main's, whole; add only our fixtures. `tools/contract-frozen.json`, the CONTRACT lines of `docs/DECISIONS.md` and every shared list keep both sides.
 - Tests that call audit or schedule procedures need `calendarBusy`; a fake that is closed gives the shared one back; `sender_proven` and `leadIsTheirs()` decide for a lead, never an e-mail address; sign-in mail goes through `afterAnswer()`.
 - The lint rule for floating promises holds everywhere: repair, never silence. `pnpm check` fails when a test named in `docs/security/findings.json` is gone.
 - Red on main, not ours: `tools/checks/report.mjs`, line `kpi:k1:selftest`. `sql-isolation.test.ts` over 5 s: do not touch, tell the chain session. `pnpm kpi:k1` only with `--gate`.
-- Main moved the tenant export to `packages/server-admin/src/lifecycle/export.ts`: carry over what S06's review added to the old `procedures/export.ts` (the bytes of `tenant.knowledge_images` as `knowledge_images/<id>`, hidden ones too, counted as files) with its case in `export-delete.test.ts`.
+- Main moved the tenant export to `packages/server-admin/src/lifecycle/export.ts`. After S06b nothing of ours is in the old file; take main's.
 
 ## Owed
 - TWS11-S06-1 and TWS11-S06-5 are OURS (ruling of 18:58 UTC, replaces the one of 18:57): step S06b, brief `TWS11S06b.md` beside this file; NOT in the plan yet. At the next pause (before the gate that closes S07b's review): copy it to `autobuild/steps/`, put the step before S07 (opus, high), take the procedure out of S10f (it becomes a screen only, with hide, show again and remove), and give S09c a line: a picture a person hid or removed after the point of a restore stays so.
