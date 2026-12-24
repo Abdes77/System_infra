@@ -1556,6 +1556,9 @@ importers:
       imapflow:
         specifier: 'catalog:'
         version: 2.12.2
+      jose:
+        specifier: 'catalog:'
+        version: 6.3.0
       libphonenumber-js:
         specifier: 'catalog:'
         version: 1.13.17
@@ -1605,15 +1608,15 @@ importers:
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@opentelemetry/api@1.10.0)(kysely@0.29.9)(pg@8.23.1)(postgres@4.2.0)
+      fast-check:
+        specifier: 'catalog:'
+        version: 5.0.1
       fflate:
         specifier: 'catalog:'
         version: 0.8.4
       imapkit:
         specifier: 'catalog:'
         version: 5.3.2(smtp-server@3.21.7)
-      jose:
-        specifier: 'catalog:'
-        version: 6.3.0
       smtp-server:
         specifier: 'catalog:'
         version: 3.21.7
@@ -1680,6 +1683,9 @@ importers:
       hono:
         specifier: 'catalog:'
         version: 4.13.23
+      jose:
+        specifier: 'catalog:'
+        version: 6.3.0
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -1764,6 +1770,9 @@ importers:
 
   packages/tax:
     devDependencies:
+      fast-check:
+        specifier: 'catalog:'
+        version: 5.0.1
       typescript:
         specifier: 'catalog:'
         version: 7.0.2

@@ -241,6 +241,21 @@ reason (`healthRouteWith(ping)` in `packages/server/src/routes/health.ts`, `Admi
 503 `{ ok: false, reason: 'database-unavailable' }` when the database does not answer. The
 uptime monitors read this route (section 15, "Nightly copies and recovery").
 
+**One JSON encoding.** Every connection the product opens itself (the platform pool behind
+`platformApi` and `authDb`, the tenant pools and reporting copies, the snapshot pools, the
+migration connection, the seeds, the standby commands and the test helpers) takes the types
+`JSON_TYPES` of `packages/db/src/json-types.ts`: a text given for a `json` or `jsonb` parameter is
+sent as the JSON text it is, any other value is encoded once. So `$1`, `$1::jsonb` and
+`$1::text::jsonb` store the same for `JSON.stringify(x)`, and a text that is no JSON is refused by
+the database; to store a JSON string, pass `JSON.stringify(text)`. The driver's default would
+encode the text again and store a JSON string. The check `json-types`
+(`tools/checks/json-types.mjs`) refuses a `postgres(` call without the types, with a short list of
+tools that send no JSON; `packages/db/test/json-encoding.test.ts` holds what each kind of
+connection stores. pg-boss opens its own connections with another driver, which also sends a text
+as it is. Rows that staff saved before (`platform.plans.description`,
+`platform.trial_offers.limits`) may still hold a JSON string: `plans_public` and `billing_state` of
+`platformApi` and the staff readers accept both forms until those rows are repaired.
+
 Grants: the first migration of each kind revokes the default `EXECUTE` on functions from
 `PUBLIC`; functions are granted by name. Default privileges give both app roles
 `SELECT, INSERT, UPDATE, DELETE` on new tables of `tenant` and `erp_admin` the same on new
@@ -1255,7 +1270,8 @@ exports by name, never `export *`, seventeen values and ten types: the values ar
 Track T15J adds three values and six types to that list: the values are `determineSaleTax`,
 `nexusPeriod` and `nexusStatus`; the types are `SaleTaxInput`, `SaleTaxResult`, `NexusRuleInput`,
 `NexusPeriodKind`, `NexusRange` and `NexusTotal`. That makes twenty values in all while `starter.ts`
-exists (T15K removes it). `determine.ts` and `calculate.ts` are unchanged. The callers will be T15I
+exists (T15K removes it). The repair of 24 December 2026 adds the types `ServicePlace` and `TaxWarning`.
+In track T15J `determine.ts` and `calculate.ts` were unchanged. The callers will be T15I
 (invoices), T15U (the US pack and its provider) and T15N (the nexus reading); none of them is built
 yet, so the app does not use the new code.
 
@@ -1297,8 +1313,14 @@ yet, so the app does not use the new code.
   `vat_number_invalid`); a missing or same buyer country is domestic; two different member states
   with a buyer number (refused as `vat_number_invalid` when it carries the seller's own prefix or
   `vatValid` is `false`, `vat_number_unchecked` unless it is `true`) give `K` (goods) or `AE`
-  (services) from `find` on the seller's country, else `no_code_for_category`; without a number the seller's code, or with an `oss` registration the
-  buyer country's code of the same rate class (`no_code_for_country`); a buyer outside the EU gets
+  (services) from `find` on the seller's country, else `no_code_for_category`; without a number the seller's code, or, for goods and for a service with `servicePlace: 'customer'`,
+  with an `oss` registration the buyer country's code of the same rate class (`no_code_for_country`).
+  `servicePlace` is optional and `supplier` when absent: a general service to a consumer abroad keeps
+  the seller's code. An answer of this rule may carry `warnings`, a list that is absent when empty:
+  `rate_class_from_other_country` (every `oss` answer), `local_registration_not_used` (the seller has a
+  `vat` registration in the buyer's country) and `no_oss_registration` (a service taxed at the customer
+  with the line's own code, for want of an `oss` registration); in a `domestic` answer the last two are
+  left out when the chosen code is one of the buyer's country and the seller is registered there; a buyer outside the EU gets
   `G` (goods), `O` (services with any VAT number text) or the seller's code. Northern Ireland (`XI`)
   is EU for goods only; only `vatValid === true` counts as valid; a malformed country throws
   `RangeError`, a missing part of the input `TypeError`; the input is never changed.
@@ -1317,8 +1339,8 @@ yet, so the app does not use the new code.
   blank, a blank tax class is refused, `regionHasSalesTax` must be given for a US region, the
   registrations follow the check of `1501_tax_registrations.sql` and a hole in them is a
   `TypeError`). Regime `eu_vat` goes through `determineTax` unchanged (the seller's registrations
-  without `us_sales_tax`, the buyer's country and number, `item.supply`) and its answer becomes
-  `engine: 'pack'`; the tax class, region, postal code and flag change nothing there. Regime
+  without `us_sales_tax`, the buyer's country and number, `item.supply`, `item.servicePlace`) and its
+  answer, warnings included, becomes `engine: 'pack'`; the tax class, region, postal code and flag change nothing there. Regime
   `us_sales_tax` decides in this order: a seller outside the US is `regime_not_supported`; a buyer
   country `null` counts as `US`; a buyer abroad is `us_export` (engine `none`), except a digital class
   sold to an EU consumer (no number, or `vatValid: false`), which is `regime_not_supported`; a US
@@ -1328,8 +1350,8 @@ yet, so the app does not use the new code.
   the tax. Every `none` answer carries `US_NT`, the pack's "no tax collected" code, read through
   `find('US', { category: 'O' })` (`null` when absent). `US_DIGITAL_TAX_CLASSES` is
   `electronically_supplied_services`, `software_as_a_service` and `digital_goods`, the ids the US pack
-  must use. `DetermineReason` and `DetermineIssue` are derived from `DetermineResult` so
-  `determine.ts` stays unchanged; `checkSaleInput` and `US_DIGITAL_TAX_CLASSES` are exported from the
+  must use. `DetermineReason` and `DetermineIssue` are derived from `DetermineResult`, so
+  they follow `determine.ts`; `checkSaleInput` and `US_DIGITAL_TAX_CLASSES` are exported from the
   file for tests only. The caller passes the registrations valid on the tax day and sets the supply
   from the pack's tax class.
 - `nexus.ts` (track T15J): `NexusRuleInput`, `NexusPeriodKind`, `NexusRange`, `NexusTotal`,
@@ -4235,6 +4257,7 @@ index exports `checkUrl`, `validatePolicy`, `isPrivateName`, `hostMatches`, `add
 6. Limits: request body 262 144 bytes, response 1 048 576 bytes by default, timeout 10 000 ms by
    default (at most 15 000), whole call under one deadline. Codes: `body_too_large`,
    `response_too_large`, `timeout`, `connect_failed`, `tls`, `too_many_redirects`.
+   A policy may raise the request limit with `maxRequestBytes` (at most 6 291 456), which only the advertising transport sets (track TADH).
 7. The response (body and header values) is redacted for every injected secret in each form it
    can come back in: as sent (its UTF-8 bytes and, for a header value, its single bytes),
    `encodeURI`, `encodeURIComponent`, escaped as a JSON string (also with `\/`) and, for a value
@@ -10382,6 +10405,7 @@ Track T15P (design `docs/design/part-15.md`, R4; Q15.120 to Q15.125) built the o
 - `tax-provider.ts`: the contract, the input checks, `reversedLineTax`, `normalizeTaxRate` and the pure rule `taxProviderChoice`.
 - `tax-provider-fake.ts` with `fixtures/tax-provider-fake.json`: the fake driver and its invented fixture.
 - `tax-provider-stripe.ts`: the Stripe Tax driver.
+- `stripe-decimals.ts`: how many decimals Stripe's amounts have per currency, and the conversions `toStripe` and `fromStripe`; written so that billing and the staff credits can use it too (TUI08 and the keeper take them over).
 - `tax-provider-choice.ts`: `taxProviderAdapter`, `assertTaxProviderConfig` and `setTaxProviderForTests`.
 - `tax-provider.type-cases.ts`: eight `@ts-expect-error` lines that pin the types.
 
@@ -10392,9 +10416,9 @@ Track T15P (design `docs/design/part-15.md`, R4; Q15.120 to Q15.125) built the o
 | `unavailable` | the provider cannot answer now: network, timeout, 401 (wrong or rotated platform key), 429, 5xx, 409, a body that is not JSON (`bad_json`), a missing or invalid key | retry later: the invoice stays a draft and T15U's job retries it; nothing is posted with a guessed rate |
 | `invalid_address` | the provider cannot place the address (Stripe `customer_tax_location_invalid`) | ask for a corrected address; retrying gives the same answer |
 | `not_registered` | the account does not collect tax where the address is (Stripe `stripe_tax_inactive` on a 4xx, or only `not_collecting` entries on a taxable line) | the tenant must register or switch Stripe Tax on; not retried |
-| `rejected` | the call or the answer is wrong for good: `bad_input`, `unreadable_answer` (JSON of the wrong shape), `reference_reused`, `already_reversed`, other 4xx | a fault to look at; retrying gives the same answer |
+| `rejected` | the call or the answer is wrong for good: `bad_input`, `unreadable_answer` (JSON of the wrong shape), `reference_reused`, `already_reversed`, an amount that cannot be converted exactly (`amount_not_exact`, `amount_out_of_range`, `amount_currency_unknown`), other 4xx | a fault to look at; retrying gives the same answer |
 
-The `detail` starts with a stable word (`bad_input`, `unreadable_answer`, `bad_json`, `key_missing`, `key_invalid`, `http_<status>`, `too_many_pages`, `egress_failed`, `fake_store_failed`, `reference_reused`), may add a ` (<type>/<code>)` suffix of short `[a-z_]` words from Stripe's error, and never holds an address, a key, an id or Stripe's message.
+The `detail` starts with a stable word (`bad_input`, `unreadable_answer`, `bad_json`, `key_missing`, `key_invalid`, `http_<status>`, `too_many_pages`, `egress_failed`, `fake_store_failed`, `reference_reused`, `amount_not_exact`, `amount_out_of_range`, `amount_currency_unknown`), may add a ` (<type>/<code>)` suffix of short `[a-z_]` words from Stripe's error, and never holds an address, a key, an id or Stripe's message.
 
 **Input checks.** Before any call each driver runs `taxAccountProblem`, `taxRequestProblem`, `taxRecordProblem` or `taxReverseProblem`; the first problem found gives `rejected` with `bad_input: <field> must be <rule>` (the field and the rule only). A request has 1 to `TAX_MAX_LINES` (100) lines. `normalizeTaxRate` turns a decimal percent into a canonical text ("06.50" to "6.5", above 100 refused). `reversedLineTax(lineTax, amount, lineAmount)` is the tax of a partial reversal: `lineTax x amount / lineAmount` rounded half away from zero (`roundHalfAway` of `@erp/money`), exact beyond 2^53; it throws a `RangeError` on a bad figure. The fake and the Stripe driver both use it.
 
@@ -10402,7 +10426,7 @@ The `detail` starts with a stable word (`bad_input`, `unreadable_answer`, `bad_j
 
 **The fake.** `fakeTaxProvider(opts)` serves local work and tests with no network. Its figures come from `fixtures/tax-provider-fake.json`, which says it is invented (CA, NY, WA, TX; no tax data): the state rate plus the county, city and district of the longest matching postal-code prefix, each entry's tax `amount x rate / 100` rounded half away from zero on BigInt. The store is a folder per account under `FAKE_TAX_DIR` (default `.tmp/tax-provider`) with `calc/`, `refs/` and `tx/`; a reference is claimed by an exclusive hard link, so repeats and races give one transaction id. Switches make it fail on purpose: the instance's `unavailable` and `unavailable_n`, and the folder's `switches.json` (`{ "unavailable": true }` or `{ "unavailable_n": 2 }`, one marker per failure under `.switches-used/`). Registrations are per account (`acct_fakeWestCoast01` collects in CA and WA, `acct_fakeEastCoast01` in NY; any other account collects in the fixture's `default` states); `not_registered` is decided on the address alone. The tax date must lie within 31 days either side of today (UTC); a calculation expires 90 days after it is made. `txcd_00000000` is nontaxable (the fixture refuses to load if it lists it as exempt). Every breakdown entry has `code` null and `region` the state code.
 
-**The Stripe driver.** `stripeTaxProvider(options)` (and `stripeTaxCalculator` for calculations only) makes three posts and two line-item reads, all through `egress` (the outgoing-call gate, policy without redirects), never through the `stripe` SDK: `POST /v1/tax/calculations`, `GET /v1/tax/calculations/{id}/line_items`, `POST /v1/tax/transactions/create_from_calculation`, `POST /v1/tax/transactions/create_reversal` and, for a partial reversal, `GET /v1/tax/transactions/{id}/line_items`. `STRIPE_TAX_API_KEY` is the platform's key and reaches the gate only as the secret `stripe_tax_key` (`Authorization: Bearer {{secret:stripe_tax_key}}`). The tenant's connected account goes only into the `Stripe-Account` header. `Idempotency-Key` is on the two transaction posts only: `erp-tax-record-<reference>` and `erp-tax-reverse-<reference>`; a calculation has no key and the line-item reads have none. `Stripe-Version` is `2026-11-18.endive`. Each call has a 10 s timeout, and a read follows at most 10 pages (`too_many_pages` is `unavailable`). The mapping: a 200 body is read field by field (safe integers, exact sums, tax at least 0), anything else in it is `unreadable_answer`; `tax_date` is sent as 12:00 UTC of the day; a line's `amount` is its total; a nontaxable line (`txcd_00000000`) is never `not_registered`; 400 `customer_tax_location_invalid` is `invalid_address`; 400 `idempotency_error` is `reference_reused`. A partial reversal reads the original transaction's lines first and sends the tax from `reversedLineTax`.
+**The Stripe driver.** `stripeTaxProvider(options)` (and `stripeTaxCalculator` for calculations only) makes three posts and three reads, all through `egress` (the outgoing-call gate, policy without redirects), never through the `stripe` SDK: `POST /v1/tax/calculations`, `GET /v1/tax/calculations/{id}/line_items`, `POST /v1/tax/transactions/create_from_calculation`, `POST /v1/tax/transactions/create_reversal` and, for a partial reversal, `GET /v1/tax/transactions/{id}/line_items` and `GET /v1/tax/transactions/{id}` (for its currency). `STRIPE_TAX_API_KEY` is the platform's key and reaches the gate only as the secret `stripe_tax_key` (`Authorization: Bearer {{secret:stripe_tax_key}}`). The tenant's connected account goes only into the `Stripe-Account` header. `Idempotency-Key` is on the two transaction posts only: `erp-tax-record-<reference>` and `erp-tax-reverse-<reference>`; a calculation has no key and the reads have none. `Stripe-Version` is `2026-11-18.endive`. Each call has a 10 s timeout, and a read follows at most 10 pages (`too_many_pages` is `unavailable`). The mapping: a 200 body is read field by field (safe integers, exact sums, tax at least 0), anything else in it is `unreadable_answer`; `tax_date` is sent as 12:00 UTC of the day; a line's `amount` is its total; a nontaxable line (`txcd_00000000`) is never `not_registered`; 400 `customer_tax_location_invalid` is `invalid_address`; 400 `idempotency_error` is `reference_reused`. A partial reversal reads the original transaction's lines and its currency first and sends the tax from `reversedLineTax`, computed in our minor units. Callers give and get our minor units; Stripe's amounts have two decimals in thirteen currencies that `@erp/money` keeps whole (HUF, IDR, COP and others), so amounts are converted on the way out and on the way in. One that cannot be converted exactly is `rejected`, never rounded: `amount_not_exact` (a tax of 7.25 HUF), `amount_out_of_range`, or `amount_currency_unknown` (CLF, IQD, IRR, KPW, LYD, SLL, SYP, UYI, UYW; no amount is sent). The fake driver knows none of these refusals.
 
 **What it logs.** Nothing. Neither driver writes a console line, an audit row or a call record of its own; the key, the address and the account appear in no detail, error or log (the leak test of `tax-provider-stripe.test.ts` checks this).
 
@@ -11178,3 +11202,90 @@ country has an entry in it only while its files are whole; `ready` is written on
 country was checked in the store. A release in use, or one that was and has its files, is refused. So a killed run is
 started again with the same command. `--clean` marks a release before it removes its files and keeps the one in
 use, the one in use before it and imports newer than the one in use.
+
+## The door to the advertising platforms (track TADH)
+
+`packages/server/src/advertising/transport/` is the one way a request that a platform's wire built (`packages/ads-wire-*`) leaves for that platform: Google, Meta, Microsoft, TikTok and LinkedIn (`amazon` is in the type and not built). Every key (`advertising.core`, `.google`, `.meta`, `.microsoft`, `.tiktok`, `.linkedin`, `.managed`) is off, no screen exists, and no request has reached a real platform.
+
+### The parts
+
+- `index.ts`: the doors `sendWire` and `sendWireAsPage`, the types `AccountRef`, `SendInput`, `SendAnswer`, and the exports below.
+- `connected.ts`: what every request has in common (features, stop, alarm, pacing, gate, one repeat after a `401`, cleaned answer) and the credential of a tenant's connection.
+- `managed.ts`: our manager's credential as a source, and `sendManager`.
+- `discovery.ts`: `sendDiscovery` (read only, a tenant's own connection, before an account row exists) and `signedInAccounts` (TikTok).
+- `page.ts`: Meta's Page calls, with the Page's token read for that one request.
+- `accounts.ts`: the second look at which accounts, objects and identities a finished request names.
+- `reach.ts`: what an account under our manager may ask at all, method and path per platform.
+- `reduces.ts`: whether a request can only reduce spending (a pause or a removal).
+- `request.ts`: the shape of a finished request (address, hosts, placeholders, body).
+- `secrets.ts`: the secret values of a request and every form they can come back in; cleaning of answers.
+- `pacing.ts`: pacing, stops and `noteRate`.
+- `platforms.ts`: per platform the connector, feature key, variables and host table; `platformAvailable`.
+- `managers.ts`: our manager credentials on the client side (open, seal, refresh, check); `managerOf`.
+- `managers-job.ts`: the cron entry `ads-managers`.
+- `fake.ts`: the stand-in for tests.
+- `wire-types.ts`: the wire types, byte for byte as the contract file has them.
+
+### The nine steps of `sendWire`
+
+Nothing is sent when a step fails. Never call a door inside a database transaction.
+
+1. Load the account with `account.load(db, account.id)`; else `no_account`.
+2. Features of the tenant: `advertising.core`, `advertising.<platform>`, and `advertising.managed` (managed) or `connectors.core` and `connectors.oauth` (connected); else `feature_off`. A request that `onlyReduces` proves to be a pause or a removal skips this step and no other.
+3. `platformAvailable` (else `not_available`), then the registered stop (else `platform_stopped`).
+4. The shape of the request (`request.ts`) and the account (`accountOf`, `objects`, `accounts.ts`, and for a managed row `reach.ts`); else `wrong_account` with an alarm, or a `TypeError` with a fixed text.
+5. The credential, chosen by the row's `origin` alone.
+6. Holds, then pacing; else `paced` with `retryAfterMs`. The stop is asked again right before the request leaves.
+7. The egress gate: 15 seconds, no redirect, hosts within our table.
+8. A `401`, once: read or refresh the credential and repeat steps 6 and 7; a refresh refused for good is `sign_in_again`.
+9. The answer is cleaned of every secret used and of `set-cookie`, and returned. No row is written.
+
+Sent or not: `answered` is every HTTP answer. `lost` (with the gate's code: `timeout`, `connect_failed`, `response_too_large`) may have arrived and must not be taken as unsent. `not_sent` did not leave. The transport repeats by itself only after a `401`.
+
+### Connected and managed
+
+- **Connected** (`origin: 'connected'`): the token of the tenant's own OAuth connection (`connectionId`); it sees what its owner may see.
+- **Managed** (`origin: 'managed'`, no `connectionId`): our manager's credential, which reaches every tenant's account. So the account check is all that keeps two tenants apart: the request must also stay below its own account (`reach.ts`), whatever it names beside the account needs `objects`, and `sendManager` takes only the fixed table of manager calls in `accounts.ts`.
+
+### The hand-over of a manager credential
+
+The staff side (admin API) cannot seal a box: it refuses to run with the sealing key. So `advertisingManagers.setCredential` (`advertising.money`) encrypts the value (JWE, `ECDH-ES+A256KW`, `A256GCM`) for `ADS_MANAGER_PUBLIC_KEY` and writes it to `inbox`; only the client side holds `ADS_MANAGER_PRIVATE_KEY`. The client side (`managers.ts`, job `ads-managers`) opens it under a lease, seals it as `box` with the tenant secrets' master key, and for Google, Microsoft and LinkedIn gets and keeps an access token. Meta and TikTok give one token without an end. Nobody reads a credential back: `advertisingManagers.list` shows state and times, never `box` or `inbox`. `advertisingManagers.check` asks; the client side checks.
+
+For track TADO (the staff screen "Manager accounts"): it calls `advertisingManagers.list`, `.setCredential` and `.check`. For track TADO too: where a Microsoft Advertising connection is added and signed in, the connections screen shows the text `connectors:microsoft_ads.secondFactor` (Microsoft asks for a second sign-in factor).
+
+### Tables and functions
+
+- Migration `4100_ads_pace.sql`: `platform.ads_pace`, `platform.ads_pace_tenants`, `platform.ads_holds` (stops) and `platform.ads_alarms`; `platform_api.ads_pace_take`, `ads_hold_get`, `ads_hold_put`, `ads_hold_clear`, `ads_alarm_note`. Alert rule `ads_wrong_account`.
+- Migration `4101_ads_managers.sql`: `platform.ads_managers`; `platform_api.ads_manager_get`, `ads_manager_lease`, `ads_manager_store`, `ads_manager_release`, `ads_manager_verified`; the two staff permissions `advertising.read` and `advertising.money`.
+
+The client role holds no privilege on these tables and reaches them only through the functions. The platform check lists of 4100 and 4101 are closed (`docs/DECISIONS.md`, order 82).
+
+### Pacing and stops
+
+Windows of one second, over all processes. A fifth of a platform's rate, rounded down and at least 1, is the most one tenant takes, and the same fifth is kept back for pauses (`priority: 'safety'`), which skips the tenant's share only:
+
+| Platform | Rate, also the limit for `safety` alone | Reserve | All normal calls | One tenant |
+| --- | --- | --- | --- | --- |
+| TikTok | 8 | 1 | 7 | 1 |
+| Google | 8 | 1 | 7 | 1 |
+| Microsoft | 5 | 1 | 4 | 1 |
+| LinkedIn | 5 | 1 | 4 | 1 |
+| Meta | 20 | 4 | 16 | 4 |
+
+A tenant with nothing used in the window may take a cost above its share; TikTok's ad creation (`cost: 2`) is 3 a second for the whole app. Meta also takes one change of one object in 30 seconds. `sendWire` waits up to 2 seconds for a slot.
+
+A stop holds per platform and account after HTTP `429` or `noteRate` (`retry-after`, else 60 seconds doubled to 30 minutes), and Meta's usage header above 80 % holds the account. Google's results (`datamanager.googleapis.com`) have their own pace key `<account>@datamanager`, so a stop of the results holds back no pause and the reverse. `noteRate` with `accountId: null` stops the whole platform, pauses included. `registerPlatformStop` (TADS) stops everything, `safety` included.
+
+### A pause at every billing stage
+
+`reduces.ts` lists the exact method, address, headers and body of the wires' `setStatus` pauses and removals. Such a request leaves whatever the plan or the billing stage is. A budget, a bid, an end day, Google's criteria of an ad group or campaign, the end of a Microsoft insertion order or Google account budget and Meta's `DELETED` keep the feature check.
+
+**Not solved:** a connected account whose token has run out cannot be paused once the plan has no advertising, because the refresh in `connectors/` asks for the features (TADH-F8 in `autobuild/FINDINGS.md`). A Google keyword and a Microsoft insertion order keep the feature check.
+
+### The fake
+
+`setFakeWire` (only with `APP_ENV=test`) replaces credential, pacing and gate, and nothing before them: features, account and request checks still run. A fake that runs the request and then throws gives `lost`.
+
+### Who may import what
+
+`sendWire`, `sendWireAsPage` and `sendDiscovery`: only `packages/server/src/advertising/**`. `sendManager`: only `advertising/managed/` (TADM). Never workflows, scripts or the public API. `test/advertising/transport/importers.test.ts` reads the imports.
