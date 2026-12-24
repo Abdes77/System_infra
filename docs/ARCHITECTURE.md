@@ -2860,7 +2860,7 @@ also not by a link made just before or by a call already running.
   whose subject is the workspace. A paid signup whose workspace cannot be made opens the alert
   `billing_unprovisioned` (key `billing_unprovisioned:<signup>`, critical, subject kind `platform`, params
   `signupId`, `subscriptionId`, `invoiceId` or `none`, `reason`: `address_taken` or `failed`), resolved
-  once it is made; `alerts.list` shows it, nothing mails it. When `signup.status` finishes the workspace
+  once it is made and has its subscription; `alerts.list` shows it, nothing mails it. When `signup.status` finishes the workspace
   it attaches the subscription too (`finishSignupPayment`). It asks Stripe at most
   `STRIPE_ASKS_PER_MINUTE` times a minute for one user.
 - Signup on `app.<domain>`: `signup.start` (signed-in user, who becomes the owner; funnel

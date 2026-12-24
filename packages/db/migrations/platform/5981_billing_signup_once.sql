@@ -214,8 +214,8 @@ $fn$;
 --   saved    it was written;
 --   changed  the row or its mark is no longer what `p_token` was read from: nothing written, look again;
 --   second   nothing written, the tenant has another current subscription and this one has no row, or
---            one that is not current and would become so. A subscription without a row that no signup and
---            no workspace bought (`p_beside`: staff made it at Stripe) is written beside it, as ever;
+--            one that is not current and would become so. A subscription that no signup and no workspace
+--            bought (`p_beside`: staff made it at Stripe) is written beside it, as ever;
 --   ended    nothing written: the row says `canceled` or `incomplete_expired`, which Stripe never undoes;
 --   refused  nothing written: another tenant's row, or no tenant or Stripe id.
 create function platform_api.billing_subscription_save(
@@ -258,8 +258,8 @@ begin
     return 'ended';
   end if;
   v_current := coalesce(p_row ->> 'status' in ('active', 'trialing', 'past_due'), false);
-  if ((not v_has and not coalesce(p_beside, false))
-      or (v_has and v_current and v_was not in ('active', 'trialing', 'past_due')))
+  if not coalesce(p_beside, false)
+     and (not v_has or (v_current and v_was not in ('active', 'trialing', 'past_due')))
      and exists (select 1 from auth.subscription s
                   where s.reference_id = v_tenant
                     and s.stripe_subscription_id is distinct from v_sub
