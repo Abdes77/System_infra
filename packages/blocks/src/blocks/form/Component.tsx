@@ -145,7 +145,13 @@ function FormBody({
     setDraft((d) => ({ ...d, [field]: value }));
     if (status.kind === 'saved' || status.kind === 'error') setStatus(IDLE);
   };
-  const flag = (field: string, issue: string | null) =>
+  const flag = (field: string, issue: string | null) => {
+    // A refused edit is typed too: the value under it stays as it is, so that a copy or a default
+    // that arrives now does not replace the text while the save still counts it as refused.
+    if (issue !== null && !editing && !(field in draft)) {
+      const under = valueFor(field) ?? null;
+      setDraft((d) => (field in d ? d : { ...d, [field]: under }));
+    }
     setInvalid((cur) => {
       if (issue === null) {
         if (!(field in cur)) return cur;
@@ -154,6 +160,7 @@ function FormBody({
       }
       return { ...cur, [field]: true };
     });
+  };
 
   const clear = () => {
     setDraft({});

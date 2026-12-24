@@ -44,6 +44,7 @@ const D_COMPANY = '0190a2c4-0000-7000-8000-0000000000d2';
 const D_AMOUNT = '0190a2c4-0000-7000-8000-0000000000d3';
 const D_TAGS = '0190a2c4-0000-7000-8000-0000000000d4';
 const D_HIDDEN = '0190a2c4-0000-7000-8000-0000000000d5';
+const D_QTY = '0190a2c4-0000-7000-8000-0000000000d6';
 const OTHER = row(30).id;
 
 const field = (id: string, type: string, extra: Record<string, unknown> = {}): ResolvedField =>
@@ -273,6 +274,47 @@ describe('form block: values from another record', () => {
     await show(create);
     expect(submit().disabled).toBe(false);
     expect(submit().textContent).toBe('Save');
+  });
+
+  it('keeps a typed value the field refuses when the copy arrives, with its message', async () => {
+    const settings = {
+      ...create,
+      sections: [{ fields: [TITLE, QTY] }],
+      copyFrom: [
+        from([
+          [D_NAME, TITLE],
+          [D_QTY, QTY],
+        ]),
+      ],
+    };
+    const loaded: Served = { status: 'success', row: source({ ...dealValues, [D_QTY]: 5 }) };
+    served = { [DEAL_TYPE]: { status: 'pending', row: null } };
+    await show(settings);
+    await setValue(input(QTY), '1x');
+    served = { [DEAL_TYPE]: loaded };
+    await show(settings);
+    expect(value(TITLE)).toBe('Big deal');
+    expect(value(QTY)).toBe('1x');
+    expect(q(`[data-field="${QTY}"] [role="alert"]`)).not.toBeNull();
+    await click(submit());
+    expect(rt.creates).toEqual([]);
+    await setValue(input(QTY), '12');
+    await click(submit());
+    expect(rt.creates[0]?.values).toEqual({ [TITLE]: 'Big deal', [QTY]: 12 });
+  });
+
+  it('keeps a refused edit of a value that was already copied', async () => {
+    served = { [DEAL_TYPE]: { status: 'success', row: source({ [D_QTY]: 5 }) } };
+    await show({
+      ...create,
+      sections: [{ fields: [QTY] }],
+      copyFrom: [from([[D_QTY, QTY]])],
+    });
+    expect(value(QTY)).toBe('5');
+    await setValue(input(QTY), '5x');
+    expect(value(QTY)).toBe('5x');
+    await click(submit());
+    expect(rt.creates).toEqual([]);
   });
 
   it('gives nothing and does not block the form when a source fails', async () => {
