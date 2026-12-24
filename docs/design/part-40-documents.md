@@ -12,8 +12,18 @@ TIMPS1, TIMPS2 and TIMPS) disagree about the core, that file wins. The specs are
 reader "its own process" on the server, that process is weaker than they say: "no writing", "makes no
 network call" and "writes nothing to disk" hold for what our readers do, not for a process that a document
 has taken over: that one may read the server's files and keys through a native add-on and send them out, and
-probably write or delete files (not tried). It is used for no customer. Documents are read outside the
-server or not at all: `part-40.md`, section 15, which wins over this file about where a document is read.
+probably write or delete files (not tried). The 512 MB of D14 and 10.1 is what the process is meant to stay
+under, not a bound that holds: it can pass it, before and after the step named next. Step TIMPU1S15 has
+narrowed it since, not in `main` and not closed: The reading process is ended when it reaches a mark of 471
+MB. It can pass 512 MB when the server is busy: 645 MB was the most we saw (631 MB in the reviewer's own
+runs, with the server held for 50 thousandths of a second at a time; 473 to 492 MB with an idle server).
+This is measured, not guaranteed. If the server is killed, an endless loop ends by itself about a second
+after the time for a page. In some rare cases it does not, and the process stays until something ends it.
+The server's files and keys are closed to it in JavaScript only. Whoever gets around that has the rights of
+the server. It can still send out what it has: in the trial, on our test machine, a made-up secret arrived
+by UDP and inside a DNS question. A further attack step on this (S17) has not run yet, so none of it is to
+be read as closed. It is used for no customer. Documents are read outside the server or not at all:
+`part-40.md`, section 15, which wins over this file about where a document is read.
 
 Words used below:
 
