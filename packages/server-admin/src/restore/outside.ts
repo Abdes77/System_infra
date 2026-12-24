@@ -69,6 +69,8 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.api_key_hours': { treatment: 'keep', reason: 'records the calls made from outside with the API keys; a restore must not rewind what happened' },
   'platform.oauth_states': { treatment: 'keep', reason: 'one-time states of OAuth flows in progress, ten minutes long; a restore must never bring a used state back' },
   'platform.schedule_hook_routes': { treatment: 'keep', reason: 'a route maps a Calendly webhook key to the tenant connection holding it; the webhook subscription at Calendly is an outside fact a restore cannot rewind' },
+  'platform.automation_switches': { treatment: 'keep', reason: 'a freeze or a return to the text of the code is a decision of staff or of the tick, outside the tenant database; restoring the tenant data must not rewind it' },
+  'platform.automation_totals': { treatment: 'keep', reason: 'counts of what a version of an automation did for the tenant on a day; the work was done, and a version is judged by it, whatever moment the tenant data returns to' },
   'platform.rollout_targets': { treatment: 'keep', reason: 'what a rollout planned and applied is history a tenant restore does not rewind' },
 };
 

@@ -907,4 +907,57 @@ describe('tenant export and deletion', () => {
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await routesOfB()).toEqual(before);
   });
+
+  it('deletes the automation totals and switches of the tenant (TSI1S03) and keeps those of B and of no tenant', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xa'),
+      plan: 'standard',
+      users: [`${unique('a')}@example.test`],
+    });
+    // A made-up key of this case: the tables are shared by every test file.
+    const letters = [...unique('')].map((c) => String.fromCharCode(97 + Number.parseInt(c, 16)));
+    const key = `t${letters.join('')}.unit`;
+    const ZERO = '00000000-0000-0000-0000-000000000000';
+    const plant = (text: string, params: unknown[]) =>
+      withConn('migrator', 'platform', (c) => c.query(text, params));
+    const total = (owner: string, day: string) =>
+      plant(
+        `insert into platform.automation_totals
+           (key, number, trial_id, stage, tenant_id, day, seq, units, counted, runs, failures,
+            touches, mosts, quiet, figures)
+         values ($1, 1, $2::uuid, 0, $3::uuid, $4::text::date, 1, 1, 1, 1, 0, 0, 0, '{}', '{}')`,
+        [key, ZERO, owner, day],
+      );
+    const flag = (scope: string, k: string, owner: string) =>
+      plant(
+        `insert into platform.automation_switches (scope, key, tenant_id, "freeze")
+         values ($1, $2, $3::uuid, true)`,
+        [scope, k, owner],
+      );
+    await total(tenantId, '2026-12-01');
+    await total(tenantId, '2026-12-02');
+    await total(b.tenantId, '2026-12-01');
+    await flag('tenant', '', tenantId);
+    await flag('tenant', key, tenantId);
+    await flag('tenant', key, b.tenantId);
+    await flag('automation', key, ZERO);
+    const others = () =>
+      plant(
+        `select x::text as r from platform.automation_totals x
+          where x.key = $1 and x.tenant_id <> $2::uuid
+         union all
+         select x::text from platform.automation_switches x
+          where x.key = $1 and x.tenant_id <> $2::uuid
+          order by 1`,
+        [key, tenantId],
+      );
+    const before = await others();
+    expect(before).toHaveLength(3);
+    await deleteTenant(tenantId);
+    for (const table of ['automation_totals', 'automation_switches']) {
+      expect(await platformCount(`platform.${table} where tenant_id = $1::uuid`, tenantId)).toBe(0);
+    }
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await others()).toEqual(before);
+  });
 });

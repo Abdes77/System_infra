@@ -1237,6 +1237,58 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // Automations (track TSI1, migration 4401). The tenant id is the one the server passes: B's own
+  // answers the state of an automation with B's switches (two booleans), nothing else of B.
+  automation_state: {
+    args: [
+      { type: 'text', value: () => 'isolation.unknown' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // A version's content is platform data of no tenant, read by key and number: a key made of B's
+  // ids names no automation.
+  automation_content: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1.${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'int', value: () => 1 },
+    ],
+  },
+  // The totals of a tenant's day, set by the tenant id the server passes: of an unknown version
+  // nothing is written and the answer is false, with B's id too; B's ids of another kind name no
+  // tenant (false as well). The writes are proven in packages/db/test/automation-tables.test.ts.
+  automation_totals_put: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'isolation.unknown' },
+      { type: 'int', value: () => 1 },
+      { type: 'uuid', value: () => '00000000-0000-0000-0000-000000000000' },
+      { type: 'int', value: () => 0 },
+      { type: 'date', value: () => new Date().toISOString().slice(0, 10) },
+      { type: 'bigint', value: () => 1 },
+      {
+        type: 'jsonb',
+        value: () => ({
+          units: 1,
+          counted: 1,
+          runs: 1,
+          failures: 0,
+          touches: 0,
+          mosts: 0,
+          quiet: {},
+          dueAt: null,
+          pairs: 0,
+          figures: {},
+        }),
+      },
+    ],
+    trusted: ['tenantId'],
+  },
   // The registry of tenant databases (track TS6A, migration 3000). `databases_list` takes no
   // argument and answers database rows only (ids, kinds, hosts, regions, states), nothing of any
   // tenant. `database_endpoint` answers the caller's own sealed credential of a database id; A's

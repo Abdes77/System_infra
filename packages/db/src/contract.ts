@@ -694,6 +694,37 @@ export interface PlatformApi {
   schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
   /** The tenant and connection holding a route key; null for an unknown one. */
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
+  /**
+   * The state of an automation for one tenant, read before every run (docs/design/part-44.md
+   * section 7): null when the key is unknown or has no version in use. The tenant id is trusted:
+   * the server passes the host's tenant (or the job's own).
+   */
+  automation_state(key: string, tenantId: string): Promise<AutomationStateRow | null>;
+  /**
+   * The content of one version, which never changes; null for an unknown one. Platform data of no
+   * tenant, the same for every caller.
+   */
+  automation_content(
+    key: string,
+    number: number,
+  ): Promise<{ format: number; content: JsonObject; sha256: string } | null>;
+  /**
+   * Sets (never adds) what a version did for the tenant on one UTC day (`YYYY-MM-DD`); `trialId`
+   * is the zero id outside a trial. False, and nothing written, for a tenant that is unknown or
+   * not active, an unknown version, a day later than tomorrow or more than 181 days ago, and a
+   * `seq` lower than the stored one. `INVALID_TOTALS` for anything but whole counts and finite
+   * figures. The tenant id is trusted, as in `automation_state`.
+   */
+  automation_totals_put(
+    tenantId: string,
+    key: string,
+    number: number,
+    trialId: string,
+    stage: number,
+    day: string,
+    seq: number,
+    totals: AutomationTotals,
+  ): Promise<boolean>;
   /** Every tenant database of the registry that is not `retired`, by id (part 30, 3.1). */
   databases_list(): Promise<DatabaseEntry[]>;
   /**
@@ -829,6 +860,56 @@ export interface ModuleSettingPresetRow {
 export interface KnowledgePlaybookPublished {
   version: number;
   document: Json;
+}
+
+/** A version of an automation without its content; `limitsRev` is 0 when none was stored. */
+export interface AutomationVersionHead {
+  number: number;
+  origin: 'code' | 'improver' | 'staff';
+  sha256: string;
+  format: number;
+  state: string;
+  limitsRev: number;
+}
+/** What `automation_state` answers. */
+export interface AutomationStateRow {
+  rev: number;
+  inUse: AutomationVersionHead;
+  /** The version that comes back into use when `inUse` is returned; null: none. */
+  previous: AutomationVersionHead | null;
+  /** Some switch (all, the automation, the tenant, both) keeps the version in use. */
+  freeze: boolean;
+  /** Some switch, or the tick's own one for this tenant, asks for the text of the code. */
+  base: boolean;
+  /** The hash of every version that was returned, refused or set aside, whoever wrote it. */
+  returnedBases: string[];
+  /** The clock of the database, ISO UTC with milliseconds. */
+  now: string;
+}
+/** `n` units that have a value, their sum, sum of squares, and how many are not zero. */
+export interface AutomationFigureTotal {
+  n: number;
+  sum: number;
+  squares: number;
+  nonZero: number;
+}
+/** What `automation_totals_put` stores: counts and figures only, never a text of the tenant. */
+export interface AutomationTotals {
+  units: number;
+  counted: number;
+  runs: number;
+  /** Different units, not runs: with at least one failure, one touch, one act over a `most` limit. */
+  failures: number;
+  touches: number;
+  mosts: number;
+  /** Units per reason of a quiet ending; at most two reasons. */
+  quiet: Record<string, number>;
+  /** When the next figure of a unit of this row is finished; null: none is open. */
+  dueAt: string | null;
+  /** Units that can be graded in pairs, at most 5. */
+  pairs: number;
+  /** At most four figures, by name: over the counted units and over all. */
+  figures: Record<string, { counted: AutomationFigureTotal; all: AutomationFigureTotal }>;
 }
 
 /** What `schedule_route_find` answers: the tenant and connection of a route key, nothing else. */
@@ -987,7 +1068,8 @@ export type PlatformErrorCode =
   | 'DATABASE_NOT_ACTIVE'
   | 'INVALID_HOUR'
   | 'INVALID_COUNT'
-  | 'INVALID_RANGE';
+  | 'INVALID_RANGE'
+  | 'INVALID_TOTALS';
 
 // ---------- write path (tenancy.md §5) ----------
 
