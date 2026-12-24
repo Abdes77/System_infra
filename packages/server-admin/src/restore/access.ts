@@ -172,7 +172,7 @@ export const authPhase: RestorePhase = async (ctx) => {
     plan = await accessPlan(ctx);
     await ctx.saveCursor({ ...ctx.run.phaseCursor, plan: planJson(plan) });
   }
-  const done = await applyTenantAccess(authDb('admin'), ctx.run.tenantId, ctx.run.at, plan);
+  const done = await applyTenantAccess(authDb('admin'), ctx.run.tenantId, plan);
   const lists = accessLists(plan, done.sessionsEnded);
   const before = asObject(ctx.run.report.access);
   const applied = typeof before.appliedAt === 'string';

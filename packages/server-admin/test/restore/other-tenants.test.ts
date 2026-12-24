@@ -59,6 +59,8 @@ import {
   liveRows,
   onTenant,
   snapshotRows,
+  VERSIONED,
+  versionsOf,
 } from './swap-support.ts';
 
 const SPLIT = process.env.ERP_TEST_ENV === 'split';
@@ -235,6 +237,8 @@ async function strayStaffRows(then: Fingerprint): Promise<string[]> {
 function restoreCompare(newVersion: number | null): Record<string, Compare> {
   const out: Record<string, Compare> = {};
   for (const table of RESTORE_TABLES) out[table] = {};
+  // The built-in step `records.versions.raise` gives these rows a version of its own.
+  for (const table of VERSIONED) out[table] = { leaveOut: ['version'] };
   if (newVersion !== null) {
     out.config_versions = { where: `t.version <> ${Number(newVersion)}` };
     out.config_state = { leaveOut: ['published_version', 'draft_base_version', 'draft_rev'] };
@@ -251,6 +255,13 @@ async function expectRestored(run: RestoreRun): Promise<void> {
   const config = applied?.config as JsonObject | null | undefined;
   const version = config && typeof config.version === 'number' ? config.version : null;
   const cmp = restoreCompare(version);
+  // Every row of such a table has the one version the entry names.
+  const given = applied?.versions as Record<string, number>;
+  for (const [table, seen] of Object.entries(await versionsOf(a.tenantId))) {
+    if (given[table] !== undefined)
+      expect([table, seen]).toEqual([table, { top: given[table], one: true }]);
+  }
+  expect(Object.keys(given).length).toBeGreaterThanOrEqual(VERSIONED.length - 1);
   const live = await liveRows(a.tenantId, cmp);
   const snap = await snapshotRows(a.tenantId, await captureOf(a.tenantId, captures), cmp);
   for (const table of RESTORE_TABLES) expect([table, live[table]]).toEqual([table, snap[table]]);

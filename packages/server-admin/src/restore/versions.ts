@@ -1,0 +1,125 @@
+// The versions of the rows a restore puts back (need A12-54-3; docs/DECISIONS.md KR3-1 to KR3-6).
+// A client saves with the version it read (`expectedVersion`), so a version must never come back
+// with other content. A restore brings old rows with their old versions; this step of the swap
+// gives every row of a table that has such a column one version above all the tenant ever had
+// there: the greatest live before the swap, the greatest restored and the one the last swaps gave.
+// - One number per table answers for a row on both sides, for one the restore removes (its version
+//   is below the number, which the swap's entry remembers, so it comes back above it later) and
+//   for one that had been deleted live (a deleted row keeps its version).
+// - No history row is written for it: a save that is behind is merged only over a complete history
+//   (`mergePlan` of `@erp/records`), so one based on a version from before the swap is refused.
+// - The swap must hold the tenant's records lock exclusively (`LOCK_WRITERS`) from before
+//   `liveVersions` to its end: a write under way would commit a version nobody counted.
+import { AUDIT_LOG_SOURCE, type JsonObject, type Row } from '@erp/db';
+
+type Query = (text: string, params?: readonly unknown[]) => Promise<Row[]>;
+
+/**
+ * The lock every write of an app role holds shared (`sharedRecordsLock` of `@erp/db`; design
+ * part-02 2.15), taken exclusively until the transaction ends: waits for the tenant's writes
+ * under way, and later ones wait for the swap. `$1` is the tenant id.
+ */
+export const LOCK_WRITERS = `select pg_advisory_xact_lock(hashtextextended('erp.records:' || ($1::uuid)::text, 0))`;
+
+/** Per table of schema `tenant`, a version of its rows. */
+export type TableVersions = Map<string, number>;
+
+/**
+ * The tables among `replaced` whose rows carry a version a client can hold: a whole-number column
+ * `version` outside the primary key. In a key it is history (`record_versions`,
+ * `config_versions`). The old record table of a `split` tenant is left out: nobody reads it and
+ * its guard refuses the write.
+ */
+export async function versionedTables(
+  q: Query,
+  replaced: readonly string[],
+  records: string,
+): Promise<string[]> {
+  const rows = await q(
+    `select c.relname::text as name
+       from pg_catalog.pg_class c
+       join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+       join pg_catalog.pg_attribute a on a.attrelid = c.oid and a.attname = 'version'
+        and a.attnum > 0 and not a.attisdropped
+        and a.atttypid in ('int4'::regtype, 'int8'::regtype)
+      where n.nspname = 'tenant' and c.relkind in ('r', 'p') and not c.relispartition
+        and c.relname::text = any($1::text[])
+        and not exists (select 1 from pg_catalog.pg_index i
+                         where i.indrelid = c.oid and i.indisprimary
+                           and a.attnum = any(i.indkey::int2[]))
+      order by 1`,
+    [[...replaced]],
+  );
+  return rows.map((r) => String(r.name)).filter((t) => !(t === 'records' && records === 'split'));
+}
+
+const ident = (name: string): string => `"${name.replaceAll('"', '""')}"`;
+
+/** The greatest version of the tenant's rows, deleted ones too, per table; 0 without a row. */
+async function greatest(
+  q: Query,
+  tenantId: string,
+  tables: readonly string[],
+): Promise<TableVersions> {
+  const out: TableVersions = new Map();
+  for (const table of tables) {
+    const [row] = await q(
+      `select coalesce(max(t.version), 0) as v from tenant.${ident(table)} t
+        where t.tenant_id = $1::uuid`,
+      [tenantId],
+    );
+    out.set(table, Number(row?.v ?? 0));
+  }
+  return out;
+}
+
+/**
+ * Before the rows are replaced, under `LOCK_WRITERS`: per table, the greatest version a client can
+ * hold. That is the greatest live one, or the one an earlier swap of the tenant gave: its rows may
+ * all be gone since (a restore to a time before the first record).
+ */
+export async function liveVersions(
+  q: Query,
+  tenantId: string,
+  tables: readonly string[],
+  applied: { kind: string; action: string },
+): Promise<TableVersions> {
+  const out = await greatest(q, tenantId, tables);
+  const entries = await q(
+    `select a.detail -> 'versions' as versions from ${AUDIT_LOG_SOURCE} a
+      where a.tenant_id = $1::uuid and a.object_kind = $2 and a.action = $3
+        and a.detail ? 'versions'`,
+    [tenantId, applied.kind, applied.action],
+  );
+  for (const { versions } of entries) {
+    for (const [table, given] of Object.entries((versions ?? {}) as JsonObject)) {
+      const before = out.get(table);
+      if (before !== undefined) out.set(table, Math.max(before, Number(given) || 0));
+    }
+  }
+  return out;
+}
+
+/**
+ * After the rows are replaced: gives every row of each table of `live` one version above both the
+ * greatest before the swap and the greatest restored. Answers the version per table, a table that
+ * never had a row left out; a table left empty is named too, so the next swap knows its number.
+ */
+export async function raiseVersions(
+  q: Query,
+  tenantId: string,
+  live: TableVersions,
+): Promise<Record<string, number>> {
+  const restored = await greatest(q, tenantId, [...live.keys()]);
+  const given: Record<string, number> = {};
+  for (const [table, before] of live) {
+    const top = Math.max(before, restored.get(table) ?? 0);
+    if (top === 0) continue;
+    given[table] = top + 1;
+    await q(`update tenant.${ident(table)} set version = $2 where tenant_id = $1::uuid`, [
+      tenantId,
+      top + 1,
+    ]);
+  }
+  return given;
+}

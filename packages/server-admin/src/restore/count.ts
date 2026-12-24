@@ -10,8 +10,8 @@
 //   (`records_copying`, `changed_since:storage_state`) when they no longer agree, so a layout
 //   that changes after the check never gives a report counted per type in two tables;
 // - `keepLive`: the live row count of every `keep` table;
-// - `outbox`: the unprocessed events written after the restore point that the swap sets aside
-//   (topic not `job.staff.*`): `setAside`, `byTopic`, up to 10,000 `ids`;
+// - `outbox`: the unprocessed events made after the restore point (point.ts) that the swap sets
+//   aside (topic not `job.staff.*`): `setAside`, `byTopic`, up to 10,000 `ids`;
 // - `access.tenantRolesChanged`: user ids whose rows of `user_roles`, `user_group_members` or
 //   `user_org_units` differ; and the lists of the sign-in plan (access.ts, TRST1S07):
 //   `membersRemoved`, `membersNotRestored`, `membersRestored`, `rolesLowered`, `rolesRaised`,
@@ -42,6 +42,7 @@ import type { ObjectStore } from '@erp/server/adapters';
 import { accessLists, accessPlan } from './access.ts';
 import type { PhaseContext, RestorePhase } from './engine.ts';
 import { RestoreRefusal } from './errors.ts';
+import { afterPoint, eventsAtPoint } from './point.ts';
 import { layoutRefusals, recordLayoutOf } from './replay.ts';
 
 /** Keys per page of the counting phase. */
@@ -436,6 +437,12 @@ async function keepStep(ctx: PhaseContext): Promise<StepResult> {
 }
 
 async function outboxStep(ctx: PhaseContext): Promise<StepResult> {
+  const known = await eventsAtPoint(
+    live(ctx),
+    await ctx.snapshotTenant(),
+    ctx.run.tenantId,
+    ctx.run.at,
+  );
   const outbox = await onDb(live(ctx), async (q) => {
     const [present] = await q(
       `select bool_and(to_regclass(t) is not null) as present from unnest($1::text[]) t`,
@@ -443,8 +450,8 @@ async function outboxStep(ctx: PhaseContext): Promise<StepResult> {
     );
     if (present?.present !== true) return { setAside: 0, byTopic: {}, ids: [] } as JsonObject;
     const where = `o.tenant_id = $1::uuid and o.processed_at is null
-      and o.created_at > $2::timestamptz and o.topic not like 'job.staff.%'`;
-    const params = [ctx.run.tenantId, ctx.run.at.toISOString()];
+      and ${afterPoint('o', 2, 3)} and o.topic not like 'job.staff.%'`;
+    const params = [ctx.run.tenantId, ctx.run.at.toISOString(), known];
     const topics = await q(
       `select o.topic, count(*)::int as n from ${OUTBOX_SOURCE} o where ${where}
         group by o.topic order by o.topic collate "C"`,

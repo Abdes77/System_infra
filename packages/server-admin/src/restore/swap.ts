@@ -4,7 +4,11 @@
 // 1. takes a lock of the run for the transaction and looks for the run's `tenant.restore.applied`
 //    entry: when there is one, the swap committed before a stop, nothing is done again and the
 //    run goes on from that entry (a swap never runs twice);
-// 2. reads the greatest live configuration version (and the draft's revision);
+// 2. takes the tenant's records lock, which every write of an app role holds shared, exclusively:
+//    writes under way commit first and are rewound with the rest, later ones wait for the swap.
+//    Then it reads what is in force: the greatest live configuration version (and the draft's
+//    revision), the greatest version per table with one (versions.ts), and what each replay hook
+//    asks for in its step `before`;
 // 3. locks the tenant's rows of every table the manifest marks `lockBeforeSwap` (the rows other
 //    writers of the tenant serialize on), so such a writer either committed before any row is
 //    replaced, and is rewound with the rest, or waits until the swap has committed. Then it
@@ -16,7 +20,10 @@
 //    `records_copying` when the tenant's records are being moved, and `changed_since:
 //    storage_state` when the layout after the rows were replaced is not the one before (the
 //    check phase's guard could not see a change made after it);
-// 4. the built-in replay step `config.republish`: the restored published configuration becomes a
+// 4. the built-in replay step `records.versions.raise` (versions.ts): every replaced row that carries
+//    a version a client can hold gets one above all the tenant ever had, so a save based on what
+//    was read before the swap is refused;
+//    then the built-in replay step `config.republish`: the restored published configuration becomes a
 //    new version above the greatest live one, so a version number a cache keys on never comes
 //    back with another document (the loader caches by version);
 //    Then the built-in replay step `records.imports.stop`: every CSV import the restore leaves
@@ -28,11 +35,12 @@
 //    the swap. It waits for the tenant's lock on them, so it runs before step 5: a job that holds
 //    the lock may have closed its own event, and nothing here may hold an event it waits for. Nor
 //    may step 5 wait for the event of a job that waits for the lock: see `lockTotalsAndEvents`;
-// 5. sets aside the tenant's unprocessed outbox events written after the restore point, staff jobs
+// 5. sets aside the tenant's unprocessed outbox events made after the restore point (point.ts: also
+//    those of a change that began before it and committed after it), staff jobs
 //    (`job.staff.*`) excepted: they belong to the undone time and never go out;
 // 6. runs every registered replay hook (none is needed for the built-in steps);
 // 7. answers the audit detail: per-table counts, the set-aside totals, `undoAt` (the second
-//    before the swap began), with the event `tenant.restore.applied`.
+//    before the swap had the lock), the version each table got, with the event `tenant.restore.applied`.
 // A throw anywhere rolls all of it back. A swap ended by the transaction limit of its process
 // (or a cancelled statement) changes nothing live and keeps the stage: the run waits in
 // `needs_command` for `pnpm tenant:restore resume`, which sets no limit.
@@ -61,8 +69,10 @@ import {
 import { OUTBOX_IDS_MAX } from './count.ts';
 import type { PhaseContext, RestorePhase, RestoreRun, RestoreRunState } from './engine.ts';
 import { failureCode, RestoreRefusal } from './errors.ts';
+import { afterPoint, eventsAtPoint } from './point.ts';
 import { BUILT_IN_REPLAYS, RECORDS_COPYING, restoreReplays } from './replay.ts';
 import { stagedTables } from './stage.ts';
+import { LOCK_WRITERS, liveVersions, raiseVersions, versionedTables } from './versions.ts';
 
 /** The object kind of the tenant's entries about a run. */
 export const RUN_OBJECT = 'tenant_restore_run';
@@ -73,9 +83,12 @@ export const AFTER_SWAP: RestoreRunState = 'auth';
 /** The note of the configuration version the swap publishes. */
 const REPUBLISH_NOTE = 'tenant restore';
 const STAFF_TOPIC = 'job.staff.';
-/** The rows of an outbox table step 5 sets aside, for the tenant `$1` and the restore point `$2`. */
-const TO_SET_ASIDE = `tenant_id = $1::uuid and processed_at is null and created_at > $2::timestamptz
-          and left(topic, ${STAFF_TOPIC.length}) <> '${STAFF_TOPIC}'`;
+/**
+ * The rows `o` of an outbox table step 5 sets aside, for the tenant `$1`, the restore point `$2`
+ * and the events `$3` the snapshot holds (`eventsAtPoint`).
+ */
+const TO_SET_ASIDE = `o.tenant_id = $1::uuid and o.processed_at is null and ${afterPoint('o', 2, 3)}
+          and left(o.topic, ${STAFF_TOPIC.length}) <> '${STAFF_TOPIC}'`;
 
 /**
  * A stop of the swap phase that must not end the run `failed`: the swap is known to have
@@ -161,7 +174,11 @@ const EVENTS_HELD_PAUSE_MS = 50;
  * waits for the lock holding no event, and for an event never holding the lock: while another
  * transaction has one, the lock is given back (with the savepoint) and both are tried again.
  */
-async function lockTotalsAndEvents(tx: TenantWriteTx, at: Date): Promise<void> {
+async function lockTotalsAndEvents(
+  tx: TenantWriteTx,
+  at: Date,
+  known: readonly string[],
+): Promise<void> {
   for (;;) {
     await tx.query('savepoint restore_totals');
     await lockTotals(tx, 'wait');
@@ -171,10 +188,10 @@ async function lockTotalsAndEvents(tx: TenantWriteTx, at: Date): Promise<void> {
       // whatever is done about its error (the driver rejects it at its end).
       const [row] = await tx.query<{ held: number }>(
         `with ours as materialized (
-           select 1 from ${table} where ${TO_SET_ASIDE} for update skip locked)
-         select ((select count(*) from ${table} where ${TO_SET_ASIDE})
+           select 1 from ${table} o where ${TO_SET_ASIDE} for update skip locked)
+         select ((select count(*) from ${table} o where ${TO_SET_ASIDE})
                  - (select count(*) from ours))::int as held`,
-        [tx.tenantId, at.toISOString()],
+        [tx.tenantId, at.toISOString(), known],
       );
       held += Number(row?.held);
     }
@@ -194,8 +211,12 @@ async function lockTotalsAndEvents(tx: TenantWriteTx, at: Date): Promise<void> {
  * the lock before has committed; one that waits for it finds its rollup switched off. Answers how
  * many were switched off.
  */
-async function rebuildTotals(tx: TenantWriteTx, at: Date): Promise<number> {
-  await lockTotalsAndEvents(tx, at);
+async function rebuildTotals(
+  tx: TenantWriteTx,
+  at: Date,
+  known: readonly string[],
+): Promise<number> {
+  await lockTotalsAndEvents(tx, at, known);
   for (;;) {
     const active = await storedRollups(tx, { states: ['building', 'live'] });
     if (active.length === 0) return 0;
@@ -314,14 +335,19 @@ interface SetAside {
   ids: string[];
 }
 
-/** Step 5: the unprocessed events written after `at`, staff jobs aside, marked processed. */
-async function setAsideEvents(q: Query, tenantId: string, at: Date): Promise<SetAside> {
+/** Step 5: the unprocessed events made after the restore point, staff jobs aside, marked processed. */
+async function setAsideEvents(
+  q: Query,
+  tenantId: string,
+  at: Date,
+  known: readonly string[],
+): Promise<SetAside> {
   const [row] = await q(
     `with ${OUTBOX_TABLES.map(
       (table, n) => `aside_${n} as (
-       update ${table} set processed_at = now()
+       update ${table} o set processed_at = now()
         where ${TO_SET_ASIDE}
-       returning id, topic, created_at)`,
+       returning o.id, o.topic, o.created_at)`,
     ).join(',\n     ')},
      aside as (${OUTBOX_TABLES.map((_, n) => `select id, topic, created_at from aside_${n}`).join(
        ' union all ',
@@ -332,7 +358,7 @@ async function setAsideEvents(q: Query, tenantId: string, at: Date): Promise<Set
             (select coalesce(array_agg(i.id::text order by i.created_at, i.id), '{}'::text[])
                from (select id, created_at from aside order by created_at, id
                       limit ${OUTBOX_IDS_MAX}) i) as ids`,
-    [tenantId, at.toISOString()],
+    [tenantId, at.toISOString(), known],
   );
   return {
     setAside: Number(row?.total ?? 0),
@@ -346,10 +372,9 @@ async function setAsideIds(q: Query, run: RestoreRun, swappedAt: string): Promis
   const rows = await q(
     `select o.id::text as id from ${OUTBOX_SOURCE} o
       where o.tenant_id = $1::uuid and o.processed_at = $2::timestamptz
-        and o.created_at > $3::timestamptz
         and left(o.topic, ${STAFF_TOPIC.length}) <> '${STAFF_TOPIC}'
       order by o.created_at, o.id limit ${OUTBOX_IDS_MAX}`,
-    [run.tenantId, swappedAt, run.at.toISOString()],
+    [run.tenantId, swappedAt],
   );
   return rows.map((r) => String(r.id));
 }
@@ -390,7 +415,8 @@ interface SwapOutcome {
   config: { version: number; from: number } | null;
 }
 
-function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
+/** The swap's change; `known`: the pending events the snapshot holds (`eventsAtPoint`). */
+function swapChange(ctx: PhaseContext, known: readonly string[]): Change<SwapOutcome> {
   const run = ctx.run;
   return {
     actor: { userId: null, staffId: run.requestedBy, requestId: run.id },
@@ -406,11 +432,9 @@ function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
       // time the transaction began.
       const [clock] = await q(
         `select set_config('statement_timeout', '0', true) as off,
-                to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as swapped_at,
-                date_trunc('second', now()) - interval '1 second' as undo_at`,
+                to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as swapped_at`,
       );
       const swappedAt = String(clock?.swapped_at);
-      const undoAt = new Date(clock?.undo_at as string | Date).toISOString();
       // One swap of a run at a time; the second finds the first one's entry below.
       await q(`select pg_advisory_xact_lock(hashtextextended($1, 0))`, [
         `tenant_restore:${run.id}`,
@@ -418,7 +442,14 @@ function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
       // 1. The applied-row check: a swap that committed before a stop is never run again.
       const applied = await appliedDetail(q, tx.tenantId, run.id);
       if (applied !== null) throw new AlreadyApplied(applied);
-      // 2. The greatest live configuration version, before the rows are replaced.
+      // 2. No write of the tenant from here on: one under way commits first and is rewound with
+      // the rest. So what is read now is what was in force, and no version is given meanwhile.
+      await q(LOCK_WRITERS, [tx.tenantId]);
+      const [locked] = await q(
+        `select date_trunc('second', clock_timestamp()) - interval '1 second' as undo_at`,
+      );
+      const undoAt = new Date(locked?.undo_at as string | Date).toISOString();
+      // The greatest live configuration version, before the rows are replaced.
       const live = await liveConfig(q, tx.tenantId);
       // 3. The rows, never while the tenant's records are being moved to the split table.
       if (tx.storage.records === 'copying') throw new RestoreRefusal(RECORDS_COPYING);
@@ -431,6 +462,15 @@ function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
         const info = ctx.manifest[t];
         if (info?.restore === 'counter') merge[t] = [...(info.columns ?? [])];
       }
+      const versioned = await versionedTables(q, replace, tx.storage.records);
+      const held = await liveVersions(q, tx.tenantId, versioned, {
+        kind: RUN_OBJECT,
+        action: APPLIED_ACTION,
+      });
+      const hooks = restoreReplays();
+      const hookContext = () => ({ runId: run.id, tenantId: tx.tenantId, at: new Date(run.at) });
+      const before: unknown[] = [];
+      for (const hook of hooks) before.push(await hook.before?.(tx, hookContext()));
       const [swapped] = await q(RESTORE_SWAP_SQL, [
         tx.tenantId,
         run.id,
@@ -450,18 +490,18 @@ function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
       if (layout?.value !== tx.storage.records) {
         throw new RestoreRefusal('changed_since:storage_state');
       }
+      // 4. records.versions.raise, before any step that reads a version.
+      const versions = await raiseVersions(q, tx.tenantId, held);
       // 4. config.republish.
       const config = await republishConfig(q, tx.tenantId, live);
       // 4. records.imports.stop.
       const imports = await stopImports(q, tx.tenantId);
       // 4. records.totals.rebuild.
-      const totals = await rebuildTotals(tx, run.at);
+      const totals = await rebuildTotals(tx, run.at, known);
       // 5. The outbox.
-      const outbox = await setAsideEvents(q, tx.tenantId, run.at);
+      const outbox = await setAsideEvents(q, tx.tenantId, run.at, known);
       // 6. The replay hooks, after the rows are loaded.
-      for (const hook of restoreReplays()) {
-        await hook.run(tx, { runId: run.id, tenantId: tx.tenantId, at: new Date(run.at) });
-      }
+      for (const [n, hook] of hooks.entries()) await hook.run(tx, hookContext(), before[n]);
       // 7. The detail: counts and times only.
       const detail: JsonObject = {
         runId: run.id,
@@ -470,7 +510,8 @@ function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
         undoAt,
         swappedAt,
         ms: Math.round(performance.now() - began),
-        replays: [...BUILT_IN_REPLAYS, ...restoreReplays().map((h) => h.name)],
+        replays: [...BUILT_IN_REPLAYS, ...hooks.map((h) => h.name)],
+        versions,
         imports: { stopped: imports },
         totals: { marked: totals },
       };
@@ -527,7 +568,8 @@ export const swappingPhase: RestorePhase = async (ctx) => {
   let detail: JsonObject;
   let ids: string[];
   try {
-    const outcome = await commitChange(db, swapChange(ctx));
+    const known = await eventsAtPoint(db, await ctx.snapshotTenant(), run.tenantId, run.at);
+    const outcome = await commitChange(db, swapChange(ctx, known));
     detail = outcome.detail;
     ids = outcome.ids;
   } catch (error) {

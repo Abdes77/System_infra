@@ -2,10 +2,17 @@
 // tenants, the staff member and the capture kit; this file reads and writes a tenant's rows as
 // the migrator (the tenant set), reads the capture of a tenant's database through the admin
 // role's snapshot handle, and compares the two.
-import { closeSnapshot, type SqlRunner, snapshotTenantDb } from '@erp/db';
+import {
+  closeSnapshot,
+  getTenantDb,
+  type JsonObject,
+  type SqlRunner,
+  snapshotTenantDb,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { fakeSnapshotDatabases } from '@erp/db/snapshot-fake';
 import { pollUntil, withConn } from '@erp/db/testing';
+import { expect } from 'vitest';
 import { insertSql } from '../../../db/test/contract/support.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 
@@ -299,4 +306,67 @@ export async function appliedEntries(tenantId: string, runId: string): Promise<u
       )
     ).map((r) => r.detail),
   );
+}
+
+/**
+ * The restore tables whose rows carry a version a client saves with (docs/DECISIONS.md KR3-1).
+ * Named here, not read from the catalog, so a table that drops out of the step is seen.
+ */
+export const VERSIONED = [
+  'country_pack_entities',
+  'import_schedules',
+  'inbox_settings',
+  'knowledge_items',
+  'knowledge_playbook_overrides',
+  'knowledge_sources',
+  'legal_entities',
+  'module_settings',
+  'org_units',
+  'records',
+  'records_v2',
+  'rt_sample',
+  'schedule_settings',
+  'user_groups',
+];
+
+/** Per table of `VERSIONED`, the greatest version of the tenant's rows and whether all have it. */
+export async function versionsOf(
+  tenantId: string,
+): Promise<Record<string, { top: number; one: boolean }>> {
+  return onTenant(tenantId, async (qq) => {
+    const out: Record<string, { top: number; one: boolean }> = {};
+    for (const table of VERSIONED) {
+      const [row] = await qq(
+        `select coalesce(max(version), 0)::int as top, count(distinct version)::int as n
+           from tenant.${table} where tenant_id = $1::uuid`,
+        [tenantId],
+      );
+      out[table] = { top: Number(row?.top), one: Number(row?.n) <= 1 };
+    }
+    return out;
+  });
+}
+
+/**
+ * KR3-2: after a swap every row of a versioned table has the one version its entry names, exactly
+ * one above the greatest before it (these tenants' rows never had a greater one). The old record
+ * table of a tenant in the split layout keeps the snapshot's versions.
+ */
+export async function expectRaised(
+  tenantId: string,
+  detail: JsonObject,
+  before: Record<string, { top: number }>,
+): Promise<void> {
+  const layout = await getTenantDb(tenantId).read(async (tx) => tx.storage.records);
+  const raised = VERSIONED.filter((x) => !(x === 'records' && layout === 'split'));
+  const after = await versionsOf(tenantId);
+  const given = detail.versions as Record<string, number>;
+  expect(Object.keys(given).sort()).toEqual(raised);
+  for (const table of raised) {
+    expect([table, after[table], given[table]]).toEqual([
+      table,
+      { top: Number(before[table]?.top) + 1, one: true },
+      Number(before[table]?.top) + 1,
+    ]);
+  }
 }

@@ -74,6 +74,7 @@ import {
   backendOf,
   type Compare,
   captureOf,
+  expectRaised,
   fillTables,
   liveRows,
   onTenant,
@@ -84,6 +85,8 @@ import {
   stateDiff,
   targetOf,
   tenantState,
+  VERSIONED,
+  versionsOf,
   waiterOf,
 } from './swap-support.ts';
 
@@ -265,6 +268,9 @@ const actorOf = (tenant: RestoreTestTenant): Actor => ({
 function restoreCompare(newVersion: number): Record<string, Compare> {
   const out: Record<string, Compare> = {};
   for (const table of RESTORE_TABLES) out[table] = {};
+  // The built-in step `records.versions.raise` gives these rows a version of its own
+  // (`expectRaised`); every other column is the snapshot's.
+  for (const table of VERSIONED) out[table] = { leaveOut: ['version'] };
   out.config_versions = { where: `t.version <> ${Number(newVersion)}` };
   out.config_state = { leaveOut: ['published_version', 'draft_base_version', 'draft_rev'] };
   // The built-in step `records.imports.stop` fails every import the snapshot holds `queued` or
@@ -574,6 +580,7 @@ describe('A real run of A', () => {
     'KR2: replaces A’s restore tables by the snapshot’s in one swap, the kept rows stay',
     async () => {
       keepBefore = await tenantState(a.tenantId);
+      const versionsBefore = await versionsOf(a.tenantId);
       const off = registerRestoreReplay({
         name: 'test.swap.looks',
         run: async (tx, ctx) => {
@@ -604,6 +611,7 @@ describe('A real run of A', () => {
       const config = (await appliedEntries(a.tenantId, run.id))[0] as JsonObject;
       const version = Number((config.config as JsonObject).version);
       await expectRestored(a.tenantId, version);
+      await expectRaised(a.tenantId, config, versionsBefore);
 
       // The kept tables: every row there before is unchanged (events set aside got their
       // `processed_at`), the rows written after the capture among them.
@@ -1039,6 +1047,7 @@ describe('the built-in import step', () => {
     expect(details).toHaveLength(1);
     const detail = details[0]?.detail as JsonObject;
     expect(detail.replays).toEqual([
+      'records.versions.raise',
       'config.republish',
       'records.imports.stop',
       'records.totals.rebuild',
@@ -1287,7 +1296,7 @@ describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
 });
 
 describe('TSCH2S07b: bookings written while the swap of S runs', () => {
-  const SCHEDULE = { schedule_holds: {}, schedule_settings: {} };
+  const SCHEDULE = { schedule_holds: {}, schedule_settings: { leaveOut: ['version'] } };
   let preview: string | undefined;
 
   /** A real run of S (all of them of one dry run), taken to its swap. */
@@ -1419,10 +1428,10 @@ describe('TSCH2S07b: bookings written while the swap of S runs', () => {
       } finally {
         off();
       }
-      // The settings row it waited for is gone: it fails closed, and a retry meets the restored
-      // hold.
+      // It waited before it read anything (the swap holds the tenant's records lock, KR3-6), so it
+      // meets the restored hold, as a retry does.
       expect(await booking).toEqual([
-        { status: 'rejected', reason: expect.objectContaining({ code: 'schedule_not_bound' }) },
+        { status: 'fulfilled', value: { refused: 'schedule_slot_taken' } },
       ]);
       expect(await book()).toEqual({ refused: 'schedule_slot_taken' });
       await expectScheduleRestored();
@@ -1475,9 +1484,9 @@ describe('TSCH2S07b: bookings written while the swap of S runs', () => {
         await Promise.allSettled([blocker, swap, booking]);
       }
       expect((await swap)?.state).toBe('finishing');
-      // The settings row it waited for is gone: it fails closed, and nothing of it is left.
+      // It is judged on the restored holds (KR3-6), and nothing of it is left.
       expect(await booking).toEqual([
-        { status: 'rejected', reason: expect.objectContaining({ code: 'schedule_not_bound' }) },
+        { status: 'fulfilled', value: { refused: 'schedule_slot_taken' } },
       ]);
       await expectScheduleRestored();
       await finish(runId);
