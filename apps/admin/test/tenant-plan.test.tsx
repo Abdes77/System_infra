@@ -15,6 +15,7 @@ import {
   dialog,
   dialogs,
   field,
+  i18n,
   mount,
   press,
   refusal,
@@ -51,6 +52,8 @@ let server: {
   /** Its own billing policy; null: the plan's. */
   policy: string | null;
   permissions: string[];
+  /** Who is signed in now, also in another tab of the browser. */
+  staffId: string;
 };
 
 const PLANS: (Pick<Plan, 'key' | 'name' | 'status' | 'features' | 'limits'> &
@@ -133,7 +136,7 @@ async function answer(path: string, input: unknown): Promise<unknown> {
   };
   switch (path) {
     case 'staff.me':
-      return { staffId: 's1', roleKey: 'owner', permissions: server.permissions };
+      return { staffId: server.staffId, roleKey: 'owner', permissions: server.permissions };
     case 'tenants.get':
       return {
         id: v.tenantId,
@@ -205,6 +208,7 @@ beforeEach(() => {
     runs: [],
     policy: null,
     permissions: ['tenants.read', 'plans.write'],
+    staffId: 's1',
   };
   link.sent = [];
   link.answer = answer;
@@ -310,6 +314,17 @@ describe('the limits', () => {
       name: tx('limitNames.roles_perUser'),
       values: ['200', '–', '–', tx('limitZero.default', { value: '200' })],
     });
+  });
+
+  it('takes the sign for "no value" from the catalog', async () => {
+    const dash = tx('pageParts.none');
+    i18n.addResource('en', 'admin', 'pageParts.none', 'no value');
+    try {
+      await draw();
+      expect(limit('roles.perUser').values.slice(1, 3)).toEqual(['no value', 'no value']);
+    } finally {
+      i18n.addResource('en', 'admin', 'pageParts.none', dash);
+    }
   });
 
   it('sets an override of each of the three and removes it', async () => {
@@ -1342,5 +1357,46 @@ describe('the tab in the address', () => {
       kept ? tx('pageParts.refreshFailed') : null,
     );
     expect(host.textContent?.includes(tx('tenant.notFound'))).toBe(!kept);
+  });
+});
+
+describe('somebody else signed in since, in another tab', () => {
+  const other = tx('pageParts.issue.other_staff');
+
+  it('a plan that was asked about is not given as theirs', async () => {
+    await draw();
+    await choose('small');
+    await click(planButton());
+    server.staffId = 's2';
+    const confirm = () => click(button(dialog(), tx('planTab.save')));
+    await confirm();
+    expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(other);
+    expect(writes()).toEqual([]);
+    server.staffId = 's1';
+    await confirm();
+    expect(writes()).toEqual([['overrides.setPlan', { tenantId: 't1', planKey: 'small' }]]);
+  });
+
+  it('a limit that was typed is not set as theirs, also at the second try', async () => {
+    await draw();
+    await type(field(host(), tx('planTab.limitKey')), 'roles.perUser');
+    server.staffId = 's2';
+    await setLimit('roles.perUser', '9');
+    expect(problem()).toBe(other);
+    await click(button(host(), tx('planTab.setLimit')));
+    expect(problem()).toBe(other);
+    expect(writes()).toEqual([]);
+  });
+
+  it('a feature is not switched as theirs from a page drawn for the first one', async () => {
+    await draw();
+    server.staffId = 's2';
+    const off = () => click(button(feature('crm.deals'), tx('planTab.forceOff')));
+    await off();
+    expect(problem()).toBe(other);
+    expect(writes()).toEqual([]);
+    // The page is drawn for them from now on, and nothing was typed: the next click is theirs.
+    await off();
+    expect(writes()).toHaveLength(1);
   });
 });

@@ -18,6 +18,7 @@ import {
   StaffPage,
   useMay,
 } from '../../views/page-parts';
+import { useSameStaff } from '../../views/same-staff';
 import { plansListQuery } from '../plans/queries';
 import { fieldOf, fitsField, ShownValue } from './field';
 import {
@@ -302,6 +303,7 @@ function Values({
   const [opened, setOpened] = useState<Opened | null>(null);
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
+  const sameStaff = useSameStaff(removal?.open === true);
   const moduleName = (module: string) =>
     t(`presetsPage.module.${module}`, { defaultValue: module });
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
@@ -336,6 +338,7 @@ function Values({
     const refuse = (keys: string[] | null) =>
       setRemoval({ ...q, problem: keys ? t(keys) : undefined });
     try {
+      await sameStaff();
       await api.staff.settingPresets.remove({ preset: q.preset, ...at });
     } catch (error) {
       const code = errorCode(error);

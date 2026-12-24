@@ -35,12 +35,14 @@ import {
   type IssueText,
   issueKeys,
   issueText,
+  REFUSALS,
   TableBox,
   TOUCH,
 } from '../page-parts';
+import { useSameStaff } from '../same-staff';
 import { overridesQuery } from './overrides-query';
 import { PresetSection } from './preset';
-import { REFUSALS, useReadNow } from './stage-form';
+import { useReadNow } from './stage-form';
 
 type Feature = Overrides['features'][number];
 type Limit = Overrides['limits'][number];
@@ -241,6 +243,10 @@ function PlanView({
     setBusy(false);
   };
   const readNow = useReadNow(tenantId);
+  /** Of a question that is open, or of a click that asks nothing. */
+  const sameStaff = useSameStaff(question?.open === true || restoreQuestion?.open === true);
+  /** Of the limit that is being typed. */
+  const sameLimitStaff = useSameStaff(limitKey !== '' || limitValue !== '');
   /**
    * The problem after an answer that says nothing of the change, which may have arrived all the
    * same: the customer is read again; null when the change is there.
@@ -256,10 +262,12 @@ function PlanView({
     call: () => Promise<unknown>,
     landed: (now: Overrides) => boolean,
     drawn: readonly string[] = [],
+    check = sameStaff,
   ): Promise<IssueText | null> => {
     begin();
     let refused: IssueText | null = null;
     try {
+      await check();
       await call();
     } catch (error) {
       if (isRefusal(error)) refused = issueText(NS, error, drawn);
@@ -377,6 +385,7 @@ function PlanView({
       // The chosen one in force already: an earlier try arrived without its answer, nothing to send.
       stale = now.planKey !== q.from && now.planKey !== q.to;
       if (now.planKey === q.from) {
+        await sameStaff();
         sent = true;
         await api.overrides.setPlan({ tenantId, planKey: q.to });
       }
@@ -415,6 +424,7 @@ function PlanView({
       () => api.overrides.setLimit({ tenantId, key, value }),
       hasLimit(key, value),
       ['key', 'value'],
+      sameLimitStaff,
     );
     if (refused) return;
     setLimitKey('');
@@ -439,7 +449,8 @@ function PlanView({
     className: busy || no ? 'opacity-50' : undefined,
   });
   const limits = withDefaults(data.limits);
-  const cell = (value: number | null) => (value === null ? '–' : number.format(value));
+  const cell = (value: number | null) =>
+    value === null ? t('pageParts.none') : number.format(value);
   const list = (keys: string[]) => new Intl.ListFormat(i18n.language).format(keys);
   const defaultText = (value: number) => t('limitZero.default', { value: number.format(value) });
   /** A value of the question before a plan change. */

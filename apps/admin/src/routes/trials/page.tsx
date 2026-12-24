@@ -27,6 +27,7 @@ import {
   TableBox,
   useMay,
 } from '../../views/page-parts';
+import { useSameStaff } from '../../views/same-staff';
 import { plansListQuery } from '../plans/queries';
 import { OfferForm } from './offer-form';
 import {
@@ -177,8 +178,12 @@ function EndQuestion({
   const plans = usePlans();
   const whoIs = useWho();
   const who = whoIs(offer, plans);
+  const sameStaff = useSameStaff(open);
   const end = useMutation({
-    mutationFn: () => api.trials.offers.end({ id: offer.id }),
+    mutationFn: async () => {
+      await sameStaff();
+      return api.trials.offers.end({ id: offer.id });
+    },
     onSuccess: (answer) => {
       storeOffer(queryClient, answer);
       onEnded(who);

@@ -23,7 +23,9 @@ import {
   mergeNewest,
   ProblemText,
   REASON_MAX,
+  REFUSALS,
 } from '../page-parts';
+import { useSameStaff } from '../same-staff';
 import {
   type Billing,
   DAY_MS,
@@ -37,14 +39,6 @@ import { overridesQuery } from './overrides-query';
 
 const NS = 'billingTab';
 const NO_ISSUES: IssueText = { fields: {}, problem: null };
-/** The answers that say for certain that nothing was written. */
-export const REFUSALS = new Set([
-  'VALIDATION',
-  'CONFLICT',
-  'FORBIDDEN',
-  'NOT_FOUND',
-  'UNAUTHENTICATED',
-]);
 const DRAWN = ['policy', 'graceDays', 'shutDays', 'graceUntil', 'shutUntil', 'reason'];
 
 type Values = {
@@ -191,6 +185,7 @@ export function StageForm({
   const me = useQuery(meQuery());
   const policies = useQuery(policiesQuery());
   const readNow = useReadNow(tenantId);
+  const sameStaff = useSameStaff(open);
   /** What the form was opened with, or the newest after `stale`. */
   const [opened, setOpened] = useState(data);
   const [values, setValues] = useState(() => valuesOf(data.billing));
@@ -262,6 +257,7 @@ export function StageForm({
   /** The call itself, after the customer was read as `now`. */
   const send = async (change: StageChange, why: string, now: Overrides) => {
     try {
+      await sameStaff();
       await api.overrides.setStage({ tenantId, ...change, reason: why });
     } catch (error) {
       if (REFUSALS.has(errorCode(error) ?? '')) {

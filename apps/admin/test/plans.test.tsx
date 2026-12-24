@@ -45,6 +45,8 @@ import {
 
 const fake = vi.hoisted(() => ({
   permissions: [] as string[],
+  /** Who is signed in now, also in another tab of the browser. */
+  staffId: 's1',
   list: vi.fn(),
   get: vi.fn(),
   save: vi.fn(),
@@ -69,7 +71,7 @@ vi.mock('../src/api', async (original) => ({
   },
   meQuery: () => ({
     queryKey: ['me'],
-    queryFn: async () => ({ staffId: 's1', permissions: fake.permissions }),
+    queryFn: async () => ({ staffId: fake.staffId, permissions: fake.permissions }),
   }),
 }));
 vi.mock('@tanstack/react-router', () => ({
@@ -165,6 +167,7 @@ const choose = async (control: Element, value: string) => {
 beforeEach(() => {
   stored = [STANDARD, QUIET];
   fake.permissions = ['tenants.read', 'plans.write'];
+  fake.staffId = 's1';
   fake.list.mockReset().mockImplementation(async () => structuredClone({ plans: stored }));
   fake.get
     .mockReset()
@@ -970,5 +973,74 @@ describe('a limit of 0', () => {
       expect(help()).toBe(said);
       await click(button(limitRow(key), 'Cancel'));
     }
+  });
+});
+
+describe('a plan that was not changed', () => {
+  it('is not sent, and the drawer says so; a change is', async () => {
+    await drawPlan('quiet');
+    await openContent();
+    await save();
+    expect(problem()).toBe(label('issue.nothing'));
+    await type(field(dialog(), label('name')), 'Quieter');
+    await type(field(dialog(), label('name')), 'Quiet');
+    await save();
+    expect(problem()).toBe(label('issue.nothing'));
+    expect(fake.save).not.toHaveBeenCalled();
+    await type(field(dialog(), label('name')), 'Quieter');
+    await save();
+    expect(lastSaved()).toMatchObject({ key: 'quiet', name: 'Quieter' });
+  });
+
+  it('is sent after a save without an answer, which may be stored', async () => {
+    await drawPlan('quiet');
+    await openContent();
+    fake.save.mockRejectedValueOnce(new Error('connection reset'));
+    await type(field(dialog(), label('name')), 'Quieter');
+    await save();
+    await type(field(dialog(), label('name')), 'Quiet');
+    await save();
+    expect(fake.save).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('somebody else signed in since, in another tab', () => {
+  const other = tx('pageParts.issue.other_staff');
+  const alerts = () =>
+    [...page.host.querySelectorAll('[role="alert"]')].map((el) => el.textContent);
+
+  it('a plan, new or changed, is not saved as theirs', async () => {
+    await drawPlan('standard');
+    await openContent();
+    await type(field(dialog(), label('seatMin')), '3');
+    await save();
+    fake.staffId = 's2';
+    await confirm();
+    expect(problem()).toBe(other);
+    expect(fake.save).not.toHaveBeenCalled();
+    fake.staffId = 's1';
+    await save();
+    await confirm();
+    expect(fake.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('a limit that is typed and a feature that is asked about are not sent', async () => {
+    await drawPlan('standard');
+    await click(change('made.up_key'));
+    await type(element('tr[data-limit="made.up_key"] input') as HTMLInputElement, '8');
+    fake.staffId = 's2';
+    await click(button(limitRow('made.up_key'), 'Save'));
+    await confirm();
+    expect(alerts()).toEqual([other]);
+    expect(fake.setLimit).not.toHaveBeenCalled();
+    fake.staffId = 's1';
+    await click(button(limitRow('made.up_key'), 'Save'));
+    await confirm();
+    expect(fake.setLimit).toHaveBeenCalledTimes(1);
+    await click(toggle('builder'));
+    fake.staffId = 's2';
+    await confirm();
+    expect(alerts()).toEqual([other]);
+    expect(fake.setFeature).not.toHaveBeenCalled();
   });
 });

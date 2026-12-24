@@ -814,6 +814,15 @@ export const issueKeys = (ns: string, code: string, field?: string): string[] =>
   'pageParts.issue.unknown',
 ];
 
+/** The answers that say for certain that nothing was written. */
+export const REFUSALS = new Set([
+  'VALIDATION',
+  'CONFLICT',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'UNAUTHENTICATED',
+]);
+
 /** The `reason` of a `CONFLICT` answer. */
 export function conflictReason(error: unknown): string | null {
   if (errorCode(error) !== 'CONFLICT') return null;

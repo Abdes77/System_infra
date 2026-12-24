@@ -25,6 +25,8 @@ import {
 
 const fake = vi.hoisted(() => ({
   permissions: [] as string[],
+  /** Who is signed in now, also in another tab of the browser. */
+  staffId: 's1',
   list: vi.fn(),
   save: vi.fn(),
 }));
@@ -34,7 +36,7 @@ vi.mock('../src/api', async (original) => ({
   api: { billingPolicies: { list: fake.list, save: fake.save } },
   meQuery: () => ({
     queryKey: ['me'],
-    queryFn: async () => ({ staffId: 's1', permissions: fake.permissions }),
+    queryFn: async () => ({ staffId: fake.staffId, permissions: fake.permissions }),
   }),
 }));
 
@@ -89,6 +91,7 @@ const lastSent = () => fake.save.mock.calls.at(-1)?.[0] as BillingPolicySaveInpu
 beforeEach(() => {
   stored = [DEFAULT, PATIENT];
   fake.permissions = ['tenants.read', 'plans.write'];
+  fake.staffId = 's1';
   fake.list.mockReset().mockImplementation(async () => structuredClone({ policies: stored }));
   fake.save.mockReset().mockImplementation(async (input: BillingPolicySaveInput) => {
     const { expectedUpdatedAt, ...values } = billingPolicySaveInputSchema.parse(input);
@@ -460,8 +463,10 @@ describe('a change of a billing policy', () => {
     await click(button(dialog(), tx('pageParts.takeNewest')));
     await click(field(dialog(), label('allFeatures')));
     await click(field(dialog(), label('someFeatures')));
+    // The features are those that were read, so something else is changed for a save to be sent.
+    await type(field(dialog(), label('graceDays')), '31');
     await save();
-    expect(lastSent().readonlyFeatures).toEqual(['core', 'records.csv']);
+    expect(lastSent()).toMatchObject({ graceDays: 31, readonlyFeatures: ['core', 'records.csv'] });
   });
 
   it('says that nothing was saved when the server cannot be reached', async () => {
@@ -516,6 +521,7 @@ describe('accessProblems finds nothing', () => {
     fake.save.mockRejectedValueOnce(refusal('VALIDATION', { issues }));
     await draw();
     await open('Patient');
+    await type(field(dialog(), label('graceDays')), '31');
     await save();
     expect(refusalAt(field(dialog(), label('name')))).toBe(tx('pageParts.issue.required'));
     expect(accessProblems(dialog())).toEqual([]);
@@ -573,6 +579,7 @@ describe('every refusal of a billing policy stands at its field', () => {
     );
     await draw();
     await open('Patient');
+    await type(field(dialog(), label('graceDays')), '31');
     await save();
     expect(problem()).toBe(tx('pageParts.issue.unknown'));
     expect(dialog().querySelectorAll('[aria-invalid="true"]')).toHaveLength(0);
@@ -584,6 +591,7 @@ describe('every refusal of a billing policy stands at its field', () => {
     );
     await draw();
     await open('Patient');
+    await type(field(dialog(), label('graceDays')), '31');
     await save();
     const group = dialog().querySelector('[data-field="policy-readonlyFeatures"]') as Element;
     expect(refusalAt(group)).toBe(tx('policiesPage.issue.unknown_feature'));
@@ -610,4 +618,41 @@ describe('every refusal of a billing policy stands at its field', () => {
       expect(fake.save).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('what is not sent', () => {
+  it('a policy that was not changed: the drawer says so; a change is sent', async () => {
+    await draw();
+    await open('Patient');
+    await save();
+    expect(problem()).toBe(label('issue.nothing'));
+    expect(fake.save).not.toHaveBeenCalled();
+    await type(field(dialog(), label('graceDays')), '31');
+    await save();
+    expect(lastSent()).toMatchObject({ key: 'patient', graceDays: 31 });
+  });
+
+  it('an unchanged policy is sent after a save without an answer, which may be stored', async () => {
+    await draw();
+    await open('Patient');
+    fake.save.mockRejectedValueOnce(new Error('connection reset'));
+    await type(field(dialog(), label('graceDays')), '31');
+    await save();
+    await type(field(dialog(), label('graceDays')), '30');
+    await save();
+    expect(fake.save).toHaveBeenCalledTimes(2);
+  });
+
+  it('what one person typed, as somebody else who signed in since in another tab', async () => {
+    await draw();
+    await open('Patient');
+    await type(field(dialog(), label('graceDays')), '31');
+    fake.staffId = 's2';
+    await save();
+    expect(problem()).toBe(tx('pageParts.issue.other_staff'));
+    expect(fake.save).not.toHaveBeenCalled();
+    fake.staffId = 's1';
+    await save();
+    expect(fake.save).toHaveBeenCalledTimes(1);
+  });
 });
