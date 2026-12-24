@@ -17,6 +17,15 @@ describe('days', () => {
     expect(dayKey('nonsense', BERLIN)).toBe('');
   });
 
+  it.each([
+    ['six decimals', '2026-03-28T22:30:00.123456Z'],
+    ['three decimals', '2026-03-28T22:30:00.123Z'],
+    ['no decimals', '2026-03-28T22:30:00Z'],
+  ])('are read from an instant with %s', (_name, iso) => {
+    expect(dayKey(iso, BERLIN)).toBe('2026-03-28');
+    expect(dayLabel(iso, { lang: 'en-GB', zone: BERLIN, now: NOW })).toBe('Yesterday');
+  });
+
   it('are called today and yesterday, else by their date', () => {
     const label = (iso: string, lang = 'en-GB') => dayLabel(iso, { lang, zone: BERLIN, now: NOW });
     expect(label('2026-03-29T08:00:00.000Z')).toBe('Today');
@@ -52,6 +61,17 @@ describe('RelativeTime', () => {
   ])('words %s as "%s"', async (iso, expected) => {
     await view.render(<RelativeTime iso={iso} now={NOW} />);
     expect(words()).toBe(expected);
+  });
+
+  it.each([
+    ['six decimals', '2026-03-29T08:30:00.123456Z', '2026-03-29T08:30:00.123Z'],
+    ['three decimals', '2026-03-29T08:30:00.123Z', '2026-03-29T08:30:00.123Z'],
+    ['no decimals', '2026-03-29T08:30:00Z', '2026-03-29T08:30:00Z'],
+  ])('reads an instant with %s', async (_name, iso, machine) => {
+    await view.render(<RelativeTime iso={iso} now={NOW} />);
+    expect(words()).toBe('3 hours ago');
+    // More than three decimals are no valid `datetime`.
+    expect(view.host.querySelector('time')?.getAttribute('datetime')).toBe(machine);
   });
 
   it('gives the full time on hover and to a screen reader', async () => {

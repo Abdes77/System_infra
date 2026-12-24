@@ -25,6 +25,7 @@ const OWN = [
   'required',
   'too_long',
   'invalid_date',
+  'version',
   'FORBIDDEN',
   'NOT_FOUND',
   'general',
@@ -33,13 +34,17 @@ const OWN = [
   'QUOTA_EXCEEDED',
   'TENANT_READ_ONLY',
   'SIGNIN_REQUIRED',
+  'TENANT_LOCKED',
+  'NETWORK_NOT_ALLOWED',
+  'REFRESH_REQUIRED',
+  'rule_failed',
 ];
 
 describe('meetingRefusalKey', () => {
   it('gives every code its own sentence', () => {
     const keys = [
       ...OWN.map((code) => [code, meetingRefusalKey(code)]),
-      ...['TENANT_BUSY', 'SERVICE_UNAVAILABLE', 'TENANT_MOVING'].flatMap((code) => [
+      ...['TENANT_BUSY', 'SERVICE_UNAVAILABLE', 'TENANT_MOVING', 'QUERY_LIMIT'].flatMap((code) => [
         [`${code}.read`, meetingRefusalKey(code, { write: false })],
         [`${code}.write`, meetingRefusalKey(code)],
       ]),
@@ -52,7 +57,8 @@ describe('meetingRefusalKey', () => {
 
   it('gives an unknown code the general sentence, or says that nothing is known', () => {
     expect(meetingRefusalKey('brand_new_code')).toBe('error.general');
-    expect(meetingRefusalKey('CONFLICT')).toBe('error.general');
+    // The booking was changed between its reading and the cancel.
+    expect(meetingRefusalKey('CONFLICT', { action: 'cancel' })).toBe('error.version');
     expect(meetingRefusalKey({ code: 'INTERNAL', noAnswer: true })).toBe('error.no_answer');
     expect(meetingRefusalKey({ refusal: 'schedule_day_full' })).toBe('error.schedule_day_full');
   });

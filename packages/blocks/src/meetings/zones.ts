@@ -3,14 +3,21 @@
 // the blocks' own chunks only: it must not reach the shell's bundle.
 import { type LocalParts, localDate, localParts } from '@erp/formula/dates';
 
+/**
+ * An instant with milliseconds at most: the record store writes six decimals, and neither
+ * `@erp/formula/dates` nor the `datetime` of a `<time>` takes more than three. What is cut off is
+ * less than a millisecond, so it moves no minute and no day.
+ */
+export const inMillis = (iso: string): string => iso.replace(/(\.\d{3})\d+/, '$1');
+
 const partsOf = (iso: string, zone: string): LocalParts | null => {
-  const parts = localParts(iso, zone);
+  const parts = localParts(inMillis(iso), zone);
   return 'error' in parts ? null : parts;
 };
 
 /** The calendar day `YYYY-MM-DD` in the zone; empty for a bad instant or an unknown zone. */
 export function dayInZone(iso: string, zone: string): string {
-  const day = localDate(iso, zone);
+  const day = localDate(inMillis(iso), zone);
   return typeof day === 'string' ? day : '';
 }
 
@@ -26,14 +33,17 @@ export function timeInZone(iso: string, zone: string, lang: string): string {
   }).format(new Date(Date.UTC(2000, 0, 1, parts.hour, parts.minute)));
 }
 
+const nameOf = (zone: string, lang: string, form: 'longGeneric' | 'long'): string | undefined =>
+  new Intl.DateTimeFormat(lang, { timeZone: zone, timeZoneName: form })
+    .formatToParts(new Date())
+    .find((p) => p.type === 'timeZoneName')?.value;
+
 /** The zone's name in the language ("Central European Time"), else its IANA key. */
 export function zoneName(zone: string, lang: string): string {
   try {
-    const parts = new Intl.DateTimeFormat(lang, {
-      timeZone: zone,
-      timeZoneName: 'longGeneric',
-    }).formatToParts(new Date());
-    return parts.find((p) => p.type === 'timeZoneName')?.value ?? zone;
+    const name = nameOf(zone, lang, 'longGeneric');
+    // UTC, the zone of a schedule nobody changed, has no generic name: only "GMT+00:00".
+    return (name && /\d/.test(name) ? nameOf(zone, lang, 'long') : name) ?? zone;
   } catch {
     return zone;
   }

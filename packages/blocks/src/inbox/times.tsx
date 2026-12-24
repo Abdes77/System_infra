@@ -2,16 +2,16 @@
 // reader, and the days a timeline or a list is grouped by. Days come from `@erp/formula/dates`;
 // `Intl` only words them. Imported by the blocks' own chunks only: it must not reach the shell's
 // bundle.
-import { addDays, localDate } from '@erp/formula/dates';
+import { addDays } from '@erp/formula/dates';
 import { useTranslation } from '@erp/i18n';
 import { useSyncExternalStore } from 'react';
+import { dayInZone, inMillis } from '../meetings/zones.ts';
 
 const memberZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
 /** The calendar day `YYYY-MM-DD` in the zone (the member's own by default); empty when bad. */
 export function dayKey(iso: string, zone: string = memberZone()): string {
-  const day = localDate(iso, zone);
-  return typeof day === 'string' ? day : '';
+  return dayInZone(iso, zone);
 }
 
 export interface DayLabelOptions {
@@ -78,12 +78,13 @@ const minute = () => Math.floor(Date.now() / 60_000);
 export function RelativeTime({ iso, now }: { iso: string; now?: number }) {
   const { i18n } = useTranslation('inbox');
   useSyncExternalStore(subscribe, minute);
-  const at = Date.parse(iso);
+  const instant = inMillis(iso);
+  const at = Date.parse(instant);
   if (Number.isNaN(at)) return null;
   const lang = i18n.language;
   const full = new Intl.DateTimeFormat(lang, { dateStyle: 'full', timeStyle: 'short' }).format(at);
   return (
-    <time dateTime={iso} title={full}>
+    <time dateTime={instant} title={full}>
       <span aria-hidden="true">{relative(at, now ?? Date.now(), lang)}</span>
       <span className="sr-only">{full}</span>
     </time>

@@ -17,6 +17,7 @@ const MEETING_CODES = [
   'required',
   'too_long',
   'invalid_date',
+  'version',
   'FORBIDDEN',
   'cancelForbidden',
   'NOT_FOUND',
@@ -29,6 +30,8 @@ export function meetingRefusalKey(
   context: MeetingRefusalContext = {},
 ): string {
   let code = codeOf(refusal);
+  // A conflict without a reason: the booking was changed meanwhile.
+  if (code === 'CONFLICT') code = 'version';
   if (code === 'FORBIDDEN' && context.action === 'cancel') code = 'cancelForbidden';
   return errorKey(refusal, code, MEETING_CODES, context);
 }

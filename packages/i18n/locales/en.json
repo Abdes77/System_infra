@@ -3381,7 +3381,7 @@
       "empty": "The message has no text. Write one and send it.",
       "inbox_window_closed": "The customer wrote too long ago for a free message.",
       "template_invalid": "The approved message could not be read. Choose it again.",
-      "send_failed": "The channel did not take the message. Try again.",
+      "send_failed": "The channel did not confirm this message, so it may have arrived. Check before you send it again.",
       "takeover": "A colleague took over, so this was not sent.",
       "opted_out": "The customer asked not to get messages."
     },
@@ -3466,7 +3466,7 @@
       "key_reused": "This message was not sent. Press Send again.",
       "inbox_window_closed": "The customer wrote too long ago for a free message. Send an approved message.",
       "inbox_window_closed_chat": "The customer wrote too long ago. You can answer when they write again.",
-      "inbox_template_not_approved": "This message is not approved yet. Choose another.",
+      "inbox_template_not_approved": "This message is not approved. Choose another.",
       "inbox_template_params": "Some values are missing or do not fit. Check them and send again.",
       "inbox_template_channel": "Approved messages can be sent on WhatsApp only.",
       "inbox_template_unbound": "Approved messages are not set up yet. Ask an administrator.",
@@ -3495,7 +3495,15 @@
       },
       "QUOTA_EXCEEDED": "The limit of your plan is reached. Ask an administrator.",
       "TENANT_READ_ONLY": "The workspace can only be read at the moment. Ask an administrator.",
-      "SIGNIN_REQUIRED": "Sign in again. What you typed stays."
+      "QUERY_LIMIT": {
+        "read": "There are too many records to look through in time. Ask an administrator.",
+        "write": "There are too many records to look through in time, so it is not known whether this was done. Ask an administrator."
+      },
+      "SIGNIN_REQUIRED": "Sign in again. What you typed stays.",
+      "TENANT_LOCKED": "This workspace is locked. Ask an administrator.",
+      "NETWORK_NOT_ALLOWED": "This workspace cannot be used from this network. Use the network of your work, or ask an administrator.",
+      "REFRESH_REQUIRED": "There is a new version of the app. Load the page again to go on.",
+      "rule_failed": "A rule of your workspace does not allow this. Ask an administrator."
     }
   },
   "meetings": {
@@ -3562,7 +3570,7 @@
         "time": "Enter a time like 09:00.",
         "closeBeforeOpen": "The end must be after the start.",
         "overlap": "These hours overlap. Change one of them.",
-        "tooManySpans": "Use at most four spans a day.",
+        "tooManySpans": "Add hours at most four times a day.",
         "step": "Use steps of {{step}}.",
         "tooSmall": "Use at least {{min}}.",
         "tooBig": "Use at most {{max}}.",
@@ -3587,7 +3595,7 @@
         "keep": "Keep it",
         "error": {
           "schedule_calendly_connected": "Calendly is already connected. Disconnect it first.",
-          "schedule_calendly_call_failed": "Calendly did not accept this. Check the connection and try again.",
+          "schedule_calendly_call_failed": "Calendly did not answer, or did not accept this. Check the connection and try again.",
           "secrets_unavailable": "The key of the connection cannot be read. Connect the account again in Connections.",
           "feature_off": "Calendly is not part of your plan.",
           "NOT_FOUND": "This connection is gone. Choose another.",
@@ -3666,6 +3674,7 @@
       "required": "Fill this in.",
       "too_long": "This is too long. Make it shorter.",
       "invalid_date": "This date is not valid. Choose another.",
+      "version": "Somebody else changed this meeting. Look at it and try again.",
       "FORBIDDEN": "You may not book meetings. Ask an administrator.",
       "cancelForbidden": "Only the person it belongs to, a manager or an administrator can cancel this meeting.",
       "NOT_FOUND": "This meeting is not there anymore, or you may not see it.",
@@ -3686,7 +3695,15 @@
       },
       "QUOTA_EXCEEDED": "The limit of your plan is reached. Ask an administrator.",
       "TENANT_READ_ONLY": "The workspace can only be read at the moment. Ask an administrator.",
-      "SIGNIN_REQUIRED": "Sign in again. What you typed stays."
+      "QUERY_LIMIT": {
+        "read": "There are too many records to look through in time. Ask an administrator.",
+        "write": "There are too many records to look through in time, so it is not known whether this was done. Ask an administrator."
+      },
+      "SIGNIN_REQUIRED": "Sign in again. What you typed stays.",
+      "TENANT_LOCKED": "This workspace is locked. Ask an administrator.",
+      "NETWORK_NOT_ALLOWED": "This workspace cannot be used from this network. Use the network of your work, or ask an administrator.",
+      "REFRESH_REQUIRED": "There is a new version of the app. Load the page again to go on.",
+      "rule_failed": "A rule of your workspace does not allow this. Ask an administrator."
     }
   }
 }

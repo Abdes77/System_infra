@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { channelName, channelNameKey } from '../../src/inbox/channels.tsx';
 import { notSentKey } from '../../src/inbox/not-sent.ts';
 import { type RefusalContext, refusalKey } from '../../src/inbox/refusals.ts';
+import { meetingRefusalKey } from '../../src/meetings/refusals.ts';
 
 const catalog = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as Record<
   string,
@@ -46,8 +47,12 @@ const OWN = [
   'QUOTA_EXCEEDED',
   'TENANT_READ_ONLY',
   'SIGNIN_REQUIRED',
+  'TENANT_LOCKED',
+  'NETWORK_NOT_ALLOWED',
+  'REFRESH_REQUIRED',
+  'rule_failed',
 ];
-const UNSURE = ['TENANT_BUSY', 'SERVICE_UNAVAILABLE', 'TENANT_MOVING'];
+const UNSURE = ['TENANT_BUSY', 'SERVICE_UNAVAILABLE', 'TENANT_MOVING', 'QUERY_LIMIT'];
 
 describe('refusalKey', () => {
   it('gives every code its own sentence', () => {
@@ -76,6 +81,40 @@ describe('refusalKey', () => {
     );
   });
 
+  it('knows every code of the API that these calls can answer', () => {
+    const source = readFileSync('packages/api-contract/src/errors.ts', 'utf8');
+    const list = /ERROR_CODES = \[([\s\S]*?)\] as const/.exec(source)?.[1] ?? '';
+    const codes = [...list.matchAll(/'([A-Z_]+)'/g)].map((m) => m[1] as string);
+    expect(codes.length).toBeGreaterThanOrEqual(19);
+    // Only of invitations and of questions to the AI; `VALIDATION` is told by its issue.
+    const others = ['SEAT_LIMIT', 'AI_DECLINED', 'AI_UNAVAILABLE', 'VALIDATION'];
+    for (const code of codes.filter((c) => !others.includes(c))) {
+      for (const [ns, key] of [
+        ['inbox', refusalKey(code)],
+        ['meetings', meetingRefusalKey(code)],
+      ] as const) {
+        expect(key, code).not.toBe('error.general');
+        expect(text(ns, key)).not.toBe('');
+      }
+    }
+  });
+
+  it('tells a rule of the workspace from what is wrong with the text', () => {
+    const FIELD = '0190a2c4-0000-7000-8000-0000000000c1';
+    const refused = (path: string, code: string) => ({
+      refusal: code,
+      code: 'VALIDATION',
+      issues: [{ path, code }],
+    });
+    expect(refusalKey(refused('text', 'required'))).toBe('error.required');
+    // An assignee that may not be empty: nobody forgot to write something.
+    expect(refusalKey(refused(FIELD, 'required'))).toBe('error.rule_failed');
+    expect(refusalKey(refused('', 'rule_failed'))).toBe('error.rule_failed');
+    expect(refusalKey(refused(FIELD, 'not_unique'))).toBe('error.rule_failed');
+    expect(meetingRefusalKey(refused('customer.name', 'required'))).toBe('error.required');
+    expect(meetingRefusalKey(refused(FIELD, 'required'))).toBe('error.rule_failed');
+  });
+
   it.each<[RefusalContext, string]>([
     [{}, 'error.inbox_window_closed'],
     [{ channel: 'whatsapp' }, 'error.inbox_window_closed'],
@@ -97,6 +136,21 @@ describe('notSentKey', () => {
     for (const code of codes) expect(notSentKey(code)).toBe(`notSent.${code}`);
     const texts = [...codes, 'general'].map((code) => text('inbox', `notSent.${code}`));
     expect(new Set(texts).size).toBe(texts.length);
+  });
+
+  it('says that a message may have arrived where the channel’s answer was lost', () => {
+    for (const code of [
+      ...['timeout', 'connect_failed', 'response_too_large', 'too_many_redirects'],
+      ...['no_message_id', 'send_error', 'meta_http_503', 'meta_http_408'],
+      ...['smtp_timeout', 'smtp_connect_failed', 'smtp_server_error'],
+    ]) {
+      expect(notSentKey(code), code).toBe('notSent.send_failed');
+    }
+    expect(text('inbox', 'notSent.send_failed')).toContain('may have arrived');
+    // An answer that refused it leaves no doubt.
+    for (const code of ['meta_http_400', 'meta_131026', 'smtp_451', 'recipient_refused']) {
+      expect(notSentKey(code), code).toBe('notSent.general');
+    }
   });
 
   it('gives the general sentence to a channel’s own code and to none', () => {

@@ -30,8 +30,25 @@ describe('zones', () => {
 
   it('names a zone in the language, in Arabic too', () => {
     expect(zoneName(BERLIN, 'en')).toBe('Central European Time');
+    expect(zoneName('UTC', 'en')).toBe('Coordinated Universal Time');
     expect(zoneName(BERLIN, 'ar')).toMatch(/[؀-ۿ]/);
     expect(timeInZone('2026-03-29T01:00:00.000Z', BERLIN, 'ar-EG')).not.toBe('');
+  });
+
+  it.each([
+    ['six decimals', '2026-03-28T23:30:00.123456Z'],
+    ['three decimals', '2026-03-28T23:30:00.123Z'],
+    ['no decimals', '2026-03-28T23:30:00Z'],
+  ])('reads an instant with %s', (_name, iso) => {
+    expect(dayInZone(iso, BERLIN)).toBe('2026-03-29');
+    expect(timeInZone(iso, BERLIN, 'en-GB')).toBe('0:30');
+    expect(sameClock(BERLIN, 'Europe/Paris', iso)).toBe(true);
+    expect(sameClock(BERLIN, 'Europe/London', iso)).toBe(false);
+  });
+
+  it('keeps the day of the last microsecond before midnight', () => {
+    expect(dayInZone('2026-03-28T22:59:59.999999Z', BERLIN)).toBe('2026-03-28');
+    expect(timeInZone('2026-03-28T22:59:59.999999Z', BERLIN, 'en-GB')).toBe('23:59');
   });
 
   it('gives nothing for a bad instant or an unknown zone', () => {

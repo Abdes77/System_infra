@@ -21,6 +21,15 @@ const CODES = [
   'opted_out',
 ];
 
+/**
+ * Codes of a channel after which the message may have arrived all the same: the answer was lost or
+ * could not be read, or the connection broke. They share the sentence of `send_failed`, which is
+ * the job's own code for a channel that threw. "Not sent" is not known to be true beside it.
+ */
+const UNSURE =
+  /^(timeout|connect_failed|response_too_large|too_many_redirects|no_message_id|send_error|smtp_(timeout|connect_failed|server_error)|meta_http_(408|5\d\d))$/;
+
 export function notSentKey(code: string | null | undefined): string {
+  if (code && UNSURE.test(code)) return 'notSent.send_failed';
   return code && CODES.includes(code) ? `notSent.${code}` : 'notSent.general';
 }
