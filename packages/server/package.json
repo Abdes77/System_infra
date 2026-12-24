@@ -62,6 +62,7 @@
     "hono": "catalog:",
     "htmlparser2": "catalog:",
     "image-dimensions": "catalog:",
+    "jose": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-email": "catalog:",
@@ -86,7 +87,6 @@
     "drizzle-orm": "catalog:",
     "typescript": "catalog:",
     "imapkit": "catalog:",
-    "jose": "catalog:",
     "smtp-server": "catalog:"
   }
 }

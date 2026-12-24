@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "3664 cases, 0 failed; tenant tables covered 130 of 130; tenant procedures covered 306 of 306; tenant jobs covered 69 of 69"
+    "detail": "3895 cases, 0 failed; tenant tables covered 132 of 132; tenant procedures covered 306 of 306; tenant jobs covered 69 of 69"
   },
   "K2": {
     "value": 100,
@@ -435,7 +435,7 @@
     "value": 0,
     "target": "0 of 100,000 histories break a rule; every event, why and do occurs; under 60 s",
     "pass": true,
-    "detail": "0 of 100,000 broken; event: start 201,719, draw 155,404, winner 292,030, worse 119,358, act 575,740, list_emptied 18,675, made_incomplete 27,820, new_currency 46,349, limits_saved 180,550, limits_late 75,030, reads_fail 94,632, switch 103,890, watcher_silent 53,721, version_dropped 55,259, mode 159,261, applied 38,610, touch 63,476, undo 17,633, time 591,457; why: no_test 38,884, off 26,296, returning 13,893, not_taking_part 112,476, paused 138,048, dropped 18,907, refused 24,631, drawn 176,924, none_allowed 25,681; do: stay 392,105, drop 20,446, wait_for_staff 48,693, apply 5,746, return 13,319, warn 1,422, end 89,789; as: applied 11,167, no_better 39,898, no_difference 16,835, undecided 11,327, broken 6,396, declined 4,166; 19.4 s"
+    "detail": "0 of 100,000 broken; event: start 201,719, draw 155,404, winner 292,030, worse 119,358, act 575,740, list_emptied 18,675, made_incomplete 27,820, new_currency 46,349, limits_saved 180,550, limits_late 75,030, reads_fail 94,632, switch 103,890, watcher_silent 53,721, version_dropped 55,259, mode 159,261, applied 38,610, touch 63,476, undo 17,633, time 591,457; why: no_test 38,884, off 26,296, returning 13,893, not_taking_part 112,476, paused 138,048, dropped 18,907, refused 24,631, drawn 176,924, none_allowed 25,681; do: stay 392,105, drop 20,446, wait_for_staff 48,693, apply 5,746, return 13,319, warn 1,422, end 89,789; as: applied 11,167, no_better 39,898, no_difference 16,835, undecided 11,327, broken 6,396, declined 4,166; 22.4 s"
   },
   "KTB2-results": {
     "value": 0,

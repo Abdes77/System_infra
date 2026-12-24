@@ -109,7 +109,7 @@ import { PLATFORM_TEST } from '../isolation-inputs/platform-api.ts';
 import { pickSlots, SCHEDULE_WORLD_RULES, slotsAhead } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
-import { catalogTables, type Fingerprint, whole } from './whole.ts';
+import { catalogPlatformTables, catalogTables, type Fingerprint, whole } from './whole.ts';
 
 export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
 export const APP_HOST = `app.${APP_DOMAIN}`;
@@ -1193,6 +1193,13 @@ async function buildTenant(
       `insert into platform.experiment_units (test_id, unit, version, stage, share, user_id, seen_at)
        values ($1::uuid, 'user:' || $2::text, 'a', 1, 5000, $2::uuid, now())`,
       [PLATFORM_TEST, user(ownerEmail)],
+    );
+    // Figures of that test which the tenant's app handed in (TAB2): the source is the tenant's id as text.
+    await c.query(
+      `insert into platform.experiment_totals
+         (test_id, goal, stage, version, source, n, sum, squares, hits, seq)
+       values ($1::uuid, 'paid', 1, 'a', $2, 3, 1, 1, 1, 1)`,
+      [PLATFORM_TEST, seeded.tenantId],
     );
     await c.query(
       `insert into platform.experiment_index (tenant_id, test_id, kind, state, rev)
@@ -2439,6 +2446,16 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.experiment_units x where x.user_id = $1::uuid',
       'owner',
     ],
+    'platform.ads_pace_tenants': [
+      'x::text',
+      'platform.ads_pace_tenants x where x.tenant_id = $1::uuid',
+    ],
+    'platform.ads_alarms': ['x::text', 'platform.ads_alarms x where x.tenant_id = $1::uuid'],
+    // No column names a tenant, so the catalog of whole.ts does not ask for it: a source may be one.
+    'platform.experiment_totals': [
+      'x::text',
+      'platform.experiment_totals x where x.source = ($1::uuid)::text',
+    ],
     'platform.experiment_index': [
       'x::text',
       'platform.experiment_index x where x.tenant_id = $1::uuid',
@@ -2481,6 +2498,7 @@ export const fingerprint = (t: Tenant): Promise<Fingerprint> =>
     () => onHeld('tenant', catalogTables),
     // One entry of each schema the second statement of the reading covers.
     ['auth.organization', 'platform.tenants'],
+    () => onHeld('platform', catalogPlatformTables),
   );
 export { changed, type Fingerprint, partOf } from './whole.ts';
 

@@ -4,6 +4,7 @@
 import postgres from 'postgres';
 import { markInTransaction } from './connection-failure.ts';
 import type {
+  AdsManager,
   BillingAdvance,
   BillingNotice,
   BillingNoticeKind,
@@ -94,6 +95,8 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_HOUR',
   'INVALID_COUNT',
   'INVALID_RANGE',
+  'ADS_PACE_INPUT',
+  'ADS_MANAGER_INPUT',
 ]);
 
 /**
@@ -1239,6 +1242,107 @@ function apiOver(send: Send, alone: Alone): PlatformApi {
         tenantId,
       ]);
       return (r as Row).off as boolean;
+    },
+    async ads_pace_take(take) {
+      const r = await first(
+        `select platform_api.ads_pace_take(
+           $1::text, $2::text, $3::int, $4::int, $5::uuid, $6::int, $7::int) as wait`,
+        [
+          take.platform,
+          take.bucket,
+          take.windowSeconds,
+          take.max,
+          take.tenant?.id ?? null,
+          take.tenant?.max ?? null,
+          take.cost,
+        ],
+      );
+      return (r as Row).wait as number;
+    },
+    async ads_hold_get(platform, account, platformAccount = '*') {
+      const r = (await first(
+        'select * from platform_api.ads_hold_get($1::text, $2::text, $3::text)',
+        [platform, account, platformAccount],
+      )) as Row;
+      return {
+        normalMs: r.normal_ms as number,
+        safetyMs: r.safety_ms as number,
+        streak: r.streak as number,
+        platformStreak: r.platform_streak as number,
+      };
+    },
+    async ads_hold_put(platform, account, retryAfterMs) {
+      // The function holds a day at most; cut here too, so that no wait is too long for an int.
+      await rows('select platform_api.ads_hold_put($1::text, $2::text, $3::int)', [
+        platform,
+        account,
+        retryAfterMs === null ? null : Math.ceil(Math.min(Math.max(retryAfterMs, 0), 86_400_000)),
+      ]);
+    },
+    async ads_hold_clear(platform, account) {
+      await rows('select platform_api.ads_hold_clear($1::text, $2::text)', [platform, account]);
+    },
+    async ads_alarm_note(platform, tenantId, code) {
+      await rows('select platform_api.ads_alarm_note($1::text, $2::uuid, $3::text)', [
+        platform,
+        tenantId,
+        code,
+      ]);
+    },
+    async ads_manager_get(platform) {
+      const r = await first('select * from platform_api.ads_manager_get($1::text)', [platform]);
+      if (!r) return null;
+      return {
+        platform: r.platform as AdsManager['platform'],
+        externalId: r.external_id as string,
+        billingId: r.billing_id as string | null,
+        box: r.box as AdsManager['box'],
+        inbox: r.inbox as string | null,
+        expiresAt: r.expires_at as Date | null,
+        leaseUntil: r.lease_until as Date | null,
+        state: r.state as AdsManager['state'],
+        lastError: r.last_error as AdsManager['lastError'],
+        setAt: r.set_at as Date | null,
+        verifiedAt: r.verified_at as Date | null,
+        checkRequestedAt: r.check_requested_at as Date | null,
+      };
+    },
+    async ads_manager_lease(platform, leaseId, seconds) {
+      const r = await first(
+        'select platform_api.ads_manager_lease($1::text, $2::uuid, $3::int) as until',
+        [platform, leaseId, seconds],
+      );
+      return (r as Row).until as Date | null;
+    },
+    async ads_manager_store(store) {
+      const r = await first(
+        `select platform_api.ads_manager_store(
+           $1::text, $2::uuid, $3::text::jsonb, $4::timestamptz, $5::text, $6::text, $7::boolean
+         ) as wrote`,
+        [
+          store.platform,
+          store.leaseId,
+          store.box === null ? null : jsonText(store.box),
+          store.expiresAt && iso(store.expiresAt),
+          store.state,
+          store.lastError,
+          store.verified,
+        ],
+      );
+      return (r as Row).wrote as boolean;
+    },
+    async ads_manager_release(platform, leaseId) {
+      const r = await first(
+        'select platform_api.ads_manager_release($1::text, $2::uuid) as ended',
+        [platform, leaseId],
+      );
+      return (r as Row).ended as boolean;
+    },
+    async ads_manager_verified(platform) {
+      const r = await first('select platform_api.ads_manager_verified($1::text) as wrote', [
+        platform,
+      ]);
+      return (r as Row).wrote as boolean;
     },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);
