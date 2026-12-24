@@ -45,6 +45,7 @@ const PACKAGES: Readonly<Record<string, readonly string[]>> = {
   'src/kinds.ts': ['zod'],
   'src/rules/schema.ts': ['zod'],
   'src/text.ts': ['emoji-regex'],
+  'src/time.ts': ['@date-fns/tz'],
 };
 
 /** The one file that may use `Date.parse`, `Date.UTC` and `new Date(<one argument>)`. */

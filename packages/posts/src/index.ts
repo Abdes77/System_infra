@@ -3,7 +3,6 @@
 // star export.
 //
 // Still to come, each with its step of track TPO9:
-//   S07   slotsBetween, slotRoom
 //   S08   the entries ./stand-in and ./stand-in/contract
 export { checkPost } from './check.ts';
 export {
@@ -54,6 +53,7 @@ export {
   type RuleSource,
   type VideoRules,
 } from './rules.ts';
+export { slotRoom, slotsBetween } from './slots.ts';
 export {
   POST_STATES,
   type PostState,

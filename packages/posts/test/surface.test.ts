@@ -34,6 +34,8 @@ const VALUES = [
   'postState',
   'rulesOf',
   'shapesFor',
+  'slotRoom',
+  'slotsBetween',
 ];
 
 const TYPES = [
@@ -151,8 +153,9 @@ describe('the public surface of @erp/posts', () => {
     expect(pkg.exports).toEqual({ '.': './src/index.ts' });
   });
 
-  it('depends on no workspace package, and at run time on these three alone', () => {
+  it('depends on no workspace package, and at run time on these four alone', () => {
     expect(pkg.dependencies).toEqual({
+      '@date-fns/tz': 'catalog:',
       'emoji-regex': 'catalog:',
       tlds: 'catalog:',
       zod: 'catalog:',
