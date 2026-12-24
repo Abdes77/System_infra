@@ -20,29 +20,27 @@ import {
   type TestKind,
   unitDays,
 } from '@erp/server/experiments';
+import { SIGNED_UP } from '../revenue/deleted-signups.ts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 /** The most people of the sample. */
 const SAMPLE = 5_000;
 
-/**
- * Who signed up until `$1`, and when: `platform.signups`, and for a deleted company, whose signup is
- * gone, what its entries remember.
- */
-const SIGNED_UP = `
-  select s.user_id, s.created_at as at from platform.signups s
-   where s.user_id is not null and s.created_at <= $1::timestamptz
-  union all
-  select r.user_id, r.signed_up_at from platform.revenue_entries r
-   where r.tenant_id is null and r.user_id is not null and r.signed_up_at <= $1::timestamptz`;
-
 /** The people who signed up in the last 180 days, per day; since the first signup when that is later. */
 async function signupsPerDay(now: Date): Promise<number> {
   const [row] = await authDb('admin').query<{ people: number; first: Date | null }>(
-    `select (count(distinct user_id) filter (where at >= $2::timestamptz))::float8 as people,
-            min(at) as first
-       from (${SIGNED_UP}) signed_up`,
+    `with known as (
+       select count(distinct user_id) filter (where at >= $2::timestamptz) as people,
+              min(at) as first
+         from (${SIGNED_UP}) signed_up),
+     deleted as (
+       select coalesce(sum(people) filter (where signed_up_at >= $2::timestamptz), 0) as people,
+              min(signed_up_at) as first
+         from platform.deleted_signups where signed_up_at <= $1::timestamptz)
+     select (known.people + deleted.people)::float8 as people,
+            least(known.first, deleted.first) as first
+       from known, deleted`,
     [now.toISOString(), baselineSince(now).toISOString()],
   );
   if (!row?.first) return 0;
@@ -50,15 +48,23 @@ async function signupsPerDay(now: Date): Promise<number> {
   return row.people / Math.min(BASELINE_DAYS, Math.max(1, days));
 }
 
-/** What each of these people paid in the goal's time, before any cut; one whose rate is missing is left out. */
+/**
+ * What each of these people paid in the goal's time, before any cut; one whose rate is missing is
+ * left out. The people of a deleted company that paid nothing have no id (`SIGNED_UP`): each is a 0.
+ */
 async function revenueSample(goal: Goal, now: Date): Promise<number[]> {
   // A person counts once, as in a test: from the first signup of these days on.
-  const people = await authDb('admin').query<{ id: string; at: Date }>(
-    `select user_id::text as id, min(at) as at
-       from (${SIGNED_UP}) signed_up
-      where at >= $2::timestamptz
-      group by user_id
-      order by min(at) desc, user_id
+  const people = await authDb('admin').query<{ id: string | null; at: Date }>(
+    `select id, at from (
+       select user_id::text as id, min(at) as at
+         from (${SIGNED_UP}) signed_up
+        where at >= $2::timestamptz
+        group by user_id
+       union all
+       select null, d.signed_up_at
+         from platform.deleted_signups d cross join generate_series(1, d.people)
+        where d.signed_up_at between $2::timestamptz and $1::timestamptz) people
+      order by at desc, id
       limit $3::int`,
     [
       new Date(now.getTime() - goal.afterHours * HOUR).toISOString(),
@@ -66,14 +72,16 @@ async function revenueSample(goal: Goal, now: Date): Promise<number[]> {
       SAMPLE,
     ],
   );
-  const units = people.map(({ id, at }) => ({
-    unit: `user:${id}`,
-    seenAt: at.toISOString(),
-    userId: id,
-    version: 'a' as const,
-  }));
+  const units = people.flatMap(({ id, at }) =>
+    id === null
+      ? []
+      : [{ unit: `user:${id}`, seenAt: at.toISOString(), userId: id, version: 'a' as const }],
+  );
   const values = await measureRevenue(platformApi('admin'), goal, units);
-  return [...values.values()].filter((value) => value !== null);
+  return [
+    ...[...values.values()].filter((value) => value !== null),
+    ...Array<number>(people.length - units.length).fill(0),
+  ];
 }
 
 async function endedTotals(kind: TestKind, goal: Goal, now: Date): Promise<EndedTotals> {

@@ -12,6 +12,9 @@
 // process that is killed, costs at most one event, and doing it again changes nothing. A pass that
 // was not finished goes on where it stopped, also on a later day: nothing between its two ends is
 // left out. Counts and codes only are kept and answered, no id of a customer.
+//
+// At its end a pass clears what has had its time: the person of a payment (400 days), and the times
+// of deleted signups the baseline no longer reads (`deleted-signups.ts`).
 import { authDb, type PlatformApi, platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { throttledReport } from '@erp/jobs';
@@ -33,6 +36,7 @@ import {
   fleetErrorCode,
   STOPPED_FOR_BUDGET,
 } from '../fleet/tick.ts';
+import { clearDeletedSignups, DELETED_SIGNUP_ROWS } from './deleted-signups.ts';
 import { storedInvoices } from './stored.ts';
 
 const HOUR_MS = 3_600_000;
@@ -55,8 +59,11 @@ export const REVENUE_MIN_LEFT_MS = 7_000;
 
 type StripeEvent = Awaited<ReturnType<StripeClient['events']['list']>>['data'][number];
 
-/** The counts of a pass: events gone over, rows stored, events given up, days nobody read, persons taken off. */
-const COUNTS = ['read', 'added', 'givenUp', 'gap', 'cleared'] as const;
+/**
+ * The counts of a pass: events gone over, rows stored, events given up, days nobody read, persons
+ * taken off, times of deleted signups cleared.
+ */
+const COUNTS = ['read', 'added', 'givenUp', 'gap', 'cleared', 'signupsCleared'] as const;
 
 /** The cursor `<prefix>.revenue`: one pass, and the lease of the process that is at it. */
 interface RevenueState extends Record<string, unknown>, Record<(typeof COUNTS)[number], number> {
@@ -102,6 +109,7 @@ function stateOf(old: Record<string, unknown> | null): RevenueState | null {
     givenUp: count('givenUp'),
     gap: count('gap'),
     cleared: count('cleared'),
+    signupsCleared: count('signupsCleared'),
     holder: typeof holder === 'string' ? holder : null,
     until: isTime(until) ? until : null,
   };
@@ -144,6 +152,7 @@ function newPass(before: RevenueState | null, now: Date) {
     givenUp,
     gap,
     cleared: 0,
+    signupsCleared: 0,
   };
 }
 
@@ -255,6 +264,7 @@ export function revenuePart(
           open: Object.values(state.open).flat().length,
           givenUp: state.givenUp,
           cleared: state.cleared,
+          signupsCleared: state.signupsCleared,
           ...(state.gap > 0 ? { gap: state.gap } : {}),
           done: state.done ? 1 : 0,
           ...more,
@@ -306,18 +316,29 @@ export function revenuePart(
           if (!page.has_more || page.data.length === 0) break;
         }
 
-        // The reading is whole. An error from here on ends the pass too (the persons are taken off
-        // a day later): it must not keep the reading of the next day from beginning.
+        // The reading is whole. An error from here on ends the pass too (what is cleared here is
+        // cleared a day later): it must not keep the reading of the next day from beginning.
         state.done = true;
-        let cleared: number;
-        do {
-          if (ctx.left() < FLEET_STOP_MARGIN_MS) {
-            state.done = false;
-            return await pause();
-          }
-          cleared = await clearPersons(db, new Date(daysBefore(ctx.now, PERSON_DAYS)));
-          state.cleared += cleared;
-        } while (cleared === PERSON_ROWS);
+        const before400 = new Date(daysBefore(ctx.now, PERSON_DAYS));
+        const clearings = [
+          { count: 'cleared', most: PERSON_ROWS, clear: () => clearPersons(db, before400) },
+          {
+            count: 'signupsCleared',
+            most: DELETED_SIGNUP_ROWS,
+            clear: () => clearDeletedSignups(db, ctx.now),
+          },
+        ] as const;
+        for (const { count, most, clear } of clearings) {
+          let cleared: number;
+          do {
+            if (ctx.left() < FLEET_STOP_MARGIN_MS) {
+              state.done = false;
+              return await pause();
+            }
+            cleared = await clear();
+            state[count] += cleared;
+          } while (cleared === most);
+        }
       } catch (error) {
         // The cursor stays at the last event done; the next tick goes on there.
         await release();

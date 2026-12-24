@@ -2,21 +2,25 @@
 // what they paid, the totals of ended tests, and the forecast a start stores.
 //
 // erp_test is shared, and `baselineOf` reads the signups of everybody. So the stories lie in years no
-// other test stores (1980 to 1989), and this file empties them before each story.
+// other test stores (1980 to 1989), and this file empties them before each story. While it runs, no
+// other file clears rows that old (`holdOldRows`).
 import { randomUUID } from 'node:crypto';
 import { authDb, type Row, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { pollUntil, withConn } from '@erp/db/testing';
 import { forecast } from '@erp/experiment-rules';
 import { checkTest, type Goal, type TestInput } from '@erp/experiments';
 import { settleReports } from '@erp/jobs';
 import { resetReportThrottle } from '@erp/jobs/testing';
 import {
+  BASELINE_DAYS,
   type By,
   columnsOf,
   defineTestKind,
   measureRevenue,
+  paidGoal,
   revenueGoal,
+  signedUpGoal,
   startForecast,
   type TestKind,
   type TestRow,
@@ -32,6 +36,8 @@ import {
   readPlatformTest,
   startPlatformTest,
 } from '../../src/experiments/index.ts';
+import { keepDeletedSignups, SIGNUP_DAYS } from '../../src/revenue/deleted-signups.ts';
+import { holdOldRows } from '../revenue/old-rows.ts';
 import { deleteTests } from './platform-home.ts';
 import { goal, testInput, version } from './stories/input.ts';
 
@@ -83,15 +89,18 @@ const sql = <R extends Row>(text: string, params: unknown[] = []): Promise<R[]> 
 async function emptyYears(): Promise<void> {
   await sql(`delete from platform.signups where created_at < '1990-01-01'`);
   await sql(`delete from platform.revenue_entries where paid_at < '1990-01-01'`);
+  await sql(`delete from platform.deleted_signups where signed_up_at < '1990-01-01'`);
 }
 
 const made: string[] = [];
 const undo: (() => void)[] = [];
 const reports: string[] = [];
-beforeAll(() => {
+let release: (() => Promise<void>) | undefined;
+beforeAll(async () => {
   defineTestKind(KIND);
   undo.push(passGatesForTests(KIND.key));
-});
+  release = await holdOldRows();
+}, 120_000);
 beforeEach(() => {
   reports.length = 0;
   resetReportThrottle();
@@ -110,6 +119,7 @@ afterAll(async () => {
   for (const close of undo) close();
   removeTestKindForTests(KIND.key);
   await emptyYears();
+  await release?.();
   await sql('delete from platform.experiment_totals where test_id = any($1::uuid[])', [made]);
   await deleteTests(made);
 });
@@ -145,6 +155,40 @@ async function paid(
     [source, `base_${RUN}_${lines}`, userId, at, amount, currency, plus(at, days)],
   );
 }
+
+/**
+ * Deletes these signups as the deletion of one company does at `now`; `steps` runs in its
+ * transaction, `gone` once they are deleted and `kept` once their times are kept.
+ */
+const deleted = (
+  now: Date,
+  signups: readonly (readonly [userId: string, at: string])[],
+  steps: { gone?: () => Promise<void>; kept?: (tx: SqlRunner) => Promise<void> } = {},
+) =>
+  db.transaction(async (tx) => {
+    const gone: { userId: string; at: string }[] = [];
+    for (const [userId, at] of signups) {
+      gone.push(
+        ...(await tx.query<{ userId: string; at: string }>(
+          `delete from platform.signups where user_id = $1::uuid and created_at = $2::timestamptz
+           returning user_id::text as "userId", created_at::text as at`,
+          [userId, at],
+        )),
+      );
+    }
+    expect(gone).toHaveLength(signups.length);
+    await steps.gone?.();
+    await keepDeletedSignups(tx, gone, now);
+    await steps.kept?.(tx);
+  });
+/** The kept times of this file's years, with the people each counts. */
+const keptTimes = async () =>
+  (
+    await sql<{ at: Date; people: number }>(
+      `select signed_up_at as at, people from platform.deleted_signups
+        where signed_up_at < '1990-01-01' order by 1`,
+    )
+  ).map(({ at, people }) => [at.toISOString(), people]);
 
 describe('the baseline of revenue', () => {
   beforeEach(emptyYears);
@@ -250,6 +294,164 @@ describe('the baseline of revenue', () => {
       n: 0,
       mean: 200,
       unitsPerDay: 0,
+    });
+  });
+
+  describe('when companies are deleted', () => {
+    const NOW = new Date('1986-07-01T00:00:00.000Z');
+    const at = (day: number) => plus('1986-02-01T10:00:00.000Z', day);
+    const ask = (goalAsked: Goal = REVENUE, now = NOW) =>
+      baselineOf(KIND.key, 'pro', { now, goal: goalAsked });
+
+    it('the times are kept for the days a baseline reads', () => {
+      expect(SIGNUP_DAYS).toBe(BASELINE_DAYS);
+    });
+
+    it('each person still counts once, whoever else remembers them', async () => {
+      const one = await signUp(at(0));
+      // The first of two companies goes, then the second.
+      const both = await signUp(at(1));
+      await signUp(at(20), both);
+      // The first of two goes, the second stays.
+      const later = await signUp(at(2));
+      await signUp(at(21), later);
+      // The second of two goes, the first stays.
+      const earlier = await signUp(at(3));
+      await signUp(at(22), earlier);
+      // The other signup is older than the days that count.
+      const old = await signUp('1985-06-01T10:00:00.000Z');
+      await signUp(at(4), old);
+      // One company with two signups of one person, and one of somebody else at the same moment.
+      const twice = await signUp(at(5));
+      await signUp(at(23), twice);
+      const beside = await signUp(at(5));
+      const payer = await signUp(at(6));
+      await paid(payer, at(6), 3000);
+      const before = await ask();
+      expect(before).toMatchObject({ n: 8, mean: 375, hitShare: 1 / 8, unitsPerDay: 8 / 180 });
+
+      await deleted(NOW, [[one, at(0)]]);
+      await deleted(NOW, [[both, at(1)]]);
+      await deleted(NOW, [[both, at(20)]]);
+      await deleted(NOW, [[later, at(2)]]);
+      await deleted(NOW, [[earlier, at(22)]]);
+      await deleted(NOW, [[old, at(4)]]);
+      await deleted(NOW, [
+        [twice, at(5)],
+        [twice, at(23)],
+        [beside, at(5)],
+      ]);
+      await deleted(NOW, [[payer, at(6)]]);
+      expect(await ask()).toEqual(before);
+      expect(await keptTimes()).toEqual([
+        [at(0), 1],
+        [at(1), 0],
+        [at(2), 0],
+        [at(4), 1],
+        [at(5), 2],
+        [at(6), 0],
+        [at(20), 1],
+        [at(22), 0],
+        [at(23), 0],
+      ]);
+      // Nothing but a time and a number: no column could name a person or a company.
+      const columns = await sql<{ name: string }>(
+        `select attname::text as name from pg_attribute
+          where attrelid = 'platform.deleted_signups'::regclass and attnum > 0 order by attnum`,
+      );
+      expect(columns.map(({ name }) => name)).toEqual(['signed_up_at', 'people']);
+    });
+
+    it('two companies of one person deleted at the same time keep that person once', async () => {
+      const both = await signUp(at(1));
+      await signUp(at(20), both);
+      const before = await ask();
+      let firstKept = () => {};
+      const keptByFirst = new Promise<void>((resolve) => {
+        firstKept = resolve;
+      });
+      let secondKept = false;
+      // The second deletes its signup and looks for others when the first has looked and not yet
+      // committed; the first commits when the second waits for it, or did not wait.
+      let second = Promise.resolve();
+      await deleted(NOW, [[both, at(1)]], {
+        gone: async () => {
+          await new Promise<void>((ready) => {
+            second = deleted(NOW, [[both, at(20)]], {
+              gone: () => {
+                ready();
+                return keptByFirst;
+              },
+              kept: async () => {
+                secondKept = true;
+              },
+            });
+            second.catch(() => {});
+          });
+        },
+        kept: async (tx) => {
+          const [me] = await tx.query('select pg_backend_pid() as pid');
+          firstKept();
+          await pollUntil(async () => {
+            const [row] = await sql<{ waits: boolean }>(
+              `select exists (select 1 from pg_stat_activity x
+                               where $1::int = any(pg_blocking_pids(x.pid))) as waits`,
+              [me?.pid],
+            );
+            return secondKept || row?.waits === true;
+          });
+        },
+      });
+      await second;
+      expect((await keptTimes()).map(([, people]) => people).sort()).toEqual([0, 1]);
+      expect(await ask()).toEqual(before);
+    });
+
+    it('the signups per day still count from the first signup of all', async () => {
+      const founder = await signUp(at(0));
+      await signUp(at(100), founder);
+      await signUp(at(101));
+      // 2 people in the 149 days and 14 hours since 1 February.
+      const before = await ask();
+      expect(before.unitsPerDay).toBeCloseTo(2 / (149 + 14 / 24), 9);
+      await deleted(NOW, [[founder, at(0)]]);
+      expect((await ask()).unitsPerDay).toBe(before.unitsPerDay);
+    });
+
+    it('takes them into the days of the goal and into the newest 5,000, in the order of their time', async () => {
+      await paid(await signUp(at(100)), at(100), 5000);
+      await paid(await signUp(at(1)), at(1), 9000);
+      const keep = (when: string, people: number) =>
+        sql(
+          'insert into platform.deleted_signups (signed_up_at, people) values ($1::timestamptz, $2)',
+          [when, people],
+        );
+      // Not older than the goal's 30 days, older than 180, and later than now.
+      await keep('1986-06-20T10:00:00.000Z', 7);
+      await keep('1985-12-01T10:00:00.000Z', 70);
+      await keep('1986-07-02T10:00:00.000Z', 700);
+      await keep(at(50), 4998);
+      const whole = await ask();
+      expect(whole).toMatchObject({ n: 5000, hitShare: 2 / 5000, unitsPerDay: 5007 / 180 });
+      expect(whole.uncutBaseline).toBeCloseTo(14_000 / 5000, 9);
+      // One more: the oldest of all, who paid 9000, is no longer among the newest 5,000.
+      await keep(at(60), 1);
+      const cut = await ask();
+      expect(cut).toMatchObject({ n: 5000, mean: 1, hitShare: 1 / 5000, unitsPerDay: 5008 / 180 });
+    });
+
+    it('nobody paid: they count for the fallback too, and not for the goals read from ended tests', async () => {
+      const people = [await signUp(at(0)), await signUp(at(1))];
+      const fallback = { seatMinor: 1000, payShare: 0.1, days: 60 };
+      const asked = async () => [
+        await baselineOf(KIND.key, 'pro', { now: NOW, goal: REVENUE, fallback }),
+        await ask(signedUpGoal(0.1)),
+        await ask(paidGoal(24 * 30, 0.1)),
+      ];
+      const before = await asked();
+      expect(before).toMatchObject([{ n: 2, mean: 200 }, { n: 0 }, { n: 0 }]);
+      for (const [i, id] of people.entries()) await deleted(NOW, [[id, at(i)]]);
+      expect(await asked()).toEqual(before);
     });
   });
 

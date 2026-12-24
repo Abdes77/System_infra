@@ -1186,6 +1186,19 @@ async function buildTenant(
        values ($1::uuid, 'user:' || $2::text, 'a', 1, 5000, $2::uuid, now())`,
       [PLATFORM_TEST, user(ownerEmail)],
     );
+    // The company itself as a unit of that test, and totals handed in under its id: the two rows of
+    // TAB1 and TAB2 that hold a tenant's id as text.
+    await c.query(
+      `insert into platform.experiment_units (test_id, unit, version, stage, share, seen_at)
+       values ($1::uuid, $2, 'b', 1, 5000, now())`,
+      [PLATFORM_TEST, seeded.tenantId],
+    );
+    await c.query(
+      `insert into platform.experiment_totals
+         (test_id, goal, stage, version, source, n, sum, squares, hits, seq)
+       values ($1::uuid, 'paid', 1, 'b', $2, 3, 1, 1, 1, 1)`,
+      [PLATFORM_TEST, seeded.tenantId],
+    );
     await c.query(
       `insert into platform.experiment_index (tenant_id, test_id, kind, state, rev)
        values ($1::uuid, $2::uuid, 'isolation.kind', 'running', 1)`,
@@ -2378,9 +2391,10 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.signups x where x.tenant_id = $1::uuid or x.user_id = $2::uuid',
     ],
+    // Also what a deleted company of B's owner paid: such a row names the person alone.
     'platform.revenue_entries': [
       'x::text',
-      'platform.revenue_entries x where x.tenant_id = $1::uuid',
+      'platform.revenue_entries x where x.tenant_id = $1::uuid or x.user_id = $2::uuid',
     ],
     'platform.handoffs': ['x::text', 'platform.handoffs x where x.tenant_id = $1::uuid'],
     'platform.email_domains': ['x::text', 'platform.email_domains x where x.tenant_id = $1::uuid'],
@@ -2421,10 +2435,16 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
     ],
+    // No column names the tenant (`catalogPlatformTables` does not find these two): a unit may be a
+    // company, by its id, or a person, as `user:<id>`; a source of totals may be a tenant's id.
     'platform.experiment_units': [
       'x::text',
-      'platform.experiment_units x where x.user_id = $1::uuid',
-      'owner',
+      `platform.experiment_units x where x.user_id = $2::uuid
+         or x.unit in ($1::text, 'user:' || $2::text)`,
+    ],
+    'platform.experiment_totals': [
+      'x::text',
+      'platform.experiment_totals x where x.source = $1::text',
     ],
     'platform.ads_pace_tenants': [
       'x::text',
@@ -2471,8 +2491,14 @@ export const fingerprint = (t: Tenant): Promise<Fingerprint> =>
   whole(
     () => readFingerprint(t),
     () => onHeld('tenant', catalogTables),
-    // One entry of each schema the second statement of the reading covers.
-    ['auth.organization', 'platform.tenants'],
+    // One entry of each schema the second statement of the reading covers, and the tables that hold a
+    // tenant's id as text, which no catalog finds.
+    [
+      'auth.organization',
+      'platform.tenants',
+      'platform.experiment_units',
+      'platform.experiment_totals',
+    ],
     () => onHeld('platform', catalogPlatformTables),
   );
 export { changed, type Fingerprint, partOf } from './whole.ts';

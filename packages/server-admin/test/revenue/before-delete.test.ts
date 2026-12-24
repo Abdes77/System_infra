@@ -139,6 +139,8 @@ describe('the last reading', () => {
     expect(await read(tenantId, { platform: { ...real, revenue_put } })).toEqual({
       added: 2,
       complete: false,
+      code: 'GONE',
+      subscriptionsLeft: 1,
     });
     expect(await amounts(...ids)).toEqual([3000, 3000]);
     expect(messages()).toEqual([
@@ -146,12 +148,41 @@ describe('the last reading', () => {
     ]);
   });
 
+  it.each([
+    ['ahead', 3_600_000],
+    ['back', -3_600_000],
+  ])('a wall clock that steps an hour %s does not end it early', async (_, step) => {
+    const { tenantId, subscription } = await company();
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) ids.push((await paid(subscription, PAID)).id);
+    const [now, real] = [Date.now.bind(Date), platformApi('admin')];
+    let ahead = 0;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + ahead);
+    // The clock is set once the first invoice is stored.
+    const revenue_put: PlatformApi['revenue_put'] = async (rows) => {
+      const put = await real.revenue_put(rows);
+      ahead = step;
+      return put;
+    };
+    try {
+      expect(await read(tenantId, { platform: { ...real, revenue_put } })).toEqual({
+        added: 3,
+        complete: true,
+      });
+      expect(ahead).toBe(step);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(await amounts(...ids)).toEqual([3000, 3000, 3000]);
+    expect(reported).not.toHaveBeenCalled();
+  });
+
   it('a database out of reach is no error either', async () => {
     const { tenantId } = await company();
     const db = { query: () => Promise.reject(new Error('postgres://u:secret@host')) };
     expect(
       await storeRevenueBeforeDelete(tenantId, { stripe, platform: platformApi('admin'), db }),
-    ).toEqual({ added: 0, complete: false });
+    ).toEqual({ added: 0, complete: false, code: 'Error', subscriptionsLeft: null });
     expect(messages()).toEqual([expect.stringContaining('(Error), subscriptions left: unknown')]);
   });
 });

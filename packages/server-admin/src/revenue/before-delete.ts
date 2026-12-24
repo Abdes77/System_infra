@@ -28,6 +28,18 @@ const PAGE = 100;
 const OUT_OF_TIME = 'out_of_time';
 const CUT_OFF = 'cut_off';
 
+/**
+ * How a last reading ended: a code and a number, nothing of a person or a company. The deletion
+ * writes it into its `result` and its staff audit row.
+ */
+export type RevenueOutcome =
+  | { complete: true }
+  /** `subscriptionsLeft` null: not known. */
+  | { complete: false; code: string; subscriptionsLeft: number | null };
+
+export const unfinished = (code: string, subscriptionsLeft: number | null) =>
+  ({ complete: false, code, subscriptionsLeft }) as const;
+
 function reportUnfinished(why: string, open: number | null): void {
   throttledReport(
     reportError,
@@ -54,17 +66,18 @@ export async function storeRevenueBeforeDelete(
     limitMs?: number;
     goesOn?: boolean;
   },
-): Promise<{ added: number; complete: boolean; outOfTime?: true }> {
+): Promise<RevenueOutcome & { added: number; outOfTime?: true }> {
   const { stripe, platform, limitMs = BEFORE_DELETE_MS } = deps;
-  const end = Date.now() + limitMs;
-  const left = () => end - Date.now();
+  // Not the wall clock, which may be set while this runs.
+  const end = performance.now() + limitMs;
+  const left = () => end - performance.now();
   let outOfTime = false;
   const isOver = () => {
     outOfTime ||= left() <= 0;
     return outOfTime;
   };
   /** For one call to Stripe: a little later than our own limit, it only closes the connection. */
-  const callMs = () => Math.max(left(), 0) + 100;
+  const callMs = () => Math.ceil(Math.max(left(), 0)) + 100;
   const state = {
     added: 0,
     /** The subscriptions not read to their end; null: not known yet. */
@@ -135,10 +148,10 @@ export async function storeRevenueBeforeDelete(
     clearTimeout(timer);
   }
   const { added, open, code } = state;
-  const complete = open === 0;
-  if (complete) return { added, complete };
-  if (!(outOfTime && deps.goesOn)) reportUnfinished(code ?? OUT_OF_TIME, open);
-  return { added, complete, ...(outOfTime ? { outOfTime } : {}) };
+  if (open === 0) return { added, complete: true };
+  const why = code ?? OUT_OF_TIME;
+  if (!(outOfTime && deps.goesOn)) reportUnfinished(why, open);
+  return { added, ...unfinished(why, open), ...(outOfTime ? { outOfTime } : {}) };
 }
 
 /** Where a reading in slices stands; the deletion keeps it in its cursor. */
@@ -148,6 +161,8 @@ export interface RevenueReading {
   /** The slices begun in a row whose end was never written: their process ended. */
   cut: number;
   done: boolean;
+  /** How the last slice that came to its end left it. */
+  outcome?: RevenueOutcome;
 }
 
 /**
@@ -155,7 +170,7 @@ export interface RevenueReading {
  * all slices; true when the deletion may go on. A slice that ran out of time is followed by another,
  * which passes over the invoices stored already; one that failed otherwise is not tried again.
  * `save` writes `reading` before and after, so a killed process costs one more slice, at most twice.
- * Only `save` can throw.
+ * `reading.outcome` tells how it ended. Only `save` can throw.
  */
 export async function storeRevenueSlice(
   tenantId: string,
@@ -170,6 +185,7 @@ export async function storeRevenueSlice(
   if (reading.done) return true;
   if (reading.cut >= MAX_CUT) {
     reportUnfinished(CUT_OFF, null);
+    reading.outcome = unfinished(CUT_OFF, null);
     reading.done = true;
     await deps.save();
     return true;
@@ -184,6 +200,9 @@ export async function storeRevenueSlice(
   reading.cut = 0;
   reading.spentMs = spentMs;
   reading.done = !(read.outOfTime && goesOn);
+  reading.outcome = read.complete
+    ? { complete: true }
+    : unfinished(read.code, read.subscriptionsLeft);
   await deps.save();
   return reading.done;
 }

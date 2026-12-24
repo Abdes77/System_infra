@@ -7293,8 +7293,9 @@ its subscription, or while a refund is under way; when it is 30 days old it is r
 and code) and given up. The unit of work is one event: none starts with less than
 `REVENUE_MIN_LEFT_MS` (7 s) left, and the cursor `fleet.revenue` (the pass, its counts and the
 lease) moves after each, so a pass goes on across ticks, days and killed processes. At its end
-`user_id` is taken off the rows paid more than 400 days ago. `detail` holds `read`, `added`, `open`,
-`givenUp`, `cleared`, `done`, and `gap` (days that nobody read) when a worker was away for more than
+`user_id` is taken off the rows paid more than 400 days ago, and the times of deleted signups older
+than 180 days are cleared (below), 5,000 rows at a time. `detail` holds `read`, `added`, `open`,
+`givenUp`, `cleared`, `signupsCleared`, `done`, and `gap` (days that nobody read) when a worker was away for more than
 30 days. Without a Stripe key, and without `STRIPE_MOCK_URL` in a local environment, the part
 answers `skipped: 'no_stripe'` and claims nothing.
 
@@ -7310,12 +7311,40 @@ automatic one, "Deleting a tenant as an operation") reads at the start of its ph
 before the transaction that removes those rows, so what the webhook or the daily reading stores during
 the earlier phases counts too. It reads in slices (`storeRevenueSlice`): each takes what the slice of the
 tick has left, all together 10 seconds, and the cursor (`revenue`) keeps what they took; a reading whose
-process was killed is done once more, and after two such ends left out (`cut_off`). A tool or test that
+process was killed is done once more, and after two such ends left out (`cut_off`). How it ended stands
+in the cursor and then in the `result` of the operation and the staff audit row `lifecycle.delete`:
+`revenue: { complete: true }`, or `{ complete: false, code, subscriptionsLeft }`; the certificate, which
+counts what was deleted, says nothing of it. Its time is measured with `performance.now()`, so a wall
+clock that steps does not end it. A tool or test that
 calls `deleteTenant` itself has the reading there, between the cancelling and the first removal (option
 `revenue`: a Stripe client, or false; none with `cancelSubscriptions: false`). A row is written once by its
 key, so a second reading stores nothing twice, and in the transaction that removes the tenant its rows
 lose the tenant's id and stay. Both skip stored invoices with `storedInvoices` (`stored.ts`), as the
 daily reading does.
+
+**Who signed up and paid nothing, once the company is deleted** (track TAB2,
+`packages/server-admin/src/revenue/deleted-signups.ts`, migration
+`4314`). The baseline of a revenue goal (`baselineOf`) is made of everybody who signed up in the last 180
+days, and an unpaid trial is deleted about two months after its signup. So the transaction of
+`deleteTenant` that removes the signups keeps the time of each in `platform.deleted_signups`
+(`signed_up_at`, `people`), without an id of a person or a company and without an address. `people` counts
+those whom no other signup and no row of `platform.revenue_entries` still counts; it is 0 for the others,
+whose row only keeps the first signup known, since which the signups per day are counted. The baseline takes
+each of them as a value of 0, within the same days, order and limit as the others. An advisory lock makes two
+deletions of one person's companies wait for each other. The daily reading clears the rows after 180 days
+but for the newest of the old ones, which says that people signed up before these days. Only `erp_admin`
+has rights on the table. Not exact, because no id is kept: a person who signs up again after the deletion
+counts twice until the first time is 180 days old; one who still counts through another signup counts
+with that one's day, and leaves with it; and the shown goal `signed_up` of a person whose unpaid company
+was deleted before the unit was measured (7 days after it was seen) reads 0. The goals `signed_up` and
+`paid` have their baseline from ended tests, not from signups.
+
+**Known limit: a company as a unit of a test counts 0 once it is deleted.** Its rows lose its id, so from
+that day on `measureRevenue` and `measurePaid` find nothing for it, also not what it paid before. A closed
+company is deleted by itself after 30 days, so this happens within the days of a goal such as `revenue_60d`. A
+person (`user:<id>`) keeps what its deleted companies paid. No kind of the product has companies as units
+and a revenue goal; one that is to have both must take this rule into account first (the comment of
+`measureRevenue` says so too).
 
 **What the screens will call (deferred).** `fleet.overview`, `fleet.health`, `alerts.list`,
 `alerts.acknowledge`, `isolation.checks`, `isolation.run` and `tenants.list` with `health`; the

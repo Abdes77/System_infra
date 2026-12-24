@@ -36,7 +36,8 @@
 //            the rows it needs (the subscriptions, the signups, the tenant) go in the transaction
 //            below, and until then the webhook and the daily reading store what is paid too. It has
 //            10 s over all slices, never fails, and is left out after two processes died in it
-//            (`cursor.revenue`); a slice that follows a killed one stores nothing twice. Then
+//            (`cursor.revenue`); a slice that follows a killed one stores nothing twice. How it ended
+//            (complete, or a code) stands in the `result` and in the staff audit row. Then
 //            `deleteTenant` with a `beforeCommit` that writes the certificate, one staff audit row
 //            (`lifecycle.delete`) and ends the operation `done`, all in its platform transaction.
 // Its `cleanup` aborts an unfinished retained file (a finished one is registered, never removed).
@@ -60,10 +61,13 @@ import { objectStore } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
 import { deleteAuthRows, openStripeSubscriptionIds } from '../auth/tenant-data.ts';
 import {
+  type RevenueOutcome,
   type RevenueReading,
   storeRevenueBeforeDelete,
   storeRevenueSlice,
+  unfinished,
 } from '../revenue/before-delete.ts';
+import { keepDeletedSignups } from '../revenue/deleted-signups.ts';
 import {
   type ClaimedOperation,
   LifecycleError,
@@ -200,7 +204,11 @@ export async function deleteTenant(
            or signup_id in (select id from platform.signups where tenant_id = $1::uuid)`,
       [tenantId],
     );
-    await tx.query('delete from platform.signups where tenant_id = $1::uuid', [tenantId]);
+    const signups = await tx.query<{ userId: string | null; at: string }>(
+      `delete from platform.signups where tenant_id = $1::uuid
+       returning user_id::text as "userId", created_at::text as at`,
+      [tenantId],
+    );
     const removed = await deleteAuthRows(tx, tenantId);
     for (const table of ['handoffs', 'usage_daily', 'tenant_billing', 'tenant_overrides']) {
       await tx.query(`delete from platform.${table} where tenant_id = $1::uuid`, [tenantId]);
@@ -249,6 +257,12 @@ export async function deleteTenant(
     // lock `ads_alarm_note` takes: a call under way has ended by now, a later one writes nothing.
     await tx.query('delete from platform.ads_alarms where tenant_id = $1::uuid', [tenantId]);
     await tx.query('delete from platform.ads_pace_tenants where tenant_id = $1::uuid', [tenantId]);
+    // When the people of its signups signed up, without an id (TAB2, migration 4314): after the
+    // entries above, which say who is remembered as somebody who paid, and last, for it takes a lock.
+    await keepDeletedSignups(
+      tx,
+      signups.flatMap(({ userId, at }) => (userId === null ? [] : [{ userId, at }])),
+    );
     const deleted: DeletedTenant = {
       stripeCustomerId: removed.stripeCustomerId,
       stripeSubscriptionIds: removed.stripeSubscriptionIds,
@@ -394,11 +408,16 @@ function progressOf(c: DeleteCursor): Record<string, unknown> {
   };
 }
 
-/** What an operation that ended `done` answers (`result`): counts only. */
+/**
+ * What an operation that ended `done` answers (`result`): counts, and how the last reading of the
+ * paid invoices ended. `revenue` is missing when the tenant was gone before this operation: its
+ * certificate, which counts what was deleted, says nothing of the reading.
+ */
 function resultOf(c: {
   rows: Record<string, number>;
   filesRemoved: number;
   retained: readonly { rows: number }[];
+  revenue?: RevenueOutcome | undefined;
 }): Record<string, unknown> {
   return {
     rows: sum(Object.values(c.rows)),
@@ -406,6 +425,7 @@ function resultOf(c: {
     filesRemoved: c.filesRemoved,
     retainedFiles: c.retained.length,
     retainedRows: sum(c.retained.map((f) => f.rows)),
+    ...(c.revenue ? { revenue: c.revenue } : {}),
   };
 }
 
@@ -759,6 +779,8 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
                 save,
               });
               if (!done) return { more: true };
+            } else {
+              c.revenue.outcome = unfinished('not_asked', null);
             }
             c.revenue.done = true;
             // The transaction begins only with the reserve left.
@@ -770,6 +792,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             rows: c.rows,
             filesRemoved: c.filesRemoved ?? 0,
             retained: c.retained,
+            revenue: c.revenue.outcome,
           });
           await deleteTenant(
             tenantId,

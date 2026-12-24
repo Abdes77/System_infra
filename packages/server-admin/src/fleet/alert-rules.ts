@@ -288,8 +288,8 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   ISOLATION_DEFECT_RULE,
   CREDITS_PENDING_RULE,
   FINDER_CANARY_RULE,
-  ADS_WRONG_ACCOUNT_RULE,
   figuresMissingRule,
+  ADS_WRONG_ACCOUNT_RULE,
 ]);
 
 /** Seams of the `rules` part (contract section 3); the product passes none. */

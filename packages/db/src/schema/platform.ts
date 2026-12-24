@@ -239,6 +239,19 @@ export const revenueEntries = platformSchema.table(
   ],
 );
 
+/**
+ * When the people of deleted signups signed up (migration 4314), without an id of a person or a
+ * company; `people` of each moment count nowhere else. Written and read by staff processes only.
+ */
+export const deletedSignups = platformSchema.table(
+  'deleted_signups',
+  {
+    signedUpAt: at('signed_up_at').primaryKey(),
+    people: integer('people').notNull(),
+  },
+  (t) => [check('deleted_signups_people_check', sql`${t.people} >= 0`)],
+);
+
 export const funnelEvents = platformSchema.table(
   'funnel_events',
   {

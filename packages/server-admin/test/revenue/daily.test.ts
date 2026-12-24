@@ -1,6 +1,7 @@
 // TAB2S05d: the part `revenue` of the fleet tick, against the Stripe stand-in (one for each case).
 // The clock of every case stands in 2020: the end of a pass takes the person off every row paid
-// more than 400 days before its clock, and no other test file has rows that old.
+// more than 400 days before its clock, and clears the times of deleted signups older than 180 days.
+// Another test file with rows that old does not run at the same time (`holdOldRows`).
 import { type PlatformApi, platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -12,7 +13,7 @@ import {
   revenueOfEvent,
   type StripeClient,
 } from '@erp/server';
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { readCursor } from '../../src/fleet/cursors.ts';
 import {
@@ -23,6 +24,7 @@ import {
   runFleetTick,
 } from '../../src/fleet/tick.ts';
 import { REVENUE_MIN_LEFT_MS, revenuePart } from '../../src/revenue/index.ts';
+import { holdOldRows } from './old-rows.ts';
 import { DAY, revenueRig, seconds } from './rig.ts';
 
 const reported = vi.hoisted(() => vi.fn<(error: unknown, info: { requestId: string }) => void>());
@@ -45,6 +47,10 @@ let prefix: string;
 /** `GET /v1/…` of every request to the stand-in. */
 let calls: string[];
 
+let release: (() => Promise<void>) | undefined;
+beforeAll(async () => {
+  release = await holdOldRows();
+}, 120_000);
 beforeEach(async () => {
   ({ mock, stripe, calls } = await rig.start());
   prefix = sid('tab2');
@@ -60,6 +66,7 @@ afterAll(async () => {
   await withConn('migrator', 'platform', async (c) => {
     await c.query('delete from platform.job_cursors where name like $1', [`tab2\\_${rig.run}n%`]);
   });
+  await release?.();
 });
 
 /** Puts a refund of the charge at Stripe, or changes the one of that id. */
@@ -111,7 +118,15 @@ describe('what a pass reads', () => {
     expect(await pass(on(0))).toEqual({
       ran: true,
       units: 3,
-      detail: { read: 3, added: 3, open: 0, givenUp: 0, cleared: 0, done: 1 },
+      detail: {
+        read: 3,
+        added: 3,
+        open: 0,
+        givenUp: 0,
+        cleared: 0,
+        signupsCleared: 0,
+        done: 1,
+      },
     });
     const owner = { tenant: mine.tenantId, person: mine.userId };
     expect(await rowsOf(invoice.id, back, dispute.id)).toEqual([
@@ -554,5 +569,56 @@ describe('the end of the person', () => {
     const invoice = await paid(subscription, on(0.5));
     expect((await tick(on(1), { db })).errors).toHaveLength(1);
     expect(await amounts(invoice.id)).toEqual([3000]);
+  });
+});
+
+describe('the end of a deleted signup', () => {
+  const sql = <T extends Record<string, unknown>>(text: string, params: unknown[] = []) =>
+    withConn('migrator', 'platform', (c) => c.query<T>(text, params));
+  /** `n` times, a second apart, the last of them at `at`. */
+  const plantTimes = (at: Date, n: number) =>
+    sql(
+      `insert into platform.deleted_signups (signed_up_at, people)
+       select $1::timestamptz - i * interval '1 second', 1 from generate_series(0, $2::int - 1) i`,
+      [at.toISOString(), n],
+    );
+  /** The times before the clock of these cases, oldest first. */
+  const times = async () =>
+    (
+      await sql<{ at: Date }>(
+        `select signed_up_at as at from platform.deleted_signups
+          where signed_up_at < '2019-12-31' order by 1`,
+      )
+    ).map((row) => row.at.toISOString());
+  beforeEach(() => sql(`delete from platform.deleted_signups where signed_up_at < '2019-12-31'`));
+  afterAll(() => sql(`delete from platform.deleted_signups where signed_up_at < '2019-12-31'`));
+
+  it('its time is cleared after 180 days, but for the newest of the old ones', async () => {
+    const within = new Date(on(-180).getTime() + 1000);
+    const [newest, older, oldest] = [on(-181), on(-182), on(-900)];
+    for (const at of [within, newest, older, oldest]) await plantTimes(at, 1);
+    expect((await pass(on(0))).detail).toMatchObject({ signupsCleared: 2, done: 1 });
+    expect(await times()).toEqual([newest, within].map((at) => at.toISOString()));
+    // A day later the next one is the newest old one, and stays in its place.
+    expect((await pass(on(1))).detail).toMatchObject({ signupsCleared: 1 });
+    expect(await times()).toEqual([within.toISOString()]);
+    expect((await pass(on(2))).detail).toMatchObject({ signupsCleared: 0 });
+    expect(await times()).toEqual([within.toISOString()]);
+  });
+
+  it('clears 5,000 a slice while the budget lasts; the next tick goes on', async () => {
+    await plantTimes(on(-300), 5_002);
+    let spent = 0;
+    const db: SqlRunner = {
+      async query(text, params) {
+        if (text.includes('delete from platform.deleted_signups')) spent = 9000;
+        return withConn('admin', 'platform', (c) => c.query(text, params));
+      },
+    };
+    const first = await pass(on(0), { budgetMs: 10_000, clock: () => spent, db });
+    expect(first.detail).toMatchObject({ signupsCleared: 5000, done: 0, stopped: 'budget' });
+    expect(await times()).toHaveLength(2);
+    expect((await pass(on(0))).detail).toMatchObject({ signupsCleared: 5001, done: 1 });
+    expect(await times()).toEqual([on(-300).toISOString()]);
   });
 });

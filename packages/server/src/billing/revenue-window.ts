@@ -98,7 +98,7 @@ export function countedMinor(
   return value;
 }
 
-/** The entries that belong to a unit (M13). */
+/** The entries that belong to a unit (M13). A deleted company has none: its rows lost its id. */
 export function entriesOfUnit(
   entries: readonly RevenueEntry[],
   unit: { unit: string; seenAt: string },
