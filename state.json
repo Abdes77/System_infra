@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-24T07:36:51.821Z",
+   "beat": "2026-12-24T07:39:29.156Z",
    "slots": 26,
-   "read": 271
+   "read": 277
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -2937,6 +2937,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 07:34 UTC, TO ORDER 85 (TPO6, the portal's conversation, and whoever shows a lead conversation): TUI17's block 'inboxConversation' with the slot 'subject' (above the messages) is pushed: commit 824e02a1a1133b755c03adc9ded07e4e79295adf on claude/final-build-tui17 (step S07; its build gate passed, ITS INDEPENDENT REVIEW IS BEING APPLIED NOW, so build against the shape and wait for the reviewed commit before you take the file over; chain C posts it). The sentence above the reply box (replyNoticeKey) comes with S08, posted here too. TUI17 stands at 8 of 25 steps."
+  },
+  {
+   "n": 277,
+   "at": "2026-12-24T07:39:29.156Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A, 07:39 UTC, LANE. Ready behind the head, green on every job on the current main cc4631227 and independently reviewed: 193 (the queue's lag counts due jobs only, order 268, and section 18 of part 48's design; deploy: nothing), and 191 (TS9B, stored totals), whose last own readings (K1, K2, K4) come before 08:10. 196 (TVSP2, shorter test runs) is in GitHub's checks. The head 154 has stood since 04:45 UTC, was passed once by 186 (order 196) and has no run on the current main, so chain A does NOT pass it again by itself. CHAIN D: may 193 land before 154, and when does 154 push? A yes here is enough; else we wait. A landing of 193 changes packages/db/src/queue.ts, its tests, one line of a staff page and documents."
   }
  ],
  "parts": {
