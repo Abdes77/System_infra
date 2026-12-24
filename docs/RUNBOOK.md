@@ -1922,7 +1922,7 @@ Two rows above, as the code has them (review of TKNWS13b): `knowledge_crawl_fail
 | `cut_off` | Two runs ended in the middle of this picture. Many of them: the worker has too little memory (it needs 1 GB). |
 | `no_store`, `picture_unavailable` (audit action `.stop`) | The server has no object store, or lacks the files of the picture maker. Set it right, then read the website again. |
 
-A refused address is tried again when a reading finds the text of its page changed. A `new` one that stays waits for the next reading: the tenant shows 60 pictures of its website already, 120 were tried in this reading, or the picture maker was busy three times.
+A refused address is tried again when a reading finds the text of its page changed. A `new` one that stays waits for the next reading: the tenant shows 60 pictures of its website already (59 for a photo: the last place is kept for a new, better logo), 120 were tried in this reading, or the picture maker was busy three times.
 
 ## Dated parts: the hourly warnings
 

@@ -462,6 +462,52 @@ describe('tenant export and deletion', () => {
     for (const id of theirs.filter((x) => !a.ids.includes(x))) expect(text, id).not.toContain(id);
   });
 
+  it('archives the pictures of the website with their bytes, hidden ones too', async () => {
+    const pictures = new Map([
+      [newId(), Buffer.from('picture one')],
+      [newId(), Buffer.from('picture two')],
+    ]);
+    const users = [`${unique('p')}@example.test`];
+    const c = await seedTenant({ subdomain: unique('xp'), plan: 'standard', users });
+    await withConn('migrator', TARGET, async (conn) => {
+      await conn.query('begin');
+      await conn.query(`select set_config('app.tenant_id', $1, true)`, [c.tenantId]);
+      // The third names an object of another row: no entry of its own.
+      for (const [i, id] of [...pictures.keys(), newId()].entries()) {
+        await conn.query(
+          `insert into tenant.knowledge_images
+             (tenant_id, id, source, object_key, sha256, width, height, role, hidden)
+           values ($1, $2, 'website', $3, $4, 1, 1, 'photo', $5)`,
+          [
+            c.tenantId,
+            id,
+            pictures.has(id)
+              ? `t/${c.tenantId}/${id}`
+              : `t/${b.tenantId}/${[...filesB.live.keys()][0]}`,
+            createHash('sha256').update(id).digest('hex'),
+            i === 1,
+          ],
+        );
+      }
+      await conn.query('commit');
+    });
+    for (const [fileId, bytes] of pictures) {
+      await store.write({
+        tenantId: c.tenantId,
+        fileId,
+        contentType: 'image/webp',
+        bytes: new Uint8Array(bytes),
+      });
+    }
+    const entries = untar(await exportBytes(c.tenantId));
+    const names = [...entries.keys()].filter((name) => name.startsWith('knowledge_images/'));
+    expect(names.sort()).toEqual([...pictures.keys()].map((id) => `knowledge_images/${id}`).sort());
+    for (const [id, bytes] of pictures) {
+      expect(entries.get(`knowledge_images/${id}`)?.equals(bytes), id).toBe(true);
+    }
+    expect(JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}').objects).toBe(2);
+  });
+
   it('archives the record table of the tenant’s layout only: records_v2 for a split tenant', async () => {
     const c = await makeTenant('xc', [`${unique('c')}@example.test`], 'split');
     const idsOf = (table: 'records' | 'records_v2', tenantId: string) =>

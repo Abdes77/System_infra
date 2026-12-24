@@ -39,6 +39,11 @@ export const KNOWLEDGE_PICTURES_UPDATED = 'knowledge.pictures.updated';
 
 /** A tenant shows at most this many pictures of its website. */
 export const MAX_WEBSITE_PICTURES = 60;
+/**
+ * How many may be shown before one more is taken: the last place is kept for a logo, so a website
+ * with many photos can still get the new one it has later.
+ */
+const PLACES = { photo: MAX_WEBSITE_PICTURES - 1, logo: MAX_WEBSITE_PICTURES } as const;
 /** One reading asks for at most this many candidates. */
 export const MAX_CANDIDATES = 120;
 /** The smaller side of an original, in pixels. */
@@ -114,12 +119,31 @@ function candidatesOf(pages: readonly PageRow[]): Candidate[] {
   return [...out.values()];
 }
 
-/** The candidate that is next: untried ones first, while the reading may ask for more of them. */
-function nextOf(candidates: readonly Candidate[]): Candidate | undefined {
+const isStoredLogo = ({ role, image }: Candidate): boolean => role === 'logo' && image !== null;
+
+/**
+ * The candidate that is next: untried ones first, while the reading may ask for more of them. While
+ * `shown` leaves the last place only, that is a logo better than the one that is stored.
+ */
+function nextOf(candidates: readonly Candidate[], shown: number): Candidate | undefined {
   const isTried = ({ tries, busy }: Candidate) => tries > 0 || busy > 0;
-  const open = candidates.filter(({ state, busy }) => state === 'new' && busy < MAX_BUSY);
+  const logoAt = candidates.findIndex(isStoredLogo);
+  const wanted = shown < PLACES.photo || logoAt === -1 ? candidates : candidates.slice(0, logoAt);
+  const open = wanted.filter(
+    ({ role, state, busy }) => state === 'new' && busy < MAX_BUSY && shown < PLACES[role],
+  );
   const mayStart = candidates.filter(isTried).length < MAX_CANDIDATES;
   return (mayStart ? open.find((one) => !isTried(one)) : undefined) ?? open.find(isTried);
+}
+
+/** Whether the last reading is over and went well: its pages are all there. */
+async function isReadWhole(tx: TenantReadTx, sourceId: string): Promise<boolean> {
+  const rows = await tx.query(
+    `select id from tenant.knowledge_sources
+      where tenant_id = $1::uuid and id = $2::uuid and status = 'ready'`,
+    [tx.tenantId, sourceId],
+  );
+  return rows.length > 0;
 }
 
 /** The pictures of its website the tenant shows. */
@@ -155,9 +179,18 @@ const nameOf = (src: string): string => createHash('sha256').update(src, 'utf8')
 
 const holding = (src: string): string => JSON.stringify([{ src }]);
 
-/** Holds the source and every page that names the address, for the rest of the change. */
+/**
+ * Holds the source and every page that names the address, for the rest of the change; not found once
+ * the source was removed or is no confirmed website any more.
+ */
 async function holdCandidate(tx: TenantWriteTx, sourceId: string, src: string): Promise<void> {
-  await holdSource(tx, sourceId);
+  const [source] = await tx.query(
+    `select id from tenant.knowledge_sources
+      where tenant_id = $1::uuid and id = $2::uuid and kind = 'website'
+        and confirmed_at is not null for share`,
+    [tx.tenantId, sourceId],
+  );
+  if (source === undefined) throw new KnowledgeNotFoundError();
   await tx.query(
     `select url_hash from tenant.knowledge_crawl_pages
       where tenant_id = $1::uuid and source_id = $2::uuid and pictures @> $3::jsonb
@@ -279,7 +312,7 @@ function storedChange(
       await lockActiveItems(tx);
       known = await knownRow(tx, sha256);
       if (known !== undefined && !isWithdrawn(known)) return;
-      if ((await shownPictures(tx)) >= MAX_WEBSITE_PICTURES) throw new Full();
+      if ((await shownPictures(tx)) >= PLACES[role]) throw new Full();
     },
     apply: async (tx) => {
       if (known === undefined) {
@@ -326,13 +359,18 @@ function storedChange(
   };
 }
 
+/**
+ * Whether the picture has its row. Asked under the lock `storedChange` holds to its end: a change
+ * whose answer was lost may still be under way, and its row would come after this look.
+ */
 async function hasRow(db: TenantDb, id: string): Promise<boolean> {
-  const rows = await db.read((tx) =>
-    tx.query(
+  const rows = await db.read(async (tx) => {
+    await lockActiveItems(tx);
+    return tx.query(
       'select id from tenant.knowledge_images where tenant_id = $1::uuid and id = $2::uuid',
       [tx.tenantId, id],
-    ),
-  );
+    );
+  });
   return rows.length > 0;
 }
 
@@ -449,13 +487,20 @@ async function fileOf(
 
 /**
  * The best stored logo becomes the profile's, unless a person or an answer gave one. A stored
- * address is not asked for again, so another picture here is one of another address.
+ * address is not asked for again, so another picture here is one of another address. While the
+ * website is read again (`isRead` false) not all of its pages are among the candidates: then one
+ * that is there stays, since no job comes after a reading that finds nothing new.
  */
-async function chooseLogo(ctx: JobContext, candidates: readonly Candidate[]): Promise<void> {
-  const best = candidates.find(({ role, image }) => role === 'logo' && image !== null);
+async function chooseLogo(
+  ctx: JobContext,
+  candidates: readonly Candidate[],
+  isRead: boolean,
+): Promise<void> {
+  const best = candidates.find(isStoredLogo);
   if (best === undefined || ctx.signal.aborted) return;
   const { profile } = await readProfile(ctx.db);
   if (profile.logoId?.value === best.image) return;
+  if (profile.logoId !== undefined && !isRead) return;
   await saveProfile(ctx.db, ctx.actor, {
     logoId: { value: best.image, from: 'website', url: best.page },
   });
@@ -473,15 +518,17 @@ async function loadPictures(
   const ask = askerOf(site);
   let isLogoChosen = false;
   for (let step = 0; ; step += 1) {
-    const { candidates, shown } = await ctx.db.read(async (tx) => ({
+    const { candidates, shown, isRead } = await ctx.db.read(async (tx) => ({
       candidates: candidatesOf(await pagesOf(tx, sourceId)),
+      // After the pages: a new reading that begins between the two is seen here.
+      isRead: await isReadWhole(tx, sourceId),
       shown: await shownPictures(tx),
     }));
-    const next = nextOf(candidates);
-    const isOver = next === undefined || shown >= MAX_WEBSITE_PICTURES;
+    const next = nextOf(candidates, shown);
+    const isOver = next === undefined;
     // Once the untried logos are through, and again at the end: one tried twice may have come last.
     if (isOver || (next.role === 'photo' && !isLogoChosen)) {
-      await chooseLogo(ctx, candidates);
+      await chooseLogo(ctx, candidates, isRead);
       isLogoChosen = true;
     }
     if (isOver) return;

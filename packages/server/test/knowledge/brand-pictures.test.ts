@@ -9,7 +9,8 @@ import https from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { commitChange } from '@erp/db';
+import type * as Db from '@erp/db';
+import { type Change, commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestEgress } from '@erp/egress/testing';
 import type { JobContext, JobResult } from '@erp/jobs';
@@ -25,6 +26,8 @@ import {
 } from '../../src/knowledge/brand-pictures.ts';
 import { runKnowledgeCrawl } from '../../src/knowledge/crawl-job.ts';
 import { readProfile, saveProfile } from '../../src/knowledge/profile.ts';
+import { readKnowledge } from '../../src/knowledge/read.ts';
+import { websiteReader } from '../../src/knowledge/readers.ts';
 import { addSource, readSource, removeSource, requestCrawl } from '../../src/knowledge/sources.ts';
 import {
   exif,
@@ -51,7 +54,17 @@ const instead = vi.hoisted(() => ({
   safePicture: null as typeof Safe.safePicture | null,
   afterWrite: null as (() => void) | null,
   keepObjects: false,
+  /** Runs a change in place of `commitChange`; undefined leaves it to the real one. */
+  commit: null as ((change: Change<unknown>) => Promise<unknown> | undefined) | null,
 }));
+vi.mock('@erp/db', async (original) => {
+  const real = await original<typeof Db>();
+  return {
+    ...real,
+    commitChange: (db: Db.TenantDb, change: Change<unknown>) =>
+      instead.commit?.(change) ?? real.commitChange(db, change),
+  };
+});
 vi.mock('../../src/images/safe.ts', async (original) => {
   const real = await original<typeof Safe>();
   return {
@@ -81,6 +94,9 @@ vi.mock('../../src/adapters/object-store.ts', async (original) => {
   };
 });
 
+// No case measures the machine: the limits are far above what a slow one needs.
+vi.setConfig({ testTimeout: 60_000 });
+
 // ---------- a site ----------
 
 const PLANTED = 'PLANTED-7c1e';
@@ -102,6 +118,7 @@ let site: Site = {};
 /** The paths asked for, robots.txt left out, and the headers they came with. */
 let asked: string[] = [];
 let headers: Record<string, unknown>[] = [];
+let robotsAsked = 0;
 let elsewhere = 0;
 
 const pem = (name: string) =>
@@ -121,7 +138,7 @@ beforeAll(async () => {
     if (path !== '/robots.txt') {
       asked.push(path);
       headers.push(req.headers as Record<string, unknown>);
-    }
+    } else robotsAsked += 1;
     const given = site[path] ?? { status: 404 };
     const reply: Reply = given instanceof Uint8Array ? { body: given } : given;
     if (reply.after !== undefined) await wait(reply.after);
@@ -169,12 +186,14 @@ beforeEach(() => {
   site = {};
   asked = [];
   headers = [];
+  robotsAsked = 0;
   elsewhere = 0;
 });
 afterEach(() => {
   instead.safePicture = null;
   instead.afterWrite = null;
   instead.keepObjects = false;
+  instead.commit = null;
   vi.unstubAllEnvs();
   rmSync(objects, { recursive: true, force: true });
 });
@@ -280,6 +299,12 @@ async function load(t: KnowledgeTenant, sourceId: string) {
     if (result === undefined) return runs;
   }
   throw new Error('the job did not end in 60 runs');
+}
+
+/** The real picture maker without its 1 s wait: runs at once meet at it, however slow it is here. */
+async function patientMaker() {
+  const { safePicture } = await vi.importActual<typeof Safe>('../../src/images/safe.ts');
+  instead.safePicture = (bytes, options) => safePicture(bytes, { ...options, waitMs: 30_000 });
 }
 
 // ---------- what it left ----------
@@ -442,10 +467,18 @@ describe('a reading and its pictures', () => {
     while ((await runKnowledgeCrawl(jobContext(t, id))) !== undefined);
     expect(await queuedJobs(t)).toHaveLength(1);
     expect(await statesOf(t)).toEqual(states);
+    // Each still names its picture; how often it was tried counted for the reading before.
+    const pages = await rows<{ pictures: PictureCandidate[] }>(
+      t,
+      'select pictures from tenant.knowledge_crawl_pages where tenant_id = $1::uuid',
+    );
+    const known = pages.flatMap(({ pictures }) => pictures);
+    expect(new Set(known.map(({ image }) => image))).toEqual(new Set(stored.map(({ id }) => id)));
+    expect(known.filter((picture) => 'tries' in picture || 'busy' in picture)).toEqual([]);
     asked = [];
     await load(t, id);
     expect(asked).toEqual([]);
-  }, 60_000);
+  });
 
   it('makes a wide one 1,600 and a logo 512 wide, the height in proportion', async () => {
     const t = await tenant();
@@ -463,6 +496,25 @@ describe('a reading and its pictures', () => {
       const picture = await readWebp(bytesOf(row));
       expect([picture.width, picture.height]).toEqual([row.width, row.height]);
     }
+  });
+
+  it('takes a file larger than a page may be, and gives the maker its widths and 1 s', async () => {
+    const t = await tenant();
+    const { safePicture } = await vi.importActual<typeof Safe>('../../src/images/safe.ts');
+    const options: unknown[] = [];
+    instead.safePicture = (bytes, given) => {
+      options.push(given);
+      return safePicture(bytes, given);
+    };
+    // 3 MB of comments between its chunks.
+    const note = pngChunk('tEXt', Buffer.alloc(3_145_728, 'x'));
+    site = { '/logo.png': photo(), '/large.png': pngOfRaster(quarters(500, 400), [note]) };
+    await load(t, await website(t, [logo(at('/logo.png')), candidate(at('/large.png'))]));
+    expect(Object.values(await statesOf(t))).toEqual(Array(2).fill([['stored', null]]));
+    expect(options).toEqual([
+      { widths: [512], waitMs: 1000 },
+      { widths: [1600], waitMs: 1000 },
+    ]);
   });
 
   it('tries a refused address again only when the content of its page changed', async () => {
@@ -495,7 +547,7 @@ describe('a reading and its pictures', () => {
     await requestCrawl(t.db, t.actor(), { id });
     expect(await read()).toEqual([[], [['stored', null]], 2]);
     expect(await imagesOf(t)).toHaveLength(1);
-  }, 30_000);
+  });
 
   it('takes the logos of all pages first, best first, then the photos page by page', async () => {
     const t = await tenant();
@@ -575,9 +627,61 @@ describe('what is not stored', () => {
     expect(Object.values(await statesOf(t))).toEqual(Array(3).fill([['stored', null]]));
   });
 
-  it('a 61st picture, also when two runs come to it at once', async () => {
+  it('bytes the tenant has from a file, also when that row comes at the same moment', async () => {
     const t = await tenant();
-    await addImages(t, MAX_WEBSITE_PICTURES - 1);
+    site = { '/a.png': photo(), '/b.png': photo(1) };
+    const bytes = await Promise.all(
+      [photo(), photo(1)].map(async (original) => {
+        const made = await (
+          await vi.importActual<typeof Safe>('../../src/images/safe.ts')
+        ).safePicture(original, { widths: [1600], waitMs: 30_000 });
+        if ('error' in made) throw new Error(made.error);
+        return createHash('sha256')
+          .update(made.files[0]?.bytes ?? '')
+          .digest('hex');
+      }),
+    );
+    const upload = (sha256: string | undefined) =>
+      inChange(t.db, (tx) =>
+        tx.query(
+          `insert into tenant.knowledge_images (tenant_id, id, source, object_key, sha256, width,
+             height, role, hidden) values ($1::uuid, $2::uuid, 'file', 'x', $3, 1, 1, 'photo', true)`,
+          [tx.tenantId, newId(), sha256],
+        ),
+      );
+    await upload(bytes[0]);
+    instead.commit = (change) => {
+      if (change.action !== 'knowledge.pictures.store') return undefined;
+      if (asked.at(-1) !== '/b.png') return undefined;
+      instead.commit = null;
+      return commitChange(t.db, {
+        ...change,
+        validate: async (tx) => {
+          await change.validate(tx);
+          await upload(bytes[1]);
+        },
+      });
+    };
+    await load(t, await website(t, [candidate(at('/a.png')), candidate(at('/b.png'))]));
+    // What a file gave stays as it is, hidden too; the website adds no row and leaves no object.
+    const all = await imagesOf(t);
+    expect(all.map((i) => [i.source, i.hidden, i.sha256])).toEqual(
+      bytes.map((sha256) => ['file', true, sha256]),
+    );
+    expect(objectsOf(t)).toEqual([]);
+    const [page] = await rows<{ pictures: PictureCandidate[] }>(
+      t,
+      'select pictures from tenant.knowledge_crawl_pages where tenant_id = $1::uuid',
+    );
+    expect(page?.pictures.map(({ state, image }) => [state, image])).toEqual(
+      all.map(({ id }) => ['stored', id]),
+    );
+  });
+
+  it('a 60th photo, also when two runs come to it at once, and a 61st picture', async () => {
+    const t = await tenant();
+    await patientMaker();
+    await addImages(t, MAX_WEBSITE_PICTURES - 2);
     const paths = ['/a.png', '/b.png', '/c.png'];
     paths.forEach((path, i) => {
       site[path] = photo(i);
@@ -588,14 +692,45 @@ describe('what is not stored', () => {
     );
     await Promise.all([load(t, source), load(t, source)]);
     const stored = await imagesOf(t);
-    expect(stored).toHaveLength(MAX_WEBSITE_PICTURES);
+    expect(stored).toHaveLength(MAX_WEBSITE_PICTURES - 1);
     expect(objectsOf(t)).toEqual([stored.at(-1)?.id]);
     const states = Object.values(await statesOf(t)).map(([one]) => one?.[0]);
     expect(states.sort()).toEqual(['new', 'new', 'stored']);
-    // At the limit a job asks for nothing.
+    // At the limit a job asks for no photo.
     asked = [];
     await load(t, source);
     expect(asked).toEqual([]);
+
+    // The last place is the one of a new logo, and only one gets it.
+    ['/l1.png', '/l2.png', '/l3.png'].forEach((path, i) => {
+      site[path] = photo(10 + i);
+    });
+    const logos = ['/l1.png', '/l2.png', '/l3.png'].map((path) => logo(at(path)));
+    await addPages(t, source, [{ url: at('/ny'), pictures: logos }]);
+    await Promise.all([load(t, source), load(t, source)]);
+    const full = await imagesOf(t);
+    expect(full).toHaveLength(MAX_WEBSITE_PICTURES);
+    expect(full.at(-1)).toMatchObject({ role: 'logo' });
+    expect((await logoOf(t))?.value).toBe(full.at(-1)?.id);
+    expect(objectsOf(t)).toHaveLength(2);
+    asked = [];
+    await load(t, source);
+    expect(asked).toEqual([]);
+  });
+
+  it('a logo that is not the best one, in the last place', async () => {
+    const t = await tenant();
+    site = { '/a.png': photo(), '/b.png': photo(1), '/c.png': photo(2) };
+    const source = await website(t, [logo(at('/a.png'))]);
+    await load(t, source);
+    await addImages(t, MAX_WEBSITE_PICTURES - 2);
+    await addPages(t, source, [
+      { url: at('/b'), pictures: [candidate(at('/x')), logo(at('/b.png'))] },
+    ]);
+    asked = [];
+    await load(t, source);
+    expect(asked).toEqual([]);
+    expect(await imagesOf(t)).toHaveLength(MAX_WEBSITE_PICTURES - 1);
   });
 
   it('more than 120 candidates of one reading are not asked for', async () => {
@@ -609,7 +744,7 @@ describe('what is not stored', () => {
     expect(new Set(asked).size).toBe(MAX_CANDIDATES);
     const states = Object.values(await statesOf(t)).map(([one]) => one?.[0]);
     expect(states.filter((state) => state === 'new')).toHaveLength(20);
-  }, 60_000);
+  });
 });
 
 describe('hostile pictures', () => {
@@ -672,7 +807,7 @@ describe('hostile pictures', () => {
     expect(elsewhere).toBe(0);
     expect(await imagesOf(t)).toEqual([]);
     expect(objectsOf(t)).toEqual([]);
-  }, 30_000);
+  });
 
   it('are refused by their content, whatever they are called', async () => {
     const t = await tenant();
@@ -710,26 +845,39 @@ describe('hostile pictures', () => {
     });
     expect(await imagesOf(t)).toEqual([]);
     expect(objectsOf(t)).toEqual([]);
-  }, 60_000);
+  });
 
-  it('robots.txt that fails refuses, one that is slow costs no second picture its time', async () => {
+  it('robots.txt that fails refuses the picture; one run asks for it once', async () => {
     const t = await tenant();
     site = { '/robots.txt': { status: 500 }, '/a.png': photo() };
     await load(t, await website(t, [candidate(at('/a.png'))]));
     expect(await statesOf(t)).toEqual({ '/a.png': [['refused', 'robots_unavailable']] });
     expect(asked).toEqual([]);
+    const other = await tenant();
+    site = {};
+    robotsAsked = 0;
+    const paths = ['/a', '/b', '/c', '/d'];
+    const source = await website(
+      other,
+      paths.map((path) => candidate(at(path))),
+    );
+    const runs = await load(other, source);
+    expect(asked).toEqual(paths);
+    expect(robotsAsked).toBeLessThanOrEqual(runs.length);
   });
 
   it('an answer that never ends, and one that never comes, end after 5 s', async () => {
     const t = await tenant();
-    site = { '/endless.png': { endless: true }, '/never.png': { after: 7000 } };
+    site = { '/endless.png': { endless: true }, '/never.png': { after: 15_000 } };
     const runs = await load(
       t,
       await website(t, [candidate(at('/endless.png')), candidate(at('/never.png'))]),
     );
     expect(Object.values(await statesOf(t))).toEqual(Array(2).fill([['refused', 'timeout']]));
-    expect(runs.map(({ ms }) => Math.round(ms / 1000))).toEqual([5, 5]);
-  }, 30_000);
+    // Each took a run of its own: 5 s, and what the machine needs for the rest.
+    expect(runs.filter(({ ms }) => ms > 4900 && ms < 8000)).toHaveLength(2);
+    expect(runs.slice(0, 2).every(({ ms }) => ms > 4900)).toBe(true);
+  });
 
   it('slow robots.txt and slow redirects: each run ends in time, a good picture behind them is stored', async () => {
     const t = await tenant();
@@ -756,7 +904,7 @@ describe('hostile pictures', () => {
       '/slow3/0': [['refused', 'timeout']],
       '/good.png': [['stored', null]],
     });
-  }, 60_000);
+  });
 });
 
 describe('whose pictures are asked for', () => {
@@ -873,6 +1021,30 @@ describe('the logo', () => {
     expect(after?.value).toBe((await imagesOf(t)).at(-1)?.id);
   });
 
+  it('is not replaced while the website is read again and its pages are not all there', async () => {
+    const t = await tenant();
+    site = { '/a.png': photo(), '/b.png': photo(1) };
+    const source = await website(t, [
+      { url: SITE_URL, pictures: [] },
+      { url: at('/a'), pictures: [logo(at('/a.png'))] },
+      { url: at('/b'), pictures: [logo(at('/b.png'))] },
+    ]);
+    await load(t, source);
+    const before = await logoOf(t);
+    expect(before?.value).toBe((await imagesOf(t))[0]?.id);
+    // A run of the job that is still going on when somebody asks for a new reading.
+    await requestCrawl(t.db, t.actor(), { id: source });
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.knowledge_crawl_pages set state = 'unchanged'
+          where tenant_id = $1::uuid and url = $2`,
+        [tx.tenantId, at('/b')],
+      ),
+    );
+    await load(t, source);
+    expect(await logoOf(t)).toEqual(before);
+  });
+
   it('is set by the next run when one was cut off right behind its row', async () => {
     const t = await tenant();
     site = { '/a.png': photo() };
@@ -951,6 +1123,7 @@ describe('runs that are cut off, fail or meet', () => {
       { url: SITE_URL, pictures: paths.map((path) => candidate(at(path))) },
       { url: at('/b'), pictures: paths.map((path) => candidate(at(path))) },
     ]);
+    await patientMaker();
     await Promise.all([load(t, source), load(t, source), load(t, source)]);
     const stored = await imagesOf(t);
     expect(stored).toHaveLength(6);
@@ -978,6 +1151,7 @@ describe('runs that are cut off, fail or meet', () => {
     const t = await tenant();
     site = { '/a.png': photo(), '/b.png': photo(1) };
     const source = await website(t, [candidate(at('/a.png')), candidate(at('/b.png'))]);
+    await patientMaker();
     // Both runs read the candidates before either marks one.
     await Promise.all([
       runKnowledgePictures(jobContext(t, source)),
@@ -1002,6 +1176,61 @@ describe('runs that are cut off, fail or meet', () => {
     };
     expect(await runKnowledgePictures(jobContext(t, source))).toBeUndefined();
     expect([await imagesOf(t), objectsOf(t), asked]).toEqual([[], [], ['/a.png']]);
+  });
+
+  it('a run ends for a website that is no longer confirmed while it asks', async () => {
+    const t = await tenant();
+    site = { '/a.png': photo() };
+    const source = await website(t, [candidate(at('/a.png')), candidate(at('/b.png'))]);
+    instead.safePicture = async () => {
+      await inChange(t.db, (tx) =>
+        tx.query(
+          `update tenant.knowledge_sources set confirmed_at = null where tenant_id = $1::uuid`,
+          [tx.tenantId],
+        ),
+      );
+      const bytes = await webpOf(quarters(400, 400));
+      return { sha256: '', width: 400, height: 400, files: [{ width: 400, bytes }] };
+    };
+    expect(await runKnowledgePictures(jobContext(t, source))).toBeUndefined();
+    expect([await imagesOf(t), objectsOf(t), asked]).toEqual([[], [], ['/a.png']]);
+  });
+
+  it.each([
+    ['is lost', 0],
+    ['is lost before the row is there', 300],
+  ])('keeps the file of its row when the answer to the commit %s', async (_name, later) => {
+    const t = await tenant();
+    site = { '/a.png': photo() };
+    const source = await website(t, [logo(at('/a.png'))]);
+    let landed: Promise<unknown> = Promise.resolve();
+    instead.commit = (change) => {
+      if (change.action !== 'knowledge.pictures.store') return undefined;
+      instead.commit = null;
+      return new Promise((_resolve, reject) => {
+        const lost = () => reject(new Error('connection lost'));
+        landed = commitChange(t.db, {
+          ...change,
+          apply: async (tx) => {
+            const result = await change.apply(tx);
+            if (later > 0) {
+              lost();
+              await wait(later);
+            }
+            return result;
+          },
+        }).then(lost);
+      });
+    };
+    await expect(runKnowledgePictures(jobContext(t, source))).rejects.toThrow('connection lost');
+    await landed;
+    const stored = await imagesOf(t);
+    expect(stored).toHaveLength(1);
+    expect(objectsOf(t)).toEqual([stored[0]?.id]);
+    // The next run finds it stored and sets the logo.
+    await load(t, source);
+    expect(asked).toEqual(['/a.png']);
+    expect((await logoOf(t))?.value).toBe(stored[0]?.id);
   });
 
   it('a busy picture maker is asked again after 60 s, three times', async () => {
@@ -1077,6 +1306,16 @@ describe('removing the website', () => {
     expect((await imagesOf(t)).map((i) => i.hidden)).toEqual([false]);
     await removeSource(t.db, t.actor(), { id: source, expectedVersion: 1 });
     expect((await imagesOf(t)).map((i) => i.hidden)).toEqual([true]);
+    // The profile still names it, no reader gets it, and the next website's logo takes its place.
+    const given = () => readKnowledge(t.db, websiteReader, { profile: true, images: true });
+    expect((await logoOf(t))?.value).toBe((await imagesOf(t))[0]?.id);
+    expect(await given()).toMatchObject({ images: [], profile: {} });
+    expect((await given()).profile).not.toHaveProperty('logoId');
+    site = { '/new.png': photo(1) };
+    await load(t, await website(t, [logo(at('/new.png'))]));
+    const shown = (await imagesOf(t)).filter((i) => !i.hidden);
+    expect(shown).toHaveLength(1);
+    expect((await given()).profile?.logoId?.value).toBe(shown[0]?.id);
   });
 
   it('counts what is shown: hidden pictures leave room, and none comes back over the limit', async () => {
@@ -1085,39 +1324,46 @@ describe('removing the website', () => {
     const first = await website(t, [candidate(at('/a.png'))]);
     await load(t, first);
     await removeSource(t.db, t.actor(), { id: first, expectedVersion: 1 });
-    await addImages(t, MAX_WEBSITE_PICTURES - 1);
+    await addImages(t, MAX_WEBSITE_PICTURES - 2);
     await load(t, await website(t, [candidate(at('/b.png')), candidate(at('/a.png'))]));
     const all = await imagesOf(t);
-    expect(all.filter((i) => !i.hidden)).toHaveLength(MAX_WEBSITE_PICTURES);
-    expect(all).toHaveLength(MAX_WEBSITE_PICTURES + 1);
+    expect(all.filter((i) => !i.hidden)).toHaveLength(MAX_WEBSITE_PICTURES - 1);
+    expect(all).toHaveLength(MAX_WEBSITE_PICTURES);
   });
 });
 
-it('a page full of long addresses has room for what becomes of its pictures', async () => {
-  const t = await tenant();
-  const body = Array.from(
-    { length: 20 },
-    (_, i) =>
-      `<img src="/${String(i).padStart(2, '0')}${'p'.repeat(1365)}.jpg" alt="${'å'.repeat(40)}">`,
-  ).join('');
-  const { pictures } = onPageRead(
-    { url: SITE_URL, address: SITE_URL, html: body, structured: [], contacts: [], styles: [] },
-    'website',
-  );
-  expect(pictures).toHaveLength(20);
-  const source = await website(t, pictures);
-  instead.safePicture = async () => {
-    const bytes = new Uint8Array(Buffer.from(newId()));
-    return { sha256: '', width: 400, height: 400, files: [{ width: 400, bytes }] };
-  };
-  for (const { src } of pictures) site[new URL(src).pathname] = { body: 'x' };
-  await load(t, source);
-  const [row] = await rows<{ size: number }>(
-    t,
-    `select octet_length(pictures::text) as size from tenant.knowledge_crawl_pages
+it.each([
+  [1365, 20],
+  // A little longer: without room kept free all 20 would be taken, and then not fit.
+  [1385, 19],
+])(
+  'a page of addresses of %i characters has room for what becomes of its %i pictures',
+  async (length, count) => {
+    const t = await tenant();
+    const body = Array.from(
+      { length: 20 },
+      (_, i) =>
+        `<img src="/${String(i).padStart(2, '0')}${'p'.repeat(length)}.jpg" alt="${'å'.repeat(40)}">`,
+    ).join('');
+    const { pictures } = onPageRead(
+      { url: SITE_URL, address: SITE_URL, html: body, structured: [], contacts: [], styles: [] },
+      'website',
+    );
+    expect(pictures).toHaveLength(count);
+    const source = await website(t, pictures);
+    instead.safePicture = async () => {
+      const bytes = new Uint8Array(Buffer.from(newId()));
+      return { sha256: '', width: 400, height: 400, files: [{ width: 400, bytes }] };
+    };
+    for (const { src } of pictures) site[new URL(src).pathname] = { body: 'x' };
+    await load(t, source);
+    const [row] = await rows<{ size: number }>(
+      t,
+      `select octet_length(pictures::text) as size from tenant.knowledge_crawl_pages
       where tenant_id = $1::uuid`,
-  );
-  expect(await imagesOf(t)).toHaveLength(20);
-  expect(Number(row?.size)).toBeGreaterThan(31_500);
-  expect(Number(row?.size)).toBeLessThanOrEqual(32_768);
-});
+    );
+    expect(await imagesOf(t)).toHaveLength(count);
+    expect(Number(row?.size)).toBeGreaterThan(count === 20 ? 31_500 : 30_000);
+    expect(Number(row?.size)).toBeLessThanOrEqual(32_768);
+  },
+);

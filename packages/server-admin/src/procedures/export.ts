@@ -8,7 +8,8 @@
 // and `records` otherwise, so a split tenant's archive never holds the stale old rows), the
 // tenant's platform rows, its
 // sign-in rows (read through `../auth/tenant-data.ts`), every file as an entry of its own (the
-// bytes of `tenant.files` as `files/<id>`, those of the object store as `file_objects/<id>`), and
+// bytes of `tenant.files` as `files/<id>`, those of the object store as `file_objects/<id>` and
+// `knowledge_images/<id>`), and
 // `manifest.json` with the row count of each table. It is the one staff procedure that returns
 // record data, so it is audited.
 //
@@ -183,7 +184,7 @@ export async function exportTenant(
   const counts: Record<string, number> = {};
   // The files of the object store whose bytes still exist; their bytes are read after the read
   // transaction, so a slow store holds no database connection.
-  const storedIds: string[] = [];
+  const stored: { table: string; fileId: string }[] = [];
   try {
     await db.read(async (tx) => {
       for (const table of await catalogTables(tx)) {
@@ -201,10 +202,10 @@ export async function exportTenant(
             await tar.entry(`files/${String(file.id)}`, Buffer.from(bytes?.bytes ?? []));
           }
         }
-        if (table.name === 'file_objects') {
+        if (table.name === 'file_objects' || table.name === 'knowledge_images') {
           for (const file of rows) {
             if (file.deleted_at === null || file.deleted_at === undefined) {
-              storedIds.push(String(file.id));
+              stored.push({ table: table.name, fileId: String(file.id) });
             }
           }
         }
@@ -217,11 +218,11 @@ export async function exportTenant(
     if (store) {
       // Only the exported tenant's objects: the key is `t/<this tenant>/<file>`.
       const owner = tenantId.toLowerCase();
-      for (const fileId of storedIds) {
+      for (const { table, fileId } of stored) {
         const bytes = await store.read({ tenantId: owner, fileId });
         if (bytes === null) continue;
         await tar.entry(
-          `file_objects/${fileId}`,
+          `${table}/${fileId}`,
           Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
         );
         objects += 1;

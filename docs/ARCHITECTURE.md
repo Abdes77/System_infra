@@ -4859,7 +4859,8 @@ no store.
 **Metering, export, deletion.** The daily usage sweep (`packages/server/src/usage-sweep.ts`) writes
 the metric `storage_bytes` per tenant: the size of the live `file_objects` rows (`deleted_at` null)
 whose status is neither `uploading` nor `failed`. The staff export (`tenants.export`) holds the bytes
-of every stored file as `file_objects/<id>` and the count as `objects` in `manifest.json`; a live
+of every stored file as `file_objects/<id>`, those of the website's pictures as
+`knowledge_images/<id>`, and the count of both as `objects` in `manifest.json`; a live
 row whose object is missing gets no entry. Tenant deletion removes every object of the tenant from
 the store before the purge; `deleteTenant` run again succeeds.
 

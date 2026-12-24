@@ -139,9 +139,10 @@ const refuse = (issues: ValidationIssue[]): never => {
 
 /**
  * Takes the tenant's knowledge lock for the rest of the write transaction: every write that may
- * add an active fact (create, restore, the extraction) takes it before it counts.
+ * add an active fact (create, restore, the extraction) takes it before it counts. The pictures of
+ * the website are counted under it too, and a read that takes it waits for a write under way.
  */
-export async function lockActiveItems(tx: TenantWriteTx): Promise<void> {
+export async function lockActiveItems(tx: TenantReadTx | TenantWriteTx): Promise<void> {
   await tx.query(`select pg_advisory_xact_lock(hashtext($1::uuid::text || ':knowledge_items'))`, [
     tx.tenantId,
   ]);
