@@ -506,7 +506,10 @@ export interface HistoryState {
   entries: HistoryEntry[];
   /** True until the first page is there or refused; a further page or a refetch leaves it false. */
   isLoading: boolean;
-  /** Why the last read failed; the entries read before it stay. */
+  /**
+   * Why the last read failed. The entries read before it stay, except when the user may not read
+   * the record any more or it is gone (`NOT_FOUND`, `FORBIDDEN`): then there are none.
+   */
   error: BlockDataError | null;
   /** True when a further page exists. */
   hasMore: boolean;

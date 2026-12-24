@@ -3,7 +3,7 @@
 // and its key is under the record type's, so whatever re-reads the type re-reads it.
 import type { HistoryEntry, HistoryState } from '@erp/blocks';
 import { infiniteQueryOptions } from '@tanstack/react-query';
-import { toDataError } from './errors.ts';
+import { errorCodeOf, toDataError } from './errors.ts';
 import { historyKey } from './keys.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
 
@@ -56,7 +56,14 @@ const NOTHING: HistoryState = Object.freeze({
   refetch: () => {},
 }) as HistoryState;
 
-/** The state a block sees from the infinite query's result; `reading` is false for a null id. */
+/** Answers that say the user may not read the record now, or that it is gone. */
+const UNREADABLE = new Set(['NOT_FOUND', 'FORBIDDEN']);
+
+/**
+ * The state a block sees from the infinite query's result; `reading` is false for a null id. The
+ * query keeps its pages when a later read is refused: once the record is not the user's to read,
+ * the values in them are not shown either (`useRecord` gives no row then).
+ */
 export function historyState(
   q: {
     isPending: boolean;
@@ -70,9 +77,11 @@ export function historyState(
   reading: boolean,
 ): HistoryState {
   if (!reading) return NOTHING;
-  const { hasNextPage, isFetchingNextPage, fetchNextPage, refetch } = q;
+  const { isFetchingNextPage, fetchNextPage, refetch } = q;
+  const unreadable = UNREADABLE.has(errorCodeOf(q.error) ?? '');
+  const hasNextPage = q.hasNextPage && !unreadable;
   return {
-    entries,
+    entries: unreadable ? [] : entries,
     isLoading: q.isPending,
     error: q.error ? toDataError(q.error) : null,
     hasMore: hasNextPage,

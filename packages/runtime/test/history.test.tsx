@@ -213,6 +213,41 @@ describe('useRecordHistory', () => {
     expect(versions()).toEqual(down(30, 1));
   });
 
+  it.each(['NOT_FOUND', 'FORBIDDEN'])(
+    'shows nothing of a record the user may not read any more (%s), and all of it when they may again',
+    async (code) => {
+      const { api, history } = withHistory(entries(30));
+      mounted = await mountRuntime(api, <Probe />);
+      await flush();
+      expect(versions()).toEqual(down(30, 6));
+
+      // The refresh every 30 seconds is refused.
+      history.mockRejectedValueOnce(new FakeApiError(code));
+      await tick(30_000);
+      expect(hist()).toMatchObject({ entries: [], isLoading: false, hasMore: false });
+      expect(hist().error).toMatchObject({ code });
+      const calls = history.mock.calls.length;
+      await act(async () => hist().loadMore());
+      expect(history).toHaveBeenCalledTimes(calls);
+
+      await act(async () => hist().refetch());
+      await flush();
+      expect(hist().error).toBeNull();
+      expect(versions()).toEqual(down(30, 6));
+    },
+  );
+
+  it('shows nothing when a further page is refused because the record cannot be read', async () => {
+    const { api, history } = withHistory(entries(30));
+    mounted = await mountRuntime(api, <Probe />);
+    await flush();
+    history.mockRejectedValueOnce(new FakeApiError('NOT_FOUND'));
+    await act(async () => hist().loadMore());
+    await flush();
+    expect(hist()).toMatchObject({ entries: [], hasMore: false });
+    expect(hist().error).toMatchObject({ code: 'NOT_FOUND' });
+  });
+
   it('asks nothing for a null id, not even by refetch or loadMore', async () => {
     const { api, history } = withHistory();
     mounted = await mountRuntime(api, <Probe id={null} />);
@@ -238,9 +273,9 @@ describe('useRecordHistory', () => {
     me.mockImplementation(async () => ({ ...meOf({ tenant: 't2' }), features: FEATURES }));
     renders = [];
     await tick(30_500);
-    const second = renders.slice(renders.findIndex((s) => s?.entries.length === 0));
-    expect(second.length).toBeGreaterThan(0);
-    expect(second.every((s) => s?.entries.length === 0)).toBe(true);
+    // Not in one render: the first ones under the new tenant come before its cache is emptied.
+    expect(renders.length).toBeGreaterThan(0);
+    expect(renders.map((s) => s?.entries.length)).toEqual(renders.map(() => 0));
     expect(hist()).toMatchObject({ entries: [], isLoading: true });
     expect(mounted.client.getQueryData(historyKey('t1', TYPE, RECORD))).toBeUndefined();
 
