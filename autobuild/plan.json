@@ -1528,7 +1528,7 @@
       "skip_verify": true
     },
     {
-      "id": "TIMPAS08C",
+      "id": "TIMPAS08C1",
       "title": "One table never pays for another's size",
       "milestone": "M3",
       "kind": "build",
@@ -1543,7 +1543,7 @@
       ],
       "checks": [
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpas08c.json && { pnpm exec vitest run packages/intake/test/plan-size.test.ts packages/intake/test/header-currency.test.ts packages/server/test/intake/ai-map-header-currency.test.ts --reporter=json --outputFile=.tmp/timpas08c.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpas08c.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'plan size:#11' 'header currency:#39'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpas08c1.json && { pnpm exec vitest run packages/intake/test/plan-size.test.ts packages/intake/test/header-currency.test.ts packages/server/test/intake/ai-map-header-currency.test.ts packages/server/test/intake/ai-map-long-header.test.ts --reporter=json --outputFile=.tmp/timpas08c1.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpas08c1.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'plan size:#11' 'header currency:#39' 'long header:#2'",
           "timeout_s": 900
         },
         {
@@ -1554,9 +1554,9 @@
           "cmd": "node tools/kpi/intake-map.mjs --print --gate",
           "timeout_s": 900
         },
-        "b=$(git log -1 --format=%H --grep='^TIMPAS08C: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$(git diff --numstat $base -- packages/intake/test packages/server/test/intake packages/server/test/ai-eval/cases packages/server/test/ai-eval/intake-map-checks.ts 'packages/server/test/ai-eval/*.test.ts' tools/kpi/test/intake-map.test.ts ':!packages/intake/test/header-currency.test.ts' ':!packages/server/test/intake/ai-map-header-currency.test.ts' | awk '$2 != 0 {print $3}'); test -z \"$bad\" || grep -qs '^Tests corrected:' autobuild/reports/TIMPAS08C.review.md || { echo \"lines removed or changed in existing tests: $bad\"; exit 1; }",
-        "for l in 'Exports changed:' 'Outer blanks:' 'Tests corrected:' 'Figures:' 'Test findings:' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/TIMPAS08C.md || { echo \"autobuild/reports/TIMPAS08C.md lacks $l\"; exit 1; }; done",
-        "! grep -rnE 'fresh-(en|sv|mx)-[0-9]' packages/server/src/intake packages/server/test autobuild/reports/TIMPAS08C.md || { echo 'an id of a fresh table is named; figures only'; exit 1; }",
+        "b=$(git log -1 --format=%H --grep='^TIMPAS08C1: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$(git diff --numstat $base -- packages/intake/test packages/server/test/intake packages/server/test/ai-eval/cases packages/server/test/ai-eval/intake-map-checks.ts 'packages/server/test/ai-eval/*.test.ts' tools/kpi/test/intake-map.test.ts ':!packages/intake/test/edge.test.ts' ':!packages/intake/test/header-currency.test.ts' ':!packages/server/test/intake/ai-map-header-currency.test.ts' | awk '$2 != 0 {print $3}'); test -z \"$bad\" || grep -qs '^Tests corrected:' autobuild/reports/TIMPAS08C1.review.md || { echo \"lines removed or changed in existing tests: $bad\"; exit 1; }",
+        "for l in 'Exports changed:' 'Outer blanks:' 'Tests corrected:' 'Figures:' 'Test findings:' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/TIMPAS08C1.md || { echo \"autobuild/reports/TIMPAS08C1.md lacks $l\"; exit 1; }; done",
+        "! grep -rnE 'fresh-(en|sv|mx)-[0-9]' packages/server/src/intake packages/server/test autobuild/reports/TIMPAS08C1.md || { echo 'an id of a fresh table is named; figures only'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1569,10 +1569,11 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -q '^- TIMPAS08C:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPAS08C'; exit 1; }",
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPAS08C.md || { echo 'autobuild/reports/TIMPAS08C.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }",
-        "f=.tmp/timpas08c-verify.log; if [ -f $f ]; then test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; else test -n \"$(git log -1 --format=%H --grep='^TIMPAS08C: ')\" || { echo \"$f is missing: no full verify was run\"; exit 1; }; fi",
-        "b=$(git log -1 --format=%H --grep='^TIMPAS08C: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$(git diff --name-only $base -- packages/intake | grep -vxE 'packages/intake/(src/(propose|shapes)\\.ts|test/(plan-size|header-currency)\\.test\\.ts)'); test -z \"$bad\" || { echo \"other files of the package changed: $bad\"; exit 1; }"
+        "grep -q '^- TIMPAS08C1:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPAS08C1'; exit 1; }",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPAS08C1.md || { echo 'autobuild/reports/TIMPAS08C1.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }",
+        "f=.tmp/timpas08c1-verify.log; if [ -f $f ]; then test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; else test -n \"$(git log -1 --format=%H --grep='^TIMPAS08C1: ')\" || { echo \"$f is missing: no full verify was run\"; exit 1; }; fi",
+        "b=$(git log -1 --format=%H --grep='^TIMPAS08C1: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$(git diff --name-only $base -- packages/intake | grep -vxE 'packages/intake/(src/(propose|shapes)\\.ts|test/(plan-size|header-currency|edge)\\.test\\.ts)'); test -z \"$bad\" || { echo \"other files of the package changed: $bad\"; exit 1; }",
+        "b=$(git log -1 --format=%H --grep='^TIMPAS08C1: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; n=$(git diff --numstat $base -- packages/intake/test/edge.test.ts | awk '{print $2}'); test \"${n:-0}\" -le 4 || { echo \"$n lines of edge.test.ts changed, at most 4 allowed\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1659,7 +1660,6 @@
         "packages/intake/package.json",
         "packages/server/src/intake/ai-map.ts",
         "tools",
-        "packages/server/src/intake/ai-map-open.ts",
         "packages/server/src/intake/ai-map-answer.ts",
         "packages/server/src/intake/ai-map-types.ts",
         "packages/server/src/intake/ai-map-util.ts"
@@ -1675,7 +1675,7 @@
       "effort": "medium",
       "why": "Runs fixed commands and writes documents from the reports, so sonnet at medium; whether the prose is honest about what was not measured no grep can see, so an opus review.",
       "depends_on": [
-        "TIMPAS08C"
+        "TIMPAS08C1"
       ],
       "covers": [
         "Q40.60",
