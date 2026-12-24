@@ -1,5 +1,6 @@
 // Isolation inputs of `finance.*` (docs/design/part-15.md R1), used by the generated suite of the
-// tenant API (isolation/procedures.test.ts); the hand-written cases are in isolation/part-15.test.ts.
+// tenant API (isolation/procedures.test.ts); the hand-written cases are in isolation/part-15-tax.test.ts and
+// isolation/part-15.test.ts (periods).
 // The entity of the world has no country, so `prepare` puts A's in Sweden and applies the shipped
 // pack, as `money.packs.apply` does; both can run again. The first apply writes the tax settings as
 // version 1, which is what the one valid `settings.set` expects. The registration of the world
