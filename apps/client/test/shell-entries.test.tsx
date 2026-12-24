@@ -14,6 +14,10 @@ const fake = vi.hoisted(() => ({
   /** What `shell.module` answers, or the error code it fails with. */
   module: null as unknown,
   moduleError: undefined as string | undefined,
+  /** While set, `shell.module` waits for it before it answers. */
+  moduleHold: null as Promise<void> | null,
+  /** How many of the next `me.get` calls fail, as when the network is away. */
+  meFailures: 0,
   pages: [] as unknown[],
   navigation: [] as unknown[],
   counts: {} as Record<string, number>,
@@ -28,6 +32,10 @@ function fakeApi(): unknown {
     };
     switch (name) {
       case 'me.get':
+        if (fake.meFailures > 0) {
+          fake.meFailures -= 1;
+          return fail('NETWORK');
+        }
         return structuredClone(fake.me);
       case 'config.resolved':
         return {
@@ -44,6 +52,7 @@ function fakeApi(): unknown {
       case 'branding.get':
         return { name: 'Acme', logoUrl: null };
       case 'shell.module':
+        await fake.moduleHold;
         return fake.moduleError ? fail(fake.moduleError) : structuredClone(fake.module);
       case 'connections.list':
         return { rows: [], nextCursor: null };
@@ -221,6 +230,8 @@ beforeEach(() => {
   fake.me = meOf();
   fake.module = moduleOf();
   fake.moduleError = undefined;
+  fake.moduleHold = null;
+  fake.meFailures = 0;
   fake.pages = [];
   fake.navigation = [];
   fake.counts = {};
@@ -367,8 +378,25 @@ describe('the page of a locked module', () => {
 
   it('shows a skeleton while loading, Page not found, and an error with another try', async () => {
     fake.me = locked();
-    fake.moduleError = 'INTERNAL_SERVER_ERROR';
     const app = await mountApp('/');
+    // While the answer is on its way: the skeleton, said as "Loading" to a screen reader.
+    let release: () => void = () => {};
+    fake.moduleHold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await app.go('/module/domain');
+    const skeleton = () => app.host.querySelector('[role="status"] [data-slot="skeleton"]');
+    await until(() => expect(skeleton()).not.toBeNull());
+    expect(app.host.querySelector('[role="status"]')?.textContent).toBe('Loading…');
+    expect(app.h1()).toEqual([]);
+    fake.moduleHold = null;
+    await act(async () => release());
+    await until(() => expect(app.h1()).toContain('Domain'));
+    expect(skeleton()).toBeNull();
+
+    app.queryClient.removeQueries({ queryKey: ['shell-module'] });
+    fake.moduleError = 'INTERNAL_SERVER_ERROR';
+    await app.go('/');
     await app.go('/module/domain');
     await until(() => expect(app.host.textContent).toContain(en.shell.modules.loadFailed));
     fake.moduleError = undefined;
@@ -515,6 +543,29 @@ describe('the gate of the pages found by file', () => {
     });
     await settle();
     await until(() => expect(host.textContent).toContain('Page not found'));
+  });
+
+  it('never says "Page not found" while a kept answer without shell is read anew, also after a failed read', async () => {
+    fake.me = meOf({ shell: undefined });
+    const app = await mountApp('/');
+    const seen: string[] = [];
+    const observer = new MutationObserver(() => seen.push(app.host.textContent ?? ''));
+    observer.observe(app.host, { childList: true, subtree: true, characterData: true });
+    try {
+      // The route's own read fails; the page then asks again, and that answer has the entries.
+      fake.me = meOf();
+      fake.meFailures = 1;
+      await app.go('/settings/connections');
+      await until(() =>
+        expect(
+          app.host.querySelector('section[aria-labelledby="connections-title"]'),
+        ).not.toBeNull(),
+      );
+      expect(seen.length).toBeGreaterThan(0);
+      for (const text of seen) expect(text).not.toContain('Page not found');
+    } finally {
+      observer.disconnect();
+    }
   });
 
   it('draws the module page for a locked screen and reads no data of it', async () => {

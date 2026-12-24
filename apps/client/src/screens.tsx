@@ -48,9 +48,11 @@ function Loading() {
 
 /**
  * Where the answer is not known: `me` is read anew, and only that fresh answer may lead to the
- * not-found page.
+ * not-found page: one that still cannot say. A fresh answer that can is in the cache before the
+ * screen is told of it (the query tells its readers a tick later), so what is said here is read
+ * from the cache, never from "the read is over" alone.
  */
-function Unknown() {
+function Unknown({ input }: { input: () => GateInput }) {
   const { t } = useTranslation('shell');
   const [state, setState] = useState<'asking' | 'answered' | 'failed'>('asking');
   useEffect(() => {
@@ -63,7 +65,9 @@ function Unknown() {
       gone = true;
     };
   }, [state]);
-  if (state === 'answered') return <NotFound />;
+  if (state === 'answered') {
+    return gateOf(cachedMe(), input()) === 'unknown' ? <NotFound /> : <Loading />;
+  }
   if (state === 'asking') return <Loading />;
   return (
     <div role="alert" className="flex flex-col items-start gap-2">
@@ -102,7 +106,7 @@ function screen(importer: () => Promise<unknown>, path: string) {
     // The app's client, where the loader and the sign-in check put `me`; a new answer asks again.
     const me = useQuery(meQuery(), queryClient).data;
     const verdict = gateOf(me, gateInput());
-    if (verdict === 'unknown') return <Unknown />;
+    if (verdict === 'unknown') return <Unknown input={gateInput} />;
     if (verdict === 'closed') return <NotFound />;
     if (verdict !== 'open') return <ModuleView moduleKey={verdict.locked} />;
     const Page = chunk as ComponentType;

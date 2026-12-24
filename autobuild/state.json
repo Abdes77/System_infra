@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T19:33:18Z",
   "runner": "016VpDmky8NhL3fXqE3f5RfH",
   "lean": true,
-  "current": {
-    "id": "TUI01S04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "8dee68c5aebcd2bdd091a9aef1f4b7d87040d43c",
-    "issued": false,
-    "issued_at": "2026-12-24T04:21:55Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI01S01": {
       "status": "done",
@@ -40,8 +31,15 @@
       "review": "applied"
     },
     "TUI01S04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test packages/ui packages/runtime/test/render apps/admin/test"
+      ],
+      "done_at": "2026-12-24T07:51:21Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TUI01S05": {
       "status": "todo",
@@ -76,5 +74,6 @@
     "TUI01S09"
   ],
   "watchdog": "trig_01JBnXYtz4C8ykBNMfrQ7Kzu",
-  "runner_started_at": "2026-12-23T19:33:20Z"
+  "runner_started_at": "2026-12-23T19:33:20Z",
+  "reason": "after step 4's review: merge main and the stand-alone right-to-left dialog commit (orders 246, 252)"
 }

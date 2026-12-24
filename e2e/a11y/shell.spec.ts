@@ -49,14 +49,25 @@ test('the open user menu, "More", Settings and the page of a locked module', asy
   const userMenu = page.locator('[data-slot="user-menu"]');
   await expect(userMenu).toBeVisible();
   await scanOpen(page, 'the open user menu', userMenu);
-  // A press outside closes it and opens nothing underneath.
+  // A press outside closes it and opens nothing underneath: the press is on a link of the side
+  // menu that leads to another page than the open one.
   const address = page.url();
+  const other = page
+    .locator('[data-slot="sidebar"] a[href^="/p/"]:not([aria-current="page"]):visible')
+    .first();
+  const spot = await other.boundingBox();
+  if (!spot) throw new Error('no link to another page in the side menu');
   await userMenu.click();
   await expect(page.getByRole('menu')).toBeVisible();
-  await page.mouse.click(40, 80);
+  await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
   await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(userMenu).toBeFocused();
+  // A page that the press had opened would be on its way by now.
+  await page.waitForTimeout(500);
   expect(page.url()).toBe(address);
+  // The same press, with no menu open, does open that page: the link was under the press.
+  await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+  await expect(page).not.toHaveURL(address);
 
   await page.goto(`http://${ACME}/settings`);
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
