@@ -58,7 +58,9 @@ export {
   rebasePatch,
 } from './merge.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
+export { appIds } from './personal/ids.ts';
 export { PERSONAL_LIMITS } from './personal/limits.ts';
+export type { PersonalOwn } from './personal/own.ts';
 export {
   isMemberRole,
   isPortalRole,

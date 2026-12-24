@@ -5,7 +5,14 @@
 // HTTP with real sessions and headers, and tests of the makers get a context the request path made.
 import { ERRORS } from '@erp/api-contract';
 import type { FeatureKey } from '@erp/config';
-import { commitChange, markPersonal, ownRows, personalUser, type TenantDb } from '@erp/db';
+import {
+  commitChange,
+  markPersonal,
+  ownRows,
+  type PersonalPart,
+  personalUser,
+  type TenantDb,
+} from '@erp/db';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { os } from '@orpc/server';
 import {
@@ -105,7 +112,11 @@ export async function marksOf(db: TenantDb, userId: string): Promise<Marks | nul
 }
 
 /** Marks parts of a user as there or not, as a change of the part would. */
-export async function mark(db: TenantDb, userId: string, marks: Partial<Marks>): Promise<void> {
+export async function mark(
+  db: TenantDb,
+  userId: string,
+  marks: Partial<Record<PersonalPart, boolean>>,
+): Promise<void> {
   const who = personalUser(db.tenantId, userId);
   await commitChange(db, {
     actor,
@@ -114,7 +125,7 @@ export async function mark(db: TenantDb, userId: string, marks: Partial<Marks>):
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => {
-      for (const part of ['layout', 'pages'] as const) {
+      for (const part of ['layout', 'fields', 'pages'] as const) {
         const on = marks[part];
         if (on !== undefined) await markPersonal(tx, who, part, on);
       }
