@@ -539,6 +539,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TIP9: chain f, since 2026-12-24T23:11Z
 - TLFK: chain e, since 2026-12-24T21:12Z
 - TLFR: chain e, since 2026-12-23T02:05Z
+- TPO1: chain f, since 2026-12-24T23:12Z
 - TPO10: chain f, since 2026-12-24T23:10Z
 - TPO9: chain e, since 2026-12-24T21:35Z
 - TS10B: chain e, since 2026-12-24T21:50Z
