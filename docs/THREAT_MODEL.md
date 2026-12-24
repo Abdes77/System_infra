@@ -1058,8 +1058,9 @@ What the person can reach there:
 - Contacts: every person in the colleague's address book, page by page (a step's token starts the next one), the
   groups, the count, and the colleague's name and account id.
 - Sheets: the title and the names of the tabs of any spreadsheet the colleague can open, linked for the import or
-  not, if its id is known. The cells are out of reach only because a step cannot write the list of rows the
-  operation asks for; that is no protection.
+  not, if its id is known. The id of each spreadsheet read in the last 90 days is known: it stands in the path of the
+  call, and whoever may build workflows can read the list of calls (`connections.calls`). The cells are out of reach
+  only because a step cannot write the list of rows the operation asks for; that is no protection.
 - What is kept: the answer of a step up to 16 KB (a larger one fails the step), for 90 days with the step and up to
   400 days in the variables of the run. The page of a run shows its status only, and a later step can carry on
   single texts and numbers (the colleague's name, a title, a token), not the list of people.

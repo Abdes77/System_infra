@@ -198,7 +198,14 @@ interface Person {
   userId: string;
   session: TestSession;
 }
-let ws: { tenantId: string; host: string; db: TenantDb; admin: Person; seller: Person };
+let ws: {
+  tenantId: string;
+  host: string;
+  db: TenantDb;
+  admin: Person;
+  builder: Person;
+  seller: Person;
+};
 let server: TestServer;
 /** The administrator, who signs every connection in. */
 let owner: Actor;
@@ -223,7 +230,11 @@ function google(req: RecordedRequest): TestReply | Promise<TestReply> {
 }
 
 async function workspace(): Promise<typeof ws> {
-  const emails = [`admin${tag()}@example.test`, `seller${tag()}@example.test`] as const;
+  const emails = [
+    `admin${tag()}@example.test`,
+    `builder${tag()}@example.test`,
+    `seller${tag()}@example.test`,
+  ] as const;
   const tenant = await seedTenant({
     subdomain: `google${tag()}`,
     plan: 'standard',
@@ -258,7 +269,8 @@ async function workspace(): Promise<typeof ws> {
     host: tenant.host,
     db,
     admin: await person(emails[0], BUILDER),
-    seller: await person(emails[1], SELLER),
+    builder: await person(emails[1], BUILDER),
+    seller: await person(emails[2], SELLER),
   };
 }
 
@@ -711,6 +723,25 @@ describe('who can call', () => {
     },
     30_000,
   );
+
+  // The id that `import_spreadsheet` needs is no secret: each call is kept with its path, and the
+  // list of calls is open to whoever may build workflows. The refusal of TIMPVH does not change this.
+  it('another builder reads the id of a colleague’s spreadsheet in the list of calls', async () => {
+    await output('import_page', PAGE, signed('google_sheets').id);
+    const got = await answer<{ items: { source: string; path: string }[] }>(
+      app
+        .as(ws.builder.session, ws.host)
+        .call('connections.calls', { id: signed('google_sheets').id, limit: 1 }),
+    );
+    expect(got).toMatchObject({
+      status: 200,
+      data: { items: [{ source: 'import', path: `/v4/spreadsheets/${SPREADSHEET_A}` }] },
+    });
+    const seller = app.as(ws.seller.session, ws.host);
+    expect(
+      (await answer(seller.call('connections.calls', { id: signed('google_sheets').id }))).status,
+    ).toBe(403);
+  });
 
   it.each([['headsText'], ['pageText']] as const)(
     'a step cannot read cells of a sheet, only because it cannot write a list of objects: %s',
