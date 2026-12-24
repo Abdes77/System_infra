@@ -568,6 +568,21 @@ describe('the gate of the pages found by file', () => {
     }
   });
 
+  it('says at once that a kept answer without shell could not be read anew without a connection', async () => {
+    fake.me = meOf({ shell: undefined });
+    const app = await mountApp('/');
+    const { onlineManager } = await import('@tanstack/react-query');
+    try {
+      onlineManager.setOnline(false);
+      fake.meFailures = 100;
+      await app.go('/settings/connections');
+      await until(() => expect(app.host.querySelector('[role="alert"]')).not.toBeNull());
+      expect(app.host.textContent).not.toContain('Page not found');
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
   it('draws the module page for a locked screen and reads no data of it', async () => {
     fake.me = meOf({
       shell: shellOf({
