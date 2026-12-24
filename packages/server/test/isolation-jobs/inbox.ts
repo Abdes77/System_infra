@@ -26,13 +26,39 @@
 // routes for A only, and writes A's channel rows. What it produced outside the tenant tables is
 // A's routes in `platform.inbox_routes`, which must name nothing of B or C.
 //
+// `inbox.whatsapp.templates.sync` (TINB2S07) runs on its queued topic, daily with an empty payload
+// and on the sync procedure's event `{ channelId }`. It reads the WhatsApp channels of the run's
+// tenant only (a `channelId` is looked up among A's channels), so the event naming B's record id,
+// B's tenant id or C's tenant id finds no channel and reads, calls and changes nothing of B or C.
+// What it writes is A's rows of `tenant.inbox_wa_templates`, A's connector call records and A's
+// audit rows. A has a WhatsApp channel of the world (TINB2S10, its connection's business account
+// on the world's fake Graph API), so the daily event does real work: one call through A's own
+// connection, whose record `produced` returns (the case fails when there is none).
+// It produces nothing outside the tenant tables.
+//
+// `inbox.media.fetch` (TINB2S08b) runs on its queued topic `job.inbox.media.fetch`, which names a
+// message id, a command id and the items to fetch. It reads the inbound row of that id in the
+// run's tenant only: an id of A without a stored row ends without a write, and the same event
+// naming B's record id (with B's tenant id beside it), B's file ids as stored items, or C's tenant
+// id finds nothing in A, so no row or file of B or C is read, downloaded, stored or attached. Its
+// downloads go through A's own channel connections only, and the files it stores are A's
+// (`tenant.file_objects` and the object store under A's tenant id). For real work (TINB2S11),
+// `prepare` stages a message of A on A's WhatsApp channel with a provider medium beside B's files
+// as stored items; the ingest stores it and the job runs on it: the medium is asked of the world's
+// fake Graph through A's connection (which answers no such medium), and B's file ids are not A's
+// files to attach, so the message gets notes and no attachment. `produced` returns A's connector
+// calls of the run and the message's attachments (the case fails when there was no call).
+//
 // `inbox.reply` (TINB3S06) runs on `inbox.message.stored` and on its queued topic `job.inbox.reply`,
 // which name only a conversation id. It reads the thread row of that id in the run's tenant only:
 // A's events naming an id of A without a thread end without a write (A's AI settings are off, so
 // even A's own conversations would end there), and the same events naming B's record id or C's
 // tenant id find nothing in A: nothing of B or C is read, sent to a model or changed. It writes
 // tenant rows and records of A only, so it has no `produced`.
-import { platformApi } from '@erp/db';
+import { getTenantDb, platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import { stageInbound } from '../../src/inbox/stage.ts';
 import type { JobInputs } from './types.ts';
 
 const TOPIC = 'inbox.message.staged';
@@ -42,6 +68,70 @@ const SWEEP_TOPIC = 'job.inbox.sweep';
 const RECONCILE_TOPIC = 'job.inbox.routes.reconcile';
 const STORED_TOPIC = 'inbox.message.stored';
 const REPLY_TOPIC = 'job.inbox.reply';
+const TEMPLATES_TOPIC = 'job.inbox.whatsapp.templates.sync';
+const MEDIA_TOPIC = 'job.inbox.media.fetch';
+
+/** The items of a media event: a stored file of `fileId`, a WhatsApp media id and a Meta URL. */
+const mediaItems = (fileId: string) => [
+  {
+    index: 0,
+    kind: 'image',
+    type: 'image/png',
+    name: 'roof.png',
+    size: 33,
+    source: { type: 'storage', fileId },
+  },
+  {
+    index: 1,
+    kind: 'image',
+    type: 'image/jpeg',
+    name: null,
+    size: null,
+    source: { type: 'provider_media', mediaId: '1003383421387256' },
+  },
+  {
+    index: 2,
+    kind: 'image',
+    type: null,
+    name: null,
+    size: null,
+    source: { type: 'url', url: 'https://scontent.xx.fbcdn.net/v/roof.png?oh=1' },
+  },
+];
+
+/** Rows of a query in tenant `tenantId` as the owner of the tables (`$1` is the tenant id). */
+async function rowsOf(tenantId: string, sql: string, params: unknown[] = []) {
+  return withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    const rows = await c.query(sql, [tenantId, ...params]);
+    await c.query('commit');
+    return rows;
+  });
+}
+
+/** When `prepare` ran (database time) and the message it staged, per job. */
+const started: Record<string, string> = {};
+let mediaMessageId = '';
+
+/** The database's time now, as text, for the calls a run made after it. */
+async function dbNow(tenantId: string): Promise<string> {
+  const [row] = await rowsOf(tenantId, 'select now()::text as at, $1::uuid as tenant');
+  return String(row?.at);
+}
+
+/** A's connector calls since `since`: the connection, method and path of each. */
+async function callsSince(tenantId: string, since: string, path: string) {
+  const calls = await rowsOf(
+    tenantId,
+    `select connection_id::text, method, path, source from tenant.connector_calls
+      where tenant_id = $1::uuid and at >= $2::timestamptz and path like $3
+      order by at`,
+    [since, path],
+  );
+  if (calls.length === 0) throw new Error('the job made no call for A: it did no real work');
+  return calls;
+}
 
 export const jobs: JobInputs = {
   'inbox.ingest': {
@@ -90,5 +180,122 @@ export const jobs: JobInputs = {
       { topic: RECONCILE_TOPIC, payload: { tenantId: c.tenantId } },
     ],
     produced: ({ a }) => platformApi().inbox_routes_of(a.tenantId),
+  },
+  'inbox.media.fetch': {
+    // A message of A on its WhatsApp channel with a provider medium and B's files as items.
+    prepare: async ({ a, b }) => {
+      started.media = await dbNow(a.tenantId);
+      const [channel] = await rowsOf(
+        a.tenantId,
+        'select external_id from tenant.inbox_channels where tenant_id = $1::uuid and id = $2::uuid',
+        [a.inboxWaChannelId],
+      );
+      const item = (source: Record<string, string>) => ({
+        kind: 'image' as const,
+        mimeType: 'image/png',
+        fileName: 'roof.png',
+        sizeBytes: 64,
+        source: source as { type: 'storage'; fileId: string },
+      });
+      const staged = await stageInbound(
+        getTenantDb(a.tenantId),
+        { id: a.inboxWaChannelId, kind: 'whatsapp' },
+        {
+          channel: 'whatsapp',
+          externalAccountId: String(channel?.external_id),
+          externalMessageId: `wamid.k1jobs${newId().replaceAll('-', '')}`,
+          externalThreadId: null,
+          sender: { externalId: '15125550199', displayName: 'K1 jobs', phone: null, email: null },
+          sentAt: new Date().toISOString(),
+          kind: 'media',
+          text: 'A picture for A',
+          attachments: [
+            item({ type: 'provider_media', mediaId: '1003383421387256' }),
+            item({ type: 'storage', fileId: b.attachmentFileId }),
+            item({ type: 'storage', fileId: b.unscannedFileId }),
+          ],
+          location: null,
+          interactiveReply: null,
+          reaction: null,
+          replyToExternalMessageId: null,
+          email: null,
+          metadata: {},
+        },
+        { requestId: 'k1-jobs-media' },
+      );
+      mediaMessageId = staged.messageId;
+    },
+    events: ({ a, b, c }) => [
+      {
+        topic: MEDIA_TOPIC,
+        payload: {
+          messageId: mediaMessageId,
+          commandId: newId(),
+          // The provider medium and B's file: never a URL, which only the ingest's event names.
+          items: mediaItems(b.attachmentFileId).slice(0, 2),
+        },
+      },
+      {
+        topic: MEDIA_TOPIC,
+        payload: {
+          messageId: a.recordId,
+          commandId: a.spareRecordId,
+          items: mediaItems(a.unscannedFileId),
+        },
+      },
+      {
+        topic: MEDIA_TOPIC,
+        payload: {
+          messageId: b.recordId,
+          commandId: a.spareRecordId,
+          items: mediaItems(b.attachmentFileId),
+        },
+      },
+      {
+        topic: MEDIA_TOPIC,
+        payload: {
+          messageId: b.spareRecordId,
+          commandId: a.spareRecordId,
+          items: mediaItems(b.unscannedFileId),
+          tenantId: b.tenantId,
+        },
+      },
+      {
+        topic: MEDIA_TOPIC,
+        payload: {
+          messageId: c.tenantId,
+          commandId: a.spareRecordId,
+          items: mediaItems(c.tenantId),
+        },
+      },
+    ],
+    produced: async ({ a }) => {
+      // The medium's calls (`media_info`): not a template or number listing of another job.
+      const calls = (await callsSince(a.tenantId, started.media as string, '%')).filter(
+        (c) => !/message_templates|phone_numbers/.test(String(c.path)),
+      );
+      if (calls.length === 0) throw new Error('inbox.media.fetch made no call for A');
+      const [message] = await rowsOf(
+        a.tenantId,
+        `select state, payload -> 'attachments' as items from tenant.inbox_messages
+          where tenant_id = $1::uuid and message_id = $2::uuid`,
+        [mediaMessageId],
+      );
+      if (message?.state !== 'stored') throw new Error('the staged message of A was not stored');
+      return { calls, message };
+    },
+  },
+  'inbox.whatsapp.templates.sync': {
+    prepare: async ({ a }) => {
+      started.templates = await dbNow(a.tenantId);
+    },
+    events: ({ a, b, c }) => [
+      { topic: TEMPLATES_TOPIC, payload: {} },
+      { topic: TEMPLATES_TOPIC, payload: { channelId: a.recordId } },
+      { topic: TEMPLATES_TOPIC, payload: { channelId: b.recordId } },
+      { topic: TEMPLATES_TOPIC, payload: { channelId: b.spareRecordId, tenantId: b.tenantId } },
+      { topic: TEMPLATES_TOPIC, payload: { tenantId: c.tenantId } },
+    ],
+    produced: ({ a }) => callsSince(a.tenantId, started.templates as string, '%message_templates%'),
   },
 };
