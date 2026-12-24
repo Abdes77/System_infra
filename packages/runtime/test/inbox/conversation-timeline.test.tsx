@@ -287,7 +287,7 @@ describe('the timeline', () => {
     expect(bubbleOf(el).className).not.toContain('bg-primary');
     expect(deliveryOf(draft)).toBe('');
     // Its buttons come later: there is none that does nothing.
-    expect(host().querySelector('button')).toBe(null);
+    expect(log().querySelector('button')).toBe(null);
   });
 
   it('shows what a customer wrote as it was typed: no markup, no link', async () => {
@@ -436,6 +436,7 @@ describe('a press without an answer', () => {
     await show(s, lead, { slot });
     const answer = s.holdNext('inbox.messages.send');
     const attempt = () => host().querySelector<HTMLElement>('li[data-attempt]');
+    const known = () => [...(attempt()?.querySelectorAll('p') ?? [])].at(-1)?.textContent;
     const send = (text: string) =>
       act(async () => void found.inbox?.send(lead, { conversationId: conversation, text }));
     await send('Good\nmorning');
@@ -444,7 +445,7 @@ describe('a press without an answer', () => {
     expect(attempt()?.dataset.attempt).toBe('sending');
     expect(wordsOf(attempt())).toMatch(/^A WhatsApp /);
     expect(bubbleOf(attempt()).textContent).toBe('Good\nmorning');
-    expect(attempt()?.lastElementChild?.textContent).toBe('Being sent');
+    expect(known()).toBe('Being sent');
     expect(attempt()?.getAttribute('aria-live')).toBe('off');
     await act(async () => answer());
     await flush();
@@ -456,7 +457,7 @@ describe('a press without an answer', () => {
     await tick(REPEATS_MS);
     expect(attempt()?.dataset.attempt).toBe('unknown');
     expect(bubbleOf(attempt()).textContent).toBe('Again');
-    expect(attempt()?.lastElementChild?.textContent).toBe('Not known whether this was sent');
+    expect(known()).toBe('Not known whether this was sent');
     expect(attempt()?.hasAttribute('aria-live')).toBe(false);
   });
 });
@@ -814,7 +815,7 @@ describe('the states', () => {
     const { s, lead, conversation } = withLead();
     await show(s, lead);
     expect(state()).toBe('ready');
-    expect(says()).toBe('No messages yet.');
+    expect(wordsOf(host().querySelector('[data-slot="inbox-timeline"]'))).toBe('No messages yet.');
     // The log is there before the first message, or that one would not be said.
     expect(log().querySelectorAll('li')).toHaveLength(0);
     await tick(1_000);
@@ -972,7 +973,14 @@ describe('the frame', () => {
 
   it('reads the messages and the conversations, each once, and no record twice', async () => {
     const { s, lead } = withMessages(3);
+    const reads = { 'inbox.leads.timeline': 1, 'inbox.conversations.list': 1 };
+    // For the answer: what the chosen conversation takes, and that the lead was read.
+    const reply = { 'inbox.conversations.replyOptions': 1, 'inbox.leads.markRead': 1 };
     await show(s, lead);
-    expect(s.counts()).toEqual({ 'inbox.leads.timeline': 1, 'inbox.conversations.list': 1 });
+    expect(s.counts()).toEqual({ ...reads, ...reply });
+    await mounted?.unmount();
+    s.forget();
+    await show(s, lead, { access: { inbox_message: { create: { allow: false } } } });
+    expect(s.counts()).toEqual(reads);
   });
 });

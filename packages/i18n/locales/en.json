@@ -3399,6 +3399,7 @@
       "choose": "Choose where to answer.",
       "noRight": "You can read this but not answer. Ask an administrator.",
       "cannotAnswer": "This conversation can no longer be answered. Choose another.",
+      "noConversation": "There is no conversation to answer yet.",
       "sending": "Being sent",
       "unknown": "Not known whether this was sent",
       "repeat": "Try again",

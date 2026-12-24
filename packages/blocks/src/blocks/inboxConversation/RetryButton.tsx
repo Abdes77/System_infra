@@ -1,0 +1,51 @@
+// "Send again" beside the reason why a message was not sent. Whether it is there follows the
+// message's own conversation, never the one chosen in "Answer on".
+import { useTranslation } from '@erp/i18n';
+import { Button } from '@erp/ui';
+import { useRef, useState } from 'react';
+import { refusalKey } from '../../inbox/refusals.ts';
+import type { InboxMessageItem, InboxRefusal } from '../../inbox.ts';
+import { focusLog, useFocusLost, useReply } from './reply-context.ts';
+
+export function RetryButton({ item, channel }: { item: InboxMessageItem; channel: string | null }) {
+  const { t } = useTranslation('inbox');
+  const { inbox, leadId, maySend } = useReply();
+  const [isBusy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  // It goes when the message is on its way again.
+  const button = useRef<HTMLButtonElement>(null);
+  useFocusLost(button, focusLog);
+  if (!maySend(item.conversationId)) return null;
+
+  const retry = async () => {
+    // A second press meanwhile is the same call.
+    setBusy(true);
+    setRefused(null);
+    try {
+      await inbox.retry(leadId, item.row.id);
+    } catch (error) {
+      setRefused(refusalKey(error as InboxRefusal, { channel }));
+    }
+    setBusy(false);
+  };
+  return (
+    <>
+      <Button
+        ref={button}
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-disabled={isBusy}
+        className="aria-disabled:opacity-50"
+        onClick={() => void retry()}
+      >
+        {t('reply.retry')}
+      </Button>
+      {refused ? (
+        <p role="alert" className="text-end text-xs text-destructive">
+          {t(refused)}
+        </p>
+      ) : null}
+    </>
+  );
+}

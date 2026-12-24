@@ -29,7 +29,8 @@ export function conversationFields(
     recordTypes,
     'inbox_conversation',
     REQUIRED_FIELD_KEYS.inbox_conversation,
-    [],
+    // What tells two conversations of one channel apart.
+    ['subject', 'customer_email', 'customer_phone', 'last_message_at'],
   );
   if (!message || !conversation || !recordTypes.some((t) => t.key === 'lead')) return null;
   if (message.missing.length > 0 || conversation.missing.length > 0) return null;

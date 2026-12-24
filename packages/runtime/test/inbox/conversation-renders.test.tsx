@@ -1,0 +1,82 @@
+// Typing in the reply box draws no message of the timeline (KU17.3): with hundreds of them loaded
+// every key would otherwise be felt.
+import { act } from 'react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { flush } from '../data/helpers.tsx';
+import { type MountedBlock, mountBlock } from '../mount-block.tsx';
+import { createStandIn } from './stand-in.ts';
+
+/** `MessageItem` asks for the view of its message once each time it is drawn. */
+const drawn = vi.hoisted(() => ({ messages: 0 }));
+vi.mock(
+  '../../../blocks/src/blocks/inboxConversation/timeline-model.ts',
+  async (original: () => Promise<Record<string, unknown>>) => {
+    const model = await original();
+    const messageView = model.messageView as (...args: unknown[]) => unknown;
+    return {
+      ...model,
+      messageView: (...args: unknown[]) => {
+        drawn.messages += 1;
+        return messageView(...args);
+      },
+    };
+  },
+);
+
+const NOW = Date.parse('2026-12-23T12:00:00.000Z');
+let mounted: MountedBlock | undefined;
+beforeEach(() => void vi.useFakeTimers({ now: NOW }));
+afterEach(async () => {
+  await mounted?.unmount();
+  mounted = undefined;
+  vi.useRealTimers();
+});
+
+it('draws no message while 20 characters are typed below 500 of them', async () => {
+  const s = createStandIn();
+  const lead = s.addLead('Ada');
+  const conversation = s.addConversation(lead, 'email');
+  for (let k = 0; k < 500; k += 1) {
+    const isOurs = k % 2 === 0;
+    const id = s.addMessage(conversation, {
+      body: `m${k}`,
+      at: NOW - (500 - k) * 1_000,
+      ...(isOurs ? { direction: 'out', author: 'member', state: 'sent' } : {}),
+    });
+    // Those with a button in them read what the reply box shares.
+    if (k % 100 === 0) s.setDelivery(id, 'failed', 'send_failed');
+  }
+  mounted = await mountBlock({
+    type: 'inboxConversation',
+    settings: { leadId: { value: lead } },
+    api: s.api,
+    features: s.features,
+  });
+  const { host } = mounted;
+  const buttons = () => [...host.querySelectorAll('button')];
+  for (let k = 0; k < 20; k += 1) {
+    const older = buttons().find((b) => b.textContent === 'Earlier messages');
+    if (!older) break;
+    await act(async () => older.click());
+    await flush();
+  }
+  expect(host.querySelectorAll('li[data-message-id]')).toHaveLength(500);
+  expect(buttons().filter((b) => b.textContent === 'Send again')).toHaveLength(5);
+  // The count counts: each was drawn, and by the count.
+  expect(drawn.messages).toBeGreaterThanOrEqual(500);
+
+  drawn.messages = 0;
+  const box = host.querySelector('textarea') as HTMLTextAreaElement;
+  const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+  const text = 'Twenty characters ok';
+  expect(text).toHaveLength(20);
+  for (let k = 1; k <= text.length; k += 1) {
+    await act(async () => {
+      set?.call(box, text.slice(0, k));
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(box.value).toBe(text.slice(0, k));
+  }
+  await flush();
+  expect(drawn.messages).toBe(0);
+});

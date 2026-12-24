@@ -9,6 +9,9 @@ import { ChannelIcon, channelName } from '../../inbox/channels.tsx';
 import type { KeyedType } from '../../inbox/keyed-type.ts';
 import { notSentKey } from '../../inbox/not-sent.ts';
 import type { InboxAttempt, InboxMessageItem } from '../../inbox.ts';
+import { AttemptActions } from './AttemptActions.tsx';
+import { RetryButton } from './RetryButton.tsx';
+import { customerWritesFirst } from './reply-model.ts';
 import { type MessageView, messageView, sameMessage } from './timeline-model.ts';
 
 /** `delivery.*` of the catalog, but those with words of their own here. */
@@ -143,7 +146,15 @@ function SenderNotConfirmed() {
   );
 }
 
-function Delivery({ view }: { view: MessageView }) {
+function Delivery({
+  view,
+  item,
+  channel,
+}: {
+  view: MessageView;
+  item: InboxMessageItem;
+  channel: string | null;
+}) {
   const { t } = useTranslation('inbox');
   const { delivery, errorCode, wasSent } = view;
   if (delivery === null) return null;
@@ -157,19 +168,25 @@ function Delivery({ view }: { view: MessageView }) {
     );
   }
   if (NOT_SENT.includes(delivery)) {
-    const reason = notSentKey(errorCode);
+    // Sending it again changes nothing then. (The approved messages of WhatsApp are TUI17S11.)
+    const isTooLate = errorCode === 'inbox_window_closed';
+    const reason =
+      isTooLate && customerWritesFirst(channel) ? 'reply.windowClosedChat' : notSentKey(errorCode);
     // The channel gave no answer: that it was not sent is not known either.
     const isUnknown = reason === 'notSent.send_failed';
     // The channel took it and said later that it did not arrive (a bounce, a refused number).
     const isUndelivered = delivery === 'failed' && wasSent && reason === 'notSent.general';
     const title = isUndelivered ? 'delivery.undelivered' : 'notSent.title';
     return (
-      <p data-delivery={delivery} className={cn('text-end text-xs text-muted-foreground', WIDTH)}>
-        <span className={cn('font-semibold', isUnknown ? 'text-foreground' : 'text-destructive')}>
-          {t(isUnknown ? 'reply.unknown' : title)}
-        </span>{' '}
-        {t(isUndelivered ? 'notSent.undelivered' : reason)}
-      </p>
+      <>
+        <p data-delivery={delivery} className={cn('text-end text-xs text-muted-foreground', WIDTH)}>
+          <span className={cn('font-semibold', isUnknown ? 'text-foreground' : 'text-destructive')}>
+            {t(isUnknown ? 'reply.unknown' : title)}
+          </span>{' '}
+          {t(isUndelivered ? 'notSent.undelivered' : reason)}
+        </p>
+        {delivery === 'failed' && !isTooLate ? <RetryButton item={item} channel={channel} /> : null}
+      </>
     );
   }
   // A state this version does not know is left out.
@@ -221,7 +238,7 @@ export const MessageItem = memo(
           )}
         </Bubble>
         {view.senderNotConfirmed ? <SenderNotConfirmed /> : null}
-        <Delivery view={view} />
+        <Delivery view={view} item={item} channel={channel} />
       </li>
     );
   },
@@ -274,6 +291,7 @@ export const AttemptItem = memo(function AttemptItem({
       >
         {t(`reply.${state}`)}
       </p>
+      {state === 'unknown' ? <AttemptActions attempt={attempt} channel={channel} /> : null}
     </li>
   );
 });

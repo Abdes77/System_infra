@@ -1,6 +1,6 @@
 // The block `inboxConversation` in the page: everything said with one lead. This file holds the
 // frame, in the order header, slot `subject`, timeline, reply; and the states in which there is
-// nothing to frame. The header (TUI17S09) and the reply (TUI17S08) are not built yet.
+// nothing to frame. The header (TUI17S09) is not built yet.
 import { useTranslation } from '@erp/i18n';
 import { Skeleton } from '@erp/ui';
 import { type ReactNode, useMemo } from 'react';
@@ -10,9 +10,12 @@ import { ChangeRights } from '../../inbox/rights.tsx';
 import { Empty, LoadError, MissingFields, NoRight, NotSetUp } from '../../inbox/States.tsx';
 import { type InboxAccess, useInbox } from '../../inbox.ts';
 import { resolveRecordId } from '../form/model.ts';
+import { ReplyBox } from './ReplyBox.tsx';
+import { ReplyProvider, useReplyState } from './reply-context.ts';
 import type { InboxConversationSettings } from './settings.ts';
 import { Timeline } from './Timeline.tsx';
 import { type ConversationFields, conversationFields, refusedState } from './timeline-model.ts';
+import { useMarkRead } from './use-mark-read.ts';
 
 type State =
   | 'unavailable'
@@ -66,16 +69,21 @@ function Conversation({
   inbox,
   fields,
   subject,
+  emit,
 }: {
   id: string;
   leadId: string;
   inbox: InboxAccess;
   fields: ConversationFields;
   subject: ReactNode;
+  emit: BlockProps<InboxConversationSettings>['emit'];
 }) {
   const { t } = useTranslation('inbox');
   const timeline = inbox.useTimeline(leadId);
-  const { items: conversations } = inbox.useConversations(leadId);
+  const conversations = inbox.useConversations(leadId);
+  const mayAnswer = fields.message.type.access.create.allow;
+  const reply = useReplyState(inbox, leadId, mayAnswer);
+  useMarkRead(inbox, leadId, timeline, mayAnswer);
 
   if (timeline.status === 'error') {
     const state = refusedState(timeline.error);
@@ -104,7 +112,15 @@ function Conversation({
         {loading ? (
           <LoadingTimeline />
         ) : (
-          <Timeline timeline={timeline} conversations={conversations} fields={fields} />
+          <ReplyProvider value={reply}>
+            <Timeline timeline={timeline} conversations={conversations.items} fields={fields} />
+            <ReplyBox
+              newestInbound={timeline.newestInbound}
+              conversations={conversations}
+              fields={fields}
+              emit={emit}
+            />
+          </ReplyProvider>
         )}
       </div>
     </Block>
@@ -115,6 +131,7 @@ export default function InboxConversationBlock({
   id,
   settings,
   slots,
+  emit,
 }: BlockProps<InboxConversationSettings>) {
   const { t } = useTranslation('inbox');
   const { recordTypes, scope } = usePageScope();
@@ -152,6 +169,7 @@ export default function InboxConversationBlock({
         inbox={inbox}
         fields={fields}
         subject={slots?.subject}
+        emit={emit}
       />
     </ChangeRights>
   );
