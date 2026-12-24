@@ -13,7 +13,9 @@
 // TURBO_FORCE=true) and one warm, both on the final tree: the tree of the step's build commit
 // (`<step>: …`) when it exists (a review fix needs no new runs), else the working tree now.
 // Every earlier run follows a changed tree (its tree differs from the run before it), or is the one
-// rerun of a failed run. KVSP1's target (at most 850 s each) is reported, not forced: `Target: met …`
+// rerun of a failed run, or completes a cold and warm pair, both passed, that was meant as final and
+// that a later repair replaced (the next run is on another tree; at most the two runs on that tree;
+// 24 December 2026). Only the last pair gives the verdict, whatever a replaced pair read. KVSP1's target (at most 850 s each) is reported, not forced: `Target: met …`
 // when both are at most 850 s, else `Target: missed …` and the bound used up (6 runs, or 10 repaired
 // files). Then report-lines.mjs (at most 10 `Repaired:` lines, Changed …, `events.test.ts:`, For the chain session).
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -73,6 +75,9 @@ else {
 for (let i = 1; i < entries.length - 2; i++) {
   const [p, e] = [entries[i - 1], entries[i]];
   if (!e.tree || !p.tree || e.tree !== p.tree) continue;
+  const replacedPair =
+    p.ok && e.ok && p.kind !== e.kind && entries[i + 1].tree && entries[i + 1].tree !== e.tree && !(i >= 2 && entries[i - 2].tree === e.tree);
+  if (replacedPair) continue;
   const rerunOfRerun = i >= 2 && !entries[i - 2].ok && entries[i - 2].tree === p.tree;
   if (p.ok || rerunOfRerun) bad.push(`run ${e.n} ran on the same tree as run ${p.n} without a repair in between (only one rerun of a failed run)`);
 }

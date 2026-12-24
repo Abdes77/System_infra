@@ -24,7 +24,15 @@ s | log .tmp/tvsp2/s07-verify-<n>.log | tenants <t> | db <mb> MB | cold|warm` (`
 <s> s` says; no limit stops a run, and one of 1,000 s or more is a true reading), or, for a run in which a phase
 or a test failed, `Full run <n>, failed: <why> | log .tmp/tvsp2/s07-verify-<n>.log`. Every run except the final
 pair follows a changed tree (a new repair or layout change since the run before), or is the one rerun of a
-failed run. The last two lines are the final pair, cold then warm (or warm then cold), both on the final tree.
+failed run, or completes a cold and warm pair meant as final that a later repair replaced (both stay cited; only the
+last pair gives the verdict). The last two lines are the final pair, cold then warm (or warm then cold), both on the final tree.
+
+**For the second attempt (24 December 2026).** The first attempt finished the work and stopped on this check alone: it
+refused runs 3 and 4, the replaced pair. The check is corrected. The repairs, the logs and the report are in the working
+tree. The bound is used up: take no whole run, repair nothing more, change no code. Read your earlier report, run `node
+autobuild/checks/s07-report.mjs`, guards, loosening, scripts and layout-frozen, bring the report up to date (line 1, the
+part on the decision; the missed target, the noise of the runs and the split reading over 960 s stay said as plainly as
+they are now) and end.
 
 **Repairs.** Read the phase lines and `node tools/test/count.mjs --slowest 30 .tmp/verify`, then repair in
 batches as TVSP2S05 did (its brief, `autobuild/steps/TVSP2S05.md`, sections "The loop", "Allowed repairs", the
@@ -112,7 +120,7 @@ merge readable; do not merge.
 - `node autobuild/checks/s07-report.mjs` passes: every `.tmp/tvsp2/s07-verify-*.log` (at most 6)
   cited by one line in the forms above, each with its `clean-db` and `tree:` lines before the run,
   each `Verify run` within 1 s of its log; earlier runs each on a changed tree or
-  the one rerun of a failed run; the final pair one cold (typecheck 10 s or more) and one warm, on
+  the one rerun of a failed run (or a replaced pair, see above); the final pair one cold (typecheck 10 s or more) and one warm, on
   the final tree; `Target: met …` or `Target: missed …` with the bound used up; 1 to 10
   `Repaired:` lines in TVSP2S05's form (or `Repaired: none: …`), each file changed by this step;
   `test:split: <s> s`; `test:legacy: <s> s`; `events.test.ts: …`; `Changed product files:`; `Changed sensitive files:`;
