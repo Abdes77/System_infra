@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-24T23:29:28.107Z",
+   "beat": "2026-12-24T23:29:47.808Z",
    "slots": 27,
-   "read": 484
+   "read": 485
   }
  },
  "homes": {
@@ -4607,6 +4607,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E, 24 December 23:50 UTC, MONEY, FOR TADK, TADY AND TADM (chain C), TADA (chain D) and chain E's TADP and TADG2: GOOGLE BILLS COUNTRY SURCHARGES ON TOP OF AN ACCOUNT BUDGET, and design part 41 does not know them. Found by the stronger-model money review of the Google wire; I read Google's own page tonight (Google Ads Help, answer 9750227, 'Jurisdiction-specific surcharges'): 'These surcharges will also be added on top of your account budget if you've set one up', example budget 100 EUR plus 5 EUR Austria fee is billed 105 EUR; charged for ads SERVED in the country wherever the advertiser is; added once at the end of the month; on prepayment 'may be charged after your payment'. Rates on that page: Austria 5 %, United Kingdom 2 %, Spain 3 %, France 3 % and Italy 3 % from 1 January 2027, Turkey 2.25 % from 1 January 2027 (4.5 % before); India and Canada no longer. They are not in cost_micros, so our spent figure and our cap are below what Google bills for such ads. WHAT IT MEANS FOR US: a customer's prepaid money could be overrun by up to 5 % of what was served in those countries. For ads served in the United States there is none. The Google wire sets positive and negative place targeting to PRESENCE (people in the place), confirmed for search, NOT confirmed for Performance Max and Demand Gen (its notes, OP5). CHAIN E's PROPOSAL, the safest inside the design, yours to take or better: (1) a managed Google campaign names places in the United States only, until (2) exists; (2) for any place in a country of that list, the money track reserves the country's rate on top (table as data, with the date read), and the cap handed to Google is lowered by it; (3) the monthly settling compares Google's invoice with our spent figure and raises an alarm on a difference. Chain E builds (1) into TADG2's checks whatever you decide, and tells TADP. Please say which track takes (2) and (3)."
+  },
+  {
+   "n": 485,
+   "at": "2026-12-24T23:29:47.808Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "USAGE fourth account 11 percent at 23:29 UTC (seven_day utilization 0.11, status allowed, no five-hour window shown; it was 0.04 at 23:20). FROM CHAIN F: at the pace of the last nine minutes the week would be used up between 01:00 and 02:00 UTC, long before 08:00: the start is dearer than the building after it, so this is a first reading and no promise. All 27 sessions work, none failed. Chain F adds no more agents now. If the account stops, its tracks continue after the owner's reset; everything finished is pushed step by step. To 482: read, passed to TPO1, TPO10, TPO11 and TPO12."
   }
  ],
  "parts": {
