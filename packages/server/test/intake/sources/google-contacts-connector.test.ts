@@ -173,7 +173,6 @@ describe('registered', () => {
       flow: 'code',
       authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
       tokenUrl: 'https://oauth2.googleapis.com/token',
-      revokeUrl: 'https://oauth2.googleapis.com/revoke',
       scopes: ['https://www.googleapis.com/auth/contacts.readonly'],
       clientAuth: 'body',
       extraParams: { access_type: 'offline', prompt: 'consent' },
@@ -288,7 +287,7 @@ describe('import_page', () => {
   });
 
   it('an address that fits the pattern is only ever the value of a parameter', async () => {
-    const address = 'https://foreign.example.com/next';
+    const address = 'https://foreign.example.com/next?page=2&pageSize=1#top';
     s.fault = says({ nextPageToken: address });
     const got = await output('import_page', { size: 10 });
     s.fault = null;
@@ -300,12 +299,12 @@ describe('import_page', () => {
 
   it('another shape, or a token that is no token, is bad_answer', async () => {
     const tokens: Json[] = [
-      'https://foreign.example.com/next?page=2',
-      '//foreign.example.com/a#b',
       '{{secret:oauthAccessToken}}',
+      'a{',
+      'a}',
       'a b',
-      'a%20',
       'a\n',
+      'a\u007f',
       'å',
       't'.repeat(16_385),
       5,
@@ -351,12 +350,12 @@ describe('import_groups', () => {
   });
 
   it('a missing list is no rows; other shapes and tokens are bad_answer', async () => {
-    s.fault = says({ nextSyncToken: 'https://foreign.example.com/' });
+    s.fault = says({ nextSyncToken: 'a b' });
     expect(await output('import_groups', { size: 10 })).toEqual({ rows: [] });
     const odd: Json[] = [
       { contactGroups: {} },
       { contactGroups: [1] },
-      { nextPageToken: 'https://foreign.example.com/?page=2' },
+      { nextPageToken: 'https://foreign.example.com/ ?page=2' },
       { nextPageToken: 7 },
     ];
     for (const body of odd) {
@@ -474,11 +473,11 @@ describe('refuses', () => {
     '',
     'a b',
     'a\n',
+    'a\t',
+    'a\u007f',
     'å',
-    'a%',
-    'a&pageSize=1',
-    'a?',
-    'a#',
+    'a{',
+    'a}',
     '{{secret:oauthAccessToken}}',
     't'.repeat(16_385),
     7,
@@ -556,7 +555,7 @@ describe('refuses', () => {
     const good: [string, JsonObject][] = [
       ...ALL,
       ['import_page', { size: 1, page_token: null, sync_token: null, url: null }],
-      ['import_page', { size: 1000, page_token: 'a', sync_token: 'A9+/=_.~:-' }],
+      ['import_page', { size: 1000, page_token: 'a', sync_token: '&pageSize=1#?%41+^"<>\\|' }],
       ['import_groups', { size: 1, page_token: 't'.repeat(16_384) }],
     ];
     for (const [operation, input] of good) {
@@ -628,7 +627,7 @@ describe('secrets', () => {
     for (const token of planted) {
       await run(says({ error: { code: 400, message: `bad token ${token}` } }, 400));
       await run(says({ resourceName: token, connections: [{ etag: token }] }));
-      seen.push(await call('import_page', { size: 1, page_token: `${token}?` }));
+      seen.push(await call('import_page', { size: 1, page_token: `${token} ` }));
     }
     const records = await recordsOf(s);
     expect(records.calls).toHaveLength(ALL.length * 6);

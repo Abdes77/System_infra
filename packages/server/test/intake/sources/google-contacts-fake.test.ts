@@ -16,6 +16,7 @@ import {
   PROFILE_ONLY,
   SOURCES,
   STARRED,
+  STRANGE,
   UNLISTED_GROUP,
   VIP,
 } from './fakes/google-contacts.ts';
@@ -609,6 +610,31 @@ describe('world', () => {
       const fresh = (await whole(world)).sync;
       await ok(world, people(200, { syncToken: fresh }));
     }
+  });
+
+  it('strangeTokens writes every sign into both tokens and takes only that form back', async () => {
+    const world = googleContactsWorld();
+    const plain = (await ok(world, people())).nextPageToken as string;
+    world.strangeTokens();
+    const { sync: syncToken } = await whole(world);
+    const pageToken = (await ok(world, people())).nextPageToken as string;
+    const groupToken = (await ok(world, groups(2))).nextPageToken as string;
+    for (const token of [pageToken, groupToken, syncToken as string]) {
+      for (const sign of '&=#?%/+^"<>\\|') expect(token, sign).toContain(sign);
+      expect(token.startsWith(STRANGE[0]) && token.endsWith(STRANGE[1])).toBe(true);
+    }
+    await ok(world, people(200, { pageToken }));
+    await ok(world, people(200, { syncToken }));
+    await ok(world, groups(2, { pageToken: groupToken }));
+    for (const other of [
+      plain,
+      pageToken.slice(0, -1),
+      pageToken.replaceAll('+', ' '),
+      decodeURIComponent(pageToken.replace(/%$/, '')),
+    ]) {
+      expect(await refusal(people(200, { pageToken: other }), world), other).toEqual(INVALID);
+    }
+    expect(await refusal(people(200, { pageToken }), googleContactsWorld())).toEqual(INVALID);
   });
 
   it('deleteRow removes a person without moving the pages, and tells a sync', async () => {

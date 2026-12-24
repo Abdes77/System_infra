@@ -18,12 +18,12 @@
 // The sign-in asks for one scope, `spreadsheets.readonly`, which Google calls sensitive (from memory:
 // its app needs a verification, no security assessment). One Google app serves every connector here.
 //
+// No connector here has a revoke address, on purpose: at Google a revoke ends the person's whole grant to
+// our app (from memory), so removing one connection would sign out the person's others too, in this
+// workspace and in any other. Removing a connection deletes our tokens and says nothing to Google;
+// whoever wants the access gone there as well ends it in their Google Account.
+//
 // Not confirmed, for the live check:
-// - That revoking the token of one connection ends the person's whole grant to our app (from memory it
-//   does). Removing one Google connection then also ends the person's others, in this workspace and in
-//   any other: they answer `signed_out` and are connected again.
-// - That the revoke address takes our form (the token, its hint, the client's id and secret). If not,
-//   the connection is removed all the same.
 // - 404 for the made-up id of `check_access`: see `test` below.
 // - That the blocks of `data` come in the order of the ranges, one for each, also for two equal ones.
 //   They are handed on as they come, with the row each says it starts at; the source compares.
@@ -45,12 +45,12 @@
 // app needs a verification, no security assessment).
 //
 // Not confirmed, for the live check:
-// - Revoking the token and the form of the revoke address: as above for Sheets.
 // - That `people/me` answers with this scope alone. The test of a connection therefore reads the
 //   count of the address book, which needs the very scope the reading needs.
-// - The length and the signs of the page token and the sync token. They are taken to fit `TOKEN`
-//   below; one that does not is `bad_answer`, and the pattern is then widened. A plain address fits
-//   the pattern too; it is not followed, because a token only ever goes in as a parameter's value.
+// - The length and the signs of the page token and the sync token. `TOKEN` below takes every printable
+//   ASCII character but the space and the two braces, up to 16,384 of them; anything else is
+//   `bad_answer`. The braces stay out because the gate fills in `{{secret:...}}`. An address fits the
+//   pattern too; it is not followed, because a token only ever goes in as the value of one parameter.
 // - Whether `pageSize` is among the parameters that must be the same with a token.
 // - The status of an expired sync token (400 or 410). Both are `refused` with their status, which the
 //   source reads; the reason `EXPIRED_SYNC_TOKEN` is not read.
@@ -77,7 +77,7 @@ const signInFor = (scope: string): ConnectorOAuth => ({
   flow: 'code',
   authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
   tokenUrl: 'https://oauth2.googleapis.com/token',
-  revokeUrl: 'https://oauth2.googleapis.com/revoke',
+  // No revoke address: see the head of this file.
   scopes: [scope],
   clientAuth: 'body',
   // Without `offline` there is no refresh token, without `consent` none at a second sign-in.
@@ -380,18 +380,21 @@ function pageOf(answer: JsonObject): Record<string, Json> {
   };
 }
 
-/** `empty` is what an empty 204 or 304 gives; any other answer must be an object. */
+/**
+ * `empty` makes what an empty 204 or 304 gives, anew for each answer, so that no two answers share
+ * an object; any other answer must be an object.
+ */
 const readingOr =
-  (empty: Record<string, Json>, pick: (answer: JsonObject) => Record<string, Json>) =>
+  (empty: () => Record<string, Json>, pick: (answer: JsonObject) => Record<string, Json>) =>
   (res: EgressResponse): Record<string, Json> =>
     readAnswer(res, (value) => {
-      if (value === null && res.body.length === 0) return { ...empty };
+      if (value === null && res.body.length === 0) return empty();
       return isObject(value) ? pick(value) : odd();
     });
 
 /** An empty 204 or 304 says that it is empty: as a list without rows it would end a read early. */
 const reading = (pick: (answer: JsonObject) => Record<string, Json>) =>
-  readingOr({ empty: true }, pick);
+  readingOr(() => ({ empty: true }), pick);
 
 // ---------- Google Sheets: the connector ----------
 
@@ -484,8 +487,8 @@ const GROUP_FIELDS = 'groupType,memberCount,metadata,name';
 /** Only what the person has in the address book, no profile. */
 const SOURCES = ['sources', 'READ_SOURCE_TYPE_CONTACT'] as const;
 
-/** A page token or a sync token. No placeholder fits, and no address with a query. */
-const TOKEN = /^[A-Za-z0-9+/=_.~:-]{1,16384}$/;
+/** A page token or a sync token: printable ASCII without the space, `{` and `}` (no placeholder). */
+const TOKEN = /^[!-z|~]{1,16384}$/;
 const MAX_TOKEN = 16_384;
 const MAX_PAGE = 1000;
 
@@ -588,7 +591,7 @@ export const googleContacts = defineConnector({
           ['requestSyncToken', 'true'],
         ],
       }),
-      readingOr({ rows: [], empty: true }, peopleOf),
+      readingOr(() => ({ rows: [], empty: true }), peopleOf),
     ),
     contactsRead(
       'import_groups',
@@ -601,25 +604,31 @@ export const googleContacts = defineConnector({
           ['groupFields', GROUP_FIELDS],
         ],
       }),
-      readingOr({ rows: [], empty: true }, groupsOf),
+      readingOr(() => ({ rows: [], empty: true }), groupsOf),
     ),
     contactsRead(
       'import_account',
       [],
       () => ({ path: '/v1/people/me', query: [['personFields', 'metadata,names']] }),
-      readingOr({ id: null, label: null }, accountOf),
+      readingOr(() => ({ id: null, label: null }), accountOf),
     ),
     contactsRead(
       'import_count',
       [],
       countTarget,
-      readingOr({ count: 0 }, (answer) => ({ count: countOf(answer.totalItems) })),
+      readingOr(
+        () => ({ count: 0 }),
+        (answer) => ({ count: countOf(answer.totalItems) }),
+      ),
     ),
     contactsRead(
       'check_access',
       [],
       countTarget,
-      readingOr({}, () => ({})),
+      readingOr(
+        () => ({}),
+        () => ({}),
+      ),
     ),
   ],
   // The same read as the count: it proves the very scope that the reading needs. It is an operation

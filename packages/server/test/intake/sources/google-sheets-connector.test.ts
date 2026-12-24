@@ -158,7 +158,6 @@ describe('registered', () => {
       flow: 'code',
       authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
       tokenUrl: 'https://oauth2.googleapis.com/token',
-      revokeUrl: 'https://oauth2.googleapis.com/revoke',
       scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
       clientAuth: 'body',
       extraParams: { access_type: 'offline', prompt: 'consent' },

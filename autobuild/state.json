@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T22:08:28Z",
   "runner": "01Mqro9795BWwa9cvmtVTBKp",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPVGS05a",
+    "phase": "review",
+    "attempt": 2,
+    "base": "c22029572b9e862efd4e633d6be07c192c6fbfb2",
+    "issued": false,
+    "issued_at": "2026-12-24T08:31:50Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPVGS01": {
       "status": "done",
@@ -74,6 +83,10 @@
     "TIMPVGS11": {
       "status": "todo",
       "attempts": 0
+    },
+    "TIMPVGS05a": {
+      "status": "todo",
+      "attempts": 2
     }
   },
   "known": [
@@ -91,5 +104,13 @@
     "TIMPVGS11"
   ],
   "watchdog": "trig_017iJv6u7WKycJWjHkVVS8Rn",
-  "runner_started_at": "2026-12-22T22:08:31Z"
+  "runner_started_at": "2026-12-22T22:08:31Z",
+  "last_failure": {
+    "id": "TIMPVGS05a",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"grep -c revokeUrl packages/server/src/connectors/types/google.ts | grep -qx 0 && grep -qF -- '12.TIMPVG-1' docs/HUMAN_TODO.md && grep -qF -- '12.TIMPVG-2' docs/HUMAN_TODO.md && grep -qE '^- TIMPVGS05a:.*granted to no workspace' docs/DECISIONS.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/TIMPVGS05a.build.1.log",
+    "at": "2026-12-24T08:31:50Z"
+  }
 }

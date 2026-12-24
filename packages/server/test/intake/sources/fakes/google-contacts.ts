@@ -9,6 +9,7 @@
 // to the data is `addCustomKey`.
 // `addGroup` and `addCustomKey` are for reads of pages; a read of changes tells only of `change`
 // and `deleteRow`.
+// `strangeTokens` gives page tokens and sync tokens with signs that mean something in an address.
 import type { Json, JsonObject } from '@erp/config';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
 import type { AnswerChange, FakeObject, FakeRow, FakeWorld, SourceFake } from '../kit.ts';
@@ -90,6 +91,8 @@ interface Data {
   seq: number;
   /** Tokens given in another epoch are taken no longer. */
   epoch: number;
+  /** Tokens are written, and taken, between `STRANGE` only. */
+  strange: boolean;
 }
 
 type Flag = 'primary' | 'sourcePrimary' | 'both' | 'none';
@@ -364,6 +367,7 @@ function data(): Data {
     ],
     seq: PEOPLE + 1,
     epoch: 0,
+    strange: false,
   };
 }
 
@@ -385,11 +389,19 @@ interface SyncToken {
   epoch: number;
 }
 
-const written = (token: PageToken | SyncToken): string =>
-  Buffer.from(JSON.stringify(token)).toString('base64url');
+/** What a strange token starts and ends with: signs an address gives a meaning, and `%41`. */
+export const STRANGE = ['&pageSize=1#?%41/', '+^"<>\\|=%'] as const;
 
-/** `null` for text the fake did not write. */
-function opened(text: string): Partial<PageToken & SyncToken> | null {
+function written(token: PageToken | SyncToken, strange = false): string {
+  const text = Buffer.from(JSON.stringify(token)).toString('base64url');
+  return strange ? `${STRANGE[0]}${text}${STRANGE[1]}` : text;
+}
+
+/** `null` for text the fake did not write, or wrote in its other form. */
+function opened(given: string, strange: boolean): Partial<PageToken & SyncToken> | null {
+  const [head, tail] = strange ? STRANGE : ['', ''];
+  if (!given.startsWith(head) || !given.endsWith(tail)) return null;
+  const text = given.slice(head.length, given.length - tail.length);
   if (!/^[A-Za-z0-9_-]+$/.test(text)) return null;
   const bytes = Buffer.from(text, 'base64url');
   if (bytes.toString('base64url') !== text) return null;
@@ -536,7 +548,7 @@ function pageOf<T extends { seq: number }>(
   let after = 0;
   let from = world.seq;
   if (given !== undefined) {
-    const token = opened(given);
+    const token = opened(given, world.strange);
     if (
       token === null ||
       typeof token.after !== 'number' ||
@@ -553,7 +565,7 @@ function pageOf<T extends { seq: number }>(
   const items = rest.slice(0, asked.size);
   const next =
     rest.length > items.length
-      ? written({ after: (items.at(-1) as T).seq, from, query, epoch: world.epoch })
+      ? written({ after: (items.at(-1) as T).seq, from, query, epoch: world.epoch }, world.strange)
       : undefined;
   return { items, from, ...(next !== undefined && { next }) };
 }
@@ -579,7 +591,7 @@ function answerOf(world: Data, asked: Asked): TestReply {
   const given = asked.params.get('syncToken');
   let seen: number | undefined;
   if (given !== undefined) {
-    const token = opened(given);
+    const token = opened(given, world.strange);
     if (token === null || typeof token.seen !== 'number' || typeof token.size !== 'string') {
       return invalid('Request contains an invalid sync token.');
     }
@@ -609,7 +621,7 @@ function answerOf(world: Data, asked: Asked): TestReply {
     ...(page.next !== undefined && { nextPageToken: page.next }),
     ...(page.next === undefined &&
       asked.kind === 'people' && {
-        nextSyncToken: written({ seen: page.from, size, epoch: world.epoch }),
+        nextSyncToken: written({ seen: page.from, size, epoch: world.epoch }, world.strange),
       }),
     ...(alive.length > 0 && { totalItems: alive.length }),
   });
@@ -624,6 +636,8 @@ export type GoogleContactsWorld = FakeWorld & {
   addGroup(): void;
   /** The same people get a `userDefined` entry with a new key. */
   addCustomKey(): void;
+  /** From now on tokens hold the signs of `STRANGE`, and only such a token is taken. */
+  strangeTokens(): void;
 };
 
 export function googleContactsWorld(): GoogleContactsWorld {
@@ -738,6 +752,9 @@ export function googleContactsWorld(): GoogleContactsWorld {
       for (const person of fromPlace201()) {
         append(person, 'userDefined', { key: 'Kundklubb', value: 'Ja' });
       }
+    },
+    strangeTokens() {
+      held.strange = true;
     },
   };
 }

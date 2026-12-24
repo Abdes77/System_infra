@@ -1048,10 +1048,28 @@ about 24 hours, and one read waits a week in all. No page starts that could end 
 9. About 200 pipelines or more with long names would not fit into the cursor and give `bad_answer` (an estimate,
    not a test).
 
-**The workflow gap, until TIMPVH.** A person with the right to build workflows can, where the feature is on, make a
-step call an `import_*` operation and keep a page in the run. The `http` connector gives that person the same
-ability today. TIMPVH closes it. A data source and a scheduled import (part 9) cannot call one: they refuse an
-operation that does not say it gives rows (`ConnectorOperation.rows`), and no `import_*` operation does.
+**The workflow gap, until TIMPVH.** A person with the right to build workflows can, where the features are on, make a
+step call an `import_*` operation of any connection of the workspace and keep a page in the run. With a pasted key
+(`pipedrive`) that is close to what the `http` connector allows today: a key somebody entered for the workspace is
+used. With a sign-in (`google_contacts`, `google_sheets`) it is not the same: the connection is the personal grant
+of a colleague, who agreed to an import and never to this, and nothing tells them of the call but its record.
+What the person can reach there:
+
+- Contacts: every person in the colleague's address book, page by page (a step's token starts the next one), the
+  groups, the count, and the colleague's name and account id.
+- Sheets: the title and the names of the tabs of any spreadsheet the colleague can open, linked for the import or
+  not, if its id is known. The cells are out of reach only because a step cannot write the list of rows the
+  operation asks for; that is no protection.
+- What is kept: the answer of a step up to 16 KB (a larger one fails the step), for 90 days with the step and up to
+  400 days in the variables of the run. The page of a run shows its status only, and a later step can carry on
+  single texts and numbers (the colleague's name, a title, a token), not the list of people.
+
+The operation is not told who calls, so the connector cannot refuse; TIMPVH closes it
+(`connector_refused`, no request made). **Until TIMPVH is in main, `intake.google_sheets` and
+`intake.google_contacts` are granted to no workspace, a test workspace included.** A tripwire in
+`packages/server/test/intake/sources/google-connectors.test.ts` ("who can call") holds the gap as it is and turns
+red when it is closed. A data source and a scheduled import (part 9) cannot call one: they refuse an operation that
+does not say it gives rows (`ConnectorOperation.rows`), and no `import_*` operation does.
 
 **Rights.** `openSource` checks the tenant, the connection and the features, not the person. TIMPVW must check the
 person's right to use the connection and the project at the start of a read and again in each job slice.

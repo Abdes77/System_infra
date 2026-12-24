@@ -1270,6 +1270,10 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
    - Confirm: both sentences are in the published notice.
 12.TIMP-9 (**owner**) **Decide how hostile documents are read** (question D12 of `docs/OPEN_QUESTIONS.md`): allow one named file to start a separate process, run a separate small service, or leave documents and photos out for now. Imports from files and from connected platforms do not wait for this.
    - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. Until then `intake.documents` stays off.
+12.TIMPVG-1 (Claude, before either feature is granted to anyone) **Grant `intake.google_sheets` and `intake.google_contacts` to no workspace, a test workspace included, before TIMPVH is in main.** Until then whoever may build workflows can read a colleague's Google contacts through that colleague's own sign-in (`docs/THREAT_MODEL.md`, "The workflow gap, until TIMPVH").
+   - Confirm: TIMPVH is in main, and the tests marked "GAP until TIMPVH" in `packages/server/test/intake/sources/google-connectors.test.ts` now expect the refusal `connector_refused` with no request made.
+12.TIMPVG-2 (**owner**, before customers get the Google connections) **Look at the quota of our Google project.** One Google project means one quota for all workspaces together, and the platform has no pace of its own over them: many imports at once can use it up for everyone. In the Google Cloud console, under the quotas of the Google Sheets API and the People API, see the reads a minute for the project, and ask Google for more if needed.
+   - Confirm: the two figures and the date are a line of `docs/DECISIONS.md`, with what was asked for, if anything.
 
 ## Part 45: websites and the shared knowledge base
 
