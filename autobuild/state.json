@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "848269a597a908c8a62c10c556ac8e58686863a0",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-24T07:09:26Z"
   },
   "steps": {
@@ -167,7 +167,7 @@
     "TIMPPS09b",
     "TIMPPS10"
   ],
-  "watchdog": "trig_01Vmxn8FATkPMLvUM4za5U18",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T12:23:33Z",
-  "taken_over_at": "2026-12-24T07:09:23Z"
+  "taken_over_at": "2026-12-24T08:01:01Z"
 }
