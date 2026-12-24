@@ -35,7 +35,15 @@ import {
   readinessOf,
   withReadiness,
 } from './computed.ts';
-import { decodeCursor, encodeCursor, invalidCursor, queryFingerprint } from './cursor.ts';
+import {
+  type Atom,
+  afterSql,
+  decodeCursor,
+  encodeCursor,
+  exactTime,
+  invalidCursor,
+  queryFingerprint,
+} from './cursor.ts';
 import {
   type ReadAccess,
   readAccess,
@@ -45,6 +53,7 @@ import {
   tableOf,
   toRow,
   typeOf,
+  utcText,
 } from './get.ts';
 import { guardLevel, listNeedsGuard, liveCountOf, runGuarded } from './guard.ts';
 import {
@@ -70,18 +79,17 @@ import {
   walkStatement,
 } from './index-plan.ts';
 
-/** One column of the order: a sort key is one, a money key two (currency, then amount). */
-interface Atom {
-  sql: string;
-  cast: string;
-  dir: 'asc' | 'desc';
-}
 interface SortKey extends Sort {
   atoms: Atom[];
   /** The atom values of a cursor's `k` entry; `undefined` when it is no stored value. */
   cursorValues(k: unknown): unknown[] | undefined;
   /** The `k` entry of a row: the stored value, null for no value. */
   keyOf(row: RecordRow): unknown;
+  /**
+   * SQL of the `k` entry, read with the row in place of `keyOf`: for a time, whose stored form is
+   * shorter than the value the order compares.
+   */
+  keySql?: string;
 }
 
 const CAST: Record<FieldClass, string> = {
@@ -185,30 +193,21 @@ function sortKey(field: string, dir: 'asc' | 'desc', f: FieldSql, params: unknow
         },
         keyOf,
       };
+    case 'dateTime':
+      // The column holds microseconds (a write stores the time of its transaction) and is compared
+      // whole, so that its index serves; the cursor carries it whole too.
+      return {
+        ...plain(f.sql),
+        cursorValues: (k) => (k === null ? [null] : exactTime(k) ? [k] : undefined),
+        keySql: utcText(f.sql, 'US'),
+      };
     default:
       return plain(f.sql);
   }
 }
 
-/** The rows strictly after a cursor position in the order of the atoms, then `id` ascending. */
-function afterSql(atoms: Atom[], values: unknown[], id: string, params: unknown[]): string {
-  params.push(id);
-  let tail = `r.id > $${params.length}::uuid`;
-  for (let i = atoms.length - 1; i >= 0; i--) {
-    const { sql, cast, dir } = atoms[i] as Atom;
-    const value = values[i];
-    if (value === null || value === undefined) {
-      // No value sorts last in both directions: only rows without a value can follow.
-      tail = `(${sql} is null and ${tail})`;
-      continue;
-    }
-    params.push(value);
-    const p = `$${params.length}::${cast}`;
-    const beyond = dir === 'asc' ? '>' : '<';
-    tail = `(${sql} is null or ${sql} ${beyond} ${p} or (${sql} = ${p} and ${tail}))`;
-  }
-  return tail;
-}
+/** The column of a page's rows that holds the `k` entry of sort key `i` (`SortKey.keySql`). */
+const keyColumn = (i: number): string => `sort_key_${i}`;
 
 /** §6.2: the scope of the filter; a query may give only `today`, `page` and `vars`. */
 export function scopeOf(ctx: StoreContext, q: { scope?: QueryScope }): Scope {
@@ -335,7 +334,10 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     const parts = listParts(ctx, q, type, await accessIn(ctx, tx, type, access));
     const { params, where, atoms } = parts;
     const table = tableOf(type);
-    const columns = rowColumns(access.visible);
+    const columns = [
+      rowColumns(access.visible),
+      ...parts.keys.flatMap((k, i) => (k.keySql ? [`${k.keySql} as ${keyColumn(i)}`] : [])),
+    ].join(', ');
     const order = [...atoms.map((a) => `${a.sql} ${a.dir} nulls last`), 'r.id asc'].join(', ');
     params.push(limit + 1);
     const limitRef = `$${params.length}`;
@@ -409,9 +411,13 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
   const raw = answer.raw;
 
   const last = rows.at(-1);
+  const lastRaw = raw[rows.length - 1];
   const nextCursor =
     raw.length > limit && last
-      ? encodeCursor(fingerprint, { k: keys.map((k) => k.keyOf(last)), id: last.id })
+      ? encodeCursor(fingerprint, {
+          k: keys.map((k, i) => (k.keySql ? (lastRaw?.[keyColumn(i)] ?? null) : k.keyOf(last))),
+          id: last.id,
+        })
       : null;
   return answer.notice ? { rows, nextCursor, notice: answer.notice } : { rows, nextCursor };
 }
