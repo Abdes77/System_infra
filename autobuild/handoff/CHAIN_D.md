@@ -268,3 +268,13 @@ by cause, no limit raised blindly.
   Google Sheets import; and what TIMPVG's notices give (`currency_not_read` with column and count).
 - TIMPVM (Microsoft) and every later connector track: the same rule, their own note keys if they have a limit a
   person must know.
+
+### Added 20:56 UTC, 24 December: from TIMPU1's step S16, for the briefs of TIMPU2 and TIMPU (not reviewed yet)
+
+- `packages/intake-docs/src/types.ts` (and docs/design/part-40-documents.md 10.1), only added: in `DocLine` after
+  `role`: `maybeHidden?: true` (perhaps no person sees it, or a part of it); in `DocNoticeCode` after
+  `'hidden_text'`: `'hidden_unsure'` (page and count; on a PDF page too dense to check, the detail says so) and
+  `'bodies_differ'` (page only). TIMPU shows both to the model AND to the person; no table is made from marked text.
+- Named gap: text hidden only by a linked style sheet, which is not loaded, is not found.
+- TIMPU1's own gate time is two sums since the ruling of 19:36 UTC (slow suite `damaged.test.ts` and
+  `hostile.test.ts` at most 50 s; all other files at most 75 s); nothing moves into the slow suite without a ruling.
