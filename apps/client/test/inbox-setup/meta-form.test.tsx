@@ -403,7 +403,8 @@ describe('the three forms', () => {
 
 describe('Instagram on a chosen connection', () => {
   beforeEach(() => {
-    connections = [connection()];
+    // The chosen one is not the first: the question names it, not another.
+    connections = [connection({ id: 'con-0', name: 'Another Page' }), connection()];
   });
   const start = async (values: Record<string, string>) => {
     await open();

@@ -621,6 +621,17 @@ describe('nothing changed', () => {
     expect(sent('update')).toMatchObject([{ secrets: { [name]: PASSWORD } }]);
   });
 
+  it('is not said of a password made of spaces: the server answers it', async () => {
+    await open();
+    await openEdit();
+    await pressAndSettle(
+      button(words.secret.replaceNamed.replace('{{secret}}', mailbox.imapPassword)),
+    );
+    await type(passwordOf('imapPassword') as HTMLInputElement, '  ');
+    await submit();
+    expect(sent('update')).toMatchObject([{ secrets: { imapPassword: '  ' } }]);
+  });
+
   it('is judged by what is stored now, once a conflict had it read again', async () => {
     fake.answers['inbox.channels.update'] = () => {
       channels = [channel({ version: 4, name: 'Theirs' })];

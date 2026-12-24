@@ -10,7 +10,7 @@ import { SECRET_MUTATION } from '../../connections';
 import { channelsQuery } from '../channel-actions';
 import type { ChannelFormProps } from '../kinds';
 import { useConflict } from '../parts/conflict';
-import { refusalAt } from '../parts/error-text';
+import { answerLost, refusalAt } from '../parts/error-text';
 import { Field, type FieldControl } from '../parts/field';
 import { FormDrawer } from '../parts/form-drawer';
 import { AS_LOADED, refreshInbox } from '../parts/queries';
@@ -183,8 +183,9 @@ export function MailboxForm({ channel, me, returnFocus, onClose }: ChannelFormPr
       onClose={onClose}
       onSubmit={() => {
         if (base !== undefined) {
-          // Nothing changed: nothing is sent, and the form closes as after a save.
-          if (!isChanged(values, base)) {
+          // Nothing changed: nothing is sent, and the form closes as after a save. Not after a lost
+          // answer: that save may have been stored, and `base` does not know.
+          if (!isChanged(values, base) && !answerLost(saving.error)) {
             onClose();
             return;
           }

@@ -242,6 +242,7 @@ describe('a fact', () => {
     expect(link.getAttribute('href')).toBe('https://acme.test/faq');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
     expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('dir')).toBe('ltr');
     // A fact may be in another direction than the page.
     for (const part of ['[data-slot="fact-title"]', '[data-slot="fact-title"] ~ p', 'blockquote']) {
       expect(card(website).querySelector(part)?.getAttribute('dir'), part).toBe('auto');
@@ -258,7 +259,7 @@ describe('a fact', () => {
     await open();
     for (const [i, f] of found.entries()) {
       expect(card(f).querySelector('a')).toBeNull();
-      expect(card(f).querySelector('[data-slot="page"]')?.textContent).toBe(bad[i]);
+      expect(card(f).querySelector('[data-slot="page"] [dir="ltr"]')?.textContent).toBe(bad[i]);
       expect(card(f).querySelector('[data-slot="fact-title"]')?.textContent).toBe(hostile);
       expect(card(f).querySelector('blockquote')?.textContent).toBe(hostile);
     }

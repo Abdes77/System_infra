@@ -4,7 +4,7 @@
 // ago. The visitor's clock may be wrong, so once the server has just taken a reading, or said one
 // runs, only the page's own 30 minutes count. Data comes only from `api.knowledge.sources.*`.
 import { useEffect, useRef, useState } from 'react';
-import { api, errorCode, queryClient } from '../../../../api';
+import { api, queryClient } from '../../../../api';
 import { FACTS_KEY } from './FactForm';
 
 export type Source = Awaited<ReturnType<typeof api.knowledge.sources.list>>['sources'][number];
@@ -36,18 +36,6 @@ const storedSource = (): Source | null =>
 export async function putSources(sources: Source[]): Promise<void> {
   await queryClient.cancelQueries({ queryKey: SOURCES_KEY });
   queryClient.setQueryData(SOURCES_KEY, { sources });
-}
-
-/**
- * True when the error does not say whether the press went through: no answer at all, a time limit,
- * or a failure of the server or of what stands before it (the client names those by their status).
- */
-export function answerLost(error: unknown): boolean {
-  const status = (error as { status?: unknown } | null)?.status;
-  return (
-    errorCode(error) === undefined ||
-    (typeof status === 'number' && (status === 408 || status >= 500))
-  );
 }
 
 export function useSourceWatch(source: Source | null) {

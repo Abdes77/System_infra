@@ -213,7 +213,10 @@ describe('one form for everything', () => {
     ])
       expect(field(key).value, key).toBe(persona[key]);
     await type(field('roleTitle'), 'helper');
+    // What is not saved yet stands out.
+    expect(one('[data-slot="save-state"]').className).toContain('font-semibold');
     await press(discard());
+    expect(one('[data-slot="save-state"]').className).not.toContain('font-semibold');
     expect(field('roleTitle').value).toBe(persona.roleTitle);
     expect(state()).toBe(ai.state.discarded);
     expect(document.activeElement).toBe(discard());
@@ -416,6 +419,8 @@ describe('stored settings that cannot be read', () => {
     expect(question()).toContain(ai.replace.title);
     expect(question()).toContain(ai.replace.text);
     expect(ai.replace.text).toContain('could not be read');
+    // An Enter held a moment too long says no.
+    expect(document.activeElement).toBe(answer('stay'));
     expect(ai.replace.text).toContain('everything stored is replaced by what this page shows');
     await pressAndSettle(answer('go'), 2);
     expect(question()).toBe('');
@@ -744,7 +749,13 @@ describe('the mode of a channel', () => {
     await toTab('onOff');
     expect(callsOf('inbox.channels.update')).toHaveLength(1);
     expect(said()).toBe('That did not work (ODD). Try again.');
+    // It is drawn as a failure; a success after it is not.
+    const line = () => one('[data-channel="c1"] [data-slot="mode-said"]').className;
+    expect(line()).toContain('text-destructive');
     expect(chosen()).toEqual(['off']);
+    fake.answers['inbox.channels.update'] = () => ({ ...channels[0], aiMode: 'auto', version: 9 });
+    await pressAndSettle(mode('auto'));
+    expect(line()).not.toContain('text-destructive');
   });
 
   it('stands beside the sentence on the main switch and what each mode means', async () => {
@@ -896,6 +907,9 @@ describe('who may do what', () => {
     for (const off of [save(), mode('auto')]) {
       expect(isOff(off)).toBe(true);
       expect(describedBy(off)).toContain(words.readOnly);
+    }
+    for (const off of [save(), mode('auto'), mainSwitch()]) {
+      expect(off.className.split(' ')).toContain('cursor-not-allowed');
     }
     await pressAndSettle(mainSwitch());
     await pressAndSettle(mode('auto'));

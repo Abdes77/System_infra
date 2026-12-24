@@ -24,7 +24,20 @@ import type { PageMe } from '../../src/page-chunk';
 import { AiPage, loadData as loadAi } from '../../src/views/settings/inbox-setup/ai/ai-page';
 import { ChannelsPage, loadData } from '../../src/views/settings/inbox-setup/channels-page';
 import { SETUP_PAGES } from '../../src/views/settings/inbox-setup/routes';
-import { button, callsOf, en, fake, meOf, mount, press, settle, type, unmount } from './harness';
+import {
+  button,
+  callsOf,
+  en,
+  fake,
+  invalid,
+  meOf,
+  mount,
+  press,
+  refusal,
+  settle,
+  type,
+  unmount,
+} from './harness';
 
 vi.mock('@orpc/client/fetch', () => import('./harness'));
 
@@ -225,6 +238,7 @@ describe('a new channel with only what is required', () => {
 });
 
 describe('an untouched save of an existing record', () => {
+  const GATEWAY = Object.assign(refusal('GATEWAY_TIMEOUT'), { status: 504 });
   const full = { imap: { ...IMAP, host: 'mx.other.test' }, smtp: { ...SMTP, port: 587 } };
   it.each([
     [
@@ -263,6 +277,54 @@ describe('an untouched save of an existing record', () => {
     await go(one('form [type="submit"]'));
     expect(document.querySelector('form')).toBeNull();
     expect(written()).toEqual([]);
+  });
+
+  it.each([
+    ['email', { settings: full }, refusal()],
+    ['widget', { settings: { allowedOrigins: [] } }, GATEWAY],
+    ['test', {}, refusal()],
+    ['messenger', { connectionId: 'con-1' }, GATEWAY],
+  ])('is not one when the answer of the save before was lost: %s', async (kind, over, error) => {
+    channels = [row({ kind, ...over })];
+    let lost = true;
+    fake.answers['inbox.channels.update'] = (input) => {
+      const { name, expectedVersion } = taken(contract.inbox.channels.update, input);
+      const now = channels[0] as ReturnType<typeof row>;
+      if (expectedVersion !== now.version) throw refusal('CONFLICT');
+      channels = [{ ...now, name: name as string, version: now.version + 1 }];
+      if (!lost) return channels[0];
+      lost = false;
+      throw error;
+    };
+    await openChannels();
+    await go(button(`${words.list.actions.edit}: Shop`));
+    const save = async (name: string) => {
+      await type(one<HTMLInputElement>('[data-field="name"]'), name);
+      await go(one('form [type="submit"]'));
+    };
+    // It is stored, but the form does not know: the name it opened with is a change by now.
+    await save('Other');
+    expect(channels[0]?.name).toBe('Other');
+    await save('Shop');
+    expect(document.querySelector('[data-slot="conflict-note"]')).not.toBeNull();
+    await save('Shop');
+    expect(document.querySelector('form')).toBeNull();
+    expect(channels[0]?.name).toBe('Shop');
+  });
+
+  it('is one after a refusal: that save did not go through', async () => {
+    channels = [row({ kind: 'test' })];
+    fake.answers['inbox.channels.update'] = () => {
+      throw invalid({ path: 'name', code: 'invalid_name' });
+    };
+    await openChannels();
+    await go(button(`${words.list.actions.edit}: Shop`));
+    await type(one<HTMLInputElement>('[data-field="name"]'), 'Other');
+    await go(one('form [type="submit"]'));
+    await type(one<HTMLInputElement>('[data-field="name"]'), 'Shop');
+    await go(one('form [type="submit"]'));
+    expect(document.querySelector('form')).toBeNull();
+    expect(callsOf('inbox.channels.update')).toHaveLength(1);
   });
 
   it('is not offered for the AI settings, and one switch changes that switch only', async () => {

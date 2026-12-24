@@ -11,7 +11,7 @@ import { SECRET_MUTATION } from '../../connections';
 import { channelsQuery } from '../channel-actions';
 import type { Channel, ChannelFormProps } from '../kinds';
 import { useConflict } from '../parts/conflict';
-import { type Refusal, refusalsOf } from '../parts/error-text';
+import { answerLost, type Refusal, refusalsOf } from '../parts/error-text';
 import { FailedCall } from '../parts/failed-call';
 import { Field, type FieldControl } from '../parts/field';
 import { FormDrawer } from '../parts/form-drawer';
@@ -338,8 +338,12 @@ function EditMeta({ channel, me, returnFocus, onClose }: ChannelFormProps & { ch
       conflict={conflict}
       returnFocus={returnFocus}
       onClose={onClose}
-      // Nothing changed: nothing is sent, and the form closes as after a save.
-      onSubmit={() => (name.trim() === base.name ? onClose() : saving.send(name.trim(), onClose))}
+      // Nothing changed: nothing is sent, and the form closes as after a save. Not after a lost
+      // answer: that save may have been stored, and `base` does not know.
+      onSubmit={() => {
+        if (name.trim() === base.name && !answerLost(saving.error)) onClose();
+        else saving.send(name.trim(), onClose);
+      }}
     >
       <Field
         label={t('meta.name')}

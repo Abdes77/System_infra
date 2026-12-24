@@ -25,6 +25,20 @@ export function refusalAt(error: unknown, path: string): Refusal | undefined {
   return refusalsOf(error).find((r) => r.path === path);
 }
 
+/**
+ * True when the error does not say whether the press went through: no answer at all, a time limit,
+ * or a failure of the server or of what stands before it (the client names those by their status).
+ * After it an edit form may not know what is stored, so it does not take "nothing changed" for sure.
+ */
+export function answerLost(error: unknown): boolean {
+  if (error === null) return false;
+  const status = (error as { status?: unknown } | undefined)?.status;
+  return (
+    errorCode(error) === undefined ||
+    (typeof status === 'number' && (status === 408 || status >= 500))
+  );
+}
+
 /** A code or path as one step of a catalog key; undefined when it cannot be one. */
 const step = (text: string | undefined): string | undefined => {
   const key = text?.replaceAll('.', '_');

@@ -184,6 +184,9 @@ describe('the website source', () => {
     await pressAndSettle(button(site.add), 2);
     expect(sent('knowledge.sources.add')).toStrictEqual([{ url: 'example.com' }]);
     expect(text('source-address')).toBe('https://example.com/');
+    expect(slot('source-address')?.querySelector('[dir="ltr"]')?.textContent).toBe(
+      'https://example.com/',
+    );
     expect(text('source-state')).toBe(site.state.queued);
     expect(text('source-last-run')).toBe(site.never);
     expect(slot('source-pages')).toBeNull();

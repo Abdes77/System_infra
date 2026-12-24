@@ -17,14 +17,13 @@ import { api, queryClient } from '../../../../api';
 import type { PageMe } from '../../../../page-chunk';
 import { formatWhen } from '../../connections';
 import { ActionButton } from '../parts/action-button';
-import { type Refusal, refusalsOf, useErrorText } from '../parts/error-text';
+import { answerLost, type Refusal, refusalsOf, useErrorText } from '../parts/error-text';
 import { AS_LOADED } from '../parts/queries';
 import { QueryState } from '../parts/query-state';
 import { isReadOnly, ReadOnlyNote } from '../parts/read-only';
 import { useFocusAfter } from '../parts/use-focus-after';
 import { useSend } from '../parts/use-send';
 import {
-  answerLost,
   isRunning,
   putSources,
   SOURCES_KEY,

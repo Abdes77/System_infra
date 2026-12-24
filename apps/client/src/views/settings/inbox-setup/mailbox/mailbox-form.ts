@@ -95,8 +95,12 @@ export function needsNewProof(
   return differs(values.imapHost, imap.host) || differs(values.imapUser, imap.username);
 }
 
-/** Whether saving would change the channel as it was read: a typed password always does. */
+/**
+ * Whether saving would change the channel as it was read: a typed password always does, as
+ * `secretsFrom` sends it.
+ */
 export function isChanged(values: MailboxValues, channel: Channel): boolean {
+  if (Object.keys(secretsFrom(values)).length > 0) return true;
   const stored = valuesOf(channel);
   return (Object.keys(stored) as (keyof MailboxValues)[]).some(
     (key) => values[key].trim() !== stored[key].trim(),

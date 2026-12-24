@@ -545,6 +545,14 @@ describe('editing a website chat', () => {
       { allowedOrigins: [SHOP], greeting: 'Hello!', later: 1 },
     ],
     [
+      'the first site removed and added again, so their order',
+      async () => {
+        await press(button(fill(web.site.removeNamed, { site: SHOP })));
+        await addSite(SHOP);
+      },
+      { allowedOrigins: [WWW, SHOP], greeting: 'Hello!', later: 1 },
+    ],
+    [
       'a site typed and not added yet',
       async () => type(field('site'), 'https://new.example'),
       { allowedOrigins: [SHOP, WWW, 'https://new.example'], greeting: 'Hello!', later: 1 },

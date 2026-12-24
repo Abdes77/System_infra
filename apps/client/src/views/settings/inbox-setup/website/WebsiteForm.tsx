@@ -21,7 +21,7 @@ import { channelsQuery } from '../channel-actions';
 import type { Channel, ChannelFormProps } from '../kinds';
 import { ActionButton } from '../parts/action-button';
 import { useConflict } from '../parts/conflict';
-import { type Refusal, refusalAt } from '../parts/error-text';
+import { answerLost, type Refusal, refusalAt } from '../parts/error-text';
 import { Field } from '../parts/field';
 import { FormDrawer } from '../parts/form-drawer';
 import { AS_LOADED, refreshInbox } from '../parts/queries';
@@ -189,10 +189,11 @@ export function WebsiteForm({ channel, me, returnFocus, onClose }: ChannelFormPr
     }
     // The settings go only when the sites or the greeting changed: one stored member the server
     // does not take must not stand in the way of a rename. Nothing changed: nothing is sent.
+    // Not after a lost answer: that save may have been stored, and `base` does not know.
     const asStored =
       greeting.trim() === greetingOf(base).trim() &&
       JSON.stringify(all) === JSON.stringify(sitesOf(base));
-    if (asStored && name.trim() === base.name) {
+    if (asStored && name.trim() === base.name && !answerLost(saving.error)) {
       onClose();
       return;
     }
