@@ -23,3 +23,28 @@ longest reading, so it is always one of the first two of the first batch.
 
 **So the figure is the set-up's, not the product's and not the machine's.** The machine only stretches it:
 the room is 0.6 to 1.1 s on a queue of 2.3 s, so a machine that is 1.3 to 1.5 times slower turns it red.
+
+## The state of the database and the neighbours
+
+| Run | p95 |
+| --- | --- |
+| alone, 210 to 247 MB (the twenty above) | 6.85 to 7.44 s |
+| alone, fresh database, five runs | 7.14, 7.15, 7.22, 7.36, 7.38 s |
+| beside the other tests of `test/inbox` (903), fresh database | 7.18 s |
+| inside the whole suite (90,447 tests), database grown from 247 to 687 MB | 7.47 s |
+| inside the full verify of other sessions (their figures) | 6.58 to 8.28 s, one of eight over the limit |
+
+Neither the size of the database nor three workers beside each other matter here. What remains for the red
+runs is a machine that is slower for a while.
+
+## Proposal: a quiet step of its own (not built)
+
+1. `pnpm kpi:kinb9 --gate`, a script beside `tools/kpi/k1.mjs`, runs this file alone and records the reading in
+   the KPI log, as `kpi:k1` does. It stands in `tools/accept/suites.json`. It takes 37 s, so 60 s by the rule of 1.5 times; the
+   core sum there has 6 s of room, so another suite gives the time or this one becomes an extra.
+2. In `pnpm test` the same file keeps every check that does not depend on the clock: 0 missing, 0 answered twice,
+   20 readings. It prints the p95 and does not judge it. The limit of 8 s is judged in the quiet step only, unchanged.
+3. Worth deciding with it: the reading should start each conversation by itself, not ten at once. Then it would say
+   what a customer waits (about 5.7 to 5.9 s) and a product that became slower by one second would show; today
+   that second hides in, or is drowned by, the queue of the test. This changes what the KPI measures, so it is
+   not a repair and needs the owner of KINB9.

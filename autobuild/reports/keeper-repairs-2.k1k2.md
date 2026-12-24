@@ -217,6 +217,14 @@ together in main.**
 - **Who leaves tenants**: most test files leave the tenants they make; the set-up closes what is older than
   5 minutes and deletes what is closed for an hour and older than two. So several runs within two hours
   add up to the limit.
+  Counted over one whole suite (2,271 files, 90,447 tests, 3,393 s, database 247 to 687 MB, 1,604 to 5,492
+  tenants): 884 files made 3,869 tenants with `createTestTenant` and 878 of them left all but 67 behind. The most: `connectors/uses` 69,
+  `entity-field/save` 58, `rollup/store-answer` 52, `store/numbers-entity` 51, `config/convert` 43, `rollup/answer` 41,
+  `money/manual-rates` 41, `rollup/maintain` 40, `money/numbering` 39, `records-split` 38, `inbox/ai/reply` 38.
+  No file stands out: the largest has 2 % of them. Making 878 files clean up would add a purge of 11 to 33 ms per tenant to every run; the
+  shared start from a known state does it once for all, and is there.
+- **One test was red because of the growth**, not only slow: `packages/server-admin/test/limits.test.ts`. The report it
+  reads lists the 500 largest overruns of all tenants, and 573 stood there. Its own values are larger than any other now.
 - **GitHub's runner** makes its database in each job: always the fresh state.
 - **My first baselines** ran on a database made two hours before and used by nothing else since: near the fresh
   end. Its tenants were not counted then, so the exact state is not known.

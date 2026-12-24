@@ -32,6 +32,11 @@ let tB: string;
 let tNone: string;
 let tCap: string;
 const BIG = 4_000_000_000_000;
+/**
+ * The report names the 500 largest rows of all tenants, and the shared database holds hundreds that
+ * other test files left: this file's own must be larger than any of them, or they are not listed.
+ */
+const UNIT = 1_000_000_000;
 
 async function put(tenantId: string, day: string, metric: string, value: number) {
   await withConn('migrator', 'platform', (c) =>
@@ -57,12 +62,12 @@ beforeAll(async () => {
   tB = await seed();
   tNone = await seed();
   tCap = await seed();
-  await put(tA, dayOffset(0), 'over.seats', 2);
-  await put(tA, dayOffset(2), 'over.seats', 5);
-  await put(tA, dayOffset(10), 'over.seats', 100);
-  await put(tA, dayOffset(1), 'over.records', 1);
+  await put(tA, dayOffset(0), 'over.seats', 2 * UNIT);
+  await put(tA, dayOffset(2), 'over.seats', 5 * UNIT);
+  await put(tA, dayOffset(10), 'over.seats', 100 * UNIT);
+  await put(tA, dayOffset(1), 'over.records', UNIT);
   await put(tA, dayOffset(0), 'api_calls', 9999);
-  await put(tB, dayOffset(3), 'over.seats', 1);
+  await put(tB, dayOffset(3), 'over.seats', UNIT);
   await put(tNone, dayOffset(0), 'api_calls', 5);
   await put(tNone, dayOffset(0), 'seats', 5);
 });
@@ -81,16 +86,16 @@ describe('limits.report', () => {
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     const rows = (res.data as { rows: Row[] }).rows.filter((r) => r.tenantId === tA);
     const seats = rows.find((r) => r.key === 'seats');
-    expect(seats).toMatchObject({ over: 7, lastDay: dayOffset(0), planKey: 'standard' });
+    expect(seats).toMatchObject({ over: 7 * UNIT, lastDay: dayOffset(0), planKey: 'standard' });
     expect(typeof seats?.name).toBe('string');
     expect(rows.find((r) => r.key === 'records')).toMatchObject({
-      over: 1,
+      over: UNIT,
       lastDay: dayOffset(1),
     });
     const wide = (await report(30, owner.cookie)).data as { rows: Row[] };
-    expect(wide.rows.find((r) => r.tenantId === tA && r.key === 'seats')?.over).toBe(107);
+    expect(wide.rows.find((r) => r.tenantId === tA && r.key === 'seats')?.over).toBe(107 * UNIT);
     const one = (await report(1, owner.cookie)).data as { rows: Row[] };
-    expect(one.rows.find((r) => r.tenantId === tA && r.key === 'seats')?.over).toBe(2);
+    expect(one.rows.find((r) => r.tenantId === tA && r.key === 'seats')?.over).toBe(2 * UNIT);
     expect(one.rows.find((r) => r.tenantId === tB)).toBeUndefined();
   });
 
