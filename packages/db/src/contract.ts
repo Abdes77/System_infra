@@ -471,7 +471,7 @@ export interface PlatformApi {
   ): Promise<BillingEventState>;
   /**
    * Records an event that was applied: true the first time. `eventAt` is given for an event about the
-   * subscription itself, `paidInvoiceId` for a paid invoice of it.
+   * subscription itself, `paidInvoiceId` for a paid or voided invoice of it.
    */
   billing_event_done(
     eventId: string,

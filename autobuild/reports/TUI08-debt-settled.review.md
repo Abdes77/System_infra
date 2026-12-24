@@ -49,3 +49,38 @@ other file was run against that removal). Seven repo checks, types of `packages/
 Only read: the credit note, the bank debit, the zero and the partly paid invoice (code against Stripe's pages); Stripe's pages on subscription statuses and invoices (docs.stripe.com, 24 December 2026), the stage form. Not run: a live Stripe,
 the browser suites, the full verify. The rights of a restricted key are from the calls in the code, not tried. No page changed.
 No frozen contract file was changed.
+
+## Second look
+
+By a reviewer who did not write any of it, at `invoice.voided`, the question after a subscription update,
+and the paging (commits `59e3704c8` and `c61b55d14`). Three faults found and repaired in `events.ts`, each
+with a test in `debt-settled.test.ts`; nothing committed.
+
+1. **Must. A void could open a customer who still owes.** A signup paid twice has a second customer at
+   Stripe. A voided invoice of that one was led to the workspace by its signup, and the question went to the
+   second customer, who owes nothing: the clock stopped. Now a void counts only for the customer the
+   workspace has. The same for an update of the second subscription was right already (`saved` only), but no
+   test showed it; one does now.
+2. **Should. A void told before its failed payment.** Without a clock the void left nothing behind, and the
+   failure, delivered late, started a clock that nothing stopped before the next payment. Now the void is
+   noted for its subscription as a payment is. Limit left: an invoice without a subscription has no such note.
+3. **Should. Many pages.** Each page had ten seconds of its own, so three slow ones could take the 30 seconds
+   of the function, which is then stopped without a note. Now all pages of a list share ten seconds; over
+   that the event fails with a 500, is noted and is delivered again, and the clock runs on.
+
+The questions:
+
+- **The rules of S13b.** Kept: the save names the clock it was decided on; no lock or connection is held while
+  Stripe is asked; an event dropped as older needs no question, because the newer one asked; a failure of the
+  question leaves the event unrecorded; repeated events do nothing.
+- **Opening a customer who owes, or whom staff shut.** Apart from fault 1, no: the update asks about everything
+  of the customer. A shut date of staff goes only when a running clock stops, so when nothing is owed, as after
+  a payment (migration 5985). Without a running clock no date is touched.
+- **Cost without a clock.** No question at Stripe about the debt; two small reads of our own database.
+- **An endpoint without `invoice.voided`.** As safe as before. A void that makes the subscription active is still
+  noticed by its update; fault 2 stays possible there.
+
+Runs, on a database of my own (dropped): events-order, events-again, debt-settled, change-race, fixed-dates,
+as found 177 of 177; after the repairs, with webhooks and stripe-calls, 210 of 210. Twelve parts taken out one
+by one, each red, all put back. Two were green at first (ask only when paid up, ask only when saved) and are red with the tests
+added. `tsc` of `packages/server` and `packages/db`, and `pnpm check`: ok. Not run: the full `pnpm verify`.
