@@ -174,6 +174,12 @@ Tried with a throwaway copy of the modules: all 49 cases keep their expected ans
 
 **What stays possible** is listed in the rules file, "Accepted, not caught": above all a single uncommon name without a role, names in small letters, a person alone in a fact `brands`, and a stranger or a condition in words no list has, as a whole sentence and never as a short form. Safe losses: a lone "We serve <two unknown words>", titles of two unknown words.
 
+# After TADAS04f, 24 December 2026
+
+The review of TADAS04f listed 15 points the tightened rules still let through or lose (its report). Three were high and are settled in the brief of TADAS00, which owns them: a Spanish candidacy that was missed ("candidato al"),
+honest businesses read as campaigns ("paid for by Medicare", "candidate for office manager"), and an origin read as a place served ("Family from Miami, we serve Tampa"). The rest stays as "possible still": word lists have no end, and
+staff see every value with its source before a plan of mode `approve` is launched. No step more.
+
 ## Decided by default (also for docs/DECISIONS.md, by the step named)
 
 - TADAS03a: `enabled` instead of `on`; a null order means the order in the code; the causes are no closed list in the database.
