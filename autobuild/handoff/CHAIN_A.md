@@ -78,3 +78,4 @@ In main or named as open: the guard of protected files (`ab.mjs`) and the guard 
 - TS10B: 15 of 41, `autobuild/RUN.md`; before TS10BS14 merge main and correct the plan of TS10BS15 (an index on left(f, 200) or a numeric column is never used under row security; md5(f) is). Check-in trig_01XGAMALkeciT2pgLJJo4RUY.
 - TUI01: part A 4 of 9, head d67d8871, `autobuild/handoff/TUI01/HANDOVER.md`; next: merge main (about ten conflicts, two in permissions code: reviewed), then S05. TUI02, TUI04, TUI10 wait for part A.
 - TWS9: 19 of 22, head 729bacfda, `autobuild/handoff/TWS9.md`; S18 reviewed, its repairs are in a commit marked wip, the review's gate did not pass (`kpi:k1` stopped at 240 s, no case failed); next: that gate, S10, S10b, closing.
+- TS6C: 17 of 17 built and reviewed, head dd8ffdab6 (main 3dc414200), `autobuild/PAUSED.md`; left: merge main, verify, `test:e2e` (never run on this branch), touched KPIs, pull request. Deploy: platform 3020 to 3023, additive.
