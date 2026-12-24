@@ -408,7 +408,7 @@ no code is shown.
 | `database-unavailable` | The database did not answer the role check or `select 1` within 5 s. | Check the database host and the `CLIENT_*DATABASE_URL` settings; see "Restore a backup or a point in time" if the data is lost. |
 | `database-role-unsafe` | The client role may do more than it should (for example it is a superuser or owns tables). | Fix the connection string so the client uses the client role; `GET /api/health` names the reason. |
 | `migrations-pending` | Migration files are not applied. | Run `pnpm db:migrate` as in "Run migrations and online steps". |
-| `queue-lag` | The oldest ready job or due pointer has waited more than 600 s. | Check that the job workers run and the cron route is called; see "When the scheduled job stops" and "Run the job workers". |
+| `queue-lag` | The oldest ready job or due pointer has waited more than 600 s, counted from the time it was due; work planned for later is no lag. | Check that the job workers run and the cron route is called; see "When the scheduled job stops" and "Run the job workers". |
 | `jobs-dead` | More than 50 jobs failed after their last attempt in the last hour. | Open the failed jobs and fix the cause; see "Failed jobs". |
 | `configuration-missing` | A setting production needs (`AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `CRON_SECRET`, the job queue) is empty. | Set it in the host's environment and redeploy. The names are in the logs (`health: configuration_missing`), never in the answer. |
 
@@ -2972,3 +2972,78 @@ The tax-provider adapter (`docs/ARCHITECTURE.md`, "Tax-provider adapter (track T
 Other failures are not outages and are not retried: `invalid_address` (the customer's address is wrong), `not_registered` (the tenant has not switched Stripe Tax on or is not registered for the state) and `rejected`.
 
 After changing this section run `node tools/checks/runbook.mjs`; it must pass.
+
+## Stored totals: switching on, reading, repairing (track TS9B)
+
+Stored totals make `totals` of large record types faster. The feature is `totals.rollups`. It is off
+and in no plan. There is no screen yet: the staff procedures are called on the staff API.
+Design: `docs/ARCHITECTURE.md`, "Stored totals in the record store".
+
+**Before you grant it to a workspace.** The online step `0250_records_split` must be finished:
+`select id, status from meta.online_steps where id = '0250_records_split';` in the platform database
+shows `done`, and `pnpm db:storage status` prints `default split` and `copying 0` for the workspace's
+database (it prints counts per database, not names of workspaces). A workspace that gets stored
+totals before the step has adopted it can show totals that are too low (below, "Totals that are too
+low").
+
+**Switch it on for one workspace.** In the staff application open the tenant, then Overrides, and set
+`totals.rollups` to on (see "Turn a feature on or off for one customer"). A job worker must run (see
+"Run the job workers"). What happens within a day:
+
+1. `totals.plan` runs at its daily time, or at once when the workspace publishes. It plans totals
+   only for figure and chart blocks on published pages, over record types with 40,000 live records or
+   more. A workspace without them gets none.
+2. `totals.sync` starts and builds them. A rollup goes from `building` to `live`. On the build
+   machine one rollup over 2,000,000 records took about 7 minutes.
+3. To not wait for the daily plan, store a definition by hand: `totalsRollups.create` with
+   `{ tenantId, typeId, dateField, dims, measures }`.
+
+**Read the state.** `totalsRollups.tenant` with `{ tenantId }` answers `feature` and one entry per
+rollup: `id`, `typeKey`, `dateField`, `grain`, `dims`, `measures`, `source`, `state`, `reason`,
+`rowCount`, `memberCount`, `syncedAt`, `checkedAt`, `createdAt`. A healthy rollup is `live` and its
+`syncedAt` is at most about 10 minutes old. After one hour without a pass its totals are computed
+live: check the workers.
+
+| `state`, `reason` | Meaning | What to do |
+| --- | --- | --- |
+| `building` | being filled | wait |
+| `live` | used | nothing |
+| `disabled`, `no_saving` | it would hold more than 1 row per 4 records | nothing; the plan does not make it again |
+| `disabled`, `unused` | no page asked for it for 7 days | nothing |
+| `disabled`, `config`, `epoch`, `horizon`, `mismatch`, `restore`, `rebuild` | replaced or given up; a newer entry usually stands beside it | nothing |
+| `disabled`, `staff` | a staff member switched it off | `setEnabled` to switch it on again |
+| `disabled`, `feature_off` | the feature was off | the plan brings it back with the feature |
+| `failed`, `data` | the database refused a record's value | find the record (log line `totals.data_error` has the error code), correct it, then `totalsRollups.rebuild` |
+
+**The log line `totals.mismatch`** holds `tenantId`, `rollupId` and `kind` (`rows`, `members` or
+`apply`). The stored totals did not fit the records. The rollup was already replaced by a new one, and
+answers are computed live until it is `live`. Nothing needs repair by hand. Note the line: if it comes
+again for the same workspace, switch the feature off for it and report it as a defect. The line holds
+ids only, so it can be passed on.
+
+**Replace one rollup.** `totalsRollups.rebuild` with `{ tenantId, rollupId }` (permission
+`totals.manage`, role `owner`). It answers the id of the new rollup.
+
+**Switch one rollup off or on.** `totalsRollups.setEnabled` with `{ tenantId, rollupId, enabled }`.
+"Off" from staff is the last word: the plan does not make the definition again, also when you asked
+it of an older row. Switching off or on can change a rollup's id, so read `totalsRollups.tenant`
+again after it.
+
+**Switch the feature off.** Set the override back to off or "none". Stored totals are ignored at once.
+The stored copies of record values are deleted by the daily job `totals.check`, so within a day.
+
+**After a database restore or failover** run `pnpm feed:reset -- --all`, as in "Live updates: after a
+restore or failover". The raised epoch also makes every rollup rebuild; until then its totals are
+computed live.
+
+**After `pnpm standby:switch`** the new primary has no stored totals at all: they are not copied to a
+standby. Every total is computed live. The daily `totals.plan` (or the next publish) makes the
+planned ones again; store the ones made by hand again with `totalsRollups.create`, and switch off
+again what staff had switched off.
+
+**Totals that are too low.** Two operations make records visible without a change-log row: the step
+`0250_records_split` adopting a workspace that had no state row yet, and `pnpm db:storage revert
+--tenant <workspace id>` for such a workspace. Upkeep cannot see those records. The daily comparison
+reaches them only after up to (live records of the type / 2,000) days per rollup. After a revert of a
+workspace with `totals.rollups`, call `totalsRollups.rebuild` for each of its `building` and `live`
+rollups, or run `pnpm feed:reset -- --tenant <workspace id>`, which makes all of them rebuild.

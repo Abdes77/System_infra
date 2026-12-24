@@ -32,6 +32,7 @@
   "settings-docs",
   "record-tables",
   "log-tables",
+  "rollup-importers",
   "deploy-build",
   "connector-call-sources",
   "ai-tasks",
