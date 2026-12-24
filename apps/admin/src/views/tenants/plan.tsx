@@ -103,8 +103,8 @@ function planChanges(data: Overrides, target: Plan): PlanChanges {
     if (fallback !== null && !(set !== null && set > 0)) {
       return { value: fallback, byDefault: true };
     }
-    // A quota at 0 is no limit, as no value is.
-    const open = set === 0 && zeroMeaning(key)?.kind === 'noLimit';
+    // A quota at 0 is no limit, and a workflow limit at 0 the platform's own, as no value is.
+    const open = set === 0 && zeroMeaning(key) !== null;
     return { value: open ? null : set, byDefault: false };
   };
   return {
@@ -402,7 +402,8 @@ function PlanView({
   /** A value of the question before a plan change. */
   const amount = (key: string, { value, byDefault }: InForce) => {
     if (value !== null) return byDefault ? defaultText(value) : number.format(value);
-    return zeroMeaning(key)?.kind === 'noLimit' ? t('limitZero.noLimit') : t('planTab.ask.noValue');
+    // Without a value: what 0 does as well, where that is known.
+    return zeroValue(t, key, number) ?? t('planTab.ask.noValue');
   };
   /** What a row says is in force. */
   const effective = (l: Limit) => {

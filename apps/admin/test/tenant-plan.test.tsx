@@ -330,6 +330,21 @@ describe('the limits', () => {
     expect(help()).toBeNull();
   });
 
+  it('a workflow limit at 0 is the limit of the platform, without a figure', async () => {
+    server.limits = { 'workflows.runsPerMonth': 0, aiRequests: 0 };
+    await draw();
+    expect(limit('workflows.runsPerMonth').values[3]).toBe(tx('limitZero.platform'));
+    expect(limit('aiRequests')).toMatchObject({
+      name: tx('limitNames.aiRequests'),
+      values: ['–', '–', '0', '0'],
+    });
+    const help = () => document.getElementById('limit-value-help')?.textContent ?? null;
+    await type(field(host(), tx('planTab.limitKey')), 'workflows.runsPerMonth');
+    expect(help()).toBe(tx('limitZero.helpPlatform'));
+    await type(field(host(), tx('planTab.limitKey')), 'aiRequests');
+    expect(help()).toBeNull();
+  });
+
   it('gives the workflow limits their names', async () => {
     server.limits = {
       'workflows.runsPerMonth': 1,
@@ -458,6 +473,30 @@ describe('a change of the plan', () => {
         line('made.up_key', '7', tx('planTab.ask.noValue')),
         line(tx('limitNames.records_count'), '100', noLimit),
         line(tx('limitNames.storage_bytes'), '100', noLimit),
+      ]);
+    } finally {
+      [pro.limits, small.limits] = held as [Plan['limits'], Plan['limits']];
+    }
+  });
+
+  it('a workflow limit at 0 or unset is the limit of the platform, and no change between them', async () => {
+    const [pro, small] = PLANS as [(typeof PLANS)[number], (typeof PLANS)[number]];
+    const held = [pro.limits, small.limits];
+    pro.limits = {
+      'workflows.active': 9,
+      'workflows.callsPerMonth': 9,
+      'workflows.emailsPerDay': 0,
+    };
+    small.limits = { 'workflows.active': 0 };
+    try {
+      await draw();
+      await choose('small');
+      await click(planButton());
+      const line = (name: string) =>
+        tx('planTab.ask.limit', { name, from: '9', to: tx('limitZero.platform') });
+      expect([...dialog().querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+        line(tx('limitNames.workflows_active')),
+        line(tx('limitNames.workflows_callsPerMonth')),
       ]);
     } finally {
       [pro.limits, small.limits] = held as [Plan['limits'], Plan['limits']];

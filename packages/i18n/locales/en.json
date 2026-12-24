@@ -2508,6 +2508,7 @@
     },
     "limitNames": {
       "seats": "Seats",
+      "aiRequests": "AI requests per day",
       "rate_tenant": "Requests per minute, the whole workspace",
       "rate_user": "Requests per minute per user",
       "rate_key": "Requests per minute per API key",
@@ -2520,6 +2521,9 @@
       "import_rows": "Rows in one import",
       "datasources_calls_month": "Calls to outside systems per month",
       "imports_schedules": "Scheduled imports",
+      "api_calls_month": "Calls by API key per month",
+      "api_keys_max": "API keys",
+      "webhooks_deliveries_month": "Calls of outgoing webhooks per month",
       "limits_enforce": "Enforce limits (1 yes, 0 only count)",
       "config_objects": "Configuration entries",
       "config_rolesPerItem": "Roles in one access list",
@@ -2537,6 +2541,14 @@
       "org_groupsMax": "Groups",
       "org_unitsPerUser": "Organisation units per user",
       "money_entities": "Legal entities"
+    },
+    "limitZero": {
+      "noLimit": "No limit",
+      "default": "Default: {{value}}",
+      "platform": "The platform's own limit",
+      "helpNoLimit": "0 does not block: it means no limit.",
+      "helpDefault": "0 does not block: it means the default of {{value}}.",
+      "helpPlatform": "0 does not block: it means the platform's own limit."
     },
     "pageParts": {
       "notAllowed": "Your role may not see this page.",
@@ -2757,12 +2769,6 @@
           "out_of_range": "Type 1 to 1,000,000, or leave it empty."
         }
       }
-    },
-    "limitZero": {
-      "noLimit": "No limit",
-      "default": "Default: {{value}}",
-      "helpNoLimit": "0 does not block: it means no limit.",
-      "helpDefault": "0 does not block: it means the default of {{value}}."
     },
     "limits": "Limits",
     "limitsPage": {

@@ -17,6 +17,7 @@ const ROLES_PER_USER = 200;
 /** The keys the parts of the platform read from a plan that are in no list the browser has. */
 const OTHER_KEYS = [
   'seats',
+  'aiRequests',
   'roles.perUser',
   'workflows.runsPerMonth',
   'workflows.callsPerMonth',
@@ -59,8 +60,20 @@ const DEFAULTS = new Map<string, number | null>([
 /** What holds where neither the plan nor an override sets the limit; null: nothing to say. */
 export const limitDefault = (key: string): number | null => DEFAULTS.get(key) ?? null;
 
-/** What a limit of 0 does: it does not block. */
-export type Zero = { kind: 'noLimit' } | { kind: 'default'; value: number };
+/**
+ * The limits only `@erp/server` reads (`workflowLimitsOf`) that count from 1 on, else the server's
+ * own default holds; a test compares them with it. The other `OTHER_KEYS` but `roles.perUser` take
+ * 0 as a value of its own ("none", or "held"), so nothing is said of it.
+ */
+const FROM_ONE = new Set([
+  'workflows.runsPerMonth',
+  'workflows.callsPerMonth',
+  'workflows.emailsPerDay',
+  'workflows.active',
+]);
+
+/** What a limit of 0 does: it does not block. `platform`: a default whose figure is not known here. */
+export type Zero = { kind: 'noLimit' } | { kind: 'default'; value: number } | { kind: 'platform' };
 
 /**
  * What 0 does for a key, asked of the code that reads it; null where that is not known here (the
@@ -79,6 +92,7 @@ export function zeroMeaning(key: string): Zero | null {
       return { kind: 'default', value: configLimitsOf(zero)[member] };
     }
   }
+  if (FROM_ONE.has(key)) return { kind: 'platform' };
   // Read by `@erp/permissions`, which this app does not depend on: a positive number or this.
   return key === 'roles.perUser' ? { kind: 'default', value: ROLES_PER_USER } : null;
 }
@@ -91,6 +105,7 @@ export function zeroHelp(
 ): string | undefined {
   const zero = zeroMeaning(key);
   if (!zero) return undefined;
+  if (zero.kind === 'platform') return String(t('limitZero.helpPlatform'));
   return zero.kind === 'noLimit'
     ? String(t('limitZero.helpNoLimit'))
     : String(t('limitZero.helpDefault', { value: number.format(zero.value) }));
@@ -104,6 +119,7 @@ export function zeroValue(
 ): string | null {
   const zero = zeroMeaning(key);
   if (!zero) return null;
+  if (zero.kind === 'platform') return String(t('limitZero.platform'));
   return zero.kind === 'noLimit'
     ? String(t('limitZero.noLimit'))
     : String(t('limitZero.default', { value: number.format(zero.value) }));
