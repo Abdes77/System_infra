@@ -201,3 +201,14 @@ TUI08's (order 289). Chain C's pull request 200 brings the shared table of Strip
   brief (which function reports what is kept, and until when), not in the track's last step.
 - TWS1 holds TWS18's head 18d94bb5c (chain A's, paused until 29 December; no PDF in its history, checked) and cannot
   land before TWS18. TWS11's screens stand on chain C's TUI18 (section 14's ruling, board order 379).
+
+## 16. Rule since 16:30 UTC, 24 December: prune before every full run
+
+Measured on TIMPVG's and TIMPCO's machines: a grown local test database turns timing tests red (KINB9 2 of 6 red
+alone before the clean-up, 6 of 6 green after; export-delete red 3 of 3 before, green after). Before every full
+`pnpm verify` and every K1 or K2 gate run: `pnpm exec tsx tools/db/prune-test-tenants.mjs --all` (local databases
+only), `vacuum analyze`, and the tenant count before and after beside the result. "Green alone" counts as evidence
+for a chance red only on a pruned database. Into every new brief; running tracks are told as they report.
+Owed by chain D itself: a small repair step on a fresh machine for its own two speed tests
+(`packages/server/test/intake/ai-map-limits.test.ts`, 2 s limit; `packages/server/test/intake/decide/speed.test.ts`),
+by cause, no limit raised blindly.
