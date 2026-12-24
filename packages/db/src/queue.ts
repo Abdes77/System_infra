@@ -585,7 +585,8 @@ export interface QueueOverview {
   }[];
   /**
    * The pointers of `jobs.due`: `count` is all of them, those planned for later included;
-   * `oldestSeconds` is how long the one due longest has been due (`run_at`), 0 when none is due.
+   * `oldestSeconds` is how long the one due longest has been due, 0 when none is. A claim moves
+   * `run_at`, so each claim that did not end in a deletion counts as one lease (`CLAIM_SECONDS`).
    */
   due: { count: number; oldestSeconds: number };
   openFailures: number;
@@ -1616,12 +1617,17 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
           group by name`,
         [[...QUEUE_NAMES]],
       );
-      // The lag counts from `run_at`: a pointer planned for later waits for its time, not for a
-      // dispatcher. Its own subquery, so it reads the first entry of `jobs_due_run_idx` only.
+      // The lag counts from the time a pointer was first due: a pointer planned for later waits for
+      // its time, not for a dispatcher. Each claim moved `run_at` at least one lease ahead of the
+      // time before and nothing else moves it, so `run_at` less `tries` leases is the latest that
+      // time can be, and a pointer claimed again and again without being sent keeps its lag. A
+      // pointer not due yet comes out negative. One scan, the one the count needs anyway.
       const due = await db.executeSql(
-        `select (select count(*) from jobs.due)::int as count,
-                coalesce(floor(extract(epoch from now() -
-                  (select min(run_at) from jobs.due where run_at <= now()))), 0)::int as oldest`,
+        `select count(*)::int as count,
+                greatest(0, coalesce(floor(extract(epoch from now() - least(min(run_at),
+                  min(run_at - tries * interval '${CLAIM_SECONDS} seconds')
+                    filter (where tries > 0)))), 0))::int as oldest
+           from jobs.due`,
       );
       const failed = await db.executeSql(
         `select count(*)::int as n from jobs.failures where state = 'open'`,

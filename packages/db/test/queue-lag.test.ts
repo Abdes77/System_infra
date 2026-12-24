@@ -3,7 +3,7 @@
 // over all of `jobs.due` and other files leave pointers in the shared one.
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { openQueue, type Queue } from '../src/queue.ts';
+import { CLAIM_SECONDS, openQueue, type Queue } from '../src/queue.ts';
 import { psql } from './dated/scratch.ts';
 import { createScratch, dropScratch, envFor, SCRATCH_TIMEOUT_MS } from './registry/scratch.ts';
 
@@ -65,5 +65,24 @@ describe('stats().due', () => {
     const { oldestSeconds } = await due();
     expect(oldestSeconds).toBeGreaterThanOrEqual(120);
     expect(oldestSeconds).toBeLessThan(180);
+  });
+
+  it('a pointer claimed over and over and never deleted keeps its lag; deleted, it is none', async () => {
+    const q = queue as Queue;
+    pointer('0 seconds', '0 seconds');
+    let seqs: string[] = [];
+    for (let n = 1; n <= 12; n++) {
+      seqs = (await q.claimDue()).map((p) => p.seq);
+      expect(seqs).toHaveLength(1);
+      // Just claimed for the nth time: it has waited the n - 1 leases before this one.
+      const { oldestSeconds } = await due();
+      expect(oldestSeconds).toBeGreaterThanOrEqual((n - 1) * CLAIM_SECONDS);
+      expect(oldestSeconds).toBeLessThan(n * CLAIM_SECONDS);
+      // The lease ends: the row moves back instead of the clock forward.
+      psql(`update jobs.due set run_at = run_at - interval '${CLAIM_SECONDS} seconds'`, db);
+    }
+    expect((await due()).oldestSeconds).toBeGreaterThanOrEqual(12 * CLAIM_SECONDS);
+    await q.deleteDue(seqs);
+    expect(await due()).toEqual({ count: 0, oldestSeconds: 0 });
   });
 });
