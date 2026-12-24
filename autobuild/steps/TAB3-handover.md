@@ -2,6 +2,8 @@
 
 Written by the track session (session_016VpDmmoYh1MG3Pqa9udGgg) for itself or for a new session on this branch. The account pauses at about 08:30 UTC until 29 December.
 
+**Since then** (24 December, evening): `main` is merged up to b069e2035 (as dcf8366bc, 72a6fb265 and b069e2035), with TAB7, all of TAB1 and `staffTenantDb` (autobuild/reports/TAB3-merge-main.md). Of the lines below only TAB2's closing (branch claude/final-build-tab2-e) is still to be merged, before S14a.
+
 ## Where the track is
 
 - 15 of 23 steps done, each gated and pushed: S02a, S02c, S03a to S03c, S01, S04 to S07 (S07 with the required review, on Fable, nothing high), S08a, S08b, S09a, S09b.

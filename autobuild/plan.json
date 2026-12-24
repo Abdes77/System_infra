@@ -41,7 +41,7 @@
       "TAB3S16": "the package"
     },
     "needs_tab1": {
-      "_": "steps: the parts of TAB1 whose committed code tab3-checks.mjs needs asks for (its table MERGED). TAB1S08c stands for everything up to b8be7dfb; TAB1S09a and S09 came with 5e7165d3, TAB1S10 with 09d8a15a6, TAB1S11 and S12 with 854f2429d, TAB1S12b with 936058acf. Still to come: TAB1S13, with TAB1's merge into main.",
+      "_": "steps: the parts of TAB1 whose committed code tab3-checks.mjs needs asks for (its table MERGED). TAB1S08c stands for everything up to b8be7dfb; TAB1S09a and S09 came with 5e7165d3, TAB1S10 with 09d8a15a6, TAB1S11 and S12 with 854f2429d, TAB1S12b with 936058acf. TAB1S13 and TAB1's closing came with main dcf8366bc: nothing of TAB1 is still to come.",
       "TAB3S02c": {
         "steps": [
           "TAB1S08c"
@@ -195,7 +195,7 @@
       }
     },
     "needs_tab2": {
-      "_": "TAB2 up to 4d5f72dd1 (TAB2S01a to S10c and the review of S09), merged and its figures connected in verdict.ts and tenant-verdict.ts; what the merge decided stands in autobuild/reports/TAB3-merge-TAB2.md. Still to come: its steps S11, S11b (migration 4313, walk.ts, steps/mend-index.ts) and S12, as one more merge, best before TAB3S14a (autobuild/steps/TAB3-session.md, point 1).",
+      "_": "TAB2 up to 4d5f72dd1 (TAB2S01a to S10c and the review of S09), merged and its figures connected in verdict.ts and tenant-verdict.ts; what the merge decided stands in autobuild/reports/TAB3-merge-TAB2.md. Its steps S11 and S11b (migration 4313, walk.ts, steps/mend-index.ts) are merged too (af7090a31, as c028dfacb). Still to come: its closing with S12 (branch claude/final-build-tab2-e), as one more merge before TAB3S14a (autobuild/steps/TAB3-session.md, point 1).",
       "TAB3S10b": "the alert experiment_figures_missing beside which the seven rules stand (figures.ts, FLEET_RULES, en.json, the tests that list the rules)",
       "TAB3S10a": "the procedures report and forecast in the same group and handlers file; staff-tools.ts and faulty-record.ts",
       "TAB3S11": "putPlatformTotals, putTenantTotals, keepVerdict, keepTenantVerdict and the connected readers of a verdict: KTB 7 with stored figures; the harness as TAB2S10c left it (PART_KPIS)",
@@ -203,7 +203,7 @@
       "TAB3S13": "everything a tenant can hand in or read of the figures; experiment-tools.ts and the attacks 1 to 9 of TAB2, which are not repeated",
       "TAB3S14a": "the figures by which a version is applied and returned",
       "TAB3S14b": "the merge resolutions and the locks of the slices, the totals and the verdicts beside those of this track",
-      "TAB3S15": "the final code of the merged tree; KTB2-results, and KTB4-tick once TAB2S11 has built it",
+      "TAB3S15": "the final code of the merged tree; KTB2-results, and KTB4-tick, which TAB2S11 built",
       "TAB3S16": "the figures in the documents of this track: where the verdict comes from"
     },
     "session_file": "autobuild/steps/TAB3-session.md: the pauses, the switch of the two required reviews and what to do when they fail, for every check-in. The check-in prompt names it beside COORDINATION.md and CHAIN.md.",
@@ -215,18 +215,18 @@
       ]
     },
     "pauses": [
-      "With TAB1S12b and TAB2 (4d5f72dd1) merged no step up to TAB3S13 waits. Before TAB3S14a: main with the rule staffTenantDb and TAB1S13, and TAB2S11b, when they are there; pause while the reviewer of TAB3S13 works (TAB3-session.md, point 1). S16 waits for TAB1S13. A gate that fails while paused: resume, run the attempt, pause again."
+      "The merge of main dcf8366bc is done (24 December 2026: TAB7, all of TAB1 with S13, staffTenantDb), and those of main 72a6fb265 (TADH, a stricter K1) and b069e2035 (one JSON encoding, the check json-types) after it. No step up to TAB3S13 waits, nor does S16. Only TAB2's closing (branch claude/final-build-tab2-e) is still to come, before TAB3S14a: pause while the reviewer of TAB3S13 works (TAB3-session.md, point 1). A gate that fails while paused: resume, run the attempt, pause again."
     ],
     "after_merge": [
-      "Resolve by CHAIN.md, \"Rules that keep parallel tracks from colliding\"; both sides of every shared list stay. Counts are not lists: in packages/db/test/tenant-tables.test.ts the number of `keep` tables is what the merged side has plus one (TAB1 has 41 and 39, so 42 and 40; TAB2 adds its own).",
+      "Resolve by CHAIN.md, \"Rules that keep parallel tracks from colliding\"; both sides of every shared list stay. Counts are not lists: in packages/db/test/tenant-tables.test.ts the number of `keep` tables is what the merged side has plus one (with main dcf8366bc and TAB2: 66 and 64).",
       "packages/db/test/experiments-functions.test.ts of TAB1 holds `EXPERIMENT_TABLE_RIGHTS`, one line per table `platform.experiment*` with the rights of erp_client expected on it: the merge adds experiment_applies, experiment_kinds, experiment_limit_history and experiment_touches, `[]` each; nothing in it becomes less strict.",
-      "`pnpm install`; `pnpm contract:record` and the merge line for packages/db/test/contract/platform-api.test.ts; `pnpm db:migrate` for dev, test and split (4300 to 4309 are applied after 4320 to 4322, which the migrator allows).",
+      "`pnpm install`; `pnpm contract:record` and the merge line for packages/db/test/contract/platform-api.test.ts; `pnpm db:setup`, then `pnpm db:migrate` for dev, test and split (4300 to 4309 are applied after 4320 to 4322, which the migrator allows).",
       "Before `resume`: typecheck, lint, check; `pnpm test packages/db packages/server/test/isolation packages/server/test/experiments packages/server-admin/test/experiments packages/server-admin/test/restore packages/server-admin/test/export-delete`. A failure the merge caused is repaired there by one opus agent at high, not by the next step.",
       "After the first part of TAB1 the briefs TAB3S02c to S16 and tab3-checks.mjs were compared with the code (23 December 2026), after TAB1S09 (5e7165d3) those it concerns, after TAB1S10 to S12 (854f2429d) the briefs TAB3S08a to S16 (24 December 2026). After each further part: autobuild/steps/TAB3-after-tab1.md, \"Each further part of TAB1\"; then `node autobuild/ab.mjs validate`.",
       "A later migration of TAB1 (4306 to 4309) that touches `experiments_open` or the columns of `experiments` meets 4323: TAB3-after-tab1.md, point 3 of the second part.",
       "TAB1S12b changes the cache in open.ts, which is kept.ts on this branch: open.ts keeps this branch's side, the rule goes into kept.ts in one place, KTB 4 is measured once after it (TAB3-after-tab1.md, \"The part to come\").",
       "TAB2 (4d5f72dd1), merged and compared with the briefs TAB3S10a to S16 on 24 December 2026: autobuild/reports/TAB3-merge-TAB2.md has the resolutions, which the two required reviews of `whole` read. The files TAB2 answers for are TAB2_FILES in tab3-checks.mjs; `tab2-files <step>` holds them to the merge.",
-      "Main brings `staffTenantDb` (11f972ad9 shows it on TAB1's procedures): TAB3S10a writes its procedures so that only `opened` and `lookInto` change; then packages/server-admin/test/tenant-access/logged.test.ts gets a line for each way of this track that opens a tenant (report of TAB3S10a, `For later steps:`)."
+      "Main dcf8366bc, then 72a6fb265 and b069e2035 are merged (24 December 2026) and compared with the briefs TAB3S10a to S16: autobuild/reports/TAB3-merge-main.md has every resolved place, which the two required reviews of `whole` read. It brought `staffTenantDb`: the procedures of the tests open a tenant through `opened` alone, and packages/server-admin/test/tenant-access/logged.test.ts gets a line for each way TAB3S10a adds. It brought no migration of TAB1 (4306 to 4309 are not used) and nothing that touches `experiments_open` or `experiments_guard`, so 4329 is still free. Since 72a6fb265 K1 refuses a platform table that names a tenant and is not in its fingerprint (whole.ts, `NOT_COMPARED`), and since b069e2035 every `postgres(` call takes `JSON_TYPES`."
     ],
     "outline": [
       "Steps S11 of the outline is S11, S12, S14a and S14b here, its S12 is S12 and S13, its S13 is S15 and S16. TAB3S07 and TAB3S14a with S14b carry the two required reviews (design section 9 names them TAB3S07 and TAB3S11).",
@@ -394,12 +394,12 @@
     "acceptance_list": "KTB 7 to KTB 9 stay out of tools/accept/suites.json, as KTB 1 to KTB 4: with extras it stands at 16,200 of 16,200 s.",
     "kpi_times": "KTB 7 aims at one to two minutes (deadline 600 s), KTB 8 and 9 together at about 100 s, of which 60 are the outage the target names; they run side by side in processes of their own.",
     "validate_warning": "\"The last step should be kind accept\": acceptance comes before the documents on purpose; TAB3S16 changes no code and its gate proves it.",
-    "tab2": "TAB2 is merged (4d5f72dd1), so this track is the second one: the merge connects verdictOfTest and tenantVerdictOfTest to reportOf and tenantReportOf, over the connection and with the clock of the move, and KTB 7 and KTB 8 run with stored figures, which is their default; `--figures given` is for a look by hand and records nothing.",
+    "tab2": "TAB2 is merged (4d5f72dd1, and its S11b af7090a31; its closing is still to come, before TAB3S14a), so this track is the second one: the merge connects verdictOfTest and tenantVerdictOfTest to reportOf and tenantReportOf, over the connection and with the clock of the move, and KTB 7 and KTB 8 run with stored figures, which is their default; `--figures given` is for a look by hand and records nothing.",
     "tab1_parts": {
-      "here": "936058acf (TAB1S01 to S12b).",
-      "waits": "S16 for TAB1S13.",
+      "here": "all of it: TAB1S01 to S13 and its closing, with main dcf8366bc.",
+      "waits": "nothing.",
       "reviews": "What a merge changes in the files TAB3S07 reviewed is read by the required reviews of TAB3S14a and S14b; so all code of TAB1, TAB2 and main is best merged before TAB3S14a begins.",
-      "run_files": "autobuild/steps/TAB1*, tab1-*, TAB2*, tab2-* and autobuild/reports/TAB1*, TAB2* stay on this branch until the closing commit of their track moves them (TAB3-session.md, point 8)."
+      "run_files": "TAB1's run files lie in autobuild/archive/TAB1/. autobuild/steps/TAB2*, tab2-* and autobuild/reports/TAB2* stay on this branch until the closing commit of TAB2 moves them (TAB3-session.md, point 8)."
     },
     "connections": "TAB3-common.md, \"Connections, and `rev`\": authDb and platformApi of one role share a pool of 4 without a time limit, so a platform transaction that asks a kind over a second connection hangs for ever when three others wait for its lock. TAB3S03c makes platformApiIn(tx), and every helper takes its connection.",
     "failed_attempts": {
@@ -2331,7 +2331,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/fleet",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/fleet packages/server-admin/test/lifecycle/alert-rules.test.ts",
           "timeout_s": 900
         },
         {
@@ -2471,7 +2471,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/api-contract-admin packages/server-admin/test/experiments packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate packages/server-admin/test/overrides/no-record-data.test.ts packages/server-admin/test/staff-roles apps/admin/test/staff-catalog.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/api-contract-admin packages/server-admin/test/experiments packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate packages/server-admin/test/overrides/no-record-data.test.ts packages/server-admin/test/tenant-access packages/server-admin/test/staff-roles apps/admin/test/staff-catalog.test.ts",
           "timeout_s": 900
         },
         {

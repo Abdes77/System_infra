@@ -7,9 +7,9 @@ The next builder finds how the brake works and how to add a hard limit; staff fi
 ## Read
 
 - autobuild/steps/TAB3-common.md; autobuild/kpi.json, the entries KTB1, KTB2, KTB2-results, KTB3, KTB4, KTB4-tick (when it is there), KTB7, KTB8, KTB9, K1, K2, K4 (**every figure you write comes from here**: the gate of TAB3S15 measured once more after its report was written); autobuild/reports/TAB3S15.md for `Deploy:` and `Not verified:`
-- of autobuild/reports/TAB3S*.md the lines `Settled details:`, `For later steps:`, `Screen:`, `Findings:`, `Deviations:`, `Judged:`, `Merges:`, `TAB2 file:` (take them with grep)
+- of autobuild/reports/TAB3S*.md the lines `Settled details:`, `For later steps:`, `Screen:`, `Findings:`, `Deviations:`, `Judged:`, `Merges:`, `TAB2 file:` (take them with grep); autobuild/reports/TAB3-merge-main.md and TAB3-merge-TAB2.md, what the merges decided
 - packages/server/src/experiments/index.ts, packages/server-admin/src/experiments/index.ts, packages/experiment-rules/src/policy.ts, the comments at the head of arm.ts, apply.ts, watch.ts
-- (TAB1's sections below are made by TAB1S13, TAB2's by TAB2S12, which may not be merged yet: then only its lines in other sections are there) docs/ARCHITECTURE.md: the section "Tests of everything (track TAB1)", what it says of the figures, and the list of `## ` headings; docs/HOWTO.md "Make a thing testable" and "Add an alert rule" (the form); docs/RUNBOOK.md, its last section; docs/HUMAN_TODO.md, its list of `## ` headings and one item; autobuild/UI_DEFERRED.md, its last section; docs/BUILD_REPORT.md, its last section
+- (TAB1's sections below are there; TAB2's are made by its step TAB2S12 and come with its closing: until then only its lines in other sections are there) docs/ARCHITECTURE.md: the section "Tests of everything (track TAB1)", what it says of the figures, and the list of `## ` headings; docs/HOWTO.md "Make a thing testable" and "Add an alert rule" (the form); docs/RUNBOOK.md, its last section; docs/HUMAN_TODO.md, its list of `## ` headings and one item; autobuild/UI_DEFERRED.md, "Track TAB1 (the test engine), added by TAB1S13" (the form) and its last section; docs/BUILD_REPORT.md, its last section
 
 ## Owns (added lines and sections only)
 

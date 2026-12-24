@@ -7,17 +7,17 @@ Staff are told when a winner waits, was put into use, went back, turned worse or
 ## Read
 
 - autobuild/steps/TAB3-common.md
-- docs/HOWTO.md "Add an alert rule"; packages/server-admin/src/fleet/alert-rules.ts lines 1 to 140 and from `FLEET_RULES`; src/fleet/alerts.ts lines 1 to 130; src/fleet/locales/en.json; test/fleet/alert-rules.test.ts lines 1 to 120
+- docs/HOWTO.md "Add an alert rule"; packages/server-admin/src/fleet/alert-rules.ts lines 1 to 145 and from `FLEET_RULES` (packages/server-admin/src/lifecycle/alert-rules.ts holds the rules of another track, evaluated after these); src/fleet/alerts.ts lines 1 to 130; src/fleet/locales/en.json; test/fleet/alert-rules.test.ts lines 1 to 120
 - the alert that is there already for these tests: `figuresMissingRule` (`experiment_figures_missing`) at the end of packages/server-admin/src/experiments/figures.ts, its texts in en.json, its lines in alert-rules.test.ts and text.test.ts (TAB2S07a)
 - packages/db/migrations/platform/{4300,4320,4323}_*.sql and the migration of TAB3S08a (columns, and the index on `undo_refused_at`); the events the watch writes: packages/server-admin/src/experiments/watch.ts and steps/
 
 ## Owns
 
-- packages/server-admin/src/experiments/alerts.ts (new), one line per rule in `FLEET_RULES`, texts in src/fleet/locales/en.json; packages/server-admin/test/fleet/experiment-alerts.test.ts (new); added codes and the numbers of rules in tests that list them (alert-rules.test.ts: today six are evaluated; text.test.ts), the list in the comment at the head of alert-rules.ts and in docs/RUNBOOK.md only where a check asks for it
+- packages/server-admin/src/experiments/alerts.ts (new), one line per rule in `FLEET_RULES`, texts in src/fleet/locales/en.json; packages/server-admin/test/fleet/experiment-alerts.test.ts (new); added codes and the numbers of rules in tests that list them (alert-rules.test.ts: today `FLEET_RULES` holds eight, the last two `finder_canary_missing` and `ads_wrong_account`; text.test.ts, whose table names every rule; packages/server-admin/test/lifecycle/alert-rules.test.ts, where the default part evaluates thirteen), the list in the comment at the head of alert-rules.ts and in docs/RUNBOOK.md only where a check asks for it
 
 ## Interfaces
 
-**TAB2's rule stays as it is**, in its file, with its code, texts and hour; yours stand after it in `FLEET_RULES`. No code of yours begins with `experiment_figures`, and none of your rules says anything about results or figures: `experiment_worse` tells what the watch wrote down, not what the totals say. Two alerts may be open for one test at once, theirs and one of yours; the keys differ by the code.
+**TAB2's rule stays as it is**, in its file, with its code, texts and hour; yours stand after it in `FLEET_RULES`; where between or after the rules of other tracks does not matter. No code of yours begins with `experiment_figures`, and none of your rules says anything about results or figures: `experiment_worse` tells what the watch wrote down, not what the totals say. Two alerts may be open for one test at once, theirs and one of yours; the keys differ by the code.
 
 This step reads tables and events, nothing of the procedures (packages/server-admin/src/procedures/experiments.ts). A stop by staff is the outcome `stopped` with the code `by_staff`, no return. A text that says where to look points to the test by its id, never to a procedure of TAB3S10a, which is built after this step.
 
@@ -45,7 +45,7 @@ This step reads tables and events, nothing of the procedures (packages/server-ad
 
 ## Done when
 
-- `needs TAB3S10b` passes; `pnpm test packages/server-admin/test/fleet` passes
+- `needs TAB3S10b` passes; `pnpm test packages/server-admin/test/fleet packages/server-admin/test/lifecycle/alert-rules.test.ts` passes
 - the gate runs the tests of `packages/experiment-rules`, KTB 6 and its planted faults in any case; a rule you need is added there (TAB3-common.md, "Rules"), never written into a file of this step
 - `experiment-alerts.test.ts` has for each rule: the condition at its border and none beside it; platform and tenant; key and params; no unfilled placeholder in title or body; one email for a warning and a critical one; the alert resolves when the condition goes; a mark planted in kind, subject and content is in no alert; the plan of each statement uses an index on 10,000 touches and 1,000 tests
 - the three phases and one full `pnpm verify` exit 0; the report has `Verify: exit 0 in <n> s`, `Rule 14:`, `Settled details:`, `For later steps:`

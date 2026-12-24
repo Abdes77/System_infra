@@ -46,4 +46,4 @@ Ask of each number what a slow engine would have to do to pass: a process that s
 
 ## Out of scope
 
-- Speed of an ask: KTB 4 `--part ask` measures it (6.52 ms with a fresh list since TAB1S12b, target 10). The ticks at full size (KTB 4 `--part tick`, TAB2S11), KTB 5 and KTB 10, new behaviour.
+- Speed of an ask: KTB 4 `--part ask` measures it (6.52 ms with a fresh list on this branch since TAB1S12b, 8.68 ms on `main`, which is what the record holds; target 10). The ticks at full size (KTB 4 `--part tick`, TAB2S11, last read at 2,457 ms on the merge of TAB2S11b), KTB 5 and KTB 10, new behaviour.
