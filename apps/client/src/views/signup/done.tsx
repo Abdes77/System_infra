@@ -1,7 +1,8 @@
 // `/signup/done` on `app.<domain>`: where Checkout returns. Polls `signup.status` until the
 // workspace exists, then follows the hand-off URL into it. A card-less trial that was refused
 // after its code comes back with a Checkout: the visitor is offered the payment page. A payment
-// whose event is still to come is said as being processed, with nothing to press.
+// whose event is still to come is said as being processed, with nothing to press. Who comes back
+// without a session (another browser, a session that ended) signs in here and goes on.
 import { useTranslation } from '@erp/i18n';
 import { AuthLayout, Button } from '@erp/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -9,18 +10,21 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorCode, signOut } from '../../api';
 import { redeemUrl } from '../../host';
+import { forgetFetched } from '../root';
+import { AccountForm } from './account-form';
 import { forgetAsked, issuesOf } from './rules';
+import { mustSignIn } from './who';
 
 const POLL_MS = 500;
 
-/** To the sign-in page without this session. No answer to the sign-out is said; the button stays. */
-function SignInAgain() {
+/** Ends this session, for another sign-in. No answer to the sign-out is said; the button stays. */
+function SignInAgain({ onSignedOut }: { onSignedOut: () => void }) {
   const { t } = useTranslation(['billing', 'auth']);
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
   async function leave() {
     setState('busy');
     try {
-      if (await signOut()) return window.location.assign('/login');
+      if (await signOut()) return onSignedOut();
       setState('idle');
     } catch {
       setState('failed');
@@ -49,11 +53,19 @@ function SignInAgain() {
 export function SignupDonePage({ signupId }: { signupId: string }) {
   const { t } = useTranslation(['billing', 'auth']);
   const client = useQueryClient();
+  const [signedOut, setSignedOut] = useState(false);
+  /** Asks the server; nobody signed in is remembered here, for the query itself is then dropped. */
+  const ask = () =>
+    api.signup.status({ signupId }).catch((error: unknown) => {
+      if (mustSignIn(error)) setSignedOut(true);
+      throw error;
+    });
   const status = useQuery({
     queryKey: ['signup', signupId],
-    queryFn: () => api.signup.status({ signupId }),
-    enabled: signupId !== '',
-    retry: 2,
+    queryFn: ask,
+    enabled: signupId !== '' && !signedOut,
+    // Who is signed in is a sure answer.
+    retry: (count, error) => count < 2 && !mustSignIn(error) && errorCode(error) !== 'NOT_FOUND',
     retryDelay: 500,
     // A refusal with its reason stays one: only "Try again" asks again. "Not yours" is asked again
     // when the tab is looked at again; after an answer the page goes on, for another tab may have
@@ -90,18 +102,26 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
   const issue = issuesOf(status.error)[0];
   // No signup, or one of another account: asking again never helps, another sign-in may.
   const notYours = !status.data && errorCode(status.error) === 'NOT_FOUND';
-  // The one who paid may have signed in again in another tab. Asked beside the query, so that the
-  // page changes only when there is an answer.
+  // These views do not ask by themselves. Meanwhile the one who paid may have signed in again in
+  // another tab, or somebody else, whom the payment page of the one before is not for. Asked beside
+  // the query, so that the page changes only when there is an answer.
+  const still = signedOut || notYours || checkoutUrl !== undefined;
   useEffect(() => {
-    if (!notYours) return;
+    if (!still) return;
     const look = async () => {
       if (document.visibilityState !== 'visible') return;
-      const answer = await api.signup.status({ signupId }).catch(() => null);
-      if (answer) client.setQueryData(['signup', signupId], answer);
+      try {
+        client.setQueryData(['signup', signupId], await ask());
+        setSignedOut(false);
+      } catch (error) {
+        if (!notYours && errorCode(error) === 'NOT_FOUND') {
+          await client.resetQueries({ queryKey: ['signup', signupId] });
+        }
+      }
     };
     document.addEventListener('visibilitychange', look);
     return () => document.removeEventListener('visibilitychange', look);
-  }, [notYours, signupId, client]);
+  });
   // Paid already: a later question without an answer takes nothing back and offers nothing.
   const processing = status.data?.payment === 'processing' && !issue;
   // Past the payment or the code nothing leads back: another signup would be paid for again. With a
@@ -126,6 +146,17 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
                 : 'signup.statusUnanswered';
 
   function content() {
+    if (signedOut) {
+      return (
+        <AccountForm
+          notice={t('signup.signInToGoOn')}
+          onSignedIn={async () => {
+            forgetFetched();
+            setSignedOut(false);
+          }}
+        />
+      );
+    }
     if (processing) {
       return (
         <p role="status" className="text-sm text-muted-foreground">
@@ -140,7 +171,7 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
             {t(reason)}
           </p>
           {notYours ? (
-            <SignInAgain />
+            <SignInAgain onSignedOut={() => setSignedOut(true)} />
           ) : signupId !== '' ? (
             <Button type="button" className="max-md:h-11" onClick={() => void status.refetch()}>
               {t('signup.tryAgain')}
@@ -180,7 +211,7 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
   }
 
   return (
-    <main>
+    <main className="max-md:[&_select]:min-h-11">
       <AuthLayout title={t('signup.doneTitle')}>
         <div className="flex flex-col gap-4">{content()}</div>
       </AuthLayout>

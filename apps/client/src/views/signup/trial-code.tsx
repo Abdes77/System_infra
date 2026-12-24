@@ -8,6 +8,7 @@ import { showSwitch } from '../login';
 import { OfferTerms } from './offer-terms';
 import { useIdleWhenRestored } from './restored';
 import { issuesOf } from './rules';
+import { mustSignIn } from './who';
 
 /** The least time between two codes of this page. */
 export const RESEND_AFTER_MS = 30_000;
@@ -44,12 +45,15 @@ export function TrialCode({
   onVerified,
   onResend,
   onBack,
+  onSignedOut,
 }: {
   days: number;
   signupId: string;
   onVerified: (signupId: string) => void;
   onResend: () => Promise<Resent>;
   onBack: () => void;
+  /** Nobody is signed in any more: the code was not looked at. */
+  onSignedOut: () => void;
 }) {
   const { t } = useTranslation(['billing', 'auth']);
   const [code, setCode] = useState('');
@@ -91,6 +95,7 @@ export function TrialCode({
       if (ok || (unanswered.current && (await taken()))) return onVerified(signupId);
       refuse();
     } catch (error) {
+      if (mustSignIn(error)) return onSignedOut();
       const key = refusalOf(error);
       if (key === 'generic') {
         unanswered.current = true;

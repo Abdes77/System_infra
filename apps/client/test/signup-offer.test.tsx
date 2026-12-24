@@ -37,7 +37,7 @@ vi.mock('../src/views/login', () => ({
     return app.env;
   },
 }));
-vi.mock('../src/views/root', () => ({ forgetSession: () => {} }));
+vi.mock('../src/views/root', () => ({ forgetFetched: () => {} }));
 vi.mock('../src/host', () => ({ redeemUrl: (url: string) => url }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: ReactNode }) => <a href="/signup">{children}</a>,
@@ -163,6 +163,19 @@ async function click(name: string) {
   await act(async () => button(name).click());
   await settle();
 }
+
+/** Signs in on the page itself, as the user `id`. */
+const signIn = async (id: string) => {
+  stub.sendCode.mockResolvedValue(true);
+  stub.verifyCode.mockImplementation(async () => {
+    session.mockResolvedValue(signedInAs(id));
+    return true;
+  });
+  await type('email', 'a@b.test');
+  await click(i18n.t('auth:sendCode'));
+  await type('code', '123456');
+  await click(tx('verify'));
+};
 
 /** Fills the workspace step and sends it. */
 async function send() {
@@ -887,18 +900,6 @@ describe('the values of the link', () => {
     expect(alerts()).toEqual([]);
   });
 
-  /** Signs in on the page itself, as the user `id`. */
-  const signIn = async (id: string) => {
-    stub.sendCode.mockResolvedValue(true);
-    stub.verifyCode.mockImplementation(async () => {
-      session.mockResolvedValue(signedInAs(id));
-      return true;
-    });
-    await type('email', 'a@b.test');
-    await click(i18n.t('auth:sendCode'));
-    await type('code', '123456');
-    await click(tx('verify'));
-  };
   const nobody = { ok: true, status: 200, json: async () => null };
 
   it.each([
@@ -1000,6 +1001,97 @@ describe('the values of the link', () => {
     expect(stub.start.mock.calls[0]?.[0]).toMatchObject({ workspaceName: 'Bee Ltd' });
   });
 
+  it('an answer about somebody signed in for a while, late, empties nothing', async () => {
+    await open(asked);
+    await type('workspace-name', 'Acme Ltd');
+    let answer: (value: unknown) => void = () => {};
+    session.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await comeBack();
+    // A is signed in again before the answer about B is there.
+    await comeBack();
+    answer(signedInAs('u-b'));
+    await settle();
+    expect(input('workspace-name').value).toBe('Acme Ltd');
+    expect(alerts()).toEqual([]);
+  });
+
+  it('a press that found another user is not undone by an older answer', async () => {
+    await open(asked);
+    let answer: (value: unknown) => void = () => {};
+    session.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await comeBack();
+    session.mockResolvedValue(signedInAs('u-b'));
+    await send();
+    await type('workspace-name', 'Bee Ltd');
+    answer(signedInAs('u-a'));
+    await settle();
+    expect(input('workspace-name').value).toBe('Bee Ltd');
+  });
+
+  it('are kept when the server alone knows that the session has ended', async () => {
+    stub.start.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'UNAUTHENTICATED' }));
+    await open(asked);
+    await send();
+    expect(alerts()).toEqual([tx('signedOut')]);
+    await signIn('u-a');
+    expect(input('workspace-name').value).toBe('Acme Ltd');
+    expect(input('offer').value).toBe('spring');
+  });
+
+  it.each([
+    ['is back for the one', 'u-a'],
+    ['is not left to anybody but the one', 'u-b'],
+  ])('the code step %s whose session ended there', async (_, next) => {
+    stub.start.mockResolvedValue(withCode);
+    stub.verify.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'UNAUTHENTICATED' }));
+    await open(asked);
+    await send();
+    await type('trial-code', '123456');
+    await click(tx('startTrial'));
+    expect(alerts()).toEqual([tx('signedOut')]);
+    expect(host.querySelector('#trial-code')).toBeNull();
+    await signIn(next);
+    if (next === 'u-b') {
+      expect(host.querySelector('#trial-code')).toBeNull();
+      expect(input('workspace-name').value).toBe('');
+      expect(alerts()).toEqual([tx('userChanged')]);
+      return;
+    }
+    stub.verify.mockResolvedValue({ ok: true });
+    await type('trial-code', '123456');
+    await click(tx('startTrial'));
+    expect(verified).toHaveBeenCalledWith('s1');
+    expect(stub.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('what the server refuses of one user is not said to the next', async () => {
+    let refuse: (error: Error) => void = () => {};
+    stub.start.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+    await open(asked);
+    await send();
+    session.mockResolvedValue(signedInAs('u-b'));
+    await comeBack();
+    refuse(refused('subdomain', 'taken'));
+    await settle();
+    expect(alerts()).toEqual([tx('userChanged')]);
+  });
+
+  it('a code sent late does not take the form away from the one signed in meanwhile', async () => {
+    let sent: (ok: boolean) => void = () => {};
+    await open(asked);
+    session.mockResolvedValue(nobody);
+    await send();
+    stub.sendCode.mockReturnValueOnce(new Promise((resolve) => (sent = resolve)));
+    await type('email', 'a@b.test');
+    await click(i18n.t('auth:sendCode'));
+    session.mockResolvedValue(signedInAs('u-b'));
+    await comeBack();
+    sent(true);
+    await settle();
+    expect(text()).not.toContain('a@b.test');
+    expect(host.querySelector('#workspace-name')).not.toBeNull();
+  });
+
   it('looking at the tab again moves no focus and draws nothing new for the same user', async () => {
     await open(asked);
     await type('workspace-name', 'Acme Ltd');
@@ -1055,9 +1147,11 @@ describe('the values of the link', () => {
 });
 
 describe('/signup/done', () => {
+  const ready = { status: 'provisioned', host: 'acme.test', handoffUrl: 'https://acme.test/in' };
+  const waitingFor = { status: 'started', host: null, handoffUrl: null };
+
   it('follows the hand-off into the workspace, once', async () => {
     const waiting = { status: 'trial', host: null, handoffUrl: null };
-    const ready = { status: 'provisioned', host: 'acme.test', handoffUrl: 'https://acme.test/in' };
     stub.status.mockResolvedValueOnce(waiting).mockResolvedValue(ready);
     await render(<SignupDonePage signupId="s1" />);
     expect(assign).not.toHaveBeenCalled();
@@ -1184,11 +1278,84 @@ describe('/signup/done', () => {
     expect(assign).not.toHaveBeenCalled();
     stub.signOut.mockResolvedValue(true);
     await click(i18n.t('auth:signOut'));
-    expect(assign).toHaveBeenCalledWith('/login');
+    // The one who signed up signs in here and goes on; `/login` knows nothing of the signup.
+    expect(alerts()).toEqual([tx('signInToGoOn')]);
+    expect(stub.status).toHaveBeenCalledTimes(asked);
+    stub.status.mockResolvedValue(ready);
+    await signIn('u-a');
+    expect(assign.mock.calls).toEqual([['https://acme.test/in']]);
+  });
+
+  const unauthenticated = () => Object.assign(new Error('no'), { code: 'UNAUTHENTICATED' });
+
+  it.each([
+    ['at the first question', 'UNAUTHENTICATED', null],
+    ['while the payment is processed', 'UNAUTHENTICATED', 'processing'],
+    ['for a session that must sign in again', 'SIGNIN_REQUIRED', 'processing'],
+  ])('nobody signed in %s: the visitor signs in here and goes on', async (_, code, before) => {
+    const waiting = { status: 'started', host: null, handoffUrl: null, payment: before };
+    if (before) stub.status.mockResolvedValueOnce(waiting);
+    stub.status.mockRejectedValue(Object.assign(new Error('no'), { code }));
+    await render(<SignupDonePage signupId="s1" />);
+    await act(async () => new Promise((r) => setTimeout(r, 700)));
+    await settle();
+    expect(alerts()).toEqual([tx('signInToGoOn')]);
+    expect(text()).not.toContain(tx('paymentProcessing'));
+    expect(document.activeElement).toBe(input('email'));
+    expect(accessProblems(host)).toEqual([]);
+    // It is asked once and not again until somebody has signed in.
+    const asked = stub.status.mock.calls.length;
+    expect(asked).toBe(before ? 2 : 1);
+    await act(async () => new Promise((r) => setTimeout(r, 1200)));
+    expect(stub.status).toHaveBeenCalledTimes(asked);
+    stub.status.mockResolvedValue(ready);
+    await signIn('u-a');
+    expect(assign.mock.calls).toEqual([['https://acme.test/in']]);
+  });
+
+  it('"not yours" asks for a sign-in when nobody is signed in any more', async () => {
+    stub.status.mockRejectedValue(notFound());
+    await render(<SignupDonePage signupId="s1" />);
+    expect(alerts()).toEqual([tx('notYours')]);
+    stub.status.mockRejectedValue(unauthenticated());
+    await lookAgain();
+    expect(alerts()).toEqual([tx('signInToGoOn')]);
+    // Back from reading the mail with the code: what was typed stays.
+    await type('email', 'a@b.test');
+    await lookAgain();
+    expect(input('email').value).toBe('a@b.test');
+    // Signed in again in another tab: nothing is asked here any more.
+    stub.status.mockResolvedValue(ready);
+    await lookAgain();
+    expect(host.querySelector('#email')).toBeNull();
+    expect(assign.mock.calls).toEqual([['https://acme.test/in']]);
+  });
+
+  it('the payment page of a refused trial is not left to another one, nor kept once paid', async () => {
+    const trialRefused = { status: 'started', host: null, handoffUrl: null, checkoutUrl: PAY };
+    stub.status.mockResolvedValue(trialRefused);
+    await render(<SignupDonePage signupId="s1" />);
+    // The same user, and no answer, change nothing.
+    await lookAgain();
+    stub.status.mockRejectedValueOnce(new Error('offline'));
+    await lookAgain();
+    expect(button(tx('continueToPayment')).disabled).toBe(false);
+    // Paid in another tab.
+    stub.status.mockResolvedValueOnce({ ...waitingFor, payment: 'processing' });
+    stub.status.mockResolvedValue(trialRefused);
+    await lookAgain();
+    expect(text()).toContain(tx('paymentProcessing'));
+    expect(host.querySelector('button')).toBeNull();
+    await act(async () => new Promise((r) => setTimeout(r, 700)));
+    await settle();
+    expect(button(tx('continueToPayment')).disabled).toBe(false);
+    stub.status.mockRejectedValue(notFound());
+    await lookAgain();
+    expect(alerts()).toEqual([tx('notYours')]);
+    expect(text()).not.toContain(tx('continueToPayment'));
   });
 
   const notFound = () => Object.assign(new Error('Not found'), { code: 'NOT_FOUND' });
-  const ready = { status: 'provisioned', host: 'acme.test', handoffUrl: 'https://acme.test/in' };
   const lookAgain = async () => {
     await act(async () => document.dispatchEvent(new Event('visibilitychange')));
     await settle();
@@ -1341,6 +1508,34 @@ describe('states of /signup', () => {
     await open();
     expect(host.querySelector('#email')).not.toBeNull();
     expect(host.querySelector('#workspace-name')).toBeNull();
+  });
+
+  it('signing in without any answer is said, and the focus stays in the form', async () => {
+    session.mockResolvedValue({ ok: false, status: 401 });
+    await open();
+    // A first opening moves no focus.
+    expect(document.activeElement).toBe(document.body);
+    stub.sendCode.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(true);
+    await type('email', 'a@b.test');
+    await byKeyboard(button(i18n.t('auth:sendCode')));
+    expect(alerts()).toEqual([tx('sendFailed')]);
+    expect(document.activeElement).toBe(input('email'));
+    await byKeyboard(button(i18n.t('auth:sendCode')));
+    expect(alerts()).toEqual([]);
+    expect(document.activeElement).toBe(input('code'));
+    stub.verifyCode.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(false);
+    await type('code', '123456');
+    await byKeyboard(button(tx('verify')));
+    expect(alerts()).toEqual([tx('generic')]);
+    await byKeyboard(button(tx('verify')));
+    expect(alerts()).toEqual([tx('codeRefused')]);
+    expect(document.activeElement).toBe(input('code'));
+    stub.verifyCode.mockImplementation(async () => {
+      session.mockResolvedValue(signedInAs('u-a'));
+      return true;
+    });
+    await byKeyboard(button(tx('verify')));
+    expect(document.activeElement).toBe(input('workspace-name'));
   });
 
   it('a session that must sign in again gets the sign-in step, not a dead end', async () => {

@@ -20,11 +20,23 @@ import { applyInstallMeta, RefreshPrompt } from '../pwa';
 import { billingStatusQuery } from './billing/billing';
 import { READ_ONLY_TEXT, type ReadOnlyStatus, readOnlyReasonOf } from './billing/read-only-reason';
 
-/** Everything fetched or kept for a user is dropped; the tenant's branding is not the user's. */
-export function forgetSession(): void {
-  forgetSignup();
+/** Everything fetched for a user is dropped; the tenant's branding is not the user's. */
+export function forgetFetched(): void {
   queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'branding' });
 }
+
+/** Everything fetched or kept for a user is dropped. */
+export function forgetSession(): void {
+  forgetSignup();
+  forgetFetched();
+}
+
+/**
+ * The visitor signs in on these pages themselves and goes on there. `/login` leads to the picker,
+ * which knows nothing of a signup until its workspace is made, also when it is paid. What the form
+ * kept stays for the user it names.
+ */
+const SIGN_IN_THERE = ['/signup', '/signup/done'];
 
 /** Toasts sit at the bottom end corner: sonner names physical corners, so it follows the language. */
 export function toastPlacement(lang: string): {
@@ -83,10 +95,12 @@ export function Root() {
   useEffect(
     () =>
       onAppEvent('unauthenticated', () => {
+        const { pathname } = router.state.location;
+        if (appHost && SIGN_IN_THERE.includes(pathname)) return forgetFetched();
         forgetSession();
-        if (router.state.location.pathname !== '/login') void router.navigate({ to: '/login' });
+        if (pathname !== '/login') void router.navigate({ to: '/login' });
       }),
-    [router],
+    [router, appHost],
   );
 
   // A change the API refused with TENANT_READ_ONLY: one toast, however many are refused at once

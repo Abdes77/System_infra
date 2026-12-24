@@ -5,9 +5,10 @@
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AuthLayout, Button, Input, Label } from '@erp/ui';
 import { type FormEvent, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
-import { api, emitAppEvent, sendCode, verifyCode } from '../../api';
+import { api, emitAppEvent } from '../../api';
 import { showSwitch } from '../login';
-import { forgetSession } from '../root';
+import { forgetFetched } from '../root';
+import { AccountForm } from './account-form';
 import type { Asked } from './asked';
 import { OfferTerms } from './offer-terms';
 import { useIdleWhenRestored } from './restored';
@@ -23,15 +24,13 @@ import {
   suggestSubdomain,
 } from './rules';
 import { type Resent, TrialCode } from './trial-code';
-import { sessionUser } from './who';
+import { mustSignIn, sessionUser } from './who';
 
-type Step = 'checking' | 'unreachable' | 'email' | 'code' | 'workspace';
+type Step = 'checking' | 'unreachable' | 'signin' | 'workspace';
 /** What follows the workspace step when there is something to read or confirm first. */
 type After = Exclude<NextStep, { step: 'pay' }> | null;
 type FieldName = 'name' | 'subdomain' | 'seats';
 type Problem =
-  | 'sendFailed'
-  | 'codeRefused'
   | 'generic'
   | 'nameRequired'
   | 'subdomainInvalid'
@@ -140,8 +139,6 @@ export function SignupPage({
   const named = Object.keys(asked).length > 0;
   const [link, setLink] = useState<Asked>(asked);
   const [step, setStep] = useState<Step>('checking');
-  const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [subdomain, setSubdomain] = useState('');
   const [subdomainEdited, setSubdomainEdited] = useState(false);
@@ -159,7 +156,6 @@ export function SignupPage({
     seats: useRef<HTMLInputElement>(null),
   };
   const submit = useRef<HTMLButtonElement>(null);
-  const emailField = useRef<HTMLInputElement>(null);
   const reading = useRef<HTMLDivElement>(null);
   const returning = useRef(false);
   /** What takes the focus when the form is back: its button, or the field that was refused. */
@@ -224,7 +220,7 @@ export function SignupPage({
       if (yes) return enter(user);
       // Nobody is signed in: a copy kept in this tab is not shown. It stays until somebody is, for
       // the session of the one who paid may have ended meanwhile; `readAsked` gives it to nobody else.
-      setStep(yes === null ? 'unreachable' : 'email');
+      setStep(yes === null ? 'unreachable' : 'signin');
     });
   }, [enter]);
   useEffect(check, [check]);
@@ -255,9 +251,11 @@ export function SignupPage({
     };
   });
 
-  // The focus follows: to the terms or the message when they appear, back to the button after.
+  // The focus follows: to the terms or the message when they appear, back to the button after, and
+  // into the form when the visitor signed in on this page.
   const afterStep = after?.step;
   useEffect(() => {
+    if (step !== 'workspace') return;
     if (afterStep) {
       returning.current = true;
       reading.current?.focus();
@@ -266,40 +264,32 @@ export function SignupPage({
       returnTo.current.current?.focus();
       returnTo.current = submit;
     }
-  }, [afterStep]);
+  }, [step, afterStep]);
 
   // The button is disabled while `start` runs, which drops its focus: a refusal gives it back.
   useEffect(() => {
     if (problem && !busy && document.activeElement === document.body) {
-      (submit.current ?? emailField.current)?.focus();
+      submit.current?.focus();
     }
   }, [problem, busy]);
 
   const liveProblem = subdomain === '' ? null : subdomainProblem(subdomain);
 
-  async function submitAccount(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
+  /** The visitor signed in on this page: the form is theirs, or it is who it was before. */
+  async function signedInHere() {
+    // The kept copy stays: `readAsked` gives it to nobody but the user it names.
+    forgetFetched();
+    returning.current = true;
+    returnTo.current = fields.name;
     setProblem(null);
-    try {
-      if (step === 'email') {
-        if (await sendCode(email.trim())) setStep('code');
-        else setProblem('sendFailed');
-      } else if (await verifyCode(email.trim(), code.trim())) {
-        forgetSession();
-        // What the address named stays in the form: from here on it is this user's.
-        enter(await sessionUser());
-      } else {
-        setProblem('codeRefused');
-      }
-    } finally {
-      setBusy(false);
-    }
+    // What the address named stays in the form: from here on it is this user's.
+    enter(await sessionUser());
   }
 
   function refuse(found: NonNullable<Problem>, bound?: string) {
     setProblem(found);
     setLimit(bound);
+    if (found === 'signedOut') setStep('signin');
     const field = FIELD_OF[found];
     if (field) fields[field].current?.focus();
   }
@@ -330,21 +320,20 @@ export function SignupPage({
       ...(plan ? { plan } : {}),
       seats: seatCount,
     });
-    if (user === null) {
-      // The address of the one before is not for whoever signs in next.
-      setEmail('');
-      setCode('');
-      setAfter(null);
-      setStep('email');
-      throw new SignedOut();
-    }
-    const answer = await api.signup.start({
-      workspaceName: name.trim(),
-      subdomain,
-      seats: seatCount,
-      ...(wanted ? { offer: wanted } : {}),
-      ...(plan ? { planKey: plan } : {}),
-    });
+    if (user === null) throw new SignedOut();
+    const answer = await api.signup
+      .start({
+        workspaceName: name.trim(),
+        subdomain,
+        seats: seatCount,
+        ...(wanted ? { offer: wanted } : {}),
+        ...(plan ? { planKey: plan } : {}),
+      })
+      .catch((error: unknown) => {
+        // What was refused are the entries of the one before.
+        if (owner.current !== mine) throw new UserChanged();
+        throw mustSignIn(error) ? new SignedOut() : error;
+      });
     if (owner.current !== mine) throw new UserChanged();
     const next = nextStepOf(answer, wanted !== '');
     if (!next) throw new Error('signup: unexpected answer');
@@ -388,8 +377,7 @@ export function SignupPage({
       const field = FIELD_OF[found];
       if (field) returnTo.current = fields[field];
       setAfter(null);
-      setProblem(found);
-      setLimit(bound);
+      refuse(found, bound);
       return 'left';
     }
   }
@@ -437,6 +425,7 @@ export function SignupPage({
             onVerified={onVerified}
             onResend={resend}
             onBack={() => setAfter(null)}
+            onSignedOut={() => refuse('signedOut')}
           />
         );
       }
@@ -477,7 +466,12 @@ export function SignupPage({
       );
     }
     if (step === 'workspace') return workspaceForm();
-    return accountForm();
+    return (
+      <AccountForm
+        notice={problem === 'signedOut' ? t('billing:signup.signedOut') : undefined}
+        onSignedIn={signedInHere}
+      />
+    );
   }
 
   function workspaceForm() {
@@ -588,63 +582,6 @@ export function SignupPage({
         <Button type="submit" ref={submit} className="max-md:h-11" disabled={busy || off}>
           {t('billing:signup.continueToPayment')}
         </Button>
-        <LanguageSwitch appEnv={showSwitch} />
-      </form>
-    );
-  }
-
-  function accountForm() {
-    return (
-      <form onSubmit={submitAccount} className="flex flex-col gap-4">
-        {step === 'email' ? (
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="email">{t('auth:email')}</Label>
-            <Input
-              id="email"
-              ref={emailField}
-              className="max-md:h-11"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <p className="text-sm text-muted-foreground">
-              {t('auth:codeSentTo', { email: email.trim() })}
-            </p>
-            <Label htmlFor="code">{t('auth:code')}</Label>
-            <Input
-              id="code"
-              className="max-md:h-11"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              required
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-          </div>
-        )}
-        {message}
-        <Button type="submit" className="max-md:h-11" disabled={busy}>
-          {step === 'email' ? t('auth:sendCode') : t('billing:signup.verify')}
-        </Button>
-        {step === 'code' ? (
-          <Button
-            type="button"
-            variant="link"
-            className="max-md:h-11"
-            onClick={() => {
-              setStep('email');
-              setCode('');
-              setProblem(null);
-            }}
-          >
-            {t('auth:useAnotherEmail')}
-          </Button>
-        ) : null}
         <LanguageSwitch appEnv={showSwitch} />
       </form>
     );

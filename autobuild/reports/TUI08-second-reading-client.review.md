@@ -138,3 +138,75 @@ Not run: the whole client suite, `pnpm check`, `pnpm verify`, `pnpm test:a11y`. 
 - A session that ends on `/signup/done` or at the code step still leads to `/login` and then to the picker, which does not know the signup: until the workspace is made
   it says that there are no workspaces, and does not ask again by itself. The paid workspace appears there later. A way back to the page needs the sign-in page (not this step's).
 - The repairs of this second look were read by nobody else yet.
+
+# Third reading (24 December 2026)
+
+**This is more than small things.** Signing in on the page became a file of its own (`views/signup/account-form.tsx`), both signup pages use it, and
+`views/root.tsx` no longer leads them to `/login`. That touches the way to sign in on the client, so it needs one more independent look
+(CLAUDE.md); the FABLE_OWED line "TUI08S14 (page)" does not name `views/root.tsx` yet. No server, contract or frozen file changed.
+
+**Verdict:** with these repairs I found no state without a way on, except a request that never answers (see Open). The page as I found it had one
+repair of the second look that did not work in the app (1), and a paid person without a session was sent to "no workspaces" (2).
+
+## Found and repaired
+
+1. **Should. Repair 5 of the second look did nothing in the real app.** After signing in, `forgetSession()` threw the kept offer, plan and seats away just
+   before they were read. The test was green because it replaced `forgetSession` with nothing. The pages now call `forgetFetched()`; the copy names its user
+   and `readAsked` gives it to nobody else. Proven through the real router and API client.
+2. **Serious. Paid, back without a session: `/login`, then "You do not belong to a workspace yet"** (the open point). Both pages now sign in on the
+   page: `/signup/done` goes on with the same signup, the code step comes back with the same code, and "Sign out" on "not yours" shows the sign-in there.
+3. **Should. "Send code" and "Continue" without a network said nothing.** The error was not caught. Now "could not be sent" / "Something went wrong".
+4. **Should. A's payment page stayed for B on `/signup/done`** (a refused trial). It is asked for again when the tab is looked at again; paid
+   meanwhile, it goes away too.
+5. **Small. Two crossings on `/signup`:** a refusal of A's entries ("subdomain taken") was said to B; a code sent late took the form away again and showed A's address.
+6. **Small. Focus:** it was lost after "Send code", after a refused code and after signing in. It now goes to the field that comes next.
+
+## 1. States
+
+| State | Leads to |
+|---|---|
+| asked (checking) | form; sign-in; no answer: "Try again" |
+| sign-in: email, code | form, code step or `/signup/done` for the same user; empty form for another; "Use another email" for a new code |
+| form | payment, terms, code step; refusal at its field; session ended: sign-in, entries kept; other person: empty form |
+| terms or offer gone | payment page, or back to the entries |
+| code step | done; new code; back to the entries; session ended: sign-in, then the same step |
+| self-signup off | final, and said |
+| done: waiting, processing, setting up | workspace; keeps asking; no answer: "Try again", never a second signup |
+| done: refused trial | payment page; refused plan or seats: back to the signup |
+| done: not yours | "Sign out", then the sign-in on the page |
+| done: nobody signed in | sign-in on the page, or signed in again in another tab |
+
+## 2. Who is signed in: left as it is
+
+I took the question counter out and used the comparison with the owner alone. All tests were green, but a late answer about B, who was signed in only for
+a while, then emptied A's form. The counter is back, with two tests for what it guards. `signedIn` and `sessionUser` are also two questions: whether the API accepts
+the session, and whose it is. Simpler now: the email and code left `signup.tsx` and are gone with their form, so nothing has to empty them.
+
+## 3. How often
+
+Not measured. A session lasts 30 days (READ), so it seldom ends during a payment. More likely is a phone whose bank app opens the way back in another
+browser, which has no session. The page asks only the signup's own user, so the address alone shows nothing.
+
+## 4. In Chromium
+
+Faked API, 1440 and 390 px, English and ar-XB, 11 views each (44), by keyboard alone except the language switch. Right to left, no sideways scrolling, controls at least
+44 px high at 390, no page error, axe: only the moderate "no level-one heading" of the shared `AuthLayout`. I looked at the pictures of nearly all 390 px views and five views at 1440.
+After signing in on `/signup/done` no field follows, so the focus is on the page; the text is an alert or a status. The last change (the sign-in on `/signup/done`
+goes away when signed in again in another tab) came after this and has component tests only.
+
+## Run
+
+- Parts taken out one by one: 21, all red at the end. Four were green first and got a case. The fake API client of
+  `signup-offer-link.test.tsx` skipped the client's interceptors, so no test there could see the way to `/login`; it runs them now.
+- One expectation changed: "Sign out" on "not yours" no longer goes to `/login` but shows the sign-in.
+- 13 test files (signup, sign-out, api limits, billing-kept, i18n and those around root, login and picker): 366 of 366. After the last change the two signup files again: green.
+  Typecheck of `apps/client` and biome ok. `pnpm check` ok, run again at the very end.
+
+Not run: `pnpm verify`, `pnpm test:e2e`, `pnpm test:a11y`, the whole client suite, a real return from Stripe or through the browser's page cache.
+
+## Open
+
+- A request that never answers keeps its button waiting until the browser gives up; no page of the client sets a time limit there.
+- `/login` and the invitation page have fault 3 too (READ); they are not this step's.
+- Who closes the tab after paying and later opens the app address still reads "no workspaces" until the workspace is made (the picker).
+- After a cancelled payment the offer, plan and seats are back, but the workspace name and subdomain must be typed again, as before.

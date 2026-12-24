@@ -1,4 +1,8 @@
-import { emitAppEvent } from '../../api';
+import { emitAppEvent, errorCode } from '../../api';
+
+/** True when the API refused a call because nobody is signed in, or must do so again. */
+export const mustSignIn = (error: unknown): boolean =>
+  ['UNAUTHENTICATED', 'SIGNIN_REQUIRED'].includes(errorCode(error) ?? '');
 
 /**
  * The id of the user whose session this browser holds: null when nobody is signed in, `undefined`
