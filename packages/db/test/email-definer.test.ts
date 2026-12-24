@@ -177,7 +177,31 @@ function callsOf(t: string, other: string, run: string): Record<string, Call[]> 
   });
   const fn = (name: string, args: string) => `select * from platform_api.${name}(${args})`;
   const uuid = '$1::pg_catalog.uuid';
+  // The functions of 0901 (API key hours, T09AS01) are in the same number block: their cases.
+  const at = (n: number) => `$${n}::pg_catalog.timestamptz`;
+  const add = fn(
+    'api_key_usage_add',
+    `${uuid}, $2::pg_catalog.uuid, ${at(3)}, $4::pg_catalog.int4, $5::pg_catalog.int4, $6`,
+  );
+  const usageOf = fn('api_key_usage_of', `${uuid}, ${at(2)}, ${at(3)}`);
+  const key = newId();
   return {
+    'platform_api.api_key_usage_add': [
+      [add, [t, key, later, 1, 0, '192.0.2.1']],
+      [add, [t, key, later, 1, 1, '192.0.2.2']],
+      [add, [t, key, '2026-12-09T10:00:01Z', 1, 0, null]],
+      [add, [t, key, later, -1, 0, null]],
+      [add, [other, key, later, 1, 0, null]],
+    ],
+    'platform_api.api_key_usage_of': [
+      [usageOf, [t, later, '2026-12-10T10:00:00Z']],
+      [usageOf, [t, later, '2027-03-01T00:00:00Z']],
+      [usageOf, [other, later, '2026-12-10T10:00:00Z']],
+    ],
+    'platform_api.api_key_usage_prune': [
+      [fn('api_key_usage_prune', uuid), [t]],
+      [fn('api_key_usage_prune', uuid), [other]],
+    ],
     'platform_api.email_domain_add': [
       [fn('email_domain_add', `${uuid}, $2, $3`), [t, d, 'resend']],
       [fn('email_domain_add', `${uuid}, $2, $3`), [t, d, 'resend']],
@@ -274,6 +298,11 @@ describe('the definer functions of track T09C, called with shadowed types', () =
         expect(outcomes, role).toContain('platform_api.email_domain_set: 22007');
         expect(outcomes, role).toContain('platform_api.email_tenant_pause: 23514');
         expect(outcomes, role).toContain('platform_api.email_tenant_info: P0001');
+        expect(outcomes, role).toContain('platform_api.api_key_usage_add: ok');
+        expect(outcomes, role).toContain('platform_api.api_key_usage_add: P0001');
+        expect(outcomes, role).toContain('platform_api.api_key_usage_of: ok');
+        expect(outcomes, role).toContain('platform_api.api_key_usage_of: P0001');
+        expect(outcomes, role).toContain('platform_api.api_key_usage_prune: ok');
         expect((await c.query(HITS))[0], `${role}\n${outcomes.join('\n')}`).toEqual(controls);
       });
     }

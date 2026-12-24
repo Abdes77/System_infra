@@ -11,12 +11,16 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { platformApi, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { strangerKey } from '../../src/routes/payments-pay.ts';
 import en from '../../src/tenant-payments/locales/en.json' with { type: 'json' };
 import { openPayment } from '../../src/tenant-payments/open.ts';
 import { preparePayment } from '../../src/tenant-payments/prepare.ts';
-import { setPaymentProviderForTests } from '../../src/tenant-payments/provider/index.ts';
+import {
+  type PaymentProvider,
+  setPaymentProviderForTests,
+} from '../../src/tenant-payments/provider/index.ts';
 import { definePaymentPurpose } from '../../src/tenant-payments/purposes.ts';
 import { type CountStranger, setPaymentSeamsForTests } from '../../src/tenant-payments/seams.ts';
 import type { PreparePaymentInput } from '../../src/tenant-payments/types.ts';
@@ -579,6 +583,41 @@ describe('Stripe fails', () => {
     expect(await stored(p)).toMatchObject({ session_id: null });
     expect(logged.join('\n')).toMatch(/\/api\/pay\/:token: request \S+: Error: stopped/);
   }
+
+  it('or the tenant is being moved: a sentence and when to try again, and nothing is asked', async () => {
+    const t = await payingTenant(rig);
+    const p = await made(t);
+    const setState = (state: string | null) =>
+      withConn('migrator', 'tenant', (c) =>
+        c.query('select hosting.set_state($1::uuid, $2::text, $3::text)', [
+          t.tenantId,
+          state,
+          state && 'gone',
+        ]),
+      );
+    await setState('moved');
+    try {
+      const { res } = await open(p.token, t.host);
+      expect(res.headers.get('retry-after')).toBe('30');
+      expect(await answerOf(res)).toEqual(says('unavailable', 503, null));
+      expect(pagesOf(p)).toHaveLength(0);
+    } finally {
+      await setState(null);
+    }
+    expect((await opened(p)).status).toBe(303);
+  });
+
+  it('or the database cannot be reached: 503 as everywhere, and the token stays inside', async () => {
+    const p = await made(shop);
+    const openCheckout = async () => {
+      const text = `connect ECONNREFUSED at /api/pay/${p.token}`;
+      throw Object.assign(new Error(text), { code: 'ECONNREFUSED', syscall: 'connect' });
+    };
+    setPaymentProviderForTests({ openCheckout } as unknown as PaymentProvider);
+    const { status, res } = await open(p.token, shop.host);
+    expect(status).toBe(503);
+    expect(await res.text()).not.toContain(p.token);
+  });
 
   it('or our database after it: the next opening gets the same page', async () => {
     const p = await made(shop);

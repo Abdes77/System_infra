@@ -1,13 +1,27 @@
-// The command of the KPIs of the public pages, the judge of KWS2 and the pure halves of the early
-// reading. What needs a browser is proven by the commands themselves, never here.
+// The command of the KPIs of the public pages, their judges, the comparison of two trees and the
+// pure halves of the early reading. What needs a browser is proven by the commands themselves,
+// never here.
 import { spawn } from 'node:child_process';
 import { EventEmitter, once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { EXAMPLE_SITES } from '../../../packages/site/src/examples/index.ts';
+import * as product from '../../../packages/site/src/index.ts';
+import { intrusions, remembering } from '../../../packages/site/test/support/read-page.ts';
 import { repoRoot } from '../lib.mjs';
+import * as kws1 from '../sites/kws1.mjs';
 import { judge, kpi, STATES } from '../sites/kws2.mjs';
+import * as kws3 from '../sites/kws3.mjs';
 import {
   endLauncher,
   firstPictureOf,
@@ -51,9 +65,10 @@ describe('choosing the files', () => {
     },
   );
 
-  it('finds KWS2 in the repository, and it says its own id', () => {
-    expect(chooseKpis(['--only', 'KWS2'], ['kws2.mjs'])).toHaveLength(1);
-    expect(kpi.id).toBe('KWS2');
+  it('finds the three in the repository, and each says its own id', () => {
+    const there = chooseKpis([], readdirSync(join(repoRoot, 'tools', 'kpi', 'sites')));
+    expect(there.map(({ id }) => id)).toEqual(expect.arrayContaining(['KWS1', 'KWS2', 'KWS3']));
+    expect([kws1.kpi.id, kpi.id, kws3.kpi.id]).toEqual(['KWS1', 'KWS2', 'KWS3']);
   });
 });
 
@@ -203,6 +218,19 @@ describe('the judge of KWS2', () => {
     });
   });
 
+  it('says for what reasons a contrast was not decided', () => {
+    const all = scans();
+    const open = result('serious', 3, 'color-contrast');
+    const why = ['bgOverlap', 'bgImage', 'bgOverlap'];
+    open.nodes = open.nodes.map((node, i) => ({
+      ...node,
+      any: [{ data: { messageKey: why[i] } }],
+    }));
+    all[0]?.incomplete.push(open);
+    expect(judged(all)).toMatchObject({ value: 0, pass: true });
+    expect(judged(all).detail).toContain('; contrast undecided for bgImage 1, bgOverlap 2; ');
+  });
+
   it('counts every element, of the lowest impact too, and names where it is', () => {
     const all = scans();
     all[4]?.violations.push(result('minor', 5));
@@ -258,6 +286,208 @@ describe('the judge of KWS2', () => {
       judge({ parts: [], groups, scans: [{ ...frame, violations }], seconds: 1, frame: true });
     expect(over([])).toMatchObject({ value: 0, pass: true });
     expect(over([result('minor')])).toMatchObject({ value: 1, pass: false });
+  });
+});
+
+describe('the judge of KWS1', () => {
+  const runs = (score = 98, lcpMs = 1500) =>
+    Array.from({ length: kws1.RUNS }, () => ({ score, lcpMs, picture: 38_000 }));
+  const weight = (html = 3000, script = 500) => ({ html, style: 4000, script });
+  const judged = (
+    measured = [{ path: '/a/', runs: runs() }],
+    weights = [{ path: '/a/', weight: weight() }],
+  ) => kws1.judge({ measured, weights });
+
+  it('passes at the targets, and names the worst page of each number', () => {
+    const { value, pass, detail, reading } = judged(
+      [
+        { path: '/a/', runs: runs(95, 900) },
+        { path: '/b/', runs: runs(99, 1800) },
+      ],
+      [
+        { path: '/a/', weight: weight(41_000, 15_000) },
+        { path: '/c/', weight: weight(10_000, 15_000) },
+      ],
+    );
+    expect(value).toEqual({ score: 95, lcpMs: 1800, bytes: 60_000, scriptBytes: 15_000 });
+    expect(pass).toBe(true);
+    expect(detail).toContain('worst score 95 on /a/ (first picture 38.0 kB)');
+    expect(detail).toContain('latest largest content 1.80 s on /b/');
+    expect(detail).toContain('heaviest of 2 pages /a/: 60000 bytes, of them script 15000');
+    expect(detail).toContain('pictures weigh 20 to 60 kB at 480 px and 60 to 150 kB at 960 px');
+    expect(reading).toBe('95 points, largest content 1.80 s, 60.0 kB with 15.0 kB script');
+  });
+
+  it.each([
+    ['94 points', judged([{ path: '/a/', runs: runs(94) }])],
+    ['1,801 ms', judged([{ path: '/a/', runs: runs(98, 1801) }])],
+    ['60,001 bytes', judged(undefined, [{ path: '/a/', weight: weight(55_501) }])],
+    ['a script of 15,001 bytes', judged(undefined, [{ path: '/a/', weight: weight(9, 15_001) }])],
+  ])('misses with %s', (_what, { pass }) => {
+    expect(pass).toBe(false);
+  });
+
+  it('misses for one page among good ones, and counts the median, not the best run', () => {
+    const good = { path: '/a/', runs: runs() };
+    expect(judged([good, { path: '/b/', runs: runs(94) }, good]).pass).toBe(false);
+    const mixed = [2000, 1700, 1900, 1750, 1850].map((lcpMs) => ({ ...runs()[0], lcpMs }));
+    expect(judged([{ path: '/a/', runs: mixed as never }]).value.lcpMs).toBe(1850);
+    const once = [2000, 1700, 1700, 1700, 2000].map((lcpMs) => ({ ...runs()[0], lcpMs }));
+    expect(judged([{ path: '/a/', runs: once as never }]).pass).toBe(true);
+  });
+
+  it('gives no reading without a page, or with fewer runs', () => {
+    expect(() => judged([])).toThrow(/no page/);
+    expect(() => judged(undefined, [])).toThrow(/no page/);
+    expect(() => judged([{ path: '/a/', runs: runs().slice(1) }])).toThrow(/4 runs, not 5/);
+  });
+
+  it('measures the front page and the heaviest other one, in the default language', () => {
+    const page = (path: string, language: string, html: number) => ({
+      page: { path },
+      language,
+      weight: weight(html),
+    });
+    const [front, about, menu] = [page('/', 'ar', 9), page('/about', 'ar', 5), page('/m', 'ar', 7)];
+    const pages = [page('/', 'en', 1), page('/m', 'en', 99), about, front, menu];
+    expect(kws1.pagesToMeasure(pages, 'ar')).toEqual([front, menu]);
+    expect(() => kws1.pagesToMeasure([about], 'ar')).toThrow(/no front page/);
+    expect(() => kws1.pagesToMeasure([front], 'ar')).toThrow(/no second page/);
+  });
+});
+
+describe('the judge of KWS3', () => {
+  const found = {
+    documents: 10_000,
+    exceptions: 0,
+    intrusions: 0,
+    refused: 0,
+    pages: 9_900,
+    compared: 200,
+    parts: { hero: 200, text: 4_000 } as Record<string, number>,
+    seconds: 61.4,
+  };
+
+  it('passes when nothing was found, and says how often each part was rendered', () => {
+    expect(kws3.judge(found)).toEqual({
+      value: { documents: 10_000, exceptions: 0, intrusions: 0 },
+      pass: true,
+      reading: '10000 documents, 0 exceptions, 0 intrusions',
+      detail:
+        '8000 hostile documents, 0 of them refused, and 2000 broken ones; 9900 pages read, 200 of them in Chromium too; parts by pages: hero 200, text 4000; 61 s',
+    });
+  });
+
+  it.each([
+    ['one intrusion', { intrusions: 1 }],
+    ['one exception', { exceptions: 1 }],
+    ['a hostile document that was refused', { refused: 1 }],
+    ['a part that was never rendered', { parts: { hero: 0, text: 4_000 } }],
+    ['a part that was rendered too rarely', { parts: { hero: 199, text: 4_000 } }],
+    ['a document too few', { documents: 9_999 }],
+    ['a page too few in the browser', { compared: 199 }],
+  ])('misses with %s', (_what, change) => {
+    expect(kws3.judge({ ...found, ...change }).pass).toBe(false);
+  });
+
+  it('names a part that is too rare, and gives no reading without a part', () => {
+    const { detail } = kws3.judge({ ...found, parts: { hero: 0, text: 4_000 } });
+    expect(detail).toContain('in fewer than 200 pages: hero');
+    expect(() => kws3.judge({ ...found, parts: {} })).toThrow(/^no part/);
+  });
+
+  it('is for 10,000 documents, 200 of them in the browser', () => {
+    expect(kws3.COUNTS).toEqual({ hostile: 8_000, broken: 2_000, inBrowser: 200 });
+  });
+});
+
+describe('the eyes of KWS3', () => {
+  const [example] = EXAMPLE_SITES;
+  if (example === undefined) throw new Error('no example');
+  const { doc } = example;
+  const own = (path: string) => `/_s/${path}`;
+  const raw: product.SiteBase = {
+    style: own('site.css'),
+    script: own('site.js'),
+    chatScript: null,
+    version: 'v',
+    image: (id, width) => own(`image/${id}/${width}`),
+    page: (key, language) => `https://site.example.com/${language}/${key}`,
+    own,
+    preview: false,
+    footerSlot: null,
+  };
+  const read = (planted: string) => {
+    const base = remembering(raw);
+    const twin = product.renderPage({ doc, pageKey: 'home', language: 'sv', data: {}, base });
+    const html = twin.replace('</main>', `${planted}</main>`);
+    return intrusions(html, { base, doc, data: {}, twin }).map(({ kind }) => kind);
+  };
+
+  it('the reader finds what is planted, and nothing in an honest page', () => {
+    expect(read('')).toEqual([]);
+    expect(read('<p onclick="zq7()">a</p>')).toEqual(['handler', 'mark', 'skeleton']);
+    expect(read('<img src="//zq7.example.com/x" alt="">')).toEqual(['address', 'skeleton']);
+  });
+
+  it('a page becomes a line for each element, comment and declaration', () => {
+    const page = '<!DOCTYPE html><html><body><p b="2" A="1&amp;">x<!--c--></p><br></body></html>';
+    expect(kws3.treeRead(page)).toEqual([
+      '[0,"!doctype html"]',
+      '[0,"html"]',
+      '[1,"body"]',
+      '[2,"p","a","1&","b","2"]',
+      '[3,"comment","c"]',
+      '[2,"br"]',
+    ]);
+  });
+
+  it.each([
+    ['another element', '<p>a</p>', '<b>a</b>', 'line 0'],
+    ['an element more', '<p>a</p>', '<p>a</p><b></b>', 'read nothing'],
+    ['an element less', '<p>a</p><b></b>', '<p>a</p>', 'built nothing'],
+    ['another nesting', '<p><b></b></p>', '<p></p><b></b>', 'line 1'],
+    ['the name of an attribute', '<p title="x">a</p>', '<p onclick="x">a</p>', 'onclick'],
+    ['an address', '<a href="/a">a</a>', '<a href="/b">a</a>', '/b'],
+    ['a comment', '<p>a</p>', '<!--a--><p>a</p>', 'comment'],
+  ])('the comparison finds %s', (_what, one, other, says) => {
+    const [read, built] = [kws3.treeRead(one), kws3.treeRead(other)];
+    expect(kws3.firstDifference(read, built)).toContain(says);
+    expect(kws3.firstDifference(read, [...read])).toBeNull();
+  });
+
+  it('a style sheet is one of an honest design in other colours, or it is reported', () => {
+    const wrong = kws3.sheetReader(product);
+    const colors = product.designFrom({ main: '#0a7f3c', accent: '#c02', dark: true });
+    const design = { ...doc.design, colors };
+    const css = product.siteCss(design);
+    expect(wrong(css)).toEqual([]);
+    expect(wrong(product.siteCss(null as never))).toEqual([]);
+    for (const bad of [
+      css.replace(colors.main, 'red'),
+      css.replace(colors.main, `${colors.main};--x:1`),
+      css.replace(':root{', ':root{--more:1;'),
+      css.replace('color-scheme:dark', 'color-scheme:none'),
+      `${css}p{color:red}`,
+      `p{color:red}${css}`,
+      css.replace('--radius:', '--radius:1px'),
+      '',
+    ]) {
+      expect(wrong(bad)).toContain('no sheet of an honest design');
+    }
+    expect(wrong(`${css}p{background:url(//a.example.com)}`)).toContain('fetches //a.example.com');
+    expect(wrong(`${css}</style>`)).toContain('holds <');
+  });
+
+  it('names every page and language a caller can ask for, whatever the document is', () => {
+    const pages = [{ key: 'a' }, null, { key: 7 }, 'x', { key: 'b' }];
+    expect(kws3.choices({ pages, languages: ['en', 3, 'ar'] } as never)).toEqual({
+      keys: ['a', 'b'],
+      languages: ['en', 'ar'],
+    });
+    for (const broken of [null, {}, { pages: 7, languages: 'en' }]) {
+      expect(kws3.choices(broken as never)).toEqual({ keys: [], languages: [] });
+    }
   });
 });
 
@@ -355,6 +585,28 @@ describe('the server', () => {
       expect(pages[0]?.weight.html).toBeLessThan(200);
     });
     await expect(fetch(origin)).rejects.toThrow();
+  });
+
+  it('puts up a page that was rendered elsewhere, as it is, with what it needs', async () => {
+    writeFileSync(join(root, 'a.woff2'), 'font');
+    await running(async (defer: (end: () => unknown) => void) => {
+      const server = await startServer(defer, { root, site, browser: drawing(photo) } as never);
+      const base = server.baseOf('d', (page: string, language: string) => `/${language}/${page}`);
+      expect(base.page('home', 'en')).toBe(`${server.origin}/d/en/home`);
+      const url = await server.show({
+        base,
+        design: {},
+        images: [['p', 1.5]],
+        path: '/d/',
+        html: '<b>as it is',
+      } as never);
+      const page = await fetch(url);
+      expect(await page.text()).toBe('<b>as it is');
+      expect(page.headers.get('content-security-policy')).toBe(HEADERS['content-security-policy']);
+      for (const path of [base.style, base.script, base.own('fonts/a.woff2'), base.image('p', 9)]) {
+        expect([path, (await fetch(server.origin + path)).status]).toEqual([path, 200]);
+      }
+    });
   });
 
   it('refuses a picture lighter than a photograph', async () => {

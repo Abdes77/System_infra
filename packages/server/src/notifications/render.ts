@@ -175,6 +175,20 @@ export function renderWithAccess(
   return { title, body, hasRecord: readable };
 }
 
+/** `rendered` with the kind's `bodyDetail`, for a reader who may read the notification's record. */
+async function withDetail(
+  row: RenderRow,
+  rendered: RenderedNotification,
+  tenantId: string,
+  store: RecordStore,
+): Promise<RenderedNotification> {
+  const detail = rendered.hasRecord
+    ? await getKind(row.kind)?.bodyDetail?.(row.subject, tenantId, store)
+    : null;
+  if (!detail) return rendered;
+  return { ...rendered, body: rendered.body === null ? detail : `${rendered.body} ${detail}` };
+}
+
 /** Whether `error` says the reader's schema has no such record type. */
 const unknownType = (error: unknown): boolean => error instanceof NotFoundError;
 
@@ -206,20 +220,23 @@ async function accessOf(
 
 /**
  * The text of one notification for the reader whose record store is `store`, in `locale`, with
- * actor names from `names` (user id to name, the people lookup).
+ * actor names from `names` (user id to name, the people lookup). With `tenantId`, a kind's
+ * `bodyDetail` is added.
  */
 export async function renderNotification(
   row: RenderRow,
   store: RecordStore,
   locale: string,
   names: ReadonlyMap<string, string>,
+  tenantId?: string,
 ): Promise<RenderedNotification> {
   let access: RecordAccess | undefined;
   if (row.typeId !== null && row.recordId !== null) {
     const found = await accessOf(store, row.typeId, [row.recordId]);
     access = found.get(row.recordId) ?? { readable: false, label: '' };
   }
-  return renderWithAccess(row, access, locale, names);
+  const rendered = renderWithAccess(row, access, locale, names);
+  return tenantId === undefined ? rendered : withDetail(row, rendered, tenantId, store);
 }
 
 export interface RenderedItem extends RenderedNotification {
@@ -255,17 +272,19 @@ export async function renderMany(
     for (const p of people) names.set(p.id, p.name);
   }
 
-  return rows.map((row) => {
+  const items = rows.map((row) => {
     const found =
       row.typeId !== null && row.recordId !== null
         ? (access.get(row.typeId)?.get(row.recordId) ?? { readable: false, label: '' })
         : undefined;
-    const rendered = renderWithAccess(row, found, locale, names);
-    return {
-      ...rendered,
-      actor: row.actorUserId
-        ? { id: row.actorUserId, name: names.get(row.actorUserId) ?? '' }
-        : null,
-    };
+    const actor = row.actorUserId
+      ? { id: row.actorUserId, name: names.get(row.actorUserId) ?? '' }
+      : null;
+    return { row, actor, rendered: renderWithAccess(row, found, locale, names) };
   });
+  const out: RenderedItem[] = [];
+  for (const { row, actor, rendered } of items) {
+    out.push({ ...(await withDetail(row, rendered, tenantId, store)), actor });
+  }
+  return out;
 }

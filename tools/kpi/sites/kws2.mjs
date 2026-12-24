@@ -11,7 +11,8 @@
 //   `color-contrast-enhanced` (7:1, level AAA; our colours promise 4.5:1, level AA) and the rules
 //   axe-core itself calls deprecated.
 // - Value: the elements axe names, counted once for each rule and state of a page. Target 0. What
-//   axe cannot decide (`incomplete`) is counted by rule in the detail and does not fail.
+//   axe cannot decide (`incomplete`) is counted by rule in the detail and does not fail; that of
+//   `color-contrast` also by the reason axe gives.
 // - It never passes when a part or a variant was not visited: every variant must be on a page, with
 //   a height, in each design, language and state, and no section may be missing that its page
 //   names. Without any part there is no reading at all.
@@ -48,6 +49,13 @@ const LANGUAGES = ['en', 'ar'];
 // ---------- the judge ----------
 
 const elements = (results) => results.reduce((sum, { nodes }) => sum + nodes.length, 0);
+
+/** Counts by name, in the order of the names: `a 1, b 3`. */
+const listed = (counts) =>
+  [...counts]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([name, count]) => `${name} ${count}`)
+    .join(', ');
 
 function mustHaveParts(parts) {
   if (parts.length === 0) throw new Error('no part: `PARTS` of packages/site is empty');
@@ -92,6 +100,8 @@ export function judge({ parts, groups, scans, seconds, frame = false }) {
   const missing = faults.length;
   let value = 0;
   const undecided = new Map();
+  const reasons = new Map();
+  const count = (counts, name, more) => counts.set(name, (counts.get(name) ?? 0) + more);
   for (const { address, state, violations, incomplete } of scans) {
     value += elements(violations);
     for (const { id, impact, help, nodes } of violations) {
@@ -102,18 +112,22 @@ export function judge({ parts, groups, scans, seconds, frame = false }) {
       faults.push(`[${impact}] ${id}: ${help}: ${address}, ${state}${where.join('')}${more}`);
     }
     for (const result of incomplete) {
-      undecided.set(result.id, (undecided.get(result.id) ?? 0) + result.nodes.length);
+      count(undecided, result.id, result.nodes.length);
+      if (result.id !== 'color-contrast') continue;
+      for (const { any = [] } of result.nodes) {
+        for (const { data } of any) if (data?.messageKey) count(reasons, data.messageKey, 1);
+      }
     }
   }
   const pages = new Set(scans.map(({ address }) => address)).size;
   const variants = parts.reduce((sum, part) => sum + part.variants.length, 0);
-  const open = [...undecided].sort(([a], [b]) => (a < b ? -1 : 1));
+  const open = [...undecided.values()].reduce((sum, some) => sum + some, 0);
   const detail = [
     `${pages} pages, each at 390 px, with the menu open and at 1,280 px`,
     frame ? 'the frame alone' : `${parts.length} parts, ${variants} variants`,
     ...(missing > 0 ? [`${missing} times a part, a variant or a section was not visited`] : []),
-    `incomplete ${open.reduce((sum, [, count]) => sum + count, 0)}` +
-      (open.length > 0 ? ` (${open.map(([id, count]) => `${id} ${count}`).join(', ')})` : ''),
+    `incomplete ${open}${open > 0 ? ` (${listed(undecided)})` : ''}`,
+    ...(reasons.size > 0 ? [`contrast undecided for ${listed(reasons)}`] : []),
     `${Math.round(seconds)} s`,
   ].join('; ');
   const reading = `${value} violations on ${pages} pages`;

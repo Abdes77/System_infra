@@ -71,7 +71,9 @@ alone what to start, and their decisions never collide.
 - Every track has a **home** chain: chain B the tracks the owner gave it on 17 December 2026,
   chain C accounting (parts 14 to 18), chain D part 40, chain E part 41, chain A the rest. Of the
   owner's plan of 22 December 2026 (`docs/plan/OWNER_PLAN_2026-12-22.md`): parts 42 and 47 chain B,
-  parts 43 and 46 chain A, parts 39 and 44 chain E, part 45 chain D. A new part's home is the chain that
+  parts 43 and 46 chain A, parts 39 and 44 chain E, part 45 chain D. Of the plan of 23 December 2026
+  (`docs/plan/OWNER_PLAN_2026-12-23.md`): parts 48, 52, 56 and 58 chain A, parts 49, 53, 55 and 57
+  chain C, parts 50, 51 and 54 chain D. A new part's home is the chain that
   designs it. The home says who builds a track first, not who builds it at all.
 - **What to start** is what `node autobuild/coord.mjs next --chain <c>` prints, from the top:
   what another chain waits for; work an away chain left at least half done; the chain's own free
@@ -354,8 +356,14 @@ figures. It needs no chain and changes nothing.
   before its weekly reset on Tuesday 16:00 GMT.
 - **No account runs out of Fable usage** (section 13).
 
-- **No part comes first** (the owner, 22 December 2026: "just do everything at once [...] regardless
-  of what gets built first"). `priority` in the catalog only breaks a tie between two free tracks.
+- **The order of starting** (the owner, 23 December 2026, order 75 of the board: "this is the new
+  priority order: Missing screens / getting customers / AI / dealership and industries / money /
+  the rest"; it replaces "no part comes first" of 22 December). Nothing that runs is stopped or
+  moved; the order decides only which track takes a place that becomes free. It is the
+  `priority` of the catalog: 1 the missing screens (part 59); 2 getting customers (parts 41, 45,
+  39, 58); 3 AI (parts 46, 43, 44, 13); 4 industries (parts 48 to 57); 5 money (parts 14 to
+  18); 6 the rest. No place stays idle waiting for a higher group: when nothing of a higher
+  group is free, the next group's free track starts.
 
 ## 13. Which model does what
 

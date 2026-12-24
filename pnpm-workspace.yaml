@@ -101,6 +101,10 @@ catalog:
   "imapkit": 5.3.2
   "smtp-server": 3.21.7
   "libphonenumber-js": 1.13.17
+  # Zone offsets, UTC parsing context and string likeness of @erp/intake (TIMPKS01; all MIT).
+  "@date-fns/tz": 1.5.0
+  "@date-fns/utc": 2.1.1
+  leven: 4.1.0
   "simple-statistics": 8.0.0
   # The sum the browser solves at the door of the websites (TWS18S02; MIT, no dependencies).
   "altcha-lib": 2.10.0
@@ -109,10 +113,27 @@ catalog:
   "@jsquash/png": 3.1.1
   "@jsquash/resize": 2.1.1
   "@jsquash/webp": 1.5.0
+  # Readers of customer files, packages/intake-files (part 40, TIMPRS01; all MIT).
+  chardet: 2.2.0
+  iconv-lite: 0.7.3
+  # What an Excel number format shows: a date, elapsed time or a number (TIMPRS04; MIT).
+  numfmt: 4.1.5
+  papaparse: 5.7.1
+  read-excel-file: 9.3.25
+  saxen: 11.2.0
+  yauzl: 3.4.0
+  "@types/papaparse": 5.5.2
+  "@types/yauzl": 3.4.0
+  "fast-check": 5.0.1
   # Bundles the hosted function of each app (tools/build/functions.mjs, TDEPS01; MIT).
   esbuild: 0.28.2
   # Vercel's own route merging, used by tools/build/test to emulate `vercel build` (TDEPS01; Apache-2.0).
   "@vercel/routing-utils": 6.6.1
+  # Company sign-on (T12ES01, design part 12 2.16; MIT): the OIDC relying party, the SAML
+  # service provider, and the XML signer of the SAML stand-in tools/idp-mock/saml.mjs (development only).
+  "openid-client": 6.9.1
+  "@node-saml/node-saml": 5.2.0
+  "xml-crypto": 6.4.0
 
 onlyBuiltDependencies:
   - esbuild
@@ -132,6 +153,16 @@ patchedDependencies:
   "@chevrotain/utils@13.2.0": patches/@chevrotain__utils@13.2.0.patch
   better-auth@1.7.29: patches/better-auth@1.7.29.patch
   react-email@6.11.19: patches/react-email@6.11.19.patch
+
+# xml2js (a dependency of @node-saml/node-saml, T12ES01) takes any sax >= 0.6.0; sax 1.4.3 and later
+# are BlueOak-1.0.0, a licence outside SPEC section 4 for production code. 1.4.1 is the last ISC
+# release and has every feature xml2js uses.
+overrides:
+  "xml2js>sax": 1.4.1
+  # read-excel-file (@erp/intake-files) brings graceful-fs through unzipper-esm. Its release 4.2.12
+  # changed its licence to BlueOak-1.0.0, which SPEC section 4 does not allow in production; 4.2.11 is
+  # ISC. Development tools keep 4.2.12 (TIMPRS01, docs/DECISIONS.md).
+  "unzipper-esm>graceful-fs": 4.2.11
 
 # vite-plugin-pwa lists workbox-build as a peer. The service worker of apps/client (src/pwa/sw.ts)
 # is written without Workbox and its manifest is injected by vite.config.ts, so the peer is not

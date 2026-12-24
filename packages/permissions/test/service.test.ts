@@ -564,3 +564,43 @@ describe('buildServicePolicy with link rules (§2.11; design part 12, 2.10)', ()
     expect(broken.types[T]?.read).toEqual({ allow: false });
   });
 });
+
+describe('buildServicePolicy rewrites named actions like the four (§2.11; design part 12, 2.14)', () => {
+  it('rewrites each key, keeps `export` absent as `read`, refuses a refused condition', () => {
+    const policy = buildServicePolicy([
+      roleOf(1, {
+        [T]: {
+          read: OWN_RULE,
+          actions: {
+            approve: { allow: true, when: expr({ op: 'and', args: [todo, own] }) },
+            post: { allow: true, when: 'x' } as never,
+          },
+        },
+      }),
+    ]);
+    expect(policy.types[T]?.actions).toEqual({
+      approve: { allow: true, when: expr({ op: 'and', args: [todo, NEVER] }) },
+      export: { allow: true, when: expr(NEVER) },
+      post: { allow: false },
+    });
+    const exporting = buildServicePolicy([
+      roleOf(1, {
+        [T]: {
+          read: { allow: true },
+          actions: {
+            export: {
+              allow: true,
+              when: expr({ op: 'in', left: { field: 'ownerId' }, right: [{ var: 'user.groups' }] }),
+            },
+          },
+        },
+      }),
+    ]);
+    expect(exporting.types[T]?.actions?.export).toEqual({ allow: true, when: expr(NEVER) });
+    // A malformed map is kept as it is and gives nothing.
+    const malformed = buildServicePolicy([
+      roleOf(1, { [T]: { read: { allow: true }, actions: [] as never } }),
+    ]);
+    expect(malformed.types[T]?.actions).toEqual({ export: { allow: false } });
+  });
+});

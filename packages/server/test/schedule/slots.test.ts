@@ -32,6 +32,7 @@ async function slots(input: { from?: Date; days?: number; now?: Date } = {}) {
     bindings,
     settings,
     now: input.now ?? NOW,
+    calendarBusy: [],
     ...(input.from ? { from: input.from } : {}),
     ...(input.days !== undefined ? { days: input.days } : {}),
   });

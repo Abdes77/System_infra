@@ -10,12 +10,13 @@
 // the address: `privatePathStage` gives every answer its headers, and a log line or a reported
 // error names the route by its pattern (`PAY_ROUTE`), never the token, the address or the page.
 import { createHmac, hkdfSync } from 'node:crypto';
-import { TenantBusyError } from '@erp/db';
+import { isDbUnavailable, TenantBusyError } from '@erp/db';
 import { scrubError } from '../adapters/scrub.ts';
 import { authSecret } from '../auth/instance.ts';
 import { platformAppHost, resolveWorkspace } from '../domain.ts';
 import { clientIp } from '../middleware/client-ip.ts';
 import { fail } from '../middleware/errors.ts';
+import { hostingRefusal } from '../middleware/hosting.ts';
 import { addressKey } from '../middleware/route-limiter.ts';
 import type { WindowRule } from '../sites/door/index.ts';
 import { openPayment, PAY_ROUTE } from '../tenant-payments/open.ts';
@@ -85,12 +86,19 @@ async function refusedSender(
   }
 }
 
-/** The error as it is reported: under the route's pattern, with the frames of its own stack. */
+/**
+ * The error as it is reported: under the route's pattern, with the frames of its own stack. A
+ * connection failure of the database stays one, so that the app answers it as everywhere (503).
+ */
 function namedError(error: unknown, withoutToken: (text: string) => string): Error {
   const message = error instanceof Error ? error.message : String(error);
   const named = new Error(`${PAY_ROUTE}: ${withoutToken(message)}`);
   const frames = error instanceof Error ? error.stack?.match(/^\s+at .+$/gm) : null;
   if (frames) named.stack = [`${named.name}: ${named.message}`, ...frames].join('\n');
+  if (isDbUnavailable(error)) {
+    const { code, syscall, severity } = error as Record<'code' | 'syscall' | 'severity', unknown>;
+    Object.assign(named, { code, syscall, severity });
+  }
   return named;
 }
 
@@ -131,11 +139,17 @@ export const paymentsPayRoute: RouteModule = {
           const { retryAfterSeconds: retryAfter } = error;
           return page({ why: 'busy', status: 429, cancelUrl: null, retryAfter });
         }
+        // The tenant's database is being moved or restored: the same address works later.
+        const moving = hostingRefusal(error);
+        if (moving !== null) {
+          const { retryAfterSeconds: retryAfter } = moving;
+          return page({ why: 'unavailable', status: 503, cancelUrl: null, retryAfter });
+        }
         // Nothing below is given the token except to hash it; this holds should that change.
         const withoutToken = (text: string) =>
           isPayToken(token) ? text.replaceAll(token, ':token') : text;
         console.error(`${PAY_ROUTE}: request ${requestId}: ${withoutToken(scrubError(error))}`);
-        // The app answers 500 and reports it.
+        // The app answers 500, or 503 for a lost database, and reports it.
         throw namedError(error, withoutToken);
       }
     });

@@ -165,7 +165,13 @@ async function sendTo(ctx: JobContext, row: ClaimedRow): Promise<EmailResult> {
       names.set(p.id, p.name);
     }
   }
-  const rendered = await renderNotification(row, recipient.store, recipient.locale, names);
+  const rendered = await renderNotification(
+    row,
+    recipient.store,
+    recipient.locale,
+    names,
+    ctx.tenantId,
+  );
   try {
     const link = await tenantLink(ctx.tenantId, `/inbox?n=${encodeURIComponent(row.id)}`);
     const settingsLink = await tenantLink(ctx.tenantId, '/settings/notifications');

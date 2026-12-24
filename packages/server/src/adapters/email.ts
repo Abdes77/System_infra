@@ -84,6 +84,11 @@ export interface StoredEmail extends EmailContent {
 
 const DEFAULT_FROM = 'onboarding@resend.dev';
 
+/** The sender of platform mail: EMAIL_FROM (`Name <address>` or an address), else the default. */
+export function platformFrom(): string {
+  return process.env.EMAIL_FROM || DEFAULT_FROM;
+}
+
 const inboxDir = (): string => process.env.FAKE_INBOX_DIR || '.tmp/inbox';
 
 /** Whether an email can leave this process: a Resend key or a fake inbox. */
@@ -135,7 +140,7 @@ async function deliver(
 ): Promise<{ providerId: string | null; repeated: boolean }> {
   try {
     const { providerId, repeated } = await emailProvider().send({
-      from: process.env.EMAIL_FROM || DEFAULT_FROM,
+      from: platformFrom(),
       to: message.to,
       ...(message.replyTo ? { replyTo: message.replyTo } : {}),
       subject: message.subject,
@@ -209,6 +214,13 @@ export async function readFakeInboxSince(to: string, since: number): Promise<Sto
   return readInbox(to, (name) => !(writtenAt(name) < since));
 }
 
+/**
+ * The address of every message this process has read, by path: a message is written once, under a name
+ * of its own, so the next read opens only the new ones and those of its own address. Without it each
+ * read opens the mail of every test of the run, seconds late in a full one.
+ */
+const addressees = new Map<string, string>();
+
 async function readInbox(to: string, wanted: (name: string) => boolean): Promise<StoredEmail[]> {
   const dir = inboxDir();
   let names: string[];
@@ -218,18 +230,22 @@ async function readInbox(to: string, wanted: (name: string) => boolean): Promise
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;
   }
+  const address = to.toLowerCase();
   const out: StoredEmail[] = [];
   for (const name of names) {
+    const path = join(dir, name);
+    if ((addressees.get(path) ?? address) !== address) continue;
     let content: string;
     try {
-      content = await readFile(join(dir, name), 'utf8');
+      content = await readFile(path, 'utf8');
     } catch (error) {
       // Another test run's prune of old messages removed it after the listing.
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
       throw error;
     }
     const message = stored(JSON.parse(content) as Record<string, unknown>);
-    if (message.to.toLowerCase() === to.toLowerCase()) out.push(message);
+    addressees.set(path, message.to.toLowerCase());
+    if (message.to.toLowerCase() === address) out.push(message);
   }
   return out.sort((a, b) => a.sentAt.localeCompare(b.sentAt));
 }
