@@ -29,3 +29,8 @@ What the four failures on an answer mean (read from the logs, not proven by a ru
 - **The leftover tenants are not the reason here:** `erp_test` held 22 tenants and 1,854 outbox rows after run 3, before any clean-up, and the project's tool found nothing to delete.
 - **The machine:** 4 CPUs, Intel Xeon 2.10 GHz; `node` adding 3e9 numbers in one loop, after run 4 with nothing of ours running: 23.1, 24.8 and 26.0 s (load average 2.0 and falling from the run). PostgreSQL's settings are those of the container; none was changed.
 - In all: 1 green of 4 full runs on one tree. The step is closed on run 4; the three red ones stay on record.
+
+## The review of S05: full run R1
+
+- **R1**, by the reviewer on the final code of the review, 19:13 to 20:11 UTC: **exit 1**; 84,274 passed, 1 failed: `packages/server/test/inbox/ai/kpi.test.ts` KINB9, on **an answer**: 4 of 10 `again` outcomes (limit 5 s and p95 8 s not the reason). Alone, once, right after: green. The step touches nothing that test runs. Local databases vacuumed before the run.
+- By the keeper's rule of 24 December (red only in untouched files, green alone: once more): R2, below.

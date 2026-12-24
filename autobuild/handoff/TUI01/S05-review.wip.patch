@@ -1,0 +1,420 @@
+diff --git a/apps/client/src/views/ask-panel.tsx b/apps/client/src/views/ask-panel.tsx
+index d2ca75c27..755dda0fc 100644
+--- a/apps/client/src/views/ask-panel.tsx
++++ b/apps/client/src/views/ask-panel.tsx
+@@ -6,11 +6,18 @@ import { BlockBoundary, type BlockRegistry, loadBlock } from '@erp/blocks';
+ import type { BlockNode } from '@erp/config';
+ import { useTranslation } from '@erp/i18n';
+ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@erp/ui';
+-import { useEffect, useState } from 'react';
++import { useCallback, useEffect, useState } from 'react';
+ import { createPortal } from 'react-dom';
+ 
+ const CHAT: BlockNode = { id: 'ask', type: 'chat', v: 1, settings: {} };
+ 
++/** Brings the newest message to the top of the panel, as far as it goes: it is read from its start. */
++function showNewest(home: HTMLElement): void {
++  const newest = [...home.querySelectorAll('[data-role]')].at(-1);
++  // A test's document cannot scroll.
++  newest?.scrollIntoView?.({ block: 'start' });
++}
++
+ export interface AskPanelProps {
+   registry: BlockRegistry;
+   open: boolean;
+@@ -49,6 +56,27 @@ export function AskPanel({ registry, open, onClose }: AskPanelProps) {
+   };
+   // Only when the chat has just been drawn.
+   useEffect(() => void (chat && focusInput()), [chat]);
++  // Under a long conversation a new message would arrive out of sight, below the input.
++  useEffect(() => {
++    let count = 0;
++    const watch = new MutationObserver(() => {
++      const now = home.querySelectorAll('[data-role]').length;
++      if (now > count) showNewest(home);
++      count = now;
++    });
++    watch.observe(home, { childList: true, subtree: true });
++    return () => watch.disconnect();
++  }, [home]);
++  // One function for as long as the panel lives: a new one at each drawing would take the chat out
++  // and put it in again, and the input would lose the focus while somebody types.
++  const holdChat = useCallback(
++    (element: HTMLElement | null) => {
++      if (!element) return;
++      element.append(home);
++      showNewest(home);
++    },
++    [home],
++  );
+   return (
+     <>
+       {chat ? createPortal(<BlockBoundary registry={registry} node={chat} />, home) : null}
+@@ -63,7 +91,7 @@ export function AskPanel({ registry, open, onClose }: AskPanelProps) {
+           closeLabel={t('common:close')}
+           aria-describedby={undefined}
+           data-ask-panel=""
+-          className="w-full overflow-y-auto sm:max-w-md"
++          className="w-full gap-0 sm:max-w-md"
+           onOpenAutoFocus={(event) => {
+             if (focusInput()) event.preventDefault();
+           }}
+@@ -84,7 +112,8 @@ export function AskPanel({ registry, open, onClose }: AskPanelProps) {
+               {t('common:loading')}
+             </p>
+           )}
+-          <div ref={(element) => element?.append(home)} />
++          {/* Only the chat scrolls: the title and the close button stay in sight. */}
++          <div ref={holdChat} data-slot="ask-chat" className="min-h-0 flex-1 overflow-y-auto" />
+         </SheetContent>
+       </Sheet>
+     </>
+diff --git a/apps/client/test/shell-entries.test.tsx b/apps/client/test/shell-entries.test.tsx
+index 8a091c3a3..a1a3395d5 100644
+--- a/apps/client/test/shell-entries.test.tsx
++++ b/apps/client/test/shell-entries.test.tsx
+@@ -381,6 +381,38 @@ describe('the "Ask" button', () => {
+     expect(fake.counts['ai.ask']).toBe(1);
+   });
+ 
++  it('leaves the focus in the input when the shell is drawn again', async () => {
++    fake.me = withAsk();
++    const app = await mountApp('/');
++    await press(askButton(app.host));
++    await until(() => expect(input()).not.toBeNull());
++    await until(() => expect(document.activeElement).toBe(input()));
++    const typing = input();
++    const moved: Node[] = [];
++    const seen = new MutationObserver((records) =>
++      moved.push(...records.flatMap((r) => [...r.removedNodes]).filter((n) => n.contains(typing))),
++    );
++    seen.observe(document.body, { childList: true, subtree: true });
++
++    // The answer that is read again and again says something else: the shell follows.
++    fake.me = meOf({
++      features: ['core', 'connectors.core', 'ai.chat'],
++      shell: shellOf({ ask: true, user: [BUILDER] }),
++      user: { id: 'u1', email: 'a@b.c', name: 'Another name' },
++    });
++    await act(async () => {
++      await app.queryClient.refetchQueries();
++    });
++    await settle();
++    expect(app.host.querySelector('[data-slot="user-menu"]')?.textContent).toContain(
++      'Another name',
++    );
++    expect(input()).toBe(typing);
++    expect(document.activeElement).toBe(typing);
++    expect(moved).toEqual([]);
++    seen.disconnect();
++  });
++
+   it('says when the chat could not be loaded, and tries again with the next press', async () => {
+     fake.me = withAsk();
+     const app = await mountApp('/');
+diff --git a/autobuild/reports/TUI01S05.review.md b/autobuild/reports/TUI01S05.review.md
+new file mode 100644
+index 000000000..39fb51e36
+--- /dev/null
++++ b/autobuild/reports/TUI01S05.review.md
+@@ -0,0 +1,84 @@
++# Review of TUI01S05
++
++Four problems found and repaired: two faults in the Ask panel, one browser test of main that this step had turned red, and one test that proved nothing.
++**My one full `pnpm verify` on the final code was red (exit 1): one test, KINB9, on an answer.** The step's own commands are green. Whether that is enough to close the step is for the gate.
++
++## Found and changed
++
++1. **A browser test of main is red with this step (serious; not in the builder's report).** `e2e/blocks-board.spec.ts`, "a keyboard drag on a board wider than the screen drops where it was announced", ended with
++   `expect(scrolled).toBe(true)`, received `false`. Cause: the repair of order 311 (`min-w-0`) makes the board scroll inside itself, and the test measured `window.scrollX`. Proven: with the old `SidebarInset` line put
++   back, the unchanged test passes. The product is right, and the drops all landed where announced. The test now measures the board's own scroll just as strictly, and also requires that the page itself does not scroll sideways. Its title is unchanged.
++2. **The Ask input lost the focus while somebody typed (serious).** `ask-panel.tsx` gave the holder of the chat a new `ref` function at each drawing, so every redraw of the shell took the chat out of the document and put it in
++   again. `me.get` is polled; a changed unread number or name was enough. Now one stable function. New test in `shell-entries.test.tsx`, "leaves the focus in the input when the shell is drawn again"; it failed before the repair.
++3. **In a long conversation the close button scrolled away and new messages stayed out of sight (medium).** The whole panel scrolled. On a phone it fills the screen, so there was no close button, no "outside" and no Escape until the
++   user scrolled back up; a new question and its answer landed below the input, which stays in sight. Now only the chat scrolls, and a new message is shown from its start, also when the panel is opened again. Tested in
++   `e2e/a11y/shell.spec.ts`; one line in `docs/DECISIONS.md`.
++4. **The test for drawer and window proved nothing (medium).** With `InlineActions` taken out of `DrawerHost` or `ModalHost`, `page-buttons.test.tsx` stayed green: `AppRuntime` draws both beside the shell, where there is no place
++   for a button anyway. Four cases now draw them inside the shell (new option `around` of `mountApp` in the test helpers) and fail without the wrapper. In today's client the wrapper is only a safeguard.
++
++Product code changed: `apps/client/src/views/ask-panel.tsx` only. No frozen contract file and none of the step's "do not change" paths was touched, by the step or by me. No file was copied from elsewhere.
++
++## The full `pnpm verify` (red)
++
++19:13 to 20:11 UTC, nothing else of mine running: exit 1 after 3526.8 s. Typecheck, lint and check ok. Tests: 2146 files passed, 1 failed, 33 skipped; 84274 tests passed, 1 failed, 62 skipped.
++
++| Red test | In the full run | Alone, once, right after |
++|---|---|---|
++| `packages/server/test/inbox/ai/kpi.test.ts`, KINB9 | failed on an **answer**, not on time: 4 of 10 `again` outcomes (`kpi.test.ts:166`), 21.2 s | exit 0, 1 passed |
++
++It is listed in `TUI01-chance-reds.md` (there 0 of 10; open finding T09E-F2, cause not known). My changes are in the client, its tests and browser tests, and the test runs none of them; I did not look for its cause. I did not repeat the full run.
++Before it I ran `vacuumdb --analyze` on the local `erp*` databases, as the track session did before run 4; it refused one, the template `erp_tpl_...`, which takes no connections.
++
++## Planted faults
++
++One at a time, each restored. All 17 are caught; U4 and U5 only since repair 4.
++
++| Fault | Caught by |
++|---|---|
++| U1 first instead of last main button; U3 a button that is gone stays noted | `page-actions.test.tsx` |
++| U2 of several suggested ones the first moves | `page-actions.test.tsx`, `list/component.test.tsx` |
++| U4 drawer, U5 window without `InlineActions` | `page-buttons.test.tsx` |
++| U6 preview, U7 visual canvas without `InlineActions` | `preview-bar.test.tsx`, `visual-mode.test.tsx` |
++| U8 Ask without `me.shell.ask`; U9 panel there before the press; U11 focus not given back; U12 chat put in anew at each drawing | `shell-entries.test.tsx` |
++| U10 "New record" not `suggested` | `list/component.test.tsx` |
++| B1 `min-w-0` gone beside the menu; B2 bar without the safe area; B3 bars lying over the content | `navigation.spec.ts` |
++| B4 the whole panel scrolls; B5 newest message not shown | `a11y/shell.spec.ts` |
++
++## Checked, no fault
++
++- **Create form behind "New record"**, companies, contacts, deals and tasks at 390 px: an untouched save sends no write; the required field is marked.
++- **Callers.** `apps/admin` draws `AppShell` without `ask` and without a main button, so it only gets the `min-w-0`; its browser specs pass. `packages/builder`: preview and canvas are wrapped. `AnswerScreen` allows no create, so its lists have no button.
++- **Ask panel** in Chromium at 390 and 1280 px, before my repair: Tab and Shift+Tab go round inside it, the wheel scrolls it, a press outside closes it, the focus returns to the button.
++- **All 23 pages of acme** at 390 px: none scrolls sideways.
++- **Header width with Ask:** at 320 px it is 43 px too wide, at 360 px 3 px, only with the language list, which is for tests; 0 px without it.
++
++## Left as it is
++
++- After "Ask" in the panel is pressed with the mouse, the focus is on the panel and no longer in the input (the button is disabled while it waits). This comes from the chat block of main; Enter keeps the focus.
++- On the dashboard "New record" of the block "My open tasks" now stands in the page's title row without saying of what. The brief's rule for a page with one list says so.
++- `autobuild/state.json` is changed in the tree, not by me.
++
++## Ran
++
++| Command | Exit | Count |
++|---|---|---|
++| `pnpm test` with the step's seven paths and `packages/builder/test/puck`, before my changes | 0 | 73 files, 870 tests |
++| `pnpm test` with the step's seven paths, final code | 0 | 69 files, 737 tests |
++| `pnpm test:e2e` with the step's six specs, after repairs 2 and 3; the product code did not change after it | 0 | 10 passed |
++| `pnpm test:e2e`, 23 further specs | 1 | 80 passed, 2 failed: the board (repair 1) and `extras/csv.spec.ts:157` |
++| `pnpm test:e2e e2e/blocks-board.spec.ts e2e/extras/csv.spec.ts`, after repair 1 | 0 | 8 passed |
++| `pnpm test:e2e`, all other specs of `pnpm test:e2e` | 0 | 107 passed |
++| `pnpm bundle:report` | 0 | shell 334.16 kB, at most 340 |
++| `pnpm check`, before my changes; it is also part of verify | 0 | |
++| `pnpm verify`, final code | **1** | see above |
++| `pnpm test packages/server/test/inbox/ai/kpi.test.ts`, alone | 0 | 1 passed |
++
++- `extras/csv.spec.ts:157` failed on time: it waited 45 s for a feature list that still held `design.packs`. My order of files had put `design-pickers.spec.ts` shortly before it; that this left the feature in the 30 s cache is likely, not proven. It passed in the next run.
++- Seconds of the browser tests I changed: `a11y/shell` 35.7 and 4.1 (31.9 and 5.5 in the builder's report); the wide board 12.1 (14.2 in the old form).
++- A temporary browser probe (`e2e/zz-review-probe.spec.ts`) gave the readings above and is deleted. Not run: `pnpm test:pwa` and `pnpm test:perf`.
++
++## Read
++
++- The brief, the builder's report, `TUI01-chance-reds.md`, `TUI01A-DESIGN.md`, and the diff except `autobuild/handoff/**`, `state.json` and `TUI01-merge1-repairs.review.md`.
++- In full: `page-actions.tsx`, `page-header.tsx`, `ask-panel.tsx`, `opener.ts`, `sheet.tsx`, `ModalHost.tsx`, the blocks `chat` and `tabs`. In part: `app-shell.tsx`, `shell.tsx` and `root.tsx` of the client, `shell.tsx` of the staff app,
++  `AppRuntime.tsx`, `RuntimeShell.tsx`, `AnswerScreen.tsx`, `DrawerHost.tsx`, `Boundary.tsx`, the blocks `list` and `form`.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 55f722a95..a5886e0e7 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -9701,3 +9701,4 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - TUI01S05: the conversation of "Ask" is kept by drawing the chat block into an element of its own that the open drawer takes in. A drawer that stays mounted while closed would hide the page from screen readers (Radix), and moving the conversation out of the block would have changed the block for the shell alone.
+ - TUI01S05: the user's name in the header is cut off at 160 px (256 px from 1024 px on), so that with "Ask" beside it a long name never widens the page.
+ - TUI01S05: the chat's messages are a list inside the live log and no longer the log itself: axe `listitem` (serious) refuses list entries in an `ol` with another role.
++- TUI01S05, review: in the open Ask panel only the chat scrolls, so the title and the close button stay on the screen (on a phone the panel fills it and there is no Escape key), and a new message is brought into sight from its start.
+diff --git a/e2e/a11y/shell.spec.ts b/e2e/a11y/shell.spec.ts
+index 900eb1626..27f3c884d 100644
+--- a/e2e/a11y/shell.spec.ts
++++ b/e2e/a11y/shell.spec.ts
+@@ -101,8 +101,9 @@ test('the open user menu, "More", Settings and the page of a locked module', asy
+   expect(chatCode).toEqual([]);
+   const ask = page.locator('[data-slot="ask-button"]');
+   const askPanel = page.locator('[data-ask-panel]');
++  let answer = 'There are 12 deals.';
+   await page.route('**/api/rpc/ai/ask', (route) =>
+-    route.fulfill({ json: { json: { answer: 'There are 12 deals.', stopped: 'done' } } }),
++    route.fulfill({ json: { json: { answer, stopped: 'done' } } }),
+   );
+   const messages = askPanel.locator('[data-role]');
+   for (const lang of ['en', 'ar-XB']) {
+@@ -126,6 +127,27 @@ test('the open user menu, "More", Settings and the page of a locked module', asy
+   }
+   await setLanguage(page, 'en');
+   expect(chatCode.length).toBeGreaterThan(0);
++  // A long conversation: each new message comes into sight from its start, also when the panel is
++  // opened again, and the title, the close button and the input stay on the screen.
++  answer = Array.from({ length: 80 }, (_, line) => `Deal ${line}`).join('\n');
++  await ask.click();
++  const newest = () => messages.last().evaluate((el) => Math.round(el.getBoundingClientRect().top));
++  for (const count of [4, 6]) {
++    await askPanel.locator('input').fill('Which ones?');
++    await page.keyboard.press('Enter');
++    await expect(messages).toHaveCount(count);
++    const top = (await askPanel.locator('[data-slot="ask-chat"]').boundingBox())?.y ?? 0;
++    await expect.poll(newest).toBe(Math.round(top));
++  }
++  await askPanel.getByRole('button', { name: 'Close' }).click();
++  await expect(askPanel).toHaveCount(0);
++  await ask.click();
++  await expect(askPanel.locator('input')).toBeInViewport({ ratio: 1 });
++  await expect(askPanel.getByRole('heading', { name: 'Ask' })).toBeInViewport({ ratio: 1 });
++  await expect(messages.first()).not.toBeInViewport();
++  await askPanel.getByRole('button', { name: 'Close' }).click({ trial: true });
++  await page.keyboard.press('Escape');
++  await expect(askPanel).toHaveCount(0);
+ 
+   await page.goto(`http://${ACME}/`);
+   const more = page.locator('[data-slot="bottom-nav-more"]');
+diff --git a/e2e/blocks-board.spec.ts b/e2e/blocks-board.spec.ts
+index c81e0a89f..ebaacca43 100644
+--- a/e2e/blocks-board.spec.ts
++++ b/e2e/blocks-board.spec.ts
+@@ -171,17 +171,23 @@ test('board: a click on a card opens that item in the drawer', async ({ page })
+ test('board: a keyboard drag on a board wider than the screen drops where it was announced', async ({
+   page,
+ }) => {
+-  // Narrower than the sidebar and three columns: the page scrolls sideways, and an arrow key
+-  // scrolls it instead of moving the card. That scroll is over when the column is announced, so
+-  // the drop that follows lands on the column last announced.
++  // Narrower than the sidebar and three columns: the board scrolls sideways inside itself (the page
++  // does not), and an arrow key scrolls it instead of moving the card. That scroll is over when the
++  // column is announced, so the drop that follows lands on the column last announced.
+   await page.setViewportSize({ width: 1000, height: 720 });
+   const s = await setup(page, 'admin@gallery.test');
+-  const scrollX = () => page.evaluate(() => window.scrollX);
++  /** How far the board is scrolled; the page beside it stays where it is. */
++  const scrollX = async () => {
++    expect(await page.evaluate(() => window.scrollX), 'the page scrolled sideways').toBe(0);
++    return board(page).evaluate((block) =>
++      [block, ...block.querySelectorAll('*')].reduce((sum, el) => sum + el.scrollLeft, 0),
++    );
++  };
+   const settledKey = async (key: string, announced: string) => {
+     await dragKey(page, key, announced);
+     const at = await scrollX();
+     await page.waitForTimeout(400);
+-    expect(await scrollX(), `the page still scrolled after ${key}`).toBe(at);
++    expect(await scrollX(), `the board still scrolled after ${key}`).toBe(at);
+   };
+   let scrolled = false;
+   for (let round = 0; round < 3; round += 1) {
+@@ -198,6 +204,6 @@ test('board: a keyboard drag on a board wider than the screen drops where it was
+     await expect(card(column(page, 'open'), id)).toBeVisible();
+     await expect.poll(() => statusOf(page, id, s)).toBe('open');
+   }
+-  // The case this test is for: the arrow keys did scroll the page.
++  // The case this test is for: the arrow keys did scroll the board.
+   expect(scrolled).toBe(true);
+ });
+diff --git a/packages/runtime/test/render/helpers.tsx b/packages/runtime/test/render/helpers.tsx
+index 9373b3487..c20681dd5 100644
+--- a/packages/runtime/test/render/helpers.tsx
++++ b/packages/runtime/test/render/helpers.tsx
+@@ -202,7 +202,13 @@ export async function settle(): Promise<void> {
+ export async function mountApp(
+   cfg: ResolvedConfig,
+   href: string,
+-  options: { api?: RuntimeApi; children?: ReactNode; registry?: BlockRegistry } = {},
++  options: {
++    api?: RuntimeApi;
++    children?: ReactNode;
++    registry?: BlockRegistry;
++    /** Draws something around the whole runtime, its drawer and window included. */
++    around?: (app: ReactNode) => ReactNode;
++  } = {},
+ ): Promise<MountedApp> {
+   const host = document.createElement('div');
+   document.body.append(host);
+@@ -221,20 +227,19 @@ export async function mountApp(
+       navigate(to);
+       setLocation(to);
+     }, []);
+-    return (
+-      <I18nextProvider i18n={i18n}>
+-        <AppRuntime
+-          config={cfg}
+-          registry={registry}
+-          api={api}
+-          location={location}
+-          navigate={go}
+-          fallback={<p>loading</p>}
+-        >
+-          {options.children}
+-        </AppRuntime>
+-      </I18nextProvider>
++    const app = (
++      <AppRuntime
++        config={cfg}
++        registry={registry}
++        api={api}
++        location={location}
++        navigate={go}
++        fallback={<p>loading</p>}
++      >
++        {options.children}
++      </AppRuntime>
+     );
++    return <I18nextProvider i18n={i18n}>{options.around?.(app) ?? app}</I18nextProvider>;
+   }
+ 
+   await act(async () => {
+diff --git a/packages/runtime/test/render/page-buttons.test.tsx b/packages/runtime/test/render/page-buttons.test.tsx
+index 72ddec442..ede889306 100644
+--- a/packages/runtime/test/render/page-buttons.test.tsx
++++ b/packages/runtime/test/render/page-buttons.test.tsx
+@@ -3,7 +3,7 @@
+ // window gives the focus back to a button that stands in the title row.
+ import type { BlockDefinition } from '@erp/blocks';
+ import { AppShell, MainAction, PageAction } from '@erp/ui';
+-import { act } from 'react';
++import { act, type ReactNode } from 'react';
+ import { afterEach, describe, expect, it } from 'vitest';
+ import { z } from 'zod';
+ import { PageView } from '../../src/index.ts';
+@@ -67,23 +67,26 @@ const cfg = config(
+   [nav('i', 'Deal', 'deal'), nav('l', 'Links', 'links')],
+ );
+ 
+-async function open(href: string) {
++const shell = (children: ReactNode) => (
++  <AppShell
++    nav={[]}
++    user={{ name: 'Sam Lee' }}
++    toggleLabel="Toggle"
++    sidebarTitle="Sidebar"
++    sidebarDescription="Sidebar"
++    closeLabel="Close"
++  >
++    {children}
++  </AppShell>
++);
++
++/** The app as the client draws it, or with the shell around the drawer and the window too. */
++async function open(href: string, hostsInShell = false) {
+   const registry = testRegistry();
+   registry.register(actionsBlock);
+   app = await mountApp(cfg, href, {
+     registry,
+-    children: (
+-      <AppShell
+-        nav={[]}
+-        user={{ name: 'Sam Lee' }}
+-        toggleLabel="Toggle"
+-        sidebarTitle="Sidebar"
+-        sidebarDescription="Sidebar"
+-        closeLabel="Close"
+-      >
+-        <PageView />
+-      </AppShell>
+-    ),
++    ...(hostsInShell ? { around: shell } : { children: shell(<PageView />) }),
+   });
+   return app;
+ }
+@@ -129,11 +132,13 @@ describe.each([
+   ['a window', 'modal', 'window', 'dialog-content'],
+ ])('%s over the page', (_, param, name, content) => {
+   it.each([
+-    ['desktop', 1200, 'page-actions-main'],
+-    ['phone', 390, 'page-actions-bar'],
+-  ])('keeps its buttons, and the page keeps its own (%s)', async (_device, width, place) => {
++    ['desktop', 1200, 'page-actions-main', false],
++    ['phone', 390, 'page-actions-bar', false],
++    ['desktop, drawn inside the shell', 1200, 'page-actions-main', true],
++    ['phone, drawn inside the shell', 390, 'page-actions-bar', true],
++  ])('keeps its buttons, and the page keeps its own (%s)', async (_, width, place, inShell) => {
+     setWidth(width);
+-    await open(`/p/deal?${param}=${name}`);
++    await open(`/p/deal?${param}=${name}`, inShell);
+     for (const label of [`Save ${name}`, `PDF ${name}`]) {
+       expect(slotOf(label)).toBe('x-buttons');
+       expect(button(label)?.closest(`[data-slot="${content}"]`)).not.toBeNull();
