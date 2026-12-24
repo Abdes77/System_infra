@@ -12,6 +12,7 @@ const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const VALUES = [
   'FIGURE_KEYS',
+  'NEEDS_YES_HOURS',
   'NETWORKS',
   'NOTHING_PREPARED',
   'NO_ACCOUNT_FACTS',
@@ -23,8 +24,11 @@ const VALUES = [
   'countText',
   'fitText',
   'formOf',
+  'needsYesMark',
+  'nextTarget',
   'normalText',
   'partsOf',
+  'postState',
   'rulesOf',
   'shapesFor',
 ];
