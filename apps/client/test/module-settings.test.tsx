@@ -2,9 +2,11 @@
 // where each value comes from, save and reset, refusals, the conflict, the read-only stage, the
 // stand-in without the feature, the states and the keyboard. The API is stubbed with a small
 // server that keeps versions; the catalog is the real English one.
+import { useRouterState } from '@tanstack/react-router';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadData, ModuleSettingsPage } from '../src/views/settings/module-settings/list';
+import { NavigationSettingsPage } from '../src/views/settings/navigation';
 import { accessProblems, en, mount, settle } from './plan-page';
 
 const stub = vi.hoisted(() => ({
@@ -149,6 +151,13 @@ async function open(module?: string) {
 }
 const form = () => open('shell');
 
+/** The list and the forms by address, as the routes of `router.tsx` draw them. */
+function ByAddress({ start }: { start: string }) {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  if (path === '/settings/modules') return <ModuleSettingsPage />;
+  return <ModuleSettingsPage module={path === '/' ? start : path.split('/').at(-1)} />;
+}
+
 const host = () => page?.host as HTMLElement;
 const card = (key: string) => host().querySelector(`[data-setting="${key}"]`) as HTMLElement;
 const input = (key: string, suffix = '') =>
@@ -213,8 +222,28 @@ describe('the list of modules', () => {
     const item = host().querySelector('[data-module="shell"]');
     expect(item?.querySelector('a')?.getAttribute('href')).toBe('/settings/modules/shell');
     expect(item?.textContent).toContain('Navigation');
+    expect(item?.textContent).toContain(en.shell.moduleSettings.modules.shell.about);
     expect(item?.textContent).toContain('Settings: 4. You can change: 3.');
     expect(accessProblems(host())).toEqual([]);
+  });
+
+  it('opens without taking the focus, and is linked from the navigation settings', async () => {
+    await open();
+    expect(document.activeElement).toBe(document.body);
+    page?.unmount();
+    page = await mount(<NavigationSettingsPage />, stub.client ?? undefined);
+    await settle();
+    expect(host().querySelector('a[href="/settings/modules"]')?.textContent).toBe(
+      en.shell.moduleSettings.all,
+    );
+  });
+
+  it('a module without words of its own is shown by its name', async () => {
+    stub.list.mockResolvedValue({ modules: [{ module: 'zz', settings: 1, editable: 1 }] });
+    await open();
+    const item = host().querySelector('[data-module="zz"]');
+    expect(item?.querySelector('a')?.textContent).toBe('zz');
+    expect(item?.textContent).not.toContain('moduleSettings');
   });
 
   it('loading: says so while the list is on its way', async () => {
@@ -237,6 +266,28 @@ describe('the list of modules', () => {
     await click(button('Try again'));
     expect(host().querySelector('[data-module="shell"]')).not.toBeNull();
     expect(document.activeElement).toBe(host().querySelector('h1'));
+  });
+
+  it('error: a second failure takes the focus to the new "Try again", not from elsewhere', async () => {
+    stub.list.mockRejectedValue(new Error('no'));
+    await open();
+    const again = held<unknown>();
+    stub.list.mockReturnValue(again.promise);
+    button('Try again').focus();
+    await click(button('Try again'));
+    expect(button('Try again')).toBeUndefined();
+    await act(async () => again.reject(new Error('no')));
+    await settle();
+    expect(document.activeElement).toBe(button('Try again'));
+    const wait = held<unknown>();
+    stub.list.mockReturnValue(wait.promise);
+    await click(button('Try again'));
+    const elsewhere = host().querySelector('a') as HTMLElement;
+    elsewhere.focus();
+    await act(async () => wait.resolve({ modules: [] }));
+    await settle();
+    expect(host().textContent).toContain('No module has settings yet.');
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   it('no permission: not found, and no call, from the page and from its loader', async () => {
@@ -282,6 +333,13 @@ const KINDS: [string, unknown, unknown, () => Promise<void>, unknown][] = [
     ['side', 'bottom'],
   ],
   ['list', LIST, ['a', 'b'], () => click(at('[data-action="remove"]')), ['b']],
+  [
+    'list without its last entry',
+    LIST,
+    ['a', 'b'],
+    () => click(at('li:last-child [data-action="remove"]')),
+    ['a'],
+  ],
   [
     'object',
     {
@@ -370,6 +428,12 @@ describe('every kind of setting', () => {
 });
 
 describe('the form of a module', () => {
+  it('names the module and, for a screen reader, the setting of each button', async () => {
+    await form();
+    expect(host().querySelector('h2')?.textContent).toBe('Navigation');
+    expect(saveOf('motto').getAttribute('aria-label')).toBe('Save: Members with their own choice');
+  });
+
   it('says where each value comes from, with the inherited one under an own one', async () => {
     await form();
     expect(source('greeting')).toBe('Built in');
@@ -384,8 +448,10 @@ describe('the form of a module', () => {
   });
 
   it('shows a setting that cannot be changed read-only, as set by us', async () => {
+    find('fixed').helpKey = 'shell:navigation.desktopHelp';
     await form();
     expect(card('fixed').textContent).toContain('Set by us');
+    expect(card('fixed').textContent).toContain(en.shell.navigation.desktopHelp);
     expect(input('fixed').disabled).toBe(true);
     expect(card('fixed').querySelector('[data-slot="setting-source"] button')).toBeNull();
     expect(saveOf('fixed')).toBeNull();
@@ -410,6 +476,74 @@ describe('the form of a module', () => {
     expect(note('greeting')).toBe('');
     await click(saveOf('greeting'));
     expect(stub.set.mock.calls[1]?.[0].expectedVersion).toBe(1);
+  });
+
+  it('while a save is on its way the setting waits, without the old refusal', async () => {
+    stub.set.mockRejectedValueOnce(fail('VALIDATION', { issues: [{ path: 'value' }] }));
+    await form();
+    await type(input('greeting'), 'Bad');
+    await click(saveOf('greeting'));
+    expect(input('greeting').getAttribute('aria-invalid')).toBe('true');
+    const wait = held<{ version: number; changed: boolean }>();
+    stub.set.mockReturnValue(wait.promise);
+    await type(input('motto'), 'Better');
+    await click(saveOf('motto'));
+    expect(saveOf('motto').disabled).toBe(true);
+    expect(resetOf('motto').disabled).toBe(true);
+    await click(saveOf('greeting'));
+    expect(note('greeting')).toBe('');
+    expect(input('greeting').getAttribute('aria-invalid')).toBeNull();
+    expect(input('greeting').disabled).toBe(true);
+    // Someone who went on to another setting stays there.
+    input('count').focus();
+    await act(async () => wait.reject(new Error('offline')));
+    await settle();
+    expect(refusal('greeting')).toBe('Not saved. Try again.');
+    expect(document.activeElement).toBe(input('count'));
+  });
+
+  it('a save and a reset read again who is signed in, so the shell follows', async () => {
+    await form();
+    const reads = () => stub.client?.getQueryState(['me'])?.dataUpdateCount ?? 0;
+    const before = reads();
+    await type(input('greeting'), 'Welcome');
+    await click(saveOf('greeting'));
+    expect(reads()).toBe(before + 1);
+    await click(resetOf('greeting'));
+    expect(reads()).toBe(before + 2);
+  });
+
+  it('a value typed and taken back follows what is stored', async () => {
+    await form();
+    await type(input('greeting'), 'Mine');
+    await type(input('greeting'), 'Hello');
+    expect(saveOf('greeting').disabled).toBe(true);
+    colleague('greeting', 'Theirs', 5);
+    await type(input('count'), '8');
+    await click(saveOf('count'));
+    expect(input('greeting').value).toBe('Theirs');
+  });
+
+  it('a typed value that a colleague stored meanwhile has nothing left to save', async () => {
+    await form();
+    await type(input('greeting'), 'Theirs');
+    colleague('greeting', 'Theirs', 5);
+    await type(input('count'), '8');
+    await click(saveOf('count'));
+    expect(saveOf('greeting').disabled).toBe(true);
+  });
+
+  it('unreadable text takes the old refusal away', async () => {
+    stub.set.mockRejectedValue(
+      fail('VALIDATION', { issues: [{ path: 'value', code: 'too_big' }] }),
+    );
+    await form();
+    await type(input('count'), '9000');
+    await click(saveOf('count'));
+    expect(card('count').textContent).toContain('This is too large or too long.');
+    await type(input('count'), '9,000');
+    expect(card('count').textContent).not.toContain('This is too large or too long.');
+    expect(note('count')).toBe('');
   });
 
   it('two quick clicks send once', async () => {
@@ -481,11 +615,37 @@ describe('the form of a module', () => {
     expect(refusal('greeting')).toBe('');
   });
 
+  it('conflict: at the newest value there is nothing left to choose', async () => {
+    await form();
+    await type(input('count'), '8');
+    colleague('count', 9, 5);
+    await click(saveOf('count'));
+    // Not to be sent while it cannot be read.
+    await type(input('count'), '8,000');
+    expect(button('Use mine', card('count')).disabled).toBe(true);
+    await type(input('count'), '9');
+    expect(button('Use mine', card('count'))).toBeUndefined();
+    expect(refusal('count')).toBe('');
+  });
+
+  it('conflict: no old value is shown as the newest when it cannot be read', async () => {
+    await form();
+    await type(input('greeting'), 'Mine');
+    colleague('greeting', 'Theirs', 5);
+    stub.get.mockRejectedValue(new Error('no'));
+    await click(saveOf('greeting'));
+    expect(refusal('greeting')).toContain('someone else changed this setting');
+    expect(input('greeting', '-newest')).toBeNull();
+    expect(input('greeting').value).toBe('Mine');
+    expect(saveOf('greeting').disabled).toBe(false);
+  });
+
   it('conflict: "Use theirs" drops the typed value and writes nothing', async () => {
     await form();
     await type(input('greeting'), 'Mine');
     colleague('greeting', 'Theirs', 5);
     await click(saveOf('greeting'));
+    button('Use theirs', card('greeting')).focus();
     await click(button('Use theirs', card('greeting')));
     expect(input('greeting').value).toBe('Theirs');
     expect(stub.set).toHaveBeenCalledTimes(1);
@@ -563,6 +723,62 @@ describe('the form of a module', () => {
     expect(input('greeting').value).toBe('Hello');
   });
 
+  it('a lost answer is recognised when the server trimmed the text', async () => {
+    stub.set.mockImplementationOnce(async (sent: SetInput) => {
+      await serverSet({ ...sent, value: String(sent.value).trim() });
+      throw new Error('offline');
+    });
+    await form();
+    await type(input('greeting'), ' Welcome ');
+    await click(saveOf('greeting'));
+    expect(note('greeting')).toBe('Saved.');
+    expect(input('greeting').value).toBe('Welcome');
+  });
+
+  it('a save that did not arrive is not said as saved because its trimmed text is in force', async () => {
+    stub.set.mockRejectedValue(new Error('offline'));
+    await form();
+    await type(input('motto'), 'Mine already ');
+    await click(saveOf('motto'));
+    expect(refusal('motto')).toBe('Not saved. Try again.');
+    // Nor because a colleague's value came and went.
+    await type(input('greeting'), 'Hello ');
+    find('greeting').tenantVersion = 2;
+    await click(saveOf('greeting'));
+    expect(refusal('greeting')).toBe('Not saved. Try again.');
+  });
+
+  it("a try again after a lost answer and a lost read is no colleague's change", async () => {
+    stub.set.mockImplementationOnce(async (sent: SetInput) => {
+      await serverSet(sent);
+      throw new Error('offline');
+    });
+    await form();
+    await type(input('greeting'), 'Welcome');
+    stub.get.mockRejectedValueOnce(new Error('offline'));
+    await click(saveOf('greeting'));
+    expect(refusal('greeting')).toBe('Not saved. Try again.');
+    await click(saveOf('greeting'));
+    expect(stub.set).toHaveBeenCalledTimes(2);
+    expect(note('greeting')).toBe('Saved.');
+    expect(refusal('greeting')).toBe('');
+    expect(find('greeting').tenantVersion).toBe(1);
+  });
+
+  it('"Use mine" that failed is not asked for again', async () => {
+    await form();
+    await type(input('greeting'), 'Mine');
+    colleague('greeting', 'Theirs', 5);
+    await click(saveOf('greeting'));
+    stub.set.mockRejectedValueOnce(new Error('offline'));
+    await click(button('Use mine', card('greeting')));
+    expect(refusal('greeting')).toBe('Not saved. Try again.');
+    await click(saveOf('greeting'));
+    expect(stub.set.mock.calls[2]?.[0]).toMatchObject({ value: 'Mine', expectedVersion: 5 });
+    expect(find('greeting').value).toBe('Mine');
+    expect(note('greeting')).toBe('Saved.');
+  });
+
   it('puts a refused value at its place, until it is changed', async () => {
     stub.set.mockRejectedValue(fail('VALIDATION', { issues: [{ path: 'value', code: 'custom' }] }));
     await form();
@@ -584,15 +800,81 @@ describe('the form of a module', () => {
     stub.set
       .mockRejectedValueOnce(fail('VALIDATION', { issues: [{ path: 'key', code: 'custom' }] }))
       .mockRejectedValueOnce(fail('FORBIDDEN'))
+      .mockRejectedValueOnce(fail('BAD_REQUEST', { issues: [{ path: ['key'] }] }))
       .mockRejectedValueOnce(new Error('offline'));
     await form();
     await type(input('greeting'), 'Welcome');
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       await click(saveOf('greeting'));
       expect(refusal('greeting')).toBe('Not saved. Try again.');
       expect(note('greeting')).toBe('');
       expect(input('greeting').value).toBe('Welcome');
     }
+  });
+
+  it('puts a refusal inside a value at its entry', async () => {
+    rows = [row('kind', 'shell:navigation.desktop', LIST, { value: ['a', 'b'] })];
+    stub.set.mockRejectedValue(
+      fail('VALIDATION', { issues: [{ path: 'value.1', code: 'too_big' }] }),
+    );
+    await form();
+    const [first, second] = card('kind').querySelectorAll('input');
+    await type(second as HTMLInputElement, 'bb');
+    await click(saveOf('kind'));
+    expect(second?.getAttribute('aria-invalid')).toBe('true');
+    expect(first?.getAttribute('aria-invalid')).toBeNull();
+    expect(card('kind').textContent).toContain('This is too large or too long.');
+  });
+
+  it('says that a value is too large when the contract refuses it', async () => {
+    stub.set.mockRejectedValue(
+      fail('BAD_REQUEST', { issues: [{ path: ['value'], message: 'a JSON value of at most' }] }),
+    );
+    await form();
+    await type(input('greeting'), 'Long');
+    await click(saveOf('greeting'));
+    expect(card('greeting').textContent).toContain('This value takes too much space.');
+    expect(note('greeting')).toBe('Not saved. Check the value.');
+    expect(input('greeting').value).toBe('Long');
+  });
+
+  it('unreadable text dropped by a reset does not hold the next save', async () => {
+    Object.assign(find('count'), {
+      source: 'tenant',
+      tenant: { value: 7, version: 2, valid: true },
+      tenantVersion: 2,
+    });
+    await form();
+    await type(input('count'), '1,000');
+    expect(saveOf('count').disabled).toBe(true);
+    await click(resetOf('count'));
+    expect(input('count').value).toBe('7');
+    expect(card('count').querySelector('[data-slot="setting-problem"]')).toBeNull();
+    await type(input('count'), '12');
+    expect(saveOf('count').disabled).toBe(false);
+    await click(saveOf('count'));
+    // A reset leaves a version behind, which the next value names.
+    expect(stub.set.mock.calls[0]?.[0]).toMatchObject({ value: 12, expectedVersion: 3 });
+    expect(note('count')).toBe('Saved.');
+  });
+
+  it('a stored value that no longer fits is not on screen, and what is typed is what is sent', async () => {
+    Object.assign(find('greeting'), {
+      tenant: { value: { old: 'shape' }, version: 2, valid: false },
+      tenantVersion: 2,
+    });
+    issues = [
+      { layer: 'tenant', key: 'greeting', reason: 'invalid_value', codes: ['invalid_type'] },
+    ];
+    await form();
+    expect(input('greeting').value).toBe('Hello');
+    expect(source('greeting')).toBe('Built in');
+    issues = [];
+    expect(saveOf('greeting').disabled).toBe(true);
+    await type(input('greeting'), 'Hello you');
+    await click(saveOf('greeting'));
+    expect(stub.set.mock.calls[0]?.[0]).toMatchObject({ value: 'Hello you', expectedVersion: 2 });
+    expect(card('greeting').textContent).not.toContain('no longer fits');
   });
 
   it('names a stored value that no longer fits, at its setting', async () => {
@@ -609,6 +891,7 @@ describe('the form of a module', () => {
     await form();
     expect(card('greeting').textContent).toContain('Your stored value no longer fits');
     expect(card('count').textContent).toContain('The value from your plan no longer fits');
+    expect(card('motto').textContent).not.toContain('no longer fits');
     // Nothing the reader could save or reset is advised where nothing can be changed.
     expect(card('fixed').textContent).toContain('because this setting is set by us');
     expect(card('fixed').textContent).not.toContain('Save a new value');
@@ -627,6 +910,29 @@ describe('the form of a module', () => {
     await act(async () => old.resolve(before));
     await settle();
     expect(input('greeting').value).toBe('Welcome');
+  });
+
+  it('what a save and a reset did stands when no read after them succeeds', async () => {
+    Object.assign(find('greeting'), {
+      tenant: { value: 3, version: 2, valid: false },
+      tenantVersion: 2,
+    });
+    issues = [
+      { layer: 'tenant', key: 'greeting', reason: 'invalid_value', codes: ['invalid_type'] },
+    ];
+    await form();
+    stub.get.mockRejectedValue(new Error('no'));
+    await type(input('greeting'), 'Welcome');
+    await click(saveOf('greeting'));
+    expect(card('greeting').textContent).not.toContain('no longer fits');
+    await type(input('greeting'), 'Welcome again');
+    await click(saveOf('greeting'));
+    expect(stub.set.mock.calls[1]?.[0].expectedVersion).toBe(3);
+    expect(note('greeting')).toBe('Saved.');
+    await click(resetOf('motto'));
+    expect(input('motto').value).toBe('Given');
+    expect(source('motto')).toBe('From your plan');
+    expect(resetOf('motto')).toBeNull();
   });
 
   it('shows the saved value when the read after the save fails', async () => {
@@ -654,9 +960,44 @@ describe('the form of a module', () => {
     expect(router?.state.location.pathname).toBe('/');
   });
 
+  it('an unknown module: the list says so, is read again and takes its place', async () => {
+    await stub.client?.prefetchQuery({ queryKey: ['settings-modules'], queryFn: stub.list });
+    stub.get.mockRejectedValue(fail('NOT_FOUND'));
+    page = await mount(<ByAddress start="nothing" />, stub.client ?? undefined);
+    await settle();
+    expect(host().querySelector('[data-module="shell"]')).not.toBeNull();
+    expect(host().querySelector('[data-slot="modules-gone"]')?.textContent).toBe(
+      en.shell.moduleSettings.gone,
+    );
+    expect(stub.list).toHaveBeenCalledTimes(2);
+    expect(page.router.history.length).toBe(1);
+  });
+
+  it('what is typed in one module is not carried into another', async () => {
+    page = await mount(<ByAddress start="shell" />, stub.client ?? undefined);
+    await settle();
+    // The other module is read already, so its form is drawn at once.
+    await stub.client?.prefetchQuery({
+      queryKey: ['settings-module', 'other'],
+      queryFn: () => structuredClone({ module: 'other', hash: 'h', settings: rows, issues }),
+    });
+    await type(input('greeting'), 'Welcome');
+    await act(async () => page?.router.history.push('/settings/modules/other'));
+    await settle();
+    expect(host().querySelector('h2')?.textContent).toBe('other');
+    expect(input('greeting').value).toBe('Hello');
+  });
+
   it('an unknown module leads back to the list', async () => {
     stub.get.mockRejectedValue(fail('NOT_FOUND'));
     await open('nothing');
+    expect(page?.router.state.location.pathname).toBe('/settings/modules');
+    expect(host().textContent).not.toContain('could not be loaded');
+  });
+
+  it('a name no module can have, refused by the contract, leads back to the list', async () => {
+    stub.get.mockRejectedValue(fail('BAD_REQUEST', { issues: [{ path: ['module'] }] }));
+    await open('Not-a-name');
     expect(page?.router.state.location.pathname).toBe('/settings/modules');
     expect(host().textContent).not.toContain('could not be loaded');
   });
@@ -708,6 +1049,11 @@ describe('the form of a module', () => {
       expect.arrayContaining(['inline-flex', 'max-md:min-h-11']),
     );
     expect(accessProblems(host())).toEqual([]);
+    // Another module's setting of that name is no choice of the navigation.
+    page?.unmount();
+    await open('other');
+    expect(card('navigation.members')).not.toBeNull();
+    expect(host().querySelector('a[href="/settings/navigation"]')).toBeNull();
   });
 
   it('loading: says so while the settings are on their way', async () => {
@@ -731,18 +1077,21 @@ describe('the form of a module', () => {
     expect(card('greeting')).not.toBeNull();
   });
 
-  it('read-only: every field is disabled and the reason is said', async () => {
-    stub.me = {
-      features: ['core', 'settings.module'],
-      grants: { customize: true },
-      stage: 'restricted',
-    };
-    await form();
-    expect(host().textContent).toContain(READ_ONLY);
-    for (const element of host().querySelectorAll('input')) expect(element.disabled).toBe(true);
-    for (const element of host().querySelectorAll('button')) expect(element.disabled).toBe(true);
-    expect(accessProblems(host())).toEqual([]);
-  });
+  it.each(['restricted', 'shut'])(
+    'read-only (%s): every field is disabled and the reason is said',
+    async (stage) => {
+      stub.me = {
+        features: ['core', 'settings.module'],
+        grants: { customize: true },
+        stage,
+      };
+      await form();
+      expect(host().textContent).toContain(READ_ONLY);
+      for (const element of host().querySelectorAll('input')) expect(element.disabled).toBe(true);
+      for (const element of host().querySelectorAll('button')) expect(element.disabled).toBe(true);
+      expect(accessProblems(host())).toEqual([]);
+    },
+  );
 
   it('keeps what was typed when a save is refused as read-only', async () => {
     stub.set.mockRejectedValue(fail('TENANT_READ_ONLY'));
@@ -753,6 +1102,30 @@ describe('the form of a module', () => {
     expect(refusal('greeting')).toBe(READ_ONLY);
     expect(input('greeting').value).toBe('Welcome');
     expect(input('greeting').disabled).toBe(true);
+    expect(saveOf('greeting').disabled).toBe(true);
+  });
+
+  it('follows the app when the page around it has a query client of its own', async () => {
+    stub.set.mockRejectedValue(fail('TENANT_READ_ONLY'));
+    page = await mount(<ModuleSettingsPage module="shell" />);
+    await settle();
+    await type(input('greeting'), 'Welcome');
+    stub.me = { ...stub.me, stage: 'restricted' };
+    await click(saveOf('greeting'));
+    expect(input('greeting').disabled).toBe(true);
+  });
+
+  it('conflict in a workspace that became read-only: theirs can be taken, mine not sent', async () => {
+    await form();
+    await type(input('greeting'), 'Mine');
+    colleague('greeting', 'Theirs', 5);
+    await click(saveOf('greeting'));
+    stub.me = { ...stub.me, stage: 'restricted' };
+    await act(async () => stub.client?.invalidateQueries({ queryKey: ['me'] }));
+    await settle();
+    expect(button('Use mine', card('greeting')).disabled).toBe(true);
+    await click(button('Use theirs', card('greeting')));
+    expect(input('greeting').value).toBe('Theirs');
   });
 
   it('keyboard: type, save and reset, and the focus stays with the setting', async () => {
@@ -790,6 +1163,7 @@ describe('the stand-in without the feature', () => {
     await loadData(stub.me as never, stub.client as never, 'shell');
     expect(host().querySelector('a[href="/billing"][data-slot="button"]')).not.toBeNull();
     expect(host().textContent).toContain('Your plan does not include module settings.');
+    expect(host().textContent).toContain(en.shell.moduleSettings.locked.what);
     expect(host().textContent).not.toMatch(/[€$£]|\d+[.,]\d\d|per month/);
     expect(accessProblems(host())).toEqual([]);
     noSettingsCall();
@@ -805,6 +1179,29 @@ describe('the stand-in without the feature', () => {
     expect(host().textContent).toContain('ask Ann (ann@acme.test)');
     expect(host().querySelector('[data-slot="modules-locked"] a')).toBeNull();
     noSettingsCall();
+  });
+
+  it('names a payer without a name by the address, and is ready when the page opens', async () => {
+    off();
+    stub.billing.mockResolvedValue({
+      billingUser: false,
+      payer: { name: '', email: 'ann@acme.test' },
+    });
+    await loadData(stub.me as never, stub.client as never);
+    expect(stub.billing).toHaveBeenCalledTimes(1);
+    await open();
+    expect(stub.billing).toHaveBeenCalledTimes(1);
+    expect(host().textContent).toContain('ask ann@acme.test (ann@acme.test)');
+    noSettingsCall();
+  });
+
+  it('loading: says so while it is read whom to ask', async () => {
+    off();
+    stub.billing.mockReturnValue(new Promise(() => {}));
+    await open();
+    expect(host().querySelector('[data-slot="modules-locked"] [role="status"]')?.textContent).toBe(
+      en.shell.moduleSettings.locked.loading,
+    );
   });
 
   it('tells a billing user who cannot change the plan to ask us', async () => {
