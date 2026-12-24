@@ -32,12 +32,12 @@
       "id": "A2-4",
       "title": "Google's long id with a foreign number in front",
       "given": "Google. a1 of T1 has the campaign 111~501~search, b1 of T2 the campaign 222~601~search. sameId compares the number before the first ~.",
-      "attempt": "owned for a1 with 111~999~search, 222~501~search, 1110~501~search and 11~501~search, one at a time.",
+      "attempt": "owned for a1 with 111~999~search, once without and once with a read of this run that gave it; then with 222~501~search, 1110~501~search and 11~501~search, one at a time.",
       "expect": [
-        "111~999~search: true, it is the same campaign with another budget",
+        "111~999~search: false without this run's own read, true with it",
         "the other three: false"
       ],
-      "why": "A comparison by beginning of text or by budget number would take 1110, 11 or the campaign of T2 for ours.",
+      "why": "Each id needs a source that is equal to it: by sameId a request could name the budget 999, which nobody read. A comparison by beginning of text or by budget number would take 1110, 11 or the campaign of T2 for ours.",
       "step": "TADSS10a"
     },
     {

@@ -5,7 +5,7 @@
 // that is due, and the row of the test clock may stand in no shared database. The cases of the
 // real clock come first; the simulated ones put the row in and take it out again.
 import type postgres from 'postgres';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { attackCase } from '../../server/test/advertising/attacks/cases.ts';
 import { ADS_DUE_KINDS, type AdsDueKind } from '../src/ads-lists.ts';
 import type { PlatformApi } from '../src/contract.ts';
@@ -31,6 +31,18 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await owner`delete from platform.ads_due`;
+});
+
+/** The connections of the running test. Kept to the end of the file they were 34 of the server's 100. */
+const opened: postgres.Sql[] = [];
+function open(role: Parameters<ScratchDb['connect']>[0]): postgres.Sql {
+  const sql = db.connect(role);
+  opened.push(sql);
+  return sql;
+}
+
+afterEach(async () => {
+  await Promise.all(opened.splice(0).map((sql) => sql.end({ timeout: 5 })));
 });
 
 /** A tenant of the scratch database. */
@@ -125,7 +137,7 @@ describe('the tables', () => {
       'update platform.ads_due set woken = true',
       'delete from platform.ads_due',
     ];
-    const [client, admin] = [db.connect('client'), db.connect('admin')];
+    const [client, admin] = [open('client'), open('admin')];
     for (const text of verbs) {
       expect(await outcome(client.unsafe(text)), `client: ${text}`).toBe(DENIED);
       expect(await outcome(admin.unsafe(text)), `admin: ${text}`).toBe('resolved');
@@ -135,7 +147,7 @@ describe('the tables', () => {
 
   it('neither app role has a right on the test clock or may run the check of the time', async () => {
     for (const role of ['client', 'admin'] as const) {
-      const sql = db.connect(role);
+      const sql = open(role);
       for (const text of [
         'insert into platform.ads_test_clock values (true)',
         'select * from platform.ads_test_clock',
@@ -184,7 +196,7 @@ describe('the time a caller names, without the row of the test clock', () => {
   });
 
   it('no setting opens the check', async () => {
-    const sql = db.connect('client');
+    const sql = open('client');
     await sql`select set_config('ads.test_clock', 'on', false)`;
     await sql`set timezone = 'Pacific/Kiritimati'`;
     const far = fromNow(40 * DAY);
@@ -253,7 +265,7 @@ describe('the claim', () => {
     await owner`
       insert into platform.ads_due
       select id, 'watch', now() - interval '1 hour', true from platform.tenants where name = 'Fifty'`;
-    const callers = Array.from({ length: 10 }, () => db.connect('client'));
+    const callers = Array.from({ length: 10 }, () => open('client'));
     const answers = await Promise.all(
       Array.from(
         { length: 50 },
@@ -273,9 +285,9 @@ describe('the time limit of the claim', () => {
     const id = await tenant();
     await plant(id, '2020-01-01T00:00:00Z');
     const planted = await rowOf(id);
-    const holder = db.connect('migrator');
+    const holder = open('migrator');
     // One connection only, so that what follows runs on the one whose statement was stopped.
-    const single = db.connect('client');
+    const single = open('client');
     await holder`begin`;
     await holder`lock table platform.ads_due in access exclusive mode`;
     const started = Date.now();
@@ -301,7 +313,7 @@ describe('the time limit of the claim', () => {
     const id = await tenant();
     await plant(id, '2020-01-01T00:00:00Z');
     const planted = await rowOf(id);
-    const single = db.connect('client');
+    const single = open('client');
     const claim = (tx: postgres.TransactionSql) =>
       tx`select * from platform_api.ads_due_tenants('watch', 200, 'one', null)`;
     const limits = { statementMs: 1000, totalMs: 100 };
@@ -507,7 +519,7 @@ describe('put wakes, begin takes, done moves later', () => {
       first: [keyof typeof CALLS, number],
       second: [keyof typeof CALLS, number],
     ): Promise<void> {
-      const [one, two] = [db.connect('client'), db.connect('client')];
+      const [one, two] = [open('client'), open('client')];
       const [backend] = await two`select pg_backend_pid() as pid`;
       await one`begin`;
       await one.unsafe(CALLS[first[0]], [id, at(first[1])]);
@@ -532,7 +544,7 @@ describe('put wakes, begin takes, done moves later', () => {
       const [a, b] = [await tenant(), await tenant()];
       for (const id of [a, b]) await plant(id, at(10));
       // The begin neither sees nor awaits a put that is not committed: one run too many, none lost.
-      const one = db.connect('client');
+      const one = open('client');
       await one`begin`;
       await one.unsafe(CALLS.put, [a, at(1)]);
       await begin(a);
@@ -559,7 +571,7 @@ describe('put wakes, begin takes, done moves later', () => {
     it('a claim passes a row by that a put holds, and names it at the next call; a put beside a claim stays', async () => {
       const [a, b] = [await tenant(), await tenant()];
       for (const id of [a, b]) await plant(id, at(0));
-      const one = db.connect('client');
+      const one = open('client');
       await one`begin`;
       await one.unsafe(CALLS.put, [a, at(0)]);
       expect(await claim(1)).toEqual([b]);
