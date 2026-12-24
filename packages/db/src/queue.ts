@@ -583,7 +583,11 @@ export interface QueueOverview {
     /** Seconds the oldest ready job has waited; 0 when none. */
     oldestQueuedSeconds: number;
   }[];
-  /** The pointers of `jobs.due`. */
+  /**
+   * The pointers of `jobs.due`: `count` is all of them, those planned for later included;
+   * `oldestSeconds` is how long the one due longest has been due, 0 when none is. A claim moves
+   * `run_at`, so each claim that did not end in a deletion counts as one lease (`CLAIM_SECONDS`).
+   */
   due: { count: number; oldestSeconds: number };
   openFailures: number;
 }
@@ -1613,9 +1617,16 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
           group by name`,
         [[...QUEUE_NAMES]],
       );
+      // The lag counts from the time a pointer was first due: a pointer planned for later waits for
+      // its time, not for a dispatcher. Each claim moved `run_at` at least one lease ahead of the
+      // time before and nothing else moves it, so `run_at` less `tries` leases is the latest that
+      // time can be, and a pointer claimed again and again without being sent keeps its lag. A
+      // pointer not due yet comes out negative. One scan, the one the count needs anyway.
       const due = await db.executeSql(
         `select count(*)::int as count,
-                coalesce(floor(extract(epoch from now() - min(created_at))), 0)::int as oldest
+                greatest(0, coalesce(floor(extract(epoch from now() - least(min(run_at),
+                  min(run_at - tries * interval '${CLAIM_SECONDS} seconds')
+                    filter (where tries > 0)))), 0))::int as oldest
            from jobs.due`,
       );
       const failed = await db.executeSql(
