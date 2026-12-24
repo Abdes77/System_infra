@@ -9,8 +9,8 @@
     "phase": "build",
     "attempt": 3,
     "base": "9a147f07629db0d8f8216b993f871f7d49b0767e",
-    "issued": false,
-    "issued_at": "2026-12-24T12:57:05Z",
+    "issued": true,
+    "issued_at": "2026-12-24T13:04:36Z",
     "idle": 0
   },
   "steps": {
@@ -125,7 +125,7 @@
     "T15KS09b",
     "T15KS10a"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01SDJDEhSY7XY6YYkAxQgk2Z",
   "runner_started_at": "2026-12-22T21:52:20Z",
   "taken_over_at": "2026-12-24T13:01:38Z",
   "last_failure": {
