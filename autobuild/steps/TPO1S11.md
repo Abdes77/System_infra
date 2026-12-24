@@ -29,7 +29,7 @@ Nothing that costs the owner's company money leaves without a reservation under 
 - Both run by themselves, never inside a tenant's or another platform transaction: the row is shared by all companies.
 - Whole millionths of a US dollar from the rule file to SQL, anything computed rounded up, no floating point on the way.
 - The ceiling is no dead sign-in: a channel that could not be checked stays `active`, no notice, the list says `not_checked`.
-- No network that posts today has a price (X comes with TPO15): test through `setPostNetworkForTests` (TPO1S07). `pictures` uses the same functions (TPO13).
+- No network that posts today has a price (X comes with TPO15): test through `setPostNetworkForTests` (TPO1S07) with `x`, a price and `vendor: 'meta'`, and with a pace scope of its own for each case. `pictures` uses the same functions (TPO13).
 - A real cost above its reservation raises a staff alert.
 - Seams for TPO1S09b in `postSeams`: `costBegin`, `costEnd`.
 

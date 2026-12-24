@@ -8,7 +8,7 @@ An administrator opens `/settings/post-channels`, connects a network, sees what 
 
 - docs/design/part-58.md 14.1, 14.3 screen 1 (rows "Before the first channel", "Connect", "What was found"), 14.4; docs/REQUIREMENTS.md section 23; autobuild/designs/vanyre/ (mock-ups 21 v2, 28)
 - apps/client/src/router.tsx lines 110 to 300 (a page as its own chunk) and apps/client/src/views/settings/connections.tsx lines 1 to 110 (data, not-found page); e2e/connections.spec.ts; e2e/README.md
-- packages/api-contract/src/contract/posts.ts; e2e/posts-networks.ts (steers the pretended networks)
+- packages/api-contract/src/contract/posts.ts; e2e/posts-networks.ts (steers the pretended networks). The browser tests use the seeded workspace `gallery`, where posting is on (TPO1S07c), and switch no feature
 
 ## Owns
 
@@ -33,7 +33,7 @@ An administrator opens `/settings/post-channels`, connects a network, sees what 
 - Phone from 360 px in one column, nothing scrolls sideways; all by Tab and Enter; the focus goes into the sheet and back; `start` and `end` only; every text from the catalog;
   tokens only; the page is a chunk of its own (K6).
 - One browser file, one flow: connect, choose, add; once more at 390 px. States go into the component test. The scan covers the page in its states in English and `ar-XB`.
-- **Browser time**: `pnpm test:e2e` already takes 2,040 to 2,150 s of the 2,400 its suite allows. This step adds **at most 60 s**, measured: the line `Browser seconds:` in the report. One sign-in to the app and one load of the page
+- **Browser time**: `pnpm test:e2e` took 1,768 s on 24 December 2026 (196 tests) of the 2,400 its suite allows. This step adds **at most 60 s**, measured: the line `Browser seconds:` in the report. One sign-in to the app and one load of the page
   serve several assertions and both widths where that proves the same; states belong into the component test.
 
 ## Verify on this machine

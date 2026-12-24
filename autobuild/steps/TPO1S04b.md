@@ -81,4 +81,4 @@ Rules, each with its test:
 
 ## Out of scope
 
-- The caller, the staff procedure and the prices (TPO1S11); KPO15 (TPO1S09b).
+- The caller and the prices (TPO1S11), the staff procedure (TPO1S10); KPO15 (TPO1S09b).

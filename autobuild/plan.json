@@ -626,6 +626,7 @@
       "skip_verify": true,
       "protect": [
         "packages/db/migrations/platform/5800_post_switches.sql",
+        "packages/db/migrations/platform/5804_post_costs.sql",
         "packages/db/test/contract",
         "packages/server/test/connectors/send/moved-golden.json"
       ]
@@ -778,7 +779,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "grep -q posts tools/e2e/reset.mjs",
+          "cmd": "grep -q posts tools/e2e/reset.mjs && grep -q posts.core tools/seed/index.mjs",
           "timeout_s": 30
         },
         {

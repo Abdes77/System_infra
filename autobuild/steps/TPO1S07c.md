@@ -16,6 +16,7 @@ everything else (state, session, grant, tenant, door) is the real code. In produ
 
 - packages/server/src/posts/fake/** ; its one line in posts/wires.ts and where the gate is chosen; .env.e2e, .env.example, tools/dev/stack.mjs (its variables)
 - packages/server/src/posts/channels/networks.ts (only what `hostsOf` needs to take the fake's hosts); tools/e2e/reset.mjs (one line: it throws the state files away)
+- tools/seed/index.mjs (the overrides of the workspace `gallery`)
 - packages/server/test/posts/fake.test.ts; e2e/posts-networks.ts (new)
 
 ## Do not change
@@ -37,6 +38,8 @@ everything else (state, session, grant, tenant, door) is the real code. In produ
 - What browser tests steer (accounts of a person, a page without rights, a dead token, a lost answer) is `e2e/posts-networks.ts` over these JSON files, **no route**:
   `personMay(network, accounts)`, `endSignIn(network)`, `loseNextAnswer(network)`, `requestsOf(network)`. TPO1S15 and TPO1S16 use these names.
 - `.env.e2e` switches it on with invented client ids for the three connectors.
+- **Posting is on in one seeded workspace**: `gallery` gets `posts.core`, `posts.facebook`, `posts.instagram`, `posts.linkedin`, `posts.google_business`, `connectors.core` and `connectors.oauth` by override, beside its `calendar.view`. Else every browser
+  test would switch them and wait up to 30 s (`setFeatureOverride` in e2e/db.ts). Run the browser files that use `gallery` once (`grep -rl gallery e2e`) and look at what the new features change on their pages.
 - The client app's bundle holds nothing of `@erp/posts/stand-in`: a check on the built files or on the import graph.
 
 This step joins TPO1S05, S07, S07b and S14 for the first time: run a whole sign-in through both hops, then `accounts`, then one request. The report has the line
@@ -71,6 +74,7 @@ This step joins TPO1S05, S07, S07b and S14 for the first time: run a whole sign-
 - a whole sign-in and one request for each of the four networks, with nothing at the real gate (spy)
 - the same state is seen by a second process; after `node tools/e2e/reset.mjs` no state file is left
 - the client bundle is clean
+- after the seed `gallery` has the seven features and no other workspace has one of the posting keys; the browser files that use `gallery` pass
 
 ## Out of scope
 

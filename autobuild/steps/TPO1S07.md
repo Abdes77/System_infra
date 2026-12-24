@@ -9,7 +9,7 @@ of TPO1S01, and answers `answered`, `not_sent` with a reason, or `lost`.
 
 - autobuild/SPEC.md Q58.106; docs/design/part-58.md 7.2; section 9 cases 1, 3
 - packages/posts/src/wire.ts (the contract; it differs from design 7.2 and is the truth), packages/posts/src/index.ts, rules.ts (`price`)
-- packages/server/src/connectors/send/index.ts; packages/server/src/advertising/transport/index.ts lines 85 to 200 (the order of the checks), accounts.ts lines 940 to 960 (`asksForPageToken`), page.ts
+- packages/server/src/connectors/send/index.ts; packages/server/src/advertising/transport/index.ts lines 85 to 200 (the order of the checks), and in connectors/send/ what TPO1S01 moved (`asksForPageToken`, the rule for `me/accounts`, `sendAsPage`, `isPageId`)
 - packages/server/test/advertising/transport/support.ts, packages/server/test/isolation/advertising-transport.test.ts lines 670 to 940
 
 ## Owns
@@ -50,7 +50,9 @@ account. A sign-in without a channel has `post:sign-in:<connection id>`. A 429 f
 rethrown or stored, only its `code` (its `call.path` holds an address). An error code of a wire counts only when it fits `^[a-z][a-z0-9_]{0,39}$` and stands in our table, else `unclear`,
 which is `lost`.
 
-**Seams for tests**, `posts/seams.ts`: only X has a price and X has no connector yet, so without them nothing can test a price here. `setPostNetworkForTests(network, { connector, wire, hosts, price } | null)`, and
+**Seams for tests**, `posts/seams.ts`: only X has a price and X has no connector yet, so without them nothing can test a price here. `setPostNetworkForTests(network, { connector, wire, hosts, price, vendor } | null)`, where
+`vendor` is a key that has a rate, such as `meta`: the purposes of 5804 are `x` and `pictures`, and `takeSlot` throws for the key `x` until TPO15 gives it a rate. One company gets 4 calls a second at `meta`, so a test with many
+calls sets its own `setPaceScopeForTests`. And
 `postSeams`, a list of replaceable points by name with `setPostSeamsForTests(partial | null)`. Here the point `statusOf` (reads the channel's status); TPO1S08, S09 and S11 add theirs. Both setters throw
 unless `APP_ENV` is `test`, as `setEgressForTests` does.
 
@@ -85,6 +87,7 @@ unless `APP_ENV` is `test`, as `setEgressForTests` does.
 - A's channel gets 429 with a day's `retry-after`: advertising of A and B still sends, and the only hold is `post:<id>`; a 429 on `accounts` leaves other companies' `found` and advertising untouched
 - the switch goes off during a wait for a slot, and between a 401 and the repeat: nothing more is sent
 - a planted wire asks `me/accounts` without `fields`, with `access%5Ftoken`, or `fields` twice: nothing is sent
+- a priced `x` through the seam passes `takeSlot` and is `not_sent`, `cost_unknown`
 - `sendWire` on a `meta_social` connection stays `wrong_account`; LinkedIn or Google posting on `linkedin_ads`, `google_ads` is refused
 
 ## Out of scope

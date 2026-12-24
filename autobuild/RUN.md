@@ -14,6 +14,9 @@ The timeouts of `kpi:k1` and `kpi:k2` (1,800 s), `pnpm verify` and the browser s
 
 ## Other points
 
+- **After each merge of `main`** set `BEFORE` in `autobuild/steps/tpo1-e2e.mjs` to the number of browser tests `main` lists (`E2E_RESET_DONE=1 npx playwright test --list`), or tests could vanish unseen.
+- **Should the browser suite come near its 2,400 s** (1,768 s before this track, up to 60 s for each of S15 to S17), these are faster without dropping an assertion, and belong to other tracks, so ask them: `e2e/org-units.spec.ts` and
+  `e2e/a11y/org-units.spec.ts` on the workspace `basic` (150.7 s, TUI02); `e2e/email-settings.spec.ts` and its scan with `email.domains` seeded in `gallery` (up to 120 s); `e2e/a11y/scan.ts` waiting for animations to end in place of 500 ms a scan.
 - One builder at a time: `ab.mjs` holds one step, and each full `pnpm verify` needs the machine to itself.
 - **TPO1S19b changes nothing.** When it ends `STATUS: BLOCKED`, the wrong change goes back to an agent on Opus at high that repairs it with a test, and a reviewer who saw neither reads that diff before TPO1S20 starts; on Fable when it touches sign-in,
   permissions, isolation or money.

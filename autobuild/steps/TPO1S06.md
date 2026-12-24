@@ -11,6 +11,7 @@ channel, and only what it lists again is ever active again.
 - packages/server/src/posts/{transport,channels/networks,channels/read}.ts; packages/posts/src/wire.ts (`FoundAccount`, `accounts`, `granted`)
 - packages/server/src/connectors/oauth/start.ts (`back`), connectors/store.ts lines 95 to 190 and 640 to 680 (locks, input errors)
 - docs/HOWTO.md: "Write a test that runs beside the whole suite"
+- autobuild/reports/TPO1.proven.md, S-P5, S-P6, S-P7; their test `oauth-start.test.ts` in autobuild/reports/TPO1.proven-tests.patch
 
 ## Owns
 
@@ -26,7 +27,8 @@ Functions, all with the tenant's handle and an actor, all writes by `commitChang
 
 - **`connect({ network })`** makes a connection of the network's connector and starts the sign-in with `back: 'post_channels'`. It takes the starter's own
   connection that never got a token before it makes a new one; at most 5 unfinished ones per network, else `unfinished_limit`. When the start fails
-  (`oauth_state_limit`, `not_configured`) no new connection is left behind. With the pretended networks on, the answer's address goes through the
+  (`oauth_state_limit`, `not_configured`) no new connection is left behind. Proven today: 30 of 30 unfinished connections stay (S-P7), and after twenty starts by one
+  member a colleague is refused and the colleague's connection stays behind (S-P6). The limit of twenty live states a company stays; `connections.start` of other connectors is not changed. With the pretended networks on, the answer's address goes through the
   function of posts/fake/ that TPO1S07c wrote for it; nothing else here knows of them.
 - **`connect({ channelId })`** signs in again on the channel's own connection when that is of our connector. **On a reused advertising connection, or with none, it
   makes a connection of our own connector**: a new sign-in there would put another person under advertising (DECISIONS line). The channel is not touched yet.
@@ -72,7 +74,8 @@ Functions, all with the tenant's handle and an actor, all writes by `commitChang
 - a permission is missing at the network (own connector, and a `meta_ads` connection handed in directly): `add` and `test` answer `permission_missing`, no active channel
 - `connect({ channelId })` on a reused `meta_ads` connection leaves its box, `connected_by` and version as they were
 - 11 channels at once: 10 rows; with a value of 3 for the tenant: 3
-- 30 broken starts leave at most 5 connections per network; the 21st live state is a readable `oauth_state_limit` with nothing left behind
+- S-P7: 30 broken starts by one person leave 1 connection of a network; by six people 5, and the sixth gets `unfinished_limit`
+- S-P6: after twenty live states of one member a colleague's `connect` answers `oauth_state_limit` and leaves no connection; another company can start
 - a page name with markup, bidi signs and 60,000 characters is stored cut and clean, and stands in no audit row, event or log
 
 ## Out of scope

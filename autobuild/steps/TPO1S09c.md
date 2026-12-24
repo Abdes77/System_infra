@@ -22,10 +22,10 @@
 ## What to build
 
 - **1,000 histories from a seed**, in a database of its own, with a moved clock over several days: sign-ins die at random moments, seen by each of the three signals; one sign-in serves Facebook and Instagram; a person loses one
-  page while the sign-in lives; somebody else signs in who has only some of the pages; lost claims of the schedule, killed runs, a new sign-in during a check; companies with 0, 1 and 201 admins; reused advertising connections.
+  page while the sign-in lives; somebody else signs in who has only some of the pages; an account is missing in one answer and back in the next (nobody may be told); a token that is refused again after our own renewal; lost claims of the schedule, killed runs, a new sign-in during a check; companies with 0, 1 and 201 admins; reused advertising connections.
 - **Two readings**: everybody who should be told is told within 24 hours of the death (0 missed, the longest time shown); calls that left for **any** channel of the connection after its first signal: 0. Planned
   targets come with TPO2, so calls through the door stand for them. When a sign-in died, and what it was asked afterwards, comes from the pretended network's list.
-- **`plantNames()`**, by the points of `postSeams`: `no-notice` (`tellLost`), `door-ignores-status` (`statusOf`), `daily-period` (`checkPeriod`, 24 hours in place of 12), `renewal-not-heard` (`renewalHook`). When a point is missing,
+- **`plantNames()`**, by the points of `postSeams`: `no-notice` (`tellLost`), `door-ignores-status` (`statusOf`), `daily-period` (`checkPeriod`, 24 hours in place of 10), `renewal-not-heard` (`renewalHook`). When a point is missing,
   `STATUS: BLOCKED` names it.
 - About a minute where the result stays reliable, with several processes and not with fewer histories; the measured time goes into the report.
 

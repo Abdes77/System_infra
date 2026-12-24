@@ -2,14 +2,14 @@
 
 ## Outcome
 
-The part of the advertising transport that any vendor needs (token, renewal, pacing, exchange, cleaning, the three answers) lives
+The part of the advertising transport that any vendor needs (token, renewal, pacing, exchange, cleaning, the three answers, sending as a Page: `sendAsPage`, `isPageId`) lives
 in `packages/server/src/connectors/send/`. Advertising imports it from there and sends byte for byte what it sent before; posting
 can later send without importing anything of advertising.
 
 ## Read
 
 - autobuild/SPEC.md: Q58.101 and "Rules that hold for every step"
-- packages/server/src/advertising/transport/: `index.ts`, `connected.ts`, `page.ts`, `pacing.ts`, `request.ts`, `secrets.ts`, `fake.ts`, `platforms.ts` in full; `managed.ts`, `discovery.ts`, `reduces.ts` for what they take from these
+- packages/server/src/advertising/transport/: `index.ts`, `connected.ts`, `page.ts`, `pacing.ts`, `request.ts`, `secrets.ts`, `fake.ts`, `platforms.ts` in full; `accounts.ts` lines 900 to 960; `managed.ts`, `discovery.ts`, `reduces.ts` for what they take from these
 - packages/server/test/advertising/transport/support.ts, requests.ts, importers.test.ts, leak.test.ts (what is pinned)
 
 ## Owns
@@ -35,6 +35,8 @@ something up by platform today and **gets it as an argument** instead:
 | app secret and client | `appSecretOf` in `connected.ts`; `secrets.ts` (from the connection's connector, not from the vendor) |
 | the features of the renewal | `refresh` reads the tenant's runtime itself. It becomes a **function asked at the renewal**: a list taken earlier would change advertising. TPO2 later passes another one |
 | whether a call may leave | `closedFor` (features, availability, `reduces`) stays with advertising and is given as a function |
+| the table of hosts | `checkRequest` and `isDownloadHost` in `request.ts` read `ADS_PLATFORMS[..].hosts` |
+| `asksForPageToken` and the rule for `me/accounts` with `fields` (`isPlainMetaRead`) | `accounts.ts`; both **move** to `connectors/send/`, and `accounts.ts` imports them: posting needs them, and a security rule is not copied |
 | the fake; the names of allowed secrets; LinkedIn's upload path; Meta's object window (`changedObject`); the fixed texts and log keys `ads.…`, `advertising transport: …` | `fake.ts`, `secrets.ts`, `request.ts`, `pacing.ts`, `connected.ts` |
 
 `Call.platform` becomes `vendor`, a key of a closed table in code (rates); an unknown one is a `TypeError` before anything is claimed.
@@ -56,8 +58,15 @@ lines. Fault rows too: 401 with renewal, 429, timeout, each `EgressErrorCode`, a
 **on the commit before this step** with the test calling the old paths. No later step writes it again; the report names that commit and the command.
 
 **Two hooks per attempt**, optional members of a call, since slot, request and repeat all sit inside `exchange`: `beforeAttempt()` is asked after the slot and the seal,
-right before the request leaves, and may answer a refusal (then nothing leaves and `afterAttempt` is not called); `afterAttempt(outcome)` hears once per attempt that passed: `answered` with
-its status, `lost`, or `not_sent`. **Each attempt has its own outcome**: when the first was answered 401 and the renewal or the second slot then fails, `exchange` answers `not_sent`,
+right before the request leaves, and may answer a refusal `{ reason, retryAfterMs }` (then nothing leaves and `afterAttempt` is not called); `afterAttempt(outcome)` hears once per attempt that passed: `answered` with
+its status, `lost`, or `not_sent`.
+
+- The neutral `not_sent` has `reason: string`, and a refusal comes back unchanged; advertising keeps its closed type of seven reasons at its own door. A throw in `beforeAttempt` is `not_available`.
+- `outcome.tokenSince` is the `HeldToken.since` of the token that went out, a time and never a value: after a renewal inside the call that of the row read again; for a Page's token that of
+  the token it was read with. TPO1S09 compares it with the stored row.
+- **Reading a Page's token is an attempt of its own** (`sendAsPage` copies the call for it) and asks both hooks.
+
+**Each attempt has its own outcome**: when the first was answered 401 and the renewal or the second slot then fails, `exchange` answers `not_sent`,
 although one request did leave. Advertising gives neither. TPO1S07 puts the switch into the first, TPO1S11 the reservation and its end into both.
 
 ## Verify on this machine
@@ -86,7 +95,7 @@ although one request did leave. Advertising gives neither. TPO1S07 puts the swit
 ## Done when
 
 - the committed `moved-golden.json` and the code after the move do not differ (`toStrictEqual`), and the test fails when the file is missing or one header changes
-- the hooks: 401, then a refused renewal: one pair with 401; 401, then a repeat: two pairs; a refusal by `beforeAttempt`: nothing at the gate; a throw in either answers `not_sent` or keeps the answer, never a second request
+- the hooks: 401, then a refused renewal: one pair with 401; 401, then a repeat: two pairs; a refusal by `beforeAttempt`: nothing at the gate; a throw in `beforeAttempt` is `not_available`, one in `afterAttempt` keeps the answer, never a second request; an invented reason comes back word for word; a Page call gives two pairs; `tokenSince` after a renewal inside the call is the new row's
 - advertising's and the connectors' suites pass unedited
 - both paths of `setPaceScopeForTests` and `registerPlatformStop` are the same function, and a scope set by the old path holds for a slot taken by the new one
 - the scan finds every plant and nothing in the real tree

@@ -8,7 +8,7 @@ An administrator sees the state of each channel in words, signs in again, sets i
 
 - docs/design/part-58.md 14.3 screen 1 (rows "A channel", "States", "Remove"), 14.1, 14.4; D26; mock-ups 21 v2 and 28 of autobuild/designs/vanyre/
 - apps/client/src/views/settings/post-channels.tsx and its parts (TPO1S15); apps/client/src/views/settings/org-pages.tsx (choosing units)
-- packages/api-contract/src/contract/posts.ts; e2e/posts-networks.ts (steers the pretended networks)
+- packages/api-contract/src/contract/posts.ts; e2e/posts-networks.ts (steers the pretended networks). The browser tests use the seeded workspace `gallery`, where posting is on (TPO1S07c), and switch no feature
 
 ## Owns
 
@@ -32,7 +32,7 @@ An administrator sees the state of each channel in words, signs in again, sets i
   exists is shown as such; the channel is closed, not open.
 - A change that arrives by itself is said once in a polite live region. Phone, keyboard, focus, direction, catalog and tokens as in TPO1S15.
 - The browser file grows by: lose the sign-in, sign in again, remove, in the same session and page as the flow of TPO1S15.
-- **Browser time**: `pnpm test:e2e` already takes 2,040 to 2,150 s of the 2,400 its suite allows. This step adds **at most 60 s**, measured: the line `Browser seconds:` in the report. One sign-in to the app and one load of the page
+- **Browser time**: `pnpm test:e2e` took 1,768 s on 24 December 2026 (196 tests) of the 2,400 its suite allows. This step adds **at most 60 s**, measured: the line `Browser seconds:` in the report. One sign-in to the app and one load of the page
   serve several assertions and both widths where that proves the same; states belong into the component test.
 
 ## Verify on this machine

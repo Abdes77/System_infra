@@ -28,7 +28,7 @@ Staff see on `/posts` what posting may do and may cost, stop it for all, one net
   12,340,000, computed on the digits and not with floating point; 0.0000001 is refused in the field. "No ceiling: nothing that costs money is sent" when there is
   none. Lower than used: a sentence says that everything stops now.
 - `CONFLICT`: says that somebody changed it meanwhile, keeps what was typed. States: loading, error, empty; 360 px; keyboard; tokens; catalog; `ar-XB`.
-- **Browser time**: `pnpm test:e2e` already takes 2,040 to 2,150 s of the 2,400 its suite allows. This step adds **at most 60 s**, measured: the line `Browser seconds:` in the report. One sign-in to the app and one load of the page
+- **Browser time**: `pnpm test:e2e` took 1,768 s on 24 December 2026 (196 tests) of the 2,400 its suite allows. This step adds **at most 60 s**, measured: the line `Browser seconds:` in the report. One sign-in to the app and one load of the page
   serve several assertions and both widths where that proves the same; states belong into the component test.
 
 ## Verify on this machine

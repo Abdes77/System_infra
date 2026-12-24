@@ -10,6 +10,7 @@ advertising; `google_business`, `tiktok_social`, `youtube`, `x` are their own. A
 - packages/db/migrations/platform/4100_ads_pace.sql; docs/HOWTO.md, its section on adding a migration
 - packages/db/src/schema/platform.ts (search `ADS_PLATFORM_KEYS`), packages/db/src/contract.ts and platform-api.ts (search `AdsPlatformKey`)
 - packages/server/src/connectors/send/pacing.ts (after TPO1S01); packages/server-admin/src/fleet/ads-rules.ts, alerts.ts lines 700 to 730; packages/db/test/ads-pace.test.ts lines 165 to 187 and 825 to 845
+- autobuild/reports/TPO1.proven.md, H-P7; its test `alarm-unknown.test.ts` in autobuild/reports/TPO1.proven-tests.patch
 
 ## Owns
 
@@ -33,8 +34,10 @@ advertising; `google_business`, `tiktok_social`, `youtube`, `x` are their own. A
    design 3.1). The others have none until their track gives one: `takeSlot` for them, and for any other word, is a `TypeError`
    that writes nothing. So a misspelled key fails before the database.
 4. `ads-rules.ts` declares six names for its parameter, and **a rule that returns an undeclared value writes no alert at all**
-   (`checkCondition` throws, the whole rule is dropped). It gets the four new keys, and leaves out rows whose key it does not know, with
-   one log line, so the others are still raised.
+   (`checkCondition` throws, the whole rule is dropped). Proven (H-P7): with the check open, one row `google_business` beside one of
+   `meta` opened 0 alerts, without it 1. So **this belongs to the same step and commit as 5801**, never to a later one: otherwise one
+   posting row silences the wrong-account alarm of every platform. The rule gets the four new keys, and leaves out rows whose key it does
+   not know, with one log line, so the others are still raised.
 
 **A test changes its clause.** `ads-pace.test.ts`, "knows the six platforms and refuses another one", expects `pinterest` to be refused by the
 table. That is what 5801 changes on purpose: well formed keys pass there, and the closed list is now held by the code (point 3). Write the
@@ -68,7 +71,7 @@ outside the closed list" stays word for word.
 
 - 5801 runs twice, on an empty database and on one with rows of 4100
 - the new cases of `ads-pace.test.ts` pass, and `takeSlot({ vendor: 'pinterest' })` is a `TypeError` without a row
-- rows of `meta` and `google_business` give two alerts; with a third row of an unknown key `meta`'s alert is still raised
+- H-P7 as a test in `ads-rules.test.ts`, with 5801 run and no constraint taken off: rows of `meta` and `google_business` give two alerts; with a third row of an unknown key both are still raised, with one log line
 - 50 ordinary calls at once on `meta` fill the second, and a `safety` call of advertising still leaves (its reserve)
 
 ## Out of scope

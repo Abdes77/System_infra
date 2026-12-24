@@ -1,11 +1,12 @@
 // The gate of TPO1S20: `node autobuild/steps/tpo1-e2e.mjs` runs the whole browser suite once and counts.
 // Direct, not through `accept:run`, which stops at the suite's 2,400 s: a longer run ends here and is
 // reported as over that limit. Passed: exit 0, nothing failed, flaky, skipped or not run, at least the
-// 191 tests the suite had before this track plus those of the track's own files, each of which ran.
+// tests the suite had before this track plus those of the track's own files, each of which ran.
 import { spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync } from 'node:fs';
 
-const BEFORE = 191;
+// `playwright test --list` on 24 December 2026. After each merge of `main` read it there again, less this track's own files.
+const BEFORE = 196;
 const LIMIT_S = 2_400;
 const OWN = ['posts-channels.spec.ts', 'admin/posts.spec.ts', 'a11y/posts.spec.ts'];
 const LOG = '.tmp/e2e-TPO1S20.log';
@@ -16,6 +17,7 @@ const start = Date.now();
 let text = '';
 const child = spawn('pnpm', ['test:e2e'], { stdio: ['ignore', 'pipe', 'pipe'] });
 for (const stream of [child.stdout, child.stderr]) {
+  stream.setEncoding('utf8');
   stream.on('data', (chunk) => {
     text += chunk;
     log.write(chunk);

@@ -61,6 +61,7 @@ the commits. Your report has one line `Q1:` to `Q14:` each, with what you **trie
 - Q6 (S10; 5807, roles.ts, server-admin/src/procedures/posts.ts) What do `posts.read` and `posts.manage` open, and to whom?
 - Q7 (S03, S04, S04b; 5800 to 5806) Row security and the connection of 5802; the definer functions: owner, `search_path`, grants, nulls, another tenant's id.
 - Q8 (S08, S08b; connectors/down.ts, store.ts, revoke.ts) Is there a way a connection dies and a channel stays active, or a removal that ends another module's sign-in? What changed for connectors that have nothing to do with posting?
+  TPO1-F1 to F6 (autobuild/FINDINGS.md, proven in autobuild/reports/TPO1.proven.md) are known and older than this track: report one only where the track makes it worse, or where a report claims a repair that is not there.
 - Q9 (S01, S02; connectors/send/**) Is the moved sender the same for advertising, byte for byte? Is `moved-golden.json` from before the move?
 - Q10 (S11, S10, S04b) Can two calls pass the ceiling, or money leave without a reservation?
 - Q11 (S12) Does the sweep reach every company, and nothing but what is due? Can a row exist without its entry?

@@ -29,7 +29,8 @@ database.
 - **Without `--only`** all are then measured, and the database is needed. In `posts.test.ts` the case "measures all without a gate by default" expects `['KPO3', 'KPO15']`: the table grew, the rule "all by default" stays (DECISIONS line).
   TPO1S09c adds its own line and nothing else to the runner.
 - **KPO15**: 1,000 histories from a seed, in a database of its own: two or more processes at once, posts, posts with a link and reads (`found`, `add`, the check, looks), a 401 before a repeat and before a refused
-  renewal, SIGKILL after `begin`, after the request arrived and after the answer, a ceiling staff change, a change of month, a deleted company. The priced network comes from `setPostNetworkForTests`. The reading is
+  renewal, SIGKILL after `begin`, after the request arrived and after the answer, a ceiling staff change, a change of month, a deleted company. The priced network comes from `setPostNetworkForTests` (`x`, `vendor: 'meta'`), with
+  `setPaceScopeForTests` of its own for each history: one company gets 4 calls a second at `meta`. The reading is
   the pretended network's own bill over the ceiling: 0.
 - **`plantNames()`**: `no-lock` and `null-ceiling-passes` replace `post_cost_begin` in the measure's own database by a text without the row's lock, or with the plain comparison; `killed-call-books-zero` and
   `read-without-reservation` set the points `costEnd` and `costBegin` of `postSeams`. The product reads no variable for this. When a point is missing, `STATUS: BLOCKED` names it.

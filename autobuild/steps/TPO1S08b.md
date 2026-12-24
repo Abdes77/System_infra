@@ -9,6 +9,7 @@ A company with an advertising sign-in that suffices uses it for posting too, and
 - autobuild/SPEC.md Q58.105, Q58.108; docs/design/part-58.md 7.3 (Reuse, Taking away)
 - packages/server/src/connectors/oauth/revoke.ts; connectors/store.ts, `removeConnection`; packages/server/src/procedures/connections.ts lines 95 to 105; connectors/uses.ts
 - packages/server/src/posts/channels/{store,down,networks}.ts
+- autobuild/reports/TPO1.proven.md, S-P1 and S-P2, with their test `revoke-reach.test.ts` in autobuild/reports/TPO1.proven-tests.patch; `grep -nE 'TPO1-F[12],' autobuild/FINDINGS.md`
 
 ## Owns
 
@@ -32,9 +33,11 @@ A company with an advertising sign-in that suffices uses it for posting too, and
   after the commit, or the vendor does not answer, the grant lives on: the audit row of the change already says `revoke: after_commit`, and answer and preview name the vendor's page where a person ends it.
 - **Whether to revoke**: only when this tenant has no other connection of the same vendor (a table over connectors: `google_ads`, `google_calendar`, `google_business` are one; disabled ones count),
   asked under the lock and once more right before the request. Else the page is named.
-- **`connections.remove`** always revokes today, and Google's revoke ends every permission the person gave our project, so removing `google_ads` would kill `google_business`. It skips the revoke **only when
+- **`connections.remove`** always revokes today (proven, S-P1), and by Google's page (not tried live) its revoke ends every permission the person gave our project, so removing `google_ads` would kill `google_business`. It skips the revoke **only when
   another connection of that vendor stays and one of the two is of a posting connector**; the audit row then records the kept grant (`revoke: kept`). For every other connector nothing changes (DECISIONS line: the
-  spec names only channels). First prove the damage with a pretended vendor whose `/revoke` ends all tokens of the person.
+  spec names only channels). Take the pretended vendor of `revoke-reach.test.ts`, whose `/revoke` ends all tokens of the person.
+- **Not repaired here, and not to be claimed** in the report, a DECISIONS line or a comment: `google_ads` beside `google_calendar`, or two `google_ads`, without a posting connection (TPO1-F1), and one person
+  signed in at two companies, for posting connectors too (TPO1-F2: it needs a decision and a live check). The rule looks at one tenant only. The report repeats both as `Open points:` with their numbers.
 
 ## Verify on this machine
 
@@ -52,7 +55,7 @@ A company with an advertising sign-in that suffices uses it for posting too, and
 
 ## For the reviewer
 
-- You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. Look for a way in which advertising or a calendar loses a sign-in, and for one in which a token is thrown away here while nobody is told that it lives on at the vendor. The same person signed in at two companies: a revoke in one may end the other's; design 7.3 looks at one tenant only. Write down whether the test shows it, as an open point.
+- You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. Look for a way in which advertising or a calendar loses a sign-in, and for one in which a token is thrown away here while nobody is told that it lives on at the vendor. TPO1-F1 and TPO1-F2 are known and stay open: no finding against this step, but the report must not say that they are repaired.
 - **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S08b.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
@@ -65,7 +68,7 @@ A company with an advertising sign-in that suffices uses it for posting too, and
 - the process is killed between commit and revoke: the audit row says so; the vendor times out: the removal stands
 - stored scopes full but one missing at the network: not offered; stored empty and all there: offered; the network answers 500: not offered
 - `google_business` beside each of `google_ads`, `google_calendar`, a second and a disabled one: 0 requests to `/revoke`, whichever of the two is removed; alone: 1
-- `google_ads` beside `google_calendar` without a posting connection: as today
+- `google_ads` beside `google_calendar` without a posting connection: still 1 request to `/revoke`, as today (TPO1-F1 stays open)
 
 ## Out of scope
 

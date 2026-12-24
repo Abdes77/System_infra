@@ -20,7 +20,7 @@ this track needs exist and are off.
 
 ## Do not change
 
-- The frozen `packages/db/test/contract/**`: a tenant table enters through `client-role.extras.json`. No plan and no seed gets a new key.
+- The frozen `packages/db/test/contract/**`: a tenant table enters through `client-role.extras.json`. No plan gets a new key; the seed's override comes with TPO1S07c.
 
 ## What to build
 
