@@ -89,3 +89,9 @@ Nothing waits for these; the default is built.
 - **C47-4. Do own fields stay in the company's full export?** Default: yes (`docs/REQUIREMENTS.md` section 21), so that a company can answer a person who asks what is stored about them. It is the one exception to "visible to that user alone". Only the owner's staff can make this export; whoever at the company receives the file can then read colleagues' own notes. The screen where a user makes a field says so.
 - **C47-5. When a user loses access to a record, are their own notes on it deleted at once?** Default: they disappear from view at once and are deleted after 30 days, so that a role taken away by mistake and given back does not destroy them. The same for a member who leaves.
 - **C47-6. May a user show a page of their own to named colleagues or teams, who then have it for good, until it is taken back?** The owner named two ways to share: a fixed copy, and a link to the live page; both come with the assistant (part 46). Default: it is built and stays switched off in every company until he says yes.
+
+### Part 58: posting on a company's channels (design of 23 December 2026)
+
+Only one small track waits for this (TPO17); everything else is built.
+
+- **C58-1. Which service makes the AI's pictures for posts?** (A paid service, some US cents a picture.) Wanted: processing in the EU, no training on our requests, commercial use, a mark in the file that says it was made by AI. Default: none; posts use the company's own pictures until a service is chosen.

@@ -12,7 +12,7 @@ import { isDbUnavailable, TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import {
   LOCAL_UPLOAD_PATH,
   localObjectStore,
@@ -29,6 +29,7 @@ import { bindRateStore, type RateStore } from './limits/rate.ts';
 import { buildCheck } from './middleware/build-check.ts';
 import {
   bodyLimitStage,
+  ORIGIN_EXEMPT_ROUTES,
   originStage,
   requestIdStage,
   securityHeadersStage,
@@ -41,6 +42,7 @@ import {
   internalError,
   serviceUnavailable,
   tenantBusyResponse,
+  tooLarge,
 } from './middleware/errors.ts';
 import { hostStage } from './middleware/host.ts';
 import {
@@ -70,6 +72,8 @@ import { procedures } from './procedures/index.ts';
 import { mountAuditExport } from './routes/audit-export.ts';
 import { INBOX_WIDGET_MESSAGES_PATH, INBOX_WIDGET_SESSION_PATH } from './routes/inbox-widget.ts';
 import { type RouteModule, routes } from './routes/index.ts';
+import { errorAnswer, SCIM_BODY_BYTES, SCIM_PATH, scimTooLarge } from './scim/errors.ts';
+import { SAML_ACS_BODY_BYTES, SAML_ACS_PATH } from './sso/saml.ts';
 import { defaultUsageWriter, type UsageWriter } from './usage.ts';
 
 export interface AppDeps {
@@ -143,23 +147,36 @@ const isLocalUpload = (method: string, path: string): boolean =>
   path.startsWith(LOCAL_UPLOAD_PATH) &&
   /^[^/]+$/.test(path.slice(LOCAL_UPLOAD_PATH.length)) &&
   localObjectStore() !== null;
+
 /**
- * The only calls exempt from the own-host origin guard (F-08), as exact method and path: the
- * website chat's two POST routes (TINB2S18), which a tenant's own website calls from its origin
- * and which check that origin against the channel's allowed origins instead. They read no cookie
- * and act only for the bearer token or public key the request carries. No prefix matches.
+ * Exempt from the own-host origin guard (F-08), beside the one route of `ORIGIN_EXEMPT_ROUTES`
+ * (./middleware/common.ts), as exact method and path: the website chat's two POST routes
+ * (TINB2S18), which a tenant's own website calls from its origin and which check that origin
+ * against the channel's allowed origins instead. They read no cookie and act only for the bearer
+ * token or public key the request carries. No prefix matches.
  */
 const ORIGIN_CHECKED_ROUTES: ReadonlySet<string> = new Set([
   `POST ${INBOX_WIDGET_SESSION_PATH}`,
   `POST ${INBOX_WIDGET_MESSAGES_PATH}`,
 ]);
 
-/** No body of more than 2 MB is read (F-09); a CSV import 12 MB, the stand-in upload 25 MB. */
+/**
+ * No body of more than 2 MB is read (F-09); a CSV import 12 MB, the stand-in upload 25 MB, a SAML
+ * answer 256 KB, a SCIM request 1 MB.
+ */
 function bodyLimitOf(method: string, path: string): number {
   if (IMPORT_PATHS.has(path)) return IMPORT_BODY_BYTES;
   if (isLocalUpload(method, path)) return MAX_ATTACHMENT_BYTES;
+  if (path === SAML_ACS_PATH) return SAML_ACS_BODY_BYTES;
+  if (path.startsWith(`${SCIM_PATH}/`)) return SCIM_BODY_BYTES;
   return MAX_BODY_BYTES;
 }
+
+/** The answer past `bodyLimitOf`: a directory gets SCIM's error shape. */
+const bodyTooLarge = (c: Context<AppEnv>): Response =>
+  c.req.path.startsWith(`${SCIM_PATH}/`)
+    ? errorAnswer(scimTooLarge())
+    : tooLarge(c.get('requestId'));
 
 /**
  * The sign-in instance of an app: on the workspace's address one made for that alias (design part
@@ -215,9 +232,10 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // The workspace's address: every other hostname answers 404 on every path.
   if (alias) app.use('*', otherHostRefusal(alias));
   // State-changing calls started from another hostname are refused before anything runs (F-08).
-  // Only the exact calls of `ORIGIN_CHECKED_ROUTES` are exempt: they check the origin themselves.
-  app.use('/api/*', originStage(ORIGIN_CHECKED_ROUTES));
-  app.use('/api/*', bodyLimitStage(bodyLimitOf));
+  // Only the exact calls of these two sets are exempt; where each is named, it is said what they check
+  // themselves instead.
+  app.use('/api/*', originStage(new Set([...ORIGIN_CHECKED_ROUTES, ...ORIGIN_EXEMPT_ROUTES])));
+  app.use('/api/*', bodyLimitStage(bodyLimitOf, bodyTooLarge));
   // A connection failure of the database before a procedure ran (host stage, session, tenant
   // state, access) is `SERVICE_UNAVAILABLE` (design part 31, 2.10); every other error a 500.
   app.onError((error, c) => {

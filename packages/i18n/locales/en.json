@@ -571,6 +571,9 @@
         "variable": "Variable"
       }
     },
+    "screen": {
+      "part": "Part {{number}}"
+    },
     "button": {
       "settings": {
         "label": "Label",
@@ -2459,6 +2462,78 @@
         }
       }
     },
+    "google_calendar": {
+      "name": "Google Calendar",
+      "operations": {
+        "list_calendars": {
+          "label": "List calendars"
+        },
+        "free_busy": {
+          "label": "Read busy times"
+        },
+        "create_event": {
+          "label": "Add the event of a booking"
+        },
+        "get_event": {
+          "label": "Read the state of an event"
+        },
+        "delete_event": {
+          "label": "Delete an event"
+        },
+        "fields": {
+          "calendarId": "Calendar",
+          "timeMin": "From",
+          "timeMax": "Until",
+          "pageToken": "Page",
+          "nextPageToken": "Next page",
+          "bookingId": "Booking",
+          "title": "Title",
+          "description": "Description",
+          "location": "Place",
+          "start": "Start",
+          "end": "End",
+          "timeZone": "Time zone",
+          "eventId": "Event",
+          "status": "State"
+        }
+      }
+    },
+    "microsoft_calendar": {
+      "name": "Microsoft Outlook Calendar",
+      "operations": {
+        "list_calendars": {
+          "label": "List calendars"
+        },
+        "free_busy": {
+          "label": "Read busy times"
+        },
+        "create_event": {
+          "label": "Add the event of a booking"
+        },
+        "get_event": {
+          "label": "Read the state of an event"
+        },
+        "delete_event": {
+          "label": "Delete an event"
+        },
+        "fields": {
+          "calendarId": "Calendar",
+          "timeMin": "From",
+          "timeMax": "Until",
+          "pageToken": "Page",
+          "nextPageToken": "Next page",
+          "bookingId": "Booking",
+          "title": "Title",
+          "description": "Description",
+          "location": "Place",
+          "start": "Start",
+          "end": "End",
+          "timeZone": "Time zone",
+          "eventId": "Event",
+          "status": "State"
+        }
+      }
+    },
     "menu": "Connections",
     "title": "Connections",
     "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",
@@ -3188,9 +3263,6 @@
       "idTaken": "A record with this id already exists, so this new record was not saved."
     }
   },
-  "money": {
-    "unknownEntity": "Unknown company"
-  },
   "offline": {
     "errors": {
       "unavailable": "Not available offline"
@@ -3205,5 +3277,8 @@
       "picture_not_openable": "This picture cannot be opened here. Send it as JPEG.",
       "file_size": "This file is empty or larger than 25 MB."
     }
+  },
+  "money": {
+    "unknownEntity": "Unknown company"
   }
 }

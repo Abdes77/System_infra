@@ -64,20 +64,32 @@ type GateRow = {
   message_seq: number;
   handled_through_seq: number;
   last_inbound_at: Date | null;
+  marked: boolean;
 };
 
 /** The gates' read of the thread, its channel and its identity (`for update` in the claim). */
 const GATE_SQL = `select t.channel_id, c.kind as channel_kind, c.ai_mode, c.status as channel_status,
          t.state, (t.ai_paused_until is not null and t.ai_paused_until > now()) as paused,
          (i.opted_out_at is not null) as opted_out, coalesce(i.blocked, false) as blocked,
-         t.message_seq, t.handled_through_seq, t.last_inbound_at
+         t.message_seq, t.handled_through_seq, t.last_inbound_at,
+         exists (select 1 from tenant.inbox_messages m
+                  where m.tenant_id = t.tenant_id and m.conversation_id = t.conversation_id
+                    and m.direction = 'in' and m.automated is not null
+                    and m.seq > t.handled_through_seq) as marked
     from tenant.inbox_threads t
     join tenant.inbox_channels c on c.tenant_id = t.tenant_id and c.id = t.channel_id
     left join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
    where t.tenant_id = $1::uuid and t.conversation_id = $2::uuid`;
 
-/** Whether a gate row lets a turn start (everything but the reply limit and the lease). */
-function gatesHold(row: GateRow | undefined): row is GateRow {
+/**
+ * Whether a gate row lets a turn start (everything but the reply limit and the lease). The one place
+ * every automatic turn passes, on every channel: a waiting message its adapter marked `automated`
+ * (a forged sender) lets none start until a person answered (`toldOfMarked` of `./job.ts`).
+ */
+const gatesHold = (row: GateRow | undefined): row is GateRow => otherGatesHold(row) && !row.marked;
+
+/** Every gate but the mark. */
+function otherGatesHold(row: GateRow | undefined): row is GateRow {
   return (
     row !== undefined &&
     (row.ai_mode === 'draft' || row.ai_mode === 'auto') &&
@@ -93,8 +105,8 @@ function gatesHold(row: GateRow | undefined): row is GateRow {
 /**
  * Step 1, reads only: the gates of a turn for `conversationId`. Null when one fails (the run
  * ends with nothing written): no thread of that id in this tenant, the channel's `ai_mode` `off`
- * or the channel not `active`, the thread not `open`, paused, its identity opted out or blocked,
- * or nothing unanswered (`handled_through_seq >= message_seq`). The tenant's AI being on is the
+ * or the channel not `active`, the thread not `open`, paused, its identity opted out or blocked, a
+ * waiting message marked `automated`, or nothing unanswered (`handled_through_seq >= message_seq`). The tenant's AI being on is the
  * caller's check (`readAiSettings`).
  */
 export async function readGate(db: TenantDb, conversationId: string): Promise<ReplyGate | null> {
@@ -129,6 +141,17 @@ export async function readGate(db: TenantDb, conversationId: string): Promise<Re
       firstUnansweredAt: first?.at ? new Date(first.at) : null,
       botReplies: Number(replies?.n ?? 0),
     };
+  });
+}
+
+/**
+ * Whether a message marked `automated` is all that keeps the AI from answering `conversationId`:
+ * nobody else is on it, so a person has to be told.
+ */
+export async function markedOnly(db: TenantDb, conversationId: string): Promise<boolean> {
+  return db.read(async (tx) => {
+    const [row] = await tx.query<GateRow>(GATE_SQL, [tx.tenantId, conversationId]);
+    return otherGatesHold(row) && row.marked && !(await leadPaused(tx, conversationId));
   });
 }
 

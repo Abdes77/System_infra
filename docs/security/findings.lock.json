@@ -274,5 +274,35 @@
     "step": "TAS9S07",
     "severity": "low",
     "fix": "Closed in the independent review TAS9S07: a line of a text or table file kept the line separators U+2028 and U+2029, so the sender of a file could write what looks like a further line numbered by the server (`3: ...`), inside the file's own `<file>` block, and a model that names the line a value came from would name a forged one. No block could be closed or opened and no access changed. `limitContent`, the one place every reader's lines pass, now makes each of the two a space, so only the server's numbers start a line; the other line ends were removed or split there before."
+  },
+  {
+    "id": "F-TAS10-1",
+    "step": "TAS10S08",
+    "severity": "low",
+    "fix": "The checks of a screen asked the policy whether a record type may be read, but took its fields from the resolved configuration alone. That configuration is resolved from the roles held, without the member's units and groups; the policy knows them and refuses a role whose condition gets more than 10,000 ids, and then hides the fields only that role showed. For such a member `checkScreen` accepted a column, sort, filter, grouping, sum or calendar start on a hidden field, and `trimScreen` left it in with `removed` 0, where an unknown field is refused and cut. No value was read: the record store follows the policy and refuses such a query. `readableType` now takes the fields the policy hides out of the type, so everything after it answers them as unknown. A saved view the configuration gives such a member may name a field hidden that way; no block of a screen has a view setting yet, but `referenceIssue` took such a view for one the member sees where an unknown view is refused. It now answers a view that names a field the member does not see as a view that does not exist."
+  },
+  {
+    "id": "F-3730",
+    "step": "TSCH2S08a",
+    "severity": "low",
+    "fix": "Closed by TSCH2S08a: `readCalendarBusy` (packages/server/src/schedule/calendars/busy.ts) answered only the spans of `busy_cache`, which reach to `busy_until`, the end of the last read that worked. A calendar whose sync was refused for more than about two days (a revoked sign-in, `http_401`) kept that old cache, so every time after `busy_until` was offered and booked as free, more each day, and after the booking horizon the calendar blocked nothing; only the error code in the calendar's settings said so. `readCalendarBusy` now adds one busy span from `busy_until` on whenever the slot search at that moment reaches past it: what the last read did not cover is not free, when offering (`scheduleSlots`) and in `bookSlot`'s re-check, until a read works again. A chosen calendar whose first read was refused (`error_code` without `busy_until`) blocks every time from now on, for the same reason (review of TSCH2S08a, `packages/server/test/schedule/calendars.test.ts`); one only just chosen, neither read nor refused yet, blocks nothing, as before."
+  },
+  {
+    "id": "F-3731",
+    "step": "TSCH2S08b",
+    "severity": "low",
+    "fix": "Closed by TSCH2S08b: the sign-in of `google_calendar` asked for `calendar.readonly` beside `calendar.events`, and that of `microsoft_calendar` for `User.Read` beside `offline_access` and `Calendars.ReadWrite`. `calendar.readonly` also lets the platform read the account's calendar settings, a sharing rule of a calendar and the free/busy of other people (`settings.*`, `acl.get`, `freebusy.query`, `calendars.get`), and `User.Read` the account's profile; no operation of either connector uses them (`list_calendars` is Google's `calendarList.list`, the other four are `events.*`; no operation reads the Microsoft account). A token the platform holds for a tenant could do more than the feature needs. Google now gets `calendar.calendarlist.readonly` and `calendar.events` (the scopes Google's own API description names for `calendarList.list` and for `events.list`, `insert`, `get` and `delete`; read in the published client `@googleapis/calendar` 20.2.0), Microsoft `offline_access` and `Calendars.ReadWrite`. The owner's two items for the vendors' app settings (`docs/HUMAN_TODO.md` 12.TSCH2-1 and 12.TSCH2-2) name the same scopes. No tenant had signed in: the feature is off and no OAuth app exists yet."
+  },
+  {
+    "id": "F-3732",
+    "step": "TSCH2S08b",
+    "severity": "low",
+    "fix": "Closed by TSCH2S08b: `readCalendarBusy` (packages/server/src/schedule/calendars/busy.ts) answered no busy time for a chosen calendar that was neither read nor refused yet, because its first read is queued by `schedule.calendars.choose`. A failure that may pass (a timeout, `http_503`, `http_429`, a refresh that is busy) is thrown for the queue to try again and stores no code, so with a vendor that stays down, or a queue that stands still, the calendar stayed unread and every time was offered and booked as free for as long as that lasted, with nothing but `syncedAt: null` to say so. `readCalendarBusy` now answers one busy span from now on when a chosen calendar has still not been read `FIRST_READ_GRACE_SECONDS` (120) after its row last changed, on the database's clock: as for a first read that was refused (F-3730), nothing is known of the calendar, so no time is offered (`scheduleSlots`) or booked (`bookSlot`'s re-check) until a read works. Within those 120 seconds nothing is blocked, as before."
+  },
+  {
+    "id": "F-T12E-1",
+    "step": "open",
+    "severity": "medium",
+    "fix": "Whether the maker covers every role is asked only when the token is made. Somebody demoted or removed afterwards still knows the token, and it works from any network: they can remove members with it and, with a mailbox in a verified domain, create a user in a mapped group and sign in as that user. Repair: when a member loses a role or is removed, revoke the tokens they made that they no longer cover, as main does for invitations. Until then: revoke the tokens of an admin who leaves (signin.scimTokens names who made each)."
   }
 ]

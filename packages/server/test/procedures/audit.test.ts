@@ -516,7 +516,15 @@ describe('audit.list: record values outside the plain record writes', () => {
     const settings = await setRules(t, testRules({ maxDaysAhead: 14 }));
     const { store, actor } = memberOf(t);
     const now = new Date('2031-03-03T12:00:00Z');
-    const slots = await scheduleSlots({ store, bindings, settings, now, from: now, days: 1 });
+    const slots = await scheduleSlots({
+      store,
+      bindings,
+      settings,
+      now,
+      from: now,
+      days: 1,
+      calendarBusy: [],
+    });
     const booked = await bookSlot({
       db: ws.db,
       store,
@@ -524,6 +532,7 @@ describe('audit.list: record values outside the plain record writes', () => {
       settings,
       actor,
       now,
+      calendarBusy: [],
       slotId: slots[0]?.id as string,
       customer: { name: 'Ada Lovelace' },
       title: 'Audited call',

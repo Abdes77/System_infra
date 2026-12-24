@@ -25,6 +25,17 @@
 // value a later row of the slice has already claimed is checked, never written (`overtaken`); an
 // error only the store's write finds is then not told again.
 //
+// The version of a line (docs/design/part-40-changes.md, D10): a stored line may carry `version`,
+// the version of its record the row was decided on. The row is then written at that version, which
+// the store merges or refuses (`conflict`, records.md §6.9), and never creates a record: one that
+// is gone or not readable is `not_found`. A version on a line without an id, on a blank line, in an
+// import that is not `upsert` or in one with a match field (the record found by the field need not
+// be the one the row was decided on), or one that is no whole number of 1 or more, is `invalid_row`;
+// one above 2,147,483,647, more than a record's version can be, is `out_of_range`. A line with any
+// other member is `invalid_row` too: a misspelt `version` must not become a write without one.
+// `importStart` writes no version and its input knows none; only a later module of the server that
+// stores its own lines may, nothing outside the server.
+//
 // Commits: `ctx.commit` records the event done with its first write, and a continuation queued
 // with `again` keeps the same event and would then be skipped. So every write of an unfinished
 // import, `queued` -> `running` and the progress, goes through `commitChange(ctx.db, …)`, and only
@@ -104,11 +115,16 @@ type ImportRow = {
   match_field_id: string | null;
 };
 
-/** One stored data row: its number in the file's body (0-based), its command id and cells. */
+/**
+ * One stored data row: its number in the file's body (0-based), its command id and cells, and the
+ * version of the record the row was decided on, when the module that stored the line gave one
+ * (`importStart` never does).
+ */
 interface Line {
   index: number;
   commandId: string | null;
   cells: string[] | null;
+  version?: number | undefined;
 }
 
 /** The import an event names: `{ importId }`, a lower-case UUID; null for anything else. */
@@ -139,7 +155,15 @@ const errorsOf = (value: unknown): ImportError[] =>
 const headerOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.map((c) => (typeof c === 'string' ? c : String(c))) : [];
 
-/** A stored line as written by `importStart` (`{ commandId, cells }`); anything else is kept null. */
+const LINE_MEMBERS: readonly string[] = ['commandId', 'cells', 'version'];
+
+/**
+ * A stored line: `{ commandId, cells }` as `importStart` writes it, or with a `version` as well (a
+ * later module of the server). A command id or cells of another shape are kept null. A `version`
+ * that is present (null too) and no whole number of 1 or more makes the line unreadable: its cells
+ * are null, and its command id is kept, because `commandIdsOf` counts with it. So does a member
+ * that is none of the three: nobody here knows what it was to say.
+ */
 function lineOf(index: number, value: unknown): Line {
   const v = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
   const commandId = typeof v.commandId === 'string' && UUID.test(v.commandId) ? v.commandId : null;
@@ -147,7 +171,13 @@ function lineOf(index: number, value: unknown): Line {
     Array.isArray(v.cells) && v.cells.every((c) => typeof c === 'string')
       ? (v.cells as string[])
       : null;
-  return { index, commandId, cells };
+  const { version: given } = v;
+  const version =
+    typeof given === 'number' && Number.isSafeInteger(given) && given >= 1 ? given : undefined;
+  const readable =
+    (given === undefined || version !== undefined) &&
+    Object.keys(v).every((member) => LINE_MEMBERS.includes(member));
+  return { index, commandId, cells: readable ? cells : null, version };
 }
 
 /** The stored rows `from` to `from + count - 1` of the import, in order. */
@@ -428,6 +458,12 @@ export async function runImport(
       fail(rowNumber, null, 'invalid_row');
       continue;
     }
+    // A version belongs to the record the row names by its id: not for a blank line, an import that
+    // creates or one that finds the record by its match field.
+    if (line.version !== undefined && (row.mode !== 'upsert' || match || isBlankRow(line.cells))) {
+      fail(rowNumber, null, 'invalid_row');
+      continue;
+    }
     if (isBlankRow(line.cells)) continue;
     // Written by an earlier run (its claim committed with the row).
     if (done.has(line.commandId)) continue;
@@ -438,6 +474,11 @@ export async function runImport(
       locked,
       keyOf,
     );
+    if (line.version !== undefined && parsed.id === undefined) {
+      fail(rowNumber, null, 'invalid_row');
+      continue;
+    }
+    parsed.version = line.version;
     if (parsed.errors.length > 0) {
       failed += 1;
       for (const e of parsed.errors) found.push({ row: rowNumber, ...e });

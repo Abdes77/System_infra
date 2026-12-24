@@ -221,6 +221,10 @@ export interface TenantIds {
   scheduleSettingsVersion: number;
   /** A `calendly` connection of this tenant alone, its token sealed; no link made with it. */
   scheduleCalendlyConnectionId: string;
+  /** A `google_calendar` connection of this tenant alone, not signed in and not linked. */
+  scheduleCalendarConnectionId: string;
+  /** The id of a calendar of the tenant's Google account; it carries the sentinel. */
+  scheduleCalendarId: string;
   /** The tenant's default legal entity (`tenant.legal_entities`), its name holding the sentinel. */
   entityId: string;
   /** Read again before every call: the `version` of `entityId`. */
@@ -244,6 +248,21 @@ export interface TenantIds {
   aiSpareConversationId: string;
   /** An active API key of this tenant alone (`tenant.api_keys`) that acts as `roleId`; its name carries the sentinel. */
   apiKeyId: string;
+  /** A single sign-on connection of this tenant alone (`signin.sso*`): OIDC, `draft`, its secret sealed. */
+  ssoConnectionId: string;
+  /** A directory token of this tenant alone (`signin.scimToken*`), not revoked when the world is built. */
+  scimTokenId: string;
+  /** A directory group of this tenant alone (`signin.directory*`), without members or an entry in the map. */
+  directoryGroupId: string;
+  /**
+   * An active webhook endpoint of this tenant alone (T09ES04), acting as the owner's role; its
+   * name and address carry the sentinel, its secret is sealed.
+   */
+  webhookEndpointId: string;
+  /** A `failed` delivery of `webhookEndpointId` about `recordId`. */
+  webhookDeliveryId: string;
+  /** A second endpoint of the tenant, `paused`, with one `held` delivery about `recordId`. */
+  webhookPausedEndpointId: string;
 }
 export type IdKind = keyof TenantIds;
 

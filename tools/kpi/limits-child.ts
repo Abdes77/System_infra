@@ -6,9 +6,9 @@
 //   queues    creates the queues of the database with the measurement's `QueueOverrides`
 //             (`ensureQueues(overrides)`), so a killed run of `bulk` is retried within seconds.
 //   worker    runs `startWorker` as `pnpm worker` does (`registerServerJobs()`, the client role,
-//             queues `interactive`, `automation`, `bulk` and `pdf`, dispatching), on the queues
-//             made by `queues` (it does not bring them back to the product's settings); prints
-//             `ready <pid>` and stops on SIGTERM.
+//             queues `interactive`, `automation`, `bulk`, `pdf` and `webhooks`, dispatching), on
+//             the queues made by `queues` (it does not bring them back to the product's
+//             settings); prints `ready <pid>` and stops on SIGTERM.
 //   kl1       {"mode":"enforce"}: the neighbour load (KL1); prints `KL1_RESULT {json}`.
 //   kl2       {"mode":"enforce"}: the even minute (KL2); prints `KL2_RESULT {json}`.
 //   kl3       the cost of the limit code (KL3); prints `KL3_RESULT {json}`.
@@ -554,7 +554,7 @@ async function worker(): Promise<void> {
   const handle = await startWorker({
     role: 'client',
     kind: 'worker',
-    queues: ['interactive', 'automation', 'bulk', 'pdf'],
+    queues: ['interactive', 'automation', 'bulk', 'pdf', 'webhooks'],
     dispatch: true,
     build: null,
     // The queues exist already, with the measurement's settings (mode `queues`): a worker that

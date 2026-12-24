@@ -42,13 +42,16 @@ import { records } from './records.ts';
 import { uniqueProcedures } from './records-unique.ts';
 import { reports } from './reports.ts';
 import { schedule } from './schedule.ts';
+import { screens } from './screens.ts';
 import { searchProcedures } from './search.ts';
 import { settings } from './settings.ts';
 import { signin } from './signin.ts';
 import { signinNetwork } from './signin-network.ts';
+import { signinCompany } from './signin-sso.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
+import { webhooks } from './webhooks.ts';
 import { workflowHooks } from './workflow-hooks.ts';
 import { workflows } from './workflows.ts';
 
@@ -58,6 +61,7 @@ export const procedures = {
   ai,
   aiBuilder,
   apiKeys,
+  screens,
   approvals,
   audit,
   me,
@@ -100,10 +104,11 @@ export const procedures = {
   settings,
   notifications,
   push,
-  signin: { ...signin, ...signinNetwork },
+  signin: { ...signin, ...signinNetwork, ...signinCompany },
   signup,
   staffAccess,
   tenants,
   workflows,
   workflowHooks,
+  webhooks,
 };

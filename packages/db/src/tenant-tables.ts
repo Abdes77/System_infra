@@ -21,6 +21,11 @@ export interface TenantTableInfo {
   columns?: readonly string[];
   /** Rows per stage page; 500 when not given. */
   pageRows?: number;
+  /**
+   * Writers of this tenant serialize on its rows; a restore swap locks them before it replaces
+   * any row.
+   */
+  lockBeforeSwap?: true;
 }
 
 export const TENANT_TABLES: Record<string, TenantTableInfo> = {
@@ -90,8 +95,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   computed_fields: { restore: 'restore' },
   formula_links: { restore: 'restore' },
   // TSCH: the schedule's bindings and meeting rules (configuration, as inbox_settings), and the
-  // holds of the booking records, restored with those records.
-  schedule_settings: { restore: 'restore' },
+  // holds of the booking records, restored with those records. Every writer of a hold locks the
+  // settings row first (`writeHold`), so the swap does too: a hold written meanwhile is either
+  // there when the holds are replaced or waits for the restored rows.
+  schedule_settings: { restore: 'restore', lockBeforeSwap: true },
   schedule_holds: { restore: 'restore' },
   // T14E: the legal entities, the enabled currencies and the manual exchange rates are the
   // tenant's configuration and data; records name an entity id and amounts are converted with the
@@ -132,6 +139,19 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // expired); the ones that stay are closed or withheld again at read by the digest and the grounds.
   ai_conversations: { restore: 'keep' },
   ai_messages: { restore: 'keep' },
+  // T12E: sign-in by company and the directory feed. Connections, secrets, identity links, link
+  // codes, replay protection, feed tokens and the directory's own copy are security settings and
+  // personal data: a restore must neither weaken nor rewind them.
+  sso_domains: { restore: 'keep' },
+  sso_connections: { restore: 'keep' },
+  sso_identities: { restore: 'keep' },
+  sso_link_codes: { restore: 'keep' },
+  sso_replay: { restore: 'keep' },
+  scim_tokens: { restore: 'keep' },
+  directory_users: { restore: 'keep' },
+  directory_groups: { restore: 'keep' },
+  directory_group_members: { restore: 'keep' },
+  directory_group_map: { restore: 'keep' },
   // TDSN: the workspace's chosen design pack (appearance setting), kept like the device settings.
   design_settings: { restore: 'keep' },
   offline_settings: { restore: 'keep' },
@@ -171,6 +191,15 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TAS9: what the assistant read from a user's file, kept for one day. It may hold personal data,
   // so it is never rewound; a row whose file is gone is reached by nobody and swept.
   assistant_files: { restore: 'keep' },
+  // TSCH2: a link to a live connection and a cache of the outside calendar, which a rewind must
+  // not undo.
+  schedule_calendars: { restore: 'keep' },
+  // TSCH2: short-lived; a booking checks that the slot is free anyway.
+  schedule_offers: { restore: 'keep' },
+  // T09E: an endpoint holds sealed signing secrets (a credential) and says where data goes; a
+  // delivery is evidence of a call made outside the database. Never rewound.
+  webhook_endpoints: { restore: 'keep' },
+  webhook_deliveries: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.

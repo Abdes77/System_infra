@@ -82,7 +82,7 @@
       "id": "test:org-closure",
       "command": "pnpm test packages/permissions/test/org/units.test.ts",
       "step": "T12BS02",
-      "timeout": 40
+      "timeout": 25
     },
     {
       "id": "access-scopes",
@@ -161,7 +161,7 @@
       "id": "kpi:fleet",
       "command": "pnpm kpi:fleet",
       "step": "T11BS05",
-      "timeout": 130,
+      "timeout": 100,
       "kpi": "KF1"
     },
     {
@@ -193,19 +193,19 @@
       "id": "pending:none",
       "command": "node tools/checks/pending.mjs --none",
       "step": "S002",
-      "timeout": 30
+      "timeout": 10
     },
     {
       "id": "frozen:reviewed",
       "command": "node tools/checks/frozen.mjs --reviewed",
       "step": "P00S02",
-      "timeout": 30
+      "timeout": 15
     },
     {
       "id": "e2e-gate:reviewed",
       "command": "node tools/checks/e2e-gate.mjs --reviewed",
       "step": "P00S07",
-      "timeout": 30
+      "timeout": 10
     },
     {
       "id": "data-sources:safety",
@@ -229,19 +229,19 @@
       "id": "findings:schema",
       "command": "node tools/checks/findings.mjs --schema",
       "step": "S087",
-      "timeout": 20
+      "timeout": 10
     },
     {
       "id": "findings:closed:S089",
       "command": "node tools/checks/findings.mjs --closed S089",
       "step": "S089",
-      "timeout": 20
+      "timeout": 10
     },
     {
       "id": "findings:closed:S090",
       "command": "node tools/checks/findings.mjs --closed S090",
       "step": "S090",
-      "timeout": 20
+      "timeout": 10
     },
     {
       "id": "live:email",
@@ -309,7 +309,7 @@
       "id": "S095:test-packages/server/test/csv",
       "command": "pnpm test packages/server/test/csv",
       "step": "S095",
-      "timeout": 120,
+      "timeout": 60,
       "extras": true
     },
     {
@@ -467,13 +467,13 @@
       "id": "findings:closed:T01AS01",
       "command": "node tools/checks/findings.mjs --closed T01AS01",
       "step": "T01AS01",
-      "timeout": 30
+      "timeout": 10
     },
     {
       "id": "findings:closed:T01AS04",
       "command": "node tools/checks/findings.mjs --closed T01AS04",
       "step": "T01AS04",
-      "timeout": 30
+      "timeout": 10
     },
     {
       "id": "billing-stage:matrix",
@@ -551,7 +551,7 @@
       "id": "views-resolve",
       "command": "pnpm test packages/config/test/views-resolve.test.ts",
       "step": "T09BS02",
-      "timeout": 30
+      "timeout": 15
     },
     {
       "id": "regions-messages",
@@ -588,19 +588,19 @@
       "id": "portal:containment",
       "command": "pnpm test packages/server/test/portal/containment.test.ts",
       "step": "T20AS10",
-      "timeout": 40
+      "timeout": 25
     },
     {
       "id": "portal:domains",
       "command": "pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts",
       "step": "T20ES03b",
-      "timeout": 40
+      "timeout": 25
     },
     {
       "id": "kpi:ai",
       "command": "pnpm kpi:ai --gate",
       "step": "T13CS07",
-      "timeout": 120
+      "timeout": 60
     },
     {
       "id": "ai:conversations",
@@ -655,6 +655,30 @@
       "command": "ERP_KC9=1 pnpm test packages/server/test/api-keys/latency.test.ts",
       "step": "T09AS15a",
       "timeout": 60
+    },
+    {
+      "id": "sso:takeover",
+      "command": "pnpm test packages/server/test/sso/sso-takeover.test.ts packages/server/test/sso/mix-up.test.ts",
+      "step": "T12ES10",
+      "timeout": 45
+    },
+    {
+      "id": "sso:library-facts",
+      "command": "pnpm test packages/server/test/sso/sso-library-facts.test.ts",
+      "step": "T12ES01",
+      "timeout": 30
+    },
+    {
+      "id": "scim:server",
+      "command": "pnpm test packages/server/test/scim",
+      "step": "T12ES13",
+      "timeout": 80
+    },
+    {
+      "id": "webhooks",
+      "command": "pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts",
+      "step": "T09ES06",
+      "timeout": 120
     }
   ]
 }

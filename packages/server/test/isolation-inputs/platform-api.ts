@@ -1080,6 +1080,30 @@ export const functions: PlatformInputs = {
       { type: 'boolean', value: () => true },
     ],
   },
+  // A's tenant id with B's swapped in. It is no dry run, so the method is one no seeded session
+  // holds (`sso`): nothing of B (or of A) ends.
+  signin_sessions_end_method: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'sso' },
+    ],
+  },
+  // A dry run, as `signin_sessions_apply_policy`: it counts, and changes nothing even with B's
+  // tenant id.
+  signin_sessions_sso_required: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text[]', value: () => '{example.test}' },
+      { type: 'uuid', value: () => null },
+      { type: 'text[]', value: () => '{email-code}' },
+      { type: 'boolean', value: () => false },
+      { type: 'int', value: () => 3600 },
+      { type: 'int', value: () => null },
+      { type: 'int', value: () => 86400 },
+      { type: 'text', value: (t) => t.sessionToken },
+      { type: 'boolean', value: () => true },
+    ],
+  },
   signin_handoff_create: {
     args: [
       { type: 'uuid', value: (t) => t.ownerId },

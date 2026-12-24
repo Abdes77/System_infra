@@ -59,6 +59,7 @@
     "check:contract": "node tools/checks/contract.mjs",
     "check:frozen": "node tools/checks/frozen.mjs",
     "check:deploy-build": "node tools/checks/deploy-build.mjs",
+    "build:site-script": "node tools/build/site-script.mjs",
     "check:selftest": "node tools/checks/selftest.mjs",
     "contract:record": "node tools/contract/record.mjs",
     "contract:export": "node tools/contract/export.mjs",
@@ -138,6 +139,7 @@
     "@better-auth/passkey": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@biomejs/biome": "catalog:",
+    "@node-saml/node-saml": "catalog:",
     "@orpc/openapi": "catalog:",
     "@orpc/zod": "catalog:",
     "@playwright/test": "catalog:",
@@ -148,7 +150,10 @@
     "dependency-cruiser": "catalog:",
     "esbuild": "catalog:",
     "happy-dom": "catalog:",
+    "htmlparser2": "catalog:",
     "license-checker-rseidelsohn": "catalog:",
+    "lighthouse": "catalog:",
+    "openid-client": "catalog:",
     "pdfjs-dist": "catalog:",
     "postgres": "catalog:",
     "squawk-cli": "catalog:",
@@ -156,6 +161,7 @@
     "tsx": "catalog:",
     "turbo": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "xml-crypto": "catalog:"
   }
 }

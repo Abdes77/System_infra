@@ -909,7 +909,7 @@ export const jobsOverviewSchema = z.object({
       seenAt: z.string(),
     }),
   ),
-  /** The six queues: waiting and running jobs, and how long the oldest ready job has waited. */
+  /** The seven queues: waiting and running jobs, and how long the oldest ready job has waited. */
   queues: z.array(
     z.object({
       name: z.string(),
