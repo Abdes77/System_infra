@@ -4,9 +4,9 @@
 // the features, the settings and the switch say: off means kept and still cleaned.
 //
 // - Reading comes first, outside any write. An error never counts as "gone": a membership that
-//   cannot be read ends the run by a throw; a member whose access cannot be read, or one of whose
-//   parts throws, is passed and not stamped, and the run throws when it has come to its end, so
-//   that the queue tries again and reports it.
+//   cannot be read ends the run by a throw; a member whose access cannot be read, or a user one of
+//   whose parts throws, is passed and not stamped, and the run throws when it has come to its end,
+//   so that the queue tries again and reports it.
 // - Finished users are stamped in one change at the end, so a run killed before it is repeated
 //   whole. Everything done for a user can be done twice.
 // - A run goes on in a next one (`again`) only when that one has less to do: this run finished
@@ -128,8 +128,21 @@ async function sweepParts(run: Run, who: PersonalUser, access: Recipient): Promi
   return failed ? 'failed' : 'finished';
 }
 
+/** Forgets who left long ago. A part that throws fails this user alone, as in `sweepParts`. */
+async function forgetGone(run: Run, who: PersonalUser): Promise<Swept> {
+  const { ctx, parts, until } = run;
+  const { commit, actor } = ctx;
+  try {
+    const whole = await forgetBatches(who, { id: 'sweep', commit, actor, parts, until });
+    return whole ? 'forgotten' : 'time';
+  } catch (error) {
+    noteFailure(run, 'forget', error);
+    return 'failed';
+  }
+}
+
 async function sweepOne(run: Run, row: SweepRow): Promise<Swept> {
-  const { ctx, now, parts, until, memberOf } = run;
+  const { now, memberOf } = run;
   const who = sweepUser(row);
   // Thrown on: whoever cannot be asked for is not "gone".
   const isMember = async () => (await memberOf(who.tenantId, who.userId)) !== null;
@@ -140,11 +153,7 @@ async function sweepOne(run: Run, row: SweepRow): Promise<Swept> {
     }
     if (now.getTime() - row.goneSince.getTime() < LOST_MS) return 'finished';
     // Asked once more right before the deletion: they may be back this very moment.
-    if (!(await isMember())) {
-      const { commit, actor } = ctx;
-      const whole = await forgetBatches(who, { id: 'sweep', commit, actor, parts, until });
-      return whole ? 'forgotten' : 'time';
-    }
+    if (!(await isMember())) return forgetGone(run, who);
   }
   // Before the access is read: an old date left behind would forget them at once when they leave.
   if (row.goneSince !== null) await noteGone(run, who, null);

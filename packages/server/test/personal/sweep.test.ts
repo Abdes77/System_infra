@@ -225,6 +225,17 @@ describe('an error is never "gone"', () => {
       [t.member]: { goneSince: null, sweptAt: AT, things: [] },
     });
   });
+
+  it('sweep: a user who is back is no longer gone, also when their access cannot be read', async () => {
+    const t = await sweepTenant();
+    const back = await leaver(t, { goneSince: daysAgo(45), things: ['a'] });
+    quietly();
+    const ran = await runSweep(t, { parts: [thingsPart()], memberOf: async () => ({}) });
+    expect(ran).toMatchObject({ outcome: 'failed', commits: 1 });
+    // They leave again: the 30 days begin anew, the old date does not have them forgotten.
+    expect((await runSweep(t, { parts: [thingsPart()] })).outcome).toBe('done');
+    expect(await stateOf(t)).toEqual({ [back]: { goneSince: AT, sweptAt: AT, things: ['a'] } });
+  });
 });
 
 describe('the parts', () => {
@@ -276,6 +287,37 @@ describe('the parts', () => {
     asked.length = 0;
     await runSweep(t, { parts: [part, thingsPart()] });
     expect(asked).toEqual([second]);
+  });
+
+  it('sweep: a part that cannot forget one leaver stops neither the others nor the stamp', async () => {
+    const t = await sweepTenant();
+    const [first, broken, last] = Array.from({ length: 3 }, () => newId()).sort() as [
+      string,
+      string,
+      string,
+    ];
+    await seedUsers(t, [first]);
+    await seedUsers(t, [broken, last], { goneSince: daysAgo(31), things: ['a', 'b', 'c'] });
+    const whole = thingsPart();
+    const part = thingsPart(2, {
+      forget: async (tx, who) => {
+        const { read, deleted } = await whole.forget(tx, who);
+        return { read, deleted: who.userId === broken ? deleted - 1 : deleted };
+      },
+    });
+    const lines = quietly();
+    const ran = await runSweep(t, { parts: [part] });
+    expect(ran.outcome).toBe('failed');
+    // Theirs is rolled back and not stamped, so the queue's next try takes it up; the rest is done.
+    expect(await stateOf(t)).toEqual({
+      [first]: { goneSince: AT, sweptAt: AT, things: [] },
+      [broken]: { goneSince: daysAgo(31).toISOString(), sweptAt: null, things: ['a', 'b', 'c'] },
+    });
+    const said = JSON.stringify([lines(), String(ran.error), (ran.error as Error).stack]);
+    expect(said).toContain('forget: Error');
+    for (const id of [first, broken, last]) expect(said).not.toContain(id);
+    expect((await runSweep(t, { parts: [whole] })).outcome).toBe('done');
+    expect(Object.keys(await stateOf(t))).toEqual([first]);
   });
 
   it('sweep: a part that has more answers `again`: the user is not stamped and the next run goes on', async () => {
@@ -403,6 +445,18 @@ describe('the end of a run', () => {
     expect(await runSweep(t, roomy)).toMatchObject({ outcome: 'done', commits: 1 });
     expect(await left()).toBe(0);
     expect(await runSweep(even, roomy)).toMatchObject({ outcome: 'done', commits: 1 });
+  }, 120_000);
+
+  it('sweep: 201 users to forget take two runs: whoever was forgotten counts as finished', async () => {
+    const t = await sweepTenant();
+    const ids = Array.from({ length: 201 }, () => newId());
+    await seedUsers(t, ids, { goneSince: daysAgo(31) });
+    const roomy = { parts: [], budgetMs: 60_000 };
+    // Nobody is left to stamp, and yet the next run has less to do: two changes for each, no more.
+    expect(await runSweep(t, roomy)).toMatchObject({ outcome: 'again', commits: 400 });
+    expect(Object.keys(await stateOf(t))).toHaveLength(1);
+    expect(await runSweep(t, roomy)).toMatchObject({ outcome: 'done', commits: 2 });
+    expect(await stateOf(t)).toEqual({});
   }, 120_000);
 
   it('sweep: 201 users of whom the first 200 fail: the last is swept in the same run, which then throws', async () => {
