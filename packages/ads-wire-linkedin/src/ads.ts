@@ -22,7 +22,8 @@ function theImage({ images, videos }: CreateAdInput): string {
 /** An address of the customer's website, as it came. `what` names it in the exception. */
 export function webAddress(address: string, what: string): string {
   // `URL` repairs white space, backslashes and a third slash, and what is sent is the text.
-  if (!/^https?:\/\/(?!\/)[^\s\p{Cc}\\]+$/iu.test(address) || !URL.canParse(address)) {
+  // Not `URL.canParse`: Node 22 answers false for an address whose host has an `ü` once the call is optimised.
+  if (!/^https?:\/\/(?!\/)[^\s\p{Cc}\\]+$/iu.test(address) || URL.parse(address) === null) {
     throw new TypeError(`${what} is not an http or https address`);
   }
   return address;
