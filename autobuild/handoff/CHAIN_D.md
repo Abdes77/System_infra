@@ -301,3 +301,27 @@ by cause, no limit raised blindly.
 - Two traps after merging main 60cd040ec or later: `frozen --reviewed` exits 1 in a shallow clone (git fetch
   --unshallow origin main); prune-test-tenants fails with 'platform.ads_alarms does not exist' until one small test
   run has migrated the test database.
+
+### Added 23:42 UTC, 24 December: from TWS1's steps S06 and S07 (for the briefs of TWS4, TWS6, TWS11, TWS12)
+
+Details: branch claude/final-build-tws1, autobuild/reports/TWS1S06.md, TWS1S07.md and their .review.md, "For the
+chain session".
+
+- TWS4, TWS11, to add a picture to a site: `putSitePicture` with NO transaction open, then the change with
+  `addSiteImage`, then `dropStoredPicture` if it failed or answered `repeated`. After a drop, start again at
+  `putSitePicture`. `storage_bytes` counts each stored file once (proven by a test).
+- TWS6: a yes with purpose `test` is not checked for risk again, so a version saved before a risk check was set can
+  be agreed to for a test with no check at all: TWS6 decides and tests what a test may show.
+- TWS12: `setRiskCheck` goes into register.ts; give the check a time limit, the store has none. There is no function
+  yet to clear a flag or to end a stop: TWS12 builds both.
+- Go-live (TWS1's Deploy line): APP_ENV=production on the worker, and SITES_RISK_CHECK empty everywhere. Outside
+  Vercel a missing or mistyped APP_ENV together with SITES_RISK_CHECK=stand-in would accept the stand-in; TWS1's
+  S12 looks at a stricter rule.
+
+### Added 23:46 UTC, 24 December: the rule for every connected platform of part 40 (board order 507)
+
+- Each track reads its vendor's developer or API terms at the source before its acceptance step and writes into
+  its lines of docs/HUMAN_TODO.md, first: may a customer's own token be pasted, may a competing product use the
+  API, is an approval or consent needed, what limits (Notion and Airtable forbid a pasted user token: orders 488,
+  490). A way in by a pasted token has its own feature key, off. File upload of the customer's own export stays
+  the first way offered. OWED by chain D: one owner question listing the vendors, in the next records pull request.
