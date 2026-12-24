@@ -63,8 +63,9 @@ KR3-20. Causes: `autobuild/FINDINGS.md`. No migration.
   save works after a new read (same test, over the API). In the runbook, step 9.
 - (c) History has a gap and pages over it, also after a restore to after and to before the jump
   (same test); readers in KR3-17.
-- (d) Lock order: KR3-13 and the head of `swap.ts`. A save against a swap held open: 500
-  `INTERNAL_SERVER_ERROR` at its own limit (5 s in the API), nothing saved; released earlier: 409.
+- (d) Lock order: KR3-13 and the head of `swap.ts`. A save against a swap held open:
+  429 `TENANT_BUSY` at its own limit (5 s in the API; 500 before KR3-23), nothing saved; released
+  earlier: 409.
 - (e) The new `versions` was shown to readers who do not get the counts beside it. Repaired
   (`COUNTS_OF_ALL`), with a test in `packages/server/test/procedures/audit.test.ts`.
 
@@ -77,8 +78,8 @@ Review: `autobuild/reports/keeper-repairs-3.review.md` (findings, plants, what w
   by the entry of the change that deleted the row (KR3-18). `knowledge.source.remove` names it from
   now on (`packages/server/src/knowledge/sources.ts`, one line). The new case is red without it.
 - S1, repaired in the swap: it waits 500 ms at a time for writes under way, so it does not hold up
-  later saves (KR3-14). Not changed: a save that passes its own limit still answers 500; that is
-  how the API answers every such timeout (`FINDINGS.md`).
+  later saves (KR3-14). A save that passes its own limit while it waits is answered `TENANT_BUSY`
+  since the keeper's second message (KR3-23).
 - S2, repaired: point (e) above. S3: tests added, except for `undoAt` (a try of the swap begins at
   most 500 ms before it has the lock, so the two clocks no longer differ in a way a test can see).
 - S4, repaired: only the record table in use is raised (KR3-19). S5: KR3-2 says it now.
@@ -102,6 +103,16 @@ test they can run. Their branches were not touched.
 - A tool of the migrator takes no such lock. Reproduced: the run ended `failed`, `internal`; nothing
   was lost. Now the swap is rolled back and tried again. Red without the repair.
 - The lock order to cite: `docs/ARCHITECTURE.md`, "Restore one tenant".
+
+## The keeper's second message: the small gap, the 500 and main
+
+- **Settings with a fixed key** (KR3-21): a settings row a restore took away and somebody made again
+  began at version 1, so a save from before was accepted. Now the restore leaves its empty form at
+  the new version. Red without it. No migration.
+- **Website sources removed before this repair** (KR3-22): the source came back at a version it had
+  had, so a stale removal of it could be accepted after a few changes. Their audit entries are
+  counted instead: 7 where it was 2 in the test, which had versions 1 to 4.
+- **The 500** (KR3-23): now 429 `TENANT_BUSY`, only when the save was still waiting for the lock.
 
 ## Checks on the final code (d3dd77d20; after it only this report and `FINDINGS.md` changed)
 
@@ -129,8 +140,4 @@ One after another on the build machine:
 - Rehearsal with 20,000 records on this machine (one run each): swap 825 ms on main's code,
   1,371 to 1,578 ms with the repair (limit 10,000 ms). The rows are written a second time.
 - The tenant's saves wait while the swap runs (before: some went through or failed).
-- A row with a fixed key in a settings table (`module_settings`, `knowledge_playbook_overrides`,
-  `schedule_settings`, `inbox_settings`) that a restore removed and a user makes again starts at
-  version 1; its old versions can be met again. Records cannot: their ids are new.
-- A website source removed before this repair has no version in its audit entry.
 - Nothing was restored in a hosted database.

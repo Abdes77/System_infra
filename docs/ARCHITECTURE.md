@@ -3435,7 +3435,8 @@ the greatest `version` per table and what the replay hooks ask for in their step
 outside its key gets one version, one above the greatest live before the swap, the greatest
 restored and the greatest an earlier swap gave, so no save based on a version read before the
 restore or its undo is accepted; the entry names it per table under `versions`, no history row is
-written); runs the built-in replay step `config.republish` (the restored published configuration becomes a new version above the greatest
+written; a settings row with a fixed key that the snapshot does not have stays in its empty form, so
+its versions keep counting, `EMPTY_FORMS`); runs the built-in replay step `config.republish` (the restored published configuration becomes a new version above the greatest
 live one, so configuration version numbers, which caches key on, never go back); sets aside the
 tenant's unprocessed outbox events made after the restore point (`processed_at = now()`, staff jobs
 `job.staff.*` excepted; counts by topic and up to 10,000 ids go into the report); runs the
@@ -6058,7 +6059,8 @@ when it has a deadline); then `pg_advisory_xact_lock_shared(hashtextextended('er
 tenant_id, 0))`; then the state, so a state committed while the write waited for the lock is the
 one it sees. The online step and `pnpm db:storage revert` take the same key exclusively; writers
 of that tenant wait meanwhile, within their statement timeout (SQLSTATE `57014`) or their
-deadline (`TransactionTimeoutError`). Reads take no lock and read the state in their second
+deadline (`TransactionTimeoutError`). The API answers either as `TENANT_BUSY` (`isWriteHeldUp`:
+nothing of the write had run). Reads take no lock and read the state in their second
 statement. Migrator transactions take no shared lock and have no limits.
 
 ### 3. The triggers on the old tables
