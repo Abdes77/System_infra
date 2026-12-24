@@ -495,6 +495,24 @@ for (const db of tenantDatabases()) {
         await w.attack('after posting', 'DOCUMENT_POSTED', applied.replace('AE', 'S25'), [row.id]);
       }));
 
+    it('KD1 setting: the place of a service is written by a person until the invoice is posted', () =>
+      attacks(3, async (w) => {
+        const invoice = await draftInvoice(w.c, w.tenant, w.entity);
+        const row = { tenant_id: w.tenant, id: newId(), type_id: newId(), invoice_id: invoice };
+        await put(w.c, 'rt_invoice_line', row);
+        const place = (value: string) => set('rt_invoice_line', 'service_place', `'${value}'`);
+        expect(await outcome(w.c, place('customer'), [row.id])).toBe(OK);
+        expect(await postOutcome(w.c, invoice)).toBe(OK);
+        await w.attack('after posting', 'DOCUMENT_POSTED', place('supplier'), [row.id]);
+        await documentWrite(w.c, true);
+        await w.attack('by the system', 'DOCUMENT_POSTED', place('supplier'), [row.id]);
+        await w.attackPut('a posted line with it', 'DOCUMENT_POSTED', 'rt_invoice_line', {
+          ...row,
+          id: newId(),
+          service_place: 'customer',
+        });
+      }));
+
     it('KD1 numbers: a number is used once per legal entity', () =>
       attacks(5, async (w) => {
         const post = `update tenant.rt_invoice set status = 'posted', number = $2,

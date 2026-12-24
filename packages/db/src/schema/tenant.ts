@@ -3014,6 +3014,8 @@ export const rtInvoiceLine = tenantSchema.table(
     taxRate: taxRate('tax_rate'),
     /** The code the line was posted with; `tax_code` is the one a person chose (1514). */
     postedTaxCode: text('posted_tax_code'),
+    /** Where a service is performed (1516). */
+    servicePlace: text('service_place').notNull().default('supplier'),
     extra: jsonb('extra').notNull().default({}),
   },
   (t) => [
@@ -3025,6 +3027,10 @@ export const rtInvoiceLine = tenantSchema.table(
       sql`${t.unit} in ('C62', 'HUR', 'DAY', 'MON', 'KGM', 'MTR', 'LTR', 'KWH')`,
     ),
     check('rt_invoice_line_supply_check', sql`${t.supply} in ('goods', 'services')`),
+    check(
+      'rt_invoice_line_service_place_check',
+      sql`${t.servicePlace} in ('supplier', 'customer')`,
+    ),
     check(
       'rt_invoice_line_unit_price_pair',
       sql`(${t.unitPrice} is null) = (${t.unitPriceCurrency} is null)`,

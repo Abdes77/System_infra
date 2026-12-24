@@ -4,7 +4,15 @@
   "started_at": "2026-12-23T07:22:01Z",
   "runner": "01Mqro997mc7tJd4r6xqAbYz",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15DS08b",
+    "phase": "build",
+    "attempt": 2,
+    "base": "984a87e395684433282975de715d3c9465cf0dda",
+    "issued": false,
+    "issued_at": "2026-12-24T11:30:41Z",
+    "idle": 0
+  },
   "steps": {
     "T15DS01": {
       "status": "done",
@@ -101,6 +109,10 @@
     "T15DS14": {
       "status": "todo",
       "attempts": 0
+    },
+    "T15DS08b": {
+      "status": "todo",
+      "attempts": 2
     }
   },
   "known": [
@@ -122,5 +134,13 @@
   ],
   "watchdog": "trig_01SdUxzy7vvn5kryT7LMJdTp",
   "runner_started_at": "2026-12-23T07:22:03Z",
-  "reason": "merge 3 (main), then T15DS08b"
+  "reason": "tell the reviewer of T15DS08b about the insert addition",
+  "last_failure": {
+    "id": "T15DS08b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node autobuild/steps/t15d-checks.mjs lines T15DS08b 'Rule 14:' 'Settled details:' 'Measured:' 'For the chain session:'\" exited with code 1 (twice in a row). Last output:\nt15d lines: failed:\n  autobuild/reports/T15DS08b.md has no line starting \"Settled details:\" (no bullet, no bold)",
+    "log": "autobuild/logs/T15DS08b.build.1.log",
+    "at": "2026-12-24T13:19:22Z"
+  }
 }

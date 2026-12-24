@@ -1,6 +1,6 @@
 // A light tenant whose published configuration has the invoice types (step T15DS10), for the K1 and
 // K2 cases of part 15. Only a template layer may bring these types (configuration.md §4.2) and no
-// shipped template has them yet, so `invoiceTemplate` publishes `invoiceDoc()` as a template of its
+// shipped template has them yet, so `invoiceTemplate` publishes `invoiceDoc` as a template of its
 // own key, the way `pnpm seed:templates` publishes a folder, and `invoiceWorkspace` pins a new
 // tenant to it. The members, each with a role of its own, are signed in.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,7 +13,11 @@ import { newId } from '@erp/db/id';
 import { grantTenantFeature, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { seedTemplate } from '../../../../tools/seed/templates.mjs';
-import { invoiceDoc } from '../../../records/test/documents/support.ts';
+import {
+  invoiceDoc,
+  invoiceSchema,
+  withServicePlace,
+} from '../../../records/test/documents/support.ts';
 import { seedTenant, signInAs, type TestSession } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
 
@@ -30,7 +34,9 @@ export async function invoiceTemplate(): Promise<Pin> {
   try {
     mkdirSync(join(folder, 'objects'));
     writeFileSync(join(folder, 'template.json'), JSON.stringify(TEMPLATE));
-    writeFileSync(join(folder, 'objects', 'types.json'), JSON.stringify({ objects: invoiceDoc() }));
+    // With the optional column too, so that K1 and K2 meet every column of the tables.
+    const objects = invoiceDoc({}, withServicePlace(invoiceSchema()));
+    writeFileSync(join(folder, 'objects', 'types.json'), JSON.stringify({ objects }));
     // Two test files at once: `seedTemplate` runs the seeds of one key one after another.
     const seeded = await withConn('admin', 'platform', (conn) => seedTemplate(conn, actor, folder));
     return { templateId: TEMPLATE.id, version: seeded.version };

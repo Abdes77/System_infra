@@ -5,14 +5,14 @@
 // later (files) is added here once and runs on every path. T03S08 added the unique keys: a save
 // writes the keys of its changed unique fields (and is refused with `not_unique` when another
 // record holds the value), a delete frees the record's keys.
-import type { TenantWriteTx } from '@erp/db';
+import { type TenantWriteTx, ValidationError } from '@erp/db';
 import type { FieldValue, RecordTypeDef, Values } from '../contract.ts';
 import { claimFiles, detachFiles } from './attachments.ts';
-import { type VersionRow, writeVersion } from './history.ts';
-import { maintainIndex } from './index-entries.ts';
-import { removeLinks, syncLinks } from './links.ts';
-import { removeSearchIndex, syncSearchIndex } from './search.ts';
-import { freeUniqueKeys, syncUniqueKeys } from './unique.ts';
+import { type VersionRow, writeVersion, writeVersions } from './history.ts';
+import { maintainIndex, maintainIndexMany } from './index-entries.ts';
+import { removeLinks, syncLinks, syncLinksMany } from './links.ts';
+import { removeSearchIndex, syncSearchIndex, syncSearchIndexMany } from './search.ts';
+import { freeUniqueKeys, syncUniqueKeys, syncUniqueKeysMany } from './unique.ts';
 
 /** Field id to `[old, new]`, stored forms: the `changes` of the write's audit row. */
 export type WriteChanges = Record<string, [FieldValue | null, FieldValue | null]>;
@@ -55,6 +55,56 @@ export async function afterSave(
     changes,
   );
   await writeVersion(tx, version);
+}
+
+/** One row of a write of several: what `afterSave` takes for it. */
+export interface SavedRow {
+  id: string;
+  raw: { vals?: Values | null };
+  changes: WriteChanges;
+  version: VersionRow;
+}
+
+/** The refusal `error` of one row of several, with the row's id as its `rowId`. */
+export function ofRow<E>(error: E, rowId: string): E {
+  return error instanceof Error ? Object.assign(error, { rowId }) : error;
+}
+
+/**
+ * `afterSave` for the rows of one system write (distinct ids of one type): the same steps, each for
+ * all rows at once, so the number of statements does not grow with the number of rows. Only the
+ * files go row by row: a row that changes no `attachment` field sends no statement for them.
+ * `refusal` is what the refusal of one row is thrown as, by default with its id (`ofRow`).
+ */
+export async function afterSaveMany(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  rows: readonly SavedRow[],
+  refusal: (error: unknown, id: string) => unknown = ofRow,
+): Promise<void> {
+  await syncSearchIndexMany(
+    tx,
+    type,
+    rows.map(({ id, raw }) => ({ id, values: raw.vals })),
+  );
+  await maintainIndexMany(
+    tx,
+    type,
+    rows.map((r) => r.id),
+  );
+  await syncLinksMany(tx, type, rows);
+  const refused = await syncUniqueKeysMany(tx, type, rows);
+  if (refused) throw refusal(new ValidationError(refused.issues), refused.id);
+  for (const { id, version, changes } of rows) {
+    const actor = { userId: version.actorUserId ?? null, staffId: version.actorStaffId ?? null };
+    await claimFiles(tx, type, id, actor, changes).catch((error: unknown) => {
+      throw refusal(error, id);
+    });
+  }
+  await writeVersions(
+    tx,
+    rows.map((r) => r.version),
+  );
 }
 
 /**

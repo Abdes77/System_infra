@@ -28,8 +28,9 @@ import {
   TYPED_TABLES,
   typedTable,
 } from '../../src/model/index.ts';
+import { withDefaults } from '../../src/model/typed-tables.ts';
 import { sampleSchema } from '../../src/testing.ts';
-import { fieldOf, INVOICE_IDS, invoiceSchema, typeByKey } from './support.ts';
+import { fieldOf, INVOICE_IDS, invoiceSchema, typeByKey, withServicePlace } from './support.ts';
 
 const issuesOf = (schema: SchemaView) => schemaIssues(schema).map((i) => `${i.path} ${i.code}`);
 /** The issues of the invoice schema after `change`. */
@@ -119,7 +120,8 @@ describe('schemaIssues of a type on a typed table', () => {
 
   it.each(TABLE_KEYS)('registry rule: each column of %s must be mapped', (key) => {
     const { fields, table = '' } = typeByKey(invoiceSchema(), key);
-    expect(fields).toHaveLength(Object.keys(typedTable(table)?.columns ?? {}).length);
+    const columns = Object.values(typedTable(table)?.columns ?? {});
+    expect(fields).toHaveLength(columns.filter((c) => c.optional !== true).length);
     for (const { column } of fields) {
       const got = after((s) => {
         const type = typeByKey(s, key);
@@ -128,6 +130,17 @@ describe('schemaIssues of a type on a typed table', () => {
       });
       expect(got, column).toEqual([`types.${typeByKey(invoiceSchema(), key).id} invalid_column`]);
     }
+  });
+
+  it('registry rule: service_place may be left out, and is a field of a person when mapped', () => {
+    const schema = withServicePlace(invoiceSchema());
+    expect(issuesOf(schema)).toEqual([]);
+    const line = typeByKey(schema, 'invoice_line');
+    const place = fieldOf(line, 'service_place');
+    expect(isSystemField(line, place)).toBe(false);
+    place.type = 'date';
+    place.options = undefined;
+    expect(issuesOf(schema)).toEqual([`${at(line, place)} invalid_column`]);
   });
 
   it('registry rule: several unmapped columns are one issue at the type', () => {
@@ -332,6 +345,16 @@ describe('the helpers of the registry', () => {
     const low = '0190a5e0-0000-7000-8000-000000000001';
     schema.types.push(twin(typeByKey(schema, 'invoice'), low, 'low'));
     expect(documentTypeOf(schema, 'rt_invoice')?.id).toBe(low);
+  });
+
+  it('registry helpers: withDefaults gives a cleared value of a never empty column its default', () => {
+    const line = typeByKey(withServicePlace(invoiceSchema()), 'invoice_line');
+    const [place, supply] = [fieldOf(line, 'service_place').id, fieldOf(line, 'supply').id];
+    const sent = { [place]: null, [supply]: null };
+    expect(withDefaults(line, sent)).toEqual({ [place]: 'supplier', [supply]: null });
+    expect(sent[place]).toBeNull();
+    expect(withDefaults(line, { [place]: 'customer' })).toEqual({ [place]: 'customer' });
+    expect(withDefaults(line, {})).toEqual({});
   });
 
   it('registry helpers: fieldOfColumn finds the field of a column', () => {

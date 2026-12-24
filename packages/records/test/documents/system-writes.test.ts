@@ -34,6 +34,7 @@ import {
   fieldOf,
   hold,
   ISSUED,
+  plantLines,
   type Sent,
   typeByKey,
   untilBlockedBy,
@@ -224,13 +225,7 @@ describe('the lines of a document', () => {
       );
     }
     // The default is the most: 1,000 rows come, one more does not.
-    await asSystem(w, (c) =>
-      insertSystemRows(
-        c,
-        w.line.id,
-        Array.from({ length: 997 }, () => ({ values: byId(w.line, { invoice }) })),
-      ),
-    );
+    await plantLines(w, invoice, 997);
     expect(await read(w, invoice)).toHaveLength(1_000);
     await w.addLine(invoice);
     await expect(read(w, invoice)).rejects.toBeInstanceOf(InvalidChangeError);
