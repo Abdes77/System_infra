@@ -65,7 +65,7 @@ By the chain session, on `2010ea729`. Verdict: **may land after the musts**: all
 | M-A | A returning unit's card took the completed check of an earlier visit | 5.1 "Which checklist a step takes", `checklists_from`, unique `checklist_id`; TPREP2 Q50.203, Q50.205, Q50.208, S04, S06 |
 | M-B | A higher price on the road cancelled the transport | 6.5 "The highest price"; TPREP5 Q50.506, S06 |
 | M-C | Cards of a person, with notes and files, stayed for ever | 4; 6.6; TPREP2 Q50.233, S10; C50-2 |
-| R2-1 | An address that stood only at the restore point came back | 4, kind `address` with a keyed hash; TPREP1 Q50.124, TPREP5 Q50.502, TPREP7 Q50.716 |
+| R2-1 | An address that stood only at the restore point came back | 4, kind `address` with a keyed hash, matched after the swap in the company's worker; TPREP1 Q50.124, TPREP5 Q50.502, TPREP7 Q50.716 |
 | R2-2 | Removal for age, where the hook lives, who loads it | 4 "After a restore"; TPREP1S10. Jobs after a restore are queued by a handler of `tenant.restore.applied`, not by the hook: `packages/server-admin` raises that event already |
 | R2-3 | Which states are finished, which line wins, a card that has ended | 5.1, the table, `card_ended`; TPREP2S05 |
 | R2-4 | Nothing started a new checklist after an erasure | 5.1, `checklist.erased`; 6.6; TPREP2 Q50.228 |
@@ -92,3 +92,25 @@ By the chain session, on `2010ea729`. Verdict: **may land after the musts**: all
 | PL-2 | Three steps too large | TPREP1S09 and S10; TPREP2S19 to S21; S23 and S24: 97 steps |
 | PL-3 | Four notes | 17 and the name of TPREP6; TPREP5S11 (*Order a transport* on a step); TPREP4S08; the rule on neighbours in each spec |
 | Owner | C50-2 names cards and the law; C50-1 and C50-4 say why their defaults are safe | `docs/OPEN_QUESTIONS.md` |
+
+### The repairs of the third reading, read by a fresh reviewer
+
+Verdict: **build it after repairs**: 9 musts and 9 shoulds, all in the repairs of the third reading. All are repaired, one in another way (F-M8). These last repairs were checked by the designer against text and code and by `pnpm check`; no further reviewer has read them.
+
+| # | Found | Repaired in |
+| --- | --- | --- |
+| F-M1, F-S1 | The restore hook needed a key that the staff side must never have; it also emptied what was entered later | 4 "After a restore"; TPREP1 Q50.124, S10; TPREP5 Q50.502; TPREP7 Q50.716 |
+| F-M2 | The event of a restore does not name the restore point | 4: `at` in `swap.ts`, TPREP1S10 |
+| F-M3 | A restore sets waiting jobs aside: following and booking stopped for ever | 4, the list of the handler; TPREP2 Q50.229, TPREP5 Q50.506, Q50.507 |
+| F-M4 | A price above the confirmed one, found while `unclear`, was kept | 6.5; TPREP5 Q50.506 |
+| F-M5 | "Right" failed for a first price after the close, a cancellation, another holding | 6.5 "What stands is right"; TPREP5 Q50.509, S08 |
+| F-M6, F-S3 | A bill that took over left differences; `taken_over` stuck after a restore | 6.5 "Taken over"; 6.6 |
+| F-M7 | The runner drops jobs of a feature that is off; waiting jobs without end | 14; TPREP1 Q50.125, TPREP2 Q50.229 |
+| F-M8 | A booking put off was made days later | 6.5 "Booking", `asked_at`. The order becomes `unclear` and the person decides, not `draft`: a call may have reached the carrier (D19) |
+| F-M9 | A half-filled checklist of an earlier visit was taken | 5.1; TPREP2 Q50.208, S06 |
+| F-S2 | *Book the difference* booked an amount nobody saw | 6.1, 6.5; TPREP5 Q50.519 |
+| F-S4 | `processes.unit_left` that ran late ended nothing | 5.2, 6.6; TPREP2 Q50.213, S17 |
+| F-S5 | `holds` on a card that has ended | 5.1; TPREP2 Q50.208 |
+| F-S6 | *Write it now* and *Try again* had no procedure | 6.1, 5.2; TPREP2 Q50.213, TPREP5 Q50.519 |
+| F-S7 | Two deliveries worked off in any order | 6.5 "Delivered"; TPREP5 Q50.510, S09 |
+| F-S8, F-S9 | Steps that needed something of a later step | TPREP1 "Needs"; TPREP2S05, S10; TPREP5S03; TPREP7S06 and "Early starts" |

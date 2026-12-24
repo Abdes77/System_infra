@@ -9658,7 +9658,7 @@ Where the design leaves the first cut or the build report; all decisions with th
 - A carrier's price above the confirmed one cancels the booking by itself only before collection; on the road nothing is cancelled, the person is told.
 - A step takes a checklist that was completed before only when it was started since the unit last came in and belongs to no other step; a finished step's checklist is reopened only after the step.
 - Cards of a deleted record are removed with notes and files after 30 days, as checklists are, and at once when a person must be forgotten; what was erased is erased again inside a restore, also where the address stood only at the restore point.
-- Work that falls due while a feature is off is put off, never dropped.
+- Work that falls due while a feature is off is put off, never dropped; only a booking at a carrier is not made any more an hour after somebody asked for it.
 - The layer of the module names no tables: cards stay visible without it, so they do not forbid a rollback.
 - Work reported done while a checklist or photo is missing is remembered on the step and finishes it later; a person's finish or reopening uses up what still waits, and only the source itself frees its row.
 - Audit rows of checklists hold no answers; earlier answers stand in a protected table that an erasure reaches. An erased checklist is erased whole, locked or signed or not, and does not come back with a restore.

@@ -37,7 +37,7 @@ Needs: TPREP2 and TPREP4 in `main`. Read besides this page `CLAUDE.md`, the name
 - **Q50.708 Renew, end, close.** `.renew` makes a new link and ends the old; `.end` ends it. A task closes by itself, and its link with it, when all its cards have ended, by the job `partners.close` after that change, never inside it (Q50.420: the link's row first, then the task, as `.end` and `.renew` do); until it ran, the link shows the step as ended and refuses. When all steps are done the link still works until its end date, and only shows them as done; a step that is reopened within the link's time can be done again.
 - **Q50.709 Staff see.** On the card: partner, sent, confirmed, done, "by link"; a late partner step is late work like any other.
 - **Q50.710 Screens.** Design 8.2, screens 15 and 16: "Give to a partner" on the card, also from the board for ticked cards; the partner's page.
-- **Q50.716 The person at the partner must be forgotten.** The line `partners` in `privacy/erasers.ts` empties name and address in `process_partners`; its id and the hash of the address stand in `preparation_erasures`, with handlers for `partner` and `address` in the restore hook, so a restore leaves it empty, also a partner that held the address only at the restore point; `eraseRuns` of TPREP2 also removes the rows of `partner_task_steps`, and a task without steps; a step that names such a partner says "no partner" and sends nothing.
+- **Q50.716 The person at the partner must be forgotten.** The line `partners` in `privacy/erasers.ts` empties name and address in `process_partners`; its id and the hash of the address stand in `preparation_erasures`, with a handler for `partner` in the restore hook and a matcher for `address` in `after-restore.ts`, so a restore leaves it empty, also a partner that held the address only at the restore point; `eraseRuns` of TPREP2 also removes the rows of `partner_task_steps`, and a task without steps; a step that names such a partner says "no partner" and sends nothing.
 
 ## Questions answered
 
@@ -79,7 +79,7 @@ Accounts for partners, chat, prices and bills of partners, their calendars.
 
 ## Early starts
 
-S01 and S02 when the tables of TPREP2 are in the lane, S03 when TPREP4 S01 to S03 are: all are server code without an open door, and need no unit and no TIP8. The rest waits for both tracks in `main`.
+S01 and S02 when TPREP2S10 is in the lane (tables, `eraseRuns`; TPREP1S10 with the hook is in it), S03 when TPREP4 S01 to S03 are: all are server code without an open door, and need no unit and no TIP8. The rest waits for both tracks in `main`.
 
 ## Step outline
 
@@ -92,7 +92,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TPREP7S03 | What the partner sees | action `process.partner`, `view`, `title` | maker loses a field, a unit, the membership; strict output | opus, high | fable, high | Q50.703, Q50.711 |
 | TPREP7S04 | What the partner does | `run`, all four kinds | step outside the task; finish twice at once; approver; missing photo; a checklist not theirs, completed later by staff; two answers; the bundle test | opus, high | fable, high | Q50.704, Q50.705, Q50.713 |
 | TPREP7S05 | Sending | job `partners.send`, e-mail in the catalog | killed between link and mail; blocked address; 21st mail, sent the next day; two runs for one opening; an address in the message | opus, high | opus, high | Q50.706, Q50.707 |
-| TPREP7S06 | Renew, end, close | `.renew`, `.end`, job `partners.close` | cancel against `/run` a thousand times at once; card cancelled while the partner uploads; the unit leaves; step reopened; one of two cards ends | opus, high | opus, high | Q50.708, Q50.717 |
+| TPREP7S06 | Renew, end, close | `.renew`, `.end`, job `partners.close` | cancel against `/run` a thousand times at once; card cancelled while the partner uploads; the unit leaves; step reopened; one of two cards ends; a person's card erased while the partner finishes a step | opus, high | opus, high | Q50.708, Q50.717 |
 | TPREP7S07 | Screen: give to a partner | the sheet, states on the card and the board, partner and list of partners in the settings of processes | `e2e/partners-staff.spec.ts`: one unit and three; component tests: every refusal, preview of the fields, phone | opus, high | opus, high | Q50.709, Q50.710 (screen 15) |
 | TPREP7S08 | Screen: the partner's page | view `partner` | `e2e/partners-link.spec.ts` on a phone's size: confirm, photo, finish; component tests: one of three refused, waits for approval, right-to-left | opus, high | opus, high | Q50.710 (screen 16) |
 | TPREP7S09 | Measuring, acceptance and documents | KPREP8 with this action, KPREP3 with partners; the acceptance; THREAT_MODEL; the "ready" message with its Deploy line | the attack program finds a planted unit of someone else | opus, high | opus, high | all |
