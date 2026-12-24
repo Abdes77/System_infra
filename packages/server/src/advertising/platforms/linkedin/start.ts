@@ -74,8 +74,10 @@ export function underRefusal(
   if (!under.complete || !row.ours) return 'changed_outside';
   const [one, ...more] = under.rows.filter(({ status }) => status !== 'removed');
   if (one === undefined || more.length > 0 || one.id !== row.id) return 'changed_outside';
-  // What cannot be read is different, also when it is null on both sides.
-  if (row.dailyMinor === null || one.dailyMinor !== row.dailyMinor) return 'changed_outside';
+  // What cannot be read is different, also when it is null on both sides. So is 0: we never make a
+  // LinkedIn campaign without a daily budget, and the guard would count its start as free.
+  if (row.dailyMinor === null || row.dailyMinor <= 0) return 'changed_outside';
+  if (one.dailyMinor !== row.dailyMinor) return 'changed_outside';
   if (!endDay) return null;
   if (row.endDay === null || one.endDay !== row.endDay) return 'changed_outside';
   // The last day runs in full.

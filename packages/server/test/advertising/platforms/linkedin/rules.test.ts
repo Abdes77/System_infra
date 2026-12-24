@@ -198,7 +198,9 @@ describe('an end day', () => {
         held ? 'changed_outside' : null,
       );
       expect(runRefusal({ ...ask, endDay: '2026-12-20' }), said).toBe('end_day_over');
-      expect(runRefusal({ ...ask, endDay: 'tomorrow' }), said).toBe('end_day_over');
+      for (const endDay of ['tomorrow', '', '2027', '2027-02-30', '2027-13-01', '2027-2-28']) {
+        expect(runRefusal({ ...ask, endDay }), `${endDay} ${said}`).toBe('end_day_over');
+      }
     }
   });
 

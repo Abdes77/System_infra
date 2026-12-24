@@ -1,5 +1,5 @@
 {
-  "about": "End days, as in end-days.json, where every member is explained (Q41.1591 as corrected on 23 December 2026). given.ask `run` is a question of its own: may this new end day be sent at all (runRefusal), asked right after the word was read; given.endDay is the new last day and given.endAt LinkedIn's present end. `starts_again` adds the word COMPLETED with an end that is not over. `change` is a whole set_end_day that is refused after its first read.",
+  "about": "End days, as in end-days.json, where every member is explained (Q41.1591 as corrected on 23 December 2026). given.ask `run` is a question of its own: may this new end day be sent at all (runRefusal), asked right after the word was read; given.endDay is the new last day and given.endAt LinkedIn's present end. `starts_again` adds the word COMPLETED with an end that is not over. `change` is a whole set_end_day that is refused after its first read. The cases with given.start are as in start.json: a daily budget of 0.",
   "cases": [
     {
       "id": "more-TADL2S06a-1",
@@ -452,6 +452,159 @@
         "steps": ["state_run"],
         "setRun": null,
         "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-26",
+      "step": "TADL2S06a",
+      "from": "Q41.1508",
+      "title": "the first start: a daily budget of 0 on both sides",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 0,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 0,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-27",
+      "step": "TADL2S06a",
+      "from": "Q41.1508",
+      "title": "going on after a pause: a daily budget of 0 on both sides",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 0,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 0,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-28",
+      "step": "TADL2S06a",
+      "from": "Q41.1508",
+      "title": "a LinkedIn campaign alone: a daily budget of 0 on both sides",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 0,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 0,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-29",
+      "step": "TADL2S06a",
+      "from": "Q41.1508",
+      "title": "an end day that starts again: a daily budget of 0 on both sides",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 0,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 0,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-30",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "a day that is not in the calendar",
+      "given": {
+        "ask": "run",
+        "word": "ACTIVE",
+        "endAt": 1801440000000,
+        "pausedBy": null,
+        "endDay": "2027-02-30",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "refused": "end_day_over"
       }
     }
   ]

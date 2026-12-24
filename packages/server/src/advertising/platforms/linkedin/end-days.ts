@@ -50,9 +50,11 @@ export function runRefusal({
   endDay: string;
   now: string;
 }): 'end_day_over' | 'changed_outside' | null {
-  const end = Date.parse(`${endDay}T00:00:00.000Z`) + DAY_MS;
-  // Written so that a day or an instant that cannot be read is refused too.
-  if (!(end > Date.parse(now))) return 'end_day_over';
+  const start = Date.parse(`${endDay}T00:00:00.000Z`);
+  // Written so that a day or an instant that cannot be read is refused too. 30 February is no day,
+  // though `Date.parse` reads it as one of March.
+  const isDay = !Number.isNaN(start) && new Date(start).toISOString().slice(0, 10) === endDay;
+  if (!isDay || !(start + DAY_MS > Date.parse(now))) return 'end_day_over';
   // The later end alone could start what somebody paused, even without a status beside it.
   return word === 'ACTIVE' && isOver(endAt, now) && pausedBy !== null ? 'changed_outside' : null;
 }

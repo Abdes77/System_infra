@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T01:07:56Z",
   "runner": "01LiNex18MJ3X4Rco3E1UZYv",
   "lean": true,
-  "current": {
-    "id": "TADL2S06a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "e71dd690b10d5aea34284ad2790bca6f997bf965",
-    "issued": false,
-    "issued_at": "2026-12-24T21:19:40Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADL2S01": {
       "status": "done",
@@ -52,8 +43,12 @@
       "attempts": 0
     },
     "TADL2S06a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T21:23:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADL2S05": {
       "status": "todo",
