@@ -66,6 +66,7 @@ import { createInterface } from 'node:readline';
 import { setImmediate as nextTurn, setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs as parseOptions } from 'node:util';
 import postgres from 'postgres';
+import { JSON_TYPES } from '../../packages/db/src/json-types.ts';
 import { literal, psql } from '../db/lib.mjs';
 import { logRow } from './k3.mjs';
 import { isMain, kpiVerdict, record, repoRoot } from './lib.mjs';
@@ -1740,7 +1741,11 @@ async function measureResults({ seed, fault }) {
   const add = (more) => {
     for (const [what, count] of Object.entries(more)) sum[what] = (sum[what] ?? 0) + count;
   };
-  const sql = postgres(env.MIGRATOR_PLATFORM_DATABASE_URL, { max: AT_ONCE, onnotice: () => {} });
+  const sql = postgres(env.MIGRATOR_PLATFORM_DATABASE_URL, {
+    max: AT_ONCE,
+    onnotice: () => {},
+    types: JSON_TYPES,
+  });
   try {
     const keeper = await new Child().ready;
     const pool = new Pool(2 * AT_ONCE + SPARE_CHILDREN, 'warm');
