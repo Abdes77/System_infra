@@ -1450,6 +1450,8 @@ Put the rule in `packages/server-admin/src/fleet/alert-rules.ts` (or a file of y
    - `defaultValue: { formula }`: fills a new record's field when no value is sent.
    - `showWhen: { formula }`: a boolean; a field that is not shown keeps its value.
    - `autoNumber: { pattern, dateFieldId?, perFieldId? }`, for example `INV-{YYYY}-{seq:5}`.
+     The tokens `{ENTITY}`, `{FY}` and `{FYY}` (for example `INV-{ENTITY}-{FY}-{seq:6}`) need `perFieldId` to be a `required` `legalEntity` field.
+     Warning: changing `{YYYY}` to `{FY}` starts a new counter and can repeat printed numbers. Change the pattern at the start of a fiscal year, or raise the new counter with `money.numbering.setNext` right after the publish, before the next record.
    - On the record type body: `rules: [{ id, check, message, fieldId? }]`; `check` must be true.
 3. A rollup into a `job` field (`SUM(x_invoice_line.x_amount)`) needs the reference field on the
    source type to be `indexed: true`, else `needs_index`.

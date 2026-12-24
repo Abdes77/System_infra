@@ -16,9 +16,9 @@ entity's start month; its *label* is the calendar year in which it ends.
 - From T07D (`docs/design/part-07.md` 2.27 and 4.6): `autoNumber.pattern`, `dateFieldId`,
   `perFieldId` (a `choice` or `reference` field), the tokens `{YYYY}`, `{YY}`, `{MM}`, `{seq}`,
   `{seq:N}`, the table `tenant.record_counter_scopes (tenant_id, field_id, scope)`,
-  `nextPatternNumber(tx, field, row)` in `packages/records/src/store/numbers.ts`, the pattern
-  parser, the `invalid_setting` cases, the pattern editor in the builder, and T07D's record lines
-  on records.md §3.1 and §3.2. The planner first compares these names with the code; where the
+  `nextPatternNumber(tx, field, row)` in `packages/records/src/store/numbering.ts`, the pattern
+  parser (`packages/records/src/model/pattern.ts`), the `invalid_setting` cases (`patternSound` in
+  `packages/records/src/model/schema.ts`), and T07D's record lines on records.md §3.1 and §3.2. The planner first compares these names with the code; where the
   merged code differs, the merged name is used and the behaviour of design 4.6 stays.
 - From T03: `autoNumber: { prefix?, digits? }` and `tenant.record_counters (tenant_id, field_id)`.
 - From T14E and T14F: `tenant.legal_entities`, `entitiesIn`, the field type `legalEntity` with the
@@ -31,7 +31,8 @@ entity's start month; its *label* is the calendar year in which it ends.
 - **Q14.50 Entity and fiscal-year tokens.** In T07D's parser and `nextPatternNumber`, as design
   4.6: `perFieldId` may be a `legalEntity` field; tokens `{ENTITY}`, `{FY}`, `{FYY}`; each needs
   `perFieldId` to be a `required` `legalEntity` field; `{FY}` and `{FYY}` never with `{YYYY}`,
-  `{YY}` or `{MM}`; violations are `invalid_setting` at the field; the period `FY<label>`; the
+  `{YY}` or `{MM}`; violations are `invalid_setting` at the field's
+  `.autoNumber`; the period `FY<label>`; the
   entity's local day when there is no `dateFieldId`; the entity read inside the save. A pattern
   without the new tokens and a `perFieldId` that is not a `legalEntity` field behave exactly as
   T07D built them (its tests pass unchanged). records.md §3.1 and §3.2 get the wording of design
@@ -79,7 +80,7 @@ Numbering and can move one forward, for example to continue the numbers of an ol
 
 | File | Clause | Step |
 | --- | --- | --- |
-| `docs/contracts/records.md` | §3.1, §3.2 (as T07D worded them, plus the tokens and cases of design 4.6) | T14NS01 |
+| `docs/contracts/records.md` | §3.1, §3.2 (as T07D worded them, plus the tokens and cases of design 4.6, the refused edge days and the records the fill leaves without a number); §6.8, bullet "Automatic numbers": the one sentence on the fill, which §3.1 would else contradict | T14NS01 |
 
 With a `- CONTRACT` line and the review report of the step naming the file. No frozen test is
 expected to change; if one fails, the step stops and reports.
@@ -99,6 +100,12 @@ expected to change; if one fails, the step stops and reports.
 - The day of a number is the entity's local day; without an entity field, T07D's UTC day.
 - Codes may change; numbers already stored do not (design D17).
 - Raising a counter needs `customize` and the feature; it is audited like every change.
+- (Plan review) A record without a company gets no number from the fill when the pattern needs one: it is left out and counted, and a later fill (every publish starts one) numbers it once it has a company. No permanent
+  number under a guessed company. Design 4.6 says nothing about this case.
+- (Plan review) For a fiscal pattern a day before 0002-01-01 or after 9998-12-31 is refused (`out_of_range`): `fiscalYearOf` cannot compute a year there.
+- (Plan review) `money.numbering.list` leaves out what the caller may not read, is bounded, says so with one more member `more`, and names the current scope of each live company without a counter.
+- (Plan review) Changing `{YYYY}` to `{FY}` starts a new counter and can repeat printed numbers. Known, not prevented; the remedy is to raise the counter right after the publish.
+- (Plan review) A tenant restore can bring back an old fiscal start month beside later `FY` counters; it is then locked. Known, with its remedy (T14NS03).
 
 ## Screens for later
 
@@ -129,3 +136,19 @@ from a procedure) and has a Fable review. Each step leaves `pnpm verify` green.
 
 Order and dependencies: T14NS01 first. T14NS02 after T14NS01 (samples use the new tokens).
 T14NS03 after T14NS02. T14NS04, then T14NS05, last.
+
+## Corrections (planner, 22 December 2026: merged names and places; nothing required changed)
+
+- `nextPatternNumber` is in `packages/records/src/store/numbering.ts` (the spec and design said `numbers.ts`); the parser is `parsePattern`, `patternPeriod`,
+  `formatPattern` in `packages/records/src/model/pattern.ts`; the schema rule is `patternSound` in `model/schema.ts`.
+- `invalid_setting` of a pattern is reported at `types.<type id>.fields.<field id>.autoNumber` (T07D's path, records.md §3.2), not at the field itself.
+- T07D built no pattern editor in the builder; its members are edited through `builder.draftApply`. Q14.54 stays deferred as a whole (`autobuild/UI_DEFERRED.md`).
+- "No frozen test is expected to change" holds. One test that is not frozen must: T14F's `packages/records/test/entity-field/type.test.ts`, "refuses a number pattern
+  counted per legalEntity field", asserts the state before this track (T14NS01).
+- `@erp/records` did not depend on `@erp/money`; T14NS01 adds the workspace dependency for `fiscalYearOf` and `localDay` (`.dependency-cruiser.cjs` allows it).
+- "The K1 and K2 files of part 14": T14F's open steps still edit both `part-14.test.ts`, so this track's cases go into `part-14-numbering.test.ts` beside them, which the same two commands read.
+- Q14.56: docs/HOWTO.md has a recipe line for patterns, so the tokens are added; docs/HUMAN_TODO.md item 1.14 already names `money.numbering`, so nothing is added.
+- Step table: no `fable` in this chain. The review of T14NS02 runs on opus at high (`autobuild/FABLE_OWED.md`), that of T14NS05 on opus at high (owner's order 15).
+  T14NS04 runs the suites of the table in separate commands, with K5 and K7; the builder runs the full `pnpm verify` (`autobuild/CHAIN_C.md` difference 8).
+- T14F was merged only up to T14FS04 at the start: T14NS01 and T14NS02 do not wait; T14NS03 waits for T14FS05, T14NS04 and T14NS05 for all of T14F. The track session merges (`autobuild/PLAN_REVIEW.md`, "Rules for the track session").
+- T14NS03 also makes part 14's own K1 cases cheaper in setup (`isolation/part-14.test.ts`), because K1 is at its 240 s cap; `accept:run` holds K1 to that cap in T14NS04, and a miss is reported as missed.

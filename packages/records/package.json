@@ -21,6 +21,7 @@
   "dependencies": {
     "@erp/db": "workspace:*",
     "@erp/formula": "workspace:*",
+    "@erp/money": "workspace:*",
     "@erp/workflow": "workspace:*",
     "@noble/hashes": "catalog:",
     "zod": "catalog:"
