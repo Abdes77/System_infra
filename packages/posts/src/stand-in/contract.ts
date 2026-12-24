@@ -1,8 +1,8 @@
 // The entry `@erp/posts/stand-in/contract`: what every wire has to do against a network that loses, delays
 // and repeats answers. Plain functions that throw an Error, so that any test library can run them. Our own
 // tests run them with the pretended wires; a wire track writes `handle`, `fault` and `standing` for the real
-// form of its network and runs the same ones, and `comment`, `noticeOf` and `setFigures` where its wire has
-// comments or figures. What stands beside the sending is in `contract-beside.ts`.
+// form of its network and runs the same ones, and `comment`, `removeComment`, `noticeOf` and `setFigures`
+// where its wire has comments or figures. What stands beside the sending is in `contract-beside.ts`.
 import { NOTHING_PREPARED } from '../limits.ts';
 import { rulesOf } from '../rules/index.ts';
 import type { PostForm } from '../rules.ts';

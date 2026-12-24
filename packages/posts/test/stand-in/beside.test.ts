@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { rulesOf } from '../../src/rules/index.ts';
 import { NETWORKS, type Network } from '../../src/rules.ts';
+import { wireCases } from '../../src/stand-in/contract.ts';
 import {
   createPretendedNetwork,
   type FaultKind,
@@ -134,6 +135,19 @@ describe('accounts', () => {
     const facts = wire.facts?.({ ...account, externalId: 'page-2' }) as WireRequest;
     const answer = wire.readFacts?.(ask(net, facts), account);
     expect(answer).toMatchObject({ ok: true, value: { paying: true, postedToday: 2 } });
+  });
+
+  it('tell how many posts went out today, those sent here too', () => {
+    const facts = { ...ACCOUNT.facts, perDay: 4, postedToday: 2 };
+    const { net } = posted('instagram', { accounts: [{ ...ACCOUNT, facts }] });
+    const wire = pretendedWire('instagram');
+    const today = (now: string) => {
+      const own = wire.readFacts?.(ask(net, wire.facts?.(account) as WireRequest, now), account);
+      const all = ok(wire.readAccounts(ask(net, wire.accounts(null), now), null)).items;
+      return [own?.ok && own.value.postedToday, all[0]?.facts.postedToday];
+    };
+    expect(today(THEN)).toEqual([3, 3]);
+    expect(today(later(25 * HOUR, THEN))).toEqual([2, 2]);
   });
 
   it('a page that is none is refused', () => {
@@ -358,6 +372,32 @@ describe('comments', () => {
     const slow = posted('facebook');
     expect(() => slow.net.comment('post-99', said('a'))).toThrow(TypeError);
   });
+
+  it('are gone with their post', () => {
+    const { net, post } = posted('facebook');
+    const comment = net.comment(post, said('Nice')).externalId;
+    const r = pretendedWire('facebook').remove?.(account, post) as WireRequest;
+    expect(done(net, 'facebook', r)).toBeNull();
+    expect(() => net.editComment(comment, { text: 'a', now: THEN })).toThrow(TypeError);
+    expect(() => net.hideComment(comment, true, THEN)).toThrow(TypeError);
+    expect(() => net.removeComment(comment, THEN)).toThrow(TypeError);
+  });
+
+  it('LinkedIn names two authors a page', () => {
+    const { net, post } = posted('linkedin');
+    const { names } = comments('linkedin');
+    const refs = ['a', 'b', 'c'];
+    for (const ref of refs) net.comment(post, said('Nice', ref, `Name ${ref}`));
+    const page = (cursor: string | null) => {
+      const r = names?.request(account, refs, cursor) as WireRequest;
+      const answer = names?.read(ask(net, r), refs, cursor);
+      if (!answer?.ok) throw new Error('no names');
+      return answer.value;
+    };
+    const first = page(null);
+    expect(first.items.map((one) => one.ref)).toEqual(['a', 'b']);
+    expect(page(first.next)).toEqual({ items: [{ ref: 'c', name: 'Name c' }], next: null });
+  });
 });
 
 describe('figures', () => {
@@ -392,10 +432,66 @@ describe('figures', () => {
     expect(read(net, 'linkedin', [post])[2]).toEqual([post, 'clicks', 3]);
   });
 
+  it('a row that cannot be read is no 0', () => {
+    const { figures } = pretendedWire('linkedin');
+    const body = new TextEncoder().encode('{"posts":{"p":null}}');
+    expect(figures?.read({ status: 200, headers: {}, body }, ['p'])).toMatchObject({
+      error: { class: 'unclear' },
+    });
+  });
+
   it('are set only for a post that is there and figures the rules name', () => {
     const { net, post } = posted('facebook');
     expect(() => net.setFigures('post-99', { shown: 1 })).toThrow(TypeError);
     expect(() => net.setFigures(post, { shares: 1 })).toThrow(TypeError);
+  });
+});
+
+// A case that cannot fail proves nothing.
+describe('the cases of a wire', () => {
+  const linkedin = pretendedWire('linkedin');
+  const own = comments('linkedin');
+  const failure = (name: string, change: Partial<typeof own>) => {
+    const one = wireCases(() => ({
+      wire: { ...linkedin, comments: { ...own, ...change } },
+      network: fresh('linkedin'),
+      account: 'page-1',
+      token: 'token-1',
+      plan: (form) => planOf('linkedin', form),
+    })).find((each) => each.name === `text: ${name}`);
+    if (one === undefined) throw new Error(`no case ${name}`);
+    try {
+      one.run();
+      return null;
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+
+  it('find a wire that does not see that a comment is gone', () => {
+    const name = 'one comment is read, and not once it is removed';
+    expect(failure(name, {})).toBeNull();
+    const { one } = own;
+    if (one === undefined) throw new Error('no one');
+    const read: typeof one.read = (r, ...asked) => {
+      const answer = one.read(r, ...asked);
+      if (answer.ok || answer.error.class !== 'not_found') return answer;
+      return { ok: false, error: { ...answer.error, class: 'refused' } };
+    };
+    expect(failure(name, { one: { ...one, read } })).toMatch(/^a removed comment/);
+  });
+
+  it('follow an empty page of names to the next one', () => {
+    const { names } = own;
+    if (names === undefined) throw new Error('no names');
+    const inSteps: typeof names = {
+      request: (who, refs, page) => names.request(who, refs, page === 'second' ? null : page),
+      read: (r, refs, page) =>
+        page === null
+          ? { ok: true, value: { items: [], next: 'second' } }
+          : names.read(r, refs, page),
+    };
+    expect(failure('the names of authors are asked apart', { names: inSteps })).toBeNull();
   });
 });
 

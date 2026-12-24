@@ -21,7 +21,7 @@ export interface Stage {
   /** Fresh: nothing stands on it. What it takes is public within an hour. */
   network: Pick<PretendedNetwork, 'handle' | 'fault' | 'standing'> &
     // Asked for only where the wire has comments or figures.
-    Partial<Pick<PretendedNetwork, 'comment' | 'noticeOf' | 'setFigures'>>;
+    Partial<Pick<PretendedNetwork, 'comment' | 'removeComment' | 'noticeOf' | 'setFigures'>>;
   account: string;
   token: string;
   /** What `noticeOf` signs with; default: the pretended network's own. */

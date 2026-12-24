@@ -194,8 +194,11 @@ function figuresWire(
       if (!isBag(posts)) return UNCLEAR;
       const rows: FigureRow[] = [];
       for (const externalId of ids) {
+        const row = at(posts, externalId);
+        // Only a post that is missing was never counted.
+        if (row !== undefined && !isBag(row)) return UNCLEAR;
         for (const figure of rules.figures) {
-          const count = at(at(posts, externalId), figure);
+          const count = at(row, figure);
           if (count !== undefined && typeof count !== 'number') return UNCLEAR;
           rows.push({ externalId, figure, value: count ?? unsaid });
         }

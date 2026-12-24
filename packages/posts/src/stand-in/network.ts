@@ -432,9 +432,13 @@ class Pretended implements PretendedNetwork {
     return at;
   }
 
+  /** A comment that is there, on a post that is. */
   #kept(id: string): KeptComment {
-    const found = this.#state.comments.find((one) => `comment-${one.n}` === id && !one.removed);
-    if (found === undefined) throw new TypeError(`no comment ${id}`);
+    const { comments, posts } = this.#state;
+    const found = comments.find((one) => `comment-${one.n}` === id && !one.removed);
+    const post = posts.find((one) => `post-${one.n}` === found?.post);
+    if (found === undefined || post === undefined || post.removed)
+      throw new TypeError(`no comment ${id}`);
     return found;
   }
 
@@ -485,7 +489,7 @@ class Pretended implements PretendedNetwork {
     const { ask } = call;
     if (ask.do === 'refuse') return no(400, ask.code);
     if (ask.do === 'part') return this.#part(state, ask, now);
-    if (ask.do === 'accounts') return this.#list(state, call.token, ask.from);
+    if (ask.do === 'accounts') return this.#list(state, call.token, ask.from, now);
     if (ask.do === 'granted') return this.#granted(state, call.token);
     const who = this.#signedIn(state, call);
     if ('status' in who) return who;
@@ -510,7 +514,7 @@ class Pretended implements PretendedNetwork {
         return draft === undefined ? no(404, 'unknown_draft') : this.#look(state, draft, now);
       }
       case 'facts':
-        return told(200, { facts: who.facts });
+        return told(200, { facts: this.#factsOf(state, who, now) });
       case 'edit':
         return this.#edit(state, who, ask.id, ask.text);
       case 'remove': {
@@ -555,7 +559,7 @@ class Pretended implements PretendedNetwork {
     );
   }
 
-  #list(state: State, token: string | null, from: number): Said {
+  #list(state: State, token: string | null, from: number, now: number): Said {
     const mine = this.#reached(state, token);
     if (mine.length === 0) return no(401, 'signed_out');
     const to = from + ACCOUNTS_PAGE;
@@ -564,7 +568,7 @@ class Pretended implements PretendedNetwork {
       parent: one.parentExternalId,
       name: one.name,
       blocked: one.blocked ?? null,
-      facts: one.facts,
+      facts: this.#factsOf(state, one, now),
     }));
     return told(200, { accounts, next: to < mine.length ? `${to}` : null });
   }
@@ -785,19 +789,33 @@ class Pretended implements PretendedNetwork {
     return this.#taken(made, now);
   }
 
-  /** null: one more post is allowed; else in how many milliseconds it is. Over 24 rolling hours. */
-  #waitFor(state: State, who: PretendedAccount, form: PostForm, now: number): number | null {
+  /**
+   * The posts of the last 24 hours that count. A number of the rules is for the forms that have one; what
+   * the network says of an account, for all.
+   */
+  #countedOf(state: State, { externalId, facts }: PretendedAccount, now: number): KeptPost[] {
     const { perDay, perDayOf } = this.#rules;
-    const own = who.facts.perDay;
-    const most = own ?? perDay[form];
-    if (most === null) return null;
-    // A number of the rules is for the forms that have one; what the network says of an account, for all.
-    const counted = state.posts.filter(
+    const isOwn = facts.perDay !== null;
+    return state.posts.filter(
       (one) =>
         one.at > now - DAY &&
-        (own !== null || perDay[one.form] !== null) &&
-        ((own === null && perDayOf === 'app') || one.account === who.externalId),
+        (isOwn || perDay[one.form] !== null) &&
+        ((!isOwn && perDayOf === 'app') || one.account === externalId),
     );
+  }
+
+  /** What the network says of an account now: `postedToday`, where it says it, with what was posted here. */
+  #factsOf(state: State, who: PretendedAccount, now: number): AccountFacts {
+    const { postedToday } = who.facts;
+    if (postedToday === null) return who.facts;
+    return { ...who.facts, postedToday: postedToday + this.#countedOf(state, who, now).length };
+  }
+
+  /** null: one more post is allowed; else in how many milliseconds it is. Over 24 rolling hours. */
+  #waitFor(state: State, who: PretendedAccount, form: PostForm, now: number): number | null {
+    const most = who.facts.perDay ?? this.#rules.perDay[form];
+    if (most === null) return null;
+    const counted = this.#countedOf(state, who, now);
     const over = counted.length + (who.facts.postedToday ?? 0) - most;
     if (over < 0) return null;
     const ends = counted.map((one) => one.at + DAY - now).sort((a, b) => a - b);

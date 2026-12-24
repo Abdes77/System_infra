@@ -100,21 +100,33 @@ function commented(one: Sending, post: string, text: string, under?: string): Co
   });
 }
 
-function listed(one: Sending, comments: Comments, post: string, under: string | null) {
-  const { list } = comments;
-  must(list !== undefined, 'no list of comments');
-  const { account } = one.plan;
-  const all: FoundComment[] = [];
+/** The items of all pages. A page may be empty and still name a next one. */
+function allOf<T>(
+  one: Sending,
+  request: (page: string | null) => WireRequest,
+  read: (r: WireResponse, page: string | null) => WireAnswer<WirePage<T>>,
+): T[] {
+  const all: T[] = [];
   let page: string | null = null;
   for (let n = 0; n < 100; n += 1) {
-    const said: WirePage<FoundComment> = got(one, list.request(account, post, under, page), (r) =>
-      list.read(r, account, post, under, page),
-    );
+    const asked: string | null = page;
+    const said: WirePage<T> = got(one, request(asked), (r) => read(r, asked));
     all.push(...said.items);
     page = said.next;
     if (page === null) return all;
   }
-  throw new Error('a list of comments comes to no end');
+  throw new Error('a list comes to no end');
+}
+
+function listed(one: Sending, comments: Comments, post: string, under: string | null) {
+  const { list } = comments;
+  must(list !== undefined, 'no list of comments');
+  const { account } = one.plan;
+  return allOf(
+    one,
+    (page) => list.request(account, post, under, page),
+    (r, page) => list.read(r, account, post, under, page),
+  );
 }
 
 /** All pages of accounts; the stage's account has to be among them. */
@@ -196,12 +208,20 @@ export function besideCases(stage: () => Stage, form: PostForm): readonly WireCa
       const one = fresh();
       must(got(one, granted(), readGranted, true).length > 0, 'nothing is granted');
     });
+    faults('what is granted', (kind) => {
+      meets(fresh(), kind, 'accounts', granted(), readGranted, true);
+    });
   }
   if (facts && readFacts) {
     add('the facts of the account are told', () => {
       const one = fresh();
       const { account } = one.plan;
       got(one, facts(account), (r) => readFacts(r, account));
+    });
+    faults('the facts', (kind) => {
+      const one = fresh();
+      const { account } = one.plan;
+      meets(one, kind, 'accounts', facts(account), (r) => readFacts(r, account));
     });
   }
 
@@ -305,14 +325,24 @@ function commentCases(
   if (single) {
     add('one comment is read, and not once it is removed', () => {
       const { one, comment } = spoken();
+      const { network } = one.stage;
       const { account } = one.plan;
       const r = single.request(account, comment);
       const read: Read<FoundComment> = (x) => single.read(x, account, comment);
       must(got(one, r, read).text === 'Nice', 'another text');
-      must(one.stage.network.comment !== undefined, 'no comment()');
-      const [post] = one.stage.network.standing(instantOf(one.now), one.stage.account);
-      const other = commented(one, post?.id ?? '', 'Other');
-      must(other.externalId !== comment, 'two comments with one id');
+      must(network.removeComment !== undefined, 'the stage has comments and no removeComment()');
+      network.removeComment(comment, instantOf(one.now));
+      const [gone] = one.ask(r);
+      must(gone !== undefined, 'no answer about a removed comment');
+      const said = read(gone.response);
+      const isGone = !said.ok && said.error.class === 'not_found';
+      must(isGone, `a removed comment: ${JSON.stringify(said)}`);
+    });
+    faults('one comment', (kind) => {
+      const { one, comment } = spoken();
+      const { account } = one.plan;
+      const r = single.request(account, comment);
+      meets(one, kind, 'comments', r, (x) => single.read(x, account, comment));
     });
   }
 
@@ -363,10 +393,18 @@ function commentCases(
     add('what happened is noted', () => {
       const { one, comment } = spoken();
       const { account, now } = one.stage.plan(form);
-      const said = got(one, notices.request(account, now, null), (r) =>
-        notices.read(r, account, now, null),
+      const said = allOf(
+        one,
+        (page) => notices.request(account, now, page),
+        (r, page) => notices.read(r, account, now, page),
       );
-      must(said.items[0]?.externalId === comment, `noted: ${JSON.stringify(said.items)}`);
+      must(said[0]?.externalId === comment, `noted: ${JSON.stringify(said)}`);
+    });
+    faults('what is noted', (kind) => {
+      const { one } = spoken();
+      const { account, now } = one.stage.plan(form);
+      const r = notices.request(account, now, null);
+      meets(one, kind, 'comments', r, (x) => notices.read(x, account, now, null));
     });
   }
   if (names) {
@@ -374,8 +412,19 @@ function commentCases(
       const { one } = spoken();
       const { account } = one.plan;
       const refs = ['person-1', 'nobody'];
-      const said = got(one, names.request(account, refs, null), (r) => names.read(r, refs, null));
-      must(said.items.map((item) => item.name).join() === 'Ada', 'another name');
+      const said = allOf(
+        one,
+        (page) => names.request(account, refs, page),
+        (r, page) => names.read(r, refs, page),
+      );
+      must(said.map((item) => item.name).join() === 'Ada', `named: ${JSON.stringify(said)}`);
+    });
+    faults('the names', (kind) => {
+      const { one } = spoken();
+      const { account } = one.plan;
+      const refs = ['person-1'];
+      const r = names.request(account, refs, null);
+      meets(one, kind, 'comments', r, (x) => names.read(x, refs, null));
     });
   }
 }
