@@ -847,7 +847,8 @@ async function dropAtHost(
  * Drops the `retired` database `opts.id` at its host and deletes its credentials and its versions
  * row; its registry row stays `retired`, because an id is never used twice. Refused while it can
  * serve anybody. The mark `removing` is stored between the looks and the drop: a run that finds it
- * goes on with the drop, since a database that is gone cannot be looked at again.
+ * goes on with the drop, since a database that is gone cannot be looked at again. `setDatabase`
+ * refuses a marked row every other state, host and reference, so the looks still hold for it.
  */
 export async function removeDatabase(
   opts: RemoveDatabaseOptions,
@@ -888,14 +889,14 @@ export async function removeDatabase(
       await holdsLock();
       const marked = await sql.unsafe(
         `update platform.databases set provider_ref = $2::jsonb, updated_at = now()
-          where id = $1 and state = 'retired'
+          where id = $1 and state = 'retired' and host = $3
             and not exists (select 1 from platform.tenants where database_id = $1)
           returning id`,
-        [id, { ...toDrop, removing: 'true' }],
+        [id, { ...toDrop, removing: 'true' }, row.host],
       );
       if (marked.length === 0) {
         throw new CreateDatabaseError(
-          `the state of database ${id} was changed during the run; nothing was dropped`,
+          `the row of database ${id} was changed during the run; nothing was dropped`,
         );
       }
     }

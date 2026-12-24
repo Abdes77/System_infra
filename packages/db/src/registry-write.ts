@@ -231,6 +231,10 @@ export async function requireSafeRoles(
  * Changes the given columns of one row (`updated_at` set). `--state active` and `--accepts-new
  * true` first pass `requireMigrated` and `requireSafeRoles`. `DATABASE_IN_USE` of the state guard
  * is a plain sentence. `ctx` is `{ vars, keys, secrets }` for the gate.
+ *
+ * The mark `removing` in `provider_ref` lets `removeDatabase` (create.ts) drop the database without
+ * looking into it again, so it holds only for the row it was set on: it is never written here, and
+ * a row that has it takes no other state, host or reference.
  */
 export async function setDatabase(
   sql: Queryable,
@@ -239,6 +243,9 @@ export async function setDatabase(
 ): Promise<void> {
   const [row] = await sql.unsafe(`select id from platform.databases where id = $1`, [args.id]);
   if (!row) throw new DatabasesError(`no database ${args.id} in the registry`);
+  if (args.providerRef && Object.hasOwn(args.providerRef, 'removing')) {
+    throw new DatabasesError('the mark removing is set only by the removal of a database');
+  }
   if (args.state === 'active' || args.acceptsNew === true) {
     await requireMigrated(sql, args.id, ctx.vars, ctx.keys, ctx.secrets);
     await requireSafeRoles(sql, args.id, ctx.keys, ctx.secrets);
@@ -258,8 +265,19 @@ export async function setDatabase(
     put('provider_ref', args.providerRef as postgres.JSONValue, '::jsonb');
   }
   sets.push('updated_at = now()');
+  const keepsMark =
+    (args.state === undefined || args.state === 'retired') &&
+    args.host === undefined &&
+    args.providerRef === undefined;
+  // In the update itself: a mark that another run commits meanwhile is seen after the row lock.
+  const unmarked = keepsMark ? '' : ` and not (provider_ref ? 'removing')`;
+  let changed: number;
   try {
-    await sql.unsafe(`update platform.databases set ${sets.join(', ')} where id = $1`, params);
+    const result = await sql.unsafe(
+      `update platform.databases set ${sets.join(', ')} where id = $1${unmarked}`,
+      params,
+    );
+    changed = result.count;
   } catch (e) {
     if ((e as { message?: unknown } | null)?.message === 'DATABASE_IN_USE') {
       throw new DatabasesError(
@@ -267,6 +285,11 @@ export async function setDatabase(
       );
     }
     throw e;
+  }
+  if (changed === 0) {
+    throw new DatabasesError(
+      `the removal of database ${args.id} has begun, so its state, host and reference stay; finish the removal`,
+    );
   }
 }
 

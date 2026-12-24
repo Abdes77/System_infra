@@ -4,6 +4,7 @@
 // file's own (support.ts); no role is made or changed.
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { main } from '../../../../tools/db/databases.mjs';
 import { CreateDatabaseError, type CreateStage } from '../../src/create.ts';
 import { type HostAdapter, HostError, hostFor } from '../../src/hosts/index.ts';
 import { DatabasesError, setCredential, setDatabase } from '../../src/registry-write.ts';
@@ -69,6 +70,10 @@ async function expectKept(
   expect(await rowsOf(id)).toEqual(before);
   expect(s.neon.requests.filter((r) => r.method !== 'GET')).toEqual([]);
 }
+
+/** Writes a reference past `setDatabase`, which refuses the mark `removing`. */
+const writeRef = (id: string, ref: Record<string, string>) =>
+  s.sql`update platform.databases set provider_ref = ${s.sql.json(ref)} where id = ${id}`;
 
 /** Expects that nothing of `id` is left but its `retired` row. */
 async function expectGone(id: string, database: string): Promise<void> {
@@ -177,11 +182,10 @@ describe('refused, with nothing dropped', { timeout: CASE_MS }, () => {
     try {
       const sentence = `database ${kept} still serves tenants; nothing was dropped`;
       await expectKept(kept, localName(kept), sentence);
-      const marked = { ...row?.provider_ref, removing: 'true' };
-      await setDatabase(s.sql, { id: kept, providerRef: marked });
+      await writeRef(kept, { ...row?.provider_ref, removing: 'true' });
       await expectKept(kept, localName(kept), sentence);
     } finally {
-      await setDatabase(s.sql, { id: kept, providerRef: row?.provider_ref });
+      await writeRef(kept, row?.provider_ref);
       await leave();
     }
   });
@@ -337,6 +341,111 @@ describe('the host local', { timeout: CASE_MS }, () => {
     expect(await s.row(id)).toMatchObject(marked);
     expect(Object.keys(await s.urls(id))).toHaveLength(4);
 
+    expect(await s.remove({ id })).toEqual({ id, hostRemoved: true });
+    await expectGone(id, localName(id));
+  });
+
+  it('a begun removal lets no other state, host or reference in, and is finished', async () => {
+    const id = s.id();
+    const database = localName(id);
+    await s.create({ id });
+    await s.retire(id);
+    const stop = removing(() => Promise.reject(new Error('stopped')));
+    await refusal(s.remove({ id }, { hostFor: stop }));
+    const marked = { database, removing: 'true' };
+    expect(await s.row(id)).toMatchObject({ state: 'retired', provider_ref: marked });
+
+    const begun = `the removal of database ${id} has begun, so its state, host and reference stay; finish the removal`;
+    const ctx = { vars: s.env, keys: s.keys, secrets: [] };
+    const states = ['preparing', 'active', 'draining', 'disabled'] as const;
+    for (const change of [
+      ...states.map((state) => ({ state })),
+      { host: 'postgres' as const },
+      { providerRef: { database } },
+      { providerRef: {}, state: 'disabled' as const },
+    ]) {
+      await expectKept(id, database, begun, () => setDatabase(s.sql, { id, ...change }, ctx));
+    }
+    // The command line of the operator goes the same way.
+    const before = await rowsOf(id);
+    for (const options of [
+      ['--state', 'active'],
+      ['--host', 'neon'],
+      ['--provider-ref', '{}'],
+    ]) {
+      const err: string[] = [];
+      const io = {
+        stdout: { write: () => {} },
+        stderr: { write: (t: string) => void err.push(t) },
+      };
+      expect(await main(['set', '--id', id, ...options], io, s.env)).toBe(1);
+      expect(err).toEqual([`db:databases: ${begun}\n`]);
+    }
+    expect(await rowsOf(id)).toEqual(before);
+    await setDatabase(s.sql, { id, state: 'retired', maxTenants: '2' });
+    expect(await s.row(id)).toMatchObject({ provider_ref: marked });
+
+    expect(await s.remove({ id })).toEqual({ id, hostRemoved: true });
+    await expectGone(id, database);
+  });
+
+  it('the mark cannot be written by hand, on a row of any state', async () => {
+    const sentence = 'the mark removing is set only by the removal of a database';
+    const active = s.id();
+    await s.create({ id: active });
+    for (const id of [active, kept]) {
+      const providerRef = { database: localName(id), removing: 'true' };
+      await expectKept(id, localName(id), sentence, () => setDatabase(s.sql, { id, providerRef }));
+    }
+  });
+
+  it('a change of state that waits for the mark is refused once it is there', async () => {
+    const id = s.id();
+    await s.create({ id });
+    await s.retire(id);
+    const change = await on(superuserUrl(s.platform), (sql) =>
+      sql.begin(async (tx) => {
+        await tx`update platform.databases
+                    set provider_ref = provider_ref || '{"removing": "true"}' where id = ${id}`;
+        const waiting = refusal(setDatabase(s.sql, { id, state: 'disabled' }));
+        // Until it stands behind the lock of this row.
+        await expect
+          .poll(async () => {
+            const [row] = await tx`select count(*)::int as n from pg_stat_activity
+              where pg_backend_pid() = any(pg_blocking_pids(pid))`;
+            return row?.n;
+          })
+          .toBe(1);
+        return { waiting };
+      }),
+    );
+    expect((await change.waiting).message).toMatch(/^the removal of database \w+ has begun/);
+    expect(await s.row(id)).toMatchObject({ state: 'retired' });
+    expect(await s.remove({ id })).toEqual({ id, hostRemoved: true });
+  });
+
+  it('a host or a state changed during the looks stops the run before the mark', async () => {
+    const id = s.id();
+    await s.create({ id });
+    await s.retire(id);
+    for (const change of [{ host: 'postgres' }, { state: 'disabled' }] as const) {
+      const during: typeof hostFor = (host, options) => {
+        const real = hostFor(host, options);
+        return {
+          ...real,
+          find: async (input) => {
+            await setDatabase(s.sql, { id, ...change });
+            return (await real.find?.(input)) ?? null;
+          },
+        };
+      };
+      expect((await refusal(s.remove({ id }, { hostFor: during }))).message).toBe(
+        `the row of database ${id} was changed during the run; nothing was dropped`,
+      );
+      expect(exists(localName(id))).toBe(true);
+      expect(await s.row(id)).toMatchObject({ provider_ref: { database: localName(id) } });
+      await setDatabase(s.sql, { id, host: 'local', state: 'retired' });
+    }
     expect(await s.remove({ id })).toEqual({ id, hostRemoved: true });
     await expectGone(id, localName(id));
   });
