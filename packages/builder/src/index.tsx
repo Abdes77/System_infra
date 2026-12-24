@@ -26,6 +26,7 @@ export {
   limitsOf,
   type Proposal,
   type ProposeRequest,
+  sameDocument,
   type TenantSourceOptions,
   tenantSource,
   type VersionEntry,

@@ -4,6 +4,8 @@
 // `rev` the one before returned. A refused write reloads the draft and drops the unsent edits.
 // A page with an invalid edit (settings its block's schema refuses, a half-typed name) is held
 // back whole until every such edit on it is valid again or gone: the draft never receives it.
+// A proposal of the AI help is bound to the state it was made on: `propose` hands that state out
+// as `base`, and `applyProposal` writes only while it is still the state held here.
 import {
   CONFIG_SCHEMA_VERSION,
   type ConfigDoc,
@@ -13,7 +15,13 @@ import {
   type PageBody,
 } from '@erp/config';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { DraftSource, DraftState } from './source.ts';
+import {
+  type DraftSource,
+  type DraftState,
+  type Proposal,
+  type ProposeRequest,
+  sameDocument,
+} from './source.ts';
 
 export interface PageObject {
   id: string;
@@ -53,6 +61,19 @@ export interface DraftStore {
    */
   applyOps(ops: DraftOp[]): Promise<boolean>;
   /**
+   * Asks the source for a proposal: sends the waiting edits, makes sure the state is the stored
+   * draft, asks. A `CONFLICT` loads the draft and asks once more; any other error, and a second
+   * `CONFLICT`, rejects. Writes nothing of the proposal. `base` is the state it was made on. Edits
+   * held back as invalid cannot be sent: the caller does not ask while there are any (`invalid`).
+   */
+  propose(request: ProposeRequest): Promise<{ proposal: Proposal; base: DraftState }>;
+  /**
+   * The one way a proposal reaches the draft: applies its operations only on `base`, sending no
+   * edit first. `stale`: the draft is another one by now or an edit waits; nothing was written.
+   * `refused`: the source refused the operations for another reason, which `error` names.
+   */
+  applyProposal(p: { ops: DraftOp[]; base: DraftState }): Promise<'applied' | 'stale' | 'refused'>;
+  /**
    * Marks a cause of invalid input (or clears it) without an edit. With `pageId`, that page is
    * held back while the cause is invalid.
    */
@@ -75,6 +96,24 @@ export function describeError(error: unknown): string {
     : '';
   const reason = typeof e?.data?.reason === 'string' ? e.data.reason : '';
   return [message, reason, issues].filter(Boolean).join(' (') + (reason || issues ? ')' : '');
+}
+
+/** Whether the source refused because the draft is another one by now. */
+function isConflict(error: unknown): boolean {
+  return (error as { code?: unknown } | null)?.code === 'CONFLICT';
+}
+
+/**
+ * Whether a load brought back exactly the draft already held. The layers count too (a published
+ * template version never changes, so its number stands for it): a write answers with the layers it
+ * was given, so they can be older than the revision beside them.
+ */
+function sameState(a: DraftState, b: DraftState): boolean {
+  const rest = (s: DraftState) => {
+    const layers = s.layers.map((l) => [l.templateId, l.version]);
+    return JSON.stringify([s.open, s.baseVersion, s.rev, layers, s.issues, s.limits, s.grants]);
+  };
+  return rest(a) === rest(b) && sameDocument(a.doc, b.doc);
 }
 
 /** The live objects of each state, worked out once: `adopt` and the render both need them. */
@@ -261,6 +300,86 @@ export function useDraftStore(source: DraftSource): DraftStore {
     [adopt, flush],
   );
 
+  /** Runs `work` after every write asked for before it, and before every later one. */
+  const inTurn = useCallback(<T>(work: () => Promise<T>): Promise<T> => {
+    const run = chain.current.then(work);
+    chain.current = run.catch(() => undefined);
+    return run;
+  }, []);
+
+  /**
+   * Loads the draft that was found to be another one. While an edit is unsent the state stays: the
+   * edit was made on it, and under the new revision its page would overwrite what somebody else
+   * wrote. Its own save is then refused, which drops it, says so and loads the draft (a source
+   * without a revision refuses no save: there the edit is written, as every edit is). A draft that
+   * turns out unchanged keeps its state object, so a proposal made on it can still be applied.
+   */
+  const loadAgain = useCallback(async () => {
+    if (workingRef.current.size > 0) return;
+    const loaded = await sourceRef.current.load();
+    const now = stateRef.current;
+    if (workingRef.current.size > 0 || !now || loaded.rev < now.rev) return;
+    if (!sameState(now, loaded)) adopt(loaded);
+  }, [adopt]);
+
+  const propose = useCallback<DraftStore['propose']>(
+    async (request) => {
+      let refused: DraftState | null = null;
+      for (;;) {
+        await flush();
+        // In turn with the writes; the question itself is not, so edits go on while the AI works.
+        const base = await inTurn(async () => {
+          const now = stateRef.current;
+          if (!now) return null;
+          const current = now !== refused && (await sourceRef.current.isCurrent?.(now)) !== false;
+          if (!current) await loadAgain();
+          return stateRef.current;
+        });
+        const from = sourceRef.current;
+        if (!base || !from.propose) throw new Error('no draft, or a source without proposals');
+        try {
+          return { proposal: await from.propose(base, request), base };
+        } catch (e) {
+          if (refused || !isConflict(e)) throw e;
+          refused = base;
+        }
+      }
+    },
+    [flush, inTurn, loadAgain],
+  );
+
+  const applyProposal = useCallback<DraftStore['applyProposal']>(
+    ({ ops, base }) =>
+      inTurn(async () => {
+        const stands = () =>
+          stateRef.current === base &&
+          workingRef.current.size === 0 &&
+          invalidRef.current.size === 0;
+        if (!stands()) return 'stale';
+        const loadQuietly = () => loadAgain().catch(() => undefined);
+        setSaving(true);
+        try {
+          if ((await sourceRef.current.isCurrent?.(base)) === false) {
+            await loadQuietly();
+            return 'stale';
+          }
+          // Looked at again: an edit or a load may have come in while the source was asked.
+          if (!stands()) return 'stale';
+          adopt(await sourceRef.current.apply(base, ops));
+          setError(null);
+          return 'applied';
+        } catch (e) {
+          const stale = isConflict(e);
+          if (!stale) setError(describeError(e));
+          await loadQuietly();
+          return stale ? 'stale' : 'refused';
+        } finally {
+          setSaving(false);
+        }
+      }),
+    [adopt, inTurn, loadAgain],
+  );
+
   const setInvalid = useCallback(
     (cause: string, flag: boolean, pageId?: string) => {
       const holds = heldRef.current;
@@ -364,6 +483,8 @@ export function useDraftStore(source: DraftSource): DraftStore {
     saving,
     editPage,
     applyOps,
+    propose,
+    applyProposal,
     setInvalid,
     flush,
     publish,

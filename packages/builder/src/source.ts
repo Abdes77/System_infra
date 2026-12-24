@@ -11,6 +11,7 @@ import {
   type DraftOp,
   type Grants,
 } from '@erp/config';
+import { canonicalJson } from '@erp/workflow/canonical';
 import type { ContractRouterClient } from '@orpc/contract';
 import { noGrants } from './access.ts';
 
@@ -66,6 +67,14 @@ export function limitsOf(state: Pick<DraftState, 'limits'> | null | undefined): 
   return state?.limits ?? DEFAULT_CONFIG_LIMITS;
 }
 
+/**
+ * Whether two documents hold the same: the order of the members of an object does not count (the
+ * answer of a write may order them otherwise than the stored draft), the order of a list does.
+ */
+export function sameDocument(a: ConfigDoc, b: ConfigDoc): boolean {
+  return canonicalJson(a) === canonicalJson(b);
+}
+
 /** A published version of the workspace's configuration, as the version history lists it. */
 export interface VersionEntry {
   version: number;
@@ -105,6 +114,12 @@ export interface DraftSource {
    * the source does not offer it (the workspace lacks `ai.builder`).
    */
   propose?(state: DraftState, request: ProposeRequest): Promise<Proposal>;
+  /**
+   * Whether `state` is still the stored draft. Absent: every write names its revision, so `apply`
+   * refuses a stale one with `CONFLICT`. A source whose document has no revision compares the
+   * documents (`sameDocument`).
+   */
+  isCurrent?(state: DraftState): Promise<boolean>;
 }
 
 export interface TenantSourceOptions {
