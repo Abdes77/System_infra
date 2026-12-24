@@ -1,0 +1,173 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 8ae575c20..27567ec92 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -6694,3 +6694,5 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
+ - TIMPU2S08: a refusal that concerns the account ends the run as `unavailable`: status 401, 402, 403 (and 404 as before), and a 400, 413 or 422 whose error type names billing or credit or whose message names the credit balance, billing, or missing credits or funds. Of the message only what stands before a double quote, a backtick, `<` or a line break is looked at, so that a provider that repeats the request does not end the reading of a document about credit. The wording is not verified against the live provider.
+ - TIMPU2S08: a column that an answer adds and only dropped rows fill is taken out again, and is not counted as `column_named_by_ai`.
+ - TIMPU2S08: with a fallback model, and with a text that splits into more tokens than estimated, a wave can still pass the budget by what the head of `extract.ts` says; not repaired, because counting every turn twice would stop readings the customer agreed to, and that choice is the owner's or the planner's.
++- TIMPU2S08: (review) the letters of `US$` belong to the currency also when the value begins at the `$`, and any number of spaces may stand between a currency and its number: `$5` of `-US$5` and `kr 5` of `-kr  5` lost their minus.
++- TIMPU2S08: (review) a 400 whose message names reached API usage limits or a disabled organization concerns the account too and ends the run as `unavailable`; the wording is from memory of the provider's public messages, not verified live. A single quote that opens a quotation ends the part of the message that is looked at, as a double quote does.
+diff --git a/packages/server/src/intake/documents/answer.ts b/packages/server/src/intake/documents/answer.ts
+index ee1271dce..322daaf32 100644
+--- a/packages/server/src/intake/documents/answer.ts
++++ b/packages/server/src/intake/documents/answer.ts
+@@ -222,7 +222,8 @@ const DECIMALS_END = new RegExp(`\\p{Nd}${SEPARATOR}\\p{Nd}{1,2}$`, 'u');
+ /** What stands before the number of an amount: a sign (also `US$`), an ISO code or the `kr` of the
+  * Nordic countries, as the core reads them. */
+ const CURRENCY_MARK = '(?:\\p{Lu}{0,2}\\p{Sc}|(?<code>[A-Z]{3})|[Kk][Rr]\\.?)';
+-const MAY_GAP = `${UNSEEN}*(?:${BLANK}${UNSEEN}*)?`;
++/** Any number of spaces: the search takes `kr  5` for `kr 5`. */
++const MAY_GAP = `(?:${UNSEEN}|${BLANK})*`;
+ /** The currency at the start of an amount: `kr` of `kr 5`. */
+ const MARK_AHEAD = new RegExp(`${CURRENCY_MARK}${MAY_GAP}\\p{Nd}`, 'uy');
+ /** The currency at the end of what stands before a number. */
+@@ -391,12 +392,17 @@ function amountStarts(text: string, at: number): boolean {
+   return isMarkOf(MARK_AHEAD.exec(text));
+ }
+ 
+-/** Where the currency before the number at `at` starts, or `at` when there is none. */
+-function amountStart(text: string, at: number): number {
+-  const beside = seenBefore(text, at);
+-  const { end } = SPACE_SIGN.test(beside.char) ? seenBefore(text, beside.start) : beside;
++/** Where the currency that ends at `end` starts, or null when there is none. */
++function markStart(text: string, end: number): number | null {
+   const match = MARK_BEHIND.exec(text.slice(Math.max(0, end - MARK_CHARS), end));
+-  return isMarkOf(match) ? end - match[0].length : at;
++  return isMarkOf(match) ? end - match[0].length : null;
++}
++
++/** Where the currency before the number at `at` starts, or null when there is none. */
++function amountStart(text: string, at: number): number | null {
++  let beside = seenBefore(text, at);
++  while (SPACE_SIGN.test(beside.char)) beside = seenBefore(text, beside.start);
++  return markStart(text, beside.end);
+ }
+ 
+ function judgeOpening(line: Prepared, from: number): number {
+@@ -404,10 +410,12 @@ function judgeOpening(line: Prepared, from: number): number {
+   const { char: opening, start: shows } = seenAfter(sent, from);
+   if (inWord(opening, seenBefore(sent, from).char)) return REFUSED;
+   if (!isDigit(opening)) {
+-    // `£5` of `-£5`, `kr 5` of `-kr 5` and `½` of `1½` are parts too.
+-    if (CURRENCY.test(opening) || (isWord(opening) && amountStarts(sent, shows))) {
+-      if (signedAt(sent, from)) return REFUSED;
+-      return seenBefore(sent, from).char === '(' ? AMOUNT_BRACKET : WHOLE;
++    // `£5` of `-£5`, `$5` of `-US$5`, `kr 5` of `-kr 5` and `½` of `1½` are parts too.
++    const isSign = CURRENCY.test(opening);
++    if (isSign || (isWord(opening) && amountStarts(sent, shows))) {
++      const mark = (isSign ? markStart(sent, shows + opening.length) : null) ?? from;
++      if (signedAt(sent, mark)) return REFUSED;
++      return seenBefore(sent, mark).char === '(' ? AMOUNT_BRACKET : WHOLE;
+     }
+     if (!FRACTION.test(opening)) return WHOLE;
+     if (isDigit(seenBefore(sent, from).char)) return REFUSED;
+@@ -419,7 +427,7 @@ function judgeOpening(line: Prepared, from: number): number {
+   if (signedAt(sent, from)) return REFUSED;
+   if (left === '(') return BRACKET;
+   const amount = amountStart(sent, from);
+-  if (amount !== from) {
++  if (amount !== null) {
+     if (signedAt(sent, amount)) return REFUSED;
+     if (seenBefore(sent, amount).char === '(') return AMOUNT_BRACKET;
+   }
+diff --git a/packages/server/src/intake/documents/extract.ts b/packages/server/src/intake/documents/extract.ts
+index aaaaee6fe..ac5b10c47 100644
+--- a/packages/server/src/intake/documents/extract.ts
++++ b/packages/server/src/intake/documents/extract.ts
+@@ -281,8 +281,12 @@ type Outcome = {
+ const told = (usage: ModelUsage, worst: ModelUsage): ModelUsage =>
+   usage.input + usage.output > 0 ? usage : worst;
+ 
+-/** What the provider says of an account that cannot pay. */
+-const ACCOUNT = /\b(?:credit balance|billing|(?:insufficient|out of|no) (?:credits?|funds))\b/i;
++/** What the provider says of an account that cannot pay, has reached its spending limit or is
++ * switched off. */
++const ACCOUNT =
++  /\b(?:credit balance|billing|(?:insufficient|out of|no) (?:credits?|funds)|API usage limits?|organization has been disabled)\b/i;
++/** Where the words of a document can begin in a message; the apostrophe of `don't` is no quote. */
++const QUOTED = /["`<\n]|(?<!\w)'/;
+ 
+ /**
+  * Whether a refused request is refused for our account and not for what it asks: an account without
+@@ -292,7 +296,7 @@ const ACCOUNT = /\b(?:credit balance|billing|(?:insufficient|out of|no) (?:credi
+ function isAboutAccount({ data, message }: APICallError): boolean {
+   const type = (data as { error?: { type?: unknown } } | null | undefined)?.error?.type;
+   if (typeof type === 'string' && /billing|credit/i.test(type)) return true;
+-  return ACCOUNT.test(message.split(/["`<\n]/, 1)[0] as string);
++  return ACCOUNT.test(message.split(QUOTED, 1)[0] as string);
+ }
+ 
+ /** What an error of a turn means. Of it only its kind, status and usage are looked at, and of a
+diff --git a/packages/server/test/intake/documents/harden.test.ts b/packages/server/test/intake/documents/harden.test.ts
+index 0d9fe0721..e0959afde 100644
+--- a/packages/server/test/intake/documents/harden.test.ts
++++ b/packages/server/test/intake/documents/harden.test.ts
+@@ -88,6 +88,43 @@ describe('a minus before the currency of a value', () => {
+   });
+ });
+ 
++describe('a minus before the currency, found by the review', () => {
++  it('left: `$5` is no value of `-US$5` or `(US$5)`', () => {
++    for (const mark of ['US', 'A', 'R']) {
++      expect(find('$5', `Refund -${mark}$5`), mark).toBeNull();
++      expect(find('$ 5', `Refund -${mark}$ 5`), mark).toBeNull();
++      expect(find('$5', `Refund (${mark}$5)`), mark).toBeNull();
++      expect(find('$5', `Tea ${mark}$5`), mark).toBe('$5');
++      expect(find('$5', `- ${mark}$5`), mark).toBe('$5');
++    }
++  });
++
++  it('left: more than one space between the currency and the number hides no minus', () => {
++    for (const mark of ['kr', 'SEK', '€', 'US$']) {
++      for (const gap of ['  ', ' \u00a0 ']) {
++        const amount = `${mark}${gap}5`;
++        for (const text of [`Rabatt -${amount}`, `Rabatt (${amount})`]) {
++          expect(find(`${mark} 5`, text), text).toBeNull();
++          expect(find('5', text), text).toBeNull();
++        }
++        expect(find(`${mark} 5`, `Te ${amount}`), amount).toBe(amount);
++        expect(find('5', `Te ${amount}`), amount).toBe('5');
++      }
++    }
++  });
++
++  it('left: long runs of currencies and spaces take no square time', () => {
++    const started = performance.now();
++    for (const part of ['-kr ', '-US$', '(SEK 5) ', '- € ']) {
++      const text = part.repeat(Math.floor(20_000 / part.length));
++      find('kr 5', `${text}5`);
++      find('5', `${text}5`);
++    }
++    find('5', `${'5 '.repeat(5_000)}-kr${' '.repeat(10_000)}5`);
++    expect(performance.now() - started).toBeLessThan(2_000);
++  });
++});
++
+ describe('a part of a number', () => {
+   it('left: `5` and `½` of `5 ½` are values only when the row holds the other', () => {
+     expect(find('5', 'Boil 5 ½ min')).toBeNull();
+@@ -213,6 +250,15 @@ describe('a refusal that concerns the account', () => {
+     );
+   });
+ 
++  it('left: a 400 that says the spending limit is reached or the account is off ends the run as unavailable', async () => {
++    for (const message of [
++      'You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.',
++      'This organization has been disabled.',
++    ]) {
++      await stops(400, 'invalid_request_error', message);
++    }
++  });
++
+   it('left: a 400 whose type names billing ends the run as unavailable, every piece as it was', async () => {
+     await stops(400, 'billing_error', 'The request was refused.');
+   });
+@@ -223,6 +269,7 @@ describe('a refusal that concerns the account', () => {
+       () => 'messages.0.content: text content blocks must be non-empty',
+       (user: string) => `messages.0.content is refused: ${user}`,
+       (user: string) => `messages.0.content is refused: "${user.split('| ')[1]}"`,
++      (user: string) => `messages.0.content can't be read: '${user.split('| ')[1]}'`,
+     ]) {
+       const { written } = refusing(400, 'invalid_request_error', message);
+       const { ended, state } = await read(lines, openedState());
