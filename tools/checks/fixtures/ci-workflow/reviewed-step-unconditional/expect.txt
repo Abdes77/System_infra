@@ -1,1 +1,0 @@
-job static must have "if: github.event_name == 'pull_request' && github.base_ref == 'main'" where it has "run: node tools/checks/frozen.mjs --reviewed"

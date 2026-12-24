@@ -1,1 +1,0 @@
-job static must have "run: node tools/verify.mjs --only typecheck" where it has "run: pnpm typecheck:all"

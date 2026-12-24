@@ -113,7 +113,12 @@ export async function getEntity(db: TenantDb, id: string): Promise<LegalEntity |
 
 /** The tenant's default entity, or `null` while it has none (design 3.3). */
 export function defaultEntity(db: TenantDb): Promise<LegalEntity | null> {
-  return db.read((tx) => selectOne(tx, 'is_default', []));
+  return db.read((tx) => defaultEntityIn(tx));
+}
+
+/** `defaultEntity`, read in one statement inside the caller's transaction. */
+export function defaultEntityIn(tx: SqlRunner): Promise<LegalEntity | null> {
+  return selectOne(tx, 'is_default', []);
 }
 
 /**

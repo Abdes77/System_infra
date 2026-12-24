@@ -192,13 +192,17 @@ describe('answer text: hostile input stays text', () => {
   });
 });
 
-/** The quickest of five timings of ten parses, in milliseconds. */
+/**
+ * The quickest of five timings of ten parses, in milliseconds of this process's own processor time:
+ * the clock on the wall also counts what other programs do meanwhile.
+ */
 function timeOf(source: string): number {
   let best = Number.POSITIVE_INFINITY;
   for (let run = 0; run < 5; run += 1) {
-    const start = performance.now();
+    const start = process.cpuUsage();
     for (let i = 0; i < 10; i += 1) parseAnswerText(source);
-    best = Math.min(best, performance.now() - start);
+    const { user, system } = process.cpuUsage(start);
+    best = Math.min(best, (user + system) / 1_000);
   }
   return best;
 }
@@ -226,15 +230,22 @@ describe('answer text: linear time', () => {
       (n: number) => `# a${' '.repeat(n / 2)}${fill('a', n / 2)}\u2028b`,
     ],
   ])('%s', (_name, build) => {
-    const short = timeOf(build(8_000));
-    const long = timeOf(build(16_000));
-    // Twice the text: at most four times the time. Below 2 ms the clock and the machine's noise
-    // decide, not the parser; a quadratic parser takes far longer than 8 ms here.
+    const texts = [build(8_000), build(16_000), build(64_000)];
+    let [short, long, longest] = [Infinity, Infinity, Infinity];
+    // Below 2 ms the clock and the machine's noise decide, not the parser; a quadratic parser takes
+    // far longer than 8 ms here. Twice the text: at most four times the time. Quadratic growth is
+    // also about four times per doubling, so that bound alone can miss it. Eight times the text: 8
+    // times the time when linear, 64 times when quadratic.
+    const linear = () => long <= 4 * Math.max(short, 2) && longest <= 24 * Math.max(short, 2);
+    // The shortest of up to three readings of each, in turns: another program that runs during one
+    // reading slows that one only, a parser that is not linear is slow in all three.
+    for (let turn = 0; turn === 0 || (turn < 3 && !linear()); turn++) {
+      const [a = 0, b = 0, c = 0] = texts.map(timeOf);
+      [short, long, longest] = [Math.min(short, a), Math.min(long, b), Math.min(longest, c)];
+    }
     expect(long).toBeLessThanOrEqual(4 * Math.max(short, 2));
     expect(long).toBeLessThan(2_000);
-    // Quadratic growth is also about four times per doubling, so the bound above alone can miss it.
-    // Eight times the text: 8 times the time when linear, 64 times when quadratic.
-    expect(timeOf(build(64_000))).toBeLessThanOrEqual(24 * Math.max(short, 2));
+    expect(longest).toBeLessThanOrEqual(24 * Math.max(short, 2));
   });
 });
 

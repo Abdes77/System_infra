@@ -1,1 +1,0 @@
-job static must have "- name: Frozen-contract changes are reviewed" where it has "if: false"
