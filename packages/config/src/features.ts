@@ -394,6 +394,11 @@ export const FEATURES = [
     description:
       "Outgoing webhooks: the workspace's events, sent signed to its own addresses with the rights of one role; off unless granted",
   },
+  {
+    key: 'intake.pipedrive',
+    description:
+      "Reading a customer's lists from Pipedrive for an import, with a pasted token and never writing; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

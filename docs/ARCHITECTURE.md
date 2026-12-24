@@ -10236,3 +10236,137 @@ How it is proven:
 Commands: `pnpm exec vitest run packages/automations tools/kpi/test/automations-kernel.test.ts`;
 `node tools/kpi/automations-kernel.mjs --gate-known` (`--gate` accepts no miss; `--plant all --gate` for the
 planted faults; `--record` writes the readings).
+
+## Reading from a connected platform (track TIMPV1)
+
+The code by which the app reads from a platform a customer connected: a *source* per vendor, one *runner* between
+it and the connector gate, a test kit, and the first vendor, Pipedrive. There is no migration, no table, no
+procedure, no job and no screen: nothing in the app starts a read yet. The design is
+`docs/design/part-40-sources.md`, with the lines V1 to V11 of `docs/design/part-40-sources-review.md`, which win
+where they differ. How to add a vendor: `docs/HOWTO.md`, "Add a source to read from"; what can go wrong:
+`docs/THREAT_MODEL.md`, "Data from a connected platform (track TIMPV1)".
+
+### Files
+
+In `packages/server/src/intake/sources/`:
+
+| File | Holds |
+| --- | --- |
+| `define.ts` | the types (`IntakeSource`, `SourceContext`, `ReadState`, the codes), `SOURCE_LIMITS`, `defineIntakeSource`, `intakeSources()`, `getIntakeSource(key)` |
+| `table.ts` | the three table types of part 40 section 14.1, until they are imported from `@erp/intake` |
+| `cells.ts` | `cellOf`, `uniqueColumns`, `joinFields`, `choiceCell`, `isoTime`, `cleanText`; pure |
+| `answer.ts` | `readAnswer`, the one reader of a vendor's answer inside an operation's `read`; imports types only |
+| `wait.ts` | `nextWait`, pure |
+| `run.ts` | the runner: `openSource`, `askSource`, `readPage`, `readSlice`; the only code between a source and `callConnector` |
+| `pipedrive.ts` | the source `pipedrive` |
+| `index.ts` | loads the connectors, then one import line per source |
+
+The connector is `packages/server/src/connectors/types/pipedrive.ts`; its calls carry the source
+`'import'` of `ConnectorCallSource`, which scheduled imports use too. The track changes nothing in `connectors/call.ts`.
+
+### A source and its runner
+
+- **`defineIntakeSource`** registers a source and throws for a repeated or malformed key, an unknown feature or
+  connector, an operation that is not `import_*` or that a connector of it lacks, a connector that belongs to
+  another source, and a pace outside its limits (`maxCalls` times `timeoutMs` at most 12,000 ms).
+- A source holds no database, no connection id and no token. Its one ability is `ctx.call(operation, input)`,
+  bound to one connection and to the operations it names; at most `pace.maxCalls` calls a question.
+- **`openSource`**`(db, actor, { connectionId, source, features })` answers `connection_off` unless the connection
+  exists in this tenant, is active, is of one of the source's connectors, and `connectors.core`, the connector's
+  feature and the source's are on. It does not check what the person may do.
+- **`askSource`** asks one question that is not a page of rows (`account`, `objects`, `fields`, `pipelines`,
+  `users`, `files`), one answer and a cursor at a time.
+- **`readPage`** reads one page of one object and checks it: at most 1,000 rows and 500 columns, the columns of the
+  saved fields, one non-empty id per row, a cursor that is not the one just used. A cell over 100,000 characters is
+  cut and counted.
+- **`readSlice`** reads pages until the object ends, its time is used, the vendor refuses or a limit is reached, and
+  hands each page with the new state to `onPage`, which saves both or neither. It answers `done`, `again` (with
+  `afterSeconds`) or `stopped` (with a code). On `too_large` it halves the size down to 1; after two timeouts in a
+  row too.
+
+### The way of one page
+
+1. `readSlice` checks the saved state (a state it cannot have written is `cursor_expired`, before any request) and,
+   for a connector that signs in, refreshes a token that would run out meanwhile.
+2. A page starts only while the time used, the wait still due and the worst case of a page fit into 15 s. Saving
+   the last page comes on top, so the job that calls it needs room after the 15 s.
+3. The source's `read` builds the input from the cursor and calls `ctx.call`; the runner calls `callConnector`
+   with `source: 'import'`, so each request passes the gate and leaves a call record, an audit row and an event (a
+   call refused before a request is built leaves none).
+4. The operation's `read` parses the answer with `readAnswer`; the source turns the rows into cells.
+5. The runner judges and cleans the page, adds it to the counts and hands it to `onPage`. The state moves only
+   when `onPage` returned: a stopped read repeats at most the page it was in.
+
+**`ReadState`** is plain JSON the caller stores between two slices: `cursor`, `done`, `mark`, `notBefore`, `size`,
+`rows`, `bytes`, `cutCells`, `emptyPages`, `emptyInAll`, `refusals` and `waitedMs`. All of it must be saved.
+
+**`nextWait`**`(code, tries, firstRefusedAt, now)` retries only `rate_limited` and `unavailable`: after 30, 60,
+120, 240, 480 and then 900 s, hourly after one hour, not after 24 hours, with up to a tenth added. After an hour
+`rate_limited` is called `quota_spent`. Every other code stops at once. No `Retry-After` header is read.
+
+### Codes
+
+| Code | When |
+| --- | --- |
+| `signed_out` | 401, a failed or missing sign-in, secrets that cannot be opened |
+| `not_allowed` | 403 |
+| `not_found` | 404, an object or a question the source does not have |
+| `rate_limited` | 429 |
+| `quota_spent` | an hour of 429 and on, or a week of waits in all for one read |
+| `unavailable` | a timeout, a 5xx, a fault of our own database |
+| `cursor_expired` | the source says the place is gone (the vendor refuses a used cursor, a row moved, a damaged cursor or state): the object is read anew |
+| `too_large` | an answer over 4 MiB, or a page of too many characters, still so at size 1 |
+| `bad_answer` | anything unreadable, outside a limit, or thrown by the source |
+| `connection_off` | the connection is missing, switched off or of another connector, or a feature is off |
+| `refused` | every other refusal, among them a call the source may not make |
+| `too_many_rows`, `too_many_bytes` | only from `readSlice`: the object passed 250,000 rows or 524,288,000 bytes of cells; what was read stays |
+
+### Limits
+
+`SOURCE_LIMITS`: an answer 4,194,304 bytes; a page 1,000 rows, 500 columns; 500 fields; an object key 200 and a
+cursor or mark 65,536 characters each; a cell 100,000; a slice 15 s; `waitMs` of a page a day. In `run.ts`: an id
+500 characters; 6,000 pages in a row with neither rows nor deleted ids (`emptyPages`); 500,000 pages without rows in
+all, those with deleted ids only among them (`emptyInAll`); a week of vendor waits in one read. In the Pipedrive
+source: 64,000,000 characters of cells a page and 20,000 descriptions of fields in one answer.
+
+### Pipedrive
+
+Feature `intake.pipedrive`, off and in no plan. Connector `pipedrive`: host `api.pipedrive.com`, one secret `token`
+sent as `x-api-token`; operations `import_account`, `import_page` (version 2), `import_page_v1`, `import_fields`,
+`import_pipelines`, `import_users`, `import_files`, and `current_user` for the connection test; every one is a GET.
+The source reads `organizations`, `persons`, `deals`, `leads`, `activities`, `notes`, `products` and
+`deal_products` (lines, for at most 100 deals a call), with fields, pipelines, users and the list of files, one call
+a page, 500 rows (files 100), 250 ms between calls. Archived deals and leads are read from their own lists.
+Changes are read by `updated_since` except `deal_products` (`full`); archived leads older than `since` are dropped
+here. A 403 from a list that already gave a page is `rate_limited`, not `not_allowed`: Pipedrive answers overuse with
+403 too. A read of changes does not say that a deal was deleted. "Stop at half of the daily budget" is not built,
+because no header shows that budget. It is proven against a made-up vendor only; Pipedrive was never called.
+
+### What holds for V1 to V11
+
+| Line | In the code |
+| --- | --- |
+| V1 | a failed `ctx.call` keeps the vendor's `status`; the Pipedrive source makes a 400 on a used cursor `cursor_expired` |
+| V2 | `readAnswer`: strict UTF-8, JSON, at most 64 levels; empty 204 or 304 is no rows. What an operation or a source throws is `bad_answer`; a fault of our own database is `unavailable` |
+| V3 | in all text the runner lets through U+0000 is removed and each broken surrogate half becomes U+FFFD; an id or cursor left empty is `bad_answer` |
+| V4 | `maxCalls` times the timeout is at most 12 s; the token is refreshed first and counted; a slice is 15 s; a slice or question whose time went into the refresh asks nothing |
+| V5 | `connection_missing`, `connection_disabled` and `connector_off` are `connection_off`, also in the middle of a read |
+| V6 | `account` gives the vendor account; Pipedrive: `company_id` and the company's name from `users/me` |
+| V7 | a cursor and a mark hold at most 65,536 characters each |
+| V8 | `Paged` and `SourcePage` carry `notices`: codes, object keys, columns and counts |
+| V9 | the kit needs three pages of the largest object and deletes a row between two pages of every list read by offset; Pipedrive asks the last row again and compares its id |
+| V10 | `registry.test.ts` has `KEYS`, `KEYS_WITH_OAUTH` and `SAMPLE_SETTINGS`, one line each per vendor |
+| V11 | `waitMs` up to a day, given together with the rows; a page that works ends the count of refusals; at most 500 fields; an object key at most 200 characters; one source per connector |
+
+### What the later tracks add
+
+- **TIMPVW** (connected platforms in the import): the job that calls `readSlice`; the check of the person's right
+  at the start and in each slice; rows and state saved in one `commitChange`; staging by source id; a bound on an
+  `onPage` that always fails and on the pages and cursors of `askSource`; places for deleted ids and for the vendor
+  account; the profiles; the procedures the screens call. Two answers it must not believe too early. The ids in
+  `deleted` are final only when the read is `done`: an id that comes both in `deleted` and as a row in one run is a
+  row (Q40.340), and that row may come on a later page; nor does a read that has not reached `done` show that nobody
+  was removed. And a lookup's `not_found` means "gone" only from a source that has proved in the same run that the
+  account is alive (`account` answered); the runner proves neither.
+- **TIMPVH** (hosts and clients that belong to a customer): the gate rule for a host and a client per connection,
+  and `ConnectorOperation.sources`, so that a workflow step can no longer call an `import_*` operation.

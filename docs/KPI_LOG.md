@@ -2281,3 +2281,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T14N-close | K5 | signup 5.82 s; provisioning 1.07 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-23 | T14N-close | K6 | navigation p95 60 ms; shell 321.54 kB gzip | target met; visited p95 60 ms, hovered p95 32.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | T14N-close | K3 | list p95 43.8 ms; total 505.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | TIMPV1S09a | KIMP20 | 100 % (2,682 rows read, 0 missing, 0 repeated; 18 pages, 18 stops) | target met; `pnpm test packages/server/test/intake/sources`, the source `pipedrive` against the made-up vendor: Pipedrive was not called |
+| 2026-12-23 | TIMPV1S09a | KIMP21 | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another (885 requests; badRequests 0, badBuilds 0) | target met; the same run |
+| 2026-12-23 | TIMPV1S09a | KIMP22 | 0 planted secrets found (1 planted) | target met; the same run |
+| 2026-12-23 | TIMPV1S09a | K6 | navigation p95 74.7 ms; shell 319.77 kB gzip | target met; visited p95 74.7 ms, hovered p95 37.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TIMPV1 closing | K6 | navigation p95 64 ms; shell 319.76 kB gzip | target met; visited p95 64 ms, hovered p95 34.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TIMPV1 closing | K6 | navigation p95 49.7 ms; shell 319.76 kB gzip | target met; visited p95 49.7 ms, hovered p95 26.9 ms; browser test e2e/perf/navigation.spec.ts |
