@@ -1,13 +1,13 @@
 # What posting on Facebook and Instagram sends to Meta and what comes back
 
-Track TPO10, step TPO10S01a. What Meta's pages say, for version v27.0. Error codes, contradictions judged and the
-list for the live check are added by TPO10S01b.
+Track TPO10, steps TPO10S01a (pages, requests) and TPO10S01b (error codes, pages that differ, the live check). What
+Meta's pages say, for version v27.0.
 
 How to read it:
 
 - **Confirmed: yes** means the pages named show the path, the fields and the shape of the answer. A request or an
   answer put together from several pieces, or not shown, is **no**, and `Not confirmed` says what.
-- Text in quotes is the page's own words. Where two pages disagree, both are quoted and neither is chosen.
+- Text in quotes is the page's own words. Where two pages disagree, both are quoted; what is built stands under "Pages that differ".
 - All ids, names and texts in the examples are invented.
 - Each fetched page is in `.tmp/meta-posting/` (git-ignored, gone with the container).
 - `D` is `https://developers.facebook.com`, `P` is `D/documentation/instagram-platform`, `Q` is
@@ -66,6 +66,20 @@ All read on 2026-12-24. Link targets are stripped from the fetched text.
 | v27 changelog (added in review) | https://developers.facebook.com/documentation/development/graph-api/changelog/version27.0 | 2026-12-24 | - (the address `/docs/graph-api/changelog/version27.0` answers 404) |
 | v27 announcement (added in review) | https://developers.facebook.com/blog/post/2026/11/04/introducing-graph-api-v27-and-marketing-api-v27/ | 2026-12-24 | - |
 | deprecated metrics (added) | https://developers.facebook.com/docs/platforminsights/page/deprecated-metrics | 2026-12-24 | - (redirects to `/documentation/pages-api/platforminsights/page/deprecated-metrics`) |
+| EH handle errors (S01b) | https://developers.facebook.com/docs/graph-api/guides/error-handling | 2026-12-24 | - (no word on what a failed request left behind) |
+| RL rate limits (S01b) | https://developers.facebook.com/docs/graph-api/overview/rate-limiting | 2026-12-24 | - (names no HTTP status and no `retry-after`) |
+| PE Pages error codes (S01b) | https://developers.facebook.com/documentation/pages-api/error-codes.md | 2026-12-24 | - |
+| IE Instagram error codes (S01b) | https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/error-codes.md | 2026-12-24 | - |
+| V page videos (S01b) | https://developers.facebook.com/docs/graph-api/reference/page/videos | 2026-12-24 | - (not our request; the only page of a Page's videos with 382, 389, 6001) |
+| AV ad videos (S01b) | https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/advideos.md | 2026-12-24 | - (not our request; 352, 382, 389, 6000, 6001) |
+| AE ads error reference (S01b) | https://developers.facebook.com/documentation/ads-commerce/marketing-api/error-reference | 2026-12-24 | - (not our requests; codes below 0, 100/33) |
+| TR troubleshooting (S01b) | https://developers.facebook.com/documentation/ads-commerce/marketing-api/troubleshooting | 2026-12-24 | - (`is_transient`) |
+| AC access verification (S01b) | https://developers.facebook.com/documentation/development/release/access-verification | 2026-12-24 | - (the full text of "Unsupported get request") |
+| OR orders (S01b) | https://developers.facebook.com/documentation/ads-commerce/commerce-platform/best-practices/orders | 2026-12-24 | - (the only page read with 803) |
+| SR secure requests (S01b) | https://developers.facebook.com/docs/graph-api/guides/secure-requests | 2026-12-24 | - (`appsecret_proof`; no error code for a missing one) |
+| page post comments (S01b) | https://developers.facebook.com/docs/graph-api/reference/page-post/comments | 2026-12-24 | - (no sample answer) |
+| video comments (S01b) | https://developers.facebook.com/docs/graph-api/reference/video/comments | 2026-12-24 | - (no sample answer) |
+| F8 AI-generated media | https://transparency.meta.com/enforcement/taking-action/transparency-for-ai-generated-media | 2026-12-23 | the text: on 2026-12-24 only the title came, the rest is loaded by script. What the design took from it keeps the design's day |
 
 **Paging** (holds for every list, page "paging"): `{ "data": [...], "paging": { "cursors": { "after", "before" }, "previous", "next" } }`.
 "after : This is the cursor that points to the end of the page of data". "next : ... If not included, this is the
@@ -455,16 +469,17 @@ The request of `ig.status`.
 - Fields:
   - `fields=id,message,created_time,from{id,name},parent{id}`, `limit=50`, `after`. The comments-mentions guide asks `?fields=from,message`.
   - `filter` `enum { toplevel, stream }`: "toplevel - This is the default. It returns all top-level comments in chronological order, as ordered on Facebook." "stream - All-level comments in chronological order."
-  - `order`: the page lists it as a field of the **summary** answer (`enum { chronological, reverse_chronological }` "Order in which comments were returned."), not as a parameter. Its text also says: "set the filter parameter to stream or use the order field."
+  - `order` `enum{chronological, reverse_chronological}` is a parameter on the pages of `page-post/comments` and `video/comments` (corrected by TPO10S01b, 2026-12-24): "Preferred ordering of the comments. Accepts chronological (oldest first) and reverse chronological (newest first). If the comments can be ranked, then the order will always be ranked regardless of this modifier." So the newest first is **not** certain, and a reader must not stop at the first old comment. `object/comments` lists `order` only as a field of the **summary** answer ("Order in which comments were returned.") and says: "set the filter parameter to stream or use the order field."
+  - `since` datetime "Lower bound of the time range to consider" (same two pages; not used).
   - The comment reference lists the fields `id`, `can_comment`, `can_reply_privately`, `comment_count`, `is_private`, `like_count`, `live_broadcast_timestamp`, `parent`, `private_reply_conversation`, `user_likes`. It does **not** list `message`, `from`, `created_time` or `is_hidden`, and **none of its fields names the post**. `message`, `from`, `created_time` show in the guide's sample answer.
   - "For the following nodes, the /comments endpoint returns empty data if you read it with a User access token : Album Photo Post Video". "To access the comment IDs for a Page post you must be able to perform the MODERATE task". Largest `limit`: none named.
   - Needs (guide): a Page token; `pages_manage_engagement`, `pages_read_engagement`, `pages_read_user_engagement`; the tasks `MODERATE` and `CREATE_CONTENT`.
 - Answer: `{"data":[{"created_time":"2026-12-24T09:05:00+0000","from":{"name":"Example Person","id":"6001"},"message":"Are you open on Sunday?","id":"9001_9101"}],"paging":{"cursors":{"before":"QQ","after":"Qg"}}}`
 - Must be there: `data`, `data.0.id`, `data.0.created_time`
-- Page: https://developers.facebook.com/docs/graph-api/reference/object/comments , https://developers.facebook.com/documentation/pages-api/comments-mentions.md , https://developers.facebook.com/docs/graph-api/reference/comment
+- Page: https://developers.facebook.com/docs/graph-api/reference/object/comments , https://developers.facebook.com/docs/graph-api/reference/page-post/comments , https://developers.facebook.com/docs/graph-api/reference/video/comments , https://developers.facebook.com/documentation/pages-api/comments-mentions.md , https://developers.facebook.com/docs/graph-api/reference/comment
 - Read: 2026-12-24
 - Confirmed: no
-- Not confirmed: `order` as a parameter; `parent{id}`; the full field list; `limit` and `after` on this edge; `from` for another person's comment.
+- Not confirmed: whether the newest really comes first; `parent{id}`; the full field list; `limit` and `after` on this edge; `from` for another person's comment.
 
 ### fb.comments.one
 
@@ -643,3 +658,212 @@ The request of `ig.status`.
 - Page: https://developers.facebook.com/documentation/instagram-platform/insights.md , https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights.md
 - Read: 2026-12-24
 - Confirmed: yes
+
+## Error codes
+
+The shape (EH, IE): `{"error":{"message":"Text","type":"OAuthException","code":36000,"error_subcode":2207004,"is_transient":false,"error_user_title":"Text","error_user_msg":"Text","fbtrace_id":"AbC"}}`. `error_subcode`, `is_transient` and the texts for the person can be missing (RL's samples have none of them).
+
+**The class is our reading; the words in quotes are Meta's.** What each class makes the caller do: `refused` ends the post, `later` and `sign_in` send it again, `not_found` drops the draft and begins anew, `unclear` looks and never sends blindly. So `later` and `not_found` stand only where the page's words say that this request did nothing, and what is in doubt is `unclear`. The last column is the reason. `error_subcode` is compared first, then `code`; a code in no row is `unclear`, also with 401 and 404.
+
+| Code | Subcode | Meta's meaning | Class | Code of ours | Page | Day | Why |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `4` | none, or any but 2207051 | "Indicates that the app whose token is being used in the request has reached its rate limit." | later | `rate` | RL, EH | 2026-12-24 | RL: once a limit is reached, "any subsequent requests made by your app will fail": the request was not carried out |
+| `4/2207051` | 2207051 | "The publishing action is suspected to be spam. We restrict certain activity to protect our community." | refused | `blocked` | IE | 2026-12-24 | the act was restricted, not delayed; the page names no time, and trying again by itself looks like more spam |
+| `17` | any | "Indicates that the User whose token is being used in the request has reached their rate limit." | later | `rate` | RL, EH | 2026-12-24 | RL: once a limit is reached, "any subsequent requests made by your app will fail": the request was not carried out |
+| `32` | any | "Indicates that the User or app whose token is being used in the Pages API request has reached its rate limit." | later | `rate` | RL | 2026-12-24 | RL: once a limit is reached, "any subsequent requests made by your app will fail": the request was not carried out |
+| `613` | any (1996: "inconsistent behavior in the API request volume") | "Calls to this api have exceeded the rate limit."; "Indicates that a custom rate limit has been reached." | later | `rate` | F4 `video_reels`, comment, user permissions, RL | 2026-12-24 | RL: once a limit is reached, "any subsequent requests made by your app will fail": the request was not carried out |
+| `80001` | any | "There have been too many calls to this Page account. Wait a bit and try again." | later | `rate` | F3, F6, F7, comment, `subscribed_apps`, page, user accounts, RL | 2026-12-24 | RL: once a limit is reached, "any subsequent requests made by your app will fail": the request was not carried out |
+| `80002` | any | "There have been too many calls to this Instagram account. Wait a bit and try again." | later | `rate` | page, user accounts, RL | 2026-12-24 | RL: once a limit is reached, "any subsequent requests made by your app will fail": the request was not carried out |
+| `9/2207042` | 2207042 | "You reached maximum number of posts that is allowed to be published by Content Publishing API." | later | `quota` | IE | 2026-12-24 | the maximum was reached before this post, so it was not published; the page says to try again "the following day" |
+| `9007/2207027` | 2207027 | "The media is not ready for publishing, please wait for a moment" | later | `not_ready`, 60,000 ms | IE | 2026-12-24 | "not ready for publishing": nothing was published by this call. "Check the container status and publish when its status is `FINISHED`"; the state is asked at most once a minute (I1) |
+| `102` | any but those below | "API Session": "the login status or access token has expired, been revoked, or is otherwise invalid"; "Session key invalid or no longer valid" | sign_in | `signed_out` | EH, `subscribed_apps`, page, user permissions | 2026-12-24 | without a valid session nobody was asking; the page says "Get a new access token" |
+| `190` | any but 2069032 | "Access token has expired"; "Invalid OAuth 2.0 Access Token" | sign_in | `signed_out` | EH and every page with a table of errors | 2026-12-24 | as 102 |
+| `190/2069032` | 2069032 | "A Page access token is required for this call." | refused | `wrong_token` | PE | 2026-12-24 | our mistake: signing in again gives the same kind of token |
+| `458` | (a subcode of 102 or 190) | "The User has not logged into your app. Reauthenticate the User." | sign_in | `signed_out` | EH | 2026-12-24 | the page asks for a new sign-in |
+| `459` | (a subcode; a code of its own at F6, comment, user accounts, user permissions) | "The session is invalid because the user has been checkpointed"; "The User needs to log in at https://www.facebook.com or https://m.facebook.com to correct an issue." | sign_in | `signed_out` | EH, F6, comment, user accounts, user permissions | 2026-12-24 | the session is invalid; the person has to act |
+| `460` | (a subcode) | "Password Changed": "they must log in to the app again" | sign_in | `signed_out` | EH | 2026-12-24 | the page asks for a new sign-in |
+| `463` | (a subcode) | "Login status or access token has expired, been revoked, or is otherwise invalid." | sign_in | `signed_out` | EH | 2026-12-24 | as 190. As a code of its own on no page read; it can only mean the same |
+| `464` | (a subcode) | "Unconfirmed User": "The User needs to log in" at Facebook "to correct an issue" | sign_in | `signed_out` | EH | 2026-12-24 | as 459. As a code of its own on no page read |
+| `467` | (a subcode) | "Access token has expired, been revoked, or is otherwise invalid." | sign_in | `signed_out` | EH | 2026-12-24 | as 190. As a code of its own on no page read |
+| `483` | none | "The session is invalid because the user is in consent app blocking" | sign_in | `signed_out` | user accounts | 2026-12-24 | the session is invalid, as 459; not in TPO10S03 |
+| `492` | (a subcode) | "User associated with the Page access token does not have an appropriate role on the Page." | sign_in | `signed_out` | EH | 2026-12-24 | "Invalid Session": this sign-in is of no use for this Page any more, somebody with a role has to sign in |
+| `104` | any | "Incorrect signature" | refused | `wrong_proof` | F3, `video_reels`, F6, F7, `subscribed_apps`, user permissions | 2026-12-24 | the request was not accepted as ours. No page says that the sign-in is dead: a wrong secret on our side as `sign_in` would sign out every customer. Not in TPO10S03 |
+| `3` | any | "Capability or permissions issue." | refused | `no_right`; on a `DELETE` `by_hand` | EH | 2026-12-24 | the app may not make this call |
+| `10` | any | "Permission is either not granted or has been removed." | refused | `no_right`; on a `DELETE` `by_hand` | EH | 2026-12-24 | as said; at `ig.figures` it can also be "Not enough viewers for the media to show insights" (I5, stories only) |
+| `200` | any but the three below | "Permissions error"; "Permission is either not granted or has been removed." | refused | `no_right`; on a `DELETE` `by_hand` | EH and every page with a table of errors | 2026-12-24 | as said |
+| `201 to 299` | any | "API Permission (Multiple values depending on permission)"; 210 "User not visible"; 230 "Permissions disallow message to user"; 240 "Desktop applications cannot call this function for other users"; 283 "That action requires the extended permission pages_read_engagement and/or …" | refused | `no_right`; on a `DELETE` `by_hand` | EH, F3, F6, page, comment, `subscribed_apps` | 2026-12-24 | as 200 |
+| `200/2069030` | 2069030 | "The endpoint in your call is not supported." | refused | `not_supported`; on a `DELETE` `by_hand` | PE | 2026-12-24 | not carried out, and it will not be later |
+| `200/2069031` | 2069031 | "The field of the endpoint in your call is not supported." | refused | `not_supported`; on a `DELETE` `by_hand` | PE | 2026-12-24 | as 2069030 |
+| `200/2069033` | 2069033 | "The corresponding UI feature of this API is deprecated or not available." | refused | `not_supported`; on a `DELETE` `by_hand` | PE | 2026-12-24 | as 2069030 |
+| `1/2853006` | 2853006 | "Viewer doesn't have permission to perform this action." | refused | `no_right`; on a `DELETE` `by_hand` | PE | 2026-12-24 | the subcode is clear although the code is "unknown" |
+| `25/2207050` | 2207050 | "The Instagram account is restricted." | refused | `account_restricted` | IE | 2026-12-24 | the person has to put it right in the Instagram app; "inactive, checkpointed, or restricted" |
+| `368` | any | "The action attempted has been deemed abusive or is otherwise disallowed"; EH: "Temporarily blocked for policies violations", "Wait and retry the operation." | refused | `blocked` | EH, F3, `video_reels`, F6, comment, page, user accounts, user permissions | 2026-12-24 | disallowed, so not done. The advice to retry is left to a person: how long the block lasts is not said, and a machine that repeats what was called abusive makes it worse |
+| `506` | any | "Duplicate posts cannot be published consecutively." | refused | `duplicate` | EH | 2026-12-24 | this one was not published; but the same text may stand there from an earlier try, so the caller has to look before a person sends it again |
+| `1609005` | any | "There was a problem scraping data from the provided link. Check the URL and try again." | refused | `link` | EH | 2026-12-24 | "Error Posting Link"; F2: "If the viewer or app cannot see the url of link , the post will fail." |
+| `324` | any | "Missing or invalid image file" | refused | `media` | F3 | 2026-12-24 | the picture was not taken |
+| `352` | any (2207026 at Instagram) | "The video file you selected is in a format that we don't support."; "Unsupported video format." | refused | `media` | AV, IE | 2026-12-24 | the file has to be another one |
+| `382` | any | "The video file you tried to upload is too small. Please try again with a larger file." | refused | `media` | V, AV | 2026-12-24 | as 352; not named at `video_reels` |
+| `389` | any | "Unable to fetch video file from URL." | refused | `media` | V, AV | 2026-12-24 | Meta has no file, so there is nothing it could show; not named at `video_reels` |
+| `6000` | any | "There was a problem uploading your video file. Please try again with another file." | refused | `media` | `video_reels`, V, AV | 2026-12-24 | "with another file": repeating the same one is of no use |
+| `9004/2207052` | 2207052 | "The media could not be fetched from the supplied URI." | refused | `media` | IE | 2026-12-24 | said while the container is made: nothing public. 9004 with another subcode stands on no page: read alike |
+| `36000` | 2207004 | "Image exceeded maximum file size of 8MiB." | refused | `media` | IE | 2026-12-24 | the file has to be another one |
+| `36001` | 2207005 | "The image format" … "is not supported."; its advice speaks of a "Possible permission error due to missing permission or expired token" | refused | `media` | IE | 2026-12-24 | the message is about the file, and only the advice is not (see "Pages that differ"); said while the container is made, nothing public |
+| `36003` | 2207009 | "The image's aspect ratio does not fall within our acceptable range." | refused | `media` | IE | 2026-12-24 | as 36000 |
+| `1363040` | any | "The video you tried to upload has an aspect ratio that isn't supported on Facebook." | refused | `media` | F4 | 2026-12-24 | the file has to be another one |
+| `1363127` | any | "The video you tried to upload has resolution that isn't supported on Facebook for this product." | refused | `media` | F4 | 2026-12-24 | as 1363040 |
+| `1363128` | any | "The video you tried to upload has a duration that isn't supported on Facebook for this product." | refused | `media` | F4 | 2026-12-24 | as 1363040 |
+| `1363129` | any | "The video you tried to upload has an average frame rate that isn't supported on Facebook for this product." | refused | `media` | F4 | 2026-12-24 | as 1363040 |
+| `36004` | 2207010 | "The user exceeded the maximum amount of characters for a caption." | refused | `text` | IE | 2026-12-24 | the text has to be shorter; said while the container is made |
+| `100/2207040` | 2207040 | "The app user exceeded the maximum number (20) of @ tags." | refused | `text` | IE | 2026-12-24 | as 36004 |
+| `-1/2207073` | 2207073 | "The media type is not supported for this endpoint" | refused | `not_supported`; on a `DELETE` `by_hand` | I3 (its example of a failed delete) | 2026-12-24 | not carried out, and it will not be later |
+| `803` | any | "Some of the aliases you requested do not exist" | not_found | `gone`; **on a `DELETE` `refused`, `gone_or_no_right`** | OR | 2026-12-24 | what was named is not there, so nothing was done to it. But the one page that shows it does so as the answer to a `DELETE` of somebody who "has lost access": it is no proof that a post is gone |
+| `100/33` | 33 | "Unsupported post request."; in full "Unsupported get request. Object with ID <OBJECT_ID> does not exist, cannot be loaded due to missing permissions, or does not support this operation." | not_found | `gone_or_no_right`; **on a `DELETE` `refused`, `gone_or_no_right`** | AE, AC | 2026-12-24 | all three meanings say that this request did nothing (AC: "it rejects the call"). None proves that a post is gone, so a delete must not count it as removed |
+| `-2/2207020` | 2207020 | "The media you are trying to access has expired. Please try to upload again."; "Generate a new container ID and use it to try again." | not_found | `draft_gone` | IE | 2026-12-24 | `ig-container`: `EXPIRED` is "The container was not published within 24 hours and has expired.": nothing is public |
+| `100` | any but 33 and 2207040 (2207023 "The media type" … "is unknown.", 2207028 "Your post won't work as a carousel.") | "Invalid parameter"; "(#100) Missing parameter"; "(#100) The After Cursor specified exceeds the max limit supported by this endpoint" | refused | `invalid` | every page with a table of errors, F4, paging, IE | 2026-12-24 | the request itself is wrong and was not carried out |
+| `2500` | any | "Error parsing graph query" | refused | `invalid` | F6, F7, comment, user accounts | 2026-12-24 | as 100: it could not be read |
+| `3001` | any (1504028: "No metric was specified to be fetched.") | "Invalid query" | refused | `invalid` | F6, F7 | 2026-12-24 | as 100 |
+| `2874008` | none | "Facebook Page insights are only available for Pages with at least 100 Page followers." | refused | `no_figures` | PE | 2026-12-24 | only reads of figures; not in TPO10S03. TPO10S11 makes "not given" of it |
+| `2932001` | none | "To access this info, the post needs to be set to public." | refused | `no_figures` | PE | 2026-12-24 | as 2874008 |
+| `2932004` | none | "To access this info, you need to be the creator of the post." | refused | `no_figures` | PE | 2026-12-24 | as 2874008 |
+| `2932010` | none | "This info isn't available right now."; "Insights are not available for this post." | refused | `no_figures` | PE | 2026-12-24 | as 2874008 |
+| `1` | any but 2853006 | "Possibly a temporary issue due to downtime. Wait and retry the operation."; "An unknown error occurred." | unclear | `unknown` | EH, AE | 2026-12-24 | unknown is unknown: no word that nothing was done |
+| `2` | any | "Temporary issue due to downtime. Wait and retry the operation." | unclear | `unknown` | EH | 2026-12-24 | a service can go down after the post was made |
+| `341` | any | "Application limit reached": "Temporary issue due to downtime or throttling." | unclear | `unknown` | EH | 2026-12-24 | by throttling nothing was done, by downtime perhaps; the page does not say which |
+| `1705` | any | "There was an error during posting."; "(#1705) There was an error posting to this wall" | unclear | `unknown` | comment, comments and mentions | 2026-12-24 | an error **during** posting: it may stand there |
+| `6001` | any | "There was a problem uploading your video. Please try again." | unclear | `unknown` | V, AV | 2026-12-24 | no cause; an upload is not public, so asking for its state is enough |
+| `24/2207006` | 2207006 | "The media with" … "cannot be found"; "Possible permission error due to missing permission or expired token." | unclear | `unknown` | IE | 2026-12-24 | two causes, and no word that nothing was published |
+| `24/2207008` | 2207008 | "The media builder with creation id =" … "does not exist or has been expired."; "Temporary error publishing a container. Try again 1–2 times in the next 30 seconds to 2 minutes." | unclear | `unknown` | IE | 2026-12-24 | message and advice speak against each other: the container is gone, or the publishing hangs. The state of the container tells |
+| `-1` | any but 2207073 (2207001 "Instagram server error. Try again."; 2207032 "Failed to create a media container. Try again."; 2207053 "An unknown error occured during upload.") | "Negative-value error codes are internal Facebook errors." | unclear | `unknown` | IE, AE | 2026-12-24 | a fault inside Meta, at any point of the work |
+| `-2/2207003` | 2207003 | "A timeout occured while downloading the media. Try again." | unclear | `unknown` | IE | 2026-12-24 | said while a container is made; every other code below 0 is read like this too |
+
+Names of the pages: see "Pages read" (`F…`, `I…` as there; EH, RL, PE, IE, V, AV, AE, TR, AC, OR, SR added by TPO10S01b). "every page with a table of errors" is F3, F4 `video_reels`, F6, F7, comment, the lists of comments, page, `subscribed_apps`, user accounts, user permissions.
+
+**What the pages do not tell**
+
+- **`page/feed` (F2) has no table of errors.** So for the request that makes a post public at once, and that is never sent again blindly, every class rests on the general pages (EH, RL, PE) and on the tables of its neighbours. An answer to a comment has the table under "Creating" of the comment page, with 1705.
+- No page read names the HTTP status of a code, but IE: 400 for all, 403 for 200 and 10/9053.
+- No page read names a header `retry-after`. The wait stands in `x-business-use-case-usage`, member `estimated_time_to_regain_access` "Time, in minutes, until calls will not longer be throttled." It is 0 in samples that are not throttled: **0 says nothing about a wait** and is read as missing. `x-app-usage` has no time.
+- `is_transient` (TR): "Errors will sometimes indicate that the issue is transient (that is, "is_transient": true ). Wait, then retry the request later." No word that nothing was done: beside `refused` or `not_found` it makes `unclear`.
+- `3600` in the introduction of IE is a slip of the page; its sample and table say 36000.
+
+**The upload host** (`rupload.facebook.com`). F4 names kinds of error without showing an answer: `OffsetInvalidError`, `PartialRequestError`, `ProcessingFailedError` ("Please try uploading again. … If the upload does not work, initialize a new upload session."). The form `{"debug_info":{"retriable":false,"type":"ProcessingFailedError","message":"Text"}}` is shown by I1 only, for Instagram's own upload. An upload is never public. `retriable` `false` with a 4xx: `refused`, code **`upload`**; everything else `unclear`.
+
+**Where the pages speak against, or beyond, the table of TPO10S03** (TPO10S03 follows this page):
+
+1. **803 on a `DELETE`** is `refused`, `gone_or_no_right`, not `not_found`: `not_found` after a removal is booked as removed, and the only page that shows 803 shows it to one who lost access.
+2. **`debug_info`** gets the code `upload`, not `media`: the message in I1's sample is "unauthorized user request", which is a matter of rights and not of the file. The class stays.
+3. **104** is added: `refused`, `wrong_proof` (it would be `unclear`, and a post nobody accepted would be looked for).
+4. **483** is added: `sign_in`. 458, 460, 492 are named; as subcodes of 102 and 190 they are `sign_in` anyway.
+5. **2874008, 2932001, 2932004, 2932010** are added: `refused`, `no_figures`.
+6. **`estimated_time_to_regain_access` 0** is no wait of 0.
+7. 368: the page says "Wait and retry the operation."; the class stays `refused`, see its row. 36001 and 24/2207008: the message and the advice differ; the classes stay.
+8. 463, 464, 467 stand on the pages only as subcodes; 382, 389, 6001 only at requests that are not ours. The classes stay.
+
+**Named by these pages and not for our requests**, so without a row: 1/2207057 (`thumb_offset`, never sent), 100/2207035 to 2207037 (product tags), 100/9050 to 9064 and 10/9053 (sound for ads), 1713216, 2446158 (ads), 2932003, 2932005 to 2932007, 2932009 (figures of shared posts, mentions, profile and cover pictures, live video), 80000, 80003 to 80014 and 17/2446079 (ads, leads, Messenger, WhatsApp, catalogues), and at the page node 152, 160, 192, 194, 320, 371 to 375, 413, 415, 551, 3944, 3977, 3982, 42001. Should one come back all the same, it is `unclear`.
+
+## Pages that differ
+
+What each page says, and what is built. Where one is stricter, the stricter is built.
+
+| About | One page | Another page | Built |
+| --- | --- | --- | --- |
+| **A Reel as `DRAFT` first** | F4 and `page/video_reels` list `video_state` `DRAFT`, `SCHEDULED`, `PUBLISHED`; F4 lists `publish_status` `draft` | **No page shows a Reel finished as `DRAFT` and finished again as `PUBLISHED`** (read twice on 2026-12-24, and again for this section) | The unseen first step is the upload that is not finished. The one finish is `PUBLISHED`; `DRAFT` is never sent (Q58.1003) |
+| **100/33** | AE: "Unsupported post request.", explained by a missing right | AC: "does not exist, cannot be loaded due to missing permissions, or does not support this operation" | Three things at once: not there, no right, not possible. It never proves that a post is gone: `not_found`, but `refused` on a `DELETE` |
+| 803 | OR: "Some of the aliases you requested do not exist" | the same page shows it as the answer to a `DELETE` for one who "has lost access"; no page shows it for a post | `not_found`, but `refused` on a `DELETE` |
+| **Several ids in one request (`ids=`)** | RL: "We strongly recommend specifying multiple IDs in one API request when possible" | v27 announcement: "Starting today, new apps cannot use the following legacy features", first of them "Multi-ID requests ( ids )" (4 November 2026) | Never used: figures are asked for one post at a time |
+| **Posts a day at Instagram** | I1: "limited to 100 API-published posts within a 24-hour moving period" | I1 lower down: "limited to 50 published posts within a 24-hour period"; I6: 50; `content_publishing_limit`: "(currently 50)" | 50 is the ceiling, also when the account's own `quota_total` says more; when it says less, that |
+| **Instagram's webhook fields** | `P/webhooks/setup`: `POST /<FACEBOOK_PAGE_ID>/subscribed_apps?subscribed_fields=<WEBHOOK_FIELDS>` for Facebook Login | `page/subscribed_apps`: "You cannot use the subscribed_fields parameter to configure or subscribe to Webhooks for Instagram . You must use your app dashboard" | Instagram's field `comments` is chosen in the app dashboard by hand. The wire only puts our app on the Page behind the account, with Facebook's own fields |
+| **The mark for AI on a Facebook post** | F6 lists `is_ai_generated` among the parameters for changing a Page post; v27 changelog: "Set is_ai_generated to true to add the disclosure" | F3 (`photos`) and F2 (`feed`) do not name it | Not sent for a picture; the line in the text stays (`line_if_photographic`). Marking by a change afterwards is on the live list. A Reel has the field (F4) |
+| Deleting a Page post | F1 describes it for a person with the right task | F6: "Only select developers can perform this operation using the API." | It is tried; a missing right is `refused`, `by_hand` |
+| `upload_phase` of the finish | F4's table: "To publish this should be `complete`" | F4's samples and `page/video_reels`: `finish` | `finish` |
+| The state of a phase | F4's table: `completed` | F4's samples: `complete` | Both are read as the same |
+| Address of the upload | F4, step 1: `upload_url` without a version | F4's samples of step 2: `/video-upload/v27.0/` | Exactly the address Meta handed out |
+| Shape of the video | F4: "9 x 16" | F4, error 1363040: "between 16x9 and 9x16" | 9:16, the stricter |
+| Unpublished posts in `/feed` | F2: "Published and unpublished posts will be returned when querying the `/{page-id}/feed` endpoint." | F2: "Unpublished Page posts are treated the same as published Page posts except that they do not appear in /feed ." | `is_published` is asked for, and an entry with `false` is left out |
+| `created_time` in `/feed` | F2's table: `float` | F1's and F2's samples: a text with an offset | Both are read |
+| `attached_media` at `feed` | F3 shows it for a new post | F2's table does not name it | Sent as F3 shows it |
+| Planned time | F1: up to 30 days | F2: up to 75 days | Never sent: we plan ourselves |
+| Pictures in a row at Instagram | I1, I2: up to 20 | IE, 100/2207028: "Carousels need at least 2 photos/videos and no more than 10 photos/videos." | 10 |
+| `children` of a row | I1: "A comma separated list" | I2: "An array" | Joined by commas, as I1's sample |
+| Largest picture at Instagram | I2: "8 MB maximum" | IE: "It should be less than 8 MiB." | 8,000,000 bytes, the stricter |
+| 36001 and 24/2207008 at Instagram | the message: format not supported; container gone | the advice: "Possible permission error"; "Temporary error publishing a container." | See their rows: `refused`, and `unclear` |
+| 368 | EH: "Wait and retry the operation." | every reference page: "deemed abusive or is otherwise disallowed" | `refused`: only a person sends it again |
+| A failed upload | F4: "Please try uploading again." | I1's sample of the same kind of error: `retriable` `false` | `retriable` decides; without it `unclear` |
+| **Whose token at Instagram** | I1, I4: a "Facebook Page access token" | I3, I5, `content_publishing_limit`, `ig-container`, `ig-comment`, `ig-media/comments`: a "Facebook User access token"; `ig-comment/replies` even "a User who created the comment" | The wire names no kind (the sender puts the token in; TPO1). On the live list |
+| Who may post to Instagram | pages overview: the task `MODERATE` | I2, I6: `MANAGE` or `CREATE_CONTENT` | `CREATE_CONTENT` or `MANAGE` (or their `PROFILE_PLUS_…`), the stricter |
+| Deleting at Instagram | I3, "Request Syntax": `POST` | I3, heading and example: `DELETE` | `DELETE` |
+| The sample of `content_publishing_limit` | it asks `rate_limit_settings` | the table and the answer: `config` | `config` |
+| Answering a comment on Facebook | comments-mentions, "Reply to a Comment": `POST /<comment_id>` | comment: that call **updates** the comment; `object/comments`: `POST /{object-id}/comments` | `POST /<comment-id>/comments`; the other would overwrite |
+| `order` of comments | `page-post/comments`, `video/comments`: a parameter, but "If the comments can be ranked, then the order will always be ranked regardless of this modifier." | `object/comments` lists `order` only in the summary of the answer | Sent as a parameter; nobody may stop reading at the first old comment. On the live list |
+| Fields of a comment | the guide asks `from,message` and shows `created_time` | comment: its table has none of the three, and no field that names the post | Asked for; the post is taken from the notice, else from the id of the comment |
+| `success` of `subscribed_apps` | webhooks guide: `"true"`, a text | reference: `bool` | Both are read |
+| **People reached by a Reel (`post_impressions_unique`)** | `video_insights` lists it without a mark of an end | v25 announcement: ended in June 2026 for all versions; v27 changelog: video Reach has ended | **Not asked for**: one refused metric can fail the whole request. `fb_reels_total_plays` is asked alone, and "reached" of a Reel is "not given" until the live check |
+| Figures of a small Page | insights: "100 or more likes" | PE: "at least 100 Page followers" | No number is built: what Meta does not give is "not given" |
+| The window of a Page's limit | RL, "Pages": "a rolling 24 hour window" | RL, header `call_count`: "over a rolling one hour period" | No window is built: only the wait Meta names |
+| The signature of a notice | `P/webhooks/setup`: `X-Hub-Signature-256` | the pages of the Page's webhooks do not speak of it | The same check for both |
+
+## For the live check
+
+What no page tells. `(live tool)`: `tools/posts/live-meta.mjs` asks it (TPO10S13), in this order. `(by hand)`: it needs a
+person's token, the app dashboard, a second person, a look at the Page, or a day of waiting; or it would change what
+another part of the app needs (`fb_fields_replace`: the tool never writes that list). Until a question is answered, the
+careful value under "Pages that differ" or in the request's section holds. The codes Meta answers with are noted beside each answer.
+
+- fb_text_longest: Does Meta take an unpublished Page post of 63,206 UTF-16 units and give the whole text back? (live tool)
+- fb_text_over: Does Meta refuse an unpublished Page post of 63,207 UTF-16 units? (live tool)
+- fb_second_step: Does `POST /<post>` with `is_published=true` make a post public that was made with `published=false`? (live tool)
+- fb_feed_unpublished: Does `/<page>/feed` list a post that was made with `published=false`? (live tool)
+- fb_feed_fields: Does `/<page>/feed` answer our whole list of fields, with `application.id` and `attachments.data[].unshimmed_url`? (live tool)
+- fb_feed_newest_first: Does `/<page>/feed` give the newest post first? (live tool)
+- fb_post_id_page: At a Page of the new kind (`has_transitioned_to_new_page_experience`), does the id of a post begin with the Page's own id? (live tool)
+- fb_photo_ai: Does `/<page>/photos` take `is_ai_generated=true` without an error? (live tool)
+- fb_post_ai: Does `/<page>/feed` take `is_ai_generated=true` for a post with pictures without an error? (live tool)
+- fb_edit_ai: Does `POST /<post>` with `is_ai_generated=true` answer `success` for a post with a picture? (live tool)
+- fb_ai_shown: Does a picture post show Meta's mark for AI on the Page after one of the three requests before? (by hand)
+- fb_ai_file: Does a picture whose file says `trainedAlgorithmicMedia` show Meta's mark for AI on the Page without any field? (by hand)
+- fb_remove_ours: Does `DELETE /<post>` by our app answer `success` for a post our app made? (live tool)
+- fb_remove_refused: When Meta refuses that delete, is the code 10 or one of 200 to 299? (live tool)
+- fb_remove_twice: Is a second delete of the same Page post answered with 100/33? (live tool)
+- fb_upload_address: Does the upload address of a Reel work exactly as Meta hands it out, without a version in it? (live tool)
+- fb_reel_ready: Does an uploaded Reel that is not finished come to `video_status` `ready` or `upload_complete`? (live tool)
+- fb_reel_draft: Can a Reel finished as `DRAFT` be finished again as `PUBLISHED`? (live tool)
+- fb_reel_twice: Does a second finish as `PUBLISHED` of the same video leave only one Reel on the Page? (live tool)
+- fb_reel_public: Does the status of a published Reel say `publishing_phase.publish_status` `published`? (live tool)
+- fb_reel_post_id: Does the answer to the finish of a Reel hold a `post_id`? (live tool)
+- fb_reel_address: Does `GET /<video>?fields=permalink_url` give the address of a published Reel? (live tool)
+- fb_reel_edit: Does `POST /<video>` with `description` change the text of a published Reel? (live tool)
+- fb_reel_remove: Does `DELETE /<video>` remove a published Reel? (live tool)
+- fb_upload_kept: Can a Reel whose upload is 24 hours old still be finished? (by hand)
+- fb_upload_proof: Is an upload to `rupload.facebook.com` taken without a proof when the app demands a proof of the secret ("Require App Secret")? (by hand)
+- ig_page_token: Do all requests for Instagram work with the token of the Page? (live tool)
+- ig_limit_fifty: Does `content_publishing_limit` name a `quota_total` of 50? (live tool)
+- ig_publish_twice: Is a second `media_publish` of the same container refused, with only one post on the account? (live tool)
+- ig_media_fields: Does `/<ig>/media` take `fields`, `limit` and `after` and answer `caption`, `permalink` and `timestamp`? (live tool)
+- ig_media_newest_first: Does `/<ig>/media` give the newest post first? (live tool)
+- ig_remove_twice: Is a second delete of the same Instagram post answered with 100/33? (live tool)
+- fb_comments_fields: Does `/<post>/comments` answer `message`, `created_time`, `from` and, below a comment, `parent`, with `limit` and `after`? (live tool)
+- fb_comments_order: Does `/<post>/comments` take `order=reverse_chronological` and give the newest first? (live tool)
+- fb_comment_one: Does `GET /<comment>` answer `message`, `created_time` and `from`? (live tool)
+- fb_comment_post: Is the first number of a comment's id the second number of its post's id? (live tool)
+- fb_comment_answer: Does an answer made with `POST /<comment>/comments` stand under that comment? (live tool)
+- fb_comment_stranger: Does Meta name `from` for a comment of a person who has nothing to do with the app? (by hand)
+- ig_comments_fields: Does `/<media>/comments` take our `fields`, `limit` and `after` and answer them? (live tool)
+- ig_replies_fields: Does `/<comment>/replies` take our `fields`, `limit` and `after` and answer them? (live tool)
+- ig_replies_newest_first: Does `/<comment>/replies` give the newest answer first? (live tool)
+- fb_notice_comment: Does the notice of a new comment on a Page post hold `comment_id`, `post_id`, `from`, `message` and `created_time`? (by hand)
+- fb_notice_parent: Is `parent_id` in the notice of a comment directly on a post the id of the post? (by hand)
+- fb_notice_verbs: Do changing, removing, hiding and showing a comment each send a notice with one of the verbs `edited`, `remove`, `hide` and `unhide`? (by hand)
+- fb_notice_signature: Do notices of a Page carry the header `X-Hub-Signature-256`? (by hand)
+- ig_notice_page: Do notices of Instagram comments come when `comments` is chosen in the app dashboard and the Page has our app with Facebook's fields alone? (by hand)
+- fb_fields_own: Does `GET /<page>/subscribed_apps` answer an entry whose `id` is our app's id, with `subscribed_fields`? (live tool)
+- fb_fields_replace: Does `POST /<page>/subscribed_apps` replace the list of `subscribed_fields` instead of adding to it? (by hand)
+- accounts_fields: Does `/me/accounts` with a person's token answer our list of fields, the joined Instagram account included? (by hand)
+- accounts_limit: Does `/me/accounts` take `limit=100` and give the rest by `after`? (by hand)
+- accounts_tasks: Does a Page of the new kind answer `tasks` with `CREATE_CONTENT` or one of the `PROFILE_PLUS_…` names? (by hand)
+- granted_me: Does `/me/permissions` with a person's token answer `permission` and `status` for each permission asked for? (by hand)
+- fb_figures_value: Does `/<post>/insights` answer each metric at `data[].values[0].value`? (live tool)
+- fb_figures_empty: Does a post without figures yet answer an empty `data`, neither 0 nor an error? (live tool)
+- fb_reel_plays: Does `/<video>/video_insights` still serve `fb_reels_total_plays`, at `data[].values[0].value`? (live tool)
+- fb_reel_plays_first: Does `/<video>/video_insights` still serve `blue_reels_play_count`? (live tool)
+- fb_reel_reached: Does `/<video>/video_insights` still serve `post_impressions_unique`? (live tool)
+- fb_reel_as_post: Does `/<post>/insights` serve our three post metrics for the `post_id` of a Reel? (live tool)
