@@ -28,6 +28,13 @@ STRONG READING server 19:15: STRONG-server.md; MUST-1 (events.ts client_referenc
 VERIFY 4 GREEN 19:54: tree 6ca554416 (0429074ed), exit 0 in 4316 s, 85,818 passed, 62 skipped, 2180 files; tenants after 3783. resolve-tenant-domain green. New verify needed after the second reading's repairs.
 PROOFS 20:01 sent: network:1 follows signin 11/12 (3 of 3); T10B 4 follows 3 when cut late (5000, 4000), not early.
 PAGES CLIENT BUILT 20:15 5d060a16c tui08-us; M3 said not to exist (read, not run). Review running.
+5987 is taken by BRIEF-C (billing_unmatched); BRIEF-D uses 5988 if needed. DEPLOY then 5980 to 5987.
+PAGES STAFF BUILT 21:00 e4f38d555 tui08-pl; review running. Note for board: credits dialogs Waive/schedule (other track) have no same-staff check.
+PAGES CLIENT REVIEWED 21:15 946681e78, joined; 4 sign-up repairs by the reviewer: second look running (a76ad99e58172be9c). M3 state does not exist (run). BOARD: closed trial = 404 everywhere, page says only "Something went wrong", picker still lists it, staff cannot reopen.
+CLOSED WORKSPACE (chain 21:00): BRIEF-E.md; design silent -> owner question + default built. Start when a builder slot is free.
+SIGNUP second look done 30f6222d8, joined; third reader running (fresh). e2e/signup.spec 3 of 4 under load: heading > 5 s: compare with 0429074ed when calm, nobody else on erp_e2e.
+SERVER D BUILT 21:40 37eb7027f tui08-e (5988 tenant_own_plan); N1 was a MUST (run). Review running. DEPLOY 5980 to 5988.
+PAYMENTS C BUILT 22:00 640fabfcf tui08-iv (5987 billing_unmatched, billing_current_subscriptions); review running. AT JOIN write: RUNBOOK release step names 5987 and what a new server does before it. Reviewer writes: RUNBOOK close by hand, still read-only; HUMAN_TODO 9.TUI08-1.
 
 ## S05
 S05: early review fixed ten faults in /home/user/tui08-s05; 253 tests, typecheck, lint, plans.spec 2/2 on the second run (first: 30 s limit under load 9; long test 18.5 s).

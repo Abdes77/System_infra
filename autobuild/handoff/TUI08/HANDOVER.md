@@ -1,4 +1,4 @@
-# TUI08: hand-over (24 December 2026, 20:40 UTC)
+# TUI08: hand-over (24 December 2026, 21:40 UTC)
 
 Track "Plans, trials, billing, limits and module settings". Branch `claude/final-build-tui08`; chain session D
 gives the word for merging main at the end and for the pull request. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`.
@@ -21,9 +21,11 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
 - In the patch, ALL built and independently reviewed: every step, 5984, 5985, 5986 (signup), the overdue clock (`nothingOwed`),
   nothing sent for another user, both browser journeys (alone 28 to 30 s; first cold run 39). No review is owed before the full verify.
 - The patch (tree 6ca554416) had a GREEN full verify (85,818 passed) and a green K1 on the chain's machine; K1 is red on ours by time only.
-- The stronger model read it (STRONG-screens.md, STRONG-server.md): repairs running, on top of the patch, unfinished in
-  `second-reading-{client,staff,payments}.wip.patch.gz` (apply after `unfinished.patch.gz`; each needs its own review). BRIEF-C is the
-  payments order (running), BRIEF-D (N1 first) has NOT started. Then reviews, one more full verify, land the steps in plan order.
+- The stronger model read it (STRONG-screens.md, STRONG-server.md). ALL its repairs are built: customer pages (reviewed twice, a third
+  reading of the sign-up page running), staff pages, server (5988) are IN `unfinished.patch.gz` now; payments (5987) in
+  `second-reading-payments.patch.gz` (against the green tree 0429074ed: join by hand, DECISIONS and the lists of functions conflict).
+  Reviews of staff pages, server and payments RUNNING at 21:40; BRIEF-E (reopen a closed workspace, 5989 if needed) being built.
+  Then join, release steps 5980 to 5988/5989 in RUNBOOK, one more full verify, land the steps in plan order.
 - **Repair of the trial limits (server, found by S06's review):** `trials.offers.save` and `plans.save` stored JSON as a string, so limits of an
   offer never held; now stored readably, missing guards filled by the server, migration 5984 repairs stored rows. It lands as a named change
   at a pause (S06's guard forbids server code). Running trials on a repaired offer get their limits at the migration.
