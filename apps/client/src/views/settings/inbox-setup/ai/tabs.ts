@@ -5,9 +5,12 @@ import type { Refusal } from '../parts/error-text';
 import { BusinessTab, businessProblems } from './BusinessTab';
 import type { TabProps } from './fields';
 import type { AiForm } from './form';
+import { HandoffTab, handoffProblems } from './HandoffTab';
 import { HoursTab } from './HoursTab';
 import { type Holiday, hoursProblems, type Period, WEEKDAYS } from './hours';
+import { LimitsTab } from './LimitsTab';
 import { MannerTab } from './MannerTab';
+import { MoreTab, moreProblems } from './MoreTab';
 import { OnOffTab } from './OnOffTab';
 
 interface AiTab {
@@ -48,6 +51,9 @@ export const TABS = [
     ],
     check: checkHours,
   },
+  { id: 'limits', Tab: LimitsTab, holds: ['guardrails'] },
+  { id: 'handoff', Tab: HandoffTab, holds: ['handoff'], check: handoffProblems },
+  { id: 'more', Tab: MoreTab, holds: ['conversation', 'optOut'], check: moreProblems },
 ] as const satisfies readonly AiTab[];
 
 export type TabId = (typeof TABS)[number]['id'];

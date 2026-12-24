@@ -144,7 +144,15 @@ function afterConflict(state: State, fresh: AiAnswer): State {
 const problemsOf = (form: AiForm): Refusal[] =>
   TABS.flatMap((tab) => ('check' in tab ? tab.check(form) : []));
 
-function AiSettingsForm({ me, stored }: { me: PageMe; stored: AiAnswer }) {
+function AiSettingsForm({
+  me,
+  pages,
+  stored,
+}: {
+  me: PageMe;
+  pages: readonly SetupPage[];
+  stored: AiAnswer;
+}) {
   const { t } = useTranslation('channels');
   const base = useId();
   const [state, setState] = useState(() => start(stored));
@@ -270,6 +278,7 @@ function AiSettingsForm({ me, stored }: { me: PageMe; stored: AiAnswer }) {
     readOnlyId ?? (waits ? `${base}-conflict` : nothing ? `${base}-state` : undefined);
   const tabProps: TabProps = {
     me,
+    pages,
     form: state.form,
     edit: (key, value) => {
       setDone(null);
@@ -377,10 +386,12 @@ function AiSettingsForm({ me, stored }: { me: PageMe; stored: AiAnswer }) {
   );
 }
 
-function AiSettingsSection({ me }: { me: PageMe }) {
+function AiSettingsSection({ me, pages }: { me: PageMe; pages: readonly SetupPage[] }) {
   const query = useQuery({ ...aiSettingsQuery(), ...AS_LOADED }, queryClient);
   return (
-    <QueryState query={query}>{(stored) => <AiSettingsForm me={me} stored={stored} />}</QueryState>
+    <QueryState query={query}>
+      {(stored) => <AiSettingsForm me={me} pages={pages} stored={stored} />}
+    </QueryState>
   );
 }
 
@@ -388,7 +399,7 @@ export function AiPage(props: SetupPageProps): ReactElement | null {
   const { t } = useTranslation('channels');
   return (
     <PageFrame {...props} intro={t('ai.intro')}>
-      {(me) => <AiSettingsSection me={me} />}
+      {(me) => <AiSettingsSection me={me} pages={props.pages} />}
     </PageFrame>
   );
 }

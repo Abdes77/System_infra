@@ -3333,7 +3333,8 @@
       "invalid_date": "This is not a date.",
       "date_missing": "Enter a date.",
       "time_missing": "Enter a time.",
-      "amount_invalid": "Enter an amount as a number, with no more decimals than the currency has."
+      "amount_invalid": "Enter an amount as a number, with no more decimals than the currency has.",
+      "whole_number": "Enter a whole number."
     },
     "conflict": {
       "reading": "Someone else changed this in the meantime. Reading the current version…",
@@ -3691,6 +3692,62 @@
       "settings_hours_afterHoursMessage": {
         "too_small": "Enter a message.",
         "too_big": "Enter a message of at most 500 characters."
+      },
+      "settings_conversation_replyWaitSeconds": {
+        "too_small": "Enter 0 or more.",
+        "too_big": "Enter at most 900."
+      },
+      "settings_conversation_maxWaitSeconds": {
+        "too_small": "Enter 5 or more.",
+        "too_big": "Enter at most 1,800."
+      },
+      "settings_conversation_maxBotReplies": {
+        "too_small": "Enter 5 or more.",
+        "too_big": "Enter at most 200."
+      },
+      "settings_conversation_historyMessages": {
+        "too_small": "Enter 10 or more.",
+        "too_big": "Enter at most 30."
+      },
+      "settings_handoff_stuckAfterTurns": {
+        "too_small": "Enter 1 or more.",
+        "too_big": "Enter at most 6."
+      },
+      "settings_handoff_calmAttempts": {
+        "too_small": "Enter 0 or more.",
+        "too_big": "Enter at most 3."
+      },
+      "settings_handoff_autoReleaseMinutes": {
+        "too_small": "Enter at least 5 minutes.",
+        "too_big": "Enter at most 7 days."
+      },
+      "settings_handoff_message": {
+        "too_small": "Enter what the AI tells the customer.",
+        "too_big": "Enter at most 500 characters."
+      },
+      "settings_handoff_afterHoursMessage": {
+        "too_small": "Enter what the AI tells the customer.",
+        "too_big": "Enter at most 500 characters."
+      },
+      "settings_guardrails_forbiddenTopics": {
+        "too_small": "Enter a topic.",
+        "too_big": "At most 40 topics, each up to 120 characters."
+      },
+      "settings_guardrails_allowedLinkDomains": {
+        "too_small": "Enter a domain.",
+        "too_big": "At most 40 domains, each up to 253 characters.",
+        "invalid_format": "Enter a domain such as example.com, without https:// or a path."
+      },
+      "settings_optOut_stopWords": {
+        "too_small": "Keep at least one word.",
+        "too_big": "At most 40 words, each up to 40 characters."
+      },
+      "settings_optOut_startWords": {
+        "too_small": "Keep at least one word.",
+        "too_big": "At most 40 words, each up to 40 characters."
+      },
+      "settings_guardrails_extraRules": {
+        "too_big": "Enter at most 1,500 characters."
       }
     },
     "mailbox": {
@@ -3915,7 +3972,10 @@
         "onOff": "On and off",
         "manner": "Manner",
         "business": "Your business",
-        "hours": "Opening hours"
+        "hours": "Opening hours",
+        "limits": "Limits",
+        "handoff": "Hand-over",
+        "more": "More"
       },
       "issues_one": "{{count}} problem",
       "issues_other": "{{count}} problems",
@@ -4131,6 +4191,235 @@
       "message": {
         "label": "Your after-hours message",
         "help": "At most 500 characters."
+      }
+    },
+    "limits": {
+      "unknownAnswer": {
+        "label": "When the AI does not know the answer",
+        "team_will_confirm": {
+          "label": "Say the team will confirm",
+          "help": "The customer is told that your team will confirm it, and the conversation goes on."
+        },
+        "offer_handoff": {
+          "label": "Offer a person",
+          "help": "The customer is told the AI does not have that information and is offered a person."
+        }
+      },
+      "forbiddenTopics": {
+        "label": "Topics the AI leaves alone",
+        "help": "The customer gets no opinion or advice on these. At most 40, each up to 120 characters.",
+        "add": "Add a topic"
+      },
+      "competitors": {
+        "label": "When a customer mentions another business",
+        "no_comment": {
+          "label": "No comment",
+          "help": "The customer hears only about what your business offers."
+        },
+        "differentiators_only": {
+          "label": "Say what sets you apart",
+          "help": "The customer may hear what makes your business different, never a bad word about anyone."
+        }
+      },
+      "diyAdvice": {
+        "label": "Do-it-yourself tips",
+        "none": {
+          "label": "None",
+          "help": "The customer gets no tips, only help from your team. Safety instructions in an emergency are always given."
+        },
+        "safe_first_steps": {
+          "label": "Safe first steps",
+          "help": "The customer may get safe first steps while waiting, such as shutting off the water. Never gas, electrical or roof work."
+        }
+      },
+      "allowedLinkDomains": {
+        "label": "Websites the AI may link to",
+        "help": "The customer gets no other link: it is removed before sending. Enter a domain such as example.com. At most 40.",
+        "add": "Add a domain"
+      },
+      "claimsNeedKnowledge": {
+        "label": "Licenses, insurance, warranties and guarantees",
+        "knowledge_only": {
+          "label": "Only what it has been told",
+          "help": "The customer hears only what the AI has been told; your team confirms the rest."
+        },
+        "never_discuss": {
+          "label": "Never discuss them",
+          "help": "The customer is told that your team answers these questions."
+        }
+      },
+      "knows": {
+        "withKnowledge": "The AI is given the facts of your knowledge page and answers from them.",
+        "without": "Your plan has no knowledge page: about your business the AI has only your description, opening hours and prices.",
+        "link": "Open the knowledge page"
+      },
+      "extraRules": {
+        "label": "Your own rules",
+        "help": "The AI follows these when it writes to a customer, below its safety rules. At most 1,500 characters."
+      },
+      "list": {
+        "empty": "Nothing in the list yet.",
+        "add": "Add",
+        "remove": "Remove {{item}}",
+        "last": "At least one stays.",
+        "full": "{{max}} is the most."
+      }
+    },
+    "handoff": {
+      "triggers": {
+        "label": "The AI hands a conversation to a person when",
+        "customer_asks_for_person": "The customer asks for a person.",
+        "angry_customer": "The customer is angry and stays angry.",
+        "complaint_about_past_work": "The customer complains about earlier work.",
+        "legal_threat": "The customer mentions a lawyer, a lawsuit or a regulator.",
+        "billing_dispute": "The customer disputes a charge.",
+        "bot_is_stuck": "The AI cannot make progress.",
+        "high_value_job": "The job is worth the amount below or more. With no amount, this does nothing.",
+        "none": "With none ticked, the AI hands over for none of these reasons: your team takes a conversation over by hand. The AI still hands over in an emergency and where its other rules require it, such as the most replies on the “More” tab."
+      },
+      "personRequest": {
+        "label": "When a customer asks for a person",
+        "immediately": {
+          "label": "Hand over at once",
+          "help": "The customer reaches your team without further questions."
+        },
+        "after_contact_details": {
+          "label": "Ask for contact details first",
+          "help": "The customer is asked once for name, number and subject, then handed over even without an answer."
+        }
+      },
+      "stuckAfterTurns": {
+        "label": "Replies without progress before the AI counts as stuck",
+        "help": "The customer is passed to a person after this many replies that lead nowhere, if “cannot make progress” is ticked. From 1 to 6."
+      },
+      "calmAttempts": {
+        "label": "Replies to calm an angry customer",
+        "help": "The customer is handed over if still angry after this many, if the angry customer is ticked. From 0 to 3; 0 hands over at once."
+      },
+      "highValue": {
+        "label": "A job of high value",
+        "help": "A customer with a job worth this or more reaches your team, if it is ticked above. Leave the amount empty for none.",
+        "amount": "Amount",
+        "currency": "Currency"
+      },
+      "message": {
+        "label": "What the AI tells the customer at a hand-over",
+        "help": "The customer gets this in the AI’s own words while you are open; it is not sent word for word. From 1 to 500 characters."
+      },
+      "afterHoursMessage": {
+        "label": "What it tells the customer while you are closed",
+        "help": "The customer gets this in the AI’s own words outside your opening hours. From 1 to 500 characters."
+      },
+      "meeting": "A hand-over keeps an upcoming meeting the AI booked in view: the message to the customer names it, or else your team’s notification does.",
+      "autoRelease": {
+        "label": "How long the AI stays quiet after your team steps in",
+        "help": "After someone on your team writes to a customer or takes a conversation over, the customer hears nothing from the AI for this long. From 5 minutes to 7 days, or never answering again until someone releases the conversation. After a hand-over by the AI itself, it always waits for that release.",
+        "amount": "How long",
+        "unit": "Unit",
+        "minutes": "Minutes",
+        "hours": "Hours",
+        "days": "Days",
+        "never": "Until released"
+      },
+      "providerInboxTakeover": {
+        "label": "A reply from another inbox counts too",
+        "help": "When your team answers a customer in the provider’s own inbox, such as Meta’s, the AI stays quiet as well, where the provider reports it."
+      }
+    },
+    "more": {
+      "replyWaitSeconds": {
+        "label": "Seconds to wait for more messages",
+        "help": "A customer who writes several messages gets one answer to all of them. From 0 to 900."
+      },
+      "maxWaitSeconds": {
+        "label": "Longest wait in seconds",
+        "help": "A customer who keeps writing gets an answer after this long at the latest. From 5 to 1,800."
+      },
+      "typingIndicator": {
+        "label": "Show that the AI is typing",
+        "help": "The customer sees that an answer is coming, on channels that can show it."
+      },
+      "markAsRead": {
+        "label": "Mark messages as read",
+        "help": "The customer sees that the message has been read, on channels that can show it."
+      },
+      "maxBotReplies": {
+        "label": "Most replies in one conversation",
+        "help": "A customer who reaches this many answers is handed to a person. From 5 to 200."
+      },
+      "historyMessages": {
+        "label": "Earlier messages the AI reads",
+        "help": "The customer need not repeat what is among this many latest messages. From 10 to 30."
+      },
+      "offTopic": {
+        "label": "Off-topic questions",
+        "redirect": {
+          "label": "Steer back",
+          "help": "The customer gets one friendly sentence and is led back to the job."
+        },
+        "brief_answer_then_redirect": {
+          "label": "Answer briefly, then steer back",
+          "help": "The customer gets a short answer to harmless small talk first."
+        }
+      },
+      "spam": {
+        "label": "Spam and scams",
+        "no_reply": {
+          "label": "No answer",
+          "help": "The sender gets nothing and the AI stops replying."
+        },
+        "one_polite_reply": {
+          "label": "One polite answer",
+          "help": "The sender gets one reply, then the AI stops."
+        }
+      },
+      "existingCustomerRequests": {
+        "label": "A current customer asks about something the AI cannot see",
+        "take_message": {
+          "label": "Take a message",
+          "help": "The customer is told that your team will get back."
+        },
+        "handoff": {
+          "label": "Hand over",
+          "help": "The customer is passed to a person."
+        }
+      },
+      "otherLanguage": {
+        "label": "A language your business does not work in",
+        "reply_in_english": {
+          "label": "Reply in English",
+          "help": "The customer is told once that the AI can help in English."
+        },
+        "handoff": {
+          "label": "Hand over",
+          "help": "The customer is passed to a person."
+        }
+      },
+      "profanity": {
+        "label": "Abuse aimed at the AI",
+        "stay_calm": {
+          "label": "Stay calm",
+          "help": "The customer is still offered help."
+        },
+        "warn_then_end": {
+          "label": "Warn, then end",
+          "help": "The customer is asked once to be civil; after a second time the conversation ends."
+        }
+      },
+      "optOut": {
+        "title": "Stopping and starting",
+        "stop": "A message that is a stop word silences the AI for whoever sends it, on the channel they wrote from. Your team’s own messages still reach them.",
+        "start": "A start word brings the AI back. By email it does so only when the receiving mail provider’s check shows who sent it, which not every provider passes on; otherwise the AI stays silent and your team answers."
+      },
+      "stopWords": {
+        "label": "Stop words",
+        "help": "A customer who sends one of these hears no more from the AI. From 1 to 40 words.",
+        "add": "Add a stop word"
+      },
+      "startWords": {
+        "label": "Start words",
+        "help": "A customer who sends one of these after stopping gets answers again. From 1 to 40 words.",
+        "add": "Add a start word"
       }
     }
   }

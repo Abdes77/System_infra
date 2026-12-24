@@ -7,11 +7,14 @@ import type { PageMe } from '../../../../page-chunk';
 import { ActionButton } from '../parts/action-button';
 import { type Refusal, useErrorText } from '../parts/error-text';
 import { Field } from '../parts/field';
+import type { SetupPage } from '../routes';
 import type { AiForm, EditedKey, Kept, Value } from './form';
 
 /** What every tab is drawn with: the one form of the page, and the way to change it. */
 export interface TabProps {
   me: PageMe;
+  /** The setup pages, for a tab that links to one of them. */
+  pages: readonly SetupPage[];
   form: AiForm;
   edit: (key: EditedKey, value: Value) => void;
   /** Why the server refused this field as it stands now. */
