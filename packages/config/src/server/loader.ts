@@ -33,12 +33,12 @@ import {
   parseConfigDoc,
   previewDoc,
   type ResolvedConfig,
-  resolveConfig,
   rolesOf,
   type ThemeBody,
   toSchemaView,
 } from '../index.ts';
-import { copyStoredPages, type LiveSide, resolvePreview } from '../resolve.ts';
+import { policyShape } from '../member-policy.ts';
+import { copyStoredPages, type LiveSide, resolvePreview, resolveWithin } from '../resolve.ts';
 import { getDraft, getPublished } from './store.ts';
 import { layersOf } from './tenant-store.ts';
 
@@ -244,7 +244,8 @@ const RESOLVED_MAX_BYTES = 2 * 1024 * 1024;
  * insertion order and a hit moves its entry to the end). Never read and never written for a
  * preview. Nothing in a result depends on the user beyond `id === null` (`resolveConfig` reads
  * `user` only through `buildAccessPolicy`, which gives an empty policy for `null`), and a user
- * with `id: null` holds no roles, so the held role ids stand for the user.
+ * with `id: null` holds no roles, so the held role ids stand for the user; so does, for a member
+ * whose own policy opens less than their roles do, its shape in the key (`memberShape`).
  */
 const resolvedCache = new Map<string, ResolvedConfig>();
 let resolvedRuns = 0;
@@ -255,16 +256,19 @@ let resolvedHits = 0;
  * (each once: `resolveConfig` reads them as a set) and the ids of the held roles sorted. It is
  * the JSON text of that list of four, so no two different inputs give one string: JSON writes
  * every string in quotes with its own quotes and backslashes escaped, so no id or feature key,
- * whatever characters it holds, can run into its neighbour or into the next part.
+ * whatever characters it holds, can run into its neighbour or into the next part. `shape` is that
+ * of a member whose policy opens less than their roles do (`memberShape`): the fifth of the list.
  */
 function resolvedKey(
   tenantId: string,
   version: number,
   features: readonly string[],
   heldRoleIds: readonly string[],
+  shape: string | undefined,
 ): string {
   const sorted = (list: readonly string[]) => [...new Set(list)].sort();
-  return JSON.stringify([tenantId, version, sorted(features), sorted(heldRoleIds)]);
+  const parts = [tenantId, version, sorted(features), sorted(heldRoleIds)];
+  return JSON.stringify(shape === undefined ? parts : [...parts, shape]);
 }
 
 function deepFreeze<T>(value: T): T {
@@ -416,7 +420,8 @@ export async function loadAccess(input: LoadAccessInput): Promise<Access> {
   const schema = requestSchemaOf(live, effective);
   const policy = buildAccessPolicy(held, member);
   if (preview === undefined) {
-    return { config: resolvedFor(input, live, held, user), schema, policy, attributes };
+    const config = resolvedFor(input, live, held, user, attributes === null ? undefined : policy);
+    return { config, schema, policy, attributes };
   }
 
   // What is drawn. A preview neither reads nor writes the cache of resolved configurations.
@@ -431,15 +436,16 @@ export async function loadAccess(input: LoadAccessInput): Promise<Access> {
   if (viewed.length > 0) {
     // Their rules as published: a role only the draft has is not among them and allows nothing.
     const theirs = heldRolesOf(live, viewed);
+    const both = intersectPolicies(policy, buildAccessPolicy(theirs, member));
     return {
-      ...resolvePreview(drawnInput, viewed, user, { ...side, viewed: theirs }),
+      ...resolvePreview(drawnInput, viewed, user, { ...side, viewed: theirs, member: both }),
       schema,
-      policy: readOnlyPolicy(intersectPolicies(policy, buildAccessPolicy(theirs, member))),
+      policy: readOnlyPolicy(both),
       attributes,
     };
   }
   return {
-    ...resolvePreview(drawnInput, roleIds, user, side),
+    ...resolvePreview(drawnInput, roleIds, user, { ...side, member: policy }),
     schema,
     policy: preview.readOnly ? readOnlyPolicy(policy) : policy,
     attributes,
@@ -498,21 +504,43 @@ export async function holderAttributes(
   return cache.get(db, userId);
 }
 
+/** The shape of the policy of a role set without attributes, by the array `heldRolesOf` keeps. */
+const roleShapes = new WeakMap<readonly RoleDef[], string>();
+
 /**
- * The published configuration resolved for the held roles: from the cache, or computed and kept.
- * Never called for a preview.
+ * The shape of `policy`, built with a member's attributes, when it opens less than the roles do
+ * for a member without any (a condition was refused for them), else undefined: nearly every
+ * member, who then shares the result of their roles.
+ */
+function memberShape(held: readonly RoleDef[], policy: AccessPolicy): string | undefined {
+  let ofRoles = roleShapes.get(held);
+  if (ofRoles === undefined) {
+    // Any id: a shape holds no condition, so it names no user.
+    ofRoles = policyShape(buildAccessPolicy(held, { id: 'anyone' }));
+    roleShapes.set(held, ofRoles);
+  }
+  const own = policyShape(policy);
+  return own === ofRoles ? undefined : own;
+}
+
+/**
+ * The published configuration resolved for the held roles, within `policy` when it was built with
+ * the member's attributes: from the cache, or computed and kept. Never called for a preview.
  */
 function resolvedFor(
   input: LoadAccessInput,
   loaded: LoadedConfig,
-  held: readonly { id: string }[],
+  held: readonly RoleDef[],
   user: PolicyUser,
+  policy: AccessPolicy | undefined,
 ): ResolvedConfig {
+  const shape = policy === undefined ? undefined : memberShape(held, policy);
   const key = resolvedKey(
     input.tenantId,
     loaded.version,
     input.features,
     held.map((r) => r.id),
+    shape,
   );
   const hit = resolvedCache.get(key);
   if (hit) {
@@ -524,7 +552,9 @@ function resolvedFor(
   resolvedRuns += 1;
   const { layers, doc } = loaded;
   const ids = held.map((r) => r.id);
-  return keepResolved(key, resolveConfig({ layers, doc, features: input.features }, ids, user));
+  const stack = { layers, doc, features: input.features };
+  const within = shape === undefined ? undefined : policy;
+  return keepResolved(key, resolveWithin(stack, ids, user, within));
 }
 
 /**

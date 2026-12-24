@@ -61,7 +61,8 @@ export function SignupPage({ cancelled }: { cancelled: boolean }) {
   // A visitor who is signed in already goes straight to the workspace step.
   useEffect(() => {
     let live = true;
-    signedIn().then((yes) => live && setStep(yes ? 'workspace' : 'email'));
+    // `signedIn` never rejects: a failed request is "not signed in".
+    void signedIn().then((yes) => live && setStep(yes ? 'workspace' : 'email'));
     return () => {
       live = false;
     };

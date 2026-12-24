@@ -52,9 +52,11 @@ export function asPostgres(cmd, args) {
     : [cmd, args];
 }
 
-// Runs psql as the local superuser over the socket.
+// Runs psql as the local superuser over the socket. An array is run one after the other in one
+// session, each on its own; the first that fails ends it.
 export function psql(sql, { db = 'postgres' } = {}) {
-  const args = ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '-d', db, '-c', sql];
+  const commands = [sql].flat().flatMap((text) => ['-c', text]);
+  const args = ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '-d', db, ...commands];
   const [cmd, cmdArgs] = asPostgres('psql', args);
   const r = spawnSync(cmd, cmdArgs, { cwd: '/', encoding: 'utf8' });
   if (r.error || r.status !== 0) {
@@ -96,11 +98,12 @@ export function missing() {
 /**
  * PostgreSQL advisory locks of the test upkeep, two-key form `(namespace, key)` (a space of its
  * own, apart from the one-key locks of the migrations): the delete of closed test tenants, the
- * prune of tenants, job pointers and scratch queues, and the build of the scratch template. An
- * advisory lock is per database, so two vitest processes on one database never run the same
- * upkeep at the same time.
+ * prune of tenants, job pointers and scratch queues, the build of the scratch template, and
+ * `inUse`, which every test run holds shared to its end (rebuild-grown.mjs). An advisory lock is
+ * per database, so two vitest processes on one database never run the same upkeep at the same
+ * time.
  */
-export const TEST_LOCKS = { namespace: 0x7e57, delete: 1, prune: 2, template: 3 };
+export const TEST_LOCKS = { namespace: 0x7e57, delete: 1, prune: 2, template: 3, inUse: 4 };
 
 /** `sql` preceded by a transaction lock of `kind` (psql runs one `-c` string as one transaction). */
 export function lockedSql(kind, sql) {

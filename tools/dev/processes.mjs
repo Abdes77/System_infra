@@ -36,17 +36,18 @@ export function processGroup({ ended = () => {}, line, log = console.error } = {
       child.once('exit', (code, signal) => done(signal ?? code));
     });
     alive.set(child, end);
-    end.then(() => alive.delete(child));
+    // `end` only resolves.
+    void end.then(() => alive.delete(child));
     return { child, end };
   }
 
   /** Starts a process that runs until the stack stops. */
   function start(name, command, args, env) {
     const { child, end } = launch(name, command, args, env);
-    end.then((how) => {
+    void end.then((how) => {
       if (stopped) return;
       log(`dev:stack: ${name} stopped (${how})`);
-      stop();
+      void stop();
       ended();
     });
     return child;
