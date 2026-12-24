@@ -81,6 +81,7 @@
     "seed:platform": "tsx tools/seed/platform.mjs",
     "email:orphans": "tsx tools/email/orphans.mjs",
     "staff:owner": "tsx tools/staff/owner.mjs",
+    "ads:switch": "tsx tools/ads/platform-switch.mjs",
     "perf:writes": "tsx tools/perf/writes.ts",
     "perf:seed": "tsx tools/perf/seed.ts",
     "perf:fleet-seed": "tsx tools/perf/fleet-seed.ts",

@@ -1,4 +1,16 @@
 export {
+  PLATFORM_SWITCH_TARGETS,
+  type PlatformSwitchCommand,
+  type PlatformSwitchDone,
+  type PlatformSwitchInput,
+  type PlatformSwitchOverview,
+  type PlatformSwitchRefusal,
+  type PlatformSwitchState,
+  type PlatformSwitchTarget,
+  platformSwitch,
+  platformSwitchOverview,
+} from './advertising/switch.ts';
+export {
   type AdminDeps,
   createAdminApp,
   fleetCronBudgetMs,
