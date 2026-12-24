@@ -19,6 +19,7 @@ import type {
 import { currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { newId } from './id.ts';
+import { JSON_TYPES } from './json-types.ts';
 import { LOCAL_SUPERUSER } from './local-superuser.ts';
 import { forceLogFlag, type LogFlag, setLogFlagClock } from './logs.ts';
 import { openQueue, type Queue, type QueueOverrides } from './queue.ts';
@@ -49,8 +50,6 @@ function urlOf(role: DbRole, target: DbTarget, env?: Env): string {
   return url;
 }
 
-const asJsonText = (x: unknown): string => (typeof x === 'string' ? x : JSON.stringify(x));
-
 /** A fresh tenant id with no platform row behind it: enough for SQL-level tests. */
 export function newTenantId(): string {
   return randomUUID();
@@ -71,11 +70,7 @@ export async function withConn<T>(
     max: 1,
     max_lifetime: null,
     onnotice: () => {},
-    // Parameters are sent as they are: a string for a json parameter is the JSON text.
-    types: {
-      json: { to: 114, from: [114, 3802], serialize: asJsonText, parse: JSON.parse },
-      jsonb: { to: 3802, from: [], serialize: asJsonText, parse: JSON.parse },
-    },
+    types: JSON_TYPES,
   });
   const conn: SqlRunner = {
     async query<R extends Row = Row>(text: string, params: readonly unknown[] = []) {
@@ -552,10 +547,7 @@ export async function withTempObjects<T>(
     max: 1,
     max_lifetime: null,
     onnotice: () => {},
-    types: {
-      json: { to: 114, from: [114, 3802], serialize: asJsonText, parse: JSON.parse },
-      jsonb: { to: 3802, from: [], serialize: asJsonText, parse: JSON.parse },
-    },
+    types: JSON_TYPES,
   });
   const run = async <R extends Row>(text: string, params: readonly unknown[] = []) => {
     const rows = await sql.unsafe(text, params as never[]);
@@ -656,7 +648,11 @@ export async function scratchQueue(options: ScratchQueueOptions = {}): Promise<S
   const schema = `${SCRATCH_QUEUE_PREFIX}${Math.floor(Date.now() / 1000)}_${randomBytes(4).toString('hex')}`;
   const target: DbTarget = databaseId === 'main' ? 'tenant' : `tenant:${databaseId}`;
   const asMigrator = async (text: string): Promise<void> => {
-    const sql = postgres(urlOf('migrator', target), { max: 1, onnotice: () => {} });
+    const sql = postgres(urlOf('migrator', target), {
+      max: 1,
+      onnotice: () => {},
+      types: JSON_TYPES,
+    });
     try {
       // Several statements in one simple query (the plan carries its own BEGIN and COMMIT).
       await sql.unsafe(text).simple();

@@ -53,6 +53,7 @@
     "check:no-crm-code": "node tools/checks/no-crm-code.mjs",
     "check:record-tables": "node tools/checks/record-tables.mjs",
     "check:log-tables": "node tools/checks/log-tables.mjs",
+    "check:json-types": "node tools/checks/json-types.mjs",
     "check:logical-css": "node tools/checks/logical-css.mjs",
     "check:design-colors": "node tools/checks/design-colors.mjs",
     "check:literal-text": "node tools/checks/literal-text.mjs",
