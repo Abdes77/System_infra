@@ -776,6 +776,9 @@ describe('the cap of a day', () => {
         );
         return rowsRead(row?.['QUERY PLAN'][0]?.Plan as Node);
       };
+      // What is proved is that the index can use the bound. Which plan a table gets that other files
+      // just emptied (few live rows, old index pages) is chance, so a scan is priced out here.
+      await c.query(`select set_config('enable_seqscan', 'off', true)`);
       // The planner may walk a part of today that is still a few pages small, other tenants' rows
       // with it; the old events are ten thousand, so they are in this number or they are not.
       expect(await read(count.text)).toBeLessThan(1000);

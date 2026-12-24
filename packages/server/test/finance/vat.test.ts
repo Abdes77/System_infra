@@ -421,7 +421,7 @@ describe('stored evidence', () => {
     const reads = texts.filter(({ text }) => text.includes('tenant.tax_vat_checks'));
     expect(reads).toHaveLength(2);
     for (const { text, params } of reads) {
-      expect(text).toContain('tenant_id = $1::uuid');
+      expect(text).toMatch(/where tenant_id = \$1::uuid and /);
       expect(params[0]).toBe(f.t.tenantId);
     }
   });
