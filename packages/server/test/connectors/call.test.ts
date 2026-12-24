@@ -167,6 +167,7 @@ defineConnector({
         if (how === 'throws') throw new Error('unreadable');
         if (how === 'null') return null;
         if (how === 'big') return { pad: 'x'.repeat(5_000) };
+        if (how === 'digits') return { code: 190, id: 210503, list: [9921050399, 7] };
         const body = JSON.parse(Buffer.from(res.body).toString('utf8')) as {
           error: Record<string, unknown>;
         };
@@ -995,6 +996,13 @@ describe('callConnector: the detail of an error answer (readError)', () => {
       },
     });
     for (const form of forms) expect(JSON.stringify(res)).not.toContain(form);
+  });
+
+  it('a number of the detail that holds a secret of digits is null, any other stays', async () => {
+    const secrets = { token: '210503' };
+    const id = await addConnection({ connector: 'calltest_bytes', host: API, secrets });
+    const res = await call(id, { operation: 'fail', input: { how: 'digits' } });
+    expect(res).toMatchObject({ ok: false, detail: { code: 190, id: null, list: [null, 7] } });
   });
 
   it('gives no detail for a readError that throws, reads null or reads too much', async () => {

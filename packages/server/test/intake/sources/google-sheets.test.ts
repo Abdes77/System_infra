@@ -565,6 +565,31 @@ describe('changed meanwhile', () => {
     expect(all.notices).toEqual([{ code: 'rows_added', count: 1 }]);
   });
 
+  it('the last row handed on that only shows as another type is cursor_expired', async () => {
+    const { one, fields, cursor } = await begun();
+    one.rows[10] = ['Person 11', 'Lund', { n: 11, type: 'DATE' }];
+    expect(await codeOf(fields, cursor, 10)).toBe('cursor_expired');
+  });
+
+  it('a tab shrunk, or its name taken, between the two calls of a page is said too', async () => {
+    const { fields, cursor } = await begun();
+    const over =
+      (properties: JsonObject): Fault =>
+      async (req, real) => {
+        const reply = await real();
+        if (maskOf(req.url) !== 'cells' || 'hang' in reply) return reply;
+        const body = JSON.parse(reply.body as string) as { sheets: { properties: JsonObject }[] };
+        Object.assign(body.sheets[0]?.properties as JsonObject, properties);
+        return { ...reply, body: JSON.stringify(body) };
+      };
+    s.fault = over({ gridProperties: { rowCount: 60, columnCount: 5 } });
+    expect(await codeOf(fields, cursor, 10)).toBe('cursor_expired');
+    s.fault = over({ sheetId: 2 });
+    expect(await codeOf(fields, cursor, 10)).toBe('cursor_expired');
+    expect(await codeOf(fields)).toBe('bad_answer');
+    expect(await ask('fields')).toEqual({ ok: false, code: 'bad_answer' });
+  });
+
   it('two alike rows at the edge of a page both come', async () => {
     const rows = people(30);
     rows[11] = [...(rows[10] as Value[])];

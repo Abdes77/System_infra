@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T22:08:28Z",
   "runner": "01Mqro9795BWwa9cvmtVTBKp",
   "lean": true,
-  "current": {
-    "id": "TIMPVGS07",
-    "phase": "review",
-    "attempt": 1,
-    "base": "26c7bab58d55c257298e5bfc856ec390ffaff978",
-    "issued": false,
-    "issued_at": "2026-12-24T12:55:28Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVGS01": {
       "status": "done",
@@ -65,9 +56,13 @@
       "review": "applied"
     },
     "TIMPVGS07": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-24T13:39:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVGS08": {
       "status": "todo",
@@ -109,13 +104,5 @@
     "TIMPVGS11"
   ],
   "watchdog": "trig_017iJv6u7WKycJWjHkVVS8Rn",
-  "runner_started_at": "2026-12-22T22:08:31Z",
-  "last_failure": {
-    "id": "TIMPVGS07",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPVGS07.md) says:\nReason: `packages/server/src/connectors/call.ts` and `packages/server/test/connectors/call.test.ts`, both changed by this\nstep, are on its protect list. By the chain session's ruling the change is allowed and the orchestrator changes the plan.\nSecond: the one full run ended with exit 1 (two timing tests, below), so there is no green run and no\n`.tmp/google-verify-TIMPVGS07.json`.\n\n## Built\n\n- `packages/server/src/intake/sources/google_sheets.ts`, its line in `sources/index.ts`, its line in `registry.test.ts`.\n- `packages/server/test/intake/sources/google-sheets.test.ts` (83 tests: the 40 of the kit and 43 others).\n- Fake changes: `fakes/google-sheets.ts` `edit` writes a `rowNumber` that is gone as `startRow: null`; proved by the kit case\n  `[row-without-id]`.\n- Connector changes (`connectors/types/google.ts`): none. No change in `google-sheets-cells.ts`.\n- `connectors/call.ts` (outside the step's paths): see \"The change of call.ts\".\n- `- TIMPVGS07:` lines at the end of `docs/DECISIONS.md`.\n\n## Done when\n\n1. `sourceCases(googleSheets, googleSheetsFake)`: all 38 + 2 cases passed in the full run\n   (`google-sheets.test.ts` passed, 83 of 83). `.tmp/intake-sources/google_sheets.json`:\n ",
-    "log": null,
-    "at": "2026-12-24T12:39:39Z"
-  }
+  "runner_started_at": "2026-12-22T22:08:31Z"
 }
