@@ -61,7 +61,9 @@ vi.mock('@erp/db', async (original) => {
     }),
     authDb: () => ({
       async query(sql: string) {
-        if (sql.includes('select subdomain from platform.tenants')) return [{ subdomain: 'acme' }];
+        if (sql.includes('select subdomain, region from platform.tenants')) {
+          return [{ subdomain: 'acme', region: 'eu' }];
+        }
         return [];
       },
       async transaction<T>(fn: (t: { query: () => Promise<unknown[]> }) => Promise<T>) {

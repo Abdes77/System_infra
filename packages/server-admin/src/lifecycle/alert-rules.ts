@@ -43,6 +43,7 @@ export const DELETION_DUE_DAYS = 7;
  */
 export const LIFECYCLE_ERROR_CODES: readonly string[] = Object.freeze([
   'tenant_gone',
+  'other_region',
   'restore_open',
   'stripe_cancel_failed',
   'no_store',

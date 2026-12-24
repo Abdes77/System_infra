@@ -38,7 +38,7 @@
     },
     "lifecycle_failed": {
       "title": "A tenant {{kind}} operation failed",
-      "body": "The {{kind}} operation of tenant {{tenantId}} failed with the code {{code}} and no later one has finished. no_store: the storage for exports and for the audit logs of deleted tenants is not set up. Open the tenant's operations in the admin app, fix the cause, and start the operation again."
+      "body": "The {{kind}} operation of tenant {{tenantId}} failed with the code {{code}} and no later one has finished. no_store: the storage for exports and for the audit logs of deleted tenants is not set up. other_region: the workspace is served by another region, whose files the staff server does not reach. Open the tenant's operations in the admin app, fix the cause, and start the operation again."
     },
     "archive_refused": {
       "title": "The archive drop of {{month}} was refused",

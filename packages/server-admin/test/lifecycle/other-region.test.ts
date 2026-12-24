@@ -1,0 +1,119 @@
+// Deletion, export and archive of a tenant or database another region serves (TS7B's refusal of
+// `tenants.delete` and `tenants.export`, joined with T11F by track TS7E; finding TS7B-F4): the
+// staff server has the stores of the EU only, so both runners refuse whoever made the operation,
+// and the hourly parts make none. The procedures' own refusal: test/export-delete/export-delete.test.ts.
+import type { DatedPartStatus } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createArchiveRuns } from '../../src/lifecycle/archive.ts';
+import { autoDeletions } from '../../src/lifecycle/auto.ts';
+import { createOperation, type OperationKind } from '../../src/lifecycle/operations.ts';
+import { servedElsewhere, servedHere } from '../../src/lifecycle/other-region.ts';
+import { runOperationInline } from '../../src/lifecycle/tick.ts';
+import { auditLog, newTenant, operationRow, plantAudit, stubStores } from './delete-support.ts';
+
+const DAY = 86_400_000;
+const sql = (text: string, params: unknown[] = []) =>
+  withConn('migrator', 'platform', (c) => c.query(text, params));
+const inRegion = (tenantId: string, region: string) =>
+  sql('update platform.tenants set region = $2 where id = $1::uuid', [tenantId, region]);
+
+let tenantId: string;
+let stores: ReturnType<typeof stubStores>;
+const object = () => ({ tenantId, fileId });
+const fileId = newId();
+
+beforeAll(async () => {
+  stores = stubStores();
+  ({ tenantId } = await newTenant('far'));
+  await plantAudit(tenantId, [
+    { table: 'audit_log', id: newId(), at: new Date(Date.now() - DAY).toISOString() },
+  ]);
+  await stores.objects.write({
+    ...object(),
+    bytes: new TextEncoder().encode('kept'),
+    contentType: 'text/plain',
+  });
+});
+
+afterAll(async () => {
+  await sql('delete from platform.tenant_operations where tenant_id = $1::uuid', [tenantId]);
+  vi.unstubAllEnvs();
+});
+
+/** Makes an operation without the procedure and runs it once; what it ended as. */
+async function ended(kind: OperationKind) {
+  const made = await createOperation(tenantId, kind, { notBefore: new Date() });
+  await runOperationInline(made.id, 20_000);
+  const row = await operationRow(made.id);
+  return [row?.state, row?.error_code];
+}
+
+describe('a tenant another region serves', () => {
+  it('servedHere and servedElsewhere are each other’s opposite, an unknown region included', () => {
+    expect(servedHere()).toEqual(['eu']);
+    for (const region of ['eu', 'na', 'ca', 'mars']) {
+      expect(servedElsewhere(region), region).toBe(!servedHere().includes(region));
+    }
+  });
+
+  it.each(['na', 'ca'])('in %s: both runners end other_region, nothing gone or kept', async (r) => {
+    const before = await auditLog(tenantId);
+    expect(before.size).toBeGreaterThan(0);
+    await inRegion(tenantId, r);
+    expect(await ended('delete')).toEqual(['failed', 'other_region']);
+    expect(await ended('export')).toEqual(['failed', 'other_region']);
+    expect(await auditLog(tenantId)).toEqual(before);
+    expect(await stores.objects.read(object())).not.toBeNull();
+    const kept = await sql('select 1 from platform.retained_archives where tenant_id = $1::uuid', [
+      tenantId,
+    ]);
+    expect(kept).toEqual([]);
+  });
+
+  it('gets no automatic deletion; the same tenant in the EU does', async () => {
+    // Its days are counted from a time more than a year ahead, as auto.test.ts does, so that a part
+    // run on the real time by another file never finds it due.
+    const now = new Date(Date.now() + 400 * DAY);
+    await sql('delete from platform.tenant_operations where tenant_id = $1::uuid', [tenantId]);
+    await sql('update platform.tenants set closed_at = $2::timestamptz where id = $1::uuid', [
+      tenantId,
+      new Date(now.getTime() - 100 * DAY).toISOString(),
+    ]);
+    const run = () =>
+      autoDeletions({ now, left: () => 60_000, cursorPrefix: 'ts7e', tenantIds: [tenantId] });
+    for (const region of ['na', 'ca']) {
+      await inRegion(tenantId, region);
+      expect((await run()).detail).toMatchObject({ created: 0, noticesSent: 0, noBillingUser: 0 });
+    }
+    await inRegion(tenantId, 'eu');
+    expect((await run()).detail).toMatchObject({ created: 1 });
+  });
+});
+
+describe('a database another region serves', () => {
+  it('gets no archive run: its audit log is not copied to the store of the EU', async () => {
+    const [near, far] = ['near', 'far'].map((n) => `ts7e_${n}_${newId().slice(-8)}`);
+    // Retired, so no list of databases in use names them while this test runs.
+    await sql(
+      `insert into platform.databases (id, region, state, accepts_new, note)
+       values ($1, 'eu', 'retired', false, 'TS7E test'), ($2, 'na', 'retired', false, 'TS7E test')`,
+      [near, far],
+    );
+    const ids = [near, far] as string[];
+    try {
+      const looked: string[] = [];
+      const status = async (id: string): Promise<DatedPartStatus[]> => {
+        looked.push(id);
+        return [];
+      };
+      const part = createArchiveRuns({ configuredIds: () => ids, status });
+      const report = await part({ now: new Date(), left: () => 60_000, cursorPrefix: 'ts7e' });
+      expect(report).toEqual({ ran: true, units: 0 });
+      expect(looked).toEqual([near]);
+    } finally {
+      await sql('delete from platform.databases where id = any($1::text[])', [ids]);
+    }
+  });
+});
