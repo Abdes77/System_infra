@@ -232,8 +232,8 @@ describe('properties', () => {
   });
   const run = { seed: 4118, numRuns: 500 };
 
-  it('keep the losses within lossRoom after a reversal, which is then done', () => {
-    fc.assert(
+  it('keep the losses within lossRoom after a reversal, which is then done', async () => {
+    await fc.assert(
       fc.property(money, amount, (a, balance) => {
         const due = lossToReverse(a, balance);
         const rows = due === 0 ? a.rows : [...a.rows, loss(due)];
@@ -247,8 +247,8 @@ describe('properties', () => {
     );
   });
 
-  it('restore putIn when a loss is written off and reversed by the same amount', () => {
-    fc.assert(
+  it('restore putIn when a loss is written off and reversed by the same amount', async () => {
+    await fc.assert(
       fc.property(money, fc.integer({ min: 1, max: 1000 }), (a, x) => {
         const rows = [...a.rows, loss(-x), loss(x)];
         expect(putIn({ ...a, rows })).toBe(putIn(a));
@@ -257,14 +257,14 @@ describe('properties', () => {
     );
   });
 
-  it('give leftMinor 0 only with the three conditions or with nothing above spending', () => {
+  it('give leftMinor 0 only with the three conditions or with nothing above spending', async () => {
     const instant = fc.integer({ min: 1, max: 5 }).map((day) => `2027-03-0${day}T00:00:00.000Z`);
     const facts = fc.record({
       balance: fc.option(fc.record({ minor: fc.constantFrom(-1, 0, 1), readAt: instant })),
       lastDepositEndedAt: fc.option(instant),
       lastPauseAt: fc.option(instant),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(money, facts, (a, f) => {
         const above = Math.max(0, putIn(a, { losses: 'added_back' }) - a.spentMinor);
         const { balance } = f;

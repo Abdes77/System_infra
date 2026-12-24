@@ -1,0 +1,24 @@
+{
+ "step": "TADMS20b",
+ "at": "2026-12-24T01:51:20.277Z",
+ "exit": 0,
+ "seconds": 1563,
+ "files": 1563,
+ "tests": 59829,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "51399a6f8bf5aa9d0755ddf40bfe40655c43c01fa6daf560f994a5d950616194",
+ "code": {
+  ".env.example": "4a85ca4467cf0df00d40d3be3fcfee5603b56cb8f7a2a1d6249528f894419f47",
+  "packages/server/test/advertising/managed/deposit-amount.test.ts": "96596b508abdadbce0b757fafb1ff2e1fb99f3289175ce3d06272354899d1c6b",
+  "packages/server/test/advertising/managed/deposit-loss.test.ts": "7fe86358cab81bcf0a1d9ce0f45cce54d1684eaac578d3c0f8976019b393fda1",
+  "packages/server/test/advertising/managed/deposit-match.test.ts": "ad2d1bab9011ec7c6617ef408dcb513d605eda443f9be161ae0f8c651ac797a9",
+  "packages/server/test/advertising/managed/model/books.ts": "53ba366d8eebac66d473a207d9dd72199ee508875fb5c6d3eda3a403c4a96baa",
+  "packages/server/test/advertising/managed/model/model.test.ts": "7f84a32e669af725e4eda811c6531acb358cb74b464e5ea63e4840c4fcf9700c",
+  "packages/server/test/advertising/managed/model/platform.ts": "26845b4583f2a68f86890c77e769ed313026e2b18f99441471dd2d2d018b31d0",
+  "packages/server/test/advertising/managed/model/random.ts": "c0f31a8e355a42e16725eadcf6aaaa9738a32aaef361c464a1204fa6e51ca36c",
+  "packages/server/test/advertising/managed/model/rules.ts": "a552b95b1d31e9114ca87d6b4a1e4829cdf2d677ce8a22cd125cf9e593c297c6",
+  "packages/server/test/advertising/managed/model/timeline.ts": "77d4aef88e0c73c9271980e02633d2c64bbc2381cb9af818bb653f38c6272a8f",
+  "packages/server/test/advertising/managed/model/world.ts": "4257af8a7628a9974b117555effad50df0d9b1c442f57442130072267780a5e5"
+ }
+}

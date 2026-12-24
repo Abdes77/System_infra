@@ -347,8 +347,8 @@ describe('properties', () => {
     );
   const seeded = { seed: 411242, numRuns: 500 };
 
-  it('no row and no entry twice, and every entry is answered', () => {
-    fc.assert(
+  it('no row and no entry twice, and every entry is answered', async () => {
+    await fc.assert(
       fc.property(rowsOf, entriesOf, (rows, entries) => {
         const { matched, outside } = matchTransfers('acc', rows, entries);
         const used = matched.map((match) => match.depositId);
@@ -360,8 +360,8 @@ describe('properties', () => {
     );
   });
 
-  it('the order of the input changes nothing', () => {
-    fc.assert(
+  it('the order of the input changes nothing', async () => {
+    await fc.assert(
       fc.property(
         rowsOf,
         entriesOf,
@@ -382,8 +382,8 @@ describe('properties', () => {
     );
   });
 
-  it('a second call after the matches are stored matches nothing new', () => {
-    fc.assert(
+  it('a second call after the matches are stored matches nothing new', async () => {
+    await fc.assert(
       fc.property(rowsOf, entriesOf, (rows, entries) => {
         // The entries without a row are stored too, as rows `outside`.
         const first = matchTransfers('acc', rows, entries);

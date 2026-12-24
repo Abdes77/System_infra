@@ -231,8 +231,8 @@ describe('properties', () => {
   const inDoubt = (f: DepositFact) =>
     f.state === 'sending' || f.state === 'unknown' || f.failedHow === 'silence';
 
-  it('raising an amount in doubt never lowers putIn or raises what goes in', () => {
-    fc.assert(
+  it('raising an amount in doubt never lowers putIn or raises what goes in', async () => {
+    await fc.assert(
       fc.property(money, rest, size, fc.nat(), (a, r, more, at) => {
         const doubtful = a.rows.filter(inDoubt);
         const chosen = doubtful[at % Math.max(1, doubtful.length)];
@@ -251,8 +251,8 @@ describe('properties', () => {
     );
   });
 
-  it('putIn is never below the known spending', () => {
-    fc.assert(
+  it('putIn is never below the known spending', async () => {
+    await fc.assert(
       fc.property(money, (a) => {
         expect(putIn(a)).toBeGreaterThanOrEqual(a.spentMinor);
       }),
@@ -260,8 +260,8 @@ describe('properties', () => {
     );
   });
 
-  it('I1: after what goes in, all put in and the other costs are at most what was received', () => {
-    fc.assert(
+  it('I1: after what goes in, all put in and the other costs are at most what was received', async () => {
+    await fc.assert(
       fc.property(money, rest, (a, r) => {
         const delta = sent(a, r);
         fc.pre(delta > 0);
@@ -278,8 +278,8 @@ describe('properties', () => {
     );
   });
 
-  it('a refused row, or money back that is not said to be a transfer, changes nothing', () => {
-    fc.assert(
+  it('a refused row, or money back that is not said to be a transfer, changes nothing', async () => {
+    await fc.assert(
       fc.property(money, size, fc.constantFrom(1, -1, 0), amount, (a, n, refused, balance) => {
         // 1: money in that was refused; -1: money back that was refused; 0: not a transfer.
         const extra = refused
@@ -294,8 +294,8 @@ describe('properties', () => {
     );
   });
 
-  it('a gap of an old month does not lower a new month', () => {
-    fc.assert(
+  it('a gap of an old month does not lower a new month', async () => {
+    await fc.assert(
       fc.property(amount, amount, amount, amount, amount, (spent, gap, later, left, limit) => {
         const paid = spent + gap + later + left;
         fc.pre(paid > 0);
