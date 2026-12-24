@@ -2817,10 +2817,15 @@ also not by a link made just before or by a call already running.
   and `checkout.session.async_payment_succeeded` (an `unpaid` session marks nothing),
   `invoice.payment_failed`, `invoice.paid`, `customer.subscription.updated` and
   `customer.subscription.deleted`.
-- A payment event is processed once: `platform_api.billing_event_once(event_id)` (table
-  `platform.billing_events`) returns false for an event id seen before, and is called before the
-  event is applied; the handlers are each safe to repeat. A session of `billing.checkout` is the
-  exception (TUI08S12a): it is applied first and recorded after, so a failure is delivered again.
+- A payment event is applied once and recorded after (TUI08S12c, migration
+  `platform/5981_billing_signup_once.sql`; the head comment of `packages/server/src/billing/events.ts`
+  is the design, with a table of every kind of event). `billing_event_state` says whether the id is in
+  `platform.billing_events`; `billing_event_done` puts it there once the event was applied, so a failure
+  is delivered again by Stripe. Applying twice is harmless for every kind. An event that is not newer than
+  what is known (`platform.billing_subscription_marks`, `tenant_billing.clock_event_at`), or whose row
+  was written by anything but the events, is not believed: Stripe is asked what is true now.
+  `billing_subscription_save` and `billing_clock_save` write only over the state that was read, and the
+  first keeps one current subscription per workspace. An id recorded before that release counts as applied.
 - One subscription per workspace (TUI08S12a, migration `platform/5980_billing_checkout_once.sql`).
   `openCheckoutOnce` (`packages/server/src/billing/open-checkout.ts`; its head comment is the
   design, with every race) keeps the workspace's one Checkout session in `tenant_billing` and hands
@@ -2846,6 +2851,13 @@ also not by a link made just before or by a call already running.
   `subscriptionId`, `invoiceId` or `none`, `reason`: `workspace_closed`, `other_customer` or
   `customer_of_another_workspace`); it is resolved when that subscription is attached or cancelled
   by the webhook after all.
+- One subscription per signup (TUI08S12c): `openSignupCheckoutOnce` is the same for the Checkout of a
+  signup, its session kept in `platform.signup_checkouts` (`signup_checkout_session`,
+  `signup_checkout_store`; none is stored once the signup is no longer `started`). `signup.status`
+  answers a paid session whose event is not here yet with `status: 'started'` and `payment:
+  'processing'` (`SIGNUP_PAYMENTS`), and ten minutes after the payment applies it itself. A second paid
+  session of a signup makes no second workspace; its subscription is cancelled with the trace above,
+  whose subject is the workspace.
 - Signup on `app.<domain>`: `signup.start` (signed-in user, who becomes the owner; funnel
   `signup_started`) validates the name and subdomain, creates the signup and a Checkout session
   of `seats` units (`client_reference_id` and metadata name the signup) and returns its URL.
@@ -2859,7 +2871,7 @@ also not by a link made just before or by a call already running.
   `started`, `paid` or `provisioned` (with a hand-off URL once the workspace is made and while the
   owner is a member; a founder who is no member any more reads `paid`); for a paid signup whose
   workspace is still not made after `RESUME_AFTER_MS` (15 s) it runs `provision` again
-  (`resumeProvision`), because the webhook's retry would be skipped as already processed. A
+  (`resumeProvision`), because Stripe's next delivery of the event can take an hour. A
   signup that is not paid is never provisioned. The first `me.get` on the tenant host records
   `workspace_first_opened`.
 - Non-payment: a failed-payment webhook sets `past_due_since` (`billing_set_past_due`);

@@ -46,6 +46,7 @@ export {
   type PortalUserRow,
   portalUserRowSchema,
 } from './contract/portal-users.ts';
+export { SIGNUP_PAYMENTS, type SignupPayment } from './contract/signup.ts';
 export * from './errors.ts';
 export {
   type ContractJson,

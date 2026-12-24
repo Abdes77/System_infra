@@ -277,7 +277,7 @@ export const jobCursors = platformSchema.table('job_cursors', {
   updatedAt: at('updated_at').notNull().defaultNow(),
 });
 
-/** The payment events processed once each (`platform_api.billing_event_once`). */
+/** The payment events that were applied (`platform_api.billing_event_done`, `billing_event_once`). */
 export const billingEvents = platformSchema.table('billing_events', {
   eventId: text('event_id').primaryKey(),
   receivedAt: at('received_at').notNull().defaultNow(),

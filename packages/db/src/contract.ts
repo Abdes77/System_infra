@@ -178,7 +178,10 @@ export const BILLING_NOTICE_KINDS = [
   'closed',
 ] as const;
 export type BillingNoticeKind = (typeof BILLING_NOTICE_KINDS)[number];
-/** The Checkout session stored for a tenant (`tenant_billing.checkout_*`, migration 5980). */
+/**
+ * The Checkout session stored for a tenant (`tenant_billing.checkout_*`, migration 5980) or a signup
+ * (`signup_checkouts`, 5981).
+ */
 export interface StoredCheckout {
   /** The Stripe id of the session; null when none is stored. */
   sessionId: string | null;
@@ -197,6 +200,23 @@ export interface BillingDuplicate {
    */
   kind: 'second_checkout' | 'late_payment';
 }
+/** What is known before a payment event is applied (`platform_api.billing_event_state`, 5981). */
+export interface BillingEventState {
+  /** The event was applied before. */
+  applied: boolean;
+  /** Changes with every write of the subscription; `billing_subscription_save` takes the one read. */
+  token: string;
+  /** No newer state of the subscription is known; false: ask Stripe what is true now. */
+  believed: boolean;
+  /** The last paid invoice of the subscription. */
+  paidInvoiceId: string | null;
+}
+/**
+ * How `platform_api.billing_subscription_save` ended (5981). Only `saved` wrote something. `changed`:
+ * somebody else wrote meanwhile, look again. `second`: the tenant has another current subscription.
+ * `ended`: the row says it ended for good. `refused`: another tenant's row.
+ */
+export type SubscriptionSaved = 'saved' | 'changed' | 'second' | 'ended' | 'refused';
 /** Why a subscription a tenant pays for could be neither attached nor cancelled (migration 5980). */
 export type BillingUnattachedReason =
   | 'workspace_closed'
@@ -405,6 +425,54 @@ export interface PlatformApi {
   billing_set_past_due(tenantId: string, since: Date | null): Promise<void>;
   /** Records a payment event id: true the first time, false when it was recorded before. */
   billing_event_once(eventId: string): Promise<boolean>;
+  /**
+   * What is known of a payment event and its subscription before it is applied (migration 5981).
+   * `subscriptionId` is null for an event that is not about one.
+   */
+  billing_event_state(
+    eventId: string,
+    subscriptionId: string | null,
+    eventAt: Date,
+  ): Promise<BillingEventState>;
+  /**
+   * Records an event that was applied: true the first time. `eventAt` is given for an event about the
+   * subscription itself, `paidInvoiceId` for a paid invoice of it.
+   */
+  billing_event_done(
+    eventId: string,
+    about?: { subscriptionId: string | null; eventAt?: Date; paidInvoiceId?: string | null },
+  ): Promise<boolean>;
+  /**
+   * Saves a subscription (`row`: the row of `auth_subscription_save`) and, while it is current, the
+   * tenant's plan `planKey` when there is such a plan, in one step under the lock of its tenant.
+   * `asOf`: when the row was true; null for a Checkout. `beside`: one without a row may be written
+   * beside another current one.
+   */
+  billing_subscription_save(
+    row: Record<string, unknown>,
+    save: { planKey: string | null; token: string; asOf: Date | null; beside: boolean },
+  ): Promise<SubscriptionSaved>;
+  /** The time the clock of the tenant's unpaid invoice is known as of; null when never written. */
+  billing_clock_at(tenantId: string): Promise<Date | null>;
+  /**
+   * `billing_set_past_due` while the clock is still as of `seen`; it is then known as of `asOf`.
+   * False, and nothing written, when it is not. `TENANT_NOT_FOUND`.
+   */
+  billing_clock_save(
+    tenantId: string,
+    since: Date | null,
+    seen: Date | null,
+    asOf: Date,
+  ): Promise<boolean>;
+  /** The Checkout session stored for the signup (migration 5981), as `billing_checkout_session`. */
+  signup_checkout_session(signupId: string): Promise<StoredCheckout>;
+  /** As `billing_checkout_store`; a session is stored only while the signup is `started`. */
+  signup_checkout_store(
+    signupId: string,
+    version: number,
+    sessionId: string | null,
+    terms: string | null,
+  ): Promise<boolean>;
   /** The Checkout session stored for the tenant (migration 5980); version 0 when there never was one. */
   billing_checkout_session(tenantId: string): Promise<StoredCheckout>;
   /**

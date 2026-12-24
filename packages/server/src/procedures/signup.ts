@@ -4,8 +4,9 @@
 // for a card-less trial mails a six-digit code instead (no Checkout, no Stripe object); `verify`
 // checks that code, then makes the signup a `trial` and provisions it, or (refused) lets it go on
 // as a paid one; `status` follows the signup until its workspace exists and then offers the
-// hand-off into it, or the Checkout of a refused trial. All are for the signed-in user, who
-// becomes the owner; another user's signup is "not found".
+// hand-off into it, or the Checkout of a refused trial (one, until it is paid: then `payment` says
+// that it is being processed). All are for the signed-in user, who becomes the owner; another
+// user's signup is "not found".
 import {
   isReservedSubdomain,
   type PlatformApi,
@@ -28,7 +29,7 @@ import {
   trialWasRefused,
 } from '../auth/index.ts';
 import { afterSpent } from '../auth/unavailable.ts';
-import { BillingError, createCheckout, PLAN_KEY } from '../billing/index.ts';
+import { BillingError, createCheckout, PLAN_KEY, signupPayment } from '../billing/index.ts';
 import { deployMode, tenantDomain } from '../domain.ts';
 import type { RequestContext } from '../middleware/context.ts';
 import { provision, provisionDone, provisionState, resumeProvision } from '../provision.ts';
@@ -137,6 +138,32 @@ const waiting = (status: SignupStatus) => ({
   host: null,
   handoffUrl: null,
 });
+
+/** A started signup that was paid at Stripe, whose payment is not in effect here yet. */
+const PROCESSING = { ...waiting('started'), payment: 'processing' as const };
+
+/** How long a signup that was found unpaid is not looked up at Stripe again: the page polls. */
+export const PAYMENT_CHECK_MS = 3_000;
+const CHECKED_MAX = 10_000;
+const checkedAt = new Map<string, number>();
+
+/** `signupPayment` for the page that waits: a failure of Stripe is no answer, and it asks again. */
+async function paymentOf(signupId: string): ReturnType<typeof signupPayment> {
+  const now = Date.now();
+  if (now - (checkedAt.get(signupId) ?? 0) < PAYMENT_CHECK_MS) return null;
+  try {
+    const payment = await signupPayment(signupId);
+    if (payment) {
+      checkedAt.delete(signupId);
+      return payment;
+    }
+  } catch (error) {
+    console.error(`signup: the payment of ${signupId} could not be looked up`, scrubError(error));
+  }
+  if (checkedAt.size >= CHECKED_MAX) checkedAt.clear();
+  checkedAt.set(signupId, now);
+  return null;
+}
 
 /** The signup of the signed-in user by its id; null for an unknown or another user's one. */
 async function ownSignup(platform: PlatformApi, signupId: string, userId: string) {
@@ -256,16 +283,26 @@ export const signup = {
     const read = () => ownSignup(platform, input.signupId, user.id);
     let found = await read();
     if (!found) throw errors.NOT_FOUND();
-    // A refused card-less trial goes on as a paid signup: its Checkout, without trial days.
-    if (found.status === 'started' && (await trialWasRefused(found.id))) {
-      try {
-        return { ...waiting('started'), checkoutUrl: await checkoutOf(context, found) };
-      } catch (error) {
-        if (error instanceof BillingError) {
-          throw errors.VALIDATION({ data: { issues: [{ path: 'planKey', code: error.reason }] } });
+    if (found.status === 'started') {
+      let paid = false;
+      if (await trialWasRefused(found.id)) {
+        // A refused card-less trial goes on as a paid signup: its Checkout, without trial days.
+        try {
+          return { ...waiting('started'), checkoutUrl: await checkoutOf(context, found) };
+        } catch (error) {
+          if (!(error instanceof BillingError)) throw error;
+          if (error.reason === 'payment_processing') return PROCESSING;
+          paid = error.reason === 'already_paid';
+          const issues = [{ path: 'planKey', code: error.reason }];
+          if (!paid) throw errors.VALIDATION({ data: { issues } });
         }
-        throw error;
+      } else {
+        const payment = await paymentOf(found.id);
+        if (payment === 'payment_processing') return PROCESSING;
+        paid = payment !== null;
       }
+      if (paid) found = await read();
+      if (!found) throw errors.NOT_FOUND();
     }
     // Paid but not ready: once it has waited long enough, finish an interrupted provisioning.
     if (!(await ready(found, context))) {

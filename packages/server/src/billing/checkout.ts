@@ -9,7 +9,7 @@
 import type { BillingCheckoutRefusal } from '@erp/api-contract';
 import { platformApi } from '@erp/db';
 import type Stripe from 'stripe';
-import { openCheckoutOnce } from './open-checkout.ts';
+import { openCheckoutOnce, openSignupCheckoutOnce } from './open-checkout.ts';
 import { customerOfTenant, subscriptionSeats } from './store.ts';
 import { stripeClient } from './stripe.ts';
 import type { BillingDeps } from './types.ts';
@@ -19,7 +19,11 @@ export type BillingRefusal =
   | 'invalid_seats'
   | 'invalid_trial'
   | 'no_price'
-  | 'no_customer';
+  | 'no_customer'
+  /** The signup was paid a moment ago; the payment is not in effect yet. */
+  | 'payment_processing'
+  /** The signup is paid (or a trial): there is nothing to pay. */
+  | 'already_paid';
 
 /** Stripe's bounds of `subscription_data[trial_period_days]`. */
 export const TRIAL_DAYS_MAX = 730;
@@ -124,7 +128,12 @@ export async function priceOf(stripe: Stripe, planKey: string): Promise<string> 
   return price.id;
 }
 
-/** A Checkout session for a started signup; its `url` is where the browser goes next. */
+/**
+ * A Checkout session for a started signup; its `url` is where the browser goes next. A signup has at
+ * most one session that can be paid (`openSignupCheckoutOnce` in ./open-checkout.ts): asked again for
+ * the same it gets the same one; once it was paid, `BillingError` `payment_processing`, then
+ * `already_paid`.
+ */
 export async function createCheckout(
   input: CheckoutInput,
   deps: BillingDeps = {},
@@ -138,11 +147,15 @@ export async function createCheckout(
   if (!signup) throw new BillingError('signup_not_found');
   const stripe = deps.stripe ?? stripeClient();
   const priceId = await priceOf(stripe, signup.planKey);
-  const session = await stripe.checkout.sessions.create(
+  const opened = await openSignupCheckoutOnce(
+    signup.id,
     checkoutParams({ ...input, email: signup.email, priceId }),
+    { ...deps, stripe },
   );
-  if (!session.url) throw new Error('billing: the Checkout session has no URL');
-  return { id: session.id, url: session.url };
+  if ('session' in opened) return opened.session;
+  throw new BillingError(
+    opened.refused === 'payment_processing' ? 'payment_processing' : 'already_paid',
+  );
 }
 
 /** Why a tenant's Checkout is refused: `billing.checkout` answers `VALIDATION` or `SEAT_LIMIT`. */

@@ -31,10 +31,24 @@
 //  8. A subscription is attached meanwhile: the store refuses, the next round says so. The version
 //     is raised before the new session is expired: its key answers it, as it was, for a day.
 //  9. A session handed out before this step is not known here: the net (`attachTenantCheckout`).
+//
+// The Checkout of a signup (step TUI08S12c) is the same with another owner (`signupOwner`): its session
+// is kept in `signup_checkouts` (migration 5981), and "has a subscription" is "is no longer
+// `started`", which `signup_mark_paid` and the store decide one after the other under the signup's row
+// lock. What differs:
+//  4. `signup.status` answers `payment: 'processing'` (also for a signup that has its session from
+//     `signup.start`), and the page goes on waiting.
+//  5. The overdue payment is applied as its event would have been: marked paid, provisioned, attached.
+//     When that fails half way the signup is `paid`, and `signup.status` finishes the workspace.
+//  9. A session of before, of an old server beside a new one, or paid all the same: its subscription is
+//     the second one of the workspace, cancelled with the trace (`applySignupCheckout`). The subject
+//     of the trace is the workspace, not the signup: it exists by then (a payment provisions first), the
+//     subscription that is kept is its own, the audit row lies in its log, and staff look for it.
 import { createHash } from 'node:crypto';
-import { type PlatformApi, platformApi } from '@erp/db';
+import { type PlatformApi, platformApi, type StoredCheckout } from '@erp/db';
 import type Stripe from 'stripe';
-import { attachTenantCheckout } from './events.ts';
+import { scrubError } from '../adapters/scrub.ts';
+import { applySignupCheckout, attachTenantCheckout } from './events.ts';
 import { findSubscription, subscriptionSeats } from './store.ts';
 import { stripeClient } from './stripe.ts';
 import type { BillingDeps } from './types.ts';
@@ -54,10 +68,56 @@ const OVER_STATUSES: ReadonlySet<string> = new Set([
   'paused',
 ]);
 
+/** Why no session is given: the payment is in effect, or it was made and is not here yet. */
+export type CheckoutRefused = 'has_subscription' | 'payment_processing';
+
 /** The session to send the browser to, or why there is none. */
-export type OpenCheckout =
-  | { session: { id: string; url: string } }
-  | { refused: 'has_subscription' | 'payment_processing' };
+export type OpenCheckout = { session: { id: string; url: string } } | { refused: CheckoutRefused };
+
+/** Whose Checkout it is: a workspace (`billing.checkout`) or a signup. */
+interface Owner {
+  /** Names the keys of the create call. */
+  id: string;
+  /** A payment is in effect: nothing is sold. */
+  hasPaid(): Promise<boolean>;
+  read(): Promise<StoredCheckout>;
+  store(version: number, sessionId: string | null, terms: string | null): Promise<boolean>;
+  /** The session was made for this owner. */
+  owns(session: Stripe.Checkout.Session): boolean;
+  /** Applies a paid session whose event is overdue; whether it is in effect now. */
+  apply(session: Stripe.Checkout.Session): Promise<boolean>;
+}
+
+/** A workspace; `deps` with the Stripe client in use. */
+const tenantOwner = (tenantId: string, api: PlatformApi, deps: BillingDeps): Owner => ({
+  id: tenantId,
+  hasPaid: async () => (await subscriptionSeats(tenantId, deps.db)) !== null,
+  read: () => api.billing_checkout_session(tenantId),
+  store: (...stored) => api.billing_checkout_store(tenantId, ...stored),
+  owns: (session) => session.metadata?.tenantId === tenantId,
+  apply: (session) => attachTenantCheckout(api, deps, session),
+});
+
+/** A signup; `deps` with the Stripe client in use. */
+const signupOwner = (signupId: string, api: PlatformApi, deps: BillingDeps): Owner => {
+  const hasPaid = async () => (await api.signup_get(signupId))?.status !== 'started';
+  return {
+    id: signupId,
+    hasPaid,
+    read: () => api.signup_checkout_session(signupId),
+    store: (...stored) => api.signup_checkout_store(signupId, ...stored),
+    owns: (session) => session.client_reference_id === signupId,
+    apply: async (session) => {
+      try {
+        await applySignupCheckout(api, deps, session);
+      } catch (error) {
+        // The customer waits on the page: `signup.status` goes on, and tries again.
+        console.error(`billing: the payment of signup ${signupId} failed`, scrubError(error));
+      }
+      return hasPaid();
+    },
+  };
+};
 
 const nowSeconds = (): number => Math.floor(Date.now() / 1000);
 
@@ -70,13 +130,13 @@ const payable = (session: Stripe.Checkout.Session): { id: string; url: string } 
     ? { id: session.id, url: session.url }
     : null;
 
-/** A complete session of the workspace: the refusal, or null when its purchase is over. */
+/** A complete session of the owner: the refusal, or null when its purchase is over. */
 async function afterPayment(
-  api: PlatformApi,
+  owner: Owner,
   stripe: Stripe,
   deps: BillingDeps,
   session: Stripe.Checkout.Session,
-): Promise<OpenCheckout | null> {
+): Promise<{ refused: CheckoutRefused } | null> {
   const subscriptionId =
     typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
   if (subscriptionId) {
@@ -87,7 +147,7 @@ async function afterPayment(
     if (
       session.payment_status !== 'unpaid' &&
       sub.created < nowSeconds() - EVENT_OVERDUE_SECONDS &&
-      (await attachTenantCheckout(api, { ...deps, stripe }, session))
+      (await owner.apply(session))
     ) {
       return { refused: 'has_subscription' };
     }
@@ -95,29 +155,37 @@ async function afterPayment(
   return { refused: 'payment_processing' };
 }
 
-/**
- * What the stored session means for a request of `terms`: the same session again, a refusal, or
- * null when it can no longer be paid (expired by now, or here).
- */
-async function afterStored(
-  api: PlatformApi,
+/** The owner's stored session as Stripe has it; null when nobody can pay it here. */
+async function storedSession(
+  owner: Owner,
   stripe: Stripe,
-  deps: BillingDeps,
-  tenantId: string,
-  stored: { sessionId: string; terms: string | null },
-  terms: string,
-): Promise<OpenCheckout | null> {
-  const { sessions } = stripe.checkout;
-  let session: Stripe.Checkout.Session;
+  sessionId: string,
+): Promise<Stripe.Checkout.Session | null> {
   try {
-    session = await sessions.retrieve(stored.sessionId);
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    // Another owner's session is never touched, whatever is stored.
+    return owner.owns(session) ? session : null;
   } catch (error) {
     // Not in this Stripe account: nobody can pay it here.
     if (statusOf(error) === 404) return null;
     throw error;
   }
-  // Another workspace's session is never touched, whatever is stored.
-  if (session.metadata?.tenantId !== tenantId) return null;
+}
+
+/**
+ * What the stored session means for a request of `terms`: the same session again, a refusal, or
+ * null when it can no longer be paid (expired by now, or here).
+ */
+async function afterStored(
+  owner: Owner,
+  stripe: Stripe,
+  deps: BillingDeps,
+  stored: { sessionId: string; terms: string | null },
+  terms: string,
+): Promise<OpenCheckout | null> {
+  const { sessions } = stripe.checkout;
+  let session = await storedSession(owner, stripe, stored.sessionId);
+  if (!session) return null;
   if (session.status === 'open') {
     const same = stored.terms === terms ? payable(session) : null;
     if (same) return { session: same };
@@ -129,7 +197,7 @@ async function afterStored(
       if (session.status === 'open') throw error;
     }
   }
-  return session.status === 'complete' ? afterPayment(api, stripe, deps, session) : null;
+  return session.status === 'complete' ? afterPayment(owner, stripe, deps, session) : null;
 }
 
 /**
@@ -142,52 +210,79 @@ export async function openCheckoutOnce(
   params: Stripe.Checkout.SessionCreateParams,
   deps: BillingDeps = {},
 ): Promise<OpenCheckout> {
-  const api = deps.platform ?? platformApi();
   const stripe = deps.stripe ?? stripeClient();
+  const owner = tenantOwner(tenantId, deps.platform ?? platformApi(), { ...deps, stripe });
+  return openOnce(owner, params, stripe, deps);
+}
+
+/** As `openCheckoutOnce`, for signup `signupId`, which `params` name (`client_reference_id`). */
+export async function openSignupCheckoutOnce(
+  signupId: string,
+  params: Stripe.Checkout.SessionCreateParams,
+  deps: BillingDeps = {},
+): Promise<OpenCheckout> {
+  const stripe = deps.stripe ?? stripeClient();
+  const owner = signupOwner(signupId, deps.platform ?? platformApi(), { ...deps, stripe });
+  return openOnce(owner, params, stripe, deps);
+}
+
+/**
+ * What became of the Checkout a signup was sent to, without making one: null while it is not paid (or
+ * there is none), else as `CheckoutRefused` says. An overdue payment is applied here (race 5).
+ */
+export async function signupPayment(
+  signupId: string,
+  deps: BillingDeps = {},
+): Promise<CheckoutRefused | null> {
+  const api = deps.platform ?? platformApi();
+  const { sessionId } = await api.signup_checkout_session(signupId);
+  if (!sessionId) return null;
+  const stripe = deps.stripe ?? stripeClient();
+  const owner = signupOwner(signupId, api, { ...deps, stripe });
+  const session = await storedSession(owner, stripe, sessionId);
+  if (session?.status !== 'complete') return null;
+  return (await afterPayment(owner, stripe, deps, session))?.refused ?? null;
+}
+
+/** `openCheckoutOnce` for either owner. */
+async function openOnce(
+  owner: Owner,
+  params: Stripe.Checkout.SessionCreateParams,
+  stripe: Stripe,
+  deps: BillingDeps,
+): Promise<OpenCheckout> {
   const terms = createHash('sha256').update(JSON.stringify(params)).digest('hex');
   for (let round = 0; round < ROUNDS; round += 1) {
-    if ((await subscriptionSeats(tenantId, deps.db)) !== null) {
-      return { refused: 'has_subscription' };
-    }
-    const { sessionId, version, terms: storedTerms } = await api.billing_checkout_session(tenantId);
+    if (await owner.hasPaid()) return { refused: 'has_subscription' };
+    const { sessionId, version, terms: storedTerms } = await owner.read();
     if (sessionId) {
       const known = { sessionId, terms: storedTerms };
-      const answer = await afterStored(api, stripe, deps, tenantId, known, terms);
+      const answer = await afterStored(owner, stripe, deps, known, terms);
       if (answer) return answer;
     }
     let made: Stripe.Checkout.Session;
     try {
       made = await stripe.checkout.sessions.create(params, {
-        idempotencyKey: `checkout:${tenantId}:${version}:${terms}`,
+        idempotencyKey: `checkout:${owner.id}:${version}:${terms}`,
       });
     } catch (error) {
       // 409: a request with the same key is still running; its session is there next round.
       if (statusOf(error) === 409) continue;
       // Race 6. When this fails too, the error of Stripe is still the one to report.
-      await api.billing_checkout_store(tenantId, version, null, null).catch(() => false);
+      await owner.store(version, null, null).catch(() => false);
       throw error;
     }
     const session = payable(made);
-    const stored = await api.billing_checkout_store(
-      tenantId,
-      version,
-      session ? session.id : null,
-      session ? terms : null,
-    );
+    const stored = await owner.store(version, session?.id ?? null, session ? terms : null);
     if (stored && session) return { session };
     if (stored) continue;
     // Another request was first, or a subscription is current by now. This session's address was
     // given to nobody: expired as a courtesy, unless it is the very session the other one stored.
-    const now = await api.billing_checkout_session(tenantId);
+    const now = await owner.read();
     if (now.sessionId === made.id) continue;
     // The version did not move (race 8): this key would go on answering the session expired here.
-    if (
-      now.version === version &&
-      !(await api.billing_checkout_store(tenantId, version, null, null))
-    ) {
-      continue;
-    }
+    if (now.version === version && !(await owner.store(version, null, null))) continue;
     await stripe.checkout.sessions.expire(made.id).catch(() => {});
   }
-  throw new Error('billing: too many Checkout requests of one workspace at once');
+  throw new Error('billing: too many Checkout requests of one buyer at once');
 }
