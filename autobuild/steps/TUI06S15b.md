@@ -84,6 +84,8 @@ The track as one piece (`autobuild/SPEC.md` sections 3, 4 and 5). No boards are 
 - Learned in S03's review: a dialog stays open while its call runs, so that a refusal is seen; it never stays on "Loading…" after a refusal; after each change the list is read again.
 - If main is merged by now (order 198): tests that call the audit or schedule procedures give `calendarBusy`; our lists of limits, field types, restore kinds and connection uses have main's new entries; a fake a test closes gives the shared one back; the whole of `packages/server` runs on a rebuilt `erp_test`. The menu entries stand in one place, since TUI01's part A may come later than this step.
 - First load (order 213): main 3dc414200 had 331.47 kB of 350.
+- **Reviewer (order 231)**: RUN the step's own tests and TRY TO BREAK them: at least one planted fault in the step's code that a test must catch, taken out again (`git diff` proves it). Follow every new or changed function, hook, procedure and setting to ALL its callers and readers. End the review report with two lists: "Ran" (commands and results) and "Read" (files). A review that ran nothing does not count.
+- After a merge of main, before any run (orders 250, 255): `git diff <merged head> origin/main --stat`, and in every file that was in conflict no line of main is lost without a reason; `fingerprint` in `packages/server/test/isolation/world.ts` is main's, whole. `pnpm kpi:k1` is read by its last line or run with `--gate`.
 
 ## Out of scope
 

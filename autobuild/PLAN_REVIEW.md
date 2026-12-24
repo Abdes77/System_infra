@@ -53,3 +53,8 @@ briefs ask for the first load's size in each report.
 ## An amount typed before the money context has loaded
 
 S05 built what its brief said: such an amount is stored in USD. That is a wrong currency nobody chose, so S06b repairs it (its brief, part B).
+
+## Orders 231, 250 and 255
+
+From S06a on every review runs the step's tests, plants a fault, follows the callers and lists what it ran and read. The six reviews before it were
+looked at: each had run the tests; none was done again. S15b names the checks after a merge of main.
