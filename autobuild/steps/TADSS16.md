@@ -65,6 +65,7 @@ state the spec names.
 - From `sending`, `waiting` is allowed only with `account` and `edit_rate`; the wait `stale` of a first cap is decided in the claim (TADSS15c), else answer `again`.
 - A changing step that is not the last sets `partial` true in the same write (review of TADSS15a; see TADSS10c).
 - `error_message` holds at most 1,000 characters (4112): cut a longer text first, else the recording transaction breaks.
+- `accountSpent(on, accountId, now)` takes `now` (TADSS22a).
 
 ## Done when
 

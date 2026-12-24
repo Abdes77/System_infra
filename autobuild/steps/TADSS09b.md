@@ -53,6 +53,10 @@ widening it.
 - From TADSS04: a `ready` asset must have a `platform_id`, a `none` one has none (`ads_assets_platform_id_state`): both change in
   one statement.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- `accountSpent(on, accountId, now)` takes `now` (TADSS22a).
+
 ## Done when
 
 - a place list that is not ready, one refused; `conversions` of another account and of another kind of asset are left out; a missing

@@ -41,6 +41,10 @@ the figures of the guard.
 - `shareLeft` takes the caller's transaction and locks what `budgetTotal` locks; it can be called from the daily job (TADSS20b) and
   from the record (TADSS16), both of which hold `ads_settings`. A test calls it from both.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- `accountSpent(on, accountId, now)` takes `now` (TADSS22a).
+
 ## Done when
 
 - `ads-needs.test.ts`: no budget in force, no account, a closed one, no funds row, no rate, a limit above and below what was spent

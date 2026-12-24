@@ -19,6 +19,9 @@ that the **builder** made:
   calls of under ten minutes; never end your turn while it runs. It writes `autobuild/reports/<step id>.verify.json`
   (never edit it) and prints `Verify: exit 0 in <s> s (…)`: copy that line to the start of a line of your report.
   A code change after it makes it void (`verified` fails); a change of a document does not.
+- **Before every full run the local databases are made anew** (section 5; order 165 of 24 December 2026): `erp_test` grows with every run
+  and slows the tests that read every tenant's rows. Never while another test run or server of this checkout is up.
+- A test closes the connections it opens when it ends, not when the file ends: the server has 100 for all files (TADS-F5).
 - A run with a failing test is not `exit 0`. A failing test of this track is fixed at its cause. A test the track
   does not touch: run that file alone; when it passes alone, write it at the end of `autobuild/FINDINGS.md` (id
   `TADS-F<n>`, file, test, how many runs) and in the report, and run `save` again. A step never closes on a red run.

@@ -60,6 +60,8 @@ The spending of every account is read when it is due, by whichever way its platf
 **From the finished steps (23 December 2026, chain C):**
 
 - **Two runs of the same tenant and kind never overlap** (review of TADSS05a): `woken` is one mark per tenant and kind, so an overlap can lose a wake-up. Key the job by tenant and kind, end the run well inside its own limits, and test that a second run beside a first does nothing.
+- `storePage(tx, read, figures, next)` takes the cursor of the next page as a fourth argument, null at the end of a level; its caller commits also when it answers `failed`, because that writes the failure. `stopRead` gives the lease back, `failRead` ends a reading with a code (TADSS22a).
+- A complete reading of level `account` writes 0 for days the platform gave no row for; if a campaign spent on such a day the reading fails with `account_missing` (TADSS22a). This narrows the line of this brief on missing days.
 
 ## Done when
 
