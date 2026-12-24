@@ -25,7 +25,7 @@ export const LOCK_WRITERS = `select pg_advisory_xact_lock(hashtextextended('erp.
 export type TableVersions = Map<string, number>;
 
 /**
- * The tables among `replaced` whose rows carry a version a client can hold: a whole-number column
+ * The tables among `replaced` (the manifest's kind `restore`) whose rows carry a version a client can hold: a whole-number column
  * `version` outside the primary key. In a key it is history (`record_versions`,
  * `config_versions`). The old record table of a `split` tenant is left out: nobody reads it and
  * its guard refuses the write.

@@ -264,14 +264,14 @@ async function restore(t: RestoreTestTenant, dry?: RestoreRun): Promise<RestoreR
 }
 
 /** Runs the restore with a hook that keeps the stricter of what is in force and what was then. */
-async function restoreKeepingStricter(t: RestoreTestTenant): Promise<{ then: string }> {
-  const seen = { then: '' };
+async function restoreKeepingStricter(t: RestoreTestTenant): Promise<{ atPoint: string }> {
+  const seen = { atPoint: '' };
   const off = registerRestoreReplay<string>({
     name: 'test.order.stricter',
     before: async (tx, ctx) => readMode(queryOf(tx), ctx.tenantId),
     run: async (tx, ctx, inForce) => {
       if (ctx.tenantId !== t.tenantId) return;
-      seen.then = await readMode(queryOf(tx), ctx.tenantId);
+      seen.atPoint = await readMode(queryOf(tx), ctx.tenantId);
       if (inForce === 'strict') await writeMode(queryOf(tx), ctx.tenantId, 'strict');
     },
   });
@@ -426,7 +426,7 @@ describe('a replay hook that keeps the stricter of what is in force and what was
       // The audit rows say the opposite: by their time `open` came last.
       expect(await byBeginTime(h)).toEqual(['strict', 'open']);
       expect(await modeNow(h)).toBe('strict');
-      expect(await restoreKeepingStricter(h)).toEqual({ then: 'open' });
+      expect(await restoreKeepingStricter(h)).toEqual({ atPoint: 'open' });
       expect(await modeNow(h)).toBe('strict');
     },
     RUN_CASE_MS,
@@ -437,7 +437,7 @@ describe('a replay hook that keeps the stricter of what is in force and what was
     async () => {
       expect(await byBeginTime(i)).toEqual(['open', 'strict']);
       expect(await modeNow(i)).toBe('strict');
-      expect(await restoreKeepingStricter(i)).toEqual({ then: 'open' });
+      expect(await restoreKeepingStricter(i)).toEqual({ atPoint: 'open' });
       expect(await modeNow(i)).toBe('strict');
     },
     RUN_CASE_MS,
@@ -453,7 +453,7 @@ describe('a replay hook that keeps the stricter of what is in force and what was
         ]),
       );
       expect(new Date(row?.at as string).getTime()).toBeLessThan(at.getTime());
-      expect(await restoreKeepingStricter(j)).toEqual({ then: 'open' });
+      expect(await restoreKeepingStricter(j)).toEqual({ atPoint: 'open' });
       expect(await modeNow(j)).toBe('strict');
     },
     RUN_CASE_MS,

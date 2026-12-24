@@ -3426,16 +3426,27 @@ never `failed` after its swap. `cancelRun` works until `staging` ends (`not_canc
 first page it clears the stages of the tenant's ended runs. The swap is one `commitChange` on the
 tenant's database as `erp_admin` with the staff member as actor (action
 `tenant.restore.applied`, `swap.ts`). In one transaction it: takes a lock of the run and stops if
-the run's applied entry already exists (a swap never runs twice); reads the live configuration
-version; calls `tenant_fn.restore_swap` (`RESTORE_SWAP_SQL`); runs the built-in replay step
-`config.republish` (the restored published configuration becomes a new version above the greatest
+the run's applied entry already exists (a swap never runs twice); takes the tenant's records lock
+exclusively (`LOCK_WRITERS`, the lock every write of an app role holds shared: writes under way
+commit first and are rewound, later ones wait for the swap); reads the live configuration version,
+the greatest `version` per table and what the replay hooks ask for in their step `before`; calls
+`tenant_fn.restore_swap` (`RESTORE_SWAP_SQL`); runs the built-in replay step
+`records.versions.raise` (`versions.ts`: every row of a swapped table with a column `version`
+outside its key gets one version, one above the greatest live before the swap, the greatest
+restored and the greatest an earlier swap gave, so no save based on a version read before the
+restore or its undo is accepted; the entry names it per table under `versions`, no history row is
+written); runs the built-in replay step `config.republish` (the restored published configuration becomes a new version above the greatest
 live one, so configuration version numbers, which caches key on, never go back); sets aside the
-tenant's unprocessed outbox events written after `at` (`processed_at = now()`, staff jobs
+tenant's unprocessed outbox events made after the restore point (`processed_at = now()`, staff jobs
 `job.staff.*` excepted; counts by topic and up to 10,000 ids go into the report); runs the
 registered replay hooks; and writes the audit entry with the per-table counts and `undoAt` (the
-second before the swap began). A throw anywhere rolls all of it back. After the commit the `auth`
+second before the swap had the records lock). A throw anywhere rolls all of it back. The restore
+point is the state of the snapshot, every change that had committed by then: a change that began
+before `at` and committed after it is undone whole. An event or an invitation is therefore after
+the point when its time is after `at` or the snapshot does not hold it (`point.ts`; the preview
+asks the same). After the commit the `auth`
 phase narrows the tenant's sign-in rows (members added after `at` removed, roles lowered, never
-widened unless `restoreRemovedAccess`; invitations after `at` deleted; every session of the
+widened unless `restoreRemovedAccess`; invitations made after the point deleted; every session of the
 tenant deleted; erased users and deleted accounts never re-added) in one platform transaction, and
 the `finishing` phase calls `rebuildPointers` of `@erp/jobs` for the roles `client` and `admin`,
 closes the snapshot and writes the closing audit rows. When the swap runs into the transaction

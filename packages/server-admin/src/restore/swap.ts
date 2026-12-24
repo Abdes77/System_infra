@@ -462,7 +462,12 @@ function swapChange(ctx: PhaseContext, known: readonly string[]): Change<SwapOut
         const info = ctx.manifest[t];
         if (info?.restore === 'counter') merge[t] = [...(info.columns ?? [])];
       }
-      const versioned = await versionedTables(q, replace, tx.storage.records);
+      // A `guard` table is the snapshot's already, and a raised row would refuse the undo.
+      const versioned = await versionedTables(
+        q,
+        replace.filter((t) => ctx.manifest[t]?.restore === 'restore'),
+        tx.storage.records,
+      );
       const held = await liveVersions(q, tx.tenantId, versioned, {
         kind: RUN_OBJECT,
         action: APPLIED_ACTION,
