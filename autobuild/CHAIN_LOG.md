@@ -409,3 +409,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 00:06 UTC: 181 LANDED: main 0f71ee659 (K1 191 s, floating promises refused, check:selftest 26 s, two unsteady tests).
 - 2026-12-24 00:07 UTC: repairs 4 started (claude/final-build-repairs-4-a): totals key, config.resolved, floating promises in product code, K1's old gaps, growth of erp_test, sideEffects, one sign-in answer. Orders read to 167.
 - 2026-12-24 00:10 UTC: TS7C parked at 9 of 20 (997e97f15; needs TS6B's head). Its place goes to the design of part 48 (claude/part-48-design).
+- 2026-12-24 00:10 UTC: check-in: 25 track sessions and the design of part 48 hold the places; orders read to 169; 166 at the head (ready, chain D), 168 next.
