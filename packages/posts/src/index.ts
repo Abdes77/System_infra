@@ -3,7 +3,6 @@
 // star export.
 //
 // Still to come, each with its step of track TPO9:
-//   S05   POST_KINDS, checkPostKind
 //   S06b  checkPost
 //   S07   slotsBetween, slotRoom
 //   S08   the entries ./stand-in and ./stand-in/contract
@@ -28,6 +27,7 @@ export {
   type ShapeWishes,
 } from './doc.ts';
 export { partsOf, shapesFor } from './files.ts';
+export { checkPostKind, POST_KINDS } from './kinds.ts';
 export { NO_ACCOUNT_FACTS, NOTHING_PREPARED, OUR_LIMITS } from './limits.ts';
 export type { PlanDoc, PlanEntry } from './plan.ts';
 export { rulesOf } from './rules/index.ts';

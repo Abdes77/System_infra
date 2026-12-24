@@ -10,7 +10,8 @@ import tiktok from './tiktok.json' with { type: 'json' };
 import x from './x.json' with { type: 'json' };
 import youtube from './youtube.json' with { type: 'json' };
 
-function freeze<T>(value: T): T {
+/** `value` itself, frozen at every depth. */
+export function freeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null) {
     for (const one of Object.values(value)) freeze(one);
     Object.freeze(value);

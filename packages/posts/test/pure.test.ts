@@ -42,6 +42,7 @@ const REFUSED = new Set([
 /** The packages a file of `src` may import, by its path from the package. */
 const PACKAGES: Readonly<Record<string, readonly string[]>> = {
   'src/finders.ts': ['tlds'],
+  'src/kinds.ts': ['zod'],
   'src/rules/schema.ts': ['zod'],
   'src/text.ts': ['emoji-regex'],
 };

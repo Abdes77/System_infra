@@ -4,7 +4,16 @@
   "started_at": "2026-12-24T01:27:07Z",
   "runner": "016VpDmowL4gkDZHE2bNcUpj",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TPO9S05",
+    "phase": "review",
+    "attempt": 1,
+    "base": "6bd372011fae1457dc3a8b14456f49882b1ed911",
+    "issued": false,
+    "issued_at": "2026-12-24T03:57:51Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TPO9S01": {
       "status": "done",
@@ -48,7 +57,7 @@
     },
     "TPO9S05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TPO9S06a": {
       "status": "todo",
