@@ -33,6 +33,7 @@ import {
 } from './form.ts';
 import { isPartRight, judgeFile, judgePost } from './judge.ts';
 import { type Call, opOf, type PartCall, readCall } from './read.ts';
+import type { Refusal } from './refusals.ts';
 import { placesIn } from './words.ts';
 
 export interface PretendedAccount {
@@ -219,7 +220,7 @@ const DEFAULT_ACCOUNT: PretendedAccount = {
 };
 
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
-const later = (code: string, ms: number): Said => ({
+const later = (code: Refusal, ms: number): Said => ({
   ...no(429, code),
   headers: { 'retry-after': `${Math.max(1, Math.ceil(ms / 1_000))}` },
 });

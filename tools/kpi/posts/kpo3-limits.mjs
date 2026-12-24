@@ -9,6 +9,7 @@ import {
   goodOptions,
   goodPicture,
   goodVideo,
+  LINKS,
   NETWORKS,
   newCase,
   OUR_LIMITS,
@@ -451,7 +452,10 @@ export const RULES = {
       const key = pick(next, [...Object.keys(options), 'other']);
       if (at === 1 && chance(next, 0.5)) delete options[key];
       else if (at === 1) options[key] = pick(next, ['', ' ', 'other', 'constructor', '2027-02-30']);
-      withWords(next, kase, network, { options });
+      // Where an answer asks something of the link, half of the documents have one.
+      const isAsked = rules.choices.some((one) => one.link);
+      const link = isAsked && chance(next, 0.5) ? pick(next, LINKS) : null;
+      withWords(next, kase, network, { options, link });
     },
   },
 };

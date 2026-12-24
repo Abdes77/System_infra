@@ -43,13 +43,18 @@ const video = z.strictObject({
   by: z.enum(['address', 'bytes']),
 });
 
+const answers = z.strictObject({ key: z.string().min(1), is: z.array(z.string().min(1)).min(1) });
 const choice = z.strictObject({
   key: z.string().min(1),
   type: z.enum(['one', 'text', 'date', 'address']),
   of: z.array(z.string().min(1)),
   max: some(count),
   required: bool,
-  when: some(z.strictObject({ key: z.string().min(1), is: z.array(z.string().min(1)).min(1) })),
+  when: some(answers),
+  unless: answers.optional(),
+  link: z
+    .strictObject({ needs: z.array(z.string().min(1)), bars: z.array(z.string().min(1)) })
+    .optional(),
 });
 
 const source = z
@@ -148,6 +153,13 @@ function namedPaths(input: Bag): string[] {
     const way = at(input, path);
     // `file` is what we do anyway: the mark inside the file.
     if (way !== undefined && way !== 'file') needed.push(path);
+  }
+  // What a choice takes away from a post, or asks of its link.
+  const choices = Array.isArray(input.choices) ? input.choices : [];
+  for (const [i, one] of choices.entries()) {
+    for (const key of ['unless', 'link']) {
+      if (isBag(one) && one[key] !== undefined) needed.push(`choices.${i}.${key}`);
+    }
   }
   return needed;
 }

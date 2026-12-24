@@ -5,10 +5,11 @@ import { OUR_LIMITS } from '../limits.ts';
 import type { ChannelRules, PartRules, PictureRules, PostChoice, VideoRules } from '../rules.ts';
 import { isDay } from '../time.ts';
 import { type FileNumbers, formOfKinds, type PostBody, partSize } from './form.ts';
+import type { Refusal } from './refusals.ts';
 import { hasPhone, isEmpty, isWellFormed, lengthOf, marksIn } from './words.ts';
 
 /** The code of the first `[wrong, code]` that is wrong, else null. */
-const firstOf = (tests: readonly (readonly [boolean, string])[]): string | null =>
+const firstOf = (tests: readonly (readonly [boolean, Refusal])[]): Refusal | null =>
   tests.find(([isWrong]) => isWrong)?.[1] ?? null;
 const above = (n: number, most: number | null) => most !== null && n > most;
 const below = (n: number, least: number | null) => least !== null && n < least;
@@ -23,7 +24,7 @@ const isAddress = (text: string) => {
   }
 };
 
-function judgePicture(file: FileNumbers, rules: PictureRules): string | null {
+function judgePicture(file: FileNumbers, rules: PictureRules): Refusal | null {
   const { width, height, bytes } = file;
   const ratio = width / height;
   return firstOf([
@@ -39,7 +40,7 @@ function judgePicture(file: FileNumbers, rules: PictureRules): string | null {
   ]);
 }
 
-function judgeVideo(file: FileNumbers, rules: VideoRules, facts: AccountFacts): string | null {
+function judgeVideo(file: FileNumbers, rules: VideoRules, facts: AccountFacts): Refusal | null {
   const { width, height, bytes, seconds, codec } = file;
   const longest = facts.videoSecondsTo ?? rules.secondsTo;
   const isTimed = rules.secondsFrom !== null || longest !== null;
@@ -65,7 +66,7 @@ export function judgeFile(
   file: FileNumbers,
   rules: ChannelRules,
   facts: AccountFacts,
-): string | null {
+): Refusal | null {
   const own = file.kind === 'picture' ? rules.pictures : rules.video;
   if (own === null) return 'file_kind';
   const { width, height, bytes, seconds } = file;
@@ -90,7 +91,7 @@ function judgeFiles(
   files: readonly FileNumbers[],
   rules: ChannelRules,
   facts: AccountFacts,
-): string | null {
+): Refusal | null {
   const [first] = files;
   if (first === undefined) return rules.mediaNeeded ? 'file_missing' : null;
   for (const file of files) {
@@ -111,7 +112,7 @@ function judgeFiles(
   ]);
 }
 
-function judgeAnswer(choice: PostChoice, answer: string, facts: AccountFacts): string | null {
+function judgeAnswer(choice: PostChoice, answer: string, facts: AccountFacts): Refusal | null {
   const allowed = Object.hasOwn(facts.options, choice.key) ? facts.options[choice.key] : undefined;
   const isRight = {
     one: () => choice.of.includes(answer),
@@ -126,13 +127,16 @@ function judgeAnswer(choice: PostChoice, answer: string, facts: AccountFacts): s
 }
 
 function judgeChoices(
-  options: Readonly<Record<string, string>>,
+  { options, link }: PostBody,
   rules: ChannelRules,
   facts: AccountFacts,
-): string | null {
+): Refusal | null {
+  const isLinked = link !== null;
   const answerOf = (key: string) => (Object.hasOwn(options, key) ? options[key] : undefined);
+  const isGiven = ({ key, is }: { key: string; is: readonly string[] }) =>
+    is.includes(answerOf(key) ?? '');
   const asked = rules.choices.filter(
-    ({ when }) => when === null || when.is.includes(answerOf(when.key) ?? ''),
+    ({ when, unless }) => (when === null || isGiven(when)) && !(unless && isGiven(unless)),
   );
   if (Object.keys(options).some((key) => !asked.some((one) => one.key === key))) {
     return 'choice_unknown';
@@ -143,7 +147,13 @@ function judgeChoices(
     const wrong = answer === undefined ? null : judgeAnswer(choice, answer, facts);
     if (isMissing || wrong !== null) return wrong ?? 'choice_missing';
   }
-  return null;
+  // The address stands in the button: `call` has no place for one, the others are nothing without.
+  const has = (what: 'needs' | 'bars') =>
+    asked.some(({ key, link }) => link?.[what].includes(answerOf(key) ?? '') ?? false);
+  return firstOf([
+    [isLinked && has('bars'), 'link_not_taken'],
+    [!isLinked && has('needs'), 'link_missing'],
+  ]);
 }
 
 /** Why this post is not taken, or null. `files`: all of it, also those uploaded before. */
@@ -152,7 +162,7 @@ export function judgePost(
   files: readonly FileNumbers[],
   rules: ChannelRules,
   facts: AccountFacts,
-): string | null {
+): Refusal | null {
   const { text, title, link } = post;
   const wrongFiles = judgeFiles(files, rules, facts);
   if (wrongFiles !== null) return wrongFiles;
@@ -185,7 +195,7 @@ export function judgePost(
   if (rules.title !== null && title !== null) {
     if (lengthOf(title, rules.title.count) > rules.title.max) return 'title_too_long';
   }
-  return judgeChoices(post.options, rules, facts);
+  return judgeChoices(post, rules, facts);
 }
 
 /** Whether a new part from `from` to `to` is cut as the rules say. `first`: the size of the first one. */

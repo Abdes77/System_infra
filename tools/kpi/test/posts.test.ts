@@ -245,6 +245,41 @@ describe('a run', () => {
     expect(findPlant(none, 7)).toMatchObject({ found: false, documents: 500 });
   });
 
+  it('finds a network that wants a link with every button, and one that takes none', () => {
+    const found = ['needs', 'bars'].map((way) =>
+      findPlant(
+        plantsOf().find(({ name }: Plant) => name === `google_business:choices.link.${way}`),
+        7,
+      ),
+    );
+    expect(found).toMatchObject([
+      { found: true, code: 'link_missing' },
+      { found: true, code: 'link_not_taken' },
+    ]);
+  });
+
+  it('has posts at Google with each button, with and without a link, and offers without either', () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 300; i += 1) {
+      for (const { network, sent } of judgeCase(documentAt(7, i)).pairs) {
+        if (network !== 'google_business' || sent?.refused !== null) continue;
+        const { link, options } = sent.plan;
+        const kind = options.topic === 'offer' ? 'offer' : 'post';
+        seen.add(
+          `${kind}, ${options.button ?? 'no button'}, ${link === null ? 'no link' : 'link'}`,
+        );
+      }
+    }
+    expect([...seen].sort()).toEqual([
+      'offer, no button, no link',
+      'post, book, link',
+      'post, call, no link',
+      'post, learn_more, link',
+      'post, no button, link',
+      'post, no button, no link',
+    ]);
+  });
+
   it('counts a post that the network refuses, with its code', () => {
     const plant = plantsOf().find(({ name }: Plant) => name === 'x:choices');
     const kase = Array.from({ length: 50 }, (_, i) => documentAt(7, i)).find(

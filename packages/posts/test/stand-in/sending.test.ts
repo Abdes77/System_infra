@@ -22,9 +22,11 @@ const fresh = (network: Network, options: PretendedOptions = {}) =>
   createPretendedNetwork(rulesOf(network), options);
 const token = 'token-1';
 
+const accounts = ['page-1', 'page-2', 'page-3'].map((externalId) => ({ ...ACCOUNT, externalId }));
 const stageOf = (network: Network, options: PretendedOptions) => () => ({
   wire: pretendedWire(network),
-  network: fresh(network, options),
+  network: fresh(network, { accounts, ...options }),
+  accounts: accounts.map((one) => one.externalId),
   account: 'page-1',
   token,
   plan: (form: Parameters<typeof planOf>[1]) => planOf(network, form),

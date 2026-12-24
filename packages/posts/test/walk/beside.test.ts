@@ -13,7 +13,7 @@ import {
   type Network,
   type PostKind,
 } from '../../src/rules.ts';
-import type { WireRequest } from '../../src/wire.ts';
+import type { SendPlan, WireRequest } from '../../src/wire.ts';
 import { linkedinBeside, metaBeside, tiktokFacts } from './beside.ts';
 import type { Sample } from './frame.ts';
 import { google } from './google.ts';
@@ -316,6 +316,34 @@ describe('a request', () => {
     expect(body({ button: 'call' })).toMatchObject({
       topicType: 'STANDARD',
       callToAction: { actionType: 'CALL' },
+    });
+  });
+
+  it('to Google never drops a link or a button: what does not go together is not sent', () => {
+    const link = { url: 'https://ours.example/a', title: null };
+    const sent = (more: Partial<SendPlan>) => () =>
+      bodyOf(google.publish(planOf('locations/2', more), done, 'k')).callToAction;
+    const url = link.url;
+    expect(sent({ link })()).toEqual({ actionType: 'LEARN_MORE', url });
+    expect(sent({ link, options: { button: 'book' } })()).toEqual({ actionType: 'BOOK', url });
+    expect(sent({ options: { button: 'call' } })()).toEqual({ actionType: 'CALL' });
+    expect(sent({})()).toBeUndefined();
+    expect(sent({ link, options: { button: 'call' } })).toThrow(TypeError);
+    expect(sent({ options: { button: 'book' } })).toThrow(TypeError);
+    expect(sent({ options: { button: 'learn_more' } })).toThrow(TypeError);
+    expect(sent({ link, options: { topic: 'offer' } })).toThrow(TypeError);
+    expect(sent({ options: { topic: 'offer', button: 'call' } })).toThrow(TypeError);
+  });
+
+  it('to Google is known again by the address of an offer', () => {
+    const post = {
+      name: 'accounts/1/locations/2/localPosts/3',
+      state: 'LIVE',
+      offer: { redeemOnlineUrl: 'https://ours.example/b?utm_campaign=abc' },
+    };
+    const said = google.readLook(json(200, { localPosts: [post] }), planOf('l'), done, null);
+    expect(said).toMatchObject({
+      value: { posts: [{ link: 'https://ours.example/b?utm_campaign=abc' }] },
     });
   });
 });

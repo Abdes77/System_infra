@@ -2,13 +2,19 @@
 // and repeats answers. Plain functions that throw an Error, so that any test library can run them. Our own
 // tests run them with the pretended wires; a wire track writes `handle`, `fault` and `standing` for the real
 // form of its network and runs the same ones, and `comment`, `removeComment`, `noticeOf` and `setFigures`
-// where its wire has comments or figures. What stands beside the sending is in `contract-beside.ts`.
+// where its wire has comments or figures. `standing` has to tell the link, the files with our `mediaId`s
+// and, at Google, the answers of an offer as they arrived: a case compares them with what was sent
+// (`contract-whole.ts`). A list has to begin a second page after at most 120 items. `accounts` of the stage
+// is optional: only the case that follows the pages of accounts is left out without it. No code of an error
+// may hold a word of an answer (`codes.ts`). What stands beside the sending is in `contract-beside.ts`.
 import { NOTHING_PREPARED } from '../limits.ts';
 import { rulesOf } from '../rules/index.ts';
 import type { PostForm } from '../rules.ts';
 import { instantOf } from '../time.ts';
 import type { WireAnswer, WireResponse } from '../wire.ts';
+import { strangeAnswers, watched } from './codes.ts';
 import { besideCases } from './contract-beside.ts';
+import { wholeCases } from './contract-whole.ts';
 import type { FaultKind } from './network.ts';
 import {
   DAY,
@@ -22,6 +28,7 @@ import {
   Sending,
   STRANGE,
   type Stage,
+  UNREADABLE,
   type WireCase,
 } from './sending.ts';
 
@@ -104,7 +111,13 @@ function deadToken(stage: WireStage, form: PostForm): void {
   one.stands(0, 'after a dead token');
 }
 
-function strangeAnswers(stage: WireStage, form: PostForm): void {
+/** None of `strange` is believed, at any call; `empty`: those that `errorOf` alone may take for a success. */
+function believesNone(
+  stage: WireStage,
+  form: PostForm,
+  strange: readonly WireResponse[],
+  empty: readonly WireResponse[] = [],
+): void {
   const { wire } = stage;
   const one = new Sending(stage, form);
   const isUnclear = (what: string, r: WireResponse, said: WireAnswer<unknown>) => {
@@ -112,16 +125,47 @@ function strangeAnswers(stage: WireStage, form: PostForm): void {
     must(!said.ok && said.error.class === 'unclear', `${name}: ${JSON.stringify(said)}`);
   };
   if (one.next() !== null) {
-    for (const r of STRANGE) {
+    for (const r of strange) {
       isUnclear('before the sending', r, wire.readPrepare(r, one.plan, one.done));
     }
   }
   one.prepare();
-  for (const r of STRANGE) must(wire.errorOf(r)?.class === 'unclear', `errorOf of ${r.status}`);
-  for (const r of [...STRANGE, ...EMPTY]) {
+  for (const r of strange) {
+    const kind = wire.errorOf(r)?.class;
+    const name = `errorOf, status ${r.status} with ${r.body.length} bytes`;
+    must(kind === 'unclear', `${name}: ${kind}`);
+  }
+  for (const r of [...strange, ...empty]) {
     isUnclear('the sending', r, one.readSent(r));
     isUnclear('a look', r, wire.readLook(r, one.plan, one.done, null));
   }
+}
+
+/** Every reader of the sending meets a token and strange words; the wire is watched (`codes.ts`). */
+function keepsQuiet(stage: WireStage, form: PostForm): void {
+  const { wire, network, token } = stage;
+  const one = new Sending(stage, form);
+  network.fault({ kind: 'rate', op: 'publish' });
+  const all = (real: readonly WireResponse[], read: (r: WireResponse) => unknown) => {
+    for (const r of strangeAnswers(token, real)) read(r);
+  };
+  one.prepare(undefined, undefined, (real) =>
+    all([real], (r) => wire.readPrepare(r, one.plan, one.done)),
+  );
+  // The network's own ways to say no, and its yes.
+  const publish = () => wire.publish(one.plan, one.done, one.key);
+  const sent = [one.ask(publish()), one.ask(publish(), 'no-such-token'), one.send()].flatMap(
+    ([first]) => first?.response ?? [],
+  );
+  all(sent, (r) => {
+    wire.errorOf(r);
+    one.readSent(r);
+    wire.readLook(r, one.plan, one.done, null);
+  });
+  one.pass(HOUR);
+  const [seen] = one.ask(wire.look(one.plan, one.done, null));
+  must(seen !== undefined, 'no answer to a look');
+  all([seen.response], (r) => wire.readLook(r, one.plan, one.done, null));
 }
 
 /** The forms a network takes. */
@@ -134,9 +178,10 @@ function formsOf({ wire }: WireStage): PostForm[] {
   return forms;
 }
 
-/** The cases every wire has to pass, for each form its network takes. `stage` makes a fresh one each time. */
-export function wireCases(stage: () => WireStage): readonly WireCase[] {
+/** The cases every wire has to pass, for each form its network takes. `made` makes a fresh stage each time. */
+export function wireCases(made: () => WireStage): readonly WireCase[] {
   const cases: WireCase[] = [];
+  const stage = () => watched(made());
   const first = stage();
   const add = (form: PostForm, name: string, run: () => void) =>
     cases.push({ name: `${form}: ${name}`, run });
@@ -153,7 +198,12 @@ export function wireCases(stage: () => WireStage): readonly WireCase[] {
       add(form, 'the same sending twice', () => sentAgain(stage(), form));
     }
     add(form, 'a dead token', () => deadToken(stage(), form));
-    add(form, 'answers that say nothing', () => strangeAnswers(stage(), form));
+    add(form, 'answers that say nothing', () => believesNone(stage(), form, STRANGE, EMPTY));
+    add(form, 'a 401, 404 or 429 that cannot be read', () =>
+      believesNone(stage(), form, UNREADABLE),
+    );
+    add(form, 'no code holds a token or a word of the answer', () => keepsQuiet(stage(), form));
+    cases.push(...wholeCases(stage, form, form === formsOf(first)[0]));
   }
   const [form] = formsOf(first);
   if (form !== undefined) cases.push(...besideCases(stage, form));

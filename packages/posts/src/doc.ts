@@ -108,7 +108,7 @@ export interface FitResult {
 }
 /**
  * The twenty of design 7.1, and `malformed` (not a document), `empty` (nothing to post) and
- * `link_missing` (the link belongs into the text and is not there).
+ * `link_missing` (the link belongs into the text and is not there, or a button has none).
  */
 export const POST_ISSUE_CODES = [
   'too_long',
