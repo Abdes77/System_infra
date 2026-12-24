@@ -450,6 +450,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 8. Pull request 135, TLFR, chain e. Deploy: nothing
 9. Pull request 139, TADW, chain e. Deploy: nothing
 10. Pull request 138, T20C, chain e. Deploy: nothing
+11. Pull request 124, TADG, chain e. Deploy: nothing
 
 ## Who builds what
 
