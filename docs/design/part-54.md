@@ -1,6 +1,6 @@
 # Part 54: service, work orders and staff time
 
-Design of 23 December 2026 (chain D). What the owner wants is `docs/REQUIREMENTS.md` section 24; it wins over this page. The tracks are `autobuild/tracks/part-54.json`, their specs `autobuild/specs/TWRK<n>/SPEC.md`. Requirement ids are `Q54.<n>`, KPI ids `KWRK<n>`, migrations 5400 to 5499. Facts about code are of `d57681e5`; code on a branch is named with its branch.
+Design of 23 December 2026 (chain D), fitted on 24 December to the final design of part 48 (`d412a6926`), part 50 (`e724335c2`), parts 49, 53, 55 and 57 (`91442ed28`) and to the rule that a screen is built with its feature. What the owner wants is `docs/REQUIREMENTS.md` section 24; it wins over this page. The tracks are `autobuild/tracks/part-54.json`, their specs `autobuild/specs/TWRK<n>/SPEC.md`. Requirement ids are `Q54.<n>`, KPI ids `KWRK<n>`, migrations 5400 to 5499. Facts about code are of main `d156b873f`; code on a branch is named with its branch.
 
 ## 1. In plain words
 
@@ -8,7 +8,7 @@ Design of 23 December 2026 (chain D). What the owner wants is `docs/REQUIREMENTS
 
 **For an admin.** Everything is off until the company's plan has it. The admin sets the kinds of jobs, the rates, ready-made jobs, working hours and days off, who may see prices, costs and other people's time, and who approves time and leave. The module works without the sales modules: a cleaning company, an installer or an office repair service uses it with no unit at all.
 
-**For the owner's staff.** Staff put the module's features into plans, as with every feature. One new page in the admin app stops a feature for every company at once, and starts it again, without a new version of the app. Staff never see the messages, times or jobs of a company outside the recorded support access that exists today, and private messages not even then.
+**For the owner's staff.** Staff put the module's features into plans, as with every feature. They can stop the module for every company at once on the page part 49 builds (`/operations/stops`, track TBUY6). Staff never see the messages, times or jobs of a company outside the recorded support access that exists today, and private messages not even then.
 
 Two companies as a test of every decision here: a **boat yard** that sells boats and repairs its own and its customers' boats; and an **installer of heating systems** that sells no units.
 
@@ -16,26 +16,30 @@ Two companies as a test of every decision here: a **boat yard** that sells boats
 
 | Needed | Exists today | What this part does with it |
 | --- | --- | --- |
-| Records with fields, rights, history, files, numbers | `packages/records/src/contract.ts` (17 field types), `autoNumber`, `onDelete`, `record_versions` | Orders, lines, slots, templates and rates are record types. No second store |
-| Real tables for busy record types | T15D on `claude/final-build-t15d`: `packages/records/src/model/typed-tables.ts`, system columns, `mapAll` | Eight tables use it. Its `document` flag is not used: it knows only draft and posted |
+| Records with fields, rights, history, files, numbers | `packages/records/src/contract.ts` (18 field types), `autoNumber`, `onDelete`, `record_versions` | Orders, lines, slots, ready-made jobs and rates are record types. No second store |
+| Real tables for busy record types | T15D on `claude/final-build-t15d`: `packages/records/src/model/typed-tables.ts`, system columns, `mapAll` | Seven tables use it. Its `document` flag is not used: it knows only draft and posted |
+| A module's record types in a workspace | Part 48, D1 and 10.3: a pinned layer per module | `templates/modules/work/` |
 | One write with audit row and outbox entry | `commitChange`, `packages/db/src/write-path.ts` | Every write |
 | Hiding prices and costs | Tags of a field and `tags: hidden` in a role (`docs/contracts/permissions.md` 1.3) | Tags `price` and `cost` on the fields. No code of ours hides anything |
+| Fine rights | Named actions (`docs/HOWTO.md`, "Add a named action") | All our rights beyond read and change. A module's role has no `grants` (part 48, D5) |
 | Working hours, days off, free time, time zones | `packages/scheduling/src/{hours,slots,time}.ts` | Used per person instead of per company |
-| Appointments of the company | `packages/server/src/schedule/holds.ts`: one calendar per company, no person | Not touched. TSCH2 keeps it so |
-| Calendar on the screen | `packages/blocks/src/blocks/calendar/`: month, week, agenda, moving entries | Shows slots as they are records. A view with a column per person is a later screen |
+| Appointments of the company | `packages/server/src/schedule/holds.ts`: one calendar per company, no person | Not touched |
+| Lists, boards, forms, tabs on the screen | `packages/blocks/src/blocks/{list,board,form,detail,tabs}` | Lists and forms as they are. The board writes a field by `updateRecord`; the state of an order is not a field a person writes, so our board is a block of its own made of the same parts |
+| Panels of other modules | Part 48, 10.5: `registerRecordPanel`, block `module_panels` (TIP14) | The order's page has the block with the place `work_order`; our panels stand on `unit`, `customer`, `person` and `invoice` |
 | Comments, mentions, replies on a record | `packages/server/src/comments/`, feature `records.comments` | Talk about one job stays there. `parseMentions` is reused in messages |
 | Notices, e-mail digests, push | `packages/server/src/notifications/` | New kinds are defined, nothing else |
 | Live updates | Change feed with a subject per user, `packages/runtime/src/data/feed.ts` | Messages use it |
-| Files with virus check | `tenant.file_objects`, 25 MB, links of 60 seconds | Photos, files in messages |
+| Files with virus check | `tenant.file_objects`, 25 MB, links of 60 seconds | Photos; files in messages through part 50's `takeFiles` (TPREP1S07) |
 | PDF | `renderDocumentPdf`, `packages/server/src/print/render.ts` | Estimate, job sheet, service report |
+| Checklists, links for people without an account | Part 50: TPREP1, TPREP4 | Used, never copied (5.2) |
 | Amounts and tax | `packages/money`, `packages/tax` (`lineNet`, `calculateDocument`) | Estimate totals. No tax rate is typed |
-| Invoices, stock, ledger | T15I, T16C, T17S, T18A (being built or planned) | Called, never copied |
+| Invoices, stock, ledger | T15I, TFIN13, T16C, T17S, T18A, TFIN12 (being built or planned) | Called, never copied. **This part writes nothing into the ledger** (D16) |
 | Settings of a module | `packages/server/src/settings-module/modules.ts` | One module `work`, one `messages` |
-| Working without a connection | T21A to T21C: creating and changing records can wait in a queue | Notes, tasks and photos work offline. Start and stop do not; they accept an earlier time instead |
+| Working without a connection | T21A to T21C: creating and changing records can wait in a queue; files cannot | Notes and ticks on lines work offline. Photos on an order do not (photos in a checklist will, with TPREP6). Start and stop do not; they accept an earlier time instead |
 
 **Messages between staff (TWRK6), said plainly.**
 
-- *What the platform has.* You can write under a record, answer, mention a colleague and attach nothing. The colleague gets a notice. There is an inbox for customers. There is a conversation with the AI for one person.
+- *What the platform has.* You can write under a record, answer, mention a colleague. The colleague gets a notice. There is an inbox for customers. There is a conversation with the AI for one person.
 - *What the plan asks (B 02.08).* Direct and group messages, with files, mentions and links to records; a mention opens the right thing; a file someone may not see stays closed.
 - *What is missing.* A conversation that belongs to people instead of to a record, and files in it.
 - *The smallest thing that closes it.* Three tables (conversation, members, messages) and eight procedures. Mentions, notices, files, record names and live updates are the ones that exist. A message to a shared mailbox is left out: that is what the customer inbox and mentions of a group on a record already do.
@@ -44,27 +48,31 @@ Two companies as a test of every decision here: a **boat yard** that sells boats
 
 | # | Choice | Reason | Rejected |
 | --- | --- | --- | --- |
-| D1 | **Ten tracks instead of six.** The report and the answer by link leave TWRK2 (now TWRK7); recording time leaves TWRK3 (TWRK8); suppliers' catalogues leave TWRK4 (TWRK9); reminders leave TWRK5 (TWRK10) | Each piece that waits for another part no longer holds up what does not. TWRK2 needed three foreign tracks, now one; TWRK4 no longer needs TRNT4. No track is longer than 13 steps | Keeping six tracks: the first estimate could not be created before inspection, e-signature and stock places exist |
+| D1 | **Eleven tracks instead of six.** The report and the answer by link leave TWRK2 (now TWRK7); recording time leaves TWRK3 (TWRK8); suppliers' catalogues leave TWRK4 (TWRK9); reminders leave TWRK5 (TWRK10), and so do loans (TWRK11) | Each piece that waits for another part no longer holds up what does not. Costs on own units wait for part 50, loans for part 52: neither waits for the other now | Keeping six: the first estimate could not be created before inspection, e-signature and stock places exist |
 | D2 | A work order is a record on a typed table | Rights, history, lists, export, offline, the assistant and each user's own fields come for free. Large companies have millions of lines | Own tables with own screens: everything above built again |
 | D3 | **The state of an order is written by one procedure**, `work.orders.move`; the field is a system column | Finishing books costs, moves a stage and plans a reminder. That must happen once and with a check | An ordinary field: every import, workflow or app could finish an order without the check |
 | D4 | One neutral list of eight states. A pack changes the words, never the list | Reports, reminders and billing rely on them | States per company: every rule would have to be configured |
 | D5 | Work, parts, outside work and fees are lines of one table, with a kind | One estimate, one invoice, one total | A table per kind |
-| D6 | **A line knows its invoice.** Billing writes the invoice id into a system column under a lock on the order; a line with an invoice cannot be billed again or changed | It is the guard against billing twice, with no extra table. Every way to bill (also TFIN6) uses the same function | A table of billings beside the lines: a second truth |
+| D6 | **A line knows its invoice.** Billing writes the invoice id into a system column under a lock on the order; a line with an invoice cannot be billed again or changed | It is the guard against billing twice, with no extra table. Every way to bill (also TFIN9's) uses the same function | A table of billings beside the lines: a second truth |
 | D7 | "Closed" is not "billed". The money side is a second system column, `bill_state` | An internal job is closed and never billed. Part of a job can be billed first | One state for both |
 | D8 | An estimate is a numbered version with its own stored PDF. While it is open its lines cannot change; it must be withdrawn first | What the customer answers is what the customer saw | Copying the lines into the estimate: a second copy of record data with its own rights |
 | D9 | The answer is per line | A customer accepts the repair and declines the polish | Yes or no to everything |
-| D10 | Overlaps are shown, not forbidden. They are calculated each time the plan is read | Two short jobs beside each other are normal. A calculated flag is never out of date, whoever moved the slot and how | Refusing: planners would write wrong times. A stored flag: wrong after the first change made elsewhere |
+| D10 | Overlaps are shown, not forbidden. They are calculated each time the plan is read | Two short jobs beside each other are normal. A calculated flag is never out of date | Refusing: planners would write wrong times. A stored flag: wrong after the first change made elsewhere |
 | D11 | Everybody who plans sees that a person is away, and only the person and the approvers see why | A reason can be an illness, which is health data (GDPR article 9) | A note visible to planners |
 | D12 | A person's time can never be approved by the same person, nor their leave. A company of one can switch that off | Approved time costs money | Trust only |
 | D13 | Clocking in: a screen of the company shows a code that changes every 30 seconds; the person scans it with their own signed-in phone | No badge reader, no biometrics, no new way to sign in | Fingerprint or face (GDPR article 9); position of the phone |
-| D14 | The code proves that someone was near the screen in the last minute, nothing more. We say so | A photo sent to a friend works for up to 60 seconds. Position checks would be watching people | Claiming more |
+| D14 | The code proves that someone was near the screen in the last minute, nothing more. We say so | A photo sent to a friend works for up to 60 seconds | Claiming more |
 | D15 | A part taken out is one stock move with the job as its source. A return reverses exactly that move | Quantity and cost come back exactly, also after the average cost changed | A second move with today's cost |
-| D16 | The cost of an own unit is booked as a difference: what it should be now, less what is booked | Late time, a returned part or a job reopened need no special case, and running twice books nothing | One booking per event: every correction needs its own reversal |
-| D17 | Reminders are planned when a job is finished, one row per unit and rule. A later visit replaces the row | One reminder per visit needs no search through history (B 13.09) | A daily search over all jobs |
-| D18 | By default a reminder goes to staff. Sending to customers is a setting and asks TSAL7 first | Unwanted advertising is forbidden in many countries | Sending at once |
-| D19 | Messages have their own tables; they are not records | An admin can give themself any right on a record type. Then private messages would be open to every admin | A record type "conversation"; the customer inbox (its read marks are shared, it needs a channel and a lead) |
-| D20 | **A stop for all companies per feature** is built once, for every part: `platform.feature_stops` (TWRK6) | COORDINATION section 15 asks for it, and today no such switch exists; parts 41, 44, 47 and 58 each made their own | One more switch of our own |
-| D21 | Public holidays are entered or imported as days off | The library with the dates of all countries (`date-holidays`) is partly under CC BY-SA, which our licence rule does not allow | Taking the library |
+| D16 | **On an own unit this part books its own work and parts from stock, and nothing else.** Outside work, transport and fees reach the unit through the supplier's bill (TBUY5), the transport order (TPREP5) or by hand | Each cost has one owner, so it cannot be counted twice, by construction and not by an agreement about warnings. Part 53's TFIN12 books units in the ledger from supplier bills and proves its own balance; a second source on the same account would break that proof | Booking `outside` too and offering to replace it when the bill comes: three parts would have to find each other's entries |
+| D17 | **One entry per order and kind.** When the sum changes, the whole entry is taken back and a new one written, in one change. Only when its month is closed is the difference a second entry, dated today, and only when a person says so | `reverseUnitCost` copies the rate, so nothing is left in another currency (part 48, A48-54-5; part 50 does the same, its D30) | Booking every difference; an entry per hour worked |
+| D18 | **What follows from an order is remembered in rows and done by looking.** A row per order and follower says that something is to be done; the job reads the order as it is now and makes the world match (4.4) | Events may come late, twice or in another order; a job may be killed; the runner drops jobs of a feature that is off, and a restore drops waiting jobs. A row survives all of it, and a person can see what waits and why | One job per event with a key each: five ways to lose work, and each needs its own repair |
+| D19 | Reminders are planned when a job is finished, one row per unit and rule. A later visit replaces the row. By default staff are told; writing to customers is a setting and needs TSAL7 | One reminder per visit needs no search through history (B 13.09). Unwanted advertising is forbidden in many countries | A daily search over all jobs; sending at once |
+| D20 | Messages have their own tables; they are not records | An admin can give themself any right on a record type. Then private messages would be open to every admin | A record type "conversation"; the customer inbox |
+| D21 | Messages are never rewound by a restore (`keep`) | They are not the company's records. A restore of last week's records must not take away what people wrote since, nor bring back what they removed or what was erased | `restore` with a replay of every removal |
+| D22 | **The stop for all companies is part 49's** (`platform.module_stops`, TBUY6): keys `work` and `messages` | One switch, not two. This part's own `platform.feature_stops` is dropped | Building the same thing twice |
+| D23 | An internal order may stand on any unit; its cost goes on a unit only while the unit is ours | A free repair for a customer is an internal job on a customer's unit. Refusing it would also tell people whose the unit is | Refusing internal orders on units of others |
+| D24 | The cost of an hour is kept per legal entity, in that entity's currency | No exchange rate is needed for a cost, ever | One cost per person converted by the day's rate |
+| D25 | Public holidays are entered or imported as days off | The library with the dates of all countries (`date-holidays`) is partly under CC BY-SA, which our licence rule does not allow | Taking the library |
 
 ## 4. Data
 
@@ -75,30 +83,34 @@ Tenant tables start their primary key with `tenant_id`, are protected with `sele
 | 5400 | `tenant.rt_work_order` | typed, `mapAll` | see 4.1 | restore | TWRK1 |
 | 5401 | `tenant.rt_work_line` | typed, `mapAll` | see 4.2 | restore | TWRK1 |
 | 5402 | guard `tenant_fn.work_lock_guard` | trigger on both | see 4.3 | | TWRK1 |
-| 5410 | `tenant.rt_work_estimate` | typed, rows: system | order, version, state (`open`, `answered`, `withdrawn`, `replaced`, `expired`), valid until, total and currency, file and its SHA-256, answered at, by whom (text), how (`staff`, `link`, `signature`) | restore | TWRK2 |
-| 5420 | `tenant.work_people` | own | `user_id`, weekly hours (JSON of `packages/scheduling`), time zone, branch, capacity in percent, cost per hour and currency with "valid from" (list, at most 50), active | restore | TWRK3 |
-| 5421 | `tenant.rt_work_absence` | typed, rows: system | person, kind, from, to, state (`asked`, `approved`, `declined`, `cancelled`), note, decided by and at | restore | TWRK3 |
+| 5403 | `tenant.work_follow` | own | key `(tenant_id, order_id, follower)`; `wanted` and `done` (whole numbers), `state` (`waiting`, `done`, `stopped`), `reason` (a code), `wanted_at`, `next_at` | restore | TWRK1 |
+| 5404 | `tenant.work_erasures` | own | key `(tenant_id, kind, id)`; kind `order`, `estimate`, `report`, `reminder`, `loan`; `at` | **keep** | TWRK1 |
+| 5410 | `tenant.rt_work_estimate` | typed, rows: system | order, version, state (`open`, `answered`, `withdrawn`, `replaced`), valid until, total and currency, file and its SHA-256, answered at, by whom (text), how (`staff`, `link`, `signature`), comment | restore | TWRK2 |
+| 5420 | `tenant.work_people` | own | `user_id`, weekly hours (JSON of `packages/scheduling`), time zone, branch, capacity in percent, active | restore | TWRK3 |
+| 5421 | `tenant.work_people_costs` | own | key `(tenant_id, user_id, legal_entity_id, valid_from)`; cost per hour in the entity's currency | restore | TWRK3 |
+| 5422 | `tenant.rt_work_absence` | typed, rows: system | person, kind, from, to, state (`asked`, `approved`, `declined`, `cancelled`), note, decided by and at | restore | TWRK3 |
+| 5423 | column `slots` on `rt_work_order` | additive, `optional`, system | ids of at most 100 slots, for the worker's right (section 7) | | TWRK3 |
 | 5430 | `tenant.rt_work_time` | typed, rows: system | person, kind (`job`, `internal`, `attendance`), order, start, end, minutes, state (`running`, `draft`, `submitted`, `approved`, `declined`), entered later, note, cost, decided by and at | restore | TWRK8 |
 | 5431 | `tenant.work_stations` | own | name, branch, secret (32 bytes, sealed as connection secrets are), active | restore | TWRK8 |
-| 5440 | `tenant.rt_work_part` | typed, rows: system | line, product, warehouse, quantity, state (`held`, `taken`, `returned`, `released`), move id, reversal id, unit cost | restore | TWRK4 |
-| 5450 | `tenant.rt_unit_loan` | typed, rows: system | order, unit, to whom, out at, due at, back at, readings, rate per day, state (`out`, `back`, `cancelled`) | restore | TWRK5 |
-| 5451 | columns on `rt_work_order` | additive | `booked_work`, `booked_part`, `booked_outside` (minor units), `booked_count` | | TWRK5 |
-| 5460 | `tenant.staff_threads` | own | kind (`direct`, `group`), title, `direct_key`, `last_at` | restore | TWRK6 |
-| 5461 | `tenant.staff_thread_members` | own | thread, user, joined at, left at, read up to, muted | restore | TWRK6 |
-| 5462 | `tenant.staff_messages` | own | thread, author, text, files (ids, at most 10), at, removed at | restore | TWRK6 |
-| 5463 (platform) | `platform.feature_stops` | platform | `feature_key` primary key, reason, set by, at; `platform_api.feature_stops()` | outside | TWRK6 |
-| 5470 | `tenant.rt_work_report` | typed, rows: system | order, version, state (`draft`, `signed`), checklists, file and SHA-256, signed by, at, how | restore | TWRK7 |
+| 5440 | `tenant.rt_work_part` | typed, rows: system | line, product, warehouse, quantity, state (`held`, `taken`, `returned`, `released`), move id, reversal id, cost (money) | restore | TWRK4 |
+| 5450 | `tenant.work_unit_costs` | own | key `(tenant_id, order_id, kind, no)`; kind `work` or `part`; `no` is 1, and higher only for a difference booked in a later month; `round`, `cost_id` (part 48's entry that stands now, or empty), `amount`, `currency`, `holding_id`, `day` | restore | TWRK5 |
+| 5451 | column `holding` on `rt_work_order` | additive, `optional`, system | the holding that bears the cost (6.7) | | TWRK5 |
+| 5455 | `tenant.rt_unit_loan` | typed, rows: system | order, unit, to whom, out at, due at, back at, readings, rate per day, state (`out`, `back`, `cancelled`) | restore | TWRK11 |
+| 5460 | `tenant.staff_threads` | own | kind (`direct`, `group`), title, `direct_key`, founder, `last_at` | **keep** | TWRK6 |
+| 5461 | `tenant.staff_thread_members` | own | thread, user, joined at, left at, read up to, muted | **keep** | TWRK6 |
+| 5462 | `tenant.staff_messages` | own | thread, author, text, files (ids, at most 10), at, removed at | **keep** | TWRK6 |
+| 5470 | `tenant.rt_work_report` | typed, rows: system | order, version, state (`draft`, `signed`), checklist ids, file and SHA-256, signed by, at, how | restore | TWRK7 |
 | 5490 | `tenant.work_reminders` | own | rule, subject type and id, order, due on, state (`planned`, `told`, `sent`, `settled`, `replaced`, `refused`), next reading | restore | TWRK10 |
 
-**14 tenant tables and one platform table.** TWRK9 adds none: secrets of suppliers live where TIP7 keeps them. Numbers are given per track: TWRK1 5400 to 5409, TWRK2 5410 to 5419, TWRK3 5420 to 5429, TWRK8 5430 to 5439, TWRK4 5440 to 5449, TWRK5 5450 to 5459, TWRK6 5460 to 5469, TWRK7 5470 to 5479, TWRK9 5480 to 5489, TWRK10 5490 to 5499.
+**18 tenant tables, no platform table.** Numbers per track: TWRK1 5400 to 5409, TWRK2 5410 to 5419, TWRK3 5420 to 5429, TWRK8 5430 to 5439, TWRK4 5440 to 5449, TWRK5 5450 to 5454, TWRK11 5455 to 5459, TWRK6 5460 to 5469, TWRK7 5470 to 5479, TWRK9 5480 to 5489 (none used), TWRK10 5490 to 5499. No other design, spec or branch uses 54xx.
 
 Ordinary record types without a table of their own (JSON records): `work_job` (ready-made job) and `work_job_line`, `work_rate` (price per hour, with currency and branch), `work_slot` (planned time), `work_day_off` (date, branch, name), `work_advice` (recommendation), `work_reminder_rule`. They are small and changed by ordinary editing.
 
 ### 4.1 The order
 
-`number` (`WO-000001`), `title`, `kind` (`customer`, `internal`), `order_type` (choice with colours), `priority` (low, normal, high, urgent), `description`, `customer`, `contact`, `unit` (all three optional), `branch`, `legal_entity`, `responsible` (user), `planned_start`, `due_at`, `reading_in`, `reading_out`, `currency`, `photos`, `files`, origin (type and id).
+`number` (`WO-000001`), `title`, `kind` (`customer`, `internal`), `order_type` (choice with colours), `priority` (low, normal, high, urgent), `description`, `customer` (company), `contact` (person), `unit` (all three optional), `branch`, `legal_entity` (required, filled with the branch's), `responsible` (user), `planned_start`, `due_at`, `reading_in`, `reading_out`, `currency`, `photos`, `files`.
 
-System columns: `status`, `started_at`, `finished_at`, `bill_state` (`none`, `open`, `ready`, `part`, `billed`, `not_billed`), `closed_at`.
+System columns: `status`, `started_at`, `finished_at` (the latest finish), `first_finished_on` (day of the first finish, in the entity's zone), `closed_at`, `bill_state` (`none`, `open`, `ready`, `part`, `billed`, `not_billed`), `billed_on`, `billed_minutes`, `billed_net` (money, tag `price`), `origin_type`, `origin_id`, `origin_key` (unique per company where set). "Done, not billed" is the filter `status = done` and `bill_state` in `ready`, `part`.
 
 States and the only moves:
 
@@ -109,137 +121,191 @@ States and the only moves:
 | `in_progress` | `waiting_parts`, `waiting_approval`, `done`, `cancelled` |
 | `waiting_parts`, `waiting_approval` | `in_progress`, `cancelled` |
 | `done` | `in_progress` (reopen), `closed` |
-| `closed`, `cancelled` | none by a person. A fully credited invoice sets `closed` back to `done` (section 6.3) |
+| `closed` | `done` by a person with `finish`, only while no line has an invoice (an internal order closed too early); else by the billing follower alone (6.3) |
+| `cancelled` | none |
 
-An order of kind `internal` never reaches an invoice: `bill_state` stays `none` and every way to bill refuses with `internal_order` (B 13.02). `kind` cannot change once a line has an invoice, a part was taken or time was approved.
+**Cancelling** is refused while a part is taken (`parts_taken`), a clock runs (`time_running`), a line has an invoice (`line_billed`) or a loan is out (`loan_open`). In the same change it releases held parts, withdraws an open estimate and ends its links by the follower `links`. Approved time stays: it was worked. Its cost stays off a unit (6.7: a cancelled order bears nothing).
+
+An order of kind `internal` never reaches an invoice: `bill_state` stays `none` and every way to bill refuses with `internal_order` (B 13.02). `kind`, `legal_entity` and `unit` cannot change once a line has an invoice, a part was held or taken, time was recorded, a loan is out or a cost was booked (`order_in_use`); `currency` not once a line has a price (`has_prices`).
 
 ### 4.2 The line
 
-`order`, `position`, `kind` (`work`, `part`, `outside`, `fee`), `description`, `quantity`, `unit_label`, `unit_price` (money, may be empty), `discount_percent`, `tax_code`, `unit_cost` (money), `billable`, `product`, `planned_minutes`, `done` (tick), source (supplier key, reference, time of the latest update).
+`order`, `position`, `kind` (`work`, `part`, `outside`, `fee`), `description`, `quantity`, `unit_label`, `unit_price` (money, may be empty), `discount_percent`, `tax_code`, `unit_cost` (money), `billable`, `product`, `rate`, `planned_minutes`, `done` (tick), source (supplier key, reference, time of the latest update).
 
 System columns: `approval` (`none`, `asked`, `approved`, `declined`), `estimate`, `invoice`, `invoice_line`, `origin_line` (of a ready-made job).
 
-`below_cost` is a computed field: net price per unit less than unit cost. The store already hides a computed field from whoever may not see one of its inputs.
+`below_cost` is a computed field: net price per unit less than unit cost, empty when the two currencies differ. The store hides a computed field from whoever may not see one of its inputs (`docs/contracts/permissions.md` 1.4).
 
 **Unpriced** means: `billable` and `unit_price` empty. Zero is a price. An unpriced line stops billing with `unpriced_work` and the line's position, until it gets a price or `billable` is taken off (B 13.04).
 
 ### 4.3 What cannot be changed or removed
 
-The trigger `tenant_fn.work_lock_guard` refuses, for everybody but the system write path, with the refusal form of T15D's guards so that the store gives a readable answer:
+The trigger `tenant_fn.work_lock_guard` refuses, for everybody but the system write path and `erp_migrator` (which `restore_swap` and `purge_tenant` run as; `0250_records_storage_state.sql` is the pattern), with the refusal form of T15D's guards so that the store gives a readable answer:
 
-1. any change or removal of a line that has an invoice (`line_billed`), is in an open estimate (`estimate_open`) or was approved by the customer (`line_approved`; `work.lines.reopen` takes the approval back first, with an audit row);
-2. any change of an order that is closed (`order_closed`), and new lines on it;
-3. removal of an order that has or had an invoice, a taken part, approved time, a booked cost or a signed report (`order_in_use`). An order that must go is cancelled.
+1. any change or removal of a line that has an invoice (`line_billed`), is in an open estimate (`estimate_open`) or was approved by the customer (`line_approved`; `work.lines.reopen` takes the approval back first, with an audit row). The tick `done` and the `position` may change;
+2. any change of an order that is closed or cancelled (`order_closed`), and new, changed or removed lines on it;
+3. removal of an order that has or had an invoice, a held or taken part, any time, a booked cost, a loan or a signed report (`order_in_use`). An order that must go is cancelled.
 
-So deleting a draft invoice frees the lines and leaves the order (B 13.03).
+So deleting a draft invoice frees the lines and leaves the order (B 13.03). The trigger reads the state of the order under the row lock its own statement takes (`for share` on the order when a line is written), so a line cannot slip in while the order closes.
 
-## 5. What part 54 needs from part 48 (the unit record) and from parts 50, 52 and 55
+### 4.4 What follows from an order: `work_follow`
 
-Part 48 had no design when this was written (looked for on 23 December 2026: no branch for part 48 or a TIP track). So this section says what is assumed, so that each point can be answered yes or no. Points A48-1 to A48-8 are chain C's, word for word in `autobuild/designs/parts-49-53-55-57-common.md` on `claude/parts-49-53-55-57-design`; this part assumes the same, and adds its own as A48-54-n. Function names are proposals; the owning part may choose others.
+A **follower** is a small piece of code that makes one thing outside the order match the order: `billing` (6.3), `links`, `slots` (section 7), `own_costs` and `stage` (6.7), `reminders` (6.8). A module of this part registers it with `defineOrderFollower({ key, feature, run(tx, order) })` in `packages/server/src/work/follow.ts` (TWRK1S09).
 
-All calls go through **one file of ours**, `packages/server/src/work/ports.ts`: an interface per neighbour with a stand-in for tests. A different decision of a neighbour changes that file and nothing else, except where the last column says more.
+- **Wanting.** Whoever changes something a follower looks at calls `wantFollow(c, orderId, key)` in the same change: `wanted = wanted + 1`, `state = 'waiting'`, `next_at = now`, and one event `work.follow.wanted { orderId, follower }`.
+- **Doing.** The job `work.follow` first asks for the follower's feature and the stop `work`; off or stopped: it ends and the row keeps waiting. Then, in one change: lock the order; read the row; `done = wanted`: nothing to do; else run the follower on the order **as it is now**, write what it answers (`done = wanted`, or `stopped` with a reason) and commit. So eight copies of the job do the work once, and a killed one leaves the row waiting.
+- **A refusal** (a closed month, a unit nobody finds) is an answer: `stopped` with a code, shown on the order in words, with *Try again* (`work.follow.retry`). **A failure** (database, network) leaves the row waiting with `next_at` later: 1, 5, 30 minutes, then hourly.
+- **Finding what was missed.** The schedule `work.follow_sweep` runs hourly for companies that have `work.orders`: at most 500 rows with `state = 'waiting'` and `next_at` past, by a partial index. It is the one answer to a lost job, a feature that was off, a stop and a restore. A row whose change is older than 90 days when its feature comes on for the first time becomes `stopped`, `too_old`, so that switching a feature on books nothing about last year; *Try again* does it all the same.
+- `work.follow` and the handlers that only call `wantFollow` are defined with the feature `core`, because the runner marks a job of a feature that is off as done (`packages/jobs/src/run.ts`), and with `stop: 'work'` where TBUY6 is in `main`.
 
-`c` is a change that is already open: `{ tx: TenantWriteTx; db: TenantDb; schema: SchemaView; store: RecordStore; actor: Actor }`. A function that takes `c` writes in our transaction, so both writes happen or neither. A function that takes `ctx` only reads, with the rights of the person in `ctx`.
+### 4.5 When a person must be forgotten
 
-### 5.1 From part 48, for TWRK1, TWRK5, TWRK9 and TWRK10
+`registerPersonEraser({ key, erase(c, { subject, emails }) })` of `packages/server/src/privacy/erasers.ts` is part 50's (TPREP1S10); T12I will call it. If TWRK1S12 is built before it is in `main`, TWRK1S12 makes the file in exactly part 50's form.
 
-| Id | Assumed | Used for | If part 48 decides otherwise |
-| --- | --- | --- | --- |
-| A48-1, A48-3 | A unit is a record of the type with key `unit`, in the record store, with the normal rights. A customer's unit is also a `unit` | The field `unit` of a work order is an ordinary optional `reference` to that type | The field's target changes. A unit that is no record would cost a new field type and about 4 steps |
-| A48-2 | A unit has a class, identifiers, a title, a life-cycle state, a branch and usage readings | Shown on the order; the class picks templates and reminder rules | Missing members are left out of the match |
-| A48-4 | TIP3 books costs of a unit through one function | TWRK5 | see A48-54-5 |
-| A48-5, A48-6, A48-7 | A module has its own section of the pack with its own schema; words are catalog terms; feature keys decide | Section `work` (section 10 of this page) | The same content is read from another place |
-| **A48-54-1** | **How the record types of a module reach a workspace.** Today a workspace has one template (`PINS_MAX` = 1, `docs/contracts/configuration.md` 3.1), and a type on a typed table may come only from a template layer (T15D). Part 54 delivers its objects (types, fields, role rules, pages) once, as files with fixed ids in `templates/modules/work/objects/`. Part 48 says how they get into a workspace whose pack has the module `work` on: as a second pinned layer, or copied into each industry's template when it is published | Everything. It is also what "a service module without the sales modules" (B 13.01) rests on | The files stay as they are; only the way they are put in differs. **Without any answer TWRK1 cannot close**, because no workspace would have the types |
-| A48-54-2 | `findUnits(ctx, { identifier: string }): Promise<{ id: string; title: string; classKey: string \| null }[]>`: at most 10, only units the caller may read | Starting an order from an identifier | The platform's record search is used, which finds text fields only |
-| A48-54-3 | `unitHolder(ctx, unitId, at: Date): Promise<{ kind: 'own' } \| { kind: 'other'; ownerTypeId: string; ownerId: string } \| { kind: 'unknown' }>`, from the ownership periods | An internal order needs `own`; a customer order proposes the owner as customer | The person chooses the customer; the check of internal orders is lost |
-| A48-54-4 | `addUnitReading(c, { unitId, value: string, at: Date, source: { typeId, id } }): Promise<{ accepted: true; lowerThanLast: boolean }>`. Part 48 keeps the readings; a lower one is kept and marked, not refused. The measure (distance, hours, none) comes from the class | Reading at the start and end of an order, and of a loan | The reading stays on the order only, and reminders by usage are left out |
-| A48-54-5 | `addUnitCost(c, { unitId, kind: 'work' \| 'part' \| 'outside', amount: { minor: number; currency: string }, legalEntityId, date: string, source: { typeId, id }, key: string }): Promise<{ id: string; repeated: boolean }>`; a second call with the same `key` changes nothing; a negative amount takes a cost back. It never needs the person to have a right to see costs | TWRK5: own work and parts raise the unit's cost | Costs stay on the order, and part 57 adds them up from there |
-| A48-54-6 | Part 54 never writes a unit's life-cycle state. It only sends events and holds the unit through TSAL1 | | Nothing |
-| A48-54-7 | TIP7's registry takes one more purpose, `technical_data`; the pack names the supplier's key for it | TWRK9 | TWRK9 keeps a small registry of its own |
-
-**What changes if there is no unit record at all.** TWRK1 (but for two steps), TWRK2, TWRK3, TWRK4, TWRK6, TWRK7 and TWRK8 work without it: an order "without a unit" is a normal case (a cleaner, an installer, an office repair). Only TWRK5 has no meaning without units. TWRK9 looks up by a text instead, and TWRK10 reminds by customer.
-
-### 5.2 From part 50 (inspection and preparation)
-
-| Id | Assumed | Used by | If otherwise |
-| --- | --- | --- | --- |
-| A50-1 (TPREP1) | A checklist is a record that can hang on **any** record, not only on a unit: `startChecklist(c, { templateId, subject: { typeId, id } }): Promise<{ id }>`, `checklistOf(ctx, id): Promise<{ complete: boolean; version: number; sections: … } \| null>`, `lockChecklist(c, { id, by: { typeId, id } })`, after which nobody changes it | TWRK7: checks, readings and photos of the service report | TWRK7 can only report on orders with a unit |
-| A50-2 (TPREP2) | `finishStep(c, { subject: { typeId, id }, stepId, source: { typeId, id } }): Promise<{ moved: boolean }>`; the same `source` twice moves nothing the second time. A step of a process template may name a job template (`workTemplateId`) | TWRK5: a finished job moves the right stage once | TWRK5 sends the event, and part 50 listens |
-| A50-3 (TPREP4) | **One mechanism for links on which someone without an account does something**, open to other modules: `defineLinkAction({ key, feature, input, view(c), run(c, input) })` and `createActionLink(c, { action, subject, expiresAt }): Promise<{ url }>`. Token as T20D's: 32 random bytes, only the hash stored. A link has fixed actions and one subject | TWRK7: a customer answers an estimate. Also fits TSHO4 and TRNT3 | T20D's links only read (its KPI KP4 is "0 writes"). TWRK7 would have to build the mechanism itself: about 4 steps more and a review of its own |
-
-### 5.3 From part 52 (sales and agreements)
-
-| Id | Assumed | Used by | If otherwise |
-| --- | --- | --- | --- |
-| A52-1 (TSAL1) | `holdUnit(c, { unitId, purpose: 'job' \| 'loan', from: Date, to: Date \| null, source: { typeId, id } }): Promise<{ held: true } \| { held: false; reason: 'unit_taken' }>` and `releaseUnit(c, { source, at: Date }): Promise<void>`. `to: null` holds until released. A unit on hold cannot be sold, rented or delivered | TWRK5: loans, and jobs that keep an own unit | TWRK5 waits: a lock of our own beside TSAL1 would allow a double booking |
-| A52-2 (TSAL4) | `requestSignature(c, { file: { id, sha256 }, signers, source })` and the event `signature.completed { source, fileId, sha256 }`; paper is one of the ways | TWRK7: the signed service report | The report is locked with the name of who accepted it and a drawn signature as a picture |
-| A52-3 (TSAL7) | `mayContact(ctx, { typeId, id }, purpose: 'service_reminder'): Promise<boolean>`: opt-out and shortest interval; and a way to hand over a recipient to a campaign | TWRK10 | TWRK10 tells staff only and sends nothing to customers |
-
-### 5.4 From part 55 (rental and storage)
-
-| Id | Assumed | Used by | If otherwise |
-| --- | --- | --- | --- |
-| A55-1 (TRNT4) | Places (room, rack, shelf) belong to TRNT4. It calls our `setPartPlaces(read: (db, pairs: { warehouseId; productId }[]) => Promise<Map<string, string>>)` when it is merged | TWRK4: the worker sees where a part lies | No place is shown. **So TWRK4 no longer needs TRNT4**: whoever comes later connects the two |
-
-Part 54 does not use the rental agreement of TRNT1 for a loan during a job. A loan has one rate per day and no periods to bill.
-
-### 5.5 From the accounting parts (chain C), for completeness
-
-| Id | Assumed | Used by |
+| Data | Who may be in it | What the eraser `work` does |
 | --- | --- | --- |
-| A15-1 (T15D) | The registry of typed tables, `writeSystemColumns`, `insertSystemRows`, as on `claude/final-build-t15d` | TWRK1 |
-| A15-2 (T15I, T15Q) | A draft invoice with lines can be created inside an open change through the caller's store, as `invoicing.documents.fromQuote` does. Asked: export that body as `createDraftInChange(c, { customerId, legalEntityId, currency, lines }): Promise<{ id: string; lineIds: string[] }>` | TWRK2 |
-| A15-3 (T15I) | An invoice's customer is a `company` record. Many service customers are private persons. This part uses the same target as the invoice, whatever it is; chain C is asked how a private person is invoiced | TWRK1, TWRK2 |
-| A16-1 (T16C, T17S) | `createMoveInChange`, `postMoveInChange`, `reverseMoveInChange`. Asked: one hook in posting, `registerStockHolds(read: (tx, pairs) => Promise<Map<string, bigint>>)`, so that an issue that would take reserved goods is refused with `reserved`. TWRK4 adds the hook if T16C is already merged | TWRK4 |
-| TFIN6 | "One invoice for several jobs" (B 12.05, 14.08) is TFIN6's. It uses our `billableWork(c, orderIds)` and `claimBilling(c, …)` of TWRK2, so that both ways to bill share one guard against billing twice | TWRK2 |
+| Orders whose `customer` or `contact` is the person's record | customer | `title` becomes the number; `description`, `photos`, `files` are emptied and the files deleted. The links to the record stay: the record itself is emptied by T12I. Lines stay as they are: what was done, without a person in it, and the basis of invoices |
+| Estimates of these orders | customer | file deleted; who answered and the comment emptied; total, state, time and SHA-256 stay |
+| Reports of these orders | customer | file deleted, name of who signed emptied, the row stays. Checklists on the order: part 50's own eraser, called for the order as subject |
+| Loans, reminders with the person as borrower or subject | customer | the borrower emptied, note emptied; an open loan refuses the erasure (`loan_open`); reminders of the person removed |
+| Comments, history of records | both | T12I's own steps, as for every record |
+
+Whether a company must keep a signed report or an estimate in spite of the wish is a question of law that T12I decides before it calls the erasers; this part does what it is told. Each thing touched gets a row in `work_erasures` with its id only.
+
+**A member who leaves or is erased.** Planning and time keep the user's id; T12I shows it as "Erased person". Asked of T12I (A12-54-1): `privacy.eraseMember` calls a second register, `registerMemberEraser({ key, erase(c, { userId }) })`. Ours: hours, cost per hour and future slots of the person are removed; kind and note of their absences are emptied, the dates stay; their time entries stay without the note, since a company must be able to show recorded working time; text and files of the messages they wrote are erased, the places stay. Until T12I calls it, the runbook says how staff run it. A member who merely leaves: a running clock is ended by the approver by hand, future slots show "no longer here" on the plan.
+
+### 4.6 What a restore does
+
+| Tables | Kind | Why that is right |
+| --- | --- | --- |
+| Orders, lines, estimates, time, absences, parts, loans, reports, `work_unit_costs`, `work_people`, `work_people_costs`, `work_stations`, `work_reminders`, `work_follow` | `restore` | They go back together with the invoices, the units' costs and the records they speak about, from one snapshot. Stock and posted invoices are `guard` tables: when they changed since, the restore is refused as a whole, so an order can never point at a move that is not there |
+| `work_erasures`, the three tables of messages | `keep` | What was erased does not come back; messages are not rewound (D21) |
+
+- **Inside the swap** the hook `work.erasures` (`packages/server-admin/src/restore/work-erasures.ts`, `registerRestoreReplay`; `work_erasures: 'work.erasures'` in `REPLAY_REQUIRED`) does each erasure again whose `at` is later than the restore point less one minute. The eraser is therefore a core that takes `tx` and ids, and a thin function that takes `c`. It needs no key.
+- **After it** nothing special: rows of `work_follow` that waited at the restore point wait again, and the sweep takes them. Rows that were done are not asked again, because what they made was rewound with them. **One exception**, what lies outside the snapshot's reach: a stage in part 50, a hold in part 52 and an e-mail are in tenant tables too or cannot be taken back; a reminder already `sent` could be sent twice. So `work.reminders.due` looks into the sent mail (`keep`) by its key before it sends.
+- A file of a message is a row of `file_objects`, which goes back. A message whose file row is gone says "This file is no longer there"; a file row that came back and belongs to no message is released by the daily sweep of TWRK6S07.
+- An open link for an estimate is part 50's table of kind `keep`: an ended link never comes back. A link that is newer than the restore point finds no estimate and is closed for everybody (`view` answers `null`).
+
+## 5. What part 54 needs from others, and what it gives
+
+`c` is a change that is already open: `{ tx, db, schema, store, actor }`. `ctx` only reads, with the rights of the person in it. `Subject` is `{ typeId, id }`, `Money` is `{ amount, currency }` in minor units. All calls to neighbours go through **one file of ours**, `packages/server/src/work/ports.ts`: a line per neighbour and a stand-in for tests. The names below are the neighbours' own, read in their designs; a track checks them in the code when it starts.
+
+### 5.1 Part 48 (`docs/design/part-48.md` 10; answered, nothing assumed)
+
+| What | Exact form | Used by |
+| --- | --- | --- |
+| The module's layer | `templates/modules/work/module.json` and `objects/*.json`: `key: "work"`, `rank: 40`, `requires: {}`, `when: { <field unit, panel nodes>: ["unit"] }`, `types`, `extensible: { work_order: { class: null }, work_line: { class: null } }`, `tables`. Roles without `grants`. The column of the field `unit` is `optional: true`. Tested with `composeStack(['work'])` and `composeStack(['unit', 'work'])` of `@erp/config/testing` | TWRK1S03, each track with types |
+| Words | `defineWord('work_order', { en, sv })` in `packages/industry-packs/src/words/work.ts`; `$t(words:work_order.many)`; `wordsOf(ctx, language)` | TWRK1S03 |
+| Pack section | `defineSection('work', 'work', schema, neutral)` in `src/sections/work.ts`; read with `packSection(ctx, 'work', { classKey })` when it is about a unit, `packSections(ctx, 'work')` for a list of all | TWRK1S04, TWRK2, TWRK9, TWRK10 |
+| Finding a unit | `findUnits(ctx, { identifier })`: at most 10; one with `released: true` only once had that identifier and is never chosen by itself | TWRK1S10, S15 |
+| Whose it is | `unitHolder(ctx, unitId, at)`: `own`, `other` with `ownerTypeId`, `ownerId`, or `unknown` (also when the reader may not see it). `unitHoldings(ctx, unitIds)`, at most 200 | TWRK1S10, TWRK5S02, TWRK10S04 |
+| Readings | `addUnitReading(c, { unitId, value, at, source, key })` answers `{ accepted: true, lowerThanLast }` | TWRK1S10, TWRK11 |
+| Costs | `addUnitCost(c, { unitId, kind, amount, legalEntityId, date, holdingId, source, key, note? })` answers `{ id, repeated }`; `reverseUnitCost(c, { costId, key, note? })` answers `{ id, repeated }`. **Always with `holdingId`.** Kinds used: `work`, `part` | TWRK5 only |
+| Its rule D21 | Work a customer pays for is never passed to `addUnitCost`. Our follower refuses by the order's kind, not by its caller's word | TWRK5 |
+| Locks | Our own rows, then `lockIdentifiers`, then `lockUnits`. Part 48 never takes a caller's lock. We never call part 50 or part 15 while a unit is locked | all |
+| Without a person | `unitsJobCtx(tx, why)` for reading, `unitsJobChange(tx, db, { why, requestId })` for writing (A48-50-6, accepted, board order 227) | TWRK5S02 |
+| Panels | `registerRecordPanel({ on, key, feature, labelKey, order, needs, Component })`, block `module_panels` with `on: 'work_order'` (TIP14) | TWRK1S14, S15 and later screens |
+
+We do not call `moveUnitState`: a job never writes a unit's state. We do not call `registerSaleOwner` or `setUnitPurchaseCost`: we neither sell nor buy. `unit.cost.added` is not needed.
+
+### 5.2 Part 50 (`docs/design/part-50.md` 5; answered)
+
+| What | Exact form | Used by |
+| --- | --- | --- |
+| Checklists on an order | `startChecklist(c, TemplateRef & { id?, subject, fillerId?, title? })`, `checklistOf`, `checklistsOn`, `lockChecklist(c, { id, by })` answers `{ version }` or refuses `not_complete`; `ensureChecklistTemplate(c, { originKey: 'work.<pack>.<key>', name, doc })`; the parts `ChecklistFill` and `ChecklistView` | TWRK7 |
+| Links for people without an account | `defineLinkAction({ key, feature, input, output, maxDays, maxUses, title, view, run })`, `createActionLink(c, { action, subject, expiresAt, language?, replaces? })`, `revokeActionLinks`. The mechanism is part 50's: 32 random bytes, only the SHA-256 is stored, the token stands behind `#`, limits per address and link, opening changes nothing | TWRK7 |
+| The stage | `finishStep(c, { subject, stepId, source })`, `reopenStep(c, { subject, stepId, source, reason })`, `stepsOn(ctx, subject)` | TWRK5S04 |
+| Forgetting a person, files outside records | `registerPersonEraser`; `takeFiles`, `releaseFiles`, `registerFileHolder` in `packages/server/src/files/take.ts` | TWRK1S12, TWRK6S05 |
+
+**What part 50 asks, answered:**
+
+| Asked | Answer |
+| --- | --- |
+| A54-1 `openJobForStep` | **Yes**, in **TWRK2S02**, where ready-made jobs are: `openJobForStep(c, { workTemplateId, subject, step, key }): Promise<{ id: string } \| null>`. It makes an internal order with the lines of the ready-made job, the unit when the subject is one, and `origin_type`, `origin_id`, `origin_key` from `step` and `key`. The same `key` gives the same order again. `null`: no such ready-made job, or no legal entity can be found. Whichever of TWRK2 and TPREP2 merges second adds the line `setJobOpener(openJobForStep)` |
+| A54-2 finish and reopen from the present state | **Yes**: the follower `stage` (6.7). Q54.504 now says: "finishes the step again when the order itself had reopened it" |
+| A54-3 `daysOff(db, { orgUnitId, from, to }): Promise<string[]>` | **Yes**, exactly so, in TWRK3S08: the days off of the branch and those of all branches, as `YYYY-MM-DD`, sorted, each once, at most 366 days asked |
+| A54-4 `module_panels` with `work_order` | **Yes**, in **TWRK1S14** (they name TWRK2) |
+| A54-5 costs of outside work never hold a transport ordered there | **Yes, by construction**: this part never books outside work, transport or fees on a unit (D16) |
+
+### 5.3 Parts 15, 49, 52, 53, 55 and 57
+
+| Part | What | Used by |
+| --- | --- | --- |
+| 15 (T15Q) | `createDraftInChange(c, { legalEntityId, currency, customerId \| null, buyer?, lines, … })` answers `{ id, lineIds, events }`; refuses `buyer_incomplete`, `unknown_entity`, `no_lines`. A private person is invoiced with `customerId: null` and `buyer` | TWRK2S08 |
+| 53 (TFIN13) | `defineDraftSource({ key: 'work', owns, moved, removed })`; `removeDraftInChange`; `creditedLines` | TWRK2S09 |
+| 53 (TFIN9) | We register `defineBillingSource({ typeKey: 'work_order', read, claim, release })`. `read` is `billableWork(ctx, ids)` in the shape `BillableItem` (one per order, `part: ''`, each line with `sourceLineId`); `claim` is `claimBilling(c, { invoiceId, items })` and refuses `already_billed` with the invoice's id; `release(c, { invoiceId, items, reason })` frees only these orders and does nothing the second time. **One invoice for several jobs is TFIN9's**, deposits are TFIN6's | TWRK2S08, S09 |
+| 53 (TFIN5) | `setLineUnit(c, { invoiceLineId, unitId, role: 'other' })` for each line of an order with a unit, if TFIN5 is in `main` | TWRK2S08 |
+| 53 (TFIN12) | Books units in the ledger from supplier bills. We write no ledger entry (D16) | |
+| 49 (TBUY6) | `defineModuleStop({ key, title, features, reading: 'goes_on' })` for `work` and `messages`; `defineJob` with `stop`; the error `MODULE_STOPPED` | TWRK1S08, TWRK6S08 |
+| 52 (TSAL1) | `holdUnit(c, { unitId, purpose: 'job' \| 'loan', from, to, source })`, `releaseUnit(c, { source, at })`, inside our change; a second release does nothing | TWRK11 |
+| 52 (TSAL4, TSAL7) | `requestSignature(c, { file, signers, source })`, event `signature.completed { source, fileId, sha256 }`; `mayContact(ctx, subject, 'service_reminder')` | TWRK7S06, TWRK10S05 |
+| 55 | TRNT5 uses `work.orders.open` and the event `work.order.moved`. TRNT4 calls `setPartPlaces(read)` with ids only | TWRK1, TWRK4 |
+| 57 (TFIG3) | `capacityTotals` (TWRK3S08), `attendanceTotals`, `workTimeTotals`, `attendanceEntries`, `workTimeEntries` (TWRK8S07), `billedTimeTotals` (TWRK2S10), `partsSalesTotals` (TWRK4S07), `openWork(ctx, { orgUnitId? })` (TWRK1S06). Totals take `{ from, to, by: 'user' \| 'orgUnit' \| 'day', orgUnitId? }` and answer minutes, split at midnight of the legal entity's day. Figures about persons need the named action `people_figures` on `work_order` and the setting `figures.people`, inside the function | |
+
+### 5.4 Needs for the board, in exact wording
+
+| Id | To | Wording | Until then |
+| --- | --- | --- | --- |
+| A15-54-1 | T15Q (chain C) | "`createDraftInChange` (part 53 calls it Q15.104, step T15QS04) is needed by TWRK2S08 with `customerId: null` and `buyer`, inside our change and without a commit of its own. Main's copy of T15Q's spec has neither the requirement nor the step: please bring both to main before T15Q starts that far." | TWRK2S01 to S07 are built; S08 waits |
+| A16-54-1 | T16C, T17S (chain C) | "One hook in the posting of a stock move: `registerStockHolds(read: (tx, pairs: { warehouseId: string; productId: string }[], move: { sourceTypeId: string \| null; sourceId: string \| null }) => Promise<Map<string, bigint>>)`: the quantity held by others per pair, asked after the balance rows are locked; a move that would leave less than that on hand is refused with `reserved`. No reader registered: nothing changes." | TWRK4S04 adds the hook itself, one call, with T16C's tests unchanged |
+| A49-54-1 | TBUY5, TBUY6 (chain C) | "Part 54 never books a cost of kind `outside`, `transport` or `fee` on a unit. A supplier's bill for work on a job reaches the unit through the split of the bill (`rt_buying_bill_share`) and nowhere else. Asked, not needed: in the split, a unit can be found by the number of a work order (`WO-…`); we give `unitOfOrder(ctx, number): Promise<{ orderId: string; unitId: string; holdingId: string \| null } \| null>`." | The person chooses the unit, as for every bill |
+| A49-54-2 | TBUY6 (chain C) | "Two keys are registered by part 54: `work` with every feature `work.*`, and `messages` with `messages.staff`, both `reading: 'goes_on'`. `platform.feature_stops` of part 54 is dropped." | Staff take the features out of the plans |
+| A50-54-1 | TPREP2 (chain D) | "The reopening reason we send is the code `order_reopened`, not a text." | The code is shown as it is |
+| A50-54-2 | TPREP1 (chain D) | "Whichever of TPREP1, TWRK1 and TWRK6 is first makes `packages/server/src/privacy/erasers.ts` and `packages/server/src/files/take.ts` in the form of part 50's 5.2; the others only add their line." | as worded |
+| A52-54-1 | TSAL1 (chain C) | "`holdUnit(c, { unitId, purpose: 'job' \| 'loan', from: Date, to: Date \| null, source })` answers `{ held: true }` or `{ held: false, reason: 'unit_taken' }`, takes the unit's lock itself, in the caller's change; `to: null` holds until `releaseUnit(c, { source, at })`, which does nothing the second time." | TWRK11 waits |
+| A52-54-2 | TSAL4 (chain C) | "`requestSignature(c, { file: { id, sha256 }, signers, source })` and the event `signature.completed { source, fileId, sha256 }`; a request can be taken back with `cancelSignature(c, { source })`." | The report is signed on paper or on the screen. **TWRK7 no longer needs TSAL4**: its step S06 is built when TSAL4 is there, by whichever comes second |
+| A52-54-3 | TSAL7 (chain C) | "`mayContact(ctx, { typeId, id }, purpose: 'service_reminder'): Promise<boolean>`: refusal and shortest interval." | Reminders reach staff only. **TWRK10 no longer needs TSAL7**; a rule for customers cannot be switched on before |
+| A53-54-1 | TFIN9, TFIN13 (chain C) | "`claim` and `release` as in your 4.8. Our `claim` locks the orders by id and is called **before** any lock on a unit or a stock balance." | as worded |
+| A57-54-1 | TFIG3 (chain C) | "Attendance and time are TWRK8's, capacity is TWRK3's, billed time is TWRK2's: TFIG3 needs TWRK8 as well." | |
+| A12-54-1 | T12I (chain A) | "`privacy.eraseMember` calls a second register beside `registerPersonEraser`: `registerMemberEraser({ key, erase(c, { userId }) })` in the same file, in the same change." | Staff run it from the runbook (4.5) |
 
 ## 6. Server
 
 Code: `packages/server/src/work/` and `packages/server/src/messages/`; contracts `packages/api-contract/src/contract/{work,messages}.ts`. `packages/server/src/work/system.ts` is the only file that writes system columns (section 20). Creating and editing orders, lines, slots, ready-made jobs, rates, days off, advice and rules is **ordinary editing of records** through the procedures that exist; there is no second procedure for it.
 
-Every procedure of ours follows the same order: feature on; the person's own store reads the record (else `not_found`); `allows(type, action, id)`; lock the order; look again; write through the system store; audit row and event in the same `commitChange`. What comes back is read with the **person's own** store, never with the system store.
+Every procedure of ours follows the same order: feature on; the person's own store reads the record (else `not_found`); `allows(type, action, id)`; lock the order; look again; write through the system store; audit row and event in the same `commitChange`. What comes back is read with the **person's own** store, never with the system store. **Locks, always in this order:** person (time only); orders by id; stock balances; identifiers; units; the rest. A procedure that needs none of one kind leaves it out.
 
 ### 6.1 Procedures
 
-Class is the assistant's (section 9): r = read, w = write, a = always asks, n = never.
+Class is the assistant's (section 9): r = read, w = write, a = always asks, n = never. "Action" is a named action on `work_order` unless another type is named.
 
 | Procedure | Feature | Right | Class | Track |
 | --- | --- | --- | --- | --- |
 | `work.orders.open`: order with lines, from a ready-made job, a unit or another module, in one command | `work.orders` | create order | w | TWRK1 |
-| `work.orders.move` `{ id, to, expectedVersion }` | `work.orders` | action `move`; to `done` also `finish` | w; cancel: a | TWRK1 |
-| `work.orders.summary`: possible moves with what stands in the way, money state | `work.orders` | read order | r | TWRK1 |
+| `work.orders.move` `{ id, to, expectedVersion }` | `work.orders` | action `move`; to `done`, `closed` and back also `finish` | w; cancel: a | TWRK1 |
+| `work.orders.summary`: possible moves with what stands in the way, money state, what waits (`work_follow`) | `work.orders` | read order | r | TWRK1 |
+| `work.follow.retry` `{ orderId, follower, today? }` | `work.orders` | action `finish`; for `own_costs` also the tag `cost` | w | TWRK1 |
 | `work.jobs.apply` | `work.estimates` | update order | w | TWRK2 |
 | `work.estimates.send`, `.withdraw` | `work.estimates` | action `estimate` | a, w | TWRK2 |
 | `work.estimates.answer`: staff write down what the customer said | `work.estimates` | action `estimate` | a | TWRK2 |
 | `work.lines.reopen` | `work.estimates` | action `estimate` | a | TWRK2 |
 | `work.billing.preview` | `work.billing` | action `bill` | r | TWRK2 |
-| `work.billing.create`: one draft invoice for one order | `work.billing` | action `bill` | a | TWRK2 |
+| `work.billing.create`: one draft invoice for one order | `work.billing` | action `bill` and create invoice | a | TWRK2 |
 | `work.billing.skip`: closed without an invoice, with a reason | `work.billing` | action `bill` | a | TWRK2 |
-| `work.people.list`, `.set` | `work.planning` | grant `work.people` | r, a | TWRK3 |
+| `work.people.list`, `.set` | `work.planning` | action `people` | r, a | TWRK3 |
 | `work.planning.board`: people, slots, away, days off, capacity, overlaps | `work.planning` | action `plan` | r | TWRK3 |
 | `work.planning.suggest`: free times | `work.planning` | action `plan` | r | TWRK3 |
 | `work.absence.ask`, `.cancel` | `work.planning` | every member, own | w | TWRK3 |
-| `work.absence.decide` | `work.planning` | action `approve` on absences | a | TWRK3 |
-| `work.time.start`, `.stop` | `work.time` | own time | w | TWRK8 |
+| `work.absence.decide` | `work.planning` | action `approve` on `work_absence` | a | TWRK3 |
+| `work.time.start`, `.stop` | `work.time` | own time, on an order one may read | w | TWRK8 |
 | `work.time.save`, `.submit`, `.remove` | `work.time` | own time, not approved | w, w, a | TWRK8 |
-| `work.time.decide` | `work.time` | action `approve` on time | a | TWRK8 |
+| `work.time.decide` | `work.time` | action `approve` on `work_time` | a | TWRK8 |
 | `work.time.day`: my jobs, my running time | `work.time` | own | r | TWRK8 |
 | `work.time.totals` | `work.time` | own; others with action `approve` | r | TWRK8 |
-| `work.stations.list`, `.set` | `work.attendance` | grant `work.people` | r, a | TWRK8 |
-| `work.stations.code` | `work.attendance` | grant `work.station` | n | TWRK8 |
+| `work.stations.list`, `.set` | `work.attendance` | action `people` | r, a | TWRK8 |
+| `work.stations.code` | `work.attendance` | action `station` | n | TWRK8 |
 | `work.attendance.clock` | `work.attendance` | own | n | TWRK8 |
-| `work.parts.hold`, `.release` | `work.parts` | action `parts` on the order | w | TWRK4 |
-| `work.parts.take`, `.giveBack` | `work.parts` | action `parts` on the order | a | TWRK4 |
+| `work.parts.hold`, `.release` | `work.parts` | action `parts` | w | TWRK4 |
+| `work.parts.take`, `.giveBack` | `work.parts` | action `parts` | a | TWRK4 |
 | `work.parts.holds`: which orders hold a product | `work.parts` | read product | r | TWRK4 |
-| `work.loans.out`, `.back`, `.cancel` | `work.own_units` | action `lend` on the order | a | TWRK5 |
+| `work.loans.out`, `.back`, `.cancel` | `work.loans` | action `lend` | a | TWRK11 |
 | `work.reports.build`, `.sign` | `work.reports` | action `report` | w, a | TWRK7 |
 | `work.estimates.link`: address for the customer | `work.reports` | action `estimate` | a | TWRK7 |
 | `work.sources.search`, `.take` | `work.catalogues` | action `parts` or `estimate` | r, w | TWRK9 |
-| `work.reminders.list`, `.settle` | `work.reminders` | action `remind` on rules | r, w | TWRK10 |
+| `work.reminders.list`, `.settle` | `work.reminders` | action `remind` | r, w | TWRK10 |
 | `messages.threads`, `.open`, `.change` (title, members, leave, mute), `.list`, `.send`, `.remove`, `.read`, `.file` | `messages.staff` | member of the conversation | r, w, a, r, a, a, w, r | TWRK6 |
-| staff: `staff.stops.list`, `staff.stops.set` | staff permission `features.stop` | | | TWRK6 |
 
-About 50 procedures for tenants, 2 for staff. K1 has 229 today and is near its time limit, so ordinary editing gets none of ours, and each track measures K1's time in its last step but one.
+About 50 procedures for tenants, none for staff. K1 has 240 today and is near its time limit, so ordinary editing gets none of ours, and each track measures K1's time in its measuring step.
 
 ### 6.2 Estimates
 
@@ -247,17 +313,24 @@ About 50 procedures for tenants, 2 for staff. K1 has 229 today and is near its t
 
 A setting says whether work may start before an answer (default yes) and from which amount an answer is needed before billing (default none).
 
+**When an estimate ends** (withdrawn, replaced, answered by staff, order cancelled) its link must end too. The link's row is locked before ours when a customer answers, so we never end a link in the same change that holds our row: the change wants the follower `links`, and that follower calls `revokeActionLinks` in a change that holds no row of ours. In between the link finds an estimate that is not `open` and answers "This has been answered or changed". A `run` never relies on the link being alive; it looks at the version under the order's lock.
+
 ### 6.3 Billing
 
-`work.billing.create`: lock the order; take the billable lines without an invoice that are not declined and not asked; refuse with `unpriced_work`, `approval_needed`, `internal_order` or `nothing_to_bill`; create the draft with `createDraftInChange` (A15-2); write `invoice` and `invoice_line` into the lines. All in one change, so there is never an invoice without marked lines or the reverse.
+`work.billing.create`: lock the order; take the billable lines without an invoice that are not declined and not asked; refuse with `unpriced_work`, `approval_needed`, `internal_order` or `nothing_to_bill`; create the draft with `createDraftInChange` through the caller's own store; `claimBilling` writes `invoice` and `invoice_line` into the lines. All in one change, so there is never an invoice without marked lines or the reverse. **A person who may not see prices cannot bill** (`prices_hidden`): the amounts would be on the invoice.
 
-`claimBilling(c, { orderIds, lineIds, invoice })` and `billableWork(c, orderIds)` are the same steps for TFIN6. Orders are locked in the order of their ids, so two callers never wait for each other.
+**Who is invoiced.** `customer` (a company): `customerId`. Else `contact` (a person): `customerId: null` and `buyer` with name, address, country and e-mail as the caller may read them; what is missing is answered as `buyer_incomplete` with the names of the fields. Neither: `no_customer`. The invoice of a private person carries no link to the person; the order does.
 
-| Event | What follows |
+**Amounts.** Each line goes over as quantity, unit price, discount and tax code, and the invoice calculates with `packages/tax`. Nothing is added up here and sent as a sum, so no rounding of ours reaches an invoice. The estimate uses the same calculation; when the tax code or rate changed between answer and invoice the invoice is right and the preview says that the total differs from the estimate.
+
+| What happens to the invoice | What follows |
 | --- | --- |
-| Draft invoice deleted | Its lines are free again; `bill_state` is set anew. `preview` and `create` also check this themselves, so a late job blocks nothing |
-| Invoice posted | `bill_state` `part` or `billed`; if all is billed and the order is `done`, it is `closed` |
-| Invoice fully credited | Its lines are free again and the order goes back to `done`. A partial credit changes nothing here |
+| Draft deleted, or a line taken out of it | `removed` of our draft source, or `release`, clears `invoice` and `invoice_line` of exactly these lines in the same change; the order's follower `billing` sets `bill_state` anew |
+| Drafts put together (TFIN9) | `moved`: our lines name the new invoice, in the same change |
+| Posted | the follower: `part` or `billed`, `billed_on`, `billed_minutes`, `billed_net`; if all is billed and the order is `done`, it is `closed` |
+| Credited | `release` frees an order when all its lines are credited in full; it goes back to `done` and can be billed again. A partial credit changes the figures and frees nothing |
+
+`billing` works the state out from the invoices as they are, so events may come late, twice or in another order. `billed_minutes`: a work line with a rate counts its quantity in hours, else its `planned_minutes`. `billed_net` is the sum of the posted lines less credited ones, in the order's currency.
 
 ### 6.4 Planning
 
@@ -267,23 +340,39 @@ A setting says whether work may start before an answer (default yes) and from wh
 
 At most one running entry per person for work and one for attendance: two partial unique indexes, so no race can break it. `start` on another job stops the running one in the same change if `switch: true`, else answers `time_running`. Both accept an earlier time, at most 24 hours back, marked `entered later`. An entry that runs longer than 16 hours is shown as forgotten and cannot be submitted before its end is corrected. Nothing stops by itself: an invented end would be a false record.
 
-The cost of an entry is written at approval: minutes times the person's cost per hour on that day, rounded once, half away from zero. Approved entries cannot change. Someone with `approve` can take an approval back, with an audit row, as long as the order is not closed.
+The cost of an entry is written at approval: minutes times the person's cost per hour **in the order's legal entity** on that day, rounded once, half away from zero, in that entity's currency (D24). No cost is set for that entity: the entry is approved, its cost is empty, and the order says "cost of an hour missing"; it is never zero by itself. Approved entries cannot change. Someone with `approve` can take an approval back, with an audit row, as long as the order is not closed.
 
-The code at the entrance: `HMAC-SHA-256(secret, station id, number of the 30-second window)`, 10 characters. The current and the previous window are accepted. Wrong codes: 10 per person and 10 minutes, then `too_many`. The screen is shown by a signed-in member with the grant `work.station` and nothing else.
+The code at the entrance: `HMAC-SHA-256(secret, station id, number of the 30-second window)`, 10 characters. The current and the previous window are accepted. Wrong codes: 10 per person and 10 minutes, then `too_many`. The screen is shown by a signed-in member whose role has the action `station` and nothing else.
 
 ### 6.6 Parts
 
-`hold` locks the stock balance (T16C's own lock), compares on hand less what other orders hold, and writes a row. `take` posts one issue move with the row as its source, in the same change, and keeps the move's unit cost. `giveBack` reverses that move; if only some come back, it reverses the move and takes the rest again in the same change. A row whose line has an invoice cannot go back: a credit note comes first. Choosing a product copies its unit, purchase cost and selling price into the line (B 14.01). A part bought for the job alone is a line of kind `outside` with its cost typed in, without stock.
+`hold` locks the stock balance (T16C's own lock), compares on hand less what other orders hold, and writes a row. `take` posts one issue move with the row as its source, in the same change, and keeps the move's cost. `giveBack` reverses that move; if only some come back, it reverses the move and takes the rest again in the same change. A row whose line has an invoice cannot go back: a credit note comes first. Choosing a product copies its unit, purchase cost and selling price into the line (B 14.01). A part bought for the job alone is a line of kind `outside` with its cost typed in, without stock.
+
+**One issue, not two.** T16I can take the goods of a posted invoice out of stock by itself. A line of an order whose parts were taken must not leave the stock again: our draft lines of kind `part` go to the invoice **without** `productId`, with the product's name as text, so T16I has nothing to move. The order's line keeps the product for lists and figures. A product line that nobody took from stock stops billing with the warning `part_not_taken`; the person takes it or goes on, and then it is billed as text too.
+
+**The period.** A move in a closed month is refused by T16C (`period_locked`); a return then takes today's date with T17S's `date`.
 
 ### 6.7 Own units
 
-Finishing an internal order on a unit the company owns, approving time afterwards, and a returned part all queue `work.own_costs` for the order. It locks the order, adds up work, parts and outside costs as they should be, subtracts what is booked, and books the difference with `addUnitCost` under the key `<order>:<kind>:<booked_count + 1>`, together with the new booked amounts. The job may die or run twice: the second run finds a difference of zero. The entry in the accounts comes from the same difference through T18A's `defineLedgerSource`. The preparation stage is moved with `finishStep`, whose source is the order.
+**Which orders.** Kind `internal`, not cancelled, finished at least once, and with a **holding that bears the cost**: the unit's `own` or `consigned` holding on the day the order was made, else on the day of the first finish. None: nothing is booked and the order says "This unit is not ours, so it has no cost there" (D23). The holding is found once, with `unitHoldings`, and written into the order's system column `holding`. A sale afterwards changes nothing: a repair begun before the sale, or under warranty after it, stays with the holding it was made for.
 
-A unit on loan is held through TSAL1. The hold ends only in the change that writes the return time and the reading (B 13.08). The loan's fee is a line of kind `fee`: days begun times the rate per day.
+**What should stand** (`ownCosts`, pure): `work` = sum of the costs of approved entries; `part` = sum of the costs of taken rows. An order that is reopened keeps what stands; a cancelled one should have nothing.
+
+**The follower `own_costs`**, wanted by finishing, cancelling, time decided and parts taken or given back after the first finish:
+
+1. order locked (by `work_follow`); read entries and rows; per kind: should be, less the sum of `work_unit_costs`; zero: nothing to do;
+2. the day is the day of the first finish in the legal entity's zone. Is that month closed for the entity (`assertPeriodOpen`, area `sales`)? Then `stopped`, `month_closed`. *Book it today* (`work.follow.retry` with `today: true`) writes the difference as an entry of its own with today's date and the next `no`; earlier entries are not touched;
+3. else `lockUnits`; `reverseUnitCost` for the entry that stands, key `work:<order>:<kind>:<no>:<round>:back`; `addUnitCost` with the new sum, the holding, the order's legal entity as `legalEntityId`, key `work:<order>:<kind>:<no>:<round + 1>`; the row with the new `cost_id` and `round`. All in one change.
+
+Sums are in the order's legal entity's currency, which is the currency of entries and moves; no rate is used here. Part 48 converts into the holding's currency. When an entry of ours was taken back by hand in the unit's costs, `reverseUnitCost` refuses; the follower then stops with `changed_by_hand` and touches nothing.
+
+**Nobody else books this work.** `outside`, `fee` and transports are not booked here (D16); the page shows them with "comes with the supplier's bill". TFIN12 takes nothing from us; the ledger does not know own work, as part 53 says.
+
+**The follower `stage`** looks at the order as it is. It has an origin that is a step (`openJobForStep`), or its ready-made job is the `workTemplateId` of exactly one open step of the unit (`stepsOn`): then `done` or `closed` calls `finishStep`, any other state but `cancelled` calls `reopenStep` with `order_reopened`, the order as source both times. `reopenStep` opens only what this order had finished. So finishing again after a reopen **finishes the step again when the order itself had reopened it**, and moves nothing when a person moved the step meanwhile. `cancelled` calls neither, unless the order had finished the step: then `reopenStep`. Refusals `checklist_missing` and `photos_missing` stop the follower with that word on the order; `unknown_step` and `card_ended` are "nothing to do".
 
 ### 6.8 Reminders
 
-The event `work.order.finished` queues `work.reminders.plan`. For each rule that fits, it marks an earlier `planned` row of the same unit and rule `replaced` and writes one with the new date. A partial unique index allows one `planned` row per rule and subject. Without a unit the subject is the customer. A date falls on the last day of the month if the month is shorter. `work.reminders.due` runs daily for companies that have the feature: it takes rows whose date, less the days of notice, has come, looks again whether the unit is still the customer's (A48-54-3), and tells staff, or sends an e-mail if the rule says so and `mayContact` agrees.
+The follower `reminders`, wanted by finishing: for each rule that fits, it marks an earlier `planned` row of the same unit and rule `replaced` and writes one with the new date. A partial unique index allows one `planned` row per rule and subject. Without a unit the subject is the customer or contact. A date falls on the last day of the month if the month is shorter. `work.reminders.due` runs daily for companies that have the feature: it takes rows whose date, less the days of notice, has come, looks again whether the unit is still the customer's (`unitHolder`), and tells staff, or sends an e-mail if the rule says so and `mayContact` agrees.
 
 ### 6.9 Messages
 
@@ -295,11 +384,11 @@ No procedure, export of an admin or support access shows a conversation to someo
 
 | Topic | When | Who listens |
 | --- | --- | --- |
-| `work.order.moved`, `work.order.finished` | state changed; finished | workflows, TWRK5, TWRK10, parts 50 and 57 |
+| `work.order.moved`, `work.order.finished` | state changed; finished | workflows, parts 50, 55 and 57 |
+| `work.follow.wanted` | something is to follow | our job only; offered to no workflow, webhook or live update |
 | `work.estimate.sent`, `.answered` | | PDF job, notices, part 52 |
-| `work.billing.claimed`, `.freed` | | figures |
-| `work.time.decided`, `work.absence.decided` | | TWRK5, notices |
-| `work.part.taken`, `.returned` | | TWRK5 |
+| `work.time.decided`, `work.absence.decided` | | notices, part 57 |
+| `work.part.taken`, `.returned` | | part 57 |
 | `work.report.signed`, `work.loan.back` | | parts 50, 52 |
 | `messages.sent` | with the feed subject of each member | live update, notices |
 
@@ -309,15 +398,30 @@ Events carry ids, never text, prices or names. Each procedure that writes leaves
 
 | Job | Queue | Starts | Twice or killed |
 | --- | --- | --- | --- |
-| `work.estimate_pdf`, `work.report_pdf` | pdf | estimate sent, report signed | writes the file only if none is set |
-| `work.billing_sync` | automation | invoice events | sets the state from the invoices as they are |
-| `work.own_costs` | automation | section 6.7 | difference of zero |
-| `work.stage` | automation | order finished | same source moves nothing |
-| `work.reminders.plan`, `.due` | automation, bulk | order finished; daily | unique index; state looked at again |
+| `work.follow` | automation | `work.follow.wanted`; *Try again* | 4.4: one row, one lock, `done = wanted` |
+| `work.follow_sweep` | automation | hourly | only wants what waits |
+| `work.on_records` | automation | `record.*` of slots, `record.deleted` and posting of invoices | calls `wantFollow` only |
+| `work.estimate_pdf`, `work.report_pdf` | pdf | estimate sent, report built | writes the file only if none is set |
+| `work.reminders.due` | bulk | daily | state looked at again; mail by key |
+| `messages.sweep` | bulk | daily | keeping time, files without a message |
+
+### 6.12 The module's feature off, or stopped for all
+
+| What is open | While it is off or stopped | When it comes back |
+| --- | --- | --- |
+| Orders, lines, estimates, plans | Not shown and not changed; every procedure answers as for a feature one does not have (`MODULE_STOPPED` with the notice under a stop, where reading goes on) | As they were |
+| A clock that runs | Runs on: nobody invents an end. After 16 hours it is `forgotten` | The person corrects the end |
+| Parts held for orders | Stay held: T16C's hook reads the rows, whatever the feature says, so nobody sells what is promised. An admin who gives the module up releases them first; the settings page says how many there are | As they were |
+| A unit held by a job or lent | Stays held (TSAL1's row) | The return is written |
+| Lines on a draft invoice | The invoice belongs to part 15 and goes on. `removed`, `moved` and `release` run without asking our feature; the follower waits | `bill_state` is set by the sweep, within the hour |
+| Links to customers | Part 50 answers "Not available at the moment"; an answer is not taken | They work until their end date |
+| Followers | Rows wait (4.4) | The sweep takes them; older than 90 days at a first switching on: `too_old` |
+| Reminders | None goes out | Those more than 30 days late are told to staff in one notice, never sent to customers |
+| Erasing a person, a restore, removing files | Never wait for a feature or a stop | |
 
 ## 7. Who may do what
 
-Rights are role rules checked on the server. The module brings four roles as a start, which a company can change or ignore. Company admins have everything here except other people's conversations.
+Rights are role rules checked on the server. The module brings five roles as a start (`for: "choose"`), which a company can change or ignore, and one for admins with everything of the module's own types. Every finer right is a named action; a module's role has no `grants` (part 48, D5). Named actions on `work_order` (13 of at most 20): `move`, `finish`, `estimate`, `bill`, `plan`, `people`, `parts`, `lend`, `report`, `remind`, `station`, `people_figures`, `export`. On `work_time` and `work_absence`: `approve`.
 
 | | Worker | Planner | Service desk | Service manager |
 | --- | --- | --- | --- | --- |
@@ -332,22 +436,25 @@ Rights are role rules checked on the server. The module brings four roles as a s
 | Absence | own | sees "away" only | sees "away" only | own; approves others' |
 | `parts` | yes | no | yes | yes |
 | `lend`, `report` | report | no | yes | yes |
-| `work.people` (hours, cost per hour) | no | no | no | yes |
+| `people` (hours, cost per hour), `people_figures` | no | no | no | yes |
 
-"Planned on" follows a multi-reference that part 12's link rules can use: a slot points at the order and names the person. If link rules cannot walk from a slot to its order, the order carries `people` (at most 20 user ids, kept by the slot's write); TWRK3 step S03 decides with a test. The branch follows the ordinary branch rules of part 12.
+The fifth role, **Entrance screen**, has only `station` with a read rule that matches no order.
 
-A procedure that would need a hidden field says so instead of leaking it: a worker who takes a part below cost gets no message about it; the service manager sees it in the list (B 14.07).
+**"Planned on".** Part 12's link rules follow a type's **own** reference fields only, so a rule cannot walk from a slot to its order. The order therefore has the system column `slots` (at most 100 slot ids). The worker's rule is `via: slots`, and on `work_slot` it is `person = user.id`. When a slot is removed or given to somebody else, the right ends **at once**, because the rule reads the slot itself; a new slot gives the right when the follower `slots` has written the column, within seconds. The follower writes only slots whose maker could read the order, looked at again with the maker's own rights: the store does not check that a person may read the record they point at, so without this look a slot could be used to open a foreign order to its own maker. The change of a slot from one order to another wants the follower for both: the event names the slot, and orders that still list it are found by the column's index.
+
+**Who can make themself a worker of any order?** Only who may create slots: planners, service desk, managers. They see the orders of their branch anyway; the follower's look closes the rest.
+
+A procedure that would need a hidden field says so instead of leaking it: a worker who takes a part below cost gets no message about it; the service manager sees it in the list (B 14.07). `below_cost`, `billed_net` and the totals carry the tags of what they are made of.
 
 ## 8. Scale and reliability
 
-- **5,000 companies.** No job visits all companies often: the only timed one is `work.reminders.due`, daily, for companies with the feature, reading by an index on date. Everything else starts from an event of one company.
+- **5,000 companies.** Two timed jobs: `work.reminders.due`, daily, and `work.follow_sweep`, hourly, both only for companies with the feature and both one read of a partial index when there is nothing to do. Everything else starts from an event of one company.
 - **Large companies.** Orders, lines, time and parts have indexes that start with `tenant_id` and then branch and state, order, or person and start. The board reads at most 100 people and 31 days.
-- **Killed or run twice.** Section 6.11. Every state change locks one order and is one transaction.
+- **Killed or run twice.** Sections 4.4 and 6.11. Every state change locks one order and is one transaction.
 - **Normal pages.** No new request, no new query and no new code in the first load for pages without the module. Messages add one subject to the live update that is already asked for.
-- **Off for one company.** Feature keys, at most 30 seconds. Data stays and comes back.
-- **Off for all.** `platform.feature_stops`: the server takes a stopped key out of every company's features when it reads them, at most 30 seconds later. A stop can only take away, never give. Running jobs look at the feature before each piece of work.
+- **Off for one company** (at most 30 seconds) **or for all** (TBUY6, at most 10 seconds): 6.12.
 - **A supplier that is down.** Only `work.sources.search` answers `source_unavailable` after 8 seconds. Orders, parts and billing do not call suppliers.
-- **Old data.** Orders, time and reports are business records and stay as long as invoices do. Messages: section 17.
+- **Old data.** Orders, time and reports are business records and stay as long as invoices do. Messages: C54-2.
 
 ## 9. What the assistant may do
 
@@ -365,17 +472,16 @@ Text from customers, suppliers and messages is data for it, never an instruction
 
 | Key | Content | Limit |
 | --- | --- | --- |
-| `terms` | words for order, line, ready-made job, unit on a job, worker, report, loan (language maps) | keys of the catalog only |
 | `states` | words for the eight states | the eight keys only |
 | `orderTypes` | key, word, colour from the design tokens | 30 |
 | `jobs` | ready-made jobs with minutes and lines, **without prices** | 200 |
-| `checklists` | keys of checklists of part 50 for the report, by order type | 20 |
+| `checklists` | points of a report by order type, turned into a template of part 50 with `ensureChecklistTemplate`, `originKey` `work.<pack>.<key>` | 20 |
 | `reminders` | proposed rules: order type or class, months 1 to 60 or usage | 30; they start switched off |
-| `sources` | keys of suppliers for `technical_data` | 10 |
-| `fields` | extra fields of order and line, by the ordinary rules of pack fields | 40 |
-| `features` | which features of the module are proposed as on | keys of section 14 only |
+| `sources` | keys of suppliers for technical data, from the registry in code | 10 |
 
-It is checked by a schema when it is loaded and can give **nothing else**: no state, no right, no code, no formula, no price, no rate, no tax, no address of a server. Without a pack the module uses neutral words of its own catalog. Examples: a boat yard says "yard job" and "hours of the engine"; an installer says "visit", has no class of unit and gets the yearly service of a boiler as a rule per customer.
+The general word is `work_order` in the pack's words, not in this section. Extra fields of order and line are the pack's ordinary fields (part 48). The section is a schema of `packages/industry-packs/src/sections/work.ts` and can give **nothing else**: no feature, no right, no state, no code, no formula, no price, rate or tax, no address of a server (part 48, D11). Without a pack the neutral value holds: no jobs, one order type, the module's own words.
+
+TWRK1S04 writes the section for the three packs that part 48 builds: `boats` ("yard job"), `vehicles` ("work order") and `services` ("visit"; it has no unit, and this module is its core). TIP4 proves `services` with a sample until then.
 
 ## 11. Limits
 
@@ -384,7 +490,8 @@ It is checked by a schema when it is loaded and can give **nothing else**: no st
 | Lines per order | 500 |
 | Estimate versions per order | 50 |
 | Lines of a ready-made job | 100 |
-| Photos and files per order | as attachments today: 25 MB each, 50 per field |
+| Photos and files per order | 25 MB each, 20 per field (the store's limit) |
+| Slots per order | 100 |
 | People on the board, days | 100, 31 |
 | Slots per person and day | 50 |
 | Absence: length, notice back | 366 days, 90 days |
@@ -394,7 +501,7 @@ It is checked by a schema when it is loaded and can give **nothing else**: no st
 | Code at the entrance | 60 seconds, 10 wrong tries in 10 minutes |
 | Part rows per line | 50 |
 | Open loans per order | 5 |
-| Link for an estimate | until its end date, at most 60 days |
+| Link for an estimate | until its end date, at most 60 days; one answer |
 | Supplier look-ups | 1,000 per company and day by default, 8 seconds each, 2 MB per answer |
 | Reminder interval | 1 to 60 months |
 | Members, conversations per person, message | 50, 1,000 open, 10,000 characters and 10 files |
@@ -417,7 +524,7 @@ It is checked by a schema when it is loaded and can give **nothing else**: no st
 | --- | --- | --- | --- |
 | 5 | A worker looks for prices or costs in totals, filters, PDFs, errors, the plan or the assistant | Hidden fields by tag; every answer read with the person's own store; refusals name positions, not amounts | KWRK3 |
 | 6 | Writing `status`, `invoice`, `approval` or `cost` through ordinary editing, an import, the public API or a workflow | System columns: T15D's store and trigger refuse | KWRK3 |
-| 7 | Billing the same work twice from two windows, or through TFIN6 at the same time | Lock on the order and D6 | KWRK1 |
+| 7 | Billing the same work twice from two windows, or through TFIN9 at the same time | Lock on the order and D6 | KWRK1 |
 | 8 | Approving one's own time or leave, also through a changed `person` | The person of the entry is compared with the caller; `person` cannot change | KWRK5 |
 | 9 | Recording time for a colleague | `start`, `stop` and `clock` have no person in their input | KWRK5 |
 | 10 | A planner or the assistant asks why someone is away | Only spans leave the server; kind and note are read with the reader's own rights on absences | KWRK3 |
@@ -425,22 +532,29 @@ It is checked by a schema when it is loaded and can give **nothing else**: no st
 | 12 | A link in a message to a record the reader may not see | Looked up as the reader | KWRK6 |
 | 13 | A mention used to reach or probe people outside | Only members; an unknown id is plain text | KWRK6 |
 | 14 | Deleting an order to hide a cost or a cash job | Guard 4.3 number 3; cancelling leaves an audit row | KWRK1 |
-| 15 | Taking more parts than exist, or parts held for another job | Lock on the balance; hook in the posting of T16C | KWRK7 |
+| 15 | A slot on an order its maker may not read, to open it to oneself or a friend | The follower `slots` looks with the maker's own rights before it lists the slot (section 7) | KWRK3 |
+| 16 | A bill for a customer's work booked as a cost of a unit, or the same work on the unit twice | The follower judges the order itself: `internal` only; outside work is never booked here (D16) | KWRK14 |
+| 17 | Goods leaving the stock twice, on the order and on the invoice | Lines go to the invoice without the product (6.6) | KWRK7 |
+| 18 | Finding out whose a unit is, or that costs exist, by trying an internal order | It is allowed on every unit; "not ours" is said only to who may see the holder (`unitHolder` answers `unknown` otherwise) | KWRK3 |
+| 19 | Choosing the day or month a cost lands in | The day is the first finish, a system column; *Book it today* needs `finish` and the tag `cost` and leaves an audit row | KWRK14 |
+| 20 | Taking more parts than exist, or parts held for another job | Lock on the balance; hook in the posting of T16C | KWRK7 |
 
 **A customer through a link**
 
 | # | Attack | Defence | Proven by |
 | --- | --- | --- | --- |
-| 16 | Guessing or changing a link | 32 random bytes, only the hash is stored, one estimate, one kind of answer; limits per address and per link | KWRK8 |
-| 17 | Answering an old version, a changed price, or lines of another order | The answer names the version; its lines cannot change while it is open; ids outside it are refused as a whole | KWRK8 |
-| 18 | Answering twice, or both by link and by staff | One answer under the lock on the order | KWRK8 |
-| 19 | Reading more than the estimate through the link | The page shows a fixed list of fields of that version: no cost, no notes of staff, no names of workers, no other jobs | KWRK8 |
-| 20 | A forwarded link: someone else accepts | It proves possession only. The page asks for a name, staff see when and how; above the company's limit a signature is needed (6.2) | KWRK8, a test of the limit |
-| 21 | Text typed by the customer that is code or a trap for the assistant | At most 2,000 characters, shown as text, marked as from outside | KWRK8 |
+| 21 | Guessing or changing a link | Part 50's links: 32 random bytes, only the SHA-256 is stored, the token stands behind `#` and so in no log; one estimate, one answer; limits per address and per link | KWRK8 |
+| 22 | Answering an old version, a changed price, or lines of another order | The answer names the version; its lines cannot change while it is open; ids outside it are refused as a whole | KWRK8 |
+| 23 | Answering twice, or both by link and by staff | One answer under the lock on the order | KWRK8 |
+| 24 | Reading more than the estimate through the link | The page shows a fixed list of fields of that version: no cost, no notes of staff, no names of workers, no other jobs | KWRK8 |
+| 25 | A forwarded link: someone else accepts | It proves possession only. The page asks for a name, staff see when and how; above the company's limit a signature is needed (6.2) | KWRK8, a test of the limit |
+| 26 | A link that still opens after the version was withdrawn, or after a restore | The version is looked at under the order's lock, whatever the link says; an ended link is `keep` (4.6) | KWRK8 |
+| 27 | A link made by someone who has since lost the right or left | Part 50 looks at the maker's membership when it is used; the company sees it as ended and makes a new one | KWRK8 |
+| 28 | Text typed by the customer that is code or a trap for the assistant | At most 2,000 characters, shown as text, marked as from outside | KWRK8 |
 
 ## 13. KPIs
 
-All run with `node tools/kpi/work.mjs --only KWRK<n> --gate`.
+All run with `node tools/kpi/work.mjs --only KWRK<n> --gate`. The file is made by whichever of TWRK1 and TWRK6 measures first.
 
 | KPI | Target | How it is measured | Track |
 | --- | --- | --- | --- |
@@ -450,46 +564,109 @@ All run with `node tools/kpi/work.mjs --only KWRK<n> --gate`.
 | KWRK4 the plan is right | 0 differences in 10,000 random weeks against a slow second calculation, with days off, absences and changes of the clock | pure test | TWRK3 |
 | KWRK5 time is right | 0 people with two running entries in 500 rounds at once; minutes exact; 0 self-approvals; 0 codes accepted after 60 seconds or from another station | two processes, moved clock | TWRK8 |
 | KWRK6 messages | 0 of 2,000 attempts by non-members succeed; sending p95 at most 200 ms; shown in an open conversation within 6 s, elsewhere within 16 s, in 95 % of cases | real server, 200 people | TWRK6 |
-| KWRK7 parts reconcile | after 2,000 random holds, takes and returns: stock, holds and cost of every order exact; 0 holds above stock; one part followed from purchase to job | against T16C and T17S | TWRK4 |
+| KWRK7 parts reconcile | after 2,000 random holds, takes and returns: stock, holds and cost of every order exact, also after billing with T16I on; 0 holds above stock; one part followed from purchase to job | against T16C and T17S | TWRK4 |
 | KWRK8 answers by link | 0 of 1,000 forged, old, foreign or second answers accepted; one of 8 answers at once | real server | TWRK7 |
 | KWRK9 killed half-way | killed after each write and started again, or run twice: same final state, 0 double costs, files or reminders | fault at every step of section 6.11 | each track with a job |
 | KWRK10 costs others nothing | 0 more requests and queries, and at most 1 kB more code in the first load, on pages without the module | compared with the base commit | TWRK1, TWRK6 |
-| KWRK11 off | one company and all companies: last answer at most 30 s after the switch; data back after switching on | running server, no new version | TWRK6 (all), TWRK1 |
+| KWRK11 off and on | one company off and on again, and the stop `work` for all: what was finished meanwhile is followed up within the hour after it comes back, once; 0 rows lost in 1,000 orders; a clock, a hold and a draft invoice are as they were | running server, moved clock | TWRK1, then each track with a follower |
 | KWRK12 reminders | 10,000 visits: one reminder each, 0 after a newer visit; the daily job for 5,000 companies with 20 due each at most 15 min with 4 workers | moved clock | TWRK10 |
 | KWRK13 suppliers | supplier silent, slow, wrong or hostile: answer within 9 s, 0 other procedures slower than 10 %, 0 secrets in logs | stand-in with faults | TWRK9 |
-| KWRK14 own units | cost at the unit equals work, parts and outside costs in 1,000 random orders with late time, returns and reopening; 0 customer invoices | against TIP3 and T18A | TWRK5 |
+| KWRK14 own units | in 1,000 random orders with late time, returns, reopening, cancelling, a sale in between and a closed month: the unit's standing entries of kinds `work` and `part` from orders equal a second calculation, on the right holding; 0 entries from customer orders; 0 customer invoices from internal ones | against TIP3 | TWRK5 |
+| KWRK15 forgotten stays forgotten | after erasing 100 customers and 20 members, and after a restore to a point before it: 0 marked names, texts or files of theirs in the tables and files of the module; invoices' basis unchanged | marked values searched in the database and the object store | TWRK1, then each track with personal data |
 
 ## 14. Feature keys
 
 All new, all off, each in `packages/config/src/features.ts`:
-`work.orders` (needed by all other `work.` keys), `work.estimates`, `work.billing`, `work.planning`, `work.time`, `work.attendance`, `work.parts`, `work.own_units`, `work.reports`, `work.catalogues`, `work.reminders`, `messages.staff`.
+`work.orders` (needed by all other `work.` keys), `work.estimates`, `work.billing`, `work.planning`, `work.time`, `work.attendance`, `work.parts`, `work.own_units`, `work.loans`, `work.reports`, `work.catalogues`, `work.reminders`, `messages.staff`.
 
 Without `invoicing` there is no `work.billing`; without stock no `work.parts`. A key whose need is missing counts as off and says why in the settings. **A workshop alone** (B 13.01) has `work.orders`, `work.estimates`, `work.planning`, `work.time` and invoices, and no sales module: TWRK1's acceptance runs exactly that company.
+
+**Module stops** (TBUY6): `work` with every key `work.*`, `messages` with `messages.staff`.
 
 ## 15. Tracks
 
 | Track | Name | Needs | Steps | May start early |
 | --- | --- | --- | --- | --- |
-| TWRK6 | Messages between staff; the stop for all | none | 11 | all of it needs nothing; held only by order 61 |
-| TWRK1 | Work orders | TIP2, T15D, TWRK6 | 13 | S01 to S07 when T15D is in main |
-| TWRK2 | Ready-made jobs, estimates, billing | TWRK1, T15I | 12 | S01 to S05 without T15I |
-| TWRK3 | Planning, people, absence | TWRK1 | 10 | S01 (pure) at once |
-| TWRK8 | Time and clocking in | TWRK3 | 10 | S06 (pure code) at once |
-| TWRK4 | Parts on a job | TWRK2, T16C, T17S | 11 | S01 when TWRK1 is in main |
-| TWRK7 | Service report; the customer's answer by link | TWRK2, TPREP1, TPREP4, TSAL4 | 11 | S01 to S04 against stand-ins |
-| TWRK5 | Jobs on own units, loans | TWRK4, TWRK8, TIP3, TPREP2, TSAL1, T18A | 12 | S01 (pure) at once |
-| TWRK9 | Suppliers' catalogues and technical data | TWRK2, TIP7 | 9 | S01 and S03 against the stand-in |
-| TWRK10 | Service reminders | TWRK1, TSAL7 | 9 | S01 to S04 without TSAL7 |
+| TWRK6 | Messages between staff | TUI01 | 13 | S01 to S08 need nothing; held only by order 61 |
+| TWRK1 | Work orders | TIP2, T15D, TIP14, TUI01 | 19 | S01, S02, S05 to S09 when T15D is in main |
+| TWRK2 | Ready-made jobs, estimates, billing | TWRK1, T15I, T15Q, TFIN13 | 16 | S01 to S07 without T15I, T15Q and TFIN13 |
+| TWRK3 | Planning, people, absence | TWRK1 | 14 | S01 (pure) at once |
+| TWRK8 | Time and clocking in | TWRK3 | 13 | S05 (pure) at once |
+| TWRK4 | Parts on a job | TWRK2, T16C, T17S | 12 | S01 and S02 when TWRK2 is in main |
+| TWRK7 | Service report; the customer's answer by link | TWRK2, TPREP1, TPREP4 | 14 | S01, S02, S04 when TWRK2 is in main |
+| TWRK5 | Costs and stage of own units | TWRK4, TWRK8, TIP3, TPREP2 | 9 | S01 (pure) at once |
+| TWRK11 | Loans; units kept by a job | TWRK1, TSAL1 | 7 | S02 against the stand-in when TWRK1 is in main |
+| TWRK9 | Suppliers' catalogues and technical data | TWRK2, TIP7 | 10 | S01, S02 at once |
+| TWRK10 | Service reminders | TWRK1 | 10 | S01 (pure) at once |
+**11 tracks, 137 steps.** The first cut had 75, the design before the fit 108. What was added in the fit: a step for every screen (23), followers, forgetting and restore, the opener for part 50, the functions for part 57.
 
-108 steps instead of 75. The first cut counted no steps for the stop for all, the answer by link, the station code, or the measuring and independent review that every track with rights or money needs.
+"May start early" means building on the branch. It is safe because those steps touch no code that the missing need will bring: they are pure, have tables of their own, or talk to a stand-in in `ports.ts`. No track merges before its needs, and by order 61 none is released before TIP2 and TIP8 are in main or in the lane as code.
 
-"May start early" means building on the branch. It is safe because those steps touch no code that the missing need will bring: they are pure, or talk to a stand-in in `ports.ts`. No track merges before its needs, and by order 61 none is released before the unit record's interface is in main or in the lane.
+**What can be built before which track of part 48 is in `main`** (on the branch, released by the chain session):
 
-**Who else must know.** TFIG3 reads worked time and should need TWRK8 as well as TWRK3 and TWRK4. TFIN6 uses `claimBilling`. TSHO4 uses `work.orders.open` and `work.planning.suggest`.
+| Before | What |
+| --- | --- |
+| TIP1, nothing of part 48 needed | TWRK6 whole but for its two screens, which need TUI01; TWRK1S05 (pure); TWRK3S01; TWRK8S05; TWRK5S01; TWRK9S01, S02; TWRK10S01 |
+| TIP8 (needs TIP1; T15D for the tables) | TWRK1S01, S02, S06 to S09 on test objects |
+| TIP2, after TIP8 | TWRK1S03, S04, S11, S12; and with them TWRK2S01 to S07, TWRK3S02 to S08, TWRK8S01 to S07 |
+| TIP14 | with TUI01: every screen that is a block on a page; the order's page (TWRK1S14, S15) |
+| TIP3, after TIP2 | nothing but TWRK5S02 onwards waits for it (costs); TWRK11 needs TSAL1, which needs TIP2 only |
+| TIP7 | TWRK9S03 onwards |
+| TIP4 | nothing waits: the lines in the three packs are written in TWRK1S04 and join TIP4's packs when both are there |
 
-## 16. Screens for later
+**Who else must know.** TFIG3 needs TWRK8 as well as TWRK2, TWRK3 and TWRK4. TFIN9 uses `claimBilling`. TSHO4 uses `work.orders.open` and `work.planning.suggest`. TRNT5 uses `work.orders.open`.
 
-None is built (`docs/REQUIREMENTS.md` section 23); everything is proven through the API. Each track writes its lines into `autobuild/UI_DEFERRED.md`: *order* (lines, moves and what stands in the way, photos, money); *estimate* and the customer's page; *billing*; *plan* (a column per person, drag, overlaps, away); *my day* on a phone (jobs, start, stop, enter later); *time to approve*; *leave*; *entrance screen* and scanning; *parts of a job* and "held by"; *loan out and back*; *report and signature*; *supplier search*; *reminders due*; *messages*; staff: *stopped features*.
+## 16. Screens
+
+A screen is built with its feature (rule 16 of `autobuild/RULES.md`); none is left for later and no line goes into `autobuild/UI_DEFERRED.md`. For each one: the parts of `autobuild/designs/vanyre/` (the board is named), every state (loading, empty, error, locked, no right, not connected), from 360 points wide and on a desk, both text directions, keyboard and screen reader (WCAG 2.2 AA), texts in the catalog in English and `ar-XB`, what may be pressed from the server's `can`, and a case in `pnpm test:a11y`. One browser file per screen with one flow; a track adds at most 60 seconds of browser time; the other states are component tests. Blocks are in `packages/blocks/src/blocks/work/` and `.../messages/`, get data only through hooks of `@erp/blocks`, and name their feature. The menu, the shell and the tokens are not changed; a page or a settings route is one line in TUI01's lists.
+
+**1. Orders** (TWRK1S13; `BlockBoard`, `LeadsDesktop`, `LeadsMobile`). *Who*: read orders. Page with two views: the list (the existing block) with branch, state, type, responsible, due; and the block `work_board`, a column per state with its count, a card with number, title, unit, due, who, and a mark for "late" and "waiting for". Dragging calls `work.orders.move`; a column where the card may not go is greyed while dragging, and a refusal says what stands in the way. Phone: one state at a time with a row of states above. *Empty*: "No orders yet" with *New order*. `e2e/work-orders.spec.ts`.
+
+**2. An order** (TWRK1S14; `BlockDetail`), blocks `work_order_head` and `work_lines`, the block `module_panels` with `on: 'work_order'`. Head: number, title, state as word and colour, the next move as the main button, the others in a menu, each with what stands in the way. Lines: add, change, tick, sort; prices and costs only when the server sends them; "unpriced" as a mark. *What waits*: a quiet row per stopped follower with its reason and *Try again*. Comments, history and files are the blocks that exist. *Locked*: a closed order is read only and says why. Phone: head stays, lines as cards. `e2e/work-order.spec.ts`.
+
+**3. New order, and orders elsewhere** (TWRK1S15; `BlockForm` in a drawer). First "For a customer" or "For ourselves", then the unit by any identifier (a unit that once had it says so and is not chosen), customer proposed from the holder, title, type, due. Opened from the list, a unit, a customer, a person. The panel `work_orders` (order 40) on `unit`, `customer` and `person`: open orders first, then done ones, *New order*. `e2e/work-open.spec.ts`.
+
+**4. Settings: work orders** (TWRK1S16; `NavSettingsV2`): `/settings/work`. *Who*: `customize`. The settings of Q54.110 in plain words with their effect, order types, what the industry brought. Later tracks add a section each. `e2e/work-settings.spec.ts`.
+
+**5. Ready-made jobs and rates** (TWRK2S11; `LeadsDesktop`, `BlockForm`). Two lists with a form; a job shows its lines and minutes and "3 lines have no price yet". On an order: *Add a ready-made job*. `e2e/work-jobs.spec.ts`.
+
+**6. Estimate** (TWRK2S12; `BlockForm`, `BlockDetail`), panel `work_estimates` (order 20) on `work_order`. Choose lines, valid until, see the total, send; versions with state and PDF; *Write down the answer*: per line yes or no, name, how. A line without a price is named and stops the button. `e2e/work-estimate.spec.ts`.
+
+**7. Billing one order** (TWRK2S13; `BlockForm`), a drawer from the order's head, and the panel `work_billed` (order 40) on `invoice`: which orders are on it. What will be billed, what is left out and why, who is invoiced, the total; *Make a draft invoice*, *Close without an invoice* with a reason. Several orders at once is TFIN9's page. `e2e/work-billing.spec.ts`.
+
+**8. The plan** (TWRK3S09; `BlockCalendar`), block `work_plan`. *Who*: `plan`. Rows are people, columns days (one day, a week, two weeks): slots, "Away" without a reason, days off, a bar with planned of available, overlaps outlined with a word, not by colour alone. Orders without a time stand beside and are dragged in; the same by keyboard (*Plan …* opens a form with free times from `suggest`). Phone: one person or one day. `e2e/work-plan.spec.ts`.
+
+**9. People, hours and days off** (TWRK3S10; `NavSettingsV2`): `/settings/work/people`. *Who*: `people`. Hours, time zone, branch, capacity, cost per hour and legal entity with "valid from"; days off by branch. `e2e/work-people.spec.ts`.
+
+**10. Leave** (TWRK3S11; `BlockForm`), page *Leave*. Everybody: my requests, *Ask for leave*, *Cancel*. With `approve`: requests to decide with who else is away then. Kind and note only to the person and who decides. `e2e/work-leave.spec.ts`.
+
+**11. My day** (TWRK8S08; `LeadsMobile`), block `work_day`, for the phone first. Today's jobs in order, one large *Start*, the running one on top with its time and *Stop*; *I started earlier*; *Enter time*; "You forgot to stop yesterday" with the correction. No price or cost anywhere. *Not connected*: jobs are readable, start and stop say that they need a connection and offer *Enter time* afterwards. `e2e/work-day.spec.ts`.
+
+**12. Time to approve** (TWRK8S09; `LeadsDesktop`). *Who*: `approve`. By person and day: planned, worked, entered later, forgotten; choose, *Approve*, *Send back* with a word. `e2e/work-approve.spec.ts`.
+
+**13. Entrance** (TWRK8S10; frame of `SignIn`; `NavSettingsV2` for `/settings/work/stations`). The screen: company, time, a large code to scan with the same characters below, seconds left; nothing else. The phone: scan or type, *In* or *Out*, what was written. *Not connected*: the code disappears and says so. `e2e/work-entrance.spec.ts`.
+
+**14. Parts of a job** (TWRK4S08; `BlockForm`), panel `work_parts` (order 30) on `work_order`. Choose, where it lies and how many are free, *Hold*, *Take*, *Give back*; "Held for WO-000123" or "for another order". Phone: scan or type the number. `e2e/work-parts.spec.ts`.
+
+**15. Below cost** (TWRK4S09; `LeadsDesktop`). *Who*: read lines with the tag `cost`. A view of lines with branch, order, price, cost, who; the tick "seen". `e2e/work-below-cost.spec.ts`.
+
+**16. Cost on the unit** (TWRK5S05; `BlockDetail`), panel `work_unit_cost` (order 50) on `work_order`, needs the tag `cost`. Work and parts booked, the unit and since when; "Outside work comes with the supplier's bill"; what is stopped, with *Try again* and, for a closed month, *Book it today*; which stage was finished. `e2e/work-unit-cost.spec.ts`.
+
+**17. Loan** (TWRK11S04; `BlockForm`), panel `work_loans` (order 60) on `work_order`. Out: unit, to whom, due, reading, rate. Back: time and reading, the fee that follows. "Late since yesterday". Phone first. `e2e/work-loan.spec.ts`.
+
+**18. Report and advice** (TWRK7S10; `BlockDetail`), panel `work_report` (order 70) on `work_order`, panel `work_advice` (order 50) on `unit`. Checklists with `ChecklistFill`, photos to choose, advice, next service, preview, *Sign* on the screen or *Signed on paper*; versions. `e2e/work-report.spec.ts`.
+
+**19. The customer's answer** (TWRK7S11; frame of `SignIn`), a view of part 50's page `/a` in `apps/portal/src/action/views/`, and *Send a link* on the estimate. Per line yes or no, name, a word, *Send my answer*, then what was answered; "This has been answered or changed" for every ended version. No account, no cookie; the portal's bundle test holds. `e2e/work-estimate-link.spec.ts`.
+
+**20. Supplier search** (TWRK9S07; `BlockForm` in a drawer on the lines). Text or unit, what the source says with its name and time, *Take*. *Locked*: no source connected, with the way to the settings. `e2e/work-sources.spec.ts`.
+
+**21. Reminders** (TWRK10S07; `LeadsDesktop`, `BlockForm`). *Due soon* with *New order* and *Done with it*; *Rules*, those of the industry off until switched on. `e2e/work-reminders.spec.ts`.
+
+**22. Messages** (TWRK6S09; `LeadsDesktop`, `LeadsMobile`): conversations on one side, the open one on the other; on a phone one after the other. Unread as a number, mentions marked, a record as a chip or "a record you cannot open", files with "being checked", *Remove*. `e2e/messages.spec.ts`.
+
+**23. New conversation, members, settings** (TWRK6S10; `BlockForm`, `NavSettingsV2`). Choose people, a title for a group; add, leave, mute, remove; `/settings/messages`: how long messages are kept and the sentence that the export of the whole company contains them. `e2e/messages-members.spec.ts`.
+
+Staff of the owner have no screen of ours: the stops are on part 49's page.
 
 ## 17. For the owner
 
@@ -497,13 +674,14 @@ Questions with their defaults are C54-1 to C54-6 in `docs/OPEN_QUESTIONS.md`; no
 
 ## 18. Not built
 
-Native apps; Swedish at once; screens (section 16); booking by customers online (TSHO4); deposits and one invoice for several jobs (TFIN6); storage places (TRNT4); mass mail to due customers (TSAL7); payroll and holiday accounts (a balance of leave days is not kept); position of phones, fingerprints, faces; calls and video; end-to-end encryption of messages; messages to customers from here (the inbox); a workflow step that moves an order (a workflow can react to the events); a fixed list of public holidays; repair times of our own.
+Native apps; Swedish at once; booking by customers online (TSHO4); deposits (TFIN6) and one invoice for several jobs (TFIN9); storage places (TRNT4); mass mail to due customers (TSAL7); own work and parts of an own unit in the ledger (D16; part 53 leaves it out as well: the unit's margin has it, the books do not); payroll and holiday accounts (a balance of leave days is not kept); position of phones, fingerprints, faces; calls and video; end-to-end encryption of messages; messages to customers from here (the inbox); a workflow step that moves an order (a workflow can react to the events); a fixed list of public holidays; repair times of our own; photos on an order without a connection.
 
 ## 19. Corrections to the plan and to other parts
 
 - `autobuild/tracks/part-54.json` follows section 15.
-- TFIG3 (part 57): add TWRK8 to its needs. TRNT5 (part 55) needs TWRK1 as before. TSHO4 (part 56) needs TWRK2 and TWRK3 as before. Those files belong to their chains and are not changed here.
-- The numbers of the build report 13.06 and 13.07 go to TWRK8 and TWRK3; 13.09 to TWRK10; 14.02 to TWRK9; 14.05 to TWRK7.
+- Part 50 names TWRK1 for `openJobForStep` and TWRK2 for the panels; it is TWRK2 and TWRK1 (5.2).
+- TFIG3 (part 57): add TWRK8 to its needs. TSHO4 (part 56) needs TWRK2 and TWRK3 as before. Those files belong to their chains and are not changed here.
+- The numbers of the build report 13.06 and 13.07 go to TWRK8 and TWRK3; 13.08 to TWRK11; 13.09 to TWRK10; 14.02 to TWRK9; 14.05 to TWRK7.
 
 ## 20. Frozen clauses
 

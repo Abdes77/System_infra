@@ -1,42 +1,48 @@
 # Spec of track TWRK4: parts on a job
 
-Part 54 (`docs/design/part-54.md`, sections 4, 6.6). Parts are held for a job, taken from stock and given back; quantity, cost and price stay right to the last unit (build report 14.01, 14.03, 14.04, 14.07).
+Part 54 (`docs/design/part-54.md`, sections 4, 5.3, 5.4, 6.6, 6.12, 16 (screens 14, 15)). Parts are held for a job, taken from stock and given back; quantity, cost and price stay right to the last unit (build report 14.01, 14.03, 14.04, 14.07).
 
 Step ids are `TWRK4S01` and so on; requirement ids `Q54.<n>`. Migrations 5440 to 5449. Feature keys `work.parts`. Branch `claude/final-build-twrk4`.
-Needs: TWRK2, T16C and T17S in `main`. TRNT4 is not needed (design section 5.4). This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
+Needs: TWRK2, T16C and T17S in `main`. TRNT4 is not needed. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
 
 ## Where the track starts
 
-- TWRK2: lines with prices, `claimBilling`; a line with an invoice is fixed.
-- T16C: `createMoveInChange`, `postMoveInChange`; a move has a unique source while it is not reversed; posting locks the balance row of (warehouse, product). T17S: `reverseMoveInChange`. T16C has no holds.
-- `packages/stock` is pure calculation. Quantities have at most the decimals of the product's unit.
-- T15I brings the type `product` with unit, selling price and purchase cost.
-- TRNT4 (chain C) will call `setPartPlaces(read)` so that a place can be shown.
+- TWRK2: lines with prices, `claimBilling`; a line with an invoice is fixed; lines go to the invoice without `productId`.
+- T16C: `createMoveInChange(c, NewMove)`, `postMoveInChange(c, { id, exchangeRate? })`; a move has a unique source while it is not reversed; posting locks the balance row of (warehouse, product); a closed month of the area `inventory` is refused (`period_locked`). T17S: `reverseMoveInChange(c, { id, date? })`. T16C has no holds.
+- T16I takes goods of a posted invoice out of stock by itself where a company chose it: it looks at lines with a product only.
+- T15I brings the type `product` with unit, selling price and purchase cost. `packages/stock` is pure calculation. Quantities have at most the decimals of the product's unit.
+- TRNT4 (part 55) will call `setPartPlaces(read)` with ids only, so that a place can be shown.
 
 ## Rules that hold for every step
 
-- Tenant rows only through `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate, apply, audit, events })`; ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency. No SQL that joins platform and tenant schemas. No `eval`, no `new Function`.
+- Tenant rows only through `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate, apply, audit, events })`; ids from `newId()`; records only through the record store; times in UTC, a calendar day in the legal entity's zone; money in minor units with a currency. No SQL that joins platform and tenant schemas. No `eval`, no `new Function`.
 - Order inside a procedure of ours: feature on; read the record with the **person's own** store (else `not_found`); `store.allows(type, action, id)`; lock; look again; write through the system store of `packages/server/src/work/system.ts` (the only file that may import `@erp/records/system`); audit row and event in the same change; read the answer with the person's own store.
-- A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, its line in `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), in `packages/db/src/schema/tenant.ts`, in the row factory `packages/db/test/tenant-rows.ts` and in `client-role.extras.json`. A typed table also has its entry in `packages/records/src/model/typed-tables/work.ts`. Migrations are additive and use this track's numbers only.
-- Every procedure names its feature key, has a K1 and a K2 case and a row with its class in `packages/server/src/assistant/rules/work.ts` (if part 46 is in main; else the row waits in the branch notes and the closing step says so).
-- Neighbours (parts 15 to 18, 48, 50, 52) are called only through `packages/server/src/work/ports.ts`, which has a stand-in for each.
-- Neutral words in code. Words of one trade only in a pack. Built-in text from the catalog; labels are language maps. No new screen: a line in `autobuild/UI_DEFERRED.md` instead.
+- **Locks, always in this order:** person (time only), orders by id, stock balances, identifiers, units, the rest. Nothing of part 15 or 50 is called while a unit is locked.
+- What follows from an order goes through `work_follow` (design 4.4): `wantFollow` in the change, the work in the follower, which reads the order as it is. No job of ours carries the work itself in its payload.
+- A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, its line in `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`) with the restore kind of design 4, in `packages/db/src/schema/tenant.ts`, in the row factory `packages/db/test/tenant-rows.ts` and in `client-role.extras.json`. A typed table also has its entry in `packages/records/src/model/typed-tables/work.ts`. Migrations are additive and use this track's numbers only.
+- A table that holds a person's data has its lines in the erasers of design 4.5 in the same step, with a marked value in KWRK15.
+- Every procedure and block names its feature key; new keys start off. Every procedure has a K1 and a K2 case and a row with its class in `packages/server/src/assistant/rules/work.ts` (if part 46 is in main; else the row waits in the branch notes and the closing step says so).
+- Neighbours are called only through `packages/server/src/work/ports.ts`, which has a stand-in for each. The first thing a step does with a neighbour is to check the names in design section 5 against the code in `main`; a difference is written into `docs/DECISIONS.md` and changes that file only.
+- Neutral words in code, data and keys (check `neutral-words`). An industry's word only in its pack. Keys of the module's objects begin with `work_`. Built-in text from the catalog; labels are language maps.
+- **A screen is built with its feature**: the parts of `autobuild/designs/vanyre/`, every state (loading, empty, error, locked, no right, not connected), `can` from the server, from 360 points and on a desk, both text directions, keyboard and screen reader, texts in the catalog, a case in `pnpm test:a11y`. One browser file per screen with one flow in it; the track adds at most 60 seconds of browser time; the other states are component tests. No line goes into `autobuild/UI_DEFERRED.md`.
 - Events and logs carry ids and states, never text, names or prices. A job may be killed at any point and may run twice.
 - A missing variable switches the feature off and says so; it never stops an app.
 - Lists that several tracks add to get one line, in the order of the key.
-- Gate of a build step: its own tests and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; the report carries `Verify: exit 0`. Closing: `pnpm verify`, `pnpm test:e2e`, the KPIs below, K1 and K2 with the current `main` merged in.
+- A step's protect list names only paths that `git ls-files` shows when the step starts. Paths in this page marked "new" exist only after their step.
+- Gate of a build step: its own tests and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; the report carries `Verify: exit 0`. Closing: `pnpm verify`, `pnpm test:e2e`, `pnpm test:a11y`, the KPIs below, K1, K2 and, with migrations, K4, with the current `main` merged in.
 
 ## Requirements
 
 - **Q54.401 Choosing a part.** `fillPart(c, { productId, currency, branch })` copies name, unit, purchase cost and selling price into the line. Another currency than the order: the price stays empty (unpriced) instead of converted.
 - **Q54.402 Rows.** `tenant.rt_work_part`: `held → taken → returned` or `held → released`; also straight to `taken`. Part of a row: the row is split. At most 50 rows per line.
-- **Q54.403 Holding.** `work.parts.hold({ lineId, warehouseId, quantity })` locks the balance, compares on hand less other holds, refuses `not_enough` with the free quantity. Holds do not expire; `parts_held` stands in the way of `done`, and cancelling an order releases its holds in the same change.
-- **Q54.404 Others cannot take what is held.** `registerStockHolds(read)` in T16C's posting: an issue that would go below the holds of others answers `reserved`. The order that holds is let through for its own quantity. A company without `work.parts` pays one check of a flag.
-- **Q54.405 Taking.** `work.parts.take({ rowId } or { lineId, warehouseId, quantity }, commandId)`: one issue move with the row as source, posted in the same change; the move's unit cost is kept.
-- **Q54.406 Giving back.** `work.parts.giveBack({ rowId, quantity })`: reverses that move; for a part of it, reverses and takes the rest again in the same change. Refused with `line_billed`.
+- **Q54.403 Holding.** `work.parts.hold({ lineId, warehouseId, quantity })` locks the order, then the balance, compares on hand less other holds, refuses `not_enough` with the free quantity. Holds do not expire; `parts_held` stands in the way of `done`, and cancelling an order releases its holds in the same change.
+- **Q54.404 Others cannot take what is held.** `registerStockHolds(read)` in T16C's posting (A16-54-1): an issue that would go below the holds of others answers `reserved`. The order that holds is let through for its own quantity. The reader looks at rows, not at the feature (design 6.12). A company without such rows pays one indexed read per posting.
+- **Q54.405 Taking.** `work.parts.take({ rowId } or { lineId, warehouseId, quantity }, commandId)`: one issue move with the row as source, posted in the same change; the move's cost is kept as money.
+- **Q54.406 Giving back.** `work.parts.giveBack({ rowId, quantity })`: reverses that move; for a part of it, reverses and takes the rest again in the same change, each with the cost of the first move. In a closed month the reversal has today's date. Refused with `line_billed`. For a finished internal order the follower `own_costs` is wanted.
 - **Q54.407 Who holds it.** `work.parts.holds({ productId })`: per warehouse the quantity and the order's number, or "another order" if the reader may not see it.
-- **Q54.408 Below cost.** `below_cost` of the line is true after discount below unit cost, seen only by those who see costs. The list of such lines is an ordinary list of lines with branch and order. A sale over the counter is an order of the type `counter` with part lines only, so it is in the same list.
-- **Q54.409 Not from stock.** A part bought for the job is a line of kind `outside`: cost typed by someone who may see costs, supplier and reference as text.
+- **Q54.408 Below cost.** `below_cost` of the line is true after discount below unit cost, seen only by those who see costs. A sale over the counter is an order of the type `counter` with part lines only, so it is in the same list. `partsSalesTotals(ctx, { from, to, by, orgUnitId? })` for part 57: amount, cost and count of billed part lines; without the tag `cost` the cost is absent, never zero.
+- **Q54.409 Not from stock.** A part bought for the job is a line of kind `outside`: cost typed by someone who may see costs, supplier and reference as text. It is never booked on a unit from here (D16).
+- **Q54.413 Screens.** Parts of a job; below cost (screens 14, 15).
 
 ## Questions answered
 
@@ -46,9 +52,11 @@ Needs: TWRK2, T16C and T17S in `main`. TRNT4 is not needed (design section 5.4).
 
 ## KPIs of this track
 
+All with `node tools/kpi/work.mjs --only <KPI> --gate`.
+
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KWRK7 | 2,000 random holds, takes, returns and partial returns by 8 callers: stock, holds and cost of every order equal a second calculation; 0 holds above stock; one part followed from its purchase to the job | `node tools/kpi/work.mjs --only KWRK7 --gate` |
+| KWRK7 | 2,000 random holds, takes, returns and partial returns by 8 callers, a third of them billed with T16I on: stock, holds and cost of every order equal a second calculation; 0 holds above stock; one part followed from its purchase to the job | `--only KWRK7` |
 | KWRK3 | new procedures added; the worker who takes a part below cost gets no sign of it | `--only KWRK3` |
 | KWRK9 | `take` and `giveBack` stopped after each write: all or nothing | `--only KWRK9` |
 | K1, K2 | pass, with the cases this track adds; the time of K1 before and after is written into the report | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
@@ -59,7 +67,7 @@ Nothing until `work.parts` is on. With it, an issue in stock can be refused with
 
 ## Independent review
 
-**Fable, high** (stock value is money): double taking, returns after a change of the average cost, the hook in T16C, costs shown to workers.
+**Fable, high** (stock value is money): double taking, returns after a change of the average cost, goods that leave twice, the hook in T16C, costs shown to workers.
 
 ## Frozen clauses changed
 
@@ -67,11 +75,11 @@ None. If the work needs one after all, record the clause and the reason in `docs
 
 ## Owns
 
-`packages/server/src/work/parts.ts`, migrations 5440 to 5449, type `work_part`; one hook in T16C's posting (one line in that track's file, agreed with chain C).
+`packages/server/src/work/parts.ts`, migrations 5440 to 5449, type `work_part` (new); one hook in T16C's posting (one call in that track's file, asked in A16-54-1).
 
 ## Out of scope
 
-Places (TRNT4), purchase orders (T17), suppliers' catalogues (TWRK9), batches, screens.
+Places (TRNT4), purchase orders (T17), suppliers' catalogues (TWRK9), batches.
 
 ## Decisions taken by default
 
@@ -79,13 +87,9 @@ Places (TRNT4), purchase orders (T17), suppliers' catalogues (TWRK9), batches, s
 - A returned part comes back at the cost it left with.
 - No exchange rate is used for a price.
 
-## Screens for later
-
-*Parts of a job*: choose, hold, take, give back; *held by*; *below cost*. Procedures: `work.parts.*` and lists of lines.
-
 ## Early starts
 
-S01 when TWRK1 is in `main`: table and states only. The rest needs stock.
+S01 and S02 need TWRK2 only.
 
 ## Step outline
 
@@ -94,16 +98,17 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | Step | Title | Produces | Tests the step adds | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TWRK4S01 | Table and states | 5440, type, pure transitions | all pairs; rows only by the system | opus, high | opus, high | Q54.402 |
-| TWRK4S02 | Choosing a part | `fillPart` | other currency; product without price; hidden cost | sonnet, medium | opus, high | Q54.401 |
+| TWRK4S02 | Choosing a part | `fillPart`, lines of kind `outside` | other currency; product without price; hidden cost; cost only by those who see costs | sonnet, medium | opus, high | Q54.401, Q54.409 |
 | TWRK4S03 | Holding | `.hold`, `.release` | 8 callers for the last piece; cancelled order releases | opus, high | opus, high | Q54.403 |
-| TWRK4S04 | The hook | `registerStockHolds` in the posting | an ordinary issue is refused; the holder is not; no holds: unchanged results of T16C's tests | opus, high | fable, high | Q54.404 |
-| TWRK4S05 | Taking | `.take` | same command twice; failure leaves neither move nor row | opus, high | opus, high | Q54.405 |
-| TWRK4S06 | Giving back | `.giveBack` | whole, part, after new purchase prices, billed line | opus, high | opus, high | Q54.406 |
-| TWRK4S07 | Lists | `.holds`, below cost, places | order not readable; counter sale in the list; no place reader set | sonnet, medium | opus, high | Q54.407, Q54.408 |
-| TWRK4S08 | Not from stock | lines of kind `outside` | cost only by those who see costs | sonnet, medium | opus, high | Q54.409 |
-| TWRK4S09 | Measuring | KWRK3, KWRK7, KWRK9 in `tools/kpi/work.mjs`; K1 and K2 cases; time of K1 | the KPIs run in the gate, each with a planted fault it must find | opus, high | opus, high | all |
-| TWRK4S10 | Independent review | findings repaired, written in `docs/DECISIONS.md` | a test for each finding repaired | opus, high | fable, high | all |
-| TWRK4S11 | Acceptance and documents | ARCHITECTURE, UI_DEFERRED, HOWTO where a pattern is new, the "ready" message with its Deploy line | the acceptance below as API tests in `packages/server/test/work/` | sonnet, medium | opus, high | all |
+| TWRK4S04 | The hook | `registerStockHolds` in the posting | an ordinary issue is refused; the holder is not; feature off: still refused; no holds: unchanged results of T16C's tests | opus, high | fable, high | Q54.404 |
+| TWRK4S05 | Taking | `.take` | same command twice; failure leaves neither move nor row; closed month | opus, high | opus, high | Q54.405 |
+| TWRK4S06 | Giving back | `.giveBack` | whole, part, after new purchase prices, closed month, billed line | opus, high | fable, high | Q54.406 |
+| TWRK4S07 | Lists and figures | `.holds`, below cost, places, `partsSalesTotals` | order not readable; counter sale in the list; no place reader set; cost absent without the tag | sonnet, medium | opus, high | Q54.407, Q54.408 |
+| TWRK4S08 | Screen: parts of a job | screen 14 of design section 16 | component tests of every state; `e2e/work-parts.spec.ts` (new); hold, take, give back on a phone | opus, high | opus, high | Q54.413 |
+| TWRK4S09 | Screen: below cost | screen 15 of design section 16 | component tests of every state; `e2e/work-below-cost.spec.ts` (new); absent for who sees no costs | opus, high | opus, high | Q54.413 |
+| TWRK4S10 | Measuring | KWRK3, KWRK7, KWRK9 in `tools/kpi/work.mjs`; K1 and K2 cases; time of K1 before and after | the KPIs run in the gate, each with a planted fault it must find | opus, high | opus, high | all |
+| TWRK4S11 | Acceptance and documents | ARCHITECTURE, HOWTO where a pattern is new, pictures of the screens for the owner's page, the "ready" message with its Deploy line | the acceptance below as API tests in `packages/server/test/work/` | sonnet, medium | opus, high | all |
+| TWRK4S12 | Independent review of the track | findings repaired, written in `docs/DECISIONS.md` | a test for each finding repaired; the reviewer runs the tests, tries to break them and lists what was run and read | opus, high | fable, high | all |
 
 ## Acceptance of the track
 
@@ -111,7 +116,8 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 2. A held part shows the order that holds it, and nobody else can take it (14.03).
 3. A returned part restores quantity and cost exactly; a billed one cannot come back (14.04).
 4. A part below cost is in the manager's list with branch and order, also from the counter (14.07).
-5. All KPIs of this page pass; `pnpm verify` exits 0.
+5. A taken part is billed and the invoice posted with T16I on: the stock moved once.
+6. All KPIs of this page pass; `pnpm verify`, `pnpm test:e2e` and `pnpm test:a11y` exit 0.
 
 ## Deploy
 

@@ -9636,17 +9636,25 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - T14N merge review (23 December 2026): the first app write of a tenant adds its row in `hosting.tenants` (migration 3001), and every other write of that tenant waits until it commits. The worlds of `numbers.test.ts` and `numbers-entity.test.ts` therefore make one small write first, so their lock cases wait for the lock they are about.
 - CONTRACT 2026-12-24 | file: `docs/contracts/records.md` | sha256: 18dbf1bfad8f3705adb6adad32ddfb045f3cb47352ea32b23201e0c6a342821e | merge of: bf6a1db8f90a8c1c5bc553b6c51f06be59c4c93750a93722c16b5ee328607c22, 3e5b33db5a06c6cacbc9a5be9d17d4b098174d298b8567d38564056c42506422
 
-## Design of part 54: service, work orders and staff time (chain D, 23 December 2026)
+## Design of part 54: service, work orders and staff time (chain D, 23 December 2026; fitted 24 December 2026)
 
 Where the design leaves the first cut or the build report; all decisions with their reasons are in `docs/design/part-54.md` section 3.
 
-- Ten tracks instead of six (108 steps instead of 75): the service report and the answer by link (TWRK7), recording time (TWRK8), suppliers' catalogues (TWRK9) and reminders (TWRK10) stand alone, so that what waits for another part holds up nothing else.
-- TWRK4 no longer needs TRNT4 (storage places): whoever comes second connects the two through `setPartPlaces`.
-- TWRK1 needs T15D, because orders and lines are typed tables, and TWRK6, which brings the stop of a feature for all companies; TWRK5 also needs TIP3, T18A and TWRK8; TWRK9 needs TIP7; TWRK10 needs TSAL7.
+- Eleven tracks instead of six (137 steps instead of 75): the service report and the answer by link (TWRK7), recording time (TWRK8), suppliers' catalogues (TWRK9), reminders (TWRK10) and loans (TWRK11) stand alone, so that what waits for another part holds up nothing else. A step for every screen; nothing goes to `autobuild/UI_DEFERRED.md`.
+- The stop for all companies is part 49's (`platform.module_stops`, TBUY6). TWRK6's own table `platform.feature_stops` is dropped, and TWRK1 no longer needs TWRK6.
+- **On a unit of our own this part books its own work and its parts from stock, and nothing else.** Outside work, transport and fees reach the unit through the supplier's bill (TBUY5), the transport order (TPREP5) or by hand, so no cost can count twice. Nothing of a job is written into the ledger: part 53 books units from supplier bills and proves that balance.
+- When the cost of an order changes, its entry on the unit is reversed as a whole and written anew; in a closed month only a person can book the difference, with today's date.
+- An internal order may stand on any unit; its cost reaches a unit only while the unit is, or was when the order was made, ours or on consignment.
+- What follows from an order (bill state, costs, stage, links, reminders) is remembered in a row and done from the order's present state, because jobs of a feature that is off, and jobs made after a restore point, are dropped by the platform.
+- Billing uses part 53's shapes: one draft per order here, one invoice for several jobs in TFIN9. A private person is invoiced with the buyer's fields. Lines for parts go to the invoice without the product, so T16I cannot take the goods out of stock a second time.
+- A worker's right on an order through the plan is a link rule over a system column `slots` on the order; link rules cannot walk from a slot to its order.
+- The cost of an hour is kept per legal entity in its currency; no exchange rate is used for it.
+- Finer rights are named actions, not grants, because a module's roles have no grants (part 48, D5).
+- TWRK4 does not need TRNT4 (storage places), TWRK7 not TSAL4 (signature service), TWRK10 not TSAL7 (consent to contact): whoever comes second connects the two; until then the weaker way is built and said so.
 - The state of an order is written by one procedure only: finishing books costs, moves a stage and plans a reminder, each once.
 - The build report wants the scheduler to flag an overlap: it is calculated at each read and never refused.
 - An estimate's lines cannot change while the customer decides; the version is withdrawn first. The report asks only for an approval.
 - Clocking in with a changing code proves nearness within 60 seconds and nothing more; position and fingerprints are left out because of what they collect.
-- Messages between staff are not records: an admin can give themself any right on a record type. "Shared mailboxes" of the report are left to the inbox and to mentions of groups.
+- Messages between staff are not records: an admin can give themself any right on a record type. A restore does not rewind them. "Shared mailboxes" of the report are left to the inbox and to mentions of groups.
 - Public holidays are typed or imported: the library `date-holidays` is partly CC BY-SA, which the licence rule does not allow.
 - One frozen clause will change, in TWRK1: `docs/contracts/permissions.md` 6.1 gets one importer of the system store, `packages/server/src/work/system.ts` (section 20 of the design).
