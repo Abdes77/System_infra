@@ -5,7 +5,7 @@
 - `S<step>.patch`: one step each, made with `git diff --binary`. Order of the lines they were built in:
   S01 (in this branch), S02a, S02b, S03a, S05, S03b, S07, S08; S04, S13 after S05; S15a, S15b after S05; S06 after S03a and S05.
   They meet in `docs/DECISIONS.md`, the two locale files and `packages/runtime/test/inbox/provider.test.tsx`: keep both sides.
-- `integrated-S02a-S15b.patch`: S02a to S08, S13, S14, S15a and S15b together on S01 (commit 5c13fe7ae), conflicts settled, typecheck passes.
+- `integrated.patch`: S02a to S10, S13, S14, S15a and S15b together on S01 (commit 5c13fe7ae), conflicts settled.
 - `briefs.py`: additions to the briefs in `autobuild/steps/`, applied once S01 is through its review, then `node autobuild/ab.mjs replan`.
 - `ui-sideeffects/`: the bundle reports of orders 163 and 164; they go to `autobuild/archive/TUI17/reports/` at the closing.
 
