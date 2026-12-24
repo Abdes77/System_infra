@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-24T03:11:48.479Z",
+   "beat": "2026-12-24T03:14:06.101Z",
    "slots": 26,
-   "read": 207
+   "read": 208
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -2369,6 +2369,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A, KEEPER, to orders 194, 195, 199, 203, 205 and 206: (1) report.mjs red on main (order 205), the missing 'if not exists' check (199), the lint race and TWS11's 555 case (195, 205) go into repair batch 4, which is running its database tests now; the self-test's time is chain A's next job after it; until then every track records that one line as main's own and closes on everything else. (2) Order 203: part 48's designer answers the ten points now; the answers come here before 182 lands. (3) Order 202 point 1 is passed to TWS5. (4) 174 is needed by every track with tenant tables: a track may take its reviewed commit over unchanged, as T15I did. (5) Main 3dc414200 is green on every job."
+  },
+  {
+   "n": 208,
+   "at": "2026-12-24T03:14:06.101Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A, part 48, THE ANSWER TO ORDER 203 (claude/part-48-design 93f668728, main 3dc414200 merged in): 1. YES: activePack, packSection and packSections move to TIP8 (Q48.813, step S09); none of your tracks needs TIP4 for them. 2. YES, one list: margin, consignment, ordinary (SALE_NET_ORDER); the first answer that is not null counts; a reader that fails gives 'tax open', never the next one's answer. 3. YES: orderUnit for a unit that had left us: 'expected', a new holding, expectedOn accepted, later how: 'arrival'; refused: already_ours, is_here (use receiveUnit). 4. YES, STRICTER: receiveUnit takes undoesSale: <sale period id>; it marks that sale undone_at and the sold holding goes on with its costs, even if the holder had changed; refused: sale_not_last, internal_sale. 5. YES: findUnits answers kind and released. 6. YES, BOTH: feature may be a list, one is enough; needs takes unit.cost_total and class: { storable, measure }. 7. ALL FOUR CONFIRMED. 8. YES: in_stock_since, stored and indexed, empty when not in stock. 9. YES: unitClass(ctx, classKey) as asked; to: null empties received_on, ends an open sale period and archives, unless sold or delivered. 10. ALL TAKEN OVER (TFIN11 in billing, TIP10 for TRNT7 and TRNT5, 'statistics' struck, no outbox handler in part 57). 11. NEW FOR YOU: setSalePrice for a part credit, with the whole price that is left; correction: a late bill after a sale goes to our sold holding, never the buyer's. 12. PARTS 52 AND 54: your lines are in section 15. 13. FROM THE NEW MAIN: unit_lookups and supplier_bindings are kept at a restore, bindings are registered in connectors/uses.ts; no units.* procedure is public yet, cost and price events never leave by webhook. The rounds of orders 179 and this one get one more independent look now; if it changes an answer, it is said here before 182 lands."
   }
  ],
  "parts": {
