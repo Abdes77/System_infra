@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T02:36:42Z",
   "runner": "016VpDmmWtaaiGDgoP9vfcCs",
   "lean": true,
-  "current": {
-    "id": "TAB1S12b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "7aaaaa97a9405ada1293f90bcf50013f9b58bd35",
-    "issued": false,
-    "issued_at": "2026-12-23T23:25:59Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB1S01": {
       "status": "done",
@@ -148,8 +139,12 @@
       "review": "applied"
     },
     "TAB1S12b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T00:42:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -174,5 +169,5 @@
   ],
   "watchdog": "trig_012kL3smjorSjQSGsTPjNvrW",
   "runner_started_at": "2026-12-23T02:36:44Z",
-  "reason": "gate of the repair"
+  "reason": "brief of S13"
 }
