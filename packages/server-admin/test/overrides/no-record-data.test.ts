@@ -303,6 +303,16 @@ describe('no record data in a staff answer', () => {
       // other files assert is never written here.
       'design.platformGet': undefined,
       'design.platformSet': { pack: 'no-such-pack' },
+      // Our manager credentials: refused inputs (an unknown platform), so the platform rows other
+      // files hold a lock for are never written here.
+      'advertisingManagers.list': undefined,
+      'advertisingManagers.setCredential': {
+        platform: 'nr-no-such-platform',
+        externalId: '1',
+        billingId: null,
+        refreshToken: 'x',
+      },
+      'advertisingManagers.check': { platform: 'nr-no-such-platform' },
       'limits.report': { days: 7 },
       // Presets of module settings hold no record data; `set` names no declared module and is
       // refused, `remove` of a value that is not there and `assign` succeed.
