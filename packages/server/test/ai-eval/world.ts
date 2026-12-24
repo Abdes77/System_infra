@@ -77,6 +77,8 @@ export interface EvalMember {
   host: string;
 }
 export interface EvalWorld {
+  /** Tenant A, for a call that takes the tenant itself (`intake.map`). */
+  tenantId: string;
   /** The three people a case runs as, all in tenant A, each signed in. */
   members: Record<EvalRole, EvalMember>;
   /** The members of tenant A who ask builder help, by the edit grants of their one role. */
@@ -276,6 +278,7 @@ export async function seedEvalWorld(): Promise<EvalWorld> {
     ),
   );
   await grant(a.tenantId, { builder: true, 'ai.builder': true, 'workflows.core': true });
+  await grant(a.tenantId, { 'intake.ai': true });
   const { admin, sales, limited } = a.members;
 
   // Tenant A's deals: `sales` creates its own (the template's sales role may create), the admin
@@ -387,6 +390,7 @@ export async function seedEvalWorld(): Promise<EvalWorld> {
   for (const set of BUILDER_GRANT_SETS) facts[`member.${set}`] = builders[set].userId;
   Object.freeze(facts);
   return {
+    tenantId: a.tenantId,
     members: {
       owner: evalMember(admin, admin.session),
       manager: evalMember(viewer, managerSession),

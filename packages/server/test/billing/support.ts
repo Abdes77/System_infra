@@ -40,6 +40,7 @@ export async function ensureStandardPlan(): Promise<void> {
     // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `access.explain`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.domains` and `billing.self_service` are granted by override; `changes.feed` of part 6, `datasources.core` and `imports.scheduled` of part 9 too; `ai.route_eu` and `ai.history` are switched on per tenant; `money.entities`, `money.currencies`, `money.packs`, `money.numbering` and `webhooks.core` of part 9 are granted by override; `audit.log` and `intake.*` of part 40 too).
     // `ai.builder` (builder help, part 13) is granted by override.
     // `assistant.screens` (screens the assistant makes) is granted by override too.
+    // `intake.ai` (AI intake mapping, TIMPA) is off unless granted.
     for (const key of FEATURE_KEYS.filter(
       (k) =>
         k !== 'admin.core' &&

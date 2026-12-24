@@ -1,0 +1,829 @@
+diff --git a/docs/design/part-40.md b/docs/design/part-40.md
+index daf97055a..cd998dcbf 100644
+--- a/docs/design/part-40.md
++++ b/docs/design/part-40.md
+@@ -947,6 +947,14 @@ Where the header and the table disagree, or nobody can be sure what the header n
+ currencies, a code that is a word as in `Price all`, a `$` that cannot mean the workspace's
+ currency), the column is `column_unmatched` and no amount is read on a guess.
+ 
++A header of over 10,000 signs as it is written, blanks included, is no name: no field, id, currency
++or reference reads its column, which is `column_unmatched` (TIMPAS08C). A plan over its limit of
++bytes is cut at the table that takes the most at that moment, its largest map first, then its last
++field, and a table that is too large by its names alone goes whole, with the references to it
++(`reference_unresolved`); so an ordinary table never pays for another's size. In `price_all` the
++`_` is only a space: a code that is a word is one between brackets (`Price (all)`) or as the only
++capitals (`Price ALL`).
++
+ **Fingerprints.** `tableSignature(table)` (the normalized column names, sorted, joined by a line
+ break) and `signatureHash(signature)` (SHA-256 in hexadecimal, through `@noble/hashes`, which is
+ installed), for TIMPP's profiles and TIMPL's learned ones.
+diff --git a/packages/intake/src/propose.ts b/packages/intake/src/propose.ts
+index 70b3d0cc1..ffb8f96b1 100644
+--- a/packages/intake/src/propose.ts
++++ b/packages/intake/src/propose.ts
+@@ -9,6 +9,7 @@ import {
+   conceptsOf,
+   isContested,
+   isPlaceholder,
++  MAX_NAME,
+   normalizeHeader,
+   normalizeName,
+   rankWith,
+@@ -106,8 +107,13 @@ interface Proposed {
+   columns: Column[];
+   cells: (position: number) => Cells;
+   sourceId: Column | undefined;
+-  /** The placed fields, each with the column it reads. */
+-  placed: { column: Column; field: PlanField }[];
++  placed: Placed[];
++}
++
++/** A field of the plan and the column it reads. */
++interface Placed {
++  column: Column;
++  field: PlanField;
+ }
+ 
+ /** The text of a cell, trimmed. */
+@@ -446,10 +452,14 @@ function transformFor(
+   }
+ }
+ 
+-/** The column whose cells are all ISO codes (O3), read as `applyPlan` does, in any case. */
++/**
++ * The column whose cells are all ISO codes (O3), read as `applyPlan` does, in any case. One with a
++ * header that is too long is never it, but still says that the workspace's currency may be wrong.
++ */
+ function tableCurrency(columns: readonly Column[], cells: Context['cells']): TableCurrency {
+   const named = columns.filter(({ concepts }) => concepts.has('money.currency'));
+-  const coded = named.filter(({ position }) => {
++  const coded = named.filter(({ name, position }) => {
++    if (isTooLong(name)) return false;
+     const codes = [...cells(position).values];
+     return codes.length > 0 && codes.every((code) => isCurrency(code.toUpperCase()));
+   });
+@@ -514,7 +524,16 @@ function draftOf(
+   return transform && { to: 'new', type, transform };
+ }
+ 
+-/** The columns with data that a plan can name; a repeated name means its first column. */
++/**
++ * A header of over `MAX_NAME` signs as it is written, blanks included, is no name: a plan repeats it
++ * as the table has it, and a few of them would fill the plan.
++ */
++const isTooLong = (name: string) => name.length > MAX_NAME;
++
++/**
++ * The columns with data and a header; a repeated one means its first column. Those with a header
++ * that is too long are matched as columns without one, so that they take no field from another.
++ */
+ function readColumns(
+   table: SourceTable,
+   profiles: readonly ColumnProfile[],
+@@ -526,7 +545,10 @@ function readColumns(
+   table.columns.forEach((name, at) => {
+     if (name !== '' && !positions.has(name)) positions.set(name, at);
+   });
+-  const resolutions = resolveHeaders(profiles, target, dictionary, known);
++  const named = profiles.map((profile) =>
++    isTooLong(profile.name) ? { ...profile, name: '' } : profile,
++  );
++  const resolutions = resolveHeaders(named, target, dictionary, known);
+   return profiles.flatMap((profile, p) => {
+     const { name, kind, index } = profile;
+     const resolution = resolutions[p];
+@@ -554,8 +576,9 @@ function proposeTable(
+   known: TargetIndexes,
+ ): Proposed {
+   const cells = cellReader(table);
+-  const columns = readColumns(table, profiles, target, dictionary, known);
+-  const context: Context = { table, cells, hints, currency: tableCurrency(columns, cells) };
++  const withHeader = readColumns(table, profiles, target, dictionary, known);
++  const context: Context = { table, cells, hints, currency: tableCurrency(withHeader, cells) };
++  const columns = withHeader.filter(({ name }) => !isTooLong(name));
+   const fields = new Map(target.fields.map((field) => [field.key, field]));
+   const sourceId = findSourceId(columns, cells);
+   // `ownerId` and a field of that key would be one value of a row.
+@@ -740,39 +763,111 @@ const toPlan = (all: readonly Proposed[]): IntakePlan => ({
+   objects: all.map(toObject),
+ });
+ 
++/** What the objects of a plan take in its JSON, kept while fields and objects go. */
++interface Sizes {
++  /** The bytes of the whole plan. */
++  total: () => number;
++  /** The object that takes the most; of equal ones the last. */
++  largest: () => Proposed | undefined;
++  /** Takes a field out of its object. */
++  drop: (from: Proposed, entry: Placed) => void;
++}
++
+ /**
+- * Takes fields away until the plan fits its limit of bytes: those with the largest maps first,
+- * then the last ones, and when names alone are too long the last objects.
++ * Each field is measured once, never the plan. The names a reference repeats are those of the table
++ * it refers to and count there: a table with a long name pays for it wherever it stands.
+  */
+-function fitBytes(all: Proposed[]): void {
+-  let bytes = jsonBytes(toPlan(all));
+-  if (bytes <= LIMITS.bytes) return;
+-  const drop = (from: Proposed, at: number) => {
+-    const [dropped] = from.placed.splice(at, 1);
+-    if (dropped === undefined) return;
+-    bytes -= jsonBytes(dropped.field) + (from.placed.length > 0 ? 1 : 0); // and its comma
++function measure(all: readonly Proposed[]): Sizes {
++  const lengths = new Map<string, number>();
++  const nameBytes = (name: string) => {
++    const bytes = lengths.get(name) ?? jsonBytes(name) - 2; // the quotes
++    lengths.set(name, bytes);
++    return bytes;
+   };
+-  const maps = all
+-    .flatMap((from) =>
+-      from.placed.flatMap((entry) => {
+-        const { transform } = entry.field;
+-        return 'map' in transform ? [{ from, entry, size: jsonBytes(transform.map) }] : [];
+-      }),
+-    )
+-    .sort((a, b) => b.size - a.size);
+-  for (const { from, entry } of maps) {
+-    if (bytes <= LIMITS.bytes) return;
+-    drop(from, from.placed.indexOf(entry));
+-  }
+-  for (const from of all.toReversed()) {
+-    while (bytes > LIMITS.bytes && from.placed.length > 0) drop(from, from.placed.length - 1);
+-  }
+-  while (bytes > LIMITS.bytes && all.length > 0) {
+-    all.pop();
+-    bytes = jsonBytes(toPlan(all));
++  const bySource = new Map(all.map((one) => [one.table.name, one]));
++  /** The bytes of a field and its comma, and those of them that another object pays. */
++  const sharesOf = ({ field }: Placed) => {
++    const { transform } = field;
++    if (transform.kind !== 'reference') return { own: jsonBytes(field) + 1, names: 0 };
++    const { object, by } = transform;
++    const unnamed = { ...transform, object: '', by: by === 'sourceId' ? by : { column: '' } };
++    return {
++      own: jsonBytes({ ...field, transform: unnamed }) + 1,
++      names: nameBytes(object) + (by === 'sourceId' ? 0 : nameBytes(by.column)),
++      there: bySource.get(object),
++    };
++  };
++
++  const shares = new Map(all.flatMap(({ placed }) => placed.map((one) => [one, sharesOf(one)])));
++  const sizes = new Map(all.map((one) => [one, jsonBytes(toObject({ ...one, placed: [] }))]));
++  const add = (to: Proposed, bytes: number) => sizes.set(to, (sizes.get(to) ?? 0) + bytes);
++  const count = (from: Proposed, entry: Placed, sign: 1 | -1) => {
++    const share = shares.get(entry);
++    if (share === undefined) return;
++    add(from, sign * share.own);
++    if (share.there !== undefined) add(share.there, sign * share.names);
++  };
++  for (const one of all) for (const entry of one.placed) count(one, entry, 1);
++
++  // The last field has no comma after it, nor has the last object.
++  const sizeOf = (one: Proposed) => (sizes.get(one) ?? 0) - (one.placed.length > 0 ? 1 : 0);
++  const empty = jsonBytes(toPlan([]));
++  return {
++    total: () => all.reduce((sum, one) => sum + sizeOf(one) + 1, empty) - (all.length > 0 ? 1 : 0),
++    largest: () => {
++      let largest: Proposed | undefined;
++      for (const one of all) {
++        if (largest === undefined || sizeOf(one) >= sizeOf(largest)) largest = one;
++      }
++      return largest;
++    },
++    drop: (from, entry) => {
++      from.placed.splice(from.placed.indexOf(entry), 1);
++      count(from, entry, -1);
++    },
++  };
++}
++
++/**
++ * Takes fields away until the plan fits its limit of bytes, each from the object that takes the
++ * most at that moment: the one with its largest map first, then its last one. An object without
++ * fields that is still the largest is too large by its names and goes whole, and with it every
++ * reference to it.
++ */
++function fitBytes(all: Proposed[]): void {
++  const sizes = measure(all);
++  const maps = new Map(all.map((one) => [one, byMapSize(one.placed)]));
++  while (sizes.total() > LIMITS.bytes) {
++    const largest = sizes.largest();
++    if (largest === undefined) return;
++    const entry = maps.get(largest)?.shift() ?? largest.placed.at(-1);
++    if (entry !== undefined) {
++      sizes.drop(largest, entry);
++      continue;
++    }
++    all.splice(all.indexOf(largest), 1);
++    for (const from of all) {
++      for (const other of [...from.placed]) {
++        const { transform } = other.field;
++        if (transform.kind !== 'reference' || transform.object !== largest.table.name) continue;
++        other.column.question = 'reference_unresolved';
++        sizes.drop(from, other);
++      }
++    }
+   }
+ }
+ 
++/** The fields with a map, the largest map first. */
++function byMapSize(placed: readonly Placed[]): Placed[] {
++  return placed
++    .flatMap((entry) => {
++      const { transform } = entry.field;
++      return 'map' in transform ? [{ entry, size: jsonBytes(transform.map) }] : [];
++    })
++    .sort((a, b) => b.size - a.size)
++    .map(({ entry }) => entry);
++}
++
+ // ---- O9: what is open
+ 
+ function openColumns(
+diff --git a/packages/intake/src/shapes.ts b/packages/intake/src/shapes.ts
+index 2f4d48f5e..8abf17cc7 100644
+--- a/packages/intake/src/shapes.ts
++++ b/packages/intake/src/shapes.ts
+@@ -279,9 +279,9 @@ const WORD_CODES: ReadonlySet<string> = new Set(
+ );
+ /** Where `priceEUR` and `EURPrice` go on with another word. */
+ const HUMPS = /(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/gu;
+-/** What sets a code apart on both sides, `(all)` or `price_all`; a space or a dash does not. */
+-const APART_BEFORE = /(?:^|[_\p{Ps}])$/u;
+-const APART_AFTER = /^(?:$|[_\p{Pe}])/u;
++/** What sets a code that is a word apart, `(all)`; a space, a dash or `_` (`price_all`) does not. */
++const APART_BEFORE = /\p{Ps}$/u;
++const APART_AFTER = /^\p{Pe}/u;
+ /** Letters joined to a sign, `US$`, and the dollar countries that also stand apart: `US $`, `$ (US)`. */
+ const JOINED = /(?<![\p{L}\p{M}\p{N}])[A-Z]{1,2}$/u;
+ const DOLLAR_BEFORE =
+@@ -319,7 +319,6 @@ export function headerCurrency(
+     if (!isCurrency(code)) continue;
+     const end = index + word.length;
+     const isApart =
+-      word.length < text.length &&
+       APART_BEFORE.test(text.slice(Math.max(0, index - 1), index)) &&
+       APART_AFTER.test(text.slice(end, end + 1));
+     const isWord = WORD_CODES.has(code) && !isApart && (isCapitals || word !== code);
+diff --git a/packages/intake/test/header-currency.test.ts b/packages/intake/test/header-currency.test.ts
+index 52014395f..d9206e1de 100644
+--- a/packages/intake/test/header-currency.test.ts
++++ b/packages/intake/test/header-currency.test.ts
+@@ -197,12 +197,31 @@ describe('header currency: a code that is a word too', () => {
+   });
+ 
+   it('header currency: set apart, or the only capitals, it is a code', () => {
+-    for (const header of ['Price (try)', 'price_try', 'PRICE (TRY)', 'PRICE_TRY', 'Price TRY']) {
++    for (const header of ['Price (try)', 'PRICE (TRY)', 'Price TRY']) {
+       expectFixed(header, 'TRY');
+     }
+     expect(amounts('Price ALL').currency).toEqual({ fixed: 'ALL' });
+   });
+ 
++  it('header currency: `_` is only a space, so the word beside it is a question', () => {
++    for (const header of ['price_try', 'PRICE_TRY', 'top_price', 'total_all_sites', 'price_all']) {
++      expectOpen(header);
++    }
++    for (const header of ['PRICE_ALL', 'TOTAL_ALL_SITES', 'all_prices', 'price_(net_all)']) {
++      expectOpen(header);
++    }
++    expectOpen('top_price', { usual: 'TOP' });
++  });
++
++  it('header currency: beside `_` too, brackets and capitals still set a word apart', () => {
++    for (const header of ['price_(try)', 'PRICE_(TRY)', 'price_TRY']) expectFixed(header, 'TRY');
++    expectFixed('price_eur', 'EUR'); // no word
++    expectFixed('PRICE_EUR', 'EUR');
++    // A bracket on one side is none round the code.
++    expectOpen('Price (all');
++    expectOpen('all) price');
++  });
++
+   it('header currency: a word beside marks or a currency column is a question too', () => {
+     expectOpen('Price all', { cells: ['€100', '€250'] });
+     expectOpen('Price all', { beside: { Currency: ['EUR', 'EUR', 'EUR'] } });
+diff --git a/packages/intake/test/plan-size.test.ts b/packages/intake/test/plan-size.test.ts
+new file mode 100644
+index 000000000..2eee0c6b5
+--- /dev/null
++++ b/packages/intake/test/plan-size.test.ts
+@@ -0,0 +1,463 @@
++// Who pays when a plan is too large (TIMPAS08C, Q40.64; it adds to O10 of propose.test.ts): the table
++// that takes the most, never an ordinary one beside it, and whatever is cut is in `open`. Every plan
++// here is held against `planSchema`, `planIssues` and the limit of bytes.
++import { describe, expect, it } from 'vitest';
++import {
++  type ColumnProfile,
++  detectColumns,
++  type IntakePlan,
++  loadDictionary,
++  type OpenItem,
++  type ProposeHints,
++  planIssues,
++  planSchema,
++  proposePlan,
++  type SourceTable,
++  type TargetField,
++  type TargetType,
++} from '../src/index.ts';
++
++const dictionary = loadDictionary(['en', 'sv']);
++const HINTS: ProposeHints = { defaultCountry: 'SE', defaultCurrency: 'SEK' };
++/** The most bytes of a plan as JSON. */
++const LIMIT = 524_288;
++const MAX_NAME = 10_000;
++
++type Cells = (string | null)[];
++
++function field(
++  key: string,
++  type: TargetField['type'],
++  extra: Partial<TargetField> = {},
++): TargetField {
++  return { key, labels: [], type, required: false, writable: true, indexed: false, ...extra };
++}
++const target = (key: string, fields: TargetField[]): TargetType => ({ key, labels: [], fields });
++const many = <T>(count: number, make: (n: number) => T) =>
++  Array.from({ length: count }, (_, n) => make(n));
++
++/** A table from its columns, all of one length. */
++function table(name: string, columns: Record<string, Cells>): SourceTable {
++  const cells = Object.values(columns);
++  return {
++    name,
++    columns: Object.keys(columns),
++    rows: (cells[0] ?? []).map((_, r) => cells.map((column) => column[r] ?? null)),
++  };
++}
++
++/** A header with blanks after it, this many signs long. */
++const padded = (header: string, length: number) => header.padEnd(length);
++
++const bytesOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
++
++/** The answer of the rules, held against everything a plan must pass. */
++function propose(
++  tables: SourceTable[],
++  targets: TargetType[],
++  {
++    types,
++    hints = HINTS,
++    kind,
++  }: { types?: Record<string, string>; hints?: ProposeHints; kind?: ColumnProfile['kind'] } = {},
++): { plan: IntakePlan; open: OpenItem[] } {
++  const answer = proposePlan({
++    tables: tables.map((one) => ({
++      table: one,
++      profiles: detectColumns(one).map((profile) => (kind ? { ...profile, kind } : profile)),
++    })),
++    targets,
++    dictionary,
++    hints,
++    ...(types && { types }),
++  });
++  const read = planSchema.safeParse(answer.plan);
++  expect(read.success).toBe(true);
++  const issues = planIssues(answer.plan, { tables, targets });
++  expect(issues.filter(({ level }) => level === 'error')).toEqual([]);
++  expect(bytesOf(answer.plan)).toBeLessThanOrEqual(LIMIT);
++  expectNothingSilent(tables, answer);
++  return answer;
++}
++
++/** Every table and every column with data is used by the plan or is in `open`, never neither. */
++function expectNothingSilent(
++  tables: SourceTable[],
++  { plan, open }: { plan: IntakePlan; open: OpenItem[] },
++): void {
++  const objects = new Map(plan.objects.map((object) => [object.source, object]));
++  const silent = tables.flatMap(({ name, columns, rows }): string[] => {
++    const items = open.filter((item) => item.table === name);
++    const object = objects.get(name);
++    if (object === undefined) {
++      return items.length === 1 && items[0]?.kind === 'type_unknown' ? [] : [name.slice(0, 40)];
++    }
++    const used = new Set([object.sourceId]);
++    for (const { from, transform } of object.fields) {
++      if ('column' in from) used.add(from.column);
++      if (transform.kind === 'money' && 'column' in transform.currency) {
++        used.add(transform.currency.column);
++      }
++    }
++    const asked = new Set(items.flatMap((item) => ('column' in item ? [item.column] : [])));
++    return columns
++      .filter((column, c) => rows.some((row) => row[c]) && !used.has(column) && !asked.has(column))
++      .map((column) => `${name}: ${column.slice(0, 40)}`);
++  });
++  expect(silent).toEqual([]);
++}
++
++const objectOf = (plan: IntakePlan, source: string) =>
++  plan.objects.find((object) => object.source === source);
++/** The keys that the object of a table fills. */
++const keysOf = (plan: IntakePlan, source: string) =>
++  objectOf(plan, source)?.fields.map(({ to }) => ('fieldKey' in to ? to.fieldKey : 'other'));
++/** The open columns of a table with their kind. */
++const openOf = (open: OpenItem[], source: string) =>
++  open.flatMap((item) =>
++    item.table === source ? [[item.kind, 'column' in item ? item.column : null]] : [],
++  );
++const unmatched = (columns: string[]) => columns.map((column) => ['column_unmatched', column]);
++
++const CONTACT = target('contact', [
++  field('email', 'email', { labels: ['Email'] }),
++  field('firstName', 'text', { labels: ['First name'] }),
++  field('lastName', 'text', { labels: ['Last name'] }),
++  field('phone', 'phone', { labels: ['Phone'] }),
++]);
++const CONTACT_KEYS = ['email', 'firstName', 'lastName', 'phone'];
++
++/** A list of people; its first three headers are made this long. */
++function people(name: string, length = 0): SourceTable {
++  const [email, first, last] = ['Email', 'First name', 'Last name'].map((header) =>
++    padded(header, length),
++  ) as [string, string, string];
++  return table(name, {
++    [email]: ['a@example.com', 'b@example.com'],
++    [first]: ['Anna', 'Bo'],
++    [last]: ['Ek', 'Alm'],
++    Phone: ['+46701234567', '+46701234568'],
++  });
++}
++
++/** An ordinary table and its type: `count` text fields under short names. */
++const PLAIN = target(
++  'plain',
++  many(5, (n) => field(`plain_${n}`, 'text')),
++);
++const PLAIN_KEYS = PLAIN.fields.map(({ key }) => key);
++const plain = (name: string) =>
++  table(name, Object.fromEntries(PLAIN_KEYS.map((key) => [key, ['x', 'y']])));
++
++describe('plan size: a header that is too long', () => {
++  it.each([100_000, 60_000])(
++    'plan size: headers of %i signs in two tables cost a third one nothing',
++    (length) => {
++      const tables = [people('A', length), people('B', length), people('C')];
++      const { plan, open } = propose(tables, [CONTACT]);
++      expect(keysOf(plan, 'C')).toEqual(CONTACT_KEYS);
++      expect(openOf(open, 'C')).toEqual([]);
++      for (const source of ['A', 'B']) {
++        const headers = tables[0]?.columns.slice(0, 3) ?? [];
++        expect(keysOf(plan, source)).toEqual(['phone']);
++        expect(openOf(open, source)).toEqual(unmatched(headers));
++      }
++      expect(open).toHaveLength(6);
++      expect(bytesOf(plan)).toBeLessThan(2000);
++    },
++  );
++
++  it('plan size: a header of 10,000 signs is a name, one of 10,001 is none', () => {
++    const allowed = people('A', MAX_NAME);
++    const { plan, open } = propose([allowed], [CONTACT]);
++    expect(keysOf(plan, 'A')).toEqual(CONTACT_KEYS);
++    expect(objectOf(plan, 'A')?.fields[0]?.from).toEqual({ column: allowed.columns[0] });
++    expect(open).toEqual([]);
++
++    const over = people('A', MAX_NAME + 1);
++    const cut = propose([over], [CONTACT]);
++    expect(keysOf(cut.plan, 'A')).toEqual(['phone']);
++    expect(openOf(cut.open, 'A')).toEqual(unmatched(over.columns.slice(0, 3)));
++  });
++
++  it('plan size: it makes no new field, and takes no field from another column', () => {
++    const [over, allowed] = [padded('Shoe size', MAX_NAME + 1), padded('Hat size', MAX_NAME)];
++    const long = padded('Email', MAX_NAME + 1);
++    const cells = ['a@example.com', 'b@example.com'];
++    const source = table('A', {
++      [over]: ['big', 'small'],
++      [allowed]: ['x', 'y'],
++      [long]: cells,
++      Email: cells,
++    });
++    const { plan, open } = propose([source], [CONTACT], {
++      types: { A: 'contact' },
++      hints: { ...HINTS, allowNewFields: true },
++    });
++    expect(objectOf(plan, 'A')?.fields.map(({ from }) => from)).toEqual([
++      { column: allowed },
++      { column: 'Email' },
++    ]);
++    expect(openOf(open, 'A')).toEqual(unmatched([over, long]));
++  });
++
++  it('plan size: it is no source id', () => {
++    const ids = ['c-1', 'c-2'];
++    const things = (header: string) => table('A', { [header]: ids, plain_0: ['x', 'y'] });
++    const types = { A: 'plain' };
++    const allowed = padded('Record ID', MAX_NAME);
++    const named = propose([things(allowed)], [PLAIN], { types });
++    expect(objectOf(named.plan, 'A')?.sourceId).toBe(allowed);
++
++    const over = padded('Record ID', MAX_NAME + 1);
++    const { plan, open } = propose([things(over)], [PLAIN], { types });
++    expect(objectOf(plan, 'A')).not.toHaveProperty('sourceId');
++    expect(openOf(open, 'A')).toEqual(unmatched([over]));
++  });
++
++  it('plan size: it is no currency column, and its amounts are not read as kronor', () => {
++    const deals = target('deal', [field('price', 'money', { labels: ['Price'] })]);
++    const priced = (header: string) =>
++      table('A', { Price: ['100', '100', '250.50'], [header]: ['EUR', 'EUR', 'EUR'] });
++    const types = { A: 'deal' };
++    const allowed = padded('Currency', MAX_NAME);
++    const named = propose([priced(allowed)], [deals], { types });
++    expect(objectOf(named.plan, 'A')?.fields[0]?.transform).toMatchObject({
++      currency: { column: allowed },
++    });
++
++    const over = padded('Currency', MAX_NAME + 1);
++    const { plan, open } = propose([priced(over)], [deals], { types });
++    expect(keysOf(plan, 'A')).toEqual([]);
++    expect(openOf(open, 'A')).toEqual(unmatched(['Price', over]));
++
++    // Beside an ordinary currency column it does no harm.
++    const both = table('A', {
++      ...{ Price: ['100', '250.50'], Currency: ['SEK', 'EUR'] },
++      [over]: ['x', 'y'],
++    });
++    const beside = propose([both], [deals], { types });
++    expect(objectOf(beside.plan, 'A')?.fields[0]?.transform).toMatchObject({
++      currency: { column: 'Currency' },
++    });
++  });
++
++  it('plan size: it is not what a reference finds a row by', () => {
++    const type = target('order', [
++      field('company', 'reference', { referenceTo: 'firm', labels: ['Company'] }),
++    ]);
++    const firm = target('firm', [field('note', 'text')]);
++    const types = { orders: 'order', firms: 'firm' };
++    const orders = table('orders', { Company: ['c-1', 'c-2'] });
++    // As the id of the other table, and as an ordinary column of it.
++    for (const header of ['Record ID', 'Reg']) {
++      const firms = (length: number) =>
++        table('firms', { [padded(header, length)]: ['c-1', 'c-2'], note: ['x', 'x'] });
++      const named = propose([orders, firms(MAX_NAME)], [type, firm], { types });
++      expect(keysOf(named.plan, 'orders')).toEqual(['company']);
++
++      const { plan, open } = propose([orders, firms(MAX_NAME + 1)], [type, firm], { types });
++      expect(keysOf(plan, 'orders')).toEqual([]);
++      expect(openOf(open, 'orders')).toEqual([['reference_unresolved', 'Company']]);
++      expect(keysOf(plan, 'firms')).toEqual(['note']);
++      expect(openOf(open, 'firms')).toEqual(unmatched([padded(header, MAX_NAME + 1)]));
++    }
++  });
++});
++
++describe('plan size: the largest table pays', () => {
++  const WIDE = target(
++    'wide',
++    many(200, (n) => field(`wide_${n}`, 'text')),
++  );
++  /** A table with 200 headers of this many signs, each the key of a field. */
++  const wide = (name: string, length: number, count = 200) =>
++    table(name, Object.fromEntries(many(count, (n) => [padded(`wide_${n}`, length), ['x']])));
++
++  it.each([0, 1, 2])(
++    'plan size: a table of long names pays alone, in place %i of the file',
++    (place) => {
++      const tables = [plain('first'), plain('second')];
++      const long = wide('long', MAX_NAME);
++      tables.splice(place, 0, long);
++      const { plan, open } = propose(tables, [PLAIN, WIDE]);
++      for (const source of ['first', 'second']) {
++        expect(keysOf(plan, source)).toEqual(PLAIN_KEYS);
++        expect(openOf(open, source)).toEqual([]);
++      }
++      // Its last fields went, and no more of them than needed.
++      const kept = keysOf(plan, 'long') ?? [];
++      expect(kept).toEqual(WIDE.fields.slice(0, kept.length).map(({ key }) => key));
++      expect(openOf(open, 'long')).toEqual(unmatched(long.columns.slice(kept.length)));
++      expect(bytesOf(plan) + MAX_NAME).toBeGreaterThan(LIMIT);
++    },
++  );
++
++  const CHOICES = target('choices', [
++    field('small', 'choice'),
++    field('large', 'choice'),
++    field('larger', 'choice'),
++  ]);
++  const options = (length: number, count = 2000) =>
++    many(count, (n) => `${n} ${'x'.repeat(length)}`);
++  const PICK = target('pick', [field('one', 'choice'), field('two', 'choice')]);
++  const pick = (name: string) => table(name, { one: options(10, 500), two: options(10, 500) });
++
++  it.each([0, 1, 2])(
++    'plan size: a table of large maps pays alone, its largest map first, in place %i of the file',
++    (place) => {
++      const tables = [pick('first'), pick('second')];
++      const large = table('large', { small: options(5), large: options(40), larger: options(60) });
++      tables.splice(place, 0, large);
++      const { plan, open } = propose(tables, [PICK, CHOICES], { kind: 'choice' });
++      for (const source of ['first', 'second']) {
++        expect(keysOf(plan, source)).toEqual(['one', 'two']);
++        expect(openOf(open, source)).toEqual([]);
++      }
++      expect(keysOf(plan, 'large')).toEqual(['small', 'large']);
++      expect(openOf(open, 'large')).toEqual(unmatched(['larger']));
++    },
++  );
++
++  it('plan size: a map of an ordinary table stays while a table of names is larger', () => {
++    // The largest field of the plan is a map, but its table is not the largest.
++    const { plan, open } = propose([wide('long', 5000), pick('maps')], [PICK, WIDE], {
++      types: { maps: 'pick', long: 'wide' },
++      kind: 'choice',
++    });
++    expect(keysOf(plan, 'maps')).toEqual(['one', 'two']);
++    expect(openOf(open, 'maps')).toEqual([]);
++    expect(openOf(open, 'long').length).toBeGreaterThan(50);
++    expect(keysOf(plan, 'long')?.length).toBeGreaterThan(50);
++  });
++
++  it('plan size: of tables of one size the later one pays, and they end about equal', () => {
++    // 97 of these names fit.
++    const equal = ['t-1', 't-2', 't-3'].map((name) => wide(name, 5300, 60));
++    const { plan, open } = propose(equal, [WIDE]);
++    expect(plan.objects.map(({ fields }) => fields.length)).toEqual([33, 32, 32]);
++    expect(open).toHaveLength(3 * 60 - 97);
++  });
++});
++
++describe('plan size: a table whose name is too long', () => {
++  const ORDER = target('order', [
++    field('company', 'reference', { referenceTo: 'firm', labels: ['Company'] }),
++    ...PLAIN.fields,
++  ]);
++  const FIRM = target('firm', [field('note', 'text')]);
++  const orders = (name: string) => {
++    const { columns, rows } = plain(name);
++    return {
++      name,
++      columns: ['Company', ...columns],
++      rows: rows.map((row, r) => [`c-${r}`, ...row]),
++    };
++  };
++  const firms = (name: string) => table(name, { 'Record ID': ['c-0', 'c-1'], note: ['x', 'x'] });
++
++  // At 300,000 signs the table fits by itself, and not with the reference that repeats its name.
++  it.each([600_000, 300_000])(
++    'plan size: with %i signs it goes whole, and of a table that refers to it the reference only',
++    (length) => {
++      const long = firms('n'.repeat(length));
++      const types = { [long.name]: 'firm', orders: 'order', plain: 'plain' };
++      const lists = [
++        [long, orders('orders'), plain('plain')],
++        [plain('plain'), orders('orders'), long],
++      ];
++      for (const tables of lists) {
++        const { plan, open } = propose(tables, [ORDER, FIRM, PLAIN], { types });
++        expect(plan.objects.map(({ source }) => source)).toEqual(
++          tables.filter((one) => one !== long).map(({ name }) => name),
++        );
++        expect(keysOf(plan, 'plain')).toEqual(PLAIN_KEYS);
++        expect(keysOf(plan, 'orders')).toEqual(PLAIN_KEYS);
++        expect(openOf(open, 'orders')).toEqual([['reference_unresolved', 'Company']]);
++        expect(open).toContainEqual({ kind: 'type_unknown', table: long.name });
++        expect(open).toHaveLength(2);
++      }
++    },
++  );
++
++  it('plan size: references that repeat a long name are paid by its table', () => {
++    // 30 tables name one of 30,000 signs: each of them alone is an ordinary one.
++    const long = firms('n'.repeat(30_000));
++    const lists = many(30, (n) => orders(`orders ${n}`));
++    const types = Object.fromEntries(lists.map(({ name }) => [name, 'order']));
++    const { plan, open } = propose([long, ...lists], [ORDER, FIRM, PLAIN], {
++      types: { ...types, [long.name]: 'firm' },
++    });
++    expect(plan.objects).toHaveLength(30);
++    for (const { name } of lists) {
++      expect(keysOf(plan, name)).toEqual(PLAIN_KEYS);
++      expect(openOf(open, name)).toEqual([['reference_unresolved', 'Company']]);
++    }
++    expect(open).toHaveLength(31);
++  });
++
++  it('plan size: a reference to a table that stays is kept, by its id and by a column', () => {
++    const long = table('n'.repeat(600_000), { note: ['x', 'y'] });
++    const other = firms('firms');
++    const { plan, open } = propose([long, orders('orders'), other], [ORDER, FIRM, PLAIN], {
++      types: { [long.name]: 'plain', orders: 'order', firms: 'firm' },
++    });
++    expect(keysOf(plan, 'orders')).toEqual(['company', ...PLAIN_KEYS]);
++    expect(open).toEqual([{ kind: 'type_unknown', table: long.name }]);
++  });
++});
++
++describe('plan size: nothing goes in silence', () => {
++  it('plan size: every column and table that was cut is in open, counted', () => {
++    const keys = many(100, (n) => `text ${n}`);
++    const types = [
++      target(
++        'thing',
++        keys.map((key) => field(key, 'text')),
++      ),
++      CONTACT,
++    ];
++    const long = many(10, (n) =>
++      table(`long ${n}`, Object.fromEntries(keys.map((key) => [padded(key, 9000), ['x']]))),
++    );
++    const name = 'n'.repeat(400_000);
++    const tables = [...long, people('people'), { ...people(name) }, people('A', 20_000)];
++    const { plan, open } = propose(tables, types);
++    const fields = plan.objects.reduce((sum, object) => sum + object.fields.length, 0);
++    const columns = open.filter(({ kind }) => kind === 'column_unmatched').length;
++    expect(open.filter(({ kind }) => kind === 'type_unknown')).toEqual([
++      { kind: 'type_unknown', table: name },
++    ]);
++    expect(open).toHaveLength(columns + 1);
++    expect(fields + columns).toBe(10 * 100 + 4 + 4);
++    expect(keysOf(plan, 'people')).toEqual(CONTACT_KEYS);
++    expect(keysOf(plan, 'A')).toEqual(['phone']);
++  });
++
++  it('plan size: 50 tables of 500 columns with names of 10,000 signs are cut in under 2 s', () => {
++    const keys = many(500, (n) => `text ${n}`);
++    const headers = keys.map((key) => padded(key, MAX_NAME));
++    const type = target(
++      'thing',
++      keys.map((key) => field(key, 'text')),
++    );
++    const tables = many(50, (n) =>
++      table(`t ${n}`, Object.fromEntries(headers.map((h) => [h, ['x']]))),
++    );
++    const input = {
++      tables: tables.map((one) => ({ table: one, profiles: detectColumns(one) })),
++      targets: [type],
++      dictionary,
++      types: Object.fromEntries(tables.map(({ name }) => [name, 'thing'])),
++    };
++    const start = performance.now();
++    const { plan, open } = proposePlan(input);
++    const took = performance.now() - start;
++    expect(bytesOf(plan)).toBeLessThanOrEqual(LIMIT);
++    // About 52 names fit, so each table keeps its first.
++    const kept = plan.objects.map(({ fields }) => fields.length);
++    expect(kept.every((count) => count >= 1)).toBe(true);
++    expect(kept.reduce((sum, count) => sum + count, 0) + open.length).toBe(50 * 500);
++    expect(took).toBeLessThan(2000);
++  });
++});
+diff --git a/packages/server/src/intake/ai-map-request.ts b/packages/server/src/intake/ai-map-request.ts
+index 8509bef8a..d3824cf1f 100644
+--- a/packages/server/src/intake/ai-map-request.ts
++++ b/packages/server/src/intake/ai-map-request.ts
+@@ -286,8 +286,8 @@ const WORD_CODES: ReadonlySet<string> = new Set(
+   'ALL BAM BOB COP CUP DOP GEL JOD MAD MOP MUR NIO OMR PEN RUB SOS SVC TOP TRY VED'.split(' '),
+ );
+ const HUMPS = /(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/gu;
+-const APART_BEFORE = /(?:^|[_\p{Ps}])$/u;
+-const APART_AFTER = /^(?:$|[_\p{Pe}])/u;
++const APART_BEFORE = /\p{Ps}$/u;
++const APART_AFTER = /^\p{Pe}/u;
+ const JOINED = /(?<![\p{L}\p{M}\p{N}])[A-Z]{1,2}$/u;
+ const DOLLAR_BEFORE =
+   /(?<![\p{L}\p{M}\p{N}])(US|CA|AU|NZ|HK|SG)(?=[ \u00a0\u202f\p{Ps}\p{Pe}]{1,2}$)/u;
+@@ -314,7 +314,6 @@ export function readHeader(header: string): HeaderReading {
+     if (!isCurrency(code)) continue;
+     const end = index + word.length;
+     const isApart =
+-      word.length < text.length &&
+       APART_BEFORE.test(text.slice(Math.max(0, index - 1), index)) &&
+       APART_AFTER.test(text.slice(end, end + 1));
+     if (WORD_CODES.has(code) && !isApart && (isCapitals || word !== code)) hasWordCode = true;
+diff --git a/packages/server/test/intake/ai-map-header-currency.test.ts b/packages/server/test/intake/ai-map-header-currency.test.ts
+index f56de68b5..44862f5ae 100644
+--- a/packages/server/test/intake/ai-map-header-currency.test.ts
++++ b/packages/server/test/intake/ai-map-header-currency.test.ts
+@@ -96,6 +96,7 @@ describe('header currency: both readers', () => {
+     ...['Pris kr', 'pris_kr', 'prisKr', 'PRIS KR', 'Pris Tkr', 'Pris kr.', 'Pris kr (NOK)', 'kSEK'],
+     ...['Price US $', 'Price (CA $)', 'Price $US', 'Price US ($)', 'Price $ (AU)', 'PRICE IN $'],
+     ...['Price US (£)', 'Total AR ($)', 'Price USD $', 'Price BUS $', 'Pris omr 2', 'Bob price'],
++    ...['total_all_sites', 'PRICE_(ALL)', 'price_(all)', 'price_ALL', 'Price (all', 'all) price'],
+     ...['  Price EUR  ', 'Prisé EUR', 'Price E\u0308UR', 'Price-EUR', 'Price\nEUR'],
+   ];
+   const USUAL = ['SEK', 'NOK', 'USD', 'CAD', 'EUR', 'GBP', 'JPY', 'ALL', undefined];
+@@ -132,6 +133,17 @@ describe('header currency: both readers', () => {
+     expect(serverReads('Price', 'SEK')).toBe('SEK');
+   });
+ 
++  it('header currency: neither takes a word beside `_` for a code', () => {
++    const headers = ['top_price', 'total_all_sites', 'price_all', 'PRICE_ALL', 'price_try'];
++    for (const header of headers) {
++      expect(serverReads(header, 'SEK'), header).toBeNull();
++      expect(packageReads(header, 'SEK'), header).toBeNull();
++    }
++    expect(serverReads('price_eur', 'SEK')).toBe('EUR');
++    expect(serverReads('Price (all)', 'SEK')).toBe('ALL');
++    expect(serverReads('Price ALL', 'SEK')).toBe('ALL');
++  });
++
+   it('header currency: both know the same codes and the same words among them', () => {
+     const headers = CURRENCY_CODES.flatMap((code) => [
+       `Price ${code.toLowerCase()}`,

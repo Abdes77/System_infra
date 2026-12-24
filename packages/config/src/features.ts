@@ -347,6 +347,11 @@ export const FEATURES = [
       'Bringing data in from files: collect, plan, preview, load and undo an import; off unless granted',
   },
   {
+    key: 'intake.ai',
+    description:
+      'Let AI propose what the rules leave open when a file is mapped; off unless granted',
+  },
+  {
     key: 'access.explain',
     description:
       'An admin asks why a member can or cannot see a record: per role and in total the actions, conditions, link rules and hidden fields; off unless granted',
