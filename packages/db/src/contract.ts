@@ -263,6 +263,15 @@ export interface OwnPlan extends SeatBounds {
   /** Feature keys of the plan, sorted. */
   features: string[];
 }
+/** A closed workspace of a member (`platform_api.closed_tenants_of`, migration 5989). */
+export interface ClosedTenant {
+  tenantId: string;
+  name: string;
+  /** Since when; null for a tenant closed without a date. */
+  closedAt: Date | null;
+  /** `trial_ended`: a card-less trial whose read-only days are over; `closed`: staff closed it. */
+  reason: 'trial_ended' | 'closed';
+}
 /** An active public plan (`platform_api.plans_public`). */
 export interface PublicPlan {
   key: string;
@@ -432,6 +441,11 @@ export interface PlatformApi {
   plans_public(): Promise<PublicPlan[]>;
   /** The plan the tenant is on now, whatever its status (migration 5988); null: no such tenant. */
   tenant_own_plan(tenantId: string): Promise<OwnPlan | null>;
+  /**
+   * The closed workspaces the user is a member of (migration 5989), by name; none for anybody who is
+   * no member, an invited person included.
+   */
+  closed_tenants_of(userId: string): Promise<ClosedTenant[]>;
   /**
    * Stores the computed billing state of at most `limit` tenants whose stored copy differs and
    * closes a card-less trial that ended unpaid; answers what changed. `INVALID_LIMIT`.

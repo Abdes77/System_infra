@@ -168,6 +168,8 @@ describe('no record data in a staff answer', () => {
       'tenants.plans': undefined,
       'tenants.create': { name: 'Other', planKey: 'standard', ...other },
       'tenants.close': { tenantId },
+      // Called before the tenant is closed: refused, nothing is opened.
+      'tenants.reopen': { tenantId, reason: 'sentinel test', expectedClosedAt: null },
       'tenants.delete': { tenantId, confirmSubdomain: ws.host.split('.')[0] },
       'templates.list': undefined,
       'templates.get': { templateId },
@@ -384,6 +386,10 @@ describe('no record data in a staff answer', () => {
     expect(refusal('trials.extend')).toMatchObject({
       status: 422,
       data: issue('until', 'not_future'),
+    });
+    expect(refusal('tenants.reopen')).toMatchObject({
+      status: 409,
+      data: { reason: 'stale' },
     });
     expect(refusal('billingPolicies.save')).toMatchObject({
       status: 422,

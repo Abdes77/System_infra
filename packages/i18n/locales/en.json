@@ -1891,6 +1891,30 @@
       "confirm": "Close tenant",
       "failed": "The tenant was not closed."
     },
+    "reopen": {
+      "kept": "Closed since {{when}}. Its data is kept until it is deleted, so it can be opened again.",
+      "deletionStarted": "Its deletion has begun, so it cannot be opened again. Delete it to finish.",
+      "open": "Open tenant again",
+      "title": "Open {{name}} again?",
+      "text": "Its members can use the workspace again, with everything as it was when it was closed.",
+      "textOverdue": "Its members can use the workspace again as far as its overdue payment allows, with everything as it was when it was closed.",
+      "until": "Trial runs until",
+      "untilHelp": "Nobody has paid for this workspace, so its trial needs a new end. After that it can only be read, and later it closes again. Your time zone: {{zone}}.",
+      "reason": "Reason",
+      "said": "The tenant is open again. This reaches its members within 30 seconds.",
+      "issue": {
+        "stale": "Someone else opened or closed this tenant meanwhile, so nothing was changed. Close this and look at its state.",
+        "deletion_started": "Nothing was changed: the deletion of this tenant has begun, so it cannot be opened again.",
+        "restore_open": "Nothing was changed: the data of this tenant is being restored. Try again when that is done.",
+        "not_future": "Choose a time in the future.",
+        "invalid_date": "This is not a date and time.",
+        "until": {
+          "required": "Nothing was changed: the trial of this tenant needs a new end. Load the page again.",
+          "not_allowed": "Nothing was changed: this tenant has no trial that ends. Load the page again."
+        },
+        "unchecked": "It could not be checked whether the tenant was opened. Close this and look at its state."
+      }
+    },
     "export": {
       "open": "Export",
       "failed": "The export failed."
@@ -1904,7 +1928,8 @@
       "cancel": "Cancel",
       "confirm": "Delete tenant",
       "mismatch": "The subdomain does not match.",
-      "failed": "The tenant was not deleted."
+      "failed": "The tenant was not deleted.",
+      "reopened": "The tenant was not deleted: someone else just opened it again. Its subscriptions at Stripe are cancelled."
     },
     "members": {
       "none": "This tenant has no members.",

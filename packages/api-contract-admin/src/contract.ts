@@ -50,6 +50,15 @@ export const tenantDetailSchema = tenantSummarySchema.extend({
   planName: z.string(),
   createdAt: z.string(),
   closedAt: z.string().nullable(),
+  /** What `tenants.reopen` needs of a closed workspace; `null` for one that is open. */
+  reopen: z
+    .object({
+      /** A trial without a card: its new end must be given. */
+      needsUntil: z.boolean(),
+      /** `tenants.delete` has begun to remove its data: it can only be deleted. */
+      deletionStarted: z.boolean(),
+    })
+    .nullable(),
   /** The workspace address of each hostname, with its scheme and (locally) its port. */
   hostnames: z.array(
     z.object({ hostname: z.string(), kind: z.string(), status: z.string(), url: z.string() }),
@@ -329,6 +338,22 @@ const tenants = {
     )
     .output(tenantSummarySchema),
   close: adminProcedure('tenants.write').input(tenantId).output(tenantSummarySchema),
+  /**
+   * Opens a closed workspace again, with a reason (1 to 500 characters). `expectedClosedAt`: the
+   * `closedAt` of `tenants.get` the person saw. `until` (ISO, in the future): the new end of a trial
+   * without a card, `required` when `reopen.needsUntil` says so and `not_allowed` otherwise.
+   * `CONFLICT`: `stale` (open, or closed anew since), `deletion_started`, `restore_open`.
+   */
+  reopen: adminProcedure('tenants.write')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        reason: z.string(),
+        expectedClosedAt: z.string().nullable(),
+        until: z.string().optional(),
+      }),
+    )
+    .output(tenantSummarySchema),
   export: adminProcedure('tenants.write').input(tenantId).output(opaque),
   delete: adminProcedure('tenants.write')
     .input(z.object({ tenantId: z.string(), confirmSubdomain: z.string() }))

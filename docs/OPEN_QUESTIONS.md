@@ -112,3 +112,9 @@ Nothing waits for these; the default is built.
 Nothing waits for this; the default is built.
 
 - **C59-1. May anybody who knows the key of a plan that is not public sign up for it by a link, or only with something your staff issued?** Until now a guessed or passed-on key was enough: a stranger got a workspace on that plan, at that plan's price, also when the plan had been retired. Now a key alone gives nothing, and the answer is the same as for a plan that does not exist, so nobody learns that there is one. Default: only with something your staff issued for exactly that plan, and only while it is valid: an offer code, or an offer made for one e-mail address. The second opens the plan only to the person who has proven that this address is his (he signs in with a code sent to it, or in a way that proves the same); nobody else learns of it, and nothing of the plan starts before that. An offer for everybody on a plan opens nothing, and a retired plan can never be chosen. If you want codes only, say so: it is one line. If you want a link alone to be enough again for some plans, make those plans public.
+
+### Opening a closed workspace again (24 December 2026)
+
+Nothing waits for this; the default is built.
+
+- **C59-3. May your staff open a closed workspace again?** A trial nobody pays for can only be read for 30 days and is then closed; your staff can also close a workspace. Its data stays until your staff delete it (the plan is 30 days after closing), but until now nobody could open it again, also when the customer wanted to pay after all. Default: your staff may open a closed workspace again until its data is deleted, with a reason; for a trial they also say until when it runs. The customer cannot do it alone: the page says that the workspace is closed, since when and why, and whom to write to. The other way: the customer opens it by paying, without your staff.

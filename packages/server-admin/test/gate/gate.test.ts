@@ -254,6 +254,7 @@ describe('the gate', () => {
       'tenants.get',
       'tenants.list',
       'tenants.plans',
+      'tenants.reopen',
       'trials.extend',
       'trials.offers.end',
       'trials.offers.list',

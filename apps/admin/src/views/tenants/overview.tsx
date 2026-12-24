@@ -1,5 +1,5 @@
 // The overview of a tenant: its addresses, plan, billing state, pinned template version and the
-// buttons that close it, export it and (once closed) delete it.
+// buttons that close it, export it and (once closed) open it again (./reopen.tsx) or delete it.
 import type { TenantDetail } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import {
@@ -18,6 +18,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, issuesOf } from '../../api';
+import { conflictReason } from '../page-parts';
+import { ReopenTenant } from './reopen';
 
 /** Downloads the archive of a tenant: the answer of `tenants.export` is a `.tar.gz` stream. */
 async function downloadArchive(tenantId: string, fallbackName: string): Promise<void> {
@@ -57,10 +59,12 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
   const [confirm, setConfirm] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [typed, setTyped] = useState('');
+  const [said, setSaid] = useState('');
   const close = useMutation({
     mutationFn: () => api.tenants.close({ tenantId: tenant.id }),
     onSuccess: async () => {
       setConfirm(false);
+      setSaid('');
       await queryClient.invalidateQueries({ queryKey: ['tenants'] });
     },
   });
@@ -148,6 +152,15 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
           </DialogContent>
         </Dialog>
       ) : null}
+      {canClose ? <ReopenTenant tenant={tenant} onSaved={() => setSaid(t('reopen.said'))} /> : null}
+      {/* Always drawn, so that a screen reader says what appears in it. */}
+      <p
+        role="status"
+        data-slot="overview-said"
+        className={said === '' ? 'sr-only' : 'm-0 text-sm'}
+      >
+        {said}
+      </p>
       {canClose ? (
         <div className="flex flex-wrap items-center gap-3">
           <Button
@@ -187,7 +200,11 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
                     <p role="alert" className="text-sm text-destructive">
                       {issuesOf(remove.error).some((i) => i.code === 'subdomain_mismatch')
                         ? t('delete.mismatch')
-                        : t('delete.failed')}
+                        : t(
+                            conflictReason(remove.error) === 'reopened'
+                              ? 'delete.reopened'
+                              : 'delete.failed',
+                          )}
                     </p>
                   ) : null}
                 </div>
