@@ -1,0 +1,2079 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 07a5da1dc..787901163 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -9695,3 +9695,10 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - TUI16S03: the chat gets its own page `/chat` and one entry, "AI chat" in the user menu, only with `ai.chat` (no template page holds the chat, so nobody found it; `/assistant` stays with TAS7). `registerShellEntries` is not in main yet, so the entry is one item of `userMenu` in `apps/client/src/views/shell.tsx`, with a comment on what it becomes after TUI01.
+ - TUI16S03: a record opens in the drawer beside the conversation, from inside the drawer in the modal window; its address (`hrefOf`) is the full page, for ctrl-click (another page in the drawer would take the conversation away).
+ - TUI16S03: the page `/chat` gets the block registry from its route and the features from the block runtime (its `me.get`, the same `BlockBoundary` reads) instead of importing `views/shell.tsx` and `api.ts` (those imports split the shell's first load into more files: 334.15 and 334.71 kB against 332.28 kB now, 331.7 kB before the step).
++- TUI16S04: after a reload the chat starts with a new conversation (and, from S05 on, the list); the open conversation is not kept in the address or on the device (default 3 of the track's spec: nothing of a conversation stays behind on a shared device).
++- TUI16S04: "full" is said from 40 messages on, before the server refuses (default 5 of the track's spec: nobody types a question that cannot be taken).
++- TUI16S04: in a kept conversation a new question takes the place on screen of one that failed (the failed one was not stored; when its answer was stored but lost, the gap in the numbers makes the block read the conversation again); without keeping it stays and is sent along, as before.
++- TUI16S04: an answer for a view that was left changes no message; when the person has come back to that same conversation, the block reads it again (the answer would otherwise be missing until the next opening).
++- TUI16S04: `reread()` rejects when the conversation could not be read and leaves the screen as it is (S10 needs to know that an outcome is still unknown).
++- TUI16S04: the reason of an ended conversation is said by its notice (`role="alert"`) and the title of a closed or gone one is dropped too; the focus goes to "New conversation" only when it was lost with the input.
++- TUI16S04: the list of messages is an `ol` inside the element with `role="log"`, not the log itself (an `li` directly in a log is a serious finding of the accessibility scan).
+diff --git a/packages/blocks/package.json b/packages/blocks/package.json
+index 98f8505c0..7bd7f63d8 100644
+--- a/packages/blocks/package.json
++++ b/packages/blocks/package.json
+@@ -13,6 +13,7 @@
+   "dependencies": {
+     "@dnd-kit/core": "catalog:",
+     "@erp/config": "workspace:*",
++    "@erp/db": "workspace:*",
+     "@erp/formula": "workspace:*",
+     "@erp/i18n": "workspace:*",
+     "@erp/money": "workspace:*",
+diff --git a/packages/blocks/src/blocks/chat/AnswerParts.tsx b/packages/blocks/src/blocks/chat/AnswerParts.tsx
+new file mode 100644
+index 000000000..78102722a
+--- /dev/null
++++ b/packages/blocks/src/blocks/chat/AnswerParts.tsx
+@@ -0,0 +1,40 @@
++// One answer: its text, or why there is none, in the bubble; every other part under the bubble in
++// the answer's order, so that a reader sees that it belongs to this answer.
++import { useTranslation } from '@erp/i18n';
++import { AnswerText } from './AnswerText.tsx';
++import type { Decisions } from './decisions.ts';
++import { answerNotice, type ShownMessage, textOf } from './shown.ts';
++
++export interface AnswerPartsProps {
++  message: ShownMessage;
++  /** The question this answer answered: the user's message before it. */
++  question: string | null;
++  /** Null as long as nothing can be decided, and always without `confirm` in the runner. */
++  decisions: Decisions | null;
++}
++
++export function AnswerParts({ message }: AnswerPartsProps) {
++  const { t } = useTranslation('records');
++  const notice = answerNotice(message);
++  const text = textOf(message.parts);
++  const others = message.parts.filter((p) => p.kind !== 'text');
++  return (
++    <>
++      {notice || text ? (
++        <div className="bg-secondary text-secondary-foreground flex max-w-[85%] min-w-0 flex-col gap-2 rounded-xl rounded-es-sm px-3.5 py-2.5 text-sm wrap-anywhere">
++          {notice ? <p>{t(`chat.${notice}`)}</p> : null}
++          {text ? <AnswerText text={text} /> : null}
++        </div>
++      ) : null}
++      {others.map((_, i) => (
++        <p
++          // The parts of an answer keep their order.
++          key={`${i}`}
++          className="text-muted-foreground text-sm"
++        >
++          {t('chat.parts.unknown')}
++        </p>
++      ))}
++    </>
++  );
++}
+diff --git a/packages/blocks/src/blocks/chat/AnswerText.tsx b/packages/blocks/src/blocks/chat/AnswerText.tsx
+new file mode 100644
+index 000000000..1588a4917
+--- /dev/null
++++ b/packages/blocks/src/blocks/chat/AnswerText.tsx
+@@ -0,0 +1,42 @@
++// The text of an answer as elements. What the model wrote is text: no HTML, no link, no picture, no
++// button; the tree of `parseAnswerText` has no node for them.
++import { memo, type ReactNode } from 'react';
++import { type AnswerInline, parseAnswerText } from './markup.ts';
++
++function inline(nodes: AnswerInline[]): ReactNode[] {
++  return nodes.map((n, i) => {
++    if (n.kind === 'text') return n.text;
++    const Tag = n.kind === 'bold' ? 'strong' : 'em';
++    return <Tag key={`${i}`}>{inline(n.children)}</Tag>;
++  });
++}
++
++export const AnswerText = memo(function AnswerText({ text }: { text: string }) {
++  return parseAnswerText(text).map((b, i) => {
++    const key = `${i}`;
++    if (b.kind === 'heading') {
++      // Under the block's `h2` and the `h3` of a card.
++      const Tag = `h${b.level + 3}` as 'h4' | 'h5' | 'h6';
++      return (
++        <Tag key={key} dir="auto" className="font-semibold">
++          {inline(b.children)}
++        </Tag>
++      );
++    }
++    if (b.kind === 'list') {
++      const Tag = b.ordered ? 'ol' : 'ul';
++      return (
++        <Tag key={key} dir="auto" className={`ps-5 ${b.ordered ? 'list-decimal' : 'list-disc'}`}>
++          {b.items.map((item, j) => (
++            <li key={`${j}`}>{inline(item)}</li>
++          ))}
++        </Tag>
++      );
++    }
++    return (
++      <p key={key} dir="auto">
++        {inline(b.children)}
++      </p>
++    );
++  });
++});
+diff --git a/packages/blocks/src/blocks/chat/Component.tsx b/packages/blocks/src/blocks/chat/Component.tsx
+index bdd36becf..7a3d8067c 100644
+--- a/packages/blocks/src/blocks/chat/Component.tsx
++++ b/packages/blocks/src/blocks/chat/Component.tsx
+@@ -1,24 +1,45 @@
+-// The chat block in the page: a message list and an input. A question goes to the server through
+-// `useAsk`; the answer is computed from records the user may read. The conversation is UI state:
+-// nothing is stored, and a reload starts a new one.
++// The chat block in the page: the conversation and an input. A question goes to the server through
++// `useAsk`; the answer is computed from records the user may read. Whether the conversation is kept
++// and what state it is in is `useConversation`'s; the browser decides nothing of it.
+ import { text as pickText, useTranslation } from '@erp/i18n';
+-import { Button, Input } from '@erp/ui';
+-import { type FormEvent, useRef, useState } from 'react';
++import { Badge, Button, Input } from '@erp/ui';
++import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+ import type { BlockProps } from '../../contract.ts';
+-import { type AskMessage, useAsk } from '../../hooks.ts';
+-import { errorKey, withQuestion } from './conversation.ts';
++import { useAsk } from '../../hooks.ts';
++import { Messages } from './Messages.tsx';
+ import type { ChatSettings } from './settings.ts';
++import { useConversation } from './useConversation.ts';
++import { useSaid } from './useSaid.ts';
++
++/** What the states without an input say, under `records:chat.`. */
++const ENDED = { full: 'history.full', closed: 'history.closed', gone: 'history.gone' } as const;
+ 
+ export default function ChatBlock({ id, settings }: BlockProps<ChatSettings>) {
+   const { t, i18n } = useTranslation('records');
+-  const runner = useAsk();
+-  const [messages, setMessages] = useState<AskMessage[]>([]);
++  const available = useAsk() !== null;
++  const view = useConversation();
++  const said = useSaid(view);
+   const [draft, setDraft] = useState('');
+-  const [pending, setPending] = useState(false);
+-  const [error, setError] = useState<string | null>(null);
+-  const busy = useRef(false);
++  const input = useRef<HTMLInputElement>(null);
++  const wayOn = useRef<HTMLButtonElement>(null);
++  const toInput = useRef(false);
++  const noticeId = useId();
++
++  const { state, status, failed, pending } = view;
++  const ended = state === 'open' ? null : ENDED[state];
++  const asks = ended === null && status !== 'error';
++
++  // The input comes and goes with the state; the focus is not lost with it.
++  useEffect(() => {
++    if (!asks) {
++      if (document.activeElement === document.body) wayOn.current?.focus();
++    } else if (toInput.current) {
++      input.current?.focus();
++    }
++    toInput.current = false;
++  }, [asks]);
+ 
+-  if (!runner) {
++  if (!available) {
+     return (
+       <p data-slot="chat-block" data-block-id={id} role="status">
+         {t('chat.unavailable')}
+@@ -26,32 +47,27 @@ export default function ChatBlock({ id, settings }: BlockProps<ChatSettings>) {
+     );
+   }
+ 
+-  const send = async (event: FormEvent) => {
++  const send = (event: FormEvent) => {
+     event.preventDefault();
+-    const question = draft.trim();
+-    if (question === '' || busy.current) return;
+-    busy.current = true;
+-    const asked = withQuestion(messages, question);
+-    setMessages(asked);
++    if (draft.trim() === '' || pending || status !== 'ready') return;
++    view.send(draft);
+     setDraft('');
+-    setError(null);
+-    setPending(true);
+-    try {
+-      const result = await runner.ask(asked);
+-      if (result.stopped === 'step_limit' || result.answer === '') {
+-        setError('error.stepLimit');
+-      } else {
+-        setMessages([...asked, { role: 'assistant', content: result.answer }]);
+-      }
+-    } catch (failure) {
+-      setError(errorKey((failure as { code?: string } | null)?.code));
+-    } finally {
+-      busy.current = false;
+-      setPending(false);
+-    }
++    input.current?.focus();
++  };
++  const startNew = () => {
++    toInput.current = true;
++    view.startNew();
++  };
++  const openAgain = () => {
++    toInput.current = true;
++    if (view.id !== null) view.open(view.id);
++  };
++  const retry = () => {
++    failed?.retry?.();
++    input.current?.focus();
+   };
+ 
+-  const title = settings.title ? pickText(settings.title, i18n.language) : '';
++  const heading = (settings.title && pickText(settings.title, i18n.language)) || t('chat.label');
+   const placeholder = settings.placeholder
+     ? pickText(settings.placeholder, i18n.language)
+     : t('chat.placeholder');
+@@ -60,57 +76,72 @@ export default function ChatBlock({ id, settings }: BlockProps<ChatSettings>) {
+     <section
+       data-slot="chat-block"
+       data-block-id={id}
+-      aria-label={title || t('chat.label')}
+-      className="flex flex-col gap-3"
++      aria-label={heading}
++      className="bg-card text-card-foreground relative flex min-w-0 flex-col gap-3.5 rounded-xl border p-4.5"
+     >
+-      {title ? <h2 className="text-base font-medium">{title}</h2> : null}
+-      <ol
+-        role="log"
+-        aria-live="polite"
+-        aria-label={t('chat.messages')}
+-        className="flex min-h-24 flex-col gap-2"
+-      >
+-        {messages.length === 0 ? (
+-          <li className="text-muted-foreground text-sm">{t('chat.empty')}</li>
+-        ) : null}
+-        {messages.map((m, at) => (
+-          <li
+-            // biome-ignore lint/suspicious/noArrayIndexKey: the conversation only grows at its end
+-            key={at}
+-            data-role={m.role}
+-            className={
+-              m.role === 'user'
+-                ? 'bg-primary text-primary-foreground ms-auto max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap'
+-                : 'bg-muted me-auto max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap'
+-            }
+-          >
+-            <span className="sr-only">{t(m.role === 'user' ? 'chat.you' : 'chat.assistant')}</span>
+-            {m.content}
+-          </li>
+-        ))}
+-        {pending ? (
+-          <li className="text-muted-foreground text-sm" role="status">
+-            {t('chat.thinking')}
+-          </li>
+-        ) : null}
+-      </ol>
+-      {error ? (
+-        <p role="alert" className="text-destructive text-sm">
+-          {t(`chat.${error}`)}
+-        </p>
++      <div className="flex items-center gap-2.5">
++        <h2 className="min-w-0 text-base font-bold wrap-anywhere">{heading}</h2>
++        <Badge variant="signal">{t('chat.badge')}</Badge>
++      </div>
++      <Messages view={view} decisions={null} />
++      {failed && failed.errorKey !== ended ? (
++        <div className="flex flex-wrap items-center gap-2">
++          <p role="alert" className="text-destructive text-sm">
++            {t(`chat.${failed.errorKey}`)}
++          </p>
++          {failed.retry ? (
++            <Button variant="outline" size="sm" onClick={retry}>
++              {t('chat.history.retry')}
++            </Button>
++          ) : null}
++        </div>
+       ) : null}
+-      <form className="flex gap-2" onSubmit={(e) => void send(e)}>
+-        <Input
+-          value={draft}
+-          maxLength={4000}
+-          placeholder={placeholder}
+-          aria-label={t('chat.input')}
+-          onChange={(e) => setDraft(e.target.value)}
+-        />
+-        <Button type="submit" disabled={pending || draft.trim() === ''}>
+-          {t('chat.send')}
+-        </Button>
+-      </form>
++      {asks ? (
++        <form className="flex gap-2" onSubmit={send}>
++          <Input
++            ref={input}
++            value={draft}
++            maxLength={4000}
++            placeholder={placeholder}
++            aria-label={t('chat.input')}
++            onChange={(e) => setDraft(e.target.value)}
++          />
++          <Button type="submit" disabled={pending || status !== 'ready' || draft.trim() === ''}>
++            {t('chat.send')}
++          </Button>
++        </form>
++      ) : (
++        <div className="flex flex-col items-start gap-2.5">
++          <p
++            id={noticeId}
++            // Said at once, but not when a full conversation is opened or just got its last answer.
++            role={state === 'full' && !failed ? undefined : 'alert'}
++            className="text-sm"
++          >
++            {t(`chat.${ended ?? 'history.loadFailed'}`)}
++          </p>
++          <div className="flex flex-wrap gap-2">
++            {ended === null ? (
++              <Button ref={wayOn} variant="outline" onClick={openAgain}>
++                {t('chat.history.retry')}
++              </Button>
++            ) : null}
++            <Button
++              ref={ended === null ? undefined : wayOn}
++              aria-describedby={noticeId}
++              onClick={startNew}
++            >
++              {t('chat.history.new')}
++            </Button>
++          </div>
++        </div>
++      )}
++      {view.kept ? null : (
++        <p className="text-muted-foreground text-xs">{t('chat.history.notKept')}</p>
++      )}
++      <p role="status" className="sr-only">
++        {said}
++      </p>
+     </section>
+   );
+ }
+diff --git a/packages/blocks/src/blocks/chat/Messages.tsx b/packages/blocks/src/blocks/chat/Messages.tsx
+new file mode 100644
+index 000000000..89acfa749
+--- /dev/null
++++ b/packages/blocks/src/blocks/chat/Messages.tsx
+@@ -0,0 +1,73 @@
++// The messages of the conversation: questions at the end side, answers at the start side. The list
++// is no live region: an answer that arrives is said once by the block's own (`useSaid`).
++import { useTranslation } from '@erp/i18n';
++import { useEffect, useRef } from 'react';
++import { AnswerParts } from './AnswerParts.tsx';
++import type { Decisions } from './decisions.ts';
++import { textOf } from './shown.ts';
++import type { ConversationView } from './useConversation.ts';
++
++export interface MessagesProps {
++  view: ConversationView;
++  decisions: Decisions | null;
++}
++
++export function Messages({ view, decisions }: MessagesProps) {
++  const { t } = useTranslation('records');
++  const { messages, arrived, pending, status, state } = view;
++  const newest = useRef<HTMLLIElement>(null);
++
++  useEffect(() => {
++    if (!arrived) return;
++    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
++    newest.current?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
++  }, [arrived]);
++
++  let question: string | null = null;
++  return (
++    <div
++      role="log"
++      aria-live="off"
++      aria-label={t('chat.messages')}
++      className="flex min-h-24 flex-col gap-2.5"
++    >
++      {status === 'loading' ? (
++        <p className="text-muted-foreground text-sm">{t('chat.history.loading')}</p>
++      ) : null}
++      {status === 'ready' && state === 'open' && messages.length === 0 ? (
++        <p className="text-muted-foreground text-sm">{t('chat.empty')}</p>
++      ) : null}
++      {messages.length > 0 ? (
++        <ol className="flex flex-col gap-2.5">
++          {messages.map((m) => {
++            if (m.role === 'user') {
++              question = textOf(m.parts);
++              return (
++                <li key={m.key} data-role="user" className="relative flex justify-end">
++                  <div className="bg-primary text-primary-foreground max-w-[85%] min-w-0 rounded-xl rounded-ee-sm px-3.5 py-2.5 text-sm wrap-anywhere">
++                    <span className="sr-only">{t('chat.you')}</span>
++                    <p dir="auto" className="whitespace-pre-wrap">
++                      {question}
++                    </p>
++                  </div>
++                </li>
++              );
++            }
++            return (
++              <li
++                key={m.key}
++                ref={m.key === arrived?.key ? newest : undefined}
++                data-role="assistant"
++                className="relative flex flex-col items-start gap-2"
++              >
++                <span className="sr-only">{t('chat.assistant')}</span>
++                <AnswerParts message={m} question={question} decisions={decisions} />
++              </li>
++            );
++          })}
++        </ol>
++      ) : null}
++      {pending ? <p className="text-muted-foreground text-sm">{t('chat.thinking')}</p> : null}
++    </div>
++  );
++}
+diff --git a/packages/blocks/src/blocks/chat/decisions.ts b/packages/blocks/src/blocks/chat/decisions.ts
+new file mode 100644
+index 000000000..3a605885f
+--- /dev/null
++++ b/packages/blocks/src/blocks/chat/decisions.ts
+@@ -0,0 +1,5 @@
++// What the block knows of the decisions on proposed changes. Empty until the card of a proposal
++// is built (TUI16S09 fills it, TUI16S10 writes the hook behind it).
++
++// biome-ignore lint/suspicious/noEmptyInterface: the props that carry it are fixed already
++export interface Decisions {}
+diff --git a/packages/blocks/src/blocks/chat/shown.ts b/packages/blocks/src/blocks/chat/shown.ts
+new file mode 100644
+index 000000000..097749f37
+--- /dev/null
++++ b/packages/blocks/src/blocks/chat/shown.ts
+@@ -0,0 +1,96 @@
++// The messages of a conversation as the block shows them, and the pure rules by which what the
++// server answers comes into them: an answer is added at its number, a conversation that is read
++// again is merged by number, so neither takes the other away whichever arrives first.
++import type { AskMessage, AskPart, ConversationMessage, ConverseAnswer } from '../../hooks.ts';
++
++export interface ShownMessage {
++  /** Stable for React, and another one in every conversation. */
++  key: string;
++  /** The number of a stored one; null while it is only on screen. */
++  seq: number | null;
++  role: 'user' | 'assistant';
++  /** A question is one text part. */
++  parts: AskPart[];
++  stopped: ConverseAnswer['stopped'] | null;
++  withheld: boolean;
++}
++
++/** A question as a message. */
++export function questionMessage(key: string, text: string, seq: number | null): ShownMessage {
++  const parts: AskPart[] = [{ kind: 'text', text }];
++  return { key, seq, role: 'user', parts, stopped: null, withheld: false };
++}
++
++/** A message the server gave; a withheld one has no parts, whatever came with it. */
++export function storedMessage(
++  conversationId: string,
++  m: Omit<ConversationMessage, 'createdAt'>,
++): ShownMessage {
++  return {
++    key: `${conversationId}:${m.seq}`,
++    seq: m.seq,
++    role: m.role,
++    parts: m.withheld ? [] : m.parts,
++    stopped: m.stopped,
++    withheld: m.withheld,
++  };
++}
++
++/** The highest number among `messages`; 0 when none is stored. */
++export const topOf = (messages: readonly ShownMessage[]): number =>
++  messages.reduce((top, m) => Math.max(top, m.seq ?? 0), 0);
++
++/**
++ * `shown` after the conversation was read: what was read stands in the place of everything up to
++ * its highest number; what came later stays. A message keeps the key it is drawn with.
++ */
++export function mergeRead(
++  shown: readonly ShownMessage[],
++  read: readonly ShownMessage[],
++): ShownMessage[] {
++  const keys = new Map(shown.map((m) => [m.seq, m.key]));
++  const top = topOf(read);
++  return [
++    ...read.map((m) => ({ ...m, key: keys.get(m.seq) ?? m.key })),
++    ...shown.filter((m) => m.seq === null || m.seq > top),
++  ];
++}
++
++/**
++ * `shown` with a question and its answer at their numbers. One that is there already came from a
++ * reading of the conversation, which knows more (a withheld answer), so it stays.
++ */
++export function addExchange(
++  shown: readonly ShownMessage[],
++  exchange: readonly ShownMessage[],
++): ShownMessage[] {
++  const held = new Set(shown.map((m) => m.seq));
++  const at = (m: ShownMessage) => m.seq ?? Number.MAX_SAFE_INTEGER;
++  return [...shown, ...exchange.filter((m) => !held.has(m.seq))].sort((a, b) => at(a) - at(b));
++}
++
++/** The text parts, joined by a blank line. */
++export const textOf = (parts: readonly AskPart[]): string =>
++  parts
++    .flatMap((p) => (p.kind === 'text' ? [p.text] : []))
++    .join('\n\n')
++    .trim();
++
++/** Whether an answer holds nothing that could be shown. */
++export const isEmpty = (parts: readonly AskPart[]): boolean =>
++  parts.every((p) => p.kind === 'text') && textOf(parts) === '';
++
++/** The messages as `ask` takes them: their texts; one without text is left out. */
++export const asAskMessages = (messages: readonly ShownMessage[]): AskMessage[] =>
++  messages.flatMap((m) => {
++    const content = textOf(m.parts);
++    return content === '' ? [] : [{ role: m.role, content }];
++  });
++
++/** The catalog key (under `records:chat.`) of what stands in the place of an answer, or null. */
++export function answerNotice(message: ShownMessage): string | null {
++  if (message.withheld) return 'history.withheld';
++  if (message.stopped === 'declined') return 'error.declined';
++  if (message.stopped === 'step_limit') return 'error.stepLimit';
++  return isEmpty(message.parts) ? 'error.noAnswer' : null;
++}
+diff --git a/packages/blocks/src/blocks/chat/useConversation.ts b/packages/blocks/src/blocks/chat/useConversation.ts
+new file mode 100644
+index 000000000..0c0ee6b12
+--- /dev/null
++++ b/packages/blocks/src/blocks/chat/useConversation.ts
+@@ -0,0 +1,392 @@
++// The conversation the chat block shows, over `useAsk()`. With `converse` it is kept on the server:
++// a question has an id of its own, so sending it again never asks it twice. Without, or once the
++// server says that this session or preview keeps nothing, it is asked with `ask` and lives on
++// screen only. The server's word on a conversation (closed, gone, withheld) always wins; nothing
++// is kept on the device.
++import { newId } from '@erp/db/id';
++import { useEffect, useRef, useState } from 'react';
++import { type AskRunner, type Conversation, type ConverseAnswer, useAsk } from '../../hooks.ts';
++import { errorKey, MAX_MESSAGES, withQuestion } from './conversation.ts';
++import {
++  addExchange,
++  asAskMessages,
++  isEmpty,
++  mergeRead,
++  questionMessage,
++  type ShownMessage,
++  storedMessage,
++  topOf,
++} from './shown.ts';
++
++export type { ShownMessage } from './shown.ts';
++
++/** `closed`: the user's access changed. `gone`: deleted or expired. Both show no message. */
++export type ConversationState = 'open' | 'full' | 'closed' | 'gone';
++
++export interface ConversationView {
++  /** False: asked with `ask`, held on screen only. */
++  kept: boolean;
++  id: string | null;
++  title: string;
++  state: ConversationState;
++  /** Of opening a conversation: `error` when it could not be read. */
++  status: 'ready' | 'loading' | 'error';
++  messages: ShownMessage[];
++  /** A question is on its way. */
++  pending: boolean;
++  /** Why the last question got no answer (a key under `records:chat.`). */
++  failed: { errorKey: string; retry: (() => void) | null } | null;
++  /** The newest answer that arrived while the conversation was open; for the announcement. */
++  arrived: ShownMessage | null;
++  /** Asks; nothing while a question is on its way or the conversation takes none. */
++  send(text: string): void;
++  open(id: string): void;
++  startNew(): void;
++  /** Reads the open conversation again; rejects when it could not be read. */
++  reread(): Promise<void>;
++  /** Counts answers and closings, so that the list knows when to read again. */
++  changed: number;
++  /** A call answered `HISTORY_UNAVAILABLE`: from now on nothing is kept. */
++  notKept(): void;
++}
++
++/** The last question while it has no answer. */
++interface Asked {
++  messageId: string;
++  conversationId: string | null;
++  text: string;
++  /** The highest number on screen when it was asked. */
++  after: number;
++  /** Null while it is on its way. */
++  errorKey: string | null;
++  /** Whether asking it again can help. */
++  again: boolean;
++}
++
++interface Shown {
++  id: string | null;
++  title: string;
++  state: ConversationState;
++  status: ConversationView['status'];
++  messages: ShownMessage[];
++  asked: Asked | null;
++  arrived: ShownMessage | null;
++}
++
++const EMPTY: Shown = {
++  id: null,
++  title: '',
++  state: 'open',
++  status: 'ready',
++  messages: [],
++  asked: null,
++  arrived: null,
++};
++
++/** Refusals that would be the same again. */
++const FINAL: ReadonlySet<string | undefined> = new Set([
++  'DAILY_LIMIT',
++  'FORBIDDEN',
++  'TENANT_LOCKED',
++  'TENANT_READ_ONLY',
++  'CONVERSATION_CLOSED',
++  'CONVERSATION_FULL',
++  'AI_DECLINED',
++]);
++
++const codeOf = (error: unknown) => (error as { code?: string } | null)?.code;
++const NOT_STORED = 'HISTORY_UNAVAILABLE';
++
++/** `full` from the most messages on, before the server has to refuse; and it stays full. */
++const fullOr = (state: ConversationState, messages: readonly ShownMessage[]): ConversationState =>
++  state === 'open' && messages.length >= MAX_MESSAGES ? 'full' : state;
++
++/** What the calls share between renders. */
++interface Now {
++  runner: AskRunner | null;
++  shown: Shown;
++  refused: boolean;
++  mounted: boolean;
++  /** The number of the view: an answer for an older one changes no message. */
++  view: number;
++  /** The readings started so far, and the newest one that is on screen. */
++  reads: number;
++  applied: number;
++}
++
++interface Tell {
++  shown(next: Shown): void;
++  refused(): void;
++  changed(): void;
++}
++
++function conversationActions(now: Now, tell: Tell) {
++  const put = (patch: Partial<Shown>) => {
++    now.shown = { ...now.shown, ...patch };
++    tell.shown(now.shown);
++  };
++  const kept = () => !now.refused && now.runner?.converse !== undefined;
++
++  /** The conversation is over: nothing of it stays, and no answer on its way comes in. */
++  const end = (state: 'closed' | 'gone') => {
++    now.view += 1;
++    put({ ...EMPTY, id: now.shown.id, state });
++    tell.changed();
++  };
++
++  const notKept = () => {
++    if (now.refused) return;
++    now.refused = true;
++    tell.refused();
++    const { status, state } = now.shown;
++    // What is on screen stays and goes on with `ask`; one that was being opened never comes.
++    put(status === 'ready' ? { id: null, state: state === 'full' ? 'open' : state } : EMPTY);
++  };
++
++  /** What a reading that started as number `order` brought. */
++  const take = (got: Conversation, order: number) => {
++    if (got.closed) return end('closed');
++    if (order < now.applied) return;
++    now.applied = order;
++    const { shown } = now;
++    const messages = mergeRead(
++      shown.messages,
++      got.messages.map((m) => storedMessage(got.id, m)),
++    );
++    // An answer that was announced and is withheld since is not said any more.
++    const arrived = messages.find((m) => m.seq === shown.arrived?.seq);
++    put({
++      title: got.title,
++      status: 'ready',
++      messages,
++      state: fullOr(shown.state, messages),
++      arrived: arrived?.withheld && !shown.arrived?.withheld ? null : shown.arrived,
++    });
++  };
++
++  /** Reads conversation `id` into the present view; rejects when it could not be read. */
++  const read = async (id: string): Promise<void> => {
++    const { runner, view } = now;
++    if (!runner?.get || !kept()) return;
++    now.reads += 1;
++    const order = now.reads;
++    let got: Conversation;
++    try {
++      got = await runner.get(id);
++    } catch (error) {
++      if (codeOf(error) === NOT_STORED) return notKept();
++      if (view !== now.view || !kept()) return;
++      if (codeOf(error) === 'NOT_FOUND') return end('gone');
++      throw error;
++    }
++    if (view === now.view && kept()) take(got, order);
++  };
++  /** As `read`, where a failure leaves what is on screen. */
++  const readQuietly = (id: string) => read(id).catch(() => {});
++
++  /** An answer of `converse` to a question asked in view `view`. */
++  const answered = async (asked: Asked, answer: ConverseAnswer, view: number) => {
++    tell.changed();
++    const id = answer.conversationId;
++    if (view !== now.view) {
++      // Left meanwhile. Whoever came back to the same conversation gets the answer by reading it.
++      if (now.mounted && now.shown.id === id && now.shown.state === 'open') await readQuietly(id);
++      return;
++    }
++    put({ id, title: answer.title });
++    // Without a part it may be a withheld one (a repeated question): only a reading tells.
++    if (answer.stopped === 'done' && isEmpty(answer.parts)) {
++      await readQuietly(id);
++      if (view !== now.view) return;
++    }
++    const top = topOf(now.shown.messages);
++    const messages = addExchange(now.shown.messages, [
++      questionMessage(asked.messageId, asked.text, answer.seq - 1),
++      storedMessage(id, { ...answer, role: 'assistant', withheld: false }),
++    ]);
++    put({
++      messages,
++      asked: null,
++      arrived: messages.find((m) => m.seq === answer.seq) ?? null,
++      state: fullOr(now.shown.state, messages),
++    });
++    // Asked in another tab too, or an answer that got lost: read what stands between.
++    if (answer.seq - 2 > top) await readQuietly(id);
++  };
++
++  const failed = (asked: Asked, error: unknown, view: number, stored: boolean) => {
++    const code = codeOf(error);
++    const over =
++      stored && code === 'CONVERSATION_CLOSED'
++        ? 'closed'
++        : stored && code === 'NOT_FOUND'
++          ? 'gone'
++          : null;
++    if (view !== now.view) {
++      if (over) tell.changed();
++      return;
++    }
++    if (over) return end(over);
++    put({
++      asked: { ...asked, errorKey: errorKey(code), again: !FINAL.has(code) },
++      ...(code === 'CONVERSATION_FULL' ? { state: 'full' as const } : {}),
++    });
++  };
++
++  /** Asks without keeping: the whole conversation goes along each time. */
++  const askOnce = async (runner: AskRunner, asked: Asked, view: number) => {
++    try {
++      const result = await runner.ask(withQuestion(asAskMessages(now.shown.messages), asked.text));
++      if (view !== now.view) return;
++      if (result.stopped === 'step_limit' || result.answer === '') {
++        put({ asked: { ...asked, errorKey: 'error.stepLimit', again: false } });
++        return;
++      }
++      const reply: ShownMessage = {
++        key: `${asked.messageId}:answer`,
++        seq: null,
++        role: 'assistant',
++        parts: [{ kind: 'text', text: result.answer }],
++        stopped: 'done',
++        withheld: false,
++      };
++      const question = questionMessage(asked.messageId, asked.text, null);
++      put({
++        messages: [...now.shown.messages, question, reply],
++        asked: null,
++        arrived: reply,
++      });
++      tell.changed();
++    } catch (error) {
++      failed(asked, error, view, false);
++    }
++  };
++
++  const ask = async (question: Asked) => {
++    const { runner, view } = now;
++    if (!runner) return;
++    const asked = { ...question, errorKey: null };
++    put({ asked, arrived: null });
++    if (kept() && runner.converse) {
++      const { conversationId, messageId, text } = asked;
++      let answer: ConverseAnswer;
++      try {
++        answer = await runner.converse({ conversationId, messageId, text });
++      } catch (error) {
++        if (codeOf(error) !== NOT_STORED) return failed(asked, error, view, true);
++        notKept();
++        // Nobody would see the answer of a question that was left.
++        if (view === now.view) await askOnce(runner, asked, view);
++        return;
++      }
++      return answered(asked, answer, view);
++    }
++    await askOnce(runner, asked, view);
++  };
++
++  return {
++    notKept,
++    send(text: string) {
++      const { id, state, status, messages, asked } = now.shown;
++      const question = text.trim();
++      if (question === '' || state !== 'open' || status !== 'ready') return;
++      if (asked && asked.errorKey === null) return;
++      // A question that failed was never kept, so the new one takes its place; without keeping it
++      // stays on screen and is sent along, as before.
++      if (asked && !kept()) {
++        put({ messages: [...messages, questionMessage(asked.messageId, asked.text, null)] });
++      }
++      void ask({
++        messageId: newId(),
++        conversationId: id,
++        text: question,
++        after: topOf(messages),
++        errorKey: null,
++        again: false,
++      });
++    },
++    retry() {
++      const { asked } = now.shown;
++      if (asked?.errorKey) void ask(asked);
++    },
++    open(id: string) {
++      if (!kept()) return;
++      now.view += 1;
++      const { view } = now;
++      put({ ...EMPTY, id, status: 'loading' });
++      read(id).catch(() => {
++        if (view === now.view && now.shown.status === 'loading') put({ status: 'error' });
++      });
++    },
++    startNew() {
++      now.view += 1;
++      put(EMPTY);
++    },
++    async reread() {
++      const { id, state } = now.shown;
++      if (id !== null && state !== 'closed' && state !== 'gone') await read(id);
++    },
++  };
++}
++
++export function useConversation(): ConversationView {
++  const runner = useAsk();
++  const [shown, setShown] = useState(EMPTY);
++  const [refused, setRefused] = useState(false);
++  const [changed, setChanged] = useState(0);
++  const now = useRef<Now>({
++    runner,
++    shown: EMPTY,
++    refused: false,
++    mounted: false,
++    view: 0,
++    reads: 0,
++    applied: 0,
++  });
++  now.current.runner = runner;
++  // One set for as long as the block is mounted, so that an effect may depend on them.
++  const [actions] = useState(() =>
++    conversationActions(now.current, {
++      shown: setShown,
++      refused: () => setRefused(true),
++      changed: () => setChanged((n) => n + 1),
++    }),
++  );
++  useEffect(() => {
++    const at = now.current;
++    at.mounted = true;
++    return () => {
++      at.mounted = false;
++      at.view += 1;
++    };
++  }, []);
++
++  const { asked, ...view } = shown;
++  // A reading can bring the question before its own call is answered: it is then shown once.
++  const read =
++    asked !== null &&
++    view.messages.some(
++      (m) =>
++        m.role === 'user' &&
++        (m.seq ?? 0) > asked.after &&
++        m.parts.some((p) => p.kind === 'text' && p.text === asked.text),
++    );
++  return {
++    ...view,
++    kept: !refused && runner?.converse !== undefined,
++    messages:
++      asked && !read
++        ? [...view.messages, questionMessage(asked.messageId, asked.text, null)]
++        : view.messages,
++    pending: asked !== null && asked.errorKey === null,
++    failed: asked?.errorKey
++      ? { errorKey: asked.errorKey, retry: asked.again ? actions.retry : null }
++      : null,
++    changed,
++    send: actions.send,
++    open: actions.open,
++    startNew: actions.startNew,
++    reread: actions.reread,
++    notKept: actions.notKept,
++  };
++}
+diff --git a/packages/blocks/src/blocks/chat/useSaid.ts b/packages/blocks/src/blocks/chat/useSaid.ts
+new file mode 100644
+index 000000000..50f72f8cd
+--- /dev/null
++++ b/packages/blocks/src/blocks/chat/useSaid.ts
+@@ -0,0 +1,54 @@
++// What the block's one live region says: that a question is on its way, the answer that arrived
++// (once: its text, then what else it holds), and the title of a conversation that was opened.
++import { useTranslation } from '@erp/i18n';
++import { useEffect, useRef, useState } from 'react';
++import { type AnswerInline, parseAnswerText } from './markup.ts';
++import { answerNotice, type ShownMessage, textOf } from './shown.ts';
++import type { ConversationView } from './useConversation.ts';
++
++const words = (nodes: AnswerInline[]): string =>
++  nodes.map((n) => (n.kind === 'text' ? n.text : words(n.children))).join('');
++
++/** The text of an answer without its markup. */
++export const plainText = (text: string): string =>
++  parseAnswerText(text)
++    .flatMap((b) => (b.kind === 'list' ? b.items.map(words) : [words(b.children)]))
++    .join(' ');
++
++/** The parts that are counted, in the order they are said. */
++const COUNTED = ['table', 'chart', 'record', 'proposal'] as const;
++
++type Translate = (key: string, values?: { count: number }) => string;
++
++function sentence(message: ShownMessage, t: Translate): string {
++  const notice = answerNotice(message);
++  const counts = COUNTED.flatMap((kind) => {
++    const count = message.parts.filter((p) => p.kind === kind).length;
++    return count > 0 ? [t(`chat.said.${kind}`, { count })] : [];
++  });
++  return [
++    t('chat.assistant'),
++    ...(notice ? [t(`chat.${notice}`)] : []),
++    plainText(textOf(message.parts)),
++    ...counts,
++  ]
++    .filter((s) => s !== '')
++    .join(' ');
++}
++
++export function useSaid({ arrived, pending, status, title }: ConversationView): string {
++  const { t } = useTranslation('records');
++  const [said, setSaid] = useState('');
++  const before = useRef(status);
++  const thinking = t('chat.thinking');
++  const answer = arrived ? sentence(arrived, (key, values) => t(key, values ?? {})) : null;
++
++  useEffect(() => {
++    const opened = before.current === 'loading' && status === 'ready';
++    before.current = status;
++    if (pending) setSaid(thinking);
++    else if (answer !== null) setSaid(answer);
++    else setSaid(opened ? title : '');
++  }, [pending, answer, status, title, thinking]);
++  return said;
++}
+diff --git a/packages/blocks/test/chat/chat.test.tsx b/packages/blocks/test/chat/chat.test.tsx
+index dd58609ec..578c26013 100644
+--- a/packages/blocks/test/chat/chat.test.tsx
++++ b/packages/blocks/test/chat/chat.test.tsx
+@@ -1,5 +1,5 @@
+ // The chat block (step S096): the message list and input call `useAsk` and nothing else, the
+-// conversation goes to the runtime whole, a failure shows the catalog text of its code, and a
++// conversation goes to the runtime whole (a kept one by its id: conversation.test.tsx), a failure shows the catalog text of its code, and a
+ // tenant without the feature gets nothing.
+ import { readFileSync } from 'node:fs';
+ import type { BlockNode } from '@erp/config';
+@@ -13,6 +13,8 @@ import {
+   type BlockRegistry,
+   type BlockRuntime,
+   BlockRuntimeContext,
++  type ConverseAnswer,
++  type ConverseInput,
+   createRegistry,
+   registerStandardBlocks,
+ } from '../../src';
+@@ -171,61 +173,47 @@ describe('chat block', () => {
+     expect(q('input')?.getAttribute('placeholder')).toBe('Type here');
+   });
+ 
+-  it('asks and answers as before when the runner has every member and answers hold proposals', async () => {
+-    const proposal: AskPart = {
+-      kind: 'proposal',
+-      proposalId: '0190a2c4-0000-7000-8000-0000000000c2',
+-      action: 'create',
+-      state: 'proposed',
+-      expiresAt: '2026-01-01T01:00:00.000Z',
+-      typeId: 'deal',
+-      values: { title: 'New deal' },
+-    };
+-    const parts: AskPart[] = [{ kind: 'text', text: 'Shall I?' }, proposal];
++  it('asks with converse, and never with ask, when the runner has every member', async () => {
+     const createdAt = '2026-01-01T00:00:00.000Z';
+-    const more = {
+-      converse: vi.fn(async () => ({
++    let seq = 0;
++    const converse = vi.fn(async (_: ConverseInput): Promise<ConverseAnswer> => {
++      seq += 2;
++      const answer = 'You have 3 deals.';
++      const parts: AskPart[] = [{ kind: 'text', text: answer }];
++      return {
+         conversationId: 'c1',
+-        title: 'T',
+-        seq: 2,
++        title: 'First?',
++        seq,
+         createdAt,
+-        stopped: 'done' as const,
+-        answer: 'Shall I?',
++        stopped: 'done',
++        answer,
+         parts,
+-      })),
++      };
++    });
++    const others = {
+       list: vi.fn(async () => ({ items: [], nextCursor: null })),
+       get: vi.fn(async () => ({
+         id: 'c1',
+-        title: 'T',
++        title: 'First?',
+         closed: false,
+         closedReason: null,
+-        messages: [
+-          {
+-            seq: 2,
+-            role: 'assistant' as const,
+-            parts,
+-            stopped: 'done' as const,
+-            withheld: false,
+-            createdAt,
+-          },
+-        ],
++        messages: [],
+       })),
+       remove: vi.fn(async () => {}),
+       confirm: vi.fn(async () => ({ state: 'confirmed' as const })),
+       dismiss: vi.fn(async () => {}),
+-    } satisfies Required<Omit<AskRunner, 'ask'>>;
+-    ask.mockImplementation(async (messages) => {
+-      asked.push([...messages]);
+-      return { answer: 'You have 3 deals.', stopped: 'done', parts };
+-    });
+-    await show(runtime(['core', 'ai.chat', 'ai.history', 'ai.actions'], true, more));
++    } satisfies Required<Omit<AskRunner, 'ask' | 'converse'>>;
++    await show(
++      runtime(['core', 'ai.chat', 'ai.history', 'ai.actions'], true, { converse, ...others }),
++    );
+     await send('First?');
+     await send('Second?');
+-    expect(asked[1]).toEqual([
+-      { role: 'user', content: 'First?' },
+-      { role: 'assistant', content: 'You have 3 deals.' },
+-      { role: 'user', content: 'Second?' },
+-    ]);
++    expect(converse.mock.calls.map(([{ conversationId, text }]) => [conversationId, text])).toEqual(
++      [
++        [null, 'First?'],
++        ['c1', 'Second?'],
++      ],
++    );
+     const items = [...view.host.querySelectorAll('[role="log"] [data-role]')];
+     expect(items.map((li) => li.getAttribute('data-role'))).toEqual([
+       'user',
+@@ -235,7 +223,8 @@ describe('chat block', () => {
+     ]);
+     expect(items[3]?.textContent).toContain('You have 3 deals.');
+     expect(q('[role="alert"]')).toBeNull();
+-    for (const member of Object.values(more)) expect(member).not.toHaveBeenCalled();
++    expect(ask).not.toHaveBeenCalled();
++    for (const member of Object.values(others)) expect(member).not.toHaveBeenCalled();
+   });
+ 
+   it('shows a short notice when the runtime has no chat', async () => {
+diff --git a/packages/blocks/test/chat/conversation.test.tsx b/packages/blocks/test/chat/conversation.test.tsx
+new file mode 100644
+index 000000000..6cfbada80
+--- /dev/null
++++ b/packages/blocks/test/chat/conversation.test.tsx
+@@ -0,0 +1,719 @@
++// A kept conversation (step TUI16S04): the block asks with `converse`, sends a question again under
++// its own id, takes the server's word on what a conversation or an answer has become, and says an
++// arrived answer once. The block is the real one; the view its hook gives is noted, so that a test
++// opens and rereads a conversation as the list and the cards do.
++import type { BlockNode } from '@erp/config';
++import { act, StrictMode } from 'react';
++import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  type AskPart,
++  BlockBoundary,
++  type BlockRegistry,
++  type BlockRuntime,
++  BlockRuntimeContext,
++  createRegistry,
++  registerStandardBlocks,
++} from '../../src';
++import { MAX_MESSAGES } from '../../src/blocks/chat/conversation.ts';
++import { chatBlock } from '../../src/blocks/chat/definition.ts';
++import type { ConversationView } from '../../src/blocks/chat/useConversation.ts';
++import { type Mounted, mount } from '../contract/helpers.tsx';
++import { click, setValue, wait } from '../list/helpers.tsx';
++import {
++  answer,
++  conversation,
++  type FakeRunner,
++  fakeRunner,
++  MARKER,
++  question,
++  reply,
++  words,
++} from './runner.ts';
++
++const noted = vi.hoisted(() => ({ view: null as unknown }));
++vi.mock('../../src/blocks/chat/useConversation.ts', async (original) => {
++  const real = await original<typeof import('../../src/blocks/chat/useConversation.ts')>();
++  return {
++    ...real,
++    useConversation: () => {
++      const view = real.useConversation();
++      noted.view = view;
++      return view;
++    },
++  };
++});
++const now = () => noted.view as ConversationView;
++
++const NODE = {
++  id: '0190a2c4-0000-7000-8000-0000000000c1',
++  type: 'chat',
++  v: 1,
++  settings: {},
++} as BlockNode;
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
++
++let page: Mounted;
++let registry: BlockRegistry;
++let fake: FakeRunner;
++
++beforeAll(async () => {
++  await chatBlock.component();
++});
++beforeEach(() => {
++  page = mount();
++  registry = createRegistry();
++  registerStandardBlocks(registry);
++  fake = fakeRunner();
++});
++afterEach(() => {
++  page.unmount();
++  vi.restoreAllMocks();
++});
++
++async function show(strict = false) {
++  const unused = (): never => {
++    throw new Error('no page is open');
++  };
++  const runtime: BlockRuntime = {
++    features: ['core', 'ai.chat', 'ai.history'],
++    useRecords: unused,
++    useRecord: unused,
++    useTotals: unused,
++    useLabels: unused,
++    useAction: unused,
++    usePageScope: unused,
++    useAsk: () => fake.runner,
++  };
++  const tree = (
++    <BlockRuntimeContext.Provider value={runtime}>
++      <BlockBoundary registry={registry} node={NODE} emit={() => {}} />
++    </BlockRuntimeContext.Provider>
++  );
++  await page.render(strict ? <StrictMode>{tree}</StrictMode> : tree);
++  for (let i = 0; i < 100 && !q('[data-slot="chat-block"]'); i++) await wait(10);
++}
++const q = <E extends Element = HTMLElement>(sel: string) => page.host.querySelector<E>(sel);
++const send = async (text: string) => {
++  await setValue(q('input'), text);
++  await click(q('button[type="submit"]'));
++};
++const button = (name: string) =>
++  [...page.host.querySelectorAll('button')].find((b) => b.textContent === name);
++const log = () => q('[role="log"]')?.textContent ?? '';
++const said = () => q('[role="status"]')?.textContent ?? '';
++const alert = () => q('[role="alert"]')?.textContent ?? null;
++/** What is drawn, one line a message. */
++const lines = () =>
++  [...page.host.querySelectorAll('[role="log"] [data-role]')].map((li) => li.textContent);
++const last = <T,>(calls: T[]): T => {
++  const call = calls.at(-1);
++  if (!call) throw new Error('no such call');
++  return call;
++};
++const open = async (id: string) => act(async () => now().open(id));
++/** Starts a reading; `done` is settled by the test's call (in an object, so it is not awaited). */
++const reread = async () => {
++  let done: Promise<void> = Promise.resolve();
++  await act(async () => {
++    done = now().reread();
++    done.catch(() => {});
++  });
++  return { done };
++};
++/** A conversation that was opened: "One?", "First answer." */
++const opened = async () => {
++  await open('c1');
++  await last(fake.got).resolve(
++    conversation('c1', [question(1, 'One?'), reply(2, words('First answer.'))]),
++  );
++};
++
++describe('asking in a kept conversation', () => {
++  it('shows the question at once and the answer after it, in one conversation', async () => {
++    await show(true);
++    expect(now().kept).toBe(true);
++    expect(page.host.textContent).not.toContain('is not kept');
++    await send('  How many deals?  ');
++    expect(lines()).toEqual(['You:How many deals?']);
++    expect(fake.conversed[0]?.input).toEqual({
++      conversationId: null,
++      messageId: expect.stringMatching(UUID),
++      text: 'How many deals?',
++    });
++    expect(now()).toMatchObject({ pending: true, changed: 0 });
++    await last(fake.conversed).resolve(answer('c1', 2, words('Three.')));
++    expect(lines()).toEqual(['You:How many deals?', 'Assistant:Three.']);
++    expect(now()).toMatchObject({ id: 'c1', title: 'Title of c1', pending: false, changed: 1 });
++    expect(now().messages.map((m) => m.seq)).toEqual([1, 2]);
++    await send('And tasks?');
++    expect(last(fake.conversed).input.conversationId).toBe('c1');
++    expect(last(fake.conversed).input.messageId).not.toBe(fake.conversed[0]?.input.messageId);
++    expect(fake.got).toHaveLength(0);
++    expect(fake.asked).toHaveLength(0);
++  });
++
++  it('sends the same message id again', async () => {
++    await show();
++    await send('Lost?');
++    await last(fake.conversed).fail();
++    expect(alert()).toBe('The question could not be answered. Try again.');
++    expect(lines()).toEqual(['You:Lost?']);
++    await click(button('Try again'));
++    expect(fake.conversed).toHaveLength(2);
++    expect(fake.conversed[1]?.input).toEqual(fake.conversed[0]?.input);
++    expect(alert()).toBeNull();
++    expect(document.activeElement).toBe(q('input'));
++    await last(fake.conversed).resolve(answer('c1', 2, words('Found.')));
++    expect(lines()).toEqual(['You:Lost?', 'Assistant:Found.']);
++    expect(button('Try again')).toBeUndefined();
++  });
++
++  it('a new text after a failed one gets a new id and takes its place', async () => {
++    await show();
++    await send('Lost?');
++    await last(fake.conversed).fail('AI_UNAVAILABLE');
++    await send('Other?');
++    expect(fake.conversed[1]?.input.text).toBe('Other?');
++    expect(fake.conversed[1]?.input.messageId).not.toBe(fake.conversed[0]?.input.messageId);
++    expect(lines()).toEqual(['You:Other?']);
++  });
++
++  it.each([
++    ['DAILY_LIMIT', 'daily limit', false],
++    ['FORBIDDEN', 'You may not ask questions here.', false],
++    ['TENANT_LOCKED', 'This workspace is locked.', false],
++    ['TENANT_READ_ONLY', 'read-only until the payment', false],
++    ['AI_DECLINED', 'The assistant declined to answer this.', false],
++    ['AI_UNAVAILABLE', 'The assistant is not available right now.', true],
++    ['TENANT_MOVING', 'This workspace is being moved.', true],
++    ['SOMETHING_ELSE', 'The question could not be answered. Try again.', true],
++    [undefined, 'The question could not be answered. Try again.', true],
++  ])('says %s in words of the catalog, never of the server', async (code, text, again) => {
++    await show();
++    await send('Why?');
++    await last(fake.conversed).fail(code);
++    expect(alert()).toContain(text);
++    expect(button('Try again') !== undefined).toBe(again);
++    expect(now().failed?.retry !== null).toBe(again);
++    expect(lines()).toEqual(['You:Why?']);
++    expect(page.host.innerHTML).not.toContain(MARKER);
++  });
++
++  it('asks one question at a time', async () => {
++    await show();
++    await send('First?');
++    await act(async () => {
++      now().send('Second?');
++      now().send('Third?');
++    });
++    expect(fake.conversed).toHaveLength(1);
++    await last(fake.conversed).resolve(answer('c1', 2, words('One.')));
++    await act(async () => {
++      now().send('Second?');
++      now().send('Third?');
++    });
++    expect(fake.conversed).toHaveLength(2);
++  });
++
++  it('an answer for a conversation left behind', async () => {
++    await show();
++    await send('Slow?');
++    const slow = last(fake.conversed);
++    await act(async () => now().startNew());
++    expect(now().pending).toBe(false);
++    await send('Quick?');
++    await last(fake.conversed).resolve(answer('c2', 2, words('Quick answer.')));
++    const before = now().changed;
++    await slow.resolve(answer('c1', 2, words('Slow answer.')));
++    expect(lines()).toEqual(['You:Quick?', 'Assistant:Quick answer.']);
++    expect(now()).toMatchObject({ id: 'c2', changed: before + 1 });
++    expect(said()).toBe('Assistant: Quick answer.');
++    expect(fake.got).toHaveLength(0);
++  });
++
++  it('a failure for a conversation left behind says nothing', async () => {
++    await show();
++    await send('Slow?');
++    await opened();
++    await fake.conversed[0]?.fail('CONVERSATION_CLOSED');
++    expect(now()).toMatchObject({ state: 'open', failed: null, changed: 1 });
++    expect(lines()).toEqual(['You:One?', 'Assistant:First answer.']);
++  });
++
++  it('who comes back to the conversation gets the late answer by reading it again', async () => {
++    await show();
++    await opened();
++    await send('Two?');
++    await act(async () => now().startNew());
++    await opened();
++    expect(fake.got).toHaveLength(2);
++    await last(fake.conversed).resolve(answer('c1', 4, words('Late.')));
++    expect(lines()).toHaveLength(2);
++    expect(fake.got).toHaveLength(3);
++    await last(fake.got).resolve(
++      conversation('c1', [
++        question(1, 'One?'),
++        reply(2, words('First answer.')),
++        question(3, 'Two?'),
++        reply(4, words('Late.')),
++      ]),
++    );
++    expect(lines()).toHaveLength(4);
++  });
++
++  it('nothing is asked or drawn after the block is gone', async () => {
++    await show();
++    await send('Slow?');
++    page.unmount();
++    page = mount();
++    await last(fake.conversed).resolve(answer('c1', 2, []));
++    expect(fake.got).toHaveLength(0);
++  });
++
++  it('reads what another tab asked in between', async () => {
++    await show();
++    await opened();
++    await send('Three?');
++    await last(fake.conversed).resolve(answer('c1', 6, words('Third.')));
++    expect(fake.got).toHaveLength(2);
++    await last(fake.got).resolve(
++      conversation('c1', [
++        question(1, 'One?'),
++        reply(2, words('First answer.')),
++        question(3, 'Two?'),
++        reply(4, words('Second.')),
++        question(5, 'Three?'),
++        reply(6, words('Third.')),
++      ]),
++    );
++    expect(now().messages.map((m) => m.seq)).toEqual([1, 2, 3, 4, 5, 6]);
++    expect(said()).toBe('Assistant: Third.');
++  });
++});
++
++describe('without keeping', () => {
++  it('falls back to ask when nothing is kept', async () => {
++    await show();
++    await send('First?');
++    await last(fake.conversed).fail('HISTORY_UNAVAILABLE');
++    expect(now()).toMatchObject({ kept: false, pending: true, failed: null });
++    expect(fake.asked).toHaveLength(1);
++    expect(fake.asked[0]?.input).toEqual([{ role: 'user', content: 'First?' }]);
++    await last(fake.asked).resolve({ answer: 'Yes.', stopped: 'done' });
++    expect(lines()).toEqual(['You:First?', 'Assistant:Yes.']);
++    expect(page.host.textContent).toContain(
++      'This conversation is not kept: it ends when you leave this page.',
++    );
++    await act(async () => now().startNew());
++    await send('Second?');
++    expect(fake.conversed).toHaveLength(1);
++    expect(fake.asked).toHaveLength(2);
++    expect(alert()).toBeNull();
++  });
++
++  it('the list says so while a question is on its way: it is asked once', async () => {
++    await show();
++    await send('First?');
++    await act(async () => now().notKept());
++    expect(now()).toMatchObject({ kept: false, pending: true });
++    expect(fake.asked).toHaveLength(0);
++    await last(fake.conversed).fail('HISTORY_UNAVAILABLE');
++    expect(fake.asked).toHaveLength(1);
++    await last(fake.asked).fail('AI_UNAVAILABLE');
++    await click(button('Try again'));
++    expect(fake.conversed).toHaveLength(1);
++    expect(fake.asked).toHaveLength(2);
++    expect(fake.asked[1]?.input).toEqual([{ role: 'user', content: 'First?' }]);
++  });
++
++  it('opening says so: an empty conversation that can be asked in', async () => {
++    await show();
++    await open('c1');
++    await last(fake.got).fail('HISTORY_UNAVAILABLE');
++    expect(now()).toMatchObject({ kept: false, id: null, status: 'ready', state: 'open' });
++    expect(alert()).toBeNull();
++    await open('c1');
++    expect(fake.got).toHaveLength(1);
++    await send('First?');
++    expect(fake.asked).toHaveLength(1);
++  });
++
++  it('a failed question stays and goes along with the next', async () => {
++    fake.runner = { ask: fake.runner.ask };
++    await show();
++    await send('First?');
++    await last(fake.asked).fail('DAILY_LIMIT');
++    await send('Second?');
++    expect(lines()).toEqual(['You:First?', 'You:Second?']);
++    expect(last(fake.asked).input.map((m) => m.content)).toEqual(['First?', 'Second?']);
++  });
++});
++
++describe('reading a conversation again', () => {
++  const stored = () => conversation('c1', [question(1, 'One?'), reply(2, words('First answer.'))]);
++
++  it('a reread that began before the answer does not remove it', async () => {
++    await show();
++    await opened();
++    await send('Two?');
++    await reread();
++    await last(fake.conversed).resolve(answer('c1', 4, words('Second answer.')));
++    await last(fake.got).resolve(stored());
++    expect(lines()).toEqual([
++      'You:One?',
++      'Assistant:First answer.',
++      'You:Two?',
++      'Assistant:Second answer.',
++    ]);
++    expect(said()).toBe('Assistant: Second answer.');
++  });
++
++  it('a reread that ends after the answer does not remove it', async () => {
++    await show();
++    await opened();
++    await reread();
++    await send('Two?');
++    await last(fake.got).resolve(stored());
++    await last(fake.conversed).resolve(answer('c1', 4, words('Second answer.')));
++    expect(now().messages.map((m) => m.seq)).toEqual([1, 2, 3, 4]);
++    await reread();
++    await last(fake.got).resolve(stored());
++    expect(now().messages.map((m) => m.seq)).toEqual([1, 2, 3, 4]);
++  });
++
++  it('a pending and a failed question survive a reread', async () => {
++    await show();
++    await opened();
++    await send('Two?');
++    await reread();
++    await last(fake.got).resolve(stored());
++    expect(lines().at(-1)).toBe('You:Two?');
++    expect(now().pending).toBe(true);
++    await last(fake.conversed).fail();
++    await reread();
++    await last(fake.got).resolve(stored());
++    expect(lines().at(-1)).toBe('You:Two?');
++    expect(button('Try again')).toBeDefined();
++    await click(button('Try again'));
++    expect(fake.conversed[1]?.input).toEqual(fake.conversed[0]?.input);
++  });
++
++  it('a question the reread already holds is drawn once', async () => {
++    await show();
++    await opened();
++    await send('Two?');
++    const all = [...stored().messages, question(3, 'Two?'), reply(4, words('Second answer.'))];
++    await reread();
++    await last(fake.got).resolve(conversation('c1', all));
++    expect(lines().filter((l) => l === 'You:Two?')).toHaveLength(1);
++    await last(fake.conversed).resolve(answer('c1', 4, words('Second answer.')));
++    expect(lines()).toHaveLength(4);
++    expect(now()).toMatchObject({ pending: false, arrived: { seq: 4 } });
++  });
++
++  it('the one started later wins, whichever settles first', async () => {
++    await show();
++    await opened();
++    await reread();
++    await reread();
++    const [, older, newer] = fake.got;
++    await newer?.resolve(conversation('c1', [question(1, 'One?'), reply(2, words('Newer.'))]));
++    await older?.resolve(conversation('c1', [question(1, 'One?'), reply(2, words('Older.'))]));
++    expect(lines()[1]).toBe('Assistant:Newer.');
++  });
++
++  it('a withheld answer loses its parts, its place in the announcement too; its question stays', async () => {
++    await show();
++    await send('One?');
++    await last(fake.conversed).resolve(answer('c1', 2, words('A secret.')));
++    const item = q('[data-role="assistant"]');
++    await reread();
++    await last(fake.got).resolve(
++      conversation('c1', [question(1, 'One?'), reply(2, words('A secret.'), { withheld: true })]),
++    );
++    expect(lines()).toEqual([
++      'You:One?',
++      'Assistant:This answer uses records you may no longer read, so it is not shown.',
++    ]);
++    expect(page.host.innerHTML).not.toContain('A secret.');
++    expect(now().arrived).toBeNull();
++    // The message keeps its element: what stands in it is not built anew by a reading.
++    expect(q('[data-role="assistant"]')).toBe(item);
++  });
++
++  it('a failed reread rejects and leaves everything as it is', async () => {
++    await show();
++    await opened();
++    const { done } = await reread();
++    const refused = expect(done).rejects.toThrow();
++    await last(fake.got).fail('TENANT_MOVING');
++    await refused;
++    expect(lines()).toHaveLength(2);
++    expect(alert()).toBeNull();
++  });
++});
++
++describe('the states of a conversation', () => {
++  const none = () => {
++    expect(q('input')).toBeNull();
++    expect(button('New conversation')).toBeDefined();
++  };
++  const CLOSED = 'This conversation ended because your access changed. Start a new one.';
++  const GONE = 'This conversation no longer exists. Start a new one.';
++  const FULL = 'This conversation is full. Start a new one.';
++
++  it('shows nothing of a closed conversation', async () => {
++    await show();
++    await send('One?');
++    await last(fake.conversed).resolve(answer('c1', 2, words('A secret.')));
++    await send('Two?');
++    await reread();
++    await last(fake.got).resolve(conversation('c1', [], true));
++    expect(now()).toMatchObject({ state: 'closed', id: 'c1', messages: [], pending: false });
++    expect(alert()).toBe(CLOSED);
++    expect(page.host.innerHTML).not.toContain('secret');
++    expect(page.host.innerHTML).not.toContain('One?');
++    none();
++    const { changed } = now();
++    // The answer that was on its way does not come back into it.
++    await last(fake.conversed).resolve(answer('c1', 4, words('A second secret.')));
++    expect(page.host.innerHTML).not.toContain('secret');
++    expect(now().changed).toBe(changed + 1);
++    await reread();
++    expect(fake.got).toHaveLength(1);
++  });
++
++  it.each([
++    ['CONVERSATION_CLOSED', 'closed', CLOSED],
++    ['NOT_FOUND', 'gone', GONE],
++  ])('%s of a question: %s, and a new one can be started', async (code, state, text) => {
++    await show();
++    await opened();
++    await send('Two?');
++    await last(fake.conversed).fail(code);
++    expect(now()).toMatchObject({ state, messages: [], failed: null, changed: 1 });
++    expect(alert()).toBe(text);
++    expect(lines()).toEqual([]);
++    none();
++    // The input went away with the focus in it.
++    expect(document.activeElement).toBe(button('New conversation'));
++    await click(button('New conversation'));
++    expect(now()).toMatchObject({ state: 'open', id: null });
++    expect(document.activeElement).toBe(q('input'));
++    expect(log()).toContain('Ask a question about your records');
++  });
++
++  it('gone when it is opened or read again', async () => {
++    await show();
++    await open('c1');
++    await last(fake.got).fail('NOT_FOUND');
++    expect(now().state).toBe('gone');
++    expect(alert()).toBe(GONE);
++    await opened();
++    await reread();
++    await last(fake.got).fail('NOT_FOUND');
++    expect(lines()).toEqual([]);
++    none();
++  });
++
++  it('full: read, but not asked in; by the code or by its number of messages', async () => {
++    await show();
++    await opened();
++    await send('Two?');
++    await last(fake.conversed).fail('CONVERSATION_FULL');
++    expect(alert()).toBe(FULL);
++    expect(page.host.querySelectorAll('[role="alert"]')).toHaveLength(1);
++    expect(lines()).toHaveLength(3);
++    none();
++    const many = Array.from({ length: MAX_MESSAGES }, (_, i) =>
++      i % 2 === 0 ? question(i + 1, `q${i}`) : reply(i + 1, words(`a${i}`)),
++    );
++    await open('c2');
++    await last(fake.got).resolve(conversation('c2', many.slice(0, MAX_MESSAGES - 2)));
++    expect(now().state).toBe('open');
++    await send('Last?');
++    await last(fake.conversed).resolve(answer('c2', MAX_MESSAGES, words('The end.')));
++    expect(now().state).toBe('full');
++    expect(lines()).toHaveLength(MAX_MESSAGES);
++    expect(page.host.textContent).toContain(FULL);
++    expect(alert()).toBeNull();
++    none();
++  });
++
++  it('loading, then not loaded: said, and tried again', async () => {
++    await show();
++    await open('c1');
++    expect(log()).toContain('Loading the conversation…');
++    await setValue(q('input'), 'Early?');
++    expect(q<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
++    await last(fake.got).fail('TENANT_MOVING');
++    expect(alert()).toBe('The conversation could not be loaded.');
++    expect(page.host.innerHTML).not.toContain(MARKER);
++    none();
++    await click(button('Try again'));
++    expect(fake.got.map((g) => g.input)).toEqual(['c1', 'c1']);
++    await last(fake.got).resolve(conversation('c1', [question(1, 'One?'), reply(2, words('A.'))]));
++    expect(lines()).toHaveLength(2);
++    expect(document.activeElement).toBe(q('input'));
++  });
++
++  it('stored answers that were declined, ran out of steps or are withheld say so', async () => {
++    await show();
++    await open('c1');
++    await last(fake.got).resolve(
++      conversation('c1', [
++        question(1, 'a?'),
++        reply(2, [], { stopped: 'declined' }),
++        question(3, 'b?'),
++        reply(4, [], { stopped: 'step_limit' }),
++        question(5, 'c?'),
++        reply(6, [], { withheld: true }),
++        question(7, 'd?'),
++        reply(8, []),
++      ]),
++    );
++    expect(lines().filter((_, i) => i % 2 === 1)).toEqual([
++      'Assistant:The assistant declined to answer this.',
++      'Assistant:The question needed too many steps. Ask something narrower.',
++      'Assistant:This answer uses records you may no longer read, so it is not shown.',
++      'Assistant:The assistant gave no answer. Ask in other words.',
++    ]);
++  });
++
++  it('an answer without parts is explained', async () => {
++    await show();
++    await send('One?');
++    await last(fake.conversed).resolve(answer('c1', 2, []));
++    // Whether it is withheld is asked first; until then it is on its way.
++    expect(fake.got.map((g) => g.input)).toEqual(['c1']);
++    expect(now().pending).toBe(true);
++    await last(fake.got).resolve(conversation('c1', [question(1, 'One?'), reply(2, [])]));
++    expect(lines()[1]).toBe('Assistant:The assistant gave no answer. Ask in other words.');
++    expect(said()).toBe('Assistant: The assistant gave no answer. Ask in other words.');
++    await send('Two?');
++    await last(fake.conversed).resolve(answer('c1', 4, []));
++    await last(fake.got).resolve(
++      conversation('c1', [
++        question(1, 'One?'),
++        reply(2, []),
++        question(3, 'Two?'),
++        reply(4, [], { withheld: true }),
++      ]),
++    );
++    expect(lines()[3]).toContain('records you may no longer read');
++    expect(said()).toContain('records you may no longer read');
++    await send('Three?');
++    await last(fake.conversed).resolve(answer('c1', 6, []));
++    await last(fake.got).fail();
++    expect(lines()[5]).toContain('The assistant gave no answer.');
++    expect(now()).toMatchObject({ pending: false, failed: null });
++  });
++});
++
++describe('what is drawn and said', () => {
++  const table: AskPart = { kind: 'table', typeId: 't', ids: ['r1'], fieldIds: ['f1'] };
++
++  it('announces an arrived answer once', async () => {
++    const heard: string[] = [];
++    await show();
++    const region = q('[role="status"]') as HTMLElement;
++    const watch = new MutationObserver(() => heard.push(region.textContent ?? ''));
++    watch.observe(region, { childList: true, characterData: true, subtree: true });
++    await send('One?');
++    expect(log()).toContain('Looking at the records…');
++    const parts: AskPart[] = [
++      ...words('## Deals\n\n- **Two** open\n- one _won_'),
++      table,
++      table,
++      { kind: 'record', typeId: 't', id: 'r1' },
++    ];
++    await last(fake.conversed).resolve(answer('c1', 2, parts));
++    await reread();
++    await last(fake.got).resolve(conversation('c1', [question(1, 'One?'), reply(2, parts)]));
++    await setValue(q('input'), 'Typing');
++    await wait(5);
++    watch.disconnect();
++    expect(heard).toEqual([
++      'Looking at the records…',
++      'Assistant: Deals Two open one won With 2 tables. With 1 record.',
++    ]);
++    // No other live region holds the answer.
++    expect(q('[role="log"]')?.getAttribute('aria-live')).toBe('off');
++    expect(q('[role="log"]')?.contains(region)).toBe(false);
++    const live = page.host.querySelectorAll(
++      '[role="status"], [role="alert"], [aria-live="polite"], [aria-live="assertive"], output',
++    );
++    expect([...live]).toEqual([region]);
++  });
++
++  it('an opened conversation says its title only, and a failure says no old answer again', async () => {
++    await show();
++    await opened();
++    expect(said()).toBe('Title of c1');
++    await send('Two?');
++    await last(fake.conversed).resolve(answer('c1', 4, words('Second.')));
++    expect(said()).toBe('Assistant: Second.');
++    await send('Three?');
++    await last(fake.conversed).fail('DAILY_LIMIT');
++    expect(said()).toBe('');
++  });
++
++  it('draws the text of an answer as elements, and nothing that could be followed or pressed', async () => {
++    await show();
++    await send('One?');
++    const text =
++      '# Big\n\nSome **bold** and _soft_ words.\n\n### Small\n\n1. first\n2. second\n\n<b>raw</b> [here](https://x.test) ![p](https://x.test/p.png)';
++    await last(fake.conversed).resolve(answer('c1', 2, [...words(text), table]));
++    const item = q('[data-role="assistant"]') as HTMLElement;
++    expect(item.querySelector('h4')?.textContent).toBe('Big');
++    expect(item.querySelector('h6')?.textContent).toBe('Small');
++    expect(item.querySelector('strong')?.textContent).toBe('bold');
++    expect(item.querySelector('em')?.textContent).toBe('soft');
++    expect(item.querySelectorAll('ol > li')).toHaveLength(2);
++    expect(item.querySelector('a, img, button, b, [data-slot]')).toBeNull();
++    expect(item.textContent).toContain('<b>raw</b> [here](https://x.test)');
++    // The other parts stand under the bubble, in the same item.
++    expect(item.lastElementChild?.textContent).toBe('This part cannot be shown.');
++    expect(item.lastElementChild?.querySelector('h4')).toBeNull();
++  });
++
++  it('has its heading with the mark of the AI, and only one h2', async () => {
++    await show();
++    expect(q('h2')?.textContent).toBe('Ask about your records');
++    expect(q('[data-slot="badge"]')?.textContent).toBe('AI');
++    expect(q('[data-slot="badge"]')?.getAttribute('data-variant')).toBe('signal');
++    expect(page.host.querySelector('h1')).toBeNull();
++  });
++
++  it('keeps the focus in the input and brings a new answer into view, still when asked for', async () => {
++    const scroll = vi.fn();
++    vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(scroll);
++    const media = vi.spyOn(window, 'matchMedia');
++    media.mockReturnValue({ matches: false } as MediaQueryList);
++    await show();
++    await opened();
++    expect(scroll).not.toHaveBeenCalled();
++    await setValue(q('input'), 'Two?');
++    q('button[type="submit"]')?.focus();
++    await click(q('button[type="submit"]'));
++    expect(document.activeElement).toBe(q('input'));
++    await last(fake.conversed).resolve(answer('c1', 4, words('Second.')));
++    expect(document.activeElement).toBe(q('input'));
++    expect(scroll.mock.calls).toEqual([[{ block: 'nearest', behavior: 'smooth' }]]);
++    media.mockReturnValue({ matches: true } as MediaQueryList);
++    await send('Three?');
++    await last(fake.conversed).resolve(answer('c1', 6, words('Third.')));
++    expect(scroll.mock.calls[1]).toEqual([{ block: 'nearest', behavior: 'auto' }]);
++    expect(media).toHaveBeenLastCalledWith('(prefers-reduced-motion: reduce)');
++  });
++
++  it('stands without an open page', async () => {
++    // Every hook of a page or of records throws in this runtime.
++    await show();
++    await opened();
++    await send('Two?');
++    await last(fake.conversed).resolve(answer('c1', 4, [...words('Second.'), table]));
++    expect(lines()).toHaveLength(4);
++    expect(q('input')).not.toBeNull();
++  });
++});
+diff --git a/packages/blocks/test/chat/runner.ts b/packages/blocks/test/chat/runner.ts
+new file mode 100644
+index 000000000..a74f38b02
+--- /dev/null
++++ b/packages/blocks/test/chat/runner.ts
+@@ -0,0 +1,116 @@
++// A runner of the chat that keeps conversations as the server does: every call waits until the
++// test settles it, so that a test says which answer comes first.
++import { act } from 'react';
++import type {
++  AskAnswer,
++  AskMessage,
++  AskPart,
++  AskRunner,
++  Conversation,
++  ConversationMessage,
++  ConverseAnswer,
++  ConverseInput,
++} from '../../src';
++
++export interface Call<I, O> {
++  input: I;
++  resolve(value: O): Promise<void>;
++  /** Fails with a code; the message holds the marker no screen may show. */
++  fail(code?: string): Promise<void>;
++}
++
++/** Stands in the message of every error; no screen may show it. */
++export const MARKER = 'SERVERWORDS';
++
++function queue<I, O>() {
++  const calls: Call<I, O>[] = [];
++  const call = (input: I) =>
++    new Promise<O>((resolve, reject) => {
++      calls.push({
++        input,
++        resolve: (value) => act(async () => resolve(value)),
++        fail: (code) =>
++          act(async () =>
++            reject(Object.assign(new Error(`${MARKER} ${code}`), code ? { code } : {})),
++          ),
++      });
++    });
++  return { calls, call };
++}
++
++export interface FakeRunner {
++  runner: AskRunner;
++  asked: Call<readonly AskMessage[], AskAnswer>[];
++  conversed: Call<ConverseInput, ConverseAnswer>[];
++  got: Call<string, Conversation>[];
++}
++
++export function fakeRunner(): FakeRunner {
++  const asked = queue<readonly AskMessage[], AskAnswer>();
++  const conversed = queue<ConverseInput, ConverseAnswer>();
++  const got = queue<string, Conversation>();
++  return {
++    asked: asked.calls,
++    conversed: conversed.calls,
++    got: got.calls,
++    runner: {
++      ask: asked.call,
++      converse: conversed.call,
++      get: got.call,
++      list: async () => ({ items: [], nextCursor: null }),
++      remove: async () => {},
++    },
++  };
++}
++
++const createdAt = '2026-01-01T00:00:00.000Z';
++export const words = (text: string): AskPart[] => [{ kind: 'text', text }];
++
++/** The answer of `converse` at number `seq` of conversation `id`. */
++export const answer = (
++  id: string,
++  seq: number,
++  parts: AskPart[],
++  stopped: ConverseAnswer['stopped'] = 'done',
++): ConverseAnswer => ({
++  conversationId: id,
++  title: `Title of ${id}`,
++  seq,
++  createdAt,
++  stopped,
++  parts,
++  answer: parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n\n'),
++});
++
++export const question = (seq: number, text: string): ConversationMessage => ({
++  seq,
++  role: 'user',
++  parts: words(text),
++  stopped: null,
++  withheld: false,
++  createdAt,
++});
++export const reply = (
++  seq: number,
++  parts: AskPart[],
++  more: Partial<ConversationMessage> = {},
++): ConversationMessage => ({
++  seq,
++  role: 'assistant',
++  parts,
++  stopped: 'done',
++  withheld: false,
++  createdAt,
++  ...more,
++});
++export const conversation = (
++  id: string,
++  messages: ConversationMessage[],
++  closed = false,
++): Conversation => ({
++  id,
++  title: `Title of ${id}`,
++  closed,
++  closedReason: closed ? 'access_changed' : null,
++  messages,
++});
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 002e5ae9f..3d66fe2ed 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -597,6 +597,7 @@
+       "you": "⟦Ýöü:⟧",
+       "assistant": "⟦Åššíšţáñţ:⟧",
+       "unavailable": "⟦Ţĥé çĥáţ íš ñöţ áṽáíļáƀļé íñ ţĥíš ŵöŕķšþáçé.⟧",
++      "badge": "⟦ÅÍ⟧",
+       "error": {
+         "failed": "⟦Ţĥé ɋüéšţíöñ çöüļð ñöţ ƀé áñšŵéŕéð. Ţŕý áĝáíñ.⟧",
+         "dailyLimit": "⟦Ţĥé ðáíļý ļíɱíţ öƒ ɋüéšţíöñš ƒöŕ ţĥíš ŵöŕķšþáçé íš üšéð üþ. Ţŕý áĝáíñ ţöɱöŕŕöŵ.⟧",
+@@ -606,11 +607,32 @@
+         "readOnly": "⟦Ţĥíš ŵöŕķšþáçé íš ŕéáð-öñļý üñţíļ ţĥé þáýɱéñţ íš ɱáðé. Ɋüéšţíöñš çáññöţ ƀé ášķéð ñöŵ.⟧",
+         "declined": "⟦Ţĥé áššíšţáñţ ðéçļíñéð ţö áñšŵéŕ ţĥíš.⟧",
+         "unavailable": "⟦Ţĥé áššíšţáñţ íš ñöţ áṽáíļáƀļé ŕíĝĥţ ñöŵ.⟧",
+-        "moving": "⟦Ţĥíš ŵöŕķšþáçé íš ƀéíñĝ ɱöṽéð. Ţŕý áĝáíñ íñ á ɱíñüţé.⟧"
++        "moving": "⟦Ţĥíš ŵöŕķšþáçé íš ƀéíñĝ ɱöṽéð. Ţŕý áĝáíñ íñ á ɱíñüţé.⟧",
++        "noAnswer": "⟦Ţĥé áššíšţáñţ ĝáṽé ñö áñšŵéŕ. Åšķ íñ öţĥéŕ ŵöŕðš.⟧"
+       },
+       "history": {
+         "closed": "⟦Ţĥíš çöñṽéŕšáţíöñ éñðéð ƀéçáüšé ýöüŕ áççéšš çĥáñĝéð. Šţáŕţ á ñéŵ öñé.⟧",
+-        "full": "⟦Ţĥíš çöñṽéŕšáţíöñ íš ƒüļļ. Šţáŕţ á ñéŵ öñé.⟧"
++        "full": "⟦Ţĥíš çöñṽéŕšáţíöñ íš ƒüļļ. Šţáŕţ á ñéŵ öñé.⟧",
++        "gone": "⟦Ţĥíš çöñṽéŕšáţíöñ ñö ļöñĝéŕ éẋíšţš. Šţáŕţ á ñéŵ öñé.⟧",
++        "withheld": "⟦Ţĥíš áñšŵéŕ üšéš ŕéçöŕðš ýöü ɱáý ñö ļöñĝéŕ ŕéáð, šö íţ íš ñöţ šĥöŵñ.⟧",
++        "notKept": "⟦Ţĥíš çöñṽéŕšáţíöñ íš ñöţ ķéþţ: íţ éñðš ŵĥéñ ýöü ļéáṽé ţĥíš þáĝé.⟧",
++        "loading": "⟦Ļöáðíñĝ ţĥé çöñṽéŕšáţíöñ…⟧",
++        "loadFailed": "⟦Ţĥé çöñṽéŕšáţíöñ çöüļð ñöţ ƀé ļöáðéð.⟧",
++        "retry": "⟦Ţŕý áĝáíñ⟧",
++        "new": "⟦Ñéŵ çöñṽéŕšáţíöñ⟧"
++      },
++      "parts": {
++        "unknown": "⟦Ţĥíš þáŕţ çáññöţ ƀé šĥöŵñ.⟧"
++      },
++      "said": {
++        "table_one": "⟦Ŵíţĥ {{count}} ţáƀļé.⟧",
++        "table_other": "⟦Ŵíţĥ {{count}} ţáƀļéš.⟧",
++        "chart_one": "⟦Ŵíţĥ {{count}} çĥáŕţ.⟧",
++        "chart_other": "⟦Ŵíţĥ {{count}} çĥáŕţš.⟧",
++        "record_one": "⟦Ŵíţĥ {{count}} ŕéçöŕð.⟧",
++        "record_other": "⟦Ŵíţĥ {{count}} ŕéçöŕðš.⟧",
++        "proposal_one": "⟦Ŵíţĥ {{count}} þŕöþöšáļ.⟧",
++        "proposal_other": "⟦Ŵíţĥ {{count}} þŕöþöšáļš.⟧"
+       },
+       "proposal": {
+         "create": "⟦Çŕéáţé {{type}}⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 4d614181a..3c391b595 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -597,6 +597,7 @@
+       "you": "You:",
+       "assistant": "Assistant:",
+       "unavailable": "The chat is not available in this workspace.",
++      "badge": "AI",
+       "error": {
+         "failed": "The question could not be answered. Try again.",
+         "dailyLimit": "The daily limit of questions for this workspace is used up. Try again tomorrow.",
+@@ -606,11 +607,32 @@
+         "readOnly": "This workspace is read-only until the payment is made. Questions cannot be asked now.",
+         "declined": "The assistant declined to answer this.",
+         "unavailable": "The assistant is not available right now.",
+-        "moving": "This workspace is being moved. Try again in a minute."
++        "moving": "This workspace is being moved. Try again in a minute.",
++        "noAnswer": "The assistant gave no answer. Ask in other words."
+       },
+       "history": {
+         "closed": "This conversation ended because your access changed. Start a new one.",
+-        "full": "This conversation is full. Start a new one."
++        "full": "This conversation is full. Start a new one.",
++        "gone": "This conversation no longer exists. Start a new one.",
++        "withheld": "This answer uses records you may no longer read, so it is not shown.",
++        "notKept": "This conversation is not kept: it ends when you leave this page.",
++        "loading": "Loading the conversation…",
++        "loadFailed": "The conversation could not be loaded.",
++        "retry": "Try again",
++        "new": "New conversation"
++      },
++      "parts": {
++        "unknown": "This part cannot be shown."
++      },
++      "said": {
++        "table_one": "With {{count}} table.",
++        "table_other": "With {{count}} tables.",
++        "chart_one": "With {{count}} chart.",
++        "chart_other": "With {{count}} charts.",
++        "record_one": "With {{count}} record.",
++        "record_other": "With {{count}} records.",
++        "proposal_one": "With {{count}} proposal.",
++        "proposal_other": "With {{count}} proposals."
+       },
+       "proposal": {
+         "create": "Create {{type}}",
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 7ad95ba82..263100846 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -821,6 +821,9 @@ importers:
+       '@erp/config':
+         specifier: workspace:*
+         version: link:../config
++      '@erp/db':
++        specifier: workspace:*
++        version: link:../db
+       '@erp/formula':
+         specifier: workspace:*
+         version: link:../formula
