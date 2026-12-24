@@ -2045,7 +2045,7 @@
         "node -e \"const s=require('./tools/accept/suites.json').suites;const m=i=>s.find(x=>x.id===i).minPassed;process.exit(m('test:e2e')>190&&m('test:a11y')>29?0:1)\"",
         "node tools/checks/findings.mjs --schema",
         "grep -qiE '^Reviewer: .*fable' autobuild/reports/TUI17S01.review.md || grep -q '| TUI17 | TUI17S01 |' autobuild/FABLE_OWED.md || { echo 'S01 has neither a review on Fable nor its row in FABLE_OWED.md'; exit 1; }",
-        "for i in 01 02a 02b 03a 03b 04 05 06 07 08 09 10 11 12 13 14 15a 15b 16 17a 17b 19; do test -s autobuild/reports/TUI17S$i.review.md || grep -q \"^Not reviewed: TUI17S$i\" autobuild/reports/TUI17S20.md || { echo \"TUI17S$i has no review report and no line Not reviewed\"; exit 1; }; done",
+        "for i in 01 02a 02b 03a 03b 04 05 06 07 08 09 10 11 12 13 14 15a 15b 16a 16 17a 17b 19; do test -s autobuild/reports/TUI17S$i.review.md || grep -q \"^Not reviewed: TUI17S$i\" autobuild/reports/TUI17S20.md || { echo \"TUI17S$i has no review report and no line Not reviewed\"; exit 1; }; done",
         "for k in K1 K2 K6 KU17.1 KU17.2 KU17.3 KU17.4 KE2E; do grep -F TUI17S20 docs/KPI_LOG.md | grep -qF \"| $k |\" || { echo \"no row $k of TUI17S20 in docs/KPI_LOG.md\"; exit 1; }; done"
       ],
       "protect": [
