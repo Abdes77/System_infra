@@ -354,6 +354,47 @@ describe('a posted document and its lines stay as they are', () => {
 });
 
 describe('a page never fills with rows that stay', () => {
+  it('background page: protected lines of a deleted draft lose a stale link row of another field too', async () => {
+    const earlier = newId();
+    const w = await world((schema) => {
+      const [company, invoice, line] = ['company', 'invoice', 'invoice_line'].map((k) =>
+        typeByKey(schema, k),
+      ) as [RecordTypeDef, RecordTypeDef, RecordTypeDef];
+      const reference = { type: 'reference', onDelete: 'block' } as const;
+      company.fields.push({ id: newId(), key: 'guard', targetTypeId: line.id, ...reference });
+      line.fields.push({
+        id: earlier,
+        key: 'earlier',
+        type: 'reference',
+        targetTypeId: invoice.id,
+      });
+    });
+    const draft = await w.draft();
+    const lines = [await w.addLine(draft), await w.addLine(draft)];
+    const free = await w.addLine(await w.draft(), { earlier: draft });
+    for (const id of lines) {
+      expect(id < free).toBe(true);
+      await w.store.create(w.company.id, { values: byId(w.company, { guard: id }) });
+      await w.owner((c) =>
+        c.query(
+          `insert into tenant.record_links
+             (tenant_id, from_type_id, from_record_id, field_id, to_record_id)
+           values ($1, $2, $3, $4, $5)`,
+          [w.tenant.tenantId, w.line.id, id, earlier, draft],
+        ),
+      );
+    }
+    await w.store.remove(w.invoice.id, draft, { expectedVersion: 1 });
+    // The two protected lines fill the page; the line of the other draft stands behind them.
+    const start = { typeId: w.invoice.id, id: draft };
+    expect(await drainRules(w.db, w.schema, start, { limit: 2 })).toMatchObject({ calls: 2 });
+    for (const id of lines) {
+      expect(await rowOf(w, w.line, id)).toMatchObject({ invoice_id: draft, version: 1 });
+      expect((await w.everything(w.line, id)).links).toEqual([]);
+    }
+    expect(await rowOf(w, w.line, free)).toMatchObject({ extra: {}, version: 2 });
+  });
+
   it('background page: a draft behind five posted invoices is reached', async () => {
     const w = await world();
     const gone = await w.newCompany();

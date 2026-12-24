@@ -121,6 +121,9 @@ async function tx<T>(c: SqlRunner, fn: () => Promise<T>, commit = false): Promis
  * legal entity with the id of A's, whose months are open. A is the current tenant afterwards.
  */
 async function world(c: SqlRunner): Promise<World> {
+  // The attacks "in the condition" touch their row only when it is found by the key: a scan of the
+  // whole table evaluates the changed setting before row security and finds nothing.
+  await c.query('set local enable_seqscan = off');
   const [a, b] = [newTenantId(), newTenantId()];
   await setTenant(c, a);
   const entity = await newEntity(c, a);

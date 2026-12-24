@@ -269,25 +269,23 @@ async function planOf(
   if (!raw) return { kind: 'none' };
   const vals: Values = raw.vals ?? {};
   const holding = p.fields.filter((f) => idsOf(vals[f.id] ?? null).includes(target.recordId));
-  if (holding.length === 0) {
-    const rows = await tx.query<{ field_id: string }>(
-      `select field_id::text as field_id from tenant.record_links
-       where tenant_id = $1::uuid and from_type_id = $2::uuid and from_record_id = $3::uuid
-         and to_record_id = $4::uuid
-         and field_id in (select jsonb_array_elements_text($5::jsonb)::uuid)
-       order by field_id`,
-      [tx.tenantId, p.from.id, id, target.recordId, fieldList(p.fields.map((f) => f.id))],
-    );
-    return rows.length > 0
-      ? { kind: 'prune', fields: rows.map((r) => r.field_id) }
-      : { kind: 'none' };
-  }
   const cascade = holding.some((f) => f.onDelete === 'cascade');
   if (cascade && !(await blockedBy(tx, schema, p.from, id))) return { kind: 'delete' };
   const parent = typedTableOf(p.from)?.parent?.column;
   const cleared = parent === undefined ? holding : holding.filter((f) => f.column !== parent);
-  if (cleared.length === 0) return { kind: 'prune', fields: holding.map((f) => f.id) };
-  return { kind: 'clear', fields: cleared.map((f) => f.id) };
+  if (cleared.length > 0) return { kind: 'clear', fields: cleared.map((f) => f.id) };
+  // Every link row there is, not those of `holding` only: one left would be found again.
+  const rows = await tx.query<{ field_id: string }>(
+    `select field_id::text as field_id from tenant.record_links
+     where tenant_id = $1::uuid and from_type_id = $2::uuid and from_record_id = $3::uuid
+       and to_record_id = $4::uuid
+       and field_id in (select jsonb_array_elements_text($5::jsonb)::uuid)
+     order by field_id`,
+    [tx.tenantId, p.from.id, id, target.recordId, fieldList(p.fields.map((f) => f.id))],
+  );
+  return rows.length > 0
+    ? { kind: 'prune', fields: rows.map((r) => r.field_id) }
+    : { kind: 'none' };
 }
 
 const samePlan = (a: Plan, b: Plan): boolean => JSON.stringify(a) === JSON.stringify(b);
