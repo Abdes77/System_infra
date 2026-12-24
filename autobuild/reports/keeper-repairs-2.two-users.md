@@ -56,3 +56,15 @@ returns, by then perhaps under the second person's session. The pages of `apps/c
 them: `defaultOptions.mutations.networkMode: 'always'` in the `QueryClient` of `apps/client/src/api.ts`; a change without a
 connection then fails at once and the person sees it. It belongs to the repair, with a test: the first person saves offline, the
 second signs in, the connection returns, nothing is sent.
+
+## Two tests that are red today
+
+They are patches and not part of the suite, because a red test is never committed. `e2e/two-users.spec.ts` stays as in dadc5a4ad.
+
+| Patch in `autobuild/wip` | What it shows | Runs |
+| --- | --- | --- |
+| `two-users-same-role.patch` | client app, same role: after the focus of the window the runtime knows the second person and still holds the first one's deal | red 2 of 2 |
+| `two-users-console.patch` | staff console, owner then support: the tab knows the role `support` and still holds the list of staff, which support may not read | red 2 of 2 |
+
+In the console the held list was not shown: going back to the page gave "You do not have access to manage staff." and no staff row,
+watched for 3 s in 2 of 2 runs. Other console pages were not tried.
