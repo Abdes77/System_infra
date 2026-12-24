@@ -27,10 +27,10 @@ Needs: TIP2, TIP14 (for its panel, step 12).
 
 - **Q48.701 The registry.** `defineUnitSupplier({ key, purposes, connector, asks, answers, cost?, keepDays, ask() })`: strict schemas for question and answer; purposes `register`, `data`, `risk`, `trade_system`, `technical_data`, open by one line; TWRK9 and part 49 use it.
 - **Q48.702 Which one answers.** Purpose, then the company's choice for the branch, then for all branches, then the pack's; only suppliers that are switched on; `supplier_switches` for all companies at once.
-- **Q48.703 Asking.** `units.lookup.ask` writes the question, a job asks: once per key; lost after sending: `unclear`, asked again only by a person when it costs; late or double answers are dropped; nothing of a secret in the row; time and source on every answer; answers and holds are read through `readUnitSides` (design D16); deleted after `keepDays`.
+- **Q48.703 Asking.** `units.lookup.ask` writes the question, a job asks: once per key; lost after sending: `unclear`, asked again only by a person when it costs; late or double answers are dropped; nothing of a secret in the row; time and source on every answer; answers and holds are read through `readUnitSides` (design D16); deleted after `keepDays`; `unit_lookups` is kept at a restore, so that nothing paid is asked twice.
 - **Q48.704 Using an answer.** Proposed beside the present values, applied by ticks; a value a person set is never overwritten in silence; the history names the supplier.
 - **Q48.705 Risk and holds.** An answer with a finding (debt, lien, stolen, recalled, by neutral keys) places a hold by itself; people can place one; while one is open `moveUnitState` refuses the four states; `decide_check` with a reason; `on_hold` right under concurrency.
-- **Q48.706 A connection per branch.** `supplier_bindings`, screen 7, *Try it*.
+- **Q48.706 A connection per branch.** `supplier_bindings` (registered with `tableUse` in `connectors/uses.ts`, kept at a restore), screen 7, *Try it*.
 - **Q48.707 Trade systems.** The frame that reads units from the system a trade uses: pages, a mark where it stopped, matching by identifiers, which side owns a field (part 40's rule when merged, else "never overwrite what a person changed"); proven on the pretended system; no real one is built here.
 - **Q48.708 The stand-in.** Register, risk, data and trade system with 200 invented units and faults on demand; refused in production.
 - **Q48.709 Screens.** 6 and 7.

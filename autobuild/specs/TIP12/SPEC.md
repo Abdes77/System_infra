@@ -29,7 +29,7 @@ Needs: TIP2, TIP11, TIP14, TUI01 (its shell half; it lands first by itself).
 - **Q48.1202 The list of units.** Screen 1: filters, search by any identifier, ticking, *Move …*, *Change branch …* with the answer per unit.
 - **Q48.1203 Intake.** Screen 2, block `unit_intake`: three questions, then the fields of the class; "You already have this" with open and take back; what was typed is never lost.
 - **Q48.1204 The unit's page.** Screen 3: block `unit_head` with one main button (the next usual state of `UNIT_MOVES` and the pack), band for a hold, owner; panel `overview` with the fields of the class, "From before", identifiers, owners, readings.
-- **Q48.1205 Hooks.** `useUnits()` in `packages/blocks/src/hooks.ts` and the runtime; blocks get data only through it.
+- **Q48.1205 Hooks.** `useUnits()` in `packages/blocks/src/hooks.ts` and the runtime, and `setPanelClassReader` of TIP14 connected to `units.classes`; blocks get data only through it.
 - **Q48.1206 Rights.** Every button from the server's `can`; a test asks each procedure for every role and compares. A person without costs sees nothing that hints at them.
 - **Q48.1207 Three industries.** The three screens in the packs `vehicles` and `boats` and without a pack; in `services` none of them exists.
 

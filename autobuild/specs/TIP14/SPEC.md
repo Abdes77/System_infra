@@ -25,7 +25,7 @@ Needs: nothing; it can start now. TIP12, TIP3, TIP7 and the modules of parts 49 
 
 ## Requirements
 
-- **Q48.1401 Panels.** `registerRecordPanel` and the block `module_panels` in `@erp/blocks`: panels by place (`on`, the list `PANEL_PLACES` of design 10.5), feature, order and `needs`; **not met is absent**: no tab, no heading, nothing loaded, and no block at all when none is left; empty is only for who has the right; hide and order in the block's settings; a panel that fails is caught by its own boundary; nothing of a panel is loaded before its tab is opened.
+- **Q48.1401 Panels.** `registerRecordPanel` and the block `module_panels` in `@erp/blocks`: panels by place (`on`, the list `PANEL_PLACES` of design 10.5), feature (one or a list, one on is enough), order and `needs` (also a field of another type, and the class of the unit, through `setPanelClassReader`, absent until somebody connects it); **not met is absent**: no tab, no heading, nothing loaded, and no block at all when none is left; empty is only for who has the right; hide and order in the block's settings; a panel that fails is caught by its own boundary; nothing of a panel is loaded before its tab is opened.
 - **Q48.1403 On the pages that are there.** The block once on the pages company, contact, deal and quote of `templates/crm`, with its place and nothing else (it is a neutral block; no module's content goes into `crm`). Without a registered panel these pages are as before: no space, no request, no byte. A company that changed such a page keeps its changes at the upgrade.
 - **Q48.1402 Locked modules.** `lockedModules(modules: { key, name, features }[], features)`, pure, in `@erp/config`, for TUI01's menu: name and features only, never a record or a count.
 
