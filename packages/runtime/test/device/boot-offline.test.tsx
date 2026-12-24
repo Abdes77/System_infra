@@ -336,6 +336,22 @@ describe('bootDevice with the option offline', () => {
     },
   );
 
+  it('shows and keeps nothing of the copy when that device.open names another user', async () => {
+    const raw = await seed();
+    browserSays(false);
+    const me: DeviceMe = { ...ME, user: { ...ME.user, id: 'u9' } };
+    const open = async () => answer(raw, { me, fresh: true, types: [], same: [] });
+    const boot = await started(bootDevice({ open, offline }));
+    expect(boot.me.user.id).toBe('u9');
+    expect(boot.config).toBeNull();
+    const client = createRuntimeQueryClient();
+    boot.hydrate(client);
+    expect(rowsOf(client)).toBeUndefined();
+    const { profiles, entries } = await rawRows();
+    const ofFirst = (r: unknown) => (r as { profile: string }).profile === PROFILE;
+    expect([...profiles, ...entries].filter(ofFirst)).toEqual([]);
+  });
+
   it('gives null at the deadline when the offline start hangs, and when it fails', async () => {
     await enrolled();
     browserSays(false);
