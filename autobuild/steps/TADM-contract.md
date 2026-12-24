@@ -72,6 +72,9 @@ share no file are built side by side, also with a database: `autobuild/steps/lan
   Look at every exit code. Long test folders are split into two runs that share no file, never more than two at once in a lane. A script you write
   to check or measure ends in about a minute, unless a reliable answer needs longer. A run that fails under load on a time limit: run that file
   alone before you call it a failure or a pass.
+- **Lock order of managed advertising** (TADMS04's review, TADMS05c): the tenant's row, then its slots by id, then its tasks. A function
+  that writes a task for a tenant, or reads its row, while it holds a slot locks the tenant's row (`for key share`) first; several
+  tenants in the order of their ids. Test a function that locks against the real `deleteTenant` in both orders.
 - **Report labels:** each answer begins on the line of its label (`Provides: a.ts (x), ...`); run the plan's `report` command yourself.
 - **Joining, by the orchestrator:** when `ab.mjs` has issued the step, points 5 to 7 below, with `git apply --3way`; both sides of a shared list stay. `autobuild/steps/join.sh <n> <step id>` does it and makes the full run, the gate, the review and the commit, one full run and one
   independent review for every step as planned.

@@ -85,3 +85,10 @@ every platform, and a reading that fails is never taken for "nothing spent".
 By an agent that did not see the work, on Opus at high effort. Let a closed tenant's account spend without staff hearing of it: by a
 failing read, a lying list, a day's border, a late figure, a tenant that comes back. A reviewer does not run the full `pnpm verify`
 (contract section 1).
+
+## From steps that were built before
+
+- TADMS04 (review): `ads_slot_take` answers `taken` for a `used` place whose `closed_at` the look has set (a tenant closed by billing and brought back by hand); that account is closed, so the caller must not treat it as open.
+- TADMS05b: `ads_look_note` clears `ended_at` of every listed account. If a platform goes on listing accounts that we closed, a look that ended by `close_ok_at` starts again each day.
+- TADMS05c: pass null for `running` when the list did not come whole, and for `newDays` when there are no figures. Days that are passed count even when `ok` is false. The database does not check that a day is after closing.
+- TADMS05c: when a closing was accepted and spending is seen afterwards, the look ends by `close_ok_at` only after another accepted closing. Send it again when the account is still usable.

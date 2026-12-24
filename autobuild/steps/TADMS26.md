@@ -81,3 +81,4 @@ By an agent that did not see the work, on Opus at high effort. Do with `read` wh
 
 - TADMS13a (review): `wantRequest` and `barRequest` write no audit row or event themselves; your change must.
 - TADMS05a: whoever writes `platform.ads_tasks` directly: `done` needs `done_at`; `done_by`, `answer` and `note` stand only on a done task; the open one is unique by the index `ads_tasks_open_key` on expressions, so `on conflict` must name `(coalesce(tenant_id, zero uuid), coalesce(platform, ''), code, subject) where state = 'open'`. `ads_task_put` refuses (23514) an open task that is for somebody else. `ads_task_end`'s `p_how` is stored as `answer`; null means that it ended by itself.
+- TADMS12a: `deposit_unclear` and `deposit_loss` end only by `deposits.settle` and `deposits.writeOff`, never from the task list; `attach_billing` takes done, `again` and `give_up`.

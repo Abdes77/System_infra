@@ -58,3 +58,7 @@ Who opens a platform, meets a doubtful account or transfer, or builds the next t
 
 By an agent that did not see the work, on Opus at high effort. Follow two runbook entries against the code as if you were on duty.
 Strike every promise the code does not keep. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS05c, for TADO: an account that spent earlier and that a platform goes on listing comes back into `ads_closed_accounts()` for a short time each day, so the critical alert could repeat daily unless its rule also looks at `new_at`.
