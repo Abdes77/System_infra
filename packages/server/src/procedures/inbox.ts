@@ -24,6 +24,7 @@
 // store and policy before anything is written.
 import { commitChange, ValidationError, type ValidationIssue } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { tenantOrigin } from '../domain.ts';
 import {
   approveDraft,
   discardDraft,
@@ -298,6 +299,8 @@ export const inbox = {
         bound: state.bindings !== null,
         bindings: state.stored === null ? null : toBindings(state.stored),
         issues: issues.map((i) => ({ code: i.code, key: i.key })),
+        // The registered platform address, never the request's host (TUI18S07).
+        origin: await tenantOrigin(t.db.tenantId),
       };
     }),
 

@@ -204,6 +204,29 @@ describe('the stage matrix on a tenant host', () => {
   });
 });
 
+describe("the workspace's address in inbox.settings.get", () => {
+  for (const stage of BILLING_STAGES) {
+    it(`${stage}: a member without customize gets nothing; an administrator gets it unless shut`, async () => {
+      await setStage(ws.tenantId, stage);
+      const shut = stage === 'shut';
+      for (const role of ['sales', 'viewer', 'limited'] as const) {
+        const res = await testApp()
+          .as(ws.members[role].session, ws.host)
+          .call('inbox.settings.get');
+        expect(res.status, role).toBe(shut ? 402 : 403);
+        expect(codeOf(res.data), role).toBe(shut ? 'TENANT_LOCKED' : 'FORBIDDEN');
+        expect(JSON.stringify(res.data), role).not.toContain('origin');
+        expect(JSON.stringify(res.data), role).not.toContain(ws.host);
+      }
+      const admin = await testApp()
+        .as(ws.members.admin.session, ws.host)
+        .call('inbox.settings.get');
+      expect(admin.status).toBe(shut ? 402 : 200);
+      if (!shut) expect(admin.data).toMatchObject({ origin: `https://${ws.host}` });
+    });
+  }
+});
+
 describe('the read-only stage', () => {
   it('reads, search and CSV export answer; a change is refused and writes nothing', async () => {
     await setStage(ws.tenantId, 'ok');

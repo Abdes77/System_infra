@@ -222,13 +222,16 @@ export const inbox = {
     /**
      * Whether the inbox is bound and still fits the published record types: `bound`, the stored
      * `bindings` (null when none), and the `issues` by key: `inbox_binding_stale` for a stored
-     * binding that no longer fits, or what `bind` would refuse when none is stored.
+     * binding that no longer fits, or what `bind` would refuse when none is stored. `origin` is
+     * the caller's own workspace at its registered platform address (`https://<name>.<domain>`,
+     * never the host of the request): where a website loads the chat's script from (TUI18S07).
      */
     get: procedure({ ...admin, effect: 'read' }).output(
       z.object({
         bound: z.boolean(),
         bindings: z.record(z.string(), inboxTypeBindingSchema).nullable(),
         issues: z.array(inboxBindingIssueSchema),
+        origin: z.string(),
       }),
     ),
     /**

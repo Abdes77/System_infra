@@ -3630,6 +3630,21 @@
       },
       "channelId": {
         "rate_limited": "The templates were asked for 10 times in the last hour. Try again later."
+      },
+      "settings_allowedOrigins": {
+        "invalid_setting": "A site was not accepted. Give at most 10 sites, each an address that starts with https:// and has no path."
+      },
+      "settings_greeting": {
+        "invalid_setting": "Enter a greeting of at most 500 characters, or leave it empty."
+      },
+      "website_site": {
+        "http": "Only sites that start with https:// can have the chat.",
+        "wildcard": "A site with * is not possible. Add each address on its own.",
+        "path": "This is the path of a page. Enter the address of the site, such as https://www.example.com.",
+        "address": "This is not the address of a site. Enter one such as https://www.example.com.",
+        "long": "This address is longer than 300 characters.",
+        "duplicate": "This site is in the list already.",
+        "full": "A chat can have at most 10 sites. Remove one to add another."
       }
     },
     "mailbox": {
@@ -3792,6 +3807,61 @@
       "less": "Show less",
       "moreNamed": "Show all: {{name}}",
       "lessNamed": "Show less: {{name}}"
+    },
+    "website": {
+      "addTitle": "Add a website chat",
+      "editTitle": "Edit website chat",
+      "madeTitle": "Your website chat",
+      "description": "A chat window on your own website. What visitors write arrives in the inbox.",
+      "add": "Add",
+      "save": "Save",
+      "done": "Done",
+      "added": "The chat is added. Copy the line below into your website to show it there.",
+      "name": "Name",
+      "nameHelp": "For your team only. Visitors do not see it.",
+      "sites": "Allowed sites",
+      "sitesHelp": "The chat answers only on these sites, at most {{max}}. Paste the address of any page of your website.",
+      "sitePlaceholder": "https://www.example.com",
+      "noSites": "No site is allowed yet, so the chat answers nowhere.",
+      "site": {
+        "add": "Add site",
+        "remove": "Remove",
+        "removeNamed": "Remove: {{site}}",
+        "same": "{{site}} was added.",
+        "address": "Added as {{site}}.",
+        "page": "Added as {{site}}. A site is allowed as a whole, so the rest of the address was left out.",
+        "removed": "{{site}} was removed.",
+        "refused": "This site was not accepted. Remove it.",
+        "twin": "With and without www. are two different sites. If your visitors use both, add the other one too.",
+        "addTwin": "Also allow {{site}}"
+      },
+      "greeting": "Greeting",
+      "greetingHelp": "The first thing a visitor reads. Leave it empty for the standard greeting. {{used}} of {{max}} characters.",
+      "snippet": {
+        "title": "The line for your website",
+        "text": "Copy this line into every page that should show the chat, just before the end of the page (</body>).",
+        "name": "Title of the chat window",
+        "color": "Colour",
+        "notStored": "Title and colour are part of the line only and are not stored here. To change them later, copy the new line into your website.",
+        "copy": "Copy the line for your website"
+      },
+      "help": {
+        "title": "If the chat does not connect",
+        "notActive": "This chat is paused or switched off, so it does not answer.",
+        "sites": "The chat answers only on these sites:",
+        "notTwin": "Not allowed: {{site}}",
+        "policy": "If your website has a content security policy, it must allow this address under script-src and connect-src:",
+        "files": "If visitors are to send files, the policy must also allow the address of our file store under connect-src. Without it a file could not be sent. Ask support for that address."
+      },
+      "renew": {
+        "button": "End all running chats and renew the secret",
+        "working": "Ending all chats…",
+        "help": "Use this when someone may have got into a chat that is not theirs. The line on your website stays the same.",
+        "askTitle": "End all running chats?",
+        "askText": "Every visitor who is chatting now has to start a new chat. What was written stays in your inbox, and the line on your website stays the same.",
+        "confirm": "End all chats",
+        "done": "All running chats were ended and the secret was renewed. The line on your website stays the same."
+      }
     }
   }
 }

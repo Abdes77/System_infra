@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T21:47:07Z",
   "runner": "01Mqro96RYMy5BxbNMWA2ouj",
   "lean": false,
-  "current": null,
+  "current": {
+    "id": "TUI18S07",
+    "phase": "review",
+    "attempt": 1,
+    "base": "ae28147290dec76488ce72ab69c3c3b699578370",
+    "issued": false,
+    "issued_at": "2026-12-24T04:39:46Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI18S01": {
       "status": "done",
@@ -56,7 +65,7 @@
     },
     "TUI18S07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI18S08": {
       "status": "todo",
@@ -159,6 +168,5 @@
     "TUI18S25"
   ],
   "watchdog": "trig_01FeMPbbYJnvxAbN4YsPQzWF",
-  "runner_started_at": "2026-12-23T21:47:10Z",
-  "reason": "review rule (board order 231) into the briefs before S07"
+  "runner_started_at": "2026-12-23T21:47:10Z"
 }

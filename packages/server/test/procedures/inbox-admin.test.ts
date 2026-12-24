@@ -1,6 +1,7 @@
 // The inbox's administrator procedures (step TINBS11; docs/design/part-36.md 5, D4, D8, 6 cases
 // 3, 6 and 7; autobuild/SPEC.md QINB.13 and QINB.15): who may call them, `inbox.settings.bind`
-// with each issue code, `inbox_not_bound`, a channel's route claimed before its row is written
+// with each issue code, the workspace's own address in `inbox.settings.get` whatever host was asked
+// (TUI18S07), `inbox_not_bound`, a channel's route claimed before its row is written
 // and released when the write fails, another tenant's claim (`inbox_route_taken`), `remove`
 // releasing the route, the mail server hosts checked on create and again on update, a kept
 // password re-sealed for new settings but never carried to another host, no secret in any answer
@@ -17,6 +18,7 @@ import { withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { seedTemplate } from '../../../../tools/seed/templates.mjs';
+import { setMockDomains } from '../../src/adapters/hosting.ts';
 import { setMailSocketForTests } from '../../src/adapters/mail-socket.ts';
 import {
   type ChannelRow,
@@ -157,7 +159,7 @@ beforeAll(async () => {
   planted.push(mail.password);
   [ws, other, plain] = await Promise.all([crmWorkspace(), crmWorkspace(), crmWorkspace()]);
   // The runtime of a tenant is cached by the request path: the keys are set before any call.
-  await grantFeatures(ws.tenantId, ['inbox.core', 'inbox.email', 'inbox.test']);
+  await grantFeatures(ws.tenantId, ['inbox.core', 'inbox.email', 'inbox.test', 'domains.custom']);
   await grantFeatures(other.tenantId, ['inbox.core', 'inbox.test']);
   const bound = await call('inbox.settings.bind', undefined, other);
   expect(bound.status, JSON.stringify(bound.data)).toBe(200);
@@ -166,6 +168,7 @@ beforeAll(async () => {
 afterEach(() => {
   channelStoreHooks.beforeWrite = null;
   setMailSocketForTests(null);
+  setMockDomains({});
 });
 
 afterAll(async () => {
@@ -194,11 +197,19 @@ describe('who may call the procedures', () => {
 
 describe('inbox.settings', () => {
   it('reports an unbound inbox, refuses a channel without a binding (inbox_not_bound), then binds', async () => {
-    const before = await call<{ bound: boolean; bindings: unknown; issues: unknown[] }>(
-      'inbox.settings.get',
-    );
+    const before = await call<{
+      bound: boolean;
+      bindings: unknown;
+      issues: unknown[];
+      origin: string;
+    }>('inbox.settings.get');
     expect(before.status).toBe(200);
-    expect(before.data).toEqual({ bound: false, bindings: null, issues: [] });
+    expect(before.data).toEqual({
+      bound: false,
+      bindings: null,
+      issues: [],
+      origin: `https://${ws.host}`,
+    });
 
     const refused = await call('inbox.channels.create', testInput());
     expect(refused.status).toBe(422);
@@ -213,10 +224,13 @@ describe('inbox.settings', () => {
       'inbox_message',
       'lead',
     ]);
-    const after = await call<{ bound: boolean; bindings: Record<string, { typeId: string }> }>(
-      'inbox.settings.get',
-    );
+    const after = await call<{
+      bound: boolean;
+      bindings: Record<string, { typeId: string }>;
+      origin: string;
+    }>('inbox.settings.get');
     expect(after.data.bound).toBe(true);
+    expect(after.data.origin).toBe(`https://${ws.host}`);
     expect(after.data.bindings.lead?.typeId).toBe(bound.data.bindings.lead?.typeId);
   });
 
@@ -302,6 +316,60 @@ describe('inbox.settings', () => {
       code: 'inbox_field_type',
       key: 'inbox_conversation.subject',
     });
+  });
+
+  it("answers the workspace's registered address through a custom domain of it", async () => {
+    const name = `${unique('shop')}.example.test`;
+    setMockDomains({ [name]: { verified: true } });
+    expect((await call('domains.request', { hostname: name })).status).toBe(200);
+    const active = await call<{ status: string }>('domains.verify', { hostname: name });
+    expect(active.data.status, JSON.stringify(active.data)).toBe('active');
+
+    const { email } = ws.members.admin;
+    const onDomain = app.as(await signInAs(email, name), name);
+    const res = await answer<{ origin: string }>(onDomain.call('inbox.settings.get'));
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data.origin).toBe(`https://${ws.host}`);
+    expect(JSON.stringify(res.data)).not.toContain(name);
+  });
+
+  it('never answers the address of a forged Host or X-Forwarded-Host', async () => {
+    const { cookie } = ws.members.admin.session;
+    /** The procedure called on `host`, as the API reads it from the address, with more headers. */
+    const get = async (host: string, headers: Record<string, string> = {}) => {
+      const res = await app.fetch(
+        new Request(`https://${host}/api/rpc/inbox/settings/get`, {
+          method: 'POST',
+          headers: {
+            origin: `https://${host}`,
+            'content-type': 'application/json',
+            cookie,
+            ...headers,
+          },
+          body: JSON.stringify({}),
+        }),
+      );
+      return { status: res.status, text: await res.text() };
+    };
+    for (const forged of [other.host, `${unique('stranger')}.example.com`]) {
+      // Headers that name another host beside the one the request came on change nothing.
+      const beside = await get(ws.host, {
+        host: forged,
+        'x-forwarded-host': forged,
+        'x-original-host': forged,
+        forwarded: `host=${forged};proto=https`,
+      });
+      expect(beside.status, beside.text).toBe(200);
+      expect(JSON.parse(beside.text).json.origin).toBe(`https://${ws.host}`);
+      expect(beside.text).not.toContain(forged);
+
+      // A `Host` the server took for the request's own: refused, and no address is told.
+      const taken = await get(forged, { 'x-forwarded-host': ws.host });
+      expect([401, 403, 404], taken.text).toContain(taken.status);
+      expect(taken.text).not.toContain('origin');
+      expect(taken.text).not.toContain(ws.host);
+      expect(taken.text).not.toContain(forged);
+    }
   });
 });
 

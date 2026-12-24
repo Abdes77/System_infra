@@ -8,6 +8,7 @@ import type { PageMe } from '../../../page-chunk';
 import { MailboxForm } from './mailbox/MailboxForm';
 import { MetaForm } from './meta/MetaForm';
 import { TestChannelForm } from './test-channel/TestChannelForm';
+import { WebsiteForm } from './website/WebsiteForm';
 
 export type Channel = Awaited<ReturnType<typeof api.inbox.channels.list>>['items'][number];
 export type ChannelKind = Channel['kind'];
@@ -43,6 +44,7 @@ export const FORMS: Partial<Record<ChannelKind, ComponentType<ChannelFormProps>>
   whatsapp: MetaForm,
   messenger: MetaForm,
   instagram: MetaForm,
+  widget: WebsiteForm,
 };
 
 export const form = (kind: ChannelKind): ComponentType<ChannelFormProps> | undefined => FORMS[kind];

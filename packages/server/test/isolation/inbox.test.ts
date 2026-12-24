@@ -27,6 +27,8 @@
 //  13  `unreadCount` is returned only for lead ids the store returned.
 //  14  an `unreadOnly` page names no lead the store did not return, in its cursor either
 //      (TINBS14, F-19).
+// TUI18S07 adds `TUI18 attack 1`: the workspace's address in `inbox.settings.get` is the caller's
+// own, and nobody without `customize` gets one.
 // TINB3S09 adds the cases of the AI replies, titled `TINB3 attack <n>: …` (QINB.51; design 6
 // "TINB3 adds"); they are listed above their `describe` at the end of this file.
 //
@@ -964,7 +966,9 @@ describe('the unified inbox across tenants (design part 36, 6 and 13 L7)', () =>
         }),
       );
       answers.push(await asOwner(a, 'inbox.channels.list'));
-      answers.push(await asOwner(a, 'inbox.settings.get'));
+      const settings = await asOwner(a, 'inbox.settings.get');
+      expect(settings.data).toMatchObject({ origin: `https://${a.ids.host}` });
+      answers.push(settings);
       const list = itemsOf<{ id: string; version: number }>(answers[answers.length - 2] as Answer);
       for (const row of list.filter((r) => r.id === testRow.id || r.id === emailRow.id)) {
         answers.push(
@@ -1279,6 +1283,37 @@ describe('the unified inbox across tenants (design part 36, 6 and 13 L7)', () =>
     expect(itemsOf<{ row: RecordRow }>(owner).map((i) => i.row.id)).toEqual([made.hiddenLeadId]);
     const ownerCursor = (owner.data as { nextCursor: string | null }).nextCursor;
     expect(opened(String(ownerCursor))).toContain(made.hiddenLeadId);
+  });
+
+  it("TUI18 attack 1: inbox.settings.get answers A's administrator the address of A only, whatever the call names, and nobody else any address", async () => {
+    const { a, b } = w;
+    const addressOf = (t: Tenant) => `https://${t.ids.host}`;
+    // B named in the input: the answer comes from the caller's tenant alone.
+    for (const input of [
+      undefined,
+      { tenantId: b.ids.tenantId, origin: addressOf(b), host: b.ids.host },
+    ]) {
+      const got = await asOwner(a, 'inbox.settings.get', input);
+      expect(got.status, got.raw).toBe(200);
+      expect(got.data).toMatchObject({ origin: addressOf(a) });
+      expect(got.raw).not.toContain(b.sentinel);
+      expect(got.raw).not.toContain(b.ids.tenantId);
+      expect(got.raw).not.toContain(b.ids.host);
+    }
+    const ofB = await asOwner(b, 'inbox.settings.get');
+    expect(ofB.data).toMatchObject({ origin: addressOf(b) });
+    // A's administrator on B's host, and members of A without `customize`: no address at all.
+    for (const [who, host, label] of [
+      [a.owner, b.ids.host, "A's owner on B's host"],
+      [member, a.ids.host, 'reader'],
+      [viewer, a.ids.host, 'viewer'],
+    ] as const) {
+      const got = await call(who, host, 'inbox.settings.get');
+      expect([401, 403], `${label}: ${got.raw}`).toContain(got.status);
+      expect(JSON.stringify(got.data), label).not.toContain('origin');
+      expect(JSON.stringify(got.data), label).not.toContain(a.ids.host);
+      expect(JSON.stringify(got.data), label).not.toContain(b.ids.host);
+    }
   });
 });
 
@@ -2387,7 +2422,9 @@ describe('the new channel kinds across tenants (TINB2: design part 36, 6 "TINB2 
       answers.push({ status: session.status, data: null, raw: await session.text() });
 
       answers.push(await asOwner(a, 'inbox.channels.list'));
-      answers.push(await asOwner(a, 'inbox.settings.get'));
+      const settings = await asOwner(a, 'inbox.settings.get');
+      expect(settings.data).toMatchObject({ origin: `https://${a.ids.host}` });
+      answers.push(settings);
       const list = itemsOf<{ id: string; version: number }>(answers.at(-2) as Answer);
       for (const row of list.filter((r) => made.includes(r.id))) {
         answers.push(

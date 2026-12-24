@@ -66,11 +66,9 @@ export function Readiness({ me }: { me: PageMe }) {
     mutationFn: () => bindInbox(),
     onMutate: () => setSaid(null),
     onSuccess: ({ bindings }) => {
-      queryClient.setQueryData<InboxSettings>(inboxSettingsQuery().queryKey, {
-        bound: true,
-        bindings,
-        issues: [],
-      });
+      queryClient.setQueryData<InboxSettings>(inboxSettingsQuery().queryKey, (read) =>
+        read === undefined ? read : { ...read, bound: true, bindings, issues: [] },
+      );
       setSaid('connected');
     },
     onSettled: () => refreshInbox(runtime),
