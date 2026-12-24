@@ -20,6 +20,8 @@
 // The row of a raised number counter says how many records were numbered: its values are for a reader
 // who sees that counter in `money.numbering.list` (the grant, the field, a scope of its present
 // pattern, the record it is kept for).
+// What a colleague made of the app for themselves is not in the log for any reader of a tenant
+// (`reader: 'tenant'`; autobuild/SPEC.md Q47.14), and a restore's row does not count it.
 // The name of an uploaded file is shown by the file's own procedures only, after the check of its
 // record and field: no reader of the log gets it.
 import {
@@ -64,6 +66,8 @@ const STATUS_ACTION = 'inbox.message.status';
 const AUTHOR_ACTIONS: ReadonlySet<string> = new Set(['inbox.message.queue', 'inbox.message.send']);
 /** The action whose row repeats the AI state of the conversation (`inbox/ai/drafts.ts`). */
 const RELEASE_ACTION = 'inbox.conversation.release';
+/** The object kind of the rows of a restore of the workspace (`restore/` of the staff app). */
+const RESTORE_KIND = 'tenant_restore_run';
 /**
  * By object kind, the members that count records of every type: the stages of the records' split
  * storage (`records-split.ts` of @erp/db), a restore of the workspace (`restore/` of the staff
@@ -74,7 +78,7 @@ const RELEASE_ACTION = 'inbox.conversation.release';
  */
 const COUNTS_OF_ALL: ReadonlyMap<string, readonly string[]> = new Map([
   ['tenant_storage', ['rows', 'removed', 'index_rows']],
-  ['tenant_restore_run', ['tables', 'outbox', 'totals']],
+  [RESTORE_KIND, ['tables', 'outbox', 'totals']],
   ['ai_conversation', ['groundsCount']],
   ['totals', ['applied', 'built', 'deleted']],
 ]);
@@ -121,6 +125,41 @@ function shownChanges(detail: Json, shown: ReadonlySet<string>): Json {
 function without(detail: Json, members: readonly string[]): Json {
   if (typeof detail !== 'object' || detail === null || Array.isArray(detail)) return detail;
   return Object.fromEntries(Object.entries(detail).filter(([key]) => !members.includes(key)));
+}
+
+const isObject = (value: unknown): value is { [key: string]: Json } =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** `counts` without its members named `prefix…`, and the sum of what went; null when it has none. */
+function cutCounts(counts: Json | undefined, prefix: string) {
+  if (!isObject(counts)) return null;
+  const all = Object.entries(counts);
+  const rest = all.filter(([key]) => !key.startsWith(prefix));
+  if (rest.length === all.length) return null;
+  const gone = all.reduce(
+    (sum, [key, n]) => (key.startsWith(prefix) && typeof n === 'number' ? sum + n : sum),
+    0,
+  );
+  return { rest: Object.fromEntries(rest), gone };
+}
+
+/**
+ * The detail of a restore's row without what it counts of the members' own things: the tables
+ * `personal_*`, the event topics `personal.*`, and these events in the total `setAside`, whose
+ * difference to the topics left would give their number away.
+ */
+function withoutPersonalCounts(detail: Json): Json {
+  if (!isObject(detail)) return detail;
+  const { outbox } = detail;
+  const tables = cutCounts(detail.tables, 'personal_');
+  const topics = isObject(outbox) ? cutCounts(outbox.byTopic, 'personal.') : null;
+  const cut = { ...detail };
+  if (tables) cut.tables = tables.rest;
+  if (topics && isObject(outbox)) {
+    cut.outbox = { ...outbox, byTopic: topics.rest };
+    if (typeof outbox.setAside === 'number') cut.outbox.setAside = outbox.setAside - topics.gone;
+  }
+  return cut;
 }
 
 type DetailReader = Pick<TenantContext, 'db' | 'schema' | 'policy' | 'store' | 'actor' | 'grants'>;
@@ -221,7 +260,8 @@ async function aboutOf(
  * now, those values are not shown. Rows that count records are cut to what the member may read
  * (`aboutOf`). The name of a file is never shown. A reader without `customize` sees the rows of
  * money settings cut to `MONEY_SHOWN` and those of `CUSTOMIZE_KINDS` without their values. The row
- * of a raised counter is `{}` for a reader who does not see that counter.
+ * of a raised counter is `{}` for a reader who does not see that counter. No reader gets the counts
+ * of the members' own things in the row of a restore.
  */
 export async function auditDetails(t: DetailReader, rows: readonly DetailRow[]): Promise<Json[]> {
   const about = await aboutOf(t, rows);
@@ -243,6 +283,7 @@ export async function auditDetails(t: DetailReader, rows: readonly DetailRow[]):
   return details.map((detail, i) => {
     const kind = rows[i]?.object_kind ?? '';
     if (kind === COUNTER_AUDIT_KIND) return counters.has(rows[i]?.object_id ?? '') ? detail : {};
+    if (kind === RESTORE_KIND) return withoutPersonalCounts(detail);
     if (kind === FILE_KIND) return without(detail, ['name']);
     if (t.grants.customize) return detail;
     if (CUSTOMIZE_KINDS.has(kind)) return without(detail, ['before', 'after']);
@@ -293,7 +334,7 @@ export function auditFilterOf(given: AuditFilterInput): AuditPageFilter {
 /**
  * One page of the log as the member of `t` may see it: the rows of the shared reader with the
  * staff names and the masked details. `audit.list` and the export (`routes/audit-export.ts`) both
- * answer with it.
+ * answer with it, in a support session too, which reads as the member.
  */
 export async function auditItems(
   t: DetailReader,
@@ -302,7 +343,7 @@ export async function auditItems(
   limit: number,
 ) {
   const { page, names } = await t.db.read(async (tx) => {
-    const page = await readAuditPage(tx, filter, cursor, limit);
+    const page = await readAuditPage(tx, filter, cursor, limit, { reader: 'tenant' });
     const staffIds = page.rows.flatMap((r) => (r.actor_staff_id ? [r.actor_staff_id] : []));
     return { page, names: await auditStaffNames(tx, staffIds) };
   });

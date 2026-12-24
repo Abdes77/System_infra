@@ -3,7 +3,8 @@
 // `staff_access.audit_read`) with keyset paging on (at, id). The log is read from both of
 // its tables through `AUDIT_LOG_SOURCE` (part 11, 2.3 and 4.1): every row once, also a row the
 // switch copied into the new table. The page is read by the shared reader of `@erp/db`
-// (`readAuditPage`, T12GS03b), the tenant's own `audit.list` reads with it too. Only export may return
+// (`readAuditPage`, T12GS03b), the tenant's own `audit.list` reads with it too. Staff get every row
+// (`reader: 'staff'`), also those the tenant's own readers do not (Q47.14). Only export may return
 // record data, so the detail of a row is cleaned (`cleanDetail`) before it leaves: ids, keys,
 // actors, the action and the ids of changed fields stay, every other value is hidden.
 import { auditDateOf, auditListQuery, authDb, decodeAuditCursor, readAuditPage } from '@erp/db';
@@ -93,7 +94,7 @@ export const auditList = impl.audit.list.handler(async ({ input, context, errors
 
   const limit = input.limit ?? DEFAULT_LIMIT;
   const db = await staffTenantDb(context, input.tenantId, 'audit_read', 'admin');
-  const page = await db.read((tx) => readAuditPage(tx, filter, cursor, limit));
+  const page = await db.read((tx) => readAuditPage(tx, filter, cursor, limit, { reader: 'staff' }));
   return {
     items: page.rows.map((r) => ({
       id: r.id,

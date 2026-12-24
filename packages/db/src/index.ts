@@ -93,6 +93,7 @@ export {
   type AuditPage,
   type AuditPageFilter,
   type AuditPartRowsOptions,
+  type AuditReader,
   type AuditTable,
   auditDateOf,
   auditListQuery,
