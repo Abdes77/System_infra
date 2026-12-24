@@ -4,7 +4,14 @@
   "started_at": "2026-12-23T07:22:01Z",
   "runner": "01Mqro997mc7tJd4r6xqAbYz",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15DS07",
+    "phase": "build",
+    "attempt": 1,
+    "base": "78e8cd6c9662fbe325edb746a81a6485385513d6",
+    "issued": true,
+    "issued_at": "2026-12-23T22:50:15Z"
+  },
   "steps": {
     "T15DS01": {
       "status": "done",
@@ -56,7 +63,7 @@
     },
     "T15DS07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T15DS08": {
       "status": "todo",
@@ -105,5 +112,5 @@
   ],
   "watchdog": "trig_01SdUxzy7vvn5kryT7LMJdTp",
   "runner_started_at": "2026-12-23T07:22:03Z",
-  "reason": "guard repair into T15DS07"
+  "reason": "PERIOD_AREAS into T15DS11"
 }

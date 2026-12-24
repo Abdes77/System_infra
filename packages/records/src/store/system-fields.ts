@@ -175,6 +175,15 @@ export async function tableDefaults(tx: TenantWriteTx, type: RecordTypeDef): Pro
   return out;
 }
 
+/**
+ * Switches the setting of the system's own writes, which lets a system column of a draft change (the
+ * guards of migration 1510). On directly before the writing statement, off directly after it; a
+ * transaction that failed between the two is rolled back and the setting with it.
+ */
+export async function systemWriteSetting(tx: TenantWriteTx, on: boolean): Promise<void> {
+  await tx.query(`select set_config('erp.document_write', $1, true)`, [on ? 'on' : 'off']);
+}
+
 /** What the guard triggers of migration 1510 raise, as SQLSTATE P0001 and the whole message. */
 const GUARD_CODES: ReadonlyMap<string, string> = new Map([
   ['DOCUMENT_POSTED', 'document_posted'],
