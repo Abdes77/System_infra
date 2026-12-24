@@ -109,7 +109,7 @@ export function setTotalsMemoryForTests(memory: TotalsMemory | null): void {
 }
 
 /** The access of a tenant that has no configuration yet: no record type, no right, no grant. */
-function emptyAccess(user: { id: string }, features: readonly string[]): Access {
+export function emptyAccess(user: { id: string }, features: readonly string[]): Access {
   const input = {
     layers: [],
     doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
@@ -123,7 +123,8 @@ function emptyAccess(user: { id: string }, features: readonly string[]): Access 
   };
 }
 
-const isNotProvisioned = (error: unknown): boolean =>
+/** Whether a loader refused because the tenant has no configuration yet. */
+export const isNotProvisioned = (error: unknown): boolean =>
   error instanceof ConfigConflictError && error.reason === 'not_provisioned';
 
 /**

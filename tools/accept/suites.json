@@ -64,7 +64,7 @@
       "id": "rehearse:restore",
       "command": "pnpm rehearse:restore",
       "step": "S084",
-      "timeout": 70
+      "timeout": 60
     },
     {
       "id": "rehearse:recovery",
@@ -167,7 +167,7 @@
       "id": "kpi:fleet",
       "command": "pnpm kpi:fleet",
       "step": "T11BS05",
-      "timeout": 100,
+      "timeout": 70,
       "kpi": "KF1"
     },
     {
@@ -601,6 +601,12 @@
       "command": "pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts",
       "step": "T20ES03b",
       "timeout": 25
+    },
+    {
+      "id": "portal:matrix",
+      "command": "pnpm test packages/permissions/test/matrix/portal.test.ts packages/config/test/portal-audience.test.ts packages/config/test/portal-resolve.test.ts packages/config/test/server/portal-access.test.ts packages/server/test/portal/access.test.ts packages/server/test/portal/records.test.ts packages/server/test/portal/writes.test.ts packages/server/test/portal/files.test.ts packages/server/test/procedures/portal-users-roles.test.ts",
+      "step": "T20BS07",
+      "timeout": 40
     },
     {
       "id": "kpi:ai",

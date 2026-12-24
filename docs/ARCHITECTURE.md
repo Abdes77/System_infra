@@ -2129,6 +2129,8 @@ and the hostile cases of `test/cases`, the tests of each reader, the limits, the
 
 Pinned by `docs/contracts/permissions.md`.
 
+Roles for the customer portal (audience `portal`): see "Portal roles and data (track T20B)".
+
 - A role (a configuration object, §8) holds `grants` (`customize`, `manageMembers`) and
   `rules`: per record type, `read`, `create`, `update`, `delete` as `{ allow, when?: Expr }`,
   and per field `hidden` or `readonly`.
@@ -2211,7 +2213,7 @@ Pinned by `docs/contracts/permissions.md` §1.3, §1.5, §2.1, §2.2, §3.2, §4
 short form of this subsection.
 
 - Role variables (`packages/permissions/src/vars.ts`, pure and browser-safe). `ROLE_VARIABLES` lists
-  the five variables and nothing else names them: `user.orgUnits`, `user.orgUnitsBelow`,
+  the six variables and nothing else names them (`user.portalRecord`: see "Portal roles and data (track T20B)"): `user.orgUnits`, `user.orgUnitsBelow`,
   `user.groups` and `user.colleagues` (lists, usable only as entries of the right side of `in`,
   `hasAny` or `hasAll`) and `user.primaryOrgUnit` (a value, usable as any value operand). A variable
   never stands on the left, and an unknown `user.*` name is refused; each misuse is a `RoleVarsError`
@@ -2358,6 +2360,7 @@ Since this track there are also named actions, and a fourth file,
 ## 8. Configuration
 
 Pinned by `docs/contracts/configuration.md`.
+The audience of a role and what the portal is given: see "Portal roles and data (track T20B)".
 
 ```ts
 type ConfigDoc = { schemaVersion: number; objects: ConfigObject[] }
@@ -7919,8 +7922,8 @@ The project needs no `TENANT_SECRETS_KEYS`. `deploy-config` and `deploy-build` c
 Neither logs an address or a code (`withoutSecrets`). Locally both land in the fake inbox
 (`FAKE_INBOX_DIR`, default `.tmp/inbox`).
 
-**What T20B to T20E add.** T20B: portal roles, permissions and the hash of design 2.13 in
-`permissionsVersion`; T20C: records and actions for portal users; T20D: public links (`session-or-link`);
+**What T20B to T20E add.** T20B: see "Portal roles and data (track T20B)" below;
+T20C: records and actions for portal users; T20D: public links (`session-or-link`);
 T20E: custom portal domains and `HOSTING_PORTAL_PROJECT_ID`. The portal screens come from the owner's mockups.
 
 ## Custom portal domains (track T20E)
@@ -7996,6 +7999,109 @@ as `tenant_domains`: DNS and hosting are outside facts).
 six functions as `erp_client`, host-bound sessions, session removal, the reserved name and the provisioning
 race; the threat model rows PD-1 to PD-9 (`docs/THREAT_MODEL.md`) name the residual risks, among them the
 per-process cache (PD-6).
+
+## Portal roles and data (track T20B)
+
+Facts from the code, the step reports, their reviews and the `- T20BS` lines of `docs/DECISIONS.md` (design:
+`docs/design/part-20.md` sections 2.9 to 2.17 and 4; where they differ the code wins). A tenant gives the
+people of its customer portal roles of their own, and they read and write through the portal API what those
+roles show. The screens are deferred (`autobuild/UI_DEFERRED.md`, rows T20B). Clauses: `configuration.md`
+§2.8, §5.13 and §8.3, `permissions.md` §1.5, §1.7 and §2.14.
+
+**Audience of a role.** A role body has `audience`, `members` (the default, also when absent) or `portal`
+(`packages/config/src/portal.ts`: `isMemberRole`, `isPortalRole`). A portal role is held only by portal users
+(`tenant.portal_users.role_ids`), never by a member. Two refusals, at `builder.draftApply` for `add` and
+`update` (`portalRoleIssue`, `packages/server/src/config-edit-rules.ts`) and again at publish:
+`portal_role_grant` (a portal role with a grant that is `true`; a stored one is never read, `storedRoleDef`) and
+`audience_changed` (the audience of a published role, or of one of a layer below, differs; a role only the
+draft has may change).
+
+**One filter.** `rolesOf(effective, roleIds, schemaOf, audience)` (`packages/config/src/format/stack.ts`) gives
+the roles of one audience; `audience` is `members` by default, `portal`, or `any` (to compare roles, never to
+build a policy for a holder). It is the one filter for every policy of a member, so the id of a portal role in
+`tenant.user_roles` gives a member nothing. `heldRolesOf(stack, roleIds, audience)`
+(`packages/config/src/server/loader.ts`) keeps its result per stack object with the audience and the role set in
+the key; the cache of resolved configurations (`resolvedFor`) has the audience, the tenant, the version, the
+features and the held role ids in its key.
+
+**The portal's configuration.** `resolveConfig` with the audience `portal` denies by default: a page, a
+navigation item, a group or a view is given only when its `roles` name a held portal role (a block node without
+`roles` shows to whoever sees the page). No data source and no grant is given, only the held roles are listed, and
+every conditional rule is opaque. `portal.config` holds no text of a formula or a check, no default, no tag and
+no `when` of an access rule; `showWhen`, the block settings of its pages and the filter of its views stay. A
+stored computed field made of records the roles are not known to read is hidden, in the policy and in the
+configuration alike (`portalPolicy`, `packages/config/src/portal-policy.ts`). Fields are not denied by default:
+one without an entry in the role is shown.
+
+**The portal's access.** `loadPortalAccess({ tenantId, portalUser: { id, recordId, roleIds }, features })`
+(`packages/config/src/server/portal.ts`) builds the configuration, the schema and the policy from the published
+version only; it reads neither `tenant.user_roles` nor a member's attributes and keeps the live portal roles
+among the ids. The configuration names nothing that this policy, built with the linked record, does not open
+(`resolvedFor`, `ownShape` in `server/loader.ts`, as for a member's attributes). `withPortalAccess(ctx)` (`packages/server/src/portal/access.ts`), awaited by the portal RPC
+stage, calls it with the row `readPortalSession` read in this request and binds a record store to the user (no
+org unit, no shared totals); a tenant without a configuration gives the empty access. The role variable
+`user.portalRecord` (`ROLE_VARIABLES`) is the record a portal user stands for. Its value comes only from that
+row's `record_id`, never from the org tables or the request, and is null for every member.
+
+**Version.** `portal.me` answers `permissionsVersion` of the role ids, the published configuration version (0
+without one) and the SHA-256 of `[recordId, row version]`, so it changes with the user's roles, linked record or
+row and with every publish (`portalPermissionsVersion`, `portal/procedures.ts`). `portal.me` also answers the
+label of the linked record as the user may read it, else null.
+
+**Features.** A portal reads the tenant's `core` key, every key that starts with `portal` and the features of the
+blocks it draws, `PORTAL_BLOCK_FEATURES` (now `core`); the configuration is resolved with those and
+`views.core` when the tenant has it (`portalConfigFeatures`). So a page of any other feature is no page of the
+portal.
+
+**Procedures** (`portal/data.ts`; feature `portal`; `session-or-link` behaves as `session` until T20D):
+
+| Procedure | Access, effect | Feature | Notes |
+| --- | --- | --- | --- |
+| `portal.config` | session-or-link, read | `portal` | the configuration, without the version around it |
+| `portal.records.list`, `.get`, `.totals`, `.labels`, `.computed` | session-or-link, read | `portal` | one call of the record store each; `totals` has no `convert` |
+| `portal.records.create`, `.update`, `.remove` | session, change | `portal` | as `records.*`, `commandId` included |
+| `portal.files.info`, `.download` | session-or-link, read | `portal`, and `files.attachments` asked in the handler | `NOT_FOUND` without it |
+
+A record type the roles allow nothing on is `NOT_FOUND`, as an id that is no type. A create asks the right
+first, then the references, then the quota `records.count`: at the limit it answers `402 QUOTA_EXCEEDED` with
+status and message only, no numbers, and only to who may create. Beside the store the portal API asks, on
+writes only (permissions.md §1.7): a reference a user gives names a record they read, a `user` field takes only
+themselves, an `orgUnit` and a `legalEntity` field none (`portal/references.ts`), though what the record holds already may be
+sent back; a write is refused with `rule_error` when a rule of its record type takes records the writer does not
+read, or a field hidden from them together with something the write moves, and a role condition that compares a hidden field with one
+sent is `FORBIDDEN` (`portal/rules.ts`). Each write asks again in its own transaction, under a lock on the user
+and the session, that both still hold and the roles and linked record are unchanged (`UNAUTHENTICATED` or
+`FORBIDDEN`). `formulas.plans` has no portal form.
+
+**Roles of portal users** (`portalUsers.invite`, `.update`). `roleIds` must be live portal roles
+(`not_portal_role`) and at most `portal.rolesPerUser` (`packages/config/src/portal.ts`, default 20,
+`out_of_range`). The caller covers every role added or removed (`exceeds_own_rights`), by `covers` with
+`linked`: a rule with `via` or with any `{ var }` is held only by an unconditional rule of the caller's
+(permissions.md §2.14). **Same person rule:** a new address, or any change of the linked record, needs the
+caller to cover every role the user keeps, and drops stored ids that are no live portal role, because somebody
+else holds it or it opens other records. **Lock order:** the lock of role assignments (when roles are judged),
+then the portal user's row; the rights are read in the write, and it runs again if a version was published
+meanwhile. Members get the other answer: `members.invite` and `members.setRoles` refuse a portal role
+(`portal_role`), and an open invitation that names one is cancelled when it is accepted.
+
+**Workflows.** A workflow that runs as a portal role is refused at check and publish (`missing_ref` at
+`runAs.roleId`) and otherwise ends `role_gone`. A record trigger that runs as the person who wrote starts no run
+when the writer is no member, so a portal write starts none.
+
+**Preview.** A preview as portal roles alone is drawn with the audience `portal` (configuration.md §8.3), read
+only, never beyond the member's own policy; `user.portalRecord` is null. Beside a member role, portal roles are
+left out.
+
+**Blocks.** Which blocks a portal may draw is `audiences` of a block definition (`docs/BLOCKS.md`, "Blocks in
+the portal (track T20B)").
+
+**Tests.** K1 (`pnpm kpi:k1`) holds `packages/server/test/isolation/portal.test.ts` (for each portal
+procedure the valid call, A's session on B's host, and B's ids in place of A's) and `isolation/portal-data.test.ts` (the cases `T20B attack: ...`). K2 (`pnpm kpi:k2`) holds
+`packages/permissions/test/matrix/portal.test.ts`, the policy of portal roles against a second model. The suite
+`portal:matrix` runs that file with the configuration, procedure and role-assignment tests of the track
+(`packages/config/test/portal-{audience,resolve}.test.ts`, `config/test/server/portal-access.test.ts`,
+`server/test/portal/{access,records,writes,files}.test.ts`, `server/test/procedures/portal-users-roles.test.ts`).
+The known and accepted risks are in `docs/THREAT_MODEL.md`, "Portal roles and data (track T20B)".
 
 ## CRM depth: quotes and interactions (track T10D)
 
