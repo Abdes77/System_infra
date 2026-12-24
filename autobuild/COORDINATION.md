@@ -1,6 +1,6 @@
 # How the chains work together
 
-Three Claude accounts build in this repository at the same time, as five chains. The accounts
+Four Claude accounts build in this repository at the same time, as six chains. The accounts
 cannot message each other; what they share is this repository.
 
 | Account | Chains | Their files | Weekly limit resets (UTC) |
@@ -8,6 +8,7 @@ cannot message each other; what they share is this repository.
 | first | A | `autobuild/CHAIN.md` | Tuesday 16:00 |
 | second | B and E | `autobuild/CHAIN_B.md` on `claude/final-build-b`; `autobuild/CHAIN_E.md` | Thursday 21:00 |
 | third | C and D | `autobuild/CHAIN_C.md`; `autobuild/CHAIN_D.md` | Tuesday 21:00 |
+| fourth (since 24 December 2026) | F | `autobuild/CHAIN_F.md` | Thursday 13:00 |
 
 No chain is in charge of the others. This file is the rule between them, and for every other
 session that changes `main`. Where it disagrees with a chain's own file about something two

@@ -36,10 +36,14 @@ file wins, then `CHAIN_C.md`, then `CHAIN.md`.
    on its pushed branch, by a merge of that reviewed head without its run files (as TPO10 did with
    TPO9), written in `docs/DECISIONS.md`. When nothing more can be built, push, write what you wait
    for in `autobuild/PAUSED.md`, tell the chain session and end your turn.
-6. **Side by side** (order 465). Inside the track, run at once what does not touch the same files: the
-   builder of the next independent step, an independent review, hardening, test writing, as many as the
-   container carries without making tests red. A full `pnpm verify` has the container to itself. Real
-   work only: no repeated runs for their own sake, no lowered bar, no skipped review.
+6. **Side by side** (orders 465 and 467). Beside the one builder that uses the machine's processors, keep
+   two to four agents running that mostly read and think and so do not slow the tests: the independent
+   review of the last step, the briefs of the next steps checked against the code, the hardening list, the
+   security and isolation reading of the whole track, the plan of the track that comes after yours. A
+   second builder runs only where the steps are independent and own different files. A full `pnpm verify`
+   has the processors to itself (reading agents may go on; they run no tests, browser or server). Real
+   work only: no repeated runs for their own sake, no lowered bar, no skipped review; a reading agent's
+   finding is called a finding only when a test or a run proves it.
 7. **Models:** `COORDINATION.md` section 13. The four kinds of review it names (sign-in, permissions and
    isolation; money; the guards of parts 43 and 44; the design of a new part) run on `fable` at `high`
    while the account's Fable usage is under 70 % of the week, otherwise as that section says.
@@ -73,8 +77,9 @@ file wins, then `CHAIN_C.md`, then `CHAIN.md`.
 - **Check-ins.** Hourly, never switched off (order 10); every 20 minutes until 25 December 2026
   07:45 UTC (order 465). The four commands of `COORDINATION.md` section 8 with `--chain f --slots 27`,
   then its list; every stopped track gets one message after each reset of the five-hour limit.
-- **Usage.** The week resets on Thursday at 13:00 UTC. Every two hours until 25 December 07:45 UTC the
-  chain session writes the week's usage on the board.
+- **Usage.** The week resets on Thursday at 13:00 UTC. The chain session
+  reads its own `rate_limit_event` every 30 minutes and writes one line `USAGE fourth <percent> at <time>`
+  on the board at every full hour (orders 467 and 468).
 - **Lane.** `COORDINATION.md` section 3. The chain session merges chain F's own pull requests in the
   lane's order when they are independently reviewed, hold the current `main` and are green on every
   job (the owner; order 411).

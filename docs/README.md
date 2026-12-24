@@ -60,7 +60,7 @@ The launch checklist, `docs/HUMAN_TODO.md`, is work to do that follows from leve
 
 | Document | What it is for |
 | --- | --- |
-| `../autobuild/CHAIN.md`, `CHAIN_C.md`, `CHAIN_D.md`, `CHAIN_E.md` | Each chain's own rules (chain B's file is on the branch `claude/final-build-b`). Who builds what now is on the board, not in these files. |
+| `../autobuild/CHAIN.md`, `CHAIN_C.md`, `CHAIN_D.md`, `CHAIN_E.md`, `CHAIN_F.md` | Each chain's own rules (chain B's file is on the branch `claude/final-build-b`). Who builds what now is on the board, not in these files. |
 | `../autobuild/CHAIN_LOG.md` | Chain A's log: history, not instructions. |
 | `../autobuild/PLANNING.md`, `RULES.md`, `ORCHESTRATOR.md` | How a track is planned, what every builder and reviewer follows, how a run is driven. |
 | `../autobuild/kit/` | Templates: design brief, designer prompt, step brief, example plan, KPIs. |

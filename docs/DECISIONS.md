@@ -11208,3 +11208,9 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - `servicePlace` of 201 does not reach the Stripe Tax driver of 200: nothing in `packages/server` imports `@erp/tax`, and the driver's contract has no such member. Who joins the two (T15I, T15U) decides what Stripe is told about the place of a service.
 - Pull request 184 brings no `postgres(` call of its own; its one JSON parameter (`ads_manager_store`, `$3::text::jsonb`) gets a text of `JSON.stringify`, which stores the same before and after 211.
 - Independent review of the joins: `autobuild/reports/chain-c-bundle-1.review.md`, no must, no should. No check notices a lost line of a document, so for those files the line count of the merges is the only proof.
+
+## Chain F, the fourth account (24 December 2026, orders 464 and 465 of the board)
+
+- OWNER: "there is now a fourth account, tell me how to add him to the build". It runs one chain, chain F (`autobuild/CHAIN_F.md`).
+- OWNER, in chain F's own conversation: it may create and message build sessions, set hourly check-ins, push its own branches, open pull requests, and merge its own reviewed pull requests when all checks are green; nothing goes online and nothing is bought; the account's whole weekly limit is used as fast as possible with two session places always free; it goes on by itself after every reset and asks no technical questions.
+- Chain F lifted the hold of order 61 on part 48: that order ends it when the part's design is in the lane, and the design is in `main` since pull request 186. Chain F designs parts 52 and 56, whose home chain A is away.
