@@ -32,6 +32,7 @@ import { tenantsExport } from './export.ts';
 import {
   alertsAcknowledge,
   alertsList,
+  alertsResolve,
   fleetHealth,
   fleetOverview,
   isolationChecks,
@@ -219,7 +220,7 @@ export const implemented: Tree = {
     extend: trialsExtend,
   },
   fleet: { overview: fleetOverview, health: fleetHealth },
-  alerts: { list: alertsList, acknowledge: alertsAcknowledge },
+  alerts: { list: alertsList, acknowledge: alertsAcknowledge, resolve: alertsResolve },
   isolation: { checks: isolationChecks, run: isolationRun },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
   rollouts: {

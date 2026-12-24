@@ -4,6 +4,8 @@ export { type ContractJson, contractToJson, procedurePaths } from '@erp/api-cont
 export { permissionProblems } from './check.ts';
 export {
   type AdminContract,
+  ALERT_NOTE_MAX,
+  ALERT_NOTE_MIN,
   type AlertEntry,
   type AuditEntry,
   adminContract,

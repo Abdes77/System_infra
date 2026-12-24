@@ -257,11 +257,13 @@ describe('no record data in a staff answer', () => {
         readonlyFeatures: null,
         expectedUpdatedAt: 'not a date',
       },
-      // The fleet: the tenant's health and alerts, the checks; no alert of that id to acknowledge.
+      // The fleet: the tenant's health and alerts, the checks; no alert of that id to
+      // acknowledge or close.
       'fleet.overview': undefined,
       'fleet.health': { tenantId, days: 90 },
       'alerts.list': { tenantId, state: 'all' },
       'alerts.acknowledge': { id: newId() },
+      'alerts.resolve': { id: newId(), note: 'sentinel test' },
       'isolation.checks': { limit: 5 },
       'isolation.run': undefined,
       // The platform default is read; the change is refused (an unknown key), so the shared row
@@ -374,8 +376,9 @@ describe('no record data in a staff answer', () => {
       status: 422,
       data: issue('expectedUpdatedAt', 'invalid_date'),
     });
-    // The fleet's write without an alert answers NOT_FOUND; the check (fake probe) succeeded.
+    // The fleet's writes without an alert answer NOT_FOUND; the check (fake probe) succeeded.
     expect(refusal('alerts.acknowledge')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    expect(refusal('alerts.resolve')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
     expect(succeeded).toEqual(
       expect.arrayContaining(['fleet.overview', 'fleet.health', 'alerts.list', 'isolation.run']),
     );

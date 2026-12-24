@@ -4,7 +4,10 @@ import { oc } from '@orpc/contract';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import {
+  ALERT_NOTE_MAX,
+  ALERT_NOTE_MIN,
   adminContract,
+  alertSchema,
   contractToJson,
   overridesSchema,
   permissionProblems,
@@ -333,12 +336,12 @@ describe('the fleet groups (T11DS04)', () => {
 
   it('has fleet, alerts and isolation with the permissions of design 4.4', () => {
     expect(Object.keys(adminContract.fleet).sort()).toEqual(['health', 'overview']);
-    expect(Object.keys(adminContract.alerts).sort()).toEqual(['acknowledge', 'list']);
+    expect(Object.keys(adminContract.alerts).sort()).toEqual(['acknowledge', 'list', 'resolve']);
     expect(Object.keys(adminContract.isolation).sort()).toEqual(['checks', 'run']);
     for (const path of ['fleet.overview', 'fleet.health', 'alerts.list', 'isolation.checks']) {
       expect(meta(path), path).toEqual({ feature: 'admin.core', permission: 'fleet.read' });
     }
-    for (const path of ['alerts.acknowledge', 'isolation.run']) {
+    for (const path of ['alerts.acknowledge', 'alerts.resolve', 'isolation.run']) {
       expect(meta(path), path).toEqual({ feature: 'admin.core', permission: 'alerts.manage' });
     }
   });
@@ -347,6 +350,19 @@ describe('the fleet groups (T11DS04)', () => {
     expect(STAFF_PERMISSIONS).toEqual(expect.arrayContaining(['fleet.read', 'alerts.manage']));
     expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(['fleet.read', 'alerts.manage']));
     expect(STAFF_ROLES.support).toEqual(expect.arrayContaining(['fleet.read', 'alerts.manage']));
+  });
+
+  it('alerts.resolve takes an id and a note; an alert may say whether a person can close it', () => {
+    const resolve = inputOf(adminContract.alerts.resolve);
+    expect(resolve.safeParse({ id: 'a', note: 'refunded' }).success).toBe(true);
+    expect(resolve.safeParse({ id: 'a' }).success).toBe(false);
+    expect(resolve.safeParse({ note: 'refunded' }).success).toBe(false);
+    // Optional: an alert of a server of the release before stays valid.
+    const { resolvable } = alertSchema.shape;
+    for (const value of [true, false, undefined]) {
+      expect(resolvable.safeParse(value).success).toBe(true);
+    }
+    expect([ALERT_NOTE_MIN, ALERT_NOTE_MAX]).toEqual([3, 500]);
   });
 
   it('fleet.health takes 30 or 90 days; the lists take a limit of 1 to 100 and a cursor', () => {
