@@ -24,7 +24,7 @@ export function TimeChoice({
   memberZone: string;
   selected: string | null;
   onSelect(slotId: string): void;
-  /** Said where there is no time to choose. */
+  /** Said where there is no time to choose; null for nothing. */
   hint: ReactNode;
   /** The sentence of a refusal of the time. */
   error: string | null;
@@ -58,7 +58,7 @@ export function TimeChoice({
       <legend className="mb-1.5 font-semibold text-sm">{t('book.time')}</legend>
       {slots.length === 0 ? (
         // A refusal says what to do: the hint would say it a second time.
-        error === null && <p className="text-muted-foreground text-sm">{hint}</p>
+        error === null && hint !== null && <p className="text-muted-foreground text-sm">{hint}</p>
       ) : (
         <div className="grid grid-cols-3 gap-2">
           {slots.map((slot) => {

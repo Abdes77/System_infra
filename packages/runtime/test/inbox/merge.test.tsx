@@ -246,6 +246,50 @@ describe('the messages of a lead', () => {
     expect(shown()).toEqual(bodies(20, 120));
   });
 
+  it('all pages that could not be read again are read by the next press, and the error ends', async () => {
+    for (const [messages, hasOlder] of [
+      [80, false],
+      [170, true],
+    ] as const) {
+      const { s, lead } = withMessages(messages, [...ALL_FEATURES, 'changes.feed']);
+      const { m, shown } = await open(s, lead);
+      await run(() => m.now().loadOlder());
+      const before = shown();
+      expect(m.now().hasOlder).toBe(hasOlder);
+      // A message of the second page goes; the feed says so, and the newest page alone is read.
+      s.colleagueDiscards(m.now().messages[5]?.row.id as string);
+      const page = s.holdNext('inbox.leads.timeline');
+      s.failNext('inbox.leads.timeline');
+      await run(() => s.feed(m.client, { all: true }));
+      await run(page);
+      expect(m.now().error).toMatchObject({ refusal: 'INTERNAL_SERVER_ERROR' });
+      expect(shown()).toEqual(before);
+      // It fails once more: said again, and still not the end.
+      s.failNext('inbox.leads.timeline');
+      s.failNext('inbox.leads.timeline');
+      await run(() => m.now().refetch());
+      expect(m.now().error).not.toBeNull();
+
+      await run(() => m.now().refetch());
+      expect(m.now()).toMatchObject({ error: null, loadingOlder: false });
+      // Whole pages are read: an older one takes the place of the row that is gone.
+      const left = before.filter((_, k) => k !== 5);
+      expect(shown()).toEqual(hasOlder ? ['m69', ...left] : left);
+      await m.unmount();
+    }
+  });
+
+  it('a further page that failed is read again too', async () => {
+    const { s, lead } = withMessages(120);
+    const { m, shown } = await open(s, lead);
+    s.failNext('inbox.leads.timeline');
+    await run(() => m.now().loadOlder());
+    expect(m.now().error).not.toBeNull();
+    await run(() => m.now().refetch());
+    expect(m.now().error).toBeNull();
+    expect(shown()).toEqual(bodies(20, 120));
+  });
+
   it('a poll and an older page that cross lose nothing', async () => {
     const { s, lead, write } = withMessages(120);
     const { m, shown } = await open(s, lead);

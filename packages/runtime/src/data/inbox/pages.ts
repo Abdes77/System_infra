@@ -160,10 +160,14 @@ export interface PagesState<T> {
   hasMore: boolean;
   loadingMore: boolean;
   loadMore(): void;
+  /** Reads the newest page again, and what failed of the older ones. */
   refetch(): void;
 }
 
 const NONE: never[] = [];
+
+/** The failures of reading every page again, with how many rows were asked for. */
+const failedAgain = new WeakMap<object, number>();
 
 /** For an entry that is only filled from outside: nothing here fetches it. */
 const FILLED = { queryFn: skipToken, enabled: false, ...QUIET } as const;
@@ -219,6 +223,16 @@ export function usePages<T extends Item>(input: PagesInput<T>): PagesState<T> {
     const now = await read();
     if (!signal.aborted) put(mergeNewest(next, now, input));
   };
+  const again =
+    (rows: number) =>
+    async (signal: AbortSignal): Promise<void> => {
+      try {
+        await readAgain(signal, rows);
+      } catch (error) {
+        failedAgain.set(error as Refusal, rows);
+        throw error;
+      }
+    };
   const readOlder = async (signal: AbortSignal): Promise<void> => {
     for (let n = 0; n < EMPTY_PAGES_MAX && !signal.aborted; n += 1) {
       const from = loaded()?.cursor;
@@ -232,7 +246,7 @@ export function usePages<T extends Item>(input: PagesInput<T>): PagesState<T> {
         if (page.items.length > 0) return;
       } catch (error) {
         if ((error as Refusal).refusal !== 'invalid_cursor') throw error;
-        return readAgain(signal, (loaded()?.items.length ?? 0) + 1);
+        return again((loaded()?.items.length ?? 0) + 1)(signal);
       }
     }
   };
@@ -258,9 +272,7 @@ export function usePages<T extends Item>(input: PagesInput<T>): PagesState<T> {
       if (rows <= (top?.items.length ?? 0)) return;
       // An older page on its way belongs to the rows of before: it is asked for with the others.
       const more = client.isFetching({ queryKey: olderKey });
-      void client
-        .cancelQueries({ queryKey: olderKey })
-        .then(() => load((signal) => readAgain(signal, rows + more)));
+      void client.cancelQueries({ queryKey: olderKey }).then(() => load(again(rows + more)));
     },
   );
 
@@ -278,7 +290,13 @@ export function usePages<T extends Item>(input: PagesInput<T>): PagesState<T> {
       if (hasMore && !loadingMore) load(readOlder);
     },
     refetch: () => {
-      if (focusManager.isFocused()) void newest.refetch({ cancelRefetch: false });
+      if (!focusManager.isFocused()) return;
+      void newest.refetch({ cancelRefetch: false });
+      if (!older.error || loadingMore) return;
+      // The newest page does not end this error, and `loadMore` only that of a further page.
+      const rows = failedAgain.get(older.error);
+      if (rows === undefined && hasMore) load(readOlder);
+      else load(again(Math.max(rows ?? 0, pages?.items.length ?? 0)));
     },
   };
 }

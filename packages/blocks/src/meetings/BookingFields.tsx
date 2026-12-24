@@ -12,16 +12,23 @@ const INPUT = 'h-9 max-sm:h-11';
 
 export function BookingFields({
   form,
+  dropped,
+  locked,
   errors,
   onChange,
 }: {
   form: MeetingForm;
+  /** Those the member may not write. */
+  dropped: readonly BookingField[];
+  /** A booking is under way. */
+  locked: boolean;
   errors: BookingErrors;
   onChange(patch: BookingTextPatch): void;
 }) {
   const { t } = useTranslation('meetings');
   const base = useId();
   const field = (name: BookingField, label: string, kind?: 'email' | 'tel' | 'notes') => {
+    if (dropped.includes(name)) return null;
     const id = `${base}-${name}`;
     const code = errors[name];
     const props = {
@@ -29,6 +36,9 @@ export function BookingFields({
       name,
       value: form[name],
       autoComplete: 'off',
+      readOnly: locked,
+      // What is typed keeps its own direction on a mirrored screen; a number is never turned.
+      dir: kind === 'tel' ? 'ltr' : 'auto',
       'aria-invalid': code !== undefined,
       'aria-describedby': code === undefined ? undefined : `${id}-error`,
       'aria-required': name === 'title' || name === 'name' ? true : undefined,
@@ -56,10 +66,12 @@ export function BookingFields({
     <>
       {field('title', t('book.titleField'))}
       {field('name', t('book.name'))}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {field('email', t('book.email'), 'email')}
-        {field('phone', t('book.phone'), 'tel')}
-      </div>
+      {dropped.includes('email') && dropped.includes('phone') ? null : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {field('email', t('book.email'), 'email')}
+          {field('phone', t('book.phone'), 'tel')}
+        </div>
+      )}
       {field('location', t('book.place'))}
       {field('notes', t('book.notes'), 'notes')}
     </>

@@ -33,6 +33,9 @@ export const FIELD_KEYS = {
   notes: 'notes',
 } as const satisfies Readonly<Record<BookingField, string>>;
 
+/** The fields a booking can do without: shown only to a member who may write them. */
+export const OPTIONAL_FIELDS = ['email', 'phone', 'location', 'notes'] as const;
+
 /** After one of these the chosen time is not free: it is chosen again, everything typed stays. */
 export const TIME_REFUSALS: ReadonlySet<string> = new Set([
   'schedule_slot_taken',

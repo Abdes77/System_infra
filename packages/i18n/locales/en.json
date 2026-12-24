@@ -3640,6 +3640,7 @@
       "close": "Close",
       "booked": "Booked for {{day}} at {{time}}.",
       "unknown": "It is not known whether this was booked.",
+      "notBooked": "The meeting was not booked. What you typed is kept.",
       "repeat": "Try again",
       "changedAfterUnknown": "Look at the list of meetings before you book again.",
       "loadFailed": "Free times could not be loaded.",

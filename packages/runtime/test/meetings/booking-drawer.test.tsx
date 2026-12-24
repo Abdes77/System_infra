@@ -27,15 +27,18 @@ const nine = (day: string) => `slot-${day}T09:00:00.000Z`;
 
 const mounted: { unmount(): Promise<void> }[] = [];
 let toasted: ReturnType<typeof vi.spyOn>;
+let warned: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse(`${MONDAY}T08:00:00.000Z`) });
   toasted = vi.spyOn(toast, 'success');
+  warned = vi.spyOn(toast, 'error');
 });
 afterEach(async () => {
   for (const m of mounted.splice(0)) await m.unmount();
   document.body.innerHTML = '';
   focusManager.setFocused(undefined);
   toasted.mockRestore();
+  warned.mockRestore();
   vi.useRealTimers();
 });
 
@@ -141,24 +144,27 @@ function loseBooking(s: StandIn) {
 
 // ---------- the drawer on its own, as a lead opens it (S16) ----------
 
-async function alone(s: StandIn, initial: BookingInitial) {
+async function alone(s: StandIn, initial: BookingInitial, access?: Access) {
   const booked: string[] = [];
   const page: PageScope = {
     pageId: 'page',
     scope: { user: { id: null }, now: '', page: {}, vars: {} },
-    recordTypes: templateRecordTypes(),
+    recordTypes: templateRecordTypes(access),
     setVariable() {},
   };
   let setOpen: (open: boolean) => void = () => {};
+  let setLead: (lead: string) => void = () => {};
   function Probe() {
     const [open, set] = useState(true);
+    const [lead, choose] = useState('lead-1');
     setOpen = set;
+    setLead = choose;
     if (!useMeetings()) return null;
     return createElement(BookingDrawer, {
       open,
       onOpenChange: set,
-      formKey: 'lead-1',
-      initial,
+      formKey: lead,
+      initial: lead === 'lead-1' ? initial : { title: lead, name: lead },
       onBooked: (row) => booked.push(row.id),
     });
   }
@@ -185,6 +191,13 @@ async function alone(s: StandIn, initial: BookingInitial) {
     booked,
     async open(value: boolean) {
       await act(async () => setOpen(value));
+      await settle();
+    },
+    /** Closed at one lead and opened at another. */
+    async lead(lead: string) {
+      await act(async () => setOpen(false));
+      await act(async () => setLead(lead));
+      await act(async () => setOpen(true));
       await settle();
     },
   };
@@ -362,6 +375,84 @@ describe('a time that is not free any more', () => {
   });
 });
 
+describe('what is not known yet, or not any more', () => {
+  const timeText = () => drawer()?.querySelector('fieldset')?.textContent;
+
+  it('says nothing of a full day at another day', async () => {
+    const s = createStandIn();
+    await openDrawer(s);
+    await fill();
+    s.invalidNext('schedule.book', 'slotId', 'schedule_day_full');
+    await press(submit());
+    await press(dayButton(MONDAY));
+    expect(text()).toContain('This day is full.');
+    await press(dayButton('2027-01-05'));
+    expect(text()).not.toContain('This day is full.');
+    expect(radios()).toHaveLength(3);
+  });
+
+  /** The free times are dropped and read again, by "Try again" after a further month failed. */
+  async function rereadHeld(s: StandIn): Promise<() => void> {
+    s.refuseNext('schedule.slots', 'INTERNAL_SERVER_ERROR');
+    await press(button('Next month'));
+    const answer = s.holdNext('schedule.slots');
+    const again = [...(drawer()?.querySelectorAll('[data-slot="alert"] button') ?? [])][0];
+    await press(again as HTMLElement);
+    return answer;
+  }
+
+  it('does not call a day without times that is not read', async () => {
+    const s = createStandIn();
+    await openDrawer(s);
+    await press(button('Next month'));
+    await fill('2027-02-26');
+    await press(button('Next month'));
+    const answer = await rereadHeld(s);
+    expect(timeText()).toBe('TimeLoading…');
+    // The time kept with the form is not there yet; the sentence goes when it is.
+    await press(submit());
+    expect(timeText()).toContain('Choose a day and a time.');
+    expect(books(s)).toHaveLength(0);
+
+    // The first span ends before the day; the next one fails.
+    s.refuseNext('schedule.slots', 'INTERNAL_SERVER_ERROR');
+    await act(async () => answer());
+    await settle();
+    expect(text()).toContain('Free times could not be loaded.');
+    expect(timeText()).not.toContain('No free time on this day');
+    expect(timeText()).not.toContain('Loading');
+
+    await press(button('Try again', drawer() as HTMLElement));
+    await settle();
+    expect(radioText(chosen() as HTMLInputElement)).toBe('9:00 AM');
+    expect(timeText()).not.toContain('Choose a day and a time.');
+  });
+
+  it('says a booked time in the business zone, also while the free times are read again', async () => {
+    const s = createStandIn({ timeZone: 'Asia/Tokyo', times: ['14:00'] });
+    await openDrawer(s);
+    await fill('2027-01-05', '2:00 PM');
+    loseBooking(s);
+    await press(submit());
+    await repeats();
+    await rereadHeld(s);
+    await press(button('Try again', drawer()?.querySelector('form > div:last-child') as Element));
+    expect(toasted).toHaveBeenCalledWith('Booked for Tuesday, January 5 at 2:00 PM.');
+  });
+
+  it('says to who does not see it which time was found', async () => {
+    const s = createStandIn();
+    s.closeDays(MONDAY, '2027-02-15');
+    await openDrawer(s);
+    await press(button('Next free time'));
+    await settle();
+    const said = [...(drawer()?.querySelectorAll('[role="status"]') ?? [])].map(
+      (e) => e.textContent,
+    );
+    expect(said).toContain('Tuesday, February 16, 9:00 AM');
+  });
+});
+
 describe('refusals', () => {
   it('puts a refused e-mail at its field, with the focus there', async () => {
     const s = createStandIn();
@@ -408,6 +499,14 @@ describe('refusals', () => {
     await press(submit());
     expect(drawer()?.querySelector('[data-slot="alert"]')?.textContent).toBe('Fill this in.');
     expect(field('title').value).toBe('Site visit');
+  });
+
+  it('says a missing right at the free times, with no button that cannot help', async () => {
+    const s = createStandIn();
+    s.refuseNext('schedule.slots', 'FORBIDDEN');
+    await alone(s, {});
+    expect(text()).toContain('You may not book meetings. Ask an administrator.');
+    expect(named('Try again', drawer() as HTMLElement)).toBeUndefined();
   });
 
   it('shows that meetings are not set up', async () => {
@@ -490,6 +589,45 @@ describe('no answer', () => {
     expect(submit().textContent).toBe('Try again');
   });
 
+  it('still says it when another time is refused: the first may be booked', async () => {
+    const s = createStandIn();
+    await openDrawer(s);
+    await fill();
+    loseBooking(s);
+    await press(submit());
+    await repeats();
+    // The same time, now taken by the member's own first booking.
+    await write('notes', 'x');
+    await press(submit());
+    expect(text()).toContain('This time is not free anymore. Choose another.');
+    expect(text()).toContain('It is not known whether this was booked.');
+    expect(text()).toContain('Look at the list of meetings before you book again.');
+    await pickTime('10:00 AM');
+    await press(submit());
+    expect(drawer()).toBeNull();
+    await press(openButton());
+    expect(text()).not.toContain('It is not known');
+  });
+
+  it('changes nothing in the form while the booking is under way', async () => {
+    const s = createStandIn();
+    await openDrawer(s);
+    await fill();
+    const answer = s.holdNext('schedule.book');
+    s.invalidNext('schedule.book', bookingField('notes'), 'too_long');
+    await press(submit());
+    expect((field('notes') as HTMLTextAreaElement).readOnly).toBe(true);
+    await write('notes', 'Typed too late');
+    await pickTime('3:00 PM');
+    await press(dayButton('2027-01-05'));
+    expect(field('notes').value).toBe('');
+    expect(radioText(chosen() as HTMLInputElement)).toBe('9:00 AM');
+    await act(async () => answer());
+    await settle();
+    expect(books(s)).toHaveLength(1);
+    expect(drawer()).toBeNull();
+  });
+
   it('books once on a double click', async () => {
     const s = createStandIn();
     await openDrawer(s);
@@ -543,6 +681,99 @@ describe('the kept form and the rights', () => {
     await pickTime('9:00 AM');
     await press(submit());
     expect(drawn.booked).toEqual([s.bookings()[0]?.id]);
+  });
+
+  it('says on the page what became of a booking whose drawer was closed', async () => {
+    const s = createStandIn();
+    await openDrawer(s);
+    await fill();
+    const refused = s.holdNext('schedule.book');
+    await press(submit());
+    await press(button('Close', drawer() as HTMLElement));
+    s.takeSlot(nine(MONDAY));
+    await act(async () => refused());
+    await settle();
+    expect(drawer()).toBeNull();
+    expect(warned).toHaveBeenCalledWith('The meeting was not booked. What you typed is kept.');
+    await press(openButton());
+    await settle();
+    expect(text()).toContain('This time is not free anymore. Choose another.');
+    expect(field('title').value).toBe('Site visit');
+
+    await pickTime('10:00 AM');
+    loseBooking(s);
+    await act(async () => submit().click());
+    await press(button('Close', drawer() as HTMLElement));
+    await repeats();
+    expect(warned).toHaveBeenLastCalledWith('It is not known whether this was booked.');
+    await press(openButton());
+    await settle();
+    expect(submit().textContent).toBe('Try again');
+  });
+
+  it('keeps two leads apart, also while the first is being booked', async () => {
+    const s = createStandIn();
+    const drawn = await alone(s, { title: 'Ada', name: 'Ada' });
+    await press(dayButton(MONDAY));
+    await pickTime('9:00 AM');
+    await write('notes', 'For Ada');
+    const answer = s.holdNext('schedule.book');
+    await press(submit());
+
+    await drawn.lead('lead-2');
+    expect(field('title').value).toBe('lead-2');
+    expect(field('notes').value).toBe('');
+    expect(chosen()).toBeUndefined();
+    expect(submit().getAttribute('aria-busy')).toBe('false');
+    await write('notes', 'For the second');
+    await act(async () => answer());
+    await settle();
+    // The first is booked and said; the drawer of the second stays, with its text.
+    expect(drawn.booked).toHaveLength(1);
+    expect(toasted).toHaveBeenCalledTimes(1);
+    expect(field('notes').value).toBe('For the second');
+    await drawn.lead('lead-1');
+    expect(field('notes').value).toBe('');
+  });
+
+  it('still knows at a lead that its booking got no answer after another lead', async () => {
+    const s = createStandIn();
+    const drawn = await alone(s, { title: 'Ada', name: 'Ada' });
+    await press(dayButton(MONDAY));
+    await pickTime('9:00 AM');
+    loseBooking(s);
+    await press(submit());
+    await repeats();
+    await drawn.lead('lead-2');
+    expect(text()).not.toContain('It is not known');
+    expect(submit().textContent).toBe('Book');
+    await drawn.lead('lead-1');
+    expect(text()).toContain('It is not known whether this was booked.');
+    await press(submit());
+    expect(s.bookings()).toHaveLength(1);
+    expect(drawn.booked).toEqual([s.bookings()[0]?.id]);
+  });
+
+  it('asks for nothing the member may not write: the server would drop it without a word', async () => {
+    const s = createStandIn();
+    await alone(
+      s,
+      { title: 'Ada', name: 'Ada', phone: '+43 1 234' },
+      {
+        schedule_booking: { hide: ['customer_phone'], readonly: ['notes'] },
+      },
+    );
+    const names = [...(drawer()?.querySelectorAll('input:not([type="radio"]), textarea') ?? [])];
+    expect(names.map((e) => e.getAttribute('name'))).toEqual([
+      'title',
+      'name',
+      'email',
+      'location',
+    ]);
+    await press(dayButton(MONDAY));
+    await pickTime('9:00 AM');
+    await press(submit());
+    expect(books(s)[0]?.customer).toEqual({ name: 'Ada' });
   });
 
   it('offers no button without the create right, and says why', async () => {
@@ -638,5 +869,23 @@ describe('by keyboard', () => {
     await key('Escape');
     expect(drawer()).toBeNull();
     expect(document.activeElement).toBe(openButton());
+  });
+});
+
+describe('from right to left', () => {
+  afterEach(async () => {
+    await act(async () => i18n.changeLanguage('en'));
+  });
+
+  it('turns the arrows of the month, and not a phone number', async () => {
+    const s = createStandIn();
+    await i18n.changeLanguage('ar-XB');
+    await alone(s, {});
+    // Read by class: the test DOM has no layout. Seen in Chromium by the review of TUI17S13.
+    const arrows = [...(drawer()?.querySelectorAll('nav svg') ?? [])];
+    expect(arrows).toHaveLength(2);
+    for (const arrow of arrows) expect(arrow.classList.contains('rtl:rotate-180')).toBe(true);
+    expect(field('phone').dir).toBe('ltr');
+    expect(field('name').dir).toBe('auto');
   });
 });

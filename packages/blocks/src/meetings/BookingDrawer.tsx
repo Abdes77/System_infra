@@ -1,6 +1,6 @@
 // The booking drawer (TUI17, QU17.18): the day, then the time, then what is typed. One press books
-// one meeting. What is typed is kept in the data layer while the drawer is closed, and a refused or
-// unanswered press is kept here, so closing and opening changes nothing.
+// one meeting. What is typed is kept in the data layer while the drawer is closed, and what became of
+// a press is kept here per form, so neither closing nor another lead in between changes it.
 import { useTranslation } from '@erp/i18n';
 import {
   Alert,
@@ -16,7 +16,6 @@ import {
 } from '@erp/ui';
 import { XIcon } from 'lucide-react';
 import {
-  type Dispatch,
   type FormEvent,
   type ReactNode,
   type RefObject,
@@ -48,6 +47,7 @@ import {
   isNotSetUp,
   missingIn,
   monthOf,
+  OPTIONAL_FIELDS,
   prefill,
   sameInput,
   slotsOfDay,
@@ -81,37 +81,60 @@ interface Outcome {
 }
 const NOTHING: Outcome = { errors: {} };
 
-/** The state of one press, which outlives the closed drawer. */
+/** The last press of one form. */
 interface Press {
   outcome: Outcome;
-  setOutcome: Dispatch<SetStateAction<Outcome>>;
   sending: boolean;
+}
+const IDLE: Press = { outcome: NOTHING, sending: false };
+
+/** What outlives the closed drawer and the change to another form. */
+interface Presses {
+  press: Press;
+  setOutcome(next: SetStateAction<Outcome>): void;
   setSending(sending: boolean): void;
-  busy: RefObject<boolean>;
-  /** The press that was refused: the focus goes to the first refused part. */
-  toFocus: RefObject<boolean>;
+  /** The forms whose booking is under way. */
+  busy: RefObject<Set<string>>;
+  /** The form on the screen; null while the drawer is closed, and once it is gone. */
+  shown: RefObject<string | null>;
+  /** The business's zone as last read. */
+  zone: RefObject<string | null>;
 }
 
 export function BookingDrawer(props: BookingDrawerProps) {
-  return <Drawer key={props.formKey} {...props} />;
-}
-
-function Drawer(props: BookingDrawerProps) {
-  const { open, onOpenChange } = props;
+  const { open, onOpenChange, formKey } = props;
   const { t } = useTranslation('meetings');
-  const [outcome, setOutcome] = useState<Outcome>(NOTHING);
-  const [sending, setSending] = useState(false);
-  const busy = useRef(false);
-  const toFocus = useRef(false);
+  const [all, setAll] = useState<Readonly<Record<string, Press>>>({});
+  const busy = useRef(new Set<string>());
+  const shown = useRef<string | null>(null);
+  const zone = useRef<string | null>(null);
   const opener = useRef<Element | null>(null);
-  const press = { outcome, setOutcome, sending, setSending, busy, toFocus };
+  useEffect(() => {
+    shown.current = open ? formKey : null;
+    return () => {
+      shown.current = null;
+    };
+  }, [open, formKey]);
+
+  const change = (next: (now: Press) => Press) =>
+    setAll((now) => ({ ...now, [formKey]: next(now[formKey] ?? IDLE) }));
+  const setOutcome: Presses['setOutcome'] = (next) =>
+    change((now) => ({ ...now, outcome: typeof next === 'function' ? next(now.outcome) : next }));
+  const presses: Presses = {
+    press: all[formKey] ?? IDLE,
+    setOutcome,
+    setSending: (sending) => change((now) => ({ ...now, sending })),
+    busy,
+    shown,
+    zone,
+  };
 
   return (
     <Sheet
       open={open}
       onOpenChange={(next) => {
         // Set up meanwhile is found by the next reading of the free times.
-        if (!next) setOutcome((now) => (now.notSetUp ? NOTHING : now));
+        if (!next) setOutcome((now) => ({ ...now, notSetUp: false }));
         onOpenChange(next);
       }}
     >
@@ -141,7 +164,7 @@ function Drawer(props: BookingDrawerProps) {
             </>
           }
         >
-          <Booking {...props} press={press} />
+          <Booking key={formKey} {...props} presses={presses} />
         </Suspense>
       </SheetContent>
     </Sheet>
@@ -171,8 +194,8 @@ function Booking({
   formKey,
   initial,
   onBooked,
-  press,
-}: BookingDrawerProps & { press: Press }) {
+  presses,
+}: BookingDrawerProps & { presses: Presses }) {
   const meetings = useMeetings() as MeetingsAccess;
   const { t, i18n } = useTranslation('meetings');
   const lang = i18n.language;
@@ -184,9 +207,18 @@ function Booking({
     ['starts_at', ...Object.values(FIELD_KEYS)],
   );
   const free = meetings.useFreeTimes(open);
-  const [form, patch, clear] = meetings.useForm(formKey);
-  const { outcome, setOutcome, sending, setSending, busy, toFocus } = press;
+  const [kept, patch, clear] = meetings.useForm(formKey);
+  const { press, setOutcome, setSending, busy, shown } = presses;
+  const { outcome, sending } = press;
   const root = useRef<HTMLFormElement>(null);
+  /** The press was refused: the focus goes to the first refused part. */
+  const toFocus = useRef(false);
+
+  // The server drops without a word what the member may not write: it is not asked for.
+  const dropped = OPTIONAL_FIELDS.filter(
+    (name) => fields?.type.fields.find((f) => f.key === FIELD_KEYS[name])?.readonly !== false,
+  );
+  const form = { ...kept, ...Object.fromEntries(dropped.map((name) => [name, ''])) };
 
   // Only when the drawer is opened (not when the form changes): what is emptied stays empty.
   useEffect(() => {
@@ -195,6 +227,9 @@ function Booking({
   }, [open]);
 
   const zone = free.timeZone ?? meetings.timeZoneOfMember;
+  useEffect(() => {
+    if (free.timeZone) presses.zone.current = free.timeZone;
+  }, [free.timeZone]);
   const today = dayInZone(new Date().toISOString(), zone);
   const [chosenMonth, setMonth] = useState<string | null>(() =>
     form.day ? monthOf(form.day) : null,
@@ -202,22 +237,28 @@ function Booking({
   // A day kept from a month that is over leads to this month.
   const month = chosenMonth && chosenMonth > monthOf(today) ? chosenMonth : monthOf(today);
   const ready = free.status === 'success';
-  // The spans up to the end of the month shown; again after they were dropped. `showMonth` is new
-  // at every render and is no reason to run.
+  // The spans up to the end of the month shown; again after they were read anew, which can happen
+  // between two renders, so `ready` alone does not tell. A read that failed changes no slots and is
+  // not repeated by itself. `showMonth` is new at every render and is no reason to run.
   useEffect(() => {
     if (open && ready) free.showMonth(`${month}-01`);
-  }, [open, month, ready]);
+  }, [open, month, ready, free.slots]);
 
   const days = freeDays(free.slots, zone);
   const times = slotsOfDay(free.slots, zone, form.day);
   const chosen = times.find((slot) => slot.id === form.slotId);
+  /** The day is read: without a time in `times` it has none. */
+  const isRead = free.ended || (form.day !== null && form.day <= (free.spanEnd ?? ''));
 
   // ---------- next free time ----------
 
   const [looking, setLooking] = useState(false);
   const [found, setFound] = useState<MeetingSlot | null>(null);
+  /** What was chosen by it, for who does not see the month change. */
+  const [foundText, setFoundText] = useState('');
   const nextFree = async () => {
     setLooking(true);
+    setFoundText('');
     try {
       setFound(await free.findNext());
     } finally {
@@ -227,9 +268,13 @@ function Booking({
   // Taken up when the zone of its day is there.
   useEffect(() => {
     if (!found || !free.timeZone) return;
+    if (busy.current.has(formKey)) return setFound(null);
     const day = dayInZone(found.startsAt, free.timeZone);
     setMonth(monthOf(day));
     choose(day, found.id);
+    setFoundText(
+      `${dayText(found.startsAt, free.timeZone)}, ${timeInZone(found.startsAt, free.timeZone, lang)}`,
+    );
     setFound(null);
   }, [found, free.timeZone]);
 
@@ -243,11 +288,15 @@ function Booking({
       for (const name of names) delete errors[name];
       return { ...now, errors };
     });
+  // Nothing changes while a booking is under way: it is sent as it was, and then the form is emptied.
   function choose(day: string, slotId: string | null) {
+    if (busy.current.has(formKey)) return;
     patch({ day, slotId });
-    if (slotId) forget('time');
+    // "This day is full" is not true of another one.
+    if (slotId || day !== form.day) forget('time');
   }
   const type = (changed: BookingTextPatch) => {
+    if (busy.current.has(formKey)) return;
     patch(changed);
     forget(...(Object.keys(changed) as (keyof BookingTextPatch)[]));
   };
@@ -270,54 +319,70 @@ function Booking({
       ?.focus();
   }, [outcome]);
 
-  const said = (row: Row) => {
-    const startsAt = String(row.values[fields?.field('starts_at') ?? ''] ?? '');
-    const day = new Intl.DateTimeFormat(lang, {
+  function dayText(iso: string, inZone: string): string {
+    return new Intl.DateTimeFormat(lang, {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
       timeZone: 'UTC',
-    }).format(new Date(`${dayInZone(startsAt, zone)}T00:00:00Z`));
-    toast.success(t('book.booked', { day, time: timeInZone(startsAt, zone, lang) }));
+    }).format(new Date(`${dayInZone(iso, inZone)}T00:00:00Z`));
+  }
+  const said = (row: Row) => {
+    const startsAt = String(row.values[fields?.field('starts_at') ?? ''] ?? '');
+    // The one read since, when this press began before the times were there.
+    const of = presses.zone.current ?? zone;
+    if (!dayInZone(startsAt, of)) return;
+    toast.success(
+      t('book.booked', { day: dayText(startsAt, of), time: timeInZone(startsAt, of, lang) }),
+    );
   };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy.current) return;
+    // Also not while the drawer slides away after a booking: the form is empty by then.
+    if (!open || busy.current.has(formKey)) return;
     let input = repeat;
     if (!input) {
       const errors = missingIn(form, chosen);
-      // That an earlier press got no answer is still true.
       if (Object.keys(errors).length > 0) return refuse({ ...outcome, errors, refusal: undefined });
       input = current as MeetingInput;
-      setOutcome(NOTHING);
     }
-    busy.current = true;
+    // That an earlier press got no answer stays true whatever becomes of another booking: a time
+    // that is taken may be taken by it.
+    const unknown = repeat ? undefined : outcome.unknown;
+    setOutcome({ errors: {}, unknown: outcome.unknown });
+    busy.current.add(formKey);
     setSending(true);
-    try {
-      const answer = await meetings.book(input);
-      if (answer.result === 'unknown') {
-        setOutcome({ errors: {}, unknown: input });
-      } else if (answer.result === 'booked') {
-        setOutcome(NOTHING);
-        clear();
-        said(answer.row);
-        onOpenChange(false);
-        onBooked?.(answer.row);
-      } else if (isNotSetUp(answer.error.refusal)) {
-        setOutcome({ errors: {}, notSetUp: true });
-      } else if (TIME_REFUSALS.has(answer.error.refusal)) {
-        patch({ slotId: null });
-        refuse({ errors: { time: answer.error.refusal } });
-      } else {
-        const { errors, rest } = errorsOf(answer.error.issues, (key) =>
-          fields?.field(key as (typeof FIELD_KEYS)[keyof typeof FIELD_KEYS]),
-        );
-        refuse(rest ? { errors, refusal: answer.error } : { errors });
-      }
-    } finally {
-      busy.current = false;
+    const answer = await meetings.book(input).finally(() => {
+      busy.current.delete(formKey);
       setSending(false);
+    });
+    const isShown = shown.current === formKey;
+    if (answer.result === 'booked') {
+      setOutcome(NOTHING);
+      clear();
+      said(answer.row);
+      // The drawer may show another lead by now.
+      if (isShown) onOpenChange(false);
+      onBooked?.(answer.row);
+      return;
+    }
+    // Nobody sees the drawer: it is said on the page.
+    if (!isShown) {
+      toast.error(t(answer.result === 'unknown' ? 'book.unknown' : 'book.notBooked'));
+    }
+    if (answer.result === 'unknown') {
+      setOutcome({ errors: {}, unknown: input });
+    } else if (isNotSetUp(answer.error.refusal)) {
+      setOutcome({ errors: {}, notSetUp: isShown, unknown });
+    } else if (TIME_REFUSALS.has(answer.error.refusal)) {
+      patch({ slotId: null });
+      refuse({ errors: { time: answer.error.refusal }, unknown });
+    } else {
+      const { errors, rest } = errorsOf(answer.error.issues, (key) =>
+        fields?.field(key as (typeof FIELD_KEYS)[keyof typeof FIELD_KEYS]),
+      );
+      refuse({ errors, unknown, ...(rest ? { refusal: answer.error } : {}) });
     }
   };
 
@@ -341,10 +406,19 @@ function Booking({
   }
 
   const alert = (children: ReactNode) => (
-    <Alert variant="destructive" className="mx-6 mt-4 w-auto">
+    <Alert variant="destructive" className="mx-6 my-3 w-auto">
       <AlertDescription>{children}</AlertDescription>
     </Alert>
   );
+
+  const hint = !form.day
+    ? t('book.chooseTime')
+    : isRead
+      ? t('book.noTimes')
+      : free.error
+        ? null
+        : t('loading');
+  const refusedTime = outcome.errors.time;
 
   return (
     <>
@@ -361,6 +435,9 @@ function Booking({
             looking={looking}
             onNextFree={() => void nextFree()}
           />
+          <p role="status" className="sr-only">
+            {foundText}
+          </p>
           {free.loading ? (
             <p role="status" className="text-muted-foreground text-sm">
               {t('loading')}
@@ -374,10 +451,21 @@ function Booking({
           {free.error ? (
             <Alert variant="destructive">
               <AlertDescription>
-                <p>{t('book.loadFailed')}</p>
-                <Button type="button" variant="outline" onClick={() => void free.reread()}>
-                  {t('tryAgain')}
-                </Button>
+                {free.error.code === 'FORBIDDEN' ? (
+                  <p>{t('error.FORBIDDEN')}</p>
+                ) : (
+                  <>
+                    <p>{t('book.loadFailed')}</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="max-sm:h-11"
+                      onClick={() => void free.reread()}
+                    >
+                      {t('tryAgain')}
+                    </Button>
+                  </>
+                )}
               </AlertDescription>
             </Alert>
           ) : null}
@@ -388,16 +476,23 @@ function Booking({
             memberZone={meetings.timeZoneOfMember}
             selected={form.slotId}
             onSelect={(slotId) => choose(form.day as string, slotId)}
-            hint={!form.day ? t('book.chooseTime') : ready ? t('book.noTimes') : t('loading')}
+            hint={hint}
             error={
-              outcome.errors.time === undefined
+              // The time kept with the form may be read only after the press.
+              refusedTime === undefined || (refusedTime === 'required' && chosen)
                 ? null
-                : outcome.errors.time === 'required'
+                : refusedTime === 'required'
                   ? t('book.chooseTime')
-                  : t(meetingRefusalKey(outcome.errors.time))
+                  : t(meetingRefusalKey(refusedTime))
             }
           />
-          <BookingFields form={form} errors={outcome.errors} onChange={type} />
+          <BookingFields
+            form={form}
+            dropped={dropped}
+            locked={sending}
+            errors={outcome.errors}
+            onChange={type}
+          />
         </div>
         {outcome.refusal ? alert(t(meetingRefusalKey(outcome.refusal))) : null}
         {outcome.unknown

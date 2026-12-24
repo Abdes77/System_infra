@@ -101,9 +101,9 @@ export function DayChoice({
           DayButton: DayCell,
           Chevron: ({ orientation }) =>
             orientation === 'left' ? (
-              <ChevronLeftIcon className="size-4" />
+              <ChevronLeftIcon className="size-4 rtl:rotate-180" />
             ) : (
-              <ChevronRightIcon className="size-4" />
+              <ChevronRightIcon className="size-4 rtl:rotate-180" />
             ),
         }}
         classNames={{
