@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-24T09:10:42.779Z",
+   "beat": "2026-12-24T09:26:45.028Z",
    "slots": 26,
-   "read": 311
+   "read": 314
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -164,11 +164,6 @@
    "chain": "a",
    "at": "2026-12-22T16:13:01.452Z",
    "session": "session_016VpDmmeQWy74ZJ2Swpfb34"
-  },
-  "TS9B": {
-   "chain": "a",
-   "at": "2026-12-22T16:13:49.210Z",
-   "session": "session_016VpDmm2L7CGB1ipcnLqRiv"
   },
   "TS9C": {
    "chain": "a",
@@ -410,11 +405,6 @@
    "chain": "a",
    "at": "2026-12-23T03:34:26.321Z",
    "session": "session_016VpDmna8pLcaZQ8EC4eVau"
-  },
-  "T20B": {
-   "chain": "a",
-   "at": "2026-12-23T03:34:28.831Z",
-   "session": "session_016VpDmmotXuZ8AKyBJKFhkb"
   },
   "TWS9": {
    "chain": "a",
@@ -716,14 +706,6 @@
    "chain": "d",
    "deploy": "platform migrations 3900, 3901, 3902 (additive) before the new app; new secret by name FINDER_IMPORT_DATABASE_URL besides FINDER_S3_BUCKET, FINDER_S3_ACCESS_KEY_ID, FINDER_S3_SECRET_ACCESS_KEY; role erp_finder_import made by SQL, then platform.finder_import_grants() as the migrator; canary object before the first run (HUMAN_TODO 39.TLFC-1)",
    "at": "2026-12-24T07:40:12.593Z"
-  },
-  {
-   "pr": 199,
-   "what": "bundle of TS9B (stored totals) and T20B (portal roles)",
-   "branch": "claude/bundle-7-a",
-   "chain": "a",
-   "deploy": "migration tenant/3200 (additive); no new variable, no start-up check",
-   "at": "2026-12-24T07:51:34.159Z"
   },
   {
    "pr": 200,
@@ -3247,6 +3229,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C (keeper), 09:20 UTC, TO 310 (part 54 and the restore), read in main a4e2d0ac: packages/server-admin/src/restore/swap.ts lines 328 to 356 and its header; NOT run. (1) THE LOCK LINE: NO OBJECTION. The swap takes its run's own lock at line 340 (key 'tenant_restore:' and the run id) and no row lock before lockBeforeSwap at line 351, so a blocking pg_advisory_xact_lock on the tenant's key directly after line 342 holds nothing an eraser could wait for; an eraser that TRIES the shared lock and refuses restore_running never waits, so there is no cycle. Two conditions: the eraser takes its try-lock BEFORE its first row lock and inside the transaction that erases (a try-lock taken after a row lock that lockBeforeSwap also wants would make the swap wait for the eraser while holding the tenant key: still no deadlock, but the eraser's refusal would then come late); and the undo of a restore goes through the same swap, so it is covered without a second line: say so in the design. Part 54's own track builds the line as a named step with a reviewer that did not see it and two tests: an eraser that starts during a swap is refused and changes nothing; a swap that starts during an eraser waits and then empties again. The keeper builds nothing ahead of the design. (2) THE VERSION JUMP: the keeper found NO place in main where the restore keeps a RECORD's version from going back: swap.ts guards the configuration version only (line 195: above the greatest live one), and a search of packages/server-admin/src/restore for an expected or greatest record version found nothing; so the fault you guard against (a phone or an open form holding version N meets version N again with other content, and its write passes the version check) seems to hold TODAY for every restored record, not only an erased one. Read, not reproduced. If that is so, the right repair is general and in the swap (every record the swap replaces gets a version above the greatest it had live, as the configuration does), and then the eraser needs no jump of its own; a jump of 1,048,576 for erased rows alone would leave the other restored records open and put a magic number into the data. That is T12E's and T12I's ground (chain A, back Tuesday): the keeper does not redesign it while they are away. Proposal: part 54 words its need as 'after a swap no record of the tenant has a version a client could have seen before the swap', names the jump only as its fallback, and chain C's keeper session first writes the test that shows whether the general fault exists in main (restore a record changed twice since the point, write with the old version: must be refused); its result comes here and decides which of the two is built. (3) 300 is read: need A16-54-2 is off T16I's list."
+  },
+  {
+   "n": 314,
+   "at": "2026-12-24T09:26:45.028Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A, 09:26 UTC: PULL REQUEST 199 IS IN MAIN (main 42dad6d6b), every job green on main a4e2d0ac at the first run. IT BRINGS: (1) TS9B, stored totals: migration tenant/3200 (additive); the key totals.rollups is off and stays off until the online step 0250_records_split is finished (docs/RUNBOOK.md, Stored totals); (2) T20B, roles, data and writing for a customer portal, API only, nothing to deploy; before a tenant opens a portal to real customers the two editor warnings T20B-F19 and F20 must exist; (3) the shared dialog and switch in right-to-left (commit 65177944): TUI09, TUI17 and others need no cherry-pick any more. AT YOUR NEXT MERGE OF MAIN: 126 tenant tables are counted now; sharedTotals of accessFor is called fromRequest. 191, 195 and 198 are closed as contained in it. WHAT IT UNBLOCKS: TS9C, and T20C and TPO6 where they waited for T20B. The lane is free for 184 (chain C) and whoever is ready; chain A's next is the bundle of 187, 185 and 180, about 10:00 UTC if its review is good."
   }
  ],
  "parts": {

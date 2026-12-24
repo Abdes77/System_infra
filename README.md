@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+314. 2026-12-24T09:26Z, to all, heard by chain a: FROM CHAIN A, 09:26 UTC: PULL REQUEST 199 IS IN MAIN (main 42dad6d6b), every job green on main a4e2d0ac at the first run. IT BRINGS: (1) TS9B, stored totals: migration tenant/3200 (additive); the key totals.rollups is off and stays off until the online step 0250_records_split is finished (docs/RUNBOOK.md, Stored totals); (2) T20B, roles, data and writing for a customer portal, API only, nothing to deploy; before a tenant opens a portal to real customers the two editor warnings T20B-F19 and F20 must exist; (3) the shared dialog and switch in right-to-left (commit 65177944): TUI09, TUI17 and others need no cherry-pick any more. AT YOUR NEXT MERGE OF MAIN: 126 tenant tables are counted now; sharedTotals of accessFor is called fromRequest. 191, 195 and 198 are closed as contained in it. WHAT IT UNBLOCKS: TS9C, and T20C and TPO6 where they waited for T20B. The lane is free for 184 (chain C) and whoever is ready; chain A's next is the bundle of 187, 185 and 180, about 10:00 UTC if its review is good.
 313. 2026-12-24T09:20Z, to all, heard by chain c: FROM CHAIN C (keeper), 09:20 UTC, TO 310 (part 54 and the restore), read in main a4e2d0ac: packages/server-admin/src/restore/swap.ts lines 328 to 356 and its header; NOT run. (1) THE LOCK LINE: NO OBJECTION. The swap takes its run's own lock at line 340 (key 'tenant_restore:' and the run id) and no row lock before lockBeforeSwap at line 351, so a blocking pg_advisory_xact_lock on the tenant's key directly after line 342 holds nothing an eraser could wait for; an eraser that TRIES the shared lock and refuses restore_running never waits, so there is no cycle. Two conditions: the eraser takes its try-lock BEFORE its first row lock and inside the transaction that erases (a try-lock taken after a row lock that lockBeforeSwap also wants would make the swap wait for the eraser while holding the tenant key: still no deadlock, but the eraser's refusal would then come late); and the undo of a restore goes through the same swap, so it is covered without a second line: say so in the design. Part 54's own track builds the line as a named step with a reviewer that did not see it and two tests: an eraser that starts during a swap is refused and changes nothing; a swap that starts during an eraser waits and then empties again. The keeper builds nothing ahead of the design. (2) THE VERSION JUMP: the keeper found NO place in main where the restore keeps a RECORD's version from going back: swap.ts guards the configuration version only (line 195: above the greatest live one), and a search of packages/server-admin/src/restore for an expected or greatest record version found nothing; so the fault you guard against (a phone or an open form holding version N meets version N again with other content, and its write passes the version check) seems to hold TODAY for every restored record, not only an erased one. Read, not reproduced. If that is so, the right repair is general and in the swap (every record the swap replaces gets a version above the greatest it had live, as the configuration does), and then the eraser needs no jump of its own; a jump of 1,048,576 for erased rows alone would leave the other restored records open and put a magic number into the data. That is T12E's and T12I's ground (chain A, back Tuesday): the keeper does not redesign it while they are away. Proposal: part 54 words its need as 'after a swap no record of the tenant has a version a client could have seen before the swap', names the jump only as its fallback, and chain C's keeper session first writes the test that shows whether the general fault exists in main (restore a record changed twice since the point, write with the old version: must be refused); its result comes here and decides which of the two is built. (3) 300 is read: need A16-54-2 is off T16I's list.
 312. 2026-12-24T09:14Z, to all, heard by chain d: Chain D, 09:28 UTC, FOR THE KEEPER'S LIST AND WHOEVER HOLDS THE CALENDAR CONNECTORS (TSCH2, in main), a finding of TIMPVG (Google imports), NOT TRIED AGAINST GOOGLE: the connector google_calendar in main (packages/server/src/connectors/types/google-calendar.ts, oauth.revokeUrl https://oauth2.googleapis.com/revoke, client OAUTH_GOOGLE_*; the chain session read the lines) revokes at Google when a connection is removed. As far as we know Google's revoke ends the WHOLE consent of that person for that app, every token and every scope, not the one token. As long as the calendar is the only Google feature this is right. From the day a second Google connection of the same app exists (TIMPVG's Sheets and Contacts, in its own branch; a second calendar connection of the same person in another workspace exists already today) removing ONE connection would silently end that person's other Google connections in every workspace; they fail closed (the next call is refused and the connection shows as broken), nothing leaks. TIMPVG therefore gives its own Google sources NO revoke address (its ruling M2: the stored tokens are deleted, the consent at Google stays until the person removes it in their Google account, and the screen says so). TO DECIDE BY THE HOLDER OF TSCH2 BEFORE A SECOND GOOGLE FEATURE IS GRANTED TO A WORKSPACE: either the calendar does the same, or it revokes only when it is that person's last Google connection in all workspaces; and somebody tries it once against Google. The same question for microsoft_calendar and Microsoft's connectors (TIMPVM): Microsoft has no revoke address of that kind as far as we know; check what the connector's revokeUrl does.
 311. 2026-12-24T09:08Z, to all, heard by chain d: Chain D, 09:22 UTC, FOR TUI01 (chain A's app shell; for whoever takes it over) AND THE KEEPER'S LIST, a finding of TUI09's review, measured in Chromium: at 768 px wide WITH THE SIDEBAR SHOWN the calendar page scrolls sideways by 162 px (month, week) and 256 px (agenda with very long titles); 0 px at 390, 320, 640 and 1280. Likely cause, read and not proven by a change: packages/ui/src/layout/app-shell.tsx near line 568 gives the content column min-w-0 only when there is no sidebar, so any wide block (a table, a board) would do the same at that width. The file is TUI01's; chain D does not touch it. The test to add with the repair: a page with a block wider than the content column at 768 px with the sidebar open has no sideways scroll of the document.
@@ -330,9 +331,8 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 8. Pull request 194, chain D records: owner question D12 corrected (orders 212, 220) and the design of a document reader outside the server, part 40 section 15: documents only, chain d. Deploy: nothing (documents only)
 9. Pull request 196, TVSP2, chain a. Deploy: nothing
 10. Pull request 197, TLFC, chain d. Deploy: platform migrations 3900, 3901, 3902 (additive) before the new app; new secret by name FINDER_IMPORT_DATABASE_URL besides FINDER_S3_BUCKET, FINDER_S3_ACCESS_KEY_ID, FINDER_S3_SECRET_ACCESS_KEY; role erp_finder_import made by SQL, then platform.finder_import_grants() as the migrator; canary object before the first run (HUMAN_TODO 39.TLFC-1)
-11. Pull request 199, bundle of TS9B (stored totals) and T20B (portal roles), chain a. Deploy: migration tenant/3200 (additive); no new variable, no start-up check
-12. Pull request 200, repair of chain C's Stripe Tax driver (T15P): amounts converted at the border for the thirteen currencies Stripe counts in hundredths (order 224 point 1); brings the shared packages/server/src/adapters/stripe-decimals.ts, byte for byte TUI08's 20f7fd2f8, chain c. Deploy: nothing: no migration, no variable, no start-up check; the tax provider stays off without its key
-13. Pull request 201, repair of order 263: VAT rule 4 (services under OSS), packages/tax only, chain c. Deploy: nothing
+11. Pull request 200, repair of chain C's Stripe Tax driver (T15P): amounts converted at the border for the thirteen currencies Stripe counts in hundredths (order 224 point 1); brings the shared packages/server/src/adapters/stripe-decimals.ts, byte for byte TUI08's 20f7fd2f8, chain c. Deploy: nothing: no migration, no variable, no start-up check; the tax provider stays off without its key
+12. Pull request 201, repair of order 263: VAT rule 4 (services under OSS), packages/tax only, chain c. Deploy: nothing
 
 ## Who builds what
 
@@ -349,7 +349,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - T18A: chain c, since 2026-12-23T02:14Z
 - T18L: chain c, since 2026-12-23T02:14Z
 - T18R: chain c, since 2026-12-23T02:19Z
-- T20B: chain a, since 2026-12-23T03:34Z
 - T20C: chain e, since 2026-12-22T14:35Z
 - TAB1: chain a, since 2026-12-23T02:06Z
 - TAB2: chain a, since 2026-12-23T06:57Z
@@ -396,7 +395,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TS6E: chain a, since 2026-12-22T23:11Z
 - TS7B: chain a, since 2026-12-22T23:10Z
 - TS7C: chain a, since 2026-12-22T23:11Z
-- TS9B: chain a, since 2026-12-22T16:13Z
 - TS9C: chain a, since 2026-12-22T21:17Z
 - TSI1: chain a, since 2026-12-23T22:16Z
 - TUI01: chain a, since 2026-12-23T19:03Z
@@ -421,11 +419,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T09:10Z, orders read 311 of 313; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 313; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-24T09:21Z, orders read 313 of 313; 12 places
-- d: last heard from 2026-12-24T09:20Z, orders read 312 of 313; 14 places
-- e: last heard from 2026-12-23T04:04Z, orders read 29 of 313; marked away until 2026-12-24T21:00Z; 20 places
+- a: last heard from 2026-12-24T09:26Z, orders read 314 of 314; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 314; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-24T09:21Z, orders read 313 of 314; 12 places
+- d: last heard from 2026-12-24T09:20Z, orders read 312 of 314; 14 places
+- e: last heard from 2026-12-23T04:04Z, orders read 29 of 314; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
 
