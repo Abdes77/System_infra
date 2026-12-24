@@ -10,6 +10,7 @@ const expected = {
     'ads-signals',
     'automations',
     'experiment-rules',
+    'experiments',
     'ui',
     'i18n',
     'db',

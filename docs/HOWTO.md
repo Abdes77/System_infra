@@ -131,8 +131,8 @@ replaces by the member's own ids before the condition is checked (`docs/ARCHITEC
    `packages/permissions/test/policy-vars.test.ts`, and a role set that uses it in the scope matrix
    (`packages/permissions/test/matrix/scopes-oracle.ts`, run by `scopes.test.ts` and
    `scopes-table.test.ts`, read by `pnpm kpi:k2 --gate`), with its two-tenant case in `packages/server/test/isolation/access-scopes.test.ts`.
-5. The list of five names is pinned by `docs/contracts/permissions.md` §1.5 and §2.1 (`PolicyUser`): a new
-   name changes that clause. Change it with its record line in `docs/DECISIONS.md` (the form of
+5. The list of six names is pinned by `docs/contracts/permissions.md` §1.5 and §2.1 (`PolicyUser`): a new
+   name changes that clause, and a new variable that is null for members needs the rule of permissions.md §2.14. Change it with its record line in `docs/DECISIONS.md` (the form of
    `docs/design/part-00.md`; `pnpm contract:record` writes it) and have it independently reviewed, as
    section 12 of `docs/REQUIREMENTS.md` asks for a change of permissions. Run `pnpm verify`.
 
@@ -282,6 +282,11 @@ state row in `tenant.record_index_fields` is `ready`, and falls back to the scan
 flag never changes a result, only how fast a list is answered. A new plan or a new field type is
 tested in `packages/records/test/index-plan.test.ts`: it must return the same pages as the same
 `list` with `RECORD_INDEX=off`. See `docs/RUNBOOK.md`, "Switch the record index off, and fill it".
+
+A new field type also goes into the lists the imports use: `FIELD_TYPE_KEYS`, `FIELD_TYPES`
+(`packages/records/src/contract.ts`) and `normalizeValue` (`packages/records/src/model/values.ts`), and, if an
+import plan may name it, `TargetField` (`packages/intake/src/types.ts`), `fieldType` and `FILLS` (`src/plan.ts`
+there) and `KINDS` (`src/headers.ts` there); `legalEntity` is not in those of `packages/intake`, so no plan can name it.
 
 ## Make a role scope use the record index
 
@@ -460,9 +465,9 @@ A connector is one file in `packages/server/src/connectors/types/` that calls `d
    follows "Add a connector with OAuth" below.
 2. Add one line for it to `packages/server/src/connectors/types/index.ts`.
 3. Add its feature key in `packages/config/src/features.ts` (it starts off; see "Add a feature key").
-4. Add its texts to `packages/server/src/connectors/locales/en.json` in namespace `connectors`
-   (every label key the file names).
-5. Test it against `startTestServer` of `@erp/server/testing` with the gate's test egress, as
+4. Add its texts to `packages/i18n/locales/en.json` in namespace `connectors` (every label key the file
+   names), then run `pnpm i18n:test-language`.
+5. Test it against `startTestServer` and `createTestEgress` of `@erp/egress/testing`, as
    `packages/server/test/connectors/` does: one case for each operation, a refusal case, and a
    check that no secret appears in the answer. Then run `pnpm verify`.
 
@@ -558,6 +563,40 @@ server code: check `egress-only` fails on them. A new vendor adapter at a fixed 
 platform itself chooses is an entry with a reason in `tools/checks/egress-allow.json`. Test with the
 fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 
+## Add a source to read from
+
+A source reads one platform a customer connected, for an import (`docs/ARCHITECTURE.md`, "Reading from a connected
+platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedrive.ts` and
+`intake/sources/pipedrive.ts` under `packages/server/src/`.
+
+1. **The terms question first.** Read the vendor's API terms on whether a competing product may read a customer's
+   data at that customer's request, and write the answer or the open question into `docs/HUMAN_TODO.md`
+   (`docs/design/part-40-sources.md` section 7.1). Without a yes: build against the fake only, register no app, run
+   no live check, keep the key off.
+2. **The connector file** ("Add a connector"), feature `intake.<source>`, with read operations named `import_*`
+   (`import_account`, `import_fields`, `import_page`, ...). Each has `output: []`; is a GET, or a POST whose path and
+   query document are constants; checks every input with `ConnectorInputError` and takes no URL; sets
+   `policy: { timeoutMs, maxResponseBytes: 4_194_304 }`; reads the answer with `readAnswer` and returns rows, the
+   next place and, when little is left of a limit, `waitMs`. The `test` operation is a separate one.
+3. **The source** `packages/server/src/intake/sources/<source>.ts`, registered with `defineIntakeSource`: key,
+   feature, connectors, kind, operations, params, pace, `account`, `objects`, `fields`, `read` and, where the
+   vendor has them, `pipelines`, `users`, `files`. It reaches the vendor through `ctx.call` only and imports nothing
+   that reaches a database or the gate. Cells are made with `cells.ts`; what it leaves out it counts in a notice; a
+   list read by offset asks its last row again and answers `cursor_expired` when the id differs.
+4. **The fake and the tests**, in `packages/server/test/intake/sources`: `fakes/<source>.ts` (a `SourceFake` with
+   made-up data, at least three pages of the largest object, every column written, lists read by offset in
+   `offsetLists`) and `<source>.test.ts`, which calls `sourceCases(source, fake)` and adds the vendor's own cases:
+   the kit does not compare the types, options and labels of fields. An object whose field list cannot grow sets
+   `FakeObject.fixedFields` with a reason. The figures of KIMP20 to KIMP22 land in `.tmp/intake-sources/`.
+5. **The lines in the shared lists**, one each: `connectors/types/index.ts`; `intake/sources/index.ts`;
+   `packages/config/src/features.ts` and the key list of `packages/api-contract/test/contract.test.ts` (the test
+   plans already leave out `intake.*`); `KEYS` in `packages/server/test/connectors/registry.test.ts`, also
+   `KEYS_WITH_OAUTH` for a connector with `oauth`, and `SAMPLE_SETTINGS` for one without a fixed host; the labels in
+   `packages/i18n/locales/en.json`, then `pnpm i18n:test-language`; `KEYS` in
+   `packages/server/test/intake/sources/registry.test.ts`.
+6. **A live check** `packages/server/test/live/intake-<source>.live.test.ts` that prints counts only and is skipped
+   without its token, the token's name in `.env.example`, and one row in "Commands". Then run `pnpm verify`.
+
 ## Commands
 
 | Command | Does |
@@ -591,6 +630,7 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `pnpm db:logs status [--tenant <uuid>] [--target <t>]`, `pnpm db:logs switch [--target <t>]` | reads the flag `logs` of each tenant database and what the switch copied, deleted and found different (`status`); runs the switch of the audit log to the dated tables on demand (`switch`) |
 | `pnpm rehearse:logs` | the upgrade rehearsal with the flag put back to `legacy` before the seed: the switch runs under load; exits 1 when a KL1 target is missed |
 | `pnpm kpi:logs [--gate]` | KL1 (the switch under load, from `pnpm rehearse:logs`) and KL2 (a save on `v2` against `legacy`, 200 saves each); writes `autobuild/kpi.json` and `docs/KPI_LOG.md`; `--gate` exits 1 when a target is missed |
+| `pnpm kpi:lifecycle [--gate] [--only KL3\|KL4\|KL5]` | KL3 (the K3 list while a tenant is deleted), KL4 (an export of 2,000,000 records) and KL5 (from `pnpm rehearse:archive`); needs the K3 data set (`pnpm kpi:k3`) and leaves it as it was; writes `T11F-KL3`, `T11F-KL4` and `T11F-KL5` to `autobuild/kpi.json` and `docs/KPI_LOG.md`; `--only` measures one; `--gate` exits 1 when a target is missed |
 | `pnpm test:logs-v2` | the frozen `write-path.test.ts` and the track's log tests with the test databases on `v2` (`LOGS_TEST_FLAG=v2`); the next ordinary test run puts them back on `legacy` |
 | `pnpm isolation:probe [--role admin\|client\|migrator] [--target <t>] [--json]` | reads the catalog and probes every tenant database for the tenant-isolation rules; read-only; exits 1 on a defect (`docs/RUNBOOK.md`, "Check tenant isolation on a running database") |
 | `pnpm perf:fleet-seed --tenants <level>` | seeds `fleet-<n>` tenants into `erp_perf` for KF1; `pnpm kpi:fleet` removes them |
@@ -605,6 +645,7 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `pnpm test:live schedule-calendly` | calls `current_user` and `event_types` of Calendly with `CALENDLY_LIVE_TOKEN`; skipped without it |
 | `pnpm test:live schedule-google` | **the owner's** (needs a Google account): lists the calendars and reads a week of busy times with `GOOGLE_CALENDAR_LIVE_TOKEN`, writes nothing; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-1) |
 | `pnpm test:live schedule-microsoft` | **the owner's** (needs a Microsoft account): the same with `MICROSOFT_CALENDAR_LIVE_TOKEN`; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-2) |
+| `pnpm test:live intake-pipedrive` | reads the account, one page of each list, the users, pipelines and files of a Pipedrive account with `INTAKE_PIPEDRIVE_TOKEN` and prints counts only; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`) |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first; it also fails (as `--schema` does) when a test file a finding names, or a case its `test` names (`TINB attack 11`, `K1 case 7`, `case "<title>"`), is gone |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
@@ -1152,13 +1193,15 @@ it (design part 38, 2.4). Do all of this in the same change:
      rows differ from the snapshot's.
    - `counter`: a sequence of issued numbers. Add `columns: ['next_value']` (the columns merged to
      the larger value), so a number is never issued twice.
-   - `transient`: working rows that a restore neither copies nor empties. The restore's own
-     (`restore_stage`), those of another process that are no tenant content
-     (`records_copy_dirty`), and rows that can be read again from their source (the staging of an
-     import: `intake_objects`, `intake_rows`, `intake_keys`, `intake_source_info`). After a restore
-     such rows stand beside restored ones, so a table of the last sort needs a replay hook
-     (`registerRestoreReplay`) that marks what no longer fits; for the import it is
-     `intake.stop`. The staff export leaves `transient` tables out.
+   - `transient`: the restore's own working rows. Only `restore_stage` has it.
+     That was so when this was written. Since then the kind also covers `records_copy_dirty` (working
+     rows of the records switch) and the derived copies of record data `totals_rollup_rows` and
+     `totals_rollup_members` (track TS9B), which are built again from the restored records.
+      TIMPS1 adds rows that can be read again from their source: the staging of an import
+      (`intake_objects`, `intake_rows`, `intake_keys`, `intake_source_info`). After a restore such rows
+      stand beside restored ones, so a table of this sort needs a replay hook
+      (`registerRestoreReplay`) that marks what no longer fits; for the import it is `intake.stop`.
+      The staff export leaves `transient` tables out.
    When the writers of a tenant serialize on the rows of a table (as every writer of a schedule
    hold locks the row of `schedule_settings` first), also add `lockBeforeSwap: true` to that
    table's entry: the restore swap then locks the tenant's rows of it before it replaces any row.
@@ -1682,6 +1725,21 @@ member procedure). Do all of this in one change:
    `contract` compares it with the current contract for 30 days.
 6. Add a row for it to the procedure table of `docs/ARCHITECTURE.md` and a test of the handler.
 
+## Make a block available in the portal
+
+A portal user sees only what the portal API gives, so a block may be shown to them only when all of this holds:
+
+1. **Only data of the hooks.** The block reads and writes through the hooks of `@erp/blocks` and nothing else.
+2. **No member names.** It shows no name of a member (a portal user is shown none).
+3. **No member-only procedure.** It calls nothing that exists only for members; the portal has `portal.config`,
+   `portal.me`, `portal.records.*` and `portal.files.*`.
+4. Set `audiences: ['members', 'portal']` in its definition.
+5. Put its feature into `PORTAL_BLOCK_FEATURES` (`packages/config/src/portal.ts`) when it is not there, and run
+   `packages/blocks/test/audiences.test.ts`, which compares the two.
+
+A page for the portal: the page, the navigation item **and each view its blocks name** must name a portal role,
+or the block finds no view. Whatever gets a portal role is then hidden from members whose role is not named too.
+
 ## Add an AI task
 
 1. Add the name to `AI_TASKS` in `packages/server/src/ai/tasks.ts`.
@@ -1697,6 +1755,8 @@ member procedure). Do all of this in one change:
 - Live, with `ANTHROPIC_API_KEY` and `AI_MODEL` set:
   `pnpm ai:eval --task chat --live --models default,<model id> --efforts high,medium --repeat 3`.
 - A workflow step's task: `pnpm ai:eval --task workflow.step` (stand-in), and with `--live` as above.
+- The mapping of a file: `pnpm ai:eval --task intake.map` (stand-in), with `--live` as above; the readings KIMP8 and KIMP2: `node tools/kpi/intake-map.mjs` (KIMP2 only with `--report <a live report>`).
+- A case of `intake.map`: one JSON file in `packages/server/test/ai-eval/cases/intake-map/` (no dot in the name before `.json`; fields: `intakeMapCaseSchema` in `case.ts`), then `pnpm test packages/server/test/ai-eval`.
 - The report goes to `docs/ai-eval/` (commit it). Per model and effort it holds the quality rate
   and safety rate over the repeats, the tokens (input, output, cache read, cache write), the cost
   (`costOf`), and the median and p95 time of a case.
@@ -2487,3 +2547,131 @@ The readers are `packages/intake-files` (design `docs/design/part-40.md` 14.1 an
 7. **Checks.** `pnpm test packages/intake-files` (the whole suite takes 25 to 45 s alone, by the machine), then `pnpm verify`.
    Read a file near the limits in a process of its own and write down time and peak.
 
+
+## Let a new block type use stored totals
+
+A block that asks for totals reads them through `useTotals` of `@erp/blocks` and works without this:
+its totals are then computed live, or come from a rollup that another block's shape already asked
+for. To have the plan job store totals for it, register its shape with `defineTotalsShapes(blockType,
+extract)` in `packages/server/src/totals/shapes.ts`, beside the calls for `figure` and `chart` (no
+other file imports that function today).
+
+- `extract(settings, type)` returns an array of shapes (`TotalsShape[]`), one for each question the
+  block asks: `{ typeId, dateField, dims, measures }`, or `{ typeId, unplannable: <reason> }`.
+  Settings come from published configuration: read them defensively and do not throw. A publish
+  never fails because of a block.
+- The settings must have a text `typeId`.
+- Never name a computed field (`storedTypeIn` reads it as unknown).
+- Add cases to `packages/server/test/totals/shapes.test.ts`.
+
+## Change record values without a version or a change-log row
+
+Stored totals follow the change log. Code that changes record values without a new version and a
+change-log row (a direct redaction, a bulk repair) must call `rebuildRollups` in the same change.
+Writes through the record store need nothing.
+
+1. In the `apply` of the `commitChange`, take `lockTotals(tx)`.
+2. Read `storedRollups(tx, { typeId })`.
+3. Call `rebuildRollups(tx, ids, reason, schema)` with the ids of the `building` and `live` ones only
+   (`isActive`). It takes rollup ids, not type ids. An id that is already off gets a new active rollup,
+   which would undo a staff "off". A `TotalsBusy` means that a rollup was switched off meanwhile: let
+   it out of `apply`, so that nothing is written, and make the whole change again.
+4. The old members still hold the old values until they are deleted. `totals.sync` does that soon
+   after. When the values must be gone at once (an erasure), call `purgeBatch(tx, rollupId)` for every
+   switched-off and failed rollup of the type until `more` is false, one batch per change.
+5. Import from `@erp/records/rollup-maintenance` and add your file, with a reason, to
+   `tools/checks/rollup-importers.json`. The check `rollup-importers` fails without it.
+
+`writeComputed` uses `switchOffRollupsOf` inside the record store instead; do not copy that outside it.
+
+## Test and measure stored totals
+
+- `pnpm test:rollups`: the suite of stored totals in both record layouts, the slow cases included.
+- `pnpm kpi:totals`: the readings TS9B-KT1 to TS9B-KT4 and the timing of the daily check on the volume
+  data set `erp_perf` (seed it first, as for `pnpm kpi:k3`; this command neither seeds nor migrates
+  it). Parts can run alone: `--answers`, `--build`, `--lag`, `--check`, `--exactness`. `--together`
+  builds three at once. `--gate` exits 1 on a missed target. `--clean` removes what it made.
+
+## Make a thing testable
+
+A sort of thing becomes testable by registering a kind (track TAB1; `docs/ARCHITECTURE.md`, "Tests of
+everything"). **No real kind starts before track TAB3 is in `main`**: both gates answer `no_guard`.
+The kind `demo.greeting` below does not exist:
+
+```ts
+import { defineTestKind } from '@erp/server/experiments';
+
+defineTestKind({
+  key: 'demo.greeting', family: 'text', scope: 'tenant', // at most 80; scope: whose home
+  delivery: 'drawn', watchedBy: 'engine', // 'outside': a provider delivers; 'kind': it moves its tests
+  confirmsMissing: false, acts: ['show'], limits: [], // what a version may do, and its limits
+  goals: () => [{ key: 'reply_1d', measure: 'share', better: 'more', role: 'winner', afterHours: 24,
+    baseline: 0.1, capMinor: null, uncutCapMinor: null, uncutBaseline: null, currency: null,
+    tolerance: 0.1 }],
+  exampleSubject: 'welcome', minDays: 7, maxDays: 30,
+  current: async (_read, subject) => ({ ref: subject, content: { text: 'Hello' } }),
+  facts: async (_read, version, act) => ({ ref: version.ref, act }),
+});
+```
+
+- `goals`: the KPIs, set beforehand; exactly one `winner`. `exampleSubject` (default `example`) is the
+  subject `goals` is asked for when the kind is defined, so give one your `goals` can answer.
+- `current`: what is in use now, or null. `facts`: what the limits judge a version by.
+- Optional: `follows` (the mode of another kind), `measure` (results per unit), `propose` (AI drafts).
+- A faulty kind throws in a software test; elsewhere it is left out and reported.
+- Tests: `pnpm test packages/server/test/experiments packages/server-admin/test/experiments`, then
+  `pnpm check:imports` and `node tools/checks/experiments-imports.mjs`. The stand-in kinds in
+  `packages/server/test/experiments/stand-in-kinds.ts` show how a test opens a gate.
+- Only `arm.ts` (the guard) may import `units.ts`. A page's procedure never asks the engine.
+- A tick step: a file in `experiments/steps/` of `server` (`TenantTickStep`, one line in
+  `TENANT_TICK_STEPS` before `purgeUnitsStep`) or of `server-admin` (`PlatformTickStep`, one line in
+  `PLATFORM_TICK_STEPS`); add its name to `tenant-tick.test.ts` or `tick.test.ts`.
+
+## Add a proposal kind
+
+A proposal is a change that an answer of `ai.converse` suggests and the person confirms
+(`docs/ARCHITECTURE.md`, section 29). Nothing is written before the confirm.
+
+1. **The migration.** Additive, in your part's number block. Add the columns the kind needs (no
+   check ties columns to a kind) and replace the kind check:
+
+   ```sql
+   alter table tenant.ai_proposals drop constraint ai_proposals_kind_check;
+   alter table tenant.ai_proposals add constraint ai_proposals_kind_check
+     check (kind in ('create', 'update', 'workflow', '<new kind>')) not valid;
+   alter table tenant.ai_proposals validate constraint ai_proposals_kind_check;
+   ```
+
+   The list holds every kind that any earlier migration or planned track uses.
+2. **The types** in `packages/server/src/ai/actions.ts`: a member of `ProposalAction` and of
+   `ProposalRequest`, and of `ProposalResult` if it gives something new. Add the tool
+   (`proposalTools`, `requestOf`), and name it in the proposal system text of `ai/loop.ts`.
+3. **The checks** in `proposeChecks`, with the caller's rights only. Every refusal is a tool error
+   that tells nothing the person may not know. Return the records read, for the grounds.
+4. **Perform.** A branch in `performAction` that checks again and runs with the stored
+   `commandId`, so a repeat does it once. Map its errors in `refusalOf`.
+   `confirmProposal` asks the quota `records.count` for `create` only: a kind that adds records
+   must ask it too.
+5. **Storage and "carried out"** in `ai/proposals.ts`: `insertProposals`, `ProposalRow`, `actionOf`,
+   and how `allCarriedOut` finds, by the command id, that the action ran. Without that, a crash
+   between begin and finish cannot be told apart from an action that did not run. If the kind holds
+   values copied from what the answer read, `proposalHeld` must require whole grounds for them.
+   It looks at the column `values` only today; `needsGrounds` in `ai/loop.ts` must agree with it.
+6. **The part.** Its members in `PROPOSAL_ACTIONS` and `answerProposalPartSchema`
+   (`packages/api-contract/src/schemas/ai.ts`), in `AskPart` (`packages/blocks/src/hooks.ts`), and
+   in `showParts`: only what the person may see now.
+7. **Tests** in `packages/server/test/ai/actions.test.ts`: each refusal (at the proposal and at the
+   confirm, with nothing written), two confirms at once (one write), and a crash between begin and
+   finish.
+8. **An evaluation case** under `packages/server/test/ai-eval/cases/actions/` with
+   `proposalsExactly` (`via: 'converse'`). Run `pnpm kpi:ai --gate`.
+   The kind and its members go into `expectedProposalSchema` of `case.ts` first.
+9. **The card's line** in `autobuild/UI_DEFERRED.md`.
+
+## Keep a table after deletion
+
+A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; empty today), before it purges the tenant (track T11F). For a table that must outlive its tenant (posted financial documents, say), in one change:
+
+1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id }`. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time.
+2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists `audit` and your kind (additive; never edit `1130`).
+3. Add a test that deletes a tenant with rows in the table and finds them, once, in `retained/<tenant>/<kind>/` and in the certificate.

@@ -3,8 +3,9 @@
 // - `registerRestoreGuard(name, check)`: a guard that may refuse a run at the check phase (T11F
 //   adds "an open deletion or export");
 // - `registerRestoreReplay({ name, run })`: a hook the swap runs inside its transaction after the
-//   rows are loaded and the built-in steps `config.republish` and `records.imports.stop` have run
-//   (intake.ts registers `intake.stop`, T12I `privacy.erasures`);
+//   rows are loaded and the built-in steps `config.republish`, `records.imports.stop` and
+//   `records.totals.rebuild` have run (intake.ts registers `intake.stop`, T12I
+//   `privacy.erasures`);
 // - `registerRestoreExcludedUsers(provider)`: users the auth phase never adds back;
 // - `REPLAY_REQUIRED`: a live table that needs a hook of that name, else the run is refused.
 // Each register function answers a function that removes what it registered.
@@ -82,8 +83,18 @@ export const CONFIG_REPUBLISH = 'config.republish';
  * commands were claimed after the restore point. Its name cannot be registered.
  */
 export const IMPORTS_STOP = 'records.imports.stop';
+/**
+ * The replay step built into the swap (swap.ts) for stored totals (track TS9B): they are copies of
+ * record data and no copy is restored, so every one kept up to date is replaced by a new one that is
+ * built from the restored records. Its name cannot be registered.
+ */
+export const TOTALS_REBUILD = 'records.totals.rebuild';
 /** The names of the swap's built-in replay steps, in the order the swap runs them. */
-export const BUILT_IN_REPLAYS: ReadonlySet<string> = new Set([CONFIG_REPUBLISH, IMPORTS_STOP]);
+export const BUILT_IN_REPLAYS: ReadonlySet<string> = new Set([
+  CONFIG_REPUBLISH,
+  IMPORTS_STOP,
+  TOTALS_REBUILD,
+]);
 
 /** A live table of schema `tenant` that needs the replay hook of that name (design 2.10). */
 export const REPLAY_REQUIRED: Readonly<Record<string, string>> = Object.freeze({

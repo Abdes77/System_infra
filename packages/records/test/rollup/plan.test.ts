@@ -482,6 +482,36 @@ describe('planRollups step 7: the diff', () => {
     expect(p).toEqual({ keep: [], create: [c], unneeded: [] });
   });
 
+  // TS9BS16: a row staff switched off stays until its data is deleted, also beside a newer rollup.
+  it('of the switched-off rollups of a definition the one made last decides, in whatever order they are given', () => {
+    const id = (n: number) => `0190e000-0000-7000-8000-0000000ee0${n}`;
+    const byStaff = existing(a, 'disabled', 'plan', 'staff', id(1));
+    const unused = existing(a, 'disabled', 'plan', 'unused', id(2));
+    const rebuilt = existing(a, 'disabled', 'plan', 'rebuild', id(3));
+    // Switched off by staff, switched on again, and that newer one went away as unused: planned.
+    for (const rows of [
+      [byStaff, unused],
+      [unused, byStaff],
+      [byStaff, unused, rebuilt],
+    ]) {
+      expect(plan({ shapes: [shape(T1, D(T1, 1))], existing: rows }).create).toEqual([a]);
+    }
+    // Staff's "off", bad data and no saving count when they are the last word.
+    for (const [state, reason] of [
+      ['disabled', 'staff'],
+      ['disabled', 'no_saving'],
+      ['failed', 'data'],
+    ] as const) {
+      const last = existing(a, state, 'plan', reason, id(4));
+      for (const rows of [
+        [unused, last],
+        [last, unused],
+      ]) {
+        expect(plan({ shapes: [shape(T1, D(T1, 1))], existing: rows }).create).toEqual([]);
+      }
+    }
+  });
+
   it('a definition never created again leaves its place to the next', () => {
     const sets = fourSets(T1).slice(0, 9);
     const all = sets.map((dims, i) => ({ dims, n: 9 - i }));
@@ -519,6 +549,73 @@ describe('planRollups step 7: the diff', () => {
     const stale = existing({ ...a, defHash: 'f'.repeat(64) }, 'live');
     const p = plan({ shapes: [shape(T1, D(T1, 1))], existing: [stale] });
     expect(p).toEqual({ keep: [], create: [a], unneeded: [stale.id] });
+  });
+});
+
+// ---------- computed fields and failed definitions ----------
+
+describe('planRollups: computed fields are never stored', () => {
+  /** T1 while the fields of `ids` have a formula. */
+  const computedType = (...ids: string[]): RecordTypeDef => ({
+    ...T1,
+    fields: T1.fields.map((f) => (ids.includes(f.id) ? { ...f, computed: { formula: '1' } } : f)),
+  });
+  const full = shape(T1, D(T1, 1), M(T1, 1), F(T1, 'day'));
+
+  it.each([
+    ['dimension', F(T1, 'd1')],
+    ['measured field', F(T1, 'm1')],
+    ['date field', F(T1, 'day')],
+  ])('computed-refused: a shape with a computed %s is not planned', (_name, ref) => {
+    expect(plan({ shapes: [full] }).create).toHaveLength(1);
+    const p = plan({ types: [computedType(ref)], shapes: [full, shape(T1, D(T1, 2))] });
+    expect(p.create.map((c) => c.dims)).toEqual([D(T1, 2)]);
+  });
+
+  it('computed-refused: a read rule on a computed field is unmappable and adds no scope field', () => {
+    const type = computedType(F(T1, 'd2'), F(T1, 'day'));
+    const set = allow(expr(eq(F(T1, 'd2'), { value: 'x' })));
+    const range = allow(
+      expr({ op: 'gte', left: { field: F(T1, 'day') }, right: { var: 'today' } }),
+    );
+    expect(scopeFieldsOf(set, T1)).toEqual([F(T1, 'd2')]);
+    expect(scopeFieldsOf(set, type)).toBe('unmappable');
+    expect(scopeFieldsOf(range, T1)).toEqual([]);
+    expect(scopeFieldsOf(range, type)).toBe('unmappable');
+    const roles = [role(1, { [T1.id]: set }), role(2, { [T1.id]: range })];
+    const p = plan({ types: [type], shapes: [shape(T1, D(T1, 1))], roles });
+    expect(dimsOf(p)).toEqual([D(T1, 1)]);
+  });
+});
+
+describe('planRollups: a definition that failed on bad data', () => {
+  const failed = def(T1, D(T1, 1), M(T1, 1));
+
+  it('plan-failed: is not created again, by either source', () => {
+    for (const source of ['plan', 'staff'] as const) {
+      const p = plan({
+        shapes: [shape(T1, D(T1, 1), M(T1, 1))],
+        existing: [existing(failed, 'failed', source, 'data')],
+      });
+      expect(p).toEqual({ keep: [], create: [], unneeded: [] });
+    }
+  });
+
+  it('plan-failed: with another measured field it is another definition, and is created', () => {
+    const p = plan({
+      shapes: [shape(T1, D(T1, 1), M(T1, 1, 2))],
+      existing: [existing(failed, 'failed', 'plan', 'data')],
+    });
+    expect(p.create).toEqual([def(T1, D(T1, 1), M(T1, 1, 2))]);
+  });
+
+  it('plan-failed: a definition staff built again is kept', () => {
+    const rebuilt = existing(failed, 'live', 'staff');
+    const p = plan({
+      shapes: [shape(T1, D(T1, 1), M(T1, 1))],
+      existing: [existing(failed, 'failed', 'plan', 'data'), rebuilt],
+    });
+    expect(p).toEqual({ keep: [rebuilt.id], create: [], unneeded: [] });
   });
 });
 

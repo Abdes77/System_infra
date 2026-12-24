@@ -11,9 +11,10 @@
  * - `counter`: the snapshot's rows are loaded, then every column in `columns` is merged to the
  *   larger of live and snapshot;
  * - `guard`: as `restore`, but the run is refused when the live rows differ from the snapshot's;
- * - `transient`: neither copied nor emptied, the live rows stay where they are: the run's own
- *   working rows, and working rows that can be read again from their source. A table of the second
- *   sort needs a replay hook that marks what no longer fits the restored rows.
+ * - `transient`: neither copied nor exported, and never emptied: the live rows stay where they are.
+ *   The run's own working rows, rows derived from the records that are built again after the run,
+ *   and working rows that can be read again from their source. A table of the last sort needs a
+ *   replay hook that marks what no longer fits the restored rows.
  */
 export type RestoreKind = 'restore' | 'keep' | 'counter' | 'guard' | 'transient';
 
@@ -138,6 +139,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // expired); the ones that stay are closed or withheld again at read by the digest and the grounds.
   ai_conversations: { restore: 'keep' },
   ai_messages: { restore: 'keep' },
+  // T13B: a restore must not bring back a proposal of a removed conversation, and a confirmed one
+  // says what happened.
+  ai_proposals: { restore: 'keep' },
   // T12E: sign-in by company and the directory feed. Connections, secrets, identity links, link
   // codes, replay protection, feed tokens and the directory's own copy are security settings and
   // personal data: a restore must neither weaken nor rewind them.
@@ -187,6 +191,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // TAB1: a test with real visitors or cases and who saw which version are a record of what
+  // happened outside; rewound, a unit would be drawn anew and see another version.
+  experiments: { restore: 'keep' },
+  experiment_units: { restore: 'keep' },
+  experiment_events: { restore: 'keep' },
   // TAS9: what the assistant read from a user's file, kept for one day. It may hold personal data,
   // so it is never rewound; a row whose file is gone is reached by nobody and swept.
   assistant_files: { restore: 'keep' },
@@ -199,6 +208,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // delivery is evidence of a call made outside the database. Never rewound.
   webhook_endpoints: { restore: 'keep' },
   webhook_deliveries: { restore: 'keep' },
+  // TS9B: the definitions of stored totals and their state; a decision of staff is not rewound.
+  totals_rollups: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // TIMPS1: a customer's move into the workspace. Projects, runs and uploaded files go back
@@ -231,6 +242,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   intake_keys: { restore: 'transient' },
   intake_source_info: { restore: 'transient' },
   record_type_move_dirty: { restore: 'transient' },
+  // TS9B: the stored totals and the record versions they counted: derived copies of record data,
+  // possibly millions of rows, built again from the restored records, so never copied nor exported.
+  // The app roles may read them, unlike the two tables above.
+  totals_rollup_rows: { restore: 'transient' },
+  totals_rollup_members: { restore: 'transient' },
 };
 
 /** The tables of kind `transient`: neither restored nor exported. */

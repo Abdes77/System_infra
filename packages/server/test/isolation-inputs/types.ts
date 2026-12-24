@@ -191,6 +191,14 @@ export interface TenantIds {
    * session is the tenant's `portal`); its name and address carry the sentinel (T20AS14).
    */
   portalActiveUserId: string;
+  /**
+   * The portal role `portalActiveUserId` holds, of this tenant alone (its name carries the sentinel):
+   * of `sharedTypeId` it reads and changes `portalRecordId` and what the portal user made, removes
+   * what they made, and creates.
+   */
+  portalRoleId: string;
+  /** The record of `sharedTypeId` the portal user `portalActiveUserId` stands for: `recordId`. */
+  portalRecordId: string;
   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
   printOutputId: string;
   /** A `running` CSV import of the owner into `sharedTypeId`, with one chunk (`tenant.imports`). */
@@ -266,6 +274,13 @@ export interface TenantIds {
    * name in each tenant without removing the one the other procedures use.
    */
   aiSpareConversationId: string;
+  /**
+   * A change the assistant proposed to the owner in `aiConversationId` (T13BS03B): a new record of
+   * the shared type, for `ai.actionConfirm`.
+   */
+  aiProposalId: string;
+  /** A second one of the same answer, for `ai.actionDismiss`. */
+  aiSpareProposalId: string;
   /** An active API key of this tenant alone (`tenant.api_keys`) that acts as `roleId`; its name carries the sentinel. */
   apiKeyId: string;
   /** A single sign-on connection of this tenant alone (`signin.sso*`): OIDC, `draft`, its secret sealed. */
@@ -302,11 +317,12 @@ export interface ProcedureEntry {
   valid?: number[];
   /**
    * Brings tenant A into the state the valid call needs (an open draft, say), through calls of
-   * A's owner; the ids are read again after it.
+   * A's owner (in `portal.ts`: of the portal API, as A's portal user); the ids are read again
+   * after it.
    */
   prepare?: (call: PrepareCall, ids: TenantIds) => Promise<void>;
 }
-/** A call of a procedure as tenant A's owner, on A's host. */
+/** A call of a procedure as tenant A's owner, on A's host; in `portal.ts` as A's portal user. */
 export type PrepareCall = (path: string, input?: unknown) => Promise<{ status: number }>;
 export type ProcedureInputs = Record<string, ProcedureEntry>;
 
