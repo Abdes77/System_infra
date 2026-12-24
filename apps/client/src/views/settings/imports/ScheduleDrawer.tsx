@@ -2,6 +2,7 @@
 // (autobuild/SPEC.md QU06.15, QU06.16). The form's rules are `schedule-form.ts`. A save that meets a newer version
 // reads the schedule again, keeps what was typed and sends the new version with the next save.
 import { OperationInputs } from '@erp/builder/operation-inputs';
+import { DATA_SOURCE_PATH_MAX } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import {
@@ -75,6 +76,9 @@ function problemKey(error: unknown): string {
   const limit = limitsRefusalOf(error);
   return limit ? limitsTextKey(limit) : 'imports:errors.general';
 }
+
+/** What a save sends, and the entries of the form it was made of. */
+type Sent = { value: ReturnType<typeof scheduleDefinitionOf>['value']; rows: Form['rows'] };
 
 type Refused = Omit<Placed, 'reason'>;
 const NOTHING: Refused = { errors: {}, inputs: {}, general: [] };
@@ -163,6 +167,7 @@ export function ScheduleDrawer({
     if (places.length === 0) return;
     setRefused((r) => ({
       ...r,
+      inputs: places.includes('input') ? {} : r.inputs,
       errors: Object.fromEntries(Object.entries(r.errors).filter(([k]) => !places.includes(k))),
     }));
   }
@@ -173,21 +178,21 @@ export function ScheduleDrawer({
 
   const save = useMutation(
     {
-      mutationFn: async (sent: ReturnType<typeof scheduleDefinitionOf>['value']) =>
+      mutationFn: async ({ value: sent }: Sent) =>
         stored
           ? api.importSchedules.update({ ...sent, id: stored.id, expectedVersion: stored.version })
           : api.importSchedules.create({ ...sent, id: createId }),
-      onSuccess: async (_answer, sent) => {
+      onSuccess: async (_answer, { value: sent }) => {
         await queryClient.invalidateQueries({ queryKey: SCHEDULES_KEY, exact: true });
         onSaved(sent.name, stored ? 'saved' : 'added');
       },
-      onError: async (error, sent) => {
+      onError: async (error, { value: sent, rows }) => {
         const conflict = conflictReason(error);
         if (conflict !== 'version' && conflict !== 'id_taken') {
           const issues = issuesOf(error);
           if (issues.length === 0) refuse({ general: [problemKey(error)] });
           else {
-            const { reason, ...placed } = placeIssues(issues, form.rows);
+            const { reason, ...placed } = placeIssues(issues, rows);
             refuse({
               ...placed,
               general: reason ? [...placed.general, reasonOf(reason).text] : placed.general,
@@ -244,7 +249,7 @@ export function ScheduleDrawer({
       return;
     }
     setRefused(NOTHING);
-    save.mutate(built.value);
+    save.mutate({ value: built.value, rows: form.rows });
   }
 
   async function preview() {
@@ -402,14 +407,7 @@ export function ScheduleDrawer({
             value={form.connectionId}
             onChange={(e) =>
               change(
-                withConnection(
-                  form,
-                  e.target.value,
-                  stored,
-                  connectorType,
-                  typeOf(e.target.value),
-                  fields,
-                ),
+                withConnection(form, e.target.value, stored, connectorType, typeOf(e.target.value)),
                 ['connectionId', 'operation', 'input'],
               )
             }
@@ -458,10 +456,7 @@ export function ScheduleDrawer({
               fields={fields}
               value={shownValues(form, stored, fields)}
               issues={refused.inputs}
-              onChange={(values) => {
-                change(withValues(form, stored, fields, values), ['input']);
-                setRefused((r) => ({ ...r, inputs: {} }));
-              }}
+              onChange={(values) => change(withValues(form, stored, fields, values), ['input'])}
             />
           </div>
         ) : null}
@@ -548,6 +543,7 @@ export function ScheduleDrawer({
                 t('editor.pointer'),
                 <Input
                   {...control('rows', 'hint')}
+                  maxLength={DATA_SOURCE_PATH_MAX}
                   dir="ltr"
                   autoComplete="off"
                   spellCheck={false}
@@ -701,7 +697,11 @@ export function ScheduleDrawer({
               onClick={() => {
                 change(
                   { ...form, typeId: newType ?? '', rows: [rowOf(newId())], matchFieldId: '' },
-                  ['typeId', 'matchFieldId', ...Object.keys(refused.errors)],
+                  [
+                    'typeId',
+                    'matchFieldId',
+                    ...Object.keys(refused.errors).filter((k) => k.startsWith('mapping.')),
+                  ],
                 );
                 setTypeAsked(false);
               }}

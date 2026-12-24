@@ -32,7 +32,13 @@ export function PreviewRows({
   }
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="max-h-72 overflow-auto rounded-xl border bg-card">
+      {/* A region of its own that takes the focus, so that the rows scroll by keyboard. */}
+      <section
+        aria-label={t('editor.previewLabel')}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region needs the focus.
+        tabIndex={0}
+        className="max-h-72 overflow-auto rounded-xl border bg-card outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>[data-slot=table-container]]:overflow-visible"
+      >
         <Table aria-label={t('editor.previewLabel')}>
           <TableHeader>
             <TableRow>
@@ -55,7 +61,7 @@ export function PreviewRows({
             ))}
           </TableBody>
         </Table>
-      </div>
+      </section>
       {preview.truncated ? (
         <p className="m-0 text-[13px] text-muted-foreground">
           {t('editor.truncated', { count: preview.rows.length })}

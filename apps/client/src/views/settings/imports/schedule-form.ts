@@ -155,12 +155,13 @@ export function withConnection(
   stored: Schedule | null,
   from: ConnectorType | undefined,
   to: ConnectorType | undefined,
-  fields: Operation['input'] | undefined,
 ): Form {
   const offered = rowOperations(to);
-  if ((!from || from.key === to?.key) && offered.some((o) => o.key === form.operation)) {
-    const values = fields ? shownValues(form, stored, fields) : form.values;
-    return { ...form, connectionId, values };
+  const kept = offered.find((o) => o.key === form.operation);
+  // Without `from` the connection is gone: another one takes its place.
+  if (kept && (!from || from.key === to?.key)) {
+    const values = shownValues(form, stored, kept.input);
+    return withValues({ ...form, connectionId }, stored, kept.input, values);
   }
   if (stored?.connectionId === connectionId) {
     return { ...form, connectionId, operation: stored.operation, values: null };

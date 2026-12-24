@@ -1,6 +1,7 @@
 // Which value of a row of the answer goes into which field: "from" (a pointer inside a row, or a
 // column head) to a field, and for an amount its two parts.
 
+import { DATA_SOURCE_PATH_MAX } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import { Button, Input, Label } from '@erp/ui';
@@ -93,6 +94,7 @@ export function Mapping({
                 <Input
                   id={`${base}-from`}
                   data-from
+                  maxLength={DATA_SOURCE_PATH_MAX}
                   dir="ltr"
                   autoComplete="off"
                   spellCheck={false}

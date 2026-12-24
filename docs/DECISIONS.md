@@ -7961,3 +7961,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI06S13: the day of the month is a select of 1 to 28 (what the schedule rule takes); a new import starts as "Every day at 06:00" in the browser's zone with JSON rows.
 - TUI06S13: the browser leg imports into `note` (no other test counts notes) and removes its records with `removeRecordsStarting`.
 - TUI06S13: the S12 case "shows one sentence, and no way to add, without a schedule" of `imports.test.tsx` now expects "Add an import" in the empty state, as this step's brief asks.
+- TUI06S13 review: when the connection of an import is gone, another one with the same operation keeps its stored inputs (they were emptied before); changed and changed back counts as untouched, so nothing is written and the owner stays.

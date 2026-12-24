@@ -23,6 +23,8 @@ const fake = vi.hoisted(() => ({
   calls: [] as { name: string; input: unknown }[],
   /** Each preview waits for its own release, when set. */
   holds: [] as Promise<void>[],
+  /** The same of each create. */
+  saves: [] as Promise<void>[],
 }));
 
 function fakeApi(): unknown {
@@ -31,6 +33,7 @@ function fakeApi(): unknown {
     fake.calls.push({ name, input: structuredClone(input) });
     if (name === 'me.get') return structuredClone(fake.me);
     if (name === 'importSchedules.preview') await fake.holds.shift();
+    if (name === 'importSchedules.create') await fake.saves.shift();
     const refusal = fake.refusals[name];
     if (refusal) {
       delete fake.refusals[name];
@@ -289,6 +292,7 @@ beforeEach(() => {
   fake.refusals = {};
   fake.calls = [];
   fake.holds = [];
+  fake.saves = [];
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -356,8 +360,8 @@ async function edit(name = 'Customers from the shop') {
 }
 
 /** A new import with everything that must be filled, and nothing else. */
-async function fill() {
-  await add();
+async function fill(opener = button(editor.add, host)) {
+  await click(opener);
   await type(editor.name, 'New one');
   await type(editor.connection, SHOP);
   await type(editor.operation, 'list');
@@ -400,6 +404,18 @@ describe('opening', () => {
     await click(inEmpty);
     await click(button(en.common.cancel));
     expect(document.activeElement).toBe(inEmpty);
+  });
+
+  it('leaves the focus on what was done when the empty state goes with its button', async () => {
+    fake.items = [];
+    await mount();
+    const [, inEmpty] = [...host.querySelectorAll('button')].filter(
+      (b) => b.textContent === editor.add,
+    );
+    await fill(inEmpty);
+    await save();
+    expect(inEmpty?.isConnected).toBe(false);
+    expect(document.activeElement?.textContent).toBe('New one was added.');
   });
 
   it('says why nothing can be set up without connections, with no Save', async () => {
@@ -542,6 +558,33 @@ describe('what is sent', () => {
     });
   });
 
+  it('keeps the stored inputs when another connection replaces one that is gone', async () => {
+    fake.connections = [{ id: OTHER, name: 'Second shop', connector: 'http' }];
+    fake.items = [schedule({ input: { path: '/customers', extra: 1 } })];
+    await mount();
+    await edit();
+    expect(control(editor.connection).selectedOptions[0]?.textContent).toBe(editor.connectionGone);
+    await type(editor.connection, OTHER);
+    expect(control(en.connectors.http.operations.request.path).value).toBe('/customers');
+    await save();
+    expect(made('importSchedules.update')[0]).toMatchObject({
+      connectionId: OTHER,
+      operation: 'list',
+      input: { path: '/customers' },
+    });
+  });
+
+  it('writes nothing after the connection was changed and changed back', async () => {
+    fake.items = [withCode()];
+    await mount();
+    await edit();
+    await type(editor.connection, OTHER);
+    await type(editor.connection, SHOP);
+    await save();
+    expect(made('importSchedules.update')).toEqual([]);
+    expect(host.textContent).toContain('Nothing was changed in Customers from the shop.');
+  });
+
   it('offers only declared operations, creatable types and fields an import can fill', async () => {
     await mount();
     await add();
@@ -648,6 +691,43 @@ describe('refusals', () => {
     );
     await save();
     expect(document.activeElement).toBe(control(editor.operation));
+  });
+
+  it('puts an issue at the entry that was sent, when one before it is removed meanwhile', async () => {
+    await mount();
+    await fill();
+    await click(button(editor.addRow));
+    await type(from(2), 'bad');
+    await type(into(2), CODE);
+    let release = () => {};
+    fake.saves = [new Promise<void>((r) => (release = r))];
+    fake.refusals['importSchedules.create'] = invalid(['mapping.1.from', 'pointer_invalid']);
+    await save();
+    await click(button(entry(editor.removeRow, 1)));
+    await act(async () => release());
+    await settle();
+    expect(control(from(1)).value).toBe('bad');
+    expect(control(from(1)).getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(control(from(1)));
+  });
+
+  it('drops the refusal of an input with its connection, and keeps the others', async () => {
+    await mount();
+    await fill();
+    fake.refusals['importSchedules.create'] = invalid(
+      ['name', 'something'],
+      ['input.path', 'pattern'],
+      ['mapping.0.from', 'pointer_invalid'],
+    );
+    await save();
+    const path = () => control(en.connectors.http.operations.request.path);
+    expect(path().getAttribute('aria-invalid')).toBe('true');
+    await type(editor.connection, OTHER);
+    expect(path().getAttribute('aria-invalid')).toBeNull();
+    await type(editor.type, TYPE2);
+    await click(button(editor.changeType.confirm, dialog()));
+    expect(control(from(1)).getAttribute('aria-invalid')).toBeNull();
+    expect(control(editor.name).getAttribute('aria-invalid')).toBe('true');
   });
 
   it('asks for what is missing without a call', async () => {
@@ -826,6 +906,9 @@ describe('the preview', () => {
     expect(heads()).toEqual(['Full name', 'Price (currency)']);
     expect(cells()).toEqual(['Ada', 'SEK']);
     expect(old()).toBeNull();
+    // The rows scroll in a box of their own, which the keyboard must reach.
+    const box = drawer()?.querySelector('table')?.closest<HTMLElement>('[tabindex="0"]');
+    expect(box?.getAttribute('aria-label')).toBe(editor.previewLabel);
     await type(from(1), '/other');
     expect(old()?.textContent).toBe(editor.previewOld);
     expect(made('importSchedules.create')).toEqual([]);
