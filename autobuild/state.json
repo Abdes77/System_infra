@@ -12,7 +12,8 @@
     "issued": false,
     "issued_at": "2026-12-24T05:23:24Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "8df0044cc247d972557e24f23c7fb4729632d4df"
   },
   "steps": {
     "TSI1S02": {
