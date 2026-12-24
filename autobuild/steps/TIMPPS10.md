@@ -1,6 +1,6 @@
 # TIMPPS10 · Acceptance run and documents
 
-**Waits for: TIMPKS11 and TIMPRS09 (both packages accepted, with their sections in the shared documents), merged into this branch by the orchestrator, or both tracks in `main` and `main` merged here.** Both are in the tree (merge 6dbd4b537). If `docs/ARCHITECTURE.md` has no sections of tracks TIMPK and TIMPR: `STATUS: BLOCKED`. Never merge.
+**Waits for: TIMPKS11 and TIMPRS09 (both packages accepted, with their sections in the shared documents), merged into this branch by the orchestrator, or both tracks in `main` and `main` merged here.** Both are in the tree with `main` 6c663980e (merge 8b7a7dfc7). If `docs/ARCHITECTURE.md` has no sections of tracks TIMPK and TIMPR: `STATUS: BLOCKED`. Never merge.
 
 ## Outcome
 
@@ -26,7 +26,7 @@ The finished track is measured once more, the readings are written down, and the
 ## Interfaces
 
 **The run, in this order** (each command and its result in the report; our tests run in the full verify at the end and once in the gate, not a third time):
-1. `pnpm accept:run --only check:selftest --strict`; `node tools/checks/frozen.mjs --reviewed`; `node tools/checks/e2e-gate.mjs --reviewed`.
+1. `pnpm accept:run --only check:selftest --strict`; `pnpm accept:run --only kpi:k1:selftest --strict` (about 6 minutes: `main` holds an outdated red reading of it, which makes `report.mjs` fail; on this tree the command passed on 24 December. If it is red here, that is a finding: write it down as red, change nothing, `STATUS: BLOCKED`); `node tools/checks/frozen.mjs --reviewed`; `node tools/checks/e2e-gate.mjs --reviewed`.
 2. `pnpm exec tsx tools/kpi/crm-exports.ts --step TIMPPS10 --gate` (once; on a retry only if `docs/KPI_LOG.md` has no TIMPPS10 row of KIMP1a yet).
 3. K6: note the reading in `autobuild/kpi.json` before the run (at the track's start: shell 319.67 kB), then once `K6_STEP=TIMPPS10 pnpm kpi:k6 --gate` (about 5 minutes, in the background; same rule for a retry). Nothing of this track is in the shell; a difference comes from merged tracks: say so with the import search that shows it.
 4. The documents, then your report but for `Verify: exit 0`.
@@ -49,7 +49,8 @@ The report also has: `KIMP1a:`, `K6:`, `Deploy: nothing` (no variable, start-up 
 - what the plan format cannot say, one line each with the rows it touches in the fixtures: a fallback for an empty required field (`missing-required`), a filter of rows (converted leads, private contacts), a parent file in several parts (`split-parent`), several ids in one cell (`ids-joined`), one client on several rows, ids of several types whose false `reference_not_found` notices trouble the person (`mixed-ids`), a missing currency
   column (`currency`), one table that gives two kinds of record;
 - what the reports of TIMPPS03 and later name for others: `packages/server` reads nothing from `templates/` at run time; what `concepts.json` cannot say (a whole name in one column, the name of a sale, the date of an activity);
-- every open `Fault for the chain session`, among them the web address of old Apple cards (`URL:http\://…`, report TIMPPS07b.review.md; already told to the chain session);
+- every open `Fault for the chain session`, among them the web address of old Apple cards (`URL:http\://…`, report TIMPPS07b.review.md; already told to the chain session, and repaired in the merged reader) and the padded headers in `proposePlan` (told to the chain session on 24 December);
+- `Money columns:` which of the 8 profiles map an amount, and for each where its currency comes from (a column of the file, a fixed one, the workspace's), read from the profiles: track TIMPA's coming step lets a currency in a header (`Price EUR`) be the column's currency;
 - `Screens owed:` the screens a person needs before this track's work can be seen (from docs/design/part-40.md; build none, and add no row to autobuild/UI_DEFERRED.md);
 - the notes `For the chain session:` of TIMPPS09a (private columns without a name, several addresses in a cell, owners written as names, the date order question, Swedish HubSpot exports) and the open point of its review (a Zoho file of users would become contacts).
 

@@ -206,3 +206,7 @@ Merge 6dbd4b537: TIMPR 08b481945 (all its steps and the repairs after its review
 - With fast-check, every `fc.assert` over an async property is awaited or returned; a floating one cannot fail.
 - GitHub's migrate and deploy jobs deploy nothing: never write that something was deployed because they are green.
 - **Before each full `pnpm verify`, and before you call a time-limit red "load"**, rebuild the local test database (it grows with every run and is never emptied; FINDINGS.md, TS7A-F4 and others; it was 1,014 MB on 23 December and a verify took 1,527 s). Only with no test run and no server of yours running: `pg_ctlcluster 16 main start` if it is down, then `su postgres -c 'psql -c "drop database erp_test"' && pnpm db:setup && pnpm db:migrate --target test`. It is this container's own database and holds only generated test tenants. Touch no other database. The report gives the seconds of the verify.
+
+## The merge of main, 24 December 2026 (orchestrator)
+
+Merge 8b7a7dfc7: `main` 6c663980e, which holds TIMPK and TIMPR. Every shared file is main's text plus our own added lines (`git diff origin/main` shows only this track's files). 3,757 tests of the packages and seeds pass and KIMP1a stays at 100 %. The local `erp_test` was rebuilt with main's migrations.
