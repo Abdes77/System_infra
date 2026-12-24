@@ -504,6 +504,8 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `pnpm isolation:probe [--role admin\|client\|migrator] [--target <t>] [--json]` | reads the catalog and probes every tenant database for the tenant-isolation rules; read-only; exits 1 on a defect (`docs/RUNBOOK.md`, "Check tenant isolation on a running database") |
 | `pnpm perf:fleet-seed --tenants <level>` | seeds `fleet-<n>` tenants into `erp_perf` for KF1; `pnpm kpi:fleet` removes them |
 | `pnpm kpi:fleet [--gate]` | the fleet reading KF1: p95 of the staff tenant list at 5,000 and 50,000 tenants on `erp_perf`; `--gate` exits 1 when it misses 200 ms |
+| `pnpm finder:import --release <r \| latest>`, `pnpm finder:import --clean` | imports a release of the catalogue of businesses, or removes the files of releases nobody can go back to (`docs/RUNBOOK.md`, "The catalogue of businesses") |
+| `node tools/kpi/finder-catalogue.mjs [--gate] [--only search,kill]` | KLF13 (speed of a search on an invented catalogue) and KLF13b (an import killed 20 times); writes `autobuild/kpi.json` and `docs/KPI_LOG.md` |
 | `pnpm contract:record` | rebuilds the frozen-contract manifest and prints the record lines (after a real merge, the merge lines) to append to `docs/DECISIONS.md` |
 | `node tools/checks/frozen.mjs --reviewed` | the frozen check, plus the review report of every record line and the merge commit of every merge line |
 | `node tools/checks/e2e-gate.mjs --reviewed` | the review report of every entry of `tools/e2e-gate-allow.json` |
@@ -1631,3 +1633,42 @@ TikTok names no end (doc 1740578661644289, read 22 December 2026). Look there fi
 5. A point no page settles stays `confirmed: false` and gets a `TADT-5` line in `docs/HUMAN_TODO.md`.
 6. Run `pnpm test packages/ads-wire-tiktok` (add `--reporter=default --silent=false` for the KAD14 table), then
    `pnpm verify`.
+
+## Read the catalogue of businesses
+
+The reader is in `packages/server/src/finder/catalogue/index.ts` (`docs/ARCHITECTURE.md`, "The catalogue of
+businesses"). `@erp/server` does not export it yet: code in another package needs an export added first.
+
+- `catalogueReader()` gives the one reader of the process: `release()`, `count(search)`,
+  `page(search, salt, cursor)`, `describePlace(place)`. A search is `{ categories, places }`; a place is
+  `{ country, region, city, postalPrefix, radiusKm }`, and a radius (1 to 100 km) needs a city. No categories means
+  every category. At most 100 places and 400 categories.
+- **`page` can answer no place and still give a `next`.** Loop until `next` is null, not until a page is empty.
+  Keep the same search and salt (1 to 200 characters) with a cursor. A new release starts again from the front, so
+  a caller drops repeats by the place's `id`.
+- `count` is an upper limit, not a promise of that many places.
+- Errors: `CatalogueError` with `catalogue_missing`, `search_invalid` or `cursor_invalid`. A missing file can also
+  come as `ObjectStoreError` `store_failed`, because S3 answers 403 to a key that may not list. Handle both; neither
+  means "no places".
+- **In tests** write the invented catalogue with `writeInventedCatalogue` (`tools/finder/invented/README.md`), point
+  `FILES_DIR` at its folder, and give `createCatalogueReader` an `activeRelease` of your own, so that no database row
+  is needed. `packages/server/test/finder/catalogue/support.ts` has a store in memory.
+
+## Add a change that staff can undo
+
+For a value of lead finding that holds for all tenants (`packages/server-admin/src/finder/`).
+
+1. In a file of your own, export a `FinderChangeKind` (`types.ts`): the staff `permission` the change needs, and
+   `undo`, which reads the present value under a lock and puts `before` back only when the value is still `after`. It
+   answers `undone`, `changed_since` or `not_undoable`. `catalogue.ts` is the example.
+2. The change itself runs in one transaction and calls `noteFinderChange` (from `note.ts`, not `changes.ts`) in it,
+   with `kind`, `subject` (1 to 200 characters), `before`, `after` (JSON, or null for no value), `reason` (1 to 500
+   characters) and `by`. In a procedure, also `context.audit.record(tx, ...)`.
+3. Add one line to `FINDER_CHANGE_KINDS` in `kinds.ts`. The name is 2 to 40 lower-case letters or `_`. Without the
+   line the change is listed and cannot be undone. `finder.changes.list` and `undo` then work for it with no further
+   code.
+4. A new permission follows "Add a staff permission". A new procedure also goes into the lists of
+   `packages/server-admin/test/coverage.test.ts` and `test/gate/gate.test.ts`.
+5. Tests as in `packages/server-admin/test/finder/`: the undo, `changed_since`, a second undo, a role without the
+   permission. A test that commits rows in `platform.finder_catalogues` or `platform.finder_changes` of `erp_test`
+   holds the lock of `packages/db/test/finder-catalogue.ts`, briefly; better roll the transaction back.

@@ -4543,3 +4543,81 @@ docs/KPI_LOG.md). The gate's reading is the last K6 row there; the tool names it
 
 Not verified: KAD14 proves the shapes against TikTok's pages, not against TikTok. Nothing was sent to TikTok; the
 live check is TADT-5 in `docs/HUMAN_TODO.md`, and its tool is built by TADT2. `pnpm test:e2e` runs at closing.
+
+## Final build, track TLFC
+
+The shared catalogue of businesses for lead finding was built: the import of a release of Overture Maps with its
+monthly workflow, the files and their reader, which release is in use, the platform's record of changes with undo,
+four staff procedures and a reader of Norway's register (`docs/ARCHITECTURE.md`, "The catalogue of businesses").
+Nothing changes for people using the app: nothing tenant-facing reads it yet and no screen was built. The import and
+the reader were tried only against stand-ins. A merge runs migrations `3900` and `3901`; no hosted app needs a new
+variable, and the workflow does nothing until its secrets are set. The combined review of isolation and permissions
+passed (`autobuild/reviews/TLFC-isolation-permissions.md`, open: none).
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TLFCS01 | Measure the release, and the report | done |
+| TLFCS02 | The list of categories and its mapping | done |
+| TLFCS03a | The file format of the catalogue | done |
+| TLFCS03b | Squares and their bytes | done |
+| TLFCS03c | The index of a country | done |
+| TLFCS04 | The rule for one place, and the invented catalogue | done |
+| TLFCS05 | Migration 3900: which catalogue is in use | done |
+| TLFCS06 | Migration 3901: the platform's record of changes, and undo | done |
+| TLFCS07 | Shared reading in the file store | done |
+| TLFCS08 | Reading the catalogue: the index, places by name, counting | done |
+| TLFCS09 | Pages of places | done |
+| TLFCS10 | Reading a release with DuckDB | done |
+| TLFCS11 | The import's store | done |
+| TLFCS12 | The import, with crashes | done |
+| TLFCS13 | The command: import, only when new, and clean | done |
+| TLFCS14 | Norway's register | done |
+| TLFCS15 | Staff procedures: catalogue and changes | done |
+| TLFCS16 | The monthly workflow, the notices, and the owner's lines | done |
+| TLFCS17 | Measure and accept | done |
+| TLFCS18 | Documents | this section |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TLFCS17, proven by its own log) | exit 0, 1474 s: 1,605 test files and 63,080 tests passed, 26 files and 48 tests skipped |
+| `node tools/kpi/finder-catalogue.mjs --gate` | exit 0 |
+| KLF13: count and first page, p95, target at most 2,000 ms | 398 ms (`autobuild/kpi.json`, the gate's run); the earlier run of TLFCS17's report: 381 ms; target met |
+| KLF13, no target: index of the size of the US, p95 | 451 ms; earlier 365 ms |
+| KLF13, no target: 8 files before the first square, p95 of first and of later pages | 881 and 822 ms; earlier 766 and 772 ms |
+| KLF13b: files that differ after 20 kills | 0 of 69, never in use or `ready` too early (looked at after each kill and at the end); target met |
+| `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`, `findings.mjs --report` (in `tools/checks/`) | exit 0 each |
+| K1, the gate of TLFCS17 | 0 leaks in 2,527 cases |
+| K2, the same gate | 100 %: 13,003 of 13,003 cases |
+| K4, the same gate | 0 failed of 5,115 requests; 0 jobs lost or run twice |
+| `pnpm test:e2e`, the same gate | pass: 190 passed, 0 failed, 0 flaky, 0 skipped (`docs/acceptance/suites.json`) |
+| K3, K5, K6, K7 | not measured: the track changes nothing they read |
+
+The search readings are on an **invented** catalogue with an **assumed** 40 ms per read of the store. The index of
+the size of the US holds 393,453 places in small squares, where the real US has 16.7 million in the release: it shows
+the cost of the index and its parts, not of reading full squares. 8 of the 20 kills fall before any file is written,
+while DuckDB reads the release.
+
+| Country | With a website | With a telephone | What it is |
+| --- | ---: | ---: | --- |
+| SE | 58.1% | 68.3% | release |
+| FI | 71.2% | 80.9% | release |
+| NO | 70.0% | 81.0% | release |
+| FR | 61.2% | 90.9% | release |
+| IE | 63.3% | 85.5% | release |
+| GB | 66.0% | 91.5% | release |
+| US | 71.9% | 87.0% | release |
+| CA | 66.9% | 88.8% | release |
+
+Shares of the places kept by the import's three rules, release 2026-12-16.0 (`docs/research/finder-places.md`).
+
+Not verified: a real bucket (speed, checksums, ranges, lists, deletes); a hosted database and the migrations there; a
+real release imported whole; a kill during an upload to S3 or within one lot of removals; a read over https that
+hangs; Norway's register, which was never called; the workflow on a GitHub runner, its memory and disk there; the
+memory the reader uses, which nobody measured. Paging through a whole country was timed only by the review of
+TLFCS17, on the index of the size of the US with 40 ms a read: up to about 330 ms a page.
+
+Left to the chain session: the merge into `main` and its gate; the line for
+`autobuild/UI_DEFERRED.md` (the staff page of the catalogue and of the changes). Owner lines are in
+`docs/HUMAN_TODO.md` (39.TLFC-1 to 39.TLFC-4). For TLFM and TLFP: a search by region alone does not find places
+without a region, and of two cities of one name the second can be hidden (`docs/DECISIONS.md`, TLFCS08). Only a
+GitHub environment limited to `main` keeps the repository's secrets from somebody who can write to it.

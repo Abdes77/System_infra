@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T02:31:38Z",
   "runner": "01Mqro98oJc1HiNVZxccAcin",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TLFCS18",
+    "phase": "review",
+    "attempt": 1,
+    "base": "ab9556fb6011f4dfe8f8496e4db1b783b80ec7e6",
+    "issued": false,
+    "issued_at": "2026-12-24T03:59:05Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TLFCS01": {
       "status": "done",
@@ -140,7 +149,7 @@
     },
     "TLFCS18": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TLFCS03a": {
       "status": "done",
