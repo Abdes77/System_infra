@@ -214,6 +214,16 @@ const COUNTRY_OF_ZONE: Readonly<Record<string, string>> = { 'America/Toronto': '
 /** The languages of the fixtures that have a number on a page of Meta. */
 const NUMBERED: readonly string[] = ['de', 'en-US'];
 
+/** The ids a new object must name, in order: what it is made below, then the Page. An id that merely
+ *  stands somewhere in the input is not enough: an ad for the Page "1001" would run for nobody's Page. */
+const NAMED_IDS: Readonly<
+  Record<string, (input: Members, ctx: WireContext) => readonly (Json | undefined)[]>
+> = {
+  createAdGroup: ({ campaignId, goal }, { identityId }) =>
+    goal === 'leads' || goal === 'calls' ? [campaignId, identityId] : [campaignId],
+  createAd: ({ adGroupId }, { identityId }) => [adGroupId, identityId],
+};
+
 /** Members the wire takes and never sends, by `<operation>` or `<operation>/<fixture file>`. */
 export type Unheard = Readonly<Record<string, readonly string[]>>;
 export const UNHEARD = JSON.parse(
@@ -452,6 +462,10 @@ export function checkSpeaker(
       for (const id of [heard.managerId, ...heard.objectIds]) {
         if (id !== null && !ours.has(id))
           say(file, `the id ${id} is heard, which is not in the input`);
+      }
+      const named = NAMED_IDS[name]?.(input, ctx);
+      if (named && !isDeepStrictEqual(heard.objectIds, named)) {
+        say(file, `the ids are heard as ${short(heard.objectIds)}, not as ${short(named)}`);
       }
     };
 

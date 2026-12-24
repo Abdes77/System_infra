@@ -211,6 +211,21 @@ describe('the check finds a wire that', () => {
     }));
     expect(page).toContain('the id 3002 is heard, which is not in the input');
   });
+  it('names an id of ours as the Page, where the Page belongs', () => {
+    // Each of these ids stands in the input or the context, so only its place tells that it is wrong.
+    const forAd = (id: string) =>
+      sending('createAd', ({ creative, ...body }) => {
+        const text = JSON.stringify(creative).replace(/"page_id":"\d+"/, `"page_id":"${id}"`);
+        return { ...body, creative: JSON.parse(text) };
+      });
+    expect(forAd('1001')).toContain('the ids are heard as ["5001","1001"], not as ["5001","3001"]');
+    expect(forAd('5001')).toContain('the ids are heard as ["5001","5001"], not as ["5001","3001"]');
+    const forAdSet = sending('createAdGroup', (body) => ({
+      ...body,
+      ...(body.promoted_object ? { promoted_object: { page_id: '4001' } } : {}),
+    }));
+    expect(forAdSet).toContain('the ids are heard as ["4001","4001"], not as ["4001","3001"]');
+  });
   it('sends a bid times 1,000, the budget in another unit, or no strategy with a cap', () => {
     const bid = sending('createAdGroup', ({ bid_amount, ...body }) => ({
       ...body,
