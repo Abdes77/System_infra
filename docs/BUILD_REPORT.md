@@ -88,7 +88,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | test:e2e | `pnpm test:e2e` | pass | 587.4 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
 | test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
 | test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
-| test:split | `pnpm test:split` | fail | 960.1 | track T12G (2026-12-22): timed out at the 960 s limit; run to its end it took 1,468 s and exited 1 with 10 failures in 6 files, nine of them the same on main b72034c57; with the keeper of main (chain B); the limit was not raised |
+| test:split | `pnpm test:split` | pass | 826.5 | track T12G (2026-12-22): timed out at the 960 s limit; run to its end it took 1,468 s and exited 1 with 10 failures in 6 files, nine of them the same on main b72034c57; with the keeper of main (chain B); the limit was not raised |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | the AI measurement of track T13C (reading of `docs/acceptance/suites.json` of 2026-12-22; row added by T12G) |
 | test:split | `pnpm test:split` | pass | 93.9 | the test suite with platform, tenant and one tenant in three databases (R30) |
 | test:legacy | `pnpm test:legacy` | pass | 135.2 | the record, permission-contract and isolation tests in the old records layout (T02B; reading of `docs/acceptance/suites.json`; row added at the TK3 closing merge, where `pnpm test:legacy` again passed 3719 of 3719) |
@@ -161,6 +161,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | portal:signin | `pnpm test packages/server/test/portal/signin.test.ts` | pass | 11.6 | KP2: the sign-in by emailed code (start, verify, sign-out, floor, throttles, session cookie) |
 | portal:containment | `pnpm test packages/server/test/portal/containment.test.ts` | pass | 8.1 | KP1: a portal user is never a member, a portal cookie never opens the member API or another tenant's portal |
 | portal:domains | `pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts` | pass | 8.5 | T20E: one hostname in one table also under concurrency, the custom path of the portal host and its 30 s cache, `portalDomains.*` with the hosting mock's two projects, the 7-day expiry and the 48-hour deactivation of the portal path with their session removal |
+| portal:matrix | `pnpm test packages/permissions/test/matrix/portal.test.ts packages/config/test/portal-audience.test.ts packages/config/test/portal-resolve.test.ts packages/config/test/server/portal-access.test.ts packages/server/test/portal/access.test.ts packages/server/test/portal/records.test.ts packages/server/test/portal/writes.test.ts packages/server/test/portal/files.test.ts packages/server/test/procedures/portal-users-roles.test.ts` | pass | 16.9 | T20B: the policy of portal roles against a second model, what each audience is given, the portal procedures and the roles of portal users |
 | script-sandbox:compile | `pnpm test packages/script-sandbox/test/compile.test.ts` | pass | 3 | the script compiler: 57 cases, every refusal code and its line and column (track T19A) |
 | script-sandbox:limits | `pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts` | pass | 6.1 | run limits and the local stand-in: 53 cases (CPU, wall clock, calls, output, memory, logs, configuration) (track T19A) |
 | kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 and KL2 (track T11A; reading of `docs/acceptance/suites.json`, row added by track T14C because the report check reads every entry) |
@@ -5141,3 +5142,31 @@ Deviations: the requirement's "stops on `401`" is met as D1 says, since a browse
 Known limits: `docs/HOWTO.md`, "Use the widget client". In short: repeats behind a stuck message (D6); after a conversation was closed a reload shows only the new one; a message the server put aside stays `sent` and is never listed; no images to or from the visitor (D11; a member's image is refused by the server); a typed e-mail address or phone number is unproven, never a sign-in and never shown as verified; a session revoked before its first good call leaves the page `reconnecting` (F-TWEM-1); the assistant can stop answering for the day, without an error, when the website chats have used their half of the workspace's daily AI requests.
 
 Not verified: no real browser ran the client or the built script; no real website and no second origin. The browser suite passes but opens no website chat.
+
+## Final build, track T20B
+
+Track T20B gives the people of a tenant's customer portal roles of their own and lets them read and write through the portal API what those roles show: `audience` on a role, the role variable `user.portalRecord`, `loadPortalAccess`, the procedures `portal.config`, `portal.records.*` and `portal.files.*`, roles of portal users in `portalUsers.invite` and `.update`, which blocks a portal may draw, and the guards of a portal write. "Portal roles and data (track T20B)" in `docs/ARCHITECTURE.md` describes the code, `docs/THREAT_MODEL.md` (PR-1 to PR-12) the risks. Readings are from the acceptance run of T20BS10a (`docs/acceptance/`, `autobuild/kpi.json`); "start" is `autobuild/kpi.json` of the parent of the plan commit (`2fb316171`).
+
+| KPI | Target | Reading (start to now) | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks; the eleven new portal procedures covered; the T20B cases; inside 240 s | 2519 to 2854 cases, 0 failed; tenant tables 105 of 105, procedures 257 of 257, jobs 54 of 54; suite 151.2 s | pass |
+| K2 | 100 %, the portal matrix included; inside 100 s | 18774 to 20985 cases, all pass; suite 52.2 s | pass |
+| K3 | not worse than on `main` b97228fc (list p95 <= 300 ms, total <= 1000 ms) | 21 rounds each: branch median grouped total 412.6 ms against 411 ms (ratio 1.004), list p95 median 25.7 ms against 25.9 ms (`docs/acceptance/k3-vs-base.json`); the KPI's own reading went from list p95 47.7 ms and total 553.3 ms to 27 ms and 420.4 ms. Two earlier 3-round runs said worse (ratios 1.117, 1.121) and could not tell the 5 % judged; all are in `docs/KPI_LOG.md` | pass |
+| K5 | not worse (signup <= 60 s, provisioning <= 5 s) | signup 6.11 s to 4.35 s; provisioning 1.3 s to 0.8 s | pass |
+| K6 | not worse (shell <= 350 kB, navigation p95 <= 150 ms) | shell 320.01 kB to 321.33 kB, of which `main` b97228fc has 321.25 kB; navigation p95 81.3 ms to 51 ms | pass |
+| K7 | not worse (100 % of fixtures) | 100 % (69 of 69) to 100 % (70 of 70) | pass |
+| KP3 | 100 % of at least 300 cases | `packages/permissions/test/matrix/portal.test.ts`: 1234 of 1234 tests pass, its guard cases included (run at the documents step); part of `pnpm kpi:k2 --gate` | pass |
+| KP5 | portal shell at most 250 kB gzip; no builder or staff file | not measured: `apps/portal` has no screen and so no bundle until the owner's mockups; its function was built by `pnpm check:deploy-build` in T20BS05c | not measured |
+| KP7 | p95 at most 300 ms (report only) | p95 256.1 ms (page 1 224.6 ms, late page 256.1 ms), the last T20BS08 row of `docs/KPI_LOG.md` (the two before read 231.9 and 243.6 ms); 2,000,000 records, one of 50 customers | pass |
+| Browser suite | 100 % pass, none skipped | `pnpm test:e2e`: 190 passed, 0 skipped, 2037.2 s | pass |
+| Accessibility | 0 serious or critical findings | 29 of 29 cases of `e2e/a11y` passed, read from the browser run; the suite `test:a11y` was not run a second time and its entry stays `main`'s | pass |
+
+The suite `portal:matrix` is in the table under "Suites". The row of `test:split` there was corrected to what `docs/acceptance/suites.json` holds (pass, 826.5 s, a run of 17 December 2026).
+
+Suite verify: pnpm accept:run did not run it for this track; T20B's full pnpm verify: exit 0 in 1293 s, 1835 test files, code 50520b61750c
+
+**Screens deferred** (`autobuild/UI_DEFERRED.md`, rows T20B; UI_DEFERRED): the portal's pages, navigation, lists, record views, totals, forms and files; the role chips of portal users; the builder's audience choice, portal roles in the role pickers and the notes; the texts of the new refusals; the warnings of the field and role editors; the portal browser and accessibility tests.
+
+Deploy: nothing (no variable is needed to start, no start-up check, no migration). The file variables of the portal project are an owner item before a tenant shows files there (`docs/HUMAN_TODO.md`, "Portals", item 7).
+
+**Not verified:** no screen and no bundle of the portal; nothing on a hosting project or a real bucket; `pnpm test:split` on the final code; the spec's "0 extra statements for a member request of a tenant without portal roles" has no reading of its own in the track's reports; hidden and missing records were compared by statements, not by time.

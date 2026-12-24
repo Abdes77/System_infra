@@ -115,8 +115,8 @@ replaces by the member's own ids before the condition is checked (`docs/ARCHITEC
    `packages/permissions/test/policy-vars.test.ts`, and a role set that uses it in the scope matrix
    (`packages/permissions/test/matrix/scopes-oracle.ts`, run by `scopes.test.ts`, read by
    `pnpm kpi:k2 --gate`), with its two-tenant case in `packages/server/test/isolation/access-scopes.test.ts`.
-5. The list of five names is pinned by `docs/contracts/permissions.md` §1.5 and §2.1 (`PolicyUser`): a new
-   name changes that clause. Change it with its record line in `docs/DECISIONS.md` (the form of
+5. The list of six names is pinned by `docs/contracts/permissions.md` §1.5 and §2.1 (`PolicyUser`): a new
+   name changes that clause, and a new variable that is null for members needs the rule of permissions.md §2.14. Change it with its record line in `docs/DECISIONS.md` (the form of
    `docs/design/part-00.md`; `pnpm contract:record` writes it) and have it independently reviewed, as
    section 12 of `docs/REQUIREMENTS.md` asks for a change of permissions. Run `pnpm verify`.
 
@@ -1477,6 +1477,21 @@ member procedure). Do all of this in one change:
 5. **The contract export.** `pnpm contract:export` and commit the `-portal.json` file; the check
    `contract` compares it with the current contract for 30 days.
 6. Add a row for it to the procedure table of `docs/ARCHITECTURE.md` and a test of the handler.
+
+## Make a block available in the portal
+
+A portal user sees only what the portal API gives, so a block may be shown to them only when all of this holds:
+
+1. **Only data of the hooks.** The block reads and writes through the hooks of `@erp/blocks` and nothing else.
+2. **No member names.** It shows no name of a member (a portal user is shown none).
+3. **No member-only procedure.** It calls nothing that exists only for members; the portal has `portal.config`,
+   `portal.me`, `portal.records.*` and `portal.files.*`.
+4. Set `audiences: ['members', 'portal']` in its definition.
+5. Put its feature into `PORTAL_BLOCK_FEATURES` (`packages/config/src/portal.ts`) when it is not there, and run
+   `packages/blocks/test/audiences.test.ts`, which compares the two.
+
+A page for the portal: the page, the navigation item **and each view its blocks name** must name a portal role,
+or the block finds no view. Whatever gets a portal role is then hidden from members whose role is not named too.
 
 ## Add an AI task
 

@@ -34,7 +34,9 @@ that every proof below is a test file that exists or a finding that exists.
    30 s per tenant and user. They are the values of the role variables (`user.orgUnits`,
    `user.orgUnitsBelow`, `user.groups`, `user.colleagues`, `user.primaryOrgUnit`), replaced on the
    server only, so they decide which records a scoped role reads; the browser never receives them
-   (only the hash in `permissionsVersion`).
+   (only the hash in `permissionsVersion`). The sixth variable, `user.portalRecord` (track T20B), is no
+   org attribute: it comes from the portal user's own row in the request, never from the org tables, and is
+   null for every member.
 
 ## Actors
 

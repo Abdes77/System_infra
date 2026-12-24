@@ -156,3 +156,14 @@ A block reads rows of an outside system through a data source of the configurati
 - `useDataSourceRows(dataSourceId, params)` gives `status`, `columns`, `rows` (one list of cells per row, in the order of `columns`), `truncated`, `fetchedAt`, `error` and `refetch`. It does not poll. A block that calls it names the feature `datasources.core`.
 
 The block `datasource.table` is not built (`autobuild/UI_DEFERRED.md`).
+
+## Blocks in the portal (track T20B)
+
+A block definition may name `audiences`: a list of `members` and `portal`. Without it a block is for members only
+(`blockAudiences`, `packages/blocks/src/contract.ts`), and `defineBlock` refuses an empty list or another name.
+Nine blocks name both: `text`, `list`, `detail`, `form`, `board`, `tabs`, `figure`, `chart` and `button`. The
+features of those blocks are `PORTAL_BLOCK_FEATURES` (`packages/config/src/portal.ts`, now `core`): the portal
+reads no other block feature, so a page that needs one is not a page of the portal.
+`packages/blocks/test/audiences.test.ts` compares the two.
+
+The portal has no registry yet: which blocks it draws is built with its screens (`autobuild/UI_DEFERRED.md`).
