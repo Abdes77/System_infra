@@ -8,12 +8,15 @@
 //   step <id>      the test files of the step and of all before it hold enough passing tests, nothing is
 //                  skipped, `test/recorded/open.json` names exactly what later steps build, and
 //                  docs/DECISIONS.md has a line of the step
+//   verified <id>  .tmp/tpo11-verify.log is a full `pnpm verify` that ended after the last change of the step
+//                  with exit 0, or was red only on tests outside the track that the log and the report name
 //   kpi [--record] the KPI TPO11-K1: every request against a recorded answer; with --record it writes
 //                  autobuild/kpi.json
 //   live           tools/posts/live-linkedin.mjs asks exactly the questions of the research page, and has its tests
-//   docs           the sections and lines of TPO11S13 are there, and no line of a document was deleted
+//   docs           the sections and lines of TPO11S13 and the record of the KPI are there, and the step deleted
+//                  no line of a document
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -34,11 +37,14 @@ const KEYS = {
   TPO11S09: ['comments.list', 'comments.under', 'comments.one', 'comments.answer', 'names.people', 'names.organizations'],
 };
 const ALL = Object.values(KEYS).flat();
+/** Their page promises a status and shows no body, so nothing in the answer can be taken away. */
+const STATUS_ONLY = ['image.upload', 'video.finish', 'edit', 'remove'];
 
 /** Test files a step adds, with the least number of passing tests in each. */
 const TESTS = {
-  TPO11S02: { 'pure.test.ts': 15, 'request.test.ts': 20, 'read.test.ts': 20, 'restli.test.ts': 4, 'recorded.test.ts': 1, 'recorded/run.test.ts': 15 },
-  TPO11S03: { 'errors.test.ts': 50 },
+  TPO11S02a: { 'pure.test.ts': 15, 'request.test.ts': 20, 'read.test.ts': 20, 'restli.test.ts': 4 },
+  TPO11S02b: { 'recorded.test.ts': 2, 'recorded/run.test.ts': 25 },
+  TPO11S03: { 'errors.test.ts': 100 },
   TPO11S04: { 'accounts.test.ts': 12, 'account-of.test.ts': 30 },
   TPO11S05: { 'little.test.ts': 20, 'post.test.ts': 25, 'carried.test.ts': 10 },
   TPO11S06: { 'video.test.ts': 25 },
@@ -46,7 +52,8 @@ const TESTS = {
   TPO11S08: { 'notices.test.ts': 25, 'figures.test.ts': 15 },
   TPO11S09: { 'comments.test.ts': 30, 'names.test.ts': 12 },
   TPO11S10: { 'whole.test.ts': 30, 'broken.test.ts': 10 },
-  TPO11S12: { 'pretended.test.ts': 40 },
+  TPO11S12a: { 'contract.test.ts': 80 },
+  TPO11S12b: { 'pretended.test.ts': 40 },
 };
 const ORDER = Object.keys(TESTS);
 
@@ -66,9 +73,10 @@ const TERMS = {
   L10: 'Restrict automated posting of AI-generated content to external sites (including LinkedIn) or automated execution of generated code, without end user involvement.',
   L11: 'For clarity, nothing in these requirements or the LI MDP Terms shall permit you to cache this data in excess of 24 hours or store this data.',
   L12: 'Member data can only be displayed via your application.',
+  'Profile API': 'You may never store data returned from the Profile API for members other than the authenticated member.',
 };
 /** Rows the table of errors must have: `<status>` or `<status>/<word of the page>`. */
-const CODES = ['400', '400/FIELD_LENGTH_TOO_LONG', '400/MEDIA_ASSET_PROCESSING_FAILED', '400/MEDIA_ASSET_WAITING_UPLOAD', '400/EXPIRED_UPLOAD_URL', '401', '401/upload', '403', '404', '404/DELETE', '404/comments', '405', '408', '409', '411', '412', '414', '422', '422/posts', '426', '429', '500', '503', '504'];
+const CODES = ['400', '400/FIELD_LENGTH_TOO_LONG', '400/MEDIA_ASSET_PROCESSING_FAILED', '400/MEDIA_ASSET_WAITING_UPLOAD', '400/EXPIRED_UPLOAD_URL', '401', '401/unauthorized', '401/part_upload', '403', '404', '404/post', '404/remove', '404/comments', '404/answer', '405', '408', '409', '411', '412', '414', '422', '422/post', '422/answer', '426', '429', '500', '503', '504'];
 const CLASSES = ['refused', 'later', 'sign_in', 'not_found', 'unclear', 'empty'];
 
 const flat = (t) => t.replace(/^> ?/gm, '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, ' ');
@@ -102,6 +110,20 @@ function tests(where, base = PKG) {
   for (const [file, all] of files) for (const t of all) if (t.status !== 'passed' && t.status !== 'failed') errors.push(`test/${file}: "${t.fullName}" is ${t.status}`);
   return files;
 }
+/** What the run says of the step in progress: its first commit, and the build a review started from. */
+function current(id) {
+  const c = JSON.parse(read('autobuild/state.json') || '{}').current;
+  return c?.id === id ? { base: c.base || 'HEAD', built: c.phase === 'review' ? c.built : null } : { base: 'HEAD', built: null };
+}
+/** Files changed since a commit: committed, in the working tree, and new. */
+const changedSince = (base) => [
+  ...run('git', ['diff', '--name-only', base]).stdout.split('\n'),
+  ...run('git', ['ls-files', '--others', '--exclude-standard']).stdout.split('\n'),
+].filter(Boolean);
+/** What nobody outside imports: its own checks in the gate are enough after a review. */
+const OURS = [`${PKG}/`, 'packages/linkedin-restli/', 'tools/posts/', 'docs/', 'autobuild/'];
+const isOurs = (f) => OURS.some((o) => f.startsWith(o));
+
 /** The steps the run gave up: later ones are not judged by them. */
 const leftOut = () => {
   const states = JSON.parse(read('autobuild/state.json') || '{}').steps ?? {};
@@ -141,7 +163,7 @@ const modes = {
   facts() {
     const text = read(RESEARCH);
     if (!text) return errors.push(`${RESEARCH} is missing`);
-    for (const h of ['## Pages read', '## Terms', '## Common to every request', '## Requests']) if (!text.split('\n').includes(h)) errors.push(`no heading "${h}"`);
+    for (const h of ['## Pages read', '## Terms', '## Common to every request', '## Error texts', '## Subscription to notices', '## Requests']) if (!text.split('\n').includes(h)) errors.push(`no heading "${h}"`);
     const pages = section(text, '## Pages read');
     for (const page of PAGES) if (!pages.split('\n').some((l) => l.startsWith('|') && l.includes(page) && /20\d\d-\d\d-\d\d/.test(l))) errors.push(`"Pages read" has no row with a day for ${page}`);
     const terms = section(text, '## Terms');
@@ -207,8 +229,41 @@ const modes = {
         if (own < least) errors.push(`test/${file} of ${s}: ${own} passing tests, at least ${least} expected`);
       }
     }
-    openIs(until);
+    if (until.includes('TPO11S02b')) openIs(until);
     if (!new RegExp(`^- ${id}\\b`, 'm').test(read('docs/DECISIONS.md'))) errors.push(`docs/DECISIONS.md has no line "- ${id}: ..."`);
+  },
+  verified(id) {
+    const text = read('.tmp/tpo11-verify.log').replace(/\u001b\[[0-9;]*m/g, '');
+    const report = read(`autobuild/reports/${id}.md`).split('\n').filter((l) => l.startsWith('Verify: '));
+    const start = Number(/^TPO11-START (\d+)$/m.exec(text)?.[1] ?? Number.NaN);
+    const exit = /\nTPO11-EXIT (\d+)\s*$/.exec(text)?.[1];
+    if (Number.isNaN(start) || exit === undefined) return errors.push('.tmp/tpo11-verify.log is missing or is no run that came to its end (TPO11-COMMON.md, section 4)');
+    const { base, built } = current(id);
+    // A review may repair our own package afterwards; what others import asks for a run of its own.
+    const changed = built ? changedSince(built).filter((f) => !isOurs(f)) : changedSince(base).filter((f) => !f.startsWith('autobuild/'));
+    for (const f of changed) if (existsSync(join(root, f)) && lstatSync(join(root, f)).mtimeMs > start * 1000 + 999) errors.push(`${f} was changed after the full verify began`);
+    if (exit === '0') {
+      if (!/^verify: ok/m.test(text)) errors.push('the log does not say that verify was ok');
+      if (!report.includes('Verify: exit 0')) errors.push(`autobuild/reports/${id}.md has no line "Verify: exit 0"`);
+      return;
+    }
+    if (id === 'TPO11S13') return errors.push(`the full verify ended with ${exit}; here only exit 0 counts`);
+    const phases = [...text.matchAll(/^verify: FAILED at "([^"]+)"/gm)].map((m) => m[1]);
+    if (phases.length === 0 || phases.some((p) => p !== 'pnpm test')) errors.push(`failed at ${phases.join(', ') || 'nothing the log names'}: only red tests outside the track may be left over`);
+    const red = new Set([...text.matchAll(/^ *FAIL +(?:\|[^|]*\| +)?(\S+\.test\.[cm]?[jt]sx?)/gm)].map((m) => m[1]));
+    const named = new Set();
+    for (const l of report) {
+      const m = /^Verify: red only on ([^ ,]+), "[^"]+", (?:passes alone|fails alone too, not ours)$/.exec(l);
+      if (!m) errors.push(`not a line of section 4: ${l}`);
+      else named.add(m[1]);
+    }
+    if (red.size === 0) errors.push('the log names no failed test');
+    for (const f of red) {
+      if (!named.has(f)) errors.push(`${f} is red in the log and has no line "Verify: red only on ..." in the report`);
+      // TPO11S02a changes the shared lists, and their tests lie below `tools`.
+      if (isOurs(f) || (id === 'TPO11S02a' && f.startsWith('tools/')) || changedSince(base).includes(f)) errors.push(`${f} is red and belongs to the track`);
+    }
+    for (const f of named) if (!red.has(f)) errors.push(`the report names ${f}, which is not red in the log`);
   },
   kpi(flag) {
     const files = tests(`${PKG}/test/recorded.test.ts`);
@@ -220,7 +275,7 @@ const modes = {
       const at = `${PKG}/test/recorded/${key}`;
       const there = existsSync(join(root, at)) ? readdirSync(join(root, at)) : [];
       const isWhole = there.includes('answer.json') && (isNotice || (there.includes('request.json') && there.some((f) => f.startsWith('error-'))));
-      return !open.includes(key) && isWhole && about.length >= (isNotice ? 5 : 28) && about.every((t) => t.status === 'passed');
+      return !open.includes(key) && isWhole && about.length >= (isNotice ? 8 : STATUS_ONLY.includes(key) ? 33 : 34) && about.every((t) => t.status === 'passed');
     });
     const value = Math.floor((good.length / ALL.length) * 1000) / 10;
     console.log(`TPO11-K1 recorded answers: ${good.length} of ${ALL.length} (${value} %)`);
@@ -241,8 +296,10 @@ const modes = {
     if (!read('docs/HUMAN_TODO.md').includes('node tools/posts/live-linkedin.mjs')) errors.push('docs/HUMAN_TODO.md, 12.TPO-8, does not name `node tools/posts/live-linkedin.mjs`');
     const report = read('autobuild/reports/TPO11S13.md').split('\n');
     for (const l of ['Deploy: nothing', 'Wires:', 'Not verified:', 'Facts:', 'For TPO1:', 'For TPO2:', 'For TPO6:', 'For TPO7:', 'For TPO9:']) if (!report.some((x) => x.startsWith(l))) errors.push(`the report has no line "${l}"`);
-    const base = run('git', ['log', '-1', '--format=%H', '--grep=^TPO11S12']).stdout.trim() || 'HEAD';
-    for (const l of run('git', ['diff', '--numstat', base, '--', 'docs']).stdout.split('\n').filter(Boolean)) if (l.split('\t')[1] !== '0') errors.push(`lines deleted: ${l}`);
+    const kpi = JSON.parse(read('autobuild/kpi.json') || '{}')['TPO11-K1'];
+    if (kpi?.pass !== true || kpi.value !== 100) errors.push('autobuild/kpi.json does not hold TPO11-K1 with 100 % (`kpi --record`)');
+    // From the commit this step began at: what `main` brought before is not its work.
+    for (const l of run('git', ['diff', '--numstat', current('TPO11S13').base, '--', 'docs']).stdout.split('\n').filter(Boolean)) if (l.split('\t')[1] !== '0') errors.push(`lines deleted: ${l}`);
   },
 };
 

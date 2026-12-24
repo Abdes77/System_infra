@@ -21,18 +21,18 @@ Needs: TPO9.
 - Staff-only code only in `server-admin` and `api-contract-admin`.
 - Nothing is sent to a real network. Every proof runs on the pretended networks of `@erp/posts`; the live tool is written, not run (`docs/HUMAN_TODO.md` 12.TPO-8).
 - Before writing a piece that is not of this product, look for a maintained package under an allowed licence. Fix the code, never weaken a test.
-- Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; one full `pnpm verify` ends the track; `pg_ctlcluster 16 main start` before a database command.
+- Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; the full `pnpm verify` runs in the step that touches the shared lists (TPO11S02a), in TPO11S10, at the end of the track (TPO11S13) and again at the closing after `main` is merged, a departure from `autobuild/COORDINATION.md` section 7 and `CLAUDE.md` with TPO9's reason (`docs/DECISIONS.md`, TPO9S02); `pg_ctlcluster 16 main start` before a database command.
 
 ## Requirements
 
 - **Q58.1101 Facts first.** `docs/research/posting-linkedin.md`, with the terms that limit what is built (L9 to L12) word for word.
 - **Q58.1102 Accounts.** The organisations the person administers, by the access-control finder; roles that may post (`ADMINISTRATOR`, `CONTENT_ADMINISTRATOR`). Names come from a second request.
-- **Q58.1103 Posts.** Text, one or several pictures, article with our own title and picture, video in parts. The text is escaped by the reserved signs of L14; hashtags as hashtags; no mention.
-- **Q58.1104 Look.** Posts of the author, newest first, `viewContext=AUTHOR`; `PUBLISH_REQUESTED` is `not_yet`, `PUBLISH_FAILED` is `refused`.
+- **Q58.1103 Posts.** Text, one or several pictures, article with our own title and picture, video in parts. The text is escaped by the reserved signs of L14; hashtags as hashtags; no mention. A 201 is `accepted` for every form: the look settles whether the post stands.
+- **Q58.1104 Look.** Posts of the author, newest first, `viewContext=AUTHOR`; `PUBLISH_REQUESTED` is `not_yet`, `PUBLISH_FAILED` is `refused`; a state nobody named is `unclear` where it could be the lost post.
 - **Q58.1105 Change and delete.** `commentary` by partial update; delete, 204 again when gone.
-- **Q58.1106 Comments.** List by post, one, nested answer as the organisation, the notices of the webhook and the list of the last 60 days. The author is a URN; his name is asked for apart and marked for 24 hours.
-- **Q58.1107 Figures.** Share statistics by post (lifetime): impressions, unique, clicks, reactions, comments, shares. A post missing from the answer has 0 (its page says so).
-- **Q58.1108 Whose account and errors.** `accountOf` from author or organisation; 401, 403, 409, 422, 429 into the classes, each only with a body that can be read, else `unclear`; a 409 or 422 in answer to a post is `unclear` too (it may already stand there); every 5xx is `unclear` unless its page says "not processed". Upload addresses under `www.linkedin.com/dms-uploads/`; videos in parts of 4,194,304 bytes (L15).
+- **Q58.1106 Comments.** List by post, one, nested answer as the organisation, the notices of the webhook and the list of the last 60 days. The author is a URN; his name is asked for apart and marked for 24 hours (`commentNameHours` of the rule file; LinkedIn's Profile API page says "never store", which TPO6 has to settle for its table). LinkedIn sends notices only after a subscription for each administrator and organisation; its facts are recorded here and handed to TPO1, TPO6 and TPO9, for `CommentWire` has no place for it.
+- **Q58.1107 Figures.** Share statistics by post (lifetime): impressions, unique, clicks, reactions, comments, shares. A post missing from the answer has 0 (its page says so), but null where the answer may be cut or mixes two kinds of id.
+- **Q58.1108 Whose account and errors.** `accountOf` from author or organisation; 401, 403, 409, 422, 429 into the classes, each only with a body that can be read, else `unclear`; a 404, 409 or 422 in answer to a post is `unclear` too (it may already stand there); every 5xx is `unclear` unless its page says "not processed". Upload addresses under `www.linkedin.com/dms-uploads/`; videos in parts of 4,194,304 bytes (L15).
 
 ## KPIs of this track
 
@@ -68,15 +68,17 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
 | --- | --- | --- | --- | --- | --- | --- |
 | TPO11S01a | Facts: the pages and the requests | design | 29 requests and the terms, quoted | Sonnet, medium | Opus, high | Q58.1101 |
 | TPO11S01b | Facts: errors, contradictions, the live check | design | classes with reasons, questions | Opus, high | Opus, high | Q58.1101, Q58.1108 |
-| TPO11S02 | The packages, requests, reading, the run over recorded answers | build | `linkedin-restli`, advertising's suite unchanged, the judge of the KPI | Opus, high | Opus, high | Q58.1101, Q58.1108 |
+| TPO11S02a | The packages, requests and reading | build | `linkedin-restli`, advertising's suite unchanged | Opus, high | Opus, high | Q58.1101, Q58.1108 |
+| TPO11S02b | The run over recorded answers | build | the judge of the KPI | Opus, high | Opus, high | Q58.1101, Q58.1108 |
 | TPO11S03 | Errors | build | classes, the closed list of codes | Sonnet, medium | Opus, high | Q58.1108 |
 | TPO11S04 | Accounts, and whose account a request names | build | organisations, roles, `accountOf` | Sonnet, medium | Opus, high | Q58.1102, Q58.1108 |
-| TPO11S05 | Words, an article with our own picture, pictures | build | escaping, 2,000 hostile texts, nothing of a post lost | Opus, high | Opus, high | Q58.1103 |
+| TPO11S05 | Words, an article with our own picture, pictures | build | escaping, 2,000 hostile texts, nothing of a post lost | Sonnet, medium | Opus, high | Q58.1103 |
 | TPO11S06 | Video, in parts | build | parts and state | Sonnet, medium | Opus, high | Q58.1103, Q58.1108 |
 | TPO11S07 | Look, change, delete; the wire exists | build | `readLook`, the entry `linkedin` | Opus, high | Opus, high | Q58.1104, Q58.1105 |
 | TPO11S08 | Notices about comments, and figures | build | webhook, list of 60 days, statistics | Sonnet, medium | Opus, high | Q58.1106, Q58.1107 |
-| TPO11S09 | Comments: list, one, answer, names | build | `CommentWire` | Opus, high | Opus, high | Q58.1106 |
-| TPO11S10 | The whole wire | integrate | foreign ids, hostile answers, closed codes | Opus, high | Opus, high | Q58.1103, Q58.1108 |
+| TPO11S09 | Comments: list, one, answer, names | build | `CommentWire` | Sonnet, medium | Opus, high | Q58.1106 |
+| TPO11S10 | The whole wire | integrate | foreign ids, hostile answers, closed codes | Opus, high | Opus, high | Q58.1103, Q58.1106, Q58.1108 |
+| TPO11S12a | A small LinkedIn before the pretended network, and the shared cases | integrate | the contract every wire passes | Opus, high | Opus, high | Q58.1103 to Q58.1107 |
+| TPO11S12b | Histories: faults, kills, refusals nobody can read | integrate | 0 doubled posts | Opus, high | Opus, high | Q58.1103 to Q58.1107 |
 | TPO11S11 | The live tool, written and not run | build | `tools/posts/live-linkedin.mjs` | Sonnet, medium | Opus, high | Q58.1101, Q58.1105 |
-| TPO11S12 | On the pretended network | integrate | the shared cases, 0 doubled posts | Opus, high | Opus, high | Q58.1103 to Q58.1107 |
 | TPO11S13 | Documents and acceptance | accept | documents, KPI, the full verify | Sonnet, medium | Opus, high | all |
