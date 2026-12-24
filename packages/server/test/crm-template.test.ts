@@ -1307,9 +1307,20 @@ describe('invoice roles', () => {
         expect(found, `${role} on ${key}`).toEqual(expected);
       }
     }
-    // `finance` reads the customers and nothing else of the CRM, and holds no grant.
+    // Only an admin holds a grant: with one, another role could raise its own rights.
+    expect(Object.fromEntries(ROLES.map((role) => [role, roleDef(role).grants]))).toEqual({
+      admin: { customize: true, manageMembers: true },
+      sales: {},
+      viewer: {},
+      finance: {},
+    });
+    // The id is what a tenant's members hold: another one would take the role from all of them.
     const finance = roleDef('finance');
-    expect(finance.grants).toEqual({});
+    expect(finance.id).toBe('01a2a4cb-9bbd-756c-842f-d7a32fd29a23');
+    expect(doc.objects.find((o) => o.id === finance.id)?.body).toMatchObject({
+      name: { en: 'Finance' },
+    });
+    // `finance` reads the customers and nothing else of the CRM.
     expect(Object.keys(finance.rules).sort()).toEqual(
       [...TYPES.map(idOf), COMPANY, CONTACT].sort(),
     );
