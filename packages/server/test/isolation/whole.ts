@@ -46,7 +46,11 @@ export const NOT_COMPARED: Readonly<Record<string, string>> = {
   'platform.tenant_retention': STAFF_ONLY,
 };
 
-/** The tables of schemas `platform` and `auth` with a column that names a tenant, by the catalog. */
+/**
+ * The tables of schemas `platform` and `auth` with a column that names a tenant, by the catalog. It
+ * knows three column names: a table that holds a tenant's id under another name (or inside text or
+ * jsonb) is not found here, and its track adds the entry by hand.
+ */
 export async function catalogPlatformTables(c: SqlRunner): Promise<string[]> {
   const rows = await c.query<{ name: string }>(
     `select distinct n.nspname::text || '.' || c.relname::text as name
