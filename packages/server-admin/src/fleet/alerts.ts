@@ -338,6 +338,7 @@ const CLOSED_BY_PERSON: ReadonlyMap<
   ['billing_duplicate_late', { rule: 'billing_duplicate', when: ['state', 'cancelled'] }],
   ['billing_unattached', { rule: 'billing_unattached' }],
   ['billing_unprovisioned', { rule: 'billing_unprovisioned', when: ['reason', 'address_taken'] }],
+  ['billing_unmatched', { rule: 'billing_unmatched' }],
 ]);
 
 /** True when an open alert of this rule, code and params is one a person closes. */

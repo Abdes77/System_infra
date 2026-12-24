@@ -235,6 +235,26 @@ export interface SignupUnprovisioned {
   /** `address_taken`: another workspace has its subdomain, so trying again does not help. */
   reason: 'address_taken' | 'failed';
 }
+/** A paid Checkout session that is not what our signup bought (`billing_unmatched_open`, 5987). */
+export interface UnmatchedPayment {
+  sessionId: string;
+  /** The signup it names, when that is an id at all; whether there is such a signup is not checked. */
+  signupId: string | null;
+  subscriptionId: string | null;
+  invoiceId: string | null;
+  /**
+   * `other_reference`: its `client_reference_id` is not the signup our server wrote on it, or a payment
+   * link made it.
+   * `unknown_signup`: there is no such signup. `other_subscription`: its subscription names another
+   * signup. `other_purchase`: another price than the plan's, or another number of seats.
+   */
+  reason: 'other_reference' | 'unknown_signup' | 'other_subscription' | 'other_purchase';
+}
+/** A subscription a tenant runs on now, by its Stripe ids. */
+export interface CurrentSubscriptionIds {
+  subscriptionId: string;
+  customerId: string | null;
+}
 /** Why a subscription a tenant pays for could be neither attached nor cancelled (migration 5980). */
 export type BillingUnattachedReason =
   | 'workspace_closed'
@@ -552,6 +572,13 @@ export interface PlatformApi {
    * be made; null: it is made, the alert is resolved. True when something was written.
    */
   billing_unprovisioned(signupId: string, failed: SignupUnprovisioned | null): Promise<boolean>;
+  /**
+   * Tells staff (an alert, code `billing_unmatched`) of a payment that made no workspace, because it is
+   * not what the signup bought. False: staff closed that alert before. Throws rather than tell nobody.
+   */
+  billing_unmatched_open(payment: UnmatchedPayment): Promise<boolean>;
+  /** The tenant's subscriptions that are active, trialing or past due (migration 5987). */
+  billing_current_subscriptions(tenantId: string): Promise<CurrentSubscriptionIds[]>;
   /** The Checkout session stored for the signup (migration 5981), as `billing_checkout_session`. */
   signup_checkout_session(signupId: string): Promise<StoredCheckout>;
   /** As `billing_checkout_store`; a session is stored only while the signup is `started`. */

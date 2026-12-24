@@ -145,16 +145,27 @@ describe('Checkout through the stand-in', () => {
   });
 });
 
+/**
+ * The recorded event as the payment of the signup's own page: our server wrote the signup on it and
+ * stored it, without which a payment makes no workspace (test/billing/signup-purchase.test.ts).
+ */
+async function paidPageOf(signupId: string) {
+  const event = fixture('checkout.session.completed');
+  event.id = `evt_${crypto.randomUUID()}`;
+  Object.assign(event.data.object, {
+    client_reference_id: signupId,
+    metadata: { signupId },
+    subscription: null,
+  });
+  const { id } = event.data.object as { id: string };
+  expect(await platformApi().signup_checkout_store(signupId, 0, id, 'a'.repeat(64))).toBe(true);
+  return event;
+}
+
 describe('each webhook fixture', () => {
   it('checkout.session.completed marks its signup paid and calls onPaid', async () => {
     const signup = await startSignup();
-    const event = fixture('checkout.session.completed');
-    event.id = `evt_${crypto.randomUUID()}`;
-    Object.assign(event.data.object, {
-      client_reference_id: signup.id,
-      metadata: { signupId: signup.id },
-      subscription: null,
-    });
+    const event = await paidPageOf(signup.id);
     const res = await rig.post(event);
     expect([res.status, await res.json()]).toEqual([200, { received: true, processed: true }]);
     expect(rig.paid).toContain(signup.id);
@@ -163,14 +174,8 @@ describe('each webhook fixture', () => {
 
   it('checkout.session.completed without payment yet (a delayed method) marks nothing paid', async () => {
     const signup = await startSignup();
-    const event = fixture('checkout.session.completed');
-    event.id = `evt_${crypto.randomUUID()}`;
-    Object.assign(event.data.object, {
-      client_reference_id: signup.id,
-      metadata: { signupId: signup.id },
-      subscription: null,
-      payment_status: 'unpaid',
-    });
+    const event = await paidPageOf(signup.id);
+    Object.assign(event.data.object, { payment_status: 'unpaid' });
     const res = await rig.post(event);
     expect(res.status).toBe(200);
     expect(rig.paid).not.toContain(signup.id);
@@ -332,9 +337,7 @@ describe('once-only processing', () => {
 
   it('a repeated paid Checkout calls onPaid once', async () => {
     const signup = await startSignup();
-    const event = fixture('checkout.session.completed');
-    event.id = `evt_${crypto.randomUUID()}`;
-    Object.assign(event.data.object, { client_reference_id: signup.id, subscription: null });
+    const event = await paidPageOf(signup.id);
     for (let i = 0; i < 3; i++) expect((await rig.post(event)).status).toBe(200);
     expect(rig.paid.filter((id) => id === signup.id)).toHaveLength(1);
   });

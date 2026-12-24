@@ -152,6 +152,10 @@ const SURFACE: Record<string, Surface> = {
   billing_clock_at: at('CF-7'),
   billing_clock_save: at('CF-7'),
   billing_unprovisioned: at('CF-7'),
+  // CF-7 too: the second reading of that step (migration 5987; pg_temp last): the alert about a
+  // payment that is not what a signup bought, and the Stripe ids of a tenant's current subscriptions.
+  billing_unmatched_open: at('CF-7'),
+  billing_current_subscriptions: at('CF-7'),
   // CF-8: domains, usage, funnel, job cursors, templates, the staff name of a hand-off, the stage,
   // and the reference rates (public data of no tenant, track T14P; migration 1499 puts pg_temp last).
   billing_stage: at('CF-8'),

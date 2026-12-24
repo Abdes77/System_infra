@@ -3,9 +3,11 @@
 // subscription, or one made by hand without a subscription, does not; the payment of what is owed
 // does, however it was paid. Stripe is asked only while a clock runs, and when it does not answer the
 // event comes again. Stripe is the stand-in, no live call.
+import { platformApi } from '@erp/db';
 import type Stripe from 'stripe';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { HANDLED_EVENTS } from '../../src/billing/events.ts';
+import { HANDLED_EVENTS, subscriptionFields } from '../../src/billing/events.ts';
+import { subscriptionRow } from '../../src/billing/store.ts';
 import { EVENT_READ } from '../../src/billing/stripe.ts';
 import { ensureCrmTemplate } from '../signup/support.ts';
 import {
@@ -428,6 +430,206 @@ describe('the subscription has ended', () => {
       expect(await clockOf(tenantId)).toBeNull();
     },
   );
+});
+
+describe('the workspace runs on more than one subscription', () => {
+  /** An overdue workspace, and a subscription that staff made by hand beside the one it bought. */
+  async function besideOverdue(sameCustomer: boolean) {
+    const made = await overdue();
+    const id = `sub_beside_${made.sub}`;
+    const customer = sameCustomer ? made.customer : `cus_beside_${made.customer}`;
+    const payer = structuredClone(rig.mock.state.customers.get(made.customer));
+    rig.mock.state.customers.set(customer, { ...payer, id: customer } as never);
+    const from = subscriptionAt(rig, made.sub);
+    const beside = { ...structuredClone(from), id, customer, metadata: {}, status: 'active' };
+    rig.mock.state.subscriptions.set(id, beside as never);
+    const row = subscriptionRow(made.tenantId, 'standard', subscriptionFields(beside as never));
+    const { token } = await platformApi().billing_event_state('', id, new Date());
+    const how = { planKey: null, token, asOf: null, beside: true };
+    expect(await platformApi().billing_subscription_save(row, how)).toBe('saved');
+    return { ...made, beside: id, theirs: { ...made, customer } };
+  }
+
+  it.each([
+    ['of the same customer', true],
+    ['of another customer', false],
+  ])(
+    'the renewal of the one beside (%s) is paid: the clock runs on until the debt is paid',
+    async (_, same) => {
+      const { tenantId, owed, since, sub, beside, theirs } = await besideOverdue(same);
+      expect(await rig.post(pay(await invoice(theirs, {}, beside), -30))).toBe(200);
+      expect(await clockOf(tenantId)).toEqual(since);
+      // Nor does an invoice without a subscription, or the other one being paid up at Stripe.
+      expect(await rig.post(pay(await invoice(theirs, {}, null), -28))).toBe(200);
+      const updated = {
+        ...buildEvent('customer.subscription.updated', subscriptionAt(rig, beside)),
+        created: nowSeconds() + 1,
+      };
+      expect(await rig.post(updated)).toBe(200);
+      expect(await clockOf(tenantId)).toEqual(since);
+      // Stripe calls it active already, and its invoice is still open: that is a debt too.
+      says(sub, 'active');
+      expect(await rig.post(pay(await invoice(theirs, {}, beside), -25))).toBe(200);
+      expect(await clockOf(tenantId)).toEqual(since);
+      expect(await rig.post(pay(owed, -20))).toBe(200);
+      expect(await clockOf(tenantId)).toBeNull();
+    },
+  );
+
+  it('the one it bought is paid and the one beside is overdue: the clock runs on until that is paid', async () => {
+    const { tenantId, owed, since, sub, beside, theirs } = await besideOverdue(false);
+    const second = await invoice(theirs, {}, beside);
+    says(beside, 'past_due').latest_invoice = second;
+    says(sub, 'active');
+    expect(await rig.post(pay(owed, -30))).toBe(200);
+    expect(await clockOf(tenantId)).toEqual(since);
+    expect(await rig.post(pay(second, -20))).toBe(200);
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+
+  it('the one beside has ended with a debt: that holds up no payment of the one it runs on', async () => {
+    const { tenantId, owed, beside, theirs } = await besideOverdue(false);
+    await invoice(theirs, {}, beside);
+    for (const event of await rig.hold(() => rig.mock.cancel(beside))) {
+      expect(await rig.post(event)).toBe(200);
+    }
+    expect(await rig.post(pay(owed, -20))).toBe(200);
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+
+  it.each([
+    ['has ended at Stripe, which was not told here yet', 'canceled'],
+    ['is not known at Stripe any more', null],
+  ] as const)('the one beside %s: its debt holds up no payment', async (_, status) => {
+    const { tenantId, owed, since, beside, theirs } = await besideOverdue(false);
+    await invoice(theirs, {}, beside);
+    expect(await rig.post(pay(owed, -20))).toBe(200);
+    expect(await clockOf(tenantId), 'it is current, and owed').toEqual(since);
+    if (status) says(beside, status);
+    else rig.mock.state.subscriptions.delete(beside);
+    expect(await rig.post(eventOf(owed, 'paid', -19))).toBe(200);
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+
+  it('no answer about the one beside: the event fails, and stops the clock when it comes again', async () => {
+    const { tenantId, owed, since, beside } = await besideOverdue(true);
+    const event = pay(owed, -20);
+    const ask = rig.stripe.subscriptions.retrieve.bind(rig.stripe.subscriptions);
+    const { retrieve } = reads();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    retrieve.mockImplementation((id, ...more) =>
+      id === beside ? (Promise.reject(new Error('no answer')) as never) : ask(id, ...more),
+    );
+    expect(await rig.post(event)).toBeGreaterThanOrEqual(500);
+    expect(await clockOf(tenantId)).toEqual(since);
+    vi.restoreAllMocks();
+    expect(await rig.post(event)).toBe(200);
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+
+  /** Staff cancel the subscription at Stripe; each event is delivered. */
+  async function cancelled(sub: string) {
+    for (const event of await rig.hold(() => rig.mock.cancel(sub))) {
+      expect(await rig.post(event)).toBe(200);
+    }
+  }
+
+  it('the customer paid, and staff cancel the unpaid one beside only then: the clock stops', async () => {
+    const { tenantId, owed, since, sub, beside, theirs } = await besideOverdue(true);
+    says(beside, 'past_due').latest_invoice = await invoice(theirs, {}, beside);
+    says(sub, 'active');
+    expect(await rig.post(pay(owed, -30))).toBe(200);
+    expect(await clockOf(tenantId)).toEqual(since);
+    await cancelled(beside);
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+
+  it('the same when Stripe does not have the one beside any more: it is ended here, and the clock stops', async () => {
+    const { tenantId, owed, since, sub, beside, theirs } = await besideOverdue(true);
+    says(beside, 'past_due').latest_invoice = await invoice(theirs, {}, beside);
+    says(sub, 'active');
+    expect(await rig.post(pay(owed, -30))).toBe(200);
+    expect(await clockOf(tenantId)).toEqual(since);
+    const event = {
+      ...buildEvent('customer.subscription.updated', subscriptionAt(rig, beside)),
+      created: nowSeconds() + 1,
+    };
+    rig.mock.state.subscriptions.delete(beside);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await rig.post(event)).toBe(200);
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+
+  it('staff cancel the one beside while the one it bought is unpaid, or the only one: the clock runs on', async () => {
+    const { tenantId, since, sub, beside } = await besideOverdue(true);
+    await cancelled(beside);
+    expect(await clockOf(tenantId)).toEqual(since);
+    await cancelled(sub);
+    expect(await clockOf(tenantId)).toEqual(since);
+  });
+
+  it.each(['canceled', null] as const)(
+    'one ends, and the one left is over at Stripe too (%s; not told here yet): the clock runs on, nothing fails',
+    async (status) => {
+      const { tenantId, since, sub, beside } = await besideOverdue(true);
+      if (status) says(beside, status);
+      else rig.mock.state.subscriptions.delete(beside);
+      await cancelled(sub);
+      expect(await clockOf(tenantId)).toEqual(since);
+    },
+  );
+});
+
+// What Stripe really sends for a card declined on the payment page is NOT verified (check 9.TUI08-1).
+describe('the first payment of a new subscription is declined', () => {
+  /** A customer whose subscription was cancelled, and a new one whose first payment fails. */
+  async function returning(status: Stripe.Subscription.Status = 'incomplete') {
+    const made = await paidWorkspace();
+    for (const event of await rig.hold(() => rig.mock.cancel(made.sub))) {
+      expect(await rig.post(event)).toBe(200);
+    }
+    const next = `sub_next_${made.sub}`;
+    const from = structuredClone(subscriptionAt(rig, made.sub));
+    const fresh = { id: next, status, canceled_at: null, ended_at: null };
+    rig.mock.state.subscriptions.set(next, { ...from, ...fresh } as never);
+    const first = await invoice(made, { billing_reason: 'subscription_create' }, next);
+    return { ...made, next, first };
+  }
+  const told = (sub: string) => ({
+    ...buildEvent('customer.subscription.updated', subscriptionAt(rig, sub)),
+    created: nowSeconds() + 1,
+  });
+
+  it('a subscription without a row: no clock starts, however often it is told', async () => {
+    const { tenantId, first } = await returning();
+    for (const seconds of [1, 2, -30]) {
+      expect(await rig.post(eventOf(first, 'payment_failed', seconds))).toBe(200);
+    }
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+
+  it('nor when its row says that it never began', async () => {
+    const { tenantId, next, first } = await returning();
+    expect(await rig.post(told(next))).toBe(200);
+    const rows = (await everythingOf(tenantId)).subscriptions as Record<string, unknown>[];
+    expect(rows).toContainEqual(
+      expect.objectContaining({ stripe_subscription_id: next, status: 'incomplete' }),
+    );
+    expect(await rig.post(eventOf(first, 'payment_failed', 2))).toBe(200);
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+
+  it('a later payment of it, or the first one of a subscription in use, still starts the clock', async () => {
+    const later = await returning();
+    const renewal = await invoice(later, { billing_reason: 'subscription_cycle' }, later.next);
+    expect(await rig.post(eventOf(renewal, 'payment_failed', 1))).toBe(200);
+    expect(await clockOf(later.tenantId)).not.toBeNull();
+    // A bank debit that is refused after the subscription went into use.
+    const used = await returning('active');
+    expect(await rig.post(told(used.next))).toBe(200);
+    expect(await rig.post(eventOf(used.first, 'payment_failed', 2))).toBe(200);
+    expect(await clockOf(used.tenantId)).not.toBeNull();
+  });
 });
 
 describe('the reads at Stripe', () => {

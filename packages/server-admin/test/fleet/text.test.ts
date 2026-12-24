@@ -49,6 +49,14 @@ const RULES: Record<string, Record<string, string | number>> = {
     invoiceId: 'in_waiting',
     reason: 'address_taken',
   },
+  // The same webhook, for a payment that is not what a signup bought (migration 5987).
+  billing_unmatched: {
+    sessionId: 'cs_strange',
+    signupId: TENANT,
+    subscriptionId: 'sub_strange',
+    invoiceId: 'in_strange',
+    reason: 'other_reference',
+  },
 };
 
 describe('alertText', () => {

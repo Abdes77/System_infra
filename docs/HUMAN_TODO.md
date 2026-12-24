@@ -939,6 +939,20 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
    (6) a subscription set to end (`cancel_at_period_end`, and `cancel_at`); (7) that
    `GET /v1/invoices/:id/lines` answers for a preview; (8) with an account that takes KWD, whether an
    amount whose last digit is not 0 is refused or rounded.
+   - Also in the test mode, for the webhook (TUI08S12c, second reading; written from memory of Stripe's
+     documentation, never tried): (9) pay on our payment page with a card that is declined (test card
+     `4000 0000 0000 0341` is taken and fails when it is charged, `4000 0000 0000 0002` is refused at once), once as a
+     new customer and once as the known customer of a workspace whose subscription has ended, and note from
+     Developers, Events: whether `invoice.payment_failed` is sent at all, with which `billing_reason`
+     (`subscription_create` is expected) and for which status of the subscription (`incomplete` is
+     expected). Such an event must start no clock: `past_due_since` of the workspace stays empty. If Stripe sends
+     another reason or status, `invoiceEvent` in `packages/server/src/billing/events.ts` is to be
+     changed; (10) make a payment link in subscription mode, open it with
+     `?client_reference_id=<id of a started signup>` and pay: whether the session of
+     `checkout.session.completed` has that id in `client_reference_id`, its own id in `payment_link`, and
+     none of our metadata. Then no workspace may be there, and one alert `billing_unmatched`
+     (`other_reference`). On a page of our own `payment_link` must be null: were it not, no signup would get its
+     workspace. Switch the link off afterwards.
    - Confirm: in 1 and 2 one invoice is made at once, of `dueNow` (before tax and account balance); in
      3 one at once whose total is minus `credit`, and that credit is on the customer's balance and is
      used by the next invoices; in 1 to 3 the next invoice has the date and the amount said. In 5 and 6

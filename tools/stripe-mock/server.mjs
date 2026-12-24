@@ -6,7 +6,7 @@
 //
 // Stripe API (form-encoded requests, JSON answers, Stripe's object shapes):
 //   GET  /v1/prices?lookup_keys[]=&active=&limit=   GET /v1/prices/:id
-//   POST /v1/checkout/sessions                       GET /v1/checkout/sessions/:id
+//   POST /v1/checkout/sessions                       GET /v1/checkout/sessions/:id (expand line_items, subscription)
 //        `expires_at` as at Stripe: 30 minutes to 24 hours from now, 24 hours when left out; a
 //        session past it is `expired`, as after the call below.
 //   POST /v1/checkout/sessions/:id/expire   an `open` session becomes `expired` and loses its
@@ -1143,6 +1143,9 @@ export async function startStripeMock(options = {}) {
         has_more: false,
         url: `/v1/checkout/sessions/${session.id}/line_items`,
       };
+    }
+    if (expand.includes('subscription') && out.subscription) {
+      out.subscription = clone(state.subscriptions.get(out.subscription));
     }
     return out;
   };

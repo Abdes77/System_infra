@@ -5,7 +5,12 @@
 // after a refusal or a failure; the state judged under the lock that writes it; and when the same
 // condition opens an alert again (migration 5982).
 import { ALERT_NOTE_MAX } from '@erp/api-contract-admin';
-import { type BillingUnattachedReason, platformApi, type SqlRunner } from '@erp/db';
+import {
+  type BillingUnattachedReason,
+  platformApi,
+  type SqlRunner,
+  type UnmatchedPayment,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -33,6 +38,7 @@ const sql = (text: string, params: unknown[] = []) =>
 
 const tenants: string[] = [];
 const signups: string[] = [];
+const sessions: string[] = [];
 const stripeId = () => `sub_close_${newId().replaceAll('-', '')}`;
 
 const appOf = (staffId: string) =>
@@ -134,6 +140,24 @@ async function unprovisioned(reason: 'address_taken' | 'failed' = 'address_taken
   return { signupId, key, id: await newest(key), fire };
 }
 
+/** A payment that is not what a signup bought; there may be no such signup. */
+async function unmatched(reason: UnmatchedPayment['reason'] = 'other_reference', known = true) {
+  const sessionId = `cs_close_${newId().replaceAll('-', '')}`;
+  sessions.push(`billing_unmatched:${sessionId}`);
+  const signupId = known ? newId() : null;
+  const fire = (again: UnmatchedPayment['reason'] = reason) =>
+    api().billing_unmatched_open({
+      sessionId,
+      signupId,
+      subscriptionId: 'sub_1',
+      invoiceId: 'in_1',
+      reason: again,
+    });
+  expect(await fire()).toBe(true);
+  const key = `billing_unmatched:${sessionId}`;
+  return { key, id: await newest(key), fire };
+}
+
 const ruleOf = (name: string) =>
   defineAlertRule({
     code: `${CODE}_${name}`,
@@ -213,6 +237,7 @@ afterAll(async () => {
     [...tenants, ...signups],
     `${CODE}\\_%`,
   ]);
+  await sql('delete from platform.alerts where key = any($1::text[])', [sessions]);
   await sql('delete from auth.subscription where reference_id = any($1::uuid[])', [tenants]);
   await sql('delete from auth.organization where id = any($1::uuid[])', [tenants]);
   await sql('delete from platform.signups where id = any($1::uuid[])', [signups]);
@@ -230,6 +255,10 @@ describe('closes an alert that only a person can settle', () => {
       () => unattached('customer_of_another_workspace'),
     ],
     ['billing_unprovisioned, address_taken', () => unprovisioned('address_taken')],
+    ['billing_unmatched, other_reference', () => unmatched('other_reference')],
+    ['billing_unmatched, unknown_signup', () => unmatched('unknown_signup', false)],
+    ['billing_unmatched, other_subscription', () => unmatched('other_subscription')],
+    ['billing_unmatched, other_purchase', () => unmatched('other_purchase')],
   ];
   for (const [name, open] of kinds) {
     it(name, async () => {
@@ -515,6 +544,18 @@ describe('the same condition again', () => {
       expect(await api().billing_duplicate_settle(trace.sub, state)).toBe(false);
     }
     expect(await written()).toEqual(before);
+  });
+
+  it('billing_unmatched: closed by hand, the event again opens nothing; another reason does', async () => {
+    const paid = await unmatched('other_reference');
+    expect((await close(paid.id)).status).toBe(200);
+    expect(await paid.fire()).toBe(false);
+    expect(await states(paid.key)).toEqual([['other_reference', true]]);
+    expect(await paid.fire('other_purchase')).toBe(true);
+    expect(await states(paid.key)).toEqual([
+      ['other_reference', true],
+      ['other_purchase', false],
+    ]);
   });
 
   it('billing_duplicate: after `kept` a new not_cancelled_yet opens anew, and only it is closed', async () => {
