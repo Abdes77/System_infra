@@ -1055,6 +1055,42 @@ describe('the shell', () => {
     expect(theirs).not.toBe(client);
     expect(theirs && offlineOf(theirs)).toBeUndefined();
   });
+
+  it('draws nothing for the next user, even with their configuration there, until the offline use before has ended', async () => {
+    await enrolled();
+    browserSays(false);
+    health.mockRejectedValue(networkError());
+    const app = await loadApp();
+    await start(app);
+    await bound();
+    const host = await render(app);
+    expect(host.textContent).toContain('Stored Acme');
+    let ended = () => {};
+    vi.mocked(lastBinding().stop).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          ended = resolve;
+        }),
+    );
+    call('me.get').mockResolvedValue(OTHER);
+    onlineManager.setOnline(true);
+    await act(async () => {
+      app.queryClient.setQueryData(['me'], OTHER as never);
+      // Their own configuration, read under their session, is there at once.
+      app.queryClient.setQueryData(['config'], resolved(2) as never);
+      await quiet();
+      await pass(1);
+    });
+    expect(app.queryClient.getQueryData(['config'])).toEqual(resolved(2));
+    expect(app.offlineEnding(OTHER)).not.toBeNull();
+    expect(host.textContent).not.toContain('Stored Acme');
+    await act(async () => {
+      ended();
+      await quiet();
+      await pass(1);
+    });
+    expect(host.textContent).toContain('Stored Acme');
+  });
 });
 
 describe('a start without a connection', () => {
@@ -1095,6 +1131,49 @@ describe('a start without a connection', () => {
     expect(call('me.get')).not.toHaveBeenCalled();
     expect(call('config.resolved')).not.toHaveBeenCalled();
     expect(call('branding.get')).not.toHaveBeenCalled();
+  });
+
+  it('with the runtime’s client held, the loader of a page waits for nothing while the connection is away', async () => {
+    const { app } = await startsOffline();
+    expect(app.isAway()).toBe(true);
+    // A page with a list, linked in the menu, and a shell that holds the runtime's client: the
+    // start from the copy alone no longer keeps the loader from waiting.
+    const PAGE = '0190a2c4-0000-7000-8000-0000000000aa';
+    const TYPE = '0190a2c4-0000-7000-8000-00000000000a';
+    const FIELD = '0190a2c4-0000-7000-8000-0000000000a1';
+    const config = {
+      ...resolved(1).config,
+      navigation: [{ id: 'i-a', key: 'i_a', label: { en: 'Alpha' }, pageId: PAGE, children: [] }],
+      pages: [
+        {
+          id: PAGE,
+          key: 'alpha',
+          title: { en: 'Alpha' },
+          params: [],
+          vars: [],
+          root: {
+            id: `${PAGE}-list`,
+            type: 'list',
+            v: 1,
+            settings: { typeId: TYPE, columns: [{ field: FIELD }], sort: [], pageSize: 25 },
+          },
+        },
+      ],
+    };
+    app.queryClient.setQueryData(['config'], { version: 1, config } as never);
+    const client = createRuntimeQueryClient();
+    const release = app.holdRuntimeClient(client, ME);
+    const { registry } = await import('../src/views/shell.tsx');
+    const listed = () => call('records.list').mock.calls.length;
+    let loaded = false;
+    void app.loadRuntimePage(registry, `/p/${PAGE}`).then(() => {
+      loaded = true;
+    });
+    await quiet();
+    expect(loaded).toBe(true);
+    expect(listed()).toBe(0);
+
+    release();
   });
 
   it('starts from the copy when device.open gives no answer', async () => {

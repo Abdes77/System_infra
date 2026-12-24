@@ -679,4 +679,71 @@ describe('the / home redirect and the /p/ pages load their data first (QDSN.8)',
     await settle();
     expect(pageReads()).toEqual([]);
   });
+
+  it('(g) the page of a locked module reads nothing, from another page and on a first load', async () => {
+    // The page is in the configuration and linked, so only the lock keeps its list from being read.
+    const lockedB = () =>
+      meOf({
+        shell: {
+          user: [],
+          settings: [],
+          menu: [
+            {
+              key: 'domain',
+              labelKey: 'shell:domain.menu',
+              to: '/module/domain',
+              locked: 'plan',
+              pageId: PAGE_B,
+            },
+          ],
+          numbers: [],
+          ask: false,
+        },
+      });
+    await restart(() => {
+      fake.me = lockedB();
+    });
+    const app = await mountApp(`/p/${PAGE_A}`);
+    await pageWithData(app, PAGE_A);
+    await app.go(`/p/${PAGE_B}`);
+    await vi.waitFor(() => expect(app.resolved()).toBe(`/p/${PAGE_B}`), { timeout: 5000 });
+    // The module page stands in its place: it asks what the module is, and nothing of the page.
+    await vi.waitFor(() => expect(fake.counts['shell.module']).toBe(1), { timeout: 5000 });
+    await settle();
+    expect(pageEl(app.host)).toBeNull();
+    expect(fake.counts[READ_B]).toBeUndefined();
+
+    await restart(() => {
+      fake.me = lockedB();
+    });
+    const cold = await mountApp(`/p/${PAGE_B}`);
+    await vi.waitFor(() => expect(fake.counts['shell.module']).toBe(1), { timeout: 5000 });
+    await settle();
+    expect(pageEl(cold.host)).toBeNull();
+    expect(pageReads()).toEqual([]);
+  });
+
+  it('(h) another user in the same page gets a runtime of their own: no row read for the user before stays on screen', async () => {
+    const app = await mountApp(`/p/${PAGE_A}`);
+    await pageWithData(app, PAGE_A);
+    await settle();
+    const before = fake.counts[READ_A] ?? 0;
+    expect(before).toBeGreaterThan(0);
+    // Somebody else signed in in another tab: the shell's next `me` names them. Their own read of
+    // the list is held, so whatever is on screen meanwhile was read for the user before.
+    const other = meOf({ user: { id: 'u2', email: 'b@b.c', name: 'B' } });
+    fake.me = other;
+    fake.gates[READ_A] = gate();
+    const { meQuery, queryClient } = await import('../src/api.ts');
+    await act(async () => {
+      queryClient.setQueryData(meQuery().queryKey, other as never);
+    });
+    await settle();
+    expect(app.now().text).not.toContain(ROW_A);
+    // Their runtime begins with an empty cache: the list is read again, for them.
+    await vi.waitFor(() => expect(fake.counts[READ_A]).toBe(before + 1));
+    expect(app.now().text).not.toContain(ROW_A);
+    await act(async () => fake.gates[READ_A]?.release());
+    await pageWithData(app, PAGE_A);
+  });
 });
