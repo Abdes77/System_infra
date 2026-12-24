@@ -25,7 +25,8 @@ Needs: nothing; it can start now. TIP12, TIP3, TIP7 and the modules of parts 49 
 
 ## Requirements
 
-- **Q48.1401 Panels.** `registerRecordPanel` and the block `module_panels` in `@erp/blocks`: panels by type, feature, order; hide and order in the block's settings; a panel that fails is caught by its own boundary; nothing of a panel is loaded before its tab is opened.
+- **Q48.1401 Panels.** `registerRecordPanel` and the block `module_panels` in `@erp/blocks`: panels by place (`on`, the list `PANEL_PLACES` of design 10.5), feature, order and `needs`; **not met is absent**: no tab, no heading, nothing loaded, and no block at all when none is left; empty is only for who has the right; hide and order in the block's settings; a panel that fails is caught by its own boundary; nothing of a panel is loaded before its tab is opened.
+- **Q48.1403 On the pages that are there.** The block once on the pages company, contact, deal and quote of `templates/crm`, with its place and nothing else (it is a neutral block; no module's content goes into `crm`). Without a registered panel these pages are as before: no space, no request, no byte. A company that changed such a page keeps its changes at the upgrade.
 - **Q48.1402 Locked modules.** `lockedModules(modules: { key, name, features }[], features)`, pure, in `@erp/config`, for TUI01's menu: name and features only, never a record or a count.
 
 ## KPIs of this track
@@ -65,5 +66,5 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. Every review is 
 | TIP14S01 | Registry of panels | build | `registerRecordPanel`, types, one key once | Opus, high | Opus, high | 1401 |
 | TIP14S02 | The block and its settings | ui | loading, empty, error, one tab only, phone, keyboard, right to left | Opus, high | Opus, high | 1401 |
 | TIP14S03 | Locked modules | build | pure function, every case of keys on and off | Sonnet, medium | Opus, high | 1402 |
-| TIP14S04 | Component tests and scan with two sample panels | test | one panel fails, the other stays | Sonnet, medium | Opus, high | 1401 |
+| TIP14S04 | On the pages of `crm`, tests and scan | test | two sample panels: one fails, one is not allowed and is absent; the pages without panels as before | Sonnet, medium | Opus, high | 1401 1403 |
 | TIP14S05 | Integration, acceptance and documents | accept | `main` merged, `pnpm verify`, `pnpm test:e2e`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md` "Add a panel to a record's page", decisions | Sonnet, medium | Opus, high | 1401 1402 |

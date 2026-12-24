@@ -32,9 +32,10 @@ Needs: TIP2, TIP14 (for its two panels only, from step 12). TFIG7, TBUY1, TWRK5,
 - **Q48.304 Price.** Any change of `asked_price`, by whatever way, writes a price row and `asked_price_changed_on` (hook); `units.price.set` with a reason.
 - **Q48.305 Sales.** `openSalePeriod`, `closeSalePeriod`, `unitSales`; moving to and from `for_sale` by hand opens and closes a period, so the figures are right without part 52; a unit can be for sale and sold before it came, its period has the own holding of the order; a sale that falls through (`back`) marks the period `undone_at` and empties the sale on the unit; `sale_price`, `sold_on`, `sold_internally`, `days_held` (from the later of acquired and received); event `unit.sale.changed`.
 - **Q48.306 Margin.** `unitMargin`: net price less costs **of the one holding the sale period belongs to**, so far and expected; right for a unit sold before it came, one bought back, and after a sale undone; a price in another currency by the rate of `sold_on`, without one `incomplete` and no figure; `registerSaleNet`; without an answer `scheme: null` and "tax not yet taken off"; a cost without a rate says so.
-- **Q48.307 Who sees costs.** `canSeeUnitCosts`; entries, totals, margin, prices, sales, history, export, totals over many, search, workflows, webhooks, PDFs, AI and events show nothing to a role from whom the mirrored field is hidden, by a rule or a tag, not even that entries exist; a read-only tag sees and cannot add.
+- **Q48.307 Who sees costs.** `canSeeUnitCosts`; entries, totals, margin, prices, sales, history, export, totals over many, search, workflows, webhooks, PDFs, AI and events show nothing to a role from whom the mirrored field is hidden, by a rule or a tag, not even that entries exist; a hidden member is absent and a missing one `null`, by the rules of design 10.2, and `unitMargin` is `null` when a price it needs is hidden; a read-only tag sees and cannot add.
 - **Q48.308 Equipment.** Whole list saved at once with the expected version; paste: one line or comma list to entries, known items by the pack's names in either language, others as text; sets per class and branch; the source is kept.
 - **Q48.311 Purchase cost of existing stock.** `bringInUnits` and the import get the column *purchase cost* with its currency (design D26): kind `purchase`, day acquired and its rate, key from the unit, only for who sees and may write costs; a file with 10,000 rows twice gives each cost once.
+- **Q48.312 One purchase cost.** `setUnitPurchaseCost`, `registerPurchaseOwner`, `units.purchase.set` as design D21: one per holding, replaced and never added, under the lock of the unit; `addUnitCost`, `units.cost.add` and `units.cost.reverse` refuse the kind (but expected ones); a person is refused while the owner is on; what an import brought is replaced by the owner. Tested with a pretended owner: 8 writers, person, import and owner in every order, the owner switched on and off: never two.
 - **Q48.309 Procedures.** The rows of design 4.4 marked TIP3.
 - **Q48.310 Screens.** 4 and 5 of design 12.1 as panels `money` and `equipment`; the settings page of sets.
 
@@ -91,10 +92,10 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. Every review is 
 | TIP3S05 | Sale periods | build | functions, by hand, events | Opus, high | Opus, high | 305 |
 | TIP3S06 | Margin and the tax reader | build | `unitMargin`, `registerSaleNet`, stand-in reader | Opus, high | Opus, high | 306 |
 | TIP3S07 | `unitCostEntries`, `unitSales`, rights | build | every path of 307 asks | Opus, high | Opus, high | 307 302 305 |
-| TIP3S08 | Purchase cost of existing stock | build | column of the import, rights, rates of old days | Opus, high | Opus, high | 311 |
+| TIP3S08 | One purchase cost, and that of existing stock | build | owner, replacing; column of the import, rights, rates of old days | Opus, high | Opus, high | 311 312 |
 | TIP3S09 | Procedures of money | build | matrix, classes | Opus, high | Opus, high | 309 |
 | TIP3S10 | Attacks | test | K1 case 6 over every path, 8 writers | Opus, high | Opus, high | 307 |
-| TIP3S11 | Independent review: money and rights | review | design section 5, "TIP3" | - | Fable, high | 302 303 306 307 |
+| TIP3S11 | Independent review: money and rights | review | design section 5, "TIP3" | - | Fable, high | 302 303 306 307 312 |
 | TIP3S12 | Panel of costs and price | ui | screen 4 | Opus, high | Opus, high | 310 |
 | TIP3S13 | Equipment: server | build | paste, sets | Sonnet, medium | Opus, high | 308 309 |
 | TIP3S14 | Equipment: panel and settings | ui | screen 5 | Opus, high | Opus, high | 308 310 |

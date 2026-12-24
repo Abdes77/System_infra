@@ -31,6 +31,7 @@ Needs: TIP2, TIP11.
 - **Q48.404 Data stays.** No unit, no value, no record is written by a change. Units keep class and fields; the form shows them under "From before"; classes of an earlier pack are not offered but can be read, filtered and exported.
 - **Q48.405 The way back.** `industry.undo` gives back version, roles given by it, overrides made by it and the packs offered before, exactly, **for as long as nothing would be hidden**: it is a rollback and meets `layer_has_data` (design D2). `industry.get` says beforehand whether it is possible, and if not why, in the words of D2 and with the number of units. After that the way back is *Choose the former industry again* (the target `activate`), which hides nothing; also with 500 units taken in in between.
 - **Q48.406 Offered packs.** A second pack's classes without its words (design D13).
+- **Q48.413 Sections by class.** `packSection(ctx, key, { classKey })` and `packSections`: the pack the class comes from, at its pinned version, also when no longer offered; without a section there the neutral value; a class of the company's own as the active pack's. Tested with a dealer of cars and boats.
 - **Q48.407 A module later.** The same plan and act with modules alone, for companies with and without a pack.
 - **Q48.408 Who may.** Staff with `tenants.write` and `config.edit`; the company's admin (`customize`) only with the setting `industry.selfService`, without overrides and without keys his plan lacks. Never a key beginning with `market.`. He is shown packs offered to all. Nobody gains more than he covers: the rule is `installLayers`'s (TIP8) and is not written again here.
 - **Q48.409 Role sets.** In the member form and at the end of the plan; each role of a set is given in the name of the acting person and judged by `covers`, the base's roles too.
@@ -89,7 +90,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. Every review is 
 | TIP4S04 | Killed, and two at once | test | the job over every step, one change per company at a time | Opus, high | Opus, high | 403 |
 | TIP4S05 | Data stays | test | fields, classes, filters, exports | Opus, high | Opus, high | 404 |
 | TIP4S06 | The way back | build | `industry.undo`, choosing the former one again, the texts | Opus, high | Opus, high | 405 |
-| TIP4S07 | Offered packs and modules later | build | both through the same plan and act | Opus, high | Opus, high | 406 407 |
+| TIP4S07 | Offered packs and modules later | build | both through the same plan and act; sections by class | Opus, high | Opus, high | 406 407 413 |
 | TIP4S08 | Rights and self-service | build | matrix, `market.` refused | Opus, high | Opus, high | 408 |
 | TIP4S09 | Independent review: rights | review | design section 5, "TIP4" | - | Fable, high | 403 405 408 409 |
 | TIP4S10 | Role sets | ui | member form | Sonnet, medium | Opus, high | 409 |
