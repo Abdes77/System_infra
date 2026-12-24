@@ -6,16 +6,20 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Egress } from '@erp/egress';
 import { CURRENCY_CODES } from '@erp/money';
 import * as fc from 'fast-check';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
+  encodeTaxReversal,
   readFakeEgress,
   stripeTaxProvider,
   type TaxCalcRequest,
 } from '../../src/adapters/index.ts';
 import {
   CALCULATIONS_KEY,
+  lineItemsKey,
   REVERSAL_KEY,
   serveStripe,
   transactionKey,
@@ -225,6 +229,73 @@ describe.each([
   });
 });
 
+describe('later pages are converted like the first', () => {
+  it('a HUF calculation whose second line comes on a second page', async () => {
+    const [first, second] = [
+      stripeLine('line-1', 1_000_000, [82_500]),
+      stripeLine('line-2', 250_000, [20_600]),
+    ];
+    const body = { ...calculation('HUF', [first], true), tax_amount_exclusive: 103_100 };
+    await serveStripe(dir, {
+      [CALCULATIONS_KEY]: ok(body),
+      [lineItemsKey(CALC_ID)]: ok({ object: 'list', data: [second], has_more: false }),
+    });
+    const answer = await provider().calculate(ACCOUNT, request('HUF'));
+    expect(answer).toMatchObject({
+      ok: true,
+      totalTax: 1_031,
+      lines: [
+        { tax: 825, breakdown: [{ taxable: 10_000, tax: 825 }] },
+        { tax: 206, breakdown: [{ taxable: 2_500, tax: 206 }] },
+      ],
+    });
+  });
+
+  it('a HUF reversal of a line on the third page', async () => {
+    // The file fake answers a path, not a query: a stub gate gives the pages in turn.
+    const allPages = [1, 2, 3].map((n) => ({
+      object: 'list',
+      has_more: n < 3,
+      data: [{ id: `tax_li_${n}`, reference: `line-${n}`, amount: 1_000_000, amount_tax: 82_500 }],
+    }));
+    let pages = [...allPages];
+    const posted: string[] = [];
+    setEgressForTests({
+      check: () => ({ ok: true, host: 'api.stripe.com' }),
+      request: async (req) => {
+        let body: unknown;
+        if (req.method === 'POST') {
+          posted.push(String(req.body));
+          body = { id: 'tax_1Decimals0002' };
+        } else if (req.url.includes('/line_items')) body = pages.shift();
+        else body = { id: TX_ID, currency: 'huf' };
+        return {
+          status: 200,
+          headers: {},
+          body: new TextEncoder().encode(JSON.stringify(body)),
+          address: '0.0.0.0',
+          ms: 0,
+          call: { host: 'api.stripe.com', path: '/', method: req.method },
+        };
+      },
+    } as Egress);
+    try {
+      // One forint above the line: its amount on the third page must be read as 10000, not 1000000.
+      expect(await reverse([{ reference: 'line-3', amount: 10_001 }])).toMatchObject({
+        detail: expect.stringMatching(/^bad_input/),
+      });
+      expect(posted).toEqual([]);
+      pages = [...allPages];
+      expect((await reverse([{ reference: 'line-3', amount: 4_000 }])).ok).toBe(true);
+    } finally {
+      setEgressForTests(null);
+    }
+    const form = new URLSearchParams(posted[0]);
+    expect(form.get('line_items[0][amount]')).toBe('-400000');
+    expect(form.get('line_items[0][amount_tax]')).toBe('-33000');
+  });
+});
+
 describe('what cannot be converted exactly is refused', () => {
   const served = (currency: string, lines: ReturnType<typeof stripeLine>[]) =>
     serveStripe(dir, { [CALCULATIONS_KEY]: ok(calculation(currency, lines)) });
@@ -318,6 +389,29 @@ describe('what cannot be converted exactly is refused', () => {
     });
     expect(await reverse(want)).toEqual(failed('rejected', 'unreadable_answer'));
     expect(await sentForms()).toEqual([]);
+  });
+
+  it('an answer in another currency than the asked one is unreadable_answer', async () => {
+    for (const currency of ['usd', 'HUF', undefined]) {
+      const body = { ...calculation('HUF', [stripeLine('line-1', 1_000_000, [700])]), currency };
+      await serveStripe(dir, { [CALCULATIONS_KEY]: ok(body) });
+      expect(await provider().calculate(ACCOUNT, request('HUF', [10_000]))).toEqual(
+        failed('rejected', 'unreadable_answer'),
+      );
+    }
+  });
+
+  it('the body of a partial reversal is not written without the currency', () => {
+    const line = { id: 'tax_li_1', reference: 'line-1', amount: 100, tax: 10 };
+    const partial = {
+      transactionId: TX_ID,
+      reference: 'cn-1',
+      lines: [{ reference: 'line-1', amount: 50 }],
+    };
+    const original = new Map([['line-1', line]]);
+    expect(() => encodeTaxReversal(partial, original)).toThrow(RangeError);
+    expect(() => encodeTaxReversal(partial, original, 'HUF')).toThrow(RangeError);
+    expect(encodeTaxReversal(partial, original, 'huf')).toContain('=-5000&');
   });
 
   it('a full reversal names no amount, so it reads no currency', async () => {

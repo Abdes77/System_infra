@@ -28,8 +28,8 @@
 // minor units, what is posted and read is in Stripe's, and every amount crosses through
 // the table of `stripe-decimals.ts`. This driver never rounds one: a tax of 7.25 HUF cannot be kept in
 // whole forints and is `rejected` (`amount_not_exact`), as is an amount too large to convert
-// (`amount_out_of_range`) or in a currency whose decimals Stripe does not say
-// (`amount_currency_unknown`). Rounding would let an invoice differ from the transaction Stripe
+// (`amount_out_of_range`) or in a currency the table marks as not known at
+// Stripe (`amount_currency_unknown`). Rounding would let an invoice differ from the transaction Stripe
 // records from the same calculation, and lines rounded one by one from their rounded total (three
 // lines of 3.40 ISK are 9 by line and 10 in total).
 import { EgressError, type EgressPolicy } from '@erp/egress';
@@ -368,6 +368,8 @@ export function stripeTaxCalculator(
     const calc = sent.json;
     if (!isRecord(calc)) return unreadable();
     const { id, expires_at: expiresAt, tax_amount_exclusive: totalTax } = calc;
+    // The amounts are read as amounts of the asked currency, so the answer must be in it.
+    if (calc.currency !== req.currency.toLowerCase()) return unreadable();
     if (typeof id !== 'string' || !STRIPE_ID.test(id)) return unreadable();
     if (!isAmount(expiresAt) || !isTaxAmount(totalTax)) return unreadable();
     const expires = new Date(expiresAt * 1000);
@@ -481,6 +483,10 @@ export function encodeTaxReversal(
   original: ReadonlyMap<string, StripeTaxTransactionLine> = new Map(),
   currency = '',
 ): string {
+  // Without its currency an amount would go out as if both sides counted alike.
+  if (r.lines !== undefined && !STRIPE_CURRENCY.test(currency)) {
+    throw new RangeError('tax: a partial reversal needs the currency of its transaction');
+  }
   const form = new URLSearchParams();
   form.append('mode', r.lines === undefined ? 'full' : 'partial');
   form.append('original_transaction', r.transactionId);
