@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T07:22:01Z",
   "runner": "01Mqro997mc7tJd4r6xqAbYz",
   "lean": true,
-  "current": {
-    "id": "T15DS11",
-    "phase": "review",
-    "attempt": 1,
-    "base": "751d4a4f598bada4a9a2618be409120403438ded",
-    "issued": true,
-    "issued_at": "2026-12-24T16:51:19Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "50ed15480dc25c8986acdd8322988ac711910a81"
-  },
+  "current": null,
   "steps": {
     "T15DS01": {
       "status": "done",
@@ -97,8 +87,12 @@
       "review": "applied"
     },
     "T15DS11": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T21:41:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T15DS12": {
       "status": "todo",
@@ -139,5 +133,6 @@
     "T15DS14"
   ],
   "watchdog": "trig_01SdUxzy7vvn5kryT7LMJdTp",
-  "runner_started_at": "2026-12-23T07:22:03Z"
+  "runner_started_at": "2026-12-23T07:22:03Z",
+  "reason": "S12 brief: KINB9 ruling"
 }
