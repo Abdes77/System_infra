@@ -3,7 +3,7 @@
 Part 48, industry packs and the unit record (`docs/REQUIREMENTS.md` section 24). Design: `docs/design/part-48.md`; **read sections 2.1, 3.1, 4.2, 5, 6, 10.3 and 10.5 of it.** It answers how a module's record types reach a workspace.
 
 Step ids are `TIP8S01` and so on. Migrations: platform `4800` to `4809`, tenant `4801` to `4809`. Branch `claude/final-build-tip8`.
-Needs: TIP1; may start with `--early` after TIP1S02 (steps 1 to 10); step 12 needs TIP1S05 to S07. **Every module of parts 49 to 57 with record types waits for this track, and may start when TIP8S09 is pushed**: push S01 to S09 one by one and say so on the board.
+Needs: TIP1; may start with `--early` after TIP1S02 (steps 1 to 9); step 10 needs TIP1S03, step 14 TIP1S05 to S07. **Every module of parts 49 to 57 with record types waits for this track, and may start when TIP8S09 is pushed**: push S01 to S09 one by one and say so on the board.
 
 ## Where the track starts
 
@@ -28,7 +28,7 @@ Needs: TIP1; may start with `--early` after TIP1S02 (steps 1 to 10); step 12 nee
 ## Requirements
 
 - **Q48.801 Kinds of layer.** Migration `4800_template_layers.sql`: `kind`, `archived_at`, `manifest`, `pack`, the trigger, `layer_versions`, `latest_layer`; existing rows are `base`.
-- **Q48.802 The manifest.** A strict schema for `module.json` (design 10.3); refused: a role with `grants`, a `when`, `types` or `options` that names nothing of the layer, an unknown feature key, word or list of the pack, `requires` in a circle, a `rank` used twice, a role `for: "portal"` without `audience: "portal"` or the other way round, one with a rule for a foreign type or an allowing rule without a condition or link (`portal_rule_open`), a rule of a role `for: "admins"` for a type that is not in `types` or for a tag of no own field (`foreign_type`), `$t(words:` outside a language map or the settings of a page (`word_out_of_place`).
+- **Q48.802 The manifest.** A strict schema for `module.json` (design 10.3); refused: a role with `grants`, a `when`, `types` or `options` that names nothing of the layer, an unknown feature key, word or list of the pack, `requires` in a circle, a `rank` used twice, a role `for: "portal"` without `audience: "portal"` or the other way round, one with a rule for a foreign type or an allowing rule that is not tied to `user.portalRecord` as design 10.3 says (`portal_rule_open`, an `or` around it included), and any such role before T20B is in `main` (`portal_not_available`), a rule of a role `for: "admins"` for a type that is not in `types` or for a tag of no own field (`foreign_type`), `$t(words:` outside a language map or the settings of a page (`word_out_of_place`).
 - **Q48.803 Composing.** `composeLayers` as design D3 and 4.2: pure, total, in the three steps; a composed document always opens with `parseConfigDoc` (texts counted with 40 characters per word at publishing, design 4.2); a field with `options` has a neutral option when there is no pack; a base without words, `when` and `options` is handed on as the same object; the text of the tenant document is never touched; a pack's field on a type that is not there, a role's rules for it and nodes of missing modules are left out.
 - **Q48.804 One door.** `layersOf` loads in one call, composes, keeps 500 (the key holds the versions of the packs); all readers of raw text named in design 4.2 go through it, the rollout planner and `procedures/upgrades.ts` included; the check `one-layer-door` refuses a new one. `composeStack(modules, pack?)` in `@erp/config/testing` works from files, **pushed as early as it stands** since other parts test with it.
 - **Q48.805 Several pins.** `PINS_MAX` 40; the order of design D1; `commitVersion` refuses `invalid_order`, two bases, `older_version`, `pin_removed`; **`rollback` refuses `layer_has_data`** (design D2) in both stores, so the builder, staff, rollouts and undo all meet it, with the reason in words. Asked three times: **before the change is opened** in reads of their own with a limit of 4 s each, a timeout caught and read as "has data" (the app ends a tenant transaction after 5 s, `packages/db/src/tenant-db.ts:75`); under the lock only the indexed questions; and **60 s later** by the job `industry.look`, which the event `config.published` with `source: "rollback"` starts when a pin has left, whoever rolled back: it puts the layer back through `installLayers` when a record slipped in, once, and tells the admins; draft, preview, publish, rollback, conversion between storages and a tenant restore work with 12 layers in both storages.
@@ -89,15 +89,17 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. Every review is 
 | TIP8S03 | Manifest and sample modules | build | schema, fixtures | Sonnet, medium | Opus, high | 802 812 |
 | TIP8S04 | Composing | build | `compose.ts`, `composeStack`; property test: order of input, no input changed | Opus, high | Opus, high | 803 804 |
 | TIP8S05 | One door | build | `layersOf`, memory, copies removed, check with fixture | Opus, high | Opus, high | 804 |
-| TIP8S06 | Several pins in the stores | build | both storages, order, refusals | Opus, high | Opus, high | 805 |
+| TIP8S06 | Several pins in the stores, and the rollback that refuses | build | both storages, order, refusals; `leavingLayersWithData` in `layer-data.ts`, counted before the change and asked again under the lock | Opus, high | Opus, high | 805 |
 | TIP8S07 | Draft, preview, rollback, restore with 12 layers | test | the matrix of 805 green; `layer_has_data` by every way; T15D's rule shown | Opus, high | Opus, high | 805 |
 | TIP8S08 | One plan for all changes | build | `planLayers`; frozen tests of `planUpgrade` unchanged | Opus, high | Opus, high | 806 |
-| TIP8S09 | Installing with roles, sections of packs | build | `4801`, `installLayers`, `packSection`, the job, delegation rules, kill at every step | Opus, high | Opus, high | 807 813 |
-| TIP8S10 | Plan and apply with several targets | build | `upgrades.plan`, `.apply`; targets composed per company | Opus, high | Opus, high | 808 |
-| TIP8S11 | Rollouts of several layers | build | `plan.ts`, `waves.ts`, tick, health | Opus, high | Opus, high | 808 |
-| TIP8S12 | Publishing: seed, checks, copy | build | `pnpm seed:templates` twice gives nothing new; `module-layers` | Opus, high | Opus, high | 809 |
-| TIP8S13 | Staff pages for kinds and several targets | ui | `apps/admin/src/routes/{templates,upgrades}`, tenant overview; `e2e/admin-layers.spec.ts` | Opus, high | Opus, high | 808 809 |
-| TIP8S14 | Attacks | test | K1 cases 1, 2 and 12, K2 rows | Opus, high | Opus, high | 803 807 |
-| TIP8S15 | Independent review of rights and isolation | review | design section 5, "TIP8"; findings repaired | - | Fable, high | 803 805 807 |
-| TIP8S16 | Measuring | test | KIP3, KIP4 | Sonnet, medium | Opus, high | 804 805 |
-| TIP8S17 | Integration, acceptance and documents | accept | `main` merged, `pnpm verify`, `pnpm test:e2e`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md` "Add a module", decisions | Sonnet, medium | Opus, high | all |
+| TIP8S09 | Installing with roles | build | `4801`, `installLayers`, the job `industry.finish`, delegation rules, kill at every step | Opus, high | Opus, high | 807 |
+| TIP8S10 | The sections of packs | build | `activePack`, `packSection`, `packSections`; needs the pins and TIP1S03 only | Opus, high | Opus, high | 813 |
+| TIP8S11 | The later look after a rollback | build | handler of `config.published` for a rollback whose pins left, job `industry.look`, notice to the admins; every way of rolling back; its isolation case | Opus, high | Opus, high | 805 |
+| TIP8S12 | Plan and apply with several targets | build | `upgrades.plan`, `.apply`; targets composed per company | Opus, high | Opus, high | 808 |
+| TIP8S13 | Rollouts of several layers | build | `plan.ts`, `waves.ts`, tick, health | Opus, high | Opus, high | 808 |
+| TIP8S14 | Publishing: seed, checks, copy | build | `pnpm seed:templates` twice gives nothing new; `module-layers` | Opus, high | Opus, high | 809 |
+| TIP8S15 | Staff pages for kinds and several targets | ui | `apps/admin/src/routes/{templates,upgrades}`, tenant overview; `e2e/admin-layers.spec.ts` | Opus, high | Opus, high | 808 809 |
+| TIP8S16 | Attacks | test | K1 cases 1, 2 and 12, K2 rows | Opus, high | Opus, high | 803 807 |
+| TIP8S17 | Independent review of rights and isolation | review | design section 5, "TIP8"; findings repaired | - | Fable, high | 803 805 807 |
+| TIP8S18 | Measuring | test | KIP3, KIP4 | Sonnet, medium | Opus, high | 804 805 |
+| TIP8S19 | Integration, acceptance and documents | accept | `main` merged, `pnpm verify`, `pnpm test:e2e`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md` "Add a module", decisions | Sonnet, medium | Opus, high | all |

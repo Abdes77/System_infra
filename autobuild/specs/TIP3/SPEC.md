@@ -3,7 +3,7 @@
 Part 48, industry packs and the unit record (`docs/REQUIREMENTS.md` section 24). Design: `docs/design/part-48.md`; **read sections D21, D22, D24, 3.2, 4.4, 10.2, 10.6 and 12.1 (screens 4 and 5) of it.** 
 
 Step ids are `TIP3S01` and so on. Migrations: tenant `4820` to `4829`. Branch `claude/final-build-tip3`.
-Needs: TIP2, TIP14 (for its two panels only, from step 12). TFIG7, TBUY1, TWRK5, TRNT4 and TFIN12 wait for its functions: they are built and pushed before the screens.
+Needs: TIP2, TIP14 (for its two panels only, from step 13). TFIG7, TBUY1, TWRK5, TRNT4 and TFIN12 wait for its functions: they are built and pushed before the screens.
 
 ## Where the track starts
 
@@ -30,13 +30,13 @@ Needs: TIP2, TIP14 (for its two panels only, from step 12). TFIG7, TBUY1, TWRK5,
 - **Q48.302 Costs.** `addUnitCost` with every kind, real and expected, negative, repeated by key; `reverseUnitCost` copies rate, day and the negated converted amount; the entry belongs to the holding named (`holdingId`) or that of its day by the rule of design D21, so the costs of an ordered unit, a bill older than the order and one that comes when a customer holds the unit already find theirs; an entry is taken back once, by the index, also by two at once, into the same holding; totals of the present own or consigned holding, else the last such one, in the same transaction under the unit's row lock; event `unit.cost.added` without amount, for jobs of the platform only; no `record.updated` for the cost columns.
 - **Q48.303 Currencies.** Converted once, by the day's rate, to the currency of the **holding's** legal entity, whatever `legalEntityId` says (who bore the cost); an entry and its taking back get one rate; a unit that passes to another of the company's own entities begins again at zero (design D21); without a rate the entry stands, `cost_incomplete`, and the job `units.cost.rates` completes it.
 - **Q48.304 Price.** Any change of `asked_price`, by whatever way, writes a price row and `asked_price_changed_on` (hook); `units.price.set` with a reason.
-- **Q48.305 Sales.** `openSalePeriod`, `closeSalePeriod`, `unitSales`; moving to and from `for_sale` by hand opens and closes a period, so the figures are right without part 52; a unit can be for sale and sold before it came, its period has the own holding of the order; a sale that falls through (`back`) marks the period `undone_at` and empties the sale on the unit; so does `receiveUnit` with `undoesSale`, for the sale it names, with the holder's change undone too (`sale_not_last`, `internal_sale`), and afterwards costs, margin and stock are as if it had never been sold; `setSalePrice` after a part credit, the whole price that is left, repeatable, the old one kept; `sale_price`, `sold_on`, `sold_internally`, `days_held` (from the later of acquired and received); event `unit.sale.changed`.
-- **Q48.306 Margin.** `unitMargin`: net price less costs **of the one holding the sale period belongs to**, so far and expected; right for a unit sold before it came, one bought back, and after a sale undone; a price in another currency by the rate of `sold_on`, without one `incomplete` and no figure; `registerSaleNet` in the order of `SALE_NET_ORDER` (design D22), whatever loads first; a reader that fails ends it; without an answer `scheme: null` and "tax not yet taken off"; a cost without a rate says so.
+- **Q48.305 Sales.** `openSalePeriod`, `closeSalePeriod`, `unitSales`; moving to and from `for_sale` by hand opens and closes a period, so the figures are right without part 52; a unit can be for sale and sold before it came, its period has the own holding of the order; a sale that falls through (`back`) marks the period `undone_at` and empties the sale on the unit; so does `receiveUnit` with `undoesSale`, for the sale it names, with the holder's change undone too (`sale_not_last`, `internal_sale`), and afterwards costs, margin and stock are as if it had never been sold; `setSalePrice` after a part credit, the whole price that is left, with `was` compared under the lock (`price_changed`: two credits at once never lose one), repeatable, the old one kept; `sale_price`, `sold_on`, `sold_internally`, `days_held` (from the later of acquired and received); event `unit.sale.changed`.
+- **Q48.306 Margin.** `unitMargin`: net price less costs **of the one holding the sale period belongs to**, so far and expected; right for a unit sold before it came, one bought back, and after a sale undone; a price in another currency by the rate of `sold_on`, without one `incomplete` and no figure; `registerSaleNet` in the order of `SALE_NET_ORDER` (design D22), whatever loads first; a reader that fails ends it, and `tax_open` also while a scheme before the answering one has no reader, but for an answer from the posted invoice of this sale; without an answer `scheme: null` and "tax not yet taken off"; a cost without a rate says so.
 - **Q48.307 Who sees costs.** `canSeeUnitCosts`; entries, totals, margin, prices, sales, history, export, totals over many, search, workflows, webhooks, PDFs, AI and events show nothing to a role from whom the mirrored field is hidden, by a rule or a tag, not even that entries exist; a hidden member is absent and a missing one `null`, by the rules of design 10.2, and `unitMargin` is `null` when a price it needs is hidden; a read-only tag sees and cannot add.
 - **Q48.308 Equipment.** Whole list saved at once with the expected version; paste: one line or comma list to entries, known items by the pack's names in either language, others as text; sets per class and branch; the source is kept.
 - **Q48.311 Purchase cost of existing stock.** `bringInUnits` and the import get the column *purchase cost* with its currency (design D26): kind `purchase`, day acquired and its rate, key from the unit, only for who sees and may write costs; a file with 10,000 rows twice gives each cost once.
-- **Q48.312 One purchase cost.** `setUnitPurchaseCost`, `registerPurchaseOwner`, `units.purchase.set` as design D21: one per holding, replaced and never added, under the lock of the unit; `addUnitCost`, `units.cost.add` and `units.cost.reverse` refuse the kind (but expected ones); a person is refused while the owner is on; what an import brought is replaced by the owner. Tested with a pretended owner: 8 writers, person, import and owner in every order, the owner switched on and off: never two.
-- **Q48.309 Procedures.** The rows of design 4.4 marked TIP3.
+- **Q48.312 One purchase cost.** `setUnitPurchaseCost`, `registerPurchaseOwner`, `units.purchase.set` as design D21: one per holding, replaced and never added, under the lock of the unit; `addUnitCost`, `units.cost.add` and `units.cost.reverse` refuse the kind (but expected ones); a person is refused while the owner is on; what an import brought is replaced by the owner, and an import is refused on a holding that has an entry of the kind (`purchase_exists`); the check `purchase-callers` with its fixture. Tested with a pretended owner: 8 writers, person, import and owner in every order, the owner switched on and off: never two.
+- **Q48.309 Procedures.** The rows of design 4.4 marked TIP3. By hand a cost on a holding that is over needs the holding named and an open period (`holding_needed`, `period_locked`, design D21).
 - **Q48.310 Screens.** 4 and 5 of design 12.1 as panels `money` and `equipment`; the settings page of sets.
 
 ## KPIs of this track
@@ -89,16 +89,17 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. Every review is 
 | TIP3S02 | Costs and totals | build | `addUnitCost`, taking back, holdings | Opus, high | Opus, high | 302 |
 | TIP3S03 | Currencies and the job | build | with its isolation case | Opus, high | Opus, high | 303 |
 | TIP3S04 | Price | build | hook, history | Sonnet, medium | Opus, high | 304 |
-| TIP3S05 | Sale periods | build | functions, by hand, events | Opus, high | Opus, high | 305 |
-| TIP3S06 | Margin and the tax reader | build | `unitMargin`, `registerSaleNet`, stand-in reader | Opus, high | Opus, high | 306 |
-| TIP3S07 | `unitCostEntries`, `unitSales`, rights | build | every path of 307 asks | Opus, high | Opus, high | 307 302 305 |
-| TIP3S08 | One purchase cost, and that of existing stock | build | owner, replacing; column of the import, rights, rates of old days | Opus, high | Opus, high | 311 312 |
-| TIP3S09 | Procedures of money | build | matrix, classes | Opus, high | Opus, high | 309 |
-| TIP3S10 | Attacks | test | K1 case 6 over every path, 8 writers | Opus, high | Opus, high | 307 |
-| TIP3S11 | Independent review: money and rights | review | design section 5, "TIP3" | - | Fable, high | 302 303 306 307 312 |
-| TIP3S12 | Panel of costs and price | ui | screen 4 | Opus, high | Opus, high | 310 |
-| TIP3S13 | Equipment: server | build | paste, sets | Sonnet, medium | Opus, high | 308 309 |
-| TIP3S14 | Equipment: panel and settings | ui | screen 5 | Opus, high | Opus, high | 308 310 |
-| TIP3S15 | Browser tests and scans | test | `e2e/units-money.spec.ts` | Sonnet, medium | Opus, high | 310 |
-| TIP3S16 | Measuring | test | KIP7; list with totals at 1,000,000 units | Sonnet, medium | Opus, high | 302 307 |
-| TIP3S17 | Integration, acceptance and documents | accept | `main` merged, `pnpm verify`, `pnpm test:e2e`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, decisions | Sonnet, medium | Opus, high | all |
+| TIP3S05 | Sale periods | build | functions, by hand, events; `to: null` ends one | Opus, high | Opus, high | 305 |
+| TIP3S06 | A sale undone and a price lowered | build | `back`, `undoesSale`, `setSalePrice`; two at once; costs, margin and stock as before the sale | Opus, high | Opus, high | 305 |
+| TIP3S07 | Margin and the tax reader | build | `unitMargin`, `registerSaleNet`, stand-in reader | Opus, high | Opus, high | 306 |
+| TIP3S08 | `unitCostEntries`, `unitSales`, rights | build | every path of 307 asks | Opus, high | Opus, high | 307 302 305 |
+| TIP3S09 | One purchase cost, and that of existing stock | build | owner, replacing; column of the import, rights, rates of old days | Opus, high | Opus, high | 311 312 |
+| TIP3S10 | Procedures of money | build | matrix, classes | Opus, high | Opus, high | 309 |
+| TIP3S11 | Attacks | test | K1 case 6 over every path, 8 writers | Opus, high | Opus, high | 307 |
+| TIP3S12 | Independent review: money and rights | review | design section 5, "TIP3" | - | Fable, high | 302 303 306 307 312 |
+| TIP3S13 | Panel of costs and price | ui | screen 4 | Opus, high | Opus, high | 310 |
+| TIP3S14 | Equipment: server | build | paste, sets | Sonnet, medium | Opus, high | 308 309 |
+| TIP3S15 | Equipment: panel and settings | ui | screen 5 | Opus, high | Opus, high | 308 310 |
+| TIP3S16 | Browser tests and scans | test | `e2e/units-money.spec.ts` | Sonnet, medium | Opus, high | 310 |
+| TIP3S17 | Measuring | test | KIP7; list with totals at 1,000,000 units | Sonnet, medium | Opus, high | 302 307 |
+| TIP3S18 | Integration, acceptance and documents | accept | `main` merged, `pnpm verify`, `pnpm test:e2e`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, decisions | Sonnet, medium | Opus, high | all |

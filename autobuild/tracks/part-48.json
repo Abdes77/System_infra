@@ -17,7 +17,7 @@
       "needs": [
         "TIP1"
       ],
-      "steps_estimate": 17,
+      "steps_estimate": 19,
       "branch": "claude/final-build-tip8",
       "priority": 4
     },
@@ -57,7 +57,7 @@
         "TIP9",
         "T15D"
       ],
-      "steps_estimate": 18,
+      "steps_estimate": 19,
       "branch": "claude/final-build-tip2",
       "priority": 4
     },
@@ -94,7 +94,7 @@
         "TIP2",
         "TIP14"
       ],
-      "steps_estimate": 17,
+      "steps_estimate": 18,
       "branch": "claude/final-build-tip3",
       "priority": 4
     },
