@@ -317,6 +317,8 @@ const SCALE_WORDS =
   'MILJARD(?:ER|TALS?)? BILJON(?:ER)? MN MLN MIO BN BLN MD MDR MRD MIA';
 /** What says it only at a currency; elsewhere `K`, `T`, `M` and `B` are sizes, units and names. */
 const SCALE_MARKS = 'K T M MM B TH THOU THOUS TUS MIL MILL MILJ';
+/** The same, but too like a word to be looked for inside one: `$Ks`, `USD mlns`, `$ bil`. */
+const LONE_MARKS = 'MN KS MS MMS MNS MLNS BNS MILS MILLS THD THDS THSD BIL BILS';
 /** What a currency is called beside a scale; `Pris i kronor` alone names none (`headerCurrency`). */
 const MONEY = `KR KRONOR EUROS? DOLLARS? ${CURRENCY_CODES.join(' ')}`;
 /** What a scale and its currency are joined to when a header is one word: `pricekeur`, `belopptkr`. */
@@ -325,11 +327,14 @@ const AMOUNT_WORDS = `
   PROFIT INCOME SALARY NET GROSS TURNOVER PAYMENT EXPENSE EXPENSES SPEND RENT DEBT LOAN ASSETS EQUITY
   MARGIN COMMISSION DISCOUNT INVOICE PRIS PRISER BELOPP SUMMA KOSTNAD KOSTNADER OMSÄTTNING OMSATTNING
   AVGIFT AVGIFTER MOMS SKATT LÖN LÖNER INTÄKT INTÄKTER FÖRSÄLJNING FORSALJNING SALDO VÄRDE VARDE NETTO
-  BRUTTO RESULTAT UTGIFT UTGIFTER HYRA RABATT SKULD SKULDER LÅN RÄNTA VINST INKOMST FAKTURA`;
+  BRUTTO RESULTAT UTGIFT UTGIFTER HYRA RABATT SKULD SKULDER LÅN RÄNTA VINST INKOMST FAKTURA
+  CAPEX OPEX EBIT EBITDA ARR MRR REV AMT CASH`;
 
 const IS_MONEY = new RegExp(`^(?:${either(MONEY)})$`);
 const IS_WORD = new RegExp(`^(?:${either(SCALE_WORDS)})$`);
-const IS_MARK = new RegExp(`^(?:${either(SCALE_MARKS)}|MN)$`);
+const IS_MARK = new RegExp(`^(?:${either(`${SCALE_MARKS} ${LONE_MARKS}`)})$`);
+/** `beloppmiljoner`, `salesthousands`; `Miljonvinst` is one win. */
+const ENDS_IN_WORD = new RegExp(`(?:${either(AMOUNT_WORDS)})(?:${either(SCALE_WORDS)})$`);
 /** `KEUR`, `EURM`, also joined to the word for the amount; groups: that word, then the two halves. */
 const FUSED = (() => {
   const [scale, money, word] = [`${SCALE_WORDS} ${SCALE_MARKS}`, MONEY, AMOUNT_WORDS].map(either);
@@ -349,7 +354,7 @@ const T_WORDS: ReadonlySet<string> = new Set(
 );
 const SMALL = 'k|t|mm?|bn?|mn|mln|mio|mdr?|mrd';
 /** `priceEURm`, whatever the word: a code in capitals and a mark in small letters. */
-const CODE_THEN_SMALL = new RegExp(`(?<!\\p{Lu})([A-Z]{3})(?:${SMALL})$`, 'u');
+const CODE_THEN_SMALL = new RegExp(`(?<!\\p{Lu})(?!SEKbil)([A-Z]{3})(?:${SMALL}|bil)$`, 'u');
 /** `EBITDAkEUR`, and `rabattkSEK`: small letters before a code that end no word of the languages. */
 const SMALL_THEN_CODE = new RegExp(
   `(?:\\p{Lu}{2}(?:${SMALL})|[bdfghkmpqtvxz]k|[cdfgjknpqstvwxz]b|bn|[^auäö\\P{Ll}]mn|[^aou\\P{Ll}]mm)([A-Z]{3})$`,
@@ -374,6 +379,7 @@ const isArea = (letters: string, digits: string) => /MM?$/i.test(letters) && /^[
 /** Whether the letters hold a scale fused to a currency, on either side: `kEUR`, `USDM`, `mdkr`. */
 function isFused(letters: string, isCapitals: boolean): boolean {
   const upper = letters.toUpperCase();
+  if (ENDS_IN_WORD.test(upper)) return true;
   for (const { 0: all, index, ...groups } of upper.matchAll(FUSED)) {
     const { 1: word = '', 2: before, 3: money, 4: first, 5: after } = groups;
     const pair = before === undefined ? `${first}${after}` : `${before}${money}`;
@@ -393,6 +399,8 @@ function isFused(letters: string, isCapitals: boolean): boolean {
 function saysWord(text: string, isCapitals: boolean, hasMoney: boolean): boolean {
   const words = [...text.matchAll(WORDS)];
   const isMoney = (word: string) => IS_MONEY.test(word);
+  // `bil` is a car in Swedish: `Bil SEK`, but `USD bil`.
+  const isSwedish = words.some(([word]) => /^(?:SEK|KR|KRONOR)$/i.test(word));
   return words.some(({ 0: found, index }, n) => {
     const before = words[n - 1];
     const after = words[n + 1];
@@ -406,7 +414,9 @@ function saysWord(text: string, isCapitals: boolean, hasMoney: boolean): boolean
     if (IS_WORD.test(word.replace(/^\d+/, '')) && !isState) return true;
     const [, letters = '', digits = ''] = /^(\D+)(\d*)$/.exec(word) ?? [];
     const isJoined = /\p{Sc}$/u.test(lead) && !isArea(letters, digits); // `$m24`
+    if (digits !== '' && isJoined && IS_WORD.test(letters)) return true; // `€bn24`
     if (!IS_MARK.test(letters) || (digits !== '' && !isJoined)) return false;
+    if (isSwedish && /^BILS?$/.test(letters)) return false;
     // `Pris/m SEK` is by the metre; no unit is called `k`, so `Revenue/k EUR` says thousands.
     if (letters !== 'K' && /\/\s*$/.test(lead)) return false;
     const isNear = GAP.test(lead);
@@ -425,9 +435,9 @@ function saysWord(text: string, isCapitals: boolean, hasMoney: boolean): boolean
   });
 }
 
-/** `10^3`, `10³`, `1e3` and `1k`: other ways to write a thousand and more. */
+/** `10^3`, `10³`, `1e3`, `1E+06`, `1k` and `$1M`: other ways to write a thousand and more. */
 const EXPONENTS =
-  /(?<!\p{N})(?:10 ?(?:\^|\*\*) ?[369]|10[³⁶⁹]|1E0?[369]|(?<!\p{L})1 ?K)(?![\p{L}\p{N}])/giu;
+  /(?<!\p{N})(?:10 ?(?:\^|\*\*) ?[369]|10[³⁶⁹]|10?E\+?0?[369]|(?<!\p{L})1 ?K|(?<=\p{Sc} ?)1 ?MM?)(?![\p{L}\p{N}])/giu;
 /** Each number of a header, grouped or plain; in `Q1 000` and `2024 000` the noughts stand alone. */
 const NUMBERS =
   /(?:(?<![\p{L}\p{N}])\d{1,3}(?:[ \u00a0\u202f.,'’‘`]\d{3})+|(?<!\p{N})\d{1,3}(?:[.,'’‘`]\d{3})+|(?<!\p{N})\d+)(?!\p{N})/gu;

@@ -22,12 +22,14 @@ const SCALED = [
   ...['TEUR', 'KUSD', 'BUSD', 'USDM', 'EURK', 'EURm', 'SEKbn', '$m', '€bn', 'TEUR2024'],
   ...['USDM_2024', 'pricekEUR', 'BeloppkSEK', 'USD (in M)', 'EUR in k', 'SEK (i M)', 'belopptkr'],
   ...['1000s', '1000 SEK', 'i 1000 kr', '1000-tal kr', 'x1000', '×1000', "'000", '(000)', '€000'],
+  ...['€bn24', 'USD bil', '$Ks', 'beloppmiljoner', 'opexmEUR', '10E3 USD', '$1M'],
   ...['000s', 'SEK 000', '1 000 SEK', '1,000 SEK', '1.000 SEK', "1'000 SEK", 'USD 1,000,000,000'],
 ];
 const PLAIN = [
   ...['Budget EUR 2024', 'Pris SEK', 'EUR 2000', 'Q1 SEK', 'Konto 3000 SEK', '10 000 SEK'],
   ...['Pris per 1000 st SEK', 'SEK/m', 'SEK/1000 st', 'Pris/1 000 st', 'SEKm2', 'Price KMF'],
   ...['amountEUR', 'totaltSEK', 'bankSEK', 'EURMoms', 'Allt SEK', 'Sekt', 'Vest price', 'Bern'],
+  ...['Pris bil SEK', 'bilkr', 'Miljonvinst SEK', 'Item 1M USD', 'capexEUR'],
   ...['Price 1000', 'A1000 SEK', 'Sales MN', 'Bonus $', 'f.o.b. SEK', '', 'Price'],
 ];
 

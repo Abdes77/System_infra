@@ -95,6 +95,29 @@ describe('header scale rule: a scale word', () => {
     expectQuestions(['BELOPP MN', 'BELOPP MD']); // in capitals nothing tells Minnesota apart
     expectPlain(['Sales MN', 'Tusenlappar', 'Miljöavgift SEK', 'Milersättning kr']);
   });
+
+  it('header scale rule: a word joined to the word for the amount', () => {
+    expectQuestions(['salesthousands', 'beloppmiljoner', 'belopptusen', 'Omsättningmdr']);
+    expectPlain(['Miljonvinst SEK', 'Tusenlappar SEK']);
+  });
+
+  it('header scale rule: plurals and short forms that count only at a currency', () => {
+    expectQuestions(['Revenue ($Ks)', 'Revenue ($Ms)', 'USD mlns', '$ Mills', 'USD (thsd)']);
+    expectPlain(['Ms name', 'Karl MS', 'Thd']);
+  });
+
+  it('header scale rule: bil is a billion at a currency, and a car in Swedish', () => {
+    expectQuestions(['$bil', 'Sales ($ Bil)', 'Revenue USD bil', 'USD bil.', 'USDbil']);
+    expectPlain([
+      'Bil',
+      'Pris bil SEK',
+      'Bil, kr',
+      'bilSEK',
+      'SEKbil',
+      'Pris (bil) SEK',
+      'SEK/bil',
+    ]);
+  });
 });
 
 describe('header scale rule: a letter fused to the currency', () => {
@@ -114,6 +137,7 @@ describe('header scale rule: a letter fused to the currency', () => {
 
   it('header scale rule: with digits after it, but for an area', () => {
     expectQuestions(['TEUR2024', 'USDM_2024', 'USDM2024', 'EURk2024', 'MSEK24', '$m2024', '$K24']);
+    expectQuestions(['€bn24', '$bn24', '€mdr24', '£mn24', '$mln24']);
     expectQuestions(['2024TEUR', 'Q1 KSEK', 'H1MSEK']);
     expectPlain(['Hyra SEKm2', 'SEKm3', 'Hyra kr m2', 'SEK/m2', 'EUR2 price']);
   });
@@ -123,6 +147,8 @@ describe('header scale rule: a letter fused to the currency', () => {
     expectQuestions(['EBITDAkEUR', 'rabattkSEK', 'priceEURm', 'pricekEURTotal']);
     expectQuestions(['belopptkr', 'BELOPPTKR', 'omsättningmkr', 'pricekeur', 'priceusdm']);
     expectQuestions(['kEURprice', 'EURkprice', 'USDmrevenue']);
+    expectQuestions(['opexmEUR', 'capextEUR', 'revmUSD', 'arrkUSD']);
+    expectPlain(['capexEUR', 'opexEUR', 'ebitEUR', 'revEUR', 'amtEUR', 'cashEUR'], 'EUR', 'SEK');
   });
 
   it('header scale rule: an ordinary word joined to a code keeps its last letter', () => {
@@ -164,7 +190,8 @@ describe('header scale rule: a power of ten', () => {
   it('header scale rule: the forms that need no currency', () => {
     expectQuestions(['1000s', "1000's", '1,000s', 'x1000', '×1000', 'x 1 000', 'Belopp i 1000']);
     expectQuestions(['1000-tal kr', 'Belopp i 1000-tal', '1000-tals kr', 'Sales (1000)']);
-    expectQuestions(['Sales x10³', 'SEK 10^3', '1k SEK']);
+    expectQuestions(['Sales x10³', 'SEK 10^3', '1k SEK', '10E3 USD', 'USD 1E+06', 'in $1M']);
+    expectPlain(['Item 1M USD', 'Skärm 4K USD'], 'USD');
   });
 
   it('header scale rule: cut to its noughts', () => {
