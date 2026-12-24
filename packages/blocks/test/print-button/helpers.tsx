@@ -68,6 +68,7 @@ export function printRuntime(
 ) {
   const files = new Map<string, Followed>();
   const listeners = new Set<() => void>();
+  const offerListeners = new Set<() => void>();
   let made = 0;
   const render = vi.fn<PrintRuntime['render']>(async () => ({ outputId: `o${++made}` }));
   const download = vi.fn<PrintRuntime['download']>(async () => {});
@@ -84,10 +85,26 @@ export function printRuntime(
     asked.current = outputId;
     return found;
   };
-  const useTemplates = vi.fn<PrintRuntime['useTemplates']>(() => ({
+  let offer: ReturnType<PrintRuntime['useTemplates']> = {
     status: options.status ?? 'success',
     templates: options.templates ?? [TEMPLATES[0] as (typeof TEMPLATES)[number]],
-  }));
+  };
+  const useTemplates = vi.fn<PrintRuntime['useTemplates']>(() =>
+    useSyncExternalStore(
+      (listener) => {
+        offerListeners.add(listener);
+        return () => offerListeners.delete(listener);
+      },
+      () => offer,
+    ),
+  );
+  /** What the next poll of the templates answers. */
+  const offerNow = async (next: Partial<typeof offer>) => {
+    await act(async () => {
+      offer = { ...offer, ...next };
+      for (const listener of [...offerListeners]) listener();
+    });
+  };
   const unused = (): never => {
     throw new Error('not used by the print button');
   };
@@ -128,5 +145,5 @@ export function printRuntime(
       for (const listener of [...listeners]) listener();
     });
   };
-  return { runtime, render, download, useTemplates, answer, asked, listeners };
+  return { runtime, render, download, useTemplates, offerNow, answer, asked, listeners };
 }

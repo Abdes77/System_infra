@@ -335,4 +335,53 @@ describe('closing, pressing twice and focus', () => {
     expect(rt.render).toHaveBeenCalledOnce();
     expect(el.disabled).toBe(true);
   });
+
+  it('stays open on the second press of a double press: on the overlay, or with Enter', async () => {
+    const rt = printRuntime();
+    await show(rt);
+    await press();
+    // Enter presses what has the focus: the dialog, not its "Close".
+    expect(document.activeElement).toBe(dialog());
+    const overlay = document.querySelector('[data-slot="dialog-overlay"]') as HTMLElement;
+    await act(async () => {
+      overlay.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+      overlay.click();
+    });
+    await settle();
+    expect(dialog()).not.toBeNull();
+    await rt.answer('o1', { state: 'done' });
+    expect(rt.download).toHaveBeenCalledExactlyOnceWith('o1');
+  });
+});
+
+describe('when the templates are asked again', () => {
+  it('keeps the button and the dialog over a failed poll, and downloads once', async () => {
+    const rt = printRuntime();
+    await show(rt);
+    await rt.offerNow({ status: 'error' });
+    expect(trigger().textContent).toBe('Download PDF');
+    await press();
+    await rt.answer('o1', { state: 'done' });
+    const open = dialog();
+    await rt.offerNow({ status: 'success' });
+    await rt.offerNow({ status: 'error' });
+    await rt.offerNow({ status: 'success' });
+    expect(dialog()).toBe(open);
+    expect(rt.download).toHaveBeenCalledExactlyOnceWith('o1');
+  });
+
+  it('keeps the open dialog when the template is gone, and shows nothing once it is closed', async () => {
+    const rt = printRuntime();
+    await show(rt);
+    await press();
+    await rt.answer('o1', { state: 'running' });
+    await rt.offerNow({ templates: [] });
+    expect(block()?.querySelector('button')).toBeNull();
+    expect(status()).toBe('Being made');
+    await rt.answer('o1', { state: 'done' });
+    expect(rt.download).toHaveBeenCalledExactlyOnceWith('o1');
+    await press(button('Close'));
+    expect(dialog()).toBeNull();
+    expect(block()).toBeNull();
+  });
 });

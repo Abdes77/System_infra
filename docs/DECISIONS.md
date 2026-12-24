@@ -7847,3 +7847,5 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI10S01: the dialog has one close control, the button "Close" (no corner cross), shown in every state; its title is `print:download`.
 - TUI10S01: the menu of templates is not modal, because a modal menu that opens a dialog can leave the page without pointer events.
 - TUI10S01: the setting `templatePageId` is edited with the existing page picker (`x-widget: page`); a page that is no print template of the person leaves the block absent.
+- TUI10S01 (review): the progress dialog does not close by a press beside it and takes the focus itself when it opens, not its button "Close": else the second press of a double press closed it and the file was never downloaded. "Close" and Escape close it.
+- TUI10S01 (review): a failed poll of the templates (every 30 s, no retry) keeps the button with the templates known before, and an open dialog stays until it is closed even when the template is gone: drawn anew it would download the file a second time.

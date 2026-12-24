@@ -89,7 +89,8 @@ date-time type) holding an ISO instant with `Z` or an offset.
 `print.button` (feature `print.templates`) makes the PDF of a print template for one record and
 downloads it. Settings `{ typeId, recordId: operand, templatePageId?, label? }`; no events, left out
 of a printed page. It shows nothing without printing in the runtime, without a record, while the
-templates load, and when the person has no template (or not the named one). One template is a button
+templates load, and when the person has no template (or not the named one); a failed poll keeps the
+templates known before. One template is a button
 (`label`, else "Download PDF"), several are a menu of their titles.
 
 `ProgressDialog.tsx` follows one file and serves every "Download PDF": props
@@ -97,6 +98,8 @@ templates load, and when the person has no template (or not the named one). One 
 the code of a refused `render`). It downloads once when the file is ready, takes the text of an error
 from `print:error.<code>` and leaves focus to its caller: return it to the pressed button after
 `onClose`.
+It closes with "Close" or Escape, not by a press beside it (the second press of a
+double press lands there). Keep it mounted until `onClose`: drawn anew it downloads the file again.
 
 ## Calendar
 

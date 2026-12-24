@@ -73,7 +73,17 @@ function Progress({
         if (!next) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} aria-describedby={undefined}>
+      {/* The second press of a double press meets the open dialog: on the overlay, or as Enter on
+          the first button, it would close it and the file would never be downloaded. */}
+      <DialogContent
+        showCloseButton={false}
+        aria-describedby={undefined}
+        onPointerDownOutside={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t('print:download')}</DialogTitle>
         </DialogHeader>

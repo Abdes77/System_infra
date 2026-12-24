@@ -37,7 +37,9 @@ function PrintButton({
   const { t, i18n } = useTranslation(['print', 'records']);
   const { scope } = usePageScope();
   const recordId = resolveRecordId(settings.recordId, scope);
-  const { status, templates } = print.useTemplates(settings.typeId);
+  // Without the status: while the first question runs or after it failed there are none, and one
+  // failed poll later keeps the last answer.
+  const { templates } = print.useTemplates(settings.typeId);
   const [job, setJob] = useState<Job | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   // Refs, not state: a second press arrives before the next render.
@@ -56,7 +58,10 @@ function PrintButton({
     ? templates.filter((template) => template.pageId === settings.templatePageId)
     : templates;
   const [first] = offered;
-  if (status !== 'success' || !first || !recordId) return null;
+  const shown = first !== undefined && recordId !== null;
+  // The dialog stays until it is closed, whatever becomes of the button: drawn a second time it
+  // would download the file again.
+  if (!shown && job === null) return null;
 
   const ask = (pageId: string, forRecord: string) => {
     if (asking.current) return;
@@ -76,7 +81,7 @@ function PrintButton({
     );
   };
   const press = (pageId: string) => {
-    if (open.current) return;
+    if (open.current || recordId === null) return;
     open.current = true;
     ask(pageId, recordId);
   };
@@ -93,7 +98,7 @@ function PrintButton({
 
   return (
     <div data-slot="print-button-block" data-block-id={id}>
-      {offered.length === 1 ? (
+      {!shown ? null : offered.length === 1 ? (
         <Button {...button} className="max-sm:h-11" onClick={() => press(first.pageId)}>
           {text}
         </Button>
