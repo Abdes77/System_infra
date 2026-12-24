@@ -1,0 +1,69 @@
+// `stats().due`: `oldestSeconds` is how long the pointer due longest has been due (`run_at`), never
+// how old a pointer is; `count` is every pointer. In a database of its own, because the numbers are
+// over all of `jobs.due` and other files leave pointers in the shared one.
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { openQueue, type Queue } from '../src/queue.ts';
+import { psql } from './dated/scratch.ts';
+import { createScratch, dropScratch, envFor, SCRATCH_TIMEOUT_MS } from './registry/scratch.ts';
+
+let db = '';
+let queue: Queue | undefined;
+
+beforeAll(async () => {
+  db = await createScratch('erp_ts6a_lag_');
+  queue = await openQueue({ env: envFor(db) });
+}, SCRATCH_TIMEOUT_MS);
+
+afterAll(async () => {
+  await queue?.close({ timeoutMs: 1000 });
+  dropScratch(db);
+}, SCRATCH_TIMEOUT_MS);
+
+beforeEach(() => {
+  psql('delete from jobs.due', db);
+});
+
+/** One pointer, due at now() + `runAt` and written at now() + `createdAt` (SQL intervals). */
+function pointer(runAt: string, createdAt: string): void {
+  psql(
+    `insert into jobs.due (tenant_id, outbox_id, topic, run_at, created_at)
+     values ('${randomUUID()}', '${randomUUID()}', 'job.lag.test',
+             now() + interval '${runAt}', now() + interval '${createdAt}')`,
+    db,
+  );
+}
+
+const due = async () => (await (queue as Queue).stats()).due;
+
+describe('stats().due', () => {
+  it('no pointer: nothing waits', async () => {
+    expect(await due()).toEqual({ count: 0, oldestSeconds: 0 });
+  });
+
+  it('a pointer due tomorrow is counted and is no lag, however long ago it was written', async () => {
+    pointer('1 day', '-3 days');
+    expect(await due()).toEqual({ count: 1, oldestSeconds: 0 });
+  });
+
+  it('a due pointer counts from the time it was due, beside older pointers due later', async () => {
+    pointer('1 day', '-3 days');
+    pointer('-11 minutes', '-2 days');
+    pointer('-1 minute', '-1 day');
+    const { count, oldestSeconds } = await due();
+    expect(count).toBe(3);
+    expect(oldestSeconds).toBeGreaterThanOrEqual(660);
+    expect(oldestSeconds).toBeLessThan(720);
+  });
+
+  it('a pointer planned again for later counts from its new time', async () => {
+    pointer('-11 minutes', '-11 minutes');
+    expect((await due()).oldestSeconds).toBeGreaterThanOrEqual(660);
+    psql(`update jobs.due set run_at = now() + interval '1 hour'`, db);
+    expect(await due()).toEqual({ count: 1, oldestSeconds: 0 });
+    psql(`update jobs.due set run_at = now() - interval '2 minutes'`, db);
+    const { oldestSeconds } = await due();
+    expect(oldestSeconds).toBeGreaterThanOrEqual(120);
+    expect(oldestSeconds).toBeLessThan(180);
+  });
+});

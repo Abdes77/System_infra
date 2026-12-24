@@ -583,7 +583,10 @@ export interface QueueOverview {
     /** Seconds the oldest ready job has waited; 0 when none. */
     oldestQueuedSeconds: number;
   }[];
-  /** The pointers of `jobs.due`. */
+  /**
+   * The pointers of `jobs.due`: `count` is all of them, those planned for later included;
+   * `oldestSeconds` is how long the one due longest has been due (`run_at`), 0 when none is due.
+   */
   due: { count: number; oldestSeconds: number };
   openFailures: number;
 }
@@ -1613,10 +1616,12 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
           group by name`,
         [[...QUEUE_NAMES]],
       );
+      // The lag counts from `run_at`: a pointer planned for later waits for its time, not for a
+      // dispatcher. Its own subquery, so it reads the first entry of `jobs_due_run_idx` only.
       const due = await db.executeSql(
-        `select count(*)::int as count,
-                coalesce(floor(extract(epoch from now() - min(created_at))), 0)::int as oldest
-           from jobs.due`,
+        `select (select count(*) from jobs.due)::int as count,
+                coalesce(floor(extract(epoch from now() -
+                  (select min(run_at) from jobs.due where run_at <= now()))), 0)::int as oldest`,
       );
       const failed = await db.executeSql(
         `select count(*)::int as n from jobs.failures where state = 'open'`,
