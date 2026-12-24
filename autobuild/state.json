@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T22:08:28Z",
   "runner": "01Mqro9795BWwa9cvmtVTBKp",
   "lean": true,
-  "current": {
-    "id": "TIMPVGS08",
-    "phase": "review",
-    "attempt": 2,
-    "base": "c85d59b8e16e63bc63117497fe0d1ee9229b3bbd",
-    "issued": false,
-    "issued_at": "2026-12-24T15:06:22Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVGS01": {
       "status": "done",
@@ -74,9 +65,13 @@
       "review": "applied"
     },
     "TIMPVGS08": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-24T15:41:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVGS09": {
       "status": "todo",
@@ -120,13 +115,5 @@
     "TIMPVGS11"
   ],
   "watchdog": "trig_017iJv6u7WKycJWjHkVVS8Rn",
-  "runner_started_at": "2026-12-22T22:08:31Z",
-  "last_failure": {
-    "id": "TIMPVGS08",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"grep -qxF \"import './google_contacts.ts';\" packages/server/src/intake/sources/index.ts && grep -qF 'sourceCases(googleContacts, googleContactsFake)' packages/server/test/intake/sources/google-contacts.test.ts && test \"$(grep -c fixedFields packages/server/test/intake/sources/fakes/google-contacts.ts)\" -ge 2 || { echo 'register the source, set fixedFields on both objects and call plain sourceCases'; exit 1; }\" exited with code 1 (twice in a row). Last output:\nregister the source, set fixedFields on both objects and call plain sourceCases",
-    "log": "autobuild/logs/TIMPVGS08.build.1.log",
-    "at": "2026-12-24T15:06:22Z"
-  }
+  "runner_started_at": "2026-12-22T22:08:31Z"
 }

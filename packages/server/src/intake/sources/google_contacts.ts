@@ -13,7 +13,9 @@
 // counts among the 500,000 pages without rows of a whole read.
 //
 // Known limit: a page in the middle of a read that is `too_large` is asked again with a smaller size,
-// which Google may refuse (400, so `cursor_expired`); the caller then starts the object again.
+// which Google may refuse (400, so `cursor_expired`); the caller then starts the object again. It must
+// start with the `size` of the stopped read: with `pace.pageSize` the same page would be too large
+// again, and the read would never end.
 //
 // The lists of objects and fields are one call each and hold no pace. Google sends no header about
 // what is left, so no `waitMs`: the runner waits by itself after a 429.

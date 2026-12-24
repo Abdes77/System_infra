@@ -10097,3 +10097,4 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TIMPVGS08: a source of a person without a `type` counts as `SOURCE_TYPE_UNSPECIFIED` (Google leaves a default value out), so it gives no id.
 - TIMPVGS08: the date of an entry of `events` that is not whole and real, and has none of the other forms (30 February), is left out of the cell; the entry and its type stay. An event has no text column to keep it in.
 - TIMPVGS08: an answer with a member of another shape (a list that is none, an entry that is no object) is `bad_answer`, not read as an empty member, which would lose it without a word.
+- TIMPVGS08: (review) after that `cursor_expired` the caller starts `google_contacts` again with the `size` of the stopped read (`read.size`), not with `pace.pageSize`: with the size of the pace the same page is too large again and the read never ends. For the job that runs the reads (TIMPVW).

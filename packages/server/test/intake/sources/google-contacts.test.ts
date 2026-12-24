@@ -409,6 +409,8 @@ describe('changes', () => {
         gone('people/c18446744073709551615'),
         gone('people/c255'),
         gone('people/x', [{ type: 'CONTACT', id: 'ff' }]),
+        // The id of the entry counts, not the one the resource name would give.
+        gone('people/c17', [{ type: 'CONTACT', id: 'ab12' }]),
         gone('people/c10'),
         person('a'),
         gone('people/117'),
@@ -418,7 +420,7 @@ describe('changes', () => {
     });
     const page = await good(fields, { since: { at: AT, mark: '1.200.t' } });
     expect(page.ids).toEqual(['a']);
-    expect(page.deleted).toEqual(['ffffffffffffffff', 'ff']);
+    expect(page.deleted).toEqual(['ffffffffffffffff', 'ff', 'ab12']);
     expect(page.notices).toEqual([{ code: 'deleted_without_id', count: 3 }]);
   });
 
@@ -516,6 +518,35 @@ describe('sizes', () => {
       },
     });
     expect(d.end).toMatchObject({ state: 'stopped', code: 'cursor_expired' });
+  });
+
+  it('ends when the caller starts anew with the lowered size, not with the one of the pace', async () => {
+    const fields = await s.fields(PEOPLE);
+    const limited = faults.tooLargeOver(googleContactsFake, 100);
+    // Only a page in the middle is too large.
+    s.fault = (req, real) =>
+      urlOf(req.url).searchParams.has('pageToken') ? limited(req, real) : real();
+    const stopped = await s.drive(PEOPLE, { fields });
+    expect(stopped.end).toMatchObject({ code: 'cursor_expired', read: { size: 100 } });
+    const same = await s.drive(PEOPLE, { fields });
+    expect(same.end).toMatchObject({ code: 'cursor_expired' });
+    const state = { ...stopped.end.read, cursor: null, rows: 0, bytes: 0 };
+    const anew = await s.drive(PEOPLE, { fields, state });
+    expect(anew.end.state === 'done' && anew.end.mark).toMatch(/^1\.100\./);
+    expect(anew.rows.size).toBe(1620);
+  });
+
+  it('keeps the size of the first call in the cursor and the mark when a smaller one is taken', async () => {
+    const fields = await s.fields(PEOPLE);
+    const cursor = JSON.stringify({ v: 1, p: 'p', s: 200 });
+    give(CONNECTIONS, { nextPageToken: 'q', nextSyncToken: 'early' }, { nextSyncToken: 'last' });
+    const from = s.handed.length;
+    const middle = await good(fields, { cursor, size: 100 });
+    expect(JSON.parse(middle.cursor as string)).toEqual({ v: 1, p: 'q', s: 200 });
+    // A sync token before the last page is none.
+    expect(middle.mark).toBeUndefined();
+    expect((await good(fields, { cursor: middle.cursor, size: 100 })).mark).toBe('1.200.last');
+    expect(askedSince(from).map((u) => u.searchParams.get('pageSize'))).toEqual(['100', '100']);
   });
 
   it('takes no cursor that was not written here', async () => {
