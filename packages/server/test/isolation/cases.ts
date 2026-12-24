@@ -2,8 +2,8 @@
 // case as failed and starts the next one, but the body of the case runs on: the jobs it still has
 // to run write into the world the next case compares, and one slow case turns two red. A file that
 // takes `it` from here awaits `casesEnded()` first in its `afterEach`: it waits for the body itself,
-// its `finally` blocks included, so nothing of a case is left when the next one starts. The case
-// that ran out of time stays red; no limit changes.
+// its `finally` blocks included, so nothing of a case is left when the next one starts, unless the
+// body outlives the limit of that hook too. The case that ran out of time stays red; no limit changes.
 import { it as vitestIt } from 'vitest';
 
 /** The bodies that have not ended, each as a promise that never rejects. */

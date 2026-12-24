@@ -87,17 +87,22 @@ export function feedCopies(prefix: string): { make(): Promise<FeedCopy> } {
 }
 
 /**
- * What decides whether `feed.expire()` may do its work in a database, one line per fact, read from
- * the catalogs alone. The function runs as its owner and truncates parts of the ring: it is refused
- * (42501) when a part belongs to another role, when the schema is closed to the owner or the caller,
- * or when the caller may not execute it; and a truncate fires triggers and is stopped by foreign
- * keys. So the call made in a copy speaks for a database that gives the same lines. No table of the
- * feed is opened, so the read takes no lock on one: neither a reader of the feed nor a truncate that
- * waits for it can hold it up.
+ * What decides whether `feed.expire()` may do its work in a database and whether the ring takes a
+ * row, one line per fact, read from the catalogs alone. The function runs as its owner and truncates
+ * parts of the ring: it is refused (42501) when a part belongs to another role, when a schema or a
+ * built-in is closed to the owner, or when the caller may not execute it; a truncate fires triggers
+ * and is stopped by foreign keys; a row is refused by a constraint. The call made in a copy speaks
+ * for a database that gives the same lines, as far as a catalog can tell: a damaged file, a full disk
+ * or a lock that is never let go shows in none.
+ *
+ * No table of the feed is opened, so the read takes no lock on one: neither a reader of the feed nor
+ * a truncate that waits for it can hold it up. That is why a policy, a rule and a check are here by
+ * name and kind, without their expressions: PostgreSQL opens the table to write one out.
+ * `feed-roles.test.ts` tries the policies themselves in the shared database.
  */
 export async function feedFacts(q: SqlRunner): Promise<string[]> {
   const acl = (column: string) =>
-    `coalesce((select string_agg(x::text, ' ' order by x::text) from unnest(${column}) x), 'default')`;
+    `coalesce((select string_agg(x::text, ' ' order by x::text) from unnest(${column}) x), 'none')`;
   const rows = await q.query<{ fact: string }>(
     `with rel as (
        select c.*, n.nspname || '.' || c.relname as name
@@ -106,16 +111,16 @@ export async function feedFacts(q: SqlRunner): Promise<string[]> {
            or (n.nspname = 'tenant' and c.relname ~ '^change_(log|feed)')
      )
      select fact from (
-       select 'schema ' || nspname || ' owner ' || pg_get_userbyid(nspowner) || ' acl ' || ${acl('nspacl')}
+       select 'schema ' || nspname || ' owner ' || pg_get_userbyid(nspowner) || ' acl ' || ${acl("coalesce(nspacl, acldefault('n', nspowner))")}
          from pg_catalog.pg_namespace where nspname in ('feed', 'feed_part')
        union all
-       select 'function ' || pg_get_userbyid(proowner) || ' acl ' || ${acl('proacl')} || ' '
+       select 'function ' || pg_get_userbyid(proowner) || ' acl ' || ${acl("coalesce(proacl, acldefault('f', proowner))")} || ' '
               || pg_get_functiondef(p.oid)
          from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
         where n.nspname = 'feed' and p.proname = 'expire'
        union all
        select 'relation ' || name || ' kind ' || relkind::text || ' owner ' || pg_get_userbyid(relowner)
-              || ' acl ' || ${acl('relacl')} || ' rls ' || relrowsecurity || relforcerowsecurity
+              || ' acl ' || ${acl("coalesce(relacl, acldefault('r', relowner))")} || ' rls ' || relrowsecurity || relforcerowsecurity
               || ' persistence ' || relpersistence::text || ' options ' || coalesce(reloptions::text, '')
               || ' part of ' || coalesce((select p.name from pg_catalog.pg_inherits i
                                             join rel p on p.oid = i.inhparent
@@ -128,6 +133,36 @@ export async function feedFacts(q: SqlRunner): Promise<string[]> {
        union all
        select 'foreign key ' || k.conname || ' on ' || k.conrelid::regclass::text || ' to ' || name
          from pg_catalog.pg_constraint k join rel on rel.oid = k.confrelid where k.contype = 'f'
+       union all
+       select 'constraint ' || k.conname || ' on ' || name || ' ' || k.contype::text || ' columns '
+              || coalesce(k.conkey::text, '') || ' validated ' || k.convalidated
+         from pg_catalog.pg_constraint k join rel on rel.oid = k.conrelid
+       union all
+       select 'column ' || a.attname || ' of ' || name || ' ' || format_type(a.atttypid, a.atttypmod)
+              || ' not null ' || a.attnotnull || ' acl ' || ${acl('a.attacl')}
+              || ' default ' || coalesce(pg_get_expr(d.adbin, 0), 'none')
+         from pg_catalog.pg_attribute a join rel on rel.oid = a.attrelid
+         left join pg_catalog.pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+        where a.attnum > 0 and not a.attisdropped
+       union all
+       select 'rule ' || r.rulename || ' on ' || name || ' event ' || r.ev_type::text
+              || ' instead ' || r.is_instead || ' enabled ' || r.ev_enabled::text
+         from pg_catalog.pg_rewrite r join rel on rel.oid = r.ev_class
+       union all
+       select 'policy ' || polname || ' on ' || name || ' for ' || polcmd::text || ' permissive '
+              || polpermissive || ' to ' || polroles::regrole[]::text
+         from pg_catalog.pg_policy join rel on rel.oid = polrelid
+       union all
+       select 'built-in closed to erp_migrator ' || p.oid::regprocedure::text
+         from pg_catalog.pg_proc p
+        where p.pronamespace = 'pg_catalog'::regnamespace
+          and not has_function_privilege('erp_migrator', p.oid, 'execute')
+       union all
+       select 'setting of role ' || coalesce(nullif(setrole, 0)::regrole::text, 'any') || ' here '
+              || setconfig::text
+         from pg_catalog.pg_db_role_setting
+        where setdatabase = (select oid from pg_catalog.pg_database
+                              where datname = current_database())
      ) facts(fact) order by 1`,
   );
   return rows.map((r) => r.fact);
