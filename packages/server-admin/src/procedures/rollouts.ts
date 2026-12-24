@@ -89,10 +89,10 @@ const timeExists = (key: string): boolean => {
   return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 23) === ms;
 };
 
-const encode = (value: unknown): string =>
+export const encodeCursor = (value: unknown): string =>
   Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
 
-function decode(text: string): Record<string, unknown> | null {
+export function decodeCursor(text: string): Record<string, unknown> | null {
   try {
     const value = JSON.parse(Buffer.from(text, 'base64url').toString('utf8')) as unknown;
     return value && typeof value === 'object' && !Array.isArray(value)
@@ -103,9 +103,9 @@ function decode(text: string): Record<string, unknown> | null {
   }
 }
 
-/** The cursor of `rollouts.list` (`c` created_at to the microsecond, `i` id), or null. */
-function listCursor(text: string): { c: string; i: string } | null {
-  const c = decode(text);
+/** The cursor of a list by time, as `rollouts.list` (`c` created_at to the microsecond, `i` id), or null. */
+export function listCursor(text: string): { c: string; i: string } | null {
+  const c = decodeCursor(text);
   if (
     c &&
     typeof c.c === 'string' &&
@@ -121,7 +121,7 @@ function listCursor(text: string): { c: string; i: string } | null {
 
 /** The cursor of `rollouts.targets` (`t` the last tenant id), or null. */
 function targetCursor(text: string): { t: string } | null {
-  const c = decode(text);
+  const c = decodeCursor(text);
   return c && typeof c.t === 'string' && UUID.test(c.t) ? { t: c.t } : null;
 }
 
@@ -159,7 +159,7 @@ export const rolloutsList = impl.rollouts.list.handler(async ({ input, errors })
     items: page.map(rolloutOf),
     nextCursor:
       rows.length > limit && last
-        ? encode({ c: String(last.created_key), i: String(last.id) })
+        ? encodeCursor({ c: String(last.created_key), i: String(last.id) })
         : null,
   };
 });
@@ -292,7 +292,7 @@ export const rolloutsTargets = impl.rollouts.targets.handler(async ({ input, err
       errorMessage: r.error_message,
       appliedAt: r.applied_at,
     })),
-    nextCursor: rows.length > limit && last ? encode({ t: last.tenant_id }) : null,
+    nextCursor: rows.length > limit && last ? encodeCursor({ t: last.tenant_id }) : null,
   };
 });
 

@@ -154,12 +154,19 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
   records: Omit<RecordsClient, JobImport> & Partial<Pick<RecordsClient, JobImport>>;
   /**
    * The chat's questions (`ai.ask`, feature `ai.chat`; a client without it offers no chat) and the
-   * user's stored conversations (feature `ai.history`; offered only when the client has all four).
+   * user's stored conversations (feature `ai.history`; offered only when the client has all four)
+   * and the changes an answer proposed (feature `ai.actions`; only when it has both).
    */
   ai?: Partial<
     Pick<
       ContractRouterClient<TenantContract>['ai'],
-      'ask' | 'converse' | 'conversationList' | 'conversationGet' | 'conversationRemove'
+      | 'ask'
+      | 'converse'
+      | 'conversationList'
+      | 'conversationGet'
+      | 'conversationRemove'
+      | 'actionConfirm'
+      | 'actionDismiss'
     >
   >;
   /** Members by name (`people.list`); a client without it offers no people lookup. */
@@ -303,6 +310,11 @@ const ASK_ISSUE_CODES = new Map([
   // This session or preview stores nothing: the block asks with `ask` instead (design 2.22).
   ['support_session', 'HISTORY_UNAVAILABLE'],
   ['preview', 'HISTORY_UNAVAILABLE'],
+  // A proposal that cannot be confirmed or dismissed.
+  ['expired', 'PROPOSAL_EXPIRED'],
+  ['not_open', 'PROPOSAL_NOT_OPEN'],
+  ['answer_withheld', 'PROPOSAL_WITHHELD'],
+  ['limit_runs', 'PROPOSAL_LIMIT'],
 ]);
 
 /** A failed question or conversation call: some issues are codes of their own, the rest as ever. */
@@ -325,7 +337,12 @@ async function askCall<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-type HistoryApi = Required<NonNullable<RuntimeApi['ai']>>;
+type AiApi = Required<NonNullable<RuntimeApi['ai']>>;
+type HistoryApi = Pick<
+  AiApi,
+  'converse' | 'conversationList' | 'conversationGet' | 'conversationRemove'
+>;
+type ActionsApi = Pick<AiApi, 'actionConfirm' | 'actionDismiss'>;
 
 /** Whether the client can store conversations: all four procedures are in it. */
 function hasHistoryApi(ai: RuntimeApi['ai']): ai is HistoryApi {
@@ -335,6 +352,11 @@ function hasHistoryApi(ai: RuntimeApi['ai']): ai is HistoryApi {
     ai.conversationGet !== undefined &&
     ai.conversationRemove !== undefined
   );
+}
+
+/** Whether the client can decide a proposed change: both procedures are in it. */
+function hasActionsApi(ai: RuntimeApi['ai']): ai is ActionsApi {
+  return ai?.actionConfirm !== undefined && ai.actionDismiss !== undefined;
 }
 
 /** The members of the chat's runner on the user's stored conversations. */
@@ -360,6 +382,31 @@ function historyMembers(
     remove: (id) =>
       askCall(async () => {
         await ai.conversationRemove({ id });
+      }),
+  };
+}
+
+/** The members of the chat's runner on the changes an answer proposed. */
+function actionMembers(
+  ai: ActionsApi,
+  client: QueryClient,
+  tenantId: string,
+): Required<Pick<AskRunner, 'confirm' | 'dismiss'>> {
+  return {
+    confirm: async (proposalId) => {
+      try {
+        const outcome = await askCall(() => ai.actionConfirm({ proposalId }));
+        // A started workflow names no type: its changes arrive as any other person's.
+        if (outcome.typeId !== undefined) rereadType(client, tenantId, outcome.typeId);
+        return outcome;
+      } catch (error) {
+        applyConflict(client, tenantId, error);
+        throw error;
+      }
+    },
+    dismiss: (proposalId) =>
+      askCall(async () => {
+        await ai.actionDismiss({ proposalId });
       }),
   };
 }
@@ -827,6 +874,15 @@ function applyConflict(client: QueryClient, tenantId: string, error: unknown): v
   if (e.code === 'CONFLICT' && e.current) replaceRow(client, tenantId, e.current);
 }
 
+/**
+ * Reads the type's lists, records and totals again after an own write. Its totals are asked fresh
+ * for 5 seconds from here (`markFresh`).
+ */
+function rereadType(client: QueryClient, tenantId: string, typeId: string): void {
+  markFresh(client, tenantId, typeId);
+  void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
+}
+
 /** A write is repeated at most this often, and only when no HTTP answer came. */
 export const MAX_WRITE_RETRIES = 2;
 
@@ -889,11 +945,7 @@ export function useRecordChanges(): RecordChanges {
   const client = useQueryClient();
   const offline = view?.offline;
 
-  // The type's totals are asked fresh for 5 seconds from here (`markFresh`), then re-read.
-  const settle = (typeId: string) => {
-    markFresh(client, tenantId, typeId);
-    void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
-  };
+  const settle = (typeId: string) => rereadType(client, tenantId, typeId);
   const begin = async (typeId: string): Promise<MutationContext> => {
     await client.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
     return { snapshot: snapshotType(client, tenantId, typeId) };
@@ -1282,8 +1334,7 @@ function MeGate({
                 throw toDataError(error);
               } finally {
                 if (!request.dryRun && tenantId) {
-                  markFresh(client, tenantId, request.typeId);
-                  void client.invalidateQueries({ queryKey: typeKey(tenantId, request.typeId) });
+                  rereadType(client, tenantId, request.typeId);
                 }
               }
             },
@@ -1293,7 +1344,8 @@ function MeGate({
   );
   // The chat exists only for a tenant with the feature `ai.chat`; its stored conversations also
   // need `ai.history` and a sign-in of the user (a support session never stores, design 2.22). A
-  // preview cannot be told apart here: the server's refusal is `HISTORY_UNAVAILABLE`.
+  // preview cannot be told apart here: the server's refusal is `HISTORY_UNAVAILABLE`. Deciding a
+  // proposed change needs `ai.actions` on top of the stored conversations.
   // The memo hangs on `api` for the reason given at printing below.
   const hasChat = (features?.includes('ai.chat') ?? false) && api.ai?.ask !== undefined;
   const hasHistory =
@@ -1301,6 +1353,8 @@ function MeGate({
     (features?.includes('ai.history') ?? false) &&
     me.data?.support === null &&
     hasHistoryApi(api.ai);
+  const hasActions =
+    hasHistory && (features?.includes('ai.actions') ?? false) && hasActionsApi(api.ai);
   const asker = useMemo<AskRunner | undefined>(() => {
     const ai = api.ai;
     const ask = ai?.ask;
@@ -1312,8 +1366,12 @@ function MeGate({
           return { answer: result.answer, stopped: result.stopped };
         }),
     };
-    return hasHistory && hasHistoryApi(ai) ? { ...runner, ...historyMembers(ai) } : runner;
-  }, [hasChat, hasHistory, api]);
+    if (hasHistory && hasHistoryApi(ai)) Object.assign(runner, historyMembers(ai));
+    if (hasActions && hasActionsApi(ai) && tenantId !== undefined) {
+      Object.assign(runner, actionMembers(ai, client, tenantId));
+    }
+    return runner;
+  }, [hasChat, hasHistory, hasActions, api, client, tenantId]);
   // Printing exists for a tenant with `print.templates` whose client has `print.*`; the e-mail
   // preview also needs `print.emails`.
   // The memo hangs on `api`, not on `api.print`: an oRPC client answers each property read with a
