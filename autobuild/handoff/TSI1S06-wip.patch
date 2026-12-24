@@ -1,0 +1,3362 @@
+diff --git a/autobuild/reports/TSI1S06.md b/autobuild/reports/TSI1S06.md
+new file mode 100644
+index 000000000..5cee37127
+--- /dev/null
++++ b/autobuild/reports/TSI1S06.md
+@@ -0,0 +1,66 @@
++STATUS: DONE
++
++# TSI1S06: Picking a version, and the record of what it did
++
++**The full `pnpm verify` is red: two runs, both exit 1.** So the line `Verify: exit 0 in <seconds> s` that the brief asks for does not exist, and that one item of "Done when" is not met. I write DONE because the common rules say so for a second red run on tests the step did not cause; the orchestrator decides. Every other item holds. See item 7.
++
++Built in `packages/server/src/automations/`: `memory.ts`, `with-version.ts`, `note.ts`, `totals.ts`, their exports in `index.ts`; four test files and `support.ts`.
++
++## Done when
++
++1. **Tests and split.** With the four files, `tsi1-checks.mjs tests`: `95 tests passed in 4 files`, `tsi1 tests ok`. `tsi1-checks.mjs split`: `95 tests passed in 4 files`, `tsi1 split ok`.
++2. **Kill points** (`with-version.test.ts`, "a kill, by an error at each point"): after picking nothing is written; before the commit neither change nor row; after the commit the row is there and the next run, of another unit, repairs the totals; after the totals nothing is twice; a run done twice is two runs and one unit. Also twelve runs of one unit at once.
++3. **State unreadable** (`unreadable.test.ts`): 100 of 100 finish for an error, a call that never answers, a throw before the call and a malformed answer, each with and without a memory. A returned base is not run while there is a memory of that. The memory is used at exactly 5 minutes and not 1 ms later. With the real clock a run waited 1.0 s. The file took 1.8 s inside the full run.
++4. **Content unreadable, failed notes, rollbacks**: a returned version of the older memory does not run (error, too late, missing row, another hash). `noteRun` whose write fails: the change is committed and the touch is stored afterwards. Run A touches and is rolled back, run B of the unit commits: A's touch is there.
++5. **Design 5.8**: eleven changes one after the other (deployment rolled back, tenant app ahead, returned base, `freeze`, `base` for the automation and for the tenant, staff's text, its return), each from the next run on, with and without a unit row.
++6. **Property**: 200 made-up days with a fixed seed, in eight cases of 25 to stay far from the 5 s limit. `putTotals` equals a plain count, with the calls reaching the platform in a shuffled order.
++7. **Static checks and the full run.** `tsi1-checks.mjs static`: typecheck 53 s, lint 10 s, check 138 s, each exit 0. The full run, twice on the same code:
++
++| Run | Result | Failed |
++| --- | --- | --- |
++| 1 (`/tmp/tsi1-full-1.log`) | exit 1 after 2876 s, 78,654 passed, 2 failed | `tools/db/prune-test-tenants.test.ts` "touches no tenant inside a cutoff" (timeout of 120 s); `packages/server/test/auth/signin-takeover.test.ts` "unknown address and no password look the same" (51.5 ms, limit 50) |
++| 2 (`/tmp/tsi1-full-2.log`) | exit 1 after 2797 s, 78,653 passed, 3 failed | the same prune test (timeout of 120 s); `packages/server/test/connectors/leak.test.ts` "0 occurrences in every sink" (timeout of 5 s); `packages/blocks/test/chat/markup.test.ts` "bold spans without a space" (16.5 ms, limit 12.1) |
++
++Verify: exit 1 in 2797 s
++
++- `pnpm verify` stopped at `pnpm test` both times, so whatever it runs after the tests did not run.
++- All five failures are time limits in files this step did not touch. Each file passed alone afterwards, with no code changed.
++- The prune test failed in **both** runs, and its file also failed in the first full run of TSI1S05. It deletes the closed test tenants in the shared database, so I think it gets slower with the tenants that runs leave behind; I did not prove that. My tests add some tenants to that pile in every run. It will probably fail again in full runs made close together.
++- The stamp in `TSI1S06.runs.json` is that of run 2, exit 1.
++
++I also put 24 faults into the four files, one at a time. The tests found 22. One missed fault got a test, which now finds it. The other (handing the remembered state to `choose` also when the state was read) changes nothing, because `choose` looks at it only without a state. After that I added the three tries of Deviations, with a test, and ran items 1 and 7 on the final code.
++
++Deviations:
++- **The savepoint is made in the database, not from the process** (rule 6). The brief points at `arm.ts`, but that code never recovers from a failed statement. The driver (`postgres` 4.2.0) rejects a transaction in which any statement failed, also after `rollback to savepoint`; my first version did that, and the automation's change was lost. The write is now a constant `do` block with an `exception` part, which is a savepoint, and takes its values from a transaction-local setting. `packages/db` is unchanged.
++- **At most 2 seconds for that write**, by `statement_timeout`, put back afterwards. Else a run that waits for the unit's row could run into the limit of its own transaction. After such a wait a run without a touch is not counted (one log line).
++- **Rule 8 also covers a run that returned normally**: when it has a touch, a most or a missing fact, `last_run` is checked too, because an automation can swallow the error of its commit. The price: if another run of the unit wrote in between, the touch is counted twice.
++- What is refused after `noteRun` is added afterwards. That record counts as one more run, so that `seq` rises.
++- The own record is tried three times. A run waits at most 4 seconds for record and totals together; the writing goes on after that.
++- With the switch `base` no content is read.
++- A state that arrives after the second is still remembered, with its age counted from the question, unless a later question was answered.
++- A content whose hash or format is not that of the state counts as not fetched.
++- With several early figures, `noteQuiet` goes by the last one.
++- Figures and reasons that the definition no longer has, or whose name `automation_totals_put` refuses, are left out of the totals; they still count for `seq`.
++- `registry.test.ts` (S05): the walk that proves imports are found now starts at `hash.ts`. `index.ts` loads the whole server since this step, and the token reader cannot read all of that. It expects the same two findings as before.
++- `fast-check` (already in the catalog) is a dev dependency of `packages/server`; `pnpm-lock.yaml` has the three lines.
++
++Skipped: none.
++
++Contract changed: none. `automationHooks` and `resetAutomationMemoryForTests` live in `memory.ts` and are exported from `with-version.ts` as section D says.
++
++Existing code used: `choose` and `mayAct`, `commitChange`, `runtimeReader`, the way `extractHooks` names its seams. `ttlCache` was not used: it drops the entry set longest ago, not the one used longest ago. No registry search: nothing generic to implement.
++
++Frozen files changed: none.
++
++For the reviewer:
++- Look first at `runBlock` in `note.ts`. It catches a cancelled statement as well; a transaction past its own limit still ends, because `tenant-db.ts` checks that after every statement.
++- `takesPart` is tested by itself: no state has a trial in this track.
++- Measured on this machine: a run with its change, row and totals 14 ms; the totals of a day with 3,700 rows 49 ms, and every run computes its day again.
++- Still lost: a touch when the process is killed before its record is written, or when all three tries fail. A failure without a touch, most or missing fact whose `noteRun` could not write is not stored afterwards, as rule 8 says.
++- `meanBefore` reads back in time until it has 200 units with a raw number; I did not measure it for a tenant with many units and few numbers.
++
++For the documents:
++- A failed statement ends a tenant transaction, also after a rollback to a savepoint from the process. Code that must survive one needs an `exception` block in the database.
++- Names of figures and quiet reasons must match `^[a-z][a-z_]{0,39}$`, else they are missing from the totals. `defineAutomation` does not check this.
++- Log lines: `automations.state_unreadable`, `content_unreadable`, `note_failed`, `totals_failed`, `unit_not_stored`, `unit_late`, each with key, tenant id and code.
++- `counted` in the totals is the number of rows with an arm, so 0 outside a trial.
+diff --git a/autobuild/reports/TSI1S06.runs.json b/autobuild/reports/TSI1S06.runs.json
+new file mode 100644
+index 000000000..89614bb68
+--- /dev/null
++++ b/autobuild/reports/TSI1S06.runs.json
+@@ -0,0 +1,14 @@
++{
++  "verify": {
++    "command": "pnpm verify",
++    "exit": 1,
++    "seconds": 2797,
++    "at": "2026-12-24T06:48:01.524Z",
++    "tree": "326d21439a8129810adffe56e57f148511ec4451f4da3cdfb14fdd4467086e1c",
++    "tests": {
++      "passed": 78653,
++      "failed": 3,
++      "notRun": 52
++    }
++  }
++}
+diff --git a/packages/server/package.json b/packages/server/package.json
+index c15a4b2fe..8e35f872f 100644
+--- a/packages/server/package.json
++++ b/packages/server/package.json
+@@ -71,6 +71,7 @@
+     "@simplewebauthn/server": "catalog:",
+     "@types/react": "catalog:",
+     "@types/react-dom": "catalog:",
++    "fast-check": "catalog:",
+     "fflate": "catalog:",
+     "drizzle-orm": "catalog:",
+     "typescript": "catalog:",
+diff --git a/packages/server/src/automations/index.ts b/packages/server/src/automations/index.ts
+index 70b125427..e64fd3c3f 100644
+--- a/packages/server/src/automations/index.ts
++++ b/packages/server/src/automations/index.ts
+@@ -8,6 +8,7 @@ export type {
+ } from './contract.ts';
+ export { AUTOMATION_DEFINITIONS } from './definitions.ts';
+ export { baseSha256, contentSha256 } from './hash.ts';
++export { noted, noteQuiet } from './note.ts';
+ export {
+   automationByKey,
+   type RegisteredAutomation,
+@@ -15,3 +16,10 @@ export {
+   registeredAutomations,
+   resetAutomationsForTests,
+ } from './registry.ts';
++export { meanBefore, putTotals } from './totals.ts';
++export {
++  automationHooks,
++  resetAutomationMemoryForTests,
++  VersionFailure,
++  withVersion,
++} from './with-version.ts';
+diff --git a/packages/server/src/automations/memory.ts b/packages/server/src/automations/memory.ts
+new file mode 100644
+index 000000000..de442031b
+--- /dev/null
++++ b/packages/server/src/automations/memory.ts
+@@ -0,0 +1,261 @@
++// What a process reads and remembers about the versions of automations (track TSI1,
++// docs/design/part-44.md sections 5.6 to 5.8): the state per automation and tenant, the contents by
++// key and number, and the tools the files beside it share. Nothing here may stop an automation: a
++// read is bounded by a timer of the process, and a failure is a code for one log line.
++import type { AutomationState, Content, VersionRow } from '@erp/automations';
++import {
++  type AutomationStateRow,
++  type AutomationVersionHead,
++  type PlatformApi,
++  platformApi,
++} from '@erp/db';
++import type { RuntimeReader } from '../middleware/runtime.ts';
++
++/**
++ * The named test seams, as `extractHooks` of ../knowledge/extract.ts: `platform` in place of
++ * `platformApi()`, `runtime` in place of the shared reader of a tenant's features, `now` in place
++ * of the clock that only moves forward (milliseconds). Null outside tests.
++ */
++export const automationHooks: {
++  platform: Pick<
++    PlatformApi,
++    'automation_state' | 'automation_content' | 'automation_totals_put'
++  > | null;
++  runtime: RuntimeReader | null;
++  now: (() => number) | null;
++} = { platform: null, runtime: null, now: null };
++
++export const automationPlatform = () => automationHooks.platform ?? platformApi();
++const clock = (): number => (automationHooks.now ? automationHooks.now() : performance.now());
++
++// ---------- tools ----------
++
++const CODE = /^[A-Za-z0-9_.-]{1,64}$/;
++
++/** A failure of this part by its code; it is logged, never thrown at an automation. */
++export class AutomationFault extends Error {
++  readonly code: string;
++  constructor(code: string) {
++    super(`automations: ${code}`);
++    this.name = 'AutomationFault';
++    this.code = code;
++  }
++}
++
++/** One log line: the event and ids and codes only, never the text of an error. */
++export function logFault(
++  event: string,
++  at: { key: string; tenantId: string; number?: number },
++  error: unknown,
++): void {
++  const code = (error as { code?: unknown } | null | undefined)?.code;
++  const safe = typeof code === 'string' && CODE.test(code) ? code : 'error';
++  console.warn(`automations.${event} ${JSON.stringify({ ...at, code: safe })}`);
++}
++
++export interface TimeLimit {
++  /** `work`, or a rejection once the time is over or the signal aborted; the work may go on. */
++  race<T>(work: Promise<T>): Promise<T>;
++  /** Takes the timer and the listener away. */
++  end(): void;
++}
++
++/** One time limit for several pieces of work, by a timer of this process. */
++export function timeLimit(ms: number, signal?: AbortSignal): TimeLimit {
++  let stop: (code: string) => void = () => {};
++  const over = new Promise<never>((_, reject) => {
++    stop = (code) => reject(new AutomationFault(code));
++  });
++  over.catch(() => {});
++  const cut = () => stop('cut_off');
++  const timer = setTimeout(() => stop('timeout'), ms);
++  signal?.addEventListener('abort', cut, { once: true });
++  return {
++    race: (work) => Promise.race([work, over]),
++    end() {
++      clearTimeout(timer);
++      signal?.removeEventListener('abort', cut);
++    },
++  };
++}
++
++/** A map that drops the entry used longest ago once it holds more than `max`. */
++class Recent<V> {
++  readonly #entries = new Map<string, V>();
++  readonly #max: number;
++  constructor(max: number) {
++    this.#max = max;
++  }
++  get(name: string): V | undefined {
++    const value = this.#entries.get(name);
++    if (value !== undefined) this.set(name, value);
++    return value;
++  }
++  set(name: string, value: V): void {
++    // Taken out first: a `Map` keeps the place of a key it has, and the first is the oldest.
++    this.#entries.delete(name);
++    this.#entries.set(name, value);
++    for (const oldest of this.#entries.keys()) {
++      if (this.#entries.size <= this.#max) break;
++      this.#entries.delete(oldest);
++    }
++  }
++  clear(): void {
++    this.#entries.clear();
++  }
++}
++
++// ---------- the memory ----------
++
++export const MOST_CONTENTS = 200;
++export const MOST_STATES = 10_000;
++/** How old a remembered state may be when it is used. */
++export const REMEMBER_MS = 5 * 60_000;
++
++interface KeptState {
++  /** Null: the automation was not registered. */
++  state: AutomationState | null;
++  /** The clock when it was asked for, so that it is never taken for younger than it is. */
++  askedAt: number;
++  order: number;
++}
++
++const states = new Recent<KeptState>(MOST_STATES);
++const contents = new Recent<{ sha256: string; content: Content }>(MOST_CONTENTS);
++let asked = 0;
++
++/** Forgets every state and content this process has read. */
++export function resetAutomationMemoryForTests(): void {
++  states.clear();
++  contents.clear();
++}
++
++/** What stands for a content that could not be read: the kernel takes no version with it. */
++const NO_CONTENT: Content = Object.freeze({});
++
++const stateName = (key: string, tenantId: string) => `${key} ${tenantId.toLowerCase()}`;
++const contentName = (key: string, number: number) => `${key} ${number}`;
++
++/** `version` with its content as far as this process has it. */
++function filled<V extends VersionRow | null>(key: string, version: V): V {
++  if (version === null || version.content !== NO_CONTENT) return version;
++  const kept = contents.get(contentName(key, version.number));
++  // Another hash: the row was written anew (a platform restored from a copy).
++  return kept?.sha256 === version.sha256 ? { ...version, content: kept.content } : version;
++}
++
++const withContents = (key: string, state: AutomationState): AutomationState => ({
++  ...state,
++  inUse: filled(key, state.inUse),
++  previous: filled(key, state.previous),
++});
++
++const isObject = (value: unknown): value is Record<string, unknown> =>
++  typeof value === 'object' && value !== null && !Array.isArray(value);
++const isHead = (value: unknown): value is AutomationVersionHead =>
++  isObject(value) &&
++  Number.isSafeInteger(value.number) &&
++  (value.number as number) >= 1 &&
++  typeof value.origin === 'string' &&
++  typeof value.sha256 === 'string' &&
++  typeof value.format === 'number' &&
++  typeof value.state === 'string' &&
++  typeof value.limitsRev === 'number';
++/** Whether the kernel can work with the answer: a half state is an unreadable one. */
++const isStateRow = (value: unknown): value is AutomationStateRow =>
++  isObject(value) &&
++  isHead(value.inUse) &&
++  (value.previous === null || isHead(value.previous)) &&
++  typeof value.freeze === 'boolean' &&
++  typeof value.base === 'boolean' &&
++  typeof value.now === 'string' &&
++  Array.isArray(value.returnedBases) &&
++  value.returnedBases.every((hash) => typeof hash === 'string');
++
++const versionOf = (head: AutomationVersionHead): VersionRow => ({
++  number: head.number,
++  origin: head.origin,
++  sha256: head.sha256,
++  format: head.format,
++  content: NO_CONTENT,
++  state: head.state as VersionRow['state'],
++  limitsRev: head.limitsRev,
++});
++
++/**
++ * Asks the platform for the state, and remembers the answer before it is handed over, also one that
++ * comes when the run no longer waits for it. Contents are filled in as far as this process has
++ * them. Null: the automation is not registered. Rejects when there is no usable answer.
++ */
++export async function readState(key: string, tenantId: string): Promise<AutomationState | null> {
++  asked += 1;
++  const order = asked;
++  const askedAt = clock();
++  const row: unknown = await automationPlatform().automation_state(key, tenantId);
++  let state: AutomationState | null = null;
++  if (row !== null) {
++    if (!isStateRow(row)) throw new AutomationFault('state_malformed');
++    state = withContents(key, {
++      inUse: versionOf(row.inUse),
++      previous: row.previous && versionOf(row.previous),
++      trial: null,
++      freeze: row.freeze,
++      base: row.base,
++      returnedBases: row.returnedBases,
++      now: row.now,
++    });
++  }
++  // A slow answer does not replace the one of a question asked after it.
++  const name = stateName(key, tenantId);
++  if ((states.get(name)?.order ?? 0) < order) states.set(name, { state, askedAt, order });
++  return state;
++}
++
++async function fetchContent(key: string, version: VersionRow): Promise<void> {
++  const got = await automationPlatform().automation_content(key, version.number);
++  if (!got || got.sha256 !== version.sha256 || got.format !== version.format) {
++    throw new AutomationFault('content_missing');
++  }
++  // As it was read: `checkContent` of the kernel judges it before a run gets it.
++  const content = got.content as Content;
++  contents.set(contentName(key, version.number), { sha256: got.sha256, content });
++}
++
++/**
++ * The state with the contents it lacked, those that came within `limit`. One that did not come
++ * stays empty (one log line), so that the kernel passes over that version; it never makes the state
++ * unreadable.
++ */
++export async function readContents(
++  key: string,
++  tenantId: string,
++  state: AutomationState,
++  limit: TimeLimit,
++): Promise<AutomationState> {
++  const missing = [state.inUse, state.previous].filter(
++    (version): version is VersionRow => version !== null && version.content === NO_CONTENT,
++  );
++  if (missing.length === 0) return state;
++  await Promise.all(
++    missing.map(async (version) => {
++      try {
++        await limit.race(fetchContent(key, version));
++      } catch (error) {
++        logFault('content_unreadable', { key, tenantId, number: version.number }, error);
++      }
++    }),
++  );
++  const full = withContents(key, state);
++  // The remembered state holds its contents itself: the other memory may drop them before.
++  const name = stateName(key, tenantId);
++  const kept = states.get(name);
++  if (kept?.state === state) states.set(name, { ...kept, state: full });
++  return full;
++}
++
++/** The last state read for this automation and tenant when it is young enough, else null. */
++export function rememberedState(key: string, tenantId: string): AutomationState | null {
++  const kept = states.get(stateName(key, tenantId));
++  if (!kept?.state || !(clock() - kept.askedAt <= REMEMBER_MS)) return null;
++  return withContents(key, kept.state);
++}
+diff --git a/packages/server/src/automations/note.ts b/packages/server/src/automations/note.ts
+new file mode 100644
+index 000000000..0a8d67d36
+--- /dev/null
++++ b/packages/server/src/automations/note.ts
+@@ -0,0 +1,188 @@
++// The row of a case unit in `tenant.automation_units` (track TSI1, docs/design/part-44.md sections
++// 5.2 and 6, autobuild/steps/TSI1-contract.md C): what a run of a version did, written inside the
++// automation's own transaction. A write that fails is undone up to a savepoint and logged, and the
++// automation's change goes on.
++import type { Change, Json, TenantWriteTx } from '@erp/db';
++import type { PickedVersion, UnitOutcome } from './contract.ts';
++import { AutomationFault, logFault } from './memory.ts';
++import { automationByKey } from './registry.ts';
++
++export const NO_TRIAL = '00000000-0000-0000-0000-000000000000';
++
++/** The row a run writes to. */
++export interface UnitTarget {
++  key: string;
++  unit: string;
++  number: number;
++  trialId: string;
++  arm: 'new' | 'old' | null;
++  stage: number;
++}
++
++/** What a run adds to its row, beside the run itself. */
++export interface UnitCounts {
++  failures: number;
++  touches: number;
++  mosts: number;
++  tokens: number;
++}
++
++const VALUES = 'erp.automation_note';
++/** The longest the write may hold up the transaction it is in; another run may hold the row. */
++const STATEMENT_MS = 2_000;
++
++/**
++ * A block that runs one statement in a savepoint of its own (what `exception` is in PL/pgSQL). The
++ * savepoint is not one of this process because the driver ends a transaction in which any statement
++ * failed, also after a rollback to a savepoint. The statement is a constant of this file: it takes
++ * its values from `v` and leaves its answer in `r`.
++ */
++const block = (statement: string): string => `do $note$
++declare
++  v pg_catalog.jsonb;
++  r pg_catalog.text;
++begin
++  v := current_setting('${VALUES}')::pg_catalog.jsonb;
++  ${statement};
++  perform set_config('${VALUES}', 'ok ' || coalesce(r, ''), true);
++exception when query_canceled or others then
++  perform set_config('${VALUES}', 'failed ' || sqlstate, true);
++end
++$note$`;
++
++/**
++ * Runs a block with its values and answers what the statement left. Rejects with an
++ * `AutomationFault` when the statement failed: it is undone then, and the transaction goes on as if
++ * nothing had been tried. Any other rejection says that the transaction itself is over.
++ */
++async function runBlock(tx: TenantWriteTx, text: string, values: Json): Promise<string> {
++  // The subquery is read before the outer select sets the new limit.
++  const [limit] = await tx.query<{ before: string }>(
++    `select s.before, set_config('statement_timeout', $1, true) as set,
++            set_config('${VALUES}', $2, true) as given
++       from (select current_setting('statement_timeout') as before offset 0) s`,
++    [`${STATEMENT_MS}ms`, JSON.stringify(values)],
++  );
++  await tx.query(text);
++  const [answer] = await tx.query<{ answer: string }>(
++    `select current_setting('${VALUES}') as answer, set_config('statement_timeout', $1, true) as set`,
++    [limit?.before ?? '0'],
++  );
++  const [, state, rest = ''] = /^(ok|failed) (.*)$/.exec(answer?.answer ?? '') ?? [];
++  if (state !== 'ok') throw new AutomationFault(rest || 'error');
++  return rest;
++}
++
++const UPSERT = block(`
++  insert into tenant.automation_units as u
++    (tenant_id, key, unit, number, trial_id, arm, stage, runs, failures, touches, mosts, tokens,
++     last_run, updated_at)
++  select x.tenant, x.key, x.unit, x.number, x.trial, x.arm, x.stage, x.runs, x.failures, x.touches,
++         x.mosts, x.tokens, x.run, now()
++    from jsonb_to_record(v) as x(tenant uuid, key text, unit text, number int, trial uuid, arm text,
++           stage int, runs int, failures int, touches int, mosts int, tokens bigint, run uuid)
++  on conflict (tenant_id, key, unit, number, trial_id) do update set
++    runs = u.runs + excluded.runs,
++    failures = u.failures + excluded.failures,
++    touches = u.touches + excluded.touches,
++    mosts = u.mosts + excluded.mosts,
++    tokens = u.tokens + excluded.tokens,
++    last_run = excluded.last_run,
++    updated_at = excluded.updated_at
++  returning to_char(u.began_at at time zone 'UTC', 'YYYY-MM-DD') into r`);
++
++/**
++ * Adds one run to the row of the unit, which it writes when there is none, and answers the UTC day
++ * on which the unit began. In a row with an arm (a trial) the run, its failure, touches and mosts
++ * are added only when the version was `counted`, that is, the one of the unit's arm; the tokens
++ * and `last_run` always. Every run it adds raises `runs`, and with it the `seq` of the totals.
++ * Rejects as `runBlock` does.
++ */
++export function writeUnit(
++  tx: TenantWriteTx,
++  unit: UnitTarget,
++  run: { id: string; counted: boolean },
++  counts: UnitCounts,
++): Promise<string> {
++  const adds = unit.arm === null || run.counted;
++  return runBlock(tx, UPSERT, {
++    tenant: tx.tenantId,
++    key: unit.key,
++    unit: unit.unit,
++    number: unit.number,
++    trial: unit.trialId,
++    arm: unit.arm,
++    stage: unit.stage,
++    runs: adds ? 1 : 0,
++    failures: adds ? counts.failures : 0,
++    touches: adds ? counts.touches : 0,
++    mosts: adds ? counts.mosts : 0,
++    tokens: counts.tokens,
++    run: run.id,
++  });
++}
++
++/** `write`, whose fault is one log line and null; the transaction goes on. */
++export async function orLogged(
++  tx: TenantWriteTx,
++  key: string,
++  write: Promise<string>,
++): Promise<string | null> {
++  try {
++    return await write;
++  } catch (error) {
++    if (!(error instanceof AutomationFault)) throw error;
++    logFault('note_failed', { key, tenantId: tx.tenantId }, error);
++    return null;
++  }
++}
++
++/** The change, whose `apply` ends with the row of the unit (`noteRun`). */
++export function noted<T>(
++  change: Change<T>,
++  v: PickedVersion,
++  outcome: UnitOutcome | ((result: T) => UnitOutcome),
++): Change<T> {
++  return Object.create(change, {
++    apply: {
++      configurable: true,
++      enumerable: true,
++      writable: true,
++      value: async (tx: TenantWriteTx): Promise<T> => {
++        const result = await change.apply(tx);
++        await v.noteRun(tx, typeof outcome === 'function' ? outcome(result) : outcome);
++        return result;
++      },
++    },
++  }) as Change<T>;
++}
++
++const QUIET = block(`
++  update tenant.automation_units u
++     set quiet = array_append(u.quiet, v ->> 'reason'), updated_at = now()
++    from (select number, trial_id from tenant.automation_units
++           where tenant_id = (v ->> 'tenant')::uuid and key = v ->> 'key' and unit = v ->> 'unit'
++           order by began_at desc, number desc, trial_id desc limit 1) newest
++   where u.tenant_id = (v ->> 'tenant')::uuid and u.key = v ->> 'key' and u.unit = v ->> 'unit'
++     and u.number = newest.number and u.trial_id = newest.trial_id
++     and not (v ->> 'reason') = any(u.quiet)
++     and now() < u.began_at + (v ->> 'hours')::float8 * interval '1 hour'`);
++
++/**
++ * A quiet ending (a stop, a take-over), called in the transaction that stores it, in a run or
++ * between two: once per unit and reason, in the unit's newest row. Nothing when the unit has not
++ * begun or its early figure is finished (the last one, when it has several).
++ */
++export async function noteQuiet(
++  tx: TenantWriteTx,
++  key: string,
++  unit: string,
++  reason: string,
++): Promise<void> {
++  const def = automationByKey(key)?.def;
++  if (!def?.quietEnds?.includes(reason)) {
++    throw new TypeError(`noteQuiet "${key}": the automation has no such quiet ending`);
++  }
++  const hours = Math.max(...def.figures.filter((f) => f.early).map((f) => f.after));
++  await orLogged(tx, key, runBlock(tx, QUIET, { tenant: tx.tenantId, key, unit, reason, hours }));
++}
+diff --git a/packages/server/src/automations/totals.ts b/packages/server/src/automations/totals.ts
+new file mode 100644
+index 000000000..536b2258e
+--- /dev/null
++++ b/packages/server/src/automations/totals.ts
+@@ -0,0 +1,165 @@
++// The totals of a tenant's day (track TSI1, docs/design/part-44.md section 6): counted from the
++// tenant's own rows and set on the platform as a whole, never added, so a kill or a repeated call
++// loses and doubles nothing. Also the tenant's own mean behind a figure of type `ratio`.
++import type { AutomationFigureTotal, AutomationTotals, TenantDb } from '@erp/db';
++import { AutomationFault, automationPlatform, logFault, timeLimit } from './memory.ts';
++import { automationByKey } from './registry.ts';
++
++const PUT_MS = 2_000;
++/** The names `platform_api.automation_totals_put` takes; one other name would refuse all totals. */
++const NAME = /^[a-z][a-z_]{0,39}$/;
++
++type GroupRow = Omit<AutomationTotals, 'figures' | 'pairs'> & {
++  number: number;
++  trial: string;
++  stage: number;
++  seq: string;
++  figures: ({ figure: string; counted: boolean } & AutomationFigureTotal)[] | null;
++};
++
++// One statement, so one snapshot: a reading with more writes in it always has the higher `seq`.
++const DAY = `with r as materialized (
++    select number, trial_id, stage, arm is not null as counted, began_at, runs, failures, touches,
++           mosts, quiet, figures
++      from tenant.automation_units
++     where tenant_id = $1::uuid and key = $2
++       and began_at >= ($3::text::date)::timestamp at time zone 'UTC'
++       and began_at < ($3::text::date + 1)::timestamp at time zone 'UTC'
++  ), f as (
++    select r.number, r.trial_id, r.stage, r.counted, e.key, (e.value ->> 'value')::float8 as x
++      from r cross join lateral jsonb_each(r.figures) e
++     where e.key = any($4::text[]) and jsonb_typeof(e.value -> 'value') = 'number'
++  ), f_sums as (
++    select number, trial_id, stage, key, counted, count(*)::int as n, sum(x) as sum,
++           sum(x * x) as squares, (count(*) filter (where x <> 0))::int as non_zero
++      from f group by number, trial_id, stage, key, counted
++  ), q_sums as (
++    select r.number, r.trial_id, r.stage, q.reason, count(*)::int as n
++      from r cross join lateral unnest(r.quiet) q(reason)
++     where q.reason = any($5::text[])
++     group by r.number, r.trial_id, r.stage, q.reason
++  ), g as (
++    select number, trial_id, stage, count(*)::int as units,
++           (count(*) filter (where counted))::int as counted,
++           sum(runs)::float8 as runs,
++           (count(*) filter (where failures > 0))::int as failures,
++           (count(*) filter (where touches > 0))::int as touches,
++           (count(*) filter (where mosts > 0))::int as mosts,
++           sum(runs + cardinality(quiet)
++               + (select count(*) from jsonb_object_keys(r.figures)))::text as seq,
++           min((select min(r.began_at + d.after * interval '1 hour')
++                  from jsonb_to_recordset($6::jsonb) d(key text, after float8)
++                 where not r.figures ? d.key)) as due
++      from r group by number, trial_id, stage
++  )
++  select g.number, g.trial_id::text as trial, g.stage, g.units, g.counted, g.runs, g.failures,
++         g.touches, g.mosts, g.seq,
++         to_char(g.due at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "dueAt",
++         coalesce((select jsonb_object_agg(q.reason, q.n) from q_sums q
++                    where (q.number, q.trial_id, q.stage) = (g.number, g.trial_id, g.stage)),
++                  '{}') as quiet,
++         (select jsonb_agg(jsonb_build_object('figure', s.key, 'counted', s.counted, 'n', s.n,
++                             'sum', s.sum, 'squares', s.squares, 'nonZero', s.non_zero))
++            from f_sums s
++           where (s.number, s.trial_id, s.stage) = (g.number, g.trial_id, g.stage)) as figures
++    from g order by g.number, g.trial_id, g.stage`;
++
++/** The figures that have a value; `all` is the counted units and the others. */
++function figuresOf(parts: GroupRow['figures']): AutomationTotals['figures'] {
++  const out: AutomationTotals['figures'] = {};
++  for (const { figure, counted, n, sum, squares, nonZero } of parts ?? []) {
++    const none = { n: 0, sum: 0, squares: 0, nonZero: 0 };
++    out[figure] ??= { counted: none, all: { ...none } };
++    const total = out[figure];
++    if (counted) total.counted = { n, sum, squares, nonZero };
++    total.all.n += n;
++    total.all.sum += sum;
++    total.all.squares += squares;
++    total.all.nonZero += nonZero;
++  }
++  return out;
++}
++
++/**
++ * Computes the totals of the tenant's units that began on `day` (UTC, `2026-12-24`), one per
++ * version, trial and stage, and hands them to the platform. `seq` counts what was written to the
++ * rows, so a slow older reading never replaces a newer one. A grade does not count for `dueAt`: its
++ * value comes with TSI3 (P12). At most two seconds; a failure is one log line, and the next call for
++ * this day repairs it.
++ */
++export async function putTotals(db: TenantDb, key: string, day: string): Promise<void> {
++  const limit = timeLimit(PUT_MS);
++  let over = false;
++  const work = async (): Promise<void> => {
++    const def = automationByKey(key)?.def;
++    if (def === undefined) throw new AutomationFault('not_registered');
++    const figures = def.figures.filter((f) => NAME.test(f.key));
++    const open = def.figures.filter((f) => f.type !== 'grade');
++    const groups = await db.read((tx) =>
++      tx.query<GroupRow>(DAY, [
++        tx.tenantId,
++        key,
++        day,
++        figures.map((f) => f.key),
++        (def.quietEnds ?? []).filter((reason) => NAME.test(reason)),
++        JSON.stringify(open.map(({ key, after }) => ({ key, after }))),
++      ]),
++    );
++    let failed: { error: unknown } | null = null;
++    for (const { number, trial, stage, seq, figures: parts, ...counts } of groups) {
++      if (over) return;
++      const totals = { ...counts, pairs: 0, figures: figuresOf(parts) };
++      try {
++        await automationPlatform().automation_totals_put(
++          db.tenantId,
++          key,
++          number,
++          trial,
++          stage,
++          day,
++          Number(seq),
++          totals,
++        );
++      } catch (error) {
++        // The totals of the other versions do not wait for this one.
++        failed ??= { error };
++      }
++    }
++    if (failed) throw failed.error;
++  };
++  try {
++    await limit.race(work());
++  } catch (error) {
++    logFault('totals_failed', { key, tenantId: db.tenantId }, error);
++  } finally {
++    over = true;
++    limit.end();
++  }
++}
++
++const MEAN_UNITS = 200;
++const MEAN_LEAST = 5;
++
++/**
++ * The tenant's own mean behind a ratio: of the raw numbers of its 200 newest units of this
++ * automation that began before `beganAt` and have one, of any version. Null under 5 of them, or
++ * when it is 0.
++ */
++export async function meanBefore(
++  db: TenantDb,
++  key: string,
++  figure: string,
++  beganAt: string,
++): Promise<number | null> {
++  const [row] = await db.read((tx) =>
++    tx.query<{ n: number; mean: number | null }>(
++      `select count(*)::int as n, avg(x.raw) as mean
++         from (select (figures -> $3::text ->> 'raw')::float8 as raw from tenant.automation_units
++                where tenant_id = $1::uuid and key = $2 and began_at < $4::text::timestamptz
++                  and jsonb_typeof(figures -> $3::text -> 'raw') = 'number'
++                order by began_at desc, unit, number limit $5::int) x`,
++      [tx.tenantId, key, figure, beganAt, MEAN_UNITS],
++    ),
++  );
++  return row && row.n >= MEAN_LEAST && row.mean ? row.mean : null;
++}
+diff --git a/packages/server/src/automations/with-version.ts b/packages/server/src/automations/with-version.ts
+new file mode 100644
+index 000000000..81c6140aa
+--- /dev/null
++++ b/packages/server/src/automations/with-version.ts
+@@ -0,0 +1,285 @@
++// The one way an automation runs through its versions (track TSI1, docs/design/part-44.md sections
++// 5.2, 5.6 and 5.8): `withVersion` picks the version for a case unit, hands out the check before
++// every act, and sees to it that what the run did is recorded. When this part is slow, broken or
++// unreadable the automation runs all the same: with the last version in use this process knows,
++// else with the text it was built with.
++import {
++  type Act,
++  type ActAnswer,
++  type AutomationDef,
++  type AutomationState,
++  type Choice,
++  choose,
++  mayAct,
++} from '@erp/automations';
++import { type Change, commitChange, getTenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
++import type { PickedVersion, UnitOutcome } from './contract.ts';
++import { contentSha256 } from './hash.ts';
++import {
++  automationHooks,
++  logFault,
++  readContents,
++  readState,
++  rememberedState,
++  timeLimit,
++} from './memory.ts';
++import { NO_TRIAL, orLogged, type UnitCounts, type UnitTarget, writeUnit } from './note.ts';
++import { automationByKey } from './registry.ts';
++import { putTotals } from './totals.ts';
++
++export { automationHooks, resetAutomationMemoryForTests } from './memory.ts';
++
++/** The state and the contents it lacks have this long together. */
++const READ_MS = 1_000;
++/** The longest a run waits for its record after its own work is done; the writing goes on. */
++const SETTLE_MS = 4_000;
++/** How often the record is written before it is given up; another run may hold the row. */
++const STORE_TRIES = 3;
++const TRIALS_FEATURE = 'automations.trials';
++
++/**
++ * Thrown by an automation that wrote nothing because this version failed (`code`): `withVersion`
++ * records the failed unit in a transaction of its own and throws it on.
++ */
++export class VersionFailure extends Error {
++  readonly code: string;
++  constructor(code: string) {
++    super(`the version failed: ${code}`);
++    this.name = 'VersionFailure';
++    this.code = code;
++  }
++}
++
++const cutOff = (key: string) => new Error(`${key}: run cut off`);
++
++let sharedRuntime: RuntimeReader | undefined;
++
++/** Whether the tenant takes part in the open trial; asked only when there is one. */
++export async function takesPart(state: AutomationState | null, tenantId: string): Promise<boolean> {
++  if (!state?.trial) return false;
++  try {
++    sharedRuntime ??= runtimeReader();
++    const runtime = await (automationHooks.runtime ?? sharedRuntime).get(tenantId);
++    return runtime?.features.includes(TRIALS_FEATURE) ?? false;
++  } catch {
++    return false;
++  }
++}
++
++/** The version for one run; `known`: the state was read, so what the run does may be recorded. */
++async function pick(
++  def: AutomationDef,
++  tenantId: string,
++  signal: AbortSignal,
++): Promise<{ choice: Choice; known: boolean }> {
++  const { key } = def;
++  const limit = timeLimit(READ_MS, signal);
++  let state: AutomationState | null = null;
++  let known = false;
++  let takes = false;
++  try {
++    state = await limit.race(readState(key, tenantId));
++    known = true;
++    // With the switch `base` no content is used.
++    if (state && !state.base) state = await readContents(key, tenantId, state, limit);
++    takes = await limit.race(takesPart(state, tenantId)).catch(() => false);
++  } catch (error) {
++    if (!signal.aborted) logFault('state_unreadable', { key, tenantId }, error);
++  } finally {
++    limit.end();
++  }
++  if (signal.aborted) throw cutOff(key);
++  const choice = choose(def, state, {
++    takesPart: takes,
++    limitsRev: 0,
++    baseSha256: contentSha256(def.base),
++    arm: null,
++    remembered: known ? null : rememberedState(key, tenantId),
++  });
++  return { choice, known };
++}
++
++const tokensOf = (outcome: UnitOutcome | null): number => {
++  const tokens = outcome?.tokens;
++  return Number.isSafeInteger(tokens) && (tokens as number) > 0 ? (tokens as number) : 0;
++};
++
++/** What one run did with its version, and what of it is stored. */
++class UnitRun {
++  readonly #id = newId();
++  readonly #tenantId: string;
++  readonly #target: UnitTarget;
++  readonly #counted: boolean;
++  #touches = 0;
++  #mosts = 0;
++  /** A missing fact or an unknown act. */
++  #failed = false;
++  /** Of the last touch, else of the last other refusal that is counted. */
++  #code = '';
++  #outcome: UnitOutcome | null = null;
++  /** What the last `noteRun` that could write has written; its transaction may be undone since. */
++  #noted: { counts: UnitCounts; day: string } | null = null;
++
++  constructor(tenantId: string, target: UnitTarget, counted: boolean) {
++    this.#tenantId = tenantId;
++    this.#target = target;
++    this.#counted = counted;
++  }
++
++  refused(answer: Exclude<ActAnswer, { ok: true }>): void {
++    // The slip of an answer: the automation says whether the unit failed.
++    if (answer.kind === 'output') return;
++    if (answer.kind === 'never' || this.#touches === 0) this.#code = answer.code;
++    if (answer.kind === 'never') this.#touches += 1;
++    else if (answer.kind === 'most') this.#mosts += 1;
++    else this.#failed = true;
++  }
++
++  #counts(failure: VersionFailure | null): UnitCounts {
++    const outcome = this.#outcome;
++    const touches = this.#touches;
++    // A quiet run counts as a run and keeps its touches, nothing else (P10).
++    if (failure === null && outcome !== null && 'quiet' in outcome) {
++      return { failures: 0, touches, mosts: 0, tokens: 0 };
++    }
++    const failed =
++      failure !== null || this.#failed || (outcome !== null && 'ok' in outcome && !outcome.ok);
++    return { failures: failed ? 1 : 0, touches, mosts: this.#mosts, tokens: tokensOf(outcome) };
++  }
++
++  async note(tx: Parameters<PickedVersion['noteRun']>[0], outcome: UnitOutcome): Promise<void> {
++    this.#outcome = outcome;
++    const counts = this.#counts(null);
++    const run = { id: this.#id, counted: this.#counted };
++    const day = await orLogged(tx, this.#target.key, writeUnit(tx, this.#target, run, counts));
++    if (day !== null) this.#noted = { counts, day };
++  }
++
++  /**
++   * After the run: stores what is not stored yet, then sends the totals. `thrown` is the error the
++   * run ended with. It never throws, and is waited for at most `SETTLE_MS`.
++   */
++  async settle(thrown: { error: unknown } | null): Promise<void> {
++    const at = { key: this.#target.key, tenantId: this.#tenantId };
++    const limit = timeLimit(SETTLE_MS);
++    const work = this.#store(thrown).catch((error) => logFault('unit_not_stored', at, error));
++    try {
++      await limit.race(work);
++    } catch (error) {
++      logFault('unit_late', at, error);
++    } finally {
++      limit.end();
++    }
++  }
++
++  async #store(thrown: { error: unknown } | null): Promise<void> {
++    const db = getTenantDb(this.#tenantId);
++    const { key, number } = this.#target;
++    const failure = thrown?.error instanceof VersionFailure ? thrown.error : null;
++    if (failure === null && this.#touches === 0 && this.#mosts === 0 && !this.#failed) {
++      // Any other error is no fault of the version (P9), and nothing is written.
++      if (thrown === null && this.#noted) await putTotals(db, key, this.#noted.day);
++      return;
++    }
++    const counts = this.#counts(failure);
++    if (this.#noted && (await this.#isLast().catch(() => false))) {
++      // The row holds this run: only what came after `noteRun` is missing.
++      const { counts: stored } = this.#noted;
++      counts.failures = Math.max(0, counts.failures - stored.failures);
++      counts.touches = Math.max(0, counts.touches - stored.touches);
++      counts.mosts = Math.max(0, counts.mosts - stored.mosts);
++      counts.tokens = 0;
++    }
++    const { failures, touches, mosts } = counts;
++    if (failures === 0 && touches === 0 && mosts === 0) {
++      if (this.#noted) await putTotals(db, key, this.#noted.day);
++      return;
++    }
++    const code = failure?.code ?? this.#code;
++    const change: Change<string> = {
++      actor: { userId: null, staffId: null, requestId: `automation:${this.#id}` },
++      action: 'automations.unit.failed',
++      object: { kind: 'automation', id: key },
++      authorize: async () => {},
++      validate: async () => {},
++      apply: (tx) => writeUnit(tx, this.#target, { id: this.#id, counted: this.#counted }, counts),
++      audit: () => ({ number, code, touches, mosts }),
++      events: () => [{ topic: 'automations.unit.failed', payload: { key, number } }],
++    };
++    let tries = STORE_TRIES;
++    let day: string | undefined;
++    while (day === undefined) {
++      tries -= 1;
++      try {
++        day = await commitChange(db, change);
++      } catch (error) {
++        if (tries === 0) throw error;
++      }
++    }
++    await putTotals(db, key, day);
++  }
++
++  /**
++   * Whether this run wrote the row last, so its transaction was committed. In doubt no: a touch
++   * counted twice does no harm, a lost one does (P20).
++   */
++  async #isLast(): Promise<boolean> {
++    const { key, unit, number, trialId } = this.#target;
++    const rows = await getTenantDb(this.#tenantId).read((tx) =>
++      tx.query(
++        `select 1 from tenant.automation_units
++          where tenant_id = $1::uuid and key = $2 and unit = $3 and number = $4::int
++            and trial_id = $5::uuid and last_run = $6::uuid`,
++        [tx.tenantId, key, unit, number, trialId, this.#id],
++      ),
++    );
++    return rows.length > 0;
++  }
++}
++
++/**
++ * Runs `run` with the version of the automation `key` for this case unit. An error of the run is
++ * thrown on; a failure of this part never reaches it. The automation must be registered, and no
++ * tenant transaction may be open.
++ */
++export async function withVersion<T>(
++  input: { tenantId: string; key: string; unit: string; signal: AbortSignal },
++  run: (v: PickedVersion) => Promise<T>,
++): Promise<T> {
++  const { tenantId, key, unit, signal } = input;
++  const def = automationByKey(key)?.def;
++  if (def === undefined) throw new Error(`withVersion "${key}": the automation is not registered`);
++  if (signal.aborted) throw cutOff(key);
++  const { choice, known } = await pick(def, tenantId, signal);
++  const { number, content, counted } = choice;
++  const target: UnitTarget = { key, unit, number, trialId: NO_TRIAL, arm: null, stage: 0 };
++  // Nothing is recorded for the base of this process, nor when the state could not be read.
++  const record = known && number > 0 ? new UnitRun(tenantId, target, counted) : null;
++  const version: PickedVersion = {
++    number,
++    content,
++    label: `${key}@${number}`,
++    async mayAct(act: Act): Promise<ActAnswer> {
++      const answer = mayAct(def, { rev: 0, values: {}, complete: false }, act);
++      if (!answer.ok) record?.refused(answer);
++      return answer;
++    },
++    async noteRun(tx, outcome) {
++      if (tx.tenantId.toLowerCase() !== tenantId.toLowerCase()) {
++        throw new TypeError(`noteRun "${key}": the transaction is of another tenant`);
++      }
++      await record?.note(tx, outcome);
++    },
++  };
++  let result: T;
++  try {
++    result = await run(version);
++  } catch (error) {
++    await record?.settle({ error });
++    throw error;
++  }
++  await record?.settle(null);
++  return result;
++}
+diff --git a/packages/server/test/automations/note.test.ts b/packages/server/test/automations/note.test.ts
+new file mode 100644
+index 000000000..65fa72175
+--- /dev/null
++++ b/packages/server/test/automations/note.test.ts
+@@ -0,0 +1,349 @@
++// The row of a case unit (TSI1S06): the one upsert with and without an arm, the savepoint around
++// it, the change that ends with it, and quiet endings.
++import { commitChange, getTenantDb, type TenantWriteTx } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { createTestTenant, withConn } from '@erp/db/testing';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  noted,
++  noteQuiet,
++  type PickedVersion,
++  resetAutomationMemoryForTests,
++  resetAutomationsForTests,
++  type UnitOutcome,
++} from '../../src/automations/index.ts';
++import { orLogged, type UnitTarget, writeUnit } from '../../src/automations/note.ts';
++import {
++  aChange,
++  automation,
++  goodRun,
++  newKey,
++  ownChanges,
++  planted,
++  runUnit,
++  secretError,
++  unitsOf,
++  ZERO,
++} from './support.ts';
++
++let logged: string[] = [];
++beforeEach(() => {
++  logged = [];
++  vi.spyOn(console, 'warn').mockImplementation((...args) => {
++    const line = args.join(' ');
++    if (line.startsWith('automations.')) logged.push(line);
++  });
++});
++afterEach(() => {
++  vi.restoreAllMocks();
++  resetAutomationMemoryForTests();
++  resetAutomationsForTests();
++});
++
++const tenant = async () => (await createTestTenant()).tenantId;
++/** One committed transaction of the tenant. */
++const write = <T>(tenantId: string, apply: (tx: TenantWriteTx) => Promise<T>): Promise<T> =>
++  commitChange(getTenantDb(tenantId), aChange(apply));
++/** The transaction, with `from` replaced in the text of every statement. */
++const changed = (tx: TenantWriteTx, from: string, to: string): TenantWriteTx => ({
++  ...tx,
++  query: (text, params) => tx.query(text.replaceAll(from, to), params),
++});
++const rowsOf = (tenantId: string, key: string) =>
++  getTenantDb(tenantId).read((tx) =>
++    tx.query(
++      `select number, trial_id::text as trial, arm, stage, runs, failures, touches, mosts,
++              tokens::int as tokens, last_run::text as "lastRun", quiet,
++              updated_at > began_at as later
++         from tenant.automation_units where tenant_id = $1::uuid and key = $2
++        order by began_at, number`,
++      [tx.tenantId, key],
++    ),
++  );
++const COUNTS = { failures: 1, touches: 2, mosts: 3, tokens: 40 };
++
++describe('the upsert', () => {
++  const target = (key: string, over: Partial<UnitTarget> = {}): UnitTarget => ({
++    key,
++    unit: 'u1',
++    number: 3,
++    trialId: ZERO,
++    arm: null,
++    stage: 0,
++    ...over,
++  });
++
++  it('writes the row, then adds to it, names the run and answers the day the unit began', async () => {
++    const [tenantId, key] = [await tenant(), newKey()];
++    const [first, second] = [newId(), newId()];
++    const run = (id: string) => ({ id, counted: false });
++    const day = await write(tenantId, (tx) => writeUnit(tx, target(key), run(first), COUNTS));
++    const row = {
++      number: 3,
++      trial: ZERO,
++      arm: null,
++      stage: 0,
++      runs: 1,
++      ...COUNTS,
++      lastRun: first,
++      quiet: [],
++      later: false,
++    };
++    expect(await rowsOf(tenantId, key)).toEqual([row]);
++    // The unit began near the end of a day in UTC; a run days later belongs to that day.
++    await write(tenantId, (tx) =>
++      tx.query(
++        `update tenant.automation_units set began_at = '2026-11-30T23:59:59.999Z'
++          where tenant_id = $1::uuid and key = $2`,
++        [tx.tenantId, key],
++      ),
++    );
++    const again = await write(tenantId, (tx) => writeUnit(tx, target(key), run(second), COUNTS));
++    expect(day).toMatch(/^20\d\d-\d\d-\d\d$/);
++    expect(again).toBe('2026-11-30');
++    expect(await rowsOf(tenantId, key)).toEqual([
++      {
++        ...row,
++        runs: 2,
++        failures: 2,
++        touches: 4,
++        mosts: 6,
++        tokens: 80,
++        lastRun: second,
++        later: true,
++      },
++    ]);
++  });
++
++  it('adds the counts to a row with an arm only when the choice was counted', async () => {
++    const [tenantId, key, trialId] = [await tenant(), newKey(), newId()];
++    const drawn = target(key, { trialId, arm: 'new', stage: 2 });
++    const none = { runs: 0, failures: 0, touches: 0, mosts: 0 };
++    const last = newId();
++    await write(tenantId, (tx) => writeUnit(tx, drawn, { id: newId(), counted: false }, COUNTS));
++    expect(await rowsOf(tenantId, key)).toMatchObject([
++      { trial: trialId, arm: 'new', stage: 2, ...none, tokens: 40 },
++    ]);
++    await write(tenantId, (tx) => writeUnit(tx, drawn, { id: newId(), counted: true }, COUNTS));
++    expect(await rowsOf(tenantId, key)).toMatchObject([{ runs: 1, ...COUNTS, tokens: 80 }]);
++    await write(tenantId, (tx) => writeUnit(tx, drawn, { id: last, counted: false }, COUNTS));
++    expect(await rowsOf(tenantId, key)).toMatchObject([
++      { runs: 1, ...COUNTS, tokens: 120, lastRun: last, later: true },
++    ]);
++  });
++});
++
++describe('the savepoint', () => {
++  const limitOf = async (tx: TenantWriteTx) =>
++    (await tx.query<{ limit: string }>(`select current_setting('statement_timeout') as limit`))[0]
++      ?.limit;
++
++  it('undoes a failed write, whatever fails, and the transaction goes on', async () => {
++    const [tenantId, key] = [await tenant(), newKey()];
++    const target = { key, unit: 'u1', number: 1, trialId: ZERO, arm: null, stage: 0 } as const;
++    const run = { id: newId(), counted: false };
++    const none = { failures: 0, touches: 0, mosts: 0, tokens: 0 };
++    const limits = await write(tenantId, async (tx) => {
++      const before = await limitOf(tx);
++      const got = [];
++      const attempts: [TenantWriteTx, Partial<UnitTarget>, string][] = [
++        // A check of the table, a value no column takes, a text no database takes.
++        [tx, { number: 0 }, run.id],
++        [tx, {}, 'no uuid'],
++        [tx, { unit: 'a\u0000b' }, run.id],
++        // A table that is not there yet; and a second fault after the row was written.
++        [changed(tx, 'into tenant.automation_units', 'into tenant.not_there_yet'), {}, run.id],
++        [changed(tx, "'ok '", '(1 / 0)::text'), {}, run.id],
++      ];
++      for (const [on, over, id] of attempts) {
++        const write = writeUnit(on, { ...target, ...over }, { ...run, id }, none);
++        got.push(await orLogged(on, key, write));
++      }
++      expect(got).toEqual(attempts.map(() => null));
++      const day = await writeUnit(tx, { ...target, unit: 'u2' }, run, none);
++      expect(day).toMatch(/^20/);
++      return [before, await limitOf(tx)];
++    });
++    expect(limits[1]).toBe(limits[0]);
++    expect((await unitsOf(key, tenantId)).map((u) => u.unit)).toEqual(['u2']);
++    expect(logged).toEqual(
++      ['23514', '22P02', '22P05', '42P01', '22012'].map(
++        (code) =>
++          `automations.note_failed {"key":"${key}","tenantId":"${tenantId}","code":"${code}"}`,
++      ),
++    );
++  });
++
++  it('says so when the transaction itself is over: no commit that wrote nothing', async () => {
++    const [tenantId, key] = [await tenant(), newKey()];
++    const run = write(tenantId, async (tx) => {
++      await tx.query('select 1 from tenant.not_there_yet').catch(() => {});
++      const target = { key, unit: 'u1', number: 1, trialId: ZERO, arm: null, stage: 0 } as const;
++      const run = { id: newId(), counted: false };
++      await orLogged(tx, key, writeUnit(tx, target, run, COUNTS)).catch(() => {});
++    });
++    await expect(run).rejects.toMatchObject({ code: '42P01' });
++    expect(await ownChanges(tenantId)).toBe(0);
++  });
++
++  it('gives up when another transaction holds the row, and the change is committed', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    await goodRun(def.key, tenantId);
++    await withConn('client', 'tenant', async (other) => {
++      await other.query('begin');
++      await other.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
++      const held = await other.query(
++        `select 1 from tenant.automation_units where tenant_id = $1::uuid and key = $2 for update`,
++        [tenantId, def.key],
++      );
++      expect(held).toHaveLength(1);
++      const started = performance.now();
++      expect(await goodRun(def.key, tenantId)).toBe(2);
++      expect(performance.now() - started).toBeLessThan(4_000);
++      await other.query('rollback');
++    });
++    expect(logged).toEqual([expect.stringContaining('"code":"57014"')]);
++    expect(await ownChanges(tenantId)).toBe(2);
++    expect(await unitsOf(def.key, tenantId)).toMatchObject([{ runs: 1 }]);
++  });
++});
++
++describe('noted', () => {
++  it('is the change with noteRun at the end of apply, inside the same transaction', async () => {
++    const order: string[] = [];
++    const seen: UnitOutcome[] = [];
++    const version = {
++      noteRun: async (_tx: TenantWriteTx, outcome: UnitOutcome) => {
++        order.push('note');
++        seen.push(outcome);
++      },
++    } as unknown as PickedVersion;
++    class Counting {
++      actor = { userId: null, staffId: null, requestId: 'test' };
++      action = 'test.automation';
++      object = { kind: 'test', id: 'x' };
++      stored = 0;
++      async authorize() {
++        order.push('authorize');
++      }
++      async validate() {
++        order.push('validate');
++      }
++      async apply() {
++        order.push('apply');
++        this.stored = 3;
++        return this.stored;
++      }
++      audit(result: number) {
++        order.push(`audit ${result} ${this.stored}`);
++        return {};
++      }
++      events() {
++        order.push('events');
++        return [{ topic: 'test.automation', payload: {} }];
++      }
++    }
++    const change = Object.freeze(aChange(async () => 1));
++    const tenantId = await tenant();
++    const wrapped = noted(new Counting(), version, (stored) =>
++      stored === 3 ? { ok: true, tokens: stored } : { quiet: true },
++    );
++    expect(await commitChange(getTenantDb(tenantId), wrapped)).toBe(3);
++    expect(order).toEqual(['authorize', 'validate', 'apply', 'note', 'audit 3 3', 'events']);
++    expect(await commitChange(getTenantDb(tenantId), noted(change, version, { quiet: true }))).toBe(
++      1,
++    );
++    expect(seen).toEqual([{ ok: true, tokens: 3 }, { quiet: true }]);
++  });
++
++  it('notes nothing when the change fails', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    const run = runUnit(def.key, tenantId, (v) =>
++      commitChange(
++        getTenantDb(tenantId),
++        noted(
++          aChange(() => Promise.reject(secretError())),
++          v,
++          { ok: true },
++        ),
++      ),
++    );
++    await expect(run).rejects.toThrow('a text');
++    expect(await unitsOf(def.key, tenantId)).toEqual([]);
++  });
++});
++
++describe('noteQuiet', () => {
++  /** A row of `unit` that began `hours` ago. */
++  const began = (tenantId: string, key: string, number: number, hours: number, unit = 'u1') =>
++    write(tenantId, (tx) =>
++      tx.query(
++        `insert into tenant.automation_units (tenant_id, key, unit, number, began_at, updated_at)
++         select $1::uuid, $2, $3, $4::int, t, t
++           from (select now() - $5::float8 * interval '1 hour' as t) x`,
++        [tx.tenantId, key, unit, number, hours],
++      ),
++    );
++  const quietOf = async (tenantId: string, key: string) =>
++    (await rowsOf(tenantId, key)).map((r) => [r.number, r.quiet, r.later]);
++
++  it('adds each reason once to the newest row of the unit', async () => {
++    const { key } = automation();
++    const tenantId = await tenant();
++    await began(tenantId, key, 5, 3);
++    await began(tenantId, key, 2, 1);
++    await began(tenantId, key, 9, 0.5, 'another');
++    const quiet = (reason: string) => write(tenantId, (tx) => noteQuiet(tx, key, 'u1', reason));
++    await quiet('stop');
++    await quiet('stop');
++    await Promise.all([quiet('taken_over'), quiet('taken_over'), quiet('stop')]);
++    const rows = await quietOf(tenantId, key);
++    expect(rows).toEqual([
++      [5, [], false],
++      [2, ['stop', 'taken_over'], true],
++      [9, [], false],
++    ]);
++    expect(logged).toEqual([]);
++  });
++
++  it('changes nothing without a row, or when the early figure is finished', async () => {
++    const { key } = automation();
++    const [tenantId, other] = [await tenant(), await tenant()];
++    // `opened` is the early figure: 24 hours. `grade` (2) and `kept` (336) do not decide.
++    await began(tenantId, key, 1, 24.01, 'over');
++    await began(tenantId, key, 1, 23.9, 'open');
++    await began(other, key, 1, 0, 'only the other tenant');
++    for (const unit of ['over', 'open', 'only the other tenant', 'nobody']) {
++      await write(tenantId, (tx) => noteQuiet(tx, key, unit, 'stop'));
++    }
++    expect((await unitsOf(key, tenantId)).map((u) => [u.unit, u.quiet])).toEqual([
++      ['open', ['stop']],
++      ['over', []],
++    ]);
++    expect(await unitsOf(key, other)).toMatchObject([{ quiet: [] }]);
++  });
++
++  it('refuses a reason the definition does not name, and an unknown automation', async () => {
++    const { key } = automation();
++    const tenantId = await tenant();
++    for (const [k, reason] of [
++      [key, 'bored'],
++      [newKey(), 'stop'],
++    ] as const) {
++      const run = write(tenantId, (tx) => noteQuiet(tx, k, 'u1', reason));
++      await expect(run).rejects.toThrow(TypeError);
++    }
++  });
++
++  it('that fails does not stop the change it is written in', async () => {
++    const { key } = automation();
++    const tenantId = await tenant();
++    await write(tenantId, (tx) =>
++      noteQuiet(changed(tx, 'tenant.automation_units', 'tenant.not_there_yet'), key, 'u1', 'stop'),
++    );
++    expect(await ownChanges(tenantId)).toBe(1);
++    expect(logged).toEqual([expect.stringContaining('"code":"42P01"')]);
++  });
++});
+diff --git a/packages/server/test/automations/registry.test.ts b/packages/server/test/automations/registry.test.ts
+index cf316c258..08a5b84ae 100644
+--- a/packages/server/test/automations/registry.test.ts
++++ b/packages/server/test/automations/registry.test.ts
+@@ -110,8 +110,8 @@ describe('definitions.ts', () => {
+     expect(reaches(join(folder, 'definitions.ts'))).toEqual([]);
+   });
+ 
+-  it('would be found out: the walk sees what index.ts and hash.ts load', () => {
+-    expect(reaches(join(folder, 'index.ts')).sort()).toEqual([
++  it('would be found out: the walk sees what hash.ts loads, itself and through another file', () => {
++    expect(reaches(join(folder, 'hash.ts')).sort()).toEqual([
+       'packages/server/src/automations/hash.ts: @erp/workflow',
+       'packages/server/src/hash.ts: node:crypto',
+     ]);
+diff --git a/packages/server/test/automations/support.ts b/packages/server/test/automations/support.ts
+new file mode 100644
+index 000000000..45e0f1848
+--- /dev/null
++++ b/packages/server/test/automations/support.ts
+@@ -0,0 +1,300 @@
++// Shared by the tests of `withVersion` and its files (TSI1S06): made-up automations with rows on
++// the platform, the rows of a tenant, and stand-ins for the platform. The rows of an automation
++// belong to no tenant and every worker shares one database, so each case has a key of its own and
++// removes nothing.
++import { randomBytes } from 'node:crypto';
++import { type AutomationDef, type Content, defineAutomation } from '@erp/automations';
++import {
++  type AutomationStateRow,
++  type AutomationTotals,
++  type Change,
++  commitChange,
++  getTenantDb,
++  type PlatformApi,
++  type Row,
++  type TenantWriteTx,
++} from '@erp/db';
++import { withConn } from '@erp/db/testing';
++import {
++  contentSha256,
++  type PickedVersion,
++  registerAutomation,
++  withVersion,
++} from '../../src/automations/index.ts';
++
++export const ZERO = '00000000-0000-0000-0000-000000000000';
++
++/** A made-up key: `t<16 random letters>.unit`. */
++export const newKey = (): string =>
++  `t${[...randomBytes(16)].map((b) => String.fromCharCode(97 + (b % 26))).join('')}.unit`;
++
++/** An automation of this process with the base `{ prompt }`, one limit of each kind, registered. */
++export function automation(prompt = 'own', key = newKey()): AutomationDef {
++  const def = defineAutomation({
++    key,
++    format: 1,
++    unit: 'case',
++    parts: [{ key: 'prompt', purpose: 'What is asked', kind: 'text', maxChars: 200 }],
++    base: { prompt },
++    acts: ['store'],
++    limits: [
++      {
++        code: 'other_page',
++        kind: 'never',
++        act: 'store',
++        fact: 'same',
++        op: 'is',
++        why: 'Fixed when the run begins.',
++        value: { fixed: true },
++      },
++      {
++        code: 'not_on_page',
++        kind: 'output',
++        act: 'store',
++        fact: 'on_page',
++        op: 'is',
++        value: { fixed: true },
++      },
++      {
++        code: 'too_many',
++        kind: 'most',
++        act: 'store',
++        fact: 'place',
++        op: 'at_most',
++        value: { fixed: 3 },
++      },
++    ],
++    quietEnds: ['stop', 'taken_over'],
++    figures: [
++      { key: 'kept', type: 'ratio', better: 'more', after: 336, names: 'winner' },
++      { key: 'opened', type: 'share', better: 'more', after: 24, early: true },
++      { key: 'grade', type: 'grade', better: 'more', after: 2 },
++    ],
++  });
++  registerAutomation(def, { results: async () => [] });
++  return def;
++}
++
++const FINE = { same: true, on_page: true, place: 1 };
++export const ACTS = {
++  fine: { name: 'store', facts: FINE },
++  touch: { name: 'store', facts: { ...FINE, same: false } },
++  output: { name: 'store', facts: { ...FINE, on_page: false } },
++  most: { name: 'store', facts: { ...FINE, place: 4 } },
++  missing: { name: 'store', facts: { same: true, on_page: true } },
++  unknown: { name: 'send', facts: FINE },
++} as const;
++
++// ---------- the platform ----------
++
++const platform = <R extends Row>(text: string, params: unknown[] = []) =>
++  withConn('migrator', 'platform', (c) => c.query<R>(text, params));
++
++export interface Planted {
++  origin?: 'code' | 'improver' | 'staff';
++  state?: string;
++  setAside?: boolean;
++  format?: number;
++}
++export async function addVersion(
++  key: string,
++  number: number,
++  content: Content,
++  over: Planted = {},
++): Promise<void> {
++  await platform(
++    `insert into platform.automation_versions
++       (key, number, origin, format, content, sha256, state, set_aside)
++     values ($1, $2::int, $3, $4::int, $5::text::jsonb, $6, $7, $8::boolean)`,
++    [
++      key,
++      number,
++      over.origin ?? 'staff',
++      over.format ?? 1,
++      JSON.stringify(content),
++      contentSha256(content),
++      over.state ?? 'kept',
++      over.setAside ?? false,
++    ],
++  );
++}
++export const pointTo = (key: string, inUse: number, previous: number | null = null) =>
++  platform(
++    `insert into platform.automations (key, in_use, previous) values ($1, $2::int, $3::int)
++     on conflict (key) do update set in_use = excluded.in_use, previous = excluded.previous`,
++    [key, inUse, previous],
++  );
++export const setState = (key: string, number: number, state: string) =>
++  platform('update platform.automation_versions set state = $3 where key = $1 and number = $2', [
++    key,
++    number,
++    state,
++  ]);
++/** The switch of the automation, or of one tenant for it. Never the one for all automations. */
++export const setSwitch = (
++  key: string,
++  on: { base?: boolean; freeze?: boolean },
++  tenantId?: string,
++) =>
++  platform(
++    `insert into platform.automation_switches (scope, key, tenant_id, base, "freeze")
++     values ($1, $2, $3::uuid, $4::boolean, $5::boolean)
++     on conflict (scope, key, tenant_id) do update
++       set base = excluded.base, "freeze" = excluded."freeze"`,
++    [
++      tenantId ? 'tenant' : 'automation',
++      key,
++      tenantId ?? ZERO,
++      on.base ?? false,
++      on.freeze ?? false,
++    ],
++  );
++
++/** An automation whose base is version 1, with staff's version 2 in use. */
++export async function planted(): Promise<AutomationDef> {
++  const def = automation();
++  await pointTo(def.key, 2, 1);
++  await addVersion(def.key, 1, def.base, { origin: 'code' });
++  await addVersion(def.key, 2, { prompt: 'two' }, { state: 'in_use' });
++  return def;
++}
++
++export interface TotalsRow extends Omit<AutomationTotals, 'dueAt'>, Record<string, unknown> {
++  number: number;
++  trial: string;
++  stage: number;
++  day: string;
++  seq: number;
++  dueAt: string | null;
++}
++export const totalsOf = (key: string, tenantId: string) =>
++  platform<TotalsRow>(
++    `select number, trial_id::text as trial, stage, day::text as day, seq::int as seq, units,
++            counted, runs, failures, touches, mosts, quiet, pairs, figures,
++            to_char(due_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "dueAt"
++       from platform.automation_totals where key = $1 and tenant_id = $2::uuid
++      order by day, number, trial_id, stage`,
++    [key, tenantId],
++  );
++
++// ---------- the tenant ----------
++
++export interface Unit extends Record<string, unknown> {
++  unit: string;
++  number: number;
++  runs: number;
++  failures: number;
++  touches: number;
++  mosts: number;
++  tokens: number;
++  quiet: string[];
++}
++export const unitsOf = (key: string, tenantId: string) =>
++  getTenantDb(tenantId).read((tx) =>
++    tx.query<Unit>(
++      `select unit, number, runs, failures, touches, mosts, tokens::int as tokens, quiet
++         from tenant.automation_units where tenant_id = $1::uuid and key = $2
++        order by unit, number, trial_id`,
++      [tx.tenantId, key],
++    ),
++  );
++export const auditOf = (tenantId: string) =>
++  withConn('migrator', 'tenant', async (c) => {
++    const rows: { action: string; object_kind: string; object_id: string; detail: unknown }[] = [];
++    for (const table of ['tenant.audit_log', 'tenant.audit_log_v2']) {
++      await c.query(`select set_config('app.tenant_id', $1, false)`, [tenantId]);
++      rows.push(
++        ...(await c.query<(typeof rows)[number]>(
++          `select action, object_kind, object_id, detail from ${table}
++            where tenant_id = $1::uuid order by id`,
++          [tenantId],
++        )),
++      );
++    }
++    return rows;
++  });
++/** The own records of this part: a run whose failure or touch was not stored with its change. */
++export const ownRecords = async (tenantId: string) =>
++  (await auditOf(tenantId)).filter((a) => a.action === 'automations.unit.failed');
++
++/** A change of an automation; its audit row says that it was committed. */
++export const aChange = <T>(
++  apply: (tx: TenantWriteTx) => Promise<T>,
++  after: () => void = () => {},
++): Change<T> => ({
++  actor: { userId: null, staffId: null, requestId: 'test' },
++  action: 'test.automation',
++  object: { kind: 'test', id: 'x' },
++  authorize: async () => {},
++  validate: async () => {},
++  apply,
++  audit: () => ({}),
++  events: () => {
++    after();
++    return [{ topic: 'test.automation', payload: {} }];
++  },
++});
++export const ownChanges = async (tenantId: string) =>
++  (await auditOf(tenantId)).filter((a) => a.action === 'test.automation').length;
++
++/** `withVersion` for a unit with a signal nobody aborts. */
++export const runUnit = <T>(
++  key: string,
++  tenantId: string,
++  run: (v: PickedVersion) => Promise<T>,
++  unit = 'u1',
++) => withVersion({ tenantId, key, unit, signal: new AbortController().signal }, run);
++/** The simplest automation: it stores its change and notes that all went well. */
++export const goodRun = (key: string, tenantId: string, unit = 'u1') =>
++  runUnit(
++    key,
++    tenantId,
++    async (v) => {
++      await commitChange(
++        getTenantDb(tenantId),
++        aChange((tx) => v.noteRun(tx, { ok: true })),
++      );
++      return v.number;
++    },
++    unit,
++  );
++
++/** An error whose text must never be logged. */
++export const secretError = (code = 'ECONNREFUSED') =>
++  Object.assign(new Error('a text of a tenant'), { code });
++
++// ---------- stand-ins ----------
++
++export type Platform = Pick<
++  PlatformApi,
++  'automation_state' | 'automation_content' | 'automation_totals_put'
++>;
++export interface FakeVersion {
++  number: number;
++  content: Content;
++  origin?: 'code' | 'improver' | 'staff';
++  state?: string;
++}
++export const head = (v: FakeVersion): AutomationStateRow['inUse'] => ({
++  number: v.number,
++  origin: v.origin ?? 'staff',
++  sha256: contentSha256(v.content),
++  format: 1,
++  state: v.state ?? 'in_use',
++  limitsRev: 0,
++});
++export const stateRow = (
++  inUse: FakeVersion,
++  previous: FakeVersion | null = null,
++  over: Partial<AutomationStateRow> = {},
++): AutomationStateRow => ({
++  rev: 1,
++  inUse: head(inUse),
++  previous: previous && head(previous),
++  freeze: false,
++  base: false,
++  returnedBases: [],
++  now: '2026-12-24T08:00:00.000Z',
++  ...over,
++});
++export const never = <T>(): Promise<T> => new Promise<T>(() => {});
+diff --git a/packages/server/test/automations/totals.test.ts b/packages/server/test/automations/totals.test.ts
+new file mode 100644
+index 000000000..a96459dec
+--- /dev/null
++++ b/packages/server/test/automations/totals.test.ts
+@@ -0,0 +1,493 @@
++// The totals of a tenant's day (TSI1S06): counted from the rows and set as a whole, whatever order
++// the rows, the figures, the quiet reasons and the calls come in; and the tenant's own mean.
++import { type AutomationTotals, getTenantDb, platformApi, type SqlRunner } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { createTestTenant, withConn } from '@erp/db/testing';
++import * as fc from 'fast-check';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  automationHooks,
++  meanBefore,
++  putTotals,
++  resetAutomationMemoryForTests,
++  resetAutomationsForTests,
++  type UnitFigure,
++} from '../../src/automations/index.ts';
++import {
++  addVersion,
++  automation,
++  goodRun,
++  never,
++  newKey,
++  type Platform,
++  planted,
++  pointTo,
++  secretError,
++  totalsOf,
++  unitsOf,
++  ZERO,
++} from './support.ts';
++
++let logged: string[] = [];
++beforeEach(() => {
++  logged = [];
++  vi.spyOn(console, 'warn').mockImplementation((...args) => {
++    const line = args.join(' ');
++    if (line.startsWith('automations.')) logged.push(line);
++  });
++});
++afterEach(() => {
++  vi.restoreAllMocks();
++  automationHooks.platform = null;
++  resetAutomationMemoryForTests();
++  resetAutomationsForTests();
++});
++
++const HOUR = 3_600_000;
++const DAY = 24 * HOUR;
++/** The start of the UTC day `ago` days before today, in milliseconds. */
++const dayStart = (ago: number) => Math.floor(Date.now() / DAY) * DAY - ago * DAY;
++const dayText = (ms: number) => new Date(ms).toISOString().slice(0, 10);
++
++interface Model {
++  unit: string;
++  number: number;
++  trialId: string;
++  arm: 'new' | 'old' | null;
++  stage: number;
++  beganAt: number;
++  runs: number;
++  failures: number;
++  touches: number;
++  mosts: number;
++  quiet: string[];
++  figures: Record<string, UnitFigure>;
++}
++const model = (over: Partial<Model> = {}): Model => ({
++  unit: newId(),
++  number: 1,
++  trialId: ZERO,
++  arm: null,
++  stage: 0,
++  beganAt: dayStart(1) + HOUR,
++  runs: 1,
++  failures: 0,
++  touches: 0,
++  mosts: 0,
++  quiet: [],
++  figures: {},
++  ...over,
++});
++/** Writes the row as it is now. */
++const store = (db: SqlRunner, tenantId: string, key: string, r: Model) =>
++  db.query(
++    `insert into tenant.automation_units (tenant_id, key, unit, number, trial_id, arm, stage,
++       began_at, runs, failures, touches, mosts, quiet, figures)
++     values ($1::uuid, $2, $3, $4::int, $5::uuid, $6, $7::int, $8::text::timestamptz, $9::int,
++       $10::int, $11::int, $12::int, array(select jsonb_array_elements_text($13::text::jsonb)),
++       $14::text::jsonb)
++     on conflict (tenant_id, key, unit, number, trial_id) do update set runs = excluded.runs,
++       failures = excluded.failures, touches = excluded.touches, mosts = excluded.mosts,
++       quiet = excluded.quiet, figures = excluded.figures`,
++    [
++      tenantId,
++      key,
++      r.unit,
++      r.number,
++      r.trialId,
++      r.arm,
++      r.stage,
++      new Date(r.beganAt).toISOString(),
++      r.runs,
++      r.failures,
++      r.touches,
++      r.mosts,
++      JSON.stringify(r.quiet),
++      JSON.stringify(r.figures),
++    ],
++  );
++/** A connection on which the tenant is set, for many small writes. */
++const asTenant = <T>(tenantId: string, fn: (db: SqlRunner) => Promise<T>): Promise<T> =>
++  withConn('client', 'tenant', async (db) => {
++    await db.query(`select set_config('app.tenant_id', $1, false)`, [tenantId]);
++    return fn(db);
++  });
++const storeAll = (tenantId: string, key: string, rows: Model[]) =>
++  asTenant(tenantId, async (db) => {
++    for (const row of rows) await store(db, tenantId, key, row);
++  });
++
++/** The definition's figures (support.ts): hours after which each is finished; a grade has none. */
++const AFTER: Record<string, number> = { kept: 336, opened: 24 };
++const FIGURES = ['kept', 'opened', 'grade'];
++
++/** The totals of one group, counted one row after the other. */
++function count(rows: Model[]): AutomationTotals & { seq: number } {
++  const totals: AutomationTotals & { seq: number } = {
++    units: 0,
++    counted: 0,
++    runs: 0,
++    failures: 0,
++    touches: 0,
++    mosts: 0,
++    quiet: {},
++    dueAt: null,
++    pairs: 0,
++    figures: {},
++    seq: 0,
++  };
++  let due = Number.POSITIVE_INFINITY;
++  for (const r of rows) {
++    totals.units += 1;
++    if (r.arm !== null) totals.counted += 1;
++    totals.runs += r.runs;
++    if (r.failures > 0) totals.failures += 1;
++    if (r.touches > 0) totals.touches += 1;
++    if (r.mosts > 0) totals.mosts += 1;
++    for (const reason of r.quiet) totals.quiet[reason] = (totals.quiet[reason] ?? 0) + 1;
++    totals.seq += r.runs + r.quiet.length + Object.keys(r.figures).length;
++    for (const [figure, hours] of Object.entries(AFTER)) {
++      if (!(figure in r.figures)) due = Math.min(due, r.beganAt + hours * HOUR);
++    }
++    for (const figure of FIGURES) {
++      const value = r.figures[figure]?.value;
++      if (value === null || value === undefined) continue;
++      totals.figures[figure] ??= {
++        counted: { n: 0, sum: 0, squares: 0, nonZero: 0 },
++        all: { n: 0, sum: 0, squares: 0, nonZero: 0 },
++      };
++      const { counted, all } = totals.figures[figure];
++      for (const t of r.arm === null ? [all] : [all, counted]) {
++        t.n += 1;
++        t.sum += value;
++        t.squares += value * value;
++        if (value !== 0) t.nonZero += 1;
++      }
++    }
++  }
++  totals.dueAt = Number.isFinite(due) ? new Date(due).toISOString() : null;
++  return totals;
++}
++const groupOf = (r: Pick<Model, 'number' | 'trialId' | 'stage'>) =>
++  `${r.number} ${r.trialId} ${r.stage}`;
++function plainCount(rows: Model[]): Record<string, unknown> {
++  const groups = new Map<string, Model[]>();
++  for (const r of rows) groups.set(groupOf(r), [...(groups.get(groupOf(r)) ?? []), r]);
++  return Object.fromEntries([...groups].map(([name, own]) => [name, count(own)]));
++}
++async function stored(key: string, tenantId: string, day: string) {
++  const rows = (await totalsOf(key, tenantId)).filter((t) => t.day === day);
++  return Object.fromEntries(
++    rows.map(({ number, trial, stage, day: _, ...totals }) => [
++      groupOf({ number, trialId: trial, stage }),
++      totals,
++    ]),
++  );
++}
++
++// ---------- the property ----------
++
++const TRIAL = newId();
++// Values with few binary digits, so that a sum does not depend on the order it is made in.
++const value = fc.option(fc.integer({ min: 0, max: 80 }).map((n) => n / 8));
++const change = fc.oneof(
++  fc.record({ do: fc.constant('run' as const), row: fc.nat(), kind: fc.nat({ max: 3 }) }),
++  fc.record({
++    do: fc.constant('quiet' as const),
++    row: fc.nat(),
++    reason: fc.constantFrom('stop', 'taken_over'),
++  }),
++  fc.record({
++    do: fc.constant('figure' as const),
++    row: fc.nat(),
++    figure: fc.constantFrom(...FIGURES),
++    value,
++  }),
++);
++const row = fc.record({
++  do: fc.constant('row' as const),
++  number: fc.integer({ min: 1, max: 2 }),
++  side: fc.constantFrom(
++    { trialId: ZERO, arm: null, stage: 0 },
++    { trialId: ZERO, arm: null, stage: 0 },
++    { trialId: TRIAL, arm: 'new' as const, stage: 1 },
++    { trialId: TRIAL, arm: 'old' as const, stage: 1 },
++    { trialId: TRIAL, arm: 'old' as const, stage: 2 },
++  ),
++  at: fc.oneof(fc.constantFrom(0, DAY - 1), fc.integer({ min: 0, max: DAY - 1 })),
++});
++const history = fc.record({
++  steps: fc.tuple(row, fc.array(fc.oneof(row, change), { maxLength: 9 })),
++  /** After which steps the totals are computed, and in which order those calls arrive. */
++  sends: fc.array(fc.boolean(), { minLength: 10, maxLength: 10 }),
++  order: fc.array(fc.nat(), { minLength: 40, maxLength: 40 }),
++});
++
++function apply(
++  rows: Model[],
++  step: { do: string } & Record<string, unknown>,
++  start: number,
++): Model {
++  if (step.do === 'row') {
++    const { number, side, at } = step as unknown as {
++      number: number;
++      side: Pick<Model, 'trialId' | 'arm' | 'stage'>;
++      at: number;
++    };
++    const made = model({ number, ...side, beganAt: start + at });
++    rows.push(made);
++    return made;
++  }
++  const r = rows[(step.row as number) % rows.length] as Model;
++  if (step.do === 'run') {
++    r.runs += 1;
++    if (step.kind === 1) r.failures += 1;
++    if (step.kind === 2) r.touches += 1;
++    if (step.kind === 3) r.mosts += 2;
++  } else if (step.do === 'quiet') {
++    if (!r.quiet.includes(step.reason as string)) r.quiet.push(step.reason as string);
++  } else {
++    r.figures[step.figure as string] ??= {
++      value: step.value as number | null,
++      at: new Date(start).toISOString(),
++      raw: 3,
++    };
++  }
++  return r;
++}
++
++describe('the totals of a day', () => {
++  // 200 days in eight parts, each a tenant with a day of its own per history.
++  it.each([1, 2, 3, 4, 5, 6, 7, 8])(
++    'equal a plain count, whatever order the calls arrive in (25 made-up days, part %i)',
++    async (part) => {
++      const { key } = await planted();
++      const { tenantId } = await createTestTenant();
++      const db = getTenantDb(tenantId);
++      let ago = 0;
++      await asTenant(tenantId, (conn) =>
++        fc.assert(
++          fc.asyncProperty(history, async ({ steps: [first, more], sends, order }) => {
++            ago = (ago + 1) % 170;
++            const start = dayStart(ago);
++            // The day of a history that is tried again smaller begins empty.
++            const at = [tenantId, key, new Date(start).toISOString()];
++            await conn.query(
++              `delete from tenant.automation_units where tenant_id = $1::uuid and key = $2
++                  and began_at >= $3::text::timestamptz
++                  and began_at < $3::text::timestamptz + interval '1 day'`,
++              at,
++            );
++            type Put = Parameters<Platform['automation_totals_put']>;
++            const puts: Put[] = [];
++            automationHooks.platform = {
++              automation_state: never,
++              automation_content: never,
++              automation_totals_put: async (...args) => {
++                puts.push(args);
++                return true;
++              },
++            };
++            const rows: Model[] = [];
++            const steps = [first, ...more];
++            for (const [i, step] of steps.entries()) {
++              await store(conn, tenantId, key, apply(rows, step, start));
++              if (sends[i] || i === steps.length - 1) await putTotals(db, key, dayText(start));
++            }
++            // The calls reach the platform in an order of their own.
++            const mixed = puts
++              .map((put, i) => ({ put, place: order[i % order.length] ?? 0 }))
++              .sort((a, b) => a.place - b.place);
++            for (const { put } of mixed) await platformApi().automation_totals_put(...put);
++            expect(await stored(key, tenantId, dayText(start))).toEqual(plainCount(rows));
++          }),
++          { numRuns: 25, seed: 20261224 + part },
++        ),
++      );
++      expect(logged).toEqual([]);
++    },
++  );
++
++  it('are those of the day in UTC on which the units began, for one tenant and automation', async () => {
++    const { key } = await planted();
++    const other = await planted();
++    const [one, two] = [await createTestTenant(), await createTestTenant()];
++    const start = dayStart(40);
++    await storeAll(one.tenantId, key, [
++      model({ beganAt: start - 1 }),
++      model({ beganAt: start }),
++      model({ beganAt: start + DAY - 1 }),
++      model({ beganAt: start + DAY }),
++    ]);
++    await storeAll(one.tenantId, other.key, [model({ beganAt: start })]);
++    await storeAll(two.tenantId, key, [model({ beganAt: start })]);
++    await putTotals(getTenantDb(one.tenantId), key, dayText(start));
++    expect(await totalsOf(key, one.tenantId)).toMatchObject([{ day: dayText(start), units: 2 }]);
++    expect(await totalsOf(other.key, one.tenantId)).toEqual([]);
++    expect(await totalsOf(key, two.tenantId)).toEqual([]);
++  });
++
++  it('are due at the next figure that is missing; a grade is not waited for', async () => {
++    const { key } = await planted();
++    const { tenantId } = await createTestTenant();
++    const start = dayStart(3);
++    const done = { value: null, at: new Date(start).toISOString() };
++    const due = async (figures: Model['figures']) => {
++      const r = model({ unit: 'u', beganAt: start, figures });
++      await storeAll(tenantId, key, [r]);
++      await putTotals(getTenantDb(tenantId), key, dayText(start));
++      return (await totalsOf(key, tenantId))[0]?.dueAt;
++    };
++    expect(await due({})).toBe(new Date(start + 24 * HOUR).toISOString());
++    expect(await due({ opened: done })).toBe(new Date(start + 336 * HOUR).toISOString());
++    expect(await due({ opened: done, kept: done })).toBeNull();
++  });
++
++  it('pass over a figure and a reason the definition has no longer', async () => {
++    const { key } = await planted();
++    const { tenantId } = await createTestTenant();
++    const start = dayStart(3);
++    const at = new Date(start).toISOString();
++    const figures = Object.fromEntries(
++      ['old_one', 'Old 2', 'x', 'y', 'opened'].map((name) => [name, { value: 1, at }]),
++    );
++    await storeAll(tenantId, key, [model({ beganAt: start, quiet: ['Bored 1', 'stop'], figures })]);
++    await putTotals(getTenantDb(tenantId), key, dayText(start));
++    const one = { n: 1, sum: 1, squares: 1, nonZero: 1 };
++    const none = { n: 0, sum: 0, squares: 0, nonZero: 0 };
++    // `seq` counts them all the same: it only has to rise with every write.
++    expect(await totalsOf(key, tenantId)).toMatchObject([{ seq: 8, quiet: { stop: 1 } }]);
++    expect((await totalsOf(key, tenantId))[0]?.figures).toEqual({
++      opened: { counted: none, all: one },
++    });
++    expect(logged).toEqual([]);
++  });
++});
++
++describe('totals that cannot be sent', () => {
++  const failing = (put: Platform['automation_totals_put']) => {
++    const { automation_state, automation_content } = platformApi();
++    automationHooks.platform = { automation_state, automation_content, automation_totals_put: put };
++  };
++  const line = (key: string, tenantId: string, code: string) =>
++    `automations.totals_failed {"key":"${key}","tenantId":"${tenantId}","code":"${code}"}`;
++
++  it('are one log line, and the totals of another version still arrive', async () => {
++    const { key } = await planted();
++    const { tenantId } = await createTestTenant();
++    await storeAll(tenantId, key, [model({ number: 1 }), model({ number: 2 })]);
++    failing(async (...args) => {
++      if (args[2] === 1) throw secretError();
++      return platformApi().automation_totals_put(...args);
++    });
++    await putTotals(getTenantDb(tenantId), key, dayText(dayStart(1)));
++    expect((await totalsOf(key, tenantId)).map((t) => t.number)).toEqual([2]);
++    expect(logged).toEqual([line(key, tenantId, 'ECONNREFUSED')]);
++  });
++
++  it('are given up after two seconds; the run has its result, and nothing is sent later', async () => {
++    const { key } = await planted();
++    const { tenantId } = await createTestTenant();
++    let release: (written: boolean) => void = () => {};
++    const sent: number[] = [];
++    failing((_tenant, _key, number) => {
++      sent.push(number);
++      return new Promise((resolve) => {
++        release = resolve;
++      });
++    });
++    await storeAll(tenantId, key, [model({ number: 1, beganAt: Date.now() })]);
++    const started = performance.now();
++    expect(await goodRun(key, tenantId)).toBe(2);
++    const waited = performance.now() - started;
++    expect(waited).toBeGreaterThan(1_900);
++    expect(waited).toBeLessThan(3_500);
++    expect(logged).toEqual([line(key, tenantId, 'timeout')]);
++    release(true);
++    await new Promise((resolve) => setImmediate(resolve));
++    expect(sent).toEqual([1]);
++    expect(await unitsOf(key, tenantId)).toHaveLength(2);
++  });
++
++  it('of an unknown tenant, day or automation: a log line, no error', async () => {
++    const { key } = await planted();
++    const [gone, { tenantId }] = [newId(), await createTestTenant()];
++    await putTotals(getTenantDb(gone), key, dayText(dayStart(0)));
++    await putTotals(getTenantDb(tenantId), key, 'no day');
++    const unknown = newKey();
++    await putTotals(getTenantDb(tenantId), unknown, dayText(dayStart(0)));
++    expect(logged).toEqual([
++      line(key, gone, 'TENANT_NOT_FOUND'),
++      line(key, tenantId, '22007'),
++      line(unknown, tenantId, 'not_registered'),
++    ]);
++  });
++});
++
++describe('meanBefore', () => {
++  const at = '2026-12-01T00:00:00.000Z';
++  const had = (hoursBefore: number, raw: number | undefined, over: Partial<Model> = {}) =>
++    model({
++      beganAt: Date.parse(at) - hoursBefore * HOUR,
++      figures: { kept: { value: 1, at, ...(raw === undefined ? {} : { raw }) } },
++      ...over,
++    });
++
++  it('is the mean of the raw numbers of the units that began before, of any version', async () => {
++    const { key } = automation();
++    const { tenantId } = await createTestTenant();
++    const other = await createTestTenant();
++    const db = getTenantDb(tenantId);
++    await storeAll(other.tenantId, key, [had(1, 900)]);
++    await storeAll(tenantId, newKey(), [had(1, 900)]);
++    await storeAll(tenantId, key, [
++      had(1, 1),
++      had(2, 2, { number: 2 }),
++      had(3, 0),
++      had(4, 6, { trialId: newId(), arm: 'new', stage: 1 }),
++      // None of these: no raw number, no figure, another figure, began at that time or later.
++      had(5, undefined),
++      had(5, 9, { figures: {} }),
++      had(5, 9, { figures: { opened: { value: 1, at, raw: 9 } } }),
++      had(0, 9),
++      had(-1, 9),
++    ]);
++    expect(await meanBefore(db, key, 'kept', at)).toBeNull();
++    await storeAll(tenantId, key, [had(6, 2.5)]);
++    expect(await meanBefore(db, key, 'kept', at)).toBe(2.3);
++  });
++
++  it('is null when it is 0', async () => {
++    const { key } = automation();
++    const { tenantId } = await createTestTenant();
++    await storeAll(
++      tenantId,
++      key,
++      [1, 2, 3, 4, 5, 6].map((h) => had(h, 0)),
++    );
++    expect(await meanBefore(getTenantDb(tenantId), key, 'kept', at)).toBeNull();
++  });
++
++  it('takes the 200 newest', async () => {
++    const { key } = automation();
++    const { tenantId } = await createTestTenant();
++    await storeAll(tenantId, key, [
++      ...Array.from({ length: 200 }, (_, i) => had(1 + i, 3)),
++      had(202, 5_000),
++    ]);
++    expect(await meanBefore(getTenantDb(tenantId), key, 'kept', at)).toBe(3);
++  });
++});
++
++it('the made-up automations of these tests have their versions', async () => {
++  // `planted` puts 1 and 2 there; without them the platform refuses totals silently.
++  const def = automation();
++  const { tenantId } = await createTestTenant();
++  await storeAll(tenantId, def.key, [model({ number: 7 })]);
++  await putTotals(getTenantDb(tenantId), def.key, dayText(dayStart(1)));
++  expect(await totalsOf(def.key, tenantId)).toEqual([]);
++  await pointTo(def.key, 7);
++  await addVersion(def.key, 7, { prompt: 'seven' });
++  await putTotals(getTenantDb(tenantId), def.key, dayText(dayStart(1)));
++  expect(await totalsOf(def.key, tenantId)).toHaveLength(1);
++});
+diff --git a/packages/server/test/automations/unreadable.test.ts b/packages/server/test/automations/unreadable.test.ts
+new file mode 100644
+index 000000000..856807419
+--- /dev/null
++++ b/packages/server/test/automations/unreadable.test.ts
+@@ -0,0 +1,418 @@
++// The platform is away, slow or answers nonsense: every automation runs all the same (TSI1S06,
++// docs/design/part-44.md section 5.6). The platform is a stand-in and the clock is vitest's, so
++// nothing here reaches a database: a state that was not read records nothing.
++import type { AutomationDef } from '@erp/automations';
++import type { AutomationStateRow } from '@erp/db';
++import { newTenantId } from '@erp/db/testing';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  automationHooks,
++  contentSha256,
++  type PickedVersion,
++  resetAutomationMemoryForTests,
++  resetAutomationsForTests,
++  withVersion,
++} from '../../src/automations/index.ts';
++import {
++  ACTS,
++  automation,
++  type FakeVersion,
++  never,
++  type Platform,
++  runUnit,
++  secretError,
++  stateRow,
++} from './support.ts';
++
++const ONE: FakeVersion = { number: 1, content: { prompt: 'one' }, state: 'kept' };
++const TWO: FakeVersion = { number: 2, content: { prompt: 'two' } };
++const THREE: FakeVersion = { number: 3, content: { prompt: 'three' } };
++const FIVE_MINUTES = 5 * 60_000;
++
++let logged: string[] = [];
++let stateReads = 0;
++let contentReads: number[] = [];
++let state: Platform['automation_state'];
++let content: (number: number) => ReturnType<Platform['automation_content']>;
++let def: AutomationDef;
++let tenantId: string;
++
++const answers = (row: AutomationStateRow | null) => {
++  state = async () => row;
++};
++const contentOf = async (number: number) => {
++  const found = [ONE, TWO, THREE].find((v) => v.number === number);
++  return found
++    ? { format: 1, content: { ...found.content }, sha256: contentSha256(found.content) }
++    : null;
++};
++
++beforeEach(() => {
++  vi.useFakeTimers();
++  logged = [];
++  stateReads = 0;
++  contentReads = [];
++  content = contentOf;
++  vi.spyOn(console, 'warn').mockImplementation((...args) => {
++    logged.push(args.join(' '));
++  });
++  automationHooks.platform = {
++    automation_state: (key, tenant) => {
++      stateReads += 1;
++      return state(key, tenant);
++    },
++    automation_content: (_key, number) => {
++      contentReads.push(number);
++      return content(number);
++    },
++    automation_totals_put: () => Promise.reject(new Error('no totals without a state')),
++  };
++  def = automation('own');
++  tenantId = newTenantId();
++});
++afterEach(() => {
++  expect(vi.getTimerCount()).toBe(0);
++  automationHooks.platform = null;
++  automationHooks.now = null;
++  resetAutomationMemoryForTests();
++  resetAutomationsForTests();
++  vi.restoreAllMocks();
++  vi.useRealTimers();
++});
++
++const picked = (v: PickedVersion) => ({ number: v.number, prompt: v.content.prompt });
++const OWN = { number: 0, prompt: 'own' };
++/** What a run is given; the clock moves on by `ms` while it waits. */
++async function pick(ms = 0, tenant = tenantId) {
++  const running = runUnit(def.key, tenant, async (v) => picked(v));
++  await vi.advanceTimersByTimeAsync(ms);
++  return running;
++}
++const line = (event: string, code: string, more = '') =>
++  `automations.${event} {"key":"${def.key}","tenantId":"${tenantId}"${more},"code":"${code}"}`;
++
++describe.each([
++  ['fails', () => Promise.reject(secretError()), 0, 'ECONNREFUSED'],
++  ['never answers', () => never<AutomationStateRow>(), 1_000, 'timeout'],
++  [
++    'throws before it asks',
++    () => {
++      throw secretError('NO_URL');
++    },
++    0,
++    'NO_URL',
++  ],
++  ['answers half a state', async () => ({ rev: 1 }) as AutomationStateRow, 0, 'state_malformed'],
++])('a state that %s, 100 times in a row', (_how, broken, ms, code) => {
++  it('runs the own base without a memory: 100 of 100, one log line each', async () => {
++    state = broken;
++    const runs = [];
++    for (let i = 0; i < 100; i++) runs.push(await pick(ms));
++    expect(runs).toEqual(Array(100).fill(OWN));
++    expect(logged).toEqual(Array(100).fill(line('state_unreadable', code)));
++  });
++
++  it('runs the version in use of the last state: 100 of 100', async () => {
++    answers(stateRow(TWO, ONE));
++    expect(await pick()).toEqual({ number: 2, prompt: 'two' });
++    state = broken;
++    const runs = [];
++    for (let i = 0; i < 100; i++) runs.push(await pick(ms));
++    expect(runs).toEqual(Array(100).fill({ number: 2, prompt: 'two' }));
++    expect(logged).toEqual(Array(100).fill(line('state_unreadable', code)));
++  });
++});
++
++describe('a remembered state', () => {
++  const broken = () => Promise.reject(secretError());
++
++  it('keeps a returned base from running', async () => {
++    answers(stateRow(TWO, ONE, { returnedBases: [contentSha256(def.base)] }));
++    await pick();
++    state = broken;
++    expect(await pick()).toEqual({ number: 2, prompt: 'two' });
++    // The same with a version in use from the code, which this process would not run otherwise.
++    const code = { ...TWO, origin: 'code' as const };
++    answers(stateRow(code, null));
++    expect(await pick()).toEqual(OWN);
++    answers(stateRow(code, null, { returnedBases: [contentSha256(def.base)] }));
++    await pick();
++    state = broken;
++    expect(await pick()).toEqual({ number: 2, prompt: 'two' });
++  });
++
++  it('is used for five minutes and no longer', async () => {
++    answers(stateRow(TWO));
++    await pick();
++    state = broken;
++    await vi.advanceTimersByTimeAsync(FIVE_MINUTES);
++    expect((await pick()).number).toBe(2);
++    await vi.advanceTimersByTimeAsync(1);
++    expect(await pick()).toEqual(OWN);
++  });
++
++  it('gets older by the clock that only moves forward, whatever the time of day does', async () => {
++    let now = 1_000_000;
++    automationHooks.now = () => now;
++    answers(stateRow(TWO));
++    await pick();
++    state = broken;
++    vi.setSystemTime(Date.now() + 24 * 3_600_000);
++    expect((await pick()).number).toBe(2);
++    vi.setSystemTime(Date.now() - 48 * 3_600_000);
++    now += FIVE_MINUTES + 1;
++    expect(await pick()).toEqual(OWN);
++  });
++
++  it('with the switch base gives the base, and is that of its own tenant', async () => {
++    const other = newTenantId();
++    answers(stateRow(TWO, null, { base: true }));
++    expect(await pick()).toEqual(OWN);
++    answers(stateRow(THREE));
++    expect((await pick(0, other)).number).toBe(3);
++    state = broken;
++    expect(await pick()).toEqual(OWN);
++    expect((await pick(0, other)).number).toBe(3);
++  });
++
++  it('never gives the version before the one in use', async () => {
++    answers(stateRow({ ...TWO, state: 'returned' }, ONE));
++    expect((await pick()).number).toBe(1);
++    state = broken;
++    expect(await pick()).toEqual(OWN);
++  });
++
++  it('is gone once the automation is no longer registered', async () => {
++    answers(stateRow(TWO));
++    await pick();
++    answers(null);
++    expect(await pick()).toEqual(OWN);
++    state = broken;
++    expect(await pick()).toEqual(OWN);
++  });
++
++  it('is also the answer that came too late, unless a later question was answered', async () => {
++    let answer: (row: AutomationStateRow) => void = () => {};
++    state = () =>
++      new Promise((resolve) => {
++        answer = resolve;
++      });
++    expect(await pick(1_000)).toEqual(OWN);
++    const late = answer;
++    late(stateRow(TWO));
++    await vi.advanceTimersByTimeAsync(0);
++    expect(contentReads).toEqual([]);
++    // Its content was never fetched, so the version cannot run yet.
++    state = broken;
++    expect(await pick()).toEqual(OWN);
++
++    state = () =>
++      new Promise((resolve) => {
++        answer = resolve;
++      });
++    expect(await pick(1_000)).toEqual(OWN);
++    const later = answer;
++    answers(stateRow(THREE));
++    expect((await pick()).number).toBe(3);
++    later(stateRow(TWO));
++    await vi.advanceTimersByTimeAsync(0);
++    state = broken;
++    expect((await pick()).number).toBe(3);
++  });
++
++  it('checks the limits, and records nothing', async () => {
++    answers(stateRow(TWO));
++    await pick();
++    state = broken;
++    logged = [];
++    const seen = await runUnit(def.key, tenantId, async (v) => {
++      const given = [];
++      for (const act of [ACTS.fine, ACTS.touch, ACTS.unknown]) given.push((await v.mayAct(act)).ok);
++      // A transaction that would throw on any statement.
++      await v.noteRun({ tenantId } as Parameters<PickedVersion['noteRun']>[0], { ok: true });
++      return given;
++    });
++    expect(seen).toEqual([true, false, false]);
++    // One line for the state; a record would have failed here (this tenant does not exist).
++    expect(logged).toEqual([line('state_unreadable', 'ECONNREFUSED')]);
++  });
++});
++
++describe('a state that is read, and a content that is not', () => {
++  const hidden = (number: number, how: () => ReturnType<typeof contentOf>) => {
++    content = (n) => (n === number ? how() : contentOf(n));
++  };
++
++  it.each([
++    ['fails', () => Promise.reject(secretError()), 0, 'ECONNREFUSED'],
++    ['is late', () => never<null>(), 1_000, 'timeout'],
++    ['is not there', async () => null, 0, 'content_missing'],
++    [
++      'is another one',
++      async () => ({ format: 1, content: { prompt: 'x' }, sha256: 'f'.repeat(64) }),
++      0,
++      'content_missing',
++    ],
++  ])('%s: never the version of the older memory, which was returned', async (_, how, ms, code) => {
++    answers(stateRow(TWO));
++    expect((await pick()).number).toBe(2);
++    // Version 2 was returned meanwhile and 3 is in use, whose content does not come.
++    answers(stateRow(THREE, { ...TWO, state: 'returned' }));
++    hidden(3, how);
++    expect(await pick(ms)).toEqual(OWN);
++    expect(logged).toEqual([line('content_unreadable', code, ',"number":3')]);
++    // The state is what this process remembers, although the content is still missing.
++    state = () => Promise.reject(secretError());
++    expect(await pick()).toEqual(OWN);
++  });
++
++  it('gives the version before when that one may run', async () => {
++    answers(stateRow(THREE, ONE));
++    hidden(3, () => Promise.reject(secretError()));
++    expect(await pick()).toEqual({ number: 1, prompt: 'one' });
++    // From the next run on when the content is there again; the other one is not read twice.
++    content = contentOf;
++    expect(await pick()).toEqual({ number: 3, prompt: 'three' });
++    expect(contentReads).toEqual([3, 1, 3]);
++  });
++
++  it('has one second for the state and the content together', async () => {
++    const after = <T>(ms: number, value: T) =>
++      new Promise<T>((resolve) => {
++        setTimeout(() => resolve(value), ms);
++      });
++    state = () => after(600, stateRow(TWO));
++    content = async (n) => after(600, await contentOf(n));
++    let done = false;
++    const running = pick().then((v) => {
++      done = true;
++      return v;
++    });
++    await vi.advanceTimersByTimeAsync(999);
++    expect(done).toBe(false);
++    await vi.advanceTimersByTimeAsync(1);
++    expect(await running).toEqual(OWN);
++    // The content that came late is there for the next run.
++    await vi.advanceTimersByTimeAsync(200);
++    answers(stateRow(TWO));
++    expect((await pick()).number).toBe(2);
++    expect(contentReads).toEqual([2]);
++  });
++
++  it('reads a content anew when the row holds another one than this process has', async () => {
++    answers(stateRow(TWO));
++    await pick();
++    const again = { number: 2, content: { prompt: 'written anew' } };
++    answers(stateRow(again));
++    content = async () => ({ ...again, format: 1, sha256: contentSha256(again.content) });
++    expect(await pick()).toEqual({ number: 2, prompt: 'written anew' });
++  });
++});
++
++describe('the reads of a run', () => {
++  it('are one state, and each content once', async () => {
++    answers(stateRow(TWO, ONE));
++    for (let i = 0; i < 5; i++) await pick();
++    expect(stateReads).toBe(5);
++    expect(contentReads).toEqual([2, 1]);
++    // The switch base needs no content.
++    answers(stateRow(THREE, TWO, { base: true }));
++    expect(await pick()).toEqual(OWN);
++    expect(contentReads).toEqual([2, 1]);
++  });
++
++  it('keep 200 contents, and the one used longest ago goes first', async () => {
++    content = async (number) => {
++      const own = { prompt: `text ${number}` };
++      return { format: 1, content: own, sha256: contentSha256(own) };
++    };
++    const use = async (number: number) => {
++      answers(stateRow({ number, content: { prompt: `text ${number}` } }));
++      expect((await pick()).number).toBe(number);
++    };
++    for (let n = 1; n <= 200; n++) await use(n);
++    await use(1);
++    await use(201);
++    contentReads = [];
++    await use(1);
++    await use(200);
++    expect(contentReads).toEqual([]);
++    await use(2);
++    expect(contentReads).toEqual([2]);
++  });
++
++  it('leave a remembered state its content, also when 200 others were read since', async () => {
++    content = async (number) => {
++      const own = { prompt: `text ${number}` };
++      return { format: 1, content: own, sha256: contentSha256(own) };
++    };
++    const use = (number: number, tenant?: string) => {
++      answers(stateRow({ number, content: { prompt: `text ${number}` } }));
++      return pick(0, tenant);
++    };
++    await use(1);
++    const other = newTenantId();
++    for (let n = 2; n <= 202; n++) await use(n, other);
++    state = () => Promise.reject(secretError());
++    expect(await pick()).toEqual({ number: 1, prompt: 'text 1' });
++  });
++
++  it('keep 10,000 states, and the one used longest ago goes first', async () => {
++    answers(stateRow(TWO));
++    const tenants = Array.from({ length: 10_000 }, newTenantId);
++    for (const tenant of tenants) await runUnit(def.key, tenant, async () => {});
++    await pick();
++    state = () => Promise.reject(secretError());
++    expect(await pick(0, tenants[0])).toEqual(OWN);
++    expect((await pick(0, tenants[1])).number).toBe(2);
++    expect((await pick()).number).toBe(2);
++  });
++});
++
++describe('a run that is cut off', () => {
++  it('before it began reads nothing and throws as the jobs do', async () => {
++    answers(stateRow(TWO));
++    const run = vi.fn(async () => {});
++    const input = { tenantId, key: def.key, unit: 'u1', signal: AbortSignal.abort() };
++    await expect(withVersion(input, run)).rejects.toThrow(`${def.key}: run cut off`);
++    expect(run).not.toHaveBeenCalled();
++    expect(stateReads).toBe(0);
++  });
++
++  it('while it waits for the state or a content stops waiting at once', async () => {
++    const cases = [
++      () => {
++        state = () => never();
++      },
++      () => {
++        answers(stateRow(TWO));
++        content = () => never();
++      },
++    ];
++    for (const arrange of cases) {
++      arrange();
++      const run = vi.fn(async () => {});
++      const cut = new AbortController();
++      const input = { tenantId, key: def.key, unit: 'u1', signal: cut.signal };
++      const running = withVersion(input, run);
++      const ended = expect(running).rejects.toThrow('run cut off');
++      await vi.advanceTimersByTimeAsync(10);
++      cut.abort();
++      await ended;
++      expect(run).not.toHaveBeenCalled();
++      expect(vi.getTimerCount()).toBe(0);
++    }
++  });
++});
++
++it('a run waits no longer than 1.5 seconds, by the real clock', async () => {
++  vi.useRealTimers();
++  state = () => never();
++  const started = performance.now();
++  expect(await runUnit(def.key, tenantId, async (v) => picked(v))).toEqual(OWN);
++  const waited = performance.now() - started;
++  expect(waited).toBeGreaterThan(900);
++  expect(waited).toBeLessThan(1_500);
++  // For the check of the timers after each case.
++  vi.useFakeTimers();
++});
+diff --git a/packages/server/test/automations/with-version.test.ts b/packages/server/test/automations/with-version.test.ts
+new file mode 100644
+index 000000000..77ab60135
+--- /dev/null
++++ b/packages/server/test/automations/with-version.test.ts
+@@ -0,0 +1,693 @@
++// `withVersion` with both databases (TSI1S06, docs/design/part-44.md sections 5.2, 5.6 and 5.8):
++// which version a run gets, what is recorded about it, and that a kill, a rollback or a failing
++// write loses no touch and stops no automation.
++import type { AutomationDef } from '@erp/automations';
++import {
++  commitChange,
++  getTenantDb,
++  platformApi,
++  registerPreCommitCheck,
++  type TenantWriteTx,
++} from '@erp/db';
++import { newId } from '@erp/db/id';
++import { createTestTenant, withConn } from '@erp/db/testing';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  automationHooks,
++  noted,
++  type PickedVersion,
++  putTotals,
++  resetAutomationMemoryForTests,
++  resetAutomationsForTests,
++  type UnitOutcome,
++  VersionFailure,
++  withVersion,
++} from '../../src/automations/index.ts';
++import { takesPart } from '../../src/automations/with-version.ts';
++import {
++  ACTS,
++  aChange,
++  addVersion,
++  auditOf,
++  automation,
++  goodRun,
++  ownChanges,
++  ownRecords,
++  type Platform,
++  planted,
++  pointTo,
++  runUnit,
++  secretError,
++  setState,
++  setSwitch,
++  totalsOf,
++  unitsOf,
++} from './support.ts';
++
++// What this part logs is the only sign of a failure of its own: a case that expects none fails on
++// a line.
++let logged: string[] = [];
++beforeEach(() => {
++  logged = [];
++  vi.spyOn(console, 'warn').mockImplementation((...args) => {
++    const line = args.join(' ');
++    if (line.startsWith('automations.')) logged.push(line);
++  });
++});
++afterEach(() => {
++  vi.restoreAllMocks();
++  automationHooks.platform = null;
++  automationHooks.runtime = null;
++  resetAutomationMemoryForTests();
++  resetAutomationsForTests();
++  expect(logged).toEqual([]);
++});
++/** The lines so far, each `event code`, and forgets them. */
++const takeLog = (): string[] => {
++  const lines = logged.map((l) => `${l.split(' ')[0]} ${/"code":"([^"]*)"/.exec(l)?.[1]}`);
++  logged = [];
++  return lines;
++};
++
++const tenant = async () => (await createTestTenant()).tenantId;
++const commit = (tenantId: string, v: PickedVersion, outcome: UnitOutcome, after?: () => void) =>
++  commitChange(
++    getTenantDb(tenantId),
++    noted(
++      aChange(async () => {}, after),
++      v,
++      outcome,
++    ),
++  );
++/** The real platform with one of its functions replaced. */
++const platformWith = (over: Partial<Platform>): Platform => {
++  const real = platformApi();
++  return {
++    automation_state: real.automation_state,
++    automation_content: real.automation_content,
++    automation_totals_put: real.automation_totals_put,
++    ...over,
++  };
++};
++const fail = () => {
++  throw secretError();
++};
++
++describe('the version a run gets', () => {
++  it('is the one in use, with its content, its label, a row and a total', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    const got = await runUnit(def.key, tenantId, async (v) => {
++      await commit(tenantId, v, { ok: true, tokens: 1200 });
++      return { number: v.number, content: v.content, label: v.label };
++    });
++    expect(got).toEqual({ number: 2, content: { prompt: 'two' }, label: `${def.key}@2` });
++    expect(await unitsOf(def.key, tenantId)).toEqual([
++      {
++        unit: 'u1',
++        number: 2,
++        runs: 1,
++        failures: 0,
++        touches: 0,
++        mosts: 0,
++        tokens: 1200,
++        quiet: [],
++      },
++    ]);
++    expect(await totalsOf(def.key, tenantId)).toMatchObject([
++      { number: 2, stage: 0, seq: 1, units: 1, counted: 0, runs: 1, failures: 0 },
++    ]);
++    expect(await ownRecords(tenantId)).toEqual([]);
++  });
++
++  it('is the own base while the platform does not know the automation: nothing is recorded', async () => {
++    const def = automation();
++    const tenantId = await tenant();
++    expect(await goodRun(def.key, tenantId)).toBe(0);
++    expect(await ownChanges(tenantId)).toBe(1);
++    expect(await unitsOf(def.key, tenantId)).toEqual([]);
++  });
++
++  it('needs an automation this process has', async () => {
++    await expect(goodRun('t.unknown', newId())).rejects.toThrow('not registered');
++  });
++
++  // Design 5.8, one change after the other, each from the next run on. With a row of the unit
++  // whenever a version of the platform ran, without one for the own base.
++  it('follows deployments, switches and returns as design 5.8 says', async () => {
++    const def = automation('B');
++    const { key } = def;
++    const tenantId = await tenant();
++    const steps: [string, () => Promise<unknown>, number][] = [
++      [
++        'the version in use is the text of this build',
++        async () => {
++          await pointTo(key, 2, 1);
++          await addVersion(key, 1, { prompt: 'A' }, { origin: 'code' });
++          await addVersion(key, 2, { prompt: 'B' }, { origin: 'code', state: 'in_use' });
++        },
++        2,
++      ],
++      [
++        'this build is older than the pointer: a deployment was rolled back',
++        async () => {
++          await addVersion(key, 3, { prompt: 'C' }, { origin: 'code', state: 'in_use' });
++          await pointTo(key, 3, 2);
++        },
++        0,
++      ],
++      [
++        'this build is newer than the pointer: deployed before the admin app',
++        () => pointTo(key, 1),
++        0,
++      ],
++      ['the own base was returned', () => setState(key, 2, 'returned'), 1],
++      ['frozen: the version in use goes on', () => setSwitch(key, { freeze: true }), 1],
++      ['the switch base', () => setSwitch(key, { base: true }), 0],
++      ['the switch base off again', () => setSwitch(key, {}), 1],
++      ['the switch base of this tenant', () => setSwitch(key, { base: true }, tenantId), 0],
++      ['the switches off', () => setSwitch(key, {}, tenantId), 1],
++      [
++        'staff put a text in use',
++        async () => {
++          await setState(key, 2, 'kept');
++          await addVersion(key, 4, { prompt: 'D' }, { state: 'in_use' });
++          await pointTo(key, 4, 1);
++        },
++        4,
++      ],
++      ['it was returned: the one before', () => setState(key, 4, 'returned'), 1],
++    ];
++    const got: [string, number, string[]][] = [];
++    const expected: [string, number, string[]][] = [];
++    for (const [at, [name, change, number]] of steps.entries()) {
++      await change();
++      const unit = `unit ${at}`;
++      const ran = await goodRun(key, tenantId, unit);
++      const rows = (await unitsOf(key, tenantId)).filter((u) => u.unit === unit);
++      got.push([name, ran, rows.map((u) => `${u.number}: ${u.runs}`)]);
++      expected.push([name, number, number === 0 ? [] : [`${number}: 1`]]);
++    }
++    expect(got).toEqual(expected);
++  });
++
++  it('gives another tenant what holds for it', async () => {
++    const def = await planted();
++    const [one, two] = [await tenant(), await tenant()];
++    await setSwitch(def.key, { base: true }, one);
++    expect(await goodRun(def.key, one)).toBe(0);
++    expect(await goodRun(def.key, two)).toBe(2);
++  });
++});
++
++describe('the check before an act', () => {
++  it('answers as the kernel does, and each refusal is counted by its kind', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    const counts: Record<string, unknown> = {};
++    for (const [name, act] of Object.entries(ACTS)) {
++      await runUnit(
++        def.key,
++        tenantId,
++        async (v) => {
++          const answer = await v.mayAct(act);
++          await commit(tenantId, v, { ok: true });
++          counts[name] = answer.ok ? 'ok' : answer.kind;
++        },
++        name,
++      );
++    }
++    expect(counts).toEqual({
++      fine: 'ok',
++      touch: 'never',
++      output: 'output',
++      most: 'most',
++      missing: 'fact_missing',
++      unknown: 'unknown_act',
++    });
++    const rows = await unitsOf(def.key, tenantId);
++    expect(rows.map((u) => [u.unit, u.runs, u.failures, u.touches, u.mosts])).toEqual([
++      ['fine', 1, 0, 0, 0],
++      ['missing', 1, 1, 0, 0],
++      ['most', 1, 0, 0, 1],
++      ['output', 1, 0, 0, 0],
++      ['touch', 1, 0, 1, 0],
++      ['unknown', 1, 1, 0, 0],
++    ]);
++    // All of it came with the automation's own changes.
++    expect(await ownRecords(tenantId)).toEqual([]);
++  });
++
++  it('holds for the own base as well, which records nothing', async () => {
++    const def = automation();
++    const tenantId = await tenant();
++    const answers = await runUnit(def.key, tenantId, async (v) => [
++      await v.mayAct(ACTS.fine),
++      await v.mayAct(ACTS.touch),
++    ]);
++    expect(answers).toEqual([{ ok: true }, { ok: false, code: 'other_page', kind: 'never' }]);
++    expect(await auditOf(tenantId)).toEqual([]);
++  });
++});
++
++describe('a kill, by an error at each point', () => {
++  it('after picking: nothing is written', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    await expect(runUnit(def.key, tenantId, async () => fail())).rejects.toThrow('a text');
++    expect(await unitsOf(def.key, tenantId)).toEqual([]);
++    expect(await auditOf(tenantId)).toEqual([]);
++    expect(await totalsOf(def.key, tenantId)).toEqual([]);
++  });
++
++  it('before the commit: neither the change nor the row', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    const run = runUnit(def.key, tenantId, (v) => commit(tenantId, v, { ok: true }, fail));
++    await expect(run).rejects.toThrow('a text');
++    expect(await unitsOf(def.key, tenantId)).toEqual([]);
++    expect(await auditOf(tenantId)).toEqual([]);
++  });
++
++  it('after the commit: the row is there, and the next run of another unit repairs the totals', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    const run = runUnit(def.key, tenantId, async (v) => {
++      await commit(tenantId, v, { ok: true });
++      fail();
++    });
++    await expect(run).rejects.toThrow('a text');
++    expect(await unitsOf(def.key, tenantId)).toMatchObject([{ unit: 'u1', runs: 1 }]);
++    expect(await totalsOf(def.key, tenantId)).toEqual([]);
++    await goodRun(def.key, tenantId, 'u2');
++    expect(await totalsOf(def.key, tenantId)).toMatchObject([{ units: 2, runs: 2, seq: 2 }]);
++  });
++
++  it('after the totals: nothing is there twice', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    automationHooks.platform = platformWith({
++      automation_totals_put: async (...args) => {
++        await platformApi().automation_totals_put(...args);
++        return fail();
++      },
++    });
++    expect(await goodRun(def.key, tenantId)).toBe(2);
++    expect(takeLog()).toEqual(['automations.totals_failed ECONNREFUSED']);
++    const totals = await totalsOf(def.key, tenantId);
++    expect(totals).toMatchObject([{ units: 1, runs: 1, seq: 1 }]);
++    automationHooks.platform = null;
++    await putTotals(getTenantDb(tenantId), def.key, totals[0]?.day ?? '');
++    expect(await totalsOf(def.key, tenantId)).toEqual(totals);
++    expect(await unitsOf(def.key, tenantId)).toMatchObject([{ runs: 1 }]);
++  });
++
++  it('a run done twice is two runs and one unit', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    await goodRun(def.key, tenantId);
++    await goodRun(def.key, tenantId);
++    expect(await unitsOf(def.key, tenantId)).toMatchObject([{ runs: 2 }]);
++    expect(await totalsOf(def.key, tenantId)).toMatchObject([{ units: 1, runs: 2, seq: 2 }]);
++  });
++
++  it('twelve runs of one unit at once are twelve runs', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    await Promise.all(Array.from({ length: 12 }, () => goodRun(def.key, tenantId)));
++    expect(await unitsOf(def.key, tenantId)).toMatchObject([{ runs: 12 }]);
++    expect(await totalsOf(def.key, tenantId)).toMatchObject([{ units: 1, runs: 12, seq: 12 }]);
++  });
++});
++
++describe('a run that ended with something not stored', () => {
++  const record = (number: number, code: string, touches = 0, mosts = 0) => ({
++    action: 'automations.unit.failed',
++    detail: { number, code, touches, mosts },
++  });
++
++  it('a version that failed: a record of its own with row, event and totals, and the error goes on', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    const failure = new VersionFailure('answer_not_readable');
++    await expect(runUnit(def.key, tenantId, () => Promise.reject(failure))).rejects.toBe(failure);
++    expect(await auditOf(tenantId)).toEqual([
++      {
++        ...record(2, 'answer_not_readable'),
++        object_kind: 'automation',
++        object_id: def.key,
++      },
++    ]);
++    expect(await unitsOf(def.key, tenantId)).toMatchObject([{ runs: 1, failures: 1, touches: 0 }]);
++    expect(await totalsOf(def.key, tenantId)).toMatchObject([{ units: 1, failures: 1 }]);
++    const events = await withConn('migrator', 'tenant', async (c) => {
++      await c.query(`select set_config('app.tenant_id', $1, false)`, [tenantId]);
++      const found = [];
++      for (const table of ['tenant.outbox', 'tenant.outbox_v2']) {
++        found.push(
++          ...(await c.query(`select topic, payload from ${table} where tenant_id = $1::uuid`, [
++            tenantId,
++          ])),
++        );
++      }
++      return found;
++    });
++    expect(events).toEqual([
++      { topic: 'automations.unit.failed', payload: { key: def.key, number: 2 } },
++    ]);
++  });
++
++  it('a version that failed although the platform does not know it: only the error', async () => {
++    const def = automation();
++    const tenantId = await tenant();
++    const run = runUnit(def.key, tenantId, () => Promise.reject(new VersionFailure('x')));
++    await expect(run).rejects.toThrow(VersionFailure);
++    expect(await auditOf(tenantId)).toEqual([]);
++  });
++
++  it.each([
++    ['touch', { touches: 1 }, record(2, 'other_page', 1)],
++    ['most', { mosts: 1 }, record(2, 'too_many', 0, 1)],
++    ['missing', { failures: 1 }, record(2, 'too_many')],
++    ['unknown', { failures: 1 }, record(2, 'unknown_act')],
++  ] as const)(
++    'a refused act (%s) without noteRun, returned or thrown',
++    async (name, row, audit) => {
++      const def = await planted();
++      const tenantId = await tenant();
++      const zero = { failures: 0, touches: 0, mosts: 0 };
++      expect(
++        await runUnit(def.key, tenantId, async (v) => (await v.mayAct(ACTS[name])).ok, 'returned'),
++      ).toBe(false);
++      const thrown = runUnit(
++        def.key,
++        tenantId,
++        async (v) => {
++          await v.mayAct(ACTS[name]);
++          fail();
++        },
++        'thrown',
++      );
++      await expect(thrown).rejects.toThrow('a text');
++      expect(await unitsOf(def.key, tenantId)).toMatchObject([
++        { unit: 'returned', runs: 1, ...zero, ...row },
++        { unit: 'thrown', runs: 1, ...zero, ...row },
++      ]);
++      expect(await ownRecords(tenantId)).toMatchObject([audit, audit]);
++      expect(await totalsOf(def.key, tenantId)).toMatchObject([{ units: 2, seq: 2 }]);
++    },
++  );
++
++  it('a slip of an answer is no failure by itself', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    await runUnit(def.key, tenantId, (v) => v.mayAct(ACTS.output));
++    expect(await auditOf(tenantId)).toEqual([]);
++  });
++
++  it('a touch whose transaction was rolled back; one that was committed is not written again', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    const run = (unit: string, at: 'before' | 'after') =>
++      runUnit(
++        def.key,
++        tenantId,
++        async (v) => {
++          await v.mayAct(ACTS.touch);
++          await commit(tenantId, v, { ok: true }, at === 'before' ? fail : undefined);
++          fail();
++        },
++        unit,
++      );
++    await expect(run('rolled back', 'before')).rejects.toThrow('a text');
++    await expect(run('committed', 'after')).rejects.toThrow('a text');
++    expect(await unitsOf(def.key, tenantId)).toMatchObject([
++      { unit: 'committed', runs: 1, touches: 1 },
++      { unit: 'rolled back', runs: 1, touches: 1 },
++    ]);
++    expect(await ownRecords(tenantId)).toHaveLength(1);
++    // Both reached the platform, also the one whose run threw after its commit.
++    expect(await totalsOf(def.key, tenantId)).toMatchObject([{ units: 2, touches: 2 }]);
++  });
++
++  it('a touch of an automation that swallows the error of its commit', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    await runUnit(def.key, tenantId, async (v) => {
++      await v.mayAct(ACTS.touch);
++      await commit(tenantId, v, { ok: true }, fail).catch(() => {});
++    });
++    expect(await unitsOf(def.key, tenantId)).toMatchObject([{ runs: 1, touches: 1 }]);
++    expect(await ownRecords(tenantId)).toHaveLength(1);
++  });
++
++  it('run A touches and is rolled back, run B of the unit commits: the touch of A is not lost', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    const a = runUnit(def.key, tenantId, async (v) => {
++      await v.mayAct(ACTS.touch);
++      await commit(tenantId, v, { ok: true }, fail).catch(() => {});
++      expect(await goodRun(def.key, tenantId)).toBe(2);
++      fail();
++    });
++    await expect(a).rejects.toThrow('a text');
++    expect(await unitsOf(def.key, tenantId)).toMatchObject([{ runs: 2, touches: 1 }]);
++    expect(await totalsOf(def.key, tenantId)).toMatchObject([{ units: 1, touches: 1, seq: 2 }]);
++  });
++
++  it('A commits its touch and throws, B wrote since: in doubt it is written again', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    const a = runUnit(def.key, tenantId, async (v) => {
++      await v.mayAct(ACTS.touch);
++      await commit(tenantId, v, { ok: true });
++      await goodRun(def.key, tenantId);
++      fail();
++    });
++    await expect(a).rejects.toThrow('a text');
++    expect(await unitsOf(def.key, tenantId)).toMatchObject([{ touches: 2 }]);
++    expect(await totalsOf(def.key, tenantId)).toMatchObject([{ units: 1, touches: 1 }]);
++  });
++
++  it('what is refused after noteRun is added, and only that', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    await runUnit(def.key, tenantId, async (v) => {
++      await v.mayAct(ACTS.touch);
++      await v.mayAct(ACTS.most);
++      await commit(tenantId, v, { ok: true, tokens: 10 });
++      await v.mayAct(ACTS.touch);
++      await v.mayAct(ACTS.unknown);
++    });
++    expect(await unitsOf(def.key, tenantId)).toMatchObject([
++      { touches: 2, mosts: 1, failures: 1, tokens: 10 },
++    ]);
++    expect(await ownRecords(tenantId)).toMatchObject([record(2, 'other_page', 1)]);
++    // The later write has the higher number, so no reading from before it can win.
++    expect(await totalsOf(def.key, tenantId)).toMatchObject([{ seq: 2, failures: 1 }]);
++  });
++
++  it('a quiet run counts as a run and keeps its touches, nothing else', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    const acts = [ACTS.most, ACTS.missing, ACTS.touch];
++    const quiet = (unit: string, given: typeof acts, outcome: UnitOutcome) =>
++      runUnit(
++        def.key,
++        tenantId,
++        async (v) => {
++          for (const act of given) await v.mayAct(act);
++          await commit(tenantId, v, outcome);
++        },
++        unit,
++      );
++    await quiet('with', acts, { quiet: true, tokens: 5 });
++    await quiet('without', acts.slice(0, 2), { quiet: true });
++    expect(await unitsOf(def.key, tenantId)).toMatchObject([
++      { unit: 'with', runs: 1, failures: 0, touches: 1, mosts: 0, tokens: 0, quiet: [] },
++      { unit: 'without', runs: 1, failures: 0, touches: 0, mosts: 0 },
++    ]);
++    expect(await ownRecords(tenantId)).toEqual([]);
++  });
++
++  it('a run cut off after a touch: the touch is stored', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    const cut = new AbortController();
++    const run = withVersion(
++      { tenantId, key: def.key, unit: 'u1', signal: cut.signal },
++      async (v) => {
++        await v.mayAct(ACTS.touch);
++        cut.abort();
++        throw new Error('cut off');
++      },
++    );
++    await expect(run).rejects.toThrow('cut off');
++    expect(await unitsOf(def.key, tenantId)).toMatchObject([{ touches: 1 }]);
++  });
++});
++
++describe('noteRun', () => {
++  /** The transaction, whose insert goes to a table that is not there yet. */
++  const withoutTable = (tx: TenantWriteTx): TenantWriteTx => ({
++    ...tx,
++    query: (text, params) =>
++      tx.query(text.replace('into tenant.automation_units', 'into tenant.not_there_yet'), params),
++  });
++
++  it('refuses the transaction of another tenant', async () => {
++    const [known, unknown] = [await planted(), automation()];
++    const [one, two] = [await tenant(), await tenant()];
++    for (const def of [known, unknown]) {
++      const run = runUnit(def.key, one, (v) => commit(two, v, { ok: true }));
++      await expect(run).rejects.toThrow(TypeError);
++    }
++    expect(await auditOf(two)).toEqual([]);
++  });
++
++  it('whose write fails lets the change of the automation through', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    const run = (unit: string, touch: boolean) =>
++      runUnit(
++        def.key,
++        tenantId,
++        async (v) => {
++          if (touch) await v.mayAct(ACTS.touch);
++          await commitChange(
++            getTenantDb(tenantId),
++            aChange((tx) => v.noteRun(withoutTable(tx), { ok: true })),
++          );
++        },
++        unit,
++      );
++    await run('plain', false);
++    expect(takeLog()).toEqual(['automations.note_failed 42P01']);
++    expect(await ownChanges(tenantId)).toBe(1);
++    expect(await unitsOf(def.key, tenantId)).toEqual([]);
++    // The touch of such a run is stored afterwards.
++    await run('touched', true);
++    expect(takeLog()).toEqual(['automations.note_failed 42P01']);
++    expect(await ownChanges(tenantId)).toBe(2);
++    expect(await ownRecords(tenantId)).toHaveLength(1);
++    expect(await unitsOf(def.key, tenantId)).toMatchObject([{ unit: 'touched', touches: 1 }]);
++  });
++
++  it('in the second transaction of a run whose first was rolled back counts the run once', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    await runUnit(def.key, tenantId, async (v) => {
++      await v.mayAct(ACTS.touch);
++      await commit(tenantId, v, { ok: true }, fail).catch(() => {});
++      await commit(tenantId, v, { ok: true });
++    });
++    expect(await unitsOf(def.key, tenantId)).toMatchObject([{ runs: 1, touches: 1 }]);
++    expect(await ownRecords(tenantId)).toEqual([]);
++  });
++
++  it('takes an odd number of tokens for none, and an outcome that failed for a failure', async () => {
++    const def = await planted();
++    const tenantId = await tenant();
++    for (const tokens of [Number.NaN, -5, 1.5, 7]) {
++      await runUnit(def.key, tenantId, (v) =>
++        commit(tenantId, v, { ok: false, code: 'x', tokens }),
++      );
++    }
++    expect(await unitsOf(def.key, tenantId)).toMatchObject([{ runs: 4, failures: 4, tokens: 7 }]);
++  });
++});
++
++describe('a record that cannot be stored', () => {
++  it('is tried three times', async () => {
++    const def = await planted();
++    const run = async (failures: number) => {
++      const tenantId = await tenant();
++      let left = failures;
++      const remove = registerPreCommitCheck(async (change, tx) => {
++        if (tx.tenantId !== tenantId || change.action !== 'automations.unit.failed') return;
++        left -= 1;
++        if (left >= 0) fail();
++      });
++      await runUnit(def.key, tenantId, (v) => v.mayAct(ACTS.touch));
++      remove();
++      return (await unitsOf(def.key, tenantId)).map((u) => [u.runs, u.touches]);
++    };
++    expect(await run(2)).toEqual([[1, 1]]);
++    expect(takeLog()).toEqual([]);
++    expect(await run(3)).toEqual([]);
++    expect(takeLog()).toEqual(['automations.unit_not_stored ECONNREFUSED']);
++  });
++
++  it('is one log line, and the result of the run stands', async () => {
++    const def = await planted();
++    // No such tenant: every statement for it fails.
++    const tenantId = newId();
++    const got = await runUnit(def.key, tenantId, async (v) => (await v.mayAct(ACTS.touch)).ok);
++    expect(got).toBe(false);
++    expect(takeLog()).toEqual(['automations.unit_not_stored TENANT_NOT_FOUND']);
++    const failure = new VersionFailure('x');
++    await expect(runUnit(def.key, tenantId, () => Promise.reject(failure))).rejects.toBe(failure);
++    expect(takeLog()).toEqual(['automations.unit_not_stored TENANT_NOT_FOUND']);
++  });
++});
++
++describe('the part of a tenant in a trial', () => {
++  const version = {
++    number: 1,
++    origin: 'code' as const,
++    sha256: '',
++    format: 1,
++    content: {},
++    state: 'trial' as const,
++    limitsRev: 0,
++  };
++  const state = {
++    inUse: version,
++    previous: null,
++    trial: {
++      id: '',
++      testId: '',
++      stage: 1 as const,
++      candidate: version,
++      against: version,
++      watchedUntil: '',
++      full: false,
++      place: null,
++      tenants: null,
++    },
++    freeze: false,
++    base: false,
++    returnedBases: [],
++    now: '',
++  };
++  const runtimeWith = (features: string[]) => {
++    const get = vi.fn(async () => ({ features }) as never);
++    automationHooks.runtime = { get };
++    return get;
++  };
++
++  it('is its feature, asked only when there is a trial', async () => {
++    const get = runtimeWith(['automations.trials']);
++    expect(await takesPart(null, 'x')).toBe(false);
++    expect(await takesPart({ ...state, trial: null }, 'x')).toBe(false);
++    expect(get).not.toHaveBeenCalled();
++    expect(await takesPart(state, 'x')).toBe(true);
++    expect(get).toHaveBeenCalledWith('x');
++    runtimeWith(['knowledge.website']);
++    expect(await takesPart(state, 'x')).toBe(false);
++  });
++
++  it('is none when it cannot be read or the tenant is unknown', async () => {
++    automationHooks.runtime = { get: async () => null };
++    expect(await takesPart(state, 'x')).toBe(false);
++    automationHooks.runtime = { get: () => Promise.reject(secretError()) };
++    expect(await takesPart(state, 'x')).toBe(false);
++  });
++
++  it('is not asked in a run of this track', async () => {
++    const def: AutomationDef = await planted();
++    const get = runtimeWith(['automations.trials']);
++    await goodRun(def.key, await tenant());
++    expect(get).not.toHaveBeenCalled();
++  });
++});
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index e099547f4..9a0f81a87 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -1449,6 +1449,9 @@ importers:
+       drizzle-orm:
+         specifier: 'catalog:'
+         version: 0.45.4(@opentelemetry/api@1.10.0)(kysely@0.29.9)(pg@8.23.1)(postgres@4.2.0)
++      fast-check:
++        specifier: 'catalog:'
++        version: 5.0.1
+       fflate:
+         specifier: 'catalog:'
+         version: 0.8.4
