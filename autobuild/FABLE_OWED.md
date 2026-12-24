@@ -451,4 +451,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
-| TIMPVM | TIMPVMS03 (review) | independent review of the connector `microsoft_contacts`: the sign-in to Microsoft (addresses, scopes, refresh and rotation), only GET, only the fixed host, links cut to their token (runs on Opus at high) | commit ids at the closing (TIMPVMS09) |
+| TIMPVM | TIMPVMS03 (review) | independent review of the connector `microsoft_contacts`: the sign-in to Microsoft (addresses, scopes, refresh and rotation), only GET, only the fixed host, links cut to their token (runs on Opus at high) | 3e3fb9aa2, 9cfa0ae61 |

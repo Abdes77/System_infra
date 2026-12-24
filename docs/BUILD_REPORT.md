@@ -5211,3 +5211,59 @@ Not verified:
 Frozen clauses changed: none.
 
 Deploy: nothing.
+
+## Final build, track TIMPVM
+
+Reading a person's Outlook contacts through Microsoft Graph: a connector with sign-in and a source on TIMPV1's
+interface and kit (`docs/ARCHITECTURE.md`, "Reading from Outlook contacts (track TIMPVM)"). For people using the app,
+nothing starts a read; `intake.microsoft_contacts` is off (a workspace that is granted it with `connectors.core` and
+`connectors.oauth` sees "Outlook contacts" among the connectors, and staff see it in their list of connectors). No
+migration, no procedure, no job, no screen. No file was copied and no dependency added.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TIMPVMS01 | What exists already, and the facts of Outlook contacts | done | not run, documents only |
+| TIMPVMS02 | The made-up Outlook contacts | done | not run, test files only |
+| TIMPVMS03 | The connector, its feature key and labels | done | exit 0, 2963 s |
+| TIMPVMS04 | The source, pure part (second attempt; the first was refused for a commit of the orchestrator) | done | not run |
+| TIMPVMS05 | The source: the first, whole read | done | not run |
+| TIMPVMS06 | The source: what changed, lookups | done | exit 0, 2833 s |
+| TIMPVMS07 | Harden: six findings repaired, one open at medium in `run.ts` (track TIMPV1) | done | exit 0, 2957 s |
+| TIMPVMS08 | Acceptance and the live test file | done | exit 0, 2890 s |
+| TIMPVMS09 | Documents | this section | not run, documents only (`pnpm check`) |
+
+| Command (TIMPVMS08, before its review changed the live test file) | Result |
+| --- | --- |
+| `pnpm verify` | exit 0 in 2890 s: 73,527 tests, 73,475 passed, 0 failed, 52 skipped |
+| `pnpm test packages/server/test/intake/sources` | exit 0: 16 files, 1,218 tests |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 |
+| `pnpm kpi:k6 --gate` | exit 0: navigation p95 71.6 ms, shell 321.34 kB gzip |
+| `pnpm test:live intake-microsoft` | exit 0, the test skipped: no token |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 428 rows, 0 missing, 0 repeated; 20 pages, 20 stops | target met (fake only) |
+| KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0 (679 requests) | target met (fake only) |
+| KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 of 2 planted | target met (fake only; see "Not verified") |
+| K6 bundle | not worse than at the start | p95 71.6 ms, shell 321.34 kB; the reading before TIMPVMS08 was 80.3 ms and 319.71 kB (TIMPV1's) | limits (150 ms, 350 kB) met; the shell is 1.63 kB larger than that reading. Of this track only lines of `features.ts` are in the shell; where the rest comes from was not measured |
+
+Screens owed (none is built): the platform in the picker with its sign-in, and the words when an administrator must
+allow it, when Conditional Access stops it, and when the mailbox is not in the cloud (use a file); its two objects,
+folders as a choice of what to import, and private matters (birthday, spouse, children) left out until the person asks
+for them; the words for `cursor_expired` ("read again from the start") and for each notice code.
+
+Not verified:
+
+- **Nothing was checked against Microsoft.** Everything is proven against a made-up vendor. The open facts are
+  `docs/HUMAN_TODO.md`, 12.TIMPVM-4: among them whether the top list names the default folder, the form of
+  `parentFolderId`, whether a removed person is answered by id, the form of the links, the signs of ids and tokens,
+  two preferences in one header, birthdays without a year, and distribution lists.
+- The sign-in, the consent screen, publisher verification and the refusals of a company's rules were never seen.
+- A token sent back split, in base64 or in `\u` escapes reaches a page (as for TIMPV1; `docs/THREAT_MODEL.md`).
+- Nothing calls the read from the app; TIMPVW does. The app has no button for an OAuth sign-in yet.
+- `pnpm test:e2e` was run by no step of this track (no screen changed; K6 ran its one navigation test).
+- Open at medium, in a file of track TIMPV1: a page with only `deleted` counts as empty in `run.ts`.
+
+Deploy: nothing to migrate, two optional variables (`OAUTH_MICROSOFT_CLIENT_ID`, `OAUTH_MICROSOFT_CLIENT_SECRET`).
+
+Frozen clauses changed: none.
