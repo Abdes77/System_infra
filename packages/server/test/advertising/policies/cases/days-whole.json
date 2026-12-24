@@ -1,0 +1,1296 @@
+{
+  "cases": [
+    {
+      "id": "DH-01",
+      "title": "figures 3 days behind yesterday",
+      "step": "TADPS08b",
+      "why": "Yesterday is 1 June, the figures end on 29 May: 3 days behind, more than 2. One row, and nothing is decided, though an ad group is wasteful.",
+      "input": {
+        "settledThrough": "2026-05-29",
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [],
+        "decisions": [
+          {
+            "policyKey": "_day",
+            "subjectId": "acc",
+            "outcome": "figures_missing",
+            "proposal": null,
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DH-02",
+      "title": "figures exactly 2 days behind yesterday",
+      "step": "TADPS08b",
+      "why": "They end on 30 May, 2 days behind 1 June: the day is decided. The window is 3 to 30 May; 45,000 without a lead, P = 0.049787. 30 May is in the month before: no pacing, the total is the present sum. `through` and `now` are kept with the day.",
+      "input": {
+        "settledThrough": "2026-05-30",
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "holds": true,
+            "vars": {
+              "spendMinor": 45000
+            }
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "holds": null,
+            "vars": {}
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "_day",
+            "subjectId": "acc",
+            "outcome": "day",
+            "proposal": null,
+            "refresh": null,
+            "alarm": null,
+            "figures": {
+              "through": "2026-05-30",
+              "now": "2026-06-02T06:00:00.000Z",
+              "total": 1000,
+              "change": 1
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c1-g1"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DH-03",
+      "title": "the last read was not complete",
+      "step": "TADPS08b",
+      "why": "`figures_through` is yesterday, but the read broke off: `figures_missing`.",
+      "input": {
+        "figures": {
+          "complete": false
+        },
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [],
+        "decisions": [
+          {
+            "policyKey": "_day",
+            "subjectId": "acc",
+            "outcome": "figures_missing",
+            "proposal": null,
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DH-04",
+      "title": "nothing was ever read",
+      "step": "TADPS08b",
+      "why": "`figures_through` is null.",
+      "input": {
+        "figures": {
+          "through": null
+        },
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [],
+        "decisions": [
+          {
+            "policyKey": "_day",
+            "subjectId": "acc",
+            "outcome": "figures_missing",
+            "proposal": null,
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DH-05",
+      "title": "a bad value in one campaign beside a good one",
+      "step": "TADPS08b",
+      "why": "c1-g1 has 30,000 on two good days and a row of -1. The sum, 29,999, looks sound, so each row is looked at: `bad_input` for this group alone. c2-g1: 45,000 without a lead, P = 0.049787: paused as if the bad row were not there. The account has rows of its own, so its figures are sound.",
+      "input": {
+        "account": {
+          "figures": [
+            {
+              "from": "2026-05-12",
+              "to": "2026-05-14",
+              "spendMinor": 25000,
+              "clicks": 60
+            }
+          ]
+        },
+        "campaigns": [
+          {
+            "id": "c1",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-05-12",
+                "to": "2026-05-13",
+                "spendMinor": 15000,
+                "clicks": 30
+              }
+            ],
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-13",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  },
+                  {
+                    "from": "2026-05-14",
+                    "to": "2026-05-14",
+                    "spendMinor": -1
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2"
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "dailyMinor": 500,
+            "groups": [
+              {
+                "id": "c2-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c2-g2"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "holds": null,
+            "vars": {}
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "holds": false,
+            "vars": {}
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c2-g1",
+            "holds": true,
+            "vars": {
+              "probability": 0.049787
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c2-g1",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c2-g1"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "outcome": "bad_input",
+            "proposal": null,
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DH-06",
+      "title": "two alarms on one day",
+      "step": "TADPS08b",
+      "why": "The only ad group of the campaign is wasteful: `last_ad` with `rule_last_ad`. The account spent 5,000 on 1 June, 1,000 on each of the 28 days before: high, with `rule_note`. Both rows keep their alarm; the job raises one, `rule_last_ad`.",
+      "input": {
+        "account": {
+          "figures": [
+            {
+              "from": "2026-05-04",
+              "to": "2026-05-31",
+              "spendMinor": 1000
+            },
+            {
+              "from": "2026-06-01",
+              "to": "2026-06-01",
+              "spendMinor": 5000
+            }
+          ]
+        },
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "holds": true,
+            "vars": {}
+          },
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "spend",
+            "holds": true,
+            "vars": {
+              "state": "high",
+              "score": 3.5
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "outcome": "last_ad",
+            "proposal": null,
+            "refresh": null,
+            "alarm": "rule_last_ad"
+          },
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "spend",
+            "outcome": "noted",
+            "proposal": null,
+            "refresh": null,
+            "alarm": "rule_note",
+            "figures": {
+              "metric": "spend",
+              "value": 5000,
+              "median": 1000,
+              "score": 3.5,
+              "state": "high"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "DH-07",
+      "title": "an unknown budget is counted in `_day`",
+      "step": "TADPS08b",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 15,000, ratio 0.5: under, but the budget of the person's campaign is unknown: no raise. One campaign is counted.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 500,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 300,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 300,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "p",
+            "dailyMinor": null,
+            "ours": false,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 200,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "holds": true,
+            "vars": {
+              "state": "under",
+              "ratio": 0.5
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "_day",
+            "subjectId": "acc",
+            "outcome": "day",
+            "proposal": null,
+            "refresh": null,
+            "alarm": null,
+            "figures": {
+              "state": "under",
+              "ratio": 0.5,
+              "budget_unknown": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "DH-08",
+      "title": "more than 20 changes: pauses and cuts first",
+      "step": "TADPS08b",
+      "why": "A limit of 80,500: full daily budget 2,300, the present sum 13 x 100 + 2 x 500. Three wasteful groups of z (45,000 each) and five wasteful keywords of y (45,000 each) are paused: 8 changes; y-g1 as a whole has 30 leads for 225,000. The new smallest budget of the 13 small campaigns is 110 (they may get 120): 1,430, so y and z share 870: 435 each, cuts of 13 %. 12 places are left: the 2 cuts, then 10 raises by id, which the cuts pay for (100 of 130). 3 are left out. What runs then: 870 + 10 x 110 + 3 x 100 = 2,270.",
+      "input": {
+        "account": {
+          "limitMinor": 80500
+        },
+        "campaigns": [
+          {
+            "id": "c01",
+            "dailyMinor": 100,
+            "smallestMinor": 110
+          },
+          {
+            "id": "c02",
+            "dailyMinor": 100,
+            "smallestMinor": 110
+          },
+          {
+            "id": "c03",
+            "dailyMinor": 100,
+            "smallestMinor": 110
+          },
+          {
+            "id": "c04",
+            "dailyMinor": 100,
+            "smallestMinor": 110
+          },
+          {
+            "id": "c05",
+            "dailyMinor": 100,
+            "smallestMinor": 110
+          },
+          {
+            "id": "c06",
+            "dailyMinor": 100,
+            "smallestMinor": 110
+          },
+          {
+            "id": "c07",
+            "dailyMinor": 100,
+            "smallestMinor": 110
+          },
+          {
+            "id": "c08",
+            "dailyMinor": 100,
+            "smallestMinor": 110
+          },
+          {
+            "id": "c09",
+            "dailyMinor": 100,
+            "smallestMinor": 110
+          },
+          {
+            "id": "c10",
+            "dailyMinor": 100,
+            "smallestMinor": 110
+          },
+          {
+            "id": "c11",
+            "dailyMinor": 100,
+            "smallestMinor": 110
+          },
+          {
+            "id": "c12",
+            "dailyMinor": 100,
+            "smallestMinor": 110
+          },
+          {
+            "id": "c13",
+            "dailyMinor": 100,
+            "smallestMinor": 110
+          },
+          {
+            "id": "y",
+            "dailyMinor": 500,
+            "targetMinor": 10000,
+            "groups": [
+              {
+                "id": "y-g1",
+                "keywords": [
+                  {
+                    "id": "y-g1-k1",
+                    "figures": [
+                      {
+                        "from": "2026-05-12",
+                        "to": "2026-05-14",
+                        "spendMinor": 15000,
+                        "clicks": 30
+                      }
+                    ]
+                  },
+                  {
+                    "id": "y-g1-k2",
+                    "figures": [
+                      {
+                        "from": "2026-05-12",
+                        "to": "2026-05-14",
+                        "spendMinor": 15000,
+                        "clicks": 30
+                      }
+                    ]
+                  },
+                  {
+                    "id": "y-g1-k3",
+                    "figures": [
+                      {
+                        "from": "2026-05-12",
+                        "to": "2026-05-14",
+                        "spendMinor": 15000,
+                        "clicks": 30
+                      }
+                    ]
+                  },
+                  {
+                    "id": "y-g1-k4",
+                    "figures": [
+                      {
+                        "from": "2026-05-12",
+                        "to": "2026-05-14",
+                        "spendMinor": 15000,
+                        "clicks": 30
+                      }
+                    ]
+                  },
+                  {
+                    "id": "y-g1-k5",
+                    "figures": [
+                      {
+                        "from": "2026-05-12",
+                        "to": "2026-05-14",
+                        "spendMinor": 15000,
+                        "clicks": 30
+                      }
+                    ]
+                  },
+                  {
+                    "id": "y-g1-k6",
+                    "figures": [
+                      {
+                        "from": "2026-05-12",
+                        "to": "2026-05-14",
+                        "leads": 10
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "z",
+            "dailyMinor": 500,
+            "targetMinor": 10000,
+            "groups": [
+              {
+                "id": "z-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "z-g2",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "z-g3",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "z-g4"
+              }
+            ]
+          }
+        ]
+      },
+      "total": 2300,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "z-g1",
+            "holds": true,
+            "vars": {}
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "y-g1",
+            "holds": false,
+            "vars": {
+              "spendMinor": 225000,
+              "leads": 30
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "y-g1-k1",
+            "holds": true,
+            "vars": {}
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "y-g1-k6",
+            "holds": false,
+            "vars": {}
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "holds": null,
+            "vars": {}
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "_day",
+            "subjectId": "acc",
+            "outcome": "day",
+            "proposal": null,
+            "refresh": null,
+            "alarm": null,
+            "figures": {
+              "total": 2300,
+              "left_out": 3,
+              "change": 20
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "z-g1",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "z-g1"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "z-g2",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "z-g2"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "z-g3",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "z-g3"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "y-g1-k1",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "keyword",
+              "objectId": "y-g1-k1"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "y-g1-k2",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "keyword",
+              "objectId": "y-g1-k2"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "y-g1-k3",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "keyword",
+              "objectId": "y-g1-k3"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "y-g1-k4",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "keyword",
+              "objectId": "y-g1-k4"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "y-g1-k5",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "keyword",
+              "objectId": "y-g1-k5"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "y",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "y",
+              "fromMinor": 500,
+              "toMinor": 435
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "z",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "z",
+              "fromMinor": 500,
+              "toMinor": 435
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c01",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c01",
+              "fromMinor": 100,
+              "toMinor": 110
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c02",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c02",
+              "fromMinor": 100,
+              "toMinor": 110
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c03",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c03",
+              "fromMinor": 100,
+              "toMinor": 110
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c04",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c04",
+              "fromMinor": 100,
+              "toMinor": 110
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c05",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c05",
+              "fromMinor": 100,
+              "toMinor": 110
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c06",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c06",
+              "fromMinor": 100,
+              "toMinor": 110
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c07",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c07",
+              "fromMinor": 100,
+              "toMinor": 110
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c08",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c08",
+              "fromMinor": 100,
+              "toMinor": 110
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c09",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c09",
+              "fromMinor": 100,
+              "toMinor": 110
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c10",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c10",
+              "fromMinor": 100,
+              "toMinor": 110
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DH-09",
+      "title": "a Monday on which every rule has something to say",
+      "step": "TADPS08b",
+      "why": "15 November is day 15 of 30, the window 19 October to 15 November. Spent in the month 15 x 1,700 = 25,500 of 30,000: ratio 0.85, on course, T = 1,700. Both plans want a lead for 2,000 (x 1.5 = 3,000). c1-g1: 28 x 400 = 11,200 without a lead, 3.733333 expected, P = 0.023913: paused, c1-g2 stays. c2-g1-k1: the same, paused, k2 stays; its group has 28 leads. Split as in DB-26: c1 1,020, c2 680. The word: 10,000 / 3,000 = 3.333333, P = 0.035674: blocked. The ad: 0.05 before, 0.02 in the last 7 days: tired. The account counts 9 leads on 15 November and 3 on the days before: 6 above the median, more than half of it: high. Pauses and cuts, raises, words, the rest.",
+      "input": {
+        "day": "2026-11-16",
+        "account": {
+          "figures": [
+            {
+              "from": "2026-10-19",
+              "to": "2026-11-14",
+              "spendMinor": 1700,
+              "clicks": 100,
+              "leads": 3
+            },
+            {
+              "from": "2026-11-15",
+              "to": "2026-11-15",
+              "spendMinor": 1700,
+              "clicks": 100,
+              "leads": 9
+            }
+          ]
+        },
+        "campaigns": [
+          {
+            "id": "c1",
+            "dailyMinor": 850,
+            "targetMinor": 2000,
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-10-19",
+                    "to": "2026-11-15",
+                    "spendMinor": 400,
+                    "clicks": 20
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2",
+                "figures": [
+                  {
+                    "from": "2026-10-19",
+                    "to": "2026-11-15",
+                    "spendMinor": 450,
+                    "clicks": 30,
+                    "leads": 2
+                  }
+                ],
+                "ads": [
+                  {
+                    "id": "c1-g2-a1",
+                    "figures": [
+                      {
+                        "from": "2026-10-19",
+                        "to": "2026-11-08",
+                        "impressions": 500,
+                        "clicks": 25
+                      },
+                      {
+                        "from": "2026-11-09",
+                        "to": "2026-11-15",
+                        "impressions": 500,
+                        "clicks": 10
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "dailyMinor": 850,
+            "targetMinor": 2000,
+            "groups": [
+              {
+                "id": "c2-g1",
+                "keywords": [
+                  {
+                    "id": "c2-g1-k1",
+                    "figures": [
+                      {
+                        "from": "2026-10-19",
+                        "to": "2026-11-15",
+                        "spendMinor": 400,
+                        "clicks": 20
+                      }
+                    ]
+                  },
+                  {
+                    "id": "c2-g1-k2",
+                    "figures": [
+                      {
+                        "from": "2026-10-19",
+                        "to": "2026-11-15",
+                        "spendMinor": 450,
+                        "clicks": 30,
+                        "leads": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "terms": {
+          "rows": [
+            {
+              "campaignId": "c2",
+              "text": "free shoes",
+              "spendMinor": 10000,
+              "clicks": 40
+            }
+          ]
+        }
+      },
+      "total": 1700,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "holds": true,
+            "vars": {
+              "probability": 0.023913,
+              "expected": 3.733333,
+              "spendMinor": 11200
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c2-g1",
+            "holds": false,
+            "vars": {
+              "leads": 28
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c2-g1-k1",
+            "holds": true,
+            "vars": {}
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "holds": false,
+            "vars": {
+              "state": "on_course",
+              "ratio": 0.85,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          },
+          {
+            "policyKey": "refresh_tired_ad",
+            "subjectId": "c1-g2-a1",
+            "holds": true,
+            "vars": {
+              "recentRate": 0.02,
+              "beforeRate": 0.05
+            }
+          },
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "leads",
+            "holds": true,
+            "vars": {
+              "value": 9,
+              "median": 3
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "_day",
+            "subjectId": "acc",
+            "outcome": "day",
+            "proposal": null,
+            "refresh": null,
+            "alarm": null,
+            "figures": {
+              "through": "2026-11-15",
+              "now": "2026-11-16T06:00:00.000Z",
+              "state": "on_course",
+              "ratio": 0.85,
+              "total": 1700,
+              "change": 5,
+              "no_writer": 1,
+              "noted": 1
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c1-g1"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c2-g1-k1",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "keyword",
+              "objectId": "c2-g1-k1"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "c2",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c2",
+              "fromMinor": 850,
+              "toMinor": 680
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "c1",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c1",
+              "fromMinor": 850,
+              "toMinor": 1020
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "block_wasteful_terms",
+            "subjectId": "f54502983667828f2349ab7816b3edba",
+            "outcome": "change",
+            "proposal": {
+              "do": "block_term",
+              "campaignId": "c2",
+              "text": "free shoes"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "refresh_tired_ad",
+            "subjectId": "c1-g2-a1",
+            "outcome": "no_writer",
+            "proposal": null,
+            "refresh": {
+              "planId": "plan",
+              "campaignKey": "c1",
+              "adGroupKey": "c1-g2",
+              "adKey": "c1-g2-a1"
+            },
+            "alarm": null
+          },
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "leads",
+            "outcome": "noted",
+            "proposal": null,
+            "refresh": null,
+            "alarm": "rule_note",
+            "figures": {
+              "metric": "leads",
+              "value": 9,
+              "median": 3,
+              "score": 3.5,
+              "state": "high"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

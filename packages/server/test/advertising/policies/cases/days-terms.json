@@ -1,0 +1,584 @@
+{
+  "cases": [
+    {
+      "id": "DT-01",
+      "title": "a word that cost 45,000 without a lead",
+      "step": "TADPS11a",
+      "why": "Monday, 1 June: the last settled day is in May, so pacing has no finding, and one campaign is no split. 45,000 / (10,000 x 1.5) = 3 leads expected, P(0) = e^-3 = 0.049787, below 0.05. The subject is the first 32 hex characters of the SHA-256 of \"c1\", a line break and the word. The other word has a lead: 3 expected, P(0 or 1) = 0.199148.",
+      "input": {
+        "day": "2026-06-01",
+        "terms": {
+          "rows": [
+            {
+              "text": "free shoes",
+              "spendMinor": 45000,
+              "clicks": 90
+            },
+            {
+              "text": "buy shoes",
+              "spendMinor": 45000,
+              "clicks": 90,
+              "leads": 1
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [],
+        "decisions": [
+          {
+            "policyKey": "block_wasteful_terms",
+            "subjectId": "559347edbabb3ebd84e2f87439e88d45",
+            "outcome": "change",
+            "proposal": {
+              "do": "block_term",
+              "campaignId": "c1",
+              "text": "free shoes"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DT-02",
+      "title": "one word written in three ways",
+      "step": "TADPS11a",
+      "why": "The rows are added up before anything is asked: 3 x 15,000 = 45,000 without a lead, P = 0.049787. Each row alone: 1 expected, P = 0.367879. The text of the block is in small letters, with single spaces.",
+      "input": {
+        "day": "2026-06-01",
+        "terms": {
+          "rows": [
+            {
+              "text": "Free Shoes",
+              "spendMinor": 15000
+            },
+            {
+              "text": "  free   shoes ",
+              "spendMinor": 15000
+            },
+            {
+              "text": "FREE SHOES",
+              "spendMinor": 15000
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [],
+        "decisions": [
+          {
+            "policyKey": "block_wasteful_terms",
+            "subjectId": "559347edbabb3ebd84e2f87439e88d45",
+            "outcome": "change",
+            "proposal": {
+              "do": "block_term",
+              "campaignId": "c1",
+              "text": "free shoes"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DT-03",
+      "title": "two tenths of a lead in one of three rows",
+      "step": "TADPS11a",
+      "why": "45,000 in all, 0.2 leads: whole leads count for the probability, so it is 0.049787 and `wasteful` is true. But `leads` is not 0: not blocked.",
+      "input": {
+        "day": "2026-06-01",
+        "terms": {
+          "rows": [
+            {
+              "text": "free shoes",
+              "spendMinor": 20000
+            },
+            {
+              "text": "free shoes",
+              "spendMinor": 20000
+            },
+            {
+              "text": "free shoes",
+              "spendMinor": 5000,
+              "leads": 0.2
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DT-04",
+      "title": "the smallest spending of a word: 2,000, and 1,999",
+      "step": "TADPS11a",
+      "why": "The plan wants a lead for 400. 2,000 / 600 = 3.333333 expected, P = 0.035674. 1,999: 0.035733, but too little was spent.",
+      "input": {
+        "day": "2026-06-01",
+        "campaigns": [
+          {
+            "id": "c1",
+            "targetMinor": 400
+          }
+        ],
+        "terms": {
+          "rows": [
+            {
+              "text": "free shoes",
+              "spendMinor": 2000
+            },
+            {
+              "text": "cheap shoes",
+              "spendMinor": 1999
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [],
+        "decisions": [
+          {
+            "policyKey": "block_wasteful_terms",
+            "subjectId": "559347edbabb3ebd84e2f87439e88d45",
+            "outcome": "change",
+            "proposal": {
+              "do": "block_term",
+              "campaignId": "c1",
+              "text": "free shoes"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DT-05",
+      "title": "a list that did not reach its end",
+      "step": "TADPS11a",
+      "why": "A lead of the word may stand in the part that was not read: nothing is blocked. One row for the account.",
+      "input": {
+        "day": "2026-06-01",
+        "terms": {
+          "rows": [
+            {
+              "text": "free shoes",
+              "spendMinor": 60000
+            }
+          ],
+          "complete": false
+        }
+      },
+      "expect": {
+        "findings": [],
+        "decisions": [
+          {
+            "policyKey": "block_wasteful_terms",
+            "subjectId": "acc",
+            "outcome": "list_incomplete",
+            "proposal": null,
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DT-06",
+      "title": "a word that is a keyword of one campaign and not of the other",
+      "step": "TADPS11a",
+      "why": "c1 has the keyword \"Free Shoes\", paused: a campaign never shuts out its own keyword, whatever its status. In c2 it is no keyword: blocked there. Each campaign is judged by its own rows, 45,000 each. Without figures the split of the two campaigns keeps their proportions.",
+      "input": {
+        "day": "2026-06-01",
+        "campaigns": [
+          {
+            "id": "c1",
+            "dailyMinor": 500,
+            "groups": [
+              {
+                "id": "c1-g1",
+                "keywords": [
+                  {
+                    "id": "c1-g1-k1"
+                  },
+                  {
+                    "id": "c1-g1-k2",
+                    "active": false,
+                    "text": "Free Shoes"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "dailyMinor": 500
+          }
+        ],
+        "terms": {
+          "rows": [
+            {
+              "text": "free shoes",
+              "spendMinor": 45000
+            },
+            {
+              "campaignId": "c2",
+              "text": "free shoes",
+              "spendMinor": 45000
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [],
+        "decisions": [
+          {
+            "policyKey": "block_wasteful_terms",
+            "subjectId": "f54502983667828f2349ab7816b3edba",
+            "outcome": "change",
+            "proposal": {
+              "do": "block_term",
+              "campaignId": "c2",
+              "text": "free shoes"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DT-07",
+      "title": "a brand of the tenant, and a word that only holds its letters",
+      "step": "TADPS11a",
+      "why": "\"alpen shoes\" holds the brand as a whole word: not blocked. \"alpenglow lamp\" does not. Both cost 45,000 without a lead.",
+      "input": {
+        "day": "2026-06-01",
+        "terms": {
+          "rows": [
+            {
+              "text": "alpen shoes",
+              "spendMinor": 45000
+            },
+            {
+              "text": "alpenglow lamp",
+              "spendMinor": 45000
+            }
+          ],
+          "brands": ["Alpen"]
+        }
+      },
+      "expect": {
+        "findings": [],
+        "decisions": [
+          {
+            "policyKey": "block_wasteful_terms",
+            "subjectId": "5445252c032efababe163796d863c056",
+            "outcome": "change",
+            "proposal": {
+              "do": "block_term",
+              "campaignId": "c1",
+              "text": "alpenglow lamp"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DT-08",
+      "title": "the 200th word of a campaign, and the 201st",
+      "step": "TADPS11a",
+      "why": "199 are blocked. \"free shoes\" (60,000, P = 0.018316) goes first and is the 200th. \"cheap shoes\" (45,000, 0.049787) would be the 201st: outcome `full`, once for the campaign.",
+      "input": {
+        "day": "2026-06-01",
+        "campaigns": [
+          {
+            "id": "c1",
+            "blockedTerms": 199
+          }
+        ],
+        "terms": {
+          "rows": [
+            {
+              "text": "free shoes",
+              "spendMinor": 60000
+            },
+            {
+              "text": "cheap shoes",
+              "spendMinor": 45000
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [],
+        "decisions": [
+          {
+            "policyKey": "block_wasteful_terms",
+            "subjectId": "559347edbabb3ebd84e2f87439e88d45",
+            "outcome": "change",
+            "proposal": {
+              "do": "block_term",
+              "campaignId": "c1",
+              "text": "free shoes"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "block_wasteful_terms",
+            "subjectId": "c1",
+            "outcome": "full",
+            "proposal": null,
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DT-09",
+      "title": "seven wasteful words, five a day",
+      "step": "TADPS11a",
+      "why": "The least probable first: 60,000 (P = 0.018316), 57,000 (0.022371), 54,000 (0.027324), 51,000 (0.033373); then two of 48,000 (0.040762) for one place: \"free boots\" (729e...) stands before \"free socks\" (beba...) by subject. 45,000 comes later. The rows stand in the order of the subjects.",
+      "input": {
+        "day": "2026-06-01",
+        "terms": {
+          "rows": [
+            {
+              "text": "free socks",
+              "spendMinor": 48000
+            },
+            {
+              "text": "free boots",
+              "spendMinor": 48000
+            },
+            {
+              "text": "free hats",
+              "spendMinor": 45000
+            },
+            {
+              "text": "free coats",
+              "spendMinor": 51000
+            },
+            {
+              "text": "free gloves",
+              "spendMinor": 54000
+            },
+            {
+              "text": "free scarves",
+              "spendMinor": 57000
+            },
+            {
+              "text": "free shoes",
+              "spendMinor": 60000
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [],
+        "decisions": [
+          {
+            "policyKey": "block_wasteful_terms",
+            "subjectId": "559347edbabb3ebd84e2f87439e88d45",
+            "outcome": "change",
+            "proposal": {
+              "do": "block_term",
+              "campaignId": "c1",
+              "text": "free shoes"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "block_wasteful_terms",
+            "subjectId": "7231138fd3493b459b614a8741fccaa2",
+            "outcome": "change",
+            "proposal": {
+              "do": "block_term",
+              "campaignId": "c1",
+              "text": "free gloves"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "block_wasteful_terms",
+            "subjectId": "729e9416d16e4267e9d3d7005a36de0f",
+            "outcome": "change",
+            "proposal": {
+              "do": "block_term",
+              "campaignId": "c1",
+              "text": "free boots"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "block_wasteful_terms",
+            "subjectId": "c9417365be2a39cb2a196c50375ce4ba",
+            "outcome": "change",
+            "proposal": {
+              "do": "block_term",
+              "campaignId": "c1",
+              "text": "free scarves"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "block_wasteful_terms",
+            "subjectId": "d2cc2a0b86307929f1d29dc2830e71c3",
+            "outcome": "change",
+            "proposal": {
+              "do": "block_term",
+              "campaignId": "c1",
+              "text": "free coats"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DT-10",
+      "title": "a word of ten words, and one of eleven",
+      "step": "TADPS11a",
+      "why": "Both cost 45,000 without a lead. At most 10 words.",
+      "input": {
+        "day": "2026-06-01",
+        "terms": {
+          "rows": [
+            {
+              "text": "a b c d e f g h i j",
+              "spendMinor": 45000
+            },
+            {
+              "text": "a b c d e f g h i j k",
+              "spendMinor": 45000
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [],
+        "decisions": [
+          {
+            "policyKey": "block_wasteful_terms",
+            "subjectId": "ea24b237af956dbc3910bf6970716ab9",
+            "outcome": "change",
+            "proposal": {
+              "do": "block_term",
+              "campaignId": "c1",
+              "text": "a b c d e f g h i j"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DT-11",
+      "title": "campaigns that are not to be touched",
+      "step": "TADPS11a",
+      "why": "Each word cost 45,000 without a lead. c1 belongs to a person, c2 has an open change, c3 is paused, c4 began 6 days ago (26 May), c5 exactly 7 (25 May): only c5. The youngest age of the rule, 7 days, holds for the campaign, because a word has no age of its own. 4 x 300 run, below 1,714; c5 alone can be judged, which is no split.",
+      "input": {
+        "day": "2026-06-01",
+        "campaigns": [
+          {
+            "dailyMinor": 300,
+            "id": "c1",
+            "ours": false
+          },
+          {
+            "dailyMinor": 300,
+            "id": "c2",
+            "openChange": true
+          },
+          {
+            "dailyMinor": 300,
+            "id": "c3",
+            "active": false
+          },
+          {
+            "dailyMinor": 300,
+            "id": "c4",
+            "since": "2026-05-26"
+          },
+          {
+            "dailyMinor": 300,
+            "id": "c5",
+            "since": "2026-05-25"
+          }
+        ],
+        "terms": {
+          "rows": [
+            {
+              "campaignId": "c1",
+              "text": "free shoes",
+              "spendMinor": 45000
+            },
+            {
+              "campaignId": "c2",
+              "text": "free shoes",
+              "spendMinor": 45000
+            },
+            {
+              "campaignId": "c3",
+              "text": "free shoes",
+              "spendMinor": 45000
+            },
+            {
+              "campaignId": "c4",
+              "text": "free shoes",
+              "spendMinor": 45000
+            },
+            {
+              "campaignId": "c5",
+              "text": "free shoes",
+              "spendMinor": 45000
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [],
+        "decisions": [
+          {
+            "policyKey": "block_wasteful_terms",
+            "subjectId": "a9672971fd7c0f47ec63c53fac00acb3",
+            "outcome": "change",
+            "proposal": {
+              "do": "block_term",
+              "campaignId": "c5",
+              "text": "free shoes"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DT-12",
+      "title": "a Tuesday",
+      "step": "TADPS11a",
+      "why": "Words are read and judged on Mondays only: `terms` is null, and there is no row.",
+      "input": {},
+      "expect": {
+        "findings": [],
+        "decisions": []
+      }
+    }
+  ]
+}

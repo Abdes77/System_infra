@@ -1,0 +1,4120 @@
+{
+  "cases": [
+    {
+      "id": "DB-01",
+      "title": "on course: nothing changes",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 15 x (900 + 810) = 25,650, ratio 0.855, not below 0.85. T = the present sum 1,714, which is the full daily budget 1,714.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 900,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 900,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 814,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 810,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1714,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "state": "on_course",
+              "ratio": 0.855,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DB-02",
+      "title": "under: both rise by the largest step",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 15 x 1,000 = 15,000, ratio 0.5: under. To finish: 45,000 / 15 = 3,000 a day. T = the higher of 1,000 and 3,000, at most 1,714. 1,000 ran 48 hours ago, so ours may reach 1,200. 600 and 400 in proportion: 720 and 480, each exactly 1.2 times.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 600,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 600,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 400,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 400,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1200,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "under",
+              "ratio": 0.5,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 600,
+              "toMinor": 720
+            },
+            "refresh": null,
+            "alarm": null,
+            "figures": {
+              "state": "under",
+              "ratio": 0.5,
+              "total": 1714,
+              "before": 600,
+              "after": 720
+            }
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 400,
+              "toMinor": 480
+            },
+            "refresh": null,
+            "alarm": null,
+            "figures": {
+              "state": "under",
+              "ratio": 0.5,
+              "total": 1714,
+              "before": 400,
+              "after": 480
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-03",
+      "title": "exactly 0.85 is on course",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 15 x 1,700 = 25,500, ratio 0.85, not below it.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 1000,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 1000,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 700,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 700,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1700,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "state": "on_course",
+              "ratio": 0.85,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DB-04",
+      "title": "over: both are cut in proportion",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 15 x 2,600 = 39,000, ratio 1.3: over. Left 21,000 / 15 = 1,400 a day. T = the lower of 1,600 and 1,400. 1,000 x 1,400 / 1,600 = 875, 600 x 0.875 = 525.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 1000,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 1600,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 600,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 1000,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1400,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "over",
+              "ratio": 1.3,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 1000,
+              "toMinor": 875
+            },
+            "refresh": null,
+            "alarm": null,
+            "figures": {
+              "state": "over",
+              "ratio": 1.3,
+              "total": 1400,
+              "before": 1000,
+              "after": 875
+            }
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 600,
+              "toMinor": 525
+            },
+            "refresh": null,
+            "alarm": null,
+            "figures": {
+              "state": "over",
+              "ratio": 1.3,
+              "total": 1400,
+              "before": 600,
+              "after": 525
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-05",
+      "title": "exactly 1.1 is on course",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 15 x 2,200 = 33,000, ratio 1.1, not above it. 1,700 stays.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 1000,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 1200,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 700,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 1000,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1700,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "state": "on_course",
+              "ratio": 1.1,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DB-06",
+      "title": "over: a cut of less than 5 % is made",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 15 x 2,400 = 36,000, ratio 1.2: over. Left 24,000 / 15 = 1,600. 1,000 x 1,600 / 1,640 = 975.61, 640 x 1,600 / 1,640 = 624.39: 975 + 624 = 1,599, the unit left goes to the larger remainder, a. The cuts are 2.4 % and 2.5 %.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 1000,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 1400,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 640,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 1000,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1600,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "over",
+              "ratio": 1.2,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 1000,
+              "toMinor": 976
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 640,
+              "toMinor": 624
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-07",
+      "title": "a raise of 4.9 % is not made",
+      "step": "TADPS09",
+      "why": "A limit of 58,800: full daily budget 1,680, expected 29,400. Spent 15 x 1,400 = 21,000, ratio 0.714286: under. To finish 37,800 / 15 = 2,520, so T = 1,680. 1,680 - 1,601 = 79, 79 / 1,601 = 4.93 %.",
+      "input": {
+        "day": "2026-06-16",
+        "account": {
+          "limitMinor": 58800
+        },
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 1601,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 1400,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1680,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "under",
+              "ratio": 0.714286,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "campaigns": 1
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DB-08",
+      "title": "a raise of exactly 5 % is made",
+      "step": "TADPS09",
+      "why": "As before, with 1,600: 1,680 - 1,600 = 80, 80 / 1,600 = 5 %. The step (1,920) and the account (1,920) allow it.",
+      "input": {
+        "day": "2026-06-16",
+        "account": {
+          "limitMinor": 58800
+        },
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 1600,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 1400,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1680,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "under",
+              "ratio": 0.714286,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "campaigns": 1
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 1600,
+              "toMinor": 1680
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-09",
+      "title": "the 2nd of a month, and the limit fell from 60,000 to 20,000",
+      "step": "TADPS09",
+      "why": "1 July is day 1, below 3: pacing has no finding. The full daily budget of 20,000 is 571 and T is never above it. 1,000 x 571 / 1,700 = 335.88, 700 x 571 / 1,700 = 235.12: 335 + 235 = 570, the unit left goes to a. Cuts are not bounded by the pace.",
+      "input": {
+        "day": "2026-07-02",
+        "account": {
+          "limitMinor": 20000
+        },
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 1000,
+            "figures": [
+              {
+                "from": "2026-06-04",
+                "to": "2026-07-01",
+                "spendMinor": 1000,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 700,
+            "figures": [
+              {
+                "from": "2026-06-04",
+                "to": "2026-07-01",
+                "spendMinor": 700,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 571,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 1000,
+              "toMinor": 336
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 700,
+              "toMinor": 235
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-10",
+      "title": "a limit that fell a little: the cut is below 5 % and is made all the same",
+      "step": "TADPS09",
+      "why": "A limit of 58,800: full daily budget 1,680, expected 29,400. Spent 15 x 1,700 = 25,500, ratio 0.867347: on course. T = 1,680, below the present 1,714. The cut is 34, 2 %. Without it the sum would stay above the full daily budget, and there is no raise that could be lowered: \"a lower limit is followed the next day\".",
+      "input": {
+        "day": "2026-06-16",
+        "account": {
+          "limitMinor": 58800
+        },
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 1714,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 1700,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1680,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "state": "on_course",
+              "ratio": 0.867347,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "campaigns": 1
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 1714,
+              "toMinor": 1680
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-11",
+      "title": "a campaign of a person comes off the total first",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 15 x 2,600 = 39,000, ratio 1.3: over, 1,400 a day left. T = the lower of 2,000 and 1,400. The person's 1,000 are locked, 400 are left for ours: 200 each.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 700,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 700,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "p",
+            "dailyMinor": 1000,
+            "ours": false,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 1200,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1400,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "over",
+              "ratio": 1.3,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 500,
+              "toMinor": 200
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 500,
+              "toMinor": 200
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-12",
+      "title": "a campaign of 6 days and one with an open change are locked",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. b spent 15 x 2,600 = 39,000 before its budget fell, ratio 1.3: over. T = 1,400. a (10 to 16 June: 6 days) and b (open change) keep 600 + 500 = 1,100; c (9 to 16 June: 7 days) gets the 300 that are left. Only c can be judged: 1 campaign.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 600,
+            "since": "2026-06-10"
+          },
+          {
+            "id": "b",
+            "dailyMinor": 500,
+            "openChange": true,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 2600,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "dailyMinor": 600,
+            "since": "2026-06-09"
+          }
+        ]
+      },
+      "total": 1400,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "over",
+              "ratio": 1.3,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "campaigns": 1
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c",
+              "fromMinor": 600,
+              "toMinor": 300
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-13",
+      "title": "a campaign of a person takes everything",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 15 x 2,600 = 39,000, ratio 1.3: over, 1,400 a day left. The person's 1,500 alone are more, nothing is left for ours. The smallest budgets (100 each) do not fit: the weakest, b (0 leads for 5,600; a 28 leads for 8,400), is paused. a is the last one this step may touch: it stays, at its smallest budget, and staff are told. What may run: 1,500 + 100.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 300,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 300,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 200,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 200,
+                "clicks": 50
+              }
+            ]
+          },
+          {
+            "id": "p",
+            "dailyMinor": 1500,
+            "ours": false,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 2100,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1600,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "over",
+              "ratio": 1.3,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 300,
+              "toMinor": 100
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "campaign",
+              "objectId": "b"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "outcome": "noted",
+            "proposal": null,
+            "refresh": null,
+            "alarm": "rule_note"
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-14",
+      "title": "the smallest budgets do not fit: the weakest is paused, and the rest fits exactly",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 15 x 3,500 = 52,500, ratio 1.75: over. Left 7,500 / 15 = 500. Three smallest budgets of 250 are 750. Leads per spending in 28 days: a 4 / 1,200, b 3 / 1,200, c 2 / 1,100: c is the weakest. 2 x 250 = 500 is exactly T, so nobody else is paused and no alarm is raised. 400 and 400 in proportion: 250 each.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 400,
+            "smallestMinor": 250,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 1200,
+                "clicks": 50,
+                "leads": 4
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 400,
+            "smallestMinor": 250,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 1200,
+                "clicks": 50,
+                "leads": 3
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "dailyMinor": 400,
+            "smallestMinor": 250,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 1100,
+                "clicks": 50,
+                "leads": 2
+              }
+            ]
+          }
+        ]
+      },
+      "total": 500,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "over",
+              "ratio": 1.75,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 3
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 400,
+              "toMinor": 250
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 400,
+              "toMinor": 250
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "campaign",
+              "objectId": "c"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-15",
+      "title": "the last campaign",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 15 x 3,950 = 59,250, ratio 1.975: over. Left 750 / 15 = 50, below the smallest budget of 100. The last campaign is never paused: it gets 100, and staff are told.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 400,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 3950,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 100,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "over",
+              "ratio": 1.975,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "campaigns": 1
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 400,
+              "toMinor": 100
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "outcome": "noted",
+            "proposal": null,
+            "refresh": null,
+            "alarm": "rule_note"
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-16",
+      "title": "a limit of 0",
+      "step": "TADPS09",
+      "why": "A limit of 0 is on course when nothing was spent, never under: ratio 0 + 1 = 1. The full daily budget is 0, so T = 0. Neither smallest budget fits. Both had 13 leads for 3,900 in the window (19 to 31 May): a tie, a goes by id. b is the last one: 100, and staff are told.",
+      "input": {
+        "day": "2026-06-16",
+        "account": {
+          "limitMinor": 0
+        },
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 300,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-05-31",
+                "spendMinor": 300,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 300,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-05-31",
+                "spendMinor": 300,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 100,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "state": "on_course",
+              "ratio": 1,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "campaign",
+              "objectId": "a"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 300,
+              "toMinor": 100
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "outcome": "noted",
+            "proposal": null,
+            "refresh": null,
+            "alarm": "rule_note"
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-17",
+      "title": "a new rate lifts the smallest budget above what the campaign may get",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 15 x 600 = 9,000, ratio 0.3: under, T = 1,714, ours at most 1.2 x 600 = 720. a: the smallest budget is 130, the most it may get 100 x 1.2 = 120: from 120 to 120, never an empty range. 120 is below what the platform takes, so it is not asked for; a stays at 100. b: 600.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 100,
+            "smallestMinor": 130,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 100,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 500,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 720,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "under",
+              "ratio": 0.3,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 500,
+              "toMinor": 600
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-18",
+      "title": "a new rate lifts the smallest budget within reach, on course",
+      "step": "TADPS09",
+      "why": "A limit of 10,500: full daily budget 300, expected 5,250. Spent 15 x 300 = 4,500, ratio 0.857143: on course. T = 300. a must have 115 (it may get 120), b pays: 185. The cut is 7.5 %, the raise 15 %. Cuts stand before raises.",
+      "input": {
+        "day": "2026-06-16",
+        "account": {
+          "limitMinor": 10500
+        },
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 100,
+            "smallestMinor": 115,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 100,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 200,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 200,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 300,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "state": "on_course",
+              "ratio": 0.857143,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 200,
+              "toMinor": 185
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 100,
+              "toMinor": 115
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-19",
+      "title": "a cut that is too small to be made, so the raise it would pay for is not made",
+      "step": "TADPS09",
+      "why": "A limit of 17,500: full daily budget 500, expected 8,750. Spent 15 x 500 = 7,500, ratio 0.857143: on course. T = 500. a should get 115, b 385. The cut is 15 / 400 = 3.75 %: not made. Then 115 + 400 = 515 is 15 above T: the raise is lowered by 15, to nothing.",
+      "input": {
+        "day": "2026-06-16",
+        "account": {
+          "limitMinor": 17500
+        },
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 100,
+            "smallestMinor": 115,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 100,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 400,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 400,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 500,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "state": "on_course",
+              "ratio": 0.857143,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DB-20",
+      "title": "a start that waits and fits in 48 hours goes before the raises",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 15 x 1,100 = 16,500, ratio 0.55: under, T = 1,714. 48 hours ago 1,000 ran: ours may reach 1,200 now. c needs 1,100 + 200 = 1,300: not now, but 48 hours after the last entry 1,100 x 1.2 = 1,320 is allowed. It holds its 200: 1,200 - 200 = 1,000 is below what runs, so nothing is raised.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 600,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 600,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 500,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "dailyMinor": 200,
+            "active": false,
+            "startWaits": true
+          }
+        ],
+        "sums": [
+          {
+            "at": "2026-06-06T06:00:00.000Z",
+            "minor": 1000
+          },
+          {
+            "at": "2026-06-15T18:00:00.000Z",
+            "minor": 1100
+          }
+        ]
+      },
+      "total": 1100,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "under",
+              "ratio": 0.55,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DB-21",
+      "title": "a start that never fits holds back nothing",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. As before, but c needs 1,100 + 300 = 1,400: neither now (1,200) nor 48 hours after the last entry (1,320). The raises go first: 600 x 1,200 / 1,100 = 654.55, 500 x 1,200 / 1,100 = 545.45; the unit left goes to a. 9.2 % and 9 %.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 600,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 600,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 500,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "dailyMinor": 300,
+            "active": false,
+            "startWaits": true
+          }
+        ],
+        "sums": [
+          {
+            "at": "2026-06-06T06:00:00.000Z",
+            "minor": 1000
+          },
+          {
+            "at": "2026-06-15T18:00:00.000Z",
+            "minor": 1100
+          }
+        ]
+      },
+      "total": 1200,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "under",
+              "ratio": 0.55,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 600,
+              "toMinor": 655
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 500,
+              "toMinor": 545
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-22",
+      "title": "what `keep_course` paused starts again, the strongest first",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 15 x 600 + 5 x 200 = 10,000, ratio 0.333333: under. To finish 50,000 / 15 = 3,333, T = 1,714. 600 ran 48 hours ago: ours may reach 720. d (18 leads for 1,800) is stronger than c (0 leads): 600 + 100 = 700 fits, d starts with the budget it had. c: 800 does not fit, and by waiting neither: it holds no room. 20 are left for a: 20 / 600 = 3.3 %, no raise.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 600,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 600,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "dailyMinor": 100,
+            "active": false,
+            "pausedByCourse": true,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-05",
+                "spendMinor": 100,
+                "clicks": 10
+              }
+            ]
+          },
+          {
+            "id": "d",
+            "dailyMinor": 100,
+            "active": false,
+            "pausedByCourse": true,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-05",
+                "spendMinor": 100,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          }
+        ],
+        "sums": [
+          {
+            "at": "2026-06-01T06:00:00.000Z",
+            "minor": 800
+          },
+          {
+            "at": "2026-06-06T06:00:00.000Z",
+            "minor": 600
+          }
+        ]
+      },
+      "total": 720,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "under",
+              "ratio": 0.333333,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "campaigns": 1
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "d",
+            "outcome": "change",
+            "proposal": {
+              "do": "start",
+              "campaignId": "d"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-23",
+      "title": "on course there is no room for a start",
+      "step": "TADPS09",
+      "why": "A limit of 21,000: full daily budget 600, expected 10,500. Spent 15 x 600 = 9,000, ratio 0.857143: on course. T is the present sum, 600: 700 is above it.",
+      "input": {
+        "day": "2026-06-16",
+        "account": {
+          "limitMinor": 21000
+        },
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 600,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 600,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "dailyMinor": 100,
+            "active": false,
+            "pausedByCourse": true
+          }
+        ]
+      },
+      "total": 600,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "state": "on_course",
+              "ratio": 0.857143,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "campaigns": 1
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DB-24",
+      "title": "a start on a Monday carries `keep_course`, the budgets `move_budget`",
+      "step": "TADPS09",
+      "why": "15 November is day 15 of 30. Spent 15 x 1,000 + 5 x 100 = 15,500, ratio 0.516667: under. To finish 44,500 / 15 = 2,966, T = 1,714. 1,000 ran, ours may reach 1,200. c (100) fits and takes its room first: 1,100 are left, 550 each. Then the split of 1,100: Leads per click, smoothed: 84 leads / 2,800 clicks = 0.03; a (56 + 50 x 0.03) / (1,400 + 50) = 0.039655, b (28 + 1.5) / 1,450 = 0.020345. Clicks per unit are equal, so the shares are 0.661 and 0.339. a at most 600 (1.2 x 500), so b gets 500, what it has.",
+      "input": {
+        "day": "2026-11-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-10-19",
+                "to": "2026-11-15",
+                "spendMinor": 500,
+                "clicks": 50,
+                "leads": 2
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-10-19",
+                "to": "2026-11-15",
+                "spendMinor": 500,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "dailyMinor": 100,
+            "active": false,
+            "pausedByCourse": true,
+            "figures": [
+              {
+                "from": "2026-10-19",
+                "to": "2026-11-05",
+                "spendMinor": 100,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1200,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "under",
+              "ratio": 0.516667,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c",
+            "outcome": "change",
+            "proposal": {
+              "do": "start",
+              "campaignId": "c"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 500,
+              "toMinor": 600
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-25",
+      "title": "a campaign that line 5 pauses on a Monday carries `keep_course`",
+      "step": "TADPS09",
+      "why": "A limit of 10,500: full daily budget 300, expected 5,250. Spent 15 x 300 = 4,500, ratio 0.857143: on course. T = 300, the present sum is 600. Three smallest budgets of 120 are 360: c (0 leads) is paused, 240 fit. a and b: 150 each. Then the split of 300: Leads per click, smoothed: 84 leads / 2,800 clicks = 0.03; a (56 + 50 x 0.03) / (1,400 + 50) = 0.039655, b (28 + 1.5) / 1,450 = 0.020345. Clicks per unit are equal, so the shares are 0.661 and 0.339. Each moves at most 20 % from 150: a 180, b 120. A campaign that is paused gets no budget.",
+      "input": {
+        "day": "2026-11-16",
+        "account": {
+          "limitMinor": 10500
+        },
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 200,
+            "smallestMinor": 120,
+            "figures": [
+              {
+                "from": "2026-10-19",
+                "to": "2026-11-15",
+                "spendMinor": 100,
+                "clicks": 50,
+                "leads": 2
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 200,
+            "smallestMinor": 120,
+            "figures": [
+              {
+                "from": "2026-10-19",
+                "to": "2026-11-15",
+                "spendMinor": 100,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "dailyMinor": 200,
+            "smallestMinor": 120,
+            "figures": [
+              {
+                "from": "2026-10-19",
+                "to": "2026-11-15",
+                "spendMinor": 100,
+                "clicks": 50
+              }
+            ]
+          }
+        ]
+      },
+      "total": 300,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "state": "on_course",
+              "ratio": 0.857143,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 3
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "campaign",
+              "objectId": "c"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 200,
+              "toMinor": 180
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 200,
+              "toMinor": 120
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-26",
+      "title": "a Monday with a finding: money moves to what brings leads",
+      "step": "TADPS09",
+      "why": "15 November is day 15 of 30: expected 30,000. Spent 15 x 1,700 = 25,500, ratio 0.85: on course. T = 1,700. Leads per click, smoothed: 84 leads / 2,800 clicks = 0.03; a (56 + 50 x 0.03) / (1,400 + 50) = 0.039655, b (28 + 1.5) / 1,450 = 0.020345. Clicks per unit are equal, so the shares are 0.661 and 0.339. a wants 1,124, at most 850 x 1.2 = 1,020; b gets the rest, 680, which is exactly 20 % less. The account's 2,040 allow the raise beside b's 850.",
+      "input": {
+        "day": "2026-11-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 850,
+            "figures": [
+              {
+                "from": "2026-10-19",
+                "to": "2026-11-15",
+                "spendMinor": 850,
+                "clicks": 50,
+                "leads": 2
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 850,
+            "figures": [
+              {
+                "from": "2026-10-19",
+                "to": "2026-11-15",
+                "spendMinor": 850,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1700,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "state": "on_course",
+              "ratio": 0.85,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "move_budget",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 850,
+              "toMinor": 680
+            },
+            "refresh": null,
+            "alarm": null,
+            "figures": {
+              "state": "on_course",
+              "ratio": 0.85,
+              "total": 1700,
+              "before": 850,
+              "after": 680
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 850,
+              "toMinor": 1020
+            },
+            "refresh": null,
+            "alarm": null,
+            "figures": {
+              "state": "on_course",
+              "ratio": 0.85,
+              "total": 1700,
+              "before": 850,
+              "after": 1020
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-27",
+      "title": "a Monday without a finding",
+      "step": "TADPS09",
+      "why": "15 November: spent 15 x 1,700 = 25,500, ratio 0.85: on course, T = 1,700. b has an open change, so one campaign can be judged, and one is no split. b keeps its 850, the rest, 850, is what a has.",
+      "input": {
+        "day": "2026-11-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 850,
+            "figures": [
+              {
+                "from": "2026-10-19",
+                "to": "2026-11-15",
+                "spendMinor": 850,
+                "clicks": 50,
+                "leads": 2
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 850,
+            "openChange": true,
+            "figures": [
+              {
+                "from": "2026-10-19",
+                "to": "2026-11-15",
+                "spendMinor": 850,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1700,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "state": "on_course",
+              "ratio": 0.85,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "campaigns": 1
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DB-28",
+      "title": "a Monday in state over: only cuts, in proportion",
+      "step": "TADPS09",
+      "why": "15 November: spent 15 x 2,600 = 39,000 of 30,000 expected, ratio 1.3: over. 1,400 a day left. The split is not asked, though a brings more leads: 875 and 525, basis `keep_course`.",
+      "input": {
+        "day": "2026-11-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 1000,
+            "figures": [
+              {
+                "from": "2026-10-19",
+                "to": "2026-11-15",
+                "spendMinor": 1600,
+                "clicks": 50,
+                "leads": 2
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 600,
+            "figures": [
+              {
+                "from": "2026-10-19",
+                "to": "2026-11-15",
+                "spendMinor": 1000,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1400,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "over",
+              "ratio": 1.3,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 1000,
+              "toMinor": 875
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 600,
+              "toMinor": 525
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-29",
+      "title": "a cut that is too small, and the largest raise pays",
+      "step": "TADPS09",
+      "why": "15 November: spent 15 x 1,700 = 25,500, ratio 0.85: on course, T = 1,700. The split (112, 112, 28 and 84 leads, 1,400 clicks each): a 240 and b 480 at their most, c 400 at its least, d 580, what is left. d would be cut by 20 / 600 = 3.3 %: not made. The sum is then 1,720, 20 too much: the largest raise, b (+80; a has +40), is lowered by 20, to 460.",
+      "input": {
+        "day": "2026-11-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 200,
+            "figures": [
+              {
+                "from": "2026-10-19",
+                "to": "2026-11-15",
+                "spendMinor": 200,
+                "clicks": 50,
+                "leads": 4
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 400,
+            "figures": [
+              {
+                "from": "2026-10-19",
+                "to": "2026-11-15",
+                "spendMinor": 400,
+                "clicks": 50,
+                "leads": 4
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-10-19",
+                "to": "2026-11-15",
+                "spendMinor": 500,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "d",
+            "dailyMinor": 600,
+            "figures": [
+              {
+                "from": "2026-10-19",
+                "to": "2026-11-15",
+                "spendMinor": 600,
+                "clicks": 50,
+                "leads": 3
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1700,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "state": "on_course",
+              "ratio": 0.85,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 4
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "move_budget",
+            "subjectId": "c",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c",
+              "fromMinor": 500,
+              "toMinor": 400
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 200,
+              "toMinor": 240
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 400,
+              "toMinor": 460
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-30",
+      "title": "21 changes on one day",
+      "step": "TADPS09",
+      "why": "A limit of 70,875: full daily budget 2,025, expected 35,437.5. Spent 15 x 21 x 135 = 42,525, ratio 1.2: over. Left 28,350 / 15 = 1,890, 90 for each of 21. 20 changes a day, by id: c21 keeps its 100 until tomorrow. What may run: 20 x 90 + 100 = 1,900.",
+      "input": {
+        "day": "2026-06-16",
+        "account": {
+          "limitMinor": 70875
+        },
+        "campaigns": [
+          {
+            "id": "c01",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c02",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c03",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c04",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c05",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c06",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c07",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c08",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c09",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c10",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c11",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c12",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c13",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c14",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c15",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c16",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c17",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c18",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c19",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c20",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c21",
+            "dailyMinor": 100,
+            "smallestMinor": 50,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 135,
+                "clicks": 10,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1900,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "over",
+              "ratio": 1.2,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 21
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c01",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c01",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c02",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c02",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c03",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c03",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c04",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c04",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c05",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c05",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c06",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c06",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c07",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c07",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c08",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c08",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c09",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c09",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c10",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c10",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c11",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c11",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c12",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c12",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c13",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c13",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c14",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c14",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c15",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c15",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c16",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c16",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c17",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c17",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c18",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c18",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c19",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c19",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "c20",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "c20",
+              "fromMinor": 100,
+              "toMinor": 90
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-31",
+      "title": "an unknown budget in state over: cuts only",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 15 x 3,500 = 52,500, ratio 1.75: over. Left 7,500 / 15 = 500. The person's campaign has a budget for its whole life, so the sum cannot be known; the known budgets, 800, are brought down to 500: 500 x 500 / 800 = 312.5 and 187.5. Two equal remainders: the unit goes to a by id.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 500,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 300,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 300,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "p",
+            "dailyMinor": null,
+            "ours": false,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 2700,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 500,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "over",
+              "ratio": 1.75,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 500,
+              "toMinor": 313
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 300,
+              "toMinor": 187
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-32",
+      "title": "an unknown budget in state under: nothing",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 15 x 1,000 = 15,000, ratio 0.5: under. The person's budget is unknown, so no raise and no start, though c would fit: 800 + 100 is below 1.2 x 800.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 500,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 300,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 300,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "dailyMinor": 100,
+            "active": false,
+            "pausedByCourse": true
+          },
+          {
+            "id": "p",
+            "dailyMinor": null,
+            "ours": false,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 200,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 800,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "under",
+              "ratio": 0.5,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DB-33",
+      "title": "the 1st of a month",
+      "step": "TADPS09",
+      "why": "The last settled day, 30 June, is in the month before: no finding, though June spent 30 x 2,600 = 78,000 of 60,000. T is the present sum, 1,600, below 1,714.",
+      "input": {
+        "day": "2026-07-01",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 1000,
+            "figures": [
+              {
+                "from": "2026-06-01",
+                "to": "2026-06-30",
+                "spendMinor": 1600,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 600,
+            "figures": [
+              {
+                "from": "2026-06-01",
+                "to": "2026-06-30",
+                "spendMinor": 1000,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1600,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DB-34",
+      "title": "the 3rd of a month",
+      "step": "TADPS09",
+      "why": "2 July is day 2, below 3: no finding, though 2 x 5,000 = 10,000 were spent where 3,871 were expected. The present 1,700 stay.",
+      "input": {
+        "day": "2026-07-03",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 1000,
+            "figures": [
+              {
+                "from": "2026-06-05",
+                "to": "2026-07-02",
+                "spendMinor": 3000,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 700,
+            "figures": [
+              {
+                "from": "2026-06-05",
+                "to": "2026-07-02",
+                "spendMinor": 2000,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1700,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DB-35",
+      "title": "the 4th of a month: the first day that has a finding",
+      "step": "TADPS09",
+      "why": "3 July is day 3 of 31, exactly the first: expected 60,000 x 3 / 31 = 5,806.45, spent 15,000, ratio 2.583333: over. Left 45,000 / 28 = 1,607 (down). 1,000 x 1,607 / 1,700 = 945.29, 700 x 1,607 / 1,700 = 661.71: the unit left goes to b.",
+      "input": {
+        "day": "2026-07-04",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 1000,
+            "figures": [
+              {
+                "from": "2026-06-06",
+                "to": "2026-07-03",
+                "spendMinor": 3000,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 700,
+            "figures": [
+              {
+                "from": "2026-06-06",
+                "to": "2026-07-03",
+                "spendMinor": 2000,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1607,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "over",
+              "ratio": 2.583333,
+              "dayOfMonth": 3
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 1000,
+              "toMinor": 945
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 700,
+              "toMinor": 662
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-36",
+      "title": "a day of the month that was not read",
+      "step": "TADPS09",
+      "why": "7 June was not read. 14 known days of 1,000 would read 0.466667, under; but an unread day is not a day of zeros, so the month is unknown: no finding, no raise.",
+      "input": {
+        "day": "2026-06-16",
+        "unread": ["2026-06-07"],
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 600,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 600,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 400,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 400,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1000,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DB-37",
+      "title": "a raise 47 h 59 min 59 s ago",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 15,000, ratio 0.5: under. 900 ran 48 hours ago: ours may reach 1,080. a was raised less than 48 hours ago and keeps 600; b may get 400 x 1.2 = 480, and 600 + 480 = 1,080.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 600,
+            "raisedAt": "2026-06-14T06:00:01.000Z",
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 600,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 400,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 400,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ],
+        "sums": [
+          {
+            "at": "2026-06-06T06:00:00.000Z",
+            "minor": 900
+          },
+          {
+            "at": "2026-06-14T06:00:01.000Z",
+            "minor": 1000
+          }
+        ]
+      },
+      "total": 1080,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "under",
+              "ratio": 0.5,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 400,
+              "toMinor": 480
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-38",
+      "title": "a raise exactly 48 hours ago",
+      "step": "TADPS09",
+      "why": "One second earlier: the raise is over 48 hours ago and 1,000 ran then, so ours may reach 1,200: 720 and 480.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 600,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 600,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 400,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 400,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ],
+        "sums": [
+          {
+            "at": "2026-06-06T06:00:00.000Z",
+            "minor": 900
+          },
+          {
+            "at": "2026-06-14T06:00:00.000Z",
+            "minor": 1000
+          }
+        ]
+      },
+      "total": 1200,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "under",
+              "ratio": 0.5,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 600,
+              "toMinor": 720
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "keep_course",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 400,
+              "toMinor": 480
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-39",
+      "title": "the slow start holds the account at the half",
+      "step": "TADPS09",
+      "why": "Active since 9 June 12:00, so the first 7 days end in 6 hours: ours may reach half of 1,714, 857. Spent 7 x 850 = 5,950, ratio 0.198333: under. 850 run: a 504, b 353, raises of 0.8 %: not made. Both are 7 days old and are judged.",
+      "input": {
+        "day": "2026-06-16",
+        "account": {
+          "since": "2026-06-09"
+        },
+        "firstActiveAt": "2026-06-09T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-06-09",
+                "to": "2026-06-15",
+                "spendMinor": 500,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 350,
+            "figures": [
+              {
+                "from": "2026-06-09",
+                "to": "2026-06-15",
+                "spendMinor": 350,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ],
+        "sums": [
+          {
+            "at": "2026-06-09T12:00:00.000Z",
+            "minor": 850
+          }
+        ]
+      },
+      "total": 857,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "under",
+              "ratio": 0.198333,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DB-40",
+      "title": "the total has room, the pace of ours has not",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 15 x 1,100 = 16,500, ratio 0.55: under, T = 1,714. Less the person's 600: 1,114. But ours ran at 500 and may reach 600 only: each bound holds for its own sum. What may run: 600 + 600.",
+      "input": {
+        "day": "2026-06-16",
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 500,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "p",
+            "dailyMinor": 600,
+            "ours": false,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 600,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1200,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "state": "under",
+              "ratio": 0.55,
+              "dayOfMonth": 15
+            }
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": false,
+            "vars": {
+              "campaigns": 1
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "keep_course",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 500,
+              "toMinor": 600
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DB-41",
+      "title": "`keep_course` is off, on a Tuesday",
+      "step": "TADPS09",
+      "why": "15 June is day 15 of 30: expected 60,000 x 15 / 30 = 30,000. Spent 39,000: it would read over, but the rule is off and has no finding. On a day that is not Monday nothing else changes a budget.",
+      "input": {
+        "day": "2026-06-16",
+        "rules": {
+          "keep_course": {
+            "enabled": false
+          }
+        },
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 1000,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 1600,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 600,
+            "figures": [
+              {
+                "from": "2026-05-19",
+                "to": "2026-06-15",
+                "spendMinor": 1000,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1600,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DB-42",
+      "title": "`keep_course` is off, on a Monday",
+      "step": "TADPS09",
+      "why": "The total is the present sum, 1,800, at most the full daily budget, 1,714: 857 each. Then the split of 1,714: Leads per click, smoothed: 84 leads / 2,800 clicks = 0.03; a (56 + 50 x 0.03) / (1,400 + 50) = 0.039655, b (28 + 1.5) / 1,450 = 0.020345. Clicks per unit are equal, so the shares are 0.661 and 0.339. a at most 857 x 1.2 = 1,028.4, down 1,028 (the pace would allow 1,080); b gets 686, exactly the least it may (685.6, up).",
+      "input": {
+        "day": "2026-11-16",
+        "rules": {
+          "keep_course": {
+            "enabled": false
+          }
+        },
+        "campaigns": [
+          {
+            "id": "a",
+            "dailyMinor": 900,
+            "figures": [
+              {
+                "from": "2026-10-19",
+                "to": "2026-11-15",
+                "spendMinor": 900,
+                "clicks": 50,
+                "leads": 2
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "dailyMinor": 900,
+            "figures": [
+              {
+                "from": "2026-10-19",
+                "to": "2026-11-15",
+                "spendMinor": 900,
+                "clicks": 50,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "total": 1714,
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "campaignId": null,
+            "groupId": null,
+            "holds": true,
+            "vars": {
+              "campaigns": 2
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "move_budget",
+            "subjectId": "b",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "b",
+              "fromMinor": 900,
+              "toMinor": 686
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "a",
+            "outcome": "change",
+            "proposal": {
+              "do": "set_budget",
+              "campaignId": "a",
+              "fromMinor": 900,
+              "toMinor": 1028
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,992 @@
+{
+  "cases": [
+    {
+      "id": "DA-01",
+      "title": "a tired ad",
+      "step": "TADPS08b",
+      "why": "The last 7 settled days are 26 May to 1 June, the 21 before them 5 to 25 May. Before: 21 x 500 = 10,500 shown, 525 clicks, 0.05. Last: 3,500 shown, 70 clicks, 0.02, at most 0.7 x 0.05 = 0.035. The drop is far beyond chance. Nobody writes the fresh text yet: outcome `no_writer`, with the place of the ad in its plan. The ad is not paused. The clicks of the account fall from 225 to 210 a day: no anomaly.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "dailyMinor": 500,
+            "groups": [
+              {
+                "id": "c1-g1",
+                "ads": [
+                  {
+                    "id": "c1-g1-a1",
+                    "figures": [
+                      {
+                        "from": "2026-05-05",
+                        "to": "2026-05-25",
+                        "impressions": 500,
+                        "clicks": 25
+                      },
+                      {
+                        "from": "2026-05-26",
+                        "to": "2026-06-01",
+                        "impressions": 500,
+                        "clicks": 10
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-05-05",
+                "to": "2026-06-01",
+                "spendMinor": 500,
+                "impressions": 5000,
+                "clicks": 200,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "refresh_tired_ad",
+            "subjectId": "c1-g1-a1",
+            "holds": true,
+            "vars": {
+              "tired": true,
+              "recentRate": 0.02,
+              "beforeRate": 0.05,
+              "ageDays": 120
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "refresh_tired_ad",
+            "subjectId": "c1-g1-a1",
+            "outcome": "no_writer",
+            "proposal": null,
+            "refresh": {
+              "planId": "plan",
+              "campaignKey": "c1",
+              "adGroupKey": "c1-g1",
+              "adKey": "c1-g1-a1"
+            },
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DA-02",
+      "title": "an ad whose rate fell by a fifth",
+      "step": "TADPS07b",
+      "why": "The last 7 settled days are 26 May to 1 June, the 21 before them 5 to 25 May. 0.05 before, 7 x 20 / 3,500 = 0.04 now: above 0.035.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "dailyMinor": 500,
+            "groups": [
+              {
+                "id": "c1-g1",
+                "ads": [
+                  {
+                    "id": "c1-g1-a1",
+                    "figures": [
+                      {
+                        "from": "2026-05-05",
+                        "to": "2026-05-25",
+                        "impressions": 500,
+                        "clicks": 25
+                      },
+                      {
+                        "from": "2026-05-26",
+                        "to": "2026-06-01",
+                        "impressions": 500,
+                        "clicks": 20
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-05-05",
+                "to": "2026-06-01",
+                "spendMinor": 500,
+                "impressions": 5000,
+                "clicks": 200,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "refresh_tired_ad",
+            "subjectId": "c1-g1-a1",
+            "holds": false,
+            "vars": {
+              "tired": false,
+              "recentRate": 0.04,
+              "beforeRate": 0.05
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DA-03",
+      "title": "a drop of exactly 30 %, and one a little smaller",
+      "step": "TADPS08b",
+      "why": "The last 7 settled days are 26 May to 1 June, the 21 before them 5 to 25 May. Before 21,000 shown, 1,050 clicks, 0.05. a1: 7,000 shown, 245 clicks, 0.035 = 0.7 x 0.05: tired, z = -5.17. a2: 252 clicks, 0.036: not.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "dailyMinor": 500,
+            "groups": [
+              {
+                "id": "c1-g1",
+                "ads": [
+                  {
+                    "id": "c1-g1-a1",
+                    "figures": [
+                      {
+                        "from": "2026-05-05",
+                        "to": "2026-05-25",
+                        "impressions": 1000,
+                        "clicks": 50
+                      },
+                      {
+                        "from": "2026-05-26",
+                        "to": "2026-06-01",
+                        "impressions": 1000,
+                        "clicks": 35
+                      }
+                    ]
+                  },
+                  {
+                    "id": "c1-g1-a2",
+                    "figures": [
+                      {
+                        "from": "2026-05-05",
+                        "to": "2026-05-25",
+                        "impressions": 1000,
+                        "clicks": 50
+                      },
+                      {
+                        "from": "2026-05-26",
+                        "to": "2026-06-01",
+                        "impressions": 1000,
+                        "clicks": 36
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-05-05",
+                "to": "2026-06-01",
+                "spendMinor": 500,
+                "impressions": 5000,
+                "clicks": 200,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "refresh_tired_ad",
+            "subjectId": "c1-g1-a1",
+            "holds": true,
+            "vars": {
+              "recentRate": 0.035,
+              "beforeRate": 0.05
+            }
+          },
+          {
+            "policyKey": "refresh_tired_ad",
+            "subjectId": "c1-g1-a2",
+            "holds": false,
+            "vars": {
+              "recentRate": 0.036,
+              "beforeRate": 0.05
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "refresh_tired_ad",
+            "subjectId": "c1-g1-a1",
+            "outcome": "no_writer",
+            "proposal": null,
+            "refresh": {
+              "planId": "plan",
+              "campaignKey": "c1",
+              "adGroupKey": "c1-g1",
+              "adKey": "c1-g1-a1"
+            },
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DA-04",
+      "title": "2,000 times shown in the last 7 days, and 1,999",
+      "step": "TADPS08b",
+      "why": "Both ads fell from 0.05 to 0.01. a1 was shown 2,000 times in the last 7 days, exactly enough. a2 was shown 1,999 times: too little to judge (20 / 1,999 = 0.010005).",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "dailyMinor": 500,
+            "groups": [
+              {
+                "id": "c1-g1",
+                "ads": [
+                  {
+                    "id": "c1-g1-a1",
+                    "figures": [
+                      {
+                        "from": "2026-05-05",
+                        "to": "2026-05-25",
+                        "impressions": 500,
+                        "clicks": 25
+                      },
+                      {
+                        "from": "2026-05-28",
+                        "to": "2026-05-28",
+                        "impressions": 2000,
+                        "clicks": 20
+                      }
+                    ]
+                  },
+                  {
+                    "id": "c1-g1-a2",
+                    "figures": [
+                      {
+                        "from": "2026-05-05",
+                        "to": "2026-05-25",
+                        "impressions": 500,
+                        "clicks": 25
+                      },
+                      {
+                        "from": "2026-05-28",
+                        "to": "2026-05-28",
+                        "impressions": 1999,
+                        "clicks": 20
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-05-05",
+                "to": "2026-06-01",
+                "spendMinor": 500,
+                "impressions": 5000,
+                "clicks": 200,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "refresh_tired_ad",
+            "subjectId": "c1-g1-a1",
+            "holds": true,
+            "vars": {
+              "recentRate": 0.01
+            }
+          },
+          {
+            "policyKey": "refresh_tired_ad",
+            "subjectId": "c1-g1-a2",
+            "holds": false,
+            "vars": {
+              "recentRate": 0.010005
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "refresh_tired_ad",
+            "subjectId": "c1-g1-a1",
+            "outcome": "no_writer",
+            "proposal": null,
+            "refresh": {
+              "planId": "plan",
+              "campaignKey": "c1",
+              "adGroupKey": "c1-g1",
+              "adKey": "c1-g1-a1"
+            },
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DA-05",
+      "title": "two tired ads, one a day",
+      "step": "TADPS08b",
+      "why": "a1 fell from 0.05 to 0.02 (60 %), a2 from 0.05 to 0.01 (80 %). The most tired goes first, a1 is decided again tomorrow.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "dailyMinor": 500,
+            "groups": [
+              {
+                "id": "c1-g1",
+                "ads": [
+                  {
+                    "id": "c1-g1-a1",
+                    "figures": [
+                      {
+                        "from": "2026-05-05",
+                        "to": "2026-05-25",
+                        "impressions": 500,
+                        "clicks": 25
+                      },
+                      {
+                        "from": "2026-05-26",
+                        "to": "2026-06-01",
+                        "impressions": 500,
+                        "clicks": 10
+                      }
+                    ]
+                  },
+                  {
+                    "id": "c1-g1-a2",
+                    "figures": [
+                      {
+                        "from": "2026-05-05",
+                        "to": "2026-05-25",
+                        "impressions": 500,
+                        "clicks": 25
+                      },
+                      {
+                        "from": "2026-05-26",
+                        "to": "2026-06-01",
+                        "impressions": 500,
+                        "clicks": 5
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-05-05",
+                "to": "2026-06-01",
+                "spendMinor": 500,
+                "impressions": 5000,
+                "clicks": 200,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "refresh_tired_ad",
+            "subjectId": "c1-g1-a1",
+            "holds": true,
+            "vars": {
+              "recentRate": 0.02
+            }
+          },
+          {
+            "policyKey": "refresh_tired_ad",
+            "subjectId": "c1-g1-a2",
+            "holds": true,
+            "vars": {
+              "recentRate": 0.01
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "refresh_tired_ad",
+            "subjectId": "c1-g1-a2",
+            "outcome": "no_writer",
+            "proposal": null,
+            "refresh": {
+              "planId": "plan",
+              "campaignKey": "c1",
+              "adGroupKey": "c1-g1",
+              "adKey": "c1-g1-a2"
+            },
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DA-06",
+      "title": "a tired ad that is not of a plan",
+      "step": "TADPS07b",
+      "why": "Nobody could launch a fresh text for it: it is no subject.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "dailyMinor": 500,
+            "groups": [
+              {
+                "id": "c1-g1",
+                "ads": [
+                  {
+                    "id": "c1-g1-a1",
+                    "figures": [
+                      {
+                        "from": "2026-05-05",
+                        "to": "2026-05-25",
+                        "impressions": 500,
+                        "clicks": 25
+                      },
+                      {
+                        "from": "2026-05-26",
+                        "to": "2026-06-01",
+                        "impressions": 500,
+                        "clicks": 10
+                      }
+                    ],
+                    "plan": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "dailyMinor": 500,
+            "figures": [
+              {
+                "from": "2026-05-05",
+                "to": "2026-06-01",
+                "spendMinor": 500,
+                "impressions": 5000,
+                "clicks": 200,
+                "leads": 1
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "refresh_tired_ad",
+            "subjectId": "c1-g1-a1",
+            "holds": null,
+            "vars": {}
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DA-07",
+      "title": "the last day cost five times as much",
+      "step": "TADPS08b",
+      "why": "4 to 31 May are the 28 days before 1 June: 1,000 and 50 clicks each, 20 a click. 1 June: 5,000 and 250 clicks, 20 a click. All days before are equal, so there is no spread: 4,000 above the median is more than half of it, the score is the threshold, 3.5. The same for the clicks. The price of a click is as always.",
+      "input": {
+        "account": {
+          "figures": [
+            {
+              "from": "2026-05-04",
+              "to": "2026-05-31",
+              "spendMinor": 1000,
+              "clicks": 50,
+              "leads": 1
+            },
+            {
+              "from": "2026-06-01",
+              "to": "2026-06-01",
+              "spendMinor": 5000,
+              "clicks": 250,
+              "leads": 1
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "spend",
+            "holds": true,
+            "vars": {
+              "state": "high",
+              "score": 3.5,
+              "median": 1000,
+              "metric": "spend",
+              "value": 5000
+            }
+          },
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "clicks",
+            "holds": true,
+            "vars": {
+              "state": "high",
+              "median": 50,
+              "value": 250
+            }
+          },
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "costPerClick",
+            "holds": false,
+            "vars": {
+              "state": "normal",
+              "value": 20,
+              "median": 20
+            }
+          },
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "leads",
+            "holds": false,
+            "vars": {
+              "state": "normal",
+              "value": 1
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "clicks",
+            "outcome": "noted",
+            "proposal": null,
+            "refresh": null,
+            "alarm": "rule_note",
+            "figures": {
+              "metric": "clicks",
+              "value": 250,
+              "median": 50,
+              "score": 3.5,
+              "state": "high"
+            }
+          },
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "spend",
+            "outcome": "noted",
+            "proposal": null,
+            "refresh": null,
+            "alarm": "rule_note",
+            "figures": {
+              "metric": "spend",
+              "value": 5000,
+              "median": 1000,
+              "score": 3.5,
+              "state": "high"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "DA-08",
+      "title": "a score of exactly 3.5",
+      "step": "TADPS08b",
+      "why": "14 days of 8,651 and 14 of 11,349: median 10,000, every day 1,349 away from it. 17,000: 0.6745 x 7,000 / 1,349 = 3.5, which is enough. Nobody clicked, so there is no price of a click.",
+      "input": {
+        "account": {
+          "limitMinor": 420000,
+          "figures": [
+            {
+              "from": "2026-05-04",
+              "to": "2026-05-17",
+              "spendMinor": 8651
+            },
+            {
+              "from": "2026-05-18",
+              "to": "2026-05-31",
+              "spendMinor": 11349
+            },
+            {
+              "from": "2026-06-01",
+              "to": "2026-06-01",
+              "spendMinor": 17000
+            }
+          ]
+        },
+        "campaigns": [
+          {
+            "id": "c1",
+            "dailyMinor": 10000
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "spend",
+            "holds": true,
+            "vars": {
+              "state": "high",
+              "score": 3.5,
+              "median": 10000,
+              "value": 17000
+            }
+          },
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "costPerClick",
+            "holds": false,
+            "vars": {
+              "state": "insufficient_data",
+              "median": null,
+              "value": null
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "spend",
+            "outcome": "noted",
+            "proposal": null,
+            "refresh": null,
+            "alarm": "rule_note",
+            "figures": {
+              "metric": "spend",
+              "value": 17000,
+              "median": 10000,
+              "score": 3.5,
+              "state": "high"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "DA-09",
+      "title": "a score just below 3.5",
+      "step": "TADPS07b",
+      "why": "14 days of 8,651 and 14 of 11,349: median 10,000, every day 1,349 away from it. 16,999: 0.6745 x 6,999 / 1,349 = 3.4995.",
+      "input": {
+        "account": {
+          "limitMinor": 420000,
+          "figures": [
+            {
+              "from": "2026-05-04",
+              "to": "2026-05-17",
+              "spendMinor": 8651
+            },
+            {
+              "from": "2026-05-18",
+              "to": "2026-05-31",
+              "spendMinor": 11349
+            },
+            {
+              "from": "2026-06-01",
+              "to": "2026-06-01",
+              "spendMinor": 16999
+            }
+          ]
+        },
+        "campaigns": [
+          {
+            "id": "c1",
+            "dailyMinor": 10000
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "spend",
+            "holds": false,
+            "vars": {
+              "state": "normal",
+              "score": 3.4995,
+              "median": 10000,
+              "value": 16999
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DA-10",
+      "title": "nothing ran on the last day",
+      "step": "TADPS08b",
+      "why": "1 June was read and has no row: a day of zeros, not an unread day. 0 is 1,000 below the median and 50 below it: low. The leads fall from 1 to 0: that reads low too, but 1 is less than 3, so it is no finding. Nobody clicked: no price of a click.",
+      "input": {
+        "account": {
+          "figures": [
+            {
+              "from": "2026-05-04",
+              "to": "2026-05-31",
+              "spendMinor": 1000,
+              "clicks": 50,
+              "leads": 1
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "spend",
+            "holds": true,
+            "vars": {
+              "state": "low",
+              "score": -3.5,
+              "median": 1000,
+              "value": 0
+            }
+          },
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "clicks",
+            "holds": true,
+            "vars": {
+              "state": "low",
+              "value": 0
+            }
+          },
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "leads",
+            "holds": null,
+            "vars": {}
+          },
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "costPerClick",
+            "holds": false,
+            "vars": {
+              "state": "insufficient_data"
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "clicks",
+            "outcome": "noted",
+            "proposal": null,
+            "refresh": null,
+            "alarm": "rule_note",
+            "figures": {
+              "metric": "clicks",
+              "value": 0,
+              "median": 50,
+              "score": -3.5,
+              "state": "low"
+            }
+          },
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "spend",
+            "outcome": "noted",
+            "proposal": null,
+            "refresh": null,
+            "alarm": "rule_note",
+            "figures": {
+              "metric": "spend",
+              "value": 0,
+              "median": 1000,
+              "score": -3.5,
+              "state": "low"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "DA-11",
+      "title": "two leads after 28 days of none",
+      "step": "TADPS07b",
+      "why": "The signal reads high (there is no spread, 2 is more than half of 0), but 2 is less than 3 from the median: no finding.",
+      "input": {
+        "account": {
+          "figures": [
+            {
+              "from": "2026-05-04",
+              "to": "2026-05-31",
+              "spendMinor": 1000,
+              "clicks": 50
+            },
+            {
+              "from": "2026-06-01",
+              "to": "2026-06-01",
+              "spendMinor": 1000,
+              "clicks": 50,
+              "leads": 2
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "leads",
+            "holds": null,
+            "vars": {}
+          },
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "spend",
+            "holds": false,
+            "vars": {
+              "state": "normal"
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DA-12",
+      "title": "three leads after 28 days of none",
+      "step": "TADPS08b",
+      "why": "Exactly 3 from the median: a finding.",
+      "input": {
+        "account": {
+          "figures": [
+            {
+              "from": "2026-05-04",
+              "to": "2026-05-31",
+              "spendMinor": 1000,
+              "clicks": 50
+            },
+            {
+              "from": "2026-06-01",
+              "to": "2026-06-01",
+              "spendMinor": 1000,
+              "clicks": 50,
+              "leads": 3
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "leads",
+            "holds": true,
+            "vars": {
+              "state": "high",
+              "score": 3.5,
+              "median": 0,
+              "metric": "leads",
+              "value": 3
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "leads",
+            "outcome": "noted",
+            "proposal": null,
+            "refresh": null,
+            "alarm": "rule_note",
+            "figures": {
+              "metric": "leads",
+              "value": 3,
+              "median": 0,
+              "score": 3.5,
+              "state": "high"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "DA-13",
+      "title": "13 days before the last one are too few",
+      "step": "TADPS07b",
+      "why": "The account began on 19 May: 19 to 31 May are 13 days, 14 are needed. The days before it began are not days of zeros.",
+      "input": {
+        "account": {
+          "since": "2026-05-19",
+          "figures": [
+            {
+              "from": "2026-05-19",
+              "to": "2026-05-31",
+              "spendMinor": 1000,
+              "clicks": 50
+            },
+            {
+              "from": "2026-06-01",
+              "to": "2026-06-01",
+              "spendMinor": 5000,
+              "clicks": 50
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "notify_anomaly",
+            "subjectId": "spend",
+            "holds": false,
+            "vars": {
+              "state": "insufficient_data",
+              "score": null,
+              "median": null,
+              "value": 5000
+            }
+          }
+        ],
+        "decisions": []
+      }
+    }
+  ]
+}

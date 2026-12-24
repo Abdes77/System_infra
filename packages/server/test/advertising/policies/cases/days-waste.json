@@ -1,0 +1,3003 @@
+{
+  "cases": [
+    {
+      "id": "DW-01",
+      "title": "an ad group that spent 45,000 without a lead",
+      "step": "TADPS08a",
+      "why": "3 x 15,000 = 45,000 on 12 to 14 May, inside the window of 28 settled days (5 May to 1 June). No target in the plan and no lead in 90 days: the target is 10,000 US cents. 45,000 / (10,000 x 1.5) = 3 leads expected, P(0) = e^-3 = 0.049787, below 0.05. The second group still has ads and keywords, so the first is paused. The other subjects spent nothing: 0 expected, P = 1. Everything is 120 days old on 2 June. 1 June is day 1 of the month, below 3, so pacing has no finding, and 1,000 is below 1,714.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049787,
+              "expected": 3,
+              "spendMinor": 45000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k2",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g2-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g2-k2",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c1-g1"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-02",
+      "title": "the same spending with one lead",
+      "step": "TADPS07b",
+      "why": "3 leads expected, P(0 or 1) = 4 x e^-3 = 0.199148, not below 0.05.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-13",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  },
+                  {
+                    "from": "2026-05-14",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30,
+                    "leads": 1
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 0.199148,
+              "expected": 3,
+              "spendMinor": 45000,
+              "leads": 1,
+              "clicks": 90
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DW-03",
+      "title": "exactly at the limit of 0.05, and one unit above it",
+      "step": "TADPS07b",
+      "why": "44,936 / 15,000 = 2.995733 expected, P(0) = 0.0499999..., which is 0.05 at 6 decimals and not below it. 44,937: 2.9958, 0.049997, below it. The campaign keeps the first group, so the second is paused.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "dailyMinor": 500,
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-12",
+                    "spendMinor": 44936
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-12",
+                    "spendMinor": 44937
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 0.05,
+              "expected": 2.995733
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049997,
+              "expected": 2.9958
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c1-g2"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-04",
+      "title": "the smallest spending that is judged: 2,000, and 1,999",
+      "step": "TADPS08a",
+      "why": "The plan of the campaign wants a lead for 400. 2,000 / 600 = 3.333333 expected, P(0) = 0.035674; 2,000 is at least 2,000 US cents, so it is wasteful. 1,999: P = 0.035733, below 0.05 too, but too little was spent.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "targetMinor": 400,
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-12",
+                    "spendMinor": 2000
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-12",
+                    "spendMinor": 1999
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.035674,
+              "expected": 3.333333,
+              "spendMinor": 2000,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 0.035733,
+              "expected": 3.331667,
+              "spendMinor": 1999,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k2",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g2-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g2-k2",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c1-g1"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-05",
+      "title": "an account in yen: no target, and amounts converted and rounded up",
+      "step": "TADPS08a",
+      "why": "One US cent is 1.5312 units: the target is 10,000 x 1.5312 = 15,312, the smallest spending 2,000 x 1.5312 = 3,062.4, up 3,063. 45,000 / (15,312 x 1.5 = 22,968) = 1.959248 expected, P(0) = 0.140964: not wasteful. 68,904 / 22,968 = 3, P(0) = 0.049787: wasteful.",
+      "input": {
+        "minorPerUsdCent": "1.5312",
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 22968,
+                    "clicks": 30
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 0.140964,
+              "expected": 1.959248,
+              "spendMinor": 45000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049787,
+              "expected": 3,
+              "spendMinor": 68904,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k2",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g2-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g2-k2",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c1-g2"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-06",
+      "title": "nobody counts leads: no lead form, no conversion, and the only lead is a day too old",
+      "step": "TADPS08b",
+      "why": "The window is 5 May to 1 June. The lead of 4 May is outside it, so the account had none, and nothing is in the mirror that could count one: nothing is judged. It is a Tuesday, so there is no row for it; `_day` counts it once.",
+      "input": {
+        "account": {
+          "resultsMeasured": false
+        },
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2",
+                "figures": [
+                  {
+                    "from": "2026-05-04",
+                    "to": "2026-05-04",
+                    "spendMinor": 1000,
+                    "clicks": 5,
+                    "leads": 1
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "holds": null,
+            "vars": {}
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "holds": null,
+            "vars": {}
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k1",
+            "holds": null,
+            "vars": {}
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "_day",
+            "subjectId": "acc",
+            "outcome": "day",
+            "proposal": null,
+            "refresh": null,
+            "alarm": null,
+            "figures": {
+              "results_not_measured": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-07",
+      "title": "the same account with the lead one day later",
+      "step": "TADPS07b",
+      "why": "5 May is the first day of the window (1 June less 27 days): the account had a lead, so its results are counted. The group with 45,000 and 0 leads: 3 expected, P = 0.049787. One lead in 90 days is fewer than 10, so the target stays 10,000. The group with the lead: 1,000 is below 2,000.",
+      "input": {
+        "account": {
+          "resultsMeasured": false
+        },
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2",
+                "figures": [
+                  {
+                    "from": "2026-05-05",
+                    "to": "2026-05-05",
+                    "spendMinor": 1000,
+                    "clicks": 5,
+                    "leads": 1
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049787,
+              "expected": 3,
+              "leads": 0
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "spendMinor": 1000,
+              "leads": 1
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c1-g1"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-08",
+      "title": "nobody counts leads, on a Monday, with three campaigns and words",
+      "step": "TADPS08b",
+      "why": "The window is 4 to 31 May. Three ad groups that spent 45,000 and a word that cost 45,000, none judged. On a Monday staff are told: one row for the account, whatever the number of rules, campaigns and words, under the first waste rule. The three budgets are 900 together, their split changes nothing: without a lead every score is 0 and the present proportions stay.",
+      "input": {
+        "day": "2026-06-01",
+        "account": {
+          "resultsMeasured": false
+        },
+        "campaigns": [
+          {
+            "id": "c1",
+            "dailyMinor": 300,
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2"
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "dailyMinor": 300,
+            "groups": [
+              {
+                "id": "c2-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c2-g2"
+              }
+            ]
+          },
+          {
+            "id": "c3",
+            "dailyMinor": 300,
+            "groups": [
+              {
+                "id": "c3-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c3-g2"
+              }
+            ]
+          }
+        ],
+        "terms": {
+          "rows": [
+            {
+              "text": "free shoes",
+              "spendMinor": 45000
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "holds": null,
+            "vars": {}
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c2-g1",
+            "holds": null,
+            "vars": {}
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c3-g1",
+            "holds": null,
+            "vars": {}
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k1",
+            "holds": null,
+            "vars": {}
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "acc",
+            "outcome": "results_not_measured",
+            "proposal": null,
+            "refresh": null,
+            "alarm": "rule_note"
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-09",
+      "title": "a campaign for visits beside one for leads",
+      "step": "TADPS08a",
+      "why": "Leads are not what the first campaign is for: none of its objects is a subject. The second: 45,000 / (10,000 x 1.5) = 3 leads expected, P(0) = e^-3 = 0.049787, below 0.05. It is a Tuesday, so no row says that the first was not judged.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "dailyMinor": 500,
+            "countsLeads": false,
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2"
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "dailyMinor": 500,
+            "groups": [
+              {
+                "id": "c2-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c2-g2"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c2-g1",
+            "campaignId": "c2",
+            "groupId": "c2-g1",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049787,
+              "expected": 3,
+              "spendMinor": 45000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c2-g2",
+            "campaignId": "c2",
+            "groupId": "c2-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c2-g1-k1",
+            "campaignId": "c2",
+            "groupId": "c2-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c2-g1-k2",
+            "campaignId": "c2",
+            "groupId": "c2-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c2-g2-k1",
+            "campaignId": "c2",
+            "groupId": "c2-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c2-g2-k2",
+            "campaignId": "c2",
+            "groupId": "c2-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c2-g1",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c2-g1"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-10",
+      "title": "a campaign for visits alone, on a Monday",
+      "step": "TADPS08b",
+      "why": "\"The same for campaigns of a plan with goal visits\" (Q41.1315): not judged, and one row with its alarm on a Monday. One campaign is no split (1 is below 2).",
+      "input": {
+        "day": "2026-06-01",
+        "campaigns": [
+          {
+            "id": "c1",
+            "countsLeads": false,
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "holds": null,
+            "vars": {}
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g2-k1",
+            "holds": null,
+            "vars": {}
+          },
+          {
+            "policyKey": "move_budget",
+            "subjectId": "acc",
+            "holds": false,
+            "vars": {
+              "campaigns": 1
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "acc",
+            "outcome": "results_not_measured",
+            "proposal": null,
+            "refresh": null,
+            "alarm": "rule_note"
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-11",
+      "title": "10 leads in the last 90 days give the target",
+      "step": "TADPS08a",
+      "why": "The 90 settled days are 4 March to 1 June. Spent in them: 27,000 + 10 x 3,300 + 1 = 60,001 with 10 leads, 6,000.1 a lead, up 6,001. 27,000 / (6,001 x 1.5 = 9,001.5) = 2.9995 expected, P(0) = 0.049812, below 0.05. The second group spent nothing in the window.",
+      "input": {
+        "readFrom": "2026-03-01",
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 9000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2",
+                "figures": [
+                  {
+                    "from": "2026-03-04",
+                    "to": "2026-03-13",
+                    "spendMinor": 3300,
+                    "clicks": 50,
+                    "leads": 1
+                  },
+                  {
+                    "from": "2026-03-20",
+                    "to": "2026-03-20",
+                    "spendMinor": 1
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049812,
+              "expected": 2.9995,
+              "spendMinor": 27000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k2",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g2-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g2-k2",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c1-g1"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-12",
+      "title": "9 leads in the last 90 days do not",
+      "step": "TADPS07b",
+      "why": "The same days one day earlier: the lead of 3 March is outside the 90 days, 9 are left, fewer than 10. The target is 10,000: 27,000 / 15,000 = 1.8 expected, P(0) = 0.165299.",
+      "input": {
+        "readFrom": "2026-03-01",
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 9000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2",
+                "figures": [
+                  {
+                    "from": "2026-03-03",
+                    "to": "2026-03-12",
+                    "spendMinor": 3300,
+                    "clicks": 50,
+                    "leads": 1
+                  },
+                  {
+                    "from": "2026-03-20",
+                    "to": "2026-03-20",
+                    "spendMinor": 1
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 0.165299,
+              "expected": 1.8
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DW-13",
+      "title": "ad groups of 7 and of 6 days",
+      "step": "TADPS08a",
+      "why": "26 May to 2 June is 7 days: judged. 27 May to 2 June is 6 days: not a subject, and neither are its keywords, which are as young. 45,000 / (10,000 x 1.5) = 3 leads expected, P(0) = e^-3 = 0.049787, below 0.05.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "since": "2026-05-26",
+                "figures": [
+                  {
+                    "from": "2026-05-27",
+                    "to": "2026-05-29",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2",
+                "since": "2026-05-27",
+                "figures": [
+                  {
+                    "from": "2026-05-27",
+                    "to": "2026-05-29",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049787,
+              "expected": 3,
+              "spendMinor": 45000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 7
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 7
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k2",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 7
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c1-g1"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-14",
+      "title": "open changes: of a campaign, and of an ad group",
+      "step": "TADPS08a",
+      "why": "Everything of c1 waits for its change. In c2 the first group has an open change: it and its keywords are touched by it and are no subjects. The second group is wasteful: 45,000 / (10,000 x 1.5) = 3 leads expected, P(0) = e^-3 = 0.049787, below 0.05. The first still runs, so the campaign keeps an ad.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "dailyMinor": 500,
+            "openChange": true,
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2"
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "dailyMinor": 500,
+            "groups": [
+              {
+                "id": "c2-g1",
+                "openChange": true,
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c2-g2",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c2-g2",
+            "campaignId": "c2",
+            "groupId": "c2-g2",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049787,
+              "expected": 3,
+              "spendMinor": 45000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c2-g2-k1",
+            "campaignId": "c2",
+            "groupId": "c2-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c2-g2-k2",
+            "campaignId": "c2",
+            "groupId": "c2-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c2-g2",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c2-g2"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-15",
+      "title": "an ad group a person made",
+      "step": "TADPS08a",
+      "why": "The group of the person is no subject and its keywords are neither, but its ads count as what is there: the group of ours may be paused.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "ours": false,
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 20000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049787,
+              "expected": 3,
+              "spendMinor": 45000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g2-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g2-k2",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c1-g2"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-16",
+      "title": "a keyword below a paused ad group",
+      "step": "TADPS07b",
+      "why": "Its parent is not active: it is no subject, whatever it spent before the pause.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1"
+              },
+              {
+                "id": "c1-g2",
+                "active": false,
+                "keywords": [
+                  {
+                    "id": "c1-g2-k1",
+                    "figures": [
+                      {
+                        "from": "2026-05-12",
+                        "to": "2026-05-14",
+                        "spendMinor": 15000,
+                        "clicks": 30
+                      }
+                    ]
+                  },
+                  {
+                    "id": "c1-g2-k2"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "holds": null,
+            "vars": {}
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g2-k1",
+            "holds": null,
+            "vars": {}
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "spendMinor": 0,
+              "probability": 1
+            }
+          }
+        ],
+        "decisions": []
+      }
+    },
+    {
+      "id": "DW-17",
+      "title": "the last running ad",
+      "step": "TADPS08a",
+      "why": "The only ad group is wasteful. After its pause the campaign would show nothing: `last_ad`, no change, one alarm.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049787,
+              "expected": 3,
+              "spendMinor": 45000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k2",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "outcome": "last_ad",
+            "proposal": null,
+            "refresh": null,
+            "alarm": "rule_last_ad"
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-18",
+      "title": "both ad groups are wasteful: the more certain one goes",
+      "step": "TADPS08a",
+      "why": "c1-g2: 60,000 / 15,000 = 4 expected, P(0) = 0.018316. c1-g1: 45,000, 0.049787. The second is paused first; then the first is the last one.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 20000,
+                    "clicks": 30
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049787,
+              "expected": 3,
+              "spendMinor": 45000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.018316,
+              "expected": 4,
+              "spendMinor": 60000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k2",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g2-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g2-k2",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c1-g2"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "outcome": "last_ad",
+            "proposal": null,
+            "refresh": null,
+            "alarm": "rule_last_ad"
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-19",
+      "title": "the last keyword of the last group",
+      "step": "TADPS08a",
+      "why": "k1 spent 45,000 without a lead: wasteful. k2 is paused; it spent 6,000 and brought 3 leads. The group: 51,000 / 15,000 = 3.4 expected, 3 leads, P = 0.558357: not wasteful. The other group has no keyword that is active. Without k1 nothing would be shown: `last_ad`.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "keywords": [
+                  {
+                    "id": "c1-g1-k1",
+                    "figures": [
+                      {
+                        "from": "2026-05-12",
+                        "to": "2026-05-14",
+                        "spendMinor": 15000,
+                        "clicks": 30
+                      }
+                    ]
+                  },
+                  {
+                    "id": "c1-g1-k2",
+                    "active": false,
+                    "figures": [
+                      {
+                        "from": "2026-05-12",
+                        "to": "2026-05-14",
+                        "spendMinor": 2000,
+                        "clicks": 30,
+                        "leads": 1
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2",
+                "keywords": [
+                  {
+                    "id": "c1-g2-k1",
+                    "active": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 0.558357,
+              "expected": 3.4,
+              "spendMinor": 51000,
+              "leads": 3,
+              "clicks": 180,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049787,
+              "expected": 3,
+              "spendMinor": 45000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k1",
+            "outcome": "last_ad",
+            "proposal": null,
+            "refresh": null,
+            "alarm": "rule_last_ad"
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-20",
+      "title": "a group and its keyword on one day",
+      "step": "TADPS08a",
+      "why": "c1-g1 (45,000, 0 leads) and its keyword k1 (all of it) are both wasteful: the group is paused, its keyword is not judged any more. c1-g2-k1 spent 60,000 without a lead (P = 0.018316) and is paused: k2 stays. c1-g2 as a whole: 66,000 / 15,000 = 4.4 expected, 3 leads, P = 0.359448.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "keywords": [
+                  {
+                    "id": "c1-g1-k1",
+                    "figures": [
+                      {
+                        "from": "2026-05-12",
+                        "to": "2026-05-14",
+                        "spendMinor": 15000,
+                        "clicks": 30
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2",
+                "keywords": [
+                  {
+                    "id": "c1-g2-k1",
+                    "figures": [
+                      {
+                        "from": "2026-05-12",
+                        "to": "2026-05-14",
+                        "spendMinor": 20000,
+                        "clicks": 30
+                      }
+                    ]
+                  },
+                  {
+                    "id": "c1-g2-k2",
+                    "figures": [
+                      {
+                        "from": "2026-05-12",
+                        "to": "2026-05-14",
+                        "spendMinor": 2000,
+                        "clicks": 30,
+                        "leads": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049787,
+              "expected": 3,
+              "spendMinor": 45000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 0.359448,
+              "expected": 4.4,
+              "spendMinor": 66000,
+              "leads": 3,
+              "clicks": 180,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049787,
+              "expected": 3,
+              "spendMinor": 45000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g2-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.018316,
+              "expected": 4,
+              "spendMinor": 60000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g2-k2",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 0.999224,
+              "expected": 0.4,
+              "spendMinor": 6000,
+              "leads": 3,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c1-g1"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g2-k1",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "keyword",
+              "objectId": "c1-g2-k1"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-21",
+      "title": "four wasteful ad groups, three pauses a day",
+      "step": "TADPS08a",
+      "why": "P: g4 (4 expected) 0.018316, g3 (51,000 / 15,000 = 3.4) 0.033373, g1 and g2 0.049787. Most certain first: g4, g3, then g1 before g2 by id. g2 is decided again tomorrow. The rows stand in the order of the ids.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ],
+                "keywords": [
+                  {
+                    "id": "c1-g1-k1"
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ],
+                "keywords": [
+                  {
+                    "id": "c1-g2-k1"
+                  }
+                ]
+              },
+              {
+                "id": "c1-g3",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 17000,
+                    "clicks": 30
+                  }
+                ],
+                "keywords": [
+                  {
+                    "id": "c1-g3-k1"
+                  }
+                ]
+              },
+              {
+                "id": "c1-g4",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 20000,
+                    "clicks": 30
+                  }
+                ],
+                "keywords": [
+                  {
+                    "id": "c1-g4-k1"
+                  }
+                ]
+              },
+              {
+                "id": "c1-g5",
+                "keywords": [
+                  {
+                    "id": "c1-g5-k1"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049787,
+              "expected": 3,
+              "spendMinor": 45000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049787,
+              "expected": 3,
+              "spendMinor": 45000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g3",
+            "campaignId": "c1",
+            "groupId": "c1-g3",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.033373,
+              "expected": 3.4,
+              "spendMinor": 51000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g4",
+            "campaignId": "c1",
+            "groupId": "c1-g4",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.018316,
+              "expected": 4,
+              "spendMinor": 60000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g5",
+            "campaignId": "c1",
+            "groupId": "c1-g5",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g2-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g3-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g3",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g4-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g4",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g5-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g5",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c1-g1"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g3",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c1-g3"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g4",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c1-g4"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-22",
+      "title": "`last_ad` uses up no place",
+      "step": "TADPS08a",
+      "why": "c1-g1 is the most certain (60,000, P = 0.018316) and the only group of its campaign: `last_ad`. The three places of the day go to the groups of c2.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "dailyMinor": 500,
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 20000,
+                    "clicks": 30
+                  }
+                ],
+                "keywords": [
+                  {
+                    "id": "c1-g1-k1"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "dailyMinor": 500,
+            "groups": [
+              {
+                "id": "c2-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ],
+                "keywords": [
+                  {
+                    "id": "c2-g1-k1"
+                  }
+                ]
+              },
+              {
+                "id": "c2-g2",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ],
+                "keywords": [
+                  {
+                    "id": "c2-g2-k1"
+                  }
+                ]
+              },
+              {
+                "id": "c2-g3",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ],
+                "keywords": [
+                  {
+                    "id": "c2-g3-k1"
+                  }
+                ]
+              },
+              {
+                "id": "c2-g4",
+                "keywords": [
+                  {
+                    "id": "c2-g4-k1"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.018316,
+              "expected": 4,
+              "spendMinor": 60000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c2-g1",
+            "campaignId": "c2",
+            "groupId": "c2-g1",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049787,
+              "expected": 3,
+              "spendMinor": 45000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c2-g2",
+            "campaignId": "c2",
+            "groupId": "c2-g2",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049787,
+              "expected": 3,
+              "spendMinor": 45000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c2-g3",
+            "campaignId": "c2",
+            "groupId": "c2-g3",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049787,
+              "expected": 3,
+              "spendMinor": 45000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c2-g4",
+            "campaignId": "c2",
+            "groupId": "c2-g4",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c2-g1-k1",
+            "campaignId": "c2",
+            "groupId": "c2-g1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c2-g2-k1",
+            "campaignId": "c2",
+            "groupId": "c2-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c2-g3-k1",
+            "campaignId": "c2",
+            "groupId": "c2-g3",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c2-g4-k1",
+            "campaignId": "c2",
+            "groupId": "c2-g4",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c2-g1",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c2-g1"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c2-g2",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c2-g2"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c2-g3",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c2-g3"
+            },
+            "refresh": null,
+            "alarm": null
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "outcome": "last_ad",
+            "proposal": null,
+            "refresh": null,
+            "alarm": "rule_last_ad"
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-23",
+      "title": "a campaign that is not search needs no keyword",
+      "step": "TADPS08a",
+      "why": "The second group has ads and no keyword; outside search that is enough to be shown.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "search": false,
+            "groups": [
+              {
+                "id": "c1-g1",
+                "figures": [
+                  {
+                    "from": "2026-05-12",
+                    "to": "2026-05-14",
+                    "spendMinor": 15000,
+                    "clicks": 30
+                  }
+                ]
+              },
+              {
+                "id": "c1-g2"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "campaignId": "c1",
+            "groupId": "c1-g1",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049787,
+              "expected": 3,
+              "spendMinor": 45000,
+              "leads": 0,
+              "clicks": 90,
+              "ageDays": 120
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g2",
+            "campaignId": "c1",
+            "groupId": "c1-g2",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 1,
+              "expected": 0,
+              "spendMinor": 0,
+              "leads": 0,
+              "clicks": 0,
+              "ageDays": 120
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "ad_group",
+              "objectId": "c1-g1"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "DW-24",
+      "title": "a keyword exactly at the limit, and one a unit above it",
+      "step": "TADPS07b",
+      "why": "As for ad groups: 44,936 gives 0.05 at 6 decimals, not below it; 44,937 gives 0.049997 and is paused. k3 brought 9 leads, so the group is not wasteful: 95,873 / 15,000 = 6.391533 expected, 9 leads. 9 leads are fewer than 10, the target stays 10,000.",
+      "input": {
+        "campaigns": [
+          {
+            "id": "c1",
+            "groups": [
+              {
+                "id": "c1-g1",
+                "keywords": [
+                  {
+                    "id": "c1-g1-k1",
+                    "figures": [
+                      {
+                        "from": "2026-05-12",
+                        "to": "2026-05-12",
+                        "spendMinor": 44936
+                      }
+                    ]
+                  },
+                  {
+                    "id": "c1-g1-k2",
+                    "figures": [
+                      {
+                        "from": "2026-05-12",
+                        "to": "2026-05-12",
+                        "spendMinor": 44937
+                      }
+                    ]
+                  },
+                  {
+                    "id": "c1-g1-k3",
+                    "figures": [
+                      {
+                        "from": "2026-05-12",
+                        "to": "2026-05-14",
+                        "spendMinor": 2000,
+                        "clicks": 30,
+                        "leads": 3
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k1",
+            "holds": false,
+            "vars": {
+              "wasteful": false,
+              "probability": 0.05,
+              "expected": 2.995733
+            }
+          },
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k2",
+            "holds": true,
+            "vars": {
+              "wasteful": true,
+              "probability": 0.049997,
+              "expected": 2.9958
+            }
+          },
+          {
+            "policyKey": "stop_waste",
+            "subjectId": "c1-g1",
+            "holds": false,
+            "vars": {
+              "spendMinor": 95873,
+              "leads": 9,
+              "expected": 6.391533
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "policyKey": "stop_wasteful_keywords",
+            "subjectId": "c1-g1-k2",
+            "outcome": "change",
+            "proposal": {
+              "do": "pause",
+              "level": "keyword",
+              "objectId": "c1-g1-k2"
+            },
+            "refresh": null,
+            "alarm": null
+          }
+        ]
+      }
+    }
+  ]
+}
