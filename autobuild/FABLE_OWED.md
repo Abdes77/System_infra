@@ -543,7 +543,10 @@ Planned on Opus at high; the commits are filled in at closing.
 
 ## Track T20C: portal fair use
 
-Run on Opus at high by an agent that did not see the work (owner, 9 December 2026); the Fable pass is owed.
+**Closed on 24 December 2026.** T20CS01, T20CS02 and T20CS03 (the sign-in repair d40810833 included) were read
+on Fable at high together with the merge of main dcf8366bc, by an agent that did not see the work: approved
+(`autobuild/archive/T20C/reports/T20C-merge-main.review.md`). The plan review is closed as done on Opus,
+sufficient by the rule of 22 December 2026 (`autobuild/COORDINATION.md` section 13).
 
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
