@@ -14,7 +14,7 @@ import {
   useIsMobile,
 } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
-import { useId, useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { queryClient } from '../../../api';
 import type { PageMe } from '../../../page-chunk';
 import { formatWhen } from '../connections';
@@ -26,7 +26,8 @@ import {
   RemoveChannelDialog,
   useChannelActions,
 } from './channel-actions';
-import { CHANNEL_KINDS, type Channel, isInPlan, kindWord } from './kinds';
+import { CHANNEL_KINDS, type Channel, form, isInPlan, kindWord } from './kinds';
+import { VerifyState } from './mailbox/VerifyState';
 import { AS_LOADED, inboxSettingsQuery } from './parts/queries';
 import { QueryState } from './parts/query-state';
 import { isReadOnly, ReadOnlyNote } from './parts/read-only';
@@ -68,17 +69,24 @@ interface RowProps {
   me: PageMe;
   actions: ChannelActionsState;
   readOnlyId: string | undefined;
+  onEdit: (channel: Channel) => void;
 }
 
-function useRow({ channel, me }: RowProps) {
+function useRow({ channel, me, readOnlyId, onEdit }: RowProps) {
   const { t, i18n } = useTranslation('channels');
   const lastErrorText = useLastErrorText();
   const Icon = CHANNEL_KINDS[channel.kind].icon;
   // The server keeps the last error when a channel is paused, resumed or switched off: there it is
   // past, and must not read as what is wrong now.
   const past = channel.status !== 'error' && channel.status !== 'unverified';
+  const inPlan = isInPlan(channel.kind, me.features);
   return {
-    inPlan: isInPlan(channel.kind, me.features),
+    inPlan,
+    // A mailbox says whether it is proven to be the workspace's (TUI18S04).
+    proof:
+      channel.kind === 'email' && inPlan ? (
+        <VerifyState channel={channel} offBecause={readOnlyId} named />
+      ) : null,
     ai: me.features.includes('inbox.ai.reply') ? t(`list.aiMode.${channel.aiMode}`) : null,
     kind: (
       <span data-slot="channel-kind" className="inline-flex items-center gap-2">
@@ -92,6 +100,7 @@ function useRow({ channel, me }: RowProps) {
       </Badge>
     ),
     lastOk: channel.lastOkAt ? formatWhen(channel.lastOkAt, i18n.language) : t('list.never'),
+    edit: form(channel.kind) ? () => onEdit(channel) : undefined,
     lastError:
       channel.lastErrorCode === null ? null : (
         <p
@@ -136,6 +145,7 @@ function ChannelRow(props: RowProps) {
       <TableCell className="min-w-40 px-3 whitespace-normal">
         {row.state}
         {row.lastError}
+        {row.proof}
       </TableCell>
       <TableCell className="px-3 text-muted-foreground">{row.lastOk}</TableCell>
       {row.ai === null ? null : (
@@ -145,7 +155,12 @@ function ChannelRow(props: RowProps) {
       )}
       <TableCell className="px-3 whitespace-normal">
         {row.inPlan ? (
-          <ChannelActions channel={channel} actions={actions} readOnlyId={readOnlyId} />
+          <ChannelActions
+            channel={channel}
+            actions={actions}
+            readOnlyId={readOnlyId}
+            onEdit={row.edit}
+          />
         ) : (
           <NotInPlan />
         )}
@@ -183,8 +198,14 @@ function ChannelCard(props: RowProps) {
         </p>
       )}
       {row.lastError}
+      {row.proof}
       {row.inPlan ? (
-        <ChannelActions channel={channel} actions={actions} readOnlyId={readOnlyId} />
+        <ChannelActions
+          channel={channel}
+          actions={actions}
+          readOnlyId={readOnlyId}
+          onEdit={row.edit}
+        />
       ) : (
         <NotInPlan />
       )}
@@ -204,12 +225,27 @@ export function ChannelList({ me }: { me: PageMe }) {
   const settings = useQuery({ ...inboxSettingsQuery(), ...AS_LOADED }, queryClient);
   const actions = useChannelActions(title);
   const readOnlyId = isReadOnly(me) ? `${base}-read-only` : undefined;
+  // The channel whose form is open, as last seen: the drawer stays when its row is redrawn or gone.
+  const [editing, setEditing] = useState<Channel | null>(null);
+  const editOpener = useRef<HTMLElement | null>(null);
+  const edit = (channel: Channel) => {
+    editOpener.current = document.activeElement as HTMLElement | null;
+    setEditing(channel);
+  };
+  const EditForm = editing === null ? undefined : form(editing.kind);
 
   const list = (items: Channel[]) => {
     const rows = items.map((channel) => {
       const Row = phone ? ChannelCard : ChannelRow;
       return (
-        <Row key={channel.id} channel={channel} me={me} actions={actions} readOnlyId={readOnlyId} />
+        <Row
+          key={channel.id}
+          channel={channel}
+          me={me}
+          actions={actions}
+          readOnlyId={readOnlyId}
+          onEdit={edit}
+        />
       );
     });
     if (items.length === 0) {
@@ -276,6 +312,15 @@ export function ChannelList({ me }: { me: PageMe }) {
         )}
       </QueryState>
       <RemoveChannelDialog actions={actions} />
+      {editing !== null && EditForm ? (
+        <EditForm
+          kind={editing.kind}
+          channel={editing}
+          me={me}
+          returnFocus={editOpener}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
     </section>
   );
 }

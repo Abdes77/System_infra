@@ -5,6 +5,7 @@ import { Camera, FlaskConical, Globe, Mail, MessageCircle, MessagesSquare } from
 import type { ComponentType, RefObject } from 'react';
 import type { api } from '../../../api';
 import type { PageMe } from '../../../page-chunk';
+import { MailboxForm } from './mailbox/MailboxForm';
 
 export type Channel = Awaited<ReturnType<typeof api.inbox.channels.list>>['items'][number];
 export type ChannelKind = Channel['kind'];
@@ -25,12 +26,16 @@ export const kindText = (kind: ChannelKind) => `kinds.${kind}.text`;
 /** What a kind's form is drawn with: it closes itself and gives the focus to `returnFocus`. */
 export interface ChannelFormProps {
   kind: ChannelKind;
+  /** The channel to edit; without it the form adds one. */
+  channel?: Channel | undefined;
   me: PageMe;
   returnFocus: RefObject<HTMLElement | null>;
   onClose: () => void;
 }
 
-export const FORMS: Partial<Record<ChannelKind, ComponentType<ChannelFormProps>>> = {};
+export const FORMS: Partial<Record<ChannelKind, ComponentType<ChannelFormProps>>> = {
+  email: MailboxForm,
+};
 
 export const form = (kind: ChannelKind): ComponentType<ChannelFormProps> | undefined => FORMS[kind];
 

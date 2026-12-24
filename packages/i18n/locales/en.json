@@ -3196,7 +3196,18 @@
       "TENANT_BUSY": "This workspace is busy. Try again in a few seconds.",
       "QUOTA_EXCEEDED": "This workspace has reached a usage limit.",
       "NETWORK_NOT_ALLOWED": "This workspace cannot be used from your network.",
-      "inbox_channel_limit": "A workspace can have at most 20 channels. Remove one to add another."
+      "inbox_channel_limit": "A workspace can have at most 20 channels. Remove one to add another.",
+      "invalid_name": "Enter a name of at most 200 characters, on one line.",
+      "invalid_external_id": "This is not valid here. For a mailbox, enter its full email address.",
+      "invalid_setting": "This setting is not valid.",
+      "host": "This server may not be used. Enter the public name of your mail provider’s server.",
+      "secrets_unavailable": "Passwords cannot be stored or read at the moment. Try again later.",
+      "unknown_secret": "This channel takes no such password.",
+      "inbox_route_taken": "Another workspace or channel already uses this account.",
+      "inbox_not_bound": "The inbox is not connected. Connect it first, then add the channel.",
+      "feature_off": "Your plan does not include this kind of channel.",
+      "rate_limited": "Too many tries. Try again later.",
+      "send_failed": "The verification message could not be sent. Send it again."
     },
     "conflict": {
       "reading": "Someone else changed this in the meantime. Reading the current version…",
@@ -3349,6 +3360,7 @@
         "unverified": "Not verified"
       },
       "actions": {
+        "edit": "Edit",
         "pause": "Pause",
         "resume": "Resume",
         "off": "Switch off",
@@ -3419,6 +3431,81 @@
         "host_timeout": "The mail server did not answer in time.",
         "host_connect_failed": "The mail server could not be reached.",
         "unknown": "Something went wrong on this channel (code {{code}})."
+      }
+    },
+    "errorsAt": {
+      "settings_imap_host": {
+        "invalid_setting": "Enter a server name, such as mail.example.com."
+      },
+      "settings_smtp_host": {
+        "invalid_setting": "Enter a server name, such as mail.example.com."
+      },
+      "settings_imap_username": {
+        "invalid_setting": "Enter the user name, on one line."
+      },
+      "settings_smtp_username": {
+        "invalid_setting": "Enter the user name, on one line."
+      },
+      "settings_fromName": {
+        "invalid_setting": "Enter a sender name of at most 200 characters, on one line."
+      },
+      "externalId": {
+        "rate_limited": "The daily limit of verification messages is reached. Try again tomorrow."
+      },
+      "settings": {
+        "rate_limited": "The daily limit of verification messages is reached. Try again tomorrow."
+      },
+      "id": {
+        "rate_limited": "The daily limit of verification messages is reached. Try again tomorrow."
+      },
+      "secrets_imapPassword": {
+        "secret_required": "Enter this password.",
+        "secret_invalid": "This password is empty or too long."
+      },
+      "secrets_smtpPassword": {
+        "secret_required": "Enter this password.",
+        "secret_invalid": "This password is empty or too long."
+      }
+    },
+    "mailbox": {
+      "addTitle": "Add a mailbox",
+      "editTitle": "Edit mailbox",
+      "description": "The mail your customers send to this address arrives in the inbox.",
+      "add": "Add",
+      "save": "Save",
+      "name": "Name",
+      "address": "Email address",
+      "addressFixed": "The address cannot be changed: another address is another channel.",
+      "fromName": "Sender name",
+      "fromNameHelp": "Shown to customers beside the address.",
+      "receiving": "Receiving (IMAP)",
+      "sending": "Sending (SMTP)",
+      "imapHost": "IMAP server",
+      "imapPort": "IMAP port",
+      "imapPortHelp": "Fixed: the encrypted port.",
+      "imapUser": "IMAP user name",
+      "imapPassword": "IMAP password",
+      "smtpHost": "SMTP server",
+      "smtpPort": "SMTP port",
+      "port": {
+        "p465": "465 (TLS)",
+        "p587": "587 (STARTTLS)"
+      },
+      "smtpUser": "SMTP user name",
+      "smtpPassword": "SMTP password",
+      "passwordAgain": "The server changed, so its password is needed again.",
+      "newProof": "After saving, this mailbox has to be proven again: until then no mail is read from it.",
+      "proven": "Proven: the address is yours.",
+      "unproven": "Not proven yet. The mailbox counts as yours once it holds the message we send to its address.",
+      "check": "Check now",
+      "send": "Send again",
+      "checking": "Checking…",
+      "answer": {
+        "verified": "Proven: the address is yours. The mailbox is read from now on.",
+        "sent": "A message was sent to the address. Check again in a minute.",
+        "pending": "The message is not in the mailbox yet. Check again in a few minutes.",
+        "taken": "The message arrived, but another workspace already holds this address.",
+        "suppressed": "No message was sent: this address refused our mail before."
       }
     }
   }

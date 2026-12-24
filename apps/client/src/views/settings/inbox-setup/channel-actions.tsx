@@ -225,10 +225,13 @@ export function ChannelActions({
   channel,
   actions,
   readOnlyId,
+  onEdit,
 }: {
   channel: Channel;
   actions: ChannelActionsState;
   readOnlyId: string | undefined;
+  /** Opens the channel's form; absent for a kind that has none. */
+  onEdit?: (() => void) | undefined;
 }) {
   const { t } = useTranslation('channels');
   const busy = actions.busy[channel.id];
@@ -253,6 +256,17 @@ export function ChannelActions({
   return (
     <div data-slot="channel-actions" className="flex min-w-0 flex-col gap-1">
       <div className="flex flex-wrap gap-2">
+        {onEdit ? (
+          <ActionButton
+            variant="outline"
+            size="sm"
+            data-action="edit"
+            aria-label={named(t('list.actions.edit'))}
+            onClick={onEdit}
+          >
+            {t('list.actions.edit')}
+          </ActionButton>
+        ) : null}
         {statusActions(channel.status).map((action, at) =>
           button(
             at === 0 ? 'toggle' : action,

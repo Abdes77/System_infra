@@ -128,6 +128,8 @@ const withForms = (...kinds: ChannelKind[]) => {
 };
 
 beforeEach(() => {
+  // The list's own tests start without forms; a kind gets one only where a test says so.
+  for (const kind of KINDS) delete FORMS[kind];
   queryClient.clear();
   channels = [channel()];
   bound = true;
