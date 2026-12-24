@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-18T19:20:46Z",
-  "runner": "016VpDmmeQWy74ZJ2Swpfb34",
+  "runner": "01LiNex1Tj7KCKFWGy2U5Cao",
   "lean": true,
   "current": {
     "id": "TINB4S08d",
     "phase": "build",
     "attempt": 1,
     "base": "11d844898567821ab38e2af49079393b53cd156c",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-24T07:18:33Z"
   },
   "steps": {
@@ -168,7 +168,8 @@
     "TINB4S10",
     "TINB4S11"
   ],
-  "watchdog": "trig_016xENv9938aW6vvDnrNavtM",
+  "watchdog": null,
   "runner_started_at": "2026-12-18T19:20:50Z",
-  "reason": "account paused by chain A until 29 December; see autobuild/PAUSED.md"
+  "reason": "account paused by chain A until 29 December; see autobuild/PAUSED.md",
+  "taken_over_at": "2026-12-24T21:18:11Z"
 }
