@@ -1,17 +1,16 @@
 # Hand-over of track TUI02, 24 December 2026
 
-The account that ran this track pauses from about 08:30 UTC on 24 December until Tuesday 29 December 16:00 UTC (orders 66 and 257). Written at 08:00 UTC.
+The account that ran this track pauses from about 08:30 UTC on 24 December until Tuesday 29 December 16:00 UTC (orders 66 and 257). Written at 08:08 UTC.
 
 ## State
 
 - Done and reviewed, 5 of 25 steps: TUI02S01, S02a, S02b, S03, S04aa (it replaced S04a).
-- Built, not reviewed: nothing committed. TUI02S04b "The unit field in the app" was being built; its full `pnpm verify` was still running at 08:00.
-- `TUI02S04b-wip.patch` in this folder is that work as it was at 08:00: unfinished, unreviewed, never through a gate. It applies to this branch with `git apply`; `autobuild/state.json` is left out. If a later commit "TUI02S04b: ..." exists on the branch, the patch is outdated: ignore it.
-- Next: the gate and then the review of TUI02S04b, then TUI02S05.
+- Built, gate passed, NOT reviewed: TUI02S04b "The unit field in the app: choose a unit, show its name, filter by it", commit bb608ad6e. No review agent was started.
+- Next: the review of TUI02S04b (`git diff 34cdcef1b bb608ad6e`; the files under `autobuild/handover/` in that range are not part of the step), then TUI02S05.
 
 ## To continue
 
-`node autobuild/ab.mjs takeover` from another session (or `resume` from the same one), then `start` and the loop of `autobuild/ORCHESTRATOR.md`. If the working tree is empty, apply the patch before the builder of TUI02S04b starts. Delete this folder when TUI02S04b is done, and merge main only between steps.
+From another session: `node autobuild/ab.mjs takeover`. From the same session: `node autobuild/ab.mjs resume`, and the check-in on again. Then the loop of `autobuild/ORCHESTRATOR.md`; `node autobuild/ab.mjs next` prints the review. Delete this folder when TUI02S04b is done. Merge main only between steps.
 
 ## Traps
 
