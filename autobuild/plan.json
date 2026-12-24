@@ -3164,6 +3164,14 @@
           "timeout_s": 600
         },
         {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/google-call-TIMPVGS09.json && pnpm exec vitest run packages/server/test/connectors packages/server/test/intake/sources/run.test.ts --reporter=default --reporter=json --outputFile=.tmp/google-call-TIMPVGS09.json && node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/google-call-TIMPVGS09.json','utf8'));const bad=[];if(j.success!==true||j.numFailedTests!==0||j.numPendingTests!==0||j.numTodoTests!==0)bad.push('failed, skipped or todo tests');const has=(d)=>j.testResults.some((r)=>String(r.name).endsWith('connectors/call.test.ts')&&r.assertionResults.some((a)=>a.status==='passed'&&a.ancestorTitles.includes(d)));for(const d of ['output cleaned at once','a cut mark'])if(has(d)===false)bad.push('no passing test in '+d);if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "mkdir -p .tmp && printf '%s' '{\"extends\":\"../tsconfig.base.json\",\"compilerOptions\":{\"types\":[\"node\"]},\"files\":[\"../packages/server/test/connectors/call.test.ts\"]}' > .tmp/google-ts-call-TIMPVGS09.json && pnpm exec tsc --noEmit -p .tmp/google-ts-call-TIMPVGS09.json",
+          "timeout_s": 300
+        },
+        {
           "cmd": "mkdir -p .tmp && printf '%s' '{\"extends\":\"../tsconfig.base.json\",\"compilerOptions\":{\"types\":[\"node\"]},\"files\":[\"../packages/server/test/intake/sources/google-harden.test.ts\"]}' > .tmp/google-ts-TIMPVGS09.json && pnpm exec tsc --noEmit -p .tmp/google-ts-TIMPVGS09.json",
           "timeout_s": 300
         },
@@ -3372,7 +3380,6 @@
         "packages/server/src/connectors/types/http.ts",
         "packages/server/src/connectors/types/slack.ts",
         "packages/server/src/connectors/types/calendly.ts",
-        "packages/server/test/connectors/call.test.ts",
         "packages/server/test/connectors/http.test.ts",
         "packages/server/test/connectors/leak.test.ts",
         "packages/server/test/connectors/needles.ts",
@@ -3411,7 +3418,6 @@
         "docs/security",
         "packages/config",
         "packages/i18n",
-        "packages/server/src/connectors/call.ts",
         "packages/server/src/connectors/types/index.ts",
         "packages/server/test/connectors/registry.test.ts",
         "packages/server/test/live",

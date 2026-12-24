@@ -4,7 +4,7 @@ Branch `claude/final-build-timpvg`; push to no other. Spec `autobuild/SPEC.md`, 
 
 ## Where it stands
 
-- Steps 01 to 08 and 05a (9 of 13): built, each reviewed by an agent that did not see the build, gate passed, pushed. S07 is 419019225, its review 3588b23be; S08 is e112fbc03, its review 6fa03c817; nothing is unreviewed.
+- Steps 01 to 08, 05a and 08a (10 of 13): built, each reviewed by an agent that did not see the build, gate passed, pushed. S07 is 419019225, its review 3588b23be; S08 is e112fbc03, its review 6fa03c817; S08a is 983fe7d7d, its review 6007dd8d2; nothing is unreviewed.
 - S07 changed `connectors/call.ts` (another chain's file) by the chain's ruling: only the swap to `cleanData` and the option `numbers`, no catch. The chain has it read on a stronger model
   (`git diff 06cb95d67 3588b23be`). For its owner: TIMPVG-F1 to F3 in `autobuild/FINDINGS.md`. No figure of S07 comes from a green full run.
 - Merged on 24 December: TIMPV1 8858454a1 (`f90d80f1b`), then main 42dad6d6b, which holds TIMPV1 (pull request 154). After it: typecheck, lint, check 0; 4,116 tests of
@@ -12,9 +12,9 @@ Branch `claude/final-build-timpvg`; push to no other. Spec `autobuild/SPEC.md`, 
 
 ## Next, in order
 
-1. TIMPVGS08a: two low repairs of `cleanData`, ordered by the chain after the stronger reading of call.ts (verdict: safe to land). The chain gets the reviewed commit.
-2. TIMPVGS09 (harden; review owed on the stronger model): its one full `pnpm verify` proves S05a to S08a too. Before it: prune erp_test (`prune-test-tenants.mjs --all`), `vacuum analyze`, figures before
-   and after, KINB9 alone with its p95, all to the chain. If KINB9 alone is red again: to the chain with the figures, change nothing. Then 10 and 11.
+1. TIMPVGS09 (harden; review owed on the stronger model). It also gives `cleanData` up to three fresh marks (chain's order), and its one full `pnpm verify` proves S05a to S08a too. Right before it prune erp_test and `vacuum analyze`:
+   KINB9 alone was red 2 of 6 before that and 0 of 6 after (24 December). If only KINB9 is red again: to the chain with the figures, change nothing.
+2. TIMPVGS10 (acceptance, live test file) and 11 (documents).
 3. Closing: archive to `autobuild/archive/TIMPVG/`, last checks, "ready" to the chain.
 
 ## Rulings not yet built (chain session)

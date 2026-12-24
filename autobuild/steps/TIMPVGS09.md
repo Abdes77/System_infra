@@ -13,9 +13,12 @@ This step's full run also covers TIMPVGS05a, 06, 07, 08 and 08a, which had none 
 When all of that passes, run the full `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to
 40 minutes here, so never stop it for its time. Then `cp .tmp/verify/vitest.json .tmp/google-verify-TIMPVGS09.json` and
 write `Verify: exit 0 in <s> s` at the start of a line of your report, only if that was its exit code. The gate reads the copy: the
-whole suite, none failed, this step's tests in it. Right before it write `uptime`, `free -m`, `df -h /`, the number of databases and the tenants in erp_test into your report.
+whole suite, none failed, this step's tests in it. Right before it, with nothing else running: `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `vacuum analyze` on erp_test (many old tenants made KINB9 red, measured on 24 December). Then write `uptime`, `free -m`, `df -h /`, the number of databases and the tenants in erp_test into your report.
 If it is red only in files outside the track, run those files alone up to three times, write all of it down, end with STATUS: BLOCKED and start no second full run. Raise no
 limit and change no other test for it. Stop what you started.
+
+**Reviewer, call.ts.** Cut the old `cleanData` (`git show 6007dd8d2:packages/server/src/connectors/call.ts`) and the new one out side by side and run them on generated answers, as the review of TIMPVGS08a did, with random and planted marks:
+the result is the same each time. Measure 1.7 million empty texts with a mark cut once (about the 0.6 s of an uncut one) and cut three times (about 35 s), and write both down. Plant "one draw only" and "a cut result is taken" and see red.
 
 **Reviewer.** Try to break it: run the step's tests yourself, follow each call to everyone who can make it, and feed each rule an input it was not written for (a throwaway test,
 deleted after). Say in your report what you ran, read and tried. The full run is not repeated for that. After a change of yours: a change only under `intake/sources` (src or test):
@@ -40,6 +43,7 @@ neither this step nor the build.
 
 - packages/server/test/intake/sources/google-harden.test.ts (new); repairs with a test each in the four Google files of src, the two fakes and their tests
 - `- TIMPVGS09:` lines in docs/DECISIONS.md
+- `cleanData` in packages/server/src/connectors/call.ts, nothing else of that file, with packages/server/test/connectors/call.test.ts and the entry TIMPVG-F2 in autobuild/FINDINGS.md
 
 ## Do not change
 
@@ -69,7 +73,16 @@ Look at each row, try it, and give the report a table `| H1 | what was tried | t
 - H7, more: pages that hold only deletions, more than 6,000 in a row: the read of changes goes on to `done` (TIMPV1's repair of TIMPVM-F1 in run.ts, which is not ours)
 - H13 tenant and feature: with the feature off nothing is called; no data of the source is kept in module variables between two connections
 
+**`cleanData`, first, before the full run** (ordered by the chain session after the review of TIMPVGS08a). With a cut mark it goes text by text, about 20 microseconds a text, so 1.7 million empty texts hold the thread 35 s. A tenant that picks a password
+with a private-use character gets there about once in 1,000 calls. So: draw a fresh mark up to three times, each time the same one pass over the joined texts, and only when the mark was cut three times go text by text. No result changes.
+- Each mark is drawn from the same random source, after the texts are known.
+- Tests in `a cut mark`, with a planted random source: the first and second mark cut and the third fits gives the joined result (one that text by text would not reach: count the passes); three cut marks give text by text; in both the output equals the
+  cleaning text by text. Planted faults "one draw only" and "a cut result is taken" are red.
+- DECISIONS says that with three cut marks the time stays about 35 s, as main's output place costs on every such call today. TIMPVG-F2 stays open for the owner of call.ts for that remainder only.
+
 ## Done when
+
+- the tests of `cleanData` above, and all of packages/server/test/connectors
 
 - the report has `## Looked at` with a row H1 to H13, `## Findings` (severity, repair, test), `Known limits:` and `Open at high: 0`
 - google-harden.test.ts and all tests under packages/server/test/intake/sources pass; the figures of both sources stay at 0
