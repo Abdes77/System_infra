@@ -3,40 +3,40 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "2828 cases, 0 failed; tenant tables covered 108 of 108; tenant procedures covered 252 of 252; tenant jobs covered 55 of 55"
+    "detail": "3392 cases, 0 failed; tenant tables covered 125 of 125; tenant procedures covered 295 of 295; tenant jobs covered 66 of 66"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "13015 of 13015 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5235)"
+    "detail": "19573 of 19573 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 11272)"
   },
   "K3": {
-    "value": 59.9,
+    "value": 57.2,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 47.7 ms, grouped total 553.3 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 44.5 ms; page 21 p95 47.7 ms; count and money sum by status 553.3 ms; count by month 432.2 ms; pages found by walk1 231)"
+    "detail": "list p95 57.2 ms, grouped total 906.5 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 56.1 ms; page 21 p95 57.2 ms; count and money sum by status 906.5 ms; count by month 587.5 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5114 requests (60/s over 85 s; A 1226, B 3888; latency p50 132 ms, p95 3167 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1006 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: tenant/1420_money_country_packs.sql (release before: main at 7cdb254676b6)"
+    "detail": "0 failed of 5170 requests (60/s over 86 s; A 1633, B 3537; latency p50 5382 ms, p95 7864 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1199 ms; jobs: 1552 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/0901_api_key_hours.sql, platform/1206_signin_company.sql, platform/3711_knowledge_playbooks.sql, tenant/0900_api_keys.sql, tenant/0902_command_log_principal.sql, tenant/0930_webhooks.sql, tenant/0931_webhook_deliveries_due.sql, tenant/1210_signin_company.sql, tenant/3618_inbox_messages_sender.sql, tenant/3710_knowledge_playbook_overrides.sql, tenant/3730_schedule_calendars.sql, tenant/3731_schedule_holds_caller.sql, tenant/3732_schedule_offers.sql, tenant/3733_schedule_holds_caller_idx.sql, tenant/4630_assistant_files.sql (release before: main at 21abb65dc961)"
   },
   "K5": {
-    "value": 6.11,
+    "value": 7.86,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 6.11 s end to end, provisioning 1.3 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 7.86 s end to end, provisioning 1.38 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 76.7,
-      "shellKb": 319.73
+      "navP95Ms": 102.9,
+      "shellKb": 331.26
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 76.7 ms (visited 76.7 ms over 60, hovered 48.5 ms over 20, 7 pages); shell 319.73 kB gzip (production build)"
+    "detail": "navigation p95 102.9 ms (visited 102.9 ms over 60, hovered 68.5 ms over 20, 7 pages); shell 331.26 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -182,6 +182,19 @@
     "pass": true,
     "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 9389 (9 sent, 3 open), 9447 (11 sent, 4 open), 9493 (8 sent, 8 open), 9533 (20 sent, 4 open), 9579 (8 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
   },
+  "KTP1": {
+    "value": {
+      "cases": 17,
+      "fake": 17,
+      "stripe_tax": 17,
+      "driverTests": 113,
+      "failed": 0,
+      "leakTest": "passed"
+    },
+    "target": "100 % of shared cases on both drivers; 0 secrets or addresses in logs",
+    "pass": true,
+    "detail": "fake 17 cases, stripe_tax 17 cases, 113 driver tests, all passed (packages/server/test/adapters/tax-provider.test.ts, packages/server/test/adapters/tax-provider-stripe.test.ts); the leak test \"leak: the key nowhere, the address only in the request body, the account only in its header\" passed"
+  },
   "KF3": {
     "value": 0,
     "target": "1,000 tenants: 0 targets lost, 0 applied twice; the planted failure in wave 2 pauses before wave 3; finished after resume; duration recorded",
@@ -193,5 +206,116 @@
     "target": "100% of >= 12 builder cases",
     "pass": true,
     "detail": "12 of 12 builder cases pass; at least 12 required"
+  },
+  "KIMP2a": {
+    "value": 100,
+    "target": "at least 95 % of the fixture columns get the expected kind and format",
+    "pass": true,
+    "detail": "held-out 100 % (218 of 218)"
+  },
+  "KIMP2b": {
+    "value": {
+      "right": 76.4,
+      "wrong": 0,
+      "type": 81.9
+    },
+    "target": "at least 60 % of the fixture columns that have a field get it, at most 2 % a wrong one; the right type for at least 80 % of the tables",
+    "pass": false,
+    "detail": "held-out: right 75.1 % (103 of 137), wrong 0 % (0), type 80.9 % (17 of 21); fresh: right 45.2 % (57 of 126), wrong 0 % (0), type 61.9 % (13 of 21); missed: KIMP2b fresh right: 45.2 %, limit 60 %; KIMP2b fresh type: 61.9 %, limit 80 %; limits of O1 chosen with the held-out figures in view; both pairs measured on the fresh tables: 0.5 and 0.1 gave right fields 33.3 % (limit: at least 60 %), wrong fields 1.6 % (limit: at most 2 %), right types 47.6 % (limit: at least 80 %); 0.45 and 0.05, kept, gave right fields 49.2 % (limit: at least 60 %), wrong fields 1.6 % (limit: at most 2 %), right types 66.6 % (limit: at least 80 %). Both pairs of limits were fixed before the fresh tables were measured and the better of the two was kept, so their figure is slightly favourable."
+  },
+  "KIMP9": {
+    "value": 0,
+    "target": "0 exceptions over the generated rows and tables",
+    "pass": true,
+    "detail": "0 exceptions, 0 bad shapes over 5000 generated rows and 2000 generated tables"
+  },
+  "KTIMPFB1": {
+    "value": 0,
+    "target": "0 requests to a host not allowed over 500 generated addresses",
+    "pass": true,
+    "detail": "the test asserts 0 lookups and 0 connections for every refused address; 105 tests passed"
+  },
+  "KTIMPFB2": {
+    "value": 0,
+    "target": "0 states after a cut that break Q40.556",
+    "pass": true,
+    "detail": "cut at every step of keepBytes, scanKept, dropKept, releaseForAttach, takeBack; 251 tests passed"
+  },
+  "KOF1": {
+    "value": null,
+    "target": "network off: last screen (a list of 50 rows) p95 <= 1500 ms (15 runs, production build)",
+    "pass": false,
+    "detail": "not measured (no new browser tests, chain B rule)"
+  },
+  "KOF2": {
+    "value": {
+      "lost": 0,
+      "twice": 0,
+      "conflicts": 10,
+      "sentMs": 16370
+    },
+    "target": "300 offline changes against 30 of a colleague: 0 lost, 0 applied twice, exactly 10 conflicts, all sent <= 60 s after the reconnect",
+    "pass": true,
+    "detail": "100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 16.37 s after the reconnect (packages/server/test/offline/replay-kv2.ts)"
+  },
+  "KOF4": {
+    "value": 60,
+    "target": "p95 <= 300 ms for 500 items over 10 types (50 calls)",
+    "pass": true,
+    "detail": "p95 60 ms, median 55.5 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts)"
+  },
+  "KOF5": {
+    "value": {
+      "downloadMs": 367,
+      "changeMs": 15265
+    },
+    "target": "2,000 rows downloaded and sealed <= 15 s; a colleague’s change stored <= 20 s with the feed on",
+    "pass": true,
+    "detail": "2000 rows downloaded and sealed in 0.37 s; a change stored after 15.27 s: the feed's poll period 15 s and 265 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts)"
+  },
+  "KOF3": {
+    "value": 10,
+    "target": "0 marker strings; 100 % of the cases T21C 5 to 13 and work",
+    "pass": true,
+    "detail": "10 of 10 cases pass (T21C 5 to 13 and work), 0 marker strings (T21C 9, packages/runtime/test/offline-app/at-rest.test.ts); unit and API-level tests, no browser (reports T21CS12a and T21CS13a)"
+  },
+  "KWS2": {
+    "value": 0,
+    "target": "0 axe violations over every part, variant, design and direction",
+    "pass": true,
+    "detail": "144 pages, each at 390 px, with the menu open and at 1,280 px; 12 parts, 29 variants; incomplete 1149 (color-contrast 702, hidden-content 432, identical-links-same-purpose 15); contrast undecided for bgOverlap 645, elmPartiallyObscured 20, elmPartiallyObscuring 37; 125 s"
+  },
+  "KWS1": {
+    "value": {
+      "score": 100,
+      "lcpMs": 1652,
+      "bytes": 7239,
+      "scriptBytes": 461
+    },
+    "target": "every measured page at least 95 points and its largest content after at most 1,800 ms; every page at most 60,000 bytes gzip of HTML, style sheet and script, the script at most 15,000",
+    "pass": true,
+    "detail": "6 pages, the median of 5 runs each; worst score 100 on /craftsman/ (first picture 41.7 kB); latest largest content 1.65 s on /craftsman/ (first picture 41.7 kB); heaviest of 42 pages /craftsman/: 7239 bytes, of them script 461; pictures weigh 20 to 60 kB at 480 px and 60 to 150 kB at 960 px; /craftsman/ 100 points, 1.65 s, first picture 41.7 kB; /craftsman/tjanster 100 points, 0.76 s, first picture 41.7 kB; /restaurant/ 100 points, 1.58 s, first picture 37.7 kB; /restaurant/groups 100 points, 0.76 s, first picture 35.7 kB; /consultancy/ 100 points, 0.76 s, no picture; /consultancy/legal 100 points, 0.76 s, no picture"
+  },
+  "KWS3": {
+    "value": {
+      "documents": 10000,
+      "exceptions": 0,
+      "intrusions": 0
+    },
+    "target": "10,000 hostile documents: 0 exceptions, 0 intrusions, 200 of the pages in a browser too",
+    "pass": true,
+    "detail": "8000 hostile documents, 0 of them refused, and 2000 broken ones; 9837 pages read, 200 of them in Chromium too; parts by pages: area 846, contact 833, cta 873, faq 914, gallery 863, hero 857, hours 886, legal 5023, quotes 805, services 835, team 856, text 867; 88 s"
+  },
+  "KSI1": {
+    "value": 0,
+    "target": "0 broken in 100,000 histories, the eight rules of design 5.7 checked after every event; each of 8 planted faults found; under 60 s",
+    "pass": true,
+    "detail": "0 of 100000 histories (3997475 events) break a rule; 8 of 8 planted faults found; 28.2 s"
+  },
+  "KSI2": {
+    "value": 105,
+    "target": "per base rate 2, 5, 10, 20, 50, 80, 95 % and offset 0, +2 and -2 points, caps reached with 20 times the units, grades in pairs, traffic in working hours or with an hour of four times the mean, weekends at a fifth: four figures <= 5 %, each count <= 3.5 %, all causes <= 15 %; halved result found in >= 95 % at 5, 20, 80 %; in 14 days after the trial, means 0.1 to 50 and 1, 2, 5, 20 and 200 tenants: a burst sends back <= 1 %, after failures 3, 5 and 10 times as many for good <= 1 % a week from the third week on, one tenant with 60 failing units <= 2 % from 5 tenants on, a breakdown sent back within 15 minutes (median) from a mean of 1 on; under 60 s",
+    "pass": false,
+    "detail": "105 cells missed of 484; one count: 75 missed, worst 5.7 % (5 % 0 busy: most); all causes: 21 missed, worst 19.7 % (5 % 0 busy: all); halved result found: 1 missed, worst 84.4 % (halved 5 % -2 quiet); breakdown, minutes: 8 missed, worst 96 min (breakdown, mean 1, 2 tenants, peak); 36.7 s"
   }
 }

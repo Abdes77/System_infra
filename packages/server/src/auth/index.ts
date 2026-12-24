@@ -2,7 +2,9 @@
 // createAuth builds it; authRouter is the only way an outside request reaches it; getSession reads
 // the session of a request; provisionOrganization is the only creator of organizations.
 
+import type { RequestActor } from './changes.ts';
 import {
+  changeActor,
   createClientAuth,
   depsOf,
   instanceOf,
@@ -21,6 +23,7 @@ import {
 } from './signin-session.ts';
 import type { AuthDeps, AuthRouter, AuthSession, ClientAuth } from './types.ts';
 
+export { afterAnswerDone } from './after-answer.ts';
 export {
   AUTH_ALLOWED,
   AUTH_BASE_PATH,
@@ -35,6 +38,7 @@ export {
   addressVerified,
   carriedSignin,
   createHandoffSession,
+  createSsoSession,
   createSupportSession,
   deleteHandoffSession,
   founderProof,
@@ -65,10 +69,14 @@ export const authWorkspaceOf = workspaceOf;
 export { cancelInvitation, writeInvitationCancelled } from './changes.ts';
 export { clearLeftRoles, NoMember } from './left-roles.ts';
 export {
+  cancelInvitations,
+  cancelledInvitation,
   countSeats,
   findMember,
+  type InvitationRef,
   type InvitationRow,
   invitationsInLastDay,
+  invitationsOf,
   inviteMember,
   isMember,
   listInvitations,
@@ -80,6 +88,7 @@ export {
   moveInvitation,
   openInvitationsBy,
   removeMember,
+  removeOrganizationMember,
   revokeInvitation,
   tenantMember,
   tenantMemberByEmail,
@@ -88,8 +97,10 @@ export {
   userTenants,
 } from './members.ts';
 export {
+  applyEffective,
   applyInput,
   applyPolicy,
+  applySsoRequired,
   type SigninDeps,
   SigninPolicyInvalidError,
   signinDeps,
@@ -101,11 +112,15 @@ export {
   effectivePolicy,
   FEATURE_SIGNIN_METHODS,
   FEATURE_SIGNIN_POLICY,
+  mustUseSso,
+  type PolicyFacts,
   type PolicyOf,
+  type PolicyUser,
   policyOf,
   type SigninPolicy,
   type SigninPolicyRow,
   satisfies,
+  ssoActive,
   survivesMethodCut,
   tenantFeaturesOf,
 } from './signin-policy.ts';
@@ -288,12 +303,18 @@ export async function findOrCreateUser(email: string, auth?: ClientAuth): Promis
   return created.id;
 }
 
-/** Adds a user to a tenant's organization as a member (audited as `member.add`). */
+/**
+ * Adds a user to a tenant's organization as a member (audited as `member.add`): by `actor` when it
+ * is given, else by the person themselves.
+ */
 export async function addOrganizationMember(
   tenantId: string,
   userId: string,
   auth?: ClientAuth,
+  actor?: RequestActor,
 ): Promise<void> {
   const instance = instanceOf(auth ?? sharedAuth());
-  await instance.api.addMember({ body: { userId, organizationId: tenantId, role: 'member' } });
+  const add = () =>
+    instance.api.addMember({ body: { userId, organizationId: tenantId, role: 'member' } });
+  await (actor ? changeActor.run(actor, add) : add());
 }

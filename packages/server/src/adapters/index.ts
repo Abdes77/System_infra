@@ -89,6 +89,8 @@ export {
   type MockFixture,
   type MockStep,
   type ModelMessage,
+  type ModelStepsInput,
+  type ModelStepsResult,
   type ModelStop,
   type ModelToolCall,
   type ModelToolResult,
@@ -96,7 +98,12 @@ export {
   type ModelTurn,
   ModelUnavailableError,
   type ModelUsage,
+  modelHooks,
+  runModelSteps,
+  type StepPrompt,
+  type StepsMessage,
   setMockFixtures,
+  stepsModelReady,
   type TextAnswer,
 } from './model.ts';
 export {
@@ -140,6 +147,48 @@ export {
 } from './scan.ts';
 export { scrubError, scrubSecrets } from './scrub.ts';
 export {
+  normalizeTaxRate,
+  reversedLineTax,
+  TAX_MAX_LINES,
+  type TaxBreakdownEntry,
+  type TaxCalcAnswer,
+  type TaxCalcLine,
+  type TaxCalcRequest,
+  type TaxProvider,
+  type TaxProviderFailure,
+  type TaxTransactionAnswer,
+  taxAccountProblem,
+  taxProviderChoice,
+  taxRecordProblem,
+  taxRequestProblem,
+  taxReverseProblem,
+} from './tax-provider.ts';
+export {
+  assertTaxProviderConfig,
+  setTaxProviderForTests,
+  TAX_PROVIDER_OFF_WARNING,
+  taxProviderAdapter,
+} from './tax-provider-choice.ts';
+export {
+  type FakeTaxProvider,
+  type FakeTaxSwitches,
+  fakeTaxProvider,
+} from './tax-provider-fake.ts';
+export {
+  encodeTaxCalculation,
+  encodeTaxRecord,
+  encodeTaxReversal,
+  STRIPE_TAX_API_VERSION,
+  STRIPE_TAX_HOST,
+  STRIPE_TAX_RECORD_KEY_PREFIX,
+  STRIPE_TAX_REVERSE_KEY_PREFIX,
+  STRIPE_TAX_TIMEOUT_MS,
+  type StripeTaxOptions,
+  type StripeTaxTransactionLine,
+  stripeTaxCalculator,
+  stripeTaxProvider,
+} from './tax-provider-stripe.ts';
+export {
   VIES_DEFAULT_MAX_BYTES,
   VIES_DEFAULT_TIMEOUT_MS,
   VIES_DEFAULT_URL,
@@ -149,3 +198,4 @@ export {
   type ViesQuery,
   viesAdapter,
 } from './vies.ts';
+export { type WebSearchOptions, webSearchTool } from './web-search.ts';

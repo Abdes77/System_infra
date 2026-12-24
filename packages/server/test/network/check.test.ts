@@ -16,6 +16,7 @@ import { newId } from '@erp/db/id';
 import { grantTenantFeature } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
+import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import { createAuth, findOrCreateUser } from '../../src/auth/index.ts';
 import {
   createConnection,
@@ -214,6 +215,7 @@ async function setPassword(s: ReturnType<typeof instance>, host: string, email: 
     email,
   });
   expect(asked.status).toBe(200);
+  await afterAnswerDone();
   const set = await authFrom(s.app, host, 'POST /email-otp/reset-password', none, {
     email,
     otp: s.box.codes.get(email),

@@ -8,9 +8,9 @@
 // B, and in the reverse order, in one process: B's answer is the reference rate, never A's manual
 // rate, and the cache shared by both sources names no tenant. Case 9 (at the very end): the online step
 // 1415_money_default_entity, run for fresh tenants A and B, writes one entity per tenant in its own
-// tenant, and nothing on a second run. Case 3 (the describe before it): the three money
-// tables have row factories and the table-driven suite lists them. Case 10 (after it): the same
-// for `country_pack_entities`, the country pack applied to each entity (T14KS01). Cases 11 to 13
+// tenant, and nothing on a second run. Case 3 (the describe before case 14): the three money
+// tables have row factories and the table-driven suite lists them. Case 14 (after case 3): the same
+// for `country_pack_entities`, the country pack applied to each entity (T14KS01). Cases 15 to 17
 // (after case 7, same world, on the shipped packs): `money.packs.status` and `money.packs.apply` in A
 // with B's entity id are the NOT_FOUND of an unknown id and leave B's rows as they were; the pack B
 // applied is in none of A's answers, and `list` and `defaults` answer both tenants the same; an
@@ -20,21 +20,31 @@
 // tenant. Case 1: the reference rates, as the client
 // role. A second put of a stored day changes nothing; each batch of the inputs is refused whole
 // with INVALID_BATCH and stores nothing; the table itself refuses every verb (42501). The inputs
-// are in packages/server/test/isolation-inputs/money.ts. Case 1 owns the codes QB? and the
-// weekdays 75 to 100 days back: before and after, the migrator deletes its codes on any day and
-// every row on a day of its band.
+// are in packages/server/test/isolation-inputs/money.ts. Case 10 (same world, with a
+// `legalEntity` field in A, between cases 14 and 9): `records.create` and `records.update` in A with B's
+// entity id are VALIDATION `unknown_entity`, the answer for a random id, and write nothing. Case 11
+// (same world): a CSV import in A with B's entity code or id, in the request, its dry run and the
+// job `records.import`, is the row error `unknown_entity` of a random value and writes no record.
+// Case 1 owns the codes QB? and the weekdays 75 to 100 days back: before and after, the migrator deletes
+// its codes on any day and every row on a day of its band.
+// The cases of one world pass in any order: each reads its own fingerprints of A and B just before
+// what it tries and compares them just after, takes the versions it sends from `refresh`, and
+// what a case leaves behind (a field, a record, an entity, a rate it sets again) no other case reads.
 import './faults.ts';
 import { readFileSync } from 'node:fs';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
 import { type FxRateItem, type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
-import { getEntity } from '@erp/records/entities';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createTestTenant, grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
+import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+import { getEntity, listEntities } from '@erp/records/entities';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OnlineStepContext } from '../../../db/src/contract.ts';
 import { loadSteps } from '../../../db/src/online.ts';
 import { tenantDbFor } from '../../../db/src/tenant-db.ts';
+import { heldConn } from '../../../db/test/held-conn.ts';
 import { fxAdapter } from '../../src/adapters/fx.ts';
+import { registerServerJobs } from '../../src/jobs/index.ts';
 import { fxFetchJob, fxFetchMemory } from '../../src/money/fx-fetch.ts';
 import {
   clearReferenceRateCache,
@@ -49,6 +59,10 @@ import {
 import { testApp } from '../../src/testing.ts';
 import { defaultSchemaOf } from '../../src/usage-sweep.ts';
 import {
+  addEntityField,
+  CASE_ENTITIES,
+  companyImport,
+  ENTITY_FIELD_KEY,
   FX_BAND,
   FX_FETCH_BUDGET_MS,
   FX_STORED,
@@ -58,6 +72,7 @@ import {
   fxTableStatements,
   fxValidItem,
   shiftDay,
+  UNKNOWN_CODE,
 } from '../isolation-inputs/money.ts';
 import { fakePlatform } from '../money/fakes.ts';
 import { entitiesOf, entityAuditOf, entityOutboxOf } from '../online/support.ts';
@@ -65,12 +80,14 @@ import { callAs } from './api.ts';
 import { tenantRows } from './registry.ts';
 import { changed, createWorld, fingerprint, leaksOf, refresh, type World } from './world.ts';
 
+/** Kept open between the reads that case 1 repeats around every refusal. */
+const platformConn = heldConn('migrator', 'platform');
 const migrator = (text: string, params: unknown[] = []) =>
-  withConn('migrator', 'platform', (c) => c.query(text, params));
+  platformConn.run((c) => c.query(text, params));
 const asClient = platformApi('client');
 const seedActor = { userId: null, staffId: null, requestId: 'k1-part-14-seed' };
 const app = testApp();
-/** One world for the cases that need one (2, 4 and 5), built once. */
+/** One world for every case that needs one (2, 4 to 8, 10, 11 and 15 to 17), built once. */
 let built: Promise<World> | undefined;
 const theWorld = (): Promise<World> => {
   built ??= createWorld(app);
@@ -100,6 +117,11 @@ beforeAll(async () => {
 afterAll(cleanUp);
 
 describe('part 14: reference rates as the client role', () => {
+  // Every case starts from the one stored row, also after the control stored its own.
+  beforeEach(() =>
+    migrator('delete from platform.fx_rates x where x.currency = $1', [fxValidItem(days).currency]),
+  );
+
   it('part 14 case 1: a second put of a stored day returns 0 and the row is unchanged', async () => {
     const before = await migrator(OWN_ROWS);
     expect(before.map((r) => [r.day, r.currency, r.rate])).toEqual([
@@ -126,7 +148,13 @@ describe('part 14: reference rates as the client role', () => {
   );
 
   it('part 14 case 1: the valid item of those batches alone is stored (the control)', async () => {
-    expect(await asClient.fx_rates_put('ecb', [fxValidItem(days)])).toBe(1);
+    const item = fxValidItem(days);
+    try {
+      expect(await asClient.fx_rates_put('ecb', [item])).toBe(1);
+    } finally {
+      // Gone again: with it stored, another case could not see that a refused batch stored it.
+      await migrator(`delete from platform.fx_rates x where x.currency = $1`, [item.currency]);
+    }
   });
 
   it.each(fxTableStatements)(
@@ -644,7 +672,7 @@ describe('part 14: the country packs of two tenants', () => {
     rowVersion: number;
   }
 
-  it("part 14 case 11: money.packs.status and apply in A with B's entity id are the NOT_FOUND of an unknown id, and B's rows stay the same", async () => {
+  it("part 14 case 15: money.packs.status and apply in A with B's entity id are the NOT_FOUND of an unknown id, and B's rows stay the same", async () => {
     await apply(w.b);
     const before = await fingerprint(w.b);
 
@@ -673,7 +701,7 @@ describe('part 14: the country packs of two tenants', () => {
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 
-  it("part 14 case 12: B's applied pack appears in none of A's answers; list and defaults answer both the same and name no tenant", async () => {
+  it("part 14 case 16: B's applied pack appears in none of A's answers; list and defaults answer both the same and name no tenant", async () => {
     // Only B gets a part of this name, so an answer that holds B's row shows it.
     const part = 'k1_only_b';
     usePackAppliersForTests([{ part, apply: async () => {} }]);
@@ -715,7 +743,7 @@ describe('part 14: the country packs of two tenants', () => {
     }
   });
 
-  it("part 14 case 13: an applier run for A and B at the same time sees only its caller's tenant, and its ctx has no database handle", async () => {
+  it("part 14 case 17: an applier run for A and B at the same time sees only its caller's tenant, and its ctx has no database handle", async () => {
     const sides = [w.a, w.b];
     const entityIds = sides.map((side) => side.ids.entityId);
     interface Seen {
@@ -823,7 +851,7 @@ describe('part 14: the money tables of the tenant database', () => {
 });
 
 describe('part 14: the country pack table of the tenant database', () => {
-  it('part 14 case 10: country_pack_entities has a row factory, so isolation/tables.test.ts covers it', async () => {
+  it('part 14 case 14: country_pack_entities has a row factory, so isolation/tables.test.ts covers it', async () => {
     const tenantId = newId();
     const made = tenantRows.country_pack_entities?.(tenantId);
     expect(made?.row).toMatchObject({ tenant_id: tenantId, pack_id: 'xa' });
@@ -840,6 +868,249 @@ describe('part 14: the country pack table of the tenant database', () => {
     const suite = readFileSync(new URL('./tables.test.ts', import.meta.url), 'utf8');
     expect(suite).toContain("n.nspname = 'tenant'");
     expect(suite).toContain('tenantRows[name]');
+  });
+});
+
+/** The tables a refused import job writes: its own row, the audit rows, events and done jobs. */
+const IMPORT_BOOKKEEPING = [
+  'tenant.audit_log',
+  'tenant.imports',
+  'tenant.jobs_done',
+  'tenant.outbox',
+];
+
+describe('part 14: the legalEntity field', () => {
+  let w: World;
+  /** The `legalEntity` field of A's shared type. */
+  const company = newId();
+  /** The entities made here: one of A, one of B. */
+  let ofA = '';
+  let ofB = '';
+  /** The key of the name field of A's shared type, a column of case 11's files. */
+  let nameKey = '';
+
+  const asA = (path: string, input?: unknown) =>
+    callAs(app, { host: w.a.ids.host, cookie: w.a.owner.cookie }, path, input);
+  const makeEntity = async (t: World['a'], input: object): Promise<string> => {
+    const made = await callAs(
+      app,
+      { host: t.ids.host, cookie: t.owner.cookie },
+      'money.entities.create',
+      input,
+    );
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    return (made.data as { id: string }).id;
+  };
+
+  beforeAll(async () => {
+    w = await theWorld();
+    const draft = await getDraft(w.a.db);
+    const view = await applyDraftOps(w.a.db, seedActor, {
+      expectedRev: draft?.rev ?? 0,
+      ops: [addEntityField(w.a.ids.sharedTypeId, company)] as never,
+    });
+    const versions = await listVersions(w.a.db);
+    await publish(w.a.db, seedActor, {
+      baseVersion: Math.max(...versions.map((v) => v.version)),
+      expectedRev: view.rev,
+    });
+    const fields = (await defaultSchemaOf(w.a.ids.tenantId)).types.find(
+      (t) => t.id === w.a.ids.sharedTypeId,
+    )?.fields;
+    expect(fields?.find((f) => f.id === company)?.type, 'the legalEntity field of A').toBe(
+      'legalEntity',
+    );
+    nameKey = fields?.find((f) => f.id === w.a.ids.nameFieldId)?.key ?? '';
+    ofA = await makeEntity(w.a, CASE_ENTITIES.a);
+    ofB = await makeEntity(w.b, CASE_ENTITIES.b);
+    await grantTenantFeature(w.a.ids.tenantId, 'records.csv');
+    // Opening the harness and running what the set-up queued takes seconds: here, not in the first
+    // job test of case 11. The cases before that test keep empty registries.
+    await importJob();
+    resetJobs();
+  }, 180_000);
+  afterAll(async () => {
+    await closeJobsHarness();
+    resetJobs();
+  });
+
+  /**
+   * `call` with B's entity id is the refusal `unknown_entity` on the field, word for word the answer
+   * for a random id, with nothing of B in it and nothing written in A or B.
+   */
+  const refusedAsRandom = async (call: (entityId: string) => ReturnType<typeof asA>) => {
+    // The entity is a live one of B, so the refusals below are the tenant boundary's.
+    expect((await getEntity(w.b.db, ofB))?.archivedAt).toBeNull();
+    const before = { a: await fingerprint(w.a), b: await fingerprint(w.b) };
+    const foreign = await call(ofB);
+    const random = await call(newId());
+    expect(foreign.status, JSON.stringify(foreign.data)).toBe(422);
+    expect(foreign.data).toMatchObject({
+      code: 'VALIDATION',
+      data: { issues: [{ path: company, code: 'unknown_entity' }] },
+    });
+    expect(foreign).toEqual(random);
+    expect(leaksOf(foreign.data, w.b), 'B in the answer').toEqual([]);
+    expect(JSON.stringify(foreign.data)).not.toContain(ofB);
+    expect(changed(before.a, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
+    expect(changed(before.b, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  };
+
+  it("part 14 case 10: records.create in A with B's entity id is unknown_entity, as for a random id, and writes nothing", async () => {
+    const create = (entityId: string) =>
+      asA('records.create', {
+        typeId: w.a.ids.sharedTypeId,
+        values: { [w.a.ids.nameFieldId]: 'k1 company', [company]: entityId },
+      });
+    await refusedAsRandom(create);
+    // The control: A's own entity is taken.
+    const own = await create(ofA);
+    expect(own.status, JSON.stringify(own.data)).toBe(200);
+    expect((own.data as { values: Record<string, unknown> }).values[company]).toBe(ofA);
+  });
+
+  it("part 14 case 10: records.update in A with B's entity id is unknown_entity, as for a random id, and writes nothing", async () => {
+    await refresh(w.a);
+    const update = (entityId: string) =>
+      asA('records.update', {
+        typeId: w.a.ids.sharedTypeId,
+        id: w.a.ids.recordId,
+        expectedVersion: w.a.ids.recordVersion,
+        values: { [company]: entityId },
+      });
+    await refusedAsRandom(update);
+    // The control: A's own entity is taken, on the version that is still the stored one.
+    const own = await update(ofA);
+    expect(own.status, JSON.stringify(own.data)).toBe(200);
+    expect(own.data).toMatchObject({
+      version: w.a.ids.recordVersion + 1,
+      values: { [company]: ofA },
+    });
+  });
+
+  /** B's code (one A does not have) and B's id, each beside a random value of its shape. */
+  const foreignCells = async (): Promise<[[string, string], [string, string]]> => {
+    const codes = async (t: World['a']) => (await listEntities(t.db)).map((e) => e.code);
+    expect(await codes(w.b)).toContain(CASE_ENTITIES.b.code);
+    expect(await codes(w.a)).not.toContain(CASE_ENTITIES.b.code);
+    expect((await getEntity(w.b.db, ofB))?.archivedAt).toBeNull();
+    return [
+      [CASE_ENTITIES.b.code, UNKNOWN_CODE],
+      [ofB, newId()],
+    ];
+  };
+  const refusedRow = {
+    rows: 1,
+    created: 0,
+    updated: 0,
+    failed: 1,
+    errors: [{ row: 2, field: ENTITY_FIELD_KEY, message: 'unknown_entity' }],
+  };
+  /** The companies of A's records that case 11's file made, one entry per record. */
+  const importedInA = async () => {
+    const res = await asA('records.list', { typeId: w.a.ids.sharedTypeId, limit: 200 });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const { rows, nextCursor } = res.data as {
+      rows: { id: string; values: Record<string, unknown> }[];
+      nextCursor: string | null;
+    };
+    expect(nextCursor, 'every record of the type is on this page').toBeNull();
+    return new Map(
+      rows
+        .filter((r) => r.values[w.a.ids.nameFieldId] === 'k1 company row')
+        .map((r) => [r.id, r.values[company]]),
+    );
+  };
+
+  it("part 14 case 11: records.importCsv and its dry run in A with B's entity code or id answer as for a random value and write nothing", async () => {
+    const run = async (cell: string, dryRun: boolean) => {
+      const res = await asA('records.importCsv', {
+        typeId: w.a.ids.sharedTypeId,
+        mode: 'create',
+        dryRun,
+        csv: companyImport(nameKey, cell),
+      });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      return res.data;
+    };
+    const cells = await foreignCells();
+    const before = { a: await fingerprint(w.a), b: await fingerprint(w.b) };
+    for (const [foreign, random] of cells) {
+      for (const dryRun of [true, false]) {
+        const answer = await run(foreign, dryRun);
+        expect(answer).toEqual({ dryRun, ...refusedRow });
+        expect(answer).toEqual(await run(random, dryRun));
+        expect(leaksOf(answer, w.b), 'B in the answer').toEqual([]);
+      }
+    }
+    expect(changed(before.a, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
+    expect(changed(before.b, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+    // The control: A's own code writes the row.
+    const had = await importedInA();
+    expect(await run(CASE_ENTITIES.a.code, false)).toMatchObject({ created: 1, failed: 0 });
+    const made = [...(await importedInA())].filter(([id]) => !had.has(id));
+    expect(made.map(([, value]) => value)).toEqual([ofA]);
+  });
+
+  /**
+   * The job `records.import` of A on registries of its own: `run` imports one company cell and gives
+   * the finished import's status. What earlier writes of A left queued is done first, so it is not
+   * counted by the caller.
+   */
+  const importJob = async () => {
+    resetJobs();
+    registerServerJobs();
+    const work = () => runJobsUntilIdle({ tenantIds: [w.a.ids.tenantId] });
+    const run = async (cell: string) => {
+      const started = await asA('records.importStart', {
+        typeId: w.a.ids.sharedTypeId,
+        mode: 'create',
+        csv: companyImport(nameKey, cell),
+      });
+      expect(started.status, JSON.stringify(started.data)).toBe(200);
+      await work();
+      const { importId } = started.data as { importId: string };
+      const res = await asA('records.importStatus', { importId });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      const { finishedAt, ...status } = res.data as { finishedAt: string | null };
+      expect(finishedAt).not.toBeNull();
+      return status;
+    };
+    await work();
+    return run;
+  };
+
+  // One test per cell of `foreignCells` and one for the control: five imports in one test come close
+  // to the test limit.
+  it.each([
+    ['code', 0],
+    ['id', 1],
+  ] as const)(
+    "part 14 case 11: the job records.import in A with B's entity %s fails the row as for a random value and writes no record",
+    async (_name, cell) => {
+      const run = await importJob();
+      const [foreign, random] = (await foreignCells())[cell];
+      const records = await importedInA();
+      const before = { a: await fingerprint(w.a), b: await fingerprint(w.b) };
+      const answer = await run(foreign);
+      expect(answer).toEqual({ status: 'done', done: 1, ...refusedRow });
+      expect(answer).toEqual(await run(random));
+      expect(leaksOf(answer, w.b), 'B in the answer').toEqual([]);
+      // The imports' own bookkeeping only: no record, history or counter of A.
+      expect(changed(before.a, await fingerprint(w.a)), 'what of tenant A changed').toEqual(
+        IMPORT_BOOKKEEPING,
+      );
+      expect(changed(before.b, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+      expect(await importedInA()).toEqual(records);
+    },
+  );
+
+  it("part 14 case 11: the job records.import in A with A's own entity code writes the row (the control)", async () => {
+    const run = await importJob();
+    const had = await importedInA();
+    expect(await run(CASE_ENTITIES.a.code)).toMatchObject({ created: 1, failed: 0 });
+    const made = [...(await importedInA())].filter(([id]) => !had.has(id));
+    expect(made.map(([, value]) => value)).toEqual([ofA]);
   });
 });
 

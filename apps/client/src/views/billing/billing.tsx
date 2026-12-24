@@ -132,8 +132,7 @@ export function LockedLayout({
             variant="outline"
             size="sm"
             onClick={async () => {
-              await signOut();
-              onSignedOut();
+              if (await signOut()) onSignedOut();
             }}
           >
             {signOutLabel}
