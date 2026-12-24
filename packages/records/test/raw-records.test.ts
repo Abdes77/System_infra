@@ -81,12 +81,36 @@ describe.each(['json', 'table'] as const)('insertRawRecords on %s storage', (sto
     expect(await rowsIn(db)).toHaveLength(before + 501);
   });
 
-  it('refuses to run where `insertRawRecord` would write index entries', async () => {
+  it('writes the index entries `insertRawRecord` writes when the sample is indexed', async () => {
     vi.stubEnv('SAMPLE_FORCE_INDEXED', '1');
     try {
-      await expect(insertRawRecords(getTenantDb(many.tenantId), type.id, [])).rejects.toThrow(
-        /SAMPLE_FORCE_INDEXED/,
-      );
+      const items = Array.from({ length: 12 }, (_, i) => ({
+        values: of({ text: `entry ${i}`, ...(i % 3 === 0 ? {} : { number: i }), choice: 'todo' }),
+        opts: { id: newId(), ...(i % 5 === 0 ? { deletedAt: '2031-02-01T00:00:00.000Z' } : {}) },
+      }));
+      await insertRawRecords(getTenantDb(many.tenantId), type.id, items);
+      for (const { values, opts } of items) {
+        await insertRawRecord(getTenantDb(one.tenantId), type.id, values, opts);
+      }
+      const written = async (db: TenantDb) => {
+        const { index } = await recordTablesOf(db);
+        return db.read(async (tx) => ({
+          entries: await tx.query<{ row: string }>(
+            `select (to_jsonb(e) - 'tenant_id')::text as row from ${index} e
+              where e.record_id = any($1::uuid[]) order by e.record_id, e.field_id, 1`,
+            [items.map((item) => item.opts.id)],
+          ),
+          fields: await tx.query(
+            `select field_id::text, ready from tenant.record_index_fields
+              where type_id = $1::uuid order by field_id`,
+            [type.id],
+          ),
+        }));
+      };
+      const rows = await written(getTenantDb(many.tenantId));
+      expect(rows.entries.length).toBeGreaterThan(12);
+      expect(rows.fields.length).toBeGreaterThan(0);
+      expect(rows).toEqual(await written(getTenantDb(one.tenantId)));
     } finally {
       vi.stubEnv('SAMPLE_FORCE_INDEXED', '');
     }

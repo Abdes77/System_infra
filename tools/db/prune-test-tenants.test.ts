@@ -4,10 +4,11 @@
 // the old rows that outlive a tenant or never had one. Neither ever touches anything but a local
 // test database (assertLocalTestDatabases).
 import { randomUUID } from 'node:crypto';
-import { afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
+import postgres from 'postgres';
+import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createTestTenant, tenantDatabases, withConn } from '../../packages/db/src/testing.ts';
 import { SETUP_DELETE } from './global-setup.mjs';
-import { literal, psql, TEST_LOCKS } from './lib.mjs';
+import { literal, psql, superuser, TEST_LOCKS } from './lib.mjs';
 import {
   assertLocalTestDatabases,
   deleteClosedTestTenants,
@@ -609,16 +610,15 @@ describe('assertLocalTestDatabases (e)', () => {
     it('deleteOldTestRows refuses each case too, with the old rows still there afterwards', async () => {
       const ofNobody = plantWithoutTenant(CENTURY);
       const planted = [plantOfTenant(randomUUID(), CENTURY), ofNobody];
-      const before = await unswept(ofNobody, () => planted.map(left));
+      const before = await unswept(ofNobody, planted);
       for (const [name, env] of cases) {
-        const after = await unswept(ofNobody, async () => {
+        const after = await unswept(ofNobody, planted, async () => {
           setEnv(env);
           try {
             await expect(deleteOldTestRows(OWN_ROWS), name).rejects.toThrow(refused);
           } finally {
             restore(Object.keys(env));
           }
-          return planted.map(left);
         });
         expect(after, name).toEqual(before);
       }
@@ -762,20 +762,59 @@ const TICKS = '.feed.ticks';
 /** Runs an SQL text as the local superuser in the platform database, as one transaction. */
 const platformSql = (text: string) => psql(text, { db: platformDb });
 
+/** What counts the rows of the tables of `planted` that are in the database `db`, if any are. */
+function countsSql(planted: readonly Planted[], db: string): string {
+  return planted
+    .flatMap(({ tables }, i) =>
+      Object.entries(tables)
+        .filter(([name]) => (name.endsWith(TICKS) ? name === `${db}${TICKS}` : db === platformDb))
+        .map(([name, condition]) => {
+          const table = name.endsWith(TICKS) ? 'feed.ticks' : name;
+          return `select ${i} as i, ${literal(name)} as name, count(*)::int as n
+                    from ${table} where ${condition}`;
+        }),
+    )
+    .join(' union all ');
+}
+const runDbs = () => [...new Set([platformDb, ...tenantDbNames()])];
+
 /** How many rows of each planted table are left; a table without any is left out. */
 function left(planted: Planted): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const db of new Set([platformDb, ...tenantDbNames()])) {
-    const counts = Object.entries(planted.tables)
-      .filter(([name]) => (name.endsWith(TICKS) ? name === `${db}${TICKS}` : db === platformDb))
-      .map(([name, condition]) => {
-        const table = name.endsWith(TICKS) ? 'feed.ticks' : name;
-        return `select ${literal(name)}, count(*) from ${table} where ${condition}`;
-      });
-    if (counts.length === 0) continue;
-    for (const line of psql(counts.join(' union all '), { db }).split('\n')) {
-      const [name, n] = line.split('|');
+  for (const db of runDbs()) {
+    const counts = countsSql([planted], db);
+    if (!counts) continue;
+    for (const line of psql(counts, { db }).split('\n')) {
+      const [, name, n] = line.split('|');
       if (Number(n) > 0) out[String(name)] = Number(n);
+    }
+  }
+  return out;
+}
+
+/** One connection per database of the local superuser, as `psql` is one, for `leftOf`. */
+const readers = new Map<string, ReturnType<typeof postgres>>();
+afterAll(async () => {
+  for (const sql of readers.values()) await sql.end();
+});
+
+/**
+ * `left` of each of `planted`, on a held connection: a test reads after each of some 25
+ * environments, and a psql call starts three processes.
+ */
+async function leftOf(planted: readonly Planted[]): Promise<Record<string, number>[]> {
+  const out = planted.map((): Record<string, number> => ({}));
+  for (const db of runDbs()) {
+    const counts = countsSql(planted, db);
+    if (!counts) continue;
+    const { name: user, password } = superuser;
+    const sql = readers.get(db) ?? postgres({ host: 'localhost', user, password, db, max: 1 });
+    readers.set(db, sql);
+    for (const { i, name, n } of await sql.unsafe<{ i: number; name: string; n: number }[]>(
+      counts,
+    )) {
+      const rows = out[i];
+      if (rows && n > 0) rows[name] = n;
     }
   }
   return out;
@@ -865,24 +904,31 @@ const codesSql = ({ minutes, ...codes }: Codes) =>
     .join(';\n     ');
 
 /**
- * What `read` answers while no sign-in swept the codes of `planted`: when the twins are gone
- * afterwards one did, the reading says nothing about `deleteOldTestRows`, the codes are planted
- * again and `read` runs again.
+ * `leftOf(planted)`, after `act`, while no sign-in swept the codes of `ofNobody`: when their twins,
+ * counted in the same statement, are gone one did, the reading says nothing about
+ * `deleteOldTestRows`, the codes are planted again and `act` and the reading run again.
  */
-async function unswept<T>(planted: { codes: Codes }, read: () => T | Promise<T>): Promise<T> {
-  const { auth, staff } = planted.codes;
+async function unswept(
+  ofNobody: { codes: Codes },
+  planted: readonly Planted[],
+  act: () => Promise<void> = async () => {},
+): Promise<Record<string, number>[]> {
+  const { auth, staff } = ofNobody.codes;
+  const twins: Planted = {
+    tables: {
+      'auth.verification': `id = ${literal(auth.twin)}`,
+      'staff.verification': `id = ${literal(staff.twin)}`,
+    },
+  };
   const ids = [auth.code, auth.twin, staff.code, staff.twin].map(literal).join(', ');
   for (;;) {
-    const answer = await read();
-    const twins = platformSql(
-      `select (select count(*) from auth.verification where id = ${literal(auth.twin)})
-            + (select count(*) from staff.verification where id = ${literal(staff.twin)})`,
-    );
-    if (twins.trim() === '2') return answer;
+    await act();
+    const [there = {}, ...rows] = await leftOf([twins, ...planted]);
+    if (Object.keys(there).length === 2) return rows;
     platformSql(
       `delete from auth.verification where id in (${ids});
        delete from staff.verification where id in (${ids});
-       ${codesSql(planted.codes)}`,
+       ${codesSql(ofNobody.codes)}`,
     );
   }
 }
@@ -948,7 +994,7 @@ describe('deleteOldTestRows', () => {
   it('deletes the old rows of a tenant that is gone and the old rows of nobody, in every table', async () => {
     const ofTenant = plantOfTenant(randomUUID(), CENTURY);
     const ofNobody = plantWithoutTenant(CENTURY);
-    const before = await unswept(ofNobody, () => ({ ...left(ofTenant), ...left(ofNobody) }));
+    const before = Object.assign({}, ...(await unswept(ofNobody, [ofTenant, ofNobody])));
     expect(Object.keys(before).sort()).toEqual(
       [...new Set([...Object.keys(ofTenant.tables), ...Object.keys(ofNobody.tables)])].sort(),
     );
@@ -978,10 +1024,9 @@ describe('deleteOldTestRows', () => {
     for (const minutes of [50 * YEARS - 60, 0]) {
       const ofNobody = plantWithoutTenant(minutes);
       const planted = [plantOfTenant(randomUUID(), minutes), ofNobody];
-      const before = await unswept(ofNobody, () => planted.map(left));
-      const after = await unswept(ofNobody, async () => {
+      const before = await unswept(ofNobody, planted);
+      const after = await unswept(ofNobody, planted, async () => {
         expect((await deleteOldTestRows(OWN_ROWS)).failed).toBe(0);
-        return planted.map(left);
       });
       expect(after).toEqual(before);
     }

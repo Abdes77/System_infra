@@ -177,6 +177,25 @@ function rawRow(
   return { row, columns, marks };
 }
 
+/** The index entries of raw rows just written, and the state rows of the type's fields (§7.2). */
+async function writeRawEntries(
+  tx: Parameters<typeof maintainIndex>[0],
+  db: TenantDb,
+  type: RecordTypeDef,
+  ids: readonly string[],
+): Promise<void> {
+  const kept = type.fields.filter((f) => indexColumnOf(f) !== null).map((f) => f.id);
+  await tx.query(
+    `insert into tenant.record_index_fields (tenant_id, type_id, field_id, ready, ready_at)
+     select $1::uuid, $2::uuid, f.id, true, now() from unnest($3::uuid[]) as f(id)
+     on conflict (tenant_id, type_id, field_id)
+     do update set ready = true,
+                   ready_at = coalesce(tenant.record_index_fields.ready_at, excluded.ready_at)`,
+    [db.tenantId, type.id, kept],
+  );
+  for (const id of ids) await maintainIndex(tx, type, id);
+}
+
 /**
  * records.md §7.2: writes one row as it is given, without the store, to the table of the tenant's
  * storage state. With `SAMPLE_FORCE_INDEXED=1` and no `opts.schema` (so a sample type, every field
@@ -206,18 +225,7 @@ export async function insertRawRecord(
       // The table of the tenant's layout (records.md §7.2), named inside this transaction.
       const text = `insert into ${tableOf(type)} (${columns.join(', ')}) values (${marks.join(', ')})`;
       await tx.query(text, params);
-      if (forceIndexed) {
-        const kept = type.fields.filter((f) => indexColumnOf(f) !== null).map((f) => f.id);
-        await tx.query(
-          `insert into tenant.record_index_fields (tenant_id, type_id, field_id, ready, ready_at)
-           select $1::uuid, $2::uuid, f.id, true, now() from unnest($3::uuid[]) as f(id)
-           on conflict (tenant_id, type_id, field_id)
-           do update set ready = true,
-                         ready_at = coalesce(tenant.record_index_fields.ready_at, excluded.ready_at)`,
-          [db.tenantId, typeId, kept],
-        );
-        await maintainIndex(tx, type, row.id);
-      }
+      if (forceIndexed) await writeRawEntries(tx, db, type, [row.id]);
       return row;
     },
     audit: (r) => ({ typeId: r.typeId }),
@@ -232,8 +240,8 @@ const RAW_BATCH = 500;
  * The rows `insertRawRecord` writes for the same items, answered in their order, for a test that
  * needs many records to be there, not a write of each: one change per 500 rows, with one audit
  * row and one event for all of them, and a statement per set of columns, instead of a whole
- * transaction per row. It writes no index entries, so it refuses where `insertRawRecord` would
- * write them (`SAMPLE_FORCE_INDEXED=1` and no `schema`).
+ * transaction per row. It writes the index entries where `insertRawRecord` does
+ * (`SAMPLE_FORCE_INDEXED=1` and no `schema`).
  */
 export async function insertRawRecords(
   db: TenantDb,
@@ -241,11 +249,7 @@ export async function insertRawRecords(
   items: readonly { values: Values; opts?: Omit<RawRecordOptions, 'schema'> }[],
   schema?: SchemaView,
 ): Promise<RecordRow[]> {
-  if (process.env.SAMPLE_FORCE_INDEXED === '1' && schema === undefined) {
-    throw new Error(
-      'insertRawRecords: writes no index entries, SAMPLE_FORCE_INDEXED asks for them',
-    );
-  }
+  const forceIndexed = process.env.SAMPLE_FORCE_INDEXED === '1' && schema === undefined;
   const type = rawTypeOf(typeId, schema ?? sampleSchema());
   const out: RecordRow[] = [];
   for (let start = 0; start < items.length; start += RAW_BATCH) {
@@ -273,6 +277,14 @@ export async function insertRawRecords(
         for (const { columns, params, rows } of statements.values()) {
           const into = `insert into ${table} (${columns.join(', ')})`;
           await tx.query(`${into} values ${rows.join(', ')}`, params);
+        }
+        if (forceIndexed) {
+          await writeRawEntries(
+            tx,
+            db,
+            type,
+            batch.map((row) => row.id),
+          );
         }
       },
       audit: () => ({ typeId, count: batch.length }),
