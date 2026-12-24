@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T07:22:01Z",
   "runner": "01Mqro997mc7tJd4r6xqAbYz",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15DS12",
+    "phase": "review",
+    "attempt": 1,
+    "base": "976290b5c258a0944192d35d304c9be3a5500105",
+    "issued": false,
+    "issued_at": "2026-12-24T21:41:34Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T15DS01": {
       "status": "done",
@@ -96,7 +105,7 @@
     },
     "T15DS12": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T15DS13": {
       "status": "todo",
@@ -133,6 +142,5 @@
     "T15DS14"
   ],
   "watchdog": "trig_01SdUxzy7vvn5kryT7LMJdTp",
-  "runner_started_at": "2026-12-23T07:22:03Z",
-  "reason": "S12 brief: KINB9 ruling"
+  "runner_started_at": "2026-12-23T07:22:03Z"
 }

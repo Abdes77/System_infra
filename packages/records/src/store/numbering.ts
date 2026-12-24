@@ -50,6 +50,7 @@ import {
   txTime,
 } from './computed.ts';
 import { canBeFixed, lockDrafts, lockWithParents, notFixed } from './document-locks.ts';
+import type { DaySpan } from './document-state.ts';
 import { entitiesIn, type LegalEntity, lockEntitiesIn } from './entities.ts';
 import { rowColumns, tableOf, UUID } from './get.ts';
 import type { SystemWriteContext } from './links.ts';
@@ -152,6 +153,25 @@ export class NoEntity extends Error {
     super(`the number pattern of field ${field.key} needs a legal entity, the record has none`);
     this.name = 'NoEntity';
   }
+}
+
+/**
+ * The days whose numbers are counted in the period part `period` of a scope of `pattern`: what
+ * `patternPeriod` makes of a day, the other way round. Null when the counter never restarts. A
+ * fiscal period needs the month the company's fiscal year starts in, as `fiscalYearOf` takes it.
+ */
+export function periodDays(
+  pattern: NumberPattern,
+  period: string,
+  fiscalYearStartMonth?: number,
+): DaySpan | null {
+  if (pattern.period === 'none') return null;
+  if (pattern.period === 'month') return { first: `${period}-01`, months: 1 };
+  if (pattern.period === 'year') return { first: `${period}-01-01`, months: 12 };
+  if (fiscalYearStartMonth === undefined) throw new Error('a fiscal period needs a start month');
+  // A fiscal year is named by the calendar year it ends in, so it holds the first of January of it.
+  const { start } = fiscalYearOf(fiscalYearStartMonth, `${period.slice(2)}-01-01`);
+  return { first: start, months: 12 };
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}/;
