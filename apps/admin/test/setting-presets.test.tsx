@@ -20,6 +20,7 @@ import {
   dialog,
   dialogs,
   field,
+  i18n,
   mount,
   press,
   refusal,
@@ -248,6 +249,9 @@ const choose = async (select: Element, next: string) => {
   await settle();
 };
 const choice = () => field(page.host, label('preset')) as HTMLSelectElement;
+const alert = () => dialog().querySelector('[role="alert"]')?.textContent;
+/** Every read of a preset from now on gets no answer. */
+const listHangs = () => fake.list.mockReturnValue(new Promise(() => {}));
 
 beforeEach(() => {
   stored = [
@@ -299,6 +303,14 @@ describe('the states of the setting presets page', () => {
     expect(inPreset()).toBe('25');
   });
 
+  it('error: the plans, asked again by "Try again"', async () => {
+    fake.plans.mockRejectedValueOnce(new Error('down'));
+    await draw();
+    expect(texts('alert').join()).toContain(label('failed'));
+    await click(button(page.host, tx('pageParts.retry')));
+    expect(inPreset()).toBe('25');
+  });
+
   it('no permission: nothing is asked', async () => {
     fake.permissions = ['usage.read'];
     await draw();
@@ -313,6 +325,7 @@ describe('the states of the setting presets page', () => {
     expect(page.host.textContent).toContain(label('readOnly'));
     expect(buttonsIn(page.host, label('newPreset'))).toHaveLength(0);
     expect(buttonsIn(page.host, named('removeName'))).toHaveLength(0);
+    expect(buttonsIn(card('zz.gone'), named('removeName', 'shell: zz.gone'))).toHaveLength(0);
     await click(button(page.host, named('viewName')));
     expect(dialog().textContent).toContain(label('readOnly'));
     expect(input().matches(':disabled')).toBe(true);
@@ -338,6 +351,12 @@ describe('the values of a preset', () => {
     expect(inPreset()).toBe('25');
     expect(card('rows').textContent).toContain('s9');
     expect(card('rows').querySelector('input')?.value).toBe('10');
+    // Both values are shown, not offered for a change, and each is named with its setting.
+    expect(card('rows').querySelectorAll('input:not([disabled])')).toHaveLength(0);
+    expect([...card('rows').querySelectorAll('label')].map((l) => l.textContent)).toEqual([
+      `${ROWS()}: ${label('builtIn')}`,
+      `${ROWS()}: ${label('inPreset')}`,
+    ]);
     expect(card('navigation.members').textContent).toContain(label('byWorkspace'));
     expect(card('navigation.members').querySelectorAll('button:not([disabled])')).toHaveLength(0);
     expect(accessProblems(page.host)).toEqual([]);
@@ -360,8 +379,33 @@ describe('the values of a preset', () => {
     expect(texts('status')).toContain(label('removed'));
   });
 
+  it('a stored value of a setting that no preset may hold is said to be unread, and removed', async () => {
+    stored = [value('vip', 'navigation.members', 'x')];
+    await draw('/setting-presets?preset=vip');
+    expect(card('navigation.members').textContent).toContain(label('storedUnread'));
+    const members = i18n.t('shell:navigation.members');
+    expect(buttonsIn(page.host, named('setName', members))).toHaveLength(0);
+    await click(button(page.host, named('removeName', members)));
+    expect(dialog().textContent).toContain(label('removeUnread'));
+    await click(button(dialog(), label('remove')));
+    expect(stored).toEqual([]);
+    expect(said('navigation.members')).toBe(label('removed'));
+  });
+
+  it('a value that was changed outside the console names nobody', async () => {
+    stored = [{ ...value('vip', 'rows', 50), updatedBy: null }];
+    await draw('/setting-presets?preset=vip');
+    const when = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(
+      new Date('2026-12-20T10:00:00.000Z'),
+    );
+    expect(card('rows').textContent).toContain(tx('presetsPage.changedOutside', { when }));
+  });
+
   it("sets a plan's value: says first how many workspaces are on the plan", async () => {
     await draw();
+    await click(button(page.host, named('setName', i18n.t('shell:navigation.desktop'))));
+    expect(dialog().textContent).toContain(i18n.t('shell:navigation.desktopHelp'));
+    await click(button(dialog(), 'Cancel'));
     await openRows();
     expect(reach()).toBe(tx('presetsPage.onPlan', { count: 3, plan: 'Pro' }));
     await type(input(), '30');
@@ -450,11 +494,103 @@ describe('the values of a preset', () => {
     expect(inPreset()).toBe('60');
   });
 
+  it('a stored value from before its setting changed: the drawer sends what it shows', async () => {
+    const yes = { kind: 'boolean' };
+    const part = (name: string, labelKey: string) => ({
+      name,
+      labelKey,
+      helpKey: null,
+      field: yes,
+    });
+    const setting = {
+      key: 'hours',
+      labelKey: 'admin:design',
+      helpKey: null,
+      field: {
+        kind: 'object',
+        properties: [part('open', 'admin:plans'), part('late', 'admin:trials')],
+      },
+      default: { open: false, late: false },
+      scopes: ['preset'],
+    };
+    fake.modules.mockResolvedValue({ modules: [{ module: 'shell', settings: [setting] }] });
+    // `old` is a part of the setting no more, and `late` is new.
+    stored = [value('vip', 'hours', { open: true, old: 1 })];
+    await draw('/setting-presets?preset=vip');
+    expect(card('hours').querySelector('[data-slot="preset-unfit"]')).not.toBeNull();
+    await click(button(page.host, named('setName', tx('design'))));
+    expect(
+      [...dialog().querySelectorAll('[role="switch"]')].map((s) => s.getAttribute('aria-checked')),
+    ).toEqual(['true', 'false']);
+    await save();
+    expect(fake.set.mock.calls[0]?.[0]).toMatchObject({ value: { open: true, late: false } });
+    expect(fake.set.mock.calls[0]?.[0].value).not.toHaveProperty('old');
+    expect(card('hours').querySelector('[data-slot="preset-unfit"]')).toBeNull();
+  });
+
+  it('a stored list with an entry twice does not fit a setting whose entries must differ', async () => {
+    fake.modules.mockResolvedValue(structuredClone({ modules: KINDS }));
+    stored = [value('vip', 'tags', ['Red', 'red']), value('plan:pro', 'tags', ['Red', 'Blue'])];
+    await draw('/setting-presets?preset=vip');
+    expect(card('tags').querySelector('[data-slot="preset-unfit"]')).not.toBeNull();
+    await choose(choice(), 'plan:pro');
+    expect(card('tags').querySelector('[data-slot="preset-unfit"]')).toBeNull();
+  });
+
+  it('a change stands at once, before the preset is read again; then who and when are said', async () => {
+    await draw('/setting-presets?preset=gold');
+    listHangs();
+    await openRows();
+    await type(input(), '30');
+    await save();
+    expect(inPreset()).toBe('30');
+    expect(card('rows').textContent).not.toContain('s1');
+    expect(page.host.querySelector('[data-slot="preset-new"]')).toBeNull();
+    await click(button(page.host, named('removeName')));
+    await click(button(dialog(), label('remove')));
+    expect(inPreset()).toBeNull();
+    // The next change is read again and answers.
+    fake.list.mockImplementation(answerList);
+    await openRows();
+    await save();
+    expect(card('rows').textContent).toContain('s1');
+  });
+
+  it('another preset: the names stay while it is read, and nothing said of the last one', async () => {
+    await draw('/setting-presets?preset=vip');
+    await openRows();
+    await save();
+    expect(said()).toBe(label('saved'));
+    let answer: () => void = () => {};
+    fake.list.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = () => resolve(answerList({ preset: 'plan:pro' }));
+      }),
+    );
+    await choose(choice(), 'plan:pro');
+    expect(page.host.textContent).toContain(label('loadingValues'));
+    expect([...choice().options].map((o) => o.value)).toContain('vip');
+    await act(async () => answer());
+    await settle();
+    expect(inPreset()).toBe('25');
+    expect(said()).toBe('');
+    // Also to one that was read before and stands there at once.
+    await openRows();
+    await save();
+    expect(said()).toBe(label('saved'));
+    await choose(choice(), 'vip');
+    expect(inPreset()).toBe('50');
+    expect(said()).toBe('');
+  });
+
   it('a new name exists once its first value is set', async () => {
     await draw();
     await click(button(page.host, label('newPreset')));
-    await type(field(dialog(), label('name')), 'gold');
-    await click(button(dialog(), label('openNew')));
+    // Spaces around it are not part of it, and Enter opens it too.
+    await type(field(dialog(), label('name')), ' gold ');
+    field(dialog(), label('name')).focus();
+    await press('Enter');
+    expect(dialogs()).toBe(0);
     expect(router.state.location.search).toEqual({ preset: 'gold' });
     expect(choice().value).toBe('gold');
     expect(page.host.querySelector('[data-slot="preset-new"]')?.textContent).toBe(label('newNote'));
@@ -478,9 +614,12 @@ describe('the values of a preset', () => {
     await type(name, 'Gold 1');
     await click(button(dialog(), label('openNew')));
     expect(refusalAt(name)).toBe(label('issue.invalid_preset'));
+    expect(document.activeElement).toBe(name);
     expect(dialogs()).toBe(1);
     expect(router.state.location.search).toEqual({});
     expect(accessProblems(dialog())).toEqual([]);
+    await type(name, 'gold');
+    expect(name.getAttribute('aria-invalid')).toBeNull();
     await page.unmount();
     fake.list.mockClear();
     await draw('/setting-presets?preset=No%20Name');
@@ -488,6 +627,13 @@ describe('the values of a preset', () => {
     expect(fake.list).not.toHaveBeenCalled();
     await choose(choice(), 'plan:pro');
     expect(inPreset()).toBe('25');
+  });
+
+  it('a name that an address reads as another kind of value is still a name', async () => {
+    stored = [value('true', 'rows', 7)];
+    await draw('/setting-presets?preset=true');
+    expect(choice().value).toBe('true');
+    expect(inPreset()).toBe('7');
   });
 
   it('says that there is no plan for an address of one that is gone', async () => {
@@ -516,6 +662,65 @@ describe('a change that does not go through, or whose answer is late or lost', (
     expect(inPreset()).toBe('99');
   });
 
+  it('a refusal inside a value stands at its entry', async () => {
+    fake.modules.mockResolvedValue(structuredClone({ modules: KINDS }));
+    stored = [value('vip', 'tags', ['Red', 'Blue'])];
+    fake.set.mockRejectedValueOnce(
+      refusal('VALIDATION', { issues: [{ path: 'value.1', code: 'too_small' }] }),
+    );
+    await draw('/setting-presets?preset=vip');
+    await click(button(page.host, named('setName', tx('design'))));
+    await save();
+    expect(refusalAt(field(dialog(), entry(1)))).toBeUndefined();
+    expect(refusalAt(field(dialog(), entry(2)))).toBe(label('problems.too_small'));
+  });
+
+  it('what an earlier try was refused for goes with the next one', async () => {
+    const tooBig = refusal('VALIDATION', { issues: [{ path: 'value', code: 'too_big' }] });
+    await draw();
+    await openRows();
+    fake.set.mockRejectedValueOnce(tooBig);
+    await type(input(), '101');
+    await save();
+    // Unreadable text: only that is said of it.
+    await type(input(), 'x');
+    expect(problem()).toBeNull();
+    expect(refusalAt(input())).toBe(label('problems.invalid_type'));
+    fake.set.mockRejectedValueOnce(tooBig);
+    await type(input(), '102');
+    await save();
+    fake.set.mockRejectedValueOnce(refusal('FORBIDDEN'));
+    await save();
+    expect(problem()).toBe(tx('pageParts.issue.forbidden'));
+    expect(input().getAttribute('aria-invalid')).toBeNull();
+    // While the next one is on its way nothing is said and nothing can be typed or sent.
+    fake.set.mockReturnValue(new Promise(() => {}));
+    await save();
+    expect(problem()).toBeNull();
+    expect(input().closest('fieldset:disabled')).not.toBeNull();
+    await save();
+    expect(fake.set).toHaveBeenCalledTimes(4);
+  });
+
+  it('a role that may no longer change presets is told so, and its permissions are asked again', async () => {
+    await draw();
+    await openRows();
+    fake.list.mockClear();
+    fake.set.mockRejectedValueOnce(refusal('FORBIDDEN'));
+    fake.permissions = ['tenants.read'];
+    await save();
+    expect(fake.list).not.toHaveBeenCalled();
+    expect(dialog().textContent).toContain(label('readOnly'));
+    await page.unmount();
+    fake.permissions = ['tenants.read', 'plans.write'];
+    await draw();
+    await click(button(page.host, named('removeName')));
+    fake.remove.mockRejectedValueOnce(refusal('FORBIDDEN'));
+    fake.permissions = ['tenants.read'];
+    await click(button(dialog(), label('remove')));
+    expect(page.host.textContent).toContain(label('readOnly'));
+  });
+
   it('text that cannot be read is not sent', async () => {
     await draw();
     await openRows();
@@ -524,6 +729,33 @@ describe('a change that does not go through, or whose answer is late or lost', (
     await save();
     expect(fake.set).not.toHaveBeenCalled();
     expect(refusalAt(input())).toBe(label('problems.invalid_type'));
+    expect(problem()).toBe(tx('pageParts.issue.check'));
+    // Closing asks, as after any typing; readable text goes through.
+    await click(button(dialog(), 'Cancel'));
+    expect(dialogs()).toBe(2);
+    await click(button(dialog(), tx('pageParts.keepEditing')));
+    await type(input(), '99');
+    expect(problem()).toBeNull();
+    await save();
+    expect(inPreset()).toBe('99');
+  });
+
+  it('closing asks when something was typed or an entry taken out, and only then', async () => {
+    fake.modules.mockResolvedValue(structuredClone({ modules: KINDS }));
+    stored = [value('vip', 'tags', ['Red'])];
+    await draw('/setting-presets?preset=vip');
+    const openTags = () => click(button(page.host, named('setName', tx('design'))));
+    await openTags();
+    await click(button(dialog(), 'Cancel'));
+    expect(dialogs()).toBe(0);
+    await openTags();
+    await click(button(dialog(), tx('presetsPage.field.remove', { n: 1 })));
+    await click(button(dialog(), 'Cancel'));
+    expect(dialogs()).toBe(2);
+    await click(button(dialog(), tx('pageParts.discard')));
+    expect(dialogs()).toBe(0);
+    expect(fake.set).not.toHaveBeenCalled();
+    expect(inPreset('tags')).toBe('Red');
   });
 
   it('a refusal that names no field is said at the top', async () => {
@@ -559,6 +791,9 @@ describe('a change that does not go through, or whose answer is late or lost', (
     await click(button(page.host, named('setName', tx('design'))));
     await click(button(dialog(), tx('presetsPage.field.add', { item: entry(1) })));
     await type(field(dialog(), entry(1)), ' Red ');
+    // One read tells what became of it; the one after it does not answer.
+    listHangs();
+    fake.list.mockImplementationOnce(answerList);
     await save();
     expect(fake.set.mock.calls[0]?.[0]).toMatchObject({ value: [' Red '] });
     expect(dialogs()).toBe(0);
@@ -581,6 +816,35 @@ describe('a change that does not go through, or whose answer is late or lost', (
     await save();
     expect(dialogs()).toBe(0);
     expect(said()).toBe(label('saved'));
+  });
+
+  it('an own other value, from another window, is not taken for the save that was lost', async () => {
+    fake.set.mockImplementationOnce(async (i: SetInput) => {
+      write({ ...i, value: 77 }, 's1');
+      throw new Error('the line went');
+    });
+    await draw();
+    await openRows();
+    await type(input(), '31');
+    await save();
+    expect(problem()).toBe(label('issue.unchecked'));
+  });
+
+  it('a lost save is checked by a new read, not by one that was under way', async () => {
+    await draw('/setting-presets?preset=vip');
+    await openRows();
+    fake.list.mockReturnValueOnce(new Promise(() => {}));
+    await act(async () => {
+      void page.client.invalidateQueries({ queryKey: ['presets', 'rows'] });
+    });
+    fake.set.mockImplementationOnce(async (i: SetInput) => {
+      await applySet(i);
+      throw new Error('the line went');
+    });
+    await type(input(), '71');
+    await save();
+    expect(dialogs()).toBe(0);
+    expect(inPreset()).toBe('71');
   });
 
   it('a save that got no answer and could not be checked says so', async () => {
@@ -658,10 +922,48 @@ describe('a change that does not go through, or whose answer is late or lost', (
     await draw();
     await click(button(page.host, named('removeName')));
     await click(button(dialog(), label('remove')));
-    expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(
-      tx('pageParts.issue.forbidden'),
-    );
+    expect(alert()).toBe(tx('pageParts.issue.forbidden'));
     expect(said()).toBe('');
+    // The next try: the old answer is gone while it runs, and it is sent once.
+    fake.remove.mockReturnValue(new Promise(() => {}));
+    await click(button(dialog(), label('remove')));
+    expect(alert()).toBeUndefined();
+    await click(button(dialog(), label('remove')));
+    expect(fake.remove).toHaveBeenCalledTimes(2);
+    expect(button(dialog(), label('remove')).getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('a removal without an answer: unchecked, not removed, or removed', async () => {
+    await draw();
+    await openRows();
+    await save();
+    expect(said()).toBe(label('saved'));
+    await click(button(page.host, named('removeName')));
+    // What was said of the last change goes when the next one begins.
+    expect(said()).toBe('');
+    fake.remove.mockRejectedValueOnce(new Error('the line went'));
+    fake.list.mockRejectedValueOnce(new Error('the line went'));
+    await click(button(dialog(), label('remove')));
+    expect(alert()).toBe(label('issue.unchecked'));
+    fake.remove.mockRejectedValueOnce(new Error('the line went'));
+    await click(button(dialog(), label('remove')));
+    expect(alert()).toBe(tx('pageParts.issue.unknown'));
+    fake.remove.mockImplementationOnce(async (i) => {
+      stored = without(i);
+      throw new Error('the line went');
+    });
+    await click(button(dialog(), label('remove')));
+    expect(dialogs()).toBe(0);
+    expect(said()).toBe(label('removed'));
+    await openRows();
+    expect(said()).toBe('');
+  });
+
+  it('the plans are asked again under the question before a removal', async () => {
+    await draw();
+    fake.plans.mockResolvedValue({ plans: [{ ...PLANS[0], tenantCount: 5 }] });
+    await click(button(page.host, named('removeName')));
+    expect(reach()).toBe(tx('presetsPage.onPlan', { count: 5, plan: 'Pro' }));
   });
 });
 
@@ -797,6 +1099,61 @@ describe('the preset of a workspace on its plan tab', () => {
     expect(select().value).toBe('vip');
     await confirm();
     expect(inForce()).toBe(tx('planTab.preset.ofName', { name: 'vip' }));
+  });
+
+  it('a lost answer: unchecked, or not changed; the next try clears it and is sent once', async () => {
+    await drawTab();
+    page.client.setQueryData(['me'], { staffId: 's1', permissions: fake.permissions });
+    await open();
+    await choose(select(), 'vip');
+    fake.assign.mockImplementationOnce(async () => {
+      fake.overrides.mockRejectedValueOnce(new Error('the line went'));
+      throw new Error('the line went');
+    });
+    await confirm();
+    expect(alert()).toBe(tx('planTab.preset.issue.unchecked'));
+    fake.assign.mockRejectedValueOnce(new Error('the line went'));
+    await confirm();
+    expect(alert()).toBe(tx('pageParts.issue.unknown'));
+    await choose(select(), '');
+    expect(alert()).toBeUndefined();
+    await choose(select(), 'vip');
+    expect(page.client.getQueryState(['me'])?.isInvalidated).toBe(false);
+    fake.assign.mockRejectedValueOnce(refusal('FORBIDDEN'));
+    await confirm();
+    expect(alert()).toBe(tx('pageParts.issue.forbidden'));
+    expect(page.client.getQueryState(['me'])?.isInvalidated).toBe(true);
+    fake.assign.mockReturnValue(new Promise(() => {}));
+    await confirm();
+    expect(alert()).toBeUndefined();
+    expect(button(dialog(), change()).getAttribute('aria-busy')).toBe('true');
+    await confirm();
+    expect(fake.assign).toHaveBeenCalledTimes(4);
+  });
+
+  it('the names: failed with "Try again", none yet, and new ones at the next opening', async () => {
+    fake.list.mockRejectedValueOnce(new Error('down'));
+    await drawTab();
+    await open();
+    expect(dialog().textContent).toContain(tx('planTab.preset.namesFailed'));
+    expect(button(dialog(), change()).disabled).toBe(true);
+    stored = [];
+    await click(button(dialog(), tx('pageParts.retry')));
+    expect(dialog().textContent).toContain(tx('planTab.preset.none'));
+    await click(button(dialog(), 'Cancel'));
+    stored = [value('gold', 'rows', 5)];
+    await open();
+    expect([...select().options].map((o) => o.value)).toEqual(['', 'gold']);
+    await choose(select(), 'gold');
+    await confirm();
+    const said = () => page.host.querySelector('[data-slot="preset-said"]')?.textContent;
+    expect(said()).toBe(tx('planTab.saved'));
+    // The one in force is offered also when its last value is gone.
+    stored = [];
+    await open();
+    expect(said()).toBe('');
+    expect([...select().options].map((o) => o.value)).toEqual(['', 'gold']);
+    expect(select().value).toBe('gold');
   });
 
   it('read-only: the preset in force is shown and not changed', async () => {

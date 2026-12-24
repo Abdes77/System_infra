@@ -20,6 +20,16 @@ export const currencyDigits = (currency: string): number =>
 export const fieldOf = (declaration: Declaration) =>
   declaration.field as unknown as SettingFieldDescription;
 
+/** Whether no two entries are the same, compared as the server compares them. */
+function allDiffer(entries: readonly unknown[], by: boolean | string): boolean {
+  if (by === false) return true;
+  const keys = entries.map((entry) => {
+    const part = typeof by === 'string' ? (entry as Record<string, unknown>)[by] : entry;
+    return typeof part === 'string' ? part.toLowerCase() : JSON.stringify(part);
+  });
+  return new Set(keys).size === keys.length;
+}
+
 /** Whether a value of the right shape keeps the limits of its description. */
 function inLimits(field: SettingFieldDescription, value: unknown): boolean {
   if (!isKnownField(field)) return true;
@@ -37,6 +47,7 @@ function inLimits(field: SettingFieldDescription, value: unknown): boolean {
       const entries = value as unknown[];
       return (
         within(entries.length, field.minItems, field.maxItems) &&
+        allDiffer(entries, field.unique) &&
         entries.every((entry) => inLimits(field.item, entry))
       );
     }
@@ -61,6 +72,16 @@ export function fitsField(field: SettingFieldDescription, value: unknown): boole
   if (!isKnownField(field)) return true;
   const read = readDraft(field, draftOf(field, value, currencyDigits), currencyDigits);
   return read.ok && sameValue(read.value, value) && inLimits(field, value);
+}
+
+/**
+ * The value the field shows for a stored one, which a form opened with it sends when nothing is
+ * typed: of a stored value that no longer fits, the parts that are not drawn are left out and the
+ * missing ones are the blank ones on screen. What cannot be read at all stays as stored.
+ */
+export function shownAs(field: SettingFieldDescription, value: unknown): unknown {
+  const read = readDraft(field, draftOf(field, value, currencyDigits), currencyDigits);
+  return read.ok ? read.value : value;
 }
 
 export function useFieldTexts(): { texts: SettingFieldTexts; lang: string } {

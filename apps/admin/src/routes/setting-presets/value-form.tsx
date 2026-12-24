@@ -8,7 +8,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorCode, issuesOf, meQuery } from '../../api';
 import { FormDrawer, issueKeys, issueText } from '../../views/page-parts';
-import { currencyDigits, fieldOf, useFieldTexts } from './field';
+import { currencyDigits, fieldOf, shownAs, useFieldTexts } from './field';
 import {
   type Declaration,
   outcomeOf,
@@ -49,7 +49,9 @@ export function ValueForm({
   const client = useQueryClient();
   const { texts, lang } = useFieldTexts();
   const { preset, module, setting, row } = target;
-  const [opened] = useState<unknown>(() => (row ? row.value : setting.default));
+  const [opened] = useState<unknown>(() =>
+    row ? shownAs(fieldOf(setting), row.value) : setting.default,
+  );
   const [value, setValue] = useState<unknown>(opened);
   /** Why what is typed cannot be read; empty: it can. */
   const [shape, setShape] = useState<readonly SettingProblem[]>([]);
