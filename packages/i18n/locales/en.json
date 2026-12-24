@@ -2041,6 +2041,13 @@
         "emails_sent": "Emails sent",
         "ai_requests": "AI requests",
         "ai_tokens": "AI tokens"
+      },
+      "over": {
+        "title": "Use beyond a limit",
+        "none": "No limit would have acted in this period.",
+        "limit": "Limit",
+        "times": "How often",
+        "lastDay": "Last day"
       }
     },
     "staff": "Staff",
@@ -2689,6 +2696,27 @@
       "default": "Default: {{value}}",
       "helpNoLimit": "0 does not block: it means no limit.",
       "helpDefault": "0 does not block: it means the default of {{value}}."
+    },
+    "limits": "Limits",
+    "limitsPage": {
+      "title": "Limits",
+      "intro": "How often a limit would have acted, where limits are only counted. Open a workspace to see or change its plan.",
+      "range": "Period",
+      "days": {
+        "1": "Today",
+        "7": "Last 7 days",
+        "30": "Last 30 days"
+      },
+      "loading": "Loading the limits report…",
+      "failed": "The limits report could not be loaded.",
+      "empty": "No limit would have acted",
+      "emptyText": "In this period no workspace ran into a limit.",
+      "capped": "Only the {{max}} rows with the most are shown.",
+      "workspace": "Workspace",
+      "plan": "Plan",
+      "limit": "Limit",
+      "times": "How often",
+      "lastDay": "Last day"
     }
   },
   "emails": {

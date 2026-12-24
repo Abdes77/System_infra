@@ -1,9 +1,11 @@
 // The usage tab of a tenant: a bar chart of the API calls per day and a table with one column per
 // metric present in the range (`usage.daily`), for the last 30 days or a range. The columns are
-// API calls, seats and records first, then the other metrics by name.
+// API calls, seats and records first, then the other metrics by name. The `over.<limit>` metrics
+// (how often a limit would have acted) are no columns: they stand in a table of their own below.
 import type { UsageDay } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import {
+  cn,
   Input,
   Label,
   Table,
@@ -16,6 +18,9 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../../api';
+import { dayText } from '../../routes/limits/queries';
+import { limitName } from '../../routes/plans/limit-names';
+import { PageState, TableBox, TOUCH } from '../page-parts';
 import { EmptyState } from '../shell';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -52,11 +57,16 @@ function Chart({ days, label }: { days: UsageDay[]; label: string }) {
 }
 
 const KNOWN_METRICS = ['api_calls', 'seats', 'records'];
+const OVER = 'over.';
 
 /** The metrics present in the days: the three known ones first, then the others by name. */
 function metricsOf(days: UsageDay[]): string[] {
   const present = new Set<string>();
-  for (const d of days) for (const metric of Object.keys(d.metrics ?? {})) present.add(metric);
+  for (const d of days) {
+    for (const metric of Object.keys(d.metrics ?? {})) {
+      if (!metric.startsWith(OVER)) present.add(metric);
+    }
+  }
   const known = KNOWN_METRICS.filter((m) => present.has(m));
   const others = [...present].filter((m) => !KNOWN_METRICS.includes(m)).sort();
   return known.length + others.length === 0 ? KNOWN_METRICS : [...known, ...others];
@@ -72,6 +82,63 @@ const metricValue = (d: UsageDay, metric: string): number =>
         ? d.records
         : 0);
 
+type Beyond = { key: string; sum: number; lastDay: string };
+
+/** Per limit of the range: the sum of its days and the newest day with a value. */
+function beyondOf(days: UsageDay[]): Beyond[] {
+  const found = new Map<string, Beyond>();
+  for (const d of days) {
+    for (const [metric, value] of Object.entries(d.metrics ?? {})) {
+      if (!metric.startsWith(OVER) || value === 0) continue;
+      const key = metric.slice(OVER.length);
+      const before = found.get(key);
+      found.set(key, {
+        key,
+        sum: (before?.sum ?? 0) + value,
+        lastDay: before && before.lastDay > d.day ? before.lastDay : d.day,
+      });
+    }
+  }
+  return [...found.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
+}
+
+function BeyondLimits({ days }: { days: UsageDay[] }) {
+  const { t, i18n } = useTranslation('admin');
+  const rows = beyondOf(days);
+  const number = new Intl.NumberFormat(i18n.language);
+  return (
+    <div data-slot="usage-over" className="flex min-w-0 flex-col gap-2">
+      <h2 className="m-0 text-base font-semibold">{t('usage.over.title')}</h2>
+      {rows.length === 0 ? (
+        <p className="m-0 text-sm text-muted-foreground">{t('usage.over.none')}</p>
+      ) : (
+        <TableBox label={t('usage.over.title')}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('usage.over.limit')}</TableHead>
+                <TableHead className="text-end">{t('usage.over.times')}</TableHead>
+                <TableHead>{t('usage.over.lastDay')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row) => (
+                <TableRow key={row.key} data-limit={row.key}>
+                  <th scope="row" className="px-3 py-2 text-start align-middle font-normal">
+                    {limitName(t, row.key)}
+                  </th>
+                  <TableCell className="text-end tabular-nums">{number.format(row.sum)}</TableCell>
+                  <TableCell>{dayText(row.lastDay, i18n.language)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableBox>
+      )}
+    </div>
+  );
+}
+
 export function UsageTab({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation('admin');
   const [from, setFrom] = useState(() => isoDay(Date.now() - 29 * DAY_MS));
@@ -82,12 +149,12 @@ export function UsageTab({ tenantId }: { tenantId: string }) {
     queryFn: () => api.usage.daily({ tenantId, from, to }),
     enabled: valid,
   });
-  const days = usage.data?.days ?? [];
-  const metrics = metricsOf(days);
+  const metrics = metricsOf(usage.data?.days ?? []);
   const number = new Intl.NumberFormat(i18n.language);
 
   return (
-    <div className="flex flex-col gap-4">
+    // The tab is no `StaffPage`: it raises its own controls to 44 px on a phone.
+    <div className={cn('flex min-w-0 flex-col gap-4', TOUCH)}>
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex flex-col gap-1">
           <Label htmlFor="usage-from">{t('usage.from')}</Label>
@@ -103,39 +170,42 @@ export function UsageTab({ tenantId }: { tenantId: string }) {
           <Input id="usage-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
         </div>
       </div>
-      {usage.isError ? (
-        <p role="alert">{t('usage.loadFailed')}</p>
-      ) : days.length === 0 ? (
-        usage.isPending ? null : (
-          <EmptyState title={t('usage.none')} />
-        )
-      ) : (
-        <>
-          <Chart days={days} label={t('usage.chart')} />
-          <Table data-slot="usage-table">
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('usage.day')}</TableHead>
-                {metrics.map((metric) => (
-                  <TableHead key={metric} data-metric={metric}>
-                    {t(`usage.metric.${metric}`, { defaultValue: metric })}
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {[...days].reverse().map((d) => (
-                <TableRow key={d.day} data-day={d.day}>
-                  <TableCell>{d.day}</TableCell>
-                  {metrics.map((metric) => (
-                    <TableCell key={metric}>{number.format(metricValue(d, metric))}</TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </>
-      )}
+      {valid ? (
+        <PageState query={usage} loading={t('common:loading')} failed={t('usage.loadFailed')}>
+          {({ days }) =>
+            days.length === 0 ? (
+              <EmptyState title={t('usage.none')} />
+            ) : (
+              <div className="flex min-w-0 flex-col gap-4">
+                <Chart days={days} label={t('usage.chart')} />
+                <Table data-slot="usage-table">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t('usage.day')}</TableHead>
+                      {metrics.map((metric) => (
+                        <TableHead key={metric} data-metric={metric}>
+                          {t(`usage.metric.${metric}`, { defaultValue: metric })}
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {[...days].reverse().map((d) => (
+                      <TableRow key={d.day} data-day={d.day}>
+                        <TableCell>{d.day}</TableCell>
+                        {metrics.map((metric) => (
+                          <TableCell key={metric}>{number.format(metricValue(d, metric))}</TableCell>
+                        ))}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                <BeyondLimits days={days} />
+              </div>
+            )
+          }
+        </PageState>
+      ) : null}
     </div>
   );
 }
