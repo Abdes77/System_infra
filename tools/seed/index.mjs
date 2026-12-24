@@ -453,6 +453,17 @@ async function main({ storage, target }) {
       console.log(
         'seed: acme and globex have builder.role_preview, builder.role_apps and builder.theme',
       );
+      // Saved views, calculated fields and the builder's AI help: globex only, so that acme shows
+      // each screen without them. No plan has them.
+      await sql.unsafe(
+        `insert into platform.tenant_overrides (tenant_id, features)
+         values ($1::uuid, '{"views.core": true, "records.formulas": true, "ai.builder": true}'::jsonb)
+         on conflict (tenant_id) do update
+           set features = platform.tenant_overrides.features
+             || '{"views.core": true, "records.formulas": true, "ai.builder": true}'::jsonb`,
+        [globex.tenantId],
+      );
+      console.log('seed: globex has views.core, records.formulas and ai.builder');
     } finally {
       await sql.end({ timeout: 5 });
     }

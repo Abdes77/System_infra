@@ -2699,7 +2699,8 @@
       "relation_too_deep": "The name follows more than two relations, which is not allowed.",
       "not_allowed_here": "This field, variable, function or WHERE condition cannot be used in this place.",
       "money_needs_round": "A money result must be rounded with ROUND, ROUNDUP or ROUNDDOWN.",
-      "where_not_filterable": "The WHERE condition is too complex to run as a filter on the related records."
+      "where_not_filterable": "The WHERE condition is too complex to run as a filter on the related records.",
+      "invalid_setting": "This formula cannot be used with these settings."
     },
     "error": {
       "div_zero": "The formula divides by zero.",
@@ -2772,6 +2773,41 @@
       "VALUE": "Returns the number that a text writes.",
       "WEEKDAY": "Returns the day of the week of a date, 1 for Monday to 7 for Sunday.",
       "YEAR": "Returns the year of a date."
+    },
+    "editor": {
+      "hint": "Type a field or a function. Press Ctrl+Space for suggestions.",
+      "suggestions": "Suggestions",
+      "count_one": "{{count}} suggestion",
+      "count_other": "{{count}} suggestions",
+      "kind": {
+        "field": "Field",
+        "system": "System field",
+        "relation": "Related record",
+        "reverse": "Related records",
+        "variable": "Variable",
+        "function": "Function",
+        "option": "Option"
+      },
+      "checking": "Checking…",
+      "correct": "Correct. Result: {{type}}",
+      "place": "Line {{line}}, character {{column}}",
+      "goTo": "Go to the error",
+      "checkFailed": "The formula could not be checked.",
+      "retry": "Check again",
+      "otherIssue": "The formula is not accepted here.",
+      "type": {
+        "text": "Text",
+        "number": "Number",
+        "money": "Money",
+        "boolean": "Yes or no",
+        "date": "Date",
+        "dateTime": "Date and time",
+        "duration": "Duration",
+        "user": "User",
+        "record": "Record",
+        "choice": "Option",
+        "list": "List"
+      }
     }
   },
   "email": {
