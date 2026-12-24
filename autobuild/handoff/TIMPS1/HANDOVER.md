@@ -1,4 +1,4 @@
-# TIMPS1 · Hand-over (24 December 2026, 08:25 UTC)
+# TIMPS1 · Hand-over (24 December 2026, 12:20 UTC)
 
 Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push to no other. Rules: `autobuild/CHAIN.md` "A track session, step by step",
 `autobuild/CHAIN_D.md`, differences 2 and 4 to 9 of `autobuild/CHAIN_C.md`. What to build: `autobuild/SPEC.md`, `docs/design/part-40-core.md`,
@@ -7,13 +7,13 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 ## Where it stands
 
 - 15 of 20 steps built, reviewed, closed and pushed: S01 to S05, S06a to S06e, S07, S09a, S09b, S10a, S10b.
-- **S08a** (rules propose a plan, in a job) is issued since 08:20 UTC and being built. Its files are in no commit until its gate passes. If they are lost: nothing else is.
+- **S08a** (rules propose a plan, in a job) is built, passed its gate and is pushed (ae85f17d8); its review runs since 12:20 UTC. Unreviewed until `autobuild/reports/TIMPS1S08a.review.md` is in git.
 - Merged: main cc4631227 (holds TIMPK and TIMPR) and TIMPA's head cd799445b. **So this branch goes into main after TIMPA.**
 - `node autobuild/ab.mjs status` tells the open step; a check that this file is old: `git log -3 --oneline`.
 
 ## What comes next, in this order
 
-1. S08a: finish, gate, review. Then send the chain session the exact form of `plan.propose`'s answer (for TIMPA and TIMPCW).
+1. S08a: review, gate. Main (42dad6d6b or later) is merged at that pause. Then send the chain session the exact form of `plan.propose`'s answer (for TIMPA and TIMPCW).
 2. S08 (the model settles what is open; TIMPA's `proposeWithModel` is in the tree). Then send the form of `checks` and `checked`.
 3. S10c (whole path, no leaked value, the two limits of a file as variables), S11 (independent review by an agent that saw nothing), S12 (acceptance, documents).
 4. Closing: `ab.mjs finish`; `git mv` only this track's run files to `autobuild/archive/TIMPS1/` (CORRECTIONS.md too, reports under `reports/`; leave other tracks' files); merge main;
@@ -36,7 +36,7 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 
 ## Not verified
 
-- No whole `pnpm verify` has passed since the merges of 24 December. The one run (2,594 s) had 42 red of 85,503, all in `packages/server/test/isolation/intake.test.ts`; repaired, the affected folders pass (9,480). S08a's own run is the proof.
+- The whole `pnpm verify` passed on S08a (2,949 s), so also on the merges of 24 December.
 - `pnpm test:e2e` was not run on this branch. A worker with one core was not measured. No step was tried on a hosted system.
 
 ## Traps

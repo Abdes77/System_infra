@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "c84f544e423d69b1ad1767d950a9275ac6298fab",
-    "issued": false,
-    "issued_at": "2026-12-24T08:20:47Z",
+    "issued": true,
+    "issued_at": "2026-12-24T12:08:37Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "ae85f17d8936051117c695b9a67fb94789b44650"
   },
   "steps": {
     "TIMPS1S01": {
