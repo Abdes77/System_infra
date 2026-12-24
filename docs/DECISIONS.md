@@ -11208,3 +11208,8 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - `servicePlace` of 201 does not reach the Stripe Tax driver of 200: nothing in `packages/server` imports `@erp/tax`, and the driver's contract has no such member. Who joins the two (T15I, T15U) decides what Stripe is told about the place of a service.
 - Pull request 184 brings no `postgres(` call of its own; its one JSON parameter (`ads_manager_store`, `$3::text::jsonb`) gets a text of `JSON.stringify`, which stores the same before and after 211.
 - Independent review of the joins: `autobuild/reports/chain-c-bundle-1.review.md`, no must, no should. No check notices a lost line of a document, so for those files the line count of the merges is the only proof.
+
+## Final build, track TIMPVN
+
+- TIMPVNS01: where Notion's pages say more than the plan, the pages win: a query answers `validation_error` for an unknown property id (upgrade guide), a synced data source's title property may have another id than `title`, and `time_zone` is returned as `null` (historical changelog, 14 December 2021); the safe handling of the briefs stays.
+- TIMPVNS01: the Developer Terms page answers with a script shell without its text, so clauses 3.1(c), (h) and (l) were not compared here; the report gives them as read by the planner's helper on 24 December 2026, and only the date April 2, 2026 and the address are confirmed (changelog). No unofficial interface of the vendor was called to get the text.
