@@ -1,4 +1,4 @@
-// The rule of the restore functions (migrations 3811 to 3813, tenant_fn.rule_of_restore), in every
+// The rule of the restore functions (migrations 3811 to 3814, tenant_fn.rule_of_restore), in every
 // tenant database of the run: `erp_admin` cannot use restore_stage_put and restore_swap to write a table
 // it may not write itself, unless a restore needs that table; the record layout of a tenant
 // (`tenant.storage_state`) is compared and never written. What a table should get is worked out
@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DbTarget, SqlRunner } from '../../src/contract.ts';
 import { newId } from '../../src/id.ts';
 import { RESTORE_SWAP_SQL as SWAP } from '../../src/restore.ts';
-import { TENANT_TABLES } from '../../src/tenant-tables.ts';
+import { type RestoreKind, TENANT_TABLES } from '../../src/tenant-tables.ts';
 import { newTenantId, purgeTenant, tenantDatabases, withConn } from '../../src/testing.ts';
 import { DENIED, insertSql, inTenant, tbl } from '../contract/support.ts';
 import { tenantRows } from '../tenant-rows.ts';
@@ -68,18 +68,23 @@ const leftAlone = (layout: string): string[] =>
 /** Said with every finding of the manifest case. */
 const WHAT_TO_DO =
   'The rule of the restore functions is tenant_fn.rule_of_restore (3811_restore_rule.sql, last' +
-  ' re-created in 3813_restore_rule_country_packs.sql). For a new table: re-create that function' +
+  ' re-created in 3814_restore_rule_sites.sql). For a new table: re-create that function' +
   ' (create or replace, whole, from its newest migration) in a later migration so that' +
   ' it answers `replace` for a table of kind `restore` or `counter` that erp_admin may not both' +
   ' insert into and delete from, and `compare` for one of kind `guard`; a table of kind `keep` or' +
-  ' `transient` needs nothing. A table erp_admin may write, but where a trigger refuses it some rows' +
-  ' and lets erp_migrator pass, gets `leave` whatever its kind, and a line in NARROWED of this file.';
+  ' `transient` without a trigger needs nothing. A table erp_admin may write, but where a trigger' +
+  ' refuses it some rows and lets erp_migrator pass: of kind `keep` or `transient`, put its name in' +
+  ' point 1 of the function (`refuse`); of kind `restore` or `counter`, it stays `replace`, because' +
+  ' a restore needs it; the notes and rows of a move of a record type get `leave` and a line in' +
+  ' NARROWED of this file.';
 
 interface CatalogTable extends Record<string, unknown> {
   name: string;
   columns: string[];
   /** Whether erp_admin may insert into the table and delete from it. */
   writes: boolean;
+  /** Whether the table has a trigger of its own (not one the database made for a constraint). */
+  trigger: boolean;
 }
 const catalogOf = (target: DbTarget): Promise<CatalogTable[]> =>
   withConn('migrator', target, (c) =>
@@ -88,12 +93,36 @@ const catalogOf = (target: DbTarget): Promise<CatalogTable[]> =>
               (select array_agg(a.attname::text order by a.attnum) from pg_attribute a
                 where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped) as columns,
               has_table_privilege('erp_admin', c.oid, 'INSERT')
-                and has_table_privilege('erp_admin', c.oid, 'DELETE') as writes
+                and has_table_privilege('erp_admin', c.oid, 'DELETE') as writes,
+              exists (select 1 from pg_trigger g
+                       where g.tgrelid = c.oid and not g.tgisinternal) as trigger
          from pg_class c join pg_namespace n on n.oid = c.relnamespace
         where n.nspname = 'tenant' and c.relkind in ('r', 'p') and not c.relispartition
         order by c.relname`,
     ),
   );
+
+/**
+ * What the restore functions must do with a table, or null when either answer is right: a table
+ * that is never rewound, which erp_admin may write as it likes. With a trigger there it may not:
+ * the trigger can refuse erp_admin a row and let erp_migrator, as whom the functions run, pass.
+ */
+const askedOf = (t: {
+  kind: RestoreKind | undefined;
+  /** Whether erp_admin may insert into the table and delete from it. */
+  writes: boolean;
+  trigger: boolean;
+  /** Whether the table is on the list of those left alone (`leftAlone`). */
+  left: boolean;
+}): string | null => {
+  if (t.left) return 'left alone';
+  if (t.kind === 'restore') return 'replaced';
+  if (t.kind === 'counter') return 'merged';
+  if (t.kind === 'guard') return t.writes ? 'replaced' : 'left alone';
+  if (!t.writes) return 'refused';
+  if ((t.kind === 'keep' || t.kind === 'transient') && t.trigger) return 'refused';
+  return null;
+};
 
 /** What a statement answered: 'accepted', the message of a P0001, else the SQLSTATE. */
 const codeOf = (p: Promise<unknown>): Promise<string> =>
@@ -383,7 +412,7 @@ describe('the rule of the restore functions (tenant_fn.rule_of_restore)', () => 
           counts: row?.result as Record<string, { deleted: number; inserted: number }>,
         };
       });
-      for (const { name, writes } of tables) {
+      for (const { name, writes, trigger } of tables) {
         const kind = TENANT_TABLES[name]?.restore;
         const n = pages[name]?.n ?? 0;
         if (n === 0) findings.push(`${where} ${name}: no row in packages/db/test/tenant-rows.ts`);
@@ -393,21 +422,37 @@ describe('the rule of the restore functions (tenant_fn.rule_of_restore)', () => 
         else if (deleted === n && inserted === n) treatment = 'replaced';
         else if (deleted === 0 && inserted === n) treatment = 'merged';
         else if (deleted === 0 && inserted === 0) treatment = 'left alone';
-        let asked: string | null = null;
-        if (left.includes(name)) asked = 'left alone';
-        else if (kind === 'restore') asked = 'replaced';
-        else if (kind === 'counter') asked = 'merged';
-        else if (kind === 'guard') asked = writes ? 'replaced' : 'left alone';
-        else if (!writes) asked = 'refused';
+        const asked = askedOf({ kind, writes, trigger, left: left.includes(name) });
         if (asked !== null && treatment !== asked) {
           findings.push(
-            `${where} ${name} (kind ${kind}, erp_admin ${writes ? 'may' : 'may not'} write it):` +
+            `${where} ${name} (kind ${kind}, erp_admin ${writes ? 'may' : 'may not'} write it,` +
+              ` ${trigger ? 'a' : 'no'} trigger):` +
               ` ${treatment}, must be ${asked}`,
           );
         }
       }
     }
     expect(findings, WHAT_TO_DO).toEqual([]);
+  });
+
+  it('a kept table that a trigger guards must be refused', () => {
+    // No table of today shows this line of `askedOf`, so it is called here by itself.
+    const open = { writes: true, left: false };
+    for (const kind of ['keep', 'transient'] as const) {
+      expect(askedOf({ ...open, kind, trigger: true }), kind).toBe('refused');
+      expect(askedOf({ ...open, kind, trigger: false }), kind).toBeNull();
+    }
+    // A restore needs its table back, whatever trigger it has.
+    expect(askedOf({ ...open, kind: 'restore', trigger: true })).toBe('replaced');
+    const left = leftAlone('split');
+    expect(left).toHaveLength(5);
+    for (const { table } of NARROWED) {
+      const kind = TENANT_TABLES[table]?.restore;
+      expect(
+        askedOf({ kind, writes: true, trigger: true, left: left.includes(table) }),
+        table,
+      ).toBe('left alone');
+    }
   });
 
   it('no table is named in the rule without need', async () => {
