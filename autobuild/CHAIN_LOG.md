@@ -509,3 +509,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 08:07 UTC: TUI02 parked (42590f3c7, 5 of 25 and one unreviewed).
 - 2026-12-24 08:12 UTC: bundle 6 (TAB1 on TS9B, e2bae3552) pushed, not reviewed. TAB1 moves time to kpi:k1 (240 to 360 s) and its self-test (300 to 580 s), written openly in its DECISIONS by the rule of CHAIN.md on the acceptance budget; TS7B (360) and TS6C (465) too: kpi:k1 is made faster first, see the hand-over.
 - 2026-12-24 08:16 UTC: TS7B's 192 green on GitHub; the session stopped.
+- 2026-12-24 08:16 UTC: TS6D parked (c674e675f, 17 of 35).

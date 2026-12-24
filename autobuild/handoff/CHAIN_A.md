@@ -82,7 +82,7 @@ In main or named as open: the guard of protected files (`ab.mjs`) and the guard 
 - TAB3: 15 of 23, head 3a404fee0, `autobuild/steps/TAB3-handover.md`; first a repair step: the platform tick 2,457 ms of 2,000 with its watch, one round of the watch 6 minutes of 5. Its red full verify (prune-test-tenants, 120 s) is main's fault repaired in 188: merge main, do not search.
 - TUI02: 5 of 25 closed, TUI02S04b built and NOT reviewed (bb608ad6e), head 42590f3c7, `autobuild/handover/README.md`; main not merged (measure the first load right after the merge).
 - TSI1: 4 of 16, branch claude/final-build-tsi1-a (its hand-over is on the branch).
-- TS6D: 16 of 35, TS6DS07c is the last closed step.
+- TS6D: 17 of 35, all reviewed, head c674e675f, `autobuild/handoff/TS6D.md`; next TS6DS07d; main not merged.
 - TUI16: 3 of 17, S04 unreviewed as a patch.
 - TAS8: 15 of 29, TAS8S11r unreviewed and not gated as a wip patch.
 - TWS5: 15 of 17; next its acceptance.
