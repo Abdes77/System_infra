@@ -910,6 +910,113 @@ describe('invoice types', () => {
     ]);
   });
 
+  it('keep their ids for good, and name each field and option for what it holds', () => {
+    // An upgrade knows an object by its id: another id would be another field, without its values.
+    const PREFIX = '01a2a4c9-29a';
+    const fixed = (key: Key) =>
+      [
+        objectById(idOf(key)),
+        ...bodiesOf(key).map((f) => objectById(fieldId(idOf(key), f.key))),
+      ].map((o) => {
+        expect(o.id.startsWith(PREFIX), o.key).toBe(true);
+        const name = (o.body as { name: { en: string } }).name.en;
+        return `${o.id.slice(PREFIX.length)} ${o.kind === 'field' ? o.key : 'type'}: ${name}`;
+      });
+    expect(fixed('invoice')).toEqual([
+      '4-74a2-b780-eafb8b022a24 type: Invoice',
+      '4-74a5-9104-b8db567a1f06 number: Number',
+      '4-74a6-b692-62f43a09ee5d kind: Kind',
+      '4-74a7-afc7-fadcfe15713b status: Status',
+      '4-74a8-8c4a-e8acf8545d5a legal_entity: Company',
+      '4-74a9-a540-02ab6dc8a5a9 customer: Customer',
+      '4-74aa-a555-41de62625c19 credits: Credits invoice',
+      '5-777e-b7a1-f03194161b72 issue_date: Issue date',
+      '5-777f-a30f-34de4afab5ba delivery_date: Delivery date',
+      '5-7780-952d-a98a3c178610 due_date: Due date',
+      '5-7781-8592-b2756ac3a9b2 currency: Currency',
+      '5-7782-a1b2-0f316c36a41a buyer_reference: Buyer reference',
+      '5-7783-b0d2-312550443200 order_reference: Order reference',
+      '5-7784-83c8-98767ba6742b note: Note',
+      '5-7785-9c2b-f8c4d94e0dbc buyer_name: Buyer name',
+      '5-7786-b1f2-cf88ddd0bbd1 buyer_vat_number: Buyer VAT number',
+      '5-7787-9773-27d81ffc5c4b buyer_registration_number: Buyer registration number',
+      '5-7788-aa59-590a9321c882 buyer_country: Buyer country',
+      '5-7789-86f5-44225fa2ac5d buyer_peppol_id: Buyer Peppol ID',
+      '5-778a-a04a-fe8044cb691e buyer_address: Buyer address',
+      '5-778b-86e8-8e342d3b6009 buyer_email: Buyer email',
+      '5-778c-a86c-c36373aa7fca seller_name: Seller name',
+      '5-778d-9284-1193a42f8f11 seller_vat_number: Seller VAT number',
+      '5-778e-8671-058fd4e79c86 seller_registration_number: Seller registration number',
+      '5-778f-bf42-92fba0a1398d seller_country: Seller country',
+      '5-7790-8959-2c09d1855352 seller_peppol_id: Seller Peppol ID',
+      '5-7791-99d9-20c5822facc1 payment_account: Payment account',
+      '5-7792-9cc9-0ca856b68658 payment_reference: Payment reference',
+      '5-7793-85da-fb0b33a2be7b seller_address: Seller address',
+      '5-7794-a43f-6c71f9daddc3 exchange_rate: Exchange rate',
+      '5-7795-89e7-b89b67c90a76 net_total: Net total',
+      '5-7796-83c4-582bd2005703 tax_total: Tax total',
+      '5-7797-a093-0ddd13e54653 total: Total',
+      '5-7798-811f-5c7825726ed0 net_total_base: Net total in base currency',
+      '5-7799-95cb-c01efd72a9d4 tax_total_base: Tax total in base currency',
+      '5-779a-adbb-5dda4287722b total_base: Total in base currency',
+      '5-779b-8756-5da516f6b16a paid_amount: Paid amount',
+      '5-779c-9636-2a010f1d9abd credited_amount: Credited amount',
+      '5-779d-a3c4-f2b9d02da91d open_amount: Open amount',
+      '5-779e-8c66-3c7ed30eecbb payment_state: Payment state',
+      '5-779f-8d60-e53455d14525 render_state: File state',
+      '5-77a0-bd6f-dd3382fe093b delivery_state: Delivery state',
+      '5-77a1-93c9-0af390577799 posted_at: Posted at',
+      '5-77a2-a0db-781ceda8c68d posted_by: Posted by',
+    ]);
+    expect(fixed('invoice_line')).toEqual([
+      '4-74a3-8200-19f8b537aca8 type: Invoice line',
+      '5-77a3-8120-f82fc5ea5637 invoice: Invoice',
+      '5-77a4-8010-4d7a62e0d38d position: Position',
+      '5-77a5-b4f2-bff4071eda1b product: Product',
+      '5-77a6-9195-6b82addb88d8 description: Description',
+      '5-77a7-9efe-560b2f13de0e quantity: Quantity',
+      '5-77a8-b637-092e40462876 unit: Unit',
+      '5-77a9-8456-4af85f47fb8b unit_price: Unit price',
+      '5-77aa-a1db-55e2d60bb2d3 discount_percent: Discount (%)',
+      '5-77ab-96ab-9c014bab34f0 tax_code: Tax code',
+      '5-77ac-84d8-5d43af52f275 supply: Supply',
+      '5-77ad-b82c-37f0b3eef1db net_amount: Net amount',
+      '5-77ae-a9ec-f3920a6e352e net_base: Net amount in base currency',
+      '5-77af-8f7a-3c5cb2bd45e9 tax_category: Tax category',
+      '5-77b0-b832-89f59a9fbc07 tax_rate: Tax rate (%)',
+      '5-77b1-9208-56f477e2f9dd posted_tax_code: Tax code used',
+    ]);
+    expect(fixed('invoice_tax')).toEqual([
+      '4-74a4-8390-8472b4460e50 type: Invoice tax row',
+      '5-77b2-9337-ab8500da4e12 invoice: Invoice',
+      '5-77b3-a71c-cb0659d6a1db tax_code: Tax code',
+      '5-77b4-bb5c-7de759d6c94c category: Tax category',
+      '5-77b5-8d76-d0846de8618b rate: Tax rate (%)',
+      '5-77b6-867b-67faa6abb1f4 taxable: Taxable amount',
+      '5-77b7-ad1d-f1d38bb921ce tax: Tax',
+      '5-77b8-a63f-83990f9f7e73 taxable_base: Taxable amount in base currency',
+      '5-77b9-8426-5d43e42e26bf tax_base: Tax in base currency',
+      '5-77ba-a4fe-95e412a14729 exemption_code: Exemption code',
+      '5-77bb-98c5-99f2653fb000 exemption_text: Exemption text',
+    ]);
+    // The units are held to those of a product below.
+    const labels = KEYS.flatMap((key) =>
+      bodiesOf(key).flatMap((f) => {
+        const options = f.body.options as { label: { en: string } }[] | undefined;
+        if (options === undefined || f.key === 'unit') return [];
+        return [[f.key, options.map((o) => o.label.en).join(', ')]];
+      }),
+    );
+    expect(labels).toEqual([
+      ['kind', 'Invoice, Credit note'],
+      ['status', 'Draft, Posted, Reversed'],
+      ['payment_state', 'Open, Partly paid, Paid'],
+      ['render_state', 'Pending, Done, Failed'],
+      ['delivery_state', 'Sending, Sent, Delivered, Failed'],
+      ['supply', 'Goods, Services'],
+    ]);
+  });
+
   it('number an invoice when it is posted: per company, by the year of its issue date', () => {
     const numbered = KEYS.flatMap((key) =>
       typeOf(idOf(key)).fields.flatMap((f) => (f.autoNumber ? [[f.key, f.autoNumber]] : [])),
@@ -956,6 +1063,71 @@ describe('invoice types', () => {
       options(fieldId(idOf('product'), 'unit')),
     );
   });
+
+  // The rules of this step alone; T15IS14 writes the real ones and its own test in place of this.
+  it('are read by the admin and written by no role; the other roles do not reach them', async () => {
+    const read = { read: { allow: true } };
+    const rulesOf = (role: RoleKey) => KEYS.map((key) => roleOf(role).rules[idOf(key)]);
+    expect(rulesOf('admin')).toEqual([read, read, read]);
+    expect(rulesOf('sales')).toEqual([undefined, undefined, undefined]);
+    expect(rulesOf('viewer')).toEqual([undefined, undefined, undefined]);
+
+    const system = createRecordStore({ db, schema, policy: systemPolicy(), actor: actorOf(OTHER) });
+    const entity = await ensureDefaultEntity(db, actorOf(OTHER), {
+      name: 'Harbour AB',
+      baseCurrency: 'SEK',
+    });
+    const INVOICE = idOf('invoice');
+    const LINE = idOf('invoice_line');
+    const invoiceValues = { [fieldId(INVOICE, 'legal_entity')]: entity.id };
+    const invoice = await system.create(INVOICE, { values: invoiceValues });
+    const lineValues = {
+      [fieldId(LINE, 'invoice')]: invoice.id,
+      [fieldId(LINE, 'description')]: 'Work',
+      [fieldId(LINE, 'quantity')]: 1,
+      [fieldId(LINE, 'unit_price')]: { amount: 1999, currency: 'SEK' },
+    };
+    const line = await system.create(LINE, { values: lineValues });
+
+    for (const role of ROLE_KEYS) {
+      const store = createRecordStore({
+        db,
+        schema,
+        policy: buildAccessPolicy([roleOf(role)], { id: USER }),
+        actor: actorOf(USER),
+      });
+      for (const [typeId, row, values] of [
+        [INVOICE, invoice, invoiceValues],
+        [LINE, line, lineValues],
+      ] as const) {
+        const at = `${role} ${typeOf(typeId).key}`;
+        const { version: expectedVersion } = row;
+        // To change a record of a type a role may not read is to ask for one that is not there.
+        const refused = role === 'admin' ? ForbiddenError : NotFoundError;
+        if (role === 'admin') {
+          expect((await store.get(typeId, row.id)).values, at).toEqual(
+            (await system.get(typeId, row.id)).values,
+          );
+          expect(
+            (await store.list({ typeId })).rows.map((r) => r.id),
+            at,
+          ).toContain(row.id);
+        } else {
+          await expect(store.get(typeId, row.id), at).rejects.toBeInstanceOf(ForbiddenError);
+          await expect(store.list({ typeId }), at).rejects.toBeInstanceOf(ForbiddenError);
+        }
+        await expect(store.create(typeId, { values }), at).rejects.toBeInstanceOf(ForbiddenError);
+        await expect(
+          store.update(typeId, row.id, { expectedVersion, values }),
+          at,
+        ).rejects.toBeInstanceOf(refused);
+        await expect(store.remove(typeId, row.id, { expectedVersion }), at).rejects.toBeInstanceOf(
+          refused,
+        );
+        expect((await system.get(typeId, row.id)).version, at).toBe(expectedVersion);
+      }
+    }
+  }, 30_000);
 
   it('take a draft with a line: no number yet, the issue date of today, the services default', async () => {
     const store = createRecordStore({ db, schema, policy: systemPolicy(), actor: actorOf(USER) });
