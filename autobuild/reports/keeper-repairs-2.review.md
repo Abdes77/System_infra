@@ -30,3 +30,30 @@ Ran: `packages/builder` and `packages/blocks/test` as committed (1 failed of 1,0
 No browser spec touches a record id, so that run shows no general regression and not the change itself.
 Read: `SettingsForm`, `OperandEditor`, `ActionEditor`, `puck/save.ts`, the settings of `form` and `detail`,
 parts of `PageEditor`, `store`, `Builder`, the CRM template's pages.
+
+## Items C, D, I and the race in experiments.test.ts
+
+Reviewed by an agent that did not see the work (Opus, high), old against new, on scratch databases
+made from the template. Verdict: all four accepted; two of the reasons first given were corrected.
+
+| Item | Verdict | What the reviewer planted and saw |
+| --- | --- | --- |
+| C, `rollup/isolation.test.ts` | accept | the tenant filter removed with row security open: 10 red; the same only in parallel workers: 4 red; the policy function not parallel safe: 4 red. With `reltuples` 0 and autovacuum off the old test is red 3 of 3, the new one green 3 of 3 |
+| D, `billing-policies.test.ts` | accept, one loss | beside a neighbour that adds and removes plans: old 4 red of 25, new 0 of 25. Three faults the old test missed are found now (`default` lists every plan; wrong order; the save of `default` answers plans of other policies). Two it found are missed now: a plan that does not exist, or a missing plan that is not the test's own, in the save answer of `default` only |
+| Experiments, attack 6 | accept with a change, taken | a mark in a standing scratch queue, in the real job queue and through an open policy: all red. A schema of an unknown name that vanishes: red |
+| I, `audit-export-limits.test.ts` | accept the test, not the cause | a refused page that ends the file as if whole, a refusal that is reported, the cap not enforced, pages read ahead, a page asked again and again: all red; a refusal replaced by a plain error is found only by the new test |
+
+- **Order 366 stays open.** The order says the export can read its later page before the hold has the
+  slot. It cannot: the old test read the answer only after the hold stood, and one second put
+  between them changed nothing. The old case ran 40 of 40 green beside four processor burners. The
+  first red was never reproduced; the new test says which step failed when it comes back.
+- **The race of the experiments test was half repaired.** The schemas `t_…` and `meta_t_…` of
+  `packages/db/test/migrate` vanish in the same way; the reviewer's change (`e723fbdba`) skips them
+  by exact name and only when the relation is gone.
+- A mark that sits in a scratch queue which is dropped between the listing and the reading is not
+  named. The old test went red there too, but only by accident and without naming a leak.
+
+RAN: each new file 5 of 5 alone; the old and the new version beside a neighbour made to disturb them;
+25 planted faults, each against old and new; at the end all four files on `erp_test`, 51 of 51.
+ONLY READ: the product code behind them, the shared helpers (none was changed), the other tests that
+analyse the totals table. NOT RUN by the reviewer: `pnpm verify`, K1, K2, browser suites.
