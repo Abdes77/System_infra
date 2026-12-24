@@ -9,6 +9,7 @@ import type {
   BillingNotice,
   BillingNoticeKind,
   BillingStage,
+  BillingEventApplied,
   BillingState,
   BillingStateName,
   Branding,
@@ -572,6 +573,27 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         ],
       );
       return (r as Row).first as boolean;
+    },
+    async billing_event_older(eventId, subscriptionId, eventAt) {
+      const r = await first(
+        'select platform_api.billing_event_older($1::text, $2::text, $3::timestamptz) as older',
+        [eventId, subscriptionId, iso(eventAt)],
+      );
+      return (r as Row).older as boolean;
+    },
+    async billing_event_applied(eventId, { subscriptionId, eventAt, token, missing }) {
+      const r = await first(
+        `select platform_api.billing_event_applied(
+           $1::text, $2::text, $3::timestamptz, $4::text, $5::text) as applied`,
+        [eventId, subscriptionId, iso(eventAt), token, missing ? 'missing' : null],
+      );
+      return (r as Row).applied as BillingEventApplied;
+    },
+    async billing_event_failed(eventId, subscriptionId) {
+      await rows('select platform_api.billing_event_failed($1::text, $2::text)', [
+        eventId,
+        subscriptionId,
+      ]);
     },
     async billing_subscription_save(row, { planKey, token, asOf, beside }) {
       const r = await first(

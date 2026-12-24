@@ -210,14 +210,34 @@ describe('each webhook fixture', () => {
 
   it('customer.subscription.updated changes the seat count', async () => {
     const { tenantId, sub } = await paidSignup(3);
+    // Stripe has the five seats of the event, which it made now; its own event does not reach us.
+    await rig.hold(() => rig.mock.setQuantity(sub, 5));
     const event = fixture('customer.subscription.updated');
     event.id = `evt_${crypto.randomUUID()}`;
+    event.created = Math.floor(Date.now() / 1000);
     event.data.object.id = sub;
     event.data.object.metadata = {};
     event.data.object.customer = rig.mock.state.subscriptions.get(sub)?.customer;
     expect((await rig.post(event)).status).toBe(200);
     expect((await subscriptionsOf(tenantId))[0]?.seats).toBe(5);
     expect(await seatsOf(tenantId)).toBe(5);
+  });
+
+  it('customer.subscription.updated from before the attach, against what Stripe says, changes nothing', async () => {
+    const { tenantId, sub } = await paidSignup(3);
+    // As the fixture was recorded: five seats, a year before this subscription was attached.
+    const event = fixture('customer.subscription.updated');
+    event.id = `evt_${crypto.randomUUID()}`;
+    event.data.object.id = sub;
+    event.data.object.metadata = {};
+    event.data.object.customer = rig.mock.state.subscriptions.get(sub)?.customer;
+    expect((await rig.post(event)).status).toBe(200);
+    expect((await subscriptionsOf(tenantId))[0]?.seats).toBe(3);
+    expect(await seatsOf(tenantId)).toBe(3);
+    const rows = await withConn('migrator', 'platform', (c) =>
+      c.query('select outcome from platform.billing_events where event_id = $1', [event.id]),
+    );
+    expect(rows).toEqual([{ outcome: 'older' }]);
   });
 
   it('customer.subscription.deleted ends the seats of the subscription', async () => {
