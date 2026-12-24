@@ -5719,6 +5719,7 @@ Choices of the steps:
 - TADYS11b: the closing job reads paid invoices that were read 12 hours ago, not 24: a daily run comes a few seconds less than a day after the reading of the last one, so with 24 hours only every second run would read them.
 - TADYS11b: the closing job voids unpaid charges also when `renew` is true; an abandoned `first` ends collection as in the main job. A tenant whose key is taken away without a stop keeps `renew` and its money: contract section 10 names no stop there, the key may come back, and nothing is charged meanwhile. Its money goes back once somebody calls `stop`, which works without the key.
 - TADYS11b: a correction that lowers the spending of a stopped tenant after its refund was planned sets no new day, since phase 4 plans once (contract section 11); that money waits for the refund by staff (S13a).
+- TADYS11b review: when the closing job voids an unpaid `first`, collection ends (`windDown`, 30 days), at once and not only when the charge is 14 days old. No budget is in force then and the void charge can never become an abandoned one, so a tenant that had stopped, begun again and not paid would never get back what was left. With a budget in force (an unpaid raise or renewal) `renew` stays, as decided above.
 
 ## Preview repair for main
 

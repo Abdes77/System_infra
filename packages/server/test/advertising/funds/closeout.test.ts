@@ -142,6 +142,30 @@ describe('funds closeout', () => {
     expect(await fundingOf(tenant.db)).toMatchObject({ renew: false, stoppedAt: rig.now() });
   });
 
+  it('stopped, begun again, not paid, and then without the key: what was left still goes back', async () => {
+    const tenant = await started();
+    const { db, customer } = tenant;
+    await stopFunds(db, tenant.actor(), { refundNow: true }, rig.deps());
+    await rig.advance(DAY);
+    await rig.control(`/mock/customers/${customer}/next-payment`, { fail: 'card_declined' });
+    expect(await set(tenant, B200)).toMatchObject({ paid: false });
+    await run(tenant);
+    expect(await statesOf(tenant)).toEqual([
+      ['first', 'paid', 1],
+      ['first', 'void', 1],
+    ]);
+    // Nothing is in force and nothing can be paid any more, so collection is over.
+    expect(await fundingOf(db)).toMatchObject({ renew: false, stoppedAt: rig.now() });
+    await rig.advance(30 * DAY - 1);
+    await run(tenant);
+    expect(await refundRows(db)).toEqual([]);
+    await rig.advance(1);
+    await run(tenant);
+    expect(await refundRows(db)).toMatchObject([{ cause: 'stopped', mediaMinor: REST }]);
+    expect(moneyBackAt(rig, customer).notes).toHaveLength(1);
+    expect(await leftOf(db)).toBe(0);
+  });
+
   it('what is left of a stopped tenant goes back on its day, once', async () => {
     const tenant = await started();
     const { db, customer } = tenant;

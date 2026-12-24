@@ -219,7 +219,8 @@ const isDue = ({ nextAt, leaseUntil }: ChargeRow, now: Date): boolean =>
 
 /**
  * Ends the unpaid charges of a tenant that is not renewed or has no feature key (`isKeyOff`), and
- * collection with an abandoned one.
+ * collection with an abandoned one. A `first` that is void without the key can never be paid nor
+ * abandoned later, and what an earlier order left would stay for ever: it ends collection too.
  */
 async function endUnpaid(run: Run, unpaid: ChargeRow[], isKeyOff = false): Promise<void> {
   const { db, deps } = run;
@@ -233,7 +234,9 @@ async function endUnpaid(run: Run, unpaid: ChargeRow[], isKeyOff = false): Promi
     apply: async (tx) => {
       const { renew } = await lockFunding(tx);
       const left = await unpaidCharges(tx);
-      if (renew && left.some((row) => isAbandoned(row, now))) return windDown(tx, now, 30);
+      const ends = (row: ChargeRow) =>
+        isAbandoned(row, now) || (isKeyOff && row.purpose === 'first');
+      if (renew && left.some(ends)) return windDown(tx, now, 30);
       if (renew && !isKeyOff) return [];
       for (const { id } of left) await markVoid(tx, id, now);
       return [];
