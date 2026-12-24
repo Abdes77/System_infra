@@ -91,6 +91,11 @@ staff role), T19W (the staff workspace app). Their specs keep their steps for th
 | T12E | T12ES15 | Client `settings/company-sign-on` (design 4.5): domains with verification, OIDC and SAML connections, SCIM tokens, directory group mapping, `sso_required` with the count of sessions it would end, break-glass user | `signin.ssoList` and the connection procedures, `signin.domainAdd`, `signin.domainCheck`, `signin.scimTokens`, `scimTokenCreate`, `signin.directoryGroups`, `directoryMapGet`, `directoryMapSet`, `signin.policySet` (dry run) |
 | T12E | T12ES16 | "Sign in with <name>" buttons on the tenant's sign-in page (active connections of the host's tenant only) and the page `sso-confirm`; `e2e/sso.spec.ts` (OIDC and SAML sign-in against the stand-in, confirm step, a directory replay adding and removing a member) | `GET /api/signin/options`, the SSO start, callback, ACS and confirm routes |
 | T12E | T12ES18 | Accessibility scan and whole browser suite with the screens above | as above |
+| T12E | T12ES17 | The page `sso-confirm` says that the code went to the address of the person's existing account, which can differ from the one at the company's provider | `POST /api/sso/confirm` |
+| T12E | merge of main | The page after a provider's answer: today raw JSON for 403 `NETWORK_NOT_ALLOWED` and for the 503 answers (`SERVICE_UNAVAILABLE`, `TENANT_MOVING`), as at the hand-off | `GET /api/sso/oidc/callback/<connection id>`, `POST /api/sso/saml/acs` |
+| T12E | merge of main and its reviews | `company-sign-on` shows `exceeds_own_rights` at `roleIds.<role id>`: for `signin.scimTokenCreate` also for a role somebody holds and not only one the map gives, and for `signin.directoryMapSet` also for a role somebody holds when the map gets its first role | `signin.ssoSave`, `signin.directoryMapSet`, `signin.scimTokenCreate` |
+| T12E | review of the merged tree | `company-sign-on`: an OIDC connection shows its redirect address only once it is saved, so the screen saves a draft first | `signin.ssoSave`, `signin.ssoList` (`callbackUrls`) |
+| T12E | T12ES05 to T12ES13 | The texts: each refusal code on `/login?error=` (`packages/server/src/sso/refusal.ts`, `method_not_allowed`, `policy_changed`, `sso_error`), `sso_not_allowed` on the account page, `sso_required` on the sign-in page and the workspace picker; in `company-sign-on` the `VALIDATION` codes and the fresh sign-in of domains and connections, the callback, metadata and SCIM addresses to copy, the warning that changing the identity provider unlinks everybody, map entries whose group was deleted; `sso` among the accepted methods of the policy settings; on the members screen who is directory-managed and the refusal `directory_managed` | `GET /api/signin/options`, `GET /api/sso/start`, `signin.domainAdd`, `signin.domainRemove`, `signin.ssoList`, `signin.ssoSave`, `signin.ssoRemove`, `signin.policyGet`, `signin.directoryMapGet`, `members.list` |
 | T12F | T12FS04 | Client `settings/network`: the allowed address list, the address the admin is using now, the warning before saving, linked from the sign-in settings; accessibility scan; `e2e/network.spec.ts` (`would_lock_out` refusal) | `signin.networkGet`, `signin.networkSet` |
 | T12G | T12GS10 | Client `settings/audit-log` with filters, paging and export; `e2e/audit-log.spec.ts` | `audit.list`, `audit.export` |
 | T12G | T12GS13 | Accessibility scan and whole browser suite with the screens above | as above |
@@ -175,8 +180,9 @@ staff role), T19W (the staff workspace app). Their specs keep their steps for th
 | T20E | T20ES04, T20ES05 | Client `settings/portal-domain` (counterpart of `settings/domain`: the DNS record to create, state, failing since, expiry), linked from the portal settings page; `e2e/portal/domain.spec.ts` with the hosting mock; the page in `e2e/a11y/portal.spec.ts` | `portalDomains.list`, `portalDomains.request`, `portalDomains.verify`, `portalDomains.remove` |
 | T21A | T21AS08 | `ChangesView` (two groups "Needs attention" and "Waiting to be sent"; per item type, record label, time, changed fields; conflicts with both values and "Keep mine" / "Take theirs", then "Send"; refused and old items with reason, "Send again", "Discard") and `OfflineStatus` (four states, `aria-live`); namespace `offlineQueue` | the offline queue of `@erp/runtime` (`pending()`, resolve, send, discard); `records.create`, `records.update`, `records.remove` on replay |
 | T21B | T21BS05 | Client `/settings/offline` (settings-menu line for `customize`): consent text before the switch, the window, the roles, the working sets (type, scope, max rows), the devices with revoke; `e2e/offline-settings.spec.ts`; the page in `e2e/a11y` | `offline.settingsGet`, `offline.settingsSet`, `offline.workingSetSet`, `offline.workingSetRemove`, `offline.devicesAll`, `offline.deviceRevoke` |
-| T21C | T21CS09 (part) | Offline banner ("Offline, data as of <checkedAt>") on an offline start; the no-connection page `views/offline/no-connection.tsx` | `device.open`, `offline.check` |
-| T21C | T21CS12 | `OfflineStatus` and the banner in `views/shell.tsx`; route `/offline` mounting `ChangesView` with the configuration's types and the device's labels, one notice on start linking there; device page `settings/offline-device` (what is kept and how long, turn on, turn off with wipe, "Update now", size, persisted storage, the user's devices with revoke) with a user-menu line; namespace `offline`; the three pages in `e2e/a11y`; the conflict resolved on the changes page in `e2e/pwa/offline-work.spec.ts` | `offline.policy`, `offline.enroll`, `offline.devices`, `offline.deviceRevoke`, `offline.check`; the runtime queue |
+| T21C | T21CS09 (part) | Offline banner ("Offline, data as of <checkedAt>") on an offline start; the no-connection page `views/offline/no-connection.tsx`. The banner is required by permissions §5.6 before offline use can be switched on for users: until it exists the app offers no enrolment (`enrollDevice` has no caller) | `device.open`, `offline.check` |
+| T21C | T21CS12a | `OfflineStatus` and the banner in `views/shell.tsx`; route `/offline` mounting `ChangesView` with the configuration's types and the device's labels, one notice on start linking there; device page `settings/offline-device` (what is kept and how long, turn on, turn off with wipe, "Update now", size, persisted storage, the user's devices with revoke) with a user-menu line; namespace `offline`; the three pages in `e2e/a11y`; the conflict resolved on the changes page in `e2e/pwa/offline-work.spec.ts`. No enrolment path exists until this device page lands, and it may land only with the offline banner of the row above (permissions §5.6) and once finding T21C-F2 of `autobuild/FINDINGS.md` (a tagged field in the queue) is closed | `offline.policy`, `offline.enroll`, `offline.devices`, `offline.deviceRevoke`, `offline.check`; the runtime queue |
+| T21C | T21CS10a | The dialog that asks before a sign-out loses unsent changes: their number, "sign out" and "stay". It replaces `window.confirm`, through `setAskSignOut` in `apps/client/src/offline.ts` | `offline.deviceRevoke` (called by `signOut`) |
 | TS9B | TS9BS13 (part) | `TotalsNote.tsx` ("As of {time}" when `computedAt` is more than 60 seconds old; the advice with `role="note"`) used by `figure` and `chart`; the eight catalog texts `blocks:totals.*` | `useTotals` (`computedAt`, `advice`) → `records.totals` |
 | TS9B | TS9BS14 (part) | Admin: section "Pre-computed totals" on the tenant page with its actions and a create form | admin `totalsRollups.tenant`, `.create`, `.rebuild`, `.setEnabled` |
 | TS9B | TS9BS16 (part) | `e2e/totals/stored-totals.spec.ts` (design section 9) | as above |
@@ -373,3 +379,41 @@ No editor is built before the mock-ups (`docs/design/part-47.md`, section 13). U
 | TUP3 | the screen's own step | Own pages: build by hand from the eight blocks, rename, order, remove | `personal.pages.*` |
 | TUP4 | the screen's own step | (Only after C47-6 is answered.) "Show to…" with people, groups and teams, who sees it, take back; "shown to me", with "keep a copy" and the line that a copy stays when the page is taken back | `personal.pages.share`, `.unshare`, `.shares`, `personal.shared.*` |
 | TUP5 | the screen's own step | Staff: the stop for all with its reason. The tenant's own switches stand in the generic settings page; choosing `keepVisible` by pointing at a block belongs to the builder | `personalSwitch.get`, `.set`; `settings.module.set` |
+
+### Track TKNW2 (knowledge in AI answers, playbooks), added by TKNW2S10
+
+The rows of "Screens for later" in `autobuild/SPEC.md` of track TKNW2 (owner rule of 9 December 2026, builder rule 16), with the lines of the step reports. The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TKNW2 | TKNW2S10 | Staff, playbooks by segment: list the segments with their published version; start a generation and see it run or fail with its code; compare the versions of a segment (issues, completeness, difference to the published one, research pages); edit a document into a new draft; publish a draft. Source titles come from web pages and are shown as plain text. A list of versions without their documents may be needed first (TKNW2-06-1) | `staff.playbooks.list`, `staff.playbooks.generate`, `staff.playbooks.edit`, `staff.playbooks.publish` (`staff.playbooks.*`) |
+| TKNW2 | TKNW2S10 | Tenant, the playbook of its segment by section (published or built-in placeholder, own sections marked, a stored section that is no longer valid shown as such); replace or reset a section; the segment chosen through the AI settings' trade (`inbox.ai.settings.*` needs the feature `inbox.ai.reply`; without it a workspace stays on the general placeholder). Needs catalog texts for the refusal codes `schema`, `money_outside_price_norms`, `instruction_text`, `duplicate`, `playbook_not_storable` | `knowledge.playbook.get`, `knowledge.playbook.override`, `knowledge.playbook.reset` (`knowledge.playbook.*`), `inbox.ai.settings.get`, `inbox.ai.settings.set` |
+
+### Track TAS9 (files given to the assistant), added by TAS9S09
+
+The procedures are built and tested; `loadAssistantFiles()` of `@erp/runtime` prepares and sends a file (owner rule of 9 December 2026, builder rule 16). Track TAS7 builds the plain form.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TAS9 | TAS9S09 | Attach a file in the assistant: drop it, take a photo or choose it; show "checking" while it waits, then ready or why it cannot be read and what was left out (texts for these codes are still to be written); remove it | `files.*`, `assistantFiles.*` |
+
+### Track TAS10 (screens made of blocks), added at its closing merge
+
+`AnswerScreen` (`packages/runtime/src/render/AnswerScreen.tsx`) draws a screen; nothing in the app shows it yet.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TAS10 | TAS10S05 | The look of a made screen, its title and its actions (keep, share) | `screens.check` |
+| TAS10 | TAS10S06 | The place where the app shows a made screen: it asks `screens.check` first and draws the answer with `<AnswerScreen>` inside a `Suspense`; it also says when something was removed (`removed`) or nothing is left (`screen: null`) | `screens.check` |
+| TAS10 | TAS10S06 | The actions "Keep" and "Share" beside a screen; their procedures do not exist yet | none yet |
+
+### Track TSCH2 (booking from the inbox AI, calendars), added by TSCH2S10
+
+The rows of "Screens for later" in `autobuild/SPEC.md` of track TSCH2 (owner rule of 9 December 2026, builder rule 16). The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TSCH2 | TSCH2S06 | Connect a Google or Microsoft calendar, choose the calendar, disconnect | `schedule.calendars.list`, `schedule.calendars.connect`, `schedule.calendars.choose`, `schedule.calendars.disconnect`, `connections.*` |
+| TSCH2 | TSCH2S06 | In the lead view: meetings the AI booked, with cancel | `schedule.bookings.upcoming`, `schedule.cancel` |
+
+The calendar screen also shows the calendars that may only be read, not selectable (`canWrite`), the last sync and the error (report of TSCH2S06).

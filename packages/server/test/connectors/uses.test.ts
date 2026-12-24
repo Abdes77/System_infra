@@ -565,6 +565,19 @@ describe('the other kinds', () => {
     expect(await usesOf(db, conn)).toEqual([{ kind: 'schedule', count: 1 }]);
   });
 
+  it('U-10b counts the calendar meetings are written to', async () => {
+    const conn = newId();
+    const db = await workspace();
+    await plant(db, (tx) =>
+      tx.query(
+        `insert into tenant.schedule_calendars (tenant_id, connection_id, provider)
+         values ($1::uuid, $2::uuid, 'google_calendar')`,
+        [tx.tenantId, conn],
+      ),
+    );
+    expect(await usesOf(db, conn)).toEqual([{ kind: 'schedule_calendar', count: 1 }]);
+  });
+
   it('U-11 counts every inbox channel, a disabled one too', async () => {
     const conn = newId();
     const db = await workspace();
@@ -905,7 +918,7 @@ describe('no table with a connection id is forgotten', () => {
       expect(names, db.id).toEqual(expect.arrayContaining([...CONNECTION_USE_EXCEPTIONS]));
       expect(names, db.id).toEqual(expect.arrayContaining(connectionUseTables()));
       expect(connectionUseTables()).toEqual(
-        expect.arrayContaining(['inbox_channels', 'schedule_calendly']),
+        expect.arrayContaining(['inbox_channels', 'schedule_calendly', 'schedule_calendars']),
       );
     });
   }

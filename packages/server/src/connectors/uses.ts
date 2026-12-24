@@ -49,11 +49,14 @@ export interface UsedConnection {
 
 /**
  * Tenant tables with a `connection_id` whose rows are no use: `integration_oauth` goes with the
- * connection, `connector_calls` is the record of its calls and stays until the cleanup job.
+ * connection, `connector_calls` is the record of its calls and stays until the cleanup job. The
+ * `connection_id` of the two `sso_` tables is one of `sso_connections` (company sign-on).
  */
 export const CONNECTION_USE_EXCEPTIONS: readonly string[] = [
   'connector_calls',
   'integration_oauth',
+  'sso_identities',
+  'sso_link_codes',
 ];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -419,4 +422,5 @@ defineConnectionUse(configUse('workflow', workflowNames, openRunWorkflows));
 defineConnectionUse(configUse('data_source', dataSourceNames));
 defineConnectionUse(tableUse('import_schedule', 'import_schedules'));
 defineConnectionUse(tableUse('schedule', 'schedule_calendly'));
+defineConnectionUse(tableUse('schedule_calendar', 'schedule_calendars'));
 defineConnectionUse(tableUse('inbox', 'inbox_channels'));
