@@ -177,6 +177,14 @@ describe('the assignee of a lead', () => {
   });
 });
 
+it('the assignee of a lead whose answer is lost is no conflict with itself', async () => {
+  const { s, o, row } = await setUp();
+  s.loseNext('records.update');
+  const next = await o.after((i) => i.assignLead(row(), MEMBER), REPEATS_MS);
+  expect(next.values[LEAD_ASSIGNEE]).toBe(MEMBER);
+  expect(s.count('records.update')).toBe(2);
+});
+
 describe('mark as read', () => {
   it('sets the count of the list to 0 at once', async () => {
     const { s, lead, o, inList } = await setUp();

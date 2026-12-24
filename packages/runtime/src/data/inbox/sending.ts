@@ -11,13 +11,22 @@ import { RuntimeDataError } from '../errors.ts';
 import { inboxLeadKey, inboxTimelineKey } from '../keys.ts';
 import { attemptFor, once, type Refusal, repeated, toRefusal } from '../live/attempts.ts';
 import type { InboxLayer } from './layer.ts';
-import { changePages, takesAway, withItem } from './pages.ts';
+import { changePages, withItem } from './pages.ts';
 
 /** How far the clocks of the member's device and of the server may be apart. */
 const CLOCKS_MS = 600_000;
 
-/** The name in memory of the messages that were loaded when an attempt began: it is none of them. */
+/** The messages that were loaded when an attempt began: it is none of them. */
+interface Known {
+  ids: ReadonlySet<string>;
+  /** The newest one's time (milliseconds, the server's clock); 0 without one. */
+  newest: number;
+}
 const knownOf = (commandId: string): string => `inbox.known.${commandId}`;
+
+/** As the server sends it: it trims a text, so these are the same message. */
+const asTaken = (input: InboxInput): InboxInput =>
+  'text' in input ? { ...input, text: input.text.trim() } : input;
 
 export function createSending(layer: InboxLayer) {
   const { client, tenantId, userId, inbox, memory } = layer;
@@ -79,7 +88,7 @@ export function createSending(layer: InboxLayer) {
     leadId: string,
     { commandId, input, at }: InboxAttempt,
   ): Promise<InboxMessageItem | undefined> => {
-    const known = memory.get<ReadonlySet<string>>(knownOf(commandId));
+    const known = memory.get<Known>(knownOf(commandId));
     const message = layer.types().message;
     const isSame = (item: InboxMessageItem): boolean => {
       const body = String(fieldOf(item, 'body') ?? '').trim();
@@ -91,22 +100,30 @@ export function createSending(layer: InboxLayer) {
             (preview === null || body === preview.trim())
         : body === preview?.trim();
     };
-    if (!message?.field('body')) {
-      throw toRefusal(new RuntimeDataError('UNKNOWN', 'The text of the messages is hidden'));
+    const cannotTell = (why: string) => toRefusal(new RuntimeDataError('UNKNOWN', why));
+    if (!message?.field('body') || !message.field('sent_at')) {
+      throw cannotTell('The text or the time of the messages is hidden');
     }
-    const from = Date.parse(at) - (known ? CLOCKS_MS : 0);
+    const pressed = Date.parse(at);
+    // Later than what was loaded is later than the press, however wrong the device's clock is.
+    const from = Math.min(pressed - CLOCKS_MS, known?.newest ?? Number.POSITIVE_INFINITY);
     const { found } = await layer.search(
       leadId,
       (item) =>
         item.conversationId === input.conversationId &&
         item.deliveryState?.direction === 'out' &&
         item.deliveryState.state !== 'draft' &&
-        !known?.has(item.row.id) &&
+        !known?.ids.has(item.row.id) &&
         Date.parse(layer.order.at(item)) >= from &&
         (!message.field('author_user') || fieldOf(item, 'author_user') === userId) &&
         isSame(item),
       from,
     );
+    // Nothing was loaded at the press, and this one stands shortly before it: an older message, or
+    // this one by the server's clock.
+    if (found && !known && Date.parse(layer.order.at(found)) < pressed) {
+      throw cannotTell('The clocks may differ');
+    }
     return found;
   };
 
@@ -137,9 +154,12 @@ export function createSending(layer: InboxLayer) {
         // this refusal says nothing about the call before.
         try {
           item = await findSent(leadId, pressed);
-        } catch (failed) {
-          if (!takesAway(failed as Refusal)) return notKnown();
+        } catch {
+          return notKnown();
         }
+        // Nor does the timeline then: the server answers `NOT_FOUND` while the call before is still
+        // storing the message, and for a conversation whose messages it does not show the member.
+        if (!item && refusal.code === 'NOT_FOUND') return notKnown();
       }
       if (!item) {
         if (find(leadId, commandId)) {
@@ -166,6 +186,22 @@ export function createSending(layer: InboxLayer) {
   const press = (leadId: string, pressed: InboxAttempt): Promise<InboxSendResult> =>
     once(client, `send ${pressed.commandId}`, () => attempt(leadId, pressed));
 
+  /** Shows a message as it is now, also below the newest page, which alone is polled. */
+  const reread = async (leadId: string, messageId: string): Promise<void> => {
+    const isIt = (item: InboxMessageItem): boolean => item.row.id === messageId;
+    const shown = layer.loadedOf(leadId)?.find(isIt);
+    if (!shown) return;
+    try {
+      const { found } = await layer.search(leadId, isIt, Date.parse(layer.order.at(shown)));
+      if (!found) return;
+      await changePages<InboxMessageItem>(client, inboxTimelineKey(tenantId, leadId), (items) =>
+        items.map((i) => (isIt(i) ? found : i)),
+      );
+    } catch {
+      // What is shown stays; the polling goes on.
+    }
+  };
+
   /** The lead has nothing unread in the lists that are loaded. */
   const unread = async (leadId: string): Promise<void> => {
     await Promise.all(
@@ -185,7 +221,10 @@ export function createSending(layer: InboxLayer) {
     async send(leadId: string, input: InboxInput): Promise<InboxSendResult> {
       const attempts = attemptsOf(leadId);
       // The same input without an answer, under way or not known, is the same message.
-      const same = attempts.find((a) => attemptFor(a, input) === a);
+      const same = attempts.find((a) => {
+        const before = { ...a, input: asTaken(a.input) };
+        return attemptFor(before, asTaken(input)) === before;
+      });
       takeFromDraft(leadId, input);
       if (same) return press(leadId, same);
       const loaded = layer.loadedOf(leadId);
@@ -194,8 +233,11 @@ export function createSending(layer: InboxLayer) {
         at: new Date().toISOString(),
         state: 'sending',
       };
-      const known = loaded && new Set(loaded.map((i) => i.row.id));
-      memory.set<ReadonlySet<string>>(knownOf(pressed.commandId), known);
+      const known = loaded && {
+        ids: new Set(loaded.map((i) => i.row.id)),
+        newest: loaded[0] ? Date.parse(layer.order.at(loaded[0])) : 0,
+      };
+      memory.set<Known>(knownOf(pressed.commandId), known);
       setAttempts(leadId, [...attempts, pressed]);
       return press(leadId, pressed);
     },
@@ -224,8 +266,7 @@ export function createSending(layer: InboxLayer) {
           state = answer.state;
         } catch (error) {
           const { refusal, noAnswer } = error as Refusal;
-          const isOld = noAnswer || refusal === 'inbox_not_failed';
-          if (isOld) void client.invalidateQueries({ queryKey: [...timelineKey, 'newest'] });
+          if (noAnswer || refusal === 'inbox_not_failed') void reread(leadId, messageId);
           // Not failed any more: the call without an answer was taken.
           if (refusal !== 'inbox_not_failed' || !memory.get(name)) throw error;
           memory.set(name, undefined);

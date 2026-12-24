@@ -2,7 +2,9 @@
 // answer in both outcomes, what becomes of an edited text, and a hold a colleague keeps.
 import type { InboxDraftResult } from '@erp/blocks';
 import { focusManager } from '@tanstack/react-query';
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tick } from '../data/helpers.tsx';
 import { fieldIdOf } from '../mount-block.tsx';
 import { type OpenLead, openLead } from './open-lead.tsx';
 import { COLLEAGUE, createStandIn } from './stand-in.ts';
@@ -70,6 +72,14 @@ describe('a draft', () => {
     expect(o.draft().edits).toEqual({ other: 'x' });
   });
 
+  it('shows the member’s words at once, not the AI’s, whatever the next read does', async () => {
+    const { s, o, draft, approve, shown } = await setUp();
+    await o.type({ edits: { [draft]: 'We open at ten ' } });
+    s.refuseNext('inbox.leads.timeline', 'SERVICE_UNAVAILABLE');
+    expect(await approve('We open at ten ')).toEqual({ result: 'sent' });
+    expect(shown()?.row.values[BODY]).toBe('We open at ten');
+  });
+
   it('is discarded', async () => {
     const { discard, shown } = await setUp();
     expect(await discard()).toEqual({ result: 'discarded' });
@@ -126,6 +136,38 @@ describe('a draft somebody was faster with', () => {
     expect(await all[button]()).toEqual({ result: 'replaced' });
     expect(all.shown()).toBeUndefined();
     expect(all.o.timeline().messages.at(-1)?.row.id).toBe(next);
+  });
+
+  it('was replaced also when a read took it off the screen during the call', async () => {
+    const { s, lead, conversation, draft, o, shown } = await setUp();
+    const answer = s.holdNext(APPROVE);
+    let result: InboxDraftResult | undefined;
+    await act(async () => {
+      void o
+        .inbox()
+        .approveDraft?.(lead, draft)
+        .then((r) => {
+          result = r;
+        });
+    });
+    s.colleagueDiscards(draft);
+    s.addDraft(conversation, 'We open at eight');
+    await tick(30_100);
+    expect(shown()).toBeUndefined();
+    await act(async () => answer());
+    await tick(1);
+    expect(result).toEqual({ result: 'replaced' });
+  });
+
+  it('is not said to be discarded when its conversation cannot be read any more', async () => {
+    const { s, lead, conversation, approve } = await setUp();
+    s.addMessage(s.addConversation(lead, 'whatsapp'), { body: 'Elsewhere' });
+    // The timeline shows none of its messages from now on.
+    s.colleagueChanges(conversation, {
+      [fieldIdOf('inbox_conversation', 'lead')]: s.addLead('Bob'),
+    });
+    s.refuseNext(APPROVE, 'NOT_FOUND');
+    expect(await approve()).toMatchObject({ result: 'refused', error: { refusal: 'NOT_FOUND' } });
   });
 
   it('a draft in another conversation of the lead replaces nothing', async () => {

@@ -314,7 +314,7 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
       const draft = useMemory<InboxDraft>(memory, DRAFT + leadId) ?? NO_DRAFT;
       const patch = useCallback(
         (change: Partial<InboxDraft>) => layer.patchDraft(leadId, change),
-        [leadId],
+        [leadId, layer],
       );
       return [draft, patch];
     },

@@ -1,6 +1,7 @@
 // The drafts of the AI (TUI17, QU17.15). A colleague or the AI may have been faster, and an answer
 // may be lost: then the timeline is read, and the message's own state says what became of it.
 import type { InboxDraftResult, InboxMessageItem } from '@erp/blocks';
+import type { RecordRow } from '@erp/records/model';
 import { inboxTimelineKey } from '../keys.ts';
 import { asked, once, type Refusal } from '../live/attempts.ts';
 import type { InboxLayer } from './layer.ts';
@@ -27,6 +28,13 @@ export function createDrafts(layer: InboxLayer) {
     if (text !== undefined && edit?.trim() === text.trim()) layer.patchDraft(leadId, { edits });
   };
 
+  /** The row with the member's own words, which the answer does not have. */
+  const withText = (row: RecordRow, text: string | undefined): RecordRow => {
+    const body = layer.types().message?.field('body');
+    if (text === undefined || !body) return row;
+    return { ...row, values: { ...row.values, [body]: text.trim() } };
+  };
+
   /** What became of the draft, by the timeline read now; `refused` when that does not tell. */
   const lookUp = async (
     leadId: string,
@@ -34,8 +42,9 @@ export function createDrafts(layer: InboxLayer) {
     action: Action,
     error: Refusal,
     text: string | undefined,
+    /** The draft as it was at the press: a read since may have taken it off the screen. */
+    seen: InboxMessageItem | undefined,
   ): Promise<InboxDraftResult> => {
-    const seen = layer.loadedOf(leadId)?.find((i) => i.row.id === messageId);
     const isIt = (i: InboxMessageItem): boolean => i.row.id === messageId;
     const { found, read } = await layer.search(
       leadId,
@@ -49,6 +58,11 @@ export function createDrafts(layer: InboxLayer) {
       found && state && (state !== 'skipped' || typeof fieldOf(found, 'author_user') === 'string')
         ? found
         : undefined;
+    // Nothing of its conversation is there: the member may not read it any more, and the timeline
+    // does not tell what became of the draft.
+    if (seen && !found && !read.some((i) => i.conversationId === seen.conversationId)) {
+      return { result: 'refused', error };
+    }
     await changePages<InboxMessageItem>(client, keyOf(leadId), (items) =>
       items.flatMap((i) => (isIt(i) ? (stands ?? []) : i)),
     );
@@ -75,6 +89,7 @@ export function createDrafts(layer: InboxLayer) {
     text?: string,
   ): Promise<InboxDraftResult> =>
     once<InboxDraftResult>(client, `draft ${messageId}`, async () => {
+      const seen = layer.loadedOf(leadId)?.find((i) => i.row.id === messageId);
       try {
         await asked<unknown>(() =>
           action === 'send'
@@ -85,7 +100,7 @@ export function createDrafts(layer: InboxLayer) {
         const error = failed as Refusal;
         if (!mayHaveChanged(error)) return { result: 'refused', error };
         try {
-          return await lookUp(leadId, messageId, action, error, text);
+          return await lookUp(leadId, messageId, action, error, text, seen);
         } catch {
           return { result: 'refused', error };
         }
@@ -95,10 +110,14 @@ export function createDrafts(layer: InboxLayer) {
         items.flatMap((i) => {
           if (i.row.id !== messageId) return i;
           if (action === 'discard' || !i.deliveryState) return [];
-          return { ...i, deliveryState: { ...i.deliveryState, state: 'queued' } };
+          return {
+            ...i,
+            row: withText(i.row, text),
+            deliveryState: { ...i.deliveryState, state: 'queued' },
+          };
         }),
       );
-      // The author, and the text when it was edited.
+      // The author.
       void client.invalidateQueries({ queryKey: [...keyOf(leadId), 'newest'] });
       return { result: action === 'send' ? 'sent' : 'discarded' };
     });

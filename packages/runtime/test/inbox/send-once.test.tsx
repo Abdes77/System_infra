@@ -188,6 +188,18 @@ describe('a press', () => {
     expect(sent()).toHaveLength(3);
   });
 
+  it('with only blanks more is the same message: the server trims a text', async () => {
+    const { s, lead, o, text, sent, unknown } = await setUp();
+    const id = await unknown('Hello\n', true);
+    s.forget();
+    await o.type({ text: 'Hello' });
+    expect(await o.after((i) => i.send(lead, text('Hello')))).toEqual({ result: 'sent' });
+    // As it was pressed first.
+    expect(s.calls[0]?.input).toMatchObject({ commandId: id, text: 'Hello\n' });
+    expect(sent()).toHaveLength(1);
+    expect([o.draft().text, o.timeline().attempts]).toEqual(['', []]);
+  });
+
   it('sends the fields of the contract and nothing else', async () => {
     const { s, lead, conversation, o, text } = await setUp();
     await o.after((i) => i.send(lead, text('Hello')));
@@ -391,10 +403,10 @@ describe('a repeat that is refused', () => {
     const second = s.addLead('Bob');
     const at = s.addConversation(second, 'email');
     const member = { direction: 'out', author: 'member', body: 'Hello', state: 'sent' } as const;
-    s.addMessage(at, { ...member, at: Date.now() - 60_000 });
+    s.addMessage(at, { ...member, at: Date.now() - 660_000 });
     const send = () =>
       o.after((i) => i.send(second, { conversationId: at, text: 'Hello' }), REPEATS_MS);
-    // The one of a minute ago is another message.
+    // The one of eleven minutes ago is another message.
     s.refuseNext(SEND, 'TENANT_BUSY');
     s.invalidNext(SEND, ...CLOSED);
     expect(await send()).toMatchObject({ result: 'refused' });
@@ -408,6 +420,84 @@ describe('a repeat that is refused', () => {
     for (let k = 0; k < 60; k += 1) s.addMessage(conversation, { body: `m${k}` });
     s.invalidNext(SEND, ...CLOSED);
     expect(await o.after((i) => i.repeat(lead, id))).toEqual({ result: 'sent' });
+  });
+
+  it('is not known when one stands shortly before the press and no timeline was loaded', async () => {
+    const { s, o } = await setUp();
+    const second = s.addLead('Bob');
+    const at = s.addConversation(second, 'email');
+    const member = { direction: 'out', author: 'member', body: 'Hello', state: 'sent' } as const;
+    // Of a minute ago, or this one by the clock of the server.
+    s.addMessage(at, { ...member, at: Date.now() - 60_000 });
+    s.refuseNext(SEND, 'TENANT_BUSY');
+    s.invalidNext(SEND, ...CLOSED);
+    const input = { conversationId: at, text: 'Hello' };
+    expect(await o.after((i) => i.send(second, input), REPEATS_MS)).toEqual({ result: 'unknown' });
+  });
+
+  it('is found when the device’s clock is an hour fast', async () => {
+    const s = createStandIn();
+    const lead = s.addLead('Ada');
+    const conversation = s.addConversation(lead, 'whatsapp');
+    const HOUR = 3_600_000;
+    s.addMessage(conversation, { body: 'Hi', at: Date.now() - 2 * HOUR });
+    const o = await openLead(s, lead);
+    open = o;
+    s.loseNext(SEND);
+    s.invalidNext(SEND, ...CLOSED);
+    let result: InboxSendResult | undefined;
+    await act(async () => {
+      void o
+        .inbox()
+        .send(lead, { conversationId: conversation, text: 'Hello' })
+        .then((r) => {
+          result = r;
+        });
+    });
+    const message = s.messagesOf(lead).at(-1)?.row.id as string;
+    const sentAt = new Date(Date.now() - HOUR).toISOString();
+    s.colleagueChanges(message, { [fieldIdOf('inbox_message', 'sent_at')]: sentAt });
+    await tick(REPEATS_MS);
+    expect(result).toEqual({ result: 'sent' });
+    expect(o.draft().text).toBe('');
+  });
+
+  it('with `NOT_FOUND` stays unknown: the first call may still be storing the message', async () => {
+    const { s, lead, o, sent, ids, press } = await setUp();
+    s.refuseNext(SEND, 'TENANT_BUSY');
+    s.refuseNext(SEND, 'NOT_FOUND');
+    expect(await press('Hello')).toEqual({ result: 'unknown' });
+    const [attempt] = o.timeline().attempts;
+    expect(attempt).toMatchObject({ state: 'unknown' });
+    // Not in the box again: another press would be another message.
+    expect(o.draft().text).toBe('');
+    expect(await o.after((i) => i.repeat(lead, attempt?.commandId as string))).toEqual({
+      result: 'sent',
+    });
+    expect(sent()).toHaveLength(1);
+    expect(new Set(ids()).size).toBe(1);
+  });
+
+  it('stays unknown when the member may not read the lead any more', async () => {
+    const { s, lead, o, unknown } = await setUp();
+    const id = await unknown('Hello', true);
+    s.hideLead(lead);
+    expect(await o.after((i) => i.repeat(lead, id))).toEqual({ result: 'unknown' });
+    s.invalidNext(SEND, ...CLOSED);
+    expect(await o.after((i) => i.repeat(lead, id))).toEqual({ result: 'unknown' });
+    expect(o.timeline().attempts).toMatchObject([{ commandId: id, state: 'unknown' }]);
+    expect(o.draft().text).toBe('');
+  });
+
+  it('stays unknown when the time of the messages is hidden', async () => {
+    const { s, lead, text, o: first } = await setUp();
+    await first.unmount();
+    open = await openLead(s, lead, { access: { inbox_message: { hide: ['sent_at'] } } });
+    s.loseNext(SEND);
+    s.invalidNext(SEND, ...CLOSED);
+    expect(await open.after((i) => i.send(lead, text('Hello')), REPEATS_MS)).toEqual({
+      result: 'unknown',
+    });
   });
 
   it('stays unknown while the timeline cannot be read', async () => {
@@ -495,6 +585,21 @@ describe('retry', () => {
     const { s, id, state, retry } = await failed();
     s.setDelivery(id, 'delivered');
     await expect(retry()).rejects.toMatchObject({ refusal: 'inbox_not_failed', noAnswer: false });
+    expect(state()).toBe('delivered');
+  });
+
+  it('the state is read again also below the newest page', async () => {
+    const { s, conversation, id, o, state, retry } = await failed();
+    for (let k = 0; k < 10; k += 1) s.addMessage(conversation, { body: `a${k}` });
+    await tick(30_100);
+    for (let k = 0; k < 45; k += 1) s.addMessage(conversation, { body: `b${k}` });
+    await tick(30_100);
+    expect(o.timeline().messages.length).toBeGreaterThan(50);
+    s.setDelivery(id, 'delivered');
+    // Only the newest page is polled.
+    await tick(60_000);
+    expect(state()).toBe('failed');
+    await expect(retry()).rejects.toMatchObject({ refusal: 'inbox_not_failed' });
     expect(state()).toBe('delivered');
   });
 });

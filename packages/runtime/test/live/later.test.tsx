@@ -119,7 +119,10 @@ describe('later', () => {
     const probe = draw(hook('useCount'));
     await probe.show();
     expect(host.textContent).toBe('failed');
-    await expect(call('add')(1, 1)).rejects.toThrow('Failed to fetch');
+    // Nothing was asked of the server, and that is known.
+    const error = { message: 'Failed to fetch', refusal: 'UNKNOWN', noAnswer: false };
+    await expect(call('add')(1, 1)).rejects.toMatchObject(error);
+    await expect(call('add', ({ noAnswer }) => (noAnswer ? 1 : 0))(1, 1)).resolves.toBe(0);
     expect(load).toHaveBeenCalledTimes(1);
     await tick(6_000);
     await probe.show();

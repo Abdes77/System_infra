@@ -4,7 +4,7 @@ import { focusManager } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearRuntimeCache, createRuntimeQueryClient } from '../../src/index.ts';
-import { tick } from '../data/helpers.tsx';
+import { type meOf, tick } from '../data/helpers.tsx';
 import { type OpenLead, openLead, REPEATS_MS } from './open-lead.tsx';
 import { createStandIn } from './stand-in.ts';
 
@@ -93,6 +93,43 @@ describe('what was typed and not sent', () => {
     expect([o.draft(), o.timeline().attempts]).toEqual(before);
     const id = o.timeline().attempts[0]?.commandId as string;
     expect(await o.after((i) => i.repeat(lead, id))).toEqual({ result: 'sent' });
+  });
+
+  it('a refusal that comes while another lead is open gives the text back to its own lead', async () => {
+    const { s, lead, conversation, o, mount } = await setUp();
+    s.refuseNext('inbox.messages.send', 'TENANT_BUSY');
+    s.invalidNext('inbox.messages.send', 'channel', 'inbox_send_limit');
+    await act(async () => {
+      void o.inbox().send(lead, { conversationId: conversation, text: 'For Ada' });
+    });
+    await o.unmount();
+    const other = await openLead(s, s.addLead('Bob'), { client: o.client });
+    await other.type({ text: 'For Bob' });
+    await tick(REPEATS_MS);
+    expect(other.draft().text).toBe('For Bob');
+    expect(other.timeline().attempts).toEqual([]);
+    await other.unmount();
+    const again = await mount({ client: o.client });
+    expect(again.draft().text).toBe('For Ada');
+    expect(again.timeline().attempts).toEqual([]);
+  });
+
+  it('is not another member’s, also when they sign in while the lead is open', async () => {
+    const { s, o } = await setUp();
+    await o.type({ text: 'Of Ada’s colleague' });
+    const me = s.api.me as unknown as { get(): Promise<ReturnType<typeof meOf>> };
+    const get = me.get;
+    me.get = async () => {
+      const answer = await get();
+      return { ...answer, user: { ...answer.user, id: 'u2' } };
+    };
+    await tick(30_100);
+    expect(o.draft().text).toBe('');
+    await o.type({ text: 'Of the next member' });
+    expect(o.draft().text).toBe('Of the next member');
+    me.get = get;
+    await tick(30_100);
+    expect(o.draft().text).toBe('Of Ada’s colleague');
   });
 
   it('a send that ends after the member left is shown when they come back', async () => {

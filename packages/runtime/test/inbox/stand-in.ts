@@ -144,6 +144,8 @@ export function createStandIn(options: StandInOptions = {}) {
   const messages = new Map<string, Message>();
   /** What a send answered, by its `commandId`: the first attempt, for ever. */
   const commands = new Map<string, string>();
+  /** The `commandId`s of the record updates that were done. */
+  const updates = new Set<string>();
   const calls: { procedure: Procedure; input: unknown; at: number }[] = [];
   /** The rights the server decides by. */
   const rights = { send: true, update: true };
@@ -486,23 +488,25 @@ export function createStandIn(options: StandInOptions = {}) {
     }
     return known.body ?? known.name;
   };
+  // In the server's order (`procedures/inbox.ts`, `queueOutbound`): the id is looked for last, so a
+  // repeat of a message that is queued already may be refused.
   const send = (input: SendInput): InboxMessageItem => {
-    const first = commands.get(input.commandId);
-    if (first !== undefined) return messageItem(messageOf(first));
     const lead = leadOf(input.leadId);
-    if (!rights.send) return refuse('FORBIDDEN');
     if (input.conversationId === undefined) return invalid('conversationId', 'inbox_no_channel');
     const { row, thread } = conversationOf(input.conversationId);
     if (row.values[f.conversation('lead')] !== input.leadId) return refuse('NOT_FOUND');
-    if (!thread) return invalid('conversationId', 'inbox_no_channel');
-    if (input.template && input.text !== undefined) {
-      return invalid('template', 'inbox_text_with_template');
+    if (!input.template && thread && windowOf(thread).state === 'closed') {
+      return invalid('text', 'inbox_window_closed');
     }
-    let body = input.text ?? '';
+    let body = (input.text ?? '').trim();
+    if (input.template && body !== '') return invalid('text', 'inbox_text_with_template');
+    if (!input.template && body === '') return invalid('text', 'required');
+    if (!input.template && body.length > TEXT_MAX) return invalid('text', 'too_long');
+    if (!thread) return invalid('conversationId', 'inbox_no_channel');
+    if (!rights.send) return refuse('FORBIDDEN');
     if (input.template) body = checkTemplate(thread, input.template);
-    else if (body.trim() === '') return invalid('text', 'required');
-    else if (body.length > TEXT_MAX) return invalid('text', 'too_long');
-    else if (windowOf(thread).state === 'closed') return invalid('text', 'inbox_window_closed');
+    const first = commands.get(input.commandId);
+    if (first !== undefined) return messageItem(messageOf(first));
     const message = addMessage(input.conversationId, {
       direction: 'out',
       author: 'member',
@@ -557,13 +561,17 @@ export function createStandIn(options: StandInOptions = {}) {
           id: string;
           expectedVersion: number;
           values: Record<string, FieldValue | null>;
+          commandId?: string;
         }) => {
           const lead = leadOf(input.id);
+          // A known id answers the record of the first call, before anything is checked.
+          if (input.commandId && updates.has(input.commandId)) return lead.row;
           mayUpdate();
           if (lead.row.version !== input.expectedVersion) {
             return refuse('CONFLICT', { current: lead.row });
           }
           lead.row = changeRow(lead.row, input.values);
+          if (input.commandId) updates.add(input.commandId);
           return lead.row;
         },
       ),
