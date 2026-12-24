@@ -196,6 +196,11 @@ export interface MeterClaim {
   customerId: string | null;
   /** Pending for 23 hours or more: the event's identifier no longer protects a repeat. */
   stale: boolean;
+  /**
+   * Part of `reported` went to another customer than the pending total is for, or to one that is
+   * not known: that customer's sum does not tell whether the event arrived.
+   */
+  otherCustomer: boolean;
 }
 /** An active public plan (`platform_api.plans_public`). */
 export interface PublicPlan {
@@ -374,8 +379,9 @@ export interface PlatformApi {
     itemFor: string,
   ): Promise<void>;
   /**
-   * Fixes the total an event reports up to before it is sent, and answers what is pending now;
-   * null without a row. `INVALID_METER`.
+   * Fixes the total an event reports up to before it is sent, in the running month never above what
+   * the limits in force now allow, and answers what is pending now; null without a row and for a
+   * month before the previous one. `INVALID_METER`.
    */
   meter_claim(
     tenantId: string,

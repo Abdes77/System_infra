@@ -190,6 +190,19 @@ export async function meterWorld() {
     return (await res.json()) as T;
   }
 
+  /** A new customer with a paid subscription for seats. */
+  async function subscribed(): Promise<{ customer: string; subscription: string }> {
+    const seats = (await plain.prices.list({ lookup_keys: ['standard'] })).data[0]?.id as string;
+    const session = await plain.checkout.sessions.create({
+      mode: 'subscription',
+      line_items: [{ price: seats, quantity: 2 }],
+      success_url: 'https://app.erp.test/done',
+    });
+    await mock.pay(session.id);
+    const paid = await plain.checkout.sessions.retrieve(session.id);
+    return { customer: paid.customer as string, subscription: paid.subscription as string };
+  }
+
   /** One run now, by a process that has not looked yet (unless `opts` gives its memory). */
   const run = (
     opts: MeterReportOptions = {},
@@ -256,20 +269,7 @@ export async function meterWorld() {
 
     /** A tenant that pays for `plan` at the stand-in and used `use` tokens this month. */
     async tenant(plan: string, use = 0): Promise<MeterTenant> {
-      const seats = (await plain.prices.list({ lookup_keys: ['standard'] })).data[0]?.id as string;
-      const session = await plain.checkout.sessions.create({
-        mode: 'subscription',
-        line_items: [{ price: seats, quantity: 2 }],
-        success_url: 'https://app.erp.test/done',
-      });
-      await mock.pay(session.id);
-      const paid = await plain.checkout.sessions.retrieve(session.id);
-      const t: MeterTenant = {
-        id: newTenantId(),
-        plan,
-        customer: paid.customer as string,
-        subscription: paid.subscription as string,
-      };
+      const t: MeterTenant = { id: newTenantId(), plan, ...(await subscribed()) };
       await withConn('migrator', 'platform', async (c) => {
         await c.query('begin');
         await c.query(
@@ -333,6 +333,23 @@ export async function meterWorld() {
       await sql(
         'update auth.subscription set stripe_customer_id = $2 where reference_id = $1::uuid',
         [t.id, customer],
+      );
+    },
+    /** The tenant's subscription is in its trial, or it is paid for. */
+    async trial(t: MeterTenant, on: boolean): Promise<void> {
+      await sql(
+        `update auth.subscription set status = $2, trial_end = now() + interval '5 days'
+          where reference_id = $1::uuid`,
+        [t.id, on ? 'trialing' : 'active'],
+      );
+    },
+    /** A subscription of another customer, paid now, takes the place of the tenant's. */
+    async newSubscription(t: MeterTenant): Promise<void> {
+      Object.assign(t, await subscribed());
+      await sql(
+        `update auth.subscription set stripe_customer_id = $2, stripe_subscription_id = $3
+          where reference_id = $1::uuid`,
+        [t.id, t.customer, t.subscription],
       );
     },
     /** A day passes over what is pending: Stripe may forget the identifiers. */

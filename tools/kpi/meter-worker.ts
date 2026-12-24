@@ -191,6 +191,7 @@ export function designOrder(platform: PlatformApi): PlatformApi {
         pending,
         customerId: pending === null ? null : customerId,
         stale: false,
+        otherCustomer: false,
       };
     },
   };

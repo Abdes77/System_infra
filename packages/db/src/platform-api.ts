@@ -441,7 +441,8 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     },
     async meter_claim(tenantId, metric, month, total, customerId) {
       const r = await first(
-        `select reported::text as reported, pending::text as pending, customer_id, stale
+        `select reported::text as reported, pending::text as pending, customer_id, stale,
+                other_customer
            from platform_api.meter_claim($1::uuid, $2::text, $3::text::date, $4::text::int8, $5::text)`,
         [tenantId, metric, month, total, customerId],
       );
@@ -451,6 +452,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         pending: r.pending === null ? null : Number(r.pending),
         customerId: r.customer_id as string | null,
         stale: r.stale as boolean,
+        otherCustomer: r.other_customer as boolean,
       };
       return claim;
     },

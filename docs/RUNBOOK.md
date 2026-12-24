@@ -2271,18 +2271,22 @@ application also sets an override limit, with the key typed by hand.
 1. For a plan: `plans.setLimit { key, limitKey: "ai.tokens_month", value }` (the allowance, a whole
    number above zero), then `plans.setLimit { key, limitKey: "ai.overage", value: 1 }`. Here `key` is
    the plan key. For one tenant: `overrides.setLimit { tenantId, key, value }` with the same two keys.
-   Only the number 1 switches it on. A trial offer's limits are not read by the meter.
-2. Do it best at the start of a month (UTC): use of the running month so far counts at once, use made
-   before the switch included.
+   Only the number 1 switches it on. A trial offer's limits are not read by the meter: use of a trial
+   is never billed, see (g).
+2. Do it best at the start of a month (UTC): for a tenant that was not billed beyond an allowance
+   before, use of the running month so far counts at once, use made before the switch included. For one
+   whose overage was switched off and comes back, the use in between is free: it is not billed and
+   takes nothing of the allowance.
 3. To switch one tenant off, `overrides.setLimit` with `ai.overage` and `value: 0` (`null` returns it
    to the plan's value). What the last hourly pass saw is still billed.
 
 Billing does not wait for `LIMITS_ENFORCE`. A tenant with no current subscription is not billed
 (and in `enforce` is stopped at the allowance).
 
-**Allowance changed in mid-month.** The running month follows the allowance noted at the start of
-each pass. Lowered: the difference becomes billable. Raised: what was reported stays reported,
-nothing is credited. A past month is never worked out anew.
+**Allowance changed in mid-month.** Lowered: the difference becomes billable at the next pass.
+Raised: it counts at once, also for a pass that is under way; what was reported stays reported,
+nothing is credited. A past month is never worked out anew: it is billed by the allowance noted last,
+and in the last hour of a UTC month the allowances are noted every minute.
 
 **Restricted tenants.** While a tenant's state is `restricted` (or anything but `active` or
 `past_due`) nothing is sent, a pending total included. It is reported when the tenant is `active` or
@@ -2317,7 +2321,8 @@ began. If it is old, see "When the scheduled job stops".
 | `meter.no_meter` | No active meter `ai_tokens`; the pass ends, nothing is claimed | Create or reactivate the meter |
 | `meter.wrong_customer` | The subscription at Stripe belongs to another customer than `auth.subscription` says; nothing is reported for the tenant | Check the row against Stripe and that the key is the right account and mode. A new change of the subscription at Stripe (`customer.subscription.updated`) rewrites the row |
 | `meter.failed` | A Stripe request failed (`code`). Without a tenant id the meter could not be read and the pass is tried again within a minute; with one, the tenant is tried again in the next pass | `two_metered_items`: the subscription has two items of the meter, each billing all use; remove one in Stripe and check the invoices. `idempotency_key_in_use`: nothing, unless it stays. Otherwise check `STRIPE_SECRET_KEY` and Stripe's status |
-| `meter.unresolved` | A total has been pending for 23 hours and Stripe's sum is neither it nor `reported`; the row is left as it is | See below. Until it is settled nothing more is reported for that tenant and month |
+| `meter.slow` | A slice of the job ended before it finished any tenant (the tenant id is where it stands); the next minute goes on there | Nothing when it is rare: the job gets on also with a slow Stripe. When it comes every minute for an hour, check Stripe's status and the time the cron call has left |
+| `meter.unresolved` | A total has been pending for 23 hours and Stripe's sum is neither it nor `reported`, or part of `reported` went to another customer (`reported_customer` is not `pending_customer`), so the sum does not tell; the row is left as it is | See below. Until it is settled nothing more is reported for that tenant and month |
 
 A database function that fails is reported by the cron route like any failed job.
 
@@ -2325,9 +2330,9 @@ A database function that fails is reported by the cron route like any failed job
 (`select * from platform.meter_reports where tenant_id = '<tenant id>' and month = '<YYYY-MM-01>';`)
 and the Stripe sum S of that customer for that month.
 
-The points on S hold only for a tenant with one customer. With more than one (query above) the job
-compares the sum of `pending_customer` alone with a `reported` that counts all of them, and an event
-of `reported - S` would bill use twice. Then take T, the sum of all its customers for that month:
+The points on S hold only for a tenant with one customer. With more than one (query above)
+`reported` counts all of them, so the job never sends such a total again by itself, and an event of
+`reported - S` would bill use twice. Then take T, the sum of all its customers for that month:
 
 - T equals `pending`: the event arrived. Call `meter_reported` (form below) with `pending`.
 - T equals `reported`: it did not arrive. Send one event of `pending - reported` for
@@ -2336,7 +2341,9 @@ of `reported - S` would bill use twice. Then take T, the sum of all its customer
 
 With one customer:
 
-- S equals `pending` or `reported`: do nothing; the next pass settles it.
+- S equals `pending` or `reported`: do nothing; the next pass settles it. Only when
+  `reported_customer` is empty although `reported` is above 0 (it was set by hand after a restore)
+  does the pass leave it: then act as under T above.
 - S is above `reported` but not `pending`: find out why first (an event sent by hand, two items, a
   second process of another environment on the same account). Then
   `select platform_api.meter_reported('<tenant id>', 'ai_tokens', '<YYYY-MM-01>', <S>);`. If S is
@@ -2365,9 +2372,11 @@ With one customer:
   that hour, or a price made later.
 - (f) A tenant with a subscription and `ai.overage` = 1 but no `<plan key>.ai` price is not stopped
   and not billed; `meter.no_price` says so every hour.
-- (g) Use of a trial counts in the month in which the tenant becomes active.
-- (h) When overage ends, up to an hour of use before it is not billed; when it ends in the last hour
-  of a month, use up to the month's end is.
+- (g) Use of a trial is never billed and takes nothing of the plan's allowance; neither does the use
+  between the end of the trial and the next pass (up to an hour).
+- (h) When overage ends, up to an hour of use before it is not billed. An allowance raised, or overage
+  ended, in the last minute or two of a month (UTC), after the job's last look, does not count for
+  that month.
 - (i) After a restore of the platform database `reported` and `pending` are older than what Stripe
   holds: before cron runs again, `reported` must be set from Stripe's sum (below), or use is lost or
   billed twice.

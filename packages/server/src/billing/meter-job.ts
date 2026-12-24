@@ -10,15 +10,18 @@
 // The cron route calls `run(tenantId, budget)` for every job and tenant within one budget; as
 // `billingAdvanceJob` this job is the installation's, ignores `tenantId`, and takes one small slice
 // a cron call:
-//   * it looks at the cursors at most every 50 s (the only thing its memory holds), and only with
-//     6 s of budget left; before that nothing is read;
+//   * it looks at the cursors at most every 50 s, and only with 6 s of budget left; before that
+//     nothing is read. Beside the time of that look its memory holds the ids of the meter and the
+//     prices the open pass has found, so that a slow Stripe does not use up every slice on them;
 //   * the cursor `billing.meter.after` is empty when no pass is open, else the last tenant a pass
 //     is done with (the zero uuid at its start). A look that finds it set goes on from there,
 //     whichever process began the pass; one that finds it empty begins a pass when the last began
-//     an hour ago (`billing.meter`). The pass ends on an empty page of `meter_due`. One that is
-//     open for more than an hour (Stripe was down) notes plans and allowances again before it goes on;
+//     an hour ago (`billing.meter`). The pass ends on an empty page of `meter_due`;
+//   * every look that works on a pass notes plans and allowances first (`meter_open`), and in the
+//     last hour of a UTC month every look does: the month is billed by the allowance noted last;
 //   * before each request to Stripe it checks that 4 s of budget and part of its 5 s slice are left.
-//     Without, the slice ends where it stands, and the next look comes back to the same tenant.
+//     Without, the slice ends where it stands, and the next look comes back to the same tenant. One
+//     that ends before it is done with any tenant is logged (`meter.slow`).
 //
 // A tenant whose Stripe calls fail is logged and passed over until the next pass. When already the
 // meter cannot be asked for (no key, Stripe down) no tenant could be reported, so the slice ends
@@ -59,10 +62,21 @@ export const METER_PAGE = 200;
 /** `billing.meter.after` while an open pass is not done with any tenant yet. */
 const FIRST = '00000000-0000-0000-0000-000000000000';
 
+/** What a pass has found at Stripe. Only what is there: what is missing is asked for again. */
+interface PassIds {
+  /** The pass: its start, as `billing.meter` has it. */
+  readonly pass: string;
+  meter: string | null;
+  /** The metered prices, by plan. */
+  readonly prices: Map<string, string>;
+}
+
 /** What one process remembers between runs. */
 export interface MeterReportMemory {
   /** When this process last looked at the cursors, ms. */
   lastLookAt: number | null;
+  /** What it found for the pass it last worked on. */
+  ids?: PassIds | undefined;
 }
 
 /** A fresh, empty process memory. */
@@ -122,6 +136,10 @@ function codeOf(error: unknown): string {
   return 'error';
 }
 
+/** Whether `at` is in the last hour of a UTC month. */
+const inLastHour = (at: Date): boolean =>
+  new Date(at.getTime() + METER_EVERY_MS).getUTCMonth() !== at.getUTCMonth();
+
 const recent = (at: number, t: number, within: number): boolean => Math.abs(t - at) < within;
 
 /** `target` with `check` called before each of its methods, those of nested objects included. */
@@ -167,7 +185,9 @@ class Slice {
   readonly #clock: () => Date;
   readonly #check: () => void;
   readonly #result: MeterReportResult;
-  readonly #prices = new Map<string, Stripe.Price | 'wrong_meter' | null>();
+  readonly #ids: PassIds;
+  /** The plans without a usable price, this slice. */
+  readonly #unpriced = new Map<string, 'meter.no_price' | 'meter.wrong_meter'>();
   readonly #logged = new Set<string>();
 
   constructor(
@@ -176,17 +196,20 @@ class Slice {
     clock: () => Date,
     check: () => void,
     result: MeterReportResult,
+    ids: PassIds,
   ) {
     this.#platform = platform;
     this.#stripe = { stripe: checked(stripe, check) };
     this.#clock = clock;
     this.#check = check;
     this.#result = result;
+    this.#ids = ids;
   }
 
   /** The id of the meter; null without an active one. */
-  findMeter(): Promise<string | null> {
-    return this.#ask(() => findMeter(METER_EVENT, this.#stripe));
+  async findMeter(): Promise<string | null> {
+    this.#ids.meter ??= await this.#ask(() => findMeter(METER_EVENT, this.#stripe));
+    return this.#ids.meter;
   }
 
   /** Everything due for one tenant, the previous month's row first. */
@@ -241,13 +264,15 @@ class Slice {
    */
   async #item(row: MeterDue, meterId: string): Promise<'ok' | 'no_price' | 'wrong_customer'> {
     const { planKey, live } = row;
-    let price = this.#prices.get(planKey);
-    if (price === undefined) {
-      price = await this.#ask(() => meteredPrice(`${planKey}.ai`, meterId, this.#stripe));
-      this.#prices.set(planKey, price);
+    const { prices } = this.#ids;
+    if (!prices.has(planKey) && !this.#unpriced.has(planKey)) {
+      const price = await this.#ask(() => meteredPrice(`${planKey}.ai`, meterId, this.#stripe));
+      if (price === null) this.#unpriced.set(planKey, 'meter.no_price');
+      else if (price === 'wrong_meter') this.#unpriced.set(planKey, 'meter.wrong_meter');
+      else prices.set(planKey, price.id);
     }
-    const missing = price === 'wrong_meter' ? 'meter.wrong_meter' : 'meter.no_price';
-    const priceId = price === null || price === 'wrong_meter' ? null : price.id;
+    const missing = this.#unpriced.get(planKey) ?? 'meter.no_price';
+    const priceId = prices.get(planKey) ?? null;
     if (priceId === null && (live || !row.itemKnown)) {
       this.#once(missing, planKey);
       return 'no_price';
@@ -279,15 +304,18 @@ class Slice {
    */
   async #send(row: MeterDue, meterId: string, claim: MeterClaim | null): Promise<number | null> {
     if (!claim) return null;
-    const { reported, pending, customerId, stale } = claim;
+    const { reported, pending, customerId, stale, otherCustomer } = claim;
     if (pending === null || customerId === null) return reported;
     const { tenantId, metric, month } = row;
     const { from, to } = boundsOf(month);
     let arrived = false;
     if (stale) {
-      // The identifier may be forgotten: Stripe's own sum tells whether the event was counted.
-      const sum = await this.#ask(() => meterSum({ meterId, customerId, from, to }, this.#stripe));
-      if (sum !== pending && sum !== reported) {
+      // The identifier may be forgotten: Stripe's own sum tells whether the event was counted. It
+      // is one customer's, so it tells nothing when a part of `reported` went to another one.
+      const sum = otherCustomer
+        ? null
+        : await this.#ask(() => meterSum({ meterId, customerId, from, to }, this.#stripe));
+      if (sum === null || (sum !== pending && sum !== reported)) {
         console.error('meter.unresolved', { tenantId, month });
         return null;
       }
@@ -338,6 +366,7 @@ export async function runMeterReport(
     const left = budget.remainingMs();
     return left < METER_CALL_MS || budgetAtStart - left >= METER_SLICE_MS;
   };
+  const clock = opts.clock ?? (() => new Date());
   const result: MeterReportResult = {
     began: false,
     ended: false,
@@ -347,31 +376,39 @@ export async function runMeterReport(
   };
 
   let after = (await platform.job_cursor_get(METER_AFTER_CURSOR)) || '';
-  const last = Date.parse((await platform.job_cursor_get(METER_CURSOR)) ?? '');
-  const thisHour = Number.isFinite(last) && recent(last, start, METER_EVERY_MS);
+  let pass = (await platform.job_cursor_get(METER_CURSOR)) ?? '';
   if (after === '') {
-    if (thisHour) return null;
+    const last = Date.parse(pass);
+    if (Number.isFinite(last) && recent(last, start, METER_EVERY_MS)) {
+      // After midnight nothing is noted for the old month any more, and `meter_due` reckons it by
+      // the allowance noted last: one raised since the month's last pass must be seen before.
+      if (inLastHour(clock())) await platform.meter_open();
+      return null;
+    }
     // The open pass first: a process that ends between the two leaves a pass to go on with, not
     // an hour without one.
     after = FIRST;
     await platform.job_cursor_set(METER_AFTER_CURSOR, after);
-    await platform.job_cursor_set(METER_CURSOR, new Date(start).toISOString());
+    pass = new Date(start).toISOString();
+    await platform.job_cursor_set(METER_CURSOR, pass);
     result.began = true;
   }
-  // Also for a pass that another process began and that is done with no tenant: that one may have
-  // ended before this call, and a second one is harmless. And for one that is open for more than
-  // an hour: `meter_due` reckons by the allowance noted last, so use that a raised allowance or
-  // another plan covers since then would be billed, and what is reported is never taken back.
-  if (after === FIRST || !thisHour) await platform.meter_open();
+  // Also at each look that goes on with an open pass: `meter_due` reckons by the allowance noted
+  // last, so use that a raised allowance or another plan covers since then would be billed, and
+  // what is reported is never taken back. And the process that began the pass may have ended
+  // before this call.
+  await platform.meter_open();
 
+  if (memory.ids?.pass !== pass) memory.ids = { pass, meter: null, prices: new Map() };
   const slice = new Slice(
     platform,
     opts.stripe ?? stripeClient(),
-    opts.clock ?? (() => new Date()),
+    clock,
     () => {
       if (isOver()) throw new SliceOver();
     },
     result,
+    memory.ids,
   );
   const doneWith = async (tenantId: string): Promise<void> => {
     after = tenantId;
@@ -380,18 +417,25 @@ export async function runMeterReport(
   };
   const endPass = async (): Promise<MeterReportResult> => {
     await platform.job_cursor_set(METER_AFTER_CURSOR, '');
+    memory.ids = undefined;
     result.ended = true;
     return result;
   };
+  /** The slice is used up, at `tenantId`. */
+  const stop = (tenantId?: string): MeterReportResult => {
+    if (result.tenants === 0) console.error('meter.slow', ...(tenantId ? [{ tenantId }] : []));
+    return result;
+  };
 
-  let meterId: string | null = null;
   while (!isOver()) {
     const rows = await platform.meter_due(opts.pageSize ?? METER_PAGE, after);
     if (rows.length === 0) return endPass();
+    let meterId: string | null;
     try {
-      meterId ??= await slice.findMeter();
+      meterId = await slice.findMeter();
     } catch (error) {
-      if (error instanceof CallFailed) console.error('meter.failed', { code: error.code });
+      if (!(error instanceof CallFailed)) return stop();
+      console.error('meter.failed', { code: error.code });
       return result;
     }
     if (meterId === null) {
@@ -400,11 +444,11 @@ export async function runMeterReport(
     }
     for (const [tenantId, ofTenant] of byTenant(rows)) {
       // Tenants that need no request (their plan has no price) take time as well.
-      if (isOver()) return result;
+      if (isOver()) return stop(tenantId);
       try {
         await slice.tenant(ofTenant, meterId);
       } catch (error) {
-        if (error instanceof SliceOver) return result;
+        if (error instanceof SliceOver) return stop(tenantId);
         if (!(error instanceof CallFailed)) {
           // A failing platform function. Passed over all the same, so that one tenant cannot keep
           // the pass from the others; with the database gone, this fails too.
@@ -417,7 +461,7 @@ export async function runMeterReport(
       await doneWith(tenantId);
     }
   }
-  return result;
+  return stop();
 }
 
 /** The cron entry of the report; `tenantId` is ignored (the job is the installation's). */

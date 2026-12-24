@@ -200,8 +200,8 @@
       "twice": 0,
       "stray": 0
     },
-    "target": "100 tenants over their allowance, 20 runs, 5 kills: 0 tenants with another sum, 0 units twice, 0 units at a control or a foreign customer",
+    "target": "100 tenants over their allowance, 40 of them with a changed one, 20 runs, 5 kills: 0 tenants with another sum, 0 units twice, 0 units at a control or a foreign customer",
     "pass": true,
-    "detail": "100 tenants over their allowance (10 also with use of the previous month) and 15 controls, 20 runs, use grown before 18; 5 kills with SIGKILL (send, then a day later; claim, then a day later; store; middle; between); 3 runs of two processes; 1312 events kept, 169 repeats dropped, 0 not countable; 5482009 units at Stripe, 5482009 beyond the allowances; 0 tenants with another sum, 0 units twice, 0 units at a control or a foreign customer"
+    "detail": "100 tenants over their allowance (10 also with use of the previous month) and 15 controls, 20 allowances raised and 20 lowered between runs, 20 runs, use grown before 18; 5 kills with SIGKILL (send, then a day later; claim, then a day later; store; middle; between); 3 runs of two processes; 1191 events kept, 131 repeats dropped, 0 not countable; 6975381 units at Stripe, 6975381 beyond the allowances; 0 tenants with another sum, 0 units twice, 0 units at a control or a foreign customer"
   }
 }

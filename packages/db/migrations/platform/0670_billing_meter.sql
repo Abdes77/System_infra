@@ -7,9 +7,11 @@
 --   * `meter_item_noted` remembers that a subscription has the metered item of a plan;
 --   * `meter_claim` fixes the total an event reports up to (once, until it is settled);
 --   * `meter_reported` settles it.
--- The states of a row: open (`allowance` set, month running), stopped (`allowance` null: the plan or
--- the overage ended; `owed` stays as last noted), ended (`allowance` set, the previous month). The
--- amount due is `target`: use beyond the noted allowance while `allowance` is set, else `owed`.
+-- The states of a row: open (`allowance` set, month running), stopped (`allowance` null: a trial, or
+-- the plan or the overage ended; `owed` stays as last noted), ended (`allowance` set, the previous
+-- month). The amount due is `target`: while `allowance` is set the use beyond it, less `exempt`,
+-- else `owed`. Use that was not billable when it was made (a trial, a stopped row) becomes `exempt`
+-- when the row opens again: it is never billed and takes nothing of the allowance.
 -- Every function: security definer, `pg_temp` last in its search_path, every table and type
 -- named with its schema, executable by `erp_client` and `erp_admin` by name only. The table has no
 -- grant to `erp_client` and no foreign key (as `platform.billing_notices`). Additive.
@@ -26,16 +28,24 @@ create table platform.meter_reports (
   plan_key text,
   -- The use beyond the allowance as last noted; what a stopped row is settled up to.
   owed bigint not null default 0,
+  -- The use of the month that is never billed: made in a trial or while the row was stopped.
+  exempt bigint not null default 0,
+  -- The use less `exempt`, as last noted while the row was open.
+  counted bigint not null default 0,
   -- `<subscription id>:<plan key>` whose metered item is known to be there; null: not known.
   item_for text,
   -- The total an event under way reports up to, since when and for which customer.
   pending bigint,
   pending_since timestamptz,
   pending_customer text,
+  -- The customer all of `reported` went to; null: nothing was reported, or more than one or an
+  -- unknown one got a part.
+  reported_customer text,
   primary key (tenant_id, metric, month),
   constraint meter_reports_month_check check (extract(day from month) = 1),
   constraint meter_reports_reported_check check (reported >= 0),
   constraint meter_reports_owed_check check (owed >= 0),
+  constraint meter_reports_exempt_check check (exempt >= 0),
   constraint meter_reports_pending_check check (pending > reported),
   constraint meter_reports_pending_set_check
     check ((pending is null) = (pending_since is null)
@@ -45,17 +55,48 @@ create table platform.meter_reports (
 -- `meter_due` reads two months of a table that keeps every month.
 create index meter_reports_month_idx on platform.meter_reports (month, tenant_id);
 
+-- The allowance beyond which these limits are billed: `ai.overage` is the number 1 and
+-- `ai.tokens_month` a positive whole number (as `quotaLimit` of the server reads it: a safe
+-- integer); else null. A helper of the functions below; no app role may execute it.
+create or replace function platform.meter_allowance(p_limits pg_catalog.jsonb)
+returns pg_catalog.int8
+language plpgsql
+immutable
+set search_path = pg_catalog, platform, pg_temp
+as $$
+declare
+  v_number pg_catalog.numeric;
+begin
+  if p_limits -> 'ai.overage' is distinct from '1'::pg_catalog.jsonb
+     or jsonb_typeof(p_limits -> 'ai.tokens_month') is distinct from 'number' then
+    return null;
+  end if;
+  v_number := (p_limits ->> 'ai.tokens_month')::pg_catalog.numeric;
+  if v_number between 1 and 9007199254740991 and v_number = trunc(v_number) then
+    return v_number::pg_catalog.int8;
+  end if;
+  return null;
+end;
+$$;
+
+revoke all on function platform.meter_allowance(pg_catalog.jsonb) from public;
+
 -- The rows of the running month (UTC), brought in line with the limits of every active tenant. The
--- limits are the plan's with the tenant's override laid over, as `tenant_runtime` computes them; a
--- tenant is billed beyond its allowance when `ai.overage` is the number 1 and `ai.tokens_month` is
--- a positive whole number (as `quotaLimit` of the server reads it: a safe integer).
---   * both, no row: a row is created, `item_for` copied from the previous month's row;
---   * both, a row (open or stopped): allowance, plan and `owed` noted afresh;
---   * not both, an open row: stopped (`allowance` null); plan and `owed` stay as last noted.
+-- limits are the plan's with the tenant's override laid over, as `tenant_runtime` computes them. A
+-- tenant is billable when `meter_allowance` finds an allowance in them and `billing_state` is not
+-- `trialing` (`past_due` and `restricted` change nothing here).
+--   * billable, no row: a row is created, `item_for` copied from the previous month's row. The use
+--     so far is exempt when the tenant's newest earlier row is stopped or a trial reached into
+--     this month: it was not billable when it was made;
+--   * billable, an open row: allowance, plan, `counted` and `owed` noted afresh;
+--   * billable, a stopped row: open again. The use since it was last noted open is exempt, and as
+--     much more as keeps `owed` from being above what was noted then;
+--   * not billable, an open row: stopped (`allowance` null); the rest stays as last noted;
+--   * a trial without a row: a stopped row, so that the use of the trial is known to be one.
 -- Writes only what differs; never `reported`, `pending` or a row of another month. Calls run one
 -- after another (a transaction lock taken before the limits are read), so a call that read older
 -- limits never writes over a newer one's; a `meter_claim` that holds a row is waited for, and
--- what it stored stays.
+-- what it stored stays (nothing but this function changes the columns computed here).
 create or replace function platform_api.meter_open()
 returns pg_catalog.void
 language plpgsql
@@ -66,66 +107,97 @@ declare
   v_month pg_catalog.date := date_trunc('month', now() at time zone 'utc')::pg_catalog.date;
   v_previous pg_catalog.date := (v_month - '1 month'::pg_catalog.interval)::pg_catalog.date;
   v_next pg_catalog.date := (v_month + '1 month'::pg_catalog.interval)::pg_catalog.date;
+  v_start pg_catalog.timestamptz := v_month::pg_catalog.timestamp at time zone 'utc';
 begin
   perform pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended('platform.meter_reports:open', 0));
 
-  with limits as (
-    select t.id, t.plan_key,
-           coalesce(p.limits, '{}'::pg_catalog.jsonb)
-             || coalesce(o.limits, '{}'::pg_catalog.jsonb) as l
+  with limits as materialized (
+    -- `billing_state` is computed only for a tenant that has a trial that may still run.
+    select t.id, t.plan_key, tb.trial_ends_at,
+           platform.meter_allowance(coalesce(p.limits, '{}'::pg_catalog.jsonb)
+             || coalesce(o.limits, '{}'::pg_catalog.jsonb)) as allowance,
+           case when tb.trial_ends_at > now()
+                  or exists (select 1 from auth.subscription s
+                              where s.reference_id = t.id and s.status = 'trialing')
+                then (select b.state = 'trialing' from platform_api.billing_state(t.id) b)
+                else false end as trial
       from platform.tenants t
       left join platform.plans p on p.key = t.plan_key
       left join platform.tenant_overrides o on o.tenant_id = t.id
+      left join platform.tenant_billing tb on tb.tenant_id = t.id
      where t.status = 'active'
   ),
-  numbers as (
-    select l.id, l.plan_key,
-           case when l.l -> 'ai.overage' = '1'::pg_catalog.jsonb
-                 and jsonb_typeof(l.l -> 'ai.tokens_month') = 'number'
-                then (l.l ->> 'ai.tokens_month')::pg_catalog.numeric end as n
+  known as materialized (
+    select l.id, l.plan_key, l.trial, l.trial_ends_at,
+           case when not l.trial then l.allowance end as allowance,
+           m.tenant_id is not null as has_row, m.allowance as was_allowed, m.exempt, m.counted,
+           m.owed, e.month as earlier, e.allowance as earlier_allowed, e.item_for,
+           (select coalesce(sum(u.value), 0)::pg_catalog.int8
+              from platform.usage_daily u
+             where u.tenant_id = l.id and u.metric = 'ai_tokens'
+               and u.day >= v_month and u.day < v_next) as used
       from limits l
+      left join platform.meter_reports m
+        on m.tenant_id = l.id and m.metric = 'ai_tokens' and m.month = v_month
+      left join lateral (
+        select x.month, x.allowance, x.item_for
+          from platform.meter_reports x
+         where x.tenant_id = l.id and x.metric = 'ai_tokens' and x.month < v_month
+         order by x.month desc
+         limit 1
+      ) e on true
+     where l.trial or l.allowance is not null or m.allowance is not null
   ),
-  allowed as (
-    select n.id, n.plan_key,
-           case when n.n between 1 and 9007199254740991 and n.n = trunc(n.n)
-                then n.n::pg_catalog.int8 end as allowance
-      from numbers n
+  freed as (
+    select k.*,
+           case
+             when k.allowance is null then 0
+             when k.has_row and k.was_allowed is not null then k.exempt
+             when k.has_row then
+               greatest(k.exempt, k.used - k.counted, k.used - k.allowance - k.owed)
+             when (k.earlier is not null and k.earlier_allowed is null)
+                  or k.trial_ends_at >= v_start
+                  or exists (select 1 from auth.subscription s
+                              where s.reference_id = k.id and s.trial_end >= v_start)
+               then greatest(k.used, 0)
+             else 0
+           end as free
+      from known k
   ),
   noted as materialized (
-    select a.id, a.plan_key, a.allowance,
-           case when a.allowance is not null then
-             greatest(
-               (select coalesce(sum(u.value), 0)::pg_catalog.int8
-                  from platform.usage_daily u
-                 where u.tenant_id = a.id and u.metric = 'ai_tokens'
-                   and u.day >= v_month and u.day < v_next) - a.allowance, 0)
-           end as owed
-      from allowed a
+    select f.id, f.has_row, f.trial, f.allowance, f.free,
+           case when f.allowance is not null then f.plan_key end as plan_key,
+           case when f.earlier = v_previous then f.item_for end as item_for,
+           case when f.allowance is null then 0 else f.used - f.free end as counted,
+           case when f.allowance is null then 0
+                else greatest(f.used - f.free - f.allowance, 0) end as owed
+      from freed f
   ),
   opened as (
     insert into platform.meter_reports as r
-      (tenant_id, metric, month, allowance, plan_key, owed, item_for)
-    select n.id, 'ai_tokens', v_month, n.allowance, n.plan_key, n.owed, b.item_for
+      (tenant_id, metric, month, allowance, plan_key, owed, exempt, counted, item_for)
+    select n.id, 'ai_tokens', v_month, n.allowance, n.plan_key, n.owed, n.free, n.counted,
+           n.item_for
       from noted n
-      left join platform.meter_reports b
-        on b.tenant_id = n.id and b.metric = 'ai_tokens' and b.month = v_previous
-     where n.allowance is not null
-       and not exists (
-         select 1 from platform.meter_reports x
-          where x.tenant_id = n.id and x.metric = 'ai_tokens' and x.month = v_month)
+     where not n.has_row and (n.trial or n.allowance is not null)
     on conflict on constraint meter_reports_pkey do nothing
+  ),
+  stopped as (
+    update platform.meter_reports r
+       set allowance = null, updated_at = now()
+      from noted n
+     where r.tenant_id = n.id and r.metric = 'ai_tokens' and r.month = v_month
+       and n.has_row and n.allowance is null and r.allowance is not null
   )
   update platform.meter_reports r
-     set allowance = n.allowance,
-         plan_key = case when n.allowance is null then r.plan_key else n.plan_key end,
-         owed = coalesce(n.owed, r.owed),
-         updated_at = now()
+     set allowance = n.allowance, plan_key = n.plan_key, owed = n.owed, exempt = n.free,
+         counted = n.counted, updated_at = now()
     from noted n
    where r.tenant_id = n.id and r.metric = 'ai_tokens' and r.month = v_month
-     and case when n.allowance is null then r.allowance is not null
-              else (r.allowance, r.plan_key, r.owed)
-                   is distinct from (n.allowance, n.plan_key, n.owed) end;
+     and n.has_row and n.allowance is not null
+     and (r.allowance, r.plan_key, r.owed, r.exempt, r.counted)
+         is distinct from (n.allowance, n.plan_key, n.owed, n.free, n.counted);
 end;
 $$;
 
@@ -179,7 +251,7 @@ begin
     select m.tenant_id as id, m.metric as of_metric, m.month as of_month, u.total as total,
            m.allowance as allowed,
            case when m.allowance is null then m.owed
-                else greatest(u.total - m.allowance, 0) end as target,
+                else greatest(u.total - m.exempt - m.allowance, 0) end as target,
            m.reported as done, m.pending as under_way, m.plan_key as plan,
            m.allowance is not null and m.month = v_month as is_open,
            coalesce(m.item_for = s.subscription || ':' || m.plan_key, false) as known,
@@ -255,10 +327,15 @@ grant execute on function platform_api.meter_item_noted(
 
 -- Fixes the total an event reports up to, before the event is sent. Under a lock on the row, so two
 -- claims at once answer the same: with nothing pending and `p_total` above `reported`, stores
--- `p_total` for `p_customer`; otherwise changes nothing. Answers `reported`, what is pending now
--- (null: nothing to send), for which customer, and `stale`: pending for 23 hours or more. No row:
--- no answer, and none is created. `INVALID_METER`: an unknown metric, a month that is not the
--- first day of the running or the previous month (UTC), no or a negative total, no customer.
+-- `p_total` for `p_customer`; otherwise changes nothing. In the running month the limits in force
+-- now decide, not those noted last: a total above what they allow is lowered to it (a raised
+-- allowance counts at once), and when the tenant is not billable now, or the row is stopped, to
+-- the `owed` noted last. Answers `reported`, what is pending now (null: nothing to send), for which
+-- customer, `stale`: pending for 23 hours or more, and `other_customer`: a part of `reported`
+-- went to another customer, or to one that is not known, so the sum of the pending total's customer
+-- does not tell whether it arrived. No row, or a month before the previous one (UTC; its row was
+-- listed just before the month ended): no answer, and none is created. `INVALID_METER`: an unknown
+-- metric, a month to come or no first day of a month, no or a negative total, no customer.
 create or replace function platform_api.meter_claim(
   p_tenant_id pg_catalog.uuid,
   p_metric pg_catalog.text,
@@ -270,7 +347,8 @@ returns table (
   reported pg_catalog.int8,
   pending pg_catalog.int8,
   customer_id pg_catalog.text,
-  stale pg_catalog.bool
+  stale pg_catalog.bool,
+  other_customer pg_catalog.bool
 )
 language plpgsql
 security definer
@@ -279,36 +357,64 @@ as $$
 declare
   v_month pg_catalog.date := date_trunc('month', now() at time zone 'utc')::pg_catalog.date;
   v_previous pg_catalog.date := (v_month - '1 month'::pg_catalog.interval)::pg_catalog.date;
-  v_reported pg_catalog.int8;
-  v_pending pg_catalog.int8;
-  v_since pg_catalog.timestamptz;
-  v_customer pg_catalog.text;
+  v_next pg_catalog.date := (v_month + '1 month'::pg_catalog.interval)::pg_catalog.date;
+  v_row platform.meter_reports;
+  v_total pg_catalog.int8 := p_total;
+  v_allowance pg_catalog.int8;
+  v_used pg_catalog.int8;
 begin
   if p_metric is distinct from 'ai_tokens'
-     or p_month is null or p_month not in (v_previous, v_month)
+     or p_month is null or p_month > v_month or extract(day from p_month) <> 1
      or p_total is null or p_total < 0
      or p_customer is null or btrim(p_customer) = '' then
     raise exception 'INVALID_METER';
   end if;
-  select m.reported, m.pending, m.pending_since, m.pending_customer
-    into v_reported, v_pending, v_since, v_customer
+  if p_month < v_previous then
+    return;
+  end if;
+  select m.* into v_row
     from platform.meter_reports m
    where m.tenant_id = p_tenant_id and m.metric = p_metric and m.month = p_month
      for update;
   if not found then
     return;
   end if;
-  if v_pending is null and p_total > v_reported then
-    v_pending := p_total;
-    v_since := now();
-    v_customer := p_customer;
+  if v_row.pending is null and p_month = v_month and v_total > v_row.reported then
+    -- As `meter_open` reads them; no row: closed, or a trial.
+    select platform.meter_allowance(coalesce(p.limits, '{}'::pg_catalog.jsonb)
+             || coalesce(o.limits, '{}'::pg_catalog.jsonb))
+      into v_allowance
+      from platform.tenants t
+      left join platform.plans p on p.key = t.plan_key
+      left join platform.tenant_overrides o on o.tenant_id = t.id
+      cross join lateral platform_api.billing_state(t.id) b
+     where t.id = p_tenant_id and t.status = 'active' and b.state <> 'trialing';
+    if v_row.allowance is null or v_allowance is null then
+      v_total := least(v_total, v_row.owed);
+    end if;
+    if v_allowance is not null then
+      select coalesce(sum(u.value), 0)::pg_catalog.int8 into v_used
+        from platform.usage_daily u
+       where u.tenant_id = p_tenant_id and u.metric = p_metric
+         and u.day >= v_month and u.day < v_next;
+      v_total := least(v_total, case when v_row.allowance is null then v_row.counted
+                                     else v_used - v_row.exempt end - v_allowance);
+    end if;
+  end if;
+  if v_row.pending is null and v_total > v_row.reported then
+    v_row.pending := v_total;
+    v_row.pending_since := now();
+    v_row.pending_customer := p_customer;
     update platform.meter_reports m
-       set pending = v_pending, pending_since = v_since, pending_customer = v_customer,
-           updated_at = now()
+       set pending = v_row.pending, pending_since = v_row.pending_since,
+           pending_customer = v_row.pending_customer, updated_at = now()
      where m.tenant_id = p_tenant_id and m.metric = p_metric and m.month = p_month;
   end if;
-  return query select v_reported, v_pending, v_customer,
-                      coalesce(v_since <= now() - '23 hours'::pg_catalog.interval, false);
+  return query select v_row.reported, v_row.pending, v_row.pending_customer,
+                      coalesce(v_row.pending_since <= now() - '23 hours'::pg_catalog.interval,
+                               false),
+                      v_row.pending is not null and v_row.reported > 0
+                        and v_row.reported_customer is distinct from v_row.pending_customer;
 end;
 $$;
 
@@ -320,8 +426,10 @@ grant execute on function platform_api.meter_claim(
 
 -- The use up to `p_reported` is at the payment provider: `reported` never goes down, and a pending
 -- total at or below it is settled (its three columns cleared); one above it stays. Because
--- `pending > reported` always holds, a `p_reported` at or below `reported` changes nothing. No
--- row: nothing.
+-- `pending > reported` always holds, a `p_reported` at or below `reported` changes nothing. What is
+-- added went to the pending total's customer: `reported_customer` is that one while all of
+-- `reported` is its, and null once another one's or an unknown one's is among it. Without a pending
+-- total (by hand, after a restore) it stays as it is. No row: nothing.
 create or replace function platform_api.meter_reported(
   p_tenant_id pg_catalog.uuid,
   p_metric pg_catalog.text,
@@ -334,6 +442,10 @@ set search_path = pg_catalog, platform, pg_temp
 as $$
   update platform.meter_reports m
      set reported = p_reported,
+         reported_customer = case
+           when m.pending is null then m.reported_customer
+           when m.reported = 0 or m.reported_customer = m.pending_customer then m.pending_customer
+         end,
          pending = case when m.pending > p_reported then m.pending end,
          pending_since = case when m.pending > p_reported then m.pending_since end,
          pending_customer = case when m.pending > p_reported then m.pending_customer end,

@@ -202,7 +202,17 @@ describe('a process that ends in between', () => {
     expect(w.sum(other)).toBe(160);
   });
 
-  it('in the middle of a pass: another process goes on after the last finished tenant', async () => {
+  it('before meter_open: the process that goes on with the pass opens the rows', async () => {
+    const t = await w.tenant(await w.plan(), 150);
+    await w.dies('before meter_open');
+    expect(await w.rows(t)).toEqual([]);
+    expect(await w.cursor(METER_AFTER_CURSOR)).toMatch(/^[0-]+$/);
+    w.time.t += MINUTE;
+    expect(await w.run()).toMatchObject({ began: false, ended: true, tenants: 1, events: 1 });
+    expect(w.sum(t)).toBe(50);
+  });
+
+  it('in the middle of a pass: another process notes the limits and goes on after the last finished tenant', async () => {
     const plan = await w.plan();
     for (let i = 0; i < 5; i += 1) await w.tenant(plan, 150);
     const [first, second, third, ...rest] = w.tenants() as [MeterTenant, MeterTenant, MeterTenant];
@@ -247,7 +257,7 @@ describe('a process that ends in between', () => {
       },
     });
     expect(result).toEqual({ began: false, ended: true, tenants: 3, events: 4, failed: 0 });
-    expect(asked).toEqual([second.id, w.tenants()[4]?.id]);
+    expect(asked).toEqual(['meter_open', second.id, w.tenants()[4]?.id]);
     expect(await w.cursor(METER_AFTER_CURSOR)).toBe('');
     expect([third, ...rest].map((t) => w.sum(t))).toEqual([90, 90, 90]);
     expect([w.sum(first), w.sum(second)]).toEqual([50, 50]);
@@ -573,42 +583,142 @@ describe('the allowance and the overage change during the month', () => {
     ['the allowance is raised', { 'ai.tokens_month': 1000 }],
     ['the overage is removed', { 'ai.overage': 0 }],
   ] as const) {
-    it(`a pass that stands still for hours while ${what}: use since then is not billed`, async () => {
-      const plan = await w.plan();
-      for (let i = 0; i < 2; i += 1) await w.tenant(plan, 150);
-      const [first, t] = w.tenants() as [MeterTenant, MeterTenant];
-      // The process ends when it is done with the first tenant only; then Stripe is down.
-      let done = 0;
-      const points = new Points('the first tenant is done');
-      w.time.t += HOUR + 1_000;
-      void w.run({
-        platform: {
-          ...w.platform,
-          job_cursor_set: async (name, cursor) => {
-            await w.platform.job_cursor_set(name, cursor);
-            if (cursor === first.id) done += 1;
-            if (done === 1) await points.reach('the first tenant is done');
+    it.each([
+      ['10 minutes', 10 * MINUTE],
+      ['55 minutes', 55 * MINUTE],
+      ['3 hours', 3 * HOUR],
+    ])(
+      `a pass that stands still for %s while ${what}: use since then is not billed`,
+      async (_, still) => {
+        const plan = await w.plan();
+        for (let i = 0; i < 2; i += 1) await w.tenant(plan, 150);
+        const [first, t] = w.tenants() as [MeterTenant, MeterTenant];
+        // The process ends when it is done with the first tenant only; then Stripe is down.
+        let done = 0;
+        const points = new Points('the first tenant is done');
+        w.time.t += HOUR + 1_000;
+        void w.run({
+          platform: {
+            ...w.platform,
+            job_cursor_set: async (name, cursor) => {
+              await w.platform.job_cursor_set(name, cursor);
+              if (cursor === first.id) done += 1;
+              if (done === 1) await points.reach('the first tenant is done');
+            },
           },
-        },
-      });
-      await points.reached;
-      const down = w.stripeWith(() => {
-        throw new Error('down');
-      });
-      w.time.t += MINUTE;
-      expect(await w.run({ stripe: down })).toMatchObject({ began: false, ended: false });
-      expect(w.sum(t)).toBe(0);
+        });
+        await points.reached;
+        const down = w.stripeWith(() => {
+          throw new Error('down');
+        });
+        w.time.t += MINUTE;
+        expect(await w.run({ stripe: down })).toMatchObject({ began: false, ended: false });
+        expect(w.sum(t)).toBe(0);
 
-      await w.limits(t, limits);
-      await w.use(t, 700);
-      w.time.t += 3 * HOUR;
-      expect(await w.run()).toMatchObject({ began: false, ended: true });
-      // Raised: nothing is beyond it. Removed: what the pass saw when it began.
-      expect(w.sum(t)).toBe('ai.overage' in limits ? 50 : 0);
-      await w.pass();
-      expect(w.sum(t)).toBe('ai.overage' in limits ? 50 : 0);
-    });
+        await w.limits(t, limits);
+        await w.use(t, 700);
+        w.time.t += still;
+        expect(await w.run()).toMatchObject({ began: false, ended: true });
+        // Raised: nothing is beyond it. Removed: what the pass saw when it began.
+        expect(w.sum(t)).toBe('ai.overage' in limits ? 50 : 0);
+        await w.pass();
+        expect(w.sum(t)).toBe('ai.overage' in limits ? 50 : 0);
+      },
+    );
   }
+
+  it('no outage: a tenant of the second slice, 5 minutes later, whose allowance was raised between', async () => {
+    const plan = await w.plan();
+    for (let i = 0; i < 2; i += 1) await w.tenant(plan, 150);
+    const [first, t] = w.tenants() as [MeterTenant, MeterTenant];
+    w.time.t += HOUR + 1_000;
+    const began = w.time.t;
+    // The answer to the first event uses the slice up.
+    const stripe = w.stripeWith((call) => {
+      if (call.endsWith('/meter_events')) w.time.t += 5_000;
+    });
+    const budget: Budget = {
+      remainingMs: () => Math.max(0, 20_000 - (w.time.t - began)),
+      expired: () => false,
+    };
+    expect(await w.run({ stripe }, budget)).toMatchObject({ ended: false, tenants: 1 });
+    expect([w.sum(first), w.sum(t)]).toEqual([50, 0]);
+    await w.limits(t, { 'ai.tokens_month': 1000 });
+    await w.use(t, 700);
+    w.time.t += 5 * MINUTE;
+    expect(await w.run()).toMatchObject({ began: false, ended: true });
+    expect(w.sum(t)).toBe(0);
+    await w.use(t, 1030);
+    await w.pass();
+    expect(w.sum(t)).toBe(30);
+    expect(logged).toEqual([]);
+  });
+
+  it('raised between the page of meter_due and the claim: the claim decides, nothing is sent', async () => {
+    const t = await w.tenant(await w.plan(), 150);
+    await w.pass();
+    await w.use(t, 700);
+    const platform: MeterWorld['platform'] = {
+      ...w.platform,
+      meter_due: async (...args) => {
+        const rows = await w.platform.meter_due(...args);
+        await w.limits(t, { 'ai.tokens_month': 680 });
+        return rows;
+      },
+    };
+    await w.pass({ platform });
+    expect(w.sum(t)).toBe(50);
+    expect(await w.rows(t)).toEqual([{ month: monthOf(), reported: 50, pending: null }]);
+  });
+
+  describe('the last hour of a month', () => {
+    /** Half an hour before the running month ends, or two hours, by the clock of the events. */
+    const before = (ms: number) => () => new Date(startOf(-1) * 1000 - ms);
+
+    it('an allowance raised after the last pass is noted at the next look; use until midnight is inside it', async () => {
+      const t = await w.tenant(await w.plan(), 150);
+      await w.pass();
+      expect(w.sum(t)).toBe(50);
+      await w.limits(t, { 'ai.tokens_month': 1000 });
+      await w.use(t, 700);
+      w.time.t += MINUTE;
+      const sent = w.requests.length;
+      // No pass is due: it only notes.
+      expect(await w.run({ clock: before(30 * MINUTE) })).toBeNull();
+      expect(w.requests).toHaveLength(sent);
+      await w.monthEnds(t);
+      await w.pass();
+      await w.pass();
+      expect(w.sum(t, 1)).toBe(50);
+    });
+
+    it('only then: a look earlier in the month reads the cursors and nothing else', async () => {
+      await w.pass();
+      const noted = vi.fn(w.platform.meter_open);
+      const platform = { ...w.platform, meter_open: noted };
+      w.time.t += MINUTE;
+      expect(await w.run({ platform, clock: before(2 * HOUR) })).toBeNull();
+      expect(noted).not.toHaveBeenCalled();
+      expect(await w.run({ platform, clock: before(1_000) })).toBeNull();
+      expect(noted).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('a trial that becomes a paid plan in mid-month: its use is not billed, the paid use beyond the allowance is', async () => {
+    const t = await w.tenant(await w.plan(), 900);
+    await w.trial(t, true);
+    await w.pass();
+    await w.use(t, 950);
+    await w.trial(t, false);
+    await w.pass();
+    expect(w.sum(t)).toBe(0);
+    await w.use(t, 1050);
+    await w.pass();
+    expect(w.sum(t)).toBe(0);
+    await w.use(t, 1080);
+    await w.pass();
+    expect(w.sum(t)).toBe(30);
+  });
 
   it('overage ended in mid-month: billed up to the last pass that saw it', async () => {
     const t = await w.tenant(await w.plan(), 150);
@@ -625,11 +735,15 @@ describe('the allowance and the overage change during the month', () => {
     await w.use(t, 300);
     await w.pass();
     expect(w.sum(t)).toBe(80);
-    // Switched on again while the month runs: the month's whole use counts.
+    // Switched on again while the month runs: what was used meanwhile stays free.
     await w.limits(t, { 'ai.overage': 1 });
     await w.use(t, 320);
     await w.pass();
-    expect(w.sum(t)).toBe(220);
+    expect(w.sum(t)).toBe(80);
+    await w.use(t, 345);
+    await w.pass();
+    expect(w.sum(t)).toBe(105);
+    expect(w.steps(t)).toEqual([0, 50, 80]);
   });
 });
 
@@ -696,6 +810,56 @@ describe('who is reported', () => {
     expect(others.map((t) => w.sum(t))).toEqual([70, 70]);
     await w.pass();
     expect(w.sum(first)).toBe(70);
+  });
+});
+
+describe('the customer of the tenant changes during the month', () => {
+  /** Another customer's subscription becomes the tenant's; answers its first customer. */
+  async function moves(t: MeterTenant): Promise<{ customer: string }> {
+    const before = { customer: t.customer };
+    await w.newSubscription(t);
+    return before;
+  }
+
+  for (const stale of [false, true]) {
+    it(`a total was pending: the event goes to the customer it was claimed for${stale ? ', whose sum is asked for a day later' : ''}`, async () => {
+      const t = await w.tenant(await w.plan(), 150);
+      await w.pass();
+      await w.use(t, 190);
+      // One process ends before the event leaves; or it is kept and its answer is lost.
+      await w.dies(stale ? 'before meter_reported' : 'after meter_claim');
+      const before = await moves(t);
+      if (stale) await w.dayPasses(t);
+      await w.use(t, 260);
+      await w.pass();
+      expect(w.sum(before)).toBe(90);
+      expect(w.sum(t)).toBe(70);
+      expect(await w.rows(t)).toEqual([{ month: monthOf(), reported: 160, pending: null }]);
+      expect(logged).toEqual([]);
+    });
+  }
+
+  it("a stale total of the new customer is never sent again: its sum does not tell, though it equals the old one's", async () => {
+    const plan = await w.plan();
+    const [t, other] = [await w.tenant(plan, 150), await w.tenant(plan, 150)];
+    await w.pass();
+    const before = await moves(t);
+    await w.use(t, 200);
+    await w.use(other, 200);
+    await w.control('/mock/meter-events/fail', { customer: t.customer, mode: 'after' });
+    await w.pass();
+    // The event was kept: 50 at each customer, and 50 is what the row has as `reported`.
+    expect([w.sum(before), w.sum(t)]).toEqual([50, 50]);
+    await w.dayPasses(t);
+    for (const passes of [1, 2]) {
+      await w.pass();
+      expect([w.sum(before), w.sum(t)]).toEqual([50, 50]);
+      expect(linesOf('meter.unresolved')).toEqual(
+        Array(passes).fill({ tenantId: t.id, month: monthOf() }),
+      );
+    }
+    expect(await w.rows(t)).toEqual([{ month: monthOf(), reported: 50, pending: 100 }]);
+    expect(w.sum(other)).toBe(100);
   });
 });
 
@@ -821,7 +985,7 @@ describe('the slice', () => {
 
   it('no request starts with less than 4 s of budget left or after 5 s; the next cron call goes on', async () => {
     const [a, b] = [await w.plan(), await w.plan()];
-    for (const plan of [a, b, a]) await w.tenant(plan, 150);
+    for (const plan of [a, b, a, b, a]) await w.tenant(plan, 150);
     const { stripe, starts, cron } = slow();
     const memory = meterReportMemory();
     const slices: number[][] = [];
@@ -840,8 +1004,77 @@ describe('the slice', () => {
     ]);
     expect(await w.cursor(METER_AFTER_CURSOR)).toBe('');
     await w.pass();
-    expect(w.tenants().map((t) => w.sum(t))).toEqual([70, 70, 70]);
+    expect(w.tenants().map((t) => w.sum(t))).toEqual([70, 70, 70, 70, 70]);
     expect(w.mock.state.meterRepeats).toBe(0);
+  });
+
+  /** `minutes` cron calls of one process, a full budget each, with `ms` a request. */
+  async function minutesOf(minutes: number, ms: number): Promise<number[]> {
+    const stripe = w.stripeWith(() => {
+      w.time.t += ms;
+    });
+    const memory = meterReportMemory();
+    const done: number[] = [];
+    w.time.t += HOUR + 1_000;
+    for (let i = 0; i < minutes; i += 1) {
+      const began = w.time.t;
+      const budget: Budget = {
+        remainingMs: () => Math.max(0, 20_000 - (w.time.t - began)),
+        expired: () => false,
+      };
+      const result = await w.run({ stripe, memory }, budget);
+      if (result) done.push(result.tenants);
+      w.time.t = began + MINUTE;
+    }
+    return done;
+  }
+
+  it.each([1_700, 2_000, 2_900])(
+    'a slow Stripe, %d ms a request: every tenant is reported, and slices that finish none are logged',
+    async (ms) => {
+      const plans = [await w.plan(), await w.plan()];
+      for (const plan of [...plans, plans[0] as string]) await w.tenant(plan, 150);
+      const done = await minutesOf(20, ms);
+      expect(w.tenants().map((t) => w.sum(t))).toEqual([50, 50, 50]);
+      expect(w.requests.filter((r) => r === 'GET /v1/billing/meters')).toHaveLength(1);
+      expect(w.requests.filter((r) => r === 'GET /v1/prices')).toHaveLength(2);
+      const empty = done.filter((n) => n === 0).length;
+      // The last slice only finds the end of the pass, unless the one before it had time for that.
+      expect(linesOf('meter.slow').length).toBeGreaterThan(0);
+      expect(empty - linesOf('meter.slow').length).toBeLessThanOrEqual(1);
+      expect(linesOf('meter.slow')[0]).toEqual({ tenantId: w.tenants()[0]?.id });
+    },
+  );
+
+  it('the ids are kept for the pass only: the next one asks again, also in the same process', async () => {
+    const t = await w.tenant(await w.plan(), 150);
+    const memory = meterReportMemory();
+    for (const [passes, use] of [
+      [1, 150],
+      [2, 190],
+    ] as const) {
+      await w.use(t, use);
+      await w.pass({ memory });
+      expect(w.requests.filter((r) => r === 'GET /v1/billing/meters')).toHaveLength(passes);
+      expect(w.requests.filter((r) => r === 'GET /v1/prices')).toHaveLength(passes);
+    }
+    expect(w.sum(t)).toBe(90);
+  });
+
+  it('a slice whose time is gone before any request says so', async () => {
+    await w.tenant(await w.plan(), 150);
+    let left = 20_000;
+    const platform: MeterWorld['platform'] = {
+      ...w.platform,
+      meter_open: async () => {
+        await w.platform.meter_open();
+        left = 3_000;
+      },
+    };
+    w.time.t += HOUR + 1_000;
+    const budget: Budget = { remainingMs: () => left, expired: () => false };
+    expect(await w.run({ platform }, budget)).toMatchObject({ ended: false, tenants: 0 });
+    expect(logged).toEqual([['meter.slow', undefined]]);
   });
 
   it('tenants that need no request end with the slice too', async () => {

@@ -214,7 +214,8 @@ const claim = async (
 ) =>
   (
     await c.query(
-      `select reported::float8 as reported, pending::float8 as pending, customer_id, stale
+      `select reported::float8 as reported, pending::float8 as pending, customer_id, stale,
+              other_customer
          from platform_api.meter_claim($1::uuid, $2, $3::text::date, $4::int8, $5)`,
       [id, metric, month, total, customer],
     )
@@ -533,13 +534,14 @@ describe('the states of a row (0670, contract section 3)', () => {
       await use(c, id, 2000);
       await open(c);
       expect(await due(c, [id])).toEqual([]);
-      // Both keys are back while the month runs: open, by the use of the month.
+      // Both keys are back while the month runs: open, by the use made from now on.
       await setPlan(c, id, on);
       await open(c);
       expect(await stored(c, id)).toMatchObject([
-        { allowance: 100, plan_key: on, owed: 1900, reported: 50 },
+        { allowance: 100, plan_key: on, owed: 50, reported: 50 },
       ]);
-      expect(await due(c, [id])).toMatchObject([{ owed: 1900, reported: 50, live: true }]);
+      await use(c, id, 2030);
+      expect(await due(c, [id])).toMatchObject([{ owed: 80, reported: 50, live: true }]);
     });
   });
 
@@ -709,6 +711,7 @@ describe('the states of a row (0670, contract section 3)', () => {
       await insert('', `'2026-12-02'`),
       await insert(', reported', `${first}, -1`),
       await insert(', owed', `${first}, -1`),
+      await insert(', exempt', `${first}, -1`),
       await insert(columns, `${first}, 5, 6${set}`),
       await insert(columns, `${first}, 5, 5${set}`),
       await insert(columns, `${first}, 5, 6, null, 'cus'`),
@@ -718,11 +721,254 @@ describe('the states of a row (0670, contract section 3)', () => {
       'meter_reports_month_check',
       'meter_reports_reported_check',
       'meter_reports_owed_check',
+      'meter_reports_exempt_check',
       'accepted',
       'meter_reports_pending_check',
       'meter_reports_pending_set_check',
       'meter_reports_pending_set_check',
     ]);
+  });
+});
+
+describe('use that was not billable when it was made (0670, contract section 3)', () => {
+  const only = async (c: SqlRunner, id: string) =>
+    (await due(c, [id])).filter((r) => r.owed > r.reported);
+  /** Opens again and answers what is owed in the running month, also after `more` tokens. */
+  async function reopened(c: SqlRunner, id: string, now: number, more: number) {
+    await open(c);
+    const first = (await stored(c, id))[0]?.owed;
+    await use(c, id, now + more);
+    return [first, (await only(c, id)).at(-1)?.owed ?? 0];
+  }
+
+  it('a stopped row that opens again: the use meanwhile is free and takes nothing of the allowance; what was owed stays', async () => {
+    // [what it used when noted last, while stopped, the allowance when it opens again,
+    //  owed then, owed after 30 more]
+    const cases: [number, number, number, number, number][] = [
+      [150, 1150, 100, 50, 80],
+      [50, 110, 100, 0, 0],
+      [90, 600, 100, 0, 20],
+      [150, 150, 100, 50, 80],
+      // Raised meanwhile: counts at once. Lowered: nothing of the use so far.
+      [150, 1150, 120, 30, 60],
+      [150, 1150, 60, 50, 80],
+      [50, 110, 20, 0, 30],
+    ];
+    await rolledBack(async (c) => {
+      const on = await plan(c, ON);
+      const got: unknown[] = [];
+      for (const [noted, now, allowance] of cases) {
+        const id = await tenant(c, { plan: on, use: noted });
+        await open(c);
+        await override(c, id, { 'ai.tokens_month': null });
+        await open(c);
+        await use(c, id, now);
+        await open(c);
+        await override(c, id, { 'ai.tokens_month': allowance });
+        got.push([noted, now, allowance, ...(await reopened(c, id, now, 30))]);
+      }
+      expect(got).toEqual(cases);
+    });
+  });
+
+  it('stopped and open twice: each time only the use between is free', async () => {
+    await rolledBack(async (c) => {
+      const id = await tenant(c, { plan: await plan(c, ON), use: 150 });
+      await open(c);
+      for (const [now, owed] of [
+        [400, 50],
+        [700, 60],
+      ] as const) {
+        await override(c, id, { 'ai.overage': 0 });
+        await open(c);
+        await use(c, id, now);
+        await override(c, id, {});
+        expect(await reopened(c, id, now, 10)).toEqual([owed, owed + 10]);
+        await open(c);
+      }
+    });
+  });
+
+  for (const [what, trial] of [
+    ['without a card', () => ({ trialEnds: 5 * DAY, subs: [] })],
+    ['with a subscription', () => ({ subs: [{ id: `sub_t_${uuid()}`, status: 'trialing' }] })],
+  ] as [string, () => Partial<Fixture>][]) {
+    /** The tenant subscribes: it is `active` from now on. */
+    const pays = async (c: SqlRunner, id: string) => {
+      await c.query('delete from auth.subscription where reference_id = $1::uuid', [id]);
+      await subscribe(c, id, { id: subOf(id) });
+    };
+
+    it(`a trial ${what}: its use is never billed, whatever plan it had, and the allowance begins with the paid use`, async () => {
+      await rolledBack(async (c) => {
+        const [on, off] = [await plan(c, ON), await plan(c, {})];
+        for (const first of [on, off]) {
+          const id = await tenant(c, { plan: first, use: 900, ...trial() });
+          await open(c);
+          expect(await stored(c, id)).toMatchObject([{ allowance: null, owed: 0 }]);
+          await use(c, id, 950);
+          await open(c);
+          expect(await due(c, [id])).toEqual([]);
+          await setPlan(c, id, on);
+          await pays(c, id);
+          expect(await reopened(c, id, 950, 100)).toEqual([0, 0]);
+          await use(c, id, 1070);
+          expect(await only(c, id)).toMatchObject([{ owed: 20, used: 1070, live: true }]);
+        }
+      });
+    });
+
+    it(`a trial ${what} that ended before its first pass of the month, or that no pass saw`, async () => {
+      await rolledBack(async (c) => {
+        const on = await plan(c, ON);
+        const seen = await tenant(c, { plan: on, use: 900, ...trial() });
+        await open(c);
+        await monthEnds(c, seen);
+        const unseen = await tenant(c, { plan: on, ...trial() });
+        for (const id of [seen, unseen]) {
+          await use(c, id, 300);
+          await c.query(
+            `update auth.subscription set status = 'active' where reference_id = $1::uuid`,
+            [id],
+          );
+          if (what === 'without a card') await pays(c, id);
+          expect(await reopened(c, id, 300, 130)).toEqual([0, 30]);
+        }
+        // Nothing of the month of the trial either.
+        expect(await due(c, [seen])).toMatchObject([{ month: await monthOf(c), owed: 30 }]);
+      });
+    });
+  }
+
+  it('stopped at the end of a month: the use of the new month is free until it opens again', async () => {
+    await rolledBack(async (c) => {
+      const id = await tenant(c, { plan: await plan(c, ON), use: 150 });
+      await open(c);
+      await override(c, id, { 'ai.overage': 0 });
+      await open(c);
+      await monthEnds(c, id);
+      await use(c, id, 400);
+      await open(c);
+      await override(c, id, {});
+      expect(await reopened(c, id, 400, 130)).toEqual([0, 30]);
+      expect(await due(c, [id])).toMatchObject([
+        { month: await monthOf(c, 1), owed: 50 },
+        { month: await monthOf(c), owed: 30 },
+      ]);
+    });
+  });
+
+  it('past_due and restricted change nothing: the use goes on counting', async () => {
+    await rolledBack(async (c) => {
+      const key = await plan(c, ON);
+      const ids = [
+        await tenant(c, { plan: key, use: 150, pastDue: -2 * DAY }),
+        await tenant(c, { plan: key, use: 150, pastDue: -20 * DAY }),
+      ];
+      await open(c);
+      for (const id of ids) await use(c, id, 190);
+      await open(c);
+      for (const id of ids) {
+        expect(await stored(c, id)).toMatchObject([{ allowance: 100, owed: 90 }]);
+        await c.query(
+          'update platform.tenant_billing set past_due_since = null where tenant_id = $1::uuid',
+          [id],
+        );
+      }
+      await open(c);
+      expect((await due(c, ids)).map((r) => r.owed)).toEqual([90, 90]);
+    });
+  });
+});
+
+describe('meter_claim: the limits in force at the claim decide (0670)', () => {
+  it('never above what they allow now, though the row notes another allowance; the previous month by its own', async () => {
+    await rolledBack(async (c) => {
+      const [on, large, off] = [
+        await plan(c, ON),
+        await plan(c, { ...ON, 'ai.tokens_month': 1000 }),
+        await plan(c, {}),
+      ];
+      const month = await monthOf(c);
+      type Change = (id: string) => Promise<unknown>;
+      // Noted: 150 used, 50 owed. Now 700 are used and `meter_due` said 600.
+      const cases: [string, Change, number | null][] = [
+        ['nothing changed', async () => {}, 600],
+        ['raised above the use', (id) => override(c, id, { 'ai.tokens_month': 1000 }), null],
+        ['a larger plan', (id) => setPlan(c, id, large), null],
+        ['raised to below the use', (id) => override(c, id, { 'ai.tokens_month': 680 }), 20],
+        ['lowered', (id) => override(c, id, { 'ai.tokens_month': 10 }), 600],
+        ['overage off', (id) => override(c, id, { 'ai.overage': 0 }), 50],
+        ['a plan without', (id) => setPlan(c, id, off), 50],
+        [
+          'a trial',
+          (id) =>
+            c.query(
+              `update auth.subscription set status = 'trialing', trial_end = now() + interval '1 day'
+                where reference_id = $1::uuid`,
+              [id],
+            ),
+          50,
+        ],
+        [
+          'restricted',
+          (id) =>
+            c.query(
+              `update platform.tenant_billing set past_due_since = now() - interval '20 days'
+                where tenant_id = $1::uuid`,
+              [id],
+            ),
+          600,
+        ],
+      ];
+      const got: [string, unknown][] = [];
+      for (const [name, change] of cases) {
+        const id = await tenant(c, { plan: on, use: 150 });
+        await open(c);
+        await use(c, id, 700);
+        await change(id);
+        const answer = await claim(c, id, month, 600);
+        got.push([name, answer?.pending]);
+        // The claim stored what it answered, and nothing else.
+        expect(await stored(c, id)).toMatchObject([
+          { allowance: 100, owed: 50, reported: 0, pending: answer?.pending ?? null },
+        ]);
+      }
+      expect(got).toEqual(cases.map(([name, , pending]) => [name, pending]));
+
+      const ended = await tenant(c, { plan: on, use: 700 });
+      await open(c);
+      await monthEnds(c, ended);
+      await override(c, ended, { 'ai.tokens_month': 1000 });
+      expect(await claim(c, ended, await monthOf(c, 1), 600)).toMatchObject({ pending: 600 });
+    });
+  });
+
+  it('a stopped row: up to what it owed, less when the limits are back with a raised allowance; exempt use never', async () => {
+    await rolledBack(async (c) => {
+      const month = await monthOf(c);
+      const key = await plan(c, ON);
+      const t = async (limits: Limits) => {
+        const id = await tenant(c, { plan: key, use: 150 });
+        await open(c);
+        await override(c, id, { 'ai.overage': 0 });
+        await open(c);
+        await use(c, id, 900);
+        await override(c, id, limits);
+        return id;
+      };
+      expect(await claim(c, await t({ 'ai.overage': 0 }), month, 800)).toMatchObject({
+        pending: 50,
+      });
+      expect(await claim(c, await t({}), month, 800)).toMatchObject({ pending: 50 });
+      expect(await claim(c, await t({ 'ai.tokens_month': 130 }), month, 800)).toMatchObject({
+        pending: 20,
+      });
+      const again = await t({});
+      await open(c);
+      await use(c, again, 910);
+      expect(await claim(c, again, month, 800)).toMatchObject({ pending: 60 });
+    });
   });
 });
 
@@ -784,12 +1030,13 @@ describe('meter_claim, meter_reported and meter_item_noted (0670)', () => {
 
   it('the first total stays while it is pending, also against a larger or a smaller one; at or below reported nothing is claimed', async () => {
     await rolledBack(async (c) => {
-      const id = await tenant(c, { plan: await plan(c, ON), use: 150 });
+      const id = await tenant(c, { plan: await plan(c, ON), use: 190 });
       const month = await monthOf(c);
       await open(c);
-      const nothing = { reported: 0, pending: null, customer_id: null, stale: false };
+      const none = { stale: false, other_customer: false };
+      const nothing = { reported: 0, pending: null, customer_id: null, ...none };
       expect(await claim(c, id, month, 0)).toEqual(nothing);
-      const first = { reported: 0, pending: 50, customer_id: 'cus_1', stale: false };
+      const first = { reported: 0, pending: 50, customer_id: 'cus_1', ...none };
       expect(await claim(c, id, month, 50)).toEqual(first);
       expect(await claim(c, id, month, 90, 'cus_2')).toEqual(first);
       expect(await claim(c, id, month, 10, 'cus_2')).toEqual(first);
@@ -800,6 +1047,7 @@ describe('meter_claim, meter_reported and meter_item_noted (0670)', () => {
         pending: 90,
         customer_id: 'cus_2',
         stale: false,
+        other_customer: true,
       });
     });
   });
@@ -824,7 +1072,7 @@ describe('meter_claim, meter_reported and meter_item_noted (0670)', () => {
 
   it('stale: pending for 23 hours or more, never before', async () => {
     await rolledBack(async (c) => {
-      const id = await tenant(c, { plan: await plan(c, ON), use: 150 });
+      const id = await tenant(c, { plan: await plan(c, ON), use: 160 });
       const month = await monthOf(c);
       await open(c);
       await claim(c, id, month, 50);
@@ -844,20 +1092,19 @@ describe('meter_claim, meter_reported and meter_item_noted (0670)', () => {
     });
   });
 
-  it('INVALID_METER: an unknown metric, a month that is not the first of the running or the previous one, a negative total, no customer', async () => {
+  it('INVALID_METER: an unknown metric, a month that is no first day or still to come, a negative total, no customer', async () => {
     const months = await withConn('migrator', 'platform', async (c) => ({
       now: await monthOf(c),
       next: await monthOf(c, -1),
-      old: await monthOf(c, 2),
     }));
-    const { now, next, old } = months;
+    const { now, next } = months;
     type Args = [string | null, number | null, string | null, string | null];
     const cases: Record<string, Args> = {
       metric: [now, 5, 'cus', 'ai_calls'],
       noMetric: [now, 5, 'cus', null],
       secondDay: [`${now.slice(0, 8)}02`, 5, 'cus', 'ai_tokens'],
       nextMonth: [next, 5, 'cus', 'ai_tokens'],
-      oldMonth: [old, 5, 'cus', 'ai_tokens'],
+      secondDayOfAnOldMonth: ['2020-01-02', 5, 'cus', 'ai_tokens'],
       noMonth: [null, 5, 'cus', 'ai_tokens'],
       negative: [now, -1, 'cus', 'ai_tokens'],
       noTotal: [now, null, 'cus', 'ai_tokens'],
@@ -870,6 +1117,68 @@ describe('meter_claim, meter_reported and meter_item_noted (0670)', () => {
       );
       expect(await failureOf(call), name).toBe('INVALID_METER');
     }
+  });
+
+  it('a month before the previous one, listed just before the month ended: no answer, its row stays as it is', async () => {
+    await rolledBack(async (c) => {
+      const id = await tenant(c, { plan: await plan(c, ON), use: 150 });
+      await open(c);
+      await monthEnds(c, id);
+      const was = await stored(c, id);
+      const previous = await monthOf(c, 1);
+      expect(await claim(c, id, previous, 50)).toMatchObject({ pending: 50 });
+      await monthEnds(c, id);
+      expect(await claim(c, id, await monthOf(c, 2), 50)).toBeNull();
+      expect(await stored(c, id)).toEqual([{ ...was[0], month: await monthOf(c, 2), pending: 50 }]);
+      expect(await claim(c, uuid(), '2020-01-01', 5)).toBeNull();
+    });
+  });
+
+  it('knows whether all of reported went to the customer of the pending total', async () => {
+    await rolledBack(async (c) => {
+      const id = await tenant(c, { plan: await plan(c, ON), use: 900 });
+      const month = await monthOf(c);
+      await open(c);
+      const next = async (total: number, customer: string) => {
+        const answer = await claim(c, id, month, total, customer);
+        expect(answer).toMatchObject({ pending: total, customer_id: customer });
+        await reported(c, id, month, total);
+        return answer?.other_customer;
+      };
+      // Nothing was reported yet; then all of it to one; then a part to another.
+      expect(await next(50, 'cus_1')).toBe(false);
+      expect(await next(100, 'cus_1')).toBe(false);
+      expect(await next(150, 'cus_2')).toBe(true);
+      // Both have a part now: neither one's sum tells.
+      expect(await next(200, 'cus_2')).toBe(true);
+      expect(await next(250, 'cus_1')).toBe(true);
+    });
+  });
+
+  it('a total set by hand: that of the pending customer when one is pending, else of nobody known', async () => {
+    await rolledBack(async (c) => {
+      const key = await plan(c, ON);
+      const [id, bare] = [
+        await tenant(c, { plan: key, use: 900 }),
+        await tenant(c, { plan: key, use: 900 }),
+      ];
+      const month = await monthOf(c);
+      await open(c);
+      // Stripe's sum lay between `reported` and the pending total (docs/RUNBOOK.md).
+      await claim(c, id, month, 100, 'cus_1');
+      await reported(c, id, month, 70);
+      expect(await claim(c, id, month, 100, 'cus_1')).toMatchObject({
+        reported: 70,
+        pending: 100,
+        other_customer: false,
+      });
+      // After a restore, without a pending total: known only where the row knew it.
+      await reported(c, id, month, 100);
+      await reported(c, id, month, 120);
+      expect(await claim(c, id, month, 130, 'cus_1')).toMatchObject({ other_customer: false });
+      await reported(c, bare, month, 70);
+      expect(await claim(c, bare, month, 100, 'cus_1')).toMatchObject({ other_customer: true });
+    });
   });
 
   it('meter_reported never lowers, clears a pending total at or below it and leaves one above it', async () => {
@@ -972,11 +1281,12 @@ async function committed(count: number, fn: (t: Committed) => Promise<void>): Pr
 
 /**
  * Runs `first` in an open transaction of one connection, starts `second` on another, waits until
- * that one waits for a lock, commits the first and gives both answers.
+ * that one waits for a lock, does `meanwhile`, commits the first and gives both answers.
  */
 async function overlapping<A, B>(
   first: (c: SqlRunner) => Promise<A>,
   second: (c: SqlRunner) => Promise<B>,
+  meanwhile: () => Promise<unknown> = async () => {},
 ): Promise<[A, B]> {
   return withConn('client', 'platform', (one) =>
     withConn('client', 'platform', async (two) => {
@@ -986,6 +1296,7 @@ async function overlapping<A, B>(
       const running = second(two);
       try {
         await waitsForLock(pid);
+        await meanwhile();
       } finally {
         await one.query('commit');
       }
@@ -997,14 +1308,23 @@ async function overlapping<A, B>(
 describe('two connections (0670)', () => {
   it('two claims at once with different totals and customers get the same answer', async () => {
     await committed(1, async ({ ids: [id = ''], month }) => {
-      const answer = { reported: 0, pending: 50, customer_id: 'cus_a', stale: false };
+      const answer = {
+        reported: 0,
+        pending: 50,
+        customer_id: 'cus_a',
+        stale: false,
+        other_customer: false,
+      };
       const both = await overlapping(
         (c) => claim(c, id, month, 50, 'cus_a'),
         (c) => claim(c, id, month, 75, 'cus_b'),
       );
       expect(both).toEqual([answer, answer]);
       // The same with many at once and no order given.
-      await withConn('migrator', 'platform', (c) => reported(c, id, month, 50));
+      await withConn('migrator', 'platform', async (c) => {
+        await reported(c, id, month, 50);
+        await use(c, id, 190);
+      });
       const many = await Promise.all(
         [60, 61, 62, 63, 64, 65].map((total) =>
           withConn('client', 'platform', (c) => claim(c, id, month, total, `cus_${total}`)),
@@ -1018,23 +1338,42 @@ describe('two connections (0670)', () => {
   it('a claim that waits for meter_reported starts from what it stored', async () => {
     await committed(1, async ({ ids: [id = ''], month }) => {
       await withConn('client', 'platform', (c) => claim(c, id, month, 50));
+      await withConn('migrator', 'platform', (c) => use(c, id, 180));
       const [, answer] = await overlapping(
         (c) => reported(c, id, month, 50),
         (c) => claim(c, id, month, 80, 'cus_b'),
       );
-      expect(answer).toEqual({ reported: 50, pending: 80, customer_id: 'cus_b', stale: false });
+      expect(answer).toEqual({
+        reported: 50,
+        pending: 80,
+        customer_id: 'cus_b',
+        stale: false,
+        other_customer: true,
+      });
+    });
+  });
+
+  it('a claim that waits for the row is decided by an allowance raised meanwhile', async () => {
+    await committed(1, async ({ ids: [id = ''], plan: key, month }) => {
+      const [, answer] = await overlapping(
+        (c) => itemNoted(c, id, month, `${subOf(id)}:${key}`),
+        (c) => claim(c, id, month, 50),
+        () => withConn('migrator', 'platform', (c) => override(c, id, { 'ai.tokens_month': 130 })),
+      );
+      expect(answer).toMatchObject({ reported: 0, pending: 20 });
     });
   });
 
   it('meter_open waits for a claim that holds the row and leaves its pending total', async () => {
     await committed(1, async ({ ids: [id = ''], month }) => {
-      await withConn('migrator', 'platform', (c) => use(c, id, 190));
       // `meter_open` acts on every tenant: its transaction is rolled back.
       const [, row] = await withConn('client', 'platform', (one) =>
         withConn('migrator', 'platform', async (two) => {
           const pid = await pidOf(two);
           await one.query('begin');
           const claimed = await claim(one, id, month, 50, 'cus_a');
+          // Only now: another file's `meter_open` must not note it before the row is held.
+          await withConn('migrator', 'platform', (c) => use(c, id, 190));
           await two.query('begin');
           const running = open(two);
           try {
@@ -1168,7 +1507,13 @@ describe('through platformApi() (0670)', () => {
       expect(await mine(null)).toEqual([row(a), row(b)]);
       expect(await mine(a)).toEqual([row(b)]);
       await pa.meter_item_noted(a, 'ai_tokens', month, `${subOf(a)}:${key}`);
-      const pending = { reported: 0, pending: 50, customerId: `cus_${a}`, stale: false };
+      const pending = {
+        reported: 0,
+        pending: 50,
+        customerId: `cus_${a}`,
+        stale: false,
+        otherCustomer: false,
+      };
       expect(await pa.meter_claim(a, 'ai_tokens', month, 50, `cus_${a}`)).toEqual(pending);
       expect(await pa.meter_claim(a, 'ai_tokens', month, 99, 'cus_other')).toEqual(pending);
       expect((await mine())[0]).toEqual({ ...row(a), pending: 50, itemKnown: true });
@@ -1178,12 +1523,14 @@ describe('through platformApi() (0670)', () => {
         pending: null,
         customerId: null,
         stale: false,
+        otherCustomer: false,
       });
       expect((await mine()).map((r) => r.tenantId)).toEqual([b]);
       expect(await pa.meter_claim(uuid(), 'ai_tokens', month, 50, 'cus')).toBeNull();
       expect(await code(pa.meter_due(-1))).toBe('INVALID_LIMIT');
       expect(await pa.meter_due(0)).toEqual([]);
-      expect(await code(pa.meter_claim(a, 'ai_tokens', '2020-01-01', 5, 'cus'))).toBe(
+      expect(await pa.meter_claim(a, 'ai_tokens', '2020-01-01', 5, 'cus')).toBeNull();
+      expect(await code(pa.meter_claim(a, 'ai_tokens', '2020-01-02', 5, 'cus'))).toBe(
         'INVALID_METER',
       );
     });
@@ -1191,6 +1538,17 @@ describe('through platformApi() (0670)', () => {
 });
 
 describe('0670 grants and settings', () => {
+  it('the helper of the limits is executable by no app role', async () => {
+    const [row] = await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `select has_function_privilege('erp_client', p.oid, 'EXECUTE') as client,
+                has_function_privilege('erp_admin', p.oid, 'EXECUTE') as admin
+           from pg_proc p where p.oid = 'platform.meter_allowance(jsonb)'::regprocedure`,
+      ),
+    );
+    expect(row).toEqual({ client: false, admin: false });
+  });
+
   it('every function is security definer with pg_temp last, executable by the two app roles only; the table by no client', async () => {
     const names = ['meter_claim', 'meter_due', 'meter_item_noted', 'meter_open', 'meter_reported'];
     const rows = await withConn('migrator', 'platform', (c) =>

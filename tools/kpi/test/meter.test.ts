@@ -11,9 +11,12 @@ import { localDbEnv } from '../../../packages/db/src/env.ts';
 import type { PlatformApi } from '../../../packages/db/src/index.ts';
 import { readKpi, record } from '../lib.mjs';
 import {
+  CHANGES,
   CRASHES,
+  changeAllowances,
   countUnits,
   DATABASE,
+  dueIds,
   eventOf,
   expectedOf,
   GROWTH_RUNS,
@@ -26,6 +29,8 @@ import {
   PAGE,
   RUNS,
   randomOf,
+  reaches,
+  seenBy,
 } from '../meter.mjs';
 import { designOrder } from '../meter-worker.ts';
 
@@ -38,6 +43,9 @@ interface Tenant {
   kind: string;
   allowance: number;
   use: Record<string, number>;
+  current?: number;
+  change?: string;
+  seen?: Record<string, { use: number; allowance: number }[]>;
 }
 interface Event {
   identifier: string;
@@ -48,15 +56,33 @@ interface Event {
 
 /** A run that passes: each tenant's use beyond the allowance in two events a month. */
 function passingRun() {
+  const wanted = (change: 'raised' | 'lowered') =>
+    Object.values(CHANGES).reduce((n, c) => n + c[change], 0);
   const tenants: Tenant[] = Object.entries(KINDS).flatMap(([kind, n]) =>
-    Array.from({ length: n }, (_, i) => ({
-      tenantId: `${kind}-${i}`,
-      customerId: `cus_${kind}_${i}`,
-      kind,
-      allowance: 100,
-      use: { [MONTH]: 150, ...(kind === 'previous' ? { [PREVIOUS]: 130 } : {}) },
-    })),
+    Array.from(
+      { length: n },
+      (_, i): Tenant => ({
+        tenantId: `${kind}-${i}`,
+        customerId: `cus_${kind}_${i}`,
+        kind,
+        allowance: 100,
+        use: { [MONTH]: 150, ...(kind === 'previous' ? { [PREVIOUS]: 130 } : {}) },
+      }),
+    ),
   );
+  // The last of "over": some got a raised allowance after 30 were reported, some a lowered one.
+  const over = tenants.filter((t) => t.kind === 'over').reverse();
+  for (const [i, t] of over.slice(0, wanted('raised') + wanted('lowered')).entries()) {
+    const raised = i < wanted('raised');
+    t.change = raised ? 'raised' : 'lowered';
+    t.current = raised ? 500 : 60;
+    t.seen = {
+      [MONTH]: [
+        { use: 130, allowance: 100 },
+        { use: 150, allowance: t.current },
+      ],
+    };
+  }
   const events: Event[] = [];
   const reported: {
     tenantId: string;
@@ -84,6 +110,8 @@ function passingRun() {
     const processes = doubles.includes(i + 1) ? 2 : 1;
     return {
       grew: i < GROWTH_RUNS ? tenants.length : 0,
+      changed: i + 1 in CHANGES ? 20 : 0,
+      midPass: CHANGES[(i + 1) as keyof typeof CHANGES]?.midPass ?? false,
       processes,
       killed,
       ended: !killed,
@@ -148,6 +176,28 @@ describe('the judge', () => {
       eventAt(run, 'over-3').value += 1;
     });
     expect(value).toEqual({ off: 1, twice: 1, stray: 0 });
+  });
+
+  it('expects what was beyond a raised allowance before the raise, and all that is beyond a lowered one', () => {
+    const { tenants } = passingRun();
+    const of = (change: string) => tenants.find((t) => t.change === change) as Tenant;
+    expect(expectedOf(of('raised'), MONTH)).toBe(30);
+    expect(expectedOf(of('lowered'), MONTH)).toBe(90);
+  });
+
+  it('use billed although it is inside a raised allowance; a lowered allowance that is not followed', () => {
+    for (const [change, by] of [
+      ['raised', 20],
+      ['lowered', -20],
+    ] as const) {
+      const { value } = missed((run) => {
+        const { tenantId } = run.tenants.find((t) => t.change === change) as Tenant;
+        eventAt(run, tenantId).value += by;
+        const row = run.reported.find((r) => r.tenantId === tenantId);
+        if (row) row.reported += by;
+      });
+      expect(value).toMatchObject({ off: 1, twice: Math.max(by, 0) });
+    }
   });
 
   it('one unit too few in the previous month only', () => {
@@ -308,6 +358,17 @@ describe('a run that is too small is refused', () => {
     }).toThrow(/2 runs of two processes/);
   });
 
+  it('without changed allowances, or with none changed in the middle of a pass', () => {
+    for (const change of ['raised', 'lowered']) {
+      refused((run) => {
+        delete run.tenants.find((t) => t.change === change)?.change;
+      }).toThrow(`19 tenants with a ${change} allowance, fewer than 20`);
+    }
+    refused((run) => {
+      for (const r of run.runs) if (r.midPass) Object.assign(r, { changed: 0 });
+    }).toThrow(/in the middle of a pass/);
+  });
+
   it('with a crash or a growth among the last three runs', () => {
     refused((run) => {
       Object.assign(run.runs[18] as object, { killed: true, ended: false });
@@ -386,6 +447,58 @@ describe('the pieces of the run', () => {
     ]);
   });
 
+  it('a run reaches every tenant, or those up to its kill, from where the killed run before stood', () => {
+    const at = (point: string) => ({ point, tenantId: 'c' });
+    const reached = (...args: [object?, object?]) =>
+      ['a', 'b', 'c', 'd'].filter((id) => reaches(id, ...args)).join('');
+    expect(reached()).toBe('abcd');
+    for (const point of ['claim', 'store', 'middle', 'between']) {
+      expect(reached(at(point)), point).toBe('abc');
+    }
+    expect(reached(at('send'))).toBe('ab');
+    for (const point of ['claim', 'store', 'send']) {
+      expect(reached(undefined, at(point)), point).toBe('cd');
+    }
+    for (const point of ['middle', 'between']) {
+      expect(reached(undefined, at(point)), point).toBe('d');
+    }
+  });
+
+  it('a pass has the tenants over their allowance with more than was seen before', () => {
+    const tenants = passingRun().tenants.filter((t) => !t.change);
+    const [first, second] = tenants as [Tenant, Tenant];
+    const all = dueIds(tenants, MONTH);
+    expect(all).toHaveLength(60);
+    seenBy([first, second], MONTH);
+    first.use[MONTH] = 151;
+    expect(dueIds(tenants, MONTH)).toEqual(all.filter((id) => id !== second.tenantId));
+    first.current = 101;
+    expect(dueIds(tenants, MONTH)).toHaveLength(58);
+    expect(first.seen).toEqual({ [MONTH]: [{ use: 150, allowance: 100 }] });
+  });
+
+  it('changes the allowance of tenants above the given one, each once: raised holds all use, lowered is smaller', () => {
+    const { tenants } = passingRun();
+    for (const t of tenants)
+      for (const key of ['change', 'current', 'seen'] as const) delete t[key];
+    const change = () =>
+      changeAllowances(tenants, MONTH, { raised: 3, lowered: 2 }, randomOf(1), 'over-3');
+    change();
+    change();
+    const changed = tenants.filter((t) => t.change);
+    expect(changed.map((t) => t.change).sort()).toEqual([
+      ...Array(4).fill('lowered'),
+      ...Array(6).fill('raised'),
+    ]);
+    for (const t of changed) {
+      expect(t.tenantId > 'over-3' && t.kind).toMatch(/^(over|previous)$/);
+      const allowance = t.current as number;
+      if (t.change === 'raised') expect(allowance).toBeGreaterThan(t.use[MONTH] as number);
+      else expect(allowance).toBeLessThan(t.allowance);
+      expect(allowance).toBeGreaterThan(0);
+    }
+  });
+
   it('one seed gives the same numbers, within their bounds', () => {
     const draw = (seed: number) => {
       const random = randomOf(seed);
@@ -427,7 +540,13 @@ describe('the pieces of the run', () => {
     } as unknown as PlatformApi);
     await platform.meter_due(30);
     const claim = await platform.meter_claim('t', 'ai_tokens', '2026-12-01', 70, 'cus');
-    expect(claim).toEqual({ reported: 40, pending: 70, customerId: 'cus', stale: false });
+    expect(claim).toEqual({
+      reported: 40,
+      pending: 70,
+      customerId: 'cus',
+      stale: false,
+      otherCustomer: false,
+    });
     const none = await platform.meter_claim('t', 'ai_tokens', '2026-12-01', 40, 'cus');
     expect(none?.pending).toBeNull();
     expect(meter_claim).not.toHaveBeenCalled();
