@@ -523,3 +523,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 10:11 UTC: pull request 202 = bundle 8 (TAB1, T13B, T11F) on 42dad6d6b; Fable: the joins of TAB1 and T13B may land, T11F's join being read. Main 42dad6d6b green.
 - 2026-12-24 10:20 UTC: bundle 8 (202): all three joins reviewed on Fable (may land); K1 0 leaks of 3,614, K2 22,533 of 22,533, tests by file green (kpi:k1 355 s of 240 on this container); waits for GitHub.
 - 2026-12-24 10:32 UTC: 202 red in one file, a true join: api-keys/leak.test.ts expected the old streamed export; repaired (reads the operation's file, its answers and link), pushed.
+- 2026-12-24 10:34 UTC: 0.80 READ AT 10:33: TUI01, TUI02, TUI04, TUI10 told to stop; 196 left the lane; only 202 may still land if its running check is green.
