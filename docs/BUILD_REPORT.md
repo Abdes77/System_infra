@@ -52,6 +52,7 @@ Verdicts are exactly those of `autobuild/kpi.json`. Rerun all seven measured KPI
 | --- | --- | --- | --- | --- | --- |
 | K1 | Tenant isolation leaks | 0 leaks over >= 40 cases | 0 leaks: 343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35 (the extras added a table and procedures) | pass | `pnpm kpi:k1` (and `pnpm kpi:k1:selftest` to see it go red on three planted leaks) |
 | K2 | Permission correctness | 100% of >= 500 cases | 100%: 737 of 737 matrix cases pass, 0 fail | pass | `pnpm kpi:k2` |
+| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | track T11F, 23 December 2026: list p95 63.9 ms, grouped total 1264.6 ms (2,000,000 records, split layout); the same machine reads a median grouped total of 1244.5 ms for the base `6befe96fa` against 906.5 ms for the branch (3 rounds, not worse), so the miss is this machine's, not the track's (`docs/acceptance/k3-vs-base.json`) | missed | `pnpm kpi:k3` |
 | K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | TK3 closing, merged main (7159fa5e, with T02B split layout and T07C): list p95 39.7 ms (met); grouped total 612.8 ms (met); 5 official runs in a row on a ready index (3003 of 3003 fields), totals 612.8, 598.5, 600.2, 603.9, 599.5 ms, median 600.2 ms; on main a10c716 before T07C: 596.9, 593.1, 590.4, 594.7, 591.7 ms; 2,000,000 records in the split layout, page 50, with the read condition; main without TK3's additions 668.3 to 698.8 ms (`autobuild/archive/TK3/reports/closing-k3.md`). Before the merge, TK3S03: 653.2, 641.5, 662.4, 681.7, 645.3 ms; repair TK3S02 (noise: the two scan-bound grouped statements sat at about 950 ms against the 1,000 ms target) | pass | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
 | K4 | Failed requests during an upgrade | 0 failed of >= 5000 | 0 failed of 5104 requests (60/s over 85 s; build A 616, build B 4488; latency p50 44 ms, p95 1865 ms); the old browser session kept working after the switch; migration under load, A drained 128 open requests in 1453 ms; jobs: 1531 events counted, 0 lost, 0 run twice, queue empty after 2 s (the reading of step TK4S06 of track TK4) | pass | `pnpm kpi:k4` (runs `pnpm rehearse:upgrade`) |
 | K5 | Signup to usable workspace | signup <= 60 s, provisioning <= 5 s | signup 3.42 s end to end, provisioning 0.72 s (mock payment, `e2e/signup.spec.ts`); slower than at the core acceptance (2.99 s, 0.66 s), still within target | pass | `pnpm kpi:k5` |
@@ -91,17 +92,21 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | test:split | `pnpm test:split` | fail | 960.1 | track T12G (2026-12-22): timed out at the 960 s limit; run to its end it took 1,468 s and exited 1 with 10 failures in 6 files, nine of them the same on main b72034c57; with the keeper of main (chain B); the limit was not raised |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | the AI measurement of track T13C (reading of `docs/acceptance/suites.json` of 2026-12-22; row added by T12G) |
 | test:split | `pnpm test:split` | pass | 93.9 | the test suite with platform, tenant and one tenant in three databases (R30) |
+| kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | reading of `docs/acceptance/suites.json` of 22 December 2026, another track's suite (row added by TS9B) |
+| test:rollups | `pnpm test:rollups` | pass | 105.9 | track TS9B: stored totals in both record layouts |
 | test:legacy | `pnpm test:legacy` | pass | 135.2 | the record, permission-contract and isolation tests in the old records layout (T02B; reading of `docs/acceptance/suites.json`; row added at the TK3 closing merge, where `pnpm test:legacy` again passed 3719 of 3719) |
+| test:legacy | `pnpm test:legacy` | fail | 250 | track TS9B (TS9BS18): stopped at its limit of 250 s in `pnpm accept:run`; run to its end it exits 0 after 321 s and 306 s (finding TS9B-13-2) |
 | test:replica | `pnpm test:replica` | pass | 22.5 | the reporting copy on a real local hot standby, KR1 (track TS9A; reading of `docs/acceptance/suites.json` of 23 December 2026) |
 | records:slow | `ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts` | pass | 73.1 | KS3, the guard's timing and the index fill at volume (T02B; reading of `docs/acceptance/suites.json`, row added at the TK3 closing merge) |
 | rehearse:split | `pnpm rehearse:split` | pass | 277.8 | KS1, the split of the records layout under load in the upgrade rehearsal (T02B; reading of `docs/acceptance/suites.json`, row added at the TK3 closing merge) |
 | check:selftest | `pnpm check:selftest` | pass | 7 | every check goes red on a planted fault |
 | rehearse:restore | `pnpm rehearse:restore` | pass | 7.1 | dump, restore as a copy, compare row counts, export and delete one tenant (R52) |
 | rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
-| kpi:k1 | `pnpm kpi:k1` | fail | 240 | reading of `docs/acceptance/suites.json` of 2026-12-23T12:41:19Z, the closing of TKNW2 (row added by TKNW2S10): ended by the runner's 240 s limit before it printed a reading; run directly afterwards with `--gate` it passed, 0 leaks of 2,548 cases (TKNW2-09-5; "Final build, track TKNW2") |
+| kpi:k1 | `pnpm kpi:k1` | pass | 191.2 | the reading of `docs/acceptance/suites.json` of 2026-12-23T23:22:43Z. The reading before it, of 2026-12-23T12:41:19Z at the closing of TKNW2, was ended by the runner's 240 s limit without a result; run directly afterwards it passed, 0 leaks of 2,548 cases (TKNW2-09-5) |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1 and KX2 (track T13C), the stand-in: reading of `docs/acceptance/suites.json` of 2026-12-22T06:30:20Z (main's entry, which had no row; added by TKNW2S10) |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
+| kpi:k3 | `pnpm kpi:k3` | missed | 35.1 | K3, track T11F, 23 December 2026: grouped total over its target on this machine, as for the base `6befe96fa` (see the K3 row) |
 | kpi:k3 | `pnpm kpi:k3` | pass | 32 | K3: exits 0 and records a reading (list p95 26.9 ms, grouped total 722.2 ms); both targets are met since track T01B |
 | kpi:k4 | `pnpm kpi:k4` | pass | 92.9 | K4 (upgrade rehearsal, R51): 0 failed of 5104 requests, 1531 job events, 0 lost, 0 run twice (track TK4) |
 | kpi:jobs | `pnpm kpi:jobs --gate` | pass | 312.2 | KJ1 to KJ3 (track T02A, repeated in track TK4): 0 lost and 0 twice of 2000 events with 5 kills, p95 commit to handler start 1.28 s, p95 wait 1.23 s |
@@ -116,7 +121,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:device | `pnpm kpi:device --gate` | pass | 134.2 | KI1 and KI2 (track T13A): the warm start from the device copy, warm p95 387.3 ms with warm/cold median 0.49 (targets 1,000 ms and 0.6), and `device.open` for 1,000 ids over 10 types, p95 117.6 ms (target 250 ms) |
 | kpi:offline | `pnpm kpi:offline --gate` | pass | 66.9 | KOF2, KOF4 and KOF5 (track T21C; reading of `docs/acceptance/suites.json` of 23 December 2026); no browser, KOF1 not measured |
 | kpi:jobs | `pnpm kpi:jobs --gate` | pass | 415.4 | KJ1 to KJ3 (track T02A): no job lost and no effect run twice while the worker is killed 5 times (2000 events, 4000 runs), p95 commit to handler start 1.34 s (target 3 s), p95 wait of one tenant beside another tenant's 2000 queued jobs 1.04 s (target 5 s) |
-| kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
+| kpi:k1:selftest | `pnpm kpi:k1:selftest` | fail | 570.0 | the reading of `docs/acceptance/suites.json` of 2026-12-23T23:13:26Z: two cases did not name the leak `membership`. Run directly on 24 December 2026 on main 3dc414200 with the keeper's repairs 4: exit 0, green without a leak (3,364 cases), red for each of the four and for a job without a case; 709 s on a slow container that did other work too. No new reading can be recorded: the suite's limit is 300 s, and the command takes 374 to 377 s on a quiet machine (order 205); to shorten it is a job of its own |
 | pending:none | `node tools/checks/pending.mjs --none` | pass | 0 | no contract test is left pending |
 | frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 0 | every frozen file matches its manifest and its changes have a review report |
 | e2e-gate:reviewed | `node tools/checks/e2e-gate.mjs --reviewed` | pass | 0 | every recorded browser-test exception has a review report |
@@ -167,12 +172,16 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | portal:domains | `pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts` | pass | 8.5 | T20E: one hostname in one table also under concurrency, the custom path of the portal host and its 30 s cache, `portalDomains.*` with the hosting mock's two projects, the 7-day expiry and the 48-hour deactivation of the portal path with their session removal |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1, KX2 and KX7 (track T13E; reading of `docs/acceptance/suites.json` of 22 December 2026, row added by track T09E because the report check reads every entry) |
 | webhooks | `pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts` | pass | 50.3 | T09E (KC2, KC3, KC4, a save gains no statement) |
+| portal:matrix | `pnpm test packages/permissions/test/matrix/portal.test.ts packages/config/test/portal-audience.test.ts packages/config/test/portal-resolve.test.ts packages/config/test/server/portal-access.test.ts packages/server/test/portal/access.test.ts packages/server/test/portal/records.test.ts packages/server/test/portal/writes.test.ts packages/server/test/portal/files.test.ts packages/server/test/procedures/portal-users-roles.test.ts` | pass | 16.9 | T20B: the policy of portal roles against a second model, what each audience is given, the portal procedures and the roles of portal users |
 | script-sandbox:compile | `pnpm test packages/script-sandbox/test/compile.test.ts` | pass | 3 | the script compiler: 57 cases, every refusal code and its line and column (track T19A) |
 | script-sandbox:limits | `pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts` | pass | 6.1 | run limits and the local stand-in: 53 cases (CPU, wall clock, calls, output, memory, logs, configuration) (track T19A) |
 | kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 and KL2 (track T11A; reading of `docs/acceptance/suites.json`, row added by track T14C because the report check reads every entry) |
 | logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the slow tests of the dated log tables and the switch (track T11A; reading of `docs/acceptance/suites.json`) |
 | test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the test suite with the logs flag on `v2` (track T11A; reading of `docs/acceptance/suites.json`) |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1, KX2 and KX7 of the AI evaluation (track T13C); reading of `docs/acceptance/suites.json` of 2026-12-22, row added by track TINB2 because the report check reads every entry |
+| lifecycle:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts packages/db/test/lifecycle/purge-all.slow.test.ts packages/server-admin/test/lifecycle/archive.slow.test.ts packages/server-admin/test/lifecycle/delete-all.slow.test.ts packages/server-admin/test/lifecycle/export-full.slow.test.ts` | pass | 24.4 | the slow tests of the data lifecycle (track T11F) |
+| kpi:lifecycle:kl3 | `pnpm kpi:lifecycle --only KL3 --gate` | pass | 29.5 | T11F-KL3: list speed and deletion transactions while a tenant is deleted (track T11F) |
+| kpi:lifecycle:kl4 | `pnpm kpi:lifecycle --only KL4 --gate` | pass | 150 | T11F-KL4: export slices, counts and memory (track T11F) |
 
 ## Requirements
 
@@ -1133,6 +1142,7 @@ Readings of T12AS10a (`autobuild/reports/T12AS10a.md`):
 | `test:a11y` | pass | 15 passed, 0 failed; floor raised 13 to 15 |
 | `test:split` | pass | 4495 passed, 4 skipped |
 | `frozen:reviewed`, `e2e-gate:reviewed` | pass | 52 frozen files match the manifest; 0 recorded exceptions |
+| staff-roles | fail | track T11F, 23 December 2026, as `accept:run` last measured it: 27.9 s, the race of finding T11F-17-8; run alone, 444 of 444 tests pass in 29 to 35 s, over its 30 s limit |
 | staff-roles | pass | 8 files, 186 tests: the staff matrix, gate, roles, rules, users, the two integration tests and `tools/staff/test` |
 | K1 | pass | 0 leaks in 357 cases (before: 343 cases, 0 leaks) |
 | K2 | pass | 737 of 737 matrix cases (before: 737 of 737) |
@@ -3601,7 +3611,7 @@ Acceptance suites, as recorded in `docs/acceptance/suites.json` (suites other th
 | kpi:k5 | pass |
 | kpi:k6 | pass |
 | kpi:k7 | pass |
-| kpi:k1:selftest | pass |
+| kpi:k1:selftest | fail (reading of 23 December 2026, see the first table) |
 | pending:none | pass |
 | findings:schema | pass |
 | findings:closed:S089 | pass |
@@ -6140,3 +6150,400 @@ way while it is parsed (section 6k, "Limits for a server"); and nine accepted de
 section of `autobuild/archive/TIMPR/steps/TIMPR-DETAILS.md`). At the closing, before `main` was merged: `pnpm verify`
 exit 0 in 1,210 s (63,327 tests), `pnpm test:e2e` exit 0 in 2,012 s (190 tests), K6 navigation p95 54.8 ms, shell 319.71 kB.
 
+
+## Final build, track TAB1
+
+The engine for tests with real visitors, companies or cases was built (design part 43; in code an
+"experiment"; `docs/ARCHITECTURE.md`, "Tests of everything"): the pure package `@erp/experiments`, the
+tables and functions of both homes, the moves of a test, who got which version, reading open tests, the
+record of staff looking at a tenant's test, staff procedures with an off switch, two ticks, two import
+checks and four measurements. **Nothing changes for people using the app:** there is no screen, no real
+kind of test, both gates refuse every real kind, and no page asks the engine. No file was copied.
+
+Deploy: migrations 4300 to 4303 (and later ones of this track: 4304, 4305) add tables, functions and one
+staff permission; no variable, no start-up check; the feature key experiments.core is off, so no tenant
+job runs.
+
+| Step | What | State | Commits |
+| --- | --- | --- | --- |
+| TAB1S01 | The pure package: contract, checks, draw, states | done | b7c3c295d, 0265036ff |
+| TAB1S02 | 30 stories of a test's life, against a home in memory | done | d386b5785, a8b735af1 |
+| TAB1S03 | Tables of both homes, guards | done | 9f8293cb0 |
+| TAB1S04 | Functions for the client role | done | e4372a3d2 |
+| TAB1S04b | Kinds, gates, the server entry | done | 0e9e8344d, c165d5f9b |
+| TAB1S05 | The platform home | done | c17b45ec8, 40fbeaffd |
+| TAB1S06 | The tenant home and the index row | done | 889f1746a |
+| TAB1S07 | Who got what, reading open tests | done | 13b220be8, 9dc03220f |
+| TAB1S08 | The ticks, closing a tenant's tests | done | 715c57ccf |
+| TAB1S08b | Check: no page asks the engine | done | 0341a3dcc, e89864f70 |
+| TAB1S08c | Repairs from the early review | done | a7bed21cc, b8be7dfb1 |
+| TAB1S09a | The record that staff looked | done | ad5b8edb7, 8756cc7b5 |
+| TAB1S09 | Staff procedures, permissions, off switch | done | c77c854d2, 5e7165d3b |
+| TAB1S10 | KTB1 and KTB2 | done | 8e57cf67e, 09d8a15a6 |
+| TAB1S11 | Attacks on isolation and permissions | done | d9868a399, 064940c68 |
+| TAB1S12 | KTB3 and KTB4 | done, KTB4 missed | 9813bd442, 854f2429d |
+| TAB1S12b | Repair of KTB4 | done, KTB4 missed then, met at closing without a safe margin | 527735c6d, 936058acf |
+| TAB1S13 | Acceptance and documents | this section | in the closing |
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KTB1: units that change their version; uneven splits | 0 of 1,000,000; at most 5 of 1,000 | 0; 3 of 1,000 | met |
+| KTB2: units lost, doubled or with two versions, 1,000 histories with kills | 0 | 0 | met |
+| KTB3: list and home page with open tests against without | at most 1.05 times, same statements | 1.0435 times, 208 and 208 statements | met |
+| KTB4: asking at p95 with a fresh list, 10 million units | at most 10 ms | 8.68 ms (2.65 ms with the kept list); 10.61 ms on 23 December with the same `open.ts` | met, without a safe margin |
+| K1: leaks between tenants | 0 | 0 of 3,098 cases (see below) | met |
+| K2: permission matrix | 100 % | 19,063 of 19,063 | met |
+| K4: failed requests during a release | 0 | **1 of 5,115**; 0 jobs lost or run twice | **missed**; cause outside this track (below) |
+
+All readings are of the closing run on 24 December 2026, with `main` 564ffce5f merged in. KTB4 was
+24.42 ms before the repair, 10.61 ms after it on 23 December and 8.68 ms at closing (the
+last two: one run each, full size, same code of `open.ts`): it is met now, but could miss again, so finding TAB1-F1 stays
+open as "margin". The rest of the time is spent reading and parsing the rows in `packages/db`.
+
+K4 lost one request (`proxy: A failed: read ECONNRESET`), at least 5 s before the old server was told to
+stop. Cause: the API closes a kept connection after 6 s without a request, and the rehearsal's proxy
+sets no limit of its own, so now and then it sends on a connection at the moment the server closes it
+(finding TAB1-F4). It is not T15K-F4, which concerns a stopping server. In a comparison of three runs
+each, this branch lost 0, 0 and 0 requests and `main` 0, 0 and 2, for the same cause; p95 is at `main`'s
+level (median 3,147 ms against 3,710 ms). The K4 reading stays missed until the proxy is repaired on
+`main`.
+
+The first K1 run of TAB1S13 had 1 failed case of 2,590, whose name the command does not keep; the next
+two runs of the same code had none.
+
+Open findings: TAB1-F1 (margin of KTB4), TAB1-F2 (no index for the staff-read lookup), TAB1-F3 (a test
+whose index writes all failed is not closed while its tenant lacks the feature), TAB1-F4 (K4, the
+rehearsal's proxy), TAB1-F5 (two steps of the fleet tick are over 2 s at full size; repaired in track
+TAB2, and `experiments.core` stays off until then), in `autobuild/FINDINGS.md`.
+
+Not verified: no real kind has used the engine. At closing `pnpm verify` and `pnpm test:e2e` (190
+tests) passed. A visitor and the person it becomes, noted at the very same moment, can both count. KTB4 was
+read on a warm database. Staff audit rows written before TAB1S11 keep the name, subject and key of a
+test (none exists outside software tests). No deadlock of the lock order of a start was looked for. The
+suites whose time limits TAB1S10 lowered in its first attempt were not timed again.
+
+## Final build, track T14N
+
+Track T14N built numbering per company and fiscal year: the tokens `{ENTITY}`, `{FY}` and `{FYY}` in number patterns counted
+per `legalEntity` field, the procedures `money.numbering.list` and `money.numbering.setNext` behind the key `money.numbering`
+(off, in no plan), and a lock on a company's fiscal year start once it has a fiscal counter (section "Numbering per entity and
+fiscal year (track T14N)" of `docs/ARCHITECTURE.md`). It adds no table, migration, online step or job. Nothing changes for
+people using the app until a published configuration uses the new tokens or counts a pattern per company; existing numbers and
+patterns behave as before.
+
+| Step | What | State |
+| --- | --- | --- |
+| T14NS01 | The tokens, the fiscal scope, the fill, the frozen clause | done |
+| T14NS02 | Counters, their two procedures, the fiscal-year lock, K1 cases 12 and 13, K2 cases 1 and 7 | done |
+| T14NS03 | Harden: K2 case 6, attacks on counters and scopes, cheaper K1 cases, threat model | done |
+| T14NS04 | Acceptance run | done |
+| T14NS05 | Documents | done |
+
+**Acceptance.** Full `pnpm verify` by the T14NS04 builder, outside `accept:run`: exit 0 in 1577 s (62,606 tests passed, 48
+skipped, 0 failed). `node tools/accept/run.mjs --check` exits 1 on four suites of other tracks, as it did at the start; this
+track adds no name. The start is commit 5e8f64f4d. The end readings are the T14NS04 rows of `docs/KPI_LOG.md`,
+`autobuild/kpi.json`, `docs/acceptance/suites.json` and the T14NS04 report. K3 and K6 are compared with the `T14N-start` rows
+and the room of `autobuild/archive/T14N/steps/t14n-checks.mjs` (K3 20 ms and 100 ms, K6 40 ms and 1 kB).
+
+| KPI | Start | End (T14NS04) | Verdict |
+| --- | --- | --- | --- |
+| KN1 numbers per entity | no reading (the test is new) | 68 of 68 tests passed, 0 failed, 0 skipped | 100 %; no start reading to compare with |
+| K1 isolation | 0 leaks, 2,510 cases | 0 leaks, 2528 cases, 0 failed; 225 s of 240 s | not worse |
+| K2 permissions | 13,003 of 13,003 | 13024 of 13024 | not worse |
+| K3 speed | list p95 68.2 ms, grouped total 711.4 ms | list p95 52.3 ms; total 630.6 ms | not worse |
+| K5 signup | 6.11 s, provisioning 1.3 s | signup 7.38 s; provisioning 1.34 s | target met; higher than at the start and no room is set for K5, so "not worse" is not claimed |
+| K6 feel | navigation p95 106.3 ms, shell 319.91 kB | navigation p95 73 ms; shell 319.96 kB gzip | not worse |
+| K7 saved configuration | 69 of 69 | 69 of 69 | not worse |
+| KA browser suites | no reading at the start | `test:e2e` 190 passed, 0 failed, 0 skipped (2053.9 s); `test:a11y` 29 passed, 0 failed, 0 skipped (368.3 s) | all passed; no start reading to compare with |
+
+**Frozen clauses changed** (record line in `docs/DECISIONS.md`): `docs/contracts/records.md` §3.1, §3.2 and the §6.8 bullet
+"Automatic numbers" (review `autobuild/archive/T14N/reports/T14NS01.review.md`). `tools/contract-frozen.json` is recorded again with it. No
+frozen test changed.
+
+**Reviews on Opus instead of Fable** (`autobuild/FABLE_OWED.md`): the critic of the plan and the independent review of T14NS02,
+each on Opus at high.
+
+**Screens deferred** (`autobuild/UI_DEFERRED.md`, two T14N rows, named there by the plan's old step numbers): the page
+`/settings/numbering` with the three tokens in the pattern editor; the browser test `e2e/money-numbering.spec.ts` with its
+accessibility scans.
+
+**Closing (23 December 2026)**, on the branch with T14F and main 4f3f199ba merged. The full `pnpm verify` exits 0 in 1802 s
+(72,763 tests passed, 50 skipped, 0 failed); it ran just before the last merge of main, which brought test repairs only, and
+those six files, typecheck, lint and check pass after it. `test:e2e` 190 and `test:a11y` 29 passed, 0 failed, 0 skipped.
+Readings: the `T14N-close` rows of `docs/KPI_LOG.md` and `autobuild/kpi.json`. The merge review found that the tenant's audit
+log showed the values of a raised counter to readers who may not see that counter; repaired, and the repair reviewed twice
+(`autobuild/archive/T14N/reports/merge-*.review.md`).
+
+Deploy: nothing
+
+Not verified: the suites `signin:takeover`, `signin:routes`, `signin:existing-sessions` and `signin:library-facts` have no
+recorded run here, and none on `main` either.
+
+## Final build, track TS9B
+
+Track TS9B made the record store answer `totals` from stored totals, small rows kept up to date in
+the background, when that answer is provably the one computed over the records
+(`docs/ARCHITECTURE.md`, "Stored totals in the record store"). It adds three tenant tables, the jobs
+`totals.plan`, `totals.sync` and `totals.check`, the staff procedures `totalsRollups.*`, the result
+members `computedAt` and `advice`, and the feature `totals.rollups`, off and in no plan.
+
+**What people notice.** Nothing while the key is off. With it, a figure or chart over a large record
+type answers faster and can be up to two minutes behind. Until the mock-ups are built the screen does
+not say so. After a person's own save the figure is computed live and, on a very large type, can
+answer "too slow" for that moment, as it does today. Printed files, jobs and formulas always count
+live; the chat's totals tool can answer from stored totals. The preview of a print or e-mail template
+asks for no totals. A preview of the configuration can say why a total was computed live.
+
+Deploy: migration `tenant/3200_totals_rollups.sql` (additive: three tables, three functions and the
+aggregate `tenant.totals_sum`); no new variable; nothing runs until `totals.rollups` is on for a
+tenant, except one daily read per tenant.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TS9BS01 | Tables, exact arithmetic, feature key and result members | done |
+| TS9BS02 | Which definitions stored totals may have | done |
+| TS9BS03 | Applying records, building and deleting stored totals | done |
+| TS9BS04 | Upkeep from the change log, rebuild and the daily comparison | done |
+| TS9BS05 | Answering from stored rows | done |
+| TS9BS06 | The record store answers from stored totals | done |
+| TS9BS07 | Proof: every totals case and generated queries, stored against live | done |
+| TS9BS08 | The upkeep job and the daily check | done |
+| TS9BS09 | The plan job: which stored totals a tenant keeps | done |
+| TS9BS10 | The request path and the block hook | done |
+| TS9BS11 | Staff procedures | done |
+| TS9BS12 | Stored totals end with their records | done |
+| TS9BS13 | Isolation cases and the permission matrix of part 32 | done |
+| TS9BS14 | The measuring tool, and room for the new suite | done |
+| TS9BS15 | Measured at 2,000,000 records, and tuned | done |
+| TS9BS16 | Independent review of the whole track | done |
+| TS9BS17 | Acceptance: the readings | done |
+| TS9BS18 | Acceptance: the suites and the full verify | done |
+| TS9BS19 | Documents | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TS9BS18) | exit 0 in 1567.8 s: 1,516 test files passed and 26 skipped, 58,939 tests passed and 48 skipped, 0 failed (first run). It takes longer than the 1,000 s limit of the `verify` suite |
+| `pnpm test:rollups` | pass, 105.9 s |
+| `pnpm test:e2e` | pass, 2073.1 s, 190 passed (the track added no browser test) |
+| `pnpm test:legacy` | **over its limit** of 250 s in `pnpm accept:run`; run to its end exit 0 in 321 s and 306 s (TS9B-13-2) |
+| `pnpm check:selftest` | pass, 43 s of 60 s |
+
+| Measure | Target | Reading (TS9BS17 unless said) | Verdict |
+| --- | --- | --- | --- |
+| TS9B-KT1 answer time at 2,000,000 records | p95 at most 150 ms for each of 3 questions | worst p95 44.47 ms (count by month 26.23 ms, sum by status 10.63 ms, own records by month 44.47 ms) | met |
+| TS9B-KT2 exactness | 0 differences in at least 5,000 comparisons | 0 differences in 5,243 comparisons answered from stored totals (1,297 more answered live) | met |
+| TS9B-KT3 save to inclusion | p95 at most 30 s | worst p95 16.185 s (300 saves; during a build; after a burst of 10,000) | met |
+| TS9B-KT4 build time | at most 1,200 s for each rollup | slowest 416.6 s (A 299.7 s, B 289.4 s, C 416.6 s); three at once 971.6 s (TS9BS15, no target) | met |
+| Daily check (no target) | no slice over 4 s | 26.6 s for 4 rollups, longest slice 2.8 s | no finding |
+| K1 isolation | 0 leaks | 0 leaks in 2,538 cases (TS9BS18) | met |
+| K2 permission matrix | 100 % | 13,948 of 13,948 (TS9BS18) | met |
+| K3, feature off | list p95 at most 300 ms, total at most 1,000 ms | list 42.9 ms, total 605.8 ms; against the start of the track, 3 rounds each, not worse (837.6 ms against 993.7 ms; runs of one tree differ by 100 ms or more, so no speed-up is claimed) | met |
+| K4 upgrade rehearsal | 0 failed, no job lost or run twice | 0 failed of 5,117 requests, 1,536 job events, 0 lost, 0 run twice (TS9BS18) | met |
+| K5 signup and provisioning | at most 60 s and 5 s | 7.04 s and 1.23 s; at the start of the track 6.11 s and 1.3 s | targets met; signup is 0.93 s slower than at the start, one run each, cause not looked for |
+| K6 navigation and shell | at most 150 ms and 350 kB | 64.9 ms, 319.8 kB; at the start 98.9 ms, 319.71 kB | met |
+| K7 fixtures | 100 % | 69 of 69 | met |
+
+**Reviews.** The review of tenant isolation and permissions of the whole track (TS9BS16) was done by
+an agent that did not see the work, on the stronger model that the rule of 22 December 2026 asks for
+(`autobuild/COORDINATION.md` on `main`, section 13), at high effort. The plan file names the model
+that was planned before that rule. It found no MUST. Its repairs were reviewed by a second agent,
+which repaired two of them.
+
+**Known limits.** The findings are in `autobuild/FINDINGS.md`.
+
+- TS9B-16-2: after the adoption or revert of a workspace that had no state row, a stored total can be
+  too low until the daily comparison reaches the records, or staff rebuild (`docs/RUNBOOK.md`).
+- TS9B-16-1: a long open write transaction in a database makes totals of its tenants live, never wrong.
+- TS9B-16-3: the average of a number can differ from the live one in the last digit after values with
+  13 or more decimals were changed or deleted.
+- TS9B-16-5: after a publish that changes what pages need, a tenant can keep more than 8 rollups per
+  type and 24 in all for up to 7 days.
+- TS9B-16-4 (a publish during a plan is planned at the next run), TS9B-16-6 (one rollup that fails in
+  every run holds back the others), TS9B-16-7 (a restore nobody follows with a raised epoch).
+- TS9B-13-1: the suite `kpi:k1` was over its 240 s limit in TS9BS13 and inside it in TS9BS18 (210.4 s).
+- TS9B-13-2: `test:legacy`, above.
+
+Licences: no new dependency and no copied file.
+
+Not verified:
+
+- Nothing ran on the hosted database (`docs/HUMAN_TODO.md`, TS9B-2).
+- `checkMembers` and `checkRows` on a rollup without statistics at 2,000,000 members, after the repair
+  of TS9BS16.
+- Three builds at once after that repair; many unneeded rollups at once.
+- The K5 signup difference above.
+- The slow oracle group by group in the old records layout; that the repaired unstable tests stay
+  stable; `memory-separate:` and `fresh-pending-live:` still wait on the shared horizon.
+- A filter value with a NUL character on a dimension; that a publish refuses a changed `column` of a
+  field (read, not run); the open page with stored totals in a browser.
+- The merge with the current `main`: the last full run is of the branch as it is, and K4 used an older
+  `main` as the release before.
+
+## Final build, track T20B
+
+Track T20B gives the people of a tenant's customer portal roles of their own and lets them read and write through the portal API what those roles show: `audience` on a role, the role variable `user.portalRecord`, `loadPortalAccess`, the procedures `portal.config`, `portal.records.*` and `portal.files.*`, roles of portal users in `portalUsers.invite` and `.update`, which blocks a portal may draw, and the guards of a portal write. "Portal roles and data (track T20B)" in `docs/ARCHITECTURE.md` describes the code, `docs/THREAT_MODEL.md` (PR-1 to PR-12) the risks. Readings are from the acceptance run of T20BS10a (`docs/acceptance/`, `autobuild/kpi.json`); "start" is `autobuild/kpi.json` of the parent of the plan commit (`2fb316171`).
+
+| KPI | Target | Reading (start to now) | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks; the eleven new portal procedures covered; the T20B cases; inside 240 s | 2519 to 2854 cases, 0 failed; tenant tables 105 of 105, procedures 257 of 257, jobs 54 of 54; suite 151.2 s | pass |
+| K2 | 100 %, the portal matrix included; inside 100 s | 18774 to 20985 cases, all pass; suite 52.2 s | pass |
+| K3 | not worse than on `main` b97228fc (list p95 <= 300 ms, total <= 1000 ms) | 21 rounds each: branch median grouped total 412.6 ms against 411 ms (ratio 1.004), list p95 median 25.7 ms against 25.9 ms (`docs/acceptance/k3-vs-base.json`); the KPI's own reading went from list p95 47.7 ms and total 553.3 ms to 27 ms and 420.4 ms. Two earlier 3-round runs said worse (ratios 1.117, 1.121) and could not tell the 5 % judged, a first run of 21 rounds said 1.002; all are in `docs/KPI_LOG.md` | pass |
+| K5 | not worse (signup <= 60 s, provisioning <= 5 s) | signup 6.11 s to 4.35 s; provisioning 1.3 s to 0.8 s | pass |
+| K6 | not worse (shell <= 350 kB, navigation p95 <= 150 ms) | shell 320.01 kB to 321.33 kB, of which `main` b97228fc has 321.25 kB; navigation p95 81.3 ms to 51 ms | pass |
+| K7 | not worse (100 % of fixtures) | 100 % (69 of 69) to 100 % (70 of 70) | pass |
+| KP3 | 100 % of at least 300 cases | `packages/permissions/test/matrix/portal.test.ts`: 1234 of 1234 tests pass, its guard cases included (run at the documents step); part of `pnpm kpi:k2 --gate` | pass |
+| KP5 | portal shell at most 250 kB gzip; no builder or staff file | not measured: `apps/portal` has no screen and so no bundle until the owner's mockups; its function was built by `pnpm check:deploy-build` in T20BS05c | not measured |
+| KP7 | p95 at most 300 ms (report only) | p95 256.1 ms (page 1 224.6 ms, late page 256.1 ms), the last T20BS08 row of `docs/KPI_LOG.md` (the two before read 231.9 and 243.6 ms); 2,000,000 records, one of 50 customers | pass |
+| Browser suite | 100 % pass, none skipped | `pnpm test:e2e`: 190 passed, 0 skipped, 2037.2 s | pass |
+| Accessibility | 0 serious or critical findings | 29 of 29 cases of `e2e/a11y` passed, read from the browser run; the suite `test:a11y` was not run a second time and its entry stays `main`'s | pass |
+
+The suite `portal:matrix` is in the table under "Suites". The last known state of `test:split` is `fail` (track T12G, 22 December 2026: timed out at its 960 s limit, 10 failures when run to its end); its row there is unchanged and `docs/acceptance/suites.json` holds that run (T20B-F23, closed at the closing merge of `main`). T20B did not run the suite.
+
+Suite verify: pnpm accept:run did not run it for this track; T20B's full pnpm verify: exit 0 in 1293 s, 1835 test files, code 50520b61750c
+
+**Screens deferred** (`autobuild/UI_DEFERRED.md`, rows T20B; UI_DEFERRED): the portal's pages, navigation, lists, record views, totals, forms and files; the role chips of portal users; the builder's audience choice, portal roles in the role pickers and the notes; the texts of the new refusals; the warnings of the field and role editors; the portal browser and accessibility tests.
+
+Deploy: nothing (no variable is needed to start, no start-up check, no migration). The file variables of the portal project are an owner item before a tenant shows files there (`docs/HUMAN_TODO.md`, "Portals", item 7).
+
+**Not verified:** no screen and no bundle of the portal; nothing on a hosting project or a real bucket; `pnpm test:split` on the final code; the spec's "0 extra statements for a member request of a tenant without portal roles" has no reading of its own in the track's reports; hidden and missing records were compared by statements, not by time.
+
+## Final build, track TIMPV1
+
+The interface by which the app reads from a platform a customer connected, the runner that drives it through the
+connector gate, the kit that proves any source against a made-up vendor, and Pipedrive as the first one
+(`docs/ARCHITECTURE.md`, "Reading from a connected platform (track TIMPV1)"). Nothing changes for people using the
+app: `intake.pipedrive` is off and nothing starts a read. No migration, no procedure, no job, no new screen. No file
+was copied and no dependency added.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TIMPV1S01 | Facts of Pipedrive and of the code; one list in `registry.test.ts` | done | not run, one test file and decisions |
+| TIMPV1S02 | Types, cells, waiting | done | exit 0, 1845 s |
+| TIMPV1S03 | The kit first | done | not run, its cases waited for the runner |
+| TIMPV1S04 | The runner | done | exit 0, 2363 s |
+| TIMPV1S05 | The Pipedrive fake and connector | blocked (three shared key lists were closed to it), replaced by TIMPV1S05a | exit 1, 1874 s |
+| TIMPV1S05a | The same, with the three lists | done | exit 0, 2178 s |
+| TIMPV1S06 | The Pipedrive source | done | exit 0, 2154 s |
+| TIMPV1S06b | The kit takes an object with a fixed field list (added) | done | not run, test files only |
+| TIMPV1S07a | Large and long: 25,000 rows, 100 stops (S07) | done | not run, test files only |
+| TIMPV1S08 | Harden | done, one finding open at medium | exit 0, 1816 s |
+| TIMPV1S09a | Acceptance and the live test file (S09) | done | exit 0, 1846 s |
+| TIMPV1S10a | Documents (S10) | this section | not run, documents only |
+
+Replaced steps: S05, S07, S09 and S10 by S05a, S07a, S09a and S10a, with S06b added: S05's plan closed three shared key lists to it, S07 was issued again when S06b (the kit takes a fixed field list, asked for by TIMPVG) was put before the hardening, S09 had not started when `main` had to be merged, and S10's check of files outside the track did not allow those three lists.
+
+| Command (TIMPV1S09a) | Result |
+| --- | --- |
+| `pnpm verify` | exit 0 in 1846 s: 1,612 test files (1,585 passed, 0 failed, 27 skipped), 63,014 tests (62,965 passed, 0 failed, 49 skipped) |
+| `pnpm test packages/server/test/intake/sources` | exit 0: 10 files, 713 tests |
+| `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/sources/long.slow.test.ts` | exit 0: 4 tests; 25,000 rows, 0 missing, 0 repeated |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 |
+| `pnpm kpi:k6 --gate` | exit 0: navigation p95 74.7 ms, shell 319.77 kB gzip |
+| `pnpm test:live intake-pipedrive` | exit 0, the test skipped: no token |
+| `pnpm test:e2e` | run at the track's closing, see "Closing" |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: 2,682 rows, 0 missing, 0 repeated; 18 pages, 18 stops | target met |
+| KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0 (885 requests) | target met |
+| KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 of 1 planted | target met (see "Not verified") |
+| K6 bundle | not worse than at the start | start (merge base 869ea4c4): p95 80.3 ms, shell 319.71 kB; end: 74.7 ms, 319.77 kB | limits (150 ms, 350 kB) met; as worded, the shell is 0.06 kB larger (the track adds catalog texts and a feature key; whether the difference is theirs was not measured) |
+| K1: tenant isolation | 0 leaks | 0 (2,510 cases) | target met |
+| K2: permissions | 100 % | 100 % (13,003 of 13,003) | target met |
+
+Closing (23 December 2026, on a branch that holds `main` 869ea4c4):
+
+- The first `pnpm test:e2e` failed one of 190 tests, `e2e/admin/connectors.spec.ts`: Pipedrive's operations made the
+  table of the staff page "Connectors" wider than the window, and nothing in it took the keyboard focus. Repaired on
+  the page (`apps/admin/src/routes/connectors.tsx`: long lists wrap, the table takes the focus) with unit tests, and
+  reviewed independently (`autobuild/archive/TIMPV1/reports/closing-e2e-repair.review.md`). This is the one change of
+  a screen: staff see Pipedrive in that list, with its operations on several lines.
+- After it: `pnpm verify` exit 0 in 1616 s (62,968 passed, 0 failed, 49 skipped), `pnpm test:e2e` exit 0 (190 passed),
+  `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` exit 0, `pnpm kpi:k6 --gate` exit 0 (navigation p95 49.7 ms,
+  shell 319.76 kB gzip), KIMP20 to KIMP22 unchanged.
+
+Not verified:
+
+- **No live answer of Pipedrive was ever seen.** Everything is proven against a made-up vendor built from the
+  vendor's documentation and npm package. The facts to check are `docs/HUMAN_TODO.md`, TIMPV1-4.
+- The daily budget of Pipedrive cannot be read (no header shows it), so a read cannot stop at half of it.
+- The large read used pages of 100 rows, not 500; no page near 4 MB, no token refresh and no runner work on the
+  injected clock was measured (TIMPV1S07a).
+- A token sent back split, in base64 or in `\u` escapes reaches a page (TIMPV1S08, open at medium;
+  `docs/THREAT_MODEL.md`).
+- Nothing calls `readSlice` from the app; TIMPVW does.
+
+Frozen clauses changed: none.
+
+Deploy: nothing.
+
+## Track T13B: the assistant proposes, the person confirms (track T13B)
+
+Closed on 24 December 2026 on top of track T13D (pull request 145); `main` is merged when the track is at the head of
+the lane. 14 of 14 steps done, none blocked, none skipped. Run and reports: `autobuild/archive/T13B/`. Readings of
+T13BS09's gate; "start" is the reading in `autobuild/kpi.json` when the track began:
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KX6 nothing without confirm | 0 writes before a confirm, 1 write for 2 confirms | suite `ai:actions` passes | met |
+| KX1, KX2 | 100 % on the stand-in | 31 of 31, 28 of 28 | met |
+| K1 | 0 leaks | 0 of 2,547 cases; 99 tables, 231 procedures, 50 jobs all covered | met |
+| K2 | 100 % | 13,003 of 13,003 | met |
+| K3 | p95 at most 300 ms, total at most 1,000 ms | 60.4 ms (start 65.6), total 856.9 ms (start 920.1) | met |
+| K4 | 0 failed of at least 5,000 | 0 of 5,118 | met |
+| K5 | sign-up at most 60 s, provisioning at most 5 s | 7.12 s (start 6.42), 1.46 s (start 3.36) | met |
+| K6 | navigation at most 150 ms, shell at most 350 kB | 85.1 ms (start 59.7), 320.35 kB (start 320.1) | met |
+| K7 | 100 % | 69 of 69 | met |
+| Browser suite, accessibility | 100 %; 0 serious findings | 190 passed; 29 passed | met |
+
+The independent review of propose, confirm, dismiss and the workflow start read all commits of the track (T13BS07, on
+the model `autobuild/COORDINATION.md` section 13 asks for). It found and repaired one disclosure: a proposal part
+could name a workflow of another role, or one switched off.
+
+Not met or not verified:
+
+- No live model was asked (no key here): KX1 and KX2 are measured on the stand-in.
+- The card with "Confirm" and "Dismiss" waits for the mock-ups (`autobuild/UI_DEFERRED.md`), and with it the browser
+  halves of the attack cases. Until it is built nobody can confirm a proposal in the app; `ai.actions` is in no plan.
+- Known limit, low: two confirms of one proposal while its conversation is being removed can leave two equal
+  `ai.action_confirm` audit rows. The record or run is still made once.
+- `pnpm kpi:k1` took 200 to 224 s on a clean local test database against its limit of 240 s, and passed the limit on a
+  bloated one (`vacuumdb --full --analyze` repairs it). The setup of the isolation suite was made cheaper; the limit
+  was not raised.
+- K4 failed once in the review gate of T13BS01 and passed on the repeat and in the acceptance run.
+
+## Final build, track T11F
+
+Track T11F (part 11, operations on one tenant) makes a tenant's deletion a resumable background operation that keeps the audit log and ends with a certificate, deletes closed accounts by itself after 30 days with a notice 7 days before, writes a tenant export as a downloadable file (from a Neon branch when configured), archives audit months older than 13 and drops them in the daily owner run, and adds the staff procedures and alert rules for all of it. Design: `docs/design/part-11.md` 2.9 to 2.17; what was built: `docs/ARCHITECTURE.md`, section 13 "Data lifecycle (track T11F)" and "Deleting a tenant as an operation (track T11F)"; operation: `docs/RUNBOOK.md`, "Delete a tenant (track T11F)" and the sections after it. No screen (Q11.85 is deferred, `autobuild/UI_DEFERRED.md`) and no new browser test.
+
+**Steps.** T11FS01, T11FS02a, T11FS03 to T11FS13, T11FS14a, T11FS15aa, T11FS15ab, T11FS15ac, T11FS15ba, T11FS16a and T11FS17. T11FS02, T11FS14, T11FS15a, T11FS15b and T11FS16 were replaced by rescue or split steps (`docs/DECISIONS.md`, the T11F lines).
+
+**Added.** Migrations `1130_lifecycle_ops.sql` and `1135_purge_batch.sql`; `packages/server-admin/src/lifecycle/`; `packages/db/src/archive-drop.ts` and `dropArchivedPartOn`; the Neon stand-in `tools/neon-mock`; `pnpm db:parts --retry-archive`, `pnpm rehearse:archive`, `pnpm kpi:lifecycle`; the suites `lifecycle:slow`, `kpi:lifecycle:kl3` and `kpi:lifecycle:kl4`; 15 suite timeouts lowered to make room, no cap or `minPassed` changed. The frozen clauses changed are tenancy §1.7 and §2.5, each with its record line in `docs/DECISIONS.md`.
+
+**Acceptance** (the gate of T11FS16a, readings of `docs/acceptance/suites.json`): ten suites passed under `accept:run --strict`: `test:e2e` (2,118.4 s), `check:selftest`, `rehearse:restore`, `kpi:k2`, `kpi:k4`, `frozen:reviewed`, `e2e-gate:reviewed`, `lifecycle:slow`, `kpi:lifecycle:kl3` and `kpi:lifecycle:kl4`. `staff-roles` and `kpi:k1` ran directly, every test passing, because they exceed or nearly exceed their limits of 30 and 240 s on this machine, as the base commit does; `docs/acceptance/suites.json` keeps what `accept:run` last measured (`staff-roles` `fail`). No check of that gate passed only on a second run. `kpi:k1:selftest` is `fail` (finding T11F-17-4) and `kpi:k3` is `missed`.
+
+**KPI readings** (`autobuild/kpi.json`, `docs/KPI_LOG.md`; 23 December 2026):
+
+| KPI | Start | Now | Target | Verdict |
+| --- | --- | --- | --- | --- |
+| T11F-KL3 deletion beside a large tenant | none | list p95 61.1 ms on the K3 tenant; longest deletion transaction 67.9 ms (100,000 records; 21.8 s scaled to 500,000) | list p95 <= 300 ms; no transaction over 2 s | pass |
+| T11F-KL4 export | none | longest of 9 slices 13 s; counts of 100 tables equal the database's; peak memory of a slice 65.6 MB; 2,000,000 records | slice <= 15 s; counts equal; memory <= 256 MB | pass |
+| T11F-KL5 archive drop under load | none | longest save 882 ms (worst reading on the final code; last reading 474 ms); one failed request in 11 readings on the final code | longest save during the drop <= 500 ms; 0 failed of at least 5,000 requests | missed |
+| K1 | | 0 leaks in 2,542 cases; tenant tables 96 of 96, procedures 225 of 225, jobs 49 of 49 | 0 leaks | pass |
+| K2 | | 13,003 of 13,003 | 100 % of at least 500 | pass |
+| K3 list p95 / grouped total | 59.9 ms / 553.3 ms | 63.9 ms / 1264.6 ms; median grouped total on this machine 906.5 ms for the branch against 1244.5 ms for the base `6befe96fa` (not worse) | 300 ms / 1,000 ms | missed |
+| K4 | | 0 failed of 5,114; 0 jobs lost or run twice | 0 failed of at least 5,000 | pass |
+| K5 signup / provisioning | 6.11 s / 1.3 s | 8.27 s / 4.25 s (other day and machine) | 60 s / 5 s | pass |
+| K6 navigation p95 / shell | 98.9 ms / 319.71 kB | 81.5 ms / 319.71 kB | 150 ms / 350 kB | pass |
+| K7 fixtures | 69 of 69 | 69 of 69 | 100 % | pass |
+| Browser suite | | `pnpm test:e2e`: 190 passed, 0 failed, 0 flaky, 0 skipped | all pass | pass |
+
+### Open: KL5 is missed
+
+**Target:** while an archived month is dropped, no save waits more than 500 ms, and no request of at least 5,000 fails. **Figures:** 10 of 19 readings met it since the repair of T11FS15ac, 4 of 11 on the final code, the last one 474 ms; the longest saves are up to 882 ms, with one failed request. **Cause:** the API's one thread is nearly full at 60 requests a second, 11 to 14 ms of processor per answer, outside this track (`autobuild/reports/T11FS15ac.md`). Its one repair plan is used. No acceptance suite covers KL5, so a green acceptance list says nothing about it. **Measure it** with `pnpm kpi:lifecycle --only KL5 --gate`. Findings `T11F-17-1`, `T11F-17-2` and `T11F-17-3` in `autobuild/FINDINGS.md`.
+
+### Closing: main 406ae9800 merged (23 December 2026)
+
+Beside the merge: `tenants.export`, `lifecycle.exportLink` and `lifecycle.archiveLink` write a `staff_access` row in the tenant's own log first and answer nothing without it; an export reads a Neon branch only for a database the environment names and that has a project of its own, else live; `pnpm db:parts` names each copied month it leaves because it has no URL of the database. Readings on the merged tree: K1 0 leaks in 3,043 cases (tables 106 of 106, procedures 250 of 250, jobs 54 of 54), K2 19,052 of 19,052, T11F-KL3 62.9 ms, T11F-KL4 13.1 s and 89.8 MB over 109 tables. T11F-KL5 was read once more (376 ms, 0 of 5,102 failed) and stays missed; K3 was not read again and stays missed. The table above is the state before the merge.
+
+**Not verified.** The S3 bucket and the Neon branch export ran only against local stand-ins; the live checks are `docs/HUMAN_TODO.md` items 2.T11F-1 and 12.T11F-1 (the bucket is in section 2). How long the drop holds saves on the hosting is not measured. The independent reviews of the track ran on Opus at high; the Fable second looks are owed (`autobuild/FABLE_OWED.md`, rows T11F).

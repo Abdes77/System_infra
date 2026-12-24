@@ -8,8 +8,9 @@ import { commitChange, type SqlRunner, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { deviceMode } from '../device/mode.ts';
 import type { TenantContext } from '../middleware/context.ts';
+import { unstorableText } from '../storable-text.ts';
 import { eligibilityOf, type OfflineReason, offlineEligibility } from './eligibility.ts';
-import { OFFLINE_MAX_DAYS_DEFAULT, unstorableText } from './settings.ts';
+import { OFFLINE_MAX_DAYS_DEFAULT } from './settings.ts';
 
 /** The most active devices one user may have enrolled (design 2.4). */
 export const OFFLINE_DEVICES_MAX = 10;
