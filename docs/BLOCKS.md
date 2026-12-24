@@ -60,6 +60,19 @@ not fit the field's type, a read-only or hidden field, `money` and `multiChoice`
 A date-time reaches a drawer as a page parameter of type `text` (page parameters have no
 date-time type) holding an ISO instant with `Z` or an offset.
 
+Block `form` has the optional setting `copyFrom` (at most 3), for mode `create` only: a list of
+`{ typeId, recordId, fields: [{ from, to }] }`. The form reads that record and starts field `to`
+with the value of its field `from` (at most 30 pairs, a `to` once per source). Of a field's
+starting value the highest wins: what the person typed, a copied value, a value of `defaults`.
+A value the target field does not take, an empty or hidden source field, a hidden or read-only
+target and a missing or failed record give nothing; `money` and `multiChoice` are copied between
+fields of that type. While a record is being read, Save is off and says "Loading…". Example:
+`"copyFrom": [{ "typeId": "<deal type id>", "recordId": { "var": "page.deal" },
+"fields": [{ "from": "<x_company of the deal>", "to": "<x_company of the quote>" }] }]`.
+
+Block `list` has the optional setting `createLabel` (a language map): the text of its button that
+makes a record; without it "New record".
+
 ## Data needs
 
 - `data(settings, scope, recordTypes?)` returns the `DataNeed`s the block reads before the user

@@ -66,7 +66,6 @@ export function CsvTools({ csv, typeId, name, filter, sort, canImport }: CsvTool
       <Button
         type="button"
         variant="outline"
-        size="sm"
         data-slot="csv-export"
         disabled={busy}
         onClick={() => void exportNow()}
@@ -77,7 +76,6 @@ export function CsvTools({ csv, typeId, name, filter, sort, canImport }: CsvTool
         <Button
           type="button"
           variant="outline"
-          size="sm"
           data-slot="csv-import-open"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}

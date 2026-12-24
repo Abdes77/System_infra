@@ -21,6 +21,7 @@ import type { BlockProps, RecordSort } from '../../contract.ts';
 import { formatMoney, formatNumber } from '../../fields/format.ts';
 import { FieldValue } from '../../fields/index.ts';
 import { type MeasureMoney, useCsv, usePageScope, useRecords, useTotals } from '../../hooks.ts';
+import { CreateButton } from './CreateButton.tsx';
 import { CsvTools } from './CsvTools.tsx';
 import { FilterEditor } from './FilterEditor.tsx';
 import {
@@ -171,7 +172,6 @@ function ListView({
             <Button
               type="button"
               variant="outline"
-              size="sm"
               aria-expanded={filterOpen}
               onClick={() => setFilterOpen((o) => !o)}
             >
@@ -189,11 +189,7 @@ function ListView({
               canImport={canImport}
             />
           ) : null}
-          {canCreate ? (
-            <Button type="button" size="sm" className="ms-auto" onClick={() => emit('create')}>
-              {t('newRecord')}
-            </Button>
-          ) : null}
+          {canCreate ? <CreateButton label={settings.createLabel} emit={emit} /> : null}
         </div>
       ) : null}
       {settings.userFilter && filterOpen ? (

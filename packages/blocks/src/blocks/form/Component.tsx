@@ -9,6 +9,7 @@ import { type FormEvent, useId, useMemo, useState } from 'react';
 import type { BlockProps } from '../../contract.ts';
 import { FieldInput } from '../../fields/index.ts';
 import { type BlockDataError, useAction, usePageScope, useRecord } from '../../hooks.ts';
+import { startingValues, useCopied } from './copy.ts';
 import {
   changedPatch,
   createValues,
@@ -61,6 +62,7 @@ function FormView(props: BlockProps<FormSettings> & { type: ResolvedRecordType }
   const { scope } = usePageScope();
   const editing = settings.mode === 'edit';
   const recordId = editing ? resolveRecordId(settings.recordId, scope) : null;
+  const copied = useCopied(editing ? undefined : settings.copyFrom, type, scope);
   const record = useRecord(type.id, recordId);
 
   if (editing) {
@@ -76,7 +78,7 @@ function FormView(props: BlockProps<FormSettings> & { type: ResolvedRecordType }
   } else if (!type.access.create.allow) {
     return <Notice id={id}>{t('form.notAllowed')}</Notice>;
   }
-  return <FormBody {...props} live={record.row} reload={record.refetch} />;
+  return <FormBody {...props} live={record.row} reload={record.refetch} copied={copied} />;
 }
 
 function FormBody({
@@ -86,11 +88,13 @@ function FormBody({
   type,
   live,
   reload,
+  copied,
 }: BlockProps<FormSettings> & {
   type: ResolvedRecordType;
   /** The record as the runtime has it now; null when creating. */
   live: RecordRow | null;
   reload(): void;
+  copied: ReturnType<typeof useCopied>;
 }) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
@@ -123,8 +127,8 @@ function FormBody({
 
   const dirty = Object.keys(draft).length > 0;
   const base = dirty ? (frozen ?? live) : live;
-  const valueFor = (field: string) =>
-    field in draft ? draft[field] : (starting[field] ?? base?.values[field]);
+  const entered = startingValues(draft, copied.values, starting);
+  const valueFor = (field: string) => (field in entered ? entered[field] : base?.values[field]);
   const patch = editing && base ? changedPatch(base.values, draft) : {};
   const changed = Object.keys(patch).length > 0;
   const missing = submitted ? new Set(missingRequired(fields, valueFor)) : new Set<string>();
@@ -166,7 +170,8 @@ function FormBody({
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    if (!canWrite || status.kind === 'saving' || status.kind === 'conflict') return;
+    if (!canWrite || copied.loading || status.kind === 'saving' || status.kind === 'conflict')
+      return;
     setSubmitted(true);
     if (Object.keys(invalid).length > 0) return;
     if (missingRequired(fields, valueFor).length > 0) return;
@@ -176,7 +181,7 @@ function FormBody({
       const row =
         editing && base
           ? await actions.updateRecord(type.id, base.id, base.version, patch)
-          : await actions.createRecord(type.id, createValues({ ...starting, ...draft }));
+          : await actions.createRecord(type.id, createValues(entered));
       clear();
       setStatus({ kind: 'saved' });
       emit('saved', payloadOf(row));
@@ -287,10 +292,17 @@ function FormBody({
           <Button
             type="submit"
             disabled={
-              status.kind === 'saving' || status.kind === 'conflict' || (editing && !changed)
+              copied.loading ||
+              status.kind === 'saving' ||
+              status.kind === 'conflict' ||
+              (editing && !changed)
             }
           >
-            {status.kind === 'saving' ? t('form.saving') : t('form.save')}
+            {copied.loading
+              ? t('form.loading')
+              : status.kind === 'saving'
+                ? t('form.saving')
+                : t('form.save')}
           </Button>
         ) : null}
         {status.kind === 'saved' ? (

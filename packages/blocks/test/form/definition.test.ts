@@ -80,6 +80,34 @@ describe('form and detail block definitions', () => {
     }
   });
 
+  it('takes at most three sources of copied values, each target once per source', () => {
+    const create = { typeId: TYPE, mode: 'create', sections: [{ fields: [TITLE] }] };
+    const source = { typeId: TYPE, recordId: { var: 'page.item' } };
+    const pair = { from: QTY, to: TITLE };
+    const copy = { ...source, fields: [pair] };
+    const ok = { ...create, copyFrom: [copy, copy, copy] };
+    expect(formBlock.settings.parse(ok)).toEqual(ok);
+    const many = Array.from({ length: 31 }, (_, i) => ({
+      from: QTY,
+      to: `0190a2c4-0000-7000-8000-${String(i).padStart(12, '1')}`,
+    }));
+    const refused = [
+      [copy, copy, copy, copy],
+      [{ ...source, fields: [] }],
+      [{ ...source, fields: many }],
+      [{ ...source, fields: [pair, pair] }],
+      [{ ...source, fields: [{ from: 'title', to: TITLE }] }],
+      [{ typeId: TYPE, fields: [pair] }],
+    ];
+    for (const copyFrom of refused) {
+      expect(formBlock.settings.safeParse({ ...create, copyFrom }).success).toBe(false);
+    }
+    expect(
+      formBlock.data?.(formBlock.settings.parse({ ...create, copyFrom: [copy] }), scope),
+    ).toEqual([{ source: 'records', kind: 'record', typeId: TYPE, id: RECORD }]);
+    expect(formBlock.version).toBe(1);
+  });
+
   it('declares the record it reads: only in edit mode, only with a usable id', () => {
     expect(formBlock.data?.(formBlock.settings.parse(editForm), scope)).toEqual([
       { source: 'records', kind: 'record', typeId: TYPE, id: RECORD },

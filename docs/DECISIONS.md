@@ -7874,3 +7874,7 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI09S01: "Saved." stays in the footer, at its start side, so that Cancel and Save are the last two at the end side.
 - TUI09S02: A section of the details is the `Card` of `@erp/ui` without its shadow (the mock-up has none), so its corner is the card's `rounded-xl`; 24 px inside from 640 px of the window, 16 px below.
 - TUI09S02: A badge in the details may wrap a long label (classes on the `dd`); in a list it stays on one line, as the badge of `@erp/ui` is.
+- TUI09S03: `copyFrom.fields[].from` and `to` are custom field ids (no system names). In the generated settings form `from` is a field picker (the source's type) and `to` a text box for the field id: inside a source the form knows the source's type only, and `packages/builder` is not this step's.
+- TUI09S03: "A hidden, read-only or empty field gives nothing": hidden or read-only target, hidden or empty source; a read-only source field is copied. A reference is taken when it is an id; which type it points at is the settings author's to get right (the store refuses a wrong one).
+- TUI09S03: An empty `createLabel` map (or empty text) shows "New record". A create form also declares its `copyFrom` records in the block's `data`, as edit mode declares its record.
+- TUI09S03: `FieldInput` is not this step's and keeps its switch; the new code over field types (`copy.ts`, `fittedValue`) gives an unknown type nothing, tested.

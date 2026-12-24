@@ -763,6 +763,100 @@
               "from"
             ]
           }
+        },
+        "copyFrom": {
+          "title": "Values from other records",
+          "x-label": "records:form.settings.copyFrom",
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "typeId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "title": "Record type to copy from",
+                "x-label": "records:form.settings.copyTypeId",
+                "x-widget": "recordType"
+              },
+              "recordId": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "title": "Record id",
+                        "x-label": "records:form.settings.recordValue",
+                        "type": [
+                          "string",
+                          "number",
+                          "boolean",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "var": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "title": "Page variable",
+                        "x-label": "records:form.settings.recordVar"
+                      }
+                    },
+                    "required": [
+                      "var"
+                    ],
+                    "additionalProperties": false
+                  }
+                ],
+                "title": "Record to copy from",
+                "x-label": "records:form.settings.copyRecordId",
+                "x-widget": "operand"
+              },
+              "fields": {
+                "minItems": 1,
+                "maxItems": 30,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                      "title": "Field of that record",
+                      "x-label": "records:form.settings.copyFromField",
+                      "x-widget": "field"
+                    },
+                    "to": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                      "title": "Id of the field to fill",
+                      "x-label": "records:form.settings.copyToField"
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to"
+                  ]
+                },
+                "title": "Copied fields",
+                "x-label": "records:form.settings.copyFields"
+              }
+            },
+            "required": [
+              "typeId",
+              "recordId",
+              "fields"
+            ]
+          }
         }
       },
       "required": [
@@ -871,6 +965,20 @@
           "title": "Users may filter",
           "x-label": "records:list.settings.userFilter",
           "type": "boolean"
+        },
+        "createLabel": {
+          "title": "Text of the create button",
+          "x-label": "records:list.settings.createLabel",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 35
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          }
         }
       },
       "required": [

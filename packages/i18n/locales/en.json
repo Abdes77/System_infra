@@ -400,7 +400,8 @@
         "sort": "Sort",
         "dir": "Direction",
         "pageSize": "Rows per page",
-        "userFilter": "Users may filter"
+        "userFilter": "Users may filter",
+        "createLabel": "Text of the create button"
       },
       "system": {
         "id": "Id",
@@ -532,7 +533,13 @@
         "defaultFrom": "Value from",
         "defaultValue": "Value",
         "defaultVar": "Page variable",
-        "defaultPayload": "Member of the payload"
+        "defaultPayload": "Member of the payload",
+        "copyFrom": "Values from other records",
+        "copyTypeId": "Record type to copy from",
+        "copyRecordId": "Record to copy from",
+        "copyFields": "Copied fields",
+        "copyFromField": "Field of that record",
+        "copyToField": "Id of the field to fill"
       }
     },
     "detail": {

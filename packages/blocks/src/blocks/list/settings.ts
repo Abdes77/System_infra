@@ -54,6 +54,10 @@ export const listSettings = z.object({
   sort: z.array(listSort).max(3).default([]).meta(label('sort', 'Sort')),
   pageSize: z.number().int().min(1).max(200).default(25).meta(label('pageSize', 'Rows per page')),
   userFilter: z.boolean().default(true).meta(label('userFilter', 'Users may filter')),
+  createLabel: z
+    .record(z.string().min(1).max(35), z.string().max(200))
+    .optional()
+    .meta(label('createLabel', 'Text of the create button')),
 });
 
 export type ListColumn = z.infer<typeof listColumn>;
