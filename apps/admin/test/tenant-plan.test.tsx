@@ -4,8 +4,8 @@
 // the answer, fails here. The tabs by address are drawn with the real router.
 import { readFileSync } from 'node:fs';
 import type { Overrides, Plan } from '@erp/api-contract-admin';
-import { act, createElement } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement, useState } from 'react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlanTab } from '../src/views/tenants/plan';
 import {
   accessProblems,
@@ -48,10 +48,13 @@ let server: {
   limits: Record<string, number>;
   /** The states of its restore runs, newest first. */
   runs: string[];
+  /** Its own billing policy; null: the plan's. */
+  policy: string | null;
   permissions: string[];
 };
 
-const PLANS: Pick<Plan, 'key' | 'name' | 'status' | 'features' | 'limits'>[] = [
+const PLANS: (Pick<Plan, 'key' | 'name' | 'status' | 'features' | 'limits'> &
+  Partial<Pick<Plan, 'billingPolicy'>>)[] = [
   {
     key: 'pro',
     name: 'Pro',
@@ -113,8 +116,8 @@ function overrides(): Overrides {
       shutAt: null,
       billingState: 'active',
       trialEndsAt: null,
-      policy: null,
-      effectivePolicy: 'default',
+      policy: server.policy,
+      effectivePolicy: server.policy ?? plan.billingPolicy ?? 'default',
       override: null,
     },
   };
@@ -126,13 +129,14 @@ async function answer(path: string, input: unknown): Promise<unknown> {
     enabled: boolean | null;
     value: number | null;
     planKey: string;
+    tenantId: string;
   };
   switch (path) {
     case 'staff.me':
       return { staffId: 's1', roleKey: 'owner', permissions: server.permissions };
     case 'tenants.get':
       return {
-        id: 't1',
+        id: v.tenantId,
         name: 'Globex Holdings',
         subdomain: 'globex',
         status: 'active',
@@ -161,6 +165,13 @@ async function answer(path: string, input: unknown): Promise<unknown> {
       return overrides();
     case 'plans.list':
       return { plans: structuredClone(PLANS) };
+    case 'billingPolicies.list':
+      return {
+        policies: [
+          { key: 'default', name: 'Default' },
+          { key: 'strict', name: 'Strict rules' },
+        ],
+      };
     case 'tenantRestore.list':
       if (!overrides().features.find((f) => f.key === 'tenant_restore')?.enabled) {
         throw refusal('FORBIDDEN', { reason: 'feature_off' });
@@ -192,6 +203,7 @@ beforeEach(() => {
     features: {},
     limits: {},
     runs: [],
+    policy: null,
     permissions: ['tenants.read', 'plans.write'],
   };
   link.sent = [];
@@ -268,6 +280,20 @@ function hold(path: string): () => Promise<void> {
     await settle();
   };
 }
+
+/** `path` writes, or not, and its answer is lost; with `blind` nothing can be read after it. */
+const loseAnswer = (path: string, writes: boolean, blind = false) => {
+  let lost = false;
+  link.answer = async (name, input) => {
+    if (name === path) {
+      lost = true;
+      if (writes) await answer(name, input);
+      throw new TypeError('Failed to fetch');
+    }
+    if (blind && lost && name === 'overrides.get') throw new TypeError('Failed to fetch');
+    return answer(name, input);
+  };
+};
 
 describe('the limits', () => {
   it("shows the three that are always listed by name, with the plan's value or the default", async () => {
@@ -373,6 +399,73 @@ describe('the limits', () => {
     expect(said()).toBe('');
   });
 
+  it('refuses a negative value itself; spaces around are dropped, and a saved row is emptied', async () => {
+    await draw();
+    await setLimit('roles.perUser', '-5');
+    expect(refusalAt(field(host(), tx('planTab.limitValue')))).toBe(
+      tx('pageParts.issue.out_of_range'),
+    );
+    expect(writes()).toEqual([]);
+    await type(field(host(), tx('planTab.limitValue')), ' 6 ');
+    expect(problem()).toBeNull();
+    await setLimit(' roles.perUser ', ' 6 ');
+    expect(writes()).toEqual([
+      ['overrides.setLimit', { tenantId: 't1', key: 'roles.perUser', value: 6 }],
+    ]);
+    expect(field(host(), tx('planTab.limitKey')).value).toBe('');
+    expect(field(host(), tx('planTab.limitValue')).value).toBe('');
+  });
+
+  it('lists the keys in order, each under its name, and offers them at the field', async () => {
+    server.limits = { 'a.first': 1, 'z.last': 1 };
+    await draw();
+    const keys = [...host().querySelectorAll<HTMLElement>('tr[data-limit]')].map(
+      (row) => row.dataset.limit,
+    );
+    expect(keys).toEqual([
+      'a.first',
+      'config.navDepth',
+      'config.objects',
+      'config.pageNodes',
+      'config.rolesPerItem',
+      'datasources.calls_month',
+      'imports.schedules',
+      'made.up_key',
+      'roles.perUser',
+      'workflows.active',
+      'z.last',
+    ]);
+    expect(text('tr[data-limit="roles.perUser"] th')).toContain('roles.perUser');
+    expect(
+      [...host().querySelectorAll('#limit-keys option')].map((o) => o.getAttribute('value')),
+    ).toEqual(keys);
+  });
+
+  it('two quick clicks set or remove a limit once, and each button names its row', async () => {
+    server.limits = { 'roles.perUser': 5 };
+    await draw();
+    const { remove } = limit('roles.perUser');
+    const names = (b: HTMLElement) =>
+      document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(names(remove)).toBe(tx('limitNames.roles_perUser'));
+    expect(names(button(feature('builder'), tx('planTab.forceOff')))).toBe('builder');
+    await act(async () => {
+      remove.click();
+      remove.click();
+    });
+    await settle();
+    expect(writes()).toHaveLength(1);
+    await type(field(host(), tx('planTab.limitKey')), 'roles.perUser');
+    await type(field(host(), tx('planTab.limitValue')), '7');
+    const set = button(host(), tx('planTab.setLimit'));
+    await act(async () => {
+      set.click();
+      set.click();
+    });
+    await settle();
+    expect(writes()).toHaveLength(2);
+  });
+
   it('keeps what is typed in the add row when an override of another row is removed', async () => {
     server.limits = { 'roles.perUser': 5 };
     await draw();
@@ -395,6 +488,18 @@ describe('features and saving', () => {
       { tenantId: 't1', key: 'builder', enabled: false },
       { tenantId: 't1', key: 'builder', enabled: null },
     ]);
+  });
+
+  it('sends nothing for what already holds, though the buttons keep the focus', async () => {
+    await draw();
+    await click(button(feature('builder'), tx('planTab.usePlan')));
+    await click(limit('roles.perUser').remove);
+    await click(planButton());
+    expect(dialogs()).toBe(0);
+    expect(writes()).toEqual([]);
+    expect(button(feature('builder'), tx('planTab.usePlan')).getAttribute('aria-disabled')).toBe(
+      'true',
+    );
   });
 
   it('sends one request for two quick clicks and says "saved" only after the answer', async () => {
@@ -437,7 +542,96 @@ describe('features and saving', () => {
   });
 });
 
+describe('an answer that is lost', () => {
+  const askSmall = async () => {
+    await draw();
+    await choose('small');
+    await click(planButton());
+  };
+  const refused = () => dialog().querySelector('[role="alert"]')?.textContent;
+
+  it('a plan change that arrived is said to be saved', async () => {
+    await askSmall();
+    loseAnswer('overrides.setPlan', true);
+    await click(button(dialog(), tx('planTab.save')));
+    expect(dialogs()).toBe(0);
+    expect(said()).toBe(tx('planTab.saved'));
+    expect(text('[data-slot="plan-current"]')).toBe(tx('planTab.current', { plan: 'Small' }));
+  });
+
+  it('a plan change that did not arrive is said not to be saved', async () => {
+    await askSmall();
+    loseAnswer('overrides.setPlan', false);
+    await click(button(dialog(), tx('planTab.save')));
+    expect(refused()).toBe(tx('pageParts.issue.unknown'));
+    expect(said()).toBe('');
+  });
+
+  it('a plan change that cannot be looked up is said to be unchecked', async () => {
+    await askSmall();
+    loseAnswer('overrides.setPlan', true, true);
+    await click(button(dialog(), tx('planTab.save')));
+    expect(refused()).toBe(tx('planTab.issue.unchecked'));
+    expect(said()).toBe('');
+  });
+
+  it.each([
+    ['arrived', true, false, 'planTab.saved', null],
+    ['did not arrive', false, false, '', 'pageParts.issue.unknown'],
+    ['cannot be looked up', true, true, '', 'planTab.issue.unchecked'],
+  ])('a switch that %s', async (_name, arrives, blind, good, bad) => {
+    await draw();
+    loseAnswer('overrides.setFeature', arrives, blind);
+    await click(button(feature('builder'), tx('planTab.forceOff')));
+    expect(said()).toBe(good && tx(good));
+    expect(problem()).toBe(bad && tx(bad));
+  });
+
+  it('a limit that arrived, set and removed, is saved; one that did not keeps what was typed', async () => {
+    await draw();
+    loseAnswer('overrides.setLimit', true);
+    await setLimit('roles.perUser', '5');
+    expect(said()).toBe(tx('planTab.saved'));
+    expect(limit('roles.perUser').values[2]).toBe('5');
+    await click(limit('roles.perUser').remove);
+    expect(said()).toBe(tx('planTab.saved'));
+    expect(limit('roles.perUser').values[2]).toBe('–');
+    loseAnswer('overrides.setLimit', false);
+    await setLimit('roles.perUser', '6');
+    expect(problem()).toBe(tx('pageParts.issue.unknown'));
+    expect(field(host(), tx('planTab.limitValue')).value).toBe('6');
+  });
+});
+
 describe('a change of the plan', () => {
+  it('names the billing policy that comes with the plan, unless the customer has its own', async () => {
+    const small = PLANS.find((p) => p.key === 'small');
+    if (!small) throw new Error('no plan');
+    small.billingPolicy = 'strict';
+    const line = () => dialog().querySelector('[data-slot="plan-policy"]')?.textContent ?? null;
+    try {
+      await draw();
+      await choose('small');
+      await click(planButton());
+      expect(line()).toBe(tx('planTab.ask.policy', { from: 'Default', to: 'Strict rules' }));
+      await page?.unmount();
+      server.policy = 'default';
+      await draw();
+      await choose('small');
+      await click(planButton());
+      expect(line()).toBeNull();
+      await page?.unmount();
+      server.policy = null;
+      small.billingPolicy = null;
+      await draw();
+      await choose('small');
+      await click(planButton());
+      expect(line()).toBeNull();
+    } finally {
+      delete small.billingPolicy;
+    }
+  });
+
   it('asks first with both names, the price and the subscription; Cancel sends nothing', async () => {
     await draw();
     await choose('small');
@@ -449,6 +643,15 @@ describe('a change of the plan', () => {
     await click(button(dialog(), 'Cancel'));
     expect(dialogs()).toBe(0);
     expect(writes()).toEqual([]);
+  });
+
+  it('says so where no feature and no limit changes', async () => {
+    server.features = { 'crm.deals': true, tenant_restore: true };
+    server.limits = { 'datasources.calls_month': 1, 'made.up_key': 1, 'workflows.active': 1 };
+    await draw();
+    await choose('small');
+    await click(planButton());
+    expect(dialog().textContent).toContain(tx('planTab.ask.nothing'));
   });
 
   it('says "no limit" for a quota at 0 or unset, the default for a default key, else "no value"', async () => {
@@ -567,6 +770,7 @@ describe('a change of the plan', () => {
     expect(problem()).toBe(tx('planTab.issue.stale'));
     expect(said()).toBe('');
     expect(text('[data-slot="plan-current"]')).toBe(tx('planTab.current', { plan: 'Old' }));
+    expect(select().value).toBe('old');
   });
 
   it('keeps the question open with the reason when the server refuses', async () => {
@@ -654,6 +858,106 @@ describe('a running restore', () => {
     expect(writes()).toHaveLength(1);
   });
 
+  it('asks also when "Use the plan" switches it off, and not when the plan has it', async () => {
+    server.planKey = 'small';
+    server.features = { tenant_restore: true };
+    server.runs = ['staging'];
+    await draw();
+    await click(button(feature('tenant_restore'), tx('planTab.usePlan')));
+    expect(dialog().textContent).toContain(tx('planTab.restore.running'));
+    expect(writes()).toEqual([]);
+    await click(button(dialog(), tx('planTab.forceOff')));
+    expect(writes().map(([, input]) => input)).toEqual([
+      { tenantId: 't1', key: 'tenant_restore', enabled: null },
+    ]);
+    await page?.unmount();
+    server.planKey = 'pro';
+    server.features = { tenant_restore: true };
+    await draw();
+    await click(button(feature('tenant_restore'), tx('planTab.usePlan')));
+    expect(dialogs()).toBe(0);
+    expect(writes()).toHaveLength(2);
+  });
+
+  it('asks when the runs may not be read for another reason than the switch', async () => {
+    await draw();
+    link.answer = async (path, input) => {
+      if (path === 'tenantRestore.list') throw refusal('FORBIDDEN');
+      return answer(path, input);
+    };
+    await off();
+    expect(dialog().textContent).toContain(tx('planTab.restore.unknown'));
+    expect(writes()).toEqual([]);
+  });
+
+  it('keeps the question open with the reason, said once, when the switch is refused', async () => {
+    server.runs = ['swapping'];
+    await draw();
+    await off();
+    link.answer = async (path, input) => {
+      if (path === 'overrides.setFeature') throw refusal('FORBIDDEN');
+      return answer(path, input);
+    };
+    await click(button(dialog(), tx('planTab.forceOff')));
+    expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(
+      tx('pageParts.issue.forbidden'),
+    );
+    expect(problem()).toBeNull();
+    expect(said()).toBe('');
+  });
+
+  it('a plan change waits for the check, and says nothing where the feature stays', async () => {
+    server.runs = ['swapping'];
+    await draw();
+    const release = hold('tenantRestore.list');
+    await choose('small');
+    await click(planButton());
+    const warning = () =>
+      dialog().querySelector('[data-slot="restore-warning"]')?.textContent ?? null;
+    expect(warning()).toBe(tx('planTab.restore.checking'));
+    await click(button(dialog(), tx('planTab.save')));
+    expect(writes()).toEqual([]);
+    await release();
+    expect(warning()).toBe(tx('planTab.restore.running'));
+    await click(button(dialog(), tx('planTab.save')));
+    expect(writes()).toHaveLength(1);
+    await page?.unmount();
+    // Held by an override: another plan does not end it.
+    server.planKey = 'pro';
+    server.features = { tenant_restore: true };
+    await draw();
+    await choose('small');
+    await click(planButton());
+    expect(warning()).toBeNull();
+  });
+
+  it('a plan that has the feature: no warning, also not from the check of an earlier question', async () => {
+    PLANS.push({
+      key: 'team',
+      name: 'Team',
+      status: 'active',
+      features: ['tenant_restore'],
+      limits: {},
+    });
+    try {
+      server.runs = ['swapping'];
+      await draw();
+      const release = hold('tenantRestore.list');
+      await choose('small');
+      await click(planButton());
+      await click(button(dialog(), 'Cancel'));
+      await choose('team');
+      await click(planButton());
+      const warning = () => dialog().querySelector('[data-slot="restore-warning"]');
+      expect(warning()).toBeNull();
+      await release();
+      expect(warning()).toBeNull();
+      expect(link.sent.filter((s) => s.path === 'tenantRestore.list')).toHaveLength(1);
+    } finally {
+      PLANS.pop();
+    }
+  });
+
   it('says it in the question of a change to a plan without the feature', async () => {
     server.runs = ['needs_command'];
     await draw();
@@ -690,6 +994,72 @@ describe('the states', () => {
     expect(element('[data-slot="plan-tab"]')).toBeDefined();
   });
 
+  it('"Try again" keeps the focus on the tab while it asks', async () => {
+    link.answer = async () => {
+      throw refusal('INTERNAL_SERVER_ERROR');
+    };
+    await draw();
+    link.answer = () => new Promise(() => {});
+    const again = button(host(), tx('pageParts.retry'));
+    again.focus();
+    await click(again);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(host().contains(document.activeElement)).toBe(true);
+  });
+
+  it.each([
+    ['only fails', 'INTERNAL_SERVER_ERROR', true, 'pageParts.refreshFailed'],
+    ['is refused', 'FORBIDDEN', false, 'pageParts.notAllowed'],
+    ['finds no customer', 'NOT_FOUND', false, 'tenant.notFound'],
+  ])('a later read that %s keeps or takes the tab', async (_name, code, kept, words) => {
+    await draw();
+    link.answer = async (path, input) => {
+      if (path === 'overrides.get') throw refusal(code);
+      return answer(path, input);
+    };
+    await act(async () => {
+      await page?.client.invalidateQueries({ queryKey: ['tenants'] });
+    });
+    await settle();
+    expect(host().querySelector('[data-slot="plan-tab"]') !== null).toBe(kept);
+    expect(host().querySelector('[role="alert"]')?.textContent).toBe(tx(words));
+  });
+
+  it('the plans cannot be read: the rest stands, and "Try again" brings the choice', async () => {
+    link.answer = async (path, input) => {
+      if (path === 'plans.list') throw refusal('INTERNAL_SERVER_ERROR');
+      return answer(path, input);
+    };
+    await draw();
+    expect(host().querySelector('[role="alert"]')?.textContent).toBe(tx('planTab.plansFailed'));
+    expect(feature('builder')).toBeDefined();
+    link.answer = answer;
+    await click(button(host(), tx('pageParts.retry')));
+    expect(select().value).toBe('pro');
+  });
+
+  it('another customer starts without what was typed for the one before', async () => {
+    function Two() {
+      const [id, setId] = useState('t1');
+      return (
+        <>
+          <button type="button" onClick={() => setId('t2')}>
+            next
+          </button>
+          <PlanTab tenantId={id} canWrite />
+        </>
+      );
+    }
+    page = await mount(<Two />);
+    // Both are read already, so nothing is drawn between them.
+    page.client.setQueryData(['tenants', 'overrides', 't2'], { ...overrides(), tenantId: 't2' });
+    await choose('small');
+    await type(field(host(), tx('planTab.limitKey')), 'roles.perUser');
+    await click(button(host(), 'next'));
+    expect(field(host(), tx('planTab.limitKey')).value).toBe('');
+    expect(select().value).toBe('pro');
+  });
+
   it('no permission', async () => {
     link.answer = async () => {
       throw refusal('FORBIDDEN');
@@ -703,6 +1073,8 @@ describe('the states', () => {
     expect(text('[data-slot="plan-current"]')).toContain('Pro');
     expect(feature('builder')).toBeDefined();
     expect(element('tr[data-limit="roles.perUser"]')).toBeDefined();
+    expect(text('[data-slot="plan-read-only"]')).toBe(tx('planTab.readOnly'));
+    expect(host().textContent).toContain(tx('planTab.delay'));
     expect(host().querySelectorAll('button, input, select')).toHaveLength(0);
     expect(buttonsIn(host(), tx('planTab.save'))).toHaveLength(0);
   });
@@ -753,6 +1125,13 @@ describe('the tab in the address', () => {
   const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as unknown;
   let app: { root: { unmount: () => void }; host: HTMLElement } | null = null;
 
+  // Reads and compiles the code of the whole app once, as `page-data.test.tsx` does: no case is
+  // about it. `open` still loads the modules afresh, from what was compiled here.
+  beforeAll(async () => {
+    vi.stubGlobal('__APP_ENV__', 'test');
+    await import('../src/router');
+    await import('react-dom/client');
+  });
   beforeEach(() => {
     vi.stubGlobal('__APP_ENV__', 'test');
   });
@@ -837,10 +1216,65 @@ describe('the tab in the address', () => {
     });
   });
 
+  it.each([
+    ['may only read the plan without plans.write', ['tenants.read'], 0],
+    ['may change it with plans.write', ['tenants.read', 'plans.write'], 1],
+  ])('the page: staff %s', async (_name, permissions, selects) => {
+    server.permissions = permissions;
+    const { host } = await open('/tenants/t1?tab=plan');
+    await vi.waitFor(() => expect(host.querySelector('[data-slot="plan-tab"]')).not.toBeNull());
+    expect(host.querySelectorAll('#plan-select')).toHaveLength(selects);
+    expect(host.querySelectorAll('[data-slot="plan-tab"] button').length > 0).toBe(selects > 0);
+  });
+
+  it('another address opens its tab, also after a click', async () => {
+    const { host, router, chosen } = await open('/tenants/t1');
+    await vi.waitFor(() => expect(chosen()).toBe('overview'));
+    await act(async () => {
+      host
+        .querySelector('[role="tab"][id$="-trigger-plan"]')
+        ?.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }),
+        );
+    });
+    await settle();
+    expect(chosen()).toBe('plan');
+    await act(async () => router.history.push('/tenants/t1?tab=members'));
+    await settle();
+    await vi.waitFor(() => expect(chosen()).toBe('members'));
+    await act(async () => router.history.push('/tenants/t1'));
+    await settle();
+    await vi.waitFor(() => expect(chosen()).toBe('overview'));
+  });
+
+  it('another customer: this page stays until that one is read, then its own data stands', async () => {
+    const { host, router } = await open('/tenants/t1?tab=plan');
+    await vi.waitFor(() => expect(host.querySelector('[data-slot="plan-tab"]')).not.toBeNull());
+    link.sent = [];
+    const release = hold('tenants.get');
+    // Not awaited: the navigation ends with the answer that is held.
+    act(() => router.history.push('/tenants/t2?tab=plan'));
+    await settle();
+    expect(host.querySelector('[data-slot="plan-tab"]')).not.toBeNull();
+    await release();
+    await vi.waitFor(() => expect(host.querySelector('[data-slot="plan-tab"]')).not.toBeNull());
+    expect(link.sent).toContainEqual({ path: 'tenants.get', input: { tenantId: 't2' } });
+    await click(
+      button(
+        host.querySelector('tr[data-feature="builder"]') as HTMLElement,
+        tx('planTab.forceOff'),
+      ),
+    );
+    expect(writes()).toEqual([
+      ['overrides.setFeature', { tenantId: 't2', key: 'builder', enabled: false }],
+    ]);
+  });
+
   it('a click on a tab replaces the address', async () => {
     const { host, router, chosen } = await open('/tenants/t1');
     await vi.waitFor(() => expect(chosen()).toBe('overview'));
     const entries = window.history.length;
+    link.sent = [];
     const trigger = host.querySelector('[role="tab"][id$="-trigger-plan"]');
     await act(async () => {
       // Radix opens a tab on `mousedown`.
@@ -854,12 +1288,15 @@ describe('the tab in the address', () => {
     expect(router.state.location.search).toEqual({ tab: 'plan' });
     expect(window.location.search).toBe('?tab=plan');
     expect(window.history.length).toBe(entries);
+    // The customer is on the page already; only the tab asks for its own data.
+    expect(link.sent.map((s) => s.path)).not.toContain('tenants.get');
     expect(host.querySelector('[data-slot="plan-tab"]')).not.toBeNull();
   });
 
   it.each([
     ['keeps the page when only the reading again fails', 'INTERNAL_SERVER_ERROR', true],
     ['takes the page away when the customer is gone', 'NOT_FOUND', false],
+    ['takes the page away when it is refused', 'FORBIDDEN', false],
   ])('%s after a change', async (_name, code, kept) => {
     const { host } = await open('/tenants/t1?tab=plan');
     await vi.waitFor(() => expect(host.querySelector('[data-slot="plan-tab"]')).not.toBeNull());
