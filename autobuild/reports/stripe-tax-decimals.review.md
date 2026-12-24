@@ -24,3 +24,31 @@ What it confirmed: nine crossings, all converted; the table right in every curre
 Mutations 19 and 22 also survived and change nothing that can be seen: a line or a total with a part of a unit needs a breakdown entry with one, which is refused.
 
 The repairs after the review were not read by a second reviewer.
+
+# Second look: the repairs made after the first review
+
+Reviewer: another agent that did not see the work. Subject: commit `4f2a71f48` with the driver around it at `c7a8504c8`, and the text of `c7a8504c8`. Verdict: no MUST; the three code repairs hold; three SHOULD, all in the text.
+
+What it ran: the three Stripe test files (247 of 247), 23 faults of its own planted one at a time in the driver, 20,000 random reversals and 20,000 random calculations (none threw, no refused reversal had posted), the arithmetic of STRIPE-DEC-8 in 200,000 random cases. What it only read: the callers in the whole repository, the fake, the live test, the SDK's types, the design of part 15, parts of T15U's spec. Not done: `pnpm verify`, the other tax test files, anything against Stripe.
+
+Faults planted, 19 caught and 4 not:
+
+- the currency guard of `encodeTaxReversal`: removed, only for an empty text, any letter case, also for a full reversal: each caught; a pattern without its end: not caught;
+- later pages: calculation lines, only the taxable amounts, reversal lines from the second, from the third, only the tax from the third, `expand[]` left out, `starting_after` left out: each caught; reversal lines from the fourth on: not caught (the test has three); the sum of the lines not compared with the total when there are more pages: not caught;
+- the currency of the calculation's answer: not checked, letter case ignored, missing accepted, checked only where the decimals differ, answered `unavailable`: each caught; `null` accepted: not caught;
+- the currency read of the transaction: id not compared, lower-cased first, missing read as `usd`: each caught.
+
+Callers: `encodeTaxReversal` is called once in the product, by the driver, which always gives the currency; the new read only by a partial reversal. No product code calls the provider yet. The live test reverses in full only, so no live check would use the new read.
+
+| Finding | What | Done |
+| --- | --- | --- |
+| S1, should | the count of open questions named C18, which is answered | corrected: thirty-eight, C18 named as answered |
+| S2, should | the remedy of STRIPE-DEC-8 is right, but fails if built as written (R(0) throws, the limit, the fake) | the finding now says all five things to build |
+| S3, should | C15-1 did not say what happens to the invoice; T15U's spec is silent on `rejected` | C15-1 corrected; STRIPE-DEC-9 for T15U |
+| N1 | two test gaps: `null` as currency, the total over several pages | both added |
+| N2 | a request changed by its caller during the reads can throw | left, older than the repair; in STRIPE-DEC-9 |
+| N3, N4, N6 | three sentences too absolute, or an example that may not occur (ISK) | corrected |
+| N5, N7 | confirmations | nothing to do |
+| N8 | C15-1 is close to the answered C15 | left; the summary says "part 15" |
+
+No product code changed after this second look; only tests and text did.

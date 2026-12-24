@@ -235,11 +235,18 @@ describe('later pages are converted like the first', () => {
       stripeLine('line-1', 1_000_000, [82_500]),
       stripeLine('line-2', 250_000, [20_600]),
     ];
-    const body = { ...calculation('HUF', [first], true), tax_amount_exclusive: 103_100 };
-    await serveStripe(dir, {
-      [CALCULATIONS_KEY]: ok(body),
-      [lineItemsKey(CALC_ID)]: ok({ object: 'list', data: [second], has_more: false }),
-    });
+    const body = calculation('HUF', [first], true);
+    // A total that is not the sum of the lines of both pages does not read.
+    const served = (total: number) =>
+      serveStripe(dir, {
+        [CALCULATIONS_KEY]: ok({ ...body, tax_amount_exclusive: total }),
+        [lineItemsKey(CALC_ID)]: ok({ object: 'list', data: [second], has_more: false }),
+      });
+    await served(82_500);
+    expect(await provider().calculate(ACCOUNT, request('HUF'))).toEqual(
+      failed('rejected', 'unreadable_answer'),
+    );
+    await served(103_100);
     const answer = await provider().calculate(ACCOUNT, request('HUF'));
     expect(answer).toMatchObject({
       ok: true,
@@ -392,7 +399,7 @@ describe('what cannot be converted exactly is refused', () => {
   });
 
   it('an answer in another currency than the asked one is unreadable_answer', async () => {
-    for (const currency of ['usd', 'HUF', undefined]) {
+    for (const currency of ['usd', 'HUF', null, undefined]) {
       const body = { ...calculation('HUF', [stripeLine('line-1', 1_000_000, [700])]), currency };
       await serveStripe(dir, { [CALCULATIONS_KEY]: ok(body) });
       expect(await provider().calculate(ACCOUNT, request('HUF', [10_000]))).toEqual(
