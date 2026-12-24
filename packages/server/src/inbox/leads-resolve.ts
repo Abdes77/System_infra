@@ -97,9 +97,12 @@ const identityKindSql = (identity: string): string =>
      (select ck.kind from tenant.inbox_channels ck
        where ck.tenant_id = ${identity}.tenant_id and ck.id = ${identity}.channel_id), '')`;
 
-/** An SQL condition: the row `identity` of `tenant.inbox_identities` is an email address. */
+/**
+ * An SQL condition: the row `identity` of `tenant.inbox_identities` is an email address. One of an
+ * unknown kind (its channel was removed before 3616) counts as one: it may be, and nothing proved it.
+ */
 export const emailIdentitySql = (identity: string): string =>
-  `${identityKindSql(identity)} = 'email'`;
+  `${identityKindSql(identity)} in ('email', '')`;
 
 /**
  * An SQL condition: the row `message` of `tenant.inbox_messages` is an email the person of its

@@ -625,7 +625,7 @@ describe('inbox.leads.suggestions.list', () => {
 
   it('pages newest first; a cursor names a returned row, and a scan ends at the cap', async () => {
     const inOther = async () => (await receive(otherChannel, testMessage(), o)).leadId;
-    const [x, y, z] = [await inOther(), await inOther(), await inOther()];
+    const [x, y, z] = await Promise.all([inOther(), inOther(), inOther()]);
     const readable = [
       await suggest(x, y, 'shared_channel_key', o),
       await suggest(x, z, 'shared_channel_key', o),
@@ -674,7 +674,8 @@ describe('inbox.leads.suggestions.list', () => {
     const capped = await list({ limit: 2 });
     expect(capped.items.map((s) => s.id)).toEqual(readable.slice(0, 2));
     expect(cursorId(capped.nextCursor)).toBe(readable[1]);
-    expect(await list({ limit: 2, cursor: capped.nextCursor })).toEqual({
+    // A large page: the scan reads in chunks of the page's size, so a page of 2 asks 334 times.
+    expect(await list({ limit: 50, cursor: capped.nextCursor })).toEqual({
       items: [],
       nextCursor: null,
     });

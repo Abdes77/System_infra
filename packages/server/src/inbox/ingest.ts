@@ -102,7 +102,7 @@ import {
 } from './channels/contract.ts';
 import { channelAdapter } from './channels/registry.ts';
 import { applyOptOutWord, optOutWordOf } from './handoff/opt-out.ts';
-import { identityPeople } from './lead-scope.ts';
+import { identityPeople, leadProof } from './lead-scope.ts';
 import { INBOX_LEADS_MERGE_JOB, reasonOf, suggestMerge } from './leads/match.ts';
 import {
   isVerified,
@@ -165,6 +165,8 @@ interface StagedRow {
   payload: unknown;
   /** The adapter's mark: no automatic turn answers it (`stage.ts`). */
   automated: string | null;
+  /** Of an email: whether its sender is proven (`stage.ts`). */
+  senderProven: boolean | null;
 }
 
 /** What step 2 assigned to the message. */
@@ -355,7 +357,12 @@ async function storeUnder(
   leadId = people?.leadId ?? leadId;
   if (!people?.proven) {
     const fill = people && people.identities > 1 ? [] : keys;
-    await updateLead(store, bindings, leadId, channel.kind, message, fill, at, preview);
+    // An email that proved no sender names nobody on the lead of a verified person (`leadProof`).
+    const mayName = async () =>
+      channel.kind !== 'email' ||
+      row.senderProven === true ||
+      !(await leadProof(ctx.db, leadId)).verified;
+    await updateLead(store, bindings, leadId, channel.kind, message, fill, at, preview, mayName);
   }
   await ingestHooks.afterStep?.(4, messageId);
 
@@ -464,8 +471,9 @@ async function readStaged(db: TenantDb, messageId: string): Promise<StagedRow | 
       received_at: string;
       payload: unknown;
       automated: string | null;
+      sender_proven: boolean | null;
     }>(
-      `select message_id, channel_id, state, command_id, automated,
+      `select message_id, channel_id, state, command_id, automated, sender_proven,
               to_json(coalesce(received_at, created_at)) #>> '{}' as received_at, payload
          from tenant.inbox_messages
         where tenant_id = $1::uuid and message_id = $2::uuid and direction = 'in'`,
@@ -481,6 +489,7 @@ async function readStaged(db: TenantDb, messageId: string): Promise<StagedRow | 
     receivedAt: row.received_at,
     payload: row.payload,
     automated: row.automated,
+    senderProven: row.sender_proven,
   };
 }
 
@@ -1214,12 +1223,12 @@ async function updateLatest(
   typeId: string,
   id: string,
   gone: RecordGone,
-  patchOf: (row: RecordRow) => Record<string, unknown>,
+  patchOf: (row: RecordRow) => Record<string, unknown> | Promise<Record<string, unknown>>,
 ): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     const row = await store.get(typeId, id);
     if (!row) throw gone;
-    const patch = patchOf(row);
+    const patch = await patchOf(row);
     if (Object.keys(patch).length === 0) return;
     try {
       await store.update(typeId, id, {
@@ -1314,9 +1323,11 @@ async function updateLead(
   keys: readonly LeadKey[],
   at: string,
   preview: string,
+  /** Whether the sender's name may be the lead's; asked only when the lead has none. */
+  mayName: () => Promise<boolean>,
 ): Promise<void> {
   const f = bindings.lead.fields;
-  const patchOf = (row: RecordRow, fill: readonly LeadKey[]) => {
+  const patchOf = async (row: RecordRow, fill: readonly LeadKey[]) => {
     const values: Record<string, unknown> = {};
     const channels = Array.isArray(row.values[f.channels])
       ? (row.values[f.channels] as string[])
@@ -1334,7 +1345,9 @@ async function updateLead(
     fillIfEmpty(values, row, f.phone, fill.find((k) => k.kind === 'phone')?.value);
     // The stand-in name gives way to the first name a channel tells.
     const name = displayNameOf(message);
-    if (name && row.values[f.name] === inboxText('lead.unknown')) values[f.name] = name;
+    if (name && row.values[f.name] === inboxText('lead.unknown') && (await mayName())) {
+      values[f.name] = name;
+    }
     return values;
   };
   const update = (fill: readonly LeadKey[]) =>

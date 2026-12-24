@@ -464,6 +464,21 @@ describe.concurrent('two leads with one email address', () => {
     ]);
   });
 
+  it('an address of a channel removed before its kind was kept is proved by nothing', async () => {
+    const v = person('vera');
+    const old = await mail({ from: v, text: 'Hello.' });
+    // As a row from before migration 3616 whose channel is gone: neither says what it was.
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_identities set channel_kind = null, channel_id = $3::uuid
+          where tenant_id = $1::uuid and external_id = $2`,
+        [tx.tenantId, v, newId()],
+      ),
+    );
+    const other = await proving(v);
+    expect(await mergeJobs(old.leadId, other.leadId)).toEqual(LEFT_TO_A_MEMBER);
+  });
+
   it('a proven stranger in the thread of V has not proved an address of their own there', async () => {
     const [v, x] = [person('vera'), person('xaver')];
     const mine = await genuine(v, 'Hello.');
@@ -668,6 +683,17 @@ describe('the assessment of the lead of V, who is proven', () => {
     expect(model.calls()).toBe(1);
     expect(model.sent()).toContain('V-WORDS');
     expect(model.sent()).not.toContain('FORGED-WORDS');
+  });
+
+  it('a forged mail does not name V, whose name nobody knows yet; a genuine one does', async () => {
+    const v = person('vera');
+    const { leadId } = await genuine(v, 'Hello.');
+    const name = (await leadOf(leadId)).name;
+    const forged = await mail({ from: `Rude Name <${v}>`, text: 'Hello.' });
+    expect(forged.leadId).toBe(leadId);
+    expect((await leadOf(leadId)).name).toBe(name);
+    await genuine(`Vera Real <${v}>`, 'It is me.', t, { results: [says('pass', domainOf(v))] });
+    expect((await leadOf(leadId)).name).toBe('Vera Real');
   });
 
   it('takes a genuine mail as before (passed before): V is assessed from it, and the mark of the AI counts', async () => {

@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-18T19:20:46Z",
   "runner": "016VpDmmeQWy74ZJ2Swpfb34",
   "lean": true,
-  "current": {
-    "id": "TINB4S08c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "2aea90a901a731e5cf7b339710e595034cf2ede6",
-    "issued": false,
-    "issued_at": "2026-12-24T00:19:48Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TINB4S01": {
       "status": "done",
@@ -135,11 +126,15 @@
       "review": "applied"
     },
     "TINB4S08c": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "pnpm test packages/server/test/inbox/leads packages/server/test/inbox/binding.test.ts packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox-channels-2.test.ts packages/api-contract/test packages/server/test/billing-stage/matrix.test.ts packages/server/test/limits/quota.test.ts packages/server/test/request-path/request-path.test.ts packages/server/test/procedures/inbox-leads.test.ts packages/server/test/inbox packages/server/test/notifications"
-      ]
+      ],
+      "done_at": "2026-12-24T04:37:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -162,5 +157,6 @@
     "TINB4S11"
   ],
   "watchdog": "trig_016xENv9938aW6vvDnrNavtM",
-  "runner_started_at": "2026-12-18T19:20:50Z"
+  "runner_started_at": "2026-12-18T19:20:50Z",
+  "reason": "merging main before TINB4S08d"
 }
