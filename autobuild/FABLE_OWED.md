@@ -528,4 +528,4 @@ Planned on Opus at high; the commits are filled in at closing.
 
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
-| TIMPVG | TIMPVGS09 (review) | independent review of the hardening of both Google sources, by an agent that saw neither the build nor the step (runs on Opus at high) | to fill in |
+| TIMPVG | TIMPVGS09 (review) | independent review of the hardening of both Google sources, by an agent that saw neither the build nor the step (runs on Opus at high). The chain has it read with TIMPVGS08a in one go | 39a1f182c, 4f41d90f3 (base b4628d121; from S08a on: bdcaf5422) |

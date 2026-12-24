@@ -18,7 +18,7 @@ docs/THREAT_MODEL.md are there: point to them and do not repeat them.
 
 ## Read
 
-- autobuild/SPEC.md; autobuild/reports/TIMPVGS01.md to TIMPVGS10.md; docs/DECISIONS.md section "Final build, track TIMPVG"
+- autobuild/SPEC.md; autobuild/reports/TIMPVGS01.md to TIMPVGS10.md with 05a and 08a, and the `.review.md` of each; docs/DECISIONS.md section "Final build, track TIMPVG"
 - packages/server/src/connectors/types/google.ts, packages/server/src/intake/sources/google-sheets-cells.ts, google_sheets.ts and
   google_contacts.ts: the code wins over a report
 - docs/HUMAN_TODO.md section "Part 40: switching in (imports)"; the last sections of docs/ARCHITECTURE.md and docs/BUILD_REPORT.md
@@ -36,7 +36,7 @@ Everything else.
 - **ARCHITECTURE** `## Reading from Google (track TIMPVG)`: the two connectors and sources, one Google app with one scope per connection, how a sheet is
   read (the tab found by its id, one call for cells and formats, header and last-row hash, no text of the customer's in a cursor, never past the grid), how contacts are read (page token, mark and its version, 7
   days), what a cell looks like, what is left out, what each code means to a person, the known limits
-  (a sheet that changes by itself, a row too large alone, links and chips behind a text, a size lowered in the middle of a read of contacts, one Google quota for
+  (a row moved or deleted while the sheet is read, reports of TIMPVGS09; a sheet that changes by itself, a row too large alone, links and chips behind a text, a size lowered in the middle of a read of contacts, one Google quota for
   all workspaces, a removal that leaves the grant at Google standing, no pace between the pages of `objects` and `fields`).
 - **HUMAN_TODO**, in the part 40 section, ids `12.TIMPVG-3` to `12.TIMPVG-8` (1, the rule that no workspace gets the keys before TIMPVH, and 2, the quota, are there since
   TIMPVGS05a), in its form with a `Confirm:` line each:
@@ -48,9 +48,11 @@ Everything else.
   4. after 12.TIMPVG-1: with a test account connect Google Sheets and Google Contacts, remove one: the other still reads, and Google still lists our app until the person
      takes the access away there (we ask Google for no revoke, on purpose); so the last words of 12.TIMP-7 do not hold for Google
   5. a sheet with hyperlinks or person chips: only the shown text is read, not the address behind it; look whether a customer needs it
-  6. grant `connectors.core`, `connectors.oauth`, `intake.google_sheets`, `intake.google_contacts` to one test workspace after 12.TIMPVG-1, and to customers only after the others
+  6. grant `connectors.core`, `connectors.oauth`, `intake.google_sheets`, `intake.google_contacts` to one test workspace after 12.TIMPVG-1, and to customers only after the others.
+     Tell whoever runs an import, in these words: "If someone moves or deletes rows in the sheet while it is being imported, a row can be missing without a message; do not edit the sheet during an import, or run the import again afterwards."
 - **Screens owed** (order 79 of 23 December 2026: no rows in `autobuild/UI_DEFERRED.md` any more): a section `## Screens owed` in this step's report, at least 3 lines that start with `- `: the field for 1 to 20 links to sheets, with help for sharing a sheet and for an Excel file in Drive; both
-  platforms in the picker; the words for `cursor_expired` ("the sheet was changed while it was read") and for each notice code
+  platforms in the picker; the words for `cursor_expired` ("the sheet was changed while it was read") and for each notice code;
+  the sentence of point 6 about editing a sheet during an import, shown beside the import
 - **HOWTO**, table "Commands", under the row of `pnpm test:live intake-pipedrive`: `pnpm test:live intake-google` with its two variables, as point 6 of "Add a source to read from" asks
 - **BUILD_REPORT** `## Final build, track TIMPVG`: the steps TIMPVGS01 to TIMPVGS11 with their results, KIMP20, KIMP21, KIMP22 and K6 with their readings, the commands that
   prove it, `Not verified` (nothing was checked against Google; the open facts), `Deploy: nothing to migrate, two optional variables; intake.google_sheets and
