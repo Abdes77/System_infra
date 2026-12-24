@@ -39,7 +39,6 @@ async function show(s: StandIn, leadId: string, options: Options = {}) {
   mounted = await mountBlock({
     type: 'inboxConversation',
     settings: options.settings ?? { leadId: { value: leadId } },
-    ...(options.vars ? { vars: options.vars } : {}),
     api: s.api,
     features: options.features ?? s.features,
     ...(options.access ? { access: options.access } : {}),
@@ -223,6 +222,28 @@ describe('the timeline', () => {
     },
   );
 
+  it('says "Not delivered" of a message that was sent and came back', async () => {
+    const { s, lead, conversation } = withLead();
+    const out = { direction: 'out', author: 'member' } as const;
+    const back = s.addMessage(conversation, { ...out, at: NOW - 2_000 });
+    s.setDelivery(back, 'sent');
+    s.setDelivery(back, 'failed', 'smtp_550');
+    // Sent again after that, and held back by a reason of our own: that one is known.
+    const held = s.addMessage(conversation, { ...out, at: NOW - 1_000 });
+    s.setDelivery(held, 'sent');
+    s.setDelivery(held, 'failed', 'suppressed');
+    const refused = s.addMessage(conversation, { ...out, at: NOW });
+    s.setDelivery(refused, 'failed', 'smtp_550');
+    await show(s, lead);
+    expect(deliveryOf(back)).toBe(
+      'Not delivered The message was sent, but it could not be delivered.',
+    );
+    expect(deliveryOf(held)).toBe(
+      'Not sent This address is on the do-not-contact list. Nothing was sent.',
+    );
+    expect(deliveryOf(refused)).toBe('Not sent The message could not be sent. Try again later.');
+  });
+
   it('says of a draft that was given up, and whose record is still there, that it was discarded', async () => {
     const { s, lead, conversation } = withLead();
     const draft = s.addDraft(conversation, 'Shall we say Tuesday?');
@@ -294,6 +315,39 @@ describe('the timeline', () => {
     }
   });
 
+  it('keeps the direction marks of a subject and a text away from the rest', async () => {
+    const { s, lead, conversation } = withLead();
+    const mail = s.addMessage(conversation, { body: '\u202etxt.exe' });
+    const subject = '\u202eעסקה Offer!';
+    s.colleagueChanges(mail, { [value('email_subject')]: subject });
+    await show(s, lead);
+    const [first, second] = bubbleOf(itemOf(mail)).querySelectorAll('p');
+    // The label has the page's direction, the subject and the text have their own.
+    expect(first?.hasAttribute('dir')).toBe(false);
+    expect(first?.textContent).toBe(`Subject: ${subject}`);
+    expect(first?.querySelector('bdi')?.textContent).toBe(subject);
+    expect(second?.textContent).toBe('\u202etxt.exe');
+    expect(second?.getAttribute('dir')).toBe('auto');
+  });
+
+  it('shows no empty bubble for a text of blanks, and no empty subject', async () => {
+    const { s, lead, conversation } = withLead();
+    const mail = s.addMessage(conversation, { body: ' \n\u200b\n ' });
+    s.colleagueChanges(mail, { [value('email_subject')]: ' ' });
+    await show(s, lead);
+    expect(bodies()).toEqual(['This message has no text.']);
+  });
+
+  it('shows two messages of the same second in the order they came', async () => {
+    const { s, lead } = withLead();
+    const chat = s.addConversation(lead, 'whatsapp');
+    for (const body of ['Hi', 'I have a question', 'about Tuesday']) {
+      s.addMessage(chat, { body, at: NOW - 5_000 });
+    }
+    await show(s, lead);
+    expect(bodies()).toEqual(['Hi', 'I have a question', 'about Tuesday']);
+  });
+
   it('says that a message has no text, or that it is a file', async () => {
     const { s, lead, conversation } = withLead();
     s.addMessage(conversation, { body: '', at: NOW - 1_000 });
@@ -350,6 +404,30 @@ describe('a press without an answer', () => {
     };
     return { found, slot: <Reach /> };
   }
+
+  it('stands under its own day, which stays when the message takes its place', async () => {
+    const { s, lead, conversation } = withLead();
+    s.addMessage(conversation, { body: 'Hi', at: NOW - DAY });
+    const { found, slot } = reach();
+    await show(s, lead, { slot });
+    const answer = s.holdNext('inbox.messages.send');
+    await act(async () => {
+      void found.inbox?.send(lead, { conversationId: conversation, text: 'Good morning' });
+    });
+    await flush();
+    const rows = () =>
+      [...log().querySelectorAll('li')].map((li) =>
+        li.dataset.day === undefined ? bubbleOf(li).textContent : wordsOf(li),
+      );
+    expect(host().querySelector('li[data-attempt]')).not.toBe(null);
+    expect(rows()).toEqual(['Yesterday', 'Hi', 'Today', 'Good morning']);
+    const today = [...log().querySelectorAll('li[data-day]')].at(-1);
+    await act(async () => answer());
+    await flush();
+    expect(host().querySelector('li[data-attempt]')).toBe(null);
+    expect(rows()).toEqual(['Yesterday', 'Hi', 'Today', 'Good morning']);
+    expect([...log().querySelectorAll('li[data-day]')].at(-1)).toBe(today);
+  });
 
   it('stands at the end with its text, on its channel, and says what is known', async () => {
     const { s, lead, conversation } = withLead('whatsapp');

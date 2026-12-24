@@ -3,6 +3,7 @@ import type { ResolvedRecordType } from '@erp/config';
 import type { Values } from '@erp/records/model';
 import { describe, expect, it } from 'vitest';
 import type {
+  InboxAttempt,
   InboxConversationItem,
   InboxDeliveryState,
   InboxMessageItem,
@@ -10,6 +11,7 @@ import type {
 } from '../../src';
 import { firstBelow } from '../../src/blocks/inboxConversation/scroll.ts';
 import {
+  attemptRows,
   type ConversationFields,
   channelsOf,
   conversationFields,
@@ -135,6 +137,19 @@ describe('a message', () => {
     expect(view(item()).hasFiles).toBe(false);
   });
 
+  it('has no text when nothing of it can be seen', () => {
+    for (const body of ['', '  \n\t ', '\u200b\u202e\ufeff', '\u00a0\u2800\u3164']) {
+      expect(view(item({ body, email_subject: body })), JSON.stringify(body)).toMatchObject({
+        body: '',
+        subject: '',
+      });
+    }
+    // What can be seen stays as it was typed.
+    for (const body of ['  .', '\u202eabc\n', '👍🏽', '❤️', 'שלום', '0']) {
+      expect(view(item({ body })).body).toBe(body);
+    }
+  });
+
   it('is marked only when an e-mail of the customer says exactly false', () => {
     const marked = (over: Partial<WithSender>) => view(item({}, over)).senderNotConfirmed;
     expect(marked({ senderProven: false })).toBe(true);
@@ -145,6 +160,33 @@ describe('a message', () => {
     const out = state({ direction: 'out', state: 'sent' });
     expect(marked({ senderProven: false, deliveryState: out })).toBe(false);
   });
+});
+
+it('timelineRows: of the same time, the one that came first stands first', () => {
+  const sent = (id: string, second: number) =>
+    item({}, { row: row(id, { sent_at: `2026-12-23T09:00:0${second}.000000Z` }) });
+  // As the server's pages have them, turned round: equal times by the larger id.
+  const messages = [sent('a', 1), sent('d', 2), sent('c', 2), sent('b', 2), sent('0', 3)];
+  const rows = timelineRows(messages, fields.message, 'UTC');
+  expect(rows.map((r) => r.day ?? r.item.row.id)).toEqual(['2026-12-23', 'a', 'b', 'c', 'd', '0']);
+});
+
+it('attemptRows: a press on a later day than the last message has a day of its own', () => {
+  const press = (commandId: string, at: string) => ({ commandId, at }) as InboxAttempt;
+  const at = (hour: string) => `2026-12-${hour}:00:00.000Z`;
+  const shown = (attempts: InboxAttempt[], messages: InboxMessageItem[], zone = 'UTC') =>
+    attemptRows(attempts, timelineRows(messages, fields.message, zone), zone).map(
+      (r) => r.day ?? r.attempt.commandId,
+    );
+  // The message is of 23 December, 09:00 UTC.
+  expect(shown([press('p', at('23T10'))], [item()])).toEqual(['p']);
+  expect(shown([press('p', at('24T10')), press('q', at('24T11'))], [item()])).toEqual([
+    ...['2026-12-24', 'p', 'q'],
+  ]);
+  // It is the day of the zone that counts, and an older press gets no day below a newer one.
+  expect(shown([press('p', at('23T23'))], [item()], 'Asia/Tokyo')).toEqual(['2026-12-24', 'p']);
+  expect(shown([press('p', at('22T10'))], [item()])).toEqual(['p']);
+  expect(shown([press('p', at('23T10'))], [])).toEqual(['2026-12-23', 'p']);
 });
 
 describe('sameMessage', () => {

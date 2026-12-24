@@ -3,7 +3,12 @@
 import type { ResolvedRecordType } from '@erp/config';
 import { type KeyedType, keyedType, REQUIRED_FIELD_KEYS } from '../../inbox/keyed-type.ts';
 import { dayKey } from '../../inbox/times.tsx';
-import type { InboxConversationItem, InboxMessageItem, InboxRefusal } from '../../inbox.ts';
+import type {
+  InboxAttempt,
+  InboxConversationItem,
+  InboxMessageItem,
+  InboxRefusal,
+} from '../../inbox.ts';
 
 export interface ConversationFields {
   message: KeyedType;
@@ -47,6 +52,8 @@ export interface MessageView {
   /** Where an outgoing message is on its way; null for an incoming one or when unknown. */
   delivery: string | null;
   errorCode: string | null;
+  /** The channel took it once: a failure that came later is one of the delivery. */
+  wasSent: boolean;
   /** A draft of the AI that waits for a member. */
   draft: boolean;
   /** An e-mail of the customer whose sender's address could not be confirmed. */
@@ -60,6 +67,9 @@ export interface MessageView {
 export type WithSender = InboxMessageItem & { senderProven?: boolean | null };
 const provenOf = (item: WithSender) => item.senderProven;
 
+/** Blanks, and characters that draw nothing (direction marks, zero-width spaces), are no text. */
+const VISIBLE = /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u;
+
 export function messageView(
   item: InboxMessageItem,
   message: KeyedType,
@@ -71,7 +81,7 @@ export function messageView(
   };
   const text = (key: string): string => {
     const found = value(key);
-    return typeof found === 'string' ? found : '';
+    return typeof found === 'string' && VISIBLE.test(found) ? found : '';
   };
   const state = item.deliveryState;
   const side = (state?.direction ?? text('direction')) === 'in' ? 'in' : 'out';
@@ -87,6 +97,7 @@ export function messageView(
     hasFiles: Array.isArray(files) && files.length > 0,
     delivery: side === 'out' ? (state?.state ?? null) : null,
     errorCode: state?.errorCode ?? null,
+    wasSent: Boolean(state?.sentAt),
     draft: side === 'out' && state?.state === 'draft',
     senderNotConfirmed: side === 'in' && channel === 'email' && provenOf(item) === false,
   };
@@ -103,7 +114,8 @@ export function sameMessage(a: InboxMessageItem, b: InboxMessageItem): boolean {
       provenOf(a) === provenOf(b) &&
       a.deliveryState?.direction === b.deliveryState?.direction &&
       a.deliveryState?.state === b.deliveryState?.state &&
-      a.deliveryState?.errorCode === b.deliveryState?.errorCode)
+      a.deliveryState?.errorCode === b.deliveryState?.errorCode &&
+      a.deliveryState?.sentAt === b.deliveryState?.sentAt)
   );
 }
 
@@ -131,9 +143,12 @@ export function instantOf(stored: unknown): string {
   return Number.isNaN(at) ? '' : new Date(at).toISOString();
 }
 
-export type TimelineRow =
-  | { day: string; iso: string }
-  | { day?: undefined; item: InboxMessageItem };
+interface DayRow {
+  day: string;
+  iso: string;
+}
+export type TimelineRow = DayRow | { day?: undefined; item: InboxMessageItem };
+export type AttemptRow = DayRow | { day?: undefined; attempt: InboxAttempt };
 
 /** The messages, oldest first, with a row before the first one of each day in the zone. */
 export function timelineRows(
@@ -142,11 +157,20 @@ export function timelineRows(
   zone?: string,
 ): TimelineRow[] {
   const field = message.field('sent_at') ?? '';
+  const at = ({ row }: InboxMessageItem): string => {
+    const sentAt = row.values[field];
+    return typeof sentAt === 'string' ? sentAt : '';
+  };
+  // WhatsApp gives whole seconds. Among equal times the server's pages have the larger id first
+  // when read upwards; ids grow with time, so here the one that came first stands first.
+  const inOrder = [...messages].sort((a, b) => {
+    const [x, y] = at(a) === at(b) ? [a.row.id, b.row.id] : [at(a), at(b)];
+    return x < y ? -1 : x > y ? 1 : 0;
+  });
   const rows: TimelineRow[] = [];
   let last = '';
-  for (const item of messages) {
-    const sentAt = item.row.values[field];
-    const iso = typeof sentAt === 'string' ? sentAt : '';
+  for (const item of inOrder) {
+    const iso = at(item);
     const day = dayKey(iso, zone);
     if (day !== '' && day !== last) {
       rows.push({ day, iso });
@@ -155,6 +179,24 @@ export function timelineRows(
     rows.push({ item });
   }
   return rows;
+}
+
+/**
+ * The presses without an answer, which stand below `rows`, with a row before the first one of each
+ * later day: today's answer to yesterday's message does not stand under "Yesterday".
+ */
+export function attemptRows(
+  attempts: readonly InboxAttempt[],
+  rows: readonly TimelineRow[],
+  zone?: string,
+): AttemptRow[] {
+  let last = rows.findLast((row) => row.day !== undefined)?.day ?? '';
+  return attempts.flatMap((attempt): AttemptRow[] => {
+    const day = dayKey(attempt.at, zone);
+    if (day <= last) return [{ attempt }];
+    last = day;
+    return [{ day, iso: attempt.at }, { attempt }];
+  });
 }
 
 /**

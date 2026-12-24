@@ -10,7 +10,12 @@ import type { InboxConversationItem, InboxTimelineState } from '../../inbox.ts';
 import { DaySeparator, useToday } from './DaySeparator.tsx';
 import { AttemptItem, MessageItem } from './MessageItem.tsx';
 import { useTimelineScroll } from './scroll.ts';
-import { type ConversationFields, channelsOf, timelineRows } from './timeline-model.ts';
+import {
+  attemptRows,
+  type ConversationFields,
+  channelsOf,
+  timelineRows,
+} from './timeline-model.ts';
 
 /** How long the log stays silent after it was filled: the browser tells of a change later. */
 const SILENT_MS = 500;
@@ -45,6 +50,7 @@ export function Timeline({ timeline, conversations, fields }: TimelineProps) {
 
   const { message, conversation } = fields;
   const rows = useMemo(() => timelineRows(messages, message), [messages, message]);
+  const pressed = useMemo(() => attemptRows(attempts, rows), [attempts, rows]);
   const ids = useMemo(() => messages.map((m) => m.row.id), [messages]);
   const oldest = ids[0] ?? '';
   const silent = useSilent(oldest, loadingOlder);
@@ -79,10 +85,10 @@ export function Timeline({ timeline, conversations, fields }: TimelineProps) {
   });
 
   // The button goes when the oldest message is there: the focus stays in the timeline.
-  const pressed = useRef(false);
+  const wasPressed = useRef(false);
   useEffect(() => {
-    if (loadingOlder || !pressed.current) return;
-    pressed.current = false;
+    if (loadingOlder || !wasPressed.current) return;
+    wasPressed.current = false;
     if (!hasOlder && document.activeElement === document.body) {
       scroll.view.current?.focus({ preventScroll: true });
     }
@@ -120,7 +126,7 @@ export function Timeline({ timeline, conversations, fields }: TimelineProps) {
                 aria-disabled={loadingOlder}
                 className="aria-disabled:opacity-50"
                 onClick={() => {
-                  pressed.current = true;
+                  wasPressed.current = true;
                   askOlder();
                 }}
               >
@@ -129,9 +135,16 @@ export function Timeline({ timeline, conversations, fields }: TimelineProps) {
             </div>
           ) : null}
           <ol ref={scroll.list} className="flex flex-col gap-2.5">
-            {rows.map((row) =>
+            {[...rows, ...pressed].map((row) =>
               row.day !== undefined ? (
                 <DaySeparator key={row.day} day={row.day} iso={row.iso} today={today} />
+              ) : 'attempt' in row ? (
+                <AttemptItem
+                  key={row.attempt.commandId}
+                  attempt={row.attempt}
+                  channel={channels.get(row.attempt.input.conversationId) ?? null}
+                  name={userId ? names[userId] : undefined}
+                />
               ) : (
                 <MessageItem
                   key={row.item.row.id}
@@ -142,14 +155,6 @@ export function Timeline({ timeline, conversations, fields }: TimelineProps) {
                 />
               ),
             )}
-            {attempts.map((attempt) => (
-              <AttemptItem
-                key={attempt.commandId}
-                attempt={attempt}
-                channel={channels.get(attempt.input.conversationId) ?? null}
-                name={userId ? names[userId] : undefined}
-              />
-            ))}
           </ol>
         </div>
         {scroll.behind ? (

@@ -3367,11 +3367,13 @@
       "delivered": "Delivered",
       "read": "Read",
       "failed": "Not sent",
+      "undelivered": "Not delivered",
       "skipped": "Not sent"
     },
     "notSent": {
       "title": "Not sent",
       "general": "The message could not be sent. Try again later.",
+      "undelivered": "The message was sent, but it could not be delivered.",
       "suppressed": "This address is on the do-not-contact list. Nothing was sent.",
       "no_adapter": "This channel cannot send yet. Ask an administrator.",
       "no_recipient": "There is no address to send to. Add one to the lead.",

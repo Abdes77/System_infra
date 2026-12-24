@@ -92,10 +92,26 @@ function Bubble({ look, children }: { look: keyof typeof BUBBLE; children: React
 }
 
 /** Text as it was written; its own direction, whatever the page's. */
-function PlainText({ className, children }: { className?: string; children: string }) {
+function PlainText({ children }: { children: string }) {
   return (
-    <p dir="auto" className={cn('break-words whitespace-pre-wrap', className)}>
+    <p dir="auto" className="break-words whitespace-pre-wrap">
       {children}
+    </p>
+  );
+}
+
+/**
+ * The subject with its label. The label has the direction of the page, the subject its own, and no
+ * direction mark in it reaches the label.
+ */
+function Subject({ children }: { children: string }) {
+  const { t } = useTranslation('inbox');
+  const [before, after] = t('conversation.subject', { subject: '\n' }).split('\n');
+  return (
+    <p className="font-semibold break-words whitespace-pre-wrap">
+      {before}
+      <bdi>{children}</bdi>
+      {after}
     </p>
   );
 }
@@ -129,7 +145,7 @@ function SenderNotConfirmed() {
 
 function Delivery({ view }: { view: MessageView }) {
   const { t } = useTranslation('inbox');
-  const { delivery, errorCode } = view;
+  const { delivery, errorCode, wasSent } = view;
   if (delivery === null) return null;
   // Every other skipped message has a code: this is a draft that was discarded or replaced, and
   // whose record is still there.
@@ -144,12 +160,15 @@ function Delivery({ view }: { view: MessageView }) {
     const reason = notSentKey(errorCode);
     // The channel gave no answer: that it was not sent is not known either.
     const isUnknown = reason === 'notSent.send_failed';
+    // The channel took it and said later that it did not arrive (a bounce, a refused number).
+    const isUndelivered = delivery === 'failed' && wasSent && reason === 'notSent.general';
+    const title = isUndelivered ? 'delivery.undelivered' : 'notSent.title';
     return (
       <p data-delivery={delivery} className={cn('text-end text-xs text-muted-foreground', WIDTH)}>
         <span className={cn('font-semibold', isUnknown ? 'text-foreground' : 'text-destructive')}>
-          {t(isUnknown ? 'reply.unknown' : 'notSent.title')}
+          {t(isUnknown ? 'reply.unknown' : title)}
         </span>{' '}
-        {t(reason)}
+        {t(isUndelivered ? 'notSent.undelivered' : reason)}
       </p>
     );
   }
@@ -194,11 +213,7 @@ export const MessageItem = memo(
       >
         <Meta who={<Who view={view} name={name} />} channel={channel} iso={view.sentAt} />
         <Bubble look={view.draft ? 'draft' : view.side}>
-          {view.subject ? (
-            <PlainText className="font-semibold">
-              {t('conversation.subject', { subject: view.subject })}
-            </PlainText>
-          ) : null}
+          {view.subject ? <Subject>{view.subject}</Subject> : null}
           {view.body ? (
             <PlainText>{view.body}</PlainText>
           ) : (
