@@ -44,8 +44,10 @@ import {
   type DraftCall,
   type DraftPlace,
   draftFate,
+  endsDoubleClick,
   type Fate,
   isDraft,
+  isHeldKey,
   withEdit,
 } from './ai-model.ts';
 import { Note, Problem } from './ConversationState.tsx';
@@ -236,6 +238,9 @@ function Press({
   useFocusLost(button, onLost);
   return (
     <Button
+      onKeyDown={(event) => {
+        if (isHeldKey(event)) event.preventDefault();
+      }}
       {...props}
       ref={button}
       type="button"
@@ -381,9 +386,18 @@ function Actions({ item, body, channel, children }: DraftProps) {
   const isBlank = edit !== undefined && edit.trim() === '';
   const send = () => {
     if (isBlank || isClosed) return;
-    if (edit !== undefined && edit.length > TEXT_MAX) say(refusalKey('too_long'));
-    else void run('send', () => inbox.approveDraft?.(leadId, id, edit));
+    // The server counts what it sends: the text without the blanks around it.
+    if (edit !== undefined && edit.trim().length > TEXT_MAX) {
+      say(refusalKey('too_long'));
+      return;
+    }
+    // Always the text on screen: the draft's record may hold another one by now. The server leaves
+    // the draft the AI's when the text is the AI's.
+    const text = edit ?? (body || undefined);
+    void run('send', () => inbox.approveDraft?.(leadId, id, text));
   };
+  /** When "Edit" was pressed: "Send" may then stand where it stood. */
+  const beganEdit = useRef(Number.NEGATIVE_INFINITY);
   const windowId = useId();
 
   return (
@@ -393,6 +407,7 @@ function Actions({ item, body, channel, children }: DraftProps) {
           field={field}
           onLost={lose}
           rows={3}
+          dir="auto"
           value={edit}
           aria-label={t('ai.editLabel')}
           aria-describedby={isClosed ? windowId : undefined}
@@ -403,7 +418,9 @@ function Actions({ item, body, channel, children }: DraftProps) {
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
             event.preventDefault();
-            if (!event.repeat && !event.nativeEvent.isComposing) send();
+            // Safari ends an input method's word before the key that ended it, which has code 229.
+            const isWord = event.nativeEvent.isComposing || event.keyCode === 229;
+            if (!event.repeat && !isWord) send();
           }}
         />
       ) : (
@@ -418,7 +435,14 @@ function Actions({ item, body, channel, children }: DraftProps) {
         // biome-ignore lint/a11y/useSemanticElements: a fieldset is for the fields of a form.
         <div role="group" aria-label={t('ai.draft')} className="flex flex-wrap justify-end gap-2">
           {isClosed ? null : (
-            <Press disabled={isBlank} aria-disabled={isBusy} onLost={lose} onClick={send}>
+            <Press
+              disabled={isBlank}
+              aria-disabled={isBusy}
+              onLost={lose}
+              onClick={(event) => {
+                if (!endsDoubleClick(event, beganEdit.current)) send();
+              }}
+            >
               {t('ai.draftSend')}
             </Press>
           )}
@@ -445,8 +469,9 @@ function Actions({ item, body, channel, children }: DraftProps) {
                   variant="outline"
                   aria-disabled={isBusy}
                   onLost={lose}
-                  onClick={() => {
+                  onClick={(event) => {
                     if (isBusy) return;
+                    beganEdit.current = event.timeStamp;
                     setProblem(null);
                     // To the text field, also where a press does not focus the button (Safari).
                     lose();

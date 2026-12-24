@@ -5,6 +5,8 @@ import {
   aiView,
   type DraftPlace,
   draftFate,
+  endsDoubleClick,
+  undoesAtOnce,
   withEdit,
 } from '../../src/blocks/inboxConversation/ai-model.ts';
 import type { InboxMessageItem, InboxReplyOptions } from '../../src/inbox.ts';
@@ -87,6 +89,13 @@ describe('draftFate', () => {
     expect(fate([item('n', 'draft')], undefined)).toBe('discarded');
   });
 
+  it('is replaced also while the record of the draft is still there', () => {
+    const next = item('n', 'draft', 'c', 6);
+    expect(fate([item('d', 'skipped'), next], undefined)).toBe('replaced');
+    expect(fate([item('d', 'skipped', 'c', 5, 'u2'), next], place)).toBe('sent');
+    expect(fate([item('d', 'skipped'), item('n', 'draft', 'other')], place)).toBe('discarded');
+  });
+
   it('says nothing of a draft that may stand among older messages', () => {
     const newer = [item('m', 'stored', 'c', 9)];
     expect(fate(newer, place, true)).toBe(null);
@@ -95,6 +104,27 @@ describe('draftFate', () => {
     // Newer than the oldest that is loaded: it would be among them.
     expect(fate([item('m', 'stored', 'c', 1), ...newer], place, true)).toBe('discarded');
     expect(fate(newer, place, false)).toBe('discarded');
+  });
+});
+
+describe('a press at the place of another button', () => {
+  it('does not undo at once what was just done', () => {
+    const done = { action: 'takeOver', at: 5_000 } as const;
+    expect(undoesAtOnce('giveBack', null, 5_000)).toBe(false);
+    expect(undoesAtOnce('giveBack', done, 5_999)).toBe(true);
+    expect(undoesAtOnce('giveBack', done, 6_000)).toBe(false);
+    expect(undoesAtOnce('takeOverUntilReleased', done, 5_001)).toBe(false);
+    const given = { action: 'giveBack', at: 5_000 } as const;
+    expect(undoesAtOnce('takeOver', given, 5_001)).toBe(true);
+    expect(undoesAtOnce('takeOverUntilReleased', given, 5_001)).toBe(true);
+  });
+
+  it('is the end of a double click by its count or its time, never one of the keyboard', () => {
+    const began = 1_000;
+    expect(endsDoubleClick({ detail: 2, timeStamp: 9_000 }, began)).toBe(true);
+    expect(endsDoubleClick({ detail: 1, timeStamp: 1_300 }, began)).toBe(true);
+    expect(endsDoubleClick({ detail: 1, timeStamp: 1_500 }, began)).toBe(false);
+    expect(endsDoubleClick({ detail: 0, timeStamp: 1_001 }, began)).toBe(false);
   });
 });
 

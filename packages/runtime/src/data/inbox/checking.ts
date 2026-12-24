@@ -40,7 +40,11 @@ interface Watch {
 }
 const watches = new WeakMap<QueryClient, Map<string, Watch>>();
 
-/** Reads the entry `queryKey` again after each gap; any other read of it starts the count anew. */
+/**
+ * Reads the entry `queryKey` again after each gap. Any other read of it (the feed may ask for
+ * everything every few seconds) puts the next one off, and starts the count anew only when all
+ * eight were made: so reads that come more often than the gap by now add none here.
+ */
 function startWatch(client: QueryClient, queryKey: QueryKey): () => void {
   const cache = client.getQueryCache();
   const hash = hashKey(queryKey);
@@ -77,7 +81,9 @@ function startWatch(client: QueryClient, queryKey: QueryKey): () => void {
     cache.subscribe((event) => {
       if (event.type !== 'updated' || event.query.queryHash !== hash) return;
       if (event.action.type === 'invalidate') return;
-      if (event.action.type === 'fetch' && !isOwnRead) made = 0;
+      if (event.action.type === 'fetch' && !isOwnRead && made === CHECKING_GAPS_MS.length) {
+        made = 0;
+      }
       plan();
     }),
     focusManager.subscribe(onReturn),

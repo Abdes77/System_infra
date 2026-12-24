@@ -832,7 +832,7 @@ describe('the states', () => {
     expect(bodies()).toEqual(['m0']);
     // What stays is no loading: the state of the AI, in the header.
     expect([...host().querySelectorAll('[role="status"]')].map(wordsOf)).toEqual([
-      'The AI answers this lead.',
+      'The AI is on for this lead. It answers, or writes drafts for a member to send.',
     ]);
   });
 

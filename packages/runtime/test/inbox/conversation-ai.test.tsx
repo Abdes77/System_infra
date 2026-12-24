@@ -41,7 +41,9 @@ const AUTHOR = fieldIdOf('inbox_message', 'author');
 const NO_RIGHT =
   'You can see this but not change it. The person it belongs to, a manager or an administrator can.';
 const WHOLE = 'This applies to the whole lead, on every channel.';
-const ON = 'The AI answers this lead.';
+// The server says `on` for a channel where the AI only writes drafts too.
+const ON = 'The AI is on for this lead. It answers, or writes drafts for a member to send.';
+const UNREAD = 'It could not be checked just now whether the AI is on for this lead.';
 const HELD = 'The AI is paused for this lead until someone gives it back.';
 const until = (at: number) =>
   `The AI is paused for this lead until ${new Intl.DateTimeFormat('en', {
@@ -61,6 +63,7 @@ afterEach(async () => {
   await mounted?.unmount();
   mounted = undefined;
   await act(async () => void (await i18n.changeLanguage('en')));
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -144,6 +147,21 @@ const type = (field: HTMLTextAreaElement, text: string) =>
     set?.call(field, text);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
+/** A click of a mouse or a finger; `detail` counts the clicks at one place, where a browser does. */
+const click = async (b: HTMLElement | undefined, detail: number) => {
+  if (!b) throw new Error('there is no such button');
+  await act(async () => {
+    b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+  });
+  await flush();
+};
+/** Whether a key held down on the element is kept from pressing it again. */
+const isHeldBack = async (el: HTMLElement | undefined) => {
+  const event = { key: 'Enter', repeat: true, bubbles: true, cancelable: true };
+  const held = new KeyboardEvent('keydown', event);
+  await act(async () => void el?.dispatchEvent(held));
+  return held.defaultPrevented;
+};
 /** Past the 30-second poll. */
 const poll = () => tick(30_100);
 /** Opens the text field of the draft and types into it. */
@@ -161,12 +179,15 @@ const setOwner = (s: StandIn, conversation: string, ownerId: string) => {
   found.row = { ...found.row, ownerId };
 };
 /** Makes the reply options say this of the AI. */
-function answerAi(s: StandIn, ai: InboxReplyOptions['ai']) {
+function answerAi(s: StandIn, ai: InboxReplyOptions['ai'] | (() => InboxReplyOptions['ai'])) {
   const { conversations } = s.api.inbox as unknown as {
     conversations: { replyOptions(input: { id: string }): Promise<InboxReplyOptions> };
   };
   const { replyOptions } = conversations;
-  conversations.replyOptions = async (input) => ({ ...(await replyOptions(input)), ai });
+  conversations.replyOptions = async (input) => ({
+    ...(await replyOptions(input)),
+    ai: typeof ai === 'function' ? ai() : ai,
+  });
 }
 /** The rules of the role Sales as the template has them: it changes only what it owns. */
 function salesAccess(): Access {
@@ -242,6 +263,53 @@ describe('the state of the AI', () => {
     await tick(HOUR + 2_000);
     await flush();
     expect(state()).toBe(ON);
+  });
+
+  it('asks again where this device is fast and the server still holds the AI', async () => {
+    const { s, lead } = withLead();
+    const end = new Date(NOW + HOUR).toISOString();
+    let held: InboxReplyOptions['ai'] = { state: 'paused', pausedUntil: end };
+    answerAi(s, () => held);
+    await show(s, lead);
+    await tick(HOUR + 2_000);
+    await flush();
+    expect(state()).toBe(until(NOW + HOUR));
+    s.forget();
+    held = { state: 'on', pausedUntil: null };
+    await tick(61_000);
+    await flush();
+    expect(state()).toBe(ON);
+    expect(s.count(OPTIONS)).toBe(1);
+    await tick(HOUR);
+    expect(s.count(OPTIONS)).toBe(1);
+  });
+
+  it('asks nothing at the end of a hold in a hidden tab, and once on its return', async () => {
+    const { s, lead } = withLead();
+    s.colleagueHolds(lead, new Date(NOW + HOUR).toISOString());
+    await show(s, lead);
+    s.forget();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await tick(2 * HOUR);
+    expect(s.count(OPTIONS)).toBe(0);
+    visibility.mockReturnValue('visible');
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    await flush();
+    expect(s.count(OPTIONS)).toBe(1);
+    expect(state()).toBe(ON);
+  });
+
+  it('says that it could not be read, and is there after another try', async () => {
+    const { s, lead } = withLead();
+    s.refuseNext(OPTIONS, 'SERVICE_UNAVAILABLE');
+    await show(s, lead);
+    expect(ai()).toBe(null);
+    expect(alertsOf(header())).toHaveLength(1);
+    expect(alertsOf(header())[0]).toContain(UNREAD);
+    await press(button('Try again', header()));
+    expect(state()).toBe(ON);
+    expect(alertsOf(header())).toEqual([]);
+    expect(document.activeElement).toBe(button('Take over', ai()));
   });
 
   it('says that it is paused until it is given back, and that it is off', async () => {
@@ -325,6 +393,56 @@ describe('"Take over" and "Give back"', () => {
     await act(async () => answer());
     await flush();
     expect(s.count(TAKE)).toBe(1);
+  });
+
+  it('is not undone by a double click, a held key or a second press', async () => {
+    const { s, lead } = withLead();
+    await show(s, lead);
+    await click(button('Take over', ai()), 1);
+    // "Give back" stands there now.
+    await click(button('Give back', ai()), 2);
+    expect(await isHeldBack(button('Give back', ai()))).toBe(true);
+    await press(button('Give back', ai()));
+    expect(s.count(RELEASE)).toBe(0);
+    expect(state()).toBe(until(NOW + 24 * HOUR));
+    await tick(1_000);
+    await press(button('Give back', ai()));
+    expect(s.count(RELEASE)).toBe(1);
+    // Nor is the AI held again by the press after that.
+    await press(button('Take over', ai()));
+    expect(s.count(TAKE)).toBe(1);
+    expect(state()).toBe(ON);
+  });
+
+  it('is for the lead it was pressed for, also when another one is open at the answer', async () => {
+    const { s, lead, first } = withLead();
+    const other = s.addLead('Bo');
+    s.addMessage(s.addConversation(other, 'email'), { body: 'from Bo', at: NOW });
+    await show(s, lead);
+    const answer = s.holdNext(TAKE);
+    await press(button('Take over until I give it back', ai()));
+    await goTo(other);
+    await act(async () => answer());
+    await flush();
+    expect(inputs(s, TAKE)).toEqual([{ id: first, until: 'released' }]);
+    expect(state()).toBe(ON);
+    expect(button('Take over', ai())?.getAttribute('aria-disabled')).not.toBe('true');
+    await goTo(lead);
+    expect(state()).toBe(HELD);
+  });
+
+  it('is shown by its answer, also when the state cannot be read after it', async () => {
+    const { s, lead } = withLead();
+    s.colleagueHolds(lead);
+    await show(s, lead);
+    s.refuseNext(OPTIONS, 'SERVICE_UNAVAILABLE');
+    await press(button('Give back', ai()));
+    expect(state()).toBe(ON);
+    // What is shown may be old from now on: that is said as well.
+    expect(alertsOf(ai())[0]).toContain(UNREAD);
+    await press(button('Try again', ai()));
+    expect(alertsOf(ai())).toEqual([]);
+    expect(document.activeElement).toBe(button('Take over', ai()));
   });
 
   it('is for the whole lead: every conversation says so', async () => {
@@ -434,11 +552,14 @@ describe('a missing right to change the conversation', () => {
     expect(notes(itemOf(draft))).toHaveLength(1);
   });
 
-  it('has a sentence at the AI where the lead has several conversations', async () => {
-    const { s, lead } = withLead(['email', 'whatsapp']);
+  it('is said by the row of the conversation where the lead has several', async () => {
+    const { s, lead, last } = withLead(['email', 'whatsapp']);
     await show(s, lead, salesAccess());
     expect(names(ai())).toEqual([]);
-    expect(notes(ai())).toHaveLength(1);
+    expect(notes(ai())).toHaveLength(0);
+    expect(notes(header().querySelector(`[data-conversation-id="${last}"]`))).toHaveLength(1);
+    // The lead's, and one for each conversation.
+    expect(notes(header())).toHaveLength(3);
   });
 
   it('is learned from a refused "Take over", which shuts the draft as well', async () => {
@@ -518,7 +639,8 @@ describe('a draft', () => {
     expect(outcome()).toBe('');
     await act(async () => read());
     await flush();
-    expect(inputs(s, APPROVE)).toEqual([{ messageId: draft }]);
+    expect(inputs(s, APPROVE)).toEqual([{ messageId: draft, text: 'We open at nine' }]);
+    expect(s.message(draft)?.row.values[AUTHOR]).toBe('ai');
     expect(wordsOf(itemOf(draft))).toContain('Waiting to be sent');
     expect(wordsOf(itemOf(draft))).toMatch(/^AI Email /);
     expect(names(itemOf(draft))).toEqual([]);
@@ -536,6 +658,8 @@ describe('a draft', () => {
     expect(field.value).toBe('We open at nine');
     expect(field.getAttribute('aria-label')).toBe('Edit the draft');
     expect(document.activeElement).toBe(field);
+    // Arabic typed in an English page runs its own way.
+    expect(field.dir).toBe('auto');
     expect(field.selectionStart).toBe(field.value.length);
     expect(names(itemOf(draft))).toEqual(['Send', 'Cancel']);
     await type(field, 'We open at ten');
@@ -548,6 +672,29 @@ describe('a draft', () => {
     expect(outcome()).toBe('');
   });
 
+  it('goes out as it is on screen, whatever its record holds by now', async () => {
+    const { s, draft } = await withDraft();
+    // As after a colleague's "Send" that got no further than the text.
+    s.colleagueChanges(draft, { [BODY]: 'We never open' });
+    await press(button('Send', itemOf(draft)));
+    expect(s.message(draft)?.row.values[BODY]).toBe('We open at nine');
+  });
+
+  it('is not sent by a double click on "Edit", nor by a held key', async () => {
+    const { s, draft } = await withDraft();
+    expect(await isHeldBack(button('Send', itemOf(draft)))).toBe(true);
+    await click(button('Edit', itemOf(draft)), 1);
+    // For a text of some lines "Send" stands where "Edit" stood.
+    await click(button('Send', itemOf(draft)), 2);
+    // Not every phone counts.
+    await click(button('Send', itemOf(draft)), 1);
+    expect(s.count(APPROVE)).toBe(0);
+    expect(editor(draft).value).toBe('We open at nine');
+    await tick(600);
+    await click(button('Send', itemOf(draft)), 1);
+    expect(s.count(APPROVE)).toBe(1);
+  });
+
   it('goes to the text field also where a press does not focus the button', async () => {
     const { draft } = await withDraft();
     await act(async () => button('Edit', itemOf(draft))?.click());
@@ -557,12 +704,18 @@ describe('a draft', () => {
   it('goes out with Ctrl and Enter; Enter alone is a new line', async () => {
     const { s, draft } = await withDraft();
     await edit(draft, 'We open at ten');
-    const enter = (init: KeyboardEventInit) =>
+    const enter = (init: KeyboardEventInit & { keyCode?: number }) =>
       act(async () => {
         const event = { key: 'Enter', bubbles: true, cancelable: true, ...init };
-        editor(draft).dispatchEvent(new KeyboardEvent('keydown', event));
+        const pressed = new KeyboardEvent('keydown', event);
+        if (init.keyCode) Object.defineProperty(pressed, 'keyCode', { value: init.keyCode });
+        editor(draft).dispatchEvent(pressed);
       });
     await enter({});
+    expect(s.count(APPROVE)).toBe(0);
+    // The key that ended an input method's word: Safari has ended the word before it.
+    await enter({ metaKey: true, keyCode: 229 });
+    await enter({ metaKey: true, isComposing: true });
     expect(s.count(APPROVE)).toBe(0);
     await enter({ ctrlKey: true });
     await flush();
@@ -578,7 +731,8 @@ describe('a draft', () => {
     // Back to "Edit", never to "Send".
     expect(document.activeElement).toBe(button('Edit', itemOf(draft)));
     await press(button('Send', itemOf(draft)));
-    expect(inputs(s, APPROVE)).toEqual([{ messageId: draft }]);
+    expect(inputs(s, APPROVE)).toEqual([{ messageId: draft, text: 'We open at nine' }]);
+    expect(s.message(draft)?.row.values[AUTHOR]).toBe('ai');
     expect(box().value).toBe('');
   });
 
@@ -649,6 +803,10 @@ describe('a draft', () => {
     await press(button('Send', itemOf(draft)));
     expect(alertsOf(itemOf(draft))).toEqual(['The text is too long. Make it shorter.']);
     expect(s.count(APPROVE)).toBe(0);
+    // Counted as the server counts: without the blanks around it.
+    await type(editor(draft), `${'x'.repeat(20_000)}\n`);
+    await press(button('Send', itemOf(draft)));
+    expect(s.count(APPROVE)).toBe(1);
   });
 
   it('is not offered for editing to a member who may not answer', async () => {

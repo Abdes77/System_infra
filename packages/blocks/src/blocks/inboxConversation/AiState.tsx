@@ -10,6 +10,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
 } from 'react';
@@ -21,23 +22,44 @@ import type {
   InboxRefusal,
   InboxReplyOptions,
 } from '../../inbox.ts';
-import { type AiAction, aiView } from './ai-model.ts';
+import { type AiAction, aiView, type Done, isHeldKey, undoesAtOnce } from './ai-model.ts';
 import { Note, Problem } from './ConversationState.tsx';
 import { useFocusLost } from './reply-context.ts';
 
 /** The longest a browser's timer waits. */
 const TIMER_MAX = 2 ** 31 - 1;
 
-/** Reads the state again just after a hold has run out; the server's clock decides. */
+/** How often it is asked again when a hold is past its end here and the server still has it. */
+const AGAIN_MS = 60_000;
+
+/**
+ * Reads the state again just after a hold has run out. The server's clock decides: where this
+ * device's clock is fast the hold still stands then, and it is asked again until it is gone. A
+ * hidden tab reads nothing, and once on its return.
+ */
 function useAtEnd(until: number | null, refetch: () => void): void {
+  const [looks, look] = useReducer((n: number) => n + 1, 0);
   const latest = useRef(refetch);
   latest.current = refetch;
+  // With `looks`: the next look is planned after each.
   useEffect(() => {
-    const wait = until === null ? 0 : until - Date.now() + 1_000;
-    if (wait <= 0 || wait > TIMER_MAX) return;
-    const timer = setTimeout(() => latest.current(), wait);
-    return () => clearTimeout(timer);
-  }, [until]);
+    if (until === null) return;
+    const left = () => until - Date.now() + 1_000;
+    const read = () => {
+      if (document.visibilityState === 'hidden') return;
+      latest.current();
+      look();
+    };
+    const onReturn = () => {
+      if (left() <= 0) read();
+    };
+    const timer = setTimeout(read, left() > 0 ? Math.min(left(), TIMER_MAX) : AGAIN_MS);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
+  }, [until, looks]);
 }
 
 /** A button that tells `onLost` when it is taken away with the focus on it. */
@@ -50,8 +72,29 @@ function Act({ onLost, ...props }: ComponentProps<typeof Button> & { onLost(): v
       type="button"
       variant="outline"
       className="font-semibold aria-disabled:opacity-50 max-md:h-11"
+      // The focus goes on to the button that takes its place, and the held key with it.
+      onKeyDown={(event) => {
+        if (isHeldKey(event)) event.preventDefault();
+      }}
       {...props}
     />
+  );
+}
+
+/** The state could not be read (again): none is shown, or one that may be old, and that is said. */
+function Unread({ onRetry, onLost }: { onRetry(): void; onLost(): void }) {
+  const { t } = useTranslation('inbox');
+  return (
+    <div
+      role="alert"
+      data-slot="inbox-ai-unread"
+      className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm"
+    >
+      <p className="min-w-0 wrap-anywhere">{t('ai.unread')}</p>
+      <Act onLost={onLost} onClick={onRetry}>
+        {t('tryAgain')}
+      </Act>
+    </div>
   );
 }
 
@@ -61,7 +104,7 @@ export interface AiStateProps {
   conversations: readonly InboxConversationItem[];
   /** The record type of a conversation. */
   typeId: string;
-  /** The header says already that the member may not change this conversation. */
+  /** The header says elsewhere that the member may not change this conversation. */
   isSaid: boolean;
   /** The server refused the right just now. */
   onRefused(): void;
@@ -87,7 +130,7 @@ function Chosen({
 }: Omit<AiStateProps, 'conversations'> & { item: InboxConversationItem }): ReactNode {
   const { t, i18n } = useTranslation('inbox');
   const { id } = item.row;
-  const { options, refetch } = inbox.useReplyOptions(id);
+  const { options, error, refetch } = inbox.useReplyOptions(id);
   const ai = options?.ai;
   const view = aiView(ai);
   useAtEnd(view?.until ?? null, refetch);
@@ -96,6 +139,7 @@ function Chosen({
   const [isBusy, setBusy] = useState(false);
   const [wasRefused, setRefused] = useState(false);
   const count = useRef(0);
+  const done = useRef<Done | null>(null);
   const wholeId = useId();
 
   // The pressed button makes room for another one: the keyboard goes on there.
@@ -106,8 +150,12 @@ function Chosen({
     isLost.current = false;
     if (document.activeElement === document.body) place.current?.querySelector('button')?.focus();
   });
+  const lose = () => {
+    isLost.current = true;
+  };
 
-  if (!view) return null;
+  const unread = error ? <Unread onRetry={refetch} onLost={lose} /> : null;
+  if (!view) return options ? null : unread;
 
   const call = (action: AiAction) => {
     if (action === 'giveBack') return inbox.release?.(leadId, id);
@@ -116,7 +164,7 @@ function Chosen({
       : inbox.takeOver?.(leadId, id, 'released');
   };
   const press = async (action: AiAction) => {
-    if (isBusy) return;
+    if (isBusy || undoesAtOnce(action, done.current, Date.now())) return;
     setBusy(true);
     setAnswer(null);
     const say = (text: string, over: Pick<Answer, 'seen' | 'isProblem'>) => {
@@ -125,6 +173,7 @@ function Chosen({
     };
     try {
       const state = await call(action);
+      done.current = { action, at: Date.now() };
       if (action === 'giveBack' && state?.aiState === 'paused') {
         say('ai.stillPaused', { seen: undefined, isProblem: false });
       }
@@ -171,9 +220,7 @@ function Chosen({
                 aria-describedby={wholeId}
                 // Not `disabled`: the focus stays.
                 aria-disabled={isBusy}
-                onLost={() => {
-                  isLost.current = true;
-                }}
+                onLost={lose}
                 onClick={() => void press(action)}
               >
                 {t(`ai.${action}`)}
@@ -196,6 +243,7 @@ function Chosen({
           </p>
         )
       ) : null}
+      {unread}
       {view.actions.length > 0 && !right.may && !isSaid ? <Note isNew={wasRefused} /> : null}
     </div>
   );

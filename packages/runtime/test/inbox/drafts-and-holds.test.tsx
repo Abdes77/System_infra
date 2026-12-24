@@ -276,6 +276,26 @@ describe('the hold of the AI', () => {
     expect(ai()).toEqual({ state: 'on', pausedUntil: null });
   });
 
+  it('is shown as answered when the options cannot be read after it', async () => {
+    const { s, lead, conversation, o, ai } = await setUp();
+    const end = new Date(Date.now() + 3_600_000).toISOString();
+    s.colleagueHolds(lead, end, true);
+    // The end of a hold that is left is not in the answer: nothing is made up.
+    await o.after(async (i) => i.release?.(lead, conversation));
+    expect(ai()).toEqual({ state: 'paused', pausedUntil: end });
+    s.refuseNext('inbox.conversations.replyOptions', 'SERVICE_UNAVAILABLE');
+    await o.after(async (i) => i.release?.(lead, conversation));
+    expect(ai()).toEqual({ state: 'paused', pausedUntil: end });
+
+    s.colleagueHolds(lead);
+    s.refuseNext('inbox.conversations.replyOptions', 'SERVICE_UNAVAILABLE');
+    await o.after(async (i) => i.release?.(lead, conversation));
+    expect(ai()).toEqual({ state: 'on', pausedUntil: null });
+    s.refuseNext('inbox.conversations.replyOptions', 'SERVICE_UNAVAILABLE');
+    await o.after(async (i) => i.takeOver?.(lead, conversation, 'released'));
+    expect(ai()).toEqual({ state: 'paused', pausedUntil: null });
+  });
+
   it('stays paused where a colleague holds another conversation', async () => {
     const { s, lead, conversation, o, ai } = await setUp();
     s.colleagueHolds(lead, null, true);

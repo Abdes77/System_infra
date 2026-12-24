@@ -75,7 +75,12 @@ function Loaded({
   // One sentence for both, where both are read-only; and for the AI of the one conversation.
   const hasNote = isLeadReadOnly || parts.isReadOnly;
   const [aiRefused, setAiRefused] = useState(false);
-  const refusals = [assignee.wasRefused, parts.wasRefused, aiRefused].filter(Boolean).length;
+  const refusals = [assignee.wasRefused, parts.wasRefused, only !== null && aiRefused].filter(
+    Boolean,
+  ).length;
+  // Of several, the row of each says it beside its state (the block needs that field); the AI says
+  // it itself after a refusal, which takes the pressed button away.
+  const isSaidOfAi = only !== null ? hasNote : !aiRefused;
 
   return (
     <div data-slot="inbox-header" className="flex min-w-0 flex-col gap-3">
@@ -126,7 +131,7 @@ function Loaded({
           leadId={row.id}
           conversations={conversations}
           typeId={types.conversation.typeId}
-          isSaid={only !== null && hasNote}
+          isSaid={isSaidOfAi}
           onRefused={() => setAiRefused(true)}
         />
       ) : null}

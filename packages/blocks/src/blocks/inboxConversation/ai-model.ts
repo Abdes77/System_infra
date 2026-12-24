@@ -37,6 +37,36 @@ export function aiView(ai: InboxReplyOptions['ai'] | undefined): AiView | null {
   }
 }
 
+/** So long after a press the next one at that place may still be meant for the button before. */
+const SAME_PLACE_MS = 1_000;
+
+/** What was done last, and when (milliseconds). */
+export interface Done {
+  action: AiAction;
+  at: number;
+}
+
+/**
+ * Whether a press of `action` comes so soon after the opposite was done that it was meant for the
+ * button that stood there: "Give back" takes the place of "Take over", and the other way round.
+ */
+export const undoesAtOnce = (action: AiAction, done: Done | null, now: number): boolean =>
+  done !== null &&
+  (action === 'giveBack') !== (done.action === 'giveBack') &&
+  now - done.at < SAME_PLACE_MS;
+
+/**
+ * Whether a click ends a double click that began at `began` on the button before (both times those
+ * of the events). `detail` counts the clicks at one place, and is 0 for the keyboard; not every
+ * phone counts them.
+ */
+export const endsDoubleClick = (click: { detail: number; timeStamp: number }, began: number) =>
+  click.detail > 1 || (click.detail === 1 && click.timeStamp - began < 500);
+
+/** A key that is held down presses the button again and again. */
+export const isHeldKey = ({ key, repeat }: { key: string; repeat: boolean }): boolean =>
+  repeat && key === 'Enter';
+
 /** The call of a draft's button; undefined where the tenant has none. */
 export type DraftCall = () => Promise<InboxDraftResult> | undefined;
 
@@ -72,13 +102,13 @@ export function draftFate(
     if (state === undefined || state === 'draft') return null;
     // A draft that is given up is `skipped` just before its record goes; one that was sent names
     // who approved it.
-    return state === 'skipped' && !read.hasApprover(item) ? 'discarded' : 'sent';
+    if (state !== 'skipped' || read.hasApprover(item)) return 'sent';
+  } else {
+    const oldest = messages[0];
+    if (hasOlder && !(place && oldest && place.at > read.at(oldest))) return null;
   }
-  const oldest = messages[0];
-  if (hasOlder && !(place && oldest && place.at > read.at(oldest))) return null;
-  const isReplaced = messages.some(
-    (m) => isDraft(m) && place !== undefined && m.conversationId === place.conversationId,
-  );
+  const conversationId = item?.conversationId ?? place?.conversationId;
+  const isReplaced = messages.some((m) => isDraft(m) && m.conversationId === conversationId);
   return isReplaced ? 'replaced' : 'discarded';
 }
 

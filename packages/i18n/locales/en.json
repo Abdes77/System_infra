@@ -3427,11 +3427,12 @@
     },
     "ai": {
       "badge": "AI",
-      "on": "The AI answers this lead.",
+      "on": "The AI is on for this lead. It answers, or writes drafts for a member to send.",
       "paused": "The AI is paused for this lead.",
       "pausedUntil": "The AI is paused for this lead until {{time}}.",
       "pausedUntilReleased": "The AI is paused for this lead until someone gives it back.",
       "off": "The AI is off here.",
+      "unread": "It could not be checked just now whether the AI is on for this lead.",
       "takeOver": "Take over",
       "takeOverUntilReleased": "Take over until I give it back",
       "giveBack": "Give back",

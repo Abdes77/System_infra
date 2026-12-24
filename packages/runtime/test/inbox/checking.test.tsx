@@ -268,6 +268,19 @@ it.each(['NOT_FOUND', 'FORBIDDEN'])(
   },
 );
 
+it('a feed that has everything read again and again adds hardly a read to its own', async () => {
+  const { s, open, reads } = setUp([file('a')]);
+  const m = await open();
+  s.forget();
+  for (let k = 1; k <= 60; k += 1) {
+    await act(async () => s.feed(m.client, { all: true }));
+    await tick(15_000);
+    expect(reads()).toBeGreaterThanOrEqual(k);
+  }
+  // Its 60, and those after 5 and 10 s: the third gap is longer than its own.
+  expect(reads()).toBe(62);
+});
+
 it('the count starts anew with an answer of the feed, `refetch` and a new opening', async () => {
   const { s, open, reads } = setUp([file('a')]);
   const m = await open();

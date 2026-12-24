@@ -6,13 +6,14 @@ import type {
   InboxConversationItem,
   InboxConversationStatus,
   InboxLeadItem,
+  InboxReplyOptions,
 } from '@erp/blocks';
 import { newId } from '@erp/db/id';
 import type { RecordRow } from '@erp/records/model';
 import type { Query } from '@tanstack/react-query';
 import { markFresh } from '../cache.ts';
 import { RuntimeDataError } from '../errors.ts';
-import { inboxLeadKey, inboxPrefix, typeKey } from '../keys.ts';
+import { inboxLeadKey, inboxPrefix, inboxReplyKey, typeKey } from '../keys.ts';
 import { asked, type Refusal, repeated, toRefusal } from '../live/attempts.ts';
 import { replaceRow } from '../optimistic.ts';
 import type { InboxLayer } from './layer.ts';
@@ -70,10 +71,23 @@ export function createChanges(layer: InboxLayer) {
     }
   };
 
-  const hold = async (call: () => Promise<InboxAiState>): Promise<InboxAiState> => {
+  /**
+   * `pausedUntil` is undefined where the answer does not name the end of a hold that is left. All
+   * else is shown at once, also when the read after it fails: nobody is to think that the AI is
+   * paused when it was just given back.
+   */
+  const hold = async (
+    id: string,
+    call: () => Promise<{ aiState: InboxAiState['aiState']; pausedUntil?: string | null }>,
+  ): Promise<InboxAiState> => {
     try {
-      const { aiState, pausedUntil } = await asked(call);
-      return { aiState, pausedUntil };
+      const { aiState: state, pausedUntil } = await asked(call);
+      if (state !== 'paused' || pausedUntil !== undefined) {
+        client.setQueryData<InboxReplyOptions>([...inboxReplyKey(tenantId), id], (options) =>
+          options?.ai ? { ...options, ai: { state, pausedUntil: pausedUntil ?? null } } : options,
+        );
+      }
+      return { aiState: state, pausedUntil: pausedUntil ?? null };
     } finally {
       layer.rereadOptions();
     }
@@ -124,8 +138,7 @@ export function createChanges(layer: InboxLayer) {
     },
 
     takeOver: (_leadId: string, id: string, until?: 'released') =>
-      hold(() => inbox.conversations.takeOver({ id, ...(until ? { until } : {}) })),
-    release: (_leadId: string, id: string) =>
-      hold(async () => ({ ...(await inbox.conversations.release({ id })), pausedUntil: null })),
+      hold(id, () => inbox.conversations.takeOver({ id, ...(until ? { until } : {}) })),
+    release: (_leadId: string, id: string) => hold(id, () => inbox.conversations.release({ id })),
   };
 }
