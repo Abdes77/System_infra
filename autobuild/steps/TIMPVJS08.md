@@ -1,0 +1,81 @@
+# TIMPVJS08 · Harden: connector and source read as an attacker would
+
+## Gate note
+
+`pg_ctlcluster 16 main start` first, then `node tools/db/ensure.mjs`. The gate runs these, and so do you before you report:
+- `node autobuild/steps/timpvj-checks.mjs tests TIMPVJS08`
+- `node autobuild/steps/timpvj-checks.mjs harden`
+- `node autobuild/steps/timpvj-checks.mjs types TIMPVJS08`
+- `node autobuild/steps/timpvj-checks.mjs figures`
+- `pnpm test packages/server/test/intake/sources packages/server/test/connectors`
+- `node autobuild/steps/timpvj-checks.mjs full TIMPVJS08`
+- `(node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint; b=$?; wait $a && test $b = 0)`, then `node tools/verify.mjs --only check`
+
+`tests` wants a passing test in every describe named under "Done when", in the file it belongs to and named exactly so, and none failed, skipped or todo.
+autobuild/steps/timpvj-checks.mjs is the orchestrator's: a check in it that is wrong is reported, not changed.
+
+**The full run.** When all of that passes, run `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to 70 minutes here,
+so never stop it for its time. Right before it: `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `vacuum analyze` on erp_test. Then
+`cp .tmp/verify/vitest.json .tmp/jobber-verify-TIMPVJS08.json`, and `Verify: exit 0 in <s> s` at the start of a line of your report, only if that was its exit code. 
+The gate reads the copy: every test file of the suite, none failed, begun after the last change of any code file of the track. So change nothing after it.
+Red only in files outside the track: run those files alone up to three times and write down what came out. If they pass alone, one more whole run as
+`taskset -c 0-2 pnpm verify`, both runs named. Red again: `STATUS: BLOCKED` with the files, the runs and whether they touch what this track changed. Loosen no test and raise no limit.
+
+**Orchestrator**, on a BLOCKED that is red only outside the track: `replan`, not `retry` (a second BLOCKED of the same step blocks it and every step after it). Move the check `full` to TIMPVJS09,
+whose run covers this step too, and let the step pass on the rest. A test that is red on `origin/main` too, shown in a worktree of it, is recorded as a finding in the report, for the closing report.
+
+**Reviewer** (an agent that saw neither this step nor the build; it stands in for the Fable review of a sign-in). Read the entry of the sign-in, the connector and the source first and the report after. Run the tests, follow each call to everyone who can make it, feed each rule an input it was
+not written for, and plant faults one at a time (a check taken out, a queue forgotten, an error list ignored): each must turn a test red. Say what you ran, read and tried. After a change of yours: the gate's commands above but no new full run, TIMPVJS09 has one; name each code file you
+changed, with its whole path. Complete the line in autobuild/FABLE_OWED.md with your verdict.
+
+## Outcome
+
+Someone with a Jobber account and with names, notes, ids and cursors of their own choosing gets nothing but wrong text into a table. What was found is repaired, each with a test.
+
+## Read
+
+- docs/design/part-40-sources-review.md section 1 (V1 to V11); docs/design/part-40-sources.md sections 4, 5, 10; docs/THREAT_MODEL.md "Data from a connected platform (track TIMPV1)" and the rows on connectors and OAuth
+- connectors/types/jobber.ts, intake/sources/jobber-fields.ts, jobber.ts and run.ts; the Jobber tests and fakes; packages/server/test/intake/sources/harden.test.ts (the pattern; what it shows of the runner is not shown again)
+- autobuild/steps/TIMPVJS04.md to TIMPVJS07.md; autobuild/reports/TIMPVJS01.md "Not confirmed"
+
+## Owns
+
+- packages/server/test/intake/sources/jobber-harden.test.ts (new); repairs with a test each in the three Jobber files of src, the two fake files and the Jobber tests
+- one line in autobuild/FABLE_OWED.md: `| TIMPVJ | TIMPVJS08 (review) | independent review of the sign-in entry of jobber (review runs on Opus at high) | |`, its last cell for the reviewer's verdict and the orchestrator's commits. **This is the named exception to builder rule 11**
+- `- TIMPVJS08:` lines in docs/DECISIONS.md
+
+## Do not change
+
+The runner, the kit, connectors/call.ts and oauth/, tools/checks. A fault there is written in the report for the orchestrator, with file and line. Under docs/ only what "Owns" names. docs/HUMAN_TODO.md and docs/THREAT_MODEL.md are protected, whatever a house rule says: what belongs there goes into your report, for TIMPVJS10.
+
+## Interfaces
+
+Look at each row, try it, and give the report a table `| J1 | what was tried | what shows it |`. What shows it is a describe `J1` in jobber-harden.test.ts, or a test that exists already, as `` `jobber-connector.test.ts > <its full name, describes included>` ``: write nothing twice.
+
+- J1 requests: no input, answer or cursor changes the host, path, header or text of a document; a document with text in it that looks like a variable; `{{secret:oauthAccessToken}}` in every input and id
+- J2 cursors changed by hand: another object, another `since`, a queue of 10,000 parents, a foreign id in `more`, `total` and `seen` that are negative, huge or text, `__proto__`, valid JSON of another source; none holds a name or a text of the customer's
+- J3 errors in a good answer: rows beside an error, an empty list of errors, errors that are no list, a code in another case, a customer's own text with "hidden due to permissions" in it (must not stop a read), an error on a later page
+- J4 answers of the wrong kind at every member that is read: missing, null, number for text, list for object, 1e308, deep, empty; 204 and 304 in the middle of every kind of read
+- J5 reads that never end: new cursors for ever, `hasNextPage` for ever in one nested list, a parent whose list grows, two cursors in turn: each ends with a code or by the runner's limits; how many calls it took
+- J6 rows lost without a word: a row deleted, added or changed between any two calls of each kind of read, with ordinary cursors and with `shift()`; what is missed then, with or without `rows_fewer`, is said in `Known limits:`
+- J7 what changed: many jobs with one time over three pages; the vendor's order not by time; a time in the future; `since` in another zone
+- J8 limits: numbers of the pool that are 0, negative, texts, missing, huge; throttled at every page; a wait of a day; a document dearer than the pool at size 1
+- J9 sign-in: rotation with two refreshes at once, 503 at the token address, a refresh refused once (the stored token stays), an answer without a new refresh token, a lost answer after a rotation (sign in again: a known limit), scopes that write (nothing here can use them); no `scope` is sent
+- J10 who can call: every operation from a workflow step, a data source, a scheduled import and the test button; two connections of two tenants share no object or variable of a module; feature off means no call
+- J11 secrets and texts: tokens in no **cell, label**, error, notice, log line, record or cursor, shown under answers that are good, in the forms the gate cleans; Jobber's own error texts nowhere. The form with JSON `\u` letters does reach cells and labels: medium, owner TIMPVG (TIMPVGS10a, not in main). It stands
+  in `## Findings` as medium and under `Known limits:`; no test expects the leak
+- J12 size and speed: an answer near 4 MiB, 1,000 rows of 500 columns, a cell of 100,000 characters, a custom field's 20,000 options; every regular expression of the three files on 100,000 characters under 50 ms. Processor time, best of five. `connectors/call.ts` on main is slow on many texts; TIMPVG has a faster one:
+  slowness that is its is a known limit until TIMPVG merges, not a repair of yours
+
+`Known limits:` also names: an unknown error after a used cursor starts the object anew, so a vendor that repeats it can make a read start again without end; TIMPVW must bound the restarts. An empty `assignedUsers` may be a missing scope. Removing a connection leaves the grant at Jobber.
+
+## Done when
+
+- the report has `## Looked at` with rows J1 to J12, `## Findings` (severity, repair, test), `Known limits:` and `Open at high: 0`
+- each row has its describe or names a test that passes; every test of the two folders passes; the figures stay at 0
+- autobuild/FABLE_OWED.md has the line; `vi.setConfig({ testTimeout: 60_000 })` is allowed in the new file only
+- the type check, the phases; last, the full run
+
+## Out of scope
+
+New columns or objects; the live service; the runner.
