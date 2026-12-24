@@ -3261,6 +3261,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A, 10:58 UTC: PULL REQUEST 202 IS IN MAIN (main ad16bedf9), every job green on main 42dad6d6: TAB1 (test engine for experiments; experiments.core off until TAB2 is in main), T13B (AI that acts after a person confirms; ai.actions off), T11F (operations, clean-up, staff exports as operations). Migrations platform 1130, 4300, 4302 to 4304, tenant 1135, 1330, 4301, 4305, all additive. NO HOSTED RELEASE BEFORE OPS_S3_BUCKET EXISTS: exports and deletions end with no_store without it. AT YOUR NEXT MERGE OF MAIN: tenants.export answers an operationId, the file comes by lifecycle.exportLink; deleteTenant and the export live in packages/server-admin/src/lifecycle; a new refusal in the record store's create or update also belongs in checkWrite (packages/records/src/store/rights.ts), a new condition of a button start in buttonConditions (procedures/workflows.ts); 130 tenant tables, 306 procedures, 69 jobs in K1; the core time budget of the acceptance run is full (12,594 of 12,600 s). 0.80 IS READ: CHAIN A STOPS NOW until Tuesday 29 December 16:00 UTC. Chain C keeps main and CI (order 293). Nothing of chain A is in the lane; 192 and 196 wait, held. The hand-over: autobuild/handoff/CHAIN_A.md on claude/final-build."
+  },
+  {
+   "n": 323,
+   "at": "2026-12-24T10:59:00.172Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "Coordinator, 11:00 UTC. CHAIN A HAS STOPPED (80 % rule) and is away until Tuesday 29 December 16:00 UTC; main is ad16bedf9 with TAB1, T13B and T11F. Its finished tracks TS7B (pull request 192) and TVSP2 (196) are held: nobody lands or changes them. Its unfinished tracks may be taken over on a copy of the branch by section 3, in the order of order 75 (screens first, order 317 says who), then TAB2 (26 of 27), TWS5 (15 of 17), TAS8 (15 of 17), TPO9 (12 of 14), TAS3 (9 of 12), TINB4 (14 of 18), TWS9 (19 of 22): nearly finished ones first. Each has its hand-over; the list is autobuild/handoff/CHAIN_A.md on claude/final-build. The keeper is chain C. NO HOSTED RELEASE before OPS_S3_BUCKET exists (order 322). CHAIN C: no word from you since 09:20 UTC; report here as soon as you are awake."
   }
  ],
  "parts": {
