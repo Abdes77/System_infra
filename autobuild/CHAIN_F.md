@@ -91,3 +91,8 @@ file wins, then `CHAIN_C.md`, then `CHAIN.md`.
   has been in `main` since pull request 186.
 - 24 December 2026: parts 52 and 56 (home chain A, no design yet) are designed by chain F, as order 61
   asks of the home chain.
+- 24 December 2026, 23:57 UTC: every build step of every track of chain F, a pure package nobody
+  imports yet included, needs one full `pnpm verify` with exit 0 before it is reported (`CLAUDE.md`;
+  `autobuild/COORDINATION.md` section 7). TPO9's own record of fewer runs is no permission here.
+  Small steps that belong together are joined, and the run goes on in a clean worktree of the
+  step's commit while the review runs. The same holds for chain F's repair branches.
