@@ -39,10 +39,22 @@ export function memoryOf(client: QueryClient, tenantId: string, userId: string):
 
 /** The value kept under `name`; the component renders again only when that value changes. */
 export function useMemory<T>(memory: Memory, name: string): T | undefined {
-  return useSyncExternalStore(subscribe, () => memory.get<T>(name));
+  return useSyncExternalStore(onMemory, () => memory.get<T>(name));
 }
 
-function subscribe(listener: () => void): () => void {
+/** Whether something kept in `client`, of any tenant and user, meets `test`. */
+export function isKept(
+  client: QueryClient,
+  test: (name: string, value: unknown) => boolean,
+): boolean {
+  for (const [key, value] of stores.get(client) ?? []) {
+    if (test((JSON.parse(key) as string[])[2] ?? '', value)) return true;
+  }
+  return false;
+}
+
+/** Calls `listener` after each change of what is kept; returns the way to take it back. */
+export function onMemory(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

@@ -1,0 +1,131 @@
+// The member's other writes in the inbox (TUI17, QU17.12, QU17.15): state and assignee with their
+// version, and the hold of the AI. Without an answer only the lead's assignee is sent again: its
+// call alone has a `commandId`; for the others what is shown is read again.
+import type {
+  InboxAiState,
+  InboxConversationItem,
+  InboxConversationStatus,
+  InboxLeadItem,
+} from '@erp/blocks';
+import { newId } from '@erp/db/id';
+import type { RecordRow } from '@erp/records/model';
+import type { Query } from '@tanstack/react-query';
+import { markFresh } from '../cache.ts';
+import { RuntimeDataError } from '../errors.ts';
+import { inboxLeadKey, inboxPrefix, typeKey } from '../keys.ts';
+import { asked, type Refusal, repeated, toRefusal } from '../live/attempts.ts';
+import { replaceRow } from '../optimistic.ts';
+import type { InboxLayer } from './layer.ts';
+import { changePages } from './pages.ts';
+
+export function createChanges(layer: InboxLayer) {
+  const { api, client, tenantId, inbox } = layer;
+
+  /** A write of a record at its version: `show` puts the row it leaves on screen, also at a conflict. */
+  const change = async <T>(
+    typeId: string,
+    write: () => Promise<T>,
+    rowOf: (answer: T) => RecordRow,
+    show: (row: RecordRow, answer?: T) => void,
+  ): Promise<T> => {
+    try {
+      const answer = await write();
+      replaceRow(client, tenantId, rowOf(answer));
+      show(rowOf(answer), answer);
+      return answer;
+    } catch (error) {
+      const { current } = error as Refusal;
+      if (current) {
+        replaceRow(client, tenantId, current);
+        show(current);
+      }
+      throw error;
+    } finally {
+      markFresh(client, tenantId, typeId);
+      void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
+    }
+  };
+
+  /** The loaded conversations, of whichever lead. */
+  const conversations = {
+    queryKey: [...inboxPrefix(tenantId), 'lead'],
+    predicate: ({ queryKey }: Query) => queryKey.at(-1) === 'conversations',
+  };
+  const changeConversation = async (
+    { row }: InboxConversationItem,
+    write: () => Promise<InboxConversationItem>,
+  ): Promise<InboxConversationItem> => {
+    try {
+      return await change(
+        row.typeId,
+        () => asked(write),
+        (item) => item.row,
+        (next, item) =>
+          client.setQueriesData<InboxConversationItem[]>(conversations, (items) =>
+            items?.map((i) => (i.row.id === next.id ? (item ?? { ...i, row: next }) : i)),
+          ),
+      );
+    } finally {
+      void client.invalidateQueries(conversations);
+    }
+  };
+
+  const hold = async (call: () => Promise<InboxAiState>): Promise<InboxAiState> => {
+    try {
+      const { aiState, pausedUntil } = await asked(call);
+      return { aiState, pausedUntil };
+    } finally {
+      layer.rereadOptions();
+    }
+  };
+
+  return {
+    setStatus: (item: InboxConversationItem, status: InboxConversationStatus) => {
+      const { id, version: expectedVersion } = item.row;
+      return changeConversation(item, () =>
+        inbox.conversations.setStatus({ id, expectedVersion, status }),
+      );
+    },
+    assign: (item: InboxConversationItem, userId: string | null) => {
+      const { id, version: expectedVersion } = item.row;
+      return changeConversation(item, () =>
+        inbox.conversations.assign({ id, expectedVersion, userId }),
+      );
+    },
+    async assignLead(row: RecordRow, userId: string | null): Promise<RecordRow> {
+      const { id, typeId, version: expectedVersion } = row;
+      const assignee = layer.types().lead?.field('assignee');
+      if (!assignee) {
+        throw toRefusal(new RuntimeDataError('FORBIDDEN', 'The assignee of a lead is hidden'));
+      }
+      const values = { [assignee]: userId };
+      const commandId = newId();
+      const leadKey = inboxLeadKey(tenantId, id);
+      try {
+        return await change(
+          typeId,
+          () =>
+            repeated(() => api.records.update({ typeId, id, expectedVersion, values, commandId })),
+          (next) => next,
+          (next) => {
+            client.setQueryData([...leadKey, 'row'], next);
+            for (const key of layer.listKeys()) {
+              void changePages<InboxLeadItem>(client, key, (items) =>
+                items.some((i) => i.row.id === id)
+                  ? items.map((i) => (i.row.id === id ? { ...i, row: next } : i))
+                  : items,
+              );
+            }
+          },
+        );
+      } finally {
+        void client.invalidateQueries({ queryKey: [...leadKey, 'row'] });
+      }
+    },
+
+    takeOver: (_leadId: string, id: string, until?: 'released') =>
+      hold(() => inbox.conversations.takeOver({ id, ...(until ? { until } : {}) })),
+    release: (_leadId: string, id: string) =>
+      hold(async () => ({ ...(await inbox.conversations.release({ id })), pausedUntil: null })),
+  };
+}

@@ -1,15 +1,18 @@
 // One id per unchanged input, and which failures leave open whether a write took effect
 // (spec fact 13), for the inbox and the meetings.
-import { describe, expect, it } from 'vitest';
+import { QueryClient } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type Attempt,
   asked,
   attemptFor,
   noAnswer,
+  once,
+  repeated,
   toRefusal,
 } from '../../src/data/live/attempts.ts';
 import { RuntimeDataError } from '../../src/index.ts';
-import { FakeApiError } from '../data/helpers.tsx';
+import { deferred, FakeApiError } from '../data/helpers.tsx';
 
 /** The refusals that name their cause (spec fact 13), written out apart from the code. */
 const NAMED = [
@@ -123,5 +126,80 @@ describe('attemptFor', () => {
   it('gives a new id once the attempt was answered and forgotten', () => {
     const first = attemptFor<Input>(undefined, input);
     expect(attemptFor<Input>(undefined, input).commandId).not.toBe(first.commandId);
+  });
+});
+
+describe('repeated', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  const busy = () => new FakeApiError('TENANT_BUSY');
+
+  it('calls again after 500 ms and after 1 s, then gives up', async () => {
+    const call = vi.fn(async () => {
+      throw busy();
+    });
+    const result = repeated(call).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(499);
+    expect(call).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(call).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(call).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(call).toHaveBeenCalledTimes(3);
+    expect(await result).toMatchObject({ refusal: 'TENANT_BUSY', noAnswer: true });
+  });
+
+  it('gives the answer of a later call, and ends at a refusal', async () => {
+    const answers = vi.fn<() => Promise<number>>().mockRejectedValueOnce(busy());
+    answers.mockResolvedValueOnce(7);
+    const seven = repeated(answers);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await seven).toBe(7);
+
+    const refused = vi.fn(async () => {
+      throw new FakeApiError('FORBIDDEN');
+    });
+    await expect(repeated(refused)).rejects.toMatchObject({ refusal: 'FORBIDDEN' });
+    expect(refused).toHaveBeenCalledTimes(1);
+  });
+
+  it('makes no further call once it is told so, also while it waits', async () => {
+    let goesOn = true;
+    const call = vi.fn(async () => {
+      throw busy();
+    });
+    const result = repeated(call, () => goesOn).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(100);
+    goesOn = false;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(await result).toMatchObject({ noAnswer: true });
+  });
+});
+
+describe('once', () => {
+  it('gives a run that has not ended to the second press, per client and name', async () => {
+    const [client, other] = [new QueryClient(), new QueryClient()];
+    const answer = deferred<number>();
+    const run = vi.fn(() => answer.promise);
+    const first = once(client, 'a', run);
+    expect(once(client, 'a', run)).toBe(first);
+    void once(client, 'b', run);
+    void once(other, 'a', run);
+    expect(run).toHaveBeenCalledTimes(3);
+    answer.resolve(1);
+    expect(await first).toBe(1);
+    await once(client, 'a', run);
+    expect(run).toHaveBeenCalledTimes(4);
+  });
+
+  it('forgets a run that failed', async () => {
+    const client = new QueryClient();
+    const fail = async () => {
+      throw new FakeApiError('FORBIDDEN');
+    };
+    await expect(once(client, 'a', fail)).rejects.toThrow();
+    await expect(once(client, 'a', async () => 2)).resolves.toBe(2);
   });
 });

@@ -38,6 +38,12 @@ export interface Order<T> {
   ties: 'asc' | 'desc';
 }
 
+/** Whether `item` stands below `other` in that order. */
+const isBelow = <T extends Item>(item: T, other: T, { at, ties }: Order<T>): boolean => {
+  if (at(item) !== at(other)) return at(item) < at(other);
+  return ties === 'asc' ? item.row.id > other.row.id : item.row.id < other.row.id;
+};
+
 const start = <T>(page: Page<T>): Pages<T> => ({
   items: page.items,
   cursor: page.nextCursor,
@@ -62,24 +68,76 @@ function append<T extends Item>(old: Pages<T>, page: Page<T>): Pages<T> {
 export function mergeNewest<T extends Item>(
   old: Pages<T> | undefined,
   page: Page<T>,
-  { at, ties }: Order<T>,
+  order: Order<T>,
 ): Pages<T> {
+  const { at } = order;
   if (!old || page.nextCursor === null) return start(page);
   const last = page.items.at(-1);
   // The members' rights left nothing of the page: it says nothing about the rows below it.
   if (!last) return old;
   const fresh = new Map(page.items.map((i) => [i.row.id, at(i)]));
   if (!old.items.some((i) => fresh.get(i.row.id) === at(i))) return start(page);
-  const older = (i: T): boolean =>
-    at(i) === at(last)
-      ? ties === 'asc'
-        ? i.row.id > last.row.id
-        : i.row.id < last.row.id
-      : at(i) < at(last);
-  const kept = old.items.filter((i) => !fresh.has(i.row.id) && older(i));
+  const kept = old.items.filter((i) => !fresh.has(i.row.id) && isBelow(i, last, order));
   // With nothing below it the page's own cursor holds, whatever became of the old one.
   if (kept.length === 0) return { ...old, items: page.items, cursor: page.nextCursor };
   return { ...old, items: [...page.items, ...kept] };
+}
+
+/** `items` with `item` in its place; one below all of them is left to the page it belongs to. */
+export function withItem<T extends Item>(items: T[], item: T, order: Order<T>): T[] {
+  const others = items.filter((i) => i.row.id !== item.row.id);
+  const next = others.findIndex((i) => isBelow(i, item, order));
+  if (next === -1) return others.length === 0 ? [item] : others;
+  return [...others.slice(0, next), item, ...others.slice(next)];
+}
+
+/** Ends the read of the newest page that is under way: it may know nothing of the member's write. */
+async function dropRead(client: QueryClient, key: QueryKey): Promise<boolean> {
+  const queryKey = [...key, 'newest'];
+  if (client.isFetching({ queryKey }) === 0) return false;
+  await client.cancelQueries({ queryKey });
+  return true;
+}
+
+/**
+ * Changes the loaded rows of a list after a write, on screen at once; `change` gives back the same
+ * array when nothing changes. A read under way is made anew.
+ */
+export async function changePages<T extends Item>(
+  client: QueryClient,
+  key: QueryKey,
+  change: (items: T[]) => T[],
+): Promise<void> {
+  const again = await dropRead(client, key);
+  for (const queryKey of [
+    [...key, 'pages'],
+    [...key, 'newest'],
+  ]) {
+    const data = client.getQueryData<Page<T>>(queryKey);
+    const items = data && change(data.items);
+    if (!data || items === data.items) continue;
+    // As old as it was: the list read last still decides what is unread.
+    const updatedAt = client.getQueryState(queryKey)?.dataUpdatedAt;
+    client.setQueryData(queryKey, { ...data, items }, { updatedAt });
+  }
+  if (again) void client.refetchQueries({ queryKey: [...key, 'newest'], type: 'active' });
+}
+
+/** Puts a newest page that was read beside the polling into the loaded rows, if there are any. */
+export async function takeNewest<T extends Item>(
+  client: QueryClient,
+  key: QueryKey,
+  page: Page<T>,
+  order: Order<T>,
+): Promise<void> {
+  const again = await dropRead(client, key);
+  const before = client.getQueryData<Pages<T>>([...key, 'pages']);
+  if (before) {
+    client.setQueryData<Pages<T>>([...key, 'pages'], mergeNewest(before, page, order));
+    client.setQueryData<Page<T>>([...key, 'newest'], page);
+  } else if (again) {
+    void client.refetchQueries({ queryKey: [...key, 'newest'], type: 'active' });
+  }
 }
 
 export interface PagesInput<T extends Item> extends Order<T> {

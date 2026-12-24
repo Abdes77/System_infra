@@ -27,7 +27,12 @@ export interface MountedInbox<R> {
 export async function mountInbox<R>(
   standIn: StandIn,
   use: (inbox: InboxAccess) => R,
-  options: { access?: Access; client?: QueryClient } = {},
+  options: {
+    access?: Access;
+    client?: QueryClient;
+    /** Hooks of a second component beside the first, which `renders` does not count. */
+    beside?: (inbox: InboxAccess) => void;
+  } = {},
 ): Promise<MountedInbox<R>> {
   const page: PageScope = {
     pageId: 'page',
@@ -45,6 +50,11 @@ export async function mountInbox<R>(
     renders += 1;
     return null;
   }
+  function Beside() {
+    const inbox = useInbox();
+    if (inbox) options.beside?.(inbox);
+    return null;
+  }
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
@@ -54,6 +64,7 @@ export async function mountInbox<R>(
       <RuntimeDataProvider api={standIn.api} queryClient={client} extension={extension}>
         <Suspense>
           <Probe />
+          {options.beside ? <Beside /> : null}
         </Suspense>
       </RuntimeDataProvider>,
     );

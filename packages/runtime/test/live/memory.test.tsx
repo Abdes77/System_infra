@@ -5,7 +5,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { clearClient } from '../../src/data/cache.ts';
-import { type Memory, memoryOf, useMemory } from '../../src/data/live/memory.ts';
+import { isKept, type Memory, memoryOf, onMemory, useMemory } from '../../src/data/live/memory.ts';
 import { clearRuntimeCache, createRuntimeQueryClient } from '../../src/index.ts';
 import '../data/helpers.tsx';
 
@@ -104,6 +104,27 @@ describe('the memory of a client', () => {
     clearClient(client, true);
     expect(client.getQueryData(['inbox', 't1'])).toBeUndefined();
     expect(memory.get('draft')).toBe('Hello');
+  });
+
+  it('says whether something is kept, of any tenant and user, and when that changes', () => {
+    const { client, memory } = fresh();
+    const seen: string[] = [];
+    const typed = (name: string, value: unknown): boolean => {
+      seen.push(name);
+      return value === 'Hello';
+    };
+    expect(isKept(client, typed)).toBe(false);
+    let changes = 0;
+    const stop = onMemory(() => {
+      changes += 1;
+    });
+    memoryOf(client, 't2', 'u2').set('draft.1', 'Hello');
+    expect(isKept(client, typed)).toBe(true);
+    expect(seen).toEqual(['draft.1']);
+    expect(isKept(fresh().client, typed)).toBe(false);
+    stop();
+    memory.set('draft.1', 'Hello');
+    expect(changes).toBe(1);
   });
 
   it('writes nothing to the browser’s storage', () => {

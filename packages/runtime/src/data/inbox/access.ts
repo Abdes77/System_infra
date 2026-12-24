@@ -1,20 +1,23 @@
-// What the members of `inbox` do (TUI17, `../inbox.ts`), in a chunk of its own. The pages are those
-// of `pages.ts`; polling, ids and what is kept in memory those of `../live/`. The cache keys are
-// not under `records`: the device copy never stores customers' messages.
+// What the members of `inbox` do (TUI17, `../inbox.ts`), in a chunk of its own: the hooks here, the
+// writes in `sending.ts`, `drafts.ts` and `changes.ts`. The pages are those of `pages.ts`; polling,
+// ids and what is kept in memory those of `../live/`. The cache keys are not under `records`: the
+// device copy never stores customers' messages.
 import {
   type InboxAccess,
+  type InboxAttempt,
   type InboxConversationItem,
+  type InboxDraft,
+  type InboxFile,
   type InboxLeadFilter,
   type InboxLeadItem,
   type InboxMessageItem,
   type InboxReplyOptions,
-  type KeyedType,
   keyedType,
   usePageScope,
 } from '@erp/blocks';
 import type { RecordRow } from '@erp/records/model';
 import { type QueryKey, useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { feedPolling } from '../cache.ts';
 import { RuntimeDataError } from '../errors.ts';
 import type { FeedAnswer } from '../feed.ts';
@@ -29,14 +32,18 @@ import {
 import { asked, type Refusal, toRefusal } from '../live/attempts.ts';
 import { memoryOf, useMemory } from '../live/memory.ts';
 import { feedNames, QUIET, useFeedChange } from '../live/newest-page.ts';
+import { createChanges } from './changes.ts';
+import { createDrafts } from './drafts.ts';
+import { createLayer, INBOX_TIMELINE_PAGE, type InboxTypes, NO_DRAFT } from './layer.ts';
+import { ATTEMPTS, DRAFT } from './leaving.ts';
 import { orForget, type Page, type Pages, usePages } from './pages.ts';
+import { createSending } from './sending.ts';
 
 /** Every member that does something; `createInboxAccess` offers those the tenant has. */
 type InboxMembers = Required<Omit<InboxAccess, 'ai' | 'files' | 'mayCustomize'>>;
 
-/** Rows of a page of the list, of the timeline, and of the conversations (the store's most). */
+/** Rows of a page of the list, and of the conversations (the store's most). */
 export const INBOX_LEADS_PAGE = 25;
-export const INBOX_TIMELINE_PAGE = 50;
 const CONVERSATIONS_PAGE = 200;
 
 /** The filter and the depth of the list, as they are kept in memory. */
@@ -60,14 +67,19 @@ const asSent = ({ channel, assignee, unreadOnly }: InboxLeadFilter): InboxLeadFi
   ...(unreadOnly ? { unreadOnly } : {}),
 });
 
-/** The record types of the inbox as the open page has them; a hidden type or field is absent. */
-function useTypes(): Record<'lead' | 'conversation' | 'message', KeyedType | null> {
+const NO_TYPES: InboxTypes = { lead: null, conversation: null, message: null };
+const MESSAGE_FIELDS = [
+  ...['sent_at', 'direction', 'body', 'author_user'],
+  ...['template_name', 'template_language', 'attachments'],
+];
+
+function usePageTypes(): InboxTypes {
   const { recordTypes } = usePageScope();
   return useMemo(
     () => ({
-      lead: keyedType(recordTypes, 'lead', [], []),
+      lead: keyedType(recordTypes, 'lead', [], ['assignee']),
       conversation: keyedType(recordTypes, 'inbox_conversation', [], ['lead', 'last_message_at']),
-      message: keyedType(recordTypes, 'inbox_message', [], ['sent_at', 'direction']),
+      message: keyedType(recordTypes, 'inbox_message', [], MESSAGE_FIELDS),
     }),
     [recordTypes],
   );
@@ -81,7 +93,14 @@ function showsChange(page: Page<InboxMessageItem>, before: Pages<InboxMessageIte
 
 export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }): InboxMembers {
   const { api, client, tenantId, userId, inbox } = input;
+  const files = api.files;
   const memory = memoryOf(client, tenantId, userId);
+  let types = NO_TYPES;
+  const useTypes = (): InboxTypes => {
+    types = usePageTypes();
+    return types;
+  };
+  const layer = createLayer({ ...input, memory, types: () => types });
 
   /**
    * A read that is never polled: on opening, when the feed `names` it, and when the layer
@@ -91,12 +110,16 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
     queryKey: QueryKey,
     read: (() => Promise<T>) | null,
     names: (answer: FeedAnswer, data: T | undefined) => boolean,
+    /** Whether an answer still holds when it is asked for again; by default it is read anew. */
+    holds: (data: T) => boolean = () => false,
   ) {
     const query = useQuery<T>({
       queryKey,
       queryFn: ({ signal }) =>
         orForget(client, [queryKey], signal, () => asked(read as () => Promise<T>)),
       enabled: read !== null,
+      staleTime: ({ state }) =>
+        state.data !== undefined && holds(state.data) ? Number.POSITIVE_INFINITY : 0,
       ...QUIET,
     });
     const { status, refetch } = query;
@@ -134,11 +157,11 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
   };
   const onCache = (listener: () => void) => client.getQueryCache().subscribe(listener);
 
-  // The writes, the drafts and the files are TUI17S03b's.
-  const notBuilt = (): never => {
-    throw toRefusal(new RuntimeDataError('not_built', 'This part of the inbox is not built yet'));
+  /** The files of a message as the API names them; null when the member may not see the field. */
+  const filesOf = (messageId: string, { message }: InboxTypes) => {
+    const fieldId = message?.field('attachments');
+    return message && fieldId ? { typeId: message.typeId, recordId: messageId, fieldId } : null;
   };
-  const rejects = async (): Promise<never> => notBuilt();
 
   return {
     useLeads() {
@@ -191,6 +214,7 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
       const types = useTypes();
       const sentAt = types.message?.field('sent_at') ?? '';
       const direction = types.message?.field('direction') ?? '';
+      const attempts = useMemory<InboxAttempt[]>(memory, ATTEMPTS + leadId) ?? NO_ITEMS;
       const { items, count, hasMore, loadingMore, loadMore, ...state } = usePages<InboxMessageItem>(
         {
           tenantId,
@@ -228,7 +252,7 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
       return {
         ...state,
         ...shown,
-        attempts: NO_ITEMS,
+        attempts,
         hasOlder: hasMore,
         loadingOlder: loadingMore,
         loadOlder: loadMore,
@@ -286,19 +310,41 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
       return { ...state, options: data ?? null };
     },
 
-    useDraft: notBuilt,
-    send: rejects,
-    repeat: rejects,
-    retry: rejects,
-    markRead: rejects,
-    setStatus: rejects,
-    assign: rejects,
-    assignLead: rejects,
-    takeOver: rejects,
-    release: rejects,
-    approveDraft: rejects,
-    discardDraft: rejects,
-    useFiles: notBuilt,
-    fileLink: rejects,
+    useDraft(leadId) {
+      const draft = useMemory<InboxDraft>(memory, DRAFT + leadId) ?? NO_DRAFT;
+      const patch = useCallback(
+        (change: Partial<InboxDraft>) => layer.patchDraft(leadId, change),
+        [leadId],
+      );
+      return [draft, patch];
+    },
+
+    ...createSending(layer),
+    ...createChanges(layer),
+    ...createDrafts(layer),
+
+    useFiles(messageId) {
+      const known = useTypes();
+      const input = messageId === null ? null : filesOf(messageId, known);
+      const { data, ...state } = useQuiet<InboxFile[]>(
+        [...inboxPrefix(tenantId), 'files', messageId],
+        files && input ? async () => (await files.info(input)).files : null,
+        () => false,
+        // One that is still being stored or checked changes by itself; the others do not.
+        (all) => all.every((f) => f.status !== 'uploading' && f.status !== 'scanning'),
+      );
+      return { ...state, files: data ?? NO_ITEMS };
+    },
+
+    async fileLink(messageId, fileId, inline) {
+      const input = filesOf(messageId, types);
+      if (!files || !input) {
+        throw toRefusal(new RuntimeDataError('NOT_FOUND', 'The files of a message are hidden'));
+      }
+      const { url } = await asked(() =>
+        files.download({ ...input, fileId, ...(inline ? { inline } : {}) }),
+      );
+      return { url };
+    },
   };
 }

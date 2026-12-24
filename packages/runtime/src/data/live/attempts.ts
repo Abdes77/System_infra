@@ -4,8 +4,9 @@
 // refusal and any change of the input makes a new one.
 import type { BlockDataError } from '@erp/blocks';
 import { newId } from '@erp/db/id';
-import { hashKey } from '@tanstack/react-query';
+import { hashKey, type QueryClient } from '@tanstack/react-query';
 import { errorCodeOf, type RuntimeDataError, toDataError } from '../errors.ts';
+import { MAX_WRITE_RETRIES } from '../RuntimeDataProvider.tsx';
 
 /** The refusals that name their cause: after one of these the server did nothing. */
 const REFUSALS: ReadonlySet<string | undefined> = new Set([
@@ -69,4 +70,36 @@ export function attemptFor<I>(unanswered: Attempt<I> | undefined, input: I): Att
   return unanswered && hashKey([unanswered.input]) === hashKey([input])
     ? unanswered
     : { commandId: newId(), input };
+}
+
+/**
+ * Makes a call that may be made twice, and again after no answer, as often as the other writes of
+ * the runtime. `onNoAnswer` is told each time; when it answers false no further call is made.
+ */
+export async function repeated<T>(
+  call: () => Promise<T>,
+  onNoAnswer: () => boolean = () => true,
+): Promise<T> {
+  for (let failed = 0; ; failed += 1) {
+    try {
+      return await asked(call);
+    } catch (error) {
+      if (!(error as Refusal).noAnswer || !onNoAnswer() || failed >= MAX_WRITE_RETRIES) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** failed));
+      if (!onNoAnswer()) throw error;
+    }
+  }
+}
+
+const running = new WeakMap<QueryClient, Map<string, Promise<unknown>>>();
+
+/** Runs `run`, or gives the promise of the run under `name` that has not ended: a double press. */
+export function once<T>(client: QueryClient, name: string, run: () => Promise<T>): Promise<T> {
+  const mine = running.get(client) ?? new Map<string, Promise<unknown>>();
+  running.set(client, mine);
+  const same = mine.get(name) as Promise<T> | undefined;
+  if (same) return same;
+  const started = run().finally(() => mine.delete(name));
+  mine.set(name, started);
+  return started;
 }

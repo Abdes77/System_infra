@@ -5,7 +5,13 @@ import type { RecordRow } from '@erp/records/model';
 import { focusManager } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mergeNewest, type Order, type Page, type Pages } from '../../src/data/inbox/pages.ts';
+import {
+  mergeNewest,
+  type Order,
+  type Page,
+  type Pages,
+  withItem,
+} from '../../src/data/inbox/pages.ts';
 import { clearRuntimeCache } from '../../src/index.ts';
 import { flush, tick } from '../data/helpers.tsx';
 import { type MountedInbox, mountInbox, setVisible } from './mount-inbox.tsx';
@@ -537,5 +543,17 @@ describe('mergeNewest', () => {
   it('an empty page with a cursor changes nothing', () => {
     const old = pages([item('a', '3')]);
     expect(mergeNewest(old, page([]), order)).toBe(old);
+  });
+
+  it('one row goes to its place, and one below all of them is left to its page', () => {
+    const old = [item('a', '3'), item('c', '2'), item('d', '1')];
+    const put = (i: Item, o = order) => ids(pages(withItem(old, i, o)));
+    expect(put(item('z', '4'))).toBe('zacd');
+    expect(put(item('b', '2'))).toBe('abcd');
+    expect(put(item('b', '2'), { ...order, ties: 'desc' })).toBe('acbd');
+    // It moved: it does not stand there twice.
+    expect(put(item('d', '4'))).toBe('dac');
+    expect(put(item('e', '0'))).toBe('acd');
+    expect(withItem([], item('e', '0'), order)).toEqual([item('e', '0')]);
   });
 });
