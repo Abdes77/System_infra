@@ -7,6 +7,7 @@ import type { DocLimits } from './limits.ts';
 import type { Outcome } from './process/entry.ts';
 import { MAX_CELLS, MAX_COLUMNS, MAX_ITEMS } from './process/protocol.ts';
 import type { ReadContext } from './reader.ts';
+import { seenSigns } from './signs.ts';
 import type { Cell } from './table.ts';
 import type { Place } from './types.ts';
 
@@ -41,16 +42,19 @@ export async function readText({ bytes, limits, resume, emit }: ReadContext): Pr
 
 /**
  * Gives the lines, tables and notices of `text`, a document or a piece of one, to `collect`; the
- * last of them wait there for a `send`. False when every line is blank.
+ * last of them wait there for a `send`. False when every line is blank. Lines and places are those
+ * of the text without the signs that show nothing.
  */
 export async function giveText(
-  text: string,
+  given: string,
   collect: Collector,
   { maxChars }: Pick<DocLimits, 'maxChars'>,
 ): Promise<boolean> {
   // A block is lines with no blank one between them. One that is longer than all that a document may
   // give is not gathered to its end: the document is cut there. Separators are no characters of the
   // document, and a row in a frame has more of them than cells, at most three for two.
+  const { text, hidden } = seenSigns(given);
+  if (hidden > 0) collect.notice({ code: 'hidden_text', page, count: hidden });
   let block: string[] = [];
   let chars = 0;
   let any = false;

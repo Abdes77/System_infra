@@ -143,12 +143,21 @@ export interface Glyph {
   layer: boolean;
   /** Part of a mask, which is not painted itself. */
   mask: boolean;
-  /** Painted through a mask, with a blend mode, or by a glyph that shows nothing or has colours of
-   * its own: only a drawing says whether anything is seen. */
+  /** Painted through a mask or a shape that cuts, with a blend mode or a pattern, or by a glyph that
+   * shows nothing or has colours of its own: only a drawing says whether anything is seen. */
   unsure: boolean;
   /** Its operator, and the number of that operator among those that show text. */
   order: number;
   show: number;
+}
+
+/** What is painted under a text and is no picture. */
+export interface Shape {
+  /** The box around it. */
+  box: Box;
+  /** Null: of more than one colour, or of one that is not known. */
+  color: Color;
+  order: number;
 }
 
 export interface Picture {
@@ -223,6 +232,8 @@ const moved = (m: Matrix, x: number, y: number): Matrix => [m[0], m[1], m[2], m[
 export interface Drawn {
   glyphs: Glyph[];
   pictures: Picture[];
+  /** Filled areas in which a letter has room. */
+  shapes: Shape[];
   /** The box around everything painted that is no text; null when there is nothing. */
   ink: Box | null;
   /** A colour is set. */
@@ -252,7 +263,19 @@ export function walk(
     layerOn: (layer: unknown) => boolean;
   },
 ): Drawn {
-  const out: Drawn = { glyphs: [], pictures: [], ink: null, colored: false, lost: false };
+  const out: Drawn = {
+    glyphs: [],
+    pictures: [],
+    shapes: [],
+    ink: null,
+    colored: false,
+    lost: false,
+  };
+  /** The operators that fill a path. */
+  const fills = new Set<unknown>([
+    ...[OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke],
+    ...[OPS.closeFillStroke, OPS.closeEOFillStroke],
+  ]);
   const begin = (ctm: Matrix): State => ({
     ctm,
     text: IDENTITY,
@@ -310,6 +333,12 @@ export function walk(
           y1: Math.max(ink.y1, box.y1),
         }
       : box;
+  };
+  const shape = (around: Box | null, color: Color, order: number) => {
+    if (!around || s.inMask) return;
+    const box = meet(around, s.clip);
+    if (box.x1 - box.x0 >= SMALL && box.y1 - box.y0 >= SMALL)
+      out.shapes.push({ box, color, order });
   };
   const picture = (kind: Picture['kind'], data: unknown, order: number) => {
     inked(boxThrough(s.ctm, [0, 0, 1, 1]));
@@ -398,6 +427,9 @@ export function walk(
           s.filtered ||
           s.masked ||
           s.groupUnsure ||
+          // Of a shape that cuts, only the box around it is known; of a pattern not even that.
+          s.cut ||
+          paints.some(({ color }) => color === null) ||
           tiny ||
           (type3 !== null && (!proc?.painted || proc.colored)),
         order,
@@ -575,6 +607,7 @@ export function walk(
         // How it is painted, the path, and the box around it.
         const box = boxThrough(s.ctm, a[2]);
         if (a[0] !== OPS.endPath) inked(box);
+        if (fills.has(a[0])) shape(box, s.fill, i);
         if (clips) {
           s.clip = meet(s.clip, box);
           s.cut ||= !isBox(s.ctm, (a[1] as unknown[] | undefined)?.[0]);
@@ -582,6 +615,9 @@ export function walk(
         clips = false;
         break;
       }
+      case OPS.shadingFill:
+        shape(s.clip, null, i);
+        break;
       case OPS.paintImageXObject:
       case OPS.paintInlineImageXObject:
         picture('image', a[0], i);

@@ -732,6 +732,37 @@ describe('frames', () => {
     ['an unknown notice', [TEXT, { ...part, notices: [{ code: 'x' }] }]],
     ['a count below nothing', [TEXT, { ...part, notices: [{ code: 'text_cut', count: -1 }] }]],
     ['a text that is not there', [TEXT, { ...part, lines: [{ ...line(1), text: 0 }] }]],
+    [
+      'a long text that stands in two places',
+      [
+        TEXT,
+        { type: 'text', text: 'a', end: true },
+        { ...part, lines: [1, 2].map((n) => ({ ...line(n), text: 0 })) },
+      ],
+    ],
+    ['a line of a page there is not', [TEXT, { ...part, lines: [line(1, 501)] }]],
+    [
+      'a notice of a page there is not',
+      [TEXT, { ...part, notices: [{ code: 'text_cut', page: 501 }] }],
+    ],
+    [
+      'a value of a page there is not',
+      [
+        TEXT,
+        {
+          ...part,
+          tables: [{ ...good, places: good.places.map((row) => row.map(() => ({ page: 501 }))) }],
+        },
+      ],
+    ],
+    [
+      'a box outside of its page',
+      [TEXT, { ...part, lines: [{ ...line(1), box: { x0: 0, y0: 0, x1: 2, y1: 1 } }] }],
+    ],
+    [
+      'a box from right to left',
+      [TEXT, { ...part, lines: [{ ...line(1), box: { x0: 0.5, y0: 0, x1: 0.4, y1: 1 } }] }],
+    ],
     ['a text that does not end', [TEXT, { type: 'text', text: 'a', end: false }, part]],
     ['an unknown code', [TEXT, { type: 'failed', code: 'x' }]],
     ['a picture of a document', [TEXT, { type: 'picture', width: 1, height: 1, page: 1, turn: 0 }]],
@@ -813,6 +844,12 @@ describe('the document', () => {
     const { tables } = documentOf((await call(runner)).result);
     const rows = [['1', '2'], ['3', '4'], ['5', '6'], ['7', '8']]; // biome-ignore format: a table
     expect(tables).toEqual([table(1, rows), table(2, [['x']])]);
+  });
+
+  it('a notice says no more than 200 characters, whatever the process sent', async () => {
+    const notices = [{ code: 'hidden_text' as const, count: 1, detail: 'x'.repeat(500) }];
+    const { result } = await call(giving({ lines: [], tables: [], notices }).runner);
+    expect(documentOf(result).notices).toEqual([{ ...notices[0], detail: 'x'.repeat(200) }]);
   });
 
   it('a table that began in an earlier call keeps continues', async () => {

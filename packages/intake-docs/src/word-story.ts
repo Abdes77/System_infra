@@ -3,10 +3,12 @@
 // names this package chose. The parser gets that and never the file's own XML
 // (docs/design/part-40-documents.md D3, D8).
 import { SEEN, UNSEEN } from './give.ts';
+import { seenSigns } from './signs.ts';
 import {
   addToParagraph,
   addToRun,
   isBlank,
+  isLow,
   isOn,
   isTiny,
   nearest,
@@ -284,7 +286,7 @@ export class Story implements Visitor {
   #openRest(element: XmlElement): Open {
     const { name, parent } = element;
     if (this.#look) {
-      addToRun(this.#look, element);
+      addToRun(this.#look, element, this.#styles.theme);
       return undefined;
     }
     if (name === 'wp:docPr' || name.endsWith(':cNvPr')) {
@@ -300,15 +302,18 @@ export class Story implements Visitor {
       case 'w:numPr':
         if (name === 'w:pStyle' && this.#paragraph) {
           this.#paragraph.style = this.#styles.find('paragraph', element.get('w:val'));
-        } else if (this.#paragraph) addToParagraph(this.#paragraph.look, element);
+        } else if (this.#paragraph)
+          addToParagraph(this.#paragraph.look, element, this.#styles.theme);
         break;
       case 'w:tblPr':
         if (name === 'w:tblStyle' && this.#table) {
           this.#table.ground.style = this.#styles.find('table', element.get('w:val'));
-        } else if (name === 'w:shd' && this.#table) this.#table.ground.shade = shadeOf(element);
+        } else if (name === 'w:shd' && this.#table)
+          this.#table.ground.shade = shadeOf(element, this.#styles.theme);
         break;
       case 'w:tblPrEx':
-        if (name === 'w:shd' && this.#table?.row) this.#table.row.ground.shade = shadeOf(element);
+        if (name === 'w:shd' && this.#table?.row)
+          this.#table.row.ground.shade = shadeOf(element, this.#styles.theme);
         break;
       case 'w:tcPr':
         this.#openOfCell(element);
@@ -431,9 +436,14 @@ export class Story implements Visitor {
 
   #judge(own: RunLook): Visibility {
     const looks = this.#looks(own);
-    if (this.#isVanished(own) || isTiny(looks)) return 'gone';
+    if (this.#isVanished(own) || isTiny(looks) || this.#isFlat()) return 'gone';
     const behind = nearest(looks, 'shade') ?? this.#behind();
     return isBlank(looks, behind) ? 'blank' : 'seen';
+  }
+
+  #isFlat(): boolean {
+    const { look, style } = this.#paragraph ?? {};
+    return (look?.isFlat ?? style?.paragraph.isFlat) === true;
   }
 
   /** The nearest shading around the runs of the open paragraph. */
@@ -542,7 +552,9 @@ export class Story implements Visitor {
     return () => {
       this.#paragraph = null;
       const role = roleOf(paragraph);
-      for (const line of paragraph.text.split('\n')) {
+      const { text, hidden } = seenSigns(paragraph.text);
+      this.#found.hidden += hidden;
+      for (const line of text.split('\n')) {
         if (SEEN.test(line)) this.#line(role, line.trim());
       }
       if (paragraph.after !== '') this.#add(paragraph.after);
@@ -701,7 +713,9 @@ export class Story implements Visitor {
       return false;
     }
     if (name === 'w:hidden' && isOn(element)) this.#hiding++;
-    else if (name === 'w:tblHeader') row.isHeader = isOn(element);
+    else if (name === 'w:trHeight') {
+      if (element.get('w:hRule') === 'exact' && isLow(element.get('w:val'))) this.#hiding++;
+    } else if (name === 'w:tblHeader') row.isHeader = isOn(element);
     else if (name === 'w:gridAfter') row.after = spanOf(element);
     else if (name === 'w:gridBefore') {
       row.before = spanOf(element);
@@ -736,7 +750,7 @@ export class Story implements Visitor {
     if (!cell) return;
     const val = element.get('w:val');
     if (element.name === 'w:gridSpan') cell.span = Math.max(1, spanOf(element));
-    else if (element.name === 'w:shd') cell.ground.shade = shadeOf(element);
+    else if (element.name === 'w:shd') cell.ground.shade = shadeOf(element, this.#styles.theme);
     else if (element.name === 'w:vMerge') cell.merge = val === 'restart' ? 'start' : 'on';
     // An old way to merge: this one lies under the cell beside it.
     else if (element.name === 'w:hMerge' && val !== 'restart') this.#hiding++;

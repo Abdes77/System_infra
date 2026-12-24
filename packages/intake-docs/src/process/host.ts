@@ -148,8 +148,9 @@ function watch(child: ChildProcess, pid: number, maxMemory: number): ChildReader
   alive.add(child);
   const kill = (): void => {
     child.kill('SIGKILL');
-    // The end is told when the pipes are closed, and a paused one with bytes in it never closes.
-    stdout.destroy();
+    // The end is told when the pipes are closed. A paused one with bytes in it never closes, nor one
+    // that somebody else holds: a process that native code taken over by a document has started.
+    for (const pipe of [stdin, stdout, stderr]) pipe.destroy();
   };
   const watcher = setInterval(() => {
     const bytes = residentBytes(pid);

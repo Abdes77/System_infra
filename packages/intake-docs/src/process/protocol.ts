@@ -41,6 +41,8 @@ export const MAX_COLUMNS = 500;
 /** Bytes, as JSON, of what a reader keeps for going on (`Next.rest`); a `resume` has 16 kB. */
 export const MAX_REST = 16_000;
 const MAX_RESUME = 16_384;
+/** Characters of a `detail`, which names a case and holds nothing of a document. */
+export const MAX_DETAIL = 200;
 
 // ---------- jobs ----------
 
@@ -297,9 +299,9 @@ function oneOf<T>(value: unknown, all: readonly T[], what: string): T {
 }
 
 function box(value: unknown): Box {
-  const { x0, y0, x1, y1 } = members(value, 'box');
-  for (const n of [x0, y0, x1, y1]) if (!Number.isFinite(n)) wrong('box');
-  return { x0, y0, x1, y1 } as Box;
+  const { x0, y0, x1, y1 } = members(value, 'box') as unknown as Box;
+  for (const n of [x0, y0, x1, y1]) if (!Number.isFinite(n) || n < 0 || n > 1) wrong('box');
+  return x0 <= x1 && y0 <= y1 ? { x0, y0, x1, y1 } : wrong('box');
 }
 
 function place(value: unknown): Place | null {
@@ -326,7 +328,7 @@ function notice(value: unknown): DocNotice {
   const out: DocNotice = { code: oneOf(from.code, NOTICES, 'notice') };
   if (from.page !== undefined) out.page = whole(from.page, 1, 'notice');
   if (from.count !== undefined) out.count = whole(from.count, 0, 'notice');
-  if (from.detail !== undefined) out.detail = text(from.detail, 'notice');
+  if (from.detail !== undefined) out.detail = text(from.detail, 'notice').slice(0, MAX_DETAIL);
   return out;
 }
 
@@ -366,7 +368,8 @@ export function readState(value: unknown): ReadState | null {
 
 /** Turns frames into messages. It keeps the long texts between them. */
 export class MessageReader {
-  #texts: string[] = [];
+  /** Undefined for one that was taken. */
+  #texts: (string | undefined)[] = [];
   #open: string | null = null;
 
   /** Null for a frame that only carries a piece of a text. Throws a `ProtocolError`. */
@@ -489,6 +492,10 @@ export class MessageReader {
   }
 
   #text(value: unknown, what: string): string {
-    return typeof value === 'number' ? (this.#texts[value] ?? wrong(what)) : text(value, what);
+    if (typeof value !== 'number') return text(value, what);
+    // Once each: a million cells of one long text would be far more than the answer has bytes.
+    const long = this.#texts[value] ?? wrong(what);
+    this.#texts[value] = undefined;
+    return long;
   }
 }

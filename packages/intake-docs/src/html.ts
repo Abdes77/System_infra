@@ -8,6 +8,7 @@ import { decodeText } from './kind.ts';
 import type { DocLimits } from './limits.ts';
 import type { Outcome } from './process/entry.ts';
 import type { ReadContext } from './reader.ts';
+import { seenSigns } from './signs.ts';
 
 /** So much of a text is looked at once: what the patterns below make of 20 MB takes 300 MB. */
 const STEP = 65_536;
@@ -146,7 +147,8 @@ class Reading implements Visitor {
       }
       return;
     }
-    const words = text.replace(/\s+/g, ' ');
+    // U+FEFF counts as white space here and has no width: it is no gap in a word.
+    const words = text.replace(/[^\S\ufeff]+/g, ' ');
     if (words.startsWith(' ')) this.#space = true;
     if (words === ' ' || words === '') return;
     this.#add(words.trim(), role);
@@ -154,7 +156,10 @@ class Reading implements Visitor {
   }
 
   lineEnd(): void {
-    const text = this.#text.trim();
+    // Of the whole line: a sign written by its number comes as a text of its own.
+    const { text: seen, hidden } = seenSigns(this.#text);
+    this.#give.given.hidden += hidden;
+    const text = seen.trim();
     this.#text = '';
     this.#space = false;
     if (!SEEN.test(text)) return;

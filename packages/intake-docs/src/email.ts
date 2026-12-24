@@ -8,6 +8,7 @@ import { decodeText, kindOf } from './kind.ts';
 import type { DocLimits } from './limits.ts';
 import type { Outcome } from './process/entry.ts';
 import type { ReadContext } from './reader.ts';
+import { seenSigns } from './signs.ts';
 import { giveText } from './text.ts';
 import type { DocAttachment } from './types.ts';
 
@@ -47,7 +48,9 @@ export async function readEmail({ bytes, limits, resume, emit }: ReadContext): P
   const { email, bodies } = parsed;
   const collect = new Collector({ emit, limits, resume });
 
-  const subject = (email.subject ?? '').replace(/[\s\p{Cc}]+/gu, ' ').trim();
+  const { text, hidden: hiddenSigns } = seenSigns(email.subject ?? '');
+  const subject = text.replace(/(?:[^\S\ufeff]|\p{Cc})+/gu, ' ').trim();
+  if (hiddenSigns > 0) collect.notice({ code: 'hidden_text', page, count: hiddenSigns });
   if (SEEN.test(subject)) collect.line({ text: subject, role: 'heading', page });
 
   // The HTML body when it holds a table, else the plain one, else the HTML one.
@@ -186,11 +189,12 @@ function attachmentsOf(
   return { attachments, pictures, skipped };
 }
 
-/** The name of a file without its path, control characters and line ends; '' when none is left. */
+/** The name of a file without its path, control characters, line ends and signs that show nothing;
+ * '' when none is left. */
 function nameOf(filename: string | null): string {
-  const name = (filename ?? '')
-    .replace(/^.*[/\\]/s, '')
-    .replace(/[\p{Cc}\p{Bidi_Control}\u2028\u2029]/gu, '')
+  const name = seenSigns(filename ?? '')
+    .text.replace(/^.*[/\\]/s, '')
+    .replace(/[\p{Cc}\u2028\u2029]/gu, '')
     .trim()
     .slice(0, MAX_NAME)
     // Half of a pair.

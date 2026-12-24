@@ -167,18 +167,22 @@ describe('text a person cannot see', () => {
     expect(read).toMatchObject({ texts: ['Head', 'Photo', 'Outline'], why: [], hidden: 0 });
   });
 
-  it('is kept in a pattern, whose colour cannot be read', async () => {
+  it.each([
+    [0, { texts: ['Pattern'], hidden: 0 }],
+    // White on white paper: a person sees nothing of it.
+    [1, { texts: [], hidden: 7 }],
+  ])('is judged by how a pattern is drawn: grey %s', async (grey, expected) => {
     const writer = new PdfWriter();
     const shading =
       '<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 400 0] ' +
-      '/Function << /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [1] /N 1 >> /Extend [true true] >>';
+      `/Function << /FunctionType 2 /Domain [0 1] /C0 [${grey}] /C1 [${grey}] /N 1 >> /Extend [true true] >>`;
     const resources = `/Pattern << /P << /Type /Pattern /PatternType 2 /Shading ${shading} >> >>`;
     const read = await look(
       write('Pattern', 100, 100, '/Pattern cs /P scn'),
       { resources },
       writer,
     );
-    expect(read).toMatchObject({ texts: ['Pattern'], hidden: 0 });
+    expect(read).toMatchObject(expected);
   });
 
   it('unseen: by a blend mode or a mask that leaves nothing of it; else it is kept', async () => {

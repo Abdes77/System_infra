@@ -285,7 +285,7 @@ class Tree {
   readonly #places = new Map<string, number[]>();
   /** Formatting elements to open again; null begins those of a cell. */
   readonly #formats: (Format | null)[] = [];
-  /** How many more may be opened again. */
+  /** How many more may be opened again, or looked at again. */
   #again: number;
   /** Something of the page has begun. */
   #begun = false;
@@ -589,6 +589,9 @@ class Tree {
    * `<i><div hidden></i>` is hidden. */
   #takeOut(place: number): void {
     const open = this.#stack[place] as Element;
+    // A thousand of them around a hundred thousand blocks would be looked at for seconds.
+    this.#again -= this.#stack.length - place;
+    if (this.#again < 0) throw new TooLarge();
     this.#places.get(open.name)?.pop();
     let { look } = this.#stack[place - 1] as Element;
     const attributes = {};
@@ -615,7 +618,7 @@ class Tree {
     while (first > 0 && this.#formats[first - 1]?.open === false) first--;
     if (first === this.#formats.length) return;
     for (const format of this.#formats.slice(first)) {
-      if (this.#again-- === 0) throw new TooLarge();
+      if (--this.#again < 0) throw new TooLarge();
       if (!format) continue;
       format.open = true;
       this.#push(format.name, format.attributes, format);

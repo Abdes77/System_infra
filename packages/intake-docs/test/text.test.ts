@@ -309,7 +309,8 @@ describe('a text', () => {
       [3, 'three'],
       [4, ' four\u2028still four '],
     ]);
-    expect(got('marks and controls').lines).toEqual([[1, 'a\fb\u00ad\u202ec']]);
+    expect(got('marks and controls').lines).toEqual([[1, 'a\fbc']]);
+    expect(got('marks and controls').notices).toEqual([{ code: 'hidden_text', page: 1, count: 1 }]);
   });
 
   it('with nothing but blank lines is empty', () => {

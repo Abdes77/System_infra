@@ -11,7 +11,7 @@ import type { DocLimits } from './limits.ts';
 import type { Outcome } from './process/entry.ts';
 import type { ReadContext } from './reader.ts';
 import { WordFile } from './word-file.ts';
-import { isOn, Styles } from './word-look.ts';
+import { isOn, Styles, Theme } from './word-look.ts';
 import { type Found, PIECE, type Piece, Story } from './word-story.ts';
 import { type Budget, Stop, walk } from './word-xml.ts';
 
@@ -57,18 +57,22 @@ function seenIn(bytes: Uint8Array, limits: DocLimits, found: Found): Piece[] {
   const relations = file.relations(main);
   const partOf = (type: string) => file.part(keyOfType(relations, type) ?? '');
 
-  const styles = new Styles();
-  const stylesPart = partOf('styles');
-  if (stylesPart) walk(stylesPart, budget, styles);
+  const theme = new Theme();
+  const themePart = partOf('theme');
+  if (themePart) walk(themePart, budget, theme);
   let hasEvenPages = false;
   const settings = partOf('settings');
   if (settings) {
     walk(settings, budget, {
       open: (element) => {
         if (element.name === 'w:evenAndOddHeaders') hasEvenPages = isOn(element);
+        else if (element.name === 'w:clrSchemeMapping') theme.map(element);
       },
     });
   }
+  const styles = new Styles(theme);
+  const stylesPart = partOf('styles');
+  if (stylesPart) walk(stylesPart, budget, styles);
 
   const read = (part: Uint8Array, options: { isHidden?: boolean; notes?: Set<string> } = {}) => {
     const story = new Story({ styles, found, maxChars: limits.maxChars, ...options });
@@ -159,6 +163,12 @@ const RELATIONS =
   '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
 const WORD = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
+/**
+ * The parser puts simple stand-ins for these into the process. pdf.js would take them for the ones
+ * of a browser, and a PDF read by the same process afterwards would lose text that is seen.
+ */
+const STAND_INS = ['DOMMatrix', 'ImageData'];
+
 /** What the parser finds in a body: paragraphs, headings, list items and tables. */
 async function parse(body: string, limits: DocLimits): Promise<OfficeContentNode[]> {
   const { OfficeParser } = await import('officeparser');
@@ -172,6 +182,7 @@ async function parse(body: string, limits: DocLimits): Promise<OfficeContentNode
     },
     { level: 0 },
   );
+  const added = STAND_INS.filter((name) => !(name in globalThis));
   const { content } = await OfficeParser.parseOffice(Buffer.from(file.buffer), {
     fileType: 'docx',
     ocr: false,
@@ -184,6 +195,8 @@ async function parse(body: string, limits: DocLimits): Promise<OfficeContentNode
       maxXmlElements: limits.maxElements * 2,
       maxTableCells: limits.maxElements,
     },
+  }).finally(() => {
+    for (const name of added) Reflect.deleteProperty(globalThis, name);
   });
   return content;
 }

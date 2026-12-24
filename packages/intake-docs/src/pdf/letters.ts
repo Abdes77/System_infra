@@ -21,7 +21,7 @@ const MIRRORED: Readonly<Record<string, string>> = Object.fromEntries(
  * Latin ones and the Arabic ones. */
 const SHAPES = /[\ufb00-\ufb06\ufb50-\ufdff\ufe70-\ufefc]/g;
 /** Characters without a shape of their own; the two joiners belong to the spelling of a word. */
-const SHAPELESS = /(?![\u200c\u200d])[\p{Cc}\p{Cf}]/gu;
+const SHAPELESS = /(?![\u200c\u200d])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
 
 /** Numbers a font has for its own signs, such as two letters drawn together: which, nobody can know.
  * Those from U+F000 to U+F0FF are the characters of a font of signs and say more; they stay. */

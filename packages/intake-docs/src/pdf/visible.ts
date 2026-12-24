@@ -1,7 +1,7 @@
 // What a person can see on a page of a PDF (D8). Text nobody sees is how a document speaks to a
 // model behind the customer's back, so it is taken out here, before anything looks for lines.
 import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { type Drawn, type Glyph, type Picture, SMALL } from './glyphs.ts';
+import { type Color, type Drawn, type Glyph, type Picture, type Shape, SMALL } from './glyphs.ts';
 
 /** Why a person does not see a text; the first that holds is given. */
 export const HIDDEN_FORMS = [
@@ -12,7 +12,7 @@ export const HIDDEN_FORMS = [
   'outside', // outside of the page, its crop box or the part of it that is painted on
   'white', // near-white on near-white
   'covered', // under a picture drawn later that lets nothing through
-  'unseen', // drawn so that nothing shows: through a mask, by a blend mode, by an empty glyph
+  'unseen', // drawn so that nothing shows: through a mask, by a blend mode, in the colour behind it
 ] as const;
 export type HiddenForm = (typeof HIDDEN_FORMS)[number];
 
@@ -129,6 +129,60 @@ function coveredBy(
   );
 }
 
+const alike = (one: Color, two: Color): boolean =>
+  !one || !two || one.every((part, i) => Math.abs(part - (two[i] as number)) <= DIFFERENT);
+
+/** The colour of the picture at a point of it; null when it is not known. */
+function colorAt({ width, height, kind, data }: Pixels, [u, v]: [number, number]): Color {
+  const column = Math.min(width - 1, Math.floor(u * width));
+  const row = Math.min(height - 1, Math.floor(v * height));
+  if (!data) return null;
+  if (kind === 1) {
+    const eight = data[row * ((width + 7) >> 3) + (column >> 3)] ?? 0;
+    return (eight >> (7 - (column & 7))) & 1 ? [255, 255, 255] : [0, 0, 0];
+  }
+  const at = (kind === 3 ? 4 : 3) * (row * width + column);
+  return [data[at] ?? 0, data[at + 1] ?? 0, data[at + 2] ?? 0];
+}
+
+/** So many shapes are looked through for each glyph; of more it is taken that one lies there. */
+const MAX_SHAPES = 2_000;
+
+/** Tells of a glyph whether it may stand in the colour of what was painted there before it, or under
+ * what was painted later: then only a drawing says whether it is seen. */
+function lostIn(
+  shapes: readonly Shape[],
+  pictures: readonly Picture[],
+  pixels: ReadonlyMap<Picture, Pixels | null>,
+): (glyph: Glyph) => boolean {
+  const byColor = new Map<string, Shape[]>();
+  const alikeTo = (color: Color): Shape[] => {
+    const key = `${color}`;
+    const known = byColor.get(key) ?? shapes.filter((shape) => alike(shape.color, color));
+    byColor.set(key, known);
+    return known;
+  };
+  const last = shapes.at(-1)?.order ?? 0;
+  return (glyph) => {
+    const [x, y] = middle(glyph);
+    const isIn = ({ box }: Shape) => x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1;
+    if (last > glyph.order) {
+      if (shapes.length > MAX_SHAPES) return true;
+      if (shapes.some((shape) => shape.order > glyph.order && isIn(shape))) return true;
+    }
+    return glyph.paints.some(({ color }) => {
+      const near = alikeTo(color);
+      if (near.length > MAX_SHAPES) return true;
+      if (near.some((shape) => shape.order < glyph.order && isIn(shape))) return true;
+      return pictures.some((picture) => {
+        const own = picture.order < glyph.order ? pixels.get(picture) : null;
+        const point = own ? inPicture(picture, x, y) : null;
+        return own && point && alike(colorAt(own, point), color);
+      });
+    });
+  };
+}
+
 /** Whether a person can take it for a picture. */
 export const isPicture = ({ layer, alpha, kind }: Picture): boolean =>
   layer && alpha >= MIN_ALPHA && kind !== 'flat';
@@ -235,7 +289,7 @@ function unseen(ground: Look, text: Look, glyph: Glyph): boolean {
  * looked at. */
 export async function hiddenGlyphs(
   page: PDFPageProxy,
-  { glyphs, pictures }: Drawn,
+  { glyphs, pictures, shapes }: Drawn,
   pixels: ReadonlyMap<Picture, Pixels | null>,
 ): Promise<Map<Glyph, HiddenForm>> {
   const hidden = new Map<Glyph, HiddenForm>();
@@ -243,6 +297,11 @@ export async function hiddenGlyphs(
     ({ layer, plain, alpha, kind }) => layer && plain && alpha >= SOLID && kind !== 'stencil',
   );
   const whole = solid.filter(({ cut }) => !cut);
+  const isLost = lostIn(
+    shapes,
+    pictures.filter(({ layer, kind }) => layer && kind === 'image'),
+    pixels,
+  );
   const white: Glyph[] = [];
   const unsure: Glyph[] = [];
   for (const glyph of glyphs) {
@@ -250,10 +309,11 @@ export async function hiddenGlyphs(
     const form = plainForm(glyph) ?? (coveredBy(glyph, whole, pixels) ? 'covered' : null);
     if (form) hidden.set(glyph, form);
     else {
-      if (nearWhite(glyph)) white.push(glyph);
+      const isWhite = nearWhite(glyph);
+      if (isWhite) white.push(glyph);
       // A picture cut to a shape may leave the glyph bare.
       const cut = solid.length > whole.length && coveredBy(glyph, solid, pixels);
-      if (glyph.unsure || cut) unsure.push(glyph);
+      if (glyph.unsure || cut || (!isWhite && isLost(glyph))) unsure.push(glyph);
     }
   }
   if (white.length + unsure.length === 0) return hidden;
