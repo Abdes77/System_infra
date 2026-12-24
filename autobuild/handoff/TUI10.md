@@ -1,26 +1,22 @@
-# TUI10: hand-over, renewed after each step (chain A may pause at any time)
+# TUI10: hand-over, renewed after each step (the account may stop at any time)
 
-Branch `claude/final-build-tui10`, all work pushed. Chain A runs on for the time being and stops when its chain session
-writes "pause" (board order 66: 80 % of the week).
+Branch `claude/final-build-tui10-d`, all work pushed.
 
 ## Where it stands
 
-- **PAUSED on 24 December, 10:35 UTC**, until the chain session wakes it (29 December). Done and reviewed: TUI10S01 to
-  TUI10S06, 6 of 21.
-- **Next: TUI10S06a (board order 306), attempt 1, interrupted after a few minutes.** Its builder was stopped before it wrote
-  a report; nothing of it was verified or reviewed, and it may be half done. The work is on the branch as the commit
-  "wip: TUI10S06a" (11 files), so `main` must not take this branch as it is.
-- To go on with it: `resume`, `next`, and start the builder: no agent runs, whatever the note "already issued" says. It
-  finds the beginning in the commit, checks it against its brief and finishes the step. The review must cover the wip
-  commit too: its diff starts at 73ef26558, the commit before the step.
-- After it: its review (Fable at high, ceiling in the SPEC's last section), then TUI10S07.
-- Main is not merged since the start (84d043c3e); merge it between steps only.
+- **Taken over by chain D on 24 December 2026** on the copy `claude/final-build-tui10-d`; chain A's branch is not touched.
+- Closed and reviewed: TUI10S01 to TUI10S06, 6 of 21. **Next: TUI10S06a** (board order 306), whose first half is `6efd06208`;
+  its brief has a section added at the take-over (three files of expectations, what the review covers of the merge).
+- Main 615c860cc is merged (`140dbc181`, repair `2aab6dc90`). Verified on `2aab6dc90` with S06a's code set aside in the tree:
+  K1 `--gate` exit 0, 0 leaks of 3615 cases, 350 s; typecheck, lint, check green; full verify exit 1: 90,726 passed, 1 red,
+  `packages/server/test/procedures/audit-export-limits.test.ts` (main's; a race: the export reads its later page before the
+  test's `hold` has the slot; its unfinished `hold` is also the one unhandled error). Alone 3 of 3 green.
+- With S06a's code in, packages/config is red until S06a is finished (45 tests of three files; reason in the brief).
 
 ## To go on
 
 1. A new container: `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`.
-2. The same session: `node autobuild/ab.mjs resume`, then `start`, and its check-in on again. Another session of chain A:
-   `node autobuild/ab.mjs takeover`. Another chain: only when the board says so, on a copy of the branch.
+2. Same session: `node autobuild/ab.mjs start`. Another session: `node autobuild/ab.mjs takeover --lean`, then `start`.
 3. Read `autobuild/SPEC.md`, "For the track session only": which agents may run on Fable, and what to do instead.
 
 ## Traps
@@ -42,4 +38,3 @@ The notes of the reviews of S02 to S06 are in the briefs of S06a, S07, S08, S10 
 - TUI09 (chain D) was told of `print.button` in order 175. S06 has since moved its press logic to a shared `usePrintJob`.
 - TUI01 answered the wish of order 134 in order 151; read it before S08 (My files).
 - For the chain session, outside this track: the blocks `list` and `form` show "cannot be shown" when every column is hidden.
-- An empty file `/x` stands at the root of this container, made by a mistyped command; it is outside the repository.
