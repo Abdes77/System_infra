@@ -6526,3 +6526,11 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - T13BS08: ai:actions: new 40 s (measured 24.2 s) (the suite of KX6, at least 1.5 times the wall time of the run).
 - T13BS08: S094:test-packages/server-admin/test/audit-usage: 120 -> 60 s (measured 12.2 s) (one lowered suite is enough to hold both caps: core 12,255 of 12,600 s, all 16,180 of 16,200 s).
 - T13BS09: the full `pnpm verify` is not run by this step or its gate; its phases and tests run in parts in the gate, and the whole command runs at the closing of the track, no limit raised (autobuild/CHAIN.md, step 6 c).
+- T13BS10: default of the spec, the server performs the stored command on confirm and the browser sends the proposal's id only (design part-13 §2.27).
+- T13BS10: default of the spec, at most 3 proposals per answer, one record or one run each, one hour to confirm, no delete (design part-13 §2.28).
+- T13BS10: default of the spec, `ai.actions` needs `ai.history` (design part-13 §2.28; a proposal belongs to a stored message).
+- T13BS10: the grounds of the answer are checked again at confirm (design part-13 §4.5; permissions.md §5.5; the values may be copied from what the answer read).
+- T13BS10: `decided_at` with state `proposed` marks a begun confirm, with no state of its own (design part-13 §4.5; after a crash the same command id finishes it).
+- T13BS10: the store's merge rule stays for a confirmed update, so only a change of the same fields since the proposal is `conflict` (design part-13 §2.28; records.md §6.9).
+- T13BS10: the state `expired` is allowed by the check and never written (design part-13 §4.5; it is worked out from `expires_at` when read).
+- T13BS10: `proposalHeld` is named in the documents as a function of `proposals.ts` that is not exported, reached through `scopeOf` (the documents are written from the code).

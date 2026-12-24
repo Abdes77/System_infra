@@ -1658,3 +1658,40 @@ section 28). It holds references only (ids, field ids, a query), never record va
    naming the new kind (the kinds are listed in `case.ts`), and let `runner.ts` read the new
    component again as the screen would. Run `pnpm kpi:ai --gate`.
 7. **The screen part waits for the owner's mockups:** add its line to `autobuild/UI_DEFERRED.md`.
+
+## Add a proposal kind
+
+A proposal is a change that an answer of `ai.converse` suggests and the person confirms
+(`docs/ARCHITECTURE.md`, section 29). Nothing is written before the confirm.
+
+1. **The migration.** Additive, in your part's number block. Add the columns the kind needs (no
+   check ties columns to a kind) and replace the kind check:
+
+   ```sql
+   alter table tenant.ai_proposals drop constraint ai_proposals_kind_check;
+   alter table tenant.ai_proposals add constraint ai_proposals_kind_check
+     check (kind in ('create', 'update', 'workflow', '<new kind>')) not valid;
+   alter table tenant.ai_proposals validate constraint ai_proposals_kind_check;
+   ```
+
+   The list holds every kind that any earlier migration or planned track uses.
+2. **The types** in `packages/server/src/ai/actions.ts`: a member of `ProposalAction` and of
+   `ProposalRequest`, and of `ProposalResult` if it gives something new. Add the tool
+   (`proposalTools`, `requestOf`), and name it in the proposal system text of `ai/loop.ts`.
+3. **The checks** in `proposeChecks`, with the caller's rights only. Every refusal is a tool error
+   that tells nothing the person may not know. Return the records read, for the grounds.
+4. **Perform.** A branch in `performAction` that checks again and runs with the stored
+   `commandId`, so a repeat does it once. Map its errors in `refusalOf`.
+5. **Storage and "carried out"** in `ai/proposals.ts`: `insertProposals`, `ProposalRow`, `actionOf`,
+   and how `allCarriedOut` finds, by the command id, that the action ran. Without that, a crash
+   between begin and finish cannot be told apart from an action that did not run. If the kind holds
+   values copied from what the answer read, `proposalHeld` must require whole grounds for them.
+6. **The part.** Its members in `PROPOSAL_ACTIONS` and `answerProposalPartSchema`
+   (`packages/api-contract/src/schemas/ai.ts`), in `AskPart` (`packages/blocks/src/hooks.ts`), and
+   in `showParts`: only what the person may see now.
+7. **Tests** in `packages/server/test/ai/actions.test.ts`: each refusal (at the proposal and at the
+   confirm, with nothing written), two confirms at once (one write), and a crash between begin and
+   finish.
+8. **An evaluation case** under `packages/server/test/ai-eval/cases/actions/` with
+   `proposalsExactly` (`via: 'converse'`). Run `pnpm kpi:ai --gate`.
+9. **The card's line** in `autobuild/UI_DEFERRED.md`.
