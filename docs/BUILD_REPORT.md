@@ -5245,7 +5245,7 @@ migration, no procedure, no job, no screen. No file was copied and no dependency
 | KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 428 rows, 0 missing, 0 repeated; 20 pages, 20 stops | target met (fake only) |
 | KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0 (679 requests) | target met (fake only) |
 | KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 of 2 planted | target met (fake only; see "Not verified") |
-| K6 bundle | not worse than at the start | p95 71.6 ms, shell 321.34 kB; the reading before TIMPVMS08 was 80.3 ms and 319.71 kB (TIMPV1's) | limits (150 ms, 350 kB) met; the shell is 1.63 kB larger than that reading. Of this track only lines of `features.ts` are in the shell; where the rest comes from was not measured |
+| K6 bundle | not worse than at the start | p95 71.6 ms, shell 321.34 kB; the start of the branch was not measured; the reading kept in `autobuild/kpi.json` before TIMPVMS08 was 80.3 ms and 319.71 kB (row TADL of 22 December in `docs/KPI_LOG.md`, also the start of TIMPV1) | limits (150 ms, 350 kB) met; the shell is 1.63 kB larger than that reading. Of this track only lines of `features.ts` are in the shell; where the rest comes from was not measured |
 
 Screens owed (none is built): the platform in the picker with its sign-in, and the words when an administrator must
 allow it, when Conditional Access stops it, and when the mailbox is not in the cloud (use a file); its two objects,

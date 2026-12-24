@@ -8910,8 +8910,9 @@ The second vendor on the source interface: one person's Outlook address book, re
 interface, the runner, `ReadState`, the codes and the limits are in "Reading from a connected platform (track TIMPV1)"
 and are not repeated here. No migration, table, procedure, job or screen; nothing in the app starts a read yet. The
 feature `intake.microsoft_contacts` is off. It is proven against a made-up vendor only: **nothing was checked against
-Microsoft**, and what the code takes Graph to do comes from the vendor note, an npm package's types or memory. What is
-not confirmed, and what happens if it is wrong, is at the head of the connector file.
+Microsoft**, and what the code takes Graph to do comes from the vendor note, a few of Microsoft's pages read while
+planning, an npm package's types or memory. What is not confirmed, and what happens if it is wrong, is at the head of
+the connector file.
 
 | File (in `packages/server/src/`) | Holds |
 | --- | --- |
@@ -8946,34 +8947,39 @@ refused (400, 403 and 404 among others), `objects` leaves them out with a notice
 
 **A whole read** goes:
 
-1. the default folder: when its id is unknown, one person is asked for it (`import_home`), and then its delta is read
-   at `/me/contactFolders/{id}/contacts/delta`, or at `/me/contacts/delta` while the id stays unknown;
+1. the default folder: one person is asked for its id (`import_home`), and then its delta is read at
+   `/me/contactFolders/{id}/contacts/delta`. When that gave no id, it is read at `/me/contacts/delta`, and the people
+   of its first page may still name it; people that name more than one folder leave it unknown;
 2. the walk of folders: the top list, the children of the default folder, then the children of each folder listed,
    breadth first; while the default folder is unknown, also the children of the folders above the listed ones;
 3. the people of each folder, one folder after the other, with the folder's name asked for on each page that has rows.
 
 **A read of changes** starts from the mark (`since`, read on every page and never copied into the cursor) and goes
-**the walk first** (a new folder has no other sign), then the default folder, then the others, each with its token; a
-new folder is read whole. At most 25 rows a page.
+**the walk first** (a new folder has no other sign; `import_home` comes before it when the mark has no default folder),
+then the default folder, then the others, each with its token; a new folder is read whole. At most 25 rows a page.
 
 **Everyone reported as removed is looked up before it is believed**, and so is a row that lacks a member asked for.
 Microsoft is taken to say of a moved person what it says of a deleted one, and the tokens of the folders are of
 different moments. While ids wait, a page only looks people up (`import_person`, two calls at most): found in the
 default folder or a listed one is a row; answered 404, or found in another folder, is `deleted`; while the default
-folder is unknown, a person who answers is a row.
+folder is unknown, a person who answers is a row. When the person's folder answers 404 to the question for its name, the
+person is `deleted` with the notice `folder_gone`, or, for a folder of the mark, the read is `cursor_expired`.
 
 ### Cursor and mark
 
-One cursor holds where the walk stands, every folder with its token of changes, and the ids still to look up. One
-mark, given at the end, holds the default folder's id, its token and the pair of id and token of every other folder.
+For contacts, one cursor holds where the read stands, every folder with its token of changes, and the ids still to look
+up. One mark, given at the end, holds the default folder's id, its token and the pair of id and token of every other
+folder. Both say (`me`) when the default folder's token came from `/me/contacts/delta`: it goes back there only, also
+when the id is known by then. The cursor of groups holds the place in their list and the ids of one page of it.
 Both hold ids, numbers, codes, fixed words and Microsoft's tokens only, **never a text of the customer** (a folder's
 name is asked for again each time).
 
 Bounds: 200 folders besides the default one and 40,000 characters of their list (more is `too_many_folders`); 5
-folders above; 10,000 characters of ids to look up (more stops the read with `too_large`); an id 500 characters, a
-token 8,192; a cursor and a mark 60,000. A cursor that would be longer drops all tokens of changes. A mark is then, or
-when a folder has no token or it would be too long, `{ "v": 1, "none": true }`: **no start for changes is kept**, the
-notice `changes_not_kept` says so, and the next read of changes answers `cursor_expired` before any request.
+folders above; 10,000 characters of ids to look up (more is `too_large`: the runner asks for smaller pages, and stops
+when one row a page is still too much); an id 500 characters, a token 8,192; a cursor and a mark 60,000. A cursor that
+would be longer drops all tokens of changes. A mark is then, or when a folder has no token or it would be too long,
+`{ "v": 1, "none": true }`: **no start for changes is kept**, the notice `changes_not_kept` says so, and the next read of
+changes answers `cursor_expired` before any request.
 
 ### Folders and people that move
 
@@ -9001,7 +9007,8 @@ a path inside Exchange, `/o=`), `emailAddresses`, `phone` (mobile, else first bu
 `mobilePhone`, three addresses in five columns each, work and private fields, `categories`, `birthday`,
 `birthdayText`, `personalNotes`, the two times. `emailAddresses`, `businessPhones`, `homePhones`, `children` and
 `imAddresses` are JSON text; `categories` is the names joined with `|`. A birthday is a date (`2024-05-31`); without a
-year (years 2 to 1604) `birthdayText` holds `--MM-DD`; a year below 2 or from 4500 on is empty. Groups: `id`,
+year (years 2 to 1604) `birthdayText` holds `--MM-DD`; a year below 2 or from 4500 on is empty; a text that is no time
+stands in `birthdayText` as it came. Groups: `id`,
 `displayName`, `notes`, `categories`, `members` (JSON text: type, name, ids), the two times. A column the caller does
 not ask for is left out of the table; Graph is asked for every member all the same.
 
@@ -9027,8 +9034,8 @@ The codes are TIMPV1's; here they mean:
 | `signed_out` | sign in to Microsoft again (401, a refused refresh, also when Conditional Access asks for a new sign-in) |
 | `not_allowed` | Microsoft does not let this account read (403: no licence, or a rule of the company) |
 | `not_found` | nothing to read: most likely the mailbox is not in Microsoft's cloud (from memory), so use a file |
-| `rate_limited`, `unavailable` | Microsoft asks to slow down or does not answer; the read goes on later |
-| `quota_spent` | the waiting went on too long |
+| `rate_limited`, `unavailable` | Microsoft asks to slow down or does not answer; the read goes on later by itself, and stops after a day of it |
+| `quota_spent` | Microsoft has asked to slow down for over an hour; it is tried every hour, and the read stops after a day of it (or a week of waiting in all) |
 | `cursor_expired` | the place in the read is lost; read again from the start |
 | `too_large`, `too_many_rows`, `too_many_bytes` | more than one read takes |
 | `bad_answer`, `refused` | Microsoft answered something we do not accept; report it |
