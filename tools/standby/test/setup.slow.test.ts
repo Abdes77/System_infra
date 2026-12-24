@@ -443,23 +443,33 @@ describe('standby:init', () => {
       const { a, b } = pair();
       const [old] = await b.query('erp', 'select oid::text as oid from pg_subscription');
       expect((await b.query('erp', 'select 1 from tenant.user_roles')).length).toBe(3);
-      // What an old primary wrote into its change feed: not copied, so no delete of the primary
-      // (a tenant that was deleted) would ever reach it. The rebuild empties it.
+      // What an old primary wrote into its change feed and its stored totals: not copied, so no
+      // delete of the primary (a tenant that was deleted) would ever reach it. The rebuild empties it.
       await b.query(
         'erp',
         `insert into tenant.change_log (tenant_id, id, subject, kind)
            values ('${tenantId}', gen_random_uuid(), 'feed.all', 'subject');
-         insert into feed.ticks (tenant_id) values ('${tenantId}')`,
+         insert into feed.ticks (tenant_id) values ('${tenantId}');
+         insert into tenant.totals_rollups
+             (tenant_id, id, type_id, grain, def_hash, source, state, cursor_txid)
+           values ('${tenantId}', '${tenantId}', gen_random_uuid(), 'none', 'h', 'plan', 'live', 1);
+         insert into tenant.totals_rollup_rows (tenant_id, rollup_id, bucket, n)
+           values ('${tenantId}', '${tenantId}', '-infinity', 7);
+         insert into tenant.totals_rollup_members (tenant_id, rollup_id, record_id, version, bucket)
+           values ('${tenantId}', '${tenantId}', gen_random_uuid(), 1, '-infinity')`,
       );
       const feedRows = async () =>
         (
           await b.query(
             'erp',
             `select (select count(*)::int from tenant.change_log) as log,
-                    (select count(*)::int from feed.ticks) as ticks`,
+                    (select count(*)::int from feed.ticks) as ticks,
+                    (select count(*)::int from tenant.totals_rollups)
+                      + (select count(*)::int from tenant.totals_rollup_rows)
+                      + (select count(*)::int from tenant.totals_rollup_members) as totals`,
           )
         )[0];
-      expect(await feedRows()).toEqual({ log: 1, ticks: 1 });
+      expect(await feedRows()).toEqual({ log: 1, ticks: 1, totals: 3 });
       const lines: string[] = [];
       expect(
         await runInit({
@@ -476,7 +486,7 @@ describe('standby:init', () => {
       const [onA, onB] = [await digests('a', tables), await digests('b', tables)];
       expect(onB).toEqual(onA);
       expect(onB['tenant.user_roles']?.rows).toBe(2);
-      expect(await feedRows()).toEqual({ log: 0, ticks: 0 });
+      expect(await feedRows()).toEqual({ log: 0, ticks: 0, totals: 0 });
       // One slot on the primary: the old one went with its subscription.
       expect(await a.query('erp', 'select slot_name from pg_replication_slots')).toEqual([
         { slot_name: 'erp_standby_main' },

@@ -1,0 +1,8 @@
+{
+  "notice": {
+    "title": "Your workspace {{name}} will be deleted on {{day}}",
+    "body": "The workspace {{name}} ({{subdomain}}) is closed. On {{day}} (UTC) it is deleted with all its data, and it cannot be restored after that. Only its audit log is kept, for {{years}} years after the deletion. If you want the workspace kept longer, ask our support before that day: staff can keep it on your request.",
+    "linkLabel": "Open {{subdomain}}",
+    "reason": "You get this email because you are the person responsible for payment of the workspace {{name}}."
+  }
+}
