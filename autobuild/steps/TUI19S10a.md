@@ -111,3 +111,6 @@ Platform alerts, none is mailed; a missing id is the text `none`.
 Each kind has its own plain sentence of what happened and what staff do next: a second payment was cancelled, decide on the refund; somebody paid and has nothing, find the payer; a paid signup has no workspace, make it or refund. The ids are copyable text, with a link to the customer where there is one (`billing_unprovisioned` has none). No refund button.
 
 Closing with a note comes in S10b (`alerts.resolve`, built by TUI08). In this step: the server has no procedure for it (`alerts.acknowledge` takes only the id and leaves the alert open). Build no server code. The page offers "Acknowledge" and says plainly that the alert stays open.
+
+
+From the review of S05a: the counts of customers per region leave out closed customers (the server plans active ones only); the expected numbers of this step do too.
