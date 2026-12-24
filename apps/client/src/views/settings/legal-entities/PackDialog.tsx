@@ -25,7 +25,7 @@ import {
   packListQuery,
   packStatusQuery,
 } from './pack';
-import type { LegalEntity } from './queries';
+import { ENTITIES_KEY, type LegalEntity } from './queries';
 
 export function PackDialog({
   entity,
@@ -43,18 +43,32 @@ export function PackDialog({
   const { t, i18n } = useTranslation('money');
   const lang = i18n.language;
   const focus = useReturnFocus();
-  const country = entity.country ?? '';
   const status = useQuery({ ...packStatusQuery(entity), enabled: open }, queryClient);
+  // The country the state was read for: what applying uses, also when the list is behind.
+  const country = (status.data ? status.data.country : entity.country) ?? '';
   const list = useQuery({ ...packListQuery(), enabled: open }, queryClient);
-  const defaults = useQuery({ ...packDefaultsQuery(country), enabled: open }, queryClient);
+  const defaults = useQuery(
+    { ...packDefaultsQuery(country), enabled: open && country !== '' },
+    queryClient,
+  );
 
   const pack = list.data?.packs.find((p) => p.id === status.data?.packId);
   const name = pack ? text(pack.name, lang) : (status.data?.packId ?? '');
   const version = status.data?.latestVersion;
-  const loaded = status.data !== undefined && pack !== undefined && defaults.data !== undefined;
-  const loadFailed = !loaded && (status.isError || list.isError || defaults.isError);
+  // The country was changed or taken away meanwhile: there is nothing to apply.
+  const without = status.data?.packId === null;
+  const loaded =
+    status.data !== undefined && !without && list.data !== undefined && defaults.data !== undefined;
+  const loadFailed = !loaded && !without && (status.isError || list.isError || defaults.isError);
   // Read again after a conflict, there may be nothing left to do.
   const applicable = status.data?.status === 'not_applied' || status.data?.status === 'outdated';
+
+  // The companies too: a refusal can mean that the list shows an older country.
+  const readAgain = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: PACK_STATUS_KEY }),
+      queryClient.invalidateQueries({ queryKey: ENTITIES_KEY }),
+    ]);
 
   // The provider's client, as for every mutation of this page: the runtime watches it.
   const apply = useMutation({
@@ -62,12 +76,17 @@ export function PackDialog({
     mutationFn: (expectedVersion: number) =>
       api.money.packs.apply({ legalEntityId: entity.id, expectedVersion }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: PACK_STATUS_KEY });
+      await readAgain();
       onApplied(name);
     },
-    onError: () => queryClient.invalidateQueries({ queryKey: PACK_STATUS_KEY }),
+    onError: readAgain,
   });
   const blocked = !loaded || apply.isPending;
+
+  /** Not while it is applied: the answer would then be told to nobody, or close the next dialog. */
+  function close() {
+    if (!apply.isPending) onClose();
+  }
 
   const regionName = (() => {
     try {
@@ -109,7 +128,7 @@ export function PackDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
+    <Dialog open={open} onOpenChange={(next) => (next ? undefined : close())}>
       <DialogContent
         closeLabel={t('common:close')}
         // The shared dialog starts at the logical middle but shifts to the physical left.
@@ -157,6 +176,13 @@ export function PackDialog({
               </dl>
             </div>
           </div>
+        ) : without ? (
+          // A refused apply says it below.
+          apply.error ? null : (
+            <p className="text-sm text-muted-foreground">
+              {t(country === '' ? 'pack.noCountry' : 'pack.noPack')}
+            </p>
+          )
         ) : (
           <p role="status" className="text-sm text-muted-foreground">
             {t('common:loading')}
@@ -168,7 +194,13 @@ export function PackDialog({
           </Alert>
         ) : null}
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button
+            type="button"
+            variant="outline"
+            aria-disabled={apply.isPending || undefined}
+            className="aria-disabled:opacity-50"
+            onClick={close}
+          >
             {t('common:cancel')}
           </Button>
           {status.data === undefined || applicable ? (

@@ -7858,3 +7858,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI06S03: a new company's untyped currency, time zone and first month go back to the form's own defaults at every change of country, then take the pack's values; a failed `packs.defaults` answer fills nothing and says nothing (the save refuses a bad country).
 - TUI06S03: an apply refused with `not_in_pack` has no field in the dialog, so its text says to edit the company first; in the drawer `not_in_pack` and `locked` stand at their field.
 - TUI06S03: a tax regime without a catalog text is shown by its code; an archived company shows "Update to" and "Choose a country first" as text.
+- TUI06S03 (review): the apply dialog does not close while the pack is being applied (as the form drawer while it saves), and it names the country its state was read for, because that is the one the server applies.

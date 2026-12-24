@@ -28,11 +28,11 @@ export function PackState({
   const failed = status.isError || (reading && status.data === undefined);
 
   useEffect(() => {
-    if (!retried || status.data === undefined) return;
+    if (!retried || status.isFetching || !status.isSuccess) return;
     setRetried(false);
     if (document.activeElement === null || document.activeElement === document.body)
       box.current?.focus();
-  }, [retried, status.data]);
+  }, [retried, status.isFetching, status.isSuccess]);
 
   const data = status.data;
   const archived = entity.archivedAt !== null;

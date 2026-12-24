@@ -370,6 +370,31 @@ describe('the state of each company', () => {
     expect(document.activeElement).toBe(state('ACME'));
   });
 
+  it('keeps the focus on "Try again" when a state that was read before cannot be read', async () => {
+    await mount();
+    const { queryClient } = await import('../src/api');
+    fake.unreadable.add('e1');
+    await act(async () =>
+      queryClient.invalidateQueries({ queryKey: ['money', 'packs', 'status'] }),
+    );
+    await settle();
+    expect(state('ACME').textContent).toContain(pack.readFailed);
+    fake.unreadable.clear();
+    let release = () => {};
+    fake.held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const retry = button(en.common.tryAgain, state('ACME'));
+    await click(retry);
+    expect(retry.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(retry);
+    fake.held = null;
+    await act(async () => release());
+    await settle();
+    expect(state('ACME').textContent).toContain(pack.notApplied);
+    expect(document.activeElement).toBe(state('ACME'));
+  });
+
   it('draws the state in the card on a phone', async () => {
     vi.spyOn(window, 'matchMedia').mockImplementation(
       () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) as never,
@@ -479,6 +504,54 @@ describe('the dialog', () => {
     await click(button(pack.apply, dialog()));
     expect(dialog()?.textContent).toContain(pack.errors[key]);
     expect(dialog()?.textContent).not.toContain('server words');
+  });
+
+  it('stays open while it is applied, so a refusal is always read', async () => {
+    await mount();
+    await click(button(pack.apply, state('ACME')));
+    let release = () => {};
+    fake.held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fake.refusals['money.packs.apply'] = validation('fiscalYearStartMonth', 'not_in_pack');
+    await click(button(pack.apply, dialog()));
+    const cancel = button(en.common.cancel, dialog());
+    expect(cancel.getAttribute('aria-disabled')).toBe('true');
+    await click(cancel);
+    await click(button(en.common.close, dialog()));
+    expect(dialog()).not.toBeNull();
+    fake.held = null;
+    await act(async () => release());
+    await settle();
+    expect(dialog()?.textContent).toContain(pack.errors.not_in_pack);
+    await click(button(en.common.cancel, dialog()));
+    expect(dialog()).toBeNull();
+  });
+
+  it('shows the values of the country the state was read for, not of an older list', async () => {
+    fake.status.e1 = statusOf('not_applied', { country: 'US', packId: 'us' });
+    await mount();
+    await click(button(pack.apply, state('ACME')));
+    expect(dialog()?.textContent).toContain('The usual values of United States');
+    expect(dialog()?.textContent).toContain('US Dollar (USD)');
+    expect(made('money.packs.defaults')).toEqual([{ country: 'US' }]);
+  });
+
+  it('says it when the country has no rules any more, and reads the companies again', async () => {
+    await mount();
+    await click(button(pack.apply, state('ACME')));
+    // Someone else changed the country while the dialog was open.
+    fake.list = { entities: [entity({ country: 'NO' }), second()], limit: 5 };
+    fake.status.e1 = statusOf('no_pack', { country: 'NO' });
+    fake.refusals['money.packs.apply'] = validation('legalEntityId', 'no_country_pack');
+    await click(button(pack.apply, dialog()));
+    expect(dialog()?.textContent).toContain(pack.errors.no_country_pack);
+    expect(dialog()?.textContent).not.toContain(en.common.loading);
+    expect([...(dialog()?.querySelectorAll('button') ?? [])].map((b) => b.textContent)).toEqual([
+      en.common.cancel,
+      en.common.close,
+    ]);
+    expect(row('ACME')?.textContent).toContain('Norway');
   });
 
   it('can be tried again when its facts cannot be read', async () => {
