@@ -130,8 +130,11 @@ function Console({
   // A binding that no longer fits names types that are gone: no question of rights then.
   const allowed = bindings === null || !bound || mayRead(config, bindings);
   const conversationField = message?.fields.conversation;
+  // Nothing is taken in while the inbox is not connected or its binding is stale: no wait then.
   const talk = useTestConversation(
-    allowed && message && conversationField ? { typeId: message.typeId, conversationField } : null,
+    bound && allowed && message && conversationField
+      ? { typeId: message.typeId, conversationField }
+      : null,
   );
   const denied = !allowed || talk.refused;
 
@@ -260,9 +263,9 @@ function Console({
         <p data-slot="console-no-rights" className="m-0 text-sm">
           {t('test.console.noRights')}
         </p>
-      ) : bindings === null ? (
+      ) : !bound ? (
         <p data-slot="console-not-connected" className="m-0 text-sm text-muted-foreground">
-          {t('test.console.notConnected')}
+          {t(bindings === null ? 'test.console.notConnected' : 'errors.inbox_binding_stale')}
         </p>
       ) : null}
       {talk.late && !denied ? (
@@ -290,7 +293,7 @@ function Console({
           </h3>
           <FailedCall error={talk.listError} onRetry={talk.readList} />
           {talk.listing && talk.messages === null && talk.listError === null ? <Loading /> : null}
-          {!talk.listing || talk.messages?.length === 0 ? (
+          {bound && (!talk.listing || talk.messages?.length === 0) ? (
             <p data-slot="console-empty" className="m-0 text-sm text-muted-foreground">
               {t('test.console.empty')}
             </p>

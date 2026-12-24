@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:47:07Z",
   "runner": "01Mqro96RYMy5BxbNMWA2ouj",
   "lean": false,
-  "current": {
-    "id": "TUI18S05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "331d20854b5a7ea544492f3b759bd16bd2f2dc55",
-    "issued": false,
-    "issued_at": "2026-12-24T02:21:57Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI18S01": {
       "status": "done",
@@ -48,8 +39,12 @@
       "review": "applied"
     },
     "TUI18S05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T03:10:41Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TUI18S06": {
       "status": "todo",
@@ -160,5 +155,6 @@
     "TUI18S25"
   ],
   "watchdog": "trig_01FeMPbbYJnvxAbN4YsPQzWF",
-  "runner_started_at": "2026-12-23T21:47:10Z"
+  "runner_started_at": "2026-12-23T21:47:10Z",
+  "reason": "merge of main (board order 198) before S06"
 }

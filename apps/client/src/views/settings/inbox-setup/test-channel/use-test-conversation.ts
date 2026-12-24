@@ -128,10 +128,10 @@ export function useTestConversation(place: MessagePlace | null) {
   }, [listedId, round, typeId]);
 
   return {
-    /** A sent message is waited for, and the 60 seconds are not over. */
-    waiting: waited !== null && late === null,
+    /** A sent message is waited for, and the 60 seconds are not over; never without a place. */
+    waiting: place !== null && waited !== null && late === null,
     /** The 60 seconds are over without the record; `error` is why the last read failed. */
-    late: waited === null ? null : late,
+    late: place === null || waited === null ? null : late,
     /** The server refused this member a read. */
     refused,
     /** The conversation's messages, oldest first; null before the first answer. */

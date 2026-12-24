@@ -1,6 +1,7 @@
 // The test channel of the Channels page (TUI18S05): the form that adds one and makes its signing
 // secret, and the console that writes to the company as a customer would and shows the answer.
 // The API is faked at the client's link; everything above it is real.
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '../../src/api';
@@ -253,6 +254,13 @@ describe('adding a test channel', () => {
     expect(document.body.innerHTML).not.toContain(expected);
   });
 
+  it('names the longest channel name the server takes', () => {
+    const store = readFileSync('packages/server/src/inbox/channels/store.ts', 'utf8');
+    const max = /MAX_NAME_LENGTH = (\d+);/.exec(store)?.[1];
+    expect(max).toBeDefined();
+    expect(words.errors.invalid_name).toContain(`at most ${max} characters`);
+  });
+
   it('makes another secret each time, in the letters of base64url', async () => {
     channels = [];
     await open();
@@ -344,6 +352,39 @@ describe('editing a test channel', () => {
     });
     expect(document.body.innerHTML).not.toContain(secret);
     expect(cachedMutations()).not.toContain(secret);
+  });
+
+  it('turns "Save" off while a new secret is on its way', async () => {
+    const answer = held<ReturnType<typeof channel>>();
+    await open();
+    await openEdit();
+    await type(field('name'), 'Trial');
+    fake.answers['inbox.channels.update'] = () => answer.promise;
+    await pressAndSettle(button(form.renew));
+    expect(button(form.save).getAttribute('aria-disabled')).toBe('true');
+    await pressAndSettle(button(form.save));
+    expect(sent('inbox.channels.update')).toHaveLength(1);
+    await act(async () => answer.release(channel({ version: 4 })));
+    await settle();
+    expect(button(form.save).getAttribute('aria-disabled')).toBeNull();
+    expect(field('name').value).toBe('Trial');
+  });
+
+  it('does not call a second new secret copied because the first one was', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async () => undefined },
+    });
+    await open();
+    await openEdit();
+    await pressAndSettle(button(form.renew));
+    await pressAndSettle(button(form.copySecret));
+    expect(slot('copy-status')?.textContent).not.toBe('');
+    const first = slot('secret-value')?.textContent;
+    await pressAndSettle(button(form.renew));
+    expect(slot('secret-value')?.textContent).not.toBe(first);
+    expect(slot('copy-status')?.textContent).toBe('');
+    expect(document.activeElement).toBe(slot('new-secret'));
   });
 
   it('after a conflict reads again, keeps what was typed and names the new version', async () => {
@@ -611,6 +652,46 @@ describe('the console', () => {
     await pressAndSettle(button(talk.send));
     expect(slot('console-not-connected')?.textContent).toBe(talk.notConnected);
     expect(textArea().value).toBe('Hello there');
+  });
+
+  it('waits for nothing once the inbox is no longer connected', async () => {
+    missing = Number.POSITIVE_INFINITY;
+    await open();
+    await openConsole();
+    await write();
+    await send();
+    expect(slot('console-said')?.textContent).toBe(talk.waiting);
+    fake.answers['inbox.test.receive'] = () => {
+      fake.answers['inbox.settings.get'] = () => ({ bound: false, bindings: null, issues: [] });
+      throw invalid({ path: 'inbox', code: 'inbox_not_bound' });
+    };
+    await typeText('Still there?');
+    await press(button(talk.send));
+    await answered();
+    expect(slot('console-not-connected')?.textContent).toBe(talk.notConnected);
+    expect(slot('console-said')?.textContent).toBe('');
+    const stopped = reads();
+    await wait(70_000);
+    expect(reads()).toBe(stopped);
+    expect(slot('console-late')).toBeNull();
+  });
+
+  it('says at once that a stale binding holds the message back', async () => {
+    fake.answers['inbox.settings.get'] = () => ({
+      bound: false,
+      bindings: BINDINGS,
+      issues: [{ code: 'inbox_binding_stale', key: 'lead' }],
+    });
+    await open();
+    await openConsole();
+    expect(slot('console-not-connected')?.textContent).toBe(words.errors.inbox_binding_stale);
+    expect(slot('console-empty')).toBeNull();
+    await write();
+    await send();
+    await wait(70_000);
+    expect(slot('console-said')?.textContent).toBe(talk.sent);
+    expect([reads(), lists()]).toEqual([0, 0]);
+    expect(slot('console-late')).toBeNull();
   });
 
   it('resumes a paused channel after channel_inactive', async () => {

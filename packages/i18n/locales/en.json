@@ -3197,7 +3197,7 @@
       "QUOTA_EXCEEDED": "This workspace has reached a usage limit.",
       "NETWORK_NOT_ALLOWED": "This workspace cannot be used from your network.",
       "inbox_channel_limit": "A workspace can have at most 20 channels. Remove one to add another.",
-      "invalid_name": "Enter a name of at most 200 characters, on one line.",
+      "invalid_name": "Enter a name of at most 100 characters, on one line.",
       "invalid_external_id": "This is not valid here. For a mailbox, enter its full email address.",
       "invalid_setting": "This setting is not valid.",
       "host": "This server may not be used. Enter the public name of your mail provider’s server.",

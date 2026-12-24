@@ -45,7 +45,7 @@ function NewSecret({ secret }: { secret: string }) {
   // Not on the button that sent it: a second press there would close the drawer and lose it.
   useEffect(() => {
     box.current?.focus();
-  }, [secret]);
+  }, []);
   return (
     <Alert ref={box} tabIndex={-1} aria-labelledby={labelId} data-slot="new-secret">
       <AlertDescription className="flex flex-col items-start gap-2 text-foreground">
@@ -96,7 +96,7 @@ export function TestChannelForm({ channel, me, returnFocus, onClose }: ChannelFo
   const atLabel = at('externalId');
 
   const send = (change: Change) => {
-    // One change at a time: a save pressed while a new secret is on its way waits.
+    // One change at a time (`useSend` would ignore it, but the label of the one on its way stays).
     if (saving.working) return;
     setSending(change.what);
     saving.send(change, (stored) => {
@@ -150,6 +150,7 @@ export function TestChannelForm({ channel, me, returnFocus, onClose }: ChannelFo
       description={t('test.form.description')}
       submitLabel={made ? t('test.form.done') : adding ? t('test.form.add') : t('test.form.save')}
       working={saving.working && sending !== 'secret'}
+      busy={saving.working && sending === 'secret'}
       readOnly={readOnly}
       error={saving.error}
       shown={new Set(adding ? ['name', 'externalId'] : ['name'])}
@@ -159,7 +160,8 @@ export function TestChannelForm({ channel, me, returnFocus, onClose }: ChannelFo
       onSubmit={submit}
       withoutCancel={made}
     >
-      {secret === null ? null : <NewSecret secret={secret} />}
+      {/* By its key: "Copied" said of one secret must not stand beside the next. */}
+      {secret === null ? null : <NewSecret key={secret} secret={secret} />}
       {made ? null : (
         <>
           <Field label={t('test.form.name')} required refusal={at('name')}>

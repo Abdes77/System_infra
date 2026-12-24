@@ -23,6 +23,7 @@ export function FormDrawer({
   description,
   submitLabel,
   working,
+  busy = false,
   readOnly = false,
   error,
   shown,
@@ -38,6 +39,8 @@ export function FormDrawer({
   submitLabel: string;
   /** The save is on its way: a second one is ignored. */
   working: boolean;
+  /** Another change of this form is on its way: the save is off meanwhile. */
+  busy?: boolean;
   /** The workspace is read-only: the form can be read, the save is off and says why. */
   readOnly?: boolean;
   /** Why the last save was refused, and the paths whose inputs show it themselves. */
@@ -95,7 +98,7 @@ export function FormDrawer({
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!working && offBecause === undefined) onSubmit();
+            if (!working && !busy && offBecause === undefined) onSubmit();
           }}
         >
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-6">{children}</div>
@@ -120,8 +123,8 @@ export function FormDrawer({
             )}
             <ActionButton
               type="submit"
-              working={working}
-              workingLabel={t('saving')}
+              working={working || busy}
+              workingLabel={working ? t('saving') : undefined}
               offBecause={offBecause}
             >
               {submitLabel}

@@ -7868,3 +7868,5 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI18S05: a role without rights is read from the caller's configuration (read access of the three bound types) only while the binding fits; such a member may still send, and nothing is read for them.
 - TUI18S05: drafts are left out of the console's list (no draft is shown there); a message of author `system` or an unknown one has a word of its own.
 - TUI18S05: the general text of `inbox_not_bound` no longer says "then add the channel", because the console gets the same refusal.
+- TUI18S05 (review): the console waits for and lists nothing while the inbox is not connected or its binding is stale: a stale binding still takes the message but holds it back until the inbox is connected again, so it is said at once and not after the 60 seconds as "on its way, or your role may not read it".
+- TUI18S05 (review): `FormDrawer` takes `busy`: "Save" is off, with its own words, while another change of the form ("New secret") is on its way. The words of `invalid_name` name the server's 100 characters; they said 200.
