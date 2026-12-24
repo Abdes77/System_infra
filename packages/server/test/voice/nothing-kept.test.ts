@@ -14,8 +14,8 @@ import { type QuotaUsageCache, quotaUsageCache, setQuotaUsage } from '../../src/
 import { envelopeOf } from '../../src/middleware/report.ts';
 import { testApp } from '../../src/testing.ts';
 import { sql } from '../auth/support.ts';
+import { captureOutput, otherSchemas, tenantRows } from '../connectors/leak-support.ts';
 import { formsOf, foundIn, type Needle, rootsOf } from '../connectors/needles.ts';
-import { captureOutput, otherSchemas, tenantRows } from '../connectors/sinks.ts';
 import { setLimits } from '../email/tenant-support.ts';
 import { changeOf } from '../notifications/plain.ts';
 import { overrideFeatures } from '../permissions/support.ts';
@@ -119,7 +119,7 @@ async function call(
 const speak = (body: string, signal?: AbortSignal) => call(body, signal, 'speak');
 
 beforeAll(async () => {
-  captureOutput('tas3-canary', consoleLines, streamWrites);
+  captureOutput({ canary: 'tas3-canary', consoleLines, streamWrites });
   ws = await crmWorkspace();
   await overrideFeatures(ws.tenantId, { 'assistant.voice': true });
   await setLimits(ws.tenantId, { 'voice.seconds_month': 1_000_000, 'limits.enforce': 1 });

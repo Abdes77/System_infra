@@ -3,6 +3,7 @@
 // `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/voice` (its own lazy chunk), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { useTranslation } from '@erp/i18n';
 import { PageView } from '@erp/runtime';
+import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import {
   createRootRoute,
   createRoute,
@@ -11,7 +12,9 @@ import {
   redirect,
 } from '@tanstack/react-router';
 import { configQuery, errorCode, meQuery, myTenantsQuery, queryClient } from './api';
+import { currentDeviceBoot } from './device';
 import { isAppHost } from './host';
+import { isAway } from './offline-view';
 import { pageChunk } from './page-chunk';
 import { homePageId, loadRuntimePage } from './page-data';
 import { BillingPage } from './views/billing/billing';
@@ -30,11 +33,6 @@ import {
   loadDesignSettingsPage,
 } from './views/settings/design';
 import { DevicePage, DevicePending, loadDevicePage } from './views/settings/device';
-import {
-  loadNavigationSettingsPage,
-  NavigationSettingsPage,
-  NavigationSettingsPending,
-} from './views/settings/navigation';
 import { orgDeps } from './views/settings/org-deps';
 import {
   loadOrganisationPage,
@@ -50,7 +48,7 @@ import { registry, TenantShell } from './views/shell';
 import { SignupDonePage } from './views/signup/done';
 import { SignupPage } from './views/signup/signup';
 
-// The settings pages for members, the groups and the domain are their own chunks: the start
+// The settings pages for members, the groups, the domain and navigation are their own chunks: the start
 // never needs them, so they stay out of the shell's first load (K6, the shell size; T13AS10).
 // The groups page checks the feature and `manageMembers` itself. Each chunk also holds its data
 // loader (`loadData`), which the route's loader runs through `load` (TNAV2S04).
@@ -61,6 +59,10 @@ const MembersPage = pageChunk(
 const DomainPage = pageChunk(
   () => import('./views/settings/domain'),
   (m) => m.DomainPage,
+);
+const NavigationSettingsPage = pageChunk(
+  () => import('./views/settings/navigation'),
+  (m) => m.NavigationSettingsPage,
 );
 const LazyGroups = pageChunk(
   () => import('./views/settings/groups'),
@@ -80,15 +82,31 @@ function chunkPending(namespace: string, key: string) {
 const MembersPending = chunkPending('shell', 'members.loading');
 const GroupsPending = chunkPending('shell', 'userGroups.loading');
 const DomainPending = chunkPending('shell', 'domain.loading');
+const NavigationSettingsPending = chunkPending('shell', 'navigation.loading');
 const EmailPending = chunkPending('email', 'loading');
 const ConnectionsPending = chunkPending('connectors', 'loading');
 const VoicePending = chunkPending('assistant', 'voice.page.loading');
+
+/**
+ * Whether the loaders take what the cache holds, however old: after a start without a connection
+ * until the server answered, and while a page with offline use has none.
+ */
+const takesCache = (): boolean => currentDeviceBoot()?.offline === true || isAway();
+
+/**
+ * Reads `query`; asked again when it is older than the query allows, unless `takesCache`. Without
+ * offline use a page that cannot be loaded says so at once, as it always did (`networkMode`).
+ */
+const read = <T, K extends QueryKey>(query: FetchQueryOptions<T, Error, T, K>): Promise<T> =>
+  takesCache()
+    ? queryClient.ensureQueryData(query)
+    : queryClient.fetchQuery({ ...query, networkMode: 'always' });
 
 /** Resolves to true when a session exists; false for "not signed in"; any other error is thrown. */
 async function hasSession(): Promise<boolean> {
   try {
     if (isAppHost()) await queryClient.fetchQuery(myTenantsQuery());
-    else await queryClient.fetchQuery(meQuery());
+    else await read(meQuery());
     return true;
   } catch (error) {
     if (errorCode(error) === 'UNAUTHENTICATED') return false;
@@ -126,12 +144,12 @@ const authRoute = createRoute({
     if (!(await hasSession())) throw redirect({ to: '/login' });
     if (!isAppHost()) {
       // A locked workspace opens only the payment page, and needs no configuration for it.
-      if ((await queryClient.fetchQuery(meQuery())).locked) {
+      if ((await read(meQuery())).locked) {
         if (location.pathname !== '/billing') throw redirect({ to: '/billing' });
         return;
       }
       // The configuration is needed by every page of a workspace.
-      await queryClient.fetchQuery(configQuery());
+      await read(configQuery());
     }
   },
   component: () => (isAppHost() ? <Outlet /> : <TenantShell />),
@@ -201,9 +219,9 @@ const staffAccessRoute = createRoute({
 const navigationSettingsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/navigation',
-  // Fresh data before the page shows, for the user the page lets in; every visit waits (QNAV2.1).
+  // The page's chunk, then its fresh data, before the page shows; every visit waits (QNAV2.1).
   gcTime: 0,
-  loader: () => loadNavigationSettingsPage(),
+  loader: () => NavigationSettingsPage.load(),
   pendingComponent: NavigationSettingsPending,
   component: () => (isAppHost() ? <NotFound /> : <NavigationSettingsPage />),
 });

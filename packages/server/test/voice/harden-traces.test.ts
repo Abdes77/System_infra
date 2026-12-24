@@ -13,8 +13,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type QuotaUsageCache, quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { envelopeOf } from '../../src/middleware/report.ts';
 import { testApp } from '../../src/testing.ts';
+import { captureOutput, otherSchemas, tenantRows } from '../connectors/leak-support.ts';
 import { formsOf, foundIn, type Needle, rootsOf } from '../connectors/needles.ts';
-import { captureOutput, otherSchemas, tenantRows } from '../connectors/sinks.ts';
 import { setLimits } from '../email/tenant-support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
@@ -128,7 +128,7 @@ async function everything(keeping: boolean) {
 }
 
 beforeAll(async () => {
-  captureOutput('tas3h-canary', consoleLines, streamWrites);
+  captureOutput({ canary: 'tas3h-canary', consoleLines, streamWrites });
   vi.stubEnv('FILES_S3_BUCKET', '');
   vi.stubEnv('FILES_DIR', objects);
   ws = await crmWorkspace();

@@ -48,8 +48,8 @@ import {
 import { envelopeOf } from '../../src/middleware/report.ts';
 import { testApp } from '../../src/testing.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
+import { captureOutput, otherSchemas, type Sink, tenantRows } from './leak-support.ts';
 import { formsOf, foundIn, type Needle, rootsOf } from './needles.ts';
-import { captureOutput, otherSchemas, type Sink, tenantRows } from './sinks.ts';
 
 const API = 'api.example.com';
 const PRIVATE = 'private.example.com';
@@ -252,7 +252,7 @@ const FEATURES = ['connectors.core', 'connectors.http', 'connectors.slack'];
 let slackPrivateGate: Egress;
 
 beforeAll(async () => {
-  captureOutput(CANARY, consoleLines, streamWrites);
+  captureOutput({ canary: CANARY, consoleLines, streamWrites });
   // The echo server: every request header comes back in the body and in response headers. The
   // last segment of the path chooses an answer that makes the gate or the call fail or stop.
   server = await startTestServer((req) => {
@@ -1119,7 +1119,7 @@ describe('KW2 secret leakage', () => {
     expect(leaksIn(payloads), 'error reporter payload').toEqual([]);
 
     // The tenant's rows: audit details, outbox payloads, call records, connections (no box).
-    const rows = await tenantRows(ws.tenantId);
+    const rows = await tenantRows(ws.tenantId, { integration_connections: 'secret_box' });
     const count = (table: string) => rows.find((r) => r.table === table)?.rows ?? 0;
     expect(count('audit_log')).toBeGreaterThan(0);
     expect(count('outbox')).toBeGreaterThan(0);

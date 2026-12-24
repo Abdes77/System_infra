@@ -10,6 +10,7 @@ const expected = {
     'ads-signals',
     'automations',
     'experiment-rules',
+    'experiments',
     'ui',
     'i18n',
     'db',
@@ -33,6 +34,7 @@ const expected = {
     'formula',
     'money',
     'stock',
+    'intake-files',
     'tax',
     'country-packs',
     'einvoice',
@@ -48,6 +50,7 @@ const expected = {
     'ads-wire-meta',
     'ads-wire-tiktok',
     'inbox-widget-client',
+    'site',
   ],
 };
 

@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { ObjectStoreError, objectStore } from '../../src/adapters/object-store.ts';
 import { type SpeechAdapter, SpeechUnavailableError } from '../../src/adapters/speech.ts';
 import { type QuotaUsageCache, quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
-import { captureOutput, otherSchemas, tenantRows } from '../connectors/sinks.ts';
+import { captureOutput, otherSchemas, tenantRows } from '../connectors/leak-support.ts';
 import { setLimits } from '../email/tenant-support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, type Member, type Workspace } from '../procedures/support.ts';
@@ -72,7 +72,7 @@ function standIns(): void {
 /** The lines the console got while `call` ran. */
 async function lines<T>(call: () => Promise<T>): Promise<{ result: T; logged: string[] }> {
   const caught: string[] = [];
-  captureOutput('none', caught, []);
+  captureOutput({ canary: 'none', consoleLines: caught, streamWrites: [] });
   try {
     return { result: await call(), logged: caught };
   } finally {

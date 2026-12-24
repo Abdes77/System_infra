@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { tenantWorkInUse } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { captureOutput } from '../connectors/sinks.ts';
+import { captureOutput } from '../connectors/leak-support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { type Refusal, type Result, sendVoice, usageNotes, withProvider } from './calls.ts';
@@ -122,7 +122,7 @@ afterAll(async () => {
 });
 
 it('both are answered with the text after 4 s, one line each says why', async () => {
-  captureOutput('none', lines, []);
+  captureOutput({ canary: 'none', consoleLines: lines, streamWrites: [] });
   try {
     [hung, waited] = await Promise.all([speak(hanging), speak(waiting)]);
   } finally {

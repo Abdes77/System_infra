@@ -11,6 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { portalHostFor } from '../../src/portal/index.ts';
 import { portalApp, portalSignIn, seedPortalUser } from '../../src/testing.ts';
 import { ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS } from '../../src/voice/settings.ts';
+import { keyFor, v1 } from '../api-keys/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
 import { storedRow } from '../settings-module/rows.ts';
@@ -63,6 +64,7 @@ beforeAll(async () => {
       'settings.module': true,
       'audit.log': true,
       'builder.role_preview': true,
+      'api.keys': true,
     });
   }
   const { sales, admin } = a.members;
@@ -171,7 +173,14 @@ describe('other doors', () => {
 
   it('the public API has no path for it, with a key or a session', async () => {
     const one = app();
+    // A key that acts as the speaker's own role, and works.
+    const { key } = await keyFor(a, ROLE_IDS.sales);
+    expect((await v1(one, a.host, key, 'publicApi/self')).status).toBe(200);
     for (const path of ['voice.recordingList', 'voice/recordingList', 'voice/recordingRemove']) {
+      const withKey = await v1(one, a.host, key, path, { id: mine[0]?.id });
+      expect(withKey.status, path).toBe(404);
+      expect(JSON.stringify(withKey.body)).not.toContain(mine[0]?.id);
+      // What is no key is refused before the path is looked at, a session of the app included.
       for (const auth of [
         { authorization: 'Bearer erp_live_0123456789' },
         { cookie: a.members.sales.session.cookie },
@@ -183,7 +192,7 @@ describe('other doors', () => {
             body: JSON.stringify({ id: mine[0]?.id }),
           }),
         );
-        expect(res.status, path).toBe(404);
+        expect(res.status, path).toBe(401);
         expect(await res.text()).not.toContain(mine[0]?.id);
       }
       // A key is no session of the app's own door either.

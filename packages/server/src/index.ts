@@ -57,6 +57,7 @@ export {
   tenantDomain,
 } from './domain.ts';
 export { JOB_MESSAGE_WITHHELD, registerServerJobs, withholdJobMessage } from './jobs/index.ts';
+export { TOTALS_SYNC_JOB } from './jobs/totals-sync.ts';
 export type {
   AppEnv,
   HostInfo,
@@ -133,6 +134,7 @@ export {
   SettingNotEditableError,
   SettingNotFoundError,
 } from './settings-module/index.ts';
+export { publishedConfigOf } from './usage-sweep.ts';
 export { VOICE_RECORDING_KIND } from './voice/recordings.ts';
 export { ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS } from './voice/settings.ts';
 export {

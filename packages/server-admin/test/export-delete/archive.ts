@@ -1,20 +1,39 @@
-// Reading the archive of `exportTenant` in the tests: moved unchanged from `export-delete.test.ts`,
-// which `voice-recordings.test.ts` shares it with (TAS3S05).
-import { PassThrough } from 'node:stream';
+// Running an export operation to its end and reading its archive in the tests: moved unchanged from
+// `export-delete.test.ts`, which `voice-recordings.test.ts` shares it with (TAS3S05).
 import { gunzipSync } from 'node:zlib';
-import { getTenantDb } from '@erp/db';
+import { withConn } from '@erp/db/testing';
 import { expect } from 'vitest';
-import { exportTenant } from '../../src/procedures/export.ts';
+import type { createExportRunner } from '../../src/lifecycle/export.ts';
+import { opsStore } from '../../src/lifecycle/ops-store.ts';
+import { runOperationInline } from '../../src/lifecycle/tick.ts';
 
-/** The whole archive `exportTenant` writes, collected in memory. */
-export async function exportBytes(tenantId: string): Promise<Buffer> {
-  const sink = new PassThrough();
-  const chunks: Buffer[] = [];
-  sink.on('data', (chunk: Buffer) => chunks.push(chunk));
-  const ended = new Promise((resolve) => sink.on('end', resolve));
-  await exportTenant(tenantId, sink, getTenantDb(tenantId, 'admin'));
-  await ended;
-  return Buffer.concat(chunks);
+/**
+ * The file of an export operation run to its end through the tick's inline run with `runner`
+ * (default: the tick's own), read from the ops store.
+ */
+export async function exportFile(
+  operationId: string,
+  runner?: ReturnType<typeof createExportRunner>,
+): Promise<Buffer> {
+  let state: string | null = null;
+  for (let i = 0; i < 20 && state !== 'done'; i++) {
+    state = await runOperationInline(
+      operationId,
+      20_000,
+      runner ? { seams: { runners: { export: runner } } } : {},
+    );
+    expect(state, 'the export ends done').not.toMatch(/failed|cancelled/);
+  }
+  expect(state).toBe('done');
+  const [row] = await withConn('migrator', 'platform', (c) =>
+    c.query<{ key: string }>(
+      `select result->>'key' as key from platform.tenant_operations where id = $1::uuid`,
+      [operationId],
+    ),
+  );
+  const bytes = await opsStore()?.read(row?.key as string);
+  expect(bytes, 'the file of the export').toBeTruthy();
+  return Buffer.from(bytes as Uint8Array);
 }
 
 /** The entries of a gzip-compressed tar archive: name to bytes. */
@@ -38,9 +57,19 @@ export function untar(archive: Buffer): Map<string, Buffer> {
   return entries;
 }
 
-/** The rows of a table's entry. */
 export const lines = (entry: Buffer | undefined): Record<string, unknown>[] =>
   (entry?.toString('utf8') ?? '')
     .split('\n')
     .filter((l) => l !== '')
     .map((l) => JSON.parse(l) as Record<string, unknown>);
+
+/** The entries of a tenant table (`tenant/<table>/<00001>.jsonl`, …), in order. */
+export const tableEntries = (entries: Map<string, Buffer>, table: string): string[] =>
+  [...entries.keys()].filter((k) => k.startsWith(`tenant/${table}/`)).sort();
+
+/** The lines of every entry of a tenant table, in order. */
+export const tableLines = (
+  entries: Map<string, Buffer>,
+  table: string,
+): Record<string, unknown>[] =>
+  tableEntries(entries, table).flatMap((name) => lines(entries.get(name)));

@@ -18,7 +18,14 @@ import {
   setKeeping,
 } from '../../../server/test/voice/recordings-support.ts';
 import { base64, wav } from '../../../server/test/voice/support.ts';
-import { exportBytes, lines, untar } from './archive.ts';
+import { createOperation } from '../../src/lifecycle/operations.ts';
+import { exportFile, tableLines, untar } from './archive.ts';
+
+/** The archive of an export of the workspace, run to its end. */
+const exported = async (): Promise<Map<string, Buffer>> => {
+  const operation = await createOperation(ws.tenantId, 'export', { notBefore: new Date() });
+  return untar(await exportFile(operation.id));
+};
 
 const MARKER = `tas3-export-${newId()}`;
 let ws: Awaited<ReturnType<typeof seedTenant>>;
@@ -29,6 +36,8 @@ const attachment = { id: newId(), bytes: Buffer.from('an ordinary file') };
 beforeAll(async () => {
   vi.stubEnv('FILES_S3_BUCKET', '');
   vi.stubEnv('FILES_DIR', mkdtempSync(join(tmpdir(), 'erp-voice-export-')));
+  vi.stubEnv('OPS_S3_BUCKET', '');
+  vi.stubEnv('OPS_DIR', mkdtempSync(join(tmpdir(), 'erp-voice-ops-')));
   setSpeechForTests({
     transcribe: async () => ({ text: 'Hello there.', locale: 'en-US', seconds: 1 }),
     speak: () => Promise.reject(new Error('not asked here')),
@@ -67,13 +76,13 @@ afterAll(() => {
 const countsOf = (entries: Map<string, Buffer>) =>
   JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}') as {
     counts: Record<string, number>;
-    objects: number;
+    entries: Record<string, number>;
   };
 
 it('holds neither the bytes of a recording nor a line about it, and everything else', async () => {
   const client = testApp().as(await signInAs(speaker, ws.host), ws.host);
   await setKeeping(ws.tenantId, true);
-  const before = untar(await exportBytes(ws.tenantId));
+  const before = await exported();
 
   const sound = wav(1);
   sound.set(new TextEncoder().encode(MARKER), 2000);
@@ -97,8 +106,8 @@ it('holds neither the bytes of a recording nor a line about it, and everything e
   );
   expect(events?.n).toBe(5);
 
-  const after = untar(await exportBytes(ws.tenantId));
-  expect(after.has('tenant/voice_recordings.jsonl')).toBe(false);
+  const after = await exported();
+  expect([...after.keys()].filter((name) => name.includes('voice_recordings'))).toEqual([]);
   const text = [...after].map(([name, e]) => `${name}\n${e.toString('latin1')}`).join('\n');
   for (const r of [removed, kept]) {
     expect(text).not.toContain(r?.id);
@@ -113,9 +122,9 @@ it('holds neither the bytes of a recording nor a line about it, and everything e
   const ofTenant = (entries: Map<string, Buffer>) =>
     Object.entries(countsOf(entries).counts).filter(([table]) => table.startsWith('tenant.'));
   expect(ofTenant(after)).toEqual(ofTenant(before));
-  expect(lines(after.get('tenant/file_objects.jsonl')).map((r) => r.id)).toEqual([attachment.id]);
+  expect(tableLines(after, 'file_objects').map((r) => r.id)).toEqual([attachment.id]);
   expect(after.get(`file_objects/${attachment.id}`)?.equals(attachment.bytes)).toBe(true);
-  expect(countsOf(after).objects).toBe(1);
-  expect(lines(after.get('tenant/audit_log.jsonl')).length).toBeGreaterThan(0);
-  expect(lines(after.get('tenant/outbox.jsonl')).length).toBeGreaterThan(0);
+  expect(countsOf(after).entries.file_objects).toBe(1);
+  expect(tableLines(after, 'audit_log').length).toBeGreaterThan(0);
+  expect(tableLines(after, 'outbox').length).toBeGreaterThan(0);
 }, 60_000);
