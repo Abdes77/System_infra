@@ -633,6 +633,15 @@ describe('saving', () => {
     );
   });
 
+  it('refuses a time that is no instant in UTC, and writes nothing', async () => {
+    const { t, db } = await fresh();
+    const values = { city: 'Berlin' };
+    await expect(
+      saveDetails(db, actor, { values, source: 'tenant', now: '2027-03-02T10:00:00' }),
+    ).rejects.toThrow(RangeError);
+    expect(await traces(t)).toEqual({ audit: [], events: [] });
+  });
+
   it('two at once: each keeps its members', async () => {
     const { db } = await fresh();
     const answers = await Promise.all([save(db, { city: 'Berlin' }), save(db, { street: 'A 1' })]);

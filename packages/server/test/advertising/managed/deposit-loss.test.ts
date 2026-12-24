@@ -186,6 +186,8 @@ describe('what may still lie there', () => {
     ['a pause came after the reading', { lastPauseAt: late }],
     ['the pause is of the same instant', { lastPauseAt: read.readAt }],
     ['the reading has no readable instant', { balance: { ...read, readAt: '' } }],
+    ['the reading does not say its zone', { balance: { ...read, readAt: '2027-03-02T00:00:00' } }],
+    ['the pause does not say its zone', { lastPauseAt: '2027-03-01T00:00:00' }],
   ])('is putIn with the losses added back, above spending, when %s', (_name, change) => {
     expect(leftMinor(open, { ...facts, ...change })).toBe(70);
   });

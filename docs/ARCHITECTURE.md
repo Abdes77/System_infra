@@ -7791,3 +7791,92 @@ ad set ends.
 also prints KAD14 (31 of 31 operations); test files named after the modules, `test/harden.test.ts` for broken and hostile
 input, `test/imports.test.ts` for what `src` may import. The reading of Meta's pages is
 `docs/research/advertising-wire-meta.md`.
+
+## Advertising: managed accounts (track TADM)
+
+A customer without an advertising account gets one below **our** manager account at Google, Meta, Microsoft, TikTok or
+LinkedIn; at TikTok its money is moved there by us. The requirements are `autobuild/specs/TADM/SPEC.md`, the design is
+`docs/design/part-41.md`, what the plan settled beyond them is `autobuild/steps/TADM-contract.md` section 6. **Built so far is the
+half that needs no other advertising track** (steps TADMS00 to TADMS06a, 11a, 12a, 13a, 13b, 18a, 18b, 20a, 20b): tables, database
+functions, rules and tasks. Nothing calls them in production, and nothing is sent to a platform. TADMS33 completes this section.
+
+**Tables of the tenant** (`tenant/4120_ads_managed.sql`; keys start with `tenant_id`; a restore keeps them; amounts are whole minor
+units).
+
+| Table | One row for | Written by |
+| --- | --- | --- |
+| `tenant.ads_advertisers` | the tenant: name, address, phone, website, zone, trade, each with its source; `trade_allowed` | `saveDetails` (`managed/details.ts`), `allowTrade` (`managed/trade-check.ts`) |
+| `tenant.ads_account_requests` | a platform: the request for the account, its round, marker and Page | `managed/request.ts` only |
+| `tenant.ads_balances` | a TikTok account: the last look at its money | the store of the deposits (TADMS18c, not there yet) |
+| `tenant.ads_deposits` | a movement of money to or from a TikTok account | the same store; no app role may delete a row |
+
+**Tables of the platform** (`platform/4121` to `4123`). `erp_client` has no right on any of them and reaches them through functions
+of `platform_api`, in code through `platformApi()`; `erp_admin` reads and writes them directly. A restore of a tenant leaves them.
+
+| Table | One row for | Written by |
+| --- | --- | --- |
+| `platform.ads_managed_settings` | a setting (`managed/settings.ts` has the keys, forms and defaults; unset or unreadable means closed) | staff (TADMS26); `ads_trades_put` writes TikTok's list of trades |
+| `platform.ads_slots` | a place under a platform's limit, and the account in it | `ads_slot_take`, `_used`, `_extra`, `_free`, `_closed`, `ads_look_note`, `ads_look_end`, `ads_need_put`, `ads_watch_next`, `ads_watch_note`; `deleteTenant` |
+| `platform.ads_tasks` | something a person must do, one open row per tenant, platform, code and subject | `putAdsTask` and `endAdsTask` (`managed/tasks.ts`), by `ads_task_put` and `ads_task_end`; `ads_look_end` (`account_gone`), `ads_watch_note` (`close_by_hand`); staff; `deleteTenant` removes the tenant's |
+| `platform.ads_invoice_lines` | an account in a month of a platform's invoice | staff (TADMS25); `deleteTenant` removes the tenant's |
+
+**The states of a request** (`TRANSITIONS` in `managed/request.ts`; every other move throws).
+`waiting` (for a reason: `REQUEST_REASONS`, the first that holds is named) → `ready` → `sending` (the claim: `attempt` + 1, `sent_at`)
+→ `made` (the account's id is known) → `open` → `leaving` → `left`. `unknown`: the platform may have made it and nobody knows; the
+account is looked for by the marker in its name (`judgeSearch`), never made again on a guess. `refused`: the platform or staff said
+no; when the account exists all the same, it goes by `leaving`. Only `beginAgain` leads from `left` or `refused` (without an account)
+back to `waiting`: a new round with a new marker and a new account id. `barred_at` stops the machine until somebody wants the account. Each move is one `commitChange` with an audit row and the event
+`advertising.request.changed`, which hold platform, state, reason and numbers, nothing else. Of two workers one succeeds.
+
+**Slots.** `waiting` (asked, no room yet) → `held` (a place, no account) → `used` (an account) → `freed` (given back; it counts on
+where the platform counts on). `ads_slot_take` counts under a lock per platform: the limits are the setting `slots`, else
+`PLATFORM_RULES` (`managed/rules.ts`, the same numbers as in 4121, held together by `rules.test.ts`). **A slot whose account id is
+known is never deleted**: no other tenant can get that id. When a tenant is deleted, its slots without an account go, and those with
+one lose only the tenant.
+
+**Closed accounts.** The view `platform.ads_slots_watched` (4126) is the one place that says which accounts no tenant looks after any
+more: closed, or of a closed tenant. A tenant is closed by its status, or by a stored billing state `closed` that `billing_state`
+still computes; `ads_need_sum` (4123) leaves out the same tenants. `ads_watch_next` leases them one at a time to the platform's own job, `ads_watch_note` keeps what
+was seen, and `ads_closed_accounts()`, for `erp_admin` only, shows them to the alerts of staff (TADO). The job is TADMS24b.
+
+**Put in, not balance.** A platform reports spending up to a day late, so a balance never says what may still be sent. `putIn`
+(`managed/deposit-amount.ts`) is the highest of three counts: our own deposits (money in that is in doubt counts as arrived, money
+back in doubt as not returned), known spending, and what was seen at the last reading. What the tenant paid, less its costs and the
+`putIn` of all its accounts, is what may still be sent (`freeMinor`). A lost transfer is never sent again: TikTok's list is matched to
+the rows (`managed/deposit-match.ts`), and only three complete reads over a whole day make silence mean "it did not happen". Losses
+and money back are `managed/deposit-loss.ts`.
+
+**Other rules without a database**, all in `managed/` and all given `now`: `choose-rules.ts` (which accounts to open, never more than
+there are places), `account-doubt.ts` and `look-times.ts` (when a doubtful call is read back, and what silence means),
+`trade-check.ts` and `trades.json` (a held trade waits for staff), `members.ts` (the members of the customer's data; the task
+`advertiser_data` names the missing ones by the same words). An instant is always an ISO text in UTC (`instant` in `look-times.ts`);
+no rule reads a clock.
+
+**The order of locks** is the tenant's row, its slots by id, its tasks. Every function of 4121 to 4126 and `deleteTenant` keep it. A
+new function that writes a task for a tenant, or changes its row, while it holds a slot takes the tenant's row first (`for key
+share`); one that locks several slots locks them by id **in one statement** and then writes only those. **Each function keeps the order
+by itself; several calls in one transaction do not.** A call by `platformApi()` is a transaction of its own, so this is for code that
+calls them inside one: `ads_slot_take` comes first and for one platform only (its lock on the platform is held to the end), then the
+other slot functions, then the tasks in a fixed order (code, subject). Without a take, lock the tenant's row before the first call:
+`ads_slot_used`, `_free`, `_closed` and `ads_need_put` lock the slot alone, and a task after them can deadlock with `deleteTenant`. The
+functions of a whole platform (`ads_look_*`, `ads_watch_*`) are never called in one transaction with another. The races with the real
+`deleteTenant` are in `packages/server-admin/test/export-delete/`.
+
+**A value of a caller is checked before it is written.** When a table's own check refuses a row, PostgreSQL's error shows that whole
+row to the caller, ids of a tenant and an account included. So each function of 4121 to 4126 that writes a caller's value tests its
+form first, before it looks for the row, and refuses it (`23514`) in the same words whether or not there is one. A new function does
+the same; the checks of the tables stay as the last net.
+
+**What a task never holds**: a name, an address, a token, a platform's message, another tenant's id, or a customer's amount. The
+params of each code are a closed list in `managed/tasks.ts`; anything else throws. The alert rules over open tasks are
+`packages/server-admin/src/fleet/ads-task-rules.ts`.
+
+**Tests.** `packages/server/test/advertising/managed/`: `free-half.test.ts` takes two tenants through all of this at once and deletes
+one; `expected/` holds results worked out by hand; `model/` plays random histories of money against the rules (`MANAGED_MODEL_RUNS`
+for a longer run); `attacks/` holds the attack cases, each naming the step that runs it (`node autobuild/steps/tadm-checks.mjs
+attacks --all` prints those that no test runs yet). The functions: `packages/db/test/ads-*.test.ts`.
+
+**What is missing until TADS is here**: the account's own row (`registerManagedAccount`), routes, stops and the clock (`adsNow`); the
+door to a platform (TADH's `sendManager`) and the wires' extra calls (TADT); payments and costs (TADY). So there is no job that opens
+an account, no store for deposits, no asking for a Page or proof of one, no leaving, no daily look, no staff procedure, no tenant
+procedure and no feature key. Each has its step in `autobuild/plan.json`.

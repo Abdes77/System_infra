@@ -45,13 +45,13 @@ export function num(amount: bigint): number {
   return result;
 }
 
-function max(first: bigint, ...others: bigint[]): bigint {
+export function max(first: bigint, ...others: bigint[]): bigint {
   let highest = first;
   for (const amount of others) if (amount > highest) highest = amount;
   return highest;
 }
 
-function min(first: bigint, ...others: bigint[]): bigint {
+export function min(first: bigint, ...others: bigint[]): bigint {
   let lowest = first;
   for (const amount of others) if (amount < lowest) lowest = amount;
   return lowest;

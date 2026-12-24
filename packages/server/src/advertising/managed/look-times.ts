@@ -7,12 +7,21 @@ export const DAY_MS = 24 * HOUR_MS;
 
 const LOOKS_MS = [5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 6 * HOUR_MS, DAY_MS];
 
-/** An ISO 8601 instant in milliseconds; anything else throws. */
-export function millis(instant: string): number {
-  const result = Date.parse(instant);
-  if (Number.isNaN(result)) throw new RangeError('not an instant');
+const INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
+
+/** As `millis`, but NaN for anything else: it compares as false. */
+export const millisOrNaN = (value: string): number =>
+  INSTANT.test(value) ? Date.parse(value) : Number.NaN;
+
+/** An ISO 8601 instant in UTC, in milliseconds; anything else throws. */
+export function millis(value: string): number {
+  const result = millisOrNaN(value);
+  if (Number.isNaN(result)) throw new RangeError('not an instant in UTC');
   return result;
 }
+
+/** The instant in the one form that is stored and compared: UTC, whole milliseconds. */
+export const instant = (value: string): string => new Date(millis(value)).toISOString();
 
 function pausedMs(pausedSeconds: number): number {
   if (!Number.isFinite(pausedSeconds) || pausedSeconds < 0) {
@@ -25,6 +34,13 @@ function pausedMs(pausedSeconds: number): number {
 export function allowedMs(input: { sentAt: string; at: string; pausedSeconds: number }): number {
   return millis(input.at) - millis(input.sentAt) - pausedMs(input.pausedSeconds);
 }
+
+/** How many complete reads must have found nothing before their silence means anything. */
+export const MIN_READS = 3;
+
+/** Whether `at` lies a whole allowed day after `sentAt`: only then does silence mean anything. */
+export const isDayAfter = (input: { sentAt: string; at: string; pausedSeconds: number }): boolean =>
+  allowedMs(input) >= DAY_MS;
 
 /** 5, 15, 60 minutes, 6 and 24 hours after sentAt, then daily; pausedSeconds do not count. */
 export function nextLookAt(input: { sentAt: string; now: string; pausedSeconds: number }): string {

@@ -2,7 +2,7 @@
 // to exactly one row or to none, a row to at most one entry, and a lost transfer is never sent again.
 // Pure: the answer does not depend on the order of the input.
 import type { DepositFact } from './deposit-amount.ts';
-import { allowedMs, DAY_MS, millis } from './look-times.ts';
+import { DAY_MS, isDayAfter, MIN_READS, millis } from './look-times.ts';
 
 /** One line of TikTok's list. deltaMinor without tax, outOfCenterMinor with it, both with the sign of the movement. */
 export interface TransferEntry {
@@ -22,7 +22,6 @@ const LATE_MS = 35 * DAY_MS;
 const LONG_BACK_MS = 35 * DAY_MS;
 const SHORT_BACK_MS = 2 * DAY_MS;
 const LONG_EVERY_MS = 7 * DAY_MS;
-const MIN_READS = 3;
 
 const compare = <T extends string | number>(a: T, b: T) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -125,7 +124,7 @@ export function judgeDoubt(input: {
   pausedSeconds: number;
 }): 'wait' | 'silence' | 'ask_staff' {
   const { sentAt, pausedSeconds, deltaMinor, balanceSinceMinor: since } = input;
-  const dayAfter = (at: string) => allowedMs({ sentAt, at, pausedSeconds }) >= DAY_MS;
+  const dayAfter = (at: string) => isDayAfter({ sentAt, at, pausedSeconds });
 
   if (input.completeReads < MIN_READS) return dayAfter(input.now) ? 'ask_staff' : 'wait';
   if (input.lastCompleteAt === null || !dayAfter(input.lastCompleteAt)) return 'wait';

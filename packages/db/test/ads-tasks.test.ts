@@ -111,6 +111,13 @@ const failure = (p: Promise<unknown>): Promise<string> =>
     () => 'resolved',
     (e: { code?: unknown }) => String(e.code ?? e),
   );
+/** All that an error tells erp_client, with the code first. */
+const said = (p: Promise<unknown>): Promise<unknown[]> =>
+  p.then(
+    () => ['resolved'],
+    (e: Record<string, unknown>) =>
+      ['code', 'message', 'detail', 'hint', 'where', 'table_name'].map((k) => e[k]),
+  );
 const PUT = `select platform_api.ads_task_put('meta', $1::uuid, 'staff', 'refused', $2::text::jsonb,
   '', $3::text::timestamptz)`;
 
@@ -336,6 +343,47 @@ describe('ads_task_put', () => {
     }
     expect(await tasks()).toEqual(before);
   });
+
+  it.each<[string, Partial<Put>]>([
+    ['a platform', { platform: 'other' }],
+    ['a "for"', { forWhom: 'client' as never }],
+    ['a code', { code: 'Refused' }],
+    ['a code of 65 characters', { code: 'c'.repeat(65) }],
+    ['params that are no object', { params: ['secret-param'] as never }],
+    ['params of more than 4096 bytes', { params: { a: `secret-param${'x'.repeat(4096)}` } }],
+    ['a subject of 201 characters', { subject: 's'.repeat(201) }],
+  ])(
+    'refuses %s in the same words with an open task and without, and prints no row',
+    async (_what, wrong) => {
+      const [has, none] = [await tenant(), await tenant()];
+      await put({ tenantId: has, params: { stored: 'secret-stored' } });
+      const before = await tasks();
+      const errors: unknown[][] = [];
+      for (const tenantId of [has, none, null]) {
+        errors.push(await said(put({ tenantId, ...wrong })));
+      }
+      const [first] = errors as [unknown[]];
+      expect(first[0]).toBe(CHECK);
+      for (const error of errors) expect(error).toEqual(first);
+      const text = first.join('\n');
+      for (const word of ['Failing row', 'secret', has, String(before[0]?.id), 'ads_tasks']) {
+        expect(text).not.toContain(word);
+      }
+      expect(await tasks()).toEqual(before);
+    },
+  );
+
+  it('takes the longest values that are right', async () => {
+    const t = await tenant();
+    // `{"a": "` and `"}` are 9 bytes of the text of the params.
+    const longest = {
+      code: 'c'.repeat(64),
+      params: { a: 'x'.repeat(4087) },
+      subject: 's'.repeat(200),
+    };
+    await put({ tenantId: t, ...longest });
+    expect(await tasks()).toMatchObject([longest]);
+  });
 });
 
 describe('ads_task_end', () => {
@@ -401,6 +449,22 @@ describe('ads_task_end', () => {
     expect(await failure(api.ads_task_end('meta', t, 'refused', 'yes' as never, '', NOW))).toBe(
       CHECK,
     );
+    expect(await tasks()).toEqual(before);
+  });
+
+  it('refuses an answer that is none in the same words with a task and without, and tells nothing of the task', async () => {
+    const [has, none] = [await tenant(), await tenant()];
+    await put({ tenantId: has, params: { stored: 'secret-stored' } });
+    const before = await tasks();
+    const end = (t: string) =>
+      said(api.ads_task_end('meta', t, 'refused', 'yes' as never, '', NOW));
+    const error = await end(has);
+    expect(error[0]).toBe(CHECK);
+    expect(await end(none)).toEqual(error);
+    const text = error.join('\n');
+    for (const word of ['Failing row', 'secret', has, String(before[0]?.id), 'ads_tasks']) {
+      expect(text).not.toContain(word);
+    }
     expect(await tasks()).toEqual(before);
   });
 });

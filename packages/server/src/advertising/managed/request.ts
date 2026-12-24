@@ -12,9 +12,11 @@
 // writes takes `moveAudit` and `moveEvent`, so that no audit row or event ever holds more.
 import type { Actor, Change, JsonObject, OutboxEvent, TenantDb, TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { instant } from './look-times.ts';
 import { isRequestReason, type RequestReason } from './reasons.ts';
+import type { ManagedPlatform } from './rules.ts';
 
-export type RequestPlatform = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin';
+export type RequestPlatform = ManagedPlatform;
 
 export const REQUEST_STATES = [
   'waiting',
@@ -229,15 +231,6 @@ export interface RequestMove {
   /** Null: the request is new. */
   before: RequestRow | null;
   after: RequestRow;
-}
-
-const INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
-
-/** The instant in the one form that is stored and compared: UTC, whole milliseconds. */
-function instant(value: string): string {
-  const at = new Date(INSTANT.test(value) ? value : Number.NaN);
-  if (Number.isNaN(at.getTime())) throw new TypeError('not an instant in UTC');
-  return at.toISOString();
 }
 
 type DbRow = Record<string, unknown>;

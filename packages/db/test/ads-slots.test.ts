@@ -126,6 +126,28 @@ const failure = (p: Promise<unknown>): Promise<string> =>
     () => 'resolved',
     (e: { code?: unknown }) => String(e.code ?? e),
   );
+/** All that an error tells erp_client, with the code first. */
+const said = (p: Promise<unknown>): Promise<unknown[]> =>
+  p.then(
+    () => ['resolved'],
+    (e: Record<string, unknown>) =>
+      ['code', 'message', 'detail', 'hint', 'where', 'table_name'].map((k) => e[k]),
+  );
+/** Values of a wrong form for the last four of an account: id, parent, currency, zone. */
+const WRONG: [string, (string | null)[]][] = [
+  ['an empty id', ['', null, null, null]],
+  ['an id with a space', ['12 34', null, null, null]],
+  ['an id with a line end', ['1234\n', null, null, null]],
+  ['an id of 101 characters', ['x'.repeat(101), null, null, null]],
+  ['an empty parent', ['new', '', null, null]],
+  ['a parent of 101 characters', ['new', 'x'.repeat(101), null, null]],
+  ['a currency in small letters', ['new', null, 'eur', null]],
+  ['a currency of four letters', ['new', null, 'EURO', null]],
+  ['an empty zone', ['new', null, null, '']],
+  ['a zone of 65 characters', ['new', null, null, 'z'.repeat(65)]],
+];
+/** The longest values that are right. */
+const LONGEST = ['x'.repeat(100), 'y'.repeat(100), 'EUR', 'z'.repeat(64)] as const;
 const used = (platform: string, tenantId: string, id: string, now = NOW) =>
   api.ads_slot_used(platform, tenantId, id, null, null, null, now);
 const extra = (platform: string, id: string, now = NOW) =>
@@ -645,6 +667,56 @@ describe('ads_slot_used', () => {
     expect(await failure(used('meta', none, 'x', null as never))).toBe(NULL_REFUSED);
   });
 
+  it.each(WRONG)(
+    'refuses %s in the same words with an account, with a place and with none, and tells nothing of the row',
+    async (_what, values) => {
+      const [has, held, none] = [await tenant(), await tenant(), await tenant()];
+      const row = {
+        state: 'used',
+        external_id: 'account-of-has',
+        need_minor: 77_123,
+        need_at: NOW,
+      };
+      const id = await slot({ tenant_id: has, ...row });
+      await slot({ tenant_id: held });
+      const before = await slots();
+      const call = (t: string, own?: string) => {
+        const [external, parent, currency, zone] = values as [string, ...(string | null)[]];
+        return api.ads_slot_used(
+          'meta',
+          t,
+          own && external === 'new' ? own : external,
+          parent ?? null,
+          currency ?? null,
+          zone ?? null,
+          NOW,
+        );
+      };
+      const errors = [
+        await said(call(has, 'account-of-has')),
+        await said(call(held)),
+        await said(call(none)),
+        await said(call(newId())),
+      ];
+      const [first] = errors as [unknown[]];
+      expect(first[0]).toBe(CHECK);
+      for (const error of errors) expect(error).toEqual(first);
+      const text = first.join('\n');
+      for (const word of ['Failing row', id, has, 'account-of-has', '77123', 'ads_slots']) {
+        expect(text).not.toContain(word);
+      }
+      expect(await slots()).toEqual(before);
+    },
+  );
+
+  it('takes the longest values that are right', async () => {
+    const t = await tenant();
+    await slot({ tenant_id: t });
+    expect(await api.ads_slot_used('meta', t, ...LONGEST, NOW)).toBe(true);
+    const [external_id, parent_external_id, currency, time_zone] = LONGEST;
+    expect(await only(t)).toMatchObject({ external_id, parent_external_id, currency, time_zone });
+  });
+
   it('refuses an id that any other slot has: used, held, freed, without a tenant; on another platform it is another id', async () => {
     const [t, other] = [await tenant(), await tenant()];
     await slot({ tenant_id: t });
@@ -759,6 +831,24 @@ describe('ads_slot_extra', () => {
     expect(await failure(extra('meta', null as never))).toBe(NULL_REFUSED);
     expect(await failure(extra('meta', 'x', null as never))).toBe(NULL_REFUSED);
     expect(await failure(extra('other', 'x'))).toBe(CHECK);
+    for (const platform of ['other', null as never]) {
+      expect((await said(extra(platform, 'x'))).join('\n')).not.toContain('Failing row');
+    }
+    expect(await failure(extra(null as never, 'x'))).toBe(NULL_REFUSED);
+    expect(await slots()).toEqual([]);
+  });
+
+  it.each(WRONG)('refuses %s and prints no row', async (_what, values) => {
+    const [external, ...rest] = values as [string, string | null, string | null, string | null];
+    const error = await said(api.ads_slot_extra('meta', external, ...rest, NOW));
+    expect(error[0]).toBe(CHECK);
+    expect(error.join('\n')).not.toMatch(/Failing row|ads_slots/);
+    expect(await slots()).toEqual([]);
+  });
+
+  it('takes the longest values that are right', async () => {
+    expect(await api.ads_slot_extra('meta', ...LONGEST, NOW)).toBe(true);
+    expect(await slots()).toMatchObject([{ external_id: LONGEST[0], time_zone: LONGEST[3] }]);
   });
 });
 

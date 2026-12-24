@@ -27,7 +27,7 @@ export const isHeld = (key: string, heldTrades: readonly string[]): boolean =>
 /** TikTok's number for a trade, as staff set it; null where they set none. Never a guess. */
 export function tiktokTradeOf(
   key: string,
-  tiktokTrades: Readonly<Record<string, string>> | null,
+  tiktokTrades: Readonly<Partial<Record<string, string>>> | null,
 ): string | null {
   if (!BY_KEY.has(key) || tiktokTrades === null || !Object.hasOwn(tiktokTrades, key)) return null;
   return tiktokTrades[key] ?? null;

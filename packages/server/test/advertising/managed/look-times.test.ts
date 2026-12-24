@@ -1,6 +1,11 @@
 // When a doubtful call is read back (Q41.1224, Q41.1242).
 import { describe, expect, it } from 'vitest';
-import { nextLookAt } from '../../../src/advertising/managed/look-times.ts';
+import {
+  instant,
+  millis,
+  millisOrNaN,
+  nextLookAt,
+} from '../../../src/advertising/managed/look-times.ts';
 
 const SENT = Date.parse('2026-12-01T10:00:00.000Z');
 const at = (minutes: number) => new Date(SENT + minutes * 60_000).toISOString();
@@ -43,5 +48,27 @@ describe('the planned looks', () => {
   it('refuses what is no instant and a pause below 0', () => {
     expect(() => nextLookAt({ sentAt: '', now: at(0), pausedSeconds: 0 })).toThrow(RangeError);
     expect(() => next(0, -1)).toThrow(RangeError);
+  });
+});
+
+describe('an instant', () => {
+  it('is an ISO 8601 text in UTC, and is kept in whole milliseconds', () => {
+    expect(instant('2026-12-01T10:00:00Z')).toBe('2026-12-01T10:00:00.000Z');
+    expect(millis('2026-12-01T10:00:00.123456Z')).toBe(SENT + 123);
+    expect(millisOrNaN('2026-12-01T10:00:00.000Z')).toBe(SENT);
+  });
+
+  // The first two would be read in the zone of the machine.
+  it.each([
+    '2026-12-01T10:00:00',
+    '2026-12-01 10:00',
+    '2026-12-01',
+    '2026-12-01T10:00:00+01:00',
+    '2026-13-01T10:00:00Z',
+    '',
+  ])('is not %j', (text) => {
+    expect(() => millis(text)).toThrow(RangeError);
+    expect(() => instant(text)).toThrow(RangeError);
+    expect(millisOrNaN(text)).toBeNaN();
   });
 });

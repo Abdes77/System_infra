@@ -9,22 +9,10 @@
 // None of these functions may be called inside a tenant transaction: they write to the platform's
 // database, which that transaction could not take back (TADM contract section 4).
 import { type AdsTask, type AdsTaskAnswer, type AdsTaskFor, type Json, platformApi } from '@erp/db';
-import { millis } from './look-times.ts';
-import type { RequestPlatform } from './request.ts';
+import { instant } from './look-times.ts';
+import { REQUIRED_MEMBERS } from './members.ts';
+import { type ManagedPlatform, PLATFORM_RULES } from './rules.ts';
 import { managedText } from './text.ts';
-
-/** The members of the customer's data that must be there (Q41.1215); the phone need not. */
-export const ADVERTISER_MEMBERS = [
-  'legalName',
-  'country',
-  'street',
-  'city',
-  'region',
-  'postalCode',
-  'websiteUrl',
-  'timeZone',
-  'trade',
-] as const;
 
 /**
  * The form of a param: `id` one of our own uuids; `count` a whole number from 0; `codes` one of
@@ -128,7 +116,7 @@ const RULES = {
   // For the tenant.
   advertiser_data: rule({
     for: 'tenant',
-    params: { missing: { members: ADVERTISER_MEMBERS } },
+    params: { missing: { members: REQUIRED_MEMBERS } },
   }),
   page_choose: rule({ for: 'tenant' }),
   page_access: rule({ for: 'tenant' }),
@@ -178,7 +166,7 @@ export function taskText(code: AdsTaskCode): string {
 export interface TaskAddress {
   /** Null: for the platform alone, or an account whose tenant is gone. */
   tenantId: string | null;
-  platform: RequestPlatform | null;
+  platform: ManagedPlatform | null;
   code: AdsTaskCode;
   /** Needed where the code has one, refused where it has none. */
   subject?: string;
@@ -237,13 +225,6 @@ export const tenantTasks = (tenantId: string): Promise<AdsTask[]> =>
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** All five platforms number their accounts. */
 const EXTERNAL_ID = /^[0-9]{1,30}$/;
-const PLATFORMS: Readonly<Record<RequestPlatform, true>> = {
-  google: true,
-  meta: true,
-  microsoft: true,
-  tiktok: true,
-  linkedin: true,
-};
 
 const matches = (form: RegExp, value: unknown): value is string =>
   typeof value === 'string' && form.test(value);
@@ -259,7 +240,7 @@ function address({ tenantId, platform, code, subject = '', now }: TaskAddress) {
   const found = ruleOf(code);
   if (tenantId !== null && !matches(UUID, tenantId)) throw refusal(code, 'has a bad tenant id');
   if (found.platformOnly && tenantId !== null) throw refusal(code, 'is never of a tenant');
-  if (platform !== null && !Object.hasOwn(PLATFORMS, platform)) {
+  if (platform !== null && !Object.hasOwn(PLATFORM_RULES, platform)) {
     throw refusal(code, 'has an unknown platform');
   }
   const fits =
@@ -272,7 +253,7 @@ function address({ tenantId, platform, code, subject = '', now }: TaskAddress) {
     platform,
     code,
     subject,
-    now: new Date(millis(now)).toISOString(),
+    now: instant(now),
     rule: found,
   };
 }

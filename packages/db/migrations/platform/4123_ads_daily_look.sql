@@ -237,8 +237,9 @@ $fn$;
 
 -- What all accounts of the platform need together: one number, 0 when none needs anything. What a
 -- closed account, or that of a closed tenant, once needed no longer counts; a tenant is closed by its
--- status or by its billing, as in the look at closed accounts (4126). Never above the largest safe
--- integer of the code, so that no single account's need can make it fail.
+-- status or by its billing, as in the look at closed accounts (4126): a stored `closed` counts only
+-- while the computed state says so too. Never above the largest safe integer of the code, so that no
+-- single account's need can make it fail.
 create function platform_api.ads_need_sum(p_platform pg_catalog.text)
 returns pg_catalog.int8
 language sql
@@ -253,13 +254,17 @@ as $fn$
        select 1 from platform.tenants t where t.id = s.tenant_id and t.status = 'closed'
      )
      and not exists (
-       select 1 from platform.tenant_billing b where b.tenant_id = s.tenant_id and b.state = 'closed'
+       select 1 from platform.tenant_billing b
+        where b.tenant_id = s.tenant_id
+          and case when b.state = 'closed'
+              then (select x.state = 'closed' from platform_api.billing_state(b.tenant_id) x)
+              else false end
      )
 $fn$;
 
 -- TikTok's whole list of trades, in place of the one before: an array of `{ id, name, parentId }`,
--- at most 256 KiB (`ads_managed_settings_value_size`). It writes this one key and no other; staff
--- never write it. `p_now` is stored nowhere.
+-- at most 256 KiB, as `ads_managed_settings_value_size` says, whose error would print the row. It
+-- writes this one key and no other; staff never write it. `p_now` is stored nowhere.
 create function platform_api.ads_trades_put(
   p_list pg_catalog.jsonb,
   p_now pg_catalog.timestamptz
@@ -277,6 +282,10 @@ begin
   if jsonb_typeof(p_list) <> 'array' then
     raise exception using errcode = 'check_violation',
       message = 'ads_trades_put: the list is no array';
+  end if;
+  if octet_length(p_list::pg_catalog.text) > 262144 then
+    raise exception using errcode = 'check_violation',
+      message = 'ads_trades_put: the list is longer than 256 KiB';
   end if;
   if exists (
     select 1 from jsonb_array_elements(p_list) as e(item)

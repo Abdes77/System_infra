@@ -3,12 +3,11 @@
 // moves. The same forms are what a write must have (`settingSchemas`).
 import { type PlatformApi, platformApi } from '@erp/db';
 import { z } from 'zod';
-import { type ManagedPlatform, PLATFORM_RULES } from './rules.ts';
+import { MANAGED_PLATFORMS, type ManagedPlatform, PLATFORM_RULES } from './rules.ts';
 import { trades } from './trades.ts';
 
-const PLATFORMS = Object.keys(PLATFORM_RULES) as ManagedPlatform[];
 const perPlatform = <T>(value: (platform: ManagedPlatform) => T): Record<ManagedPlatform, T> =>
-  Object.fromEntries(PLATFORMS.map((p) => [p, value(p)])) as Record<ManagedPlatform, T>;
+  Object.fromEntries(MANAGED_PLATFORMS.map((p) => [p, value(p)])) as Record<ManagedPlatform, T>;
 
 const TRADE_KEYS = trades().map((trade) => trade.key);
 const tradeKey = z.enum(TRADE_KEYS as [string, ...string[]]);

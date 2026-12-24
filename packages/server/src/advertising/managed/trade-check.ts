@@ -19,8 +19,7 @@ export function tradeState(input: {
   const { trade, tradeAllowed, heldTrades, tiktokTrades, platform } = input;
   if (trade === null || tradeOf(trade) === null) return 'trade_check';
   if (isHeld(trade, heldTrades) && tradeAllowed !== trade) return 'trade_check';
-  const numbers = tiktokTrades as Readonly<Record<string, string>> | null;
-  if (platform === 'tiktok' && tiktokTradeOf(trade, numbers) === null) return 'trade_value';
+  if (platform === 'tiktok' && tiktokTradeOf(trade, tiktokTrades) === null) return 'trade_value';
   return 'ok';
 }
 

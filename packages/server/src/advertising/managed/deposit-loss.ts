@@ -2,10 +2,10 @@
 // contract section 7). Pure: the caller reads the rows and the balance, and writes what follows. A loss is
 // ours, so it is never more than what is missing for certain by our own count, and it is taken back as far
 // as the money is seen again. Sums run in BigInt, as in deposit-amount.ts.
-import { type AccountMoney, big, num, putIn } from './deposit-amount.ts';
+import { type AccountMoney, big, max, min, num, putIn } from './deposit-amount.ts';
+import { millisOrNaN } from './look-times.ts';
 
-const atLeast0 = (amount: bigint) => (amount < 0n ? 0n : amount);
-const lower = (first: bigint, second: bigint) => (first < second ? first : second);
+const atLeast0 = (amount: bigint) => max(0n, amount);
 
 /**
  * How much to ask back: 0 or below, at most the balance and what the platform gives back in one go. When
@@ -23,9 +23,9 @@ export function amountBack(input: {
   const balance = atLeast0(big(input.balanceMinor));
   let wanted = balance;
   if (ask.how === 'amount') wanted = big(ask.minor);
-  if (ask.how === 'lower') wanted = -lower(big(ask.monthMinor), big(ask.freeMinor));
-  let amount = atLeast0(lower(wanted, balance));
-  if (input.maxBackMinor !== null) amount = lower(amount, atLeast0(big(input.maxBackMinor)));
+  if (ask.how === 'lower') wanted = -min(big(ask.monthMinor), big(ask.freeMinor));
+  let amount = atLeast0(min(wanted, balance));
+  if (input.maxBackMinor !== null) amount = min(amount, atLeast0(big(input.maxBackMinor)));
   return num(-amount);
 }
 
@@ -71,9 +71,9 @@ export function leftMinor(
     a.rows.some((row) => row.cause !== 'loss' && row.state === 'done');
   // A balance below 0 counts as 0. An instant that cannot be read compares as false, so it proves nothing.
   if (balance === null || big(balance.minor) > 0n || unknownEnd) return left;
-  const readAt = Date.parse(balance.readAt);
+  const readAt = millisOrNaN(balance.readAt);
   const readAfter = (at: string | null) =>
-    at === null ? !Number.isNaN(readAt) : readAt > Date.parse(at);
+    at === null ? !Number.isNaN(readAt) : readAt > millisOrNaN(at);
   const inDoubt = a.rows.some(
     (row) =>
       row.deltaMinor > 0 &&

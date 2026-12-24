@@ -4,8 +4,8 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import en from '../../../src/advertising/managed/locales/en.json' with { type: 'json' };
+import { REQUIRED_MEMBERS } from '../../../src/advertising/managed/members.ts';
 import {
-  ADVERTISER_MEMBERS,
   type AdsTaskCode,
   ALARM_TASK,
   endAdsTask,
@@ -341,14 +341,14 @@ describe('what a task refuses to hold', () => {
 
 it('a tenant sees its own open tasks, and none of the staff or of another tenant', async () => {
   const [a, b] = [await tenant(), await tenant()];
-  await put('advertiser_data', { missing: ['websiteUrl'] }, { tenantId: a, platform: null });
+  await put('advertiser_data', { missing: ['website_url'] }, { tenantId: a, platform: null });
   await put('page_access', null, { tenantId: a, platform: 'meta', now: later(1) });
   await put('verification', null, { tenantId: a, platform: 'google', now: later(2) });
   await put('trade_check', null, { tenantId: a });
   await put('page_choose', null, { tenantId: b, platform: 'linkedin' });
   await endAdsTask({ ...at('verification', { tenantId: a, platform: 'google' }), how: null });
   expect(await tenantTasks(a)).toEqual([
-    { code: 'advertiser_data', platform: null, params: { missing: ['websiteUrl'] } },
+    { code: 'advertiser_data', platform: null, params: { missing: ['website_url'] } },
     { code: 'page_access', platform: 'meta', params: {} },
   ]);
   expect(await tenantTasks(b)).toEqual([{ code: 'page_choose', platform: 'linkedin', params: {} }]);
@@ -385,8 +385,8 @@ describe('the texts', () => {
   });
 
   it('ask the tenant only for what the spec wants to know', () => {
-    expect([...ADVERTISER_MEMBERS]).toEqual(
-      'legalName country street city region postalCode websiteUrl timeZone trade'.split(' '),
+    expect([...REQUIRED_MEMBERS]).toEqual(
+      'legal_name country street city region postal_code website_url time_zone trade'.split(' '),
     );
   });
 });

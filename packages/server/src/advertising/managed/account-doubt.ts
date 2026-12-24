@@ -2,7 +2,7 @@
 // wastes a slot that cannot be given back, so another attempt needs complete reads over a whole day that
 // all found nothing. `completeReads` and `lastCompleteAt` are of reads that reached the end of the list:
 // one that broke off counts for nothing. Pure.
-import { allowedMs, DAY_MS } from './look-times.ts';
+import { isDayAfter, MIN_READS } from './look-times.ts';
 
 export interface FoundAccount {
   accountId: string;
@@ -19,7 +19,6 @@ export type SearchVerdict =
   | { kind: 'wait' }
   | { kind: 'ask_staff' };
 
-const MIN_READS = 3;
 const MAX_ATTEMPTS = 3;
 
 /** The one with a route first, then the lowest id as a number of any length. */
@@ -64,7 +63,7 @@ export function judgeSearch(input: {
   const [other] = found;
   if (other) return { kind: 'other_currency', accountId: other.accountId };
 
-  const dayAfter = (at: string) => allowedMs({ sentAt, at, pausedSeconds }) >= DAY_MS;
+  const dayAfter = (at: string) => isDayAfter({ sentAt, at, pausedSeconds });
   if (
     input.completeReads >= MIN_READS &&
     input.lastCompleteAt !== null &&

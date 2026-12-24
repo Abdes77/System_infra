@@ -163,3 +163,7 @@ export const PLATFORM_RULES = frozen({
 } as const satisfies Record<string, PlatformRule>);
 
 export type ManagedPlatform = keyof typeof PLATFORM_RULES;
+/** The five, in the order of the rules. */
+export const MANAGED_PLATFORMS: readonly ManagedPlatform[] = Object.freeze(
+  Object.keys(PLATFORM_RULES) as ManagedPlatform[],
+);

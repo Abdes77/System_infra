@@ -2,27 +2,19 @@
 // more than there are places (Q41.1217). Pure: whether a platform can be opened and every row are the
 // caller's.
 import { DAY_MS, millis } from './look-times.ts';
-import { type ManagedPlatform, PLATFORM_RULES } from './rules.ts';
+import type { RequestRow } from './request.ts';
+import { MANAGED_PLATFORMS, type ManagedPlatform } from './rules.ts';
 
 export interface ChoiceRequest {
   accountId: string;
-  state:
-    | 'waiting'
-    | 'ready'
-    | 'sending'
-    | 'unknown'
-    | 'made'
-    | 'open'
-    | 'refused'
-    | 'leaving'
-    | 'left';
+  state: RequestRow['state'];
   reason: string | null;
   /** Since when it waits for this reason (reason_since). */
   waitingSince: string | null;
   /** Who can end the reason: a staff task, a task of the tenant, or nobody. */
   waitsFor: 'staff' | 'tenant' | null;
   passedOverAt: string | null;
-  wantedBy: 'choice' | 'asked';
+  wantedBy: RequestRow['wantedBy'];
   barredAt: string | null;
 }
 
@@ -67,7 +59,6 @@ export interface Choice {
   nothingToOpen: boolean;
 }
 
-const PLATFORMS = Object.keys(PLATFORM_RULES) as ManagedPlatform[];
 /** Opened without a provider: these need nothing from the tenant. */
 const WITHOUT_PROVIDER = ['google', 'microsoft'] as const;
 const STAFF_REASONS: readonly (string | null)[] = ['slot', 'quota', 'manager', 'by_hand'];
@@ -94,9 +85,9 @@ function waitedTooLong(request: ChoiceRequest | null, now: string): boolean {
  */
 function passedOver(input: ChoiceInput) {
   const tooLong = new Set(
-    PLATFORMS.filter((p) => waitedTooLong(input.platforms[p].request, input.now)),
+    MANAGED_PLATFORMS.filter((p) => waitedTooLong(input.platforms[p].request, input.now)),
   );
-  const openable = PLATFORMS.filter((p) => input.platforms[p].canOpen);
+  const openable = MANAGED_PLATFORMS.filter((p) => input.platforms[p].canOpen);
   const passed = new Set(tooLong);
   if (openable.every((p) => tooLong.has(p))) for (const p of openable) passed.delete(p);
   return { tooLong, passed };
@@ -143,7 +134,7 @@ export function platformStates(input: ChoiceInput): {
   const { passed } = passedOver(input);
   const states: PlatformState[] = [];
   const passedOverAt: Partial<Record<ManagedPlatform, string | null>> = {};
-  for (const platform of PLATFORMS) {
+  for (const platform of MANAGED_PLATFORMS) {
     const state = stateOf(input, platform, passed.has(platform));
     if (state) states.push(state);
     const request = input.platforms[platform].request;
@@ -181,7 +172,7 @@ function answer(input: ChoiceInput): ManagedPlatform[] {
 function count(input: ChoiceInput) {
   const open = answer(input);
   let filled = 0;
-  for (const platform of PLATFORMS) {
+  for (const platform of MANAGED_PLATFORMS) {
     const { request, connectedAccountId } = input.platforms[platform];
     if (['sending', 'unknown', 'made', 'open'].includes(request?.state ?? '')) filled++;
     if (connectedAccountId !== null) filled++;
@@ -223,7 +214,7 @@ export function accountsToOpen(input: ChoiceInput): Choice {
           return over && isFree(input, platform);
         })
       : [];
-  const leave = PLATFORMS.filter((platform) => {
+  const leave = MANAGED_PLATFORMS.filter((platform) => {
     const request = input.platforms[platform].request;
     return request?.state === 'ready' && request.wantedBy === 'choice' && filled >= places;
   });
@@ -232,7 +223,7 @@ export function accountsToOpen(input: ChoiceInput): Choice {
     running(input) &&
     (input.only !== null || !awaitsProvider(input)) &&
     begin.length === 0 &&
-    !PLATFORMS.some((platform) => isComing(input, platform));
+    !MANAGED_PLATFORMS.some((platform) => isComing(input, platform));
   return { open, places, filled, begin, leave, nothingToOpen };
 }
 

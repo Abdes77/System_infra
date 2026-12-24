@@ -66,7 +66,8 @@ create index ads_tasks_tenant_idx on platform.ads_tasks (tenant_id);
 -- at once the unique index makes one row; one that meets an ending task waits for it and then opens
 -- a new one. `TENANT_NOT_FOUND` for a tenant that is not there; a closed one can have tasks (what
 -- is left to do after it left). An open task never changes whom it is for: params written for
--- staff must not appear in the tenant's list.
+-- staff must not appear in the tenant's list. A value of a wrong form is refused here and not by the
+-- table's checks, whose message holds the whole row.
 create function platform_api.ads_task_put(
   p_platform pg_catalog.text,
   p_tenant_id pg_catalog.uuid,
@@ -85,6 +86,14 @@ begin
   if p_for is null or p_code is null or p_subject is null or p_now is null then
     raise exception using errcode = 'null_value_not_allowed',
       message = 'ads_task_put: for, code, subject and now are required';
+  end if;
+  if p_platform not in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin')
+    or p_for not in ('staff', 'tenant') or p_code !~ '^[a-z][a-z0-9_]{0,63}$'
+    or jsonb_typeof(p_params) <> 'object' or octet_length(p_params::pg_catalog.text) > 4096
+    or char_length(p_subject) > 200
+  then
+    raise exception using errcode = 'check_violation',
+      message = 'ads_task_put: platform, for, code, params or subject has a wrong form';
   end if;
   if p_tenant_id is not null then
     perform 1 from platform.tenants t where t.id = p_tenant_id for key share;
@@ -113,6 +122,8 @@ $fn$;
 
 -- Ends the open task of exactly this tenant, platform (each may be null), code and subject, whoever
 -- it is for. `p_how` is the answer staff gave, null when it ended by itself. True when there was one.
+-- An answer that is none is refused before the task is looked for: the table's own check would show
+-- the task's whole row, the params for staff too.
 create function platform_api.ads_task_end(
   p_platform pg_catalog.text,
   p_tenant_id pg_catalog.uuid,
@@ -130,6 +141,10 @@ begin
   if p_code is null or p_subject is null or p_now is null then
     raise exception using errcode = 'null_value_not_allowed',
       message = 'ads_task_end: code, subject and now are required';
+  end if;
+  if p_how not in ('allow', 'refuse', 'again', 'give_up') then
+    raise exception using errcode = 'check_violation',
+      message = 'ads_task_end: unknown answer';
   end if;
   -- A tenant that is not there has no task.
   perform 1 from platform.tenants t where t.id = p_tenant_id for key share;

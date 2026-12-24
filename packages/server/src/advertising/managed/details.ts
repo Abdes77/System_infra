@@ -21,24 +21,13 @@ import { customerOfTenant } from '../../billing/store.ts';
 import { stripeClient } from '../../billing/stripe.ts';
 import type { BillingDeps } from '../../billing/types.ts';
 import { listSources } from '../../knowledge/sources.ts';
+import { instant } from './look-times.ts';
+import { DETAIL_MEMBERS, type DetailMember, REQUIRED_MEMBERS } from './members.ts';
 import type { ManagedPlatform } from './rules.ts';
 import type { ManagedSettings } from './settings.ts';
 import { tradeOf } from './trades.ts';
 
-/** The members, named as the columns of `tenant.ads_advertisers` and in their order. */
-export const DETAIL_MEMBERS = [
-  'legal_name',
-  'country',
-  'street',
-  'city',
-  'region',
-  'postal_code',
-  'phone',
-  'website_url',
-  'time_zone',
-  'trade',
-] as const;
-export type DetailMember = (typeof DETAIL_MEMBERS)[number];
+export { DETAIL_MEMBERS, type DetailMember } from './members.ts';
 
 /** `knowledge` is also the source of a website that comes from a custom domain. */
 export type DetailSource = 'tenant' | 'staff' | 'entity' | 'stripe' | 'knowledge';
@@ -250,7 +239,7 @@ export async function advertiserDetails(
 // ---------- what is missing, and what is sent ----------
 
 function isMissing(members: Details['members'], member: DetailMember): boolean {
-  if (member === 'phone') return false;
+  if (!REQUIRED_MEMBERS.includes(member)) return false;
   if (member === 'region' || member === 'postal_code') {
     const country = members.country.value;
     if (country !== 'US' && country !== 'CA') return false;
@@ -354,6 +343,7 @@ export async function saveDetails(
   { values, source, now }: SaveDetailsInput,
 ): Promise<{ version: number; changed: DetailMember[] }> {
   const given = checked(values);
+  const confirmedAt = instant(now);
   let version = 0;
   try {
     return await commitChange(db, {
@@ -389,7 +379,7 @@ export async function saveDetails(
             tx.tenantId,
             JSON.stringify(sources),
             actor.staffId ?? actor.userId,
-            now,
+            confirmedAt,
             version,
             ...DETAIL_MEMBERS.map((member) => row[member]),
           ],

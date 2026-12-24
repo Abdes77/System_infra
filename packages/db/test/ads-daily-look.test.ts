@@ -666,13 +666,23 @@ describe('what the accounts need', () => {
   });
 
   it('the sum leaves out a tenant that only its billing calls closed, as the look at closed accounts does', async () => {
-    for (const [i, state] of ['closed', 'shut', 'active'].entries()) {
+    // Of the two `closed` the trial of the first is over; that of the second is over no more: staff
+    // brought it back, and `billing_advance` has not run since.
+    const over = new Date(Date.now() - 40 * DAY).toISOString();
+    const runs = new Date(Date.now() + 9 * DAY).toISOString();
+    const cases = [
+      ['closed', over],
+      ['closed', runs],
+      ['shut', null],
+      ['active', null],
+    ];
+    for (const [i, [state, trial_ends_at]] of cases.entries()) {
       const t = await tenant();
-      await slot({ external_id: state, platform: 'tiktok', tenant_id: t });
-      await insert('tenant_billing', { tenant_id: t, state });
+      await slot({ external_id: `need-${i}`, platform: 'tiktok', tenant_id: t });
+      await insert('tenant_billing', { tenant_id: t, state, trial_ends_at });
       await api.ads_need_put('tiktok', t, 10 ** i, NOW);
     }
-    expect(await api.ads_need_sum('tiktok')).toBe(110);
+    expect(await api.ads_need_sum('tiktok')).toBe(1_110);
   });
 
   it('the sum is a safe integer whatever single accounts said: one of them cannot make it fail', async () => {
@@ -736,7 +746,17 @@ describe('ads_trades_put', () => {
       const empty = '[{"id": "1", "name": "", "parentId": null}]'.length;
       return [{ id: '1', name: 'x'.repeat(size - empty), parentId: null }];
     };
-    expect(await failure(api.ads_trades_put(list(262_145), NOW))).toBe(CHECK);
+    // Refused before the table's own check, whose error would print the row.
+    const error = await api.ads_trades_put(list(262_145), NOW).then(
+      () => null,
+      (e: postgres.PostgresError) => e,
+    );
+    expect([error?.code, error?.message, error?.detail, error?.table_name]).toEqual([
+      CHECK,
+      'ads_trades_put: the list is longer than 256 KiB',
+      undefined,
+      undefined,
+    ]);
     expect(await settings()).toEqual(before);
     await api.ads_trades_put(list(262_144), NOW);
     const [size] = await sql(

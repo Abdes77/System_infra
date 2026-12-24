@@ -247,7 +247,9 @@ $fn$;
 -- nothing is written: any other slot row has the id (also a freed one of the same tenant, or one
 -- whose tenant is deleted), the place has another account, or the tenant has no place. It asks
 -- nothing of the tenant's state: the account exists. Two callers with one id are settled by the
--- unique key. `p_now` is stored nowhere.
+-- unique key. `p_now` is stored nowhere. A value of a wrong form is refused before the place is
+-- looked for: the table's own checks would answer with the slot's whole row, and only for a tenant
+-- that has one.
 create function platform_api.ads_slot_used(
   p_platform pg_catalog.text,
   p_tenant_id pg_catalog.uuid,
@@ -267,6 +269,12 @@ begin
     raise exception using errcode = 'null_value_not_allowed',
       message = 'ads_slot_used: external_id and now are required';
   end if;
+  if p_external_id !~ '^[!-~]{1,100}$' or p_parent_external_id !~ '^[!-~]{1,100}$'
+    or p_currency !~ '^[A-Z]{3}$' or char_length(p_time_zone) not between 1 and 64
+  then
+    raise exception using errcode = 'check_violation',
+      message = 'ads_slot_used: external_id, parent, currency or time zone has a wrong form';
+  end if;
   update platform.ads_slots s
      set state = 'used',
          external_id = p_external_id,
@@ -285,7 +293,8 @@ $fn$;
 -- Blocks and counts a further account that exists for one request, for no tenant, closed at once.
 -- It only inserts. True for the row it made, now or in an earlier run (no tenant and never asked
 -- for); false when any other row has the id: that row is not touched, or a second hit for a marker
--- could close another tenant's running account.
+-- could close another tenant's running account. Values of a wrong form are refused as in
+-- ads_slot_used.
 create function platform_api.ads_slot_extra(
   p_platform pg_catalog.text,
   p_external_id pg_catalog.text,
@@ -300,9 +309,19 @@ security definer
 set search_path = pg_catalog, platform, pg_temp
 as $fn$
 begin
-  if p_external_id is null or p_now is null then
+  if p_platform is null or p_external_id is null or p_now is null then
     raise exception using errcode = 'null_value_not_allowed',
-      message = 'ads_slot_extra: external_id and now are required';
+      message = 'ads_slot_extra: platform, external_id and now are required';
+  end if;
+  if p_platform not in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin') then
+    raise exception using errcode = 'check_violation',
+      message = 'ads_slot_extra: unknown platform';
+  end if;
+  if p_external_id !~ '^[!-~]{1,100}$' or p_parent_external_id !~ '^[!-~]{1,100}$'
+    or p_currency !~ '^[A-Z]{3}$' or char_length(p_time_zone) not between 1 and 64
+  then
+    raise exception using errcode = 'check_violation',
+      message = 'ads_slot_extra: external_id, parent, currency or time zone has a wrong form';
   end if;
   insert into platform.ads_slots (id, platform, state, taken_at, external_id, parent_external_id,
     currency, time_zone, closed_at)
