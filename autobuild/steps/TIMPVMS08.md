@@ -8,11 +8,12 @@ below but K6 and the full verify, a type check of the live test, and the three p
 `node tools/verify.mjs --only check`.
 
 When all of that passes, run the full verify **once, last, in the background, to its end**, with nothing beside it: 20 to
-40 minutes here, so never stop it for its time. One CPU stays free, and old test tenants go first:
+40 minutes here, so never stop it for its time. One CPU stays free, and the test database is
+made new first (it grows with every run and slows the time-limited tests, autobuild/FINDINGS.md, T09FS09), with no test and no server of yours running:
 
 ```
 mkdir -p .tmp && git hash-object packages/server/src/connectors/types/index.ts packages/server/src/connectors/types/microsoft.ts packages/config/src/features.ts packages/i18n/locales/en.json packages/i18n/locales/ar-XB.json packages/api-contract/test/contract.test.ts packages/server/test/connectors/registry.test.ts > .tmp/ms-verify-TIMPVMS08.sha
-pnpm exec tsx tools/db/prune-test-tenants.mjs --all
+su postgres -c 'psql -c "drop database erp_test"' && pnpm db:setup && pnpm db:migrate
 taskset -c 0-2 pnpm verify
 ```
 
