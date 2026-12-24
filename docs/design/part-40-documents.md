@@ -210,6 +210,11 @@ What holds the reader's process (`packages/intake-docs/src/process/host.ts`; Nod
   as long as it takes, and a loop in the first part of a callback that Node calls. A caller that is
   there ends both. A job worker stopped with `SIGTERM` exits and takes its processes along. What a
   hosted function does with one that stays is untested.
+- The clocks, in the caller's words (TIMPU1S17): 5 s without a finished page, 12 s in all, for a
+  call; not when the caller itself is killed, then as TIMPU1S15 measured; a program that a taken-over
+  process started is not ended with it. The caller refuses what no honest reader sends — a page given
+  twice, one past the pages it promised, a stream of parts that would restart the page clock without a
+  finished page — but it cannot stop a reader finishing many tiny pages, which the 12 s bound.
 - Whether a hosted function may start a process at all is untested (`docs/HUMAN_TODO.md`,
   12.TIMP-10); `intake.documents` stays off until that is checked.
 
@@ -541,6 +546,13 @@ then returns the pages read, with `resume`; other formats answer `time`).
 - Never throws for bad input; never runs code of a document (proven under Node's
   `--disallow-code-generation-from-strings`); writes nothing to disk. No
   reader goes to the network (tested with every format and every attack); the process could (D14).
+- The page a reading process gives is decoded in the caller (`cutBands`, `wholeImage`, `cropPlace`,
+  with the native canvas), so `checkImage` holds its JPEG against what our own encoder writes before
+  the decoder sees it (TIMPU1S17): the start, the size of the header against the frame, the pixel
+  limit, the bytes bounded, then `oneBaselineJpeg` — one whole baseline JPEG with only the markers
+  the encoder writes (no EXIF, Adobe, comment, thumbnail, second profile, progressive frame or byte
+  after its end), the entropy stuffed; a stranger's picture, which the decoder would take, is
+  `corrupt`. A decoder fault inside that shape needs the reader outside the server to remove.
 
 ### 10.2 The task (TIMPU2, TIMPU3)
 

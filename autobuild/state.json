@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T02:23:23Z",
   "runner": "01Mqro98HxWB2L7QsWZNLqQB",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPU1S17",
+    "phase": "review",
+    "attempt": 1,
+    "base": "caad6ef0bddd363fbf7508ee62c16758cbe0973f",
+    "issued": false,
+    "issued_at": "2026-12-24T14:29:47Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPU1S01": {
       "status": "done",
@@ -177,6 +186,10 @@
     "TIMPU1S16": {
       "status": "todo",
       "attempts": 0
+    },
+    "TIMPU1S17": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -204,6 +217,5 @@
     "TIMPU1S13"
   ],
   "watchdog": "trig_01BBzwoeAh7p89Uy32MhC1Fq",
-  "runner_started_at": "2026-12-22T02:23:27Z",
-  "reason": "S17 and the change to S16 after S15's review"
+  "runner_started_at": "2026-12-22T02:23:27Z"
 }

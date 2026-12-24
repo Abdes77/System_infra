@@ -460,6 +460,11 @@ async function read({ bytes }: ReadTaskInput, emit: Emit): Promise<Outcome> {
       // The smallest module there is.
       await WebAssembly.instantiate(Uint8Array.from([0, 97, 115, 109, 1, 0, 0, 0]));
       for (;;);
+    // The other way the clock wraps a compiler (TIMPU1S17, attacking the repair of the third hole).
+    case 'loop after compile':
+      await emit.format('text');
+      await WebAssembly.compile(Uint8Array.from([0, 97, 115, 109, 1, 0, 0, 0]));
+      for (;;);
     // After a timer the hook does nothing; the callback behind it must be seen again.
     case 'loop after a timer and a callback': {
       const { deflate } = await import('node:zlib');

@@ -290,6 +290,7 @@ const REACHED_BY_CLOCK = [
   'loop of promises',
   'loop with a catch',
   'loop after a compiler',
+  'loop after compile',
   'loop after a timer and a callback',
   'wait',
 ];

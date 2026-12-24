@@ -281,6 +281,59 @@ describe('the clocks', () => {
   });
 });
 
+// ---------- what no honest reader sends (TIMPU1S17) ----------
+
+describe('the caller refuses what no honest reader sends', () => {
+  it('a page it already finished is not counted twice: the process is ended there', async () => {
+    const { runner, started } = madeRunner((made, input) => {
+      made.open(input, 2);
+      made.page(1, 2);
+      made.page(1, 2); // again, which no reader that keeps its order sends
+    });
+    const { result } = await call(runner);
+    expect(texts(result)).toEqual(['line 1']); // once, not 'line 1' twice
+    expect(kindsOf(result)).toEqual(['text', 'empty']);
+    expect(documentOf(result).notices).toEqual([unread(2)]);
+    expect(started[0]?.killed).toBe(true);
+  });
+
+  it('a page that finishes one past the pages it promised ends the process', async () => {
+    const { runner, started } = madeRunner((made, input) => {
+      made.open(input, 2);
+      made.page(1, 2).page(2, 2);
+      made.page(3, 2); // page 3 of a document of 2 pages
+    });
+    const { result } = await call(runner);
+    // Both pages read; the extra page is refused, not added.
+    expect(kindsOf(result)).toEqual(['text', 'text']);
+    expect(result).toMatchObject({ resume: null });
+    expect(started[0]?.killed).toBe(true);
+  });
+
+  it('parts do not restart the page clock: a page is fed at most maxPageMs after the last finished one', async () => {
+    let fed = 0;
+    const { runner } = madeRunner((made, input) => {
+      made.open(input, 3);
+      if (!input.resume) made.page(1, 3); // only the first process finishes a page
+      // Busy for ever, but never finishing a page: a stream of parts is not a finished page.
+      const feed = () => {
+        fed++;
+        made.part({ lines: [line(99, input.resume?.page ?? 2)] });
+        setTimeout(feed, 400);
+      };
+      setTimeout(feed, 400);
+    });
+    const { result, ms } = await call(runner, { maxPageMs: 1_500, maxMs: 60_000 });
+    // Page 1 read; pages 2 and 3 are each ended for time about maxPageMs after the last finished
+    // page, however busy the reader stayed; parts never pushed the clock out.
+    expect(kindsOf(result)).toEqual(['text', 'empty', 'empty']);
+    expect(texts(result)).toEqual(['line 1']);
+    expect(documentOf(result).notices).toEqual([unread(2), unread(3)]);
+    expect(fed).toBeGreaterThan(2);
+    expect(ms).toBeLessThanOrEqual(2 * 1_500 + 1_500);
+  });
+});
+
 // ---------- pages that end the process ----------
 
 describe('a page of a PDF that ends the process', () => {

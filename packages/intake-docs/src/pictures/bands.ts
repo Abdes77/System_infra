@@ -8,6 +8,7 @@ import {
   hasLastRow,
   headerSize,
   isDrawable,
+  oneBaselineJpeg,
   pictureOf,
   type Size,
   whiteCanvas,
@@ -62,6 +63,9 @@ export function checkImage({ jpeg, width, height }: PageImage): void {
   const isJpeg = jpeg[0] === 0xff && jpeg[1] === 0xd8;
   if (!isJpeg || size?.width !== width || size.height !== height) throw new DocReadError('corrupt');
   if (!isDrawable(size)) throw new DocReadError('picture_too_large');
+  // The native decoder sees only one whole baseline JPEG as our own encoder writes it: its bytes
+  // bounded, no foreign marker, profile, thumbnail or anything behind its end (TIMPU1S17).
+  if (!oneBaselineJpeg(jpeg, width, height)) throw new DocReadError('corrupt');
 }
 
 /** Gives `use` the decoded picture, whose memory is given back after it: for each value of a page
