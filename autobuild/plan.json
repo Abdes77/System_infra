@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TINB4",
-  "branch": "claude/final-build-tinb4",
+  "branch": "claude/final-build-tinb4-e",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmeQWy74ZJ2Swpfb34",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex1Tj7KCKFWGy2U5Cao",
   "requirements": {
     "QINB.60": "lead.json gains address, service, urgency, budget, score, qualified, status (required, default new, indexed), reasons, missing, assessed_at (indexed), merged_into (ids 0190f200-0000-7000-8000-000000036309 to ...036319); an upgrade from TINB's version adds them without conflict",
     "QINB.61": "templates/crm/inbox/lead-map.json { fields, statusField, qualifiedValue, notAFitValue, mergedValue } read only as the input of inbox.settings.bindLeads, never imported (no-crm-code)",
