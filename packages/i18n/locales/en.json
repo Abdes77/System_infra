@@ -3052,6 +3052,153 @@
         "not_upgraded": "The configuration was changed since this upgrade, or was already taken back",
         "workflow_issues": "Going back would give the workflows issues"
       }
+    },
+    "changeSets": {
+      "tab": "Change sets",
+      "title": "Change sets",
+      "intro": "One change, written once, checked against templates and published to them. Times are in UTC.",
+      "new": "New change set",
+      "readOnly": "You can read and preview change sets. Making and applying them takes the permission “{{permission}}”.",
+      "loading": "Loading the change sets...",
+      "failed": "The change sets could not be loaded.",
+      "empty": "No change sets yet",
+      "emptyText": "A change set holds one change for several templates.",
+      "listLabel": "Change sets",
+      "madeBy": "By {{who}}",
+      "more": "Load more",
+      "moreFailed": "More change sets could not be loaded.",
+      "kind": {
+        "record_type": "record type",
+        "field": "field",
+        "nav_item": "menu entry",
+        "page": "page",
+        "role": "role",
+        "theme": "theme",
+        "workflow": "workflow",
+        "view": "view",
+        "data_source": "data source"
+      },
+      "opType": {
+        "add": "Add",
+        "update": "Change",
+        "remove": "Remove",
+        "restore": "Restore"
+      },
+      "ops": {
+        "list": "Operations",
+        "count_one": "{{count}} operation",
+        "count_other": "{{count}} operations",
+        "add": "Add the {{kind}} “{{key}}”",
+        "update": "Change the object {{id}}",
+        "remove": "Remove the object {{id}}",
+        "restore": "Restore the object {{id}}",
+        "asJson": "Operation {{number}} as JSON",
+        "up": "Move up",
+        "upN": "Move operation {{number}} up",
+        "down": "Move down",
+        "downN": "Move operation {{number}} down",
+        "removeN": "Remove operation {{number}}"
+      },
+      "form": {
+        "nothingChanges": "Saving a change set publishes nothing.",
+        "name": "Name",
+        "paste": "Paste operations as JSON",
+        "pasteHelp": "A list of operations, or one. They are added to the list below.",
+        "addPasted": "Add pasted operations",
+        "build": "Build one operation",
+        "op": "What to do",
+        "kind": "Kind",
+        "key": "Key",
+        "id": "Id of the object",
+        "newId": "Id of the new object: {{id}}",
+        "body": "Body as JSON",
+        "bodyHelp": "The whole body of the object.",
+        "addBuilt": "Add this operation",
+        "issue": {
+          "broken": "This is not valid JSON.",
+          "none": "The list holds no operation.",
+          "too_many": "A change set holds at most {{max}} operations. Nothing was added.",
+          "shape": "Operation {{number}} is not right at “{{at}}”. Nothing was added.",
+          "shape_whole": "Operation {{number}} is not an operation. Nothing was added.",
+          "wrong": "This does not make an operation.",
+          "wrong_at": "This is not right at “{{at}}”.",
+          "not_added": "Add this to the list, or clear it.",
+          "no_ops": "Add at least one operation."
+        }
+      },
+      "issue": {
+        "no_published_version": "The template has no published version.",
+        "name": {
+          "invalid_shape": "Type a name of 1 to 200 characters."
+        },
+        "op": {
+          "invalid_shape": "The server does not take this operation."
+        },
+        "ops": {
+          "out_of_range": "Give 1 to 200 operations."
+        }
+      },
+      "one": {
+        "title": "Change set",
+        "intro": "Preview what it does to templates, then publish it to them.",
+        "back": "All change sets",
+        "loading": "Loading the change set...",
+        "failed": "The change set could not be loaded.",
+        "stale": "The change set could not be read again; what is shown may be old.",
+        "notFound": "This change set does not exist.",
+        "made": "Change set “{{name}}” was made. Nothing is published yet.",
+        "templates": "Templates",
+        "templatesLoading": "Loading the templates...",
+        "templatesFailed": "The templates could not be loaded.",
+        "noTemplates": "No templates yet",
+        "noTemplatesText": "A change set is applied to templates.",
+        "choose": "Choose up to 50 templates.",
+        "unpublished": "no published version",
+        "draftOpen": "draft open",
+        "chosen_one": "{{count}} template chosen",
+        "chosen_other": "{{count}} templates chosen",
+        "chooseOne": "Choose at least one template.",
+        "tooMany": "Choose at most {{max}} templates at once.",
+        "preview": "Preview",
+        "previewing": "Previewing...",
+        "previewed_one": "Preview of {{count}} template is shown.",
+        "previewed_other": "Preview of {{count}} templates is shown.",
+        "previewFailed": "The preview could not be made. Try again.",
+        "previewTitle": "Preview",
+        "fits": "Fits",
+        "fitsNot": "Does not fit",
+        "draftSkips": "A draft is open, so applying skips this template.",
+        "base": "Applied to version {{version}}",
+        "noBase": "No version to apply to",
+        "counts": "Added: {{added}}. Changed: {{changed}}. Removed: {{removed}}.",
+        "issues": "Issues",
+        "noneApplicable": "It cannot be applied to any of these templates.",
+        "apply_one": "Apply to {{count}} template",
+        "apply_other": "Apply to {{count}} templates",
+        "askTitle": "Apply “{{name}}”?",
+        "askText": "This publishes a new version of these templates. No customer changes until you start the waves.",
+        "askTemplates": "Templates",
+        "askConfirm": "Publish new versions",
+        "refused": {
+          "FORBIDDEN": "Nothing was published: your role may not change templates.",
+          "NOT_FOUND": "Nothing was published: this change set no longer exists.",
+          "VALIDATION": "Nothing was published: the server did not take the choice of templates."
+        },
+        "applyUnknown": "No answer came. Some templates may have a new version. Applying again does not publish the change twice.",
+        "applied": "New versions published: {{made}} of {{total}} templates.",
+        "resultsTitle": "What applying did",
+        "runsTitle": "Earlier runs",
+        "appliedBy": "By {{who}}",
+        "newVersion": "New version {{version}}",
+        "skippedDraft": "Skipped: a draft is open.",
+        "alreadyApplied": "Skipped: already applied.",
+        "failedWith": "Failed: {{why}}",
+        "startWaves": "Start waves with version {{version}}"
+      },
+      "why": {
+        "issues": "the result would have these issues",
+        "not_found": "the template no longer exists"
+      }
     }
   },
   "emails": {

@@ -55,6 +55,13 @@ export function validateWavesSearch(raw: Record<string, unknown>): WavesSearch {
   return out;
 }
 
+/** The search parameters of `/upgrades/change-sets`; `new` opens the form. */
+export type ChangeSetsSearch = { new?: 1 };
+
+export function validateChangeSetsSearch(raw: Record<string, unknown>): ChangeSetsSearch {
+  return Number(raw.new) === 1 ? { new: 1 } : {};
+}
+
 /** The states of one customer in an upgrade in waves, as the server names them. */
 export const TARGET_STATES = [
   'pending',
@@ -107,5 +114,22 @@ export const careRoutes = <TParent extends AnyRoute>(authRoute: TParent) =>
       path: '/upgrades/waves/$rolloutId',
       validateSearch: validateWaveSearch,
       component: lazyRouteComponent(() => import('../../routes/waves/wave/page'), 'WavePage'),
+    }),
+    createRoute({
+      getParentRoute: () => authRoute,
+      path: '/upgrades/change-sets',
+      validateSearch: validateChangeSetsSearch,
+      component: lazyRouteComponent(
+        () => import('../../routes/change-sets/page'),
+        'ChangeSetsPage',
+      ),
+    }),
+    createRoute({
+      getParentRoute: () => authRoute,
+      path: '/upgrades/change-sets/$changeSetId',
+      component: lazyRouteComponent(
+        () => import('../../routes/change-sets/set/page'),
+        'ChangeSetPage',
+      ),
     }),
   ] as const;

@@ -256,7 +256,7 @@ describe('the list of upgrades in waves', () => {
     await until(() => expect(rows()).toHaveLength(1));
   });
 
-  it('has the two ways to upgrade as tabs of 44 px on a phone', async () => {
+  it('has the tabs of "Upgrades" at 44 px on a phone', async () => {
     await visit('/upgrades/waves');
     const nav = document.querySelector(`nav[aria-label="${tx('waves.tabs.label')}"]`);
     expect(nav?.className).toContain('max-md:[&_a[data-slot=button]]:min-h-11');
@@ -264,8 +264,9 @@ describe('the list of upgrades in waves', () => {
     expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       [tx('waves.tabs.single'), '/upgrades'],
       [tx('waves.tabs.waves'), '/upgrades/waves'],
+      [tx('changeSets.tab'), '/upgrades/change-sets'],
     ]);
-    expect(links.map((a) => a.getAttribute('aria-current'))).toEqual([null, 'page']);
+    expect(links.map((a) => a.getAttribute('aria-current'))).toEqual([null, 'page', null]);
   });
 
   it('stands as tabs over "Upgrades", also over its refusal', async () => {
@@ -273,7 +274,11 @@ describe('the list of upgrades in waves', () => {
     page = await renderStaff('/upgrades');
     await until(() => expect(text()).toContain(tx('upgradesPage.notAllowed')));
     const nav = document.querySelector(`nav[aria-label="${tx('waves.tabs.label')}"]`);
-    expect(nav?.textContent).toBe(tx('waves.tabs.single'));
+    // `templates.read` alone offers the change sets, not the waves.
+    expect([...(nav?.querySelectorAll('a') ?? [])].map((x) => x.textContent)).toEqual([
+      tx('waves.tabs.single'),
+      tx('changeSets.tab'),
+    ]);
   });
 
   it('offers "In waves" on "Upgrades" with upgrades.run', async () => {
