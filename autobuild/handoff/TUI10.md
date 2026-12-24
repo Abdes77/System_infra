@@ -5,8 +5,15 @@ writes "pause" (board order 66: 80 % of the week).
 
 ## Where it stands
 
-- **Done and reviewed: TUI10S01 to TUI10S06.** Next: TUI10S06a (board order 306), then TUI10S07.
-- `git log` and `node autobuild/ab.mjs status` say what came after this line was written.
+- **PAUSED on 24 December, 10:35 UTC**, until the chain session wakes it (29 December). Done and reviewed: TUI10S01 to
+  TUI10S06, 6 of 21.
+- **Next: TUI10S06a (board order 306), attempt 1, interrupted after a few minutes.** Its builder was stopped before it wrote
+  a report; nothing of it was verified or reviewed, and it may be half done. The work is in the working tree of the old
+  container and, the same, in `autobuild/handoff/TUI10S06a.wip.patch` (11 files, no `autobuild/` file).
+- To go on with it: if `git status` shows no changed files under `packages/`, run
+  `git apply autobuild/handoff/TUI10S06a.wip.patch`. Delete the patch file, `resume`, `next`, and start the builder: no agent
+  runs, whatever the note "already issued" says. It reads the tree and finishes the step from its brief.
+- After it: its review (Fable at high, ceiling in the SPEC's last section), then TUI10S07.
 - Main is not merged since the start (84d043c3e); merge it between steps only.
 
 ## To go on

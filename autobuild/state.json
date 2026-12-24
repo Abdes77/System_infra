@@ -4,7 +4,14 @@
   "started_at": "2026-12-23T22:11:03Z",
   "runner": "016VpDmpDZsXQBHox3V1EeZa",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI10S06a",
+    "phase": "build",
+    "attempt": 1,
+    "base": "73ef265584dea0c5652407cd7cfbe22bb0090f35",
+    "issued": true,
+    "issued_at": "2026-12-24T10:26:29Z"
+  },
   "steps": {
     "TUI10S01": {
       "status": "done",
@@ -109,6 +116,10 @@
     "TUI10S20": {
       "status": "todo",
       "attempts": 0
+    },
+    "TUI10S06a": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -136,5 +147,5 @@
   ],
   "watchdog": "trig_01DuVFtarfwqXg5aEQdzxhdz",
   "runner_started_at": "2026-12-23T22:11:06Z",
-  "reason": "between steps: the plan takes in board order 306 and the open review notes"
+  "reason": "chain A pauses at 80 % of the week (board order 66) until 29 December; see autobuild/handoff/TUI10.md"
 }
