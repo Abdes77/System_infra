@@ -74,3 +74,5 @@ You review the repairs, the attacks and every line `Reviewed here:`, and you hav
 ## After the merge of main (24 December 2026, commit aaffa6cca; this wins over the text above)
 
 Read the track with `git diff origin/main...HEAD` (three dots), never from 640ee88df: that would show all of `main`.
+
+Two users of one browser: read the shell and S10's pages with this question too (A's personal value kept in the client after B of the same role signed in); the runtime's own cache is chain C's repair, name it only.
