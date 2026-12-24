@@ -26,6 +26,9 @@ describe('aiView', () => {
       until: null,
       actions: ['takeOver', 'takeOverUntilReleased'],
     });
+    // Said more exactly where the server says what it does on the channel.
+    expect(aiView({ state: 'on', pausedUntil: null, mode: 'auto' })?.text).toBe('ai.onAuto');
+    expect(aiView({ state: 'on', pausedUntil: null, mode: 'draft' })?.text).toBe('ai.onDraft');
     expect(aiView({ state: 'off', pausedUntil: null })).toEqual({
       text: 'ai.off',
       until: null,

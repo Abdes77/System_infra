@@ -9,7 +9,7 @@ import { FieldInput } from '../../fields/index.ts';
 import { hasPeople, usePageScope, usePeopleNames } from '../../hooks.ts';
 import { useFocusLost } from './reply-context.ts';
 
-export interface PersonChoiceProps {
+interface PersonChoiceProps {
   /** Says whose assignee it is: the lead's, or the conversation's. */
   label: string;
   /** The user id; null: nobody. */

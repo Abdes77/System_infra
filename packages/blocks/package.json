@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
     "./blocks/text/markdown": "./src/blocks/text/markdown.ts"
@@ -21,7 +22,6 @@
     "@tanstack/react-table": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
-    "react-day-picker": "catalog:",
     "react-querybuilder": "catalog:",
     "recharts": "catalog:",
     "zod": "catalog:"

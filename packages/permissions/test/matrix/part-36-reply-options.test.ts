@@ -17,6 +17,7 @@ import { ingestStaged } from '../../../server/src/inbox/ingest.ts';
 import type { ReplyOptions } from '../../../server/src/inbox/reply-options.ts';
 import { stageInbound } from '../../../server/src/inbox/stage.ts';
 import { testApp } from '../../../server/src/testing.ts';
+import { TEST_BUSINESS } from '../../../server/test/inbox/ai/fixtures.ts';
 import {
   addChannel,
   grantFeatures,
@@ -36,6 +37,7 @@ import {
 const CONVERSATION = objectOf('record_type', 'inbox_conversation').id;
 const MESSAGE = objectOf('record_type', 'inbox_message').id;
 const DIRECTION = objectOf('field', 'direction', MESSAGE).id;
+const AUTHOR = objectOf('field', 'author', MESSAGE).id;
 const SENT_AT = objectOf('field', 'sent_at', MESSAGE).id;
 const read = { read: { allow: true } };
 const direction = (value: 'in' | 'out') => ({
@@ -95,12 +97,20 @@ const NO_DIRECTION = role(8, 'x_reply_no_direction', {
   [MESSAGE]: { read: { allow: true, when: direction('in') }, fields: { [DIRECTION]: 'hidden' } },
 });
 
+/** Reads every message, without who wrote it. */
+const NO_AUTHOR = role(9, 'x_reply_no_author', {
+  [CONVERSATION]: read,
+  [MESSAGE]: { ...read, fields: { [AUTHOR]: 'hidden' } },
+});
+
 // The mover's roles are read again at every call.
 const app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
 let ws: Workspace;
 let conversationId = '';
 /** A second conversation, of another customer, left as the ingest wrote it. */
 let untouchedId = '';
+/** One of a channel on which the AI answers by itself, held by nobody. */
+let answeredId = '';
 let closesAt = '';
 
 const call = (m: Member, id: string = conversationId) =>
@@ -153,6 +163,7 @@ beforeAll(async () => {
     OUTBOUND,
     NO_TIME,
     NO_DIRECTION,
+    NO_AUTHOR,
   ]);
   await grantFeatures(ws.tenantId, ['inbox.core', 'inbox.whatsapp', 'inbox.ai.reply']);
   const bind = await answer(
@@ -175,7 +186,21 @@ beforeAll(async () => {
   expect(untouchedId).not.toBe(conversationId);
   const wrote = new Date(Date.now() - 3_600_000);
   closesAt = new Date(wrote.getTime() + 24 * 3_600_000).toISOString();
+  const other = await addChannel(t, 'whatsapp');
+  const third = await stageInbound(t.db, other, { ...testMessage(), channel: 'whatsapp' });
+  await ingestStaged(jobContext(t, third.messageId));
+  answeredId = (await messageRow(t, third.messageId))?.conversation_id as string;
   await inChange(t.db, async (tx) => {
+    await tx.query(
+      `update tenant.inbox_channels set ai_mode = 'auto'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [tx.tenantId, other.id],
+    );
+    await tx.query(
+      `insert into tenant.inbox_settings (tenant_id, ai) values ($1::uuid, $2::text::jsonb)
+       on conflict (tenant_id) do update set ai = excluded.ai`,
+      [tx.tenantId, JSON.stringify({ enabled: true, business: TEST_BUSINESS })],
+    );
     await tx.query(
       `update tenant.inbox_threads set last_inbound_at = $3::timestamptz,
               ai_paused_until = 'infinity', ai_paused_reason = 'member'
@@ -257,6 +282,19 @@ describe('part 36 K2: inbox.conversations.replyOptions', () => {
       state: 'open',
       closesAt: null,
     });
+  });
+
+  it('whether the AI answers by itself is for those who read every message with its author', async () => {
+    const on = { state: 'on', pausedUntil: null };
+    const aiFor = async (m: Member) => (await optionsOf(m, answeredId)).ai;
+    for (const name of ['admin', 'sales', 'viewer'] as const) {
+      expect(await aiFor(ws.members[name]), name).toEqual({ ...on, mode: 'auto' });
+    }
+    // The time of a message says nothing of it.
+    expect(await aiFor(await moverAs(NO_TIME))).toEqual({ ...on, mode: 'auto' });
+    for (const held of [READER, WRITER, INBOUND, OUTBOUND, NO_DIRECTION, NO_AUTHOR]) {
+      expect(await aiFor(await moverAs(held)), held.key).toEqual(on);
+    }
   });
 
   it('a create right with a condition counts as maySend', async () => {

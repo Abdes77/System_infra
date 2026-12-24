@@ -50,7 +50,7 @@ export function languageName(code: string, lang: string): string {
 export const valueFor = (values: TemplateValues, key: string): string =>
   (Object.hasOwn(values, key) && values[key]) || '';
 
-export type ValueProblem = 'valueRequired' | 'valueTooLong' | 'valueLines';
+type ValueProblem = 'valueRequired' | 'valueTooLong' | 'valueLines';
 
 /** A value as the server takes it: every blank a space, and one at a time. */
 const clean = (value: string): string => value.replace(/\s+/gu, ' ').trim();

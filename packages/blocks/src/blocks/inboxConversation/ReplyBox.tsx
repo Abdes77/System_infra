@@ -81,7 +81,7 @@ function Hint({ className, ...props }: ComponentProps<'p'>) {
   return <p className={cn('text-sm text-muted-foreground', className)} {...props} />;
 }
 
-export interface ReplyBoxProps {
+interface ReplyBoxProps {
   newestInbound: InboxTimelineState['newestInbound'];
   conversations: InboxConversationsState;
   fields: ConversationFields;

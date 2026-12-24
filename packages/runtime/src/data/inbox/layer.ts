@@ -17,7 +17,7 @@ export type InboxTypes = Record<'lead' | 'conversation' | 'message', KeyedType |
 
 export const NO_DRAFT: InboxDraft = { text: '', conversationId: null, template: null, edits: {} };
 
-export interface InboxLayerInput extends InboxAccessInput {
+interface InboxLayerInput extends InboxAccessInput {
   inbox: InboxApi;
   memory: Memory;
   /** As the hook drawn last found them: a write is no hook and cannot ask the page. */

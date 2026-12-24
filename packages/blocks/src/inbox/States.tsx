@@ -31,7 +31,7 @@ function State({
       <p>{text}</p>
       {extra}
       {action && (
-        <Button type="button" variant="outline" onClick={action.onPress}>
+        <Button type="button" variant="outline" className="max-md:h-11" onClick={action.onPress}>
           {action.label}
         </Button>
       )}

@@ -1,7 +1,7 @@
 // Query keys: `['records', tenantId, typeId, kind, query]`. The tenant and the type come first so
 // that one prefix reaches every cached query of a type, and a tenant switch never reads the
 // previous tenant's entries.
-import type { InboxLeadFilter, RecordsQuery, TotalsQuery } from '@erp/blocks';
+import type { RecordsQuery, TotalsQuery } from '@erp/blocks';
 
 export const ME_KEY = ['me'] as const;
 
@@ -69,39 +69,10 @@ export const timelineKey = (
   limit: number,
 ) => [...timelineRecordKey(tenantId, typeId, recordId), limit] as const;
 
-// The inbox (`inbox.*`) and the meetings (`schedule.*`): `['inbox', tenantId, ...]` and
-// `['meetings', tenantId, ...]`. Not under `records`, so the device copy never stores customers'
-// messages; the tenant is the second part, so the feed's `all` and `reset` reach them.
-export const inboxPrefix = (tenantId: string) => ['inbox', tenantId] as const;
-
-/** The list of leads under one filter; its three entries are those of `inbox/pages.ts`. */
-export const inboxLeadsKey = (tenantId: string, filter: InboxLeadFilter) =>
-  [...inboxPrefix(tenantId), 'leads', filter] as const;
-
-/** The messages of a lead; its three entries are those of `inbox/pages.ts`. */
-export const inboxTimelineKey = (tenantId: string, leadId: string) =>
-  [...inboxPrefix(tenantId), 'timeline', leadId] as const;
-
-/** What is read beside a lead's messages: its record (`row`) and its conversations. */
-export const inboxLeadKey = (tenantId: string, leadId: string) =>
-  [...inboxPrefix(tenantId), 'lead', leadId] as const;
-
-/** The reply options of every conversation; the conversation's id follows. */
-export const inboxReplyKey = (tenantId: string) => [...inboxPrefix(tenantId), 'reply'] as const;
-
-export const meetingsPrefix = (tenantId: string) => ['meetings', tenantId] as const;
-
-/** The coming meetings, as this member may see them. */
-export const meetingsUpcomingKey = (tenantId: string, userId: string) =>
-  [...meetingsPrefix(tenantId), 'upcoming', userId] as const;
-
-/** The spans of free times that are loaded. */
-export const meetingsFreeKey = (tenantId: string, userId: string) =>
-  [...meetingsPrefix(tenantId), 'free', userId] as const;
-
-/** Every booking read by itself; the booking's id follows. */
-export const meetingsBookingKey = (tenantId: string, userId: string) =>
-  [...meetingsPrefix(tenantId), 'booking', userId] as const;
+// The keys of the inbox and of the meetings are read only by their own chunks, so they stand there;
+// a file of the shell must not use them.
+export * from './inbox/keys.ts';
+export * from './meetings/keys.ts';
 
 // Printing (`print.*`): `['print', tenantId, ...]`, so a tenant switch never reads the previous
 // tenant's templates, previews or files.

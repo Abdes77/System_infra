@@ -79,7 +79,7 @@ export function answerChoices(
   });
 }
 
-export interface WindowView {
+interface WindowView {
   closed: boolean;
   /** When it closes, if that is in less than an hour; else null. */
   closesSoon: number | null;

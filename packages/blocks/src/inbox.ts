@@ -73,6 +73,11 @@ export interface InboxReplyOptions {
     /** The values are sent as a list, else by name. */
     positional: boolean;
     params: { key: string }[];
+    /** What the customer sees around the body; absent where the template has none. */
+    header?: string;
+    footer?: string;
+    /** The words on its buttons. */
+    buttons?: string[];
   }[];
   templatesCut: boolean;
   templatesUnbound: boolean;
@@ -81,6 +86,8 @@ interface InboxAiHold {
   state: 'on' | 'paused' | 'off';
   /** The end of the hold; null until a member gives the conversation back. */
   pausedUntil: string | null;
+  /** When `on`: the AI answers by itself, or writes drafts; absent where that is not known. */
+  mode?: 'draft' | 'auto';
 }
 
 /** A file of a message (`files.info`). */

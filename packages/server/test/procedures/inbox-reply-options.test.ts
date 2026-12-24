@@ -128,7 +128,10 @@ interface Seeded {
   language?: string;
   status?: string;
   body?: string | null;
+  /** What stands beside the body; without it a plain header. */
+  beside?: Record<string, unknown>[];
 }
+const HEADER = { type: 'HEADER', format: 'TEXT', text: 'Your shop' };
 /** Templates of a channel, as the sync mirrors them from Meta. */
 const addTemplates = (tenant: InboxTenant, channelId: string, templates: readonly Seeded[]) =>
   inChange(tenant.db, (tx) =>
@@ -144,15 +147,17 @@ const addTemplates = (tenant: InboxTenant, channelId: string, templates: readonl
         tx.tenantId,
         channelId,
         JSON.stringify(
-          templates.map(({ name, language = 'en_US', status = 'approved', body = 'Hello' }) => ({
-            name,
-            language,
-            status,
-            components: [
-              { type: 'HEADER', format: 'TEXT', text: 'Header {{1}}' },
-              ...(body === null ? [] : [{ type: 'BODY', text: body }]),
-            ],
-          })),
+          templates.map(
+            ({ name, language = 'en_US', status = 'approved', body = 'Hello', beside }) => ({
+              name,
+              language,
+              status,
+              components: [
+                ...(beside ?? [HEADER]),
+                ...(body === null ? [] : [{ type: 'BODY', text: body }]),
+              ],
+            }),
+          ),
         ),
       ],
     ),
@@ -218,7 +223,7 @@ describe('the AI', () => {
     expect(await states()).toEqual({ state: 'off', pausedUntil: null });
     for (const mode of ['draft', 'auto'] as const) {
       await aiMode(t, channel.id, mode);
-      expect(await states(), mode).toEqual({ state: 'on', pausedUntil: null });
+      expect(await states(), mode).toEqual({ state: 'on', pausedUntil: null, mode });
     }
     await setAiEnabled(false);
     try {
@@ -239,7 +244,7 @@ describe('the AI', () => {
     await hold(id, 'infinity');
     expect((await optionsOf(id)).ai).toEqual({ state: 'paused', pausedUntil: null });
     await hold(id, new Date(Date.now() - 1000).toISOString());
-    expect((await optionsOf(id)).ai).toEqual({ state: 'on', pausedUntil: null });
+    expect((await optionsOf(id)).ai).toEqual({ state: 'on', pausedUntil: null, mode: 'auto' });
   });
 
   it('reads the threads, never the ai_state of the record', async () => {
@@ -251,7 +256,7 @@ describe('the AI', () => {
       expectedVersion: row.version,
       values: { [b.inbox_conversation.fields.ai_state as string]: 'paused' },
     });
-    expect((await optionsOf(id)).ai).toEqual({ state: 'on', pausedUntil: null });
+    expect((await optionsOf(id)).ai).toEqual({ state: 'on', pausedUntil: null, mode: 'auto' });
   });
 
   it('is paused by a hold of another conversation of the lead, until the latest end; null when one has none', async () => {
@@ -270,7 +275,7 @@ describe('the AI', () => {
     expect((await optionsOf(id)).ai).toEqual({ state: 'paused', pausedUntil: null });
     await hold(second, null);
     await hold(third, null);
-    expect((await optionsOf(id)).ai).toEqual({ state: 'on', pausedUntil: null });
+    expect((await optionsOf(id)).ai).toEqual({ state: 'on', pausedUntil: null, mode: 'auto' });
   });
 
   it("counts a hold of a website chat that only typed the lead's address as leadPaused does: a person's with an end", async () => {
@@ -288,7 +293,11 @@ describe('the AI', () => {
     ] as const) {
       await hold(chat, until, reason);
       await hold(id, null);
-      expect((await optionsOf(id)).ai, reason).toEqual({ state: 'on', pausedUntil: null });
+      expect((await optionsOf(id)).ai, reason).toEqual({
+        state: 'on',
+        pausedUntil: null,
+        mode: 'auto',
+      });
       await hold(id, later);
       expect((await optionsOf(id)).ai, reason).toEqual({ state: 'paused', pausedUntil: later });
     }
@@ -321,7 +330,7 @@ describe('the WhatsApp templates', () => {
     const options = await optionsOf(id);
     expect(options.window.state).toBe('closed');
     const keys = (...names: string[]) => names.map((key) => ({ key }));
-    const en = { language: 'en_US' };
+    const en = { language: 'en_US', header: 'Your shop' };
     expect(options.templates).toEqual([
       {
         ...en,
@@ -346,7 +355,7 @@ describe('the WhatsApp templates', () => {
       },
       { ...en, name: 'no_body', body: null, positional: false, params: [] },
       { ...en, name: 'plain', body: 'Hello', positional: false, params: [] },
-      { language: 'sv', name: 'plain', body: 'Hej', positional: false, params: [] },
+      { ...en, language: 'sv', name: 'plain', body: 'Hej', positional: false, params: [] },
       {
         ...en,
         name: 'swapped',
@@ -361,6 +370,72 @@ describe('the WhatsApp templates', () => {
     expect(text).not.toContain('SECRET');
     expect(text).not.toContain(whatsapp.id);
     expect(text).not.toContain((whatsapp as { externalId?: string }).externalId as string);
+  });
+
+  it('come with the header, the footer and the words of the buttons their reader sees', async () => {
+    const channel = await addChannel(t, 'whatsapp');
+    const id = await receive(t, channel);
+    await addTemplates(t, channel.id, [
+      {
+        name: 'framed',
+        beside: [
+          HEADER,
+          { type: 'FOOTER', text: 'Write STOP to end this' },
+          {
+            type: 'BUTTONS',
+            buttons: [
+              { type: 'QUICK_REPLY', text: 'Yes' },
+              { type: 'URL', text: 'See it', url: 'https://example.test/SECRET' },
+              { type: 'PHONE_NUMBER', text: 'Call us', phone_number: '+43SECRET' },
+            ],
+          },
+        ],
+      },
+      { name: 'only_body', beside: [] },
+    ]);
+    const { templates } = await optionsOf(id);
+    const same = { language: 'en_US', body: 'Hello', positional: false, params: [] };
+    expect(templates).toEqual([
+      {
+        ...same,
+        name: 'framed',
+        header: 'Your shop',
+        footer: 'Write STOP to end this',
+        buttons: ['Yes', 'See it', 'Call us'],
+      },
+      { ...same, name: 'only_body' },
+    ]);
+    // Where a button leads is not said.
+    expect(JSON.stringify(templates)).not.toContain('SECRET');
+  });
+
+  it('leave out one that needs a value outside its body, which no send of a member carries', async () => {
+    const channel = await addChannel(t, 'whatsapp');
+    const id = await receive(t, channel);
+    const button = (over: Record<string, unknown>) => [
+      { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Yes' }, over] },
+    ];
+    const needing: Record<string, Record<string, unknown>[]> = {
+      header_value: [{ type: 'HEADER', format: 'TEXT', text: 'Order {{1}}' }],
+      ...Object.fromEntries(
+        ['IMAGE', 'VIDEO', 'DOCUMENT', 'LOCATION'].map((format) => [
+          `header_${format.toLowerCase()}`,
+          [{ type: 'HEADER', format }],
+        ]),
+      ),
+      button_address: button({ type: 'URL', text: 'Track', url: 'https://example.test/{{1}}' }),
+      button_code: button({ type: 'COPY_CODE', text: 'Copy the code' }),
+      button_otp: button({ type: 'OTP', text: 'Copy' }),
+      button_flow: button({ type: 'FLOW', text: 'Fill in' }),
+      carousel: [{ type: 'CAROUSEL', cards: [] }],
+    };
+    await addTemplates(t, channel.id, [
+      ...Object.entries(needing).map(([name, beside]) => ({ name, beside })),
+      { name: 'sendable' },
+    ]);
+    const options = await optionsOf(id);
+    expect(options.templates.map((x) => x.name)).toEqual(['sendable']);
+    expect(options).toMatchObject({ templatesCut: false, templatesUnbound: false });
   });
 
   it('are at most 200: exactly 200 are not cut, 201 are', async () => {

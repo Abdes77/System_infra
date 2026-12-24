@@ -21,9 +21,9 @@ import { type ChangeRight, RightNote, useChangeRight } from '../../inbox/rights.
 import { dayLabel } from '../../inbox/times.tsx';
 import { mayWrite } from '../../meetings/booking-model.ts';
 import { meetingRefusalKey } from '../../meetings/refusals.ts';
-import { timeInZone } from '../../meetings/zones.ts';
+import { ownTime, timeInZone } from '../../meetings/zones.ts';
 import type { MeetingRefusal, MeetingsAccess } from '../../meetings.ts';
-import { meetingOf, ownTime } from './upcoming-model.ts';
+import { meetingOf } from './upcoming-model.ts';
 
 type Note = 'forbidden' | { unanswered: MeetingRefusal };
 type Outcome = 'closed' | 'gone' | { cancelled: RecordRow } | Note;

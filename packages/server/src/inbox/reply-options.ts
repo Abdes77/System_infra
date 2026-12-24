@@ -1,30 +1,39 @@
 // What a member can answer with in one conversation (TUI17S01; autobuild/SPEC.md QU17.1): the read
 // behind `inbox.conversations.replyOptions`. It adds no rule of its own: the send right is
 // `mayCreateAny` as `queueOutbound` asks it, the window `windowVerdict` as `inbox.messages.send`
-// asks it, the AI's state `aiStateIn` and `leadPausedUntil` as a takeover reads the holds, and a
+// asks it, the AI's state `aiReplyIn` and `leadPausedUntil` as a takeover reads the holds, and a
 // template's parameters the reading `checkTemplateParams` uses. It writes nothing.
 //
 // What the caller may not learn stays out: the window's end gives away when the customer last
 // wrote, so it is answered only to a caller who may read that message (`readsLastInbound`: never
 // without the read right on messages, and under a condition only when their own store returns it);
 // templates are answered only to a caller who may send, without the channel's id, Meta's id,
-// category or refusal reason.
+// category or refusal reason. Whether the AI answers by itself or writes drafts shows in its
+// messages, so it is answered only to a caller who reads them all, with who wrote them.
+//
+// A template is offered only when `messages.send`, which carries body values alone, can send it.
 import { ForbiddenError, type TenantReadTx, ValidationError } from '@erp/db';
 import type { RecordRow } from '@erp/records';
-import { type AiState, aiStateIn, type InboxCaller } from './ai/drafts.ts';
+import { type AiState, aiReplyIn, type InboxCaller } from './ai/drafts.ts';
 import { readAiSettings } from './ai/settings.ts';
 import type { InboxBindings } from './binding.ts';
 import { leadPausedUntil } from './handoff/locks.ts';
 import { readableConversation } from './leads.ts';
 import { mayCreateAny } from './outbound.ts';
 import { hasWindow, readWindowThread, windowVerdict } from './send/window.ts';
-import { bodyOf, positionalVariables, templateVariables } from './whatsapp/templates.ts';
+import {
+  bodyOf,
+  plainFrame,
+  positionalVariables,
+  type TemplateFrame,
+  templateVariables,
+} from './whatsapp/templates.ts';
 
 /** The most templates of a channel that are read. */
-export const REPLY_TEMPLATES_MAX = 200;
+const REPLY_TEMPLATES_MAX = 200;
 
 /** An approved template as a member fills it in. */
-export interface ReplyTemplate {
+interface ReplyTemplate extends TemplateFrame {
   name: string;
   language: string;
   body: string | null;
@@ -35,14 +44,14 @@ export interface ReplyTemplate {
 export interface ReplyOptions {
   maySend: boolean;
   window: { state: 'none' | 'open' | 'closed'; closesAt: string | null };
-  ai: { state: AiState; pausedUntil: string | null } | null;
+  ai: { state: AiState; pausedUntil: string | null; mode?: 'draft' | 'auto' } | null;
   templates: ReplyTemplate[];
   templatesCut: boolean;
   templatesUnbound: boolean;
 }
 
 /** The parts of a member's request used here (a `TenantContext` is one). */
-export type ReplyOptionsCaller = Pick<InboxCaller, 'db' | 'store' | 'policy'> & {
+type ReplyOptionsCaller = Pick<InboxCaller, 'db' | 'store' | 'policy'> & {
   features: readonly string[];
 };
 
@@ -116,13 +125,19 @@ function windowOf(
   return { state: 'open', closesAt: verdict.window.closesAt };
 }
 
-/** A template with its parameters; null when its positions are not 1 to n: no send fits it. */
+/**
+ * A template with its parameters; null when no send fits it: its positions are not 1 to n, or it
+ * needs a value outside its body.
+ */
 function replyTemplate(row: {
   name: string;
   language: string;
   components: unknown;
 }): ReplyTemplate | null {
-  const body = bodyOf(Array.isArray(row.components) ? row.components : []);
+  const components = Array.isArray(row.components) ? row.components : [];
+  const frame = plainFrame(components);
+  if (frame === null) return null;
+  const body = bodyOf(components);
   const keys = templateVariables(body ?? '');
   const positional = positionalVariables(keys);
   if (positional) {
@@ -135,6 +150,7 @@ function replyTemplate(row: {
     body,
     positional,
     params: keys.map((key) => ({ key })),
+    ...frame,
   };
 }
 
@@ -182,13 +198,21 @@ export async function replyOptions(
   const withTemplates =
     maySend && thread.kind === 'whatsapp' && features.includes('inbox.whatsapp');
   const bound = templatesBound(b);
+  const rule = policy.types[messageType] ?? policy.all;
+  const seesAuthors =
+    rule?.read?.allow === true &&
+    rule.read.when === undefined &&
+    rule.read.via === undefined &&
+    !(rule.hidden ?? []).includes(b.inbox_message.fields.author);
   const withAi = features.includes('inbox.ai.reply');
   const aiEnabled = withAi && (await readAiSettings(db)).settings.enabled;
   const { ai, templates } = await db.read(async (tx) => {
-    const state = withAi ? await aiStateIn(tx, conversation.id, aiEnabled) : null;
-    const pausedUntil = state === 'paused' ? await leadPausedUntil(tx, conversation.id) : null;
+    const reply = withAi ? await aiReplyIn(tx, conversation.id, aiEnabled) : null;
+    const pausedUntil =
+      reply?.state === 'paused' ? await leadPausedUntil(tx, conversation.id) : null;
+    const mode = seesAuthors ? reply?.mode : null;
     return {
-      ai: state === null ? null : { state, pausedUntil },
+      ai: reply && { state: reply.state, pausedUntil, ...(mode ? { mode } : {}) },
       templates: withTemplates && bound ? await channelTemplates(tx, conversation.id) : {},
     };
   });

@@ -8,13 +8,12 @@ import type {
   InboxLeadItem,
   InboxReplyOptions,
 } from '@erp/blocks';
-import { newId } from '@erp/db/id';
 import type { RecordRow } from '@erp/records/model';
 import type { Query } from '@tanstack/react-query';
 import { markFresh } from '../cache.ts';
 import { RuntimeDataError } from '../errors.ts';
 import { inboxLeadKey, inboxPrefix, inboxReplyKey, typeKey } from '../keys.ts';
-import { asked, type Refusal, repeated, toRefusal } from '../live/attempts.ts';
+import { asked, attemptFor, type Refusal, repeated, toRefusal } from '../live/attempts.ts';
 import { replaceRow } from '../optimistic.ts';
 import type { InboxLayer } from './layer.ts';
 import { changePages } from './pages.ts';
@@ -113,7 +112,7 @@ export function createChanges(layer: InboxLayer) {
         throw toRefusal(new RuntimeDataError('FORBIDDEN', 'The assignee of a lead is hidden'));
       }
       const values = { [assignee]: userId };
-      const commandId = newId();
+      const { commandId } = attemptFor(undefined, values);
       const leadKey = inboxLeadKey(tenantId, id);
       try {
         return await change(

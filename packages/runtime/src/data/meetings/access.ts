@@ -32,11 +32,11 @@ import type { MeetingsAccessInput, ScheduleApi } from '../meetings.ts';
 type MeetingsMembers = Omit<MeetingsAccess, 'timeZoneOfMember' | 'mayCustomize'>;
 
 /** The most rows `schedule.bookings.upcoming` gives; it has no cursor. */
-export const MEETINGS_UPCOMING_LIMIT = 100;
+const MEETINGS_UPCOMING_LIMIT = 100;
 /** The local days of one span of free times: the most `schedule.slots` gives at once. */
-export const MEETINGS_SPAN_DAYS = 31;
+const MEETINGS_SPAN_DAYS = 31;
 /** After this many days in a row without a free time no further span is asked for. */
-export const MEETINGS_ENDED_DAYS = 180;
+const MEETINGS_ENDED_DAYS = 180;
 
 /** After one of these what the member saw as free is not: the free times are read again. */
 const STALE_TIMES: ReadonlySet<string> = new Set([

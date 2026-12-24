@@ -111,7 +111,7 @@ function StateBadge({ status }: { status: InboxConversationStatus }) {
   );
 }
 
-export interface ConversationParts {
+interface ConversationParts {
   /** The state: a control, or only its badge. */
   state: ReactNode;
   /** The conversation's own assignee; null when it has none. */
@@ -225,11 +225,13 @@ function ConversationRow({
   item,
   kind,
   types,
+  isSaid,
 }: {
   inbox: InboxAccess;
   item: InboxConversationItem;
   kind: string | null;
   types: HeaderTypes;
+  isSaid: boolean;
 }) {
   const { t } = useTranslation('inbox');
   const id = useId();
@@ -253,7 +255,7 @@ function ConversationRow({
       {parts.stateProblem}
       {parts.assignee}
       {parts.assigneeProblem}
-      {parts.isReadOnly ? <Note isNew={parts.wasRefused} /> : null}
+      {parts.isReadOnly && !isSaid ? <Note isNew={parts.wasRefused} /> : null}
     </li>
   );
 }
@@ -263,11 +265,14 @@ export function ConversationList({
   items,
   kinds,
   types,
+  isSaid,
 }: {
   inbox: InboxAccess;
   items: readonly InboxConversationItem[];
   kinds: ReadonlyMap<string, string>;
   types: HeaderTypes;
+  /** One sentence says for all of them that they are read-only. */
+  isSaid: boolean;
 }) {
   return (
     <ul data-slot="inbox-conversations" className="flex min-w-0 flex-col gap-2">
@@ -278,6 +283,7 @@ export function ConversationList({
           item={item}
           kind={kinds.get(item.row.id) ?? null}
           types={types}
+          isSaid={isSaid}
         />
       ))}
     </ul>

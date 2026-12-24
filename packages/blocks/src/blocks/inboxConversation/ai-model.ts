@@ -4,7 +4,7 @@ import type { InboxDraftResult, InboxMessageItem, InboxReplyOptions } from '../.
 
 export type AiAction = 'takeOver' | 'takeOverUntilReleased' | 'giveBack';
 
-export interface AiView {
+interface AiView {
   /** The key of its sentence; `ai.pausedUntil` takes the `time`. */
   text: string;
   /** When the hold ends, in milliseconds; null: no end, or none that is known. */
@@ -17,7 +17,11 @@ export interface AiView {
 export function aiView(ai: InboxReplyOptions['ai'] | undefined): AiView | null {
   switch (ai?.state) {
     case 'on':
-      return { text: 'ai.on', until: null, actions: ['takeOver', 'takeOverUntilReleased'] };
+      return {
+        text: ai.mode === 'auto' ? 'ai.onAuto' : ai.mode === 'draft' ? 'ai.onDraft' : 'ai.on',
+        until: null,
+        actions: ['takeOver', 'takeOverUntilReleased'],
+      };
     case 'off':
       return { text: 'ai.off', until: null, actions: [] };
     case 'paused': {

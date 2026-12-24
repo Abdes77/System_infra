@@ -134,6 +134,8 @@ export interface StandInOptions {
   grants?: Record<string, boolean>;
   /** Rows of a page of `conversations.list`, below what is asked; for a lead with many. */
   conversationsPage?: number;
+  /** Rows of a page of `leads.timeline`, whatever is asked: hundreds of messages in one answer. */
+  timelinePage?: number;
   /** How many unread leads the server looks through for one page (its `UNREAD_SCAN_MAX`). */
   unreadScan?: number;
 }
@@ -427,8 +429,8 @@ export function createStandIn(options: StandInOptions = {}) {
       [...messages.values()].filter((m) => threads.includes(m.conversationId)),
       (m) => ({ at: String(m.row.values[f.message('sent_at')]), id: m.row.id }),
       threads.sort().join(),
-      input,
-      100,
+      options.timelinePage ? { ...input, limit: options.timelinePage } : input,
+      options.timelinePage ?? 100,
     );
     return { items: items.map(messageItem), nextCursor };
   };
@@ -444,6 +446,8 @@ export function createStandIn(options: StandInOptions = {}) {
     );
     return { items: items.map((c) => conversationItem(c.row.id)), nextCursor };
   };
+  /** What the AI does on every channel, where the server says it. */
+  let aiMode: 'draft' | 'auto' | undefined;
   const replyOptions = (input: { id: string }): InboxReplyOptions => {
     const { row, thread } = conversationOf(input.id);
     const none = { templates: [], templatesCut: false, templatesUnbound: false };
@@ -458,7 +462,7 @@ export function createStandIn(options: StandInOptions = {}) {
         ? null
         : held(lead)
           ? { state: 'paused', pausedUntil: lead.hold ?? null }
-          : { state: 'on', pausedUntil: null },
+          : { state: 'on', pausedUntil: null, ...(aiMode ? { mode: aiMode } : {}) },
       ...none,
       templates: rights.send && thread.kind === 'whatsapp' ? thread.templates : [],
     };
@@ -820,6 +824,10 @@ export function createStandIn(options: StandInOptions = {}) {
       if (thread) thread.shut = true;
     },
     /** A colleague holds the AI for the lead; `stays`: the member's `release` does not reach it. */
+    /** The AI answers by itself (`auto`) or writes drafts, and the options say which. */
+    setAiMode(mode: 'draft' | 'auto'): void {
+      aiMode = mode;
+    },
     colleagueHolds(leadId: string, until: string | null = null, stays = false): void {
       hold(leadId, until);
       if (stays) stuck.add(leadId);

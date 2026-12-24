@@ -7,6 +7,7 @@ import {
   WEEKDAYS,
   type Weekday,
 } from '@erp/api-contract/schedule';
+import { meetingRefusalKey } from '@erp/blocks';
 
 export const LENGTH_KEYS = [
   'meetingMinutes',
@@ -135,7 +136,7 @@ export function afterSave(held: Held, sent: Form, read: Stored): Held {
 
 // ---------- problems ----------
 
-export type ProblemKey =
+type ProblemKey =
   | 'timeZone'
   | 'time'
   | 'closeBeforeOpen'
@@ -263,25 +264,14 @@ const NAMED = [
 
 export const namesCause = (code: string | undefined): boolean => NAMED.includes(code ?? '');
 
-/** Refusals of any call that have a sentence of their own under `error`. */
-const OWN_TEXT = [
-  'RATE_LIMITED',
-  'QUOTA_EXCEEDED',
-  'TENANT_READ_ONLY',
-  'TENANT_LOCKED',
-  'NETWORK_NOT_ALLOWED',
-  'REFRESH_REQUIRED',
-];
-
-/** The catalog key (in `meetings`) of a refused or unanswered change of these settings. */
+/**
+ * The catalog key (in `meetings`) of a refused or unanswered change of these settings: that of any
+ * call of the meetings, but for the refusals whose sentence there speaks of a booking.
+ */
 export function refusalTextKey(code: string | undefined): string {
   if (code === 'FORBIDDEN') return 'settings.forbidden';
-  if (code === 'UNAUTHENTICATED' || code === 'SIGNIN_REQUIRED') return 'error.SIGNIN_REQUIRED';
-  if (code !== undefined && OWN_TEXT.includes(code)) return `error.${code}`;
-  if (code === 'TENANT_BUSY' || code === 'SERVICE_UNAVAILABLE' || code === 'TENANT_MOVING') {
-    return `error.${code}.write`;
-  }
-  return namesCause(code) ? 'error.general' : 'error.no_answer';
+  if (code === 'NOT_FOUND' || code === 'CONFLICT') return 'error.general';
+  return meetingRefusalKey({ code: code ?? '', noAnswer: !namesCause(code) });
 }
 
 export interface BindingIssue {

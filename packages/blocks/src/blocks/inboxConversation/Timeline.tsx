@@ -35,7 +35,7 @@ function useSilent(oldest: string, loadingOlder: boolean): boolean {
   return loadingOlder || settled === null || (settled !== '' && settled !== oldest);
 }
 
-export interface TimelineProps {
+interface TimelineProps {
   /** Read at least once. */
   timeline: InboxTimelineState;
   conversations: readonly InboxConversationItem[];

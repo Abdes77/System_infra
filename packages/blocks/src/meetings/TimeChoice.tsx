@@ -4,11 +4,10 @@ import { useTranslation } from '@erp/i18n';
 import { cn } from '@erp/ui';
 import { type ReactNode, useId } from 'react';
 import type { MeetingSlot } from '../meetings.ts';
-import { dayInZone, sameClock, timeInZone } from './zones.ts';
+import { ownTime, timeInZone } from './zones.ts';
 
 export function TimeChoice({
   slots,
-  day,
   zone,
   memberZone,
   selected,
@@ -16,9 +15,8 @@ export function TimeChoice({
   hint,
   error,
 }: {
-  /** The free times of `day`. */
+  /** The free times of the chosen day. */
   slots: readonly MeetingSlot[];
-  day: string | null;
   /** The business's zone. */
   zone: string;
   memberZone: string;
@@ -32,21 +30,6 @@ export function TimeChoice({
   const { t, i18n } = useTranslation('meetings');
   const lang = i18n.language;
   const name = useId();
-
-  /** The member's own time of the instant, with its date where that is another day. */
-  const own = (iso: string): string | null => {
-    if (sameClock(zone, memberZone, iso)) return null;
-    const time = timeInZone(iso, memberZone, lang);
-    const theirs = dayInZone(iso, memberZone);
-    if (theirs === day) return time;
-    const date = new Intl.DateTimeFormat(lang, {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-      timeZone: 'UTC',
-    }).format(new Date(`${theirs}T00:00:00Z`));
-    return `${date}, ${time}`;
-  };
 
   return (
     <fieldset
@@ -62,7 +45,8 @@ export function TimeChoice({
       ) : (
         <div className="grid grid-cols-3 gap-2">
           {slots.map((slot) => {
-            const beside = own(slot.startsAt);
+            const start = { startsAt: slot.startsAt, endsAt: '' };
+            const beside = ownTime(start, zone, memberZone, lang);
             return (
               <label
                 key={slot.id}

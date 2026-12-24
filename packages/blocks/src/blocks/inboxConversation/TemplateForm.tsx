@@ -16,7 +16,7 @@ import {
   valueProblem,
 } from './template-model.ts';
 
-export interface TemplateFormProps {
+interface TemplateFormProps {
   template: TemplateOption;
   values: TemplateValues;
   onChange(values: TemplateValues): void;
@@ -33,7 +33,7 @@ export interface TemplateFormProps {
 
 export function TemplateForm(props: TemplateFormProps) {
   const { template, values, onChange, onSend, wanted, choices, onKey, search } = props;
-  const { t } = useTranslation('inbox');
+  const { t, i18n } = useTranslation('inbox');
   const keys = paramKeys(template);
   // An empty field is named once "Send" asked for it; what cannot be sent at all, at once.
   const [isAsked, setAsked] = useState(false);
@@ -100,13 +100,33 @@ export function TemplateForm(props: TemplateFormProps) {
       })}
       <div className="flex min-w-0 flex-col gap-1.5">
         <p className="text-sm font-semibold">{t('templates.preview')}</p>
-        <p
-          data-slot="inbox-template-preview"
-          dir="auto"
-          className="rounded-[12px] bg-muted px-3.5 py-2.5 text-sm leading-[1.45] break-words whitespace-pre-wrap text-foreground"
+        <div
+          data-slot="inbox-template-frame"
+          className="flex min-w-0 flex-col gap-1.5 rounded-[12px] bg-muted px-3.5 py-2.5 text-sm leading-[1.45] break-words whitespace-pre-wrap text-foreground"
         >
-          {template.body === null ? t('templates.noBody') : fillTemplate(template.body, values)}
-        </p>
+          {template.header ? (
+            <p dir="auto" className="font-semibold">
+              {template.header}
+            </p>
+          ) : null}
+          <p data-slot="inbox-template-preview" dir="auto">
+            {template.body === null ? t('templates.noBody') : fillTemplate(template.body, values)}
+          </p>
+          {template.footer ? (
+            <p dir="auto" className="text-[13px] text-muted-foreground">
+              {template.footer}
+            </p>
+          ) : null}
+          {template.buttons ? (
+            <p className="text-[13px]">
+              {t('templates.buttons', {
+                names: new Intl.ListFormat(i18n.language, { type: 'unit' }).format(
+                  template.buttons,
+                ),
+              })}
+            </p>
+          ) : null}
+        </div>
       </div>
       <div className="flex justify-end">
         <Button

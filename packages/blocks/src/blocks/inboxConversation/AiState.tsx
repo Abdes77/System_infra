@@ -1,5 +1,6 @@
 // Whether the AI answers this lead (TUI17, QU17.15), under the header's second line, with "Take
-// over" and "Give back". The state is that of the conversation chosen in "Answer on", from its
+// over" and "Give back". The state is that of the conversation chosen in "Answer on" (none is while
+// the customer waits in a website chat beside other channels: of that chat, by its name), from its
 // reply options and never from the record's `ai_state`, which may be missing or old. A hold is for
 // the whole lead, and the texts say so.
 import { useTranslation } from '@erp/i18n';
@@ -14,6 +15,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { channelName } from '../../inbox/channels.tsx';
 import { refusalKey } from '../../inbox/refusals.ts';
 import { useChangeRight } from '../../inbox/rights.tsx';
 import type {
@@ -98,10 +100,14 @@ function Unread({ onRetry, onLost }: { onRetry(): void; onLost(): void }) {
   );
 }
 
-export interface AiStateProps {
+interface AiStateProps {
   inbox: InboxAccess;
   leadId: string;
   conversations: readonly InboxConversationItem[];
+  /** The channel of each conversation. */
+  kinds: ReadonlyMap<string, string>;
+  /** Where the customer wrote last; null for a member who may not answer. */
+  waitingId: string | null;
   /** The record type of a conversation. */
   typeId: string;
   /** The header says elsewhere that the member may not change this conversation. */
@@ -124,10 +130,15 @@ function Chosen({
   inbox,
   leadId,
   item,
+  channel,
   typeId,
   isSaid,
   onRefused,
-}: Omit<AiStateProps, 'conversations'> & { item: InboxConversationItem }): ReactNode {
+}: Omit<AiStateProps, 'conversations' | 'kinds' | 'waitingId'> & {
+  item: InboxConversationItem;
+  /** Its channel, where the screen does not show elsewhere which conversation it is. */
+  channel: string | null;
+}): ReactNode {
   const { t, i18n } = useTranslation('inbox');
   const { id } = item.row;
   const { options, error, refetch } = inbox.useReplyOptions(id);
@@ -210,6 +221,7 @@ function Chosen({
     >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <p role="status" className="min-w-0 wrap-anywhere">
+          {channel === null ? null : `${channelName(t, channel)}: `}
           {t(view.text, { time })}
         </p>
         {actions.length > 0 ? (
@@ -249,10 +261,12 @@ function Chosen({
   );
 }
 
-export function AiState({ conversations, ...props }: AiStateProps) {
+export function AiState({ conversations, kinds, waitingId, ...props }: AiStateProps) {
   const [{ conversationId }] = props.inbox.useDraft(props.leadId);
   // One that is not there any more is not chosen.
-  const item = conversations.find((c) => c.row.id === conversationId);
+  const chosen = conversations.find((c) => c.row.id === conversationId);
+  const item = chosen ?? conversations.find((c) => c.row.id === waitingId);
   if (!props.inbox.ai || !item) return null;
-  return <Chosen key={item.row.id} item={item} {...props} />;
+  const channel = chosen ? null : (kinds.get(item.row.id) ?? null);
+  return <Chosen key={item.row.id} item={item} channel={channel} {...props} />;
 }

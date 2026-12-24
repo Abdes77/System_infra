@@ -92,7 +92,7 @@ function placeOf(view: HTMLElement, list: HTMLElement): Place {
   };
 }
 
-export interface TimelineScroll {
+interface TimelineScroll {
   /** The element that scrolls; it is positioned, so that rows are measured from it. */
   view: RefObject<HTMLDivElement | null>;
   /** The list of rows in it; a message's element carries `data-message-id`. */

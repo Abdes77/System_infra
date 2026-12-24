@@ -7,10 +7,9 @@ import {
   isOver,
   mailHref,
   meetingOf,
-  ownTime,
   telHref,
-  timeRange,
 } from '../../src/blocks/meetings/upcoming-model.ts';
+import { ownTime, timeRange } from '../../src/meetings/zones.ts';
 
 const row = (values: Record<string, string>, ownerId: string | null = 'owner'): RecordRow => ({
   id: 'b1',

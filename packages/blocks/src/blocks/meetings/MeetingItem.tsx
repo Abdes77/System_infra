@@ -10,10 +10,11 @@ import { Badge, Button } from '@erp/ui';
 import { type ReactNode, useId } from 'react';
 import type { KeyedType } from '../../inbox/keyed-type.ts';
 import { dayLabel } from '../../inbox/times.tsx';
+import { ownTime, timeRange } from '../../meetings/zones.ts';
 import { useMayCancel } from './CancelDialog.tsx';
-import { isOver, type Meeting, mailHref, ownTime, telHref, timeRange } from './upcoming-model.ts';
+import { isOver, type Meeting, mailHref, telHref } from './upcoming-model.ts';
 
-export interface MeetingItemProps {
+interface MeetingItemProps {
   as: 'li' | 'div';
   meeting: Meeting;
   type: KeyedType;

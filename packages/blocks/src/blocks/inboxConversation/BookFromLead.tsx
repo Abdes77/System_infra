@@ -3,7 +3,7 @@
 // carries the lead's name. What is typed is kept per lead.
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { usePageScope } from '../../hooks.ts';
 import { keyedType } from '../../inbox/keyed-type.ts';
 import type { InboxAccess } from '../../inbox.ts';
@@ -35,6 +35,16 @@ function BookFromLead({ inbox, meetings, leadId }: BookFromLeadProps) {
   /** What the lead gave when the drawer was opened. */
   const [given, setGiven] = useState<BookingInitial>();
 
+  // What nobody changed is filled in anew next time: the lead, or what the member may see of it, may
+  // be another by then.
+  const empty = () => {
+    if (isUntouched(form, given)) patch(NO_TEXTS);
+  };
+  // Leaving the page closes the drawer too.
+  const leave = useRef<() => void>(undefined);
+  leave.current = isOpen ? empty : undefined;
+  useEffect(() => () => leave.current?.(), []);
+
   let initial: BookingInitial | undefined;
   if (row) {
     const { name, email, phone } = leadView(row, headerTypes(recordTypes).lead);
@@ -58,9 +68,7 @@ function BookFromLead({ inbox, meetings, leadId }: BookFromLeadProps) {
       <BookingDrawer
         open={isOpen}
         onOpenChange={(open) => {
-          // What nobody changed is filled in anew next time: the lead, or what the member may see
-          // of it, may be another by then.
-          if (!open && isUntouched(form, given)) patch(NO_TEXTS);
+          if (!open) empty();
           setIsOpen(open);
         }}
         formKey={leadId}

@@ -96,7 +96,7 @@ export function useFeedChange(
   }, [tenantId]);
 }
 
-export interface NewestPageInput<T> {
+interface NewestPageInput<T> {
   tenantId: string;
   /** Its second part is the tenant, so that the feed's `all` and `reset` reach it. */
   queryKey: QueryKey;

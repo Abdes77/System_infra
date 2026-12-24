@@ -14,7 +14,7 @@ export function dayKey(iso: string, zone: string = memberZone()): string {
   return dayInZone(iso, zone);
 }
 
-export interface DayLabelOptions {
+interface DayLabelOptions {
   lang: string;
   zone?: string;
   now?: number;

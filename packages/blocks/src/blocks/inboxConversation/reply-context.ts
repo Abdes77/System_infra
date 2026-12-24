@@ -16,7 +16,7 @@ import {
 import type { InboxAccess } from '../../inbox.ts';
 
 /** Why a press did not go out, as it stands at the box. */
-export interface ReplyProblem {
+interface ReplyProblem {
   /** The key of the sentence in the namespace `inbox`. */
   text: string;
   /** The conversation it is about; null: about none. */

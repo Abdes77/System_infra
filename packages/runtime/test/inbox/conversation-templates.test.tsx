@@ -305,7 +305,7 @@ describe('the list', () => {
   });
 
   it.each([
-    [{}, [], 'There is no approved message yet. Ask an administrator.'],
+    [{}, [], 'There is no approved message that can be sent from here. Ask an administrator.'],
     [{ templatesUnbound: true }, [], 'Approved messages are not set up yet. Ask an administrator.'],
   ])('has a sentence of its own without any (%j)', async (over, templates, text) => {
     const { s, lead } = withLead(templates);
@@ -340,6 +340,36 @@ describe('the list', () => {
 });
 
 describe('sending', () => {
+  it('shows the header, the footer and the buttons the customer gets around the text', async () => {
+    const framed = template('framed', {
+      header: 'Your shop',
+      footer: 'Write STOP to end this',
+      buttons: ['Yes', 'Call us'],
+    });
+    const { s, lead } = withLead([framed, HELLO]);
+    await show(s, lead);
+    await choose('framed');
+    const frame = () => picker()?.querySelector('[data-slot="inbox-template-frame"]');
+    expect([...(frame()?.children ?? [])].map((p) => p.textContent)).toEqual([
+      'Your shop',
+      'This is framed.',
+      'Write STOP to end this',
+      'Buttons: Yes, Call us',
+    ]);
+    // Each text of the business has its own direction.
+    expect([...(frame()?.children ?? [])].map((p) => p.getAttribute('dir'))).toEqual([
+      'auto',
+      'auto',
+      'auto',
+      null,
+    ]);
+    // They are words to read, nothing to press.
+    expect(frame()?.querySelector('button, a')).toBe(null);
+    // One without them shows its text alone.
+    await choose('hello');
+    expect(frame()?.children).toHaveLength(1);
+  });
+
   it('sends positions as a list in number order, with the filled text as preview', async () => {
     const { s, lead, chat } = withLead();
     await show(s, lead);

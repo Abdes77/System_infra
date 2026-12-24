@@ -154,7 +154,10 @@ export const inboxConversationItemSchema = z.object({
   state: z.enum(['open', 'closed']).nullable(),
 });
 
-/** An approved WhatsApp template a member can send, as `replyOptions` answers it. */
+/**
+ * An approved WhatsApp template a member can send, as `replyOptions` answers it. One that needs a
+ * value outside its body is not among them: `messages.send` carries body values alone.
+ */
 export const inboxReplyTemplateSchema = z.object({
   name: z.string(),
   language: z.string(),
@@ -164,6 +167,11 @@ export const inboxReplyTemplateSchema = z.object({
   positional: z.boolean(),
   /** The body's placeholders: positions `1` to n in order, or names as they first appear. */
   params: z.array(z.object({ key: z.string() })),
+  /** What the customer sees around the body; each absent where the template has none. */
+  header: z.string().optional(),
+  footer: z.string().optional(),
+  /** The words on its buttons, in their order. */
+  buttons: z.array(z.string()).optional(),
 });
 
 /** What the caller can answer with in one conversation (TUI17S01). */
@@ -185,6 +193,12 @@ export const inboxReplyOptionsSchema = z.object({
       state: inboxAiStateSchema,
       /** When `paused`: the end of the hold (ISO, UTC), null until a member gives it back. */
       pausedUntil: z.string().nullable(),
+      /**
+       * When `on`: the AI answers by itself on the conversation's channel (`auto`) or writes
+       * drafts for a member (`draft`). Absent for a caller who does not read every message
+       * with its author.
+       */
+      mode: z.enum(['draft', 'auto']).optional(),
     })
     .nullable(),
   /** At most 200. */

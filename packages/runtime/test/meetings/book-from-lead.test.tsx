@@ -263,6 +263,32 @@ describe('a meeting with a lead', () => {
     expect(day?.getAttribute('aria-selected')).toBe('true');
   });
 
+  it('fills in anew also when the page was left with the drawer open', async () => {
+    const w = workspace();
+    const ada = addLead(w, ADA);
+    const bob = addLead(w, { name: 'Bob' });
+    const m = await open(w, ada);
+    await press(bookButton());
+    expect(typed()).toEqual(FILLED);
+    await act(async () => m.setVars({ lead: bob }));
+    await settle();
+    expect(drawer()).toBeNull();
+    w.inbox.colleagueChanges(ada, { [fieldIdOf('lead', 'phone')]: '+43 9 999' });
+    await act(async () => m.setVars({ lead: ada }));
+    await settle();
+    await press(bookButton());
+    expect(typed()).toEqual({ ...FILLED, phone: '+43 9 999' });
+
+    // What the member typed stays, also then.
+    await write('title', 'Site visit');
+    await act(async () => m.setVars({ lead: bob }));
+    await settle();
+    await act(async () => m.setVars({ lead: ada }));
+    await settle();
+    await press(bookButton());
+    expect(typed()).toEqual({ ...FILLED, title: 'Site visit', phone: '+43 9 999' });
+  });
+
   it('knows a booking without an answer again after the drawer was closed', async () => {
     const w = workspace();
     await open(w, addLead(w, ADA));

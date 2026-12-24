@@ -7,7 +7,7 @@ import { CHECK_LABEL, CONTROL, FieldError, fieldId, invalidProps, type ProblemAt
 import { copyToWeekdays, DEFAULT_SPAN, type Form, type Span, spanOf } from './model';
 
 /** The day's name in the language; 1 January 2024 was a Monday. */
-export const dayName = (day: Weekday, lang: string): string =>
+const dayName = (day: Weekday, lang: string): string =>
   new Intl.DateTimeFormat(lang, { weekday: 'long', timeZone: 'UTC' }).format(
     new Date(Date.UTC(2024, 0, 1 + WEEKDAYS.indexOf(day))),
   );

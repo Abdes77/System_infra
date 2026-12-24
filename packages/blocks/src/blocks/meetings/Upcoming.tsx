@@ -17,7 +17,7 @@ import { MeetingItem } from './MeetingItem.tsx';
 import { groupByDay, meetingOf } from './upcoming-model.ts';
 
 /** The route of the settings page of the schedule. */
-export const HOURS_PATH = '/settings/scheduling';
+const HOURS_PATH = '/settings/scheduling';
 
 /** The block's section with its state, for tests and styles. */
 export type Frame = (state: string, children: ReactNode) => ReactNode;

@@ -33,7 +33,7 @@ function textOf(row: RecordRow, type: KeyedType | null, key: string): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-export interface LeadView {
+interface LeadView {
   /** Null: the member may not see names. Empty: the lead has none. */
   name: string | null;
   email: string;

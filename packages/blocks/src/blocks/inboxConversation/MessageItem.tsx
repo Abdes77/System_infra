@@ -217,7 +217,7 @@ function Who({ view, name }: { view: MessageView; name: string | undefined }) {
   return <span className="font-medium text-foreground">{text}</span>;
 }
 
-export interface MessageItemProps {
+interface MessageItemProps {
   item: InboxMessageItem;
   message: KeyedType;
   /** The kind of the message's channel; null when nothing tells it. */

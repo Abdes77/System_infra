@@ -15,7 +15,7 @@ import { asked, type Refusal } from '../live/attempts.ts';
 import { orForget, QUIET, useFeedChange, useNewestPage } from '../live/newest-page.ts';
 
 /** How many pages one opening or one press reads while they hold no row. */
-export const EMPTY_PAGES_MAX = 3;
+const EMPTY_PAGES_MAX = 3;
 
 type Item = { row: RecordRow };
 export interface Page<T> {
@@ -140,7 +140,7 @@ export async function takeNewest<T extends Item>(
   }
 }
 
-export interface PagesInput<T extends Item> extends Order<T> {
+interface PagesInput<T extends Item> extends Order<T> {
   tenantId: string;
   key: QueryKey;
   read(cursor: string | undefined): Promise<Page<T>>;
@@ -151,7 +151,7 @@ export interface PagesInput<T extends Item> extends Order<T> {
   onNewest?(page: Page<T>, before: Pages<T>): void;
 }
 
-export interface PagesState<T> {
+interface PagesState<T> {
   status: 'pending' | 'success' | 'error';
   items: T[];
   error: Refusal | null;

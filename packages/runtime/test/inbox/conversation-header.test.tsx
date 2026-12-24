@@ -631,10 +631,11 @@ describe('a right that is missing', () => {
     const controls = 'button, input, textarea, select, a[href], [role="combobox"], [role="button"]';
     expect(header().querySelector(controls)).toBe(null);
     expect(host().querySelector(controls)).toBe(null);
-    // What there is to know is there, and the reason in each place.
+    // What there is to know is there, and the reason once.
     expect([mail, chat].map((id) => statesOf(row(id)))).toEqual([['Open'], ['Open']]);
     expect(people()).toEqual(['Lead assigned to Nobody', 'Conversation assigned to Bea']);
-    for (const place of [row(mail), row(chat)]) expect(notes(place)).toHaveLength(1);
+    for (const place of [row(mail), row(chat)]) expect(notes(place)).toHaveLength(0);
+    expect(notes()).toHaveLength(1);
     // A press on what is shown does nothing.
     const shown = header().querySelectorAll<HTMLElement>('[data-state-badge], bdi, p');
     for (const el of shown) await act(async () => el.click());

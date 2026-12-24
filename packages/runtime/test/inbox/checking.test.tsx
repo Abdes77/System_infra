@@ -4,7 +4,7 @@ import type { InboxFile, InboxFilesState } from '@erp/blocks';
 import { focusManager, onlineManager } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { CHECKING_GAPS_MS } from '../../src/data/inbox/checking.ts';
+import { CHECKING_GAPS_MS } from '../../src/data/live/checking.ts';
 import { createRuntimeQueryClient } from '../../src/index.ts';
 import { flush, tick } from '../data/helpers.tsx';
 import { mountInbox, setVisible } from './mount-inbox.tsx';

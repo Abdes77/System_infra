@@ -4,4 +4,5 @@ export {
   Check as ChosenIcon,
   CircleQuestionMark as SenderNotConfirmedIcon,
   File as FileIcon,
+  X as CloseIcon,
 } from 'lucide-react';

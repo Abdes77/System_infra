@@ -2,7 +2,7 @@
 // English `message` is never shown.
 import { type CallContext, codeOf, errorKey, type RefusalLike } from '../inbox/refusals.ts';
 
-export interface MeetingRefusalContext extends CallContext {
+interface MeetingRefusalContext extends CallContext {
   /** A refused cancel says who can cancel instead of who can book. */
   action?: 'book' | 'cancel';
 }

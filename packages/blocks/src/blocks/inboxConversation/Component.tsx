@@ -130,7 +130,13 @@ function Conversation({
       {/* On a desktop as high as the screen leaves it below the bar and the title of the page
           (7.25rem): the timeline takes what the header and the reply do not need. */}
       <div className="flex min-w-0 flex-col gap-4 rounded-[12px] border border-border bg-card p-4 text-card-foreground md:min-h-[calc(100svh-7.25rem-var(--below))] md:p-5">
-        <Header inbox={inbox} leadId={leadId} conversations={conversations.items} actions={book} />
+        <Header
+          inbox={inbox}
+          leadId={leadId}
+          conversations={conversations.items}
+          waitingId={mayAnswer ? (timeline.newestInbound?.conversationId ?? null) : null}
+          actions={book}
+        />
         {/* Without content, also when its blocks draw nothing, it takes no room. */}
         <div data-slot="inbox-subject" className="min-w-0 empty:hidden">
           {subject}

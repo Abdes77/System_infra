@@ -2,7 +2,9 @@
 // every key would otherwise be felt.
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-// The layer is a chunk of its own: loaded here, so that the test does not wait for the transform.
+// The layer and the block are chunks of their own: loaded here, so that the test does not wait for
+// the transform.
+import '../../../blocks/src/blocks/inboxConversation/Component.tsx';
 import '../../src/data/inbox/access.ts';
 import { flush } from '../data/helpers.tsx';
 import { type MountedBlock, mountBlock } from '../mount-block.tsx';
@@ -35,7 +37,9 @@ afterEach(async () => {
 });
 
 it('draws no message while 20 characters are typed below 500 of them', async () => {
-  const s = createStandIn();
+  // They come in one answer: paging has its own tests, and drawing the list for each of ten
+  // pages took a part of this test's time.
+  const s = createStandIn({ timelinePage: 500 });
   const lead = s.addLead('Ada');
   const conversation = s.addConversation(lead, 'email');
   for (let k = 0; k < 500; k += 1) {
@@ -43,7 +47,10 @@ it('draws no message while 20 characters are typed below 500 of them', async () 
     const id = s.addMessage(conversation, {
       body: `m${k}`,
       at: NOW - (500 - k) * 1_000,
-      ...(isOurs ? { direction: 'out', author: 'member', state: 'sent' } : {}),
+      // A member's name comes later and draws their message again: a few of them are enough.
+      ...(isOurs
+        ? { direction: 'out', author: k % 100 === 0 ? 'member' : 'ai', state: 'sent' }
+        : {}),
     });
     // Those with a button in them read what the reply box shares.
     if (k % 100 === 0) s.setDelivery(id, 'failed', 'send_failed');
@@ -58,12 +65,7 @@ it('draws no message while 20 characters are typed below 500 of them', async () 
   });
   const { host } = mounted;
   const buttons = () => [...host.querySelectorAll('button')];
-  for (let k = 0; k < 20; k += 1) {
-    const older = buttons().find((b) => b.textContent === 'Earlier messages');
-    if (!older) break;
-    await act(async () => older.click());
-    await flush();
-  }
+  await flush();
   expect(host.querySelectorAll('li[data-message-id]')).toHaveLength(500);
   expect(buttons().filter((b) => b.textContent === 'Send again')).toHaveLength(5);
   expect(buttons().filter((b) => b.textContent === 'Discard')).toHaveLength(1);
@@ -81,6 +83,8 @@ it('draws no message while 20 characters are typed below 500 of them', async () 
       box.dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(box.value).toBe(text.slice(0, k));
+    // At the first key, so that a fault is told as one and not as a test that ran out of time.
+    expect(drawn.messages).toBe(0);
   }
   await flush();
   expect(drawn.messages).toBe(0);

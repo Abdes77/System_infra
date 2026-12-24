@@ -5,7 +5,7 @@ import { useTranslation } from '@erp/i18n';
 import { Avatar, AvatarFallback, Skeleton } from '@erp/ui';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { usePageScope } from '../../hooks.ts';
-import { useChangeRight } from '../../inbox/rights.tsx';
+import { useChangeRight, useMayChangeNone } from '../../inbox/rights.tsx';
 import { LoadError } from '../../inbox/States.tsx';
 import type { InboxAccess, InboxConversationItem, InboxLeadState } from '../../inbox.ts';
 import { AiState } from './AiState.tsx';
@@ -39,10 +39,12 @@ function Loading() {
   );
 }
 
-export interface HeaderProps {
+interface HeaderProps {
   inbox: InboxAccess;
   leadId: string;
   conversations: readonly InboxConversationItem[];
+  /** Where the customer wrote last; null for a member who may not answer. */
+  waitingId: string | null;
   /** Buttons at the end of the header line; without any they take no room. */
   actions?: ReactNode;
 }
@@ -51,13 +53,17 @@ function Loaded({
   inbox,
   row,
   conversations,
+  waitingId,
   actions,
 }: Omit<HeaderProps, 'leadId'> & { row: NonNullable<InboxLeadState['row']> }) {
   const { t } = useTranslation('inbox');
   const { recordTypes } = usePageScope();
   const types = useMemo(() => headerTypes(recordTypes), [recordTypes]);
   const kinds = useMemo(
-    () => (types.conversation ? channelsOf(conversations, types.conversation) : new Map()),
+    () =>
+      types.conversation
+        ? channelsOf(conversations, types.conversation)
+        : new Map<string, string>(),
     [conversations, types],
   );
   const lead = leadView(row, types.lead);
@@ -72,16 +78,26 @@ function Loaded({
   const only = conversations.length === 1 ? (conversations[0] ?? null) : null;
   const parts = useConversationParts(inbox, only, types);
   const isLeadReadOnly = Boolean(assigneeField && !mayAssign);
-  // One sentence for both, where both are read-only; and for the AI of the one conversation.
-  const hasNote = isLeadReadOnly || parts.isReadOnly;
+  // Of several that were never the member's to change one sentence says it, below them all.
+  const mayChangeNone = useMayChangeNone(
+    types.conversation?.typeId ?? '',
+    conversations.map((c) => c.row),
+  );
+  const isListReadOnly =
+    conversations.length > 1 &&
+    mayChangeNone &&
+    fieldOf(types.conversation, 'status') !== undefined;
+  // One sentence for all that is read-only; and for the AI of the one conversation.
+  const hasNote = isLeadReadOnly || parts.isReadOnly || isListReadOnly;
   const [aiRefused, setAiRefused] = useState(false);
   const refusals = [assignee.wasRefused, parts.wasRefused, only !== null && aiRefused].filter(
     Boolean,
   ).length;
-  // Of several, the row of each says it beside its state (the block needs that field); the AI says
+  // Of several, this or the row of each says it (the block needs the field of the state); the AI says
   // it itself after a refusal, which takes the pressed button away.
   const isSaidOfAi = only !== null ? hasNote : !aiRefused;
 
+  const note = hasNote ? <Note isNew={refusals > 0} refusals={refusals} /> : null;
   return (
     <div data-slot="inbox-header" className="flex min-w-0 flex-col gap-3">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-2">
@@ -130,6 +146,8 @@ function Loaded({
           inbox={inbox}
           leadId={row.id}
           conversations={conversations}
+          kinds={kinds}
+          waitingId={waitingId}
           typeId={types.conversation.typeId}
           isSaid={isSaidOfAi}
           onRefused={() => setAiRefused(true)}
@@ -153,15 +171,22 @@ function Loaded({
         {parts.assignee}
         {parts.assigneeProblem}
       </div>
-      {hasNote ? <Note isNew={refusals > 0} refusals={refusals} /> : null}
+      {isListReadOnly ? null : note}
       {conversations.length > 1 ? (
-        <ConversationList inbox={inbox} items={conversations} kinds={kinds} types={types} />
+        <ConversationList
+          inbox={inbox}
+          items={conversations}
+          kinds={kinds}
+          types={types}
+          isSaid={isListReadOnly}
+        />
       ) : null}
+      {isListReadOnly ? note : null}
     </div>
   );
 }
 
-export function Header({ inbox, leadId, conversations, actions }: HeaderProps) {
+export function Header({ inbox, leadId, conversations, waitingId, actions }: HeaderProps) {
   const { row, status, refetch } = inbox.useLead(leadId);
   if (status === 'pending') return <Loading />;
   if (status === 'error') return <LoadError onRetry={refetch} />;
@@ -172,6 +197,7 @@ export function Header({ inbox, leadId, conversations, actions }: HeaderProps) {
       inbox={inbox}
       row={row}
       conversations={conversations}
+      waitingId={waitingId}
       {...(actions ? { actions } : {})}
     />
   );

@@ -907,7 +907,7 @@ describe('the states', () => {
     const lead = s.addLead('Ada');
     s.invalidNext('inbox.leads.timeline', '', 'inbox_not_bound');
     await show(s, lead);
-    expect(says()).toBe('The inbox is connected in the settings.');
+    expect(says()).toBe('The inbox is not set up yet. Connect it in the settings.');
   });
 
   it('an error with "Try again"; what was shown stays', async () => {
@@ -939,7 +939,7 @@ describe('the states', () => {
     await show(s, lead, { access });
     expect(state()).toBe('missingFields');
     expect(says()).toBe(
-      'Something this view needs is not there. You may not see it, or it was changed.',
+      'Something this view needs is not there. You may not see it, or it was changed: ask an administrator.',
     );
     expect(s.count()).toBe(0);
   });

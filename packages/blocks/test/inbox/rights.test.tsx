@@ -135,7 +135,7 @@ describe('the shared parts', () => {
     await view.render(<NotSetUp mayCustomize={false} hint="Go here." />);
     expect(view.host.textContent).toBe('The inbox is not set up yet. Ask an administrator.');
     await view.render(<NotSetUp mayCustomize={true} />);
-    expect(view.host.textContent).toBe('The inbox is connected in the settings.');
+    expect(view.host.textContent).toBe('The inbox is not set up yet. Connect it in the settings.');
     await view.render(<NotSetUp mayCustomize={true} hint={<a href="/x">Hours</a>} ns="meetings" />);
     expect(view.host.textContent).toBe('Meetings are not set up yet.Hours');
   });

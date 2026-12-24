@@ -3362,7 +3362,7 @@
   "inbox": {
     "loading": "Loading…",
     "unavailable": "The inbox is not available here.",
-    "missingFields": "Something this view needs is not there. You may not see it, or it was changed.",
+    "missingFields": "Something this view needs is not there. You may not see it, or it was changed: ask an administrator.",
     "settings": {
       "inboxLeads": {
         "label": "Label"
@@ -3379,11 +3379,10 @@
     "notSetUp": {
       "title": "The inbox is not set up yet.",
       "member": "The inbox is not set up yet. Ask an administrator.",
-      "admin": "The inbox is connected in the settings."
+      "admin": "The inbox is not set up yet. Connect it in the settings."
     },
     "list": {
       "name": "Name",
-      "lastMessage": "Latest message",
       "time": "Time",
       "channels": "Channels",
       "assignedTo": "Assigned to",
@@ -3503,11 +3502,12 @@
       "choose": "Choose a message.",
       "search": "Search by name",
       "none": "No message matches.",
-      "noApproved": "There is no approved message yet. Ask an administrator.",
+      "noApproved": "There is no approved message that can be sent from here. Ask an administrator.",
       "unbound": "Approved messages are not set up yet. Ask an administrator.",
       "cut": "Only the first 200 messages are shown.",
       "noBody": "Only WhatsApp shows what this message says.",
       "preview": "Preview",
+      "buttons": "Buttons: {{names}}",
       "value": "Value for {{name}}",
       "send": "Send",
       "kept": "The text you typed is kept for later.",
@@ -3518,6 +3518,8 @@
     "ai": {
       "badge": "AI",
       "on": "The AI is on for this lead. It answers, or writes drafts for a member to send.",
+      "onAuto": "The AI is on for this lead. It can answer the customer by itself.",
+      "onDraft": "The AI is on for this lead. It writes drafts for a member to send.",
       "paused": "The AI is paused for this lead.",
       "pausedUntil": "The AI is paused for this lead until {{time}}.",
       "pausedUntilReleased": "The AI is paused for this lead until someone gives it back.",
@@ -3607,7 +3609,7 @@
   "meetings": {
     "loading": "Loading…",
     "unavailable": "Meetings are not available here.",
-    "missingFields": "Something this view needs is not there. You may not see it, or it was changed.",
+    "missingFields": "Something this view needs is not there. You may not see it, or it was changed: ask an administrator.",
     "settings": {
       "block": {
         "label": "Label",
@@ -3769,7 +3771,7 @@
         "calendly": "From Calendly"
       },
       "state": {
-        "held": "Held",
+        "held": "Reserved",
         "confirmed": "Confirmed",
         "cancelled": "Cancelled"
       },

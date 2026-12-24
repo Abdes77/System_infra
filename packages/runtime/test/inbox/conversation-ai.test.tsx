@@ -228,12 +228,39 @@ describe('the state of the AI', () => {
     expect(ai()).toBe(null);
   });
 
-  it('is not there while no conversation is chosen', async () => {
-    // Beside another channel a website chat is not chosen by itself.
-    const { s, lead } = withLead(['email', 'widget']);
+  it('is that of a website chat in which the customer waits, by its name, while none is chosen', async () => {
+    // Beside another channel a website chat is not chosen by itself; the AI may answer there.
+    const { s, lead, first, last } = withLead(['email', 'widget']);
     await show(s, lead);
+    expect(state()).toBe(`Website chat: ${ON}`);
+    expect(inputs(s, OPTIONS)).toEqual([{ id: last }]);
+    // The chat is still not chosen: nobody answers there by accident.
+    expect(box()?.value ?? '').toBe('');
+    expect(s.count('inbox.messages.send')).toBe(0);
+    await press(button('Take over', ai()));
+    expect(inputs(s, TAKE)).toEqual([{ id: last }]);
+    expect(state().startsWith('Website chat: ')).toBe(true);
+    // The customer writes by e-mail: that one is chosen, and needs no name here.
+    s.customerWrites(first, 'by e-mail now');
+    await poll();
+    expect(state()).not.toContain('Website chat');
+  });
+
+  it('is not there while none is chosen, for a member who may not answer', async () => {
+    const { s, lead } = withLead(['email', 'widget']);
+    await show(s, lead, { inbox_message: { create: { allow: false } } });
     expect(ai()).toBe(null);
     expect(s.count(OPTIONS)).toBe(0);
+  });
+
+  it.each([
+    ['auto', 'The AI is on for this lead. It can answer the customer by itself.'],
+    ['draft', 'The AI is on for this lead. It writes drafts for a member to send.'],
+  ] as const)('says what the AI does on the channel (%s)', async (mode, text) => {
+    const { s, lead } = withLead();
+    s.setAiMode(mode);
+    await show(s, lead);
+    expect(state()).toBe(text);
   });
 
   it('says that it answers, under the lead, from the options and not from the record', async () => {
@@ -552,14 +579,15 @@ describe('a missing right to change the conversation', () => {
     expect(notes(itemOf(draft))).toHaveLength(1);
   });
 
-  it('is said by the row of the conversation where the lead has several', async () => {
+  it('is said once for the lead and all its conversations', async () => {
     const { s, lead, last } = withLead(['email', 'whatsapp']);
     await show(s, lead, salesAccess());
     expect(names(ai())).toEqual([]);
     expect(notes(ai())).toHaveLength(0);
-    expect(notes(header().querySelector(`[data-conversation-id="${last}"]`))).toHaveLength(1);
-    // The lead's, and one for each conversation.
-    expect(notes(header())).toHaveLength(3);
+    expect(notes(header().querySelector(`[data-conversation-id="${last}"]`))).toHaveLength(0);
+    // Below them all, and reached with the keyboard.
+    expect(notes(header())).toHaveLength(1);
+    expect(notes(header())[0]?.tabIndex).toBe(0);
   });
 
   it('is learned from a refused "Take over", which shuts the draft as well', async () => {

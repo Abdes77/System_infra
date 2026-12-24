@@ -49,6 +49,7 @@ import { MAX_OUTBOUND_PER_CHANNEL_PER_DAY } from '../limits.ts';
 import { INBOX_SEND_JOB, mirrorHold, OUTBOUND_TEXT_MAX, outboundPreview } from '../outbound.ts';
 import { inboxRecords } from '../records.ts';
 import { inboxText } from '../text.ts';
+import { replyModeOf } from './reply/claim.ts';
 import { readAiSettings } from './settings.ts';
 
 /** The event of a takeover: `{ conversationId }`. */
@@ -114,21 +115,22 @@ export async function updatableConversation(
 /**
  * The AI's state of the conversation: `paused` while a thread of its lead holds a live hold,
  * else `on` when the tenant's AI is on and the conversation's channel is in `draft` or `auto`,
- * else `off`.
+ * else `off`. `mode`, with `on`: which of the two, read as the reply's own gate reads it.
  */
-export async function aiStateIn(
+export async function aiReplyIn(
   tx: TenantReadTx | TenantWriteTx,
   conversationId: string,
   enabled: boolean,
-): Promise<AiState> {
-  if (await leadPaused(tx, conversationId)) return 'paused';
+): Promise<{ state: AiState; mode: 'draft' | 'auto' | null }> {
+  if (await leadPaused(tx, conversationId)) return { state: 'paused', mode: null };
   const [row] = await tx.query<{ ai_mode: string }>(
     `select c.ai_mode from tenant.inbox_threads t
        join tenant.inbox_channels c on c.tenant_id = t.tenant_id and c.id = t.channel_id
       where t.tenant_id = $1::uuid and t.conversation_id = $2::uuid`,
     [tx.tenantId, conversationId],
   );
-  return enabled && row !== undefined && row.ai_mode !== 'off' ? 'on' : 'off';
+  const mode = enabled && row !== undefined ? replyModeOf(row.ai_mode) : null;
+  return { state: mode === null ? 'off' : 'on', mode };
 }
 
 /** A hold's end of the conversation's own thread, ISO in UTC; null until released or none. */
@@ -239,7 +241,7 @@ export async function releaseConversation(
         [tx.tenantId, reachable],
       );
       const { released, events } = await releaseLead(tx, reachable);
-      const aiState = await aiStateIn(tx, conversation.id, enabled);
+      const { state: aiState } = await aiReplyIn(tx, conversation.id, enabled);
       return { released, events: aiState === 'paused' ? [] : events, aiState };
     },
     audit: (r) => ({ released: r.released.length, aiState: r.aiState }),

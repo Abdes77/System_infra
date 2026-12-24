@@ -25,7 +25,7 @@ import {
   templateId,
 } from './template-model.ts';
 
-export interface TemplatePickerProps {
+interface TemplatePickerProps {
   options: Pick<InboxReplyOptions, 'templates' | 'templatesCut' | 'templatesUnbound'>;
   kept: InboxDraft['template'];
   keep(template: InboxDraft['template']): void;

@@ -10,7 +10,7 @@ import {
   type QueryKey,
 } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { inboxPrefix } from '../keys.ts';
+import { inboxFilesKey } from '../keys.ts';
 
 /**
  * The gap before each further read, counted from the answer before it: eight reads in about ten
@@ -22,9 +22,6 @@ import { inboxPrefix } from '../keys.ts';
 export const CHECKING_GAPS_MS = [
   5_000, 10_000, 20_000, 40_000, 80_000, 120_000, 150_000, 180_000,
 ] as const;
-
-export const inboxFilesKey = (tenantId: string, messageId: string | null) =>
-  [...inboxPrefix(tenantId), 'files', messageId] as const;
 
 /**
  * Only `scanning`: a record never takes a file that is still `uploading`, and the server ends one

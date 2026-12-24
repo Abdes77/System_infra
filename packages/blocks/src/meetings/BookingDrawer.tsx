@@ -14,7 +14,6 @@ import {
   SheetTitle,
   toast,
 } from '@erp/ui';
-import { XIcon } from 'lucide-react';
 import {
   type FormEvent,
   type ReactNode,
@@ -26,6 +25,7 @@ import {
   useState,
 } from 'react';
 import { usePageScope } from '../hooks.ts';
+import { CloseIcon } from '../icons.ts';
 import { keyedType } from '../inbox/keyed-type.ts';
 import { NotSetUp } from '../inbox/States.tsx';
 import {
@@ -45,6 +45,7 @@ import {
   FIELD_KEYS,
   freeDays,
   isNotSetUp,
+  mayWrite,
   missingIn,
   monthOf,
   OPTIONAL_FIELDS,
@@ -60,7 +61,7 @@ import { dayInZone, timeInZone, zoneName } from './zones.ts';
 
 type Row = Extract<Awaited<ReturnType<MeetingsAccess['book']>>, { result: 'booked' }>['row'];
 
-export interface BookingDrawerProps {
+interface BookingDrawerProps {
   open: boolean;
   onOpenChange(open: boolean): void;
   /** Which kept form: a lead's id, or `page`. */
@@ -181,7 +182,7 @@ function Header({ note }: { note?: string }) {
       </div>
       <SheetClose asChild>
         <Button type="button" variant="ghost" size="icon" aria-label={t('book.close')}>
-          <XIcon aria-hidden="true" />
+          <CloseIcon aria-hidden="true" />
         </Button>
       </SheetClose>
     </SheetHeader>
@@ -215,9 +216,7 @@ function Booking({
   const toFocus = useRef(false);
 
   // The server drops without a word what the member may not write: it is not asked for.
-  const dropped = OPTIONAL_FIELDS.filter(
-    (name) => fields?.type.fields.find((f) => f.key === FIELD_KEYS[name])?.readonly !== false,
-  );
+  const dropped = OPTIONAL_FIELDS.filter((name) => !fields || !mayWrite(fields, FIELD_KEYS[name]));
   const form = { ...kept, ...Object.fromEntries(dropped.map((name) => [name, ''])) };
 
   // Only when the drawer is opened (not when the form changes): what is emptied stays empty.
@@ -471,7 +470,6 @@ function Booking({
           ) : null}
           <TimeChoice
             slots={times}
-            day={form.day}
             zone={zone}
             memberZone={meetings.timeZoneOfMember}
             selected={form.slotId}

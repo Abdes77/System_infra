@@ -23,6 +23,7 @@ import { RuntimeDataError } from '../errors.ts';
 import type { FeedAnswer } from '../feed.ts';
 import type { InboxAccessInput, InboxApi } from '../inbox.ts';
 import {
+  inboxFilesKey,
   inboxLeadKey,
   inboxLeadsKey,
   inboxPrefix,
@@ -30,10 +31,10 @@ import {
   inboxTimelineKey,
 } from '../keys.ts';
 import { asked, type Refusal, toRefusal } from '../live/attempts.ts';
+import { useFileChecks } from '../live/checking.ts';
 import { memoryOf, useMemory } from '../live/memory.ts';
 import { feedNames, orForget, QUIET, useFeedChange } from '../live/newest-page.ts';
 import { createChanges } from './changes.ts';
-import { inboxFilesKey, useFileChecks } from './checking.ts';
 import { createDrafts } from './drafts.ts';
 import { createLayer, INBOX_TIMELINE_PAGE, type InboxTypes, NO_DRAFT } from './layer.ts';
 import { ATTEMPTS, DRAFT } from './leaving.ts';
@@ -44,7 +45,7 @@ import { createSending } from './sending.ts';
 type InboxMembers = Required<Omit<InboxAccess, 'ai' | 'files' | 'mayCustomize'>>;
 
 /** Rows of a page of the list, and of the conversations (the store's most). */
-export const INBOX_LEADS_PAGE = 25;
+const INBOX_LEADS_PAGE = 25;
 const CONVERSATIONS_PAGE = 200;
 
 /** The filter and the depth of the list, as they are kept in memory. */

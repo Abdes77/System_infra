@@ -24,6 +24,32 @@ export function ChangeRights({ children }: { children: ReactNode }) {
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
+type PageScopeNow = ReturnType<typeof usePageScope>;
+
+/** What the rule says of a row before anything was tried; true where only the server can tell. */
+function ruleAllows(
+  { recordTypes, scope }: PageScopeNow,
+  typeId: string,
+  row: RecordRow | null | undefined,
+): boolean {
+  const type = recordTypes.find((t) => t.id === typeId);
+  const access = type?.access.update;
+  if (access && !access.allow) return false;
+  if (!type || !row || !access?.when || access.opaque) return true;
+  try {
+    return evaluate(access.when, { type, row }, scope);
+  } catch {
+    // It cannot be decided here: the refusal will.
+    return true;
+  }
+}
+
+/** Whether the member may change none of the rows from the start: one sentence then says it. */
+export function useMayChangeNone(typeId: string, rows: readonly RecordRow[]): boolean {
+  const page = usePageScope();
+  return rows.length > 0 && rows.every((row) => !ruleAllows(page, typeId, row));
+}
+
 export interface ChangeRight {
   /** False: show the control read-only, with the sentence who can change it. */
   may: boolean;
@@ -34,21 +60,9 @@ export interface ChangeRight {
 export function useChangeRight(typeId: string, row: RecordRow | null | undefined): ChangeRight {
   const refusals = useContext(Context);
   if (!refusals) throw new Error('useChangeRight needs <ChangeRights> around the block');
-  const { recordTypes, scope } = usePageScope();
-  const type = recordTypes.find((t) => t.id === typeId);
-  const access = type?.access.update;
+  const page = usePageScope();
   const key = row ? `${typeId}/${row.id}` : null;
-
-  let may = true;
-  if (access && !access.allow) may = false;
-  else if (key && refusals.has(key)) may = false;
-  else if (type && row && access?.allow && access.when && !access.opaque) {
-    try {
-      may = evaluate(access.when, { type, row }, scope);
-    } catch {
-      // It cannot be decided here: the refusal will.
-    }
-  }
+  const may = !(key && refusals.has(key)) && ruleAllows(page, typeId, row);
 
   const { add } = refusals;
   const refused = useCallback(() => {

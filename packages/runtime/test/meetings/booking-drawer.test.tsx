@@ -823,7 +823,7 @@ describe('by keyboard', () => {
   /** Enter or Space on a button or a radio: the click the browser sends. */
   const activate = () => press(document.activeElement as HTMLElement);
   const focusedDay = () =>
-    document.activeElement?.closest('[data-day]')?.getAttribute('data-day') ?? null;
+    document.activeElement?.closest('td[data-day]')?.getAttribute('data-day') ?? null;
 
   it('goes from the button to a booked meeting', async () => {
     const s = createStandIn();

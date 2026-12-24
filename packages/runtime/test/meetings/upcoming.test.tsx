@@ -173,7 +173,7 @@ describe('the list', () => {
       'tel:+431234',
     ]);
 
-    expect(item(ai.id)?.textContent).toContain('Held');
+    expect(item(ai.id)?.textContent).toContain('Reserved');
     expect(
       item(ai.id)?.querySelector('[data-slot="badge"][data-variant="signal"]')?.textContent,
     ).toBe('Booked by the AI');

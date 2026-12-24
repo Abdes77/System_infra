@@ -56,3 +56,44 @@ export function sameClock(zoneA: string, zoneB: string, iso: string): boolean {
   if (!a || !b) return false;
   return (['year', 'month', 'day', 'hour', 'minute'] as const).every((k) => a[k] === b[k]);
 }
+
+// ---------- from and to ----------
+
+interface Span {
+  startsAt: string;
+  /** Empty: only the start is known, or shown. */
+  endsAt: string;
+}
+const DAY_MS = 86_400_000;
+const at = (iso: string): number => Date.parse(inMillis(iso));
+
+/** The date of a day `YYYY-MM-DD`, short. */
+const shortDate = (day: string, lang: string): string =>
+  new Intl.DateTimeFormat(lang, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
+
+/** From and to, in the zone; the end with its date from 24 hours on, where a time misleads. */
+export function timeRange({ startsAt, endsAt }: Span, zone: string, lang: string): string {
+  const from = timeInZone(startsAt, zone, lang);
+  const to = timeInZone(endsAt, zone, lang);
+  if (to === '') return from;
+  const isLong = at(endsAt) - at(startsAt) >= DAY_MS;
+  return `${from} – ${isLong ? `${shortDate(dayInZone(endsAt, zone), lang)}, ` : ''}${to}`;
+}
+
+/**
+ * The member's own from and to, with the date where the meeting starts on another day for them;
+ * null where their clock shows the same as the zone's at both ends.
+ */
+export function ownTime(span: Span, zone: string, memberZone: string, lang: string): string | null {
+  const same = (iso: string) => iso === '' || sameClock(zone, memberZone, iso);
+  if (same(span.startsAt) && same(span.endsAt)) return null;
+  const range = timeRange(span, memberZone, lang);
+  const theirs = dayInZone(span.startsAt, memberZone);
+  if (theirs === '' || theirs === dayInZone(span.startsAt, zone)) return range;
+  return `${shortDate(theirs, lang)}, ${range}`;
+}
