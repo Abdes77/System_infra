@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TUI10",
-  "branch": "claude/final-build-tui10",
+  "branch": "claude/final-build-tui10-d",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -11,7 +11,7 @@
     "opus",
     "fable"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmpDZsXQBHox3V1EeZa",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro964NPh4aXQB4WMHza6",
   "requirements": {
     "QU10.1": "Block print.button: choose a template, make the PDF, follow its progress, download",
     "QU10.2": "Configuration, report files, notices and answers say nothing about hidden fields; a file ends with the rights it was made under",

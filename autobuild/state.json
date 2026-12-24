@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T22:11:03Z",
-  "runner": "016VpDmpDZsXQBHox3V1EeZa",
+  "runner": "01Mqro964NPh4aXQB4WMHza6",
   "lean": true,
   "current": {
     "id": "TUI10S06a",
     "phase": "build",
     "attempt": 1,
     "base": "73ef265584dea0c5652407cd7cfbe22bb0090f35",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-24T10:26:29Z"
   },
   "steps": {
@@ -145,7 +145,8 @@
     "TUI10S19",
     "TUI10S20"
   ],
-  "watchdog": "trig_01DuVFtarfwqXg5aEQdzxhdz",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T22:11:06Z",
-  "reason": "chain A pauses at 80 % of the week (board order 66) until 29 December; see autobuild/handoff/TUI10.md"
+  "reason": "chain A pauses at 80 % of the week (board order 66) until 29 December; see autobuild/handoff/TUI10.md",
+  "taken_over_at": "2026-12-24T12:58:09Z"
 }
