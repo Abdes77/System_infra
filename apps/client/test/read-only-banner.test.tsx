@@ -384,6 +384,8 @@ describe('ReadOnlyBanner', () => {
     const link = banner.querySelector('a');
     expect(link?.getAttribute('href')).toBe('/billing');
     expect(link?.textContent).toBe('Go to billing');
+    // A finger needs 44 px at phone width; the small button alone has 32.
+    expect(link?.classList).toContain('max-md:min-h-11');
   });
 
   it('gives the billing contact no link while on the payment page', async () => {

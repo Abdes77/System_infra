@@ -1,6 +1,7 @@
-// The staff pages for plans, trials and billing, as one journey of the owner (autobuild/specs/TUI08,
-// section 8): one sign-in and one load, then from page to page by the menu, with one real action
-// per page. Every page is scanned at both widths and in both languages with its drawer closed (the
+// The staff pages for plans, trials and billing, as a journey of the owner in two parts of at most
+// 30 s each (autobuild/specs/TUI08, section 8): the policies and the plans, then the offers, the
+// limits, a customer and the presets, on a plan made by calls. Each part has one sign-in and one
+// load, then goes from page to page by the menu, with one real action per page. Every page is scanned at both widths and in both languages with its drawer closed (the
 // plan page at phone width only: `plans.spec.ts` has its desktop width); one open drawer is scanned
 // for all of them, and the place of a dialog in the window right to left is read at one question.
 // States, refusals and what a value does are proven in the component tests (apps/admin/test). Each
@@ -13,7 +14,7 @@ import postgres from 'postgres';
 import { api, call, unique } from '../helpers';
 import {
   expectInWindowRtl,
-  meanQuickReading,
+  part,
   scanEverywhere,
   scanOpen,
   scanPhone,
@@ -25,16 +26,6 @@ test.use({ viewport: { width: 1600, height: 1000 } });
 
 /** The setting whose value the journey puts into the preset of its own plan. */
 const SETTING = { module: 'shell', key: 'navigation.desktop' };
-
-/** One part of the journey as a step of the report; prints its seconds and its quick readings'. */
-async function part(page: Page, name: string, run: () => Promise<void>): Promise<void> {
-  const start = Date.now();
-  await test.step(name, run);
-  const seconds = ((Date.now() - start) / 1000).toFixed(1);
-  const mean = meanQuickReading(page);
-  const readings = mean === null ? '' : `, a quick reading ${mean.toFixed(2)} s on average`;
-  console.log(`plans-billing: ${name}: ${seconds} s${readings}`);
-}
 
 /** Opens a page by its entry in the side menu; the shell stays, nothing is loaded again. */
 async function openByMenu(page: Page, name: string): Promise<void> {
@@ -93,6 +84,23 @@ async function makeWorkspace(page: Page): Promise<Workspace> {
   return { id, name };
 }
 
+/** A plan like the one the first part makes on the page: active and not public. */
+async function makePlan(page: Page, key: string, name: string): Promise<void> {
+  const made = await call(page, ADMIN, 'plans.save', {
+    key,
+    name,
+    description: {},
+    public: false,
+    sort: 0,
+    seatMin: 1,
+    seatMax: null,
+    billingPolicy: null,
+    status: 'active',
+    expectedVersion: 'new',
+  });
+  expect(made.status).toBe(200);
+}
+
 /** Ends the offers on the plan, removes its preset's value and retires it, whatever was made. */
 async function cleanUp(page: Page, planKey: string): Promise<void> {
   const active = await call(page, ADMIN, 'trials.offers.list', { planKey, status: 'active' });
@@ -122,16 +130,12 @@ async function cleanUp(page: Page, planKey: string): Promise<void> {
     .toEqual([]);
 }
 
-test('the owner works the staff pages for plans, trials and billing', async ({ page }) => {
+test('the owner makes a billing policy and a plan', async ({ page }) => {
   test.setTimeout(120_000);
   const planKey = unique('zz');
   const planName = `Plan ${planKey}`;
 
   await part(page, 'sign-in', () => signInStaff(page, 'owner'));
-  const making = makeWorkspace(page);
-  // A failure is thrown where the workspace is needed; until then nothing else listens to it.
-  making.catch(() => undefined);
-
   try {
     await part(page, 'billing policies', async () => {
       const key = unique('policy');
@@ -177,10 +181,29 @@ test('the owner works the staff pages for plans, trials and billing', async ({ p
       );
       await scanPhone(page, 'plan page');
     });
+  } finally {
+    await part(page, 'clean-up', () => cleanUp(page, planKey));
+  }
+});
 
+test('the owner works on trials, limits, a customer and the presets', async ({ page }) => {
+  test.setTimeout(120_000);
+  const planKey = unique('zz');
+  const planName = `Plan ${planKey}`;
+
+  await part(page, 'sign-in and the plan', async () => {
+    await signInStaff(page, 'owner');
+    await makePlan(page, planKey, planName);
+  });
+  const making = makeWorkspace(page);
+  // A failure is thrown where the workspace is needed; until then nothing else listens to it.
+  making.catch(() => undefined);
+
+  try {
     await part(page, 'trial offers', async () => {
       const code = unique('spring');
-      await openByMenu(page, 'Trials');
+      await page.goto(`http://${ADMIN}/trials`);
+      await expect(page.getByRole('heading', { name: 'Trials', level: 1 })).toBeVisible();
       await page.getByRole('button', { name: 'New offer' }).click();
       const drawer = page.getByRole('dialog', { name: 'New offer' });
       await drawer.getByRole('textbox', { name: 'Code', exact: true }).fill(code);
@@ -193,6 +216,11 @@ test('the owner works the staff pages for plans, trials and billing', async ({ p
       const offer = page.locator('[data-offer]').filter({ hasText: code });
       await expect(offer).toContainText(planName);
       await expect(offer.getByRole('cell', { name: '21', exact: true })).toBeVisible();
+      // The form begins with the safe values of the platform: untouched, they are saved.
+      const saved = await call(page, ADMIN, 'trials.offers.list', { planKey });
+      expect(saved.data.offers).toHaveLength(1);
+      expect(Object.keys(saved.data.offers[0].limits)).not.toEqual([]);
+      expect(saved.data.offers[0].featuresOff).not.toEqual([]);
       await scanEverywhere(page, 'trial offers');
     });
 

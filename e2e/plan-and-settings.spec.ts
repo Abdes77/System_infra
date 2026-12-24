@@ -1,7 +1,8 @@
-// The customer pages for signup by an offer, usage, module settings and billing, as one journey of
-// a new customer (autobuild/specs/TUI08, section 8): a visitor follows the link of an offer, reads
-// its terms, confirms the address, looks at the usage, changes a module setting, pays on the
-// stand-in during the trial and adds one seat. One sign-in and no reload; the pages of the
+// The customer pages for signup by an offer, usage, module settings and billing, as a journey of a
+// new customer in two parts of at most 30 s each (autobuild/specs/TUI08, section 8). First a visitor
+// follows the link of an offer, reads its terms, confirms the address and looks at the usage. Then
+// a customer whose workspace began the same way, by calls, changes a module setting, pays on the
+// stand-in during the trial and adds one seat. One sign-in each and no reload; the pages of the
 // workspace are opened by the clicks a customer has. Refusals, conflicts and the states without
 // figures are proven in the component tests (apps/client/test). Each part prints its seconds,
 // because the whole journey has a budget. The plan has every feature from the start, so nothing
@@ -9,8 +10,8 @@
 import { randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import { literal, psql } from '../tools/db/lib.mjs';
-import { call, tenantHost, unique } from './helpers';
-import { meanQuickReading, scanEverywhere, scanOpen, sizePhone } from './plan-pages';
+import { call, signIn, tenantHost, unique } from './helpers';
+import { part, scanEverywhere, scanOpen, sizePhone } from './plan-pages';
 import { emailedCode, messagesTo } from './ui';
 
 const APP = 'app.localhost:3000';
@@ -18,16 +19,6 @@ const MOCK = 'http://127.0.0.1:12111';
 const db = { db: 'erp_e2e' };
 
 test.use({ viewport: { width: 1600, height: 1000 } });
-
-/** One part of the journey as a step of the report; prints its seconds and its quick readings'. */
-async function part(page: Page, name: string, run: () => Promise<void>): Promise<void> {
-  const start = Date.now();
-  await test.step(name, run);
-  const seconds = ((Date.now() - start) / 1000).toFixed(1);
-  const mean = meanQuickReading(page);
-  const readings = mean === null ? '' : `, a quick reading ${mean.toFixed(2)} s on average`;
-  console.log(`plan-and-settings: ${name}: ${seconds} s${readings}`);
-}
 
 /**
  * A public plan with the features of `standard` and the two of the customer pages, 1 to 10 seats,
@@ -82,7 +73,56 @@ const money = (value: { amount: number; currency: string }): string =>
 const planLink = (page: Page, name: string) =>
   page.getByRole('navigation', { name: 'Plan pages' }).getByRole('link', { name, exact: true });
 
-test('a new customer goes from an offer to a changed plan', async ({ page }) => {
+/**
+ * A signed-in founder's workspace in the trial of the offer: the calls of `/signup` and
+ * `/signup/done`, which the first test drives by hand. Ends on its usage page.
+ */
+async function openWorkspace(
+  page: Page,
+  {
+    email,
+    company,
+    subdomain,
+    plan,
+    offer,
+  }: Record<'email' | 'company' | 'subdomain' | 'plan' | 'offer', string>,
+): Promise<void> {
+  await signIn(page, email, APP);
+  const before = messagesTo(email).length;
+  const host = tenantHost(subdomain);
+  const started = await call(page, APP, 'signup.start', {
+    workspaceName: company,
+    subdomain,
+    seats: 1,
+    planKey: plan,
+    offer,
+  });
+  expect(started.data).toMatchObject({ verify: true, trial: { days: 14, cardRequired: false } });
+  const { signupId } = started.data;
+  const code = await emailedCode(email, before);
+  const verified = await call(page, APP, 'signup.verify', { signupId, code });
+  expect(verified.data).toEqual({ ok: true });
+  let handoffUrl = '';
+  await expect
+    .poll(
+      async () => {
+        handoffUrl = (await call(page, APP, 'signup.status', { signupId })).data?.handoffUrl ?? '';
+        return handoffUrl;
+      },
+      { timeout: 45_000 },
+    )
+    .not.toBe('');
+  // Redeemed without the page it leads to: the journey begins at its own first page.
+  const { pathname, search } = new URL(handoffUrl);
+  await page.goto(`http://${host}/api/health`);
+  await page.evaluate(async (path) => {
+    await fetch(path, { redirect: 'manual' });
+  }, pathname + search);
+  await page.goto(`http://${host}/settings/usage`);
+  await expect(page.getByRole('heading', { name: 'Usage', level: 1 })).toBeVisible();
+}
+
+test('a visitor goes from an offer to a workspace and sees its usage', async ({ page }) => {
   test.setTimeout(120_000);
   const plan = unique('zz');
   const offer = unique('zz-offer');
@@ -132,6 +172,26 @@ test('a new customer goes from an offer to a changed plan', async ({ page }) => 
       await expect(page.locator('[data-limit="storage.bytes"]')).toContainText('1.1 GB');
       await expect(page.getByText('Other limit')).toHaveCount(0);
       await scanEverywhere(page, 'usage');
+    });
+  } finally {
+    endPlan(plan);
+  }
+});
+
+test('a new customer changes a setting, pays in the trial and adds a seat', async ({ page }) => {
+  test.setTimeout(120_000);
+  const plan = unique('zz');
+  const offer = unique('zz-offer');
+  const email = `${unique('journey')}@signup.test`;
+  const company = unique('Journey');
+  const subdomain = unique('zz');
+  const host = tenantHost(subdomain);
+
+  try {
+    await part(page, 'set-up and the workspace', async () => {
+      makePlan(plan, offer);
+      await makePrice(plan);
+      await openWorkspace(page, { email, company, subdomain, plan, offer });
     });
 
     await part(page, 'module settings', async () => {

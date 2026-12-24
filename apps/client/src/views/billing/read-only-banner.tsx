@@ -55,7 +55,7 @@ export function ReadOnlyBanner({
         {who ? <p data-slot="read-only-payer">{who}</p> : null}
         {status.data?.billingUser && !onBillingPage ? (
           <div className="mt-2 flex gap-2">
-            <Button asChild size="sm">
+            <Button asChild size="sm" className="max-md:min-h-11">
               <Link to="/billing">{t('readOnly.action')}</Link>
             </Button>
           </div>

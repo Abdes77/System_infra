@@ -12,6 +12,11 @@ export function daysLeftOf(trialEndsAt: string, now: Date): number {
   return Math.max(0, Math.ceil((Date.parse(trialEndsAt) - now.getTime()) / DAY_MS));
 }
 
+/** Whether the trial ends on the present day, as the user's own time zone counts days. */
+export function endsTodayOf(trialEndsAt: string, now: Date): boolean {
+  return new Date(trialEndsAt).toDateString() === now.toDateString();
+}
+
 /**
  * `cardless`: a running trial that becomes read-only unless payment is added (`readOnlyAt` set).
  * `card`: a running trial of a subscription, charged by itself (`readOnlyAt` null).
@@ -41,11 +46,14 @@ export function TrialLines({ status }: { status: Status }) {
       </p>
     );
   }
-  const days = daysLeftOf(status.trialEndsAt, new Date());
+  const now = new Date();
+  const days = daysLeftOf(status.trialEndsAt, now);
+  // On the last day itself "1 day left" would promise a day more than there is.
+  const today = days === 0 || endsTodayOf(status.trialEndsAt, now);
   return (
     <div data-slot="trial" className="flex flex-col gap-1 text-sm">
       <p className="m-0">
-        {days === 0 ? t('trial.endsToday') : t('trial.daysLeft', { count: days, date })}
+        {today ? t('trial.endsToday') : t('trial.daysLeft', { count: days, date })}
       </p>
       {trial === 'card' ? <p className="m-0">{t('trial.charged', { date })}</p> : null}
     </div>

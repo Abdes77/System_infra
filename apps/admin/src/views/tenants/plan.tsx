@@ -459,8 +459,16 @@ function PlanView({
   const policyName = (key: string) =>
     policies.data?.policies.find((p) => p.key === key)?.name || key;
 
+  const answered = said !== '' || Boolean(failure?.problem);
   return (
-    <div className="flex min-w-0 flex-col gap-8" data-slot="plan-tab">
+    <div
+      className={cn(
+        'flex min-w-0 flex-col gap-8',
+        // A control that gets the focus is scrolled to below the answer, never behind it.
+        answered && '[&_:is(button,a,input,select)]:scroll-mt-32',
+      )}
+      data-slot="plan-tab"
+    >
       {canWrite ? null : (
         <p data-slot="plan-read-only" className="m-0 text-sm text-muted-foreground">
           {t('planTab.readOnly')}
@@ -469,7 +477,7 @@ function PlanView({
       {/* The tables are long: the answer stays in sight of the row that was changed. */}
       <div
         className={
-          said === '' && !failure?.problem
+          !answered
             ? 'sr-only'
             : 'sticky top-2 z-10 rounded-md border bg-card px-4 py-3 text-sm shadow-sm'
         }
