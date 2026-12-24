@@ -11,7 +11,8 @@
  * - `counter`: the snapshot's rows are loaded, then every column in `columns` is merged to the
  *   larger of live and snapshot;
  * - `guard`: as `restore`, but the run is refused when the live rows differ from the snapshot's;
- * - `transient`: not copied, not kept (the run's own working rows).
+ * - `transient`: not copied and not exported (the run's own working rows, and rows derived from
+ *   the records that are built again after the run).
  */
 export type RestoreKind = 'restore' | 'keep' | 'counter' | 'guard' | 'transient';
 
@@ -197,6 +198,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // delivery is evidence of a call made outside the database. Never rewound.
   webhook_endpoints: { restore: 'keep' },
   webhook_deliveries: { restore: 'keep' },
+  // TS9B: the definitions of stored totals and their state; a decision of staff is not rewound.
+  totals_rollups: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.
@@ -214,6 +217,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   restore_stage: { restore: 'transient' },
   records_copy_dirty: { restore: 'transient' },
   record_type_move_dirty: { restore: 'transient' },
+  // TS9B: the stored totals and the record versions they counted: derived copies of record data,
+  // possibly millions of rows, built again from the restored records, so never copied nor exported.
+  // The app roles may read them, unlike the two tables above.
+  totals_rollup_rows: { restore: 'transient' },
+  totals_rollup_members: { restore: 'transient' },
 };
 
 /** The tables of kind `transient`: neither restored nor exported. */

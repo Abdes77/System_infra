@@ -12,6 +12,14 @@ const TABLES = `
    where n.nspname = 'tenant' and c.relkind in ('r', 'p') and not c.relispartition
    order by c.relname`;
 
+const TRANSIENT = [
+  'restore_stage',
+  'records_copy_dirty',
+  'record_type_move_dirty',
+  'totals_rollup_rows',
+  'totals_rollup_members',
+];
+
 describe('TENANT_TABLES matches the catalog', () => {
   for (const db of tenantDatabases()) {
     it(`every table of schema tenant in database ${db.id} has an entry, every entry a table`, async () => {
@@ -23,11 +31,7 @@ describe('TENANT_TABLES matches the catalog', () => {
   }
 
   it('TRANSIENT_TABLES are the entries of kind transient', () => {
-    expect(TRANSIENT_TABLES).toEqual([
-      'restore_stage',
-      'records_copy_dirty',
-      'record_type_move_dirty',
-    ]);
+    expect(TRANSIENT_TABLES).toEqual(TRANSIENT);
   });
 });
 
@@ -115,16 +119,18 @@ describe('the kinds of design part 38, 2.4', () => {
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
   // guard, one transient.
+  // TS9BS01: the definitions of stored totals are `keep` (a staff decision is not rewound); their
+  // rows and members are `transient` (derived, rebuilt from the restored records).
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 59 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E)', () => {
+  it('keeps the change log and the feed epoch, 60 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(59);
+    expect(of('keep')).toHaveLength(60);
   });
 
-  it('has 56 restore, 57 keep, two counters, three transient and three guard', () => {
+  it('has 56 restore, 58 keep, two counters, five transient and three guard', () => {
     expect(of('restore')).toHaveLength(56);
     // T06A's two tables are counted by the case before this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(57);
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(58);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');
@@ -158,11 +164,8 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('counter')).toEqual(['record_counters', 'record_counter_scopes']);
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
     expect(TENANT_TABLES.record_counter_scopes?.columns).toEqual(['next_value']);
-    expect(of('transient')).toEqual([
-      'restore_stage',
-      'records_copy_dirty',
-      'record_type_move_dirty',
-    ]);
+    expect(of('transient')).toEqual(TRANSIENT);
+    expect(TENANT_TABLES.totals_rollups?.restore).toBe('keep');
     // TS10A: where a type's records live is guarded like the record layout (design part-33 3.2).
     expect(of('guard')).toEqual(['storage_state', 'record_type_placements', 'record_type_columns']);
     expect(TENANT_TABLES.files?.pageRows).toBe(20);
