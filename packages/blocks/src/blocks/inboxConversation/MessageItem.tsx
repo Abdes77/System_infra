@@ -233,11 +233,8 @@ export const MessageItem = memo(
         <Bubble look={view.draft ? 'draft' : view.side}>
           {view.subject ? <Subject>{view.subject}</Subject> : null}
           {view.body ? <PlainText>{view.body}</PlainText> : null}
-          {view.hasFiles ? (
-            <Attachments
-              messageId={item.row.id}
-              fallback={view.body ? null : <p className="italic">{t('files.file')}</p>}
-            />
+          {view.fileIds.length > 0 ? (
+            <Attachments messageId={item.row.id} ids={view.fileIds} />
           ) : view.body ? null : (
             <p className="italic">{t('conversation.noText')}</p>
           )}

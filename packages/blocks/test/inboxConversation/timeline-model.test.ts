@@ -132,9 +132,9 @@ describe('a message', () => {
   });
 
   it('has files when the field is not empty', () => {
-    expect(view(item({ attachments: ['a'] })).hasFiles).toBe(true);
-    expect(view(item({ attachments: [] })).hasFiles).toBe(false);
-    expect(view(item()).hasFiles).toBe(false);
+    expect(view(item({ attachments: ['a'] })).fileIds).toEqual(['a']);
+    expect(view(item({ attachments: [] })).fileIds).toEqual([]);
+    expect(view(item()).fileIds).toEqual([]);
   });
 
   it('has no text when nothing of it can be seen', () => {

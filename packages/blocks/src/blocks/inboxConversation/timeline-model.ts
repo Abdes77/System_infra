@@ -49,7 +49,8 @@ export interface MessageView {
   sentAt: string;
   subject: string;
   body: string;
-  hasFiles: boolean;
+  /** The files it carries, as far as the member may see the field. */
+  fileIds: readonly string[];
   /** Where an outgoing message is on its way; null for an incoming one or when unknown. */
   delivery: string | null;
   errorCode: string | null;
@@ -99,7 +100,7 @@ export function messageView(
     sentAt: instantOf(value('sent_at')),
     subject: text('email_subject'),
     body: text('body'),
-    hasFiles: Array.isArray(files) && files.length > 0,
+    fileIds: Array.isArray(files) ? files.filter((id) => typeof id === 'string') : [],
     delivery: side === 'out' ? (state?.state ?? null) : null,
     errorCode: state?.errorCode ?? null,
     wasSent: Boolean(state?.sentAt),

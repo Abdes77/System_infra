@@ -3,7 +3,7 @@
 // arrives later is read out by the log: the message was, and a reader goes to its files.
 import { useTranslation } from '@erp/i18n';
 import { Button, Skeleton } from '@erp/ui';
-import { type ReactNode, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { FileIcon } from '../../icons.ts';
 import { type InboxAccess, type InboxFile, type InboxRefusal, useInbox } from '../../inbox.ts';
 import { AttachmentImage } from './AttachmentImage.tsx';
@@ -12,6 +12,12 @@ import { focusLog, useFocusLost } from './reply-context.ts';
 
 /** The inbox of a tenant that has `files.attachments`. */
 export type FilesAccess = InboxAccess & Required<Pick<InboxAccess, 'useFiles' | 'fileLink'>>;
+
+interface AttachmentsProps {
+  messageId: string;
+  /** The ids in the message's field, as the member sees it; never empty. */
+  ids: readonly string[];
+}
 
 const CARD = 'rounded-[8px] border border-border bg-card px-2 py-1.5 text-card-foreground';
 
@@ -161,9 +167,29 @@ function NoFiles({ error, onRetry }: { error: InboxRefusal | null; onRetry(): vo
   );
 }
 
-function FileList({ inbox, messageId }: { inbox: FilesAccess; messageId: string }) {
-  const { t } = useTranslation('inbox');
+/**
+ * The files of the message as it is now. The list is read once and kept, also after leaving: one
+ * read before the message changed still has a file that was taken out, which is left out here, and
+ * lacks one that was added, for which it is read again, once for each value of the field.
+ */
+function useFilesNow(inbox: FilesAccess, messageId: string, ids: readonly string[]) {
   const { files, status, error, refetch } = inbox.useFiles(messageId);
+  const wanted = ids.join();
+  /** The value the list was read for; null: it was there before. */
+  const readFor = useRef(status === 'pending' ? wanted : null);
+  const lacksOne = ids.some((id) => !files.some((file) => file.id === id));
+  useEffect(() => {
+    if (status !== 'success' || readFor.current === wanted) return;
+    readFor.current = wanted;
+    if (lacksOne) refetch();
+  }, [status, wanted, lacksOne, refetch]);
+  const now = files.filter((file) => ids.includes(file.id));
+  return { files: now, status, error, refetch, lacksOne };
+}
+
+function FileList({ inbox, messageId, ids }: { inbox: FilesAccess } & AttachmentsProps) {
+  const { t } = useTranslation('inbox');
+  const { files, status, error, refetch, lacksOne } = useFilesNow(inbox, messageId, ids);
   if (status === 'pending') {
     return (
       <>
@@ -173,40 +199,43 @@ function FileList({ inbox, messageId }: { inbox: FilesAccess; messageId: string 
     );
   }
   if (status === 'error') return <NoFiles error={error} onRetry={refetch} />;
+  // One was added and could not be read.
+  const rest = lacksOne && error ? <NoFiles error={error} onRetry={refetch} /> : null;
   // The message names files that are not there any more.
-  if (files.length === 0) return <p className="italic">{t('files.gone')}</p>;
+  if (files.length === 0) return rest ?? <p className="italic">{t('files.gone')}</p>;
   return (
-    <ul className="flex min-w-0 flex-col gap-1.5">
-      {files.map((file) => (
-        <li key={file.id} className="min-w-0">
-          {heldKey(file.status) === null && isPicture(file.contentType) ? (
-            <AttachmentImage
-              inbox={inbox}
-              messageId={messageId}
-              file={file}
-              fallback={(refusal) => <FileRow {...{ inbox, messageId, file, refusal }} isOpen />}
-            />
-          ) : (
-            <FileRow inbox={inbox} messageId={messageId} file={file} />
-          )}
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="flex min-w-0 flex-col gap-1.5">
+        {files.map((file) => (
+          <li key={file.id} className="min-w-0">
+            {heldKey(file.status) === null && isPicture(file.contentType) ? (
+              <AttachmentImage
+                inbox={inbox}
+                messageId={messageId}
+                file={file}
+                fallback={(refusal) => <FileRow {...{ inbox, messageId, file, refusal }} isOpen />}
+              />
+            ) : (
+              <FileRow inbox={inbox} messageId={messageId} file={file} />
+            )}
+          </li>
+        ))}
+      </ul>
+      {rest}
+    </>
   );
 }
 
-interface AttachmentsProps {
-  messageId: string;
-  /** What stands for the files of a tenant without `files.attachments`. */
-  fallback: ReactNode;
-}
-
-export function Attachments({ messageId, fallback }: AttachmentsProps) {
+export function Attachments({ messageId, ids }: AttachmentsProps) {
+  const { t } = useTranslation('inbox');
   const inbox = useInbox();
-  if (!inbox?.files || !inbox.useFiles || !inbox.fileLink) return fallback;
+  // Without `files.attachments` nothing is asked for, but the member learns that there is a file.
+  if (!inbox?.files || !inbox.useFiles || !inbox.fileLink) {
+    return <p className="italic">{t('files.file')}</p>;
+  }
   return (
     <div data-slot="inbox-attachments" aria-live="off" className="flex min-w-0 flex-col gap-1.5">
-      <FileList inbox={inbox as FilesAccess} messageId={messageId} />
+      <FileList inbox={inbox as FilesAccess} messageId={messageId} ids={ids} />
     </div>
   );
 }

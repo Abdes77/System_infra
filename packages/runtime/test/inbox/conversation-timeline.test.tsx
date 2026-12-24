@@ -536,14 +536,14 @@ describe('the mark "Sender not confirmed"', () => {
  * above them 40, the view 300, and the scroll position kept inside its range.
  */
 function layout() {
-  const ROW = 50;
   const TOP = 40;
   const rowsOf = (el: Element) => [...(el.querySelector('ol')?.children ?? [])];
   const above = (el: Element) => (el.firstElementChild?.tagName === 'OL' ? 0 : TOP);
   const isLog = (el: Element) => el.getAttribute('role') === 'log';
   const at = new WeakMap<Element, number>();
-  const size = { view: 300 };
-  const heightOf = (el: Element) => above(el) + rowsOf(el).length * ROW;
+  /** `row`: the height of a row, which grows when its files arrive. */
+  const size = { view: 300, row: 50 };
+  const heightOf = (el: Element) => above(el) + rowsOf(el).length * size.row;
   const topOf = (el: Element) => Math.max(0, Math.min(at.get(el) ?? 0, heightOf(el) - size.view));
   const answer = (
     name: string,
@@ -565,10 +565,10 @@ function layout() {
       : undefined);
   answer('clientHeight', (el) => (isLog(el) ? size.view : 0));
   answer('scrollHeight', (el) => (isLog(el) ? heightOf(el) : 0));
-  answer('offsetHeight', () => ROW);
+  answer('offsetHeight', () => size.row);
   answer('offsetTop', (el) => {
     const view = el.closest('[role="log"]');
-    return view ? above(view) + rowsOf(view).indexOf(el) * ROW : 0;
+    return view ? above(view) + rowsOf(view).indexOf(el) * size.row : 0;
   });
   answer(
     'scrollTop',
@@ -606,6 +606,26 @@ describe('the place in the timeline', () => {
     expect(bodies().at(-1)).toBe('newest');
     expect(sizes.fromEnd()).toBe(0);
     expect(button('New messages')).toBe(undefined);
+  });
+
+  it('follows when files made the messages higher before the browser told of the scroll', async () => {
+    const sizes = layout();
+    const { s, lead } = withMessages(20);
+    await show(s, lead);
+    sizes.size.row = 90;
+    // The event of the scroll to the end that was made before they grew.
+    await sizes.scrollTo(sizes.top());
+    expect(sizes.fromEnd()).toBe(0);
+    // Who scrolled up meanwhile is not taken back.
+    sizes.size.row = 120;
+    await sizes.scrollTo(200);
+    expect(sizes.top()).toBe(200);
+    // Further up what is read keeps its place, with what the member scrolled.
+    await sizes.scrollTo(480);
+    const before = sizes.reading();
+    sizes.size.row = 150;
+    await sizes.scrollTo(480);
+    expect(sizes.reading()).toEqual(before);
   });
 
   it('stays when an older page comes in above, by the button and by the scroll', async () => {

@@ -30,6 +30,8 @@ interface Place {
   top: number;
   /** The distance to the end of the content: for when that message is gone. */
   fromEnd: number;
+  /** The height of the content then. */
+  height: number;
 }
 
 /** Where the view stands; a message holds the place better than a day, which may move up. */
@@ -48,6 +50,7 @@ function placeOf(view: HTMLElement, list: HTMLElement): Place {
     row,
     top: row?.offsetTop ?? 0,
     fromEnd,
+    height: view.scrollHeight,
   };
 }
 
@@ -72,7 +75,7 @@ export function useTimelineScroll(input: {
 }): TimelineScroll {
   const view = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
-  const place = useRef<Place>({ following: true, row: null, top: 0, fromEnd: 0 });
+  const place = useRef<Place>({ following: true, row: null, top: 0, fromEnd: 0, height: 0 });
   const shown = useRef<{ ids: readonly string[]; attempt: string | null }>(null);
   /** The oldest message when older ones were last asked for by the scroll: once for each. */
   const askedAbove = useRef<string>(undefined);
@@ -106,6 +109,20 @@ export function useTimelineScroll(input: {
     look();
   }, [look]);
 
+  /**
+   * The browser tells of a scroll a frame later, also of one made here. When the content grew in
+   * between (the files of a message), that is no member who scrolled away from the end: the place
+   * is put right first.
+   */
+  const onScroll = useCallback((): void => {
+    const el = view.current;
+    if (!el) return;
+    const { following, fromEnd, height } = place.current;
+    const wentUp = following && el.scrollTop < height - fromEnd - AT_END;
+    if (el.scrollHeight === height || wentUp) look();
+    else settle();
+  }, [look, settle]);
+
   const { ids, attempt } = input;
   useLayoutEffect(() => {
     const before = shown.current;
@@ -131,5 +148,5 @@ export function useTimelineScroll(input: {
     view.current?.focus({ preventScroll: true });
   }, [settle]);
 
-  return { view, list, onScroll: look, behind, toEnd };
+  return { view, list, onScroll, behind, toEnd };
 }

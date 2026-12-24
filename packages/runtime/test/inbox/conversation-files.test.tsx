@@ -5,7 +5,7 @@ import { focusManager } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, tick } from '../data/helpers.tsx';
-import { i18n, type MountedBlock, mountBlock } from '../mount-block.tsx';
+import { fieldIdOf, i18n, type MountedBlock, mountBlock } from '../mount-block.tsx';
 import { ALL_FEATURES, createStandIn, type StandIn } from './stand-in.ts';
 
 const NOW = Date.parse('2026-12-23T12:00:00.000Z');
@@ -99,12 +99,18 @@ function withFiles(files: InboxFile[], body = '', features: readonly string[] = 
   return { s, lead, message };
 }
 
-async function show(s: StandIn, leadId: string, hide: string[] = []) {
+async function show(
+  s: StandIn,
+  leadId: string,
+  hide: string[] = [],
+  client?: MountedBlock['client'],
+) {
   mounted = await mountBlock({
     type: 'inboxConversation',
     settings: { leadId: { value: leadId } },
     api: s.api,
     features: s.features,
+    ...(client ? { client } : {}),
     ...(hide.length > 0 ? { access: { inbox_message: { hide } } } : {}),
   });
   await flush();
@@ -151,11 +157,11 @@ describe('nothing is asked for', () => {
     expect(asked(s)).toBe(0);
   });
 
-  it('without the feature a message with text is only its text', async () => {
+  it('without the feature a message with text says as well that it has a file', async () => {
     const without = ALL_FEATURES.filter((f) => f !== 'files.attachments');
-    const { s, lead } = withFiles([file('a')], 'See the file', without);
+    const { s, lead } = withFiles([file('a')], 'See the photo', without);
     await show(s, lead);
-    expect(words(bubble())).toBe('See the file');
+    expect([...bubble().children].map(words)).toEqual(['See the photo', 'File']);
     expect(asked(s)).toBe(0);
   });
 
@@ -452,5 +458,72 @@ describe('the list of files', () => {
     (made.s.message(made.message) as { files: InboxFile[] }).files = [];
     await show(made.s, made.lead);
     expect(words(bubble())).toBe('This file is not there anymore.');
+  });
+
+  describe('when a colleague changes the files of the message', () => {
+    const FIELD = fieldIdOf('inbox_message', 'attachments');
+    /** The message holds `files` from now on, and the timeline is read again. */
+    const change = async (s: StandIn, message: string, files: InboxFile[]) => {
+      (s.message(message) as { files: InboxFile[] }).files = files;
+      s.colleagueChanges(message, { [FIELD]: files.map((f) => f.id) });
+      await tick(31_000);
+    };
+
+    it('leaves out one that was taken away, and asks for nothing', async () => {
+      const { s, message } = await mount([pdf('a'), pdf('b')]);
+      await change(s, message, [pdf('b')]);
+      expect(rows().map(words)).toEqual(['b.pdf12 kBDownload']);
+      expect(s.count('files.info')).toBe(1);
+    });
+
+    it('takes a picture that is drawn away with its address', async () => {
+      const { s, message } = await mount([file('a'), pdf('b')]);
+      await appear();
+      expect(images()).toHaveLength(1);
+      await change(s, message, [pdf('b')]);
+      expect(host().innerHTML).not.toContain('files.example.test');
+    });
+
+    it('shows one that was added, after one more read', async () => {
+      const { s, message } = await mount([pdf('a')]);
+      await change(s, message, [pdf('a'), pdf('b')]);
+      expect(rows().map(words)).toEqual(['a.pdf12 kBDownload', 'b.pdf12 kBDownload']);
+      await tick(90_000);
+      expect(s.count('files.info')).toBe(2);
+    });
+
+    it('says so when the one that was added cannot be read', async () => {
+      const { s, message } = await mount([pdf('a')]);
+      s.refuseNext('files.info', 'INTERNAL_SERVER_ERROR');
+      await change(s, message, [pdf('a'), pdf('b')]);
+      expect(rows().map(words)).toEqual(['a.pdf12 kBDownload']);
+      const [again] = [...host().querySelectorAll('[data-slot="inbox-attachments"] button')].slice(
+        -1,
+      );
+      expect(again?.textContent).toBe('Try again');
+      await press(again as HTMLButtonElement);
+      expect(rows()).toHaveLength(2);
+      expect(attachments()?.textContent).not.toContain('Try again');
+    });
+
+    it('also while another lead was open', async () => {
+      const { s, message, lead } = await mount([pdf('a')]);
+      const { client } = mounted as MountedBlock;
+      await mounted?.unmount();
+      (s.message(message) as { files: InboxFile[] }).files = [pdf('b')];
+      s.colleagueChanges(message, { [FIELD]: ['b'] });
+      await show(s, lead, [], client);
+      await flush();
+      expect(rows().map(words)).toEqual(['b.pdf12 kBDownload']);
+    });
+
+    it('asks no second time for files that are not there', async () => {
+      const made = withFiles([pdf('a'), pdf('b')]);
+      (made.s.message(made.message) as { files: InboxFile[] }).files = [pdf('b')];
+      await show(made.s, made.lead);
+      await tick(65_000);
+      expect(rows()).toHaveLength(1);
+      expect(made.s.count('files.info')).toBe(1);
+    });
   });
 });
