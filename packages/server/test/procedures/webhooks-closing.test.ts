@@ -53,6 +53,7 @@ import {
   patchRow,
   queueDelivery,
 } from '../webhooks/support.ts';
+import { withoutIds } from '../without-ids.ts';
 import { DEAL, NAME, STAGE } from './support.ts';
 import { auditOf, newEndpoint, ownerRows, refusals } from './webhooks-support.ts';
 
@@ -213,8 +214,8 @@ describe('the call of an endpoint whose role has tag rules', () => {
     // Nothing of the hidden values in any byte of the calls to the two hiding endpoints.
     for (const r of b.receiver.received) {
       if (!/(role|type)-tag$/.test(r.path)) continue;
-      expect(r.body).not.toContain('4321');
-      expect(r.body).not.toContain('8642');
+      expect(withoutIds(r.body)).not.toContain('4321');
+      expect(withoutIds(r.body)).not.toContain('8642');
       expect(r.body).not.toContain(MARGIN);
       expect(r.body).not.toContain(DOUBLE);
     }

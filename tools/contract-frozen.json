@@ -4,7 +4,7 @@
   "files": {
     "docs/contracts/configuration.md": "b18017f11b319c5d7015de48271b4c360f5c5dd6ee9726125ce89a547c0712de",
     "docs/contracts/permissions.md": "762a266c8cd2c60708129889c4dcbdda72ac6584374c70876e2433046aa9caf8",
-    "docs/contracts/records.md": "3e5b33db5a06c6cacbc9a5be9d17d4b098174d298b8567d38564056c42506422",
+    "docs/contracts/records.md": "18dbf1bfad8f3705adb6adad32ddfb045f3cb47352ea32b23201e0c6a342821e",
     "docs/contracts/tenancy.md": "371461f1d9f74478ac83b6878f31fdb27548ba32ec282701a3af22ee5714cc1a",
     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
     "packages/blocks/test/contract/define.test.ts": "9ba332da0a0de47cafe59c29a40ccdd7c3d02459aeea33d6cf9f3a03f01d0e2d",
@@ -24,7 +24,7 @@
     "packages/db/test/contract/platform-api.test.ts": "ab3950d057a38e65fb0f987bea2a523350fe24f3118a4c1dbad174e8fd15672f",
     "packages/db/test/contract/resolve-tenant.test.ts": "d032cce33332d851a3b5c0e195bb716ea49acb4213e9d9572e209f2f242588d3",
     "packages/db/test/contract/rls-catalog.test.ts": "86b12611116699ef902ff85f4369528c467e3a5d17994a10c2f4a6c35d889b11",
-    "packages/db/test/contract/sql-isolation.test.ts": "db34b8c541969fc759fbb540a50df17c161d9e958e7c955c13fb97015b29a907",
+    "packages/db/test/contract/sql-isolation.test.ts": "51f04e9bc852dc0f7d7e390aa52628acfbeaec1b0944f5b27e2c1566825a79d8",
     "packages/db/test/contract/support.ts": "6973ccb2e06bb16fc7f4d036c4df9647a32266a5e83407e71b4349816efe18ee",
     "packages/db/test/contract/tenant-context.test.ts": "b8fa626309a15774ae6d3e8e4b4be70bd871ee03f0186268b721259241fd9dc1",
     "packages/db/test/contract/write-path.test.ts": "2f3b42581bc24b8ee13231c47e1bc07b78e3c29916de40a4a12d665cd6466f9a",
