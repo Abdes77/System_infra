@@ -1,0 +1,1554 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 0f1541e0b..dcf1c76f1 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -6463,3 +6463,8 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
+ - TWS18S13: `notedAt` of packages/server/test/sites/door/drivers.ts reads `AUDIT_LOG_SOURCE` instead of `tenant.audit_log`: a database made by the migrations alone, as KWS9's is, writes the dated table, and the drivers counted 0 effects there.
+ - TWS18S13 (review): the crash of KWS9 (d) is behind the door also for an endpoint that asks for a sum (`crashOnce` in tools/kpi/sites/kws9-crash.ts): what the door refuses before it lets the sending through reaches the page's script, which solves. Before, the first driver whose rule has a low `proofAfter` (TWS8's form: 30) would have broken the run. The sums of such an endpoint take (d) about 4 minutes more on this machine, of the 40 a whole run has; a whole run takes 26 with the two samples.
+ - TWS18S13 (review): the gate of KWS9 (e) at 1.05 lies within what this machine wanders by itself. Whole runs of the unchanged load and door read for the code entered 1.031, 1.0498 and 1.116 (recorded, the last one a miss, its second quiet stretch 0.875 of the first) and 0.985 (a trial, `--parts e`); the control, the same load with four statements a sending that touch nothing of the door, 0.955. Within one run the ratio has a standard deviation of about 0.03 (30-second blocks drawn again), and the middle sign-in was faster under load in both runs whose times were kept. So no slowing by the door was found, and a run can miss by chance. The miss stays recorded and the ratio, the load and the order of the stretches stay as the design has them; whether to measure longer or in turns (load and quiet by the minute) is for the owner of the design.
++- TWS18S13a: KWS9 (e), the rule, written before the first counted run (24 December 2026, 02:40 UTC). The target is unchanged: p95 under the load over p95 without it at most 1.05 for the code asked for and for the code entered, 200 sendings a second for ten minutes. *Met*: both ratios at most 1.05 and the 95 % interval of each reaches at most 0.03 to either side. *Missed*: a ratio over 1.05 with intervals that narrow. *Not measured*, when an interval is wider: the run throws, records nothing and ends with 1, whatever the ratios are. There is one counted run and none in its place.
++- TWS18S13a: KWS9 (e), the method: beside the unbroken ten minutes the load comes and goes in 1,280 turns of 1.5 seconds (the first 0.25 not counted), in pairs of one with and one without, the order drawn from the seed; 24 sign-ins a second all the time. The ratios are the p95 of all counted sign-ins of the turns with load over that of all without, none left out; the interval comes from 2,000 draws of groups of ten neighbouring pairs, seeded. The unbroken ten minutes carry the gates of the rate, the addresses, the marks and the rows left; their own p95 is printed and not gated, because the nearest sign-ins without load are minutes away and the speed of this machine changes by a third in that time.
++- TWS18S13a: KWS9 (e), causes of the spread that were the measurement's own and are gone: a core that sleeps wakes slowly (a statement takes 0.5 ms on the quiet machine and 0.15 ms on a busy one), so the load made the sign-in faster: every core is now kept awake in both states by a process of the lowest class (`kws9-awake.mjs`); the API had one core, on which V8's own threads held its main thread up for 0.1 s at a time: it has a second one; the seeded tables are tidied and a checkpoint is made before the first sign-in. Left in, as the product's: garbage collection, autovacuum, checkpoints, commits. Not to be removed: the same work takes 14 to 30 ms on this machine from one second to the next; hence the short turns.
++- TWS18S13a: KWS9 (e): in the turns without load the door's process does its own work on as many sendings, with a table that says yes and asks no database. On the host that process is another project and shares only the database with the sign-in; here it takes time from the same processor whatever the cores: work of the door that reaches no table made the p95 of the sign-in 1.029 and 1.033 times as long (trial). So the ratio is what the door's statements cost. Without this the ratio reads about 0.03 higher.
++- TWS18S13a: KWS9 (e): the readings of the first method (two quiet stretches of five minutes around ten of load) do not count, met or missed: code asked for / code entered 0.974 / 1.031 (builder, met), 0.973 / 1.0498 (gate, met), 1.029 / 1.116 (review, missed), 0.960 / 0.985 (review, trial), and 0.927 / 0.955 for a load that never touches the door. The two quiet stretches of one run differed by up to 12 %, the cores slept only without load, and nothing said how sure a ratio was. The rows stay in docs/KPI_LOG.md.
+diff --git a/tools/kpi/sites/kws9-awake.mjs b/tools/kpi/sites/kws9-awake.mjs
+new file mode 100644
+index 000000000..5f1701a0f
+--- /dev/null
++++ b/tools/kpi/sites/kws9-awake.mjs
+@@ -0,0 +1,23 @@
++// KWS9 (./kws9.mjs), part (e): keeps one core busy with nothing, behind everybody else, for as long
++// as the process that started it lives. Started by ./kws9-load.ts for each core, in a session of
++// its own, with an IPC channel: `chrt --idle 0 nice -n 19 taskset -c <core> node <this file>`.
++//
++// A core that sleeps takes its time to wake: here a statement takes 0.5 ms on a quiet machine and
++// 0.15 ms on a busy one. So the load itself, which keeps the cores awake, made the sign-in faster,
++// and hid what it cost. With this the cores are awake in both states. Whoever has work goes first:
++// the scheduler gives an idle task only what nobody wants, `/proc/self/autogroup` says the same of
++// its session where sessions share, and `nice` keeps its time apart in `/proc/stat`.
++import { writeFileSync } from 'node:fs';
++
++process.once('disconnect', () => process.exit(0));
++try {
++  writeFileSync('/proc/self/autogroup', '19');
++} catch {
++  // The kernel does not group by session.
++}
++const spin = () => {
++  const until = performance.now() + 20;
++  while (performance.now() < until);
++  setImmediate(spin);
++};
++spin();
+diff --git a/tools/kpi/sites/kws9-flood.ts b/tools/kpi/sites/kws9-flood.ts
+index 24c55bdda..1bc5520a3 100644
+--- a/tools/kpi/sites/kws9-flood.ts
++++ b/tools/kpi/sites/kws9-flood.ts
+@@ -1,19 +1,29 @@
+ // KWS9 (./kws9.mjs), part (e): the load, with the door in the same process as on the host. Started
+ // by ./kws9-load.ts with an IPC channel: `node --import tsx tools/kpi/sites/kws9-flood.ts <json>`
+-// with `{ file, minutes, sites, rule }`; says `{ ready: true }`, waits for `{ start }` (milliseconds
+-// since 1970) and sends every line of the file (./kws9-tickets.ts) at an even rate through the real
+-// `openDoor` and its real table. A sending that is late is sent late; none is left out.
++// with `{ file, minutes, sites, rule, quiet }`; says `{ ready: true }`, waits for `{ start }`, the
++// first sign-in in milliseconds since 1970, and sends 203 a second from the file
++// (./kws9-tickets.ts) by the plan through the real `openDoor`: with its real table in the turns
++// with load and, without a pause, in the unbroken ten minutes. A sending that is late is sent late;
++// none is left out.
++//
++// In the turns without load the door gets sendings too, with a table that always says yes and is
++// none: no statement reaches the database. On the host this process runs on another machine and
++// shares only the database with the sign-in; here it takes time from the same processor, however
++// the cores are divided, and that alone made the sign-in 3 % slower. So its own work is the same in
++// both states, and what is left between them is what its statements do.
++// `quiet`: so all the time, for a trial in which both states are the same.
+ import { readFileSync } from 'node:fs';
+ import {
++  type DoorDeps,
+   type DoorRule,
+   DoorUnavailable,
+   openDoor,
+   type SiteRef,
+ } from '../../../packages/server/src/sites/door/index.ts';
+ import { env, sending } from '../../../packages/server/test/sites/door/support.ts';
+-import { loadPlan, senderAt } from './kws9-load-plan.mjs';
++import { loadPlan, senderAt, sendingsOf } from './kws9-load-plan.mjs';
+ 
+-/** What became of the load; `passed` were let through, each with its ticket used up. */
++/** What became of the load, unbroken and in turns; `passed`: let through, the ticket used up. */
+ export interface FloodResult {
+   sent: number;
+   passed: number;
+@@ -23,11 +33,19 @@ export interface FloodResult {
+   refused: Record<string, number>;
+   /** The table gave no answer in time. */
+   unavailable: number;
+-  addresses: number;
+-  sites: number;
+-  /** From the first sending to the answer of the last, and never less than the plan has. */
+-  seconds: number;
+   latestMs: number;
++  /** Sent in the turns without load. */
++  spare: number;
++  /** Of the turns, sent when the turn was over or its uncounted beginning past: they blur both. */
++  strayed: number;
++  /** The unbroken load alone. */
++  long: {
++    sent: number;
++    addresses: number;
++    sites: number;
++    /** From the first sending to the answer of the last, and never less than the plan has. */
++    seconds: number;
++  };
+   doorMs: number[];
+   cpuSeconds: number;
+ }
+@@ -35,20 +53,35 @@ export interface FloodResult {
+ /** More than this under way and the next one waits, late: the door turns away who queues behind 100. */
+ const AT_ONCE = 64;
+ 
+-const { file, minutes, sites, rule } = JSON.parse(process.argv[2] ?? '{}') as {
++const { file, minutes, sites, rule, quiet } = JSON.parse(process.argv[2] ?? '{}') as {
+   file: string;
+   minutes: number;
+   sites: SiteRef[];
+   rule: DoorRule;
++  quiet: boolean;
+ };
+ const plan = loadPlan(minutes);
+-// One buffer outside the heap: 122,000 texts in it would keep the garbage collector busy.
++// One buffer outside the heap: 317,200 texts in it would keep the garbage collector busy.
+ const bodies = readFileSync(file);
++/** Where each line begins, and where one more would. */
++const begins = [0];
++for (let end = bodies.indexOf(10); end >= 0; end = bodies.indexOf(10, end + 1))
++  begins.push(end + 1);
+ const deps = { env, rules: [rule] };
++/** The same door without its table. */
++const without: DoorDeps = {
++  ...deps,
++  count: async () => ({ allowed: true, count: 1, retryAfter: null }),
++  use: async () => true,
++};
+ const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+ 
+ async function run(start: number): Promise<FloodResult> {
+-  const step = (plan.loadSeconds * 1000) / plan.sendings;
++  if (begins.length - 1 !== plan.sendings) {
++    throw new Error(`the file has ${begins.length - 1} sendings, not ${plan.sendings}`);
++  }
++  const all = sendingsOf(plan) as { due: number; load: boolean; long: boolean; line: number }[];
++  const dues = quiet ? all.map((one) => ({ ...one, load: false })) : all;
+   const seen = { addresses: new Set<string>(), sites: new Set<string>() };
+   const result: FloodResult = {
+     sent: 0,
+@@ -56,41 +89,47 @@ async function run(start: number): Promise<FloodResult> {
+     suspect: 0,
+     refused: {},
+     unavailable: 0,
+-    addresses: 0,
+-    sites: 0,
+-    seconds: 0,
+     latestMs: 0,
++    spare: 0,
++    strayed: 0,
++    long: { sent: 0, addresses: 0, sites: 0, seconds: 0 },
+     doorMs: [],
+     cpuSeconds: 0,
+   };
+   let failed: unknown;
+   let under = 0;
+   let free = (): void => {};
+-  const send = async (i: number, body: string): Promise<void> => {
+-    const { address, site: at } = senderAt(plan, i);
++  let longEnd = 0;
++  const send = async ({ line, load, long }: (typeof dues)[number]): Promise<void> => {
++    const { address, site: at } = senderAt(plan, line);
+     const site = sites[at] as SiteRef;
++    const body = bodies.toString('latin1', begins[line], (begins[line + 1] as number) - 1);
+     const began = performance.now();
+     try {
+-      const answer = await openDoor(sending(site, { body, ip: address }), site, rule, deps);
+-      if (answer.ok) {
++      const request = sending(site, { body, ip: address });
++      const answer = await openDoor(request, site, rule, load ? deps : without);
++      if (!answer.ok) result.refused[answer.code] = (result.refused[answer.code] ?? 0) + 1;
++      else if (load) {
+         result.passed += 1;
+         if (answer.suspect) result.suspect += 1;
++      }
++      if (answer.ok && long) {
+         seen.addresses.add(address);
+         seen.sites.add(site.siteId);
+-      } else result.refused[answer.code] = (result.refused[answer.code] ?? 0) + 1;
++      }
+     } catch (error) {
+       if (!(error instanceof DoorUnavailable)) throw error;
+       result.unavailable += 1;
+     } finally {
+-      result.doorMs.push(performance.now() - began);
++      if (long) longEnd = Math.max(longEnd, Date.now());
++      if (load) result.doorMs.push(performance.now() - began);
+       under -= 1;
+       free();
+     }
+   };
+   const cpu = process.cpuUsage();
+-  let from = 0;
+-  for (let i = 0; i < plan.sendings; i += 1) {
+-    const due = start + i * step;
++  for (const one of dues) {
++    const due = start + one.due;
+     for (let left = due - Date.now(); left > 0; left = due - Date.now()) await wait(left);
+     while (under >= AT_ONCE) {
+       await new Promise<void>((go) => {
+@@ -98,24 +137,28 @@ async function run(start: number): Promise<FloodResult> {
+       });
+     }
+     if (failed) throw failed;
+-    result.latestMs = Math.max(result.latestMs, Date.now() - due);
+-    const end = bodies.indexOf(10, from);
+-    if (end < 0) throw new Error(`the file has ${i} sendings, not ${plan.sendings}`);
++    const lateMs = Date.now() - due;
++    result.latestMs = Math.max(result.latestMs, lateMs);
++    if (one.long) result.long.sent += 1;
++    else if (lateMs > plan.settle * 1000) result.strayed += 1;
++    if (one.load) result.sent += 1;
++    else result.spare += 1;
+     under += 1;
+-    result.sent += 1;
+-    send(i, bodies.toString('latin1', from, end)).catch((error) => {
++    send(one).catch((error) => {
+       failed ??= error;
+     });
+-    from = end + 1;
+   }
+   while (under > 0) await wait(5);
+   if (failed) throw failed;
+   const used = process.cpuUsage(cpu);
+   return {
+     ...result,
+-    addresses: seen.addresses.size,
+-    sites: seen.sites.size,
+-    seconds: Math.max(plan.loadSeconds, (Date.now() - start) / 1000),
++    long: {
++      sent: result.long.sent,
++      addresses: seen.addresses.size,
++      sites: seen.sites.size,
++      seconds: Math.max(plan.long.to - plan.long.from, (longEnd - start) / 1000 - plan.long.from),
++    },
+     cpuSeconds: (used.user + used.system) / 1e6,
+   };
+ }
+diff --git a/tools/kpi/sites/kws9-judge.mjs b/tools/kpi/sites/kws9-judge.mjs
+index 21c849502..a05ac313c 100644
+--- a/tools/kpi/sites/kws9-judge.mjs
++++ b/tools/kpi/sites/kws9-judge.mjs
+@@ -1,6 +1,10 @@
+ // KWS9 (./kws9.mjs): the verdict on what the children measured. Pure. Each part that ran gives its
+ // numbers for `value`, its words for the reading and the note, and the names of what it missed; a
+ // part that did not do what the plan has throws, since a measurement that is too small says nothing.
++//
++// Three verdicts. `value` is what was read, and `pass` says whether every target is met (met) or
++// not (missed). When a ratio of (e) is not sure enough, `value` is null: not measured, never a
++// pass, whatever the ratio is.
+ import { LEAST, LOAD_MINUTES, MOST } from './kws9-load-plan.mjs';
+ import { KWS9_RULE } from './kws9-plan.mjs';
+ 
+@@ -132,49 +136,126 @@ export function judgeDouble({ times, endpoints, unmarked }) {
+ const ms = (n) => `${n.toFixed(1)} ms`;
+ const percent = (list) => `${(list ?? []).join('/')} %`;
+ 
++const REQUESTS = [
++  ['ask', '(e) a code asked for'],
++  ['enter', '(e) a code entered'],
++];
++const spanOf = ([from, to]) => `${from.toFixed(3)} to ${to.toFixed(3)}`;
++/** Whether an interval reaches at most `MOST.reach` to either side of its ratio. */
++const isSure = (ratio, [from, to]) => ratio - from <= MOST.reach && to - ratio <= MOST.reach;
++
++/** The two ratios: too unsure to say, over their target, and in words. */
++function judgeRatios({ value, also }) {
++  const read = REQUESTS.map(([what, name]) => {
++    const { quiet, load } = value[`${what}Ms`];
++    const ratio = value[`${what}Ratio`];
++    const interval = value[`${what}Interval`];
++    return {
++      name,
++      sure: isSure(ratio, interval),
++      off: !(Math.abs(ratio - 1) <= MOST.reach),
++      // `!(<=)`: a ratio that is no number is over, too.
++      over: !(ratio <= MOST.ratio),
++      word: `${name.slice(6)} ${ratio.toFixed(3)} (${spanOf(interval)})`,
++      detail: `${name.slice(6)} ${ratio} (interval ${spanOf(interval)}; ${ms(load)} over ${ms(quiet)}; the middle one ${also.middle[what].toFixed(3)})`,
++    };
++  });
++  const names = (list) => list.map(({ name }) => name);
++  return {
++    unsure: names(read.filter(({ sure }) => !sure)).map(
++      (name) => `${name}, its interval reaches over ${MOST.reach}`,
++    ),
++    over: names(read.filter(({ over }) => over)),
++    off: names(read.filter(({ off }) => off)),
++    words: read.map(({ word }) => word).join(', '),
++    detail: read.map(({ detail }) => detail).join(', '),
++    long: `the unbroken load over the turns without load, minutes apart and not gated: ${REQUESTS.map(([what, name]) => `${name.slice(6)} ${also.long[what].toFixed(3)}`).join(', ')}`,
++  };
++}
++
++/** Where everybody was, and that all cores were awake. */
++const placesOf = ({ cores, awake, busy }) => [
++  cores
++    ? `cores: API ${cores.api}, the people who sign in ${cores.people}, load and door ${cores.door}, database free`
++    : 'cores: not kept apart, no taskset or too few',
++  awake ? 'every core kept awake' : 'cores not kept awake: no chrt',
++  `busy by core before, under and after the unbroken load: ${percent(busy.before)}, ${percent(busy.load)}, ${percent(busy.after)}`,
++];
++
++/** A trial of (e) without any load: both states are the same, and so must the ratios be. */
++function judgeQuiet(result, whole) {
++  const { value, also, people } = result;
++  const ratios = judgeRatios(result);
++  const failed = sum(people.failed);
++  return {
++    value: { load: value },
++    words: [],
++    unsure: whole ? ratios.unsure : [],
++    missed: missedOf([
++      failed > 0 && '(e) sign-ins failed',
++      ...(whole ? ratios.off.map((name) => `${name}, not 1 without a load`) : []),
++    ]),
++    detail: [
++      `(e) without any load, both ratios at most ${MOST.reach} from 1: ${ratios.detail}; the second half of the turns over the first ${value.quietRatio.toFixed(3)}; sign-ins in each state at least ${value.signIns}, ${also.groups} groups of turns${failed > 0 ? `, failed: ${listed(people.failed)}` : ''}`,
++      ...placesOf(result),
++    ],
++  };
++}
++
+ /** (e): what a run of `minutes` can tell is gated; its ratios and sign-ins only at full size. */
+ export function judgeLoad(result, minutes = LOAD_MINUTES) {
+-  const { value, flood, people, cores, busy, expired, leftAtOnce } = result;
+   const whole = minutes === LOAD_MINUTES;
++  if (result.quiet) return judgeQuiet(result, whole);
++  const { value, also, flood, people, awake, expired, leftAtOnce } = result;
+   const failed = sum(people.failed);
++  const ratios = judgeRatios(result);
+   const over = (n, limit) => !(n <= limit);
+   const under = (n, limit) => !(n >= limit);
+   const missed = missedOf([
+     (under(value.perSecond, LEAST.perSecond) || under(value.seconds, minutes * 60)) &&
+       `(e) the rate, ${value.perSecond.toFixed(1)} a second for ${value.seconds.toFixed(0)} s`,
+-    (flood.passed !== value.sent || flood.suspect > 0) && '(e) not every sending let through',
+-    value.marks !== value.sent && '(e) not every sending left its mark',
++    (flood.passed !== flood.sent || flood.suspect > 0) && '(e) not every sending let through',
++    (value.marks !== value.sent || flood.marks !== flood.sent) &&
++      '(e) not every sending left its mark',
+     under(value.sites, LEAST.sites) && '(e) the sites',
+     whole && under(value.addresses, LEAST.addresses) && '(e) the addresses',
+     failed > 0 && '(e) sign-ins failed',
+     whole && under(value.signIns, LEAST.signIns) && '(e) the number of sign-ins',
+-    whole && over(value.askRatio, MOST.ratio) && '(e) a code asked for',
+-    whole && over(value.enterRatio, MOST.ratio) && '(e) a code entered',
++    ...(whole ? ratios.over : []),
+     over(value.authRows, MOST.authRows) && '(e) rows in auth.verification',
+     over(value.expiredLeft, MOST.expiredLeft) && '(e) expired rows left',
+   ]);
+-  const { askMs, enterMs } = value;
+-  const ratios = `code asked for ${value.askRatio.toFixed(3)}, code entered ${value.enterRatio.toFixed(3)}`;
+-  const note = whole ? `at most ${MOST.ratio}` : 'not gated in a trial';
++  // The load of a turn that comes when the turn is over is counted as no load.
++  const strayed = flood.strayed > (flood.sent - value.sent) / 100;
++  const note = whole
++    ? `at most ${MOST.ratio}, 95 % interval at most ${MOST.reach} to either side`
++    : 'not gated in a trial';
+   return {
+     value: { load: value },
+     words: [
+-      `(e) sign-in under load over without: ${ratios}; ${value.perSecond.toFixed(1)} sendings a second, ${value.authRows} rows in auth.verification, ${value.expiredLeft} expired rows left`,
++      `(e) sign-in under load over without: ${ratios.words}; ${value.perSecond.toFixed(1)} sendings a second, ${value.authRows} rows in auth.verification, ${value.expiredLeft} expired rows left`,
+     ],
++    unsure: whole
++      ? [
++          ...ratios.unsure,
++          ...missedOf([
++            strayed && '(e) the load of the turns',
++            // Asleep without load and awake under it, the machine hides what the load costs.
++            !awake && '(e) the cores were not kept awake',
++          ]),
++        ]
++      : [],
+     missed,
+     detail: [
+-      `(e) ${value.sent} sendings in ${value.seconds.toFixed(1)} s, ${value.perSecond.toFixed(1)} a second (at least ${LEAST.perSecond}), from ${value.addresses} addresses to ${value.sites} sites, let through ${flood.passed}, marks ${value.marks}, no answer of the table in time ${flood.unavailable}, latest ${ms(flood.latestMs)}, the door's 95th percentile ${ms(flood.doorP95)}`,
+-      `95th percentile of the sign-in under load over without (${note}): code asked for ${value.askRatio} (${ms(askMs.load)} over ${ms(askMs.quiet)}), code entered ${value.enterRatio} (${ms(enterMs.load)} over ${ms(enterMs.quiet)}); the second stretch without load over the first ${value.quietRatio.toFixed(3)}; sign-ins in each state at least ${value.signIns}${failed > 0 ? `, failed: ${listed(people.failed)}` : ''}`,
++      `(e) ${value.sent} sendings unbroken in ${value.seconds.toFixed(1)} s, ${value.perSecond.toFixed(1)} a second (at least ${LEAST.perSecond}), from ${value.addresses} addresses to ${value.sites} sites, marks ${value.marks}; with those of the turns ${flood.sent}, let through ${flood.passed}, marks ${flood.marks}, no answer of the table in time ${flood.unavailable}, latest ${ms(flood.latestMs)}, outside their turn ${flood.strayed}, in the turns without load ${flood.spare} that asked no table, the door's 95th percentile ${ms(flood.doorP95)}`,
++      `95th percentile of the sign-in under load over without, in turns (${note}): ${ratios.detail}; without load the second half of the turns over the first ${value.quietRatio.toFixed(3)}; sign-ins in each state at least ${value.signIns}, ${also.groups} groups of turns${failed > 0 ? `, failed: ${listed(people.failed)}` : ''}; ${ratios.long}`,
+       `rows of the door in auth.verification ${value.authRows} (0); ${expired} rows expired by moving the clock 25 hours, left after the first run of door-clean ${leftAtOnce}, after two minutes ${value.expiredLeft} (under 1000)`,
+-      cores
+-        ? `cores: API ${cores.api}, the people who sign in ${cores.people}, load and door ${cores.door}, database free`
+-        : 'cores: not kept apart, no taskset or too few',
+-      `busy by core before, under and after the load: ${percent(busy.before)}, ${percent(busy.load)}, ${percent(busy.after)}`,
++      ...placesOf(result),
+     ],
+   };
+ }
+ 
+-/** The verdict on the parts that ran, in the order of the design. */
++/** The verdict on the parts that ran, in the order of the design; see the head of this file. */
+ export function judge({ hour, double, load }, { plan, rule, minutes, seconds, loadBefore } = {}) {
+   const parts = missedOf([
+     hour && judgeHour(hour, plan, rule),
+@@ -182,10 +263,12 @@ export function judge({ hour, double, load }, { plan, rule, minutes, seconds, lo
+     load && judgeLoad(load, minutes),
+   ]);
+   const missed = parts.flatMap((part) => part.missed);
++  const unsure = parts.flatMap((part) => part.unsure ?? []);
+   return {
+-    value: Object.assign({}, ...parts.map((part) => part.value)),
+-    pass: parts.length > 0 && missed.length === 0,
++    value: unsure.length > 0 ? null : Object.assign({}, ...parts.map((part) => part.value)),
++    pass: parts.length > 0 && missed.length === 0 && unsure.length === 0,
+     detail: [
++      ...(unsure.length > 0 ? [`not measured: ${unsure.join(', ')}`] : []),
+       ...(missed.length > 0 ? [`missed: ${missed.join(', ')}`] : []),
+       ...parts.flatMap((part) => part.detail),
+       `${seconds} s, load of the machine before the start ${loadBefore}`,
+diff --git a/tools/kpi/sites/kws9-load-plan.mjs b/tools/kpi/sites/kws9-load-plan.mjs
+index c9cd98e0f..46e4feea3 100644
+--- a/tools/kpi/sites/kws9-load-plan.mjs
++++ b/tools/kpi/sites/kws9-load-plan.mjs
+@@ -1,56 +1,110 @@
+-// KWS9 (./kws9.mjs), part (e), the pure part: how much is sent and signed in and when, which core
+-// each process gets, and what the times say. Nothing here reads a clock or a database.
++// KWS9 (./kws9.mjs), part (e), the pure part: how much is sent and signed in and when, and which
++// core each process gets. What the times of the sign-ins say is ./kws9-ratio.mjs. Nothing here
++// reads a clock or a database.
++import { randomOf, SEED } from './kws9-plan.mjs';
+ 
+-/** The load of the measurement in minutes; a shorter one is a trial. */
++/** The unbroken load of the measurement in minutes; a shorter one is a trial. */
+ export const LOAD_MINUTES = 10;
+ /** Asked for, so that the mean of a whole run is not a hair under `PER_SECOND`: 122,000 in 600 s. */
+ const SENDINGS_PER_MINUTE = 12_200;
+ /** What the design asks of a run, each at least. */
+ export const LEAST = { perSecond: 200, addresses: 100_000, sites: 100, signIns: 3_000 };
+-export const MOST = { ratio: 1.05, authRows: 0, expiredLeft: 999 };
+-const SIGN_INS_PER_SECOND = 6;
++/** `reach`: how far the interval of a ratio may go to either side of it (./kws9-ratio.mjs). */
++export const MOST = { ratio: 1.05, reach: 0.03, authRows: 0, expiredLeft: 999 };
++const SIGN_INS_PER_SECOND = 24;
++/** How long the door is loaded, or left alone, in turn; of these times a sign-in's start counts. */
++export const TURN_SECONDS = 1.5;
++/** The first of each turn is not counted: what the turn before began has ended by then. */
++export const TURN_SETTLE = 0.25;
++/** Pairs of turns, one with the load and one without, for each minute of the unbroken load. */
++const PAIRS_PER_MINUTE = 64;
++/** Without a sending before and after the unbroken load, to count what it left in the table. */
++const GAP_SECONDS = 5;
+ /**
+  * The limits of the load's door. No sending passes on trust (`proofAfter`), so each needs its sum;
+  * a site stays under its number, so each is counted there too: the most the door ever writes.
+  */
+ export const LOAD_RULE = {
+   perAddress: { window: 3600, max: 20 },
+-  perSite: { window: 3600, max: 2000 },
++  perSite: { window: 3600, max: 5000 },
+   proofAfter: 0,
+   usedBy: 'door',
+ };
+ 
++/** `n` times whether the turn with the load comes first: drawn, so that nothing keeps its beat. */
++function drawn(n) {
++  const random = randomOf(SEED);
++  return Array.from({ length: n }, () => random() < 0.5);
++}
++
+ /**
+- * The sizes and the stretches of a run with a load of `minutes`. The stretches, in seconds from the
+- * first sign-in: `warm` (none counts: a process that just started is slow), `before`, `load`,
+- * `after`. The first `settle` seconds of each of the three are not counted.
++ * The sizes and the stretches of a run whose unbroken load lasts `minutes`, in seconds from the
++ * first sign-in: `warm` (none counts: a process that just started is slow); half of the turns; the
++ * unbroken load, `long`; the other half. The turns are what the ratios are made of: the speed of
++ * this machine wanders by a third within seconds, and only what is measured in the same seconds
++ * can be compared. Each turn is `{ pair, load, from, to }`. In a turn without load the door does
++ * its own work all the same and asks no table (./kws9-flood.ts).
+  */
+ export function loadPlan(minutes = LOAD_MINUTES) {
+-  const load = minutes * 60;
+-  const quiet = Math.max(30, load / 2);
+-  const warm = Math.max(20, quiet / 5);
+-  const seconds = warm + quiet + load + quiet;
+-  const sendings = minutes * SENDINGS_PER_MINUTE;
++  const warm = 60;
++  const turns = [];
++  let at = warm;
++  const addTurns = (firsts) => {
++    for (const loadFirst of firsts) {
++      const pair = turns.length / 2;
++      for (const load of [loadFirst, !loadFirst]) {
++        turns.push({ pair, load, from: at, to: at + TURN_SECONDS });
++        at += TURN_SECONDS;
++      }
++    }
++  };
++  const order = drawn(minutes * PAIRS_PER_MINUTE);
++  addTurns(order.slice(0, order.length / 2));
++  const long = { load: true, from: at + GAP_SECONDS, to: at + GAP_SECONDS + minutes * 60 };
++  at = long.to + GAP_SECONDS;
++  addTurns(order.slice(order.length / 2));
+   return {
+     minutes,
+     whole: minutes === LOAD_MINUTES,
+-    settle: Math.min(30, quiet / 10),
+-    seconds,
+-    stretches: {
+-      before: [warm, warm + quiet],
+-      load: [warm + quiet, warm + quiet + load],
+-      after: [warm + quiet + load, seconds],
+-    },
+-    loadSeconds: load,
+-    sendings,
+-    addresses: Math.min(LEAST.addresses, sendings),
++    seconds: at,
++    warm,
++    long,
++    turns,
++    gap: GAP_SECONDS,
++    settle: TURN_SETTLE,
++    /** Of the unbroken load the first seconds are not counted either. */
++    longSettle: Math.min(30, minutes * 6),
++    perSecond: SENDINGS_PER_MINUTE / 60,
++    /** Of the unbroken load, and of all there is. */
++    longSendings: minutes * SENDINGS_PER_MINUTE,
++    sendings: Math.round((minutes + (order.length * TURN_SECONDS) / 60) * SENDINGS_PER_MINUTE),
++    addresses: LEAST.addresses,
+     sites: LEAST.sites,
+     /** Each by a person of their own: a second sign-in of the same one is another piece of work. */
+-    signIns: Math.round(seconds * SIGN_INS_PER_SECOND),
++    signIns: Math.round(at * SIGN_INS_PER_SECOND),
+     signInsPerSecond: SIGN_INS_PER_SECOND,
+   };
+ }
+ 
++/**
++ * All sendings in the order they are due: `due` in milliseconds from the first sign-in, `load`
++ * whether it reaches the table, `long` whether it is of the unbroken load, and `line`, whose body
++ * it has: each of the load its own, the others one of those again.
++ */
++export function sendingsOf(plan) {
++  const { turns, long, perSecond, sendings } = plan;
++  const next = { load: 0, spare: 0 };
++  return [...turns, long]
++    .sort((a, b) => a.from - b.from)
++    .flatMap((stretch) =>
++      Array.from({ length: Math.round((stretch.to - stretch.from) * perSecond) }, (_, i) => {
++        const line = stretch.load ? next.load++ : next.spare++ % sendings;
++        const due = (stretch.from + i / perSecond) * 1000;
++        return { due, load: stretch.load, long: stretch === long, line };
++      }),
++    );
++}
++
+ /** Who sends the sending `i`, and to which of the sites: an address always comes to the same one. */
+ export const senderAt = (plan, i) => {
+   const n = i % plan.addresses;
+@@ -59,42 +113,15 @@ export const senderAt = (plan, i) => {
+ /** The mail address of the person `n`. */
+ export const mailOf = (n) => `p${n}@kws9.test`;
+ /** The address the person `n` signs in from: nobody else's, and none of the load. */
+-export const homeOf = (n) => `30.0.${n >> 8}.${n & 255}`;
++export const homeOf = (n) => `30.${n >> 16}.${(n >> 8) & 255}.${n & 255}`;
+ 
+ /**
+  * The cores of each process on a machine with `count` of them, as `taskset -c` takes them, or null
+- * where there are too few to keep them apart. The database is on none of its own.
++ * where there are too few to keep them apart. The API has a second one, which it shares with the
++ * people: on one alone the collector of its memory takes the time of the request it serves. The
++ * database is on none of its own.
+  */
+ export function coresFor(count) {
+   if (count < 3) return null;
+-  return { api: '0', people: '1', door: count === 3 ? '2' : `2-${count - 1}` };
+-}
+-
+-/** The nearest-rank 95th percentile, as it was measured. */
+-export function p95(values) {
+-  if (values.length === 0) return Number.NaN;
+-  return values.toSorted((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1];
+-}
+-
+-/**
+- * What the sign-ins say, each `{ at, ask, enter }`: when it was due in seconds from the first, and
+- * how long the two requests took in milliseconds. The ratios are exact.
+- */
+-export function signInTimes(plan, signIns) {
+-  const within = ([from, to]) => signIns.filter(({ at }) => at >= from + plan.settle && at < to);
+-  const { before, load, after } = plan.stretches;
+-  const [first, loaded, second] = [within(before), within(load), within(after)];
+-  const quiet = [...first, ...second];
+-  const p = (list, what) => p95(list.map((one) => one[what]));
+-  const of = (what) => ({ quiet: p(quiet, what), load: p(loaded, what) });
+-  const ratio = (over, under, what) => p(over, what) / p(under, what);
+-  return {
+-    signIns: Math.min(quiet.length, loaded.length),
+-    askMs: of('ask'),
+-    enterMs: of('enter'),
+-    askRatio: ratio(loaded, quiet, 'ask'),
+-    enterRatio: ratio(loaded, quiet, 'enter'),
+-    // How much this machine wanders by itself: the request that wandered more.
+-    quietRatio: Math.max(ratio(second, first, 'ask'), ratio(second, first, 'enter')),
+-  };
++  return { api: '0-1', people: '1', door: { 3: '2', 4: '3' }[count] ?? `3-${count - 1}` };
+ }
+diff --git a/tools/kpi/sites/kws9-load.ts b/tools/kpi/sites/kws9-load.ts
+index 2aa24034a..93bc6e381 100644
+--- a/tools/kpi/sites/kws9-load.ts
++++ b/tools/kpi/sites/kws9-load.ts
+@@ -1,18 +1,25 @@
+ // KWS9 (./kws9.mjs), part (e): what a flood that reaches the door's table does to the sign-in.
+-// `node --import tsx tools/kpi/sites/kws9-load.ts <json>` with `{ run, minutes }`, its environment
+-// pointed at the measurement's own database; prints `KWS9_LOAD <json>`. In this order:
++// `node --import tsx tools/kpi/sites/kws9-load.ts <json>` with `{ run, minutes, quiet }`, its
++// environment pointed at the measurement's own database; prints `KWS9_LOAD <json>`. In this order:
+ //
+ //  1. a workspace with the people who will sign in, and the bodies of all sendings
+ //     (./kws9-tickets.ts);
+ //  2. the client API, the door with its load (./kws9-flood.ts) and the people (./kws9-signins.mjs),
+ //     each a process of its own and on cores of its own where the machine has them: on the host the
+-//     sites are a project of their own and share only the database with the sign-in;
+-//  3. sign-ins from the first second to the last: without load, under load, without load;
++//     sites are a project of their own and share only the database with the sign-in; every core is
++//     kept awake from here on (./kws9-awake.mjs), and what the seeding left is written away;
++//  3. sign-ins from the first second to the last, and beside them the load by the plan
++//     (./kws9-load-plan.mjs): in turns with no load, then unbroken, then in turns again;
++//     without load the door still works, but asks no table (./kws9-flood.ts);
+ //  4. the rows counted, the clock 25 hours on (every end in the table 25 hours back), and the
+ //     cron's own job at once and after a minute; after two minutes what is still there is counted.
++//
++// `quiet`: a trial of the measurement itself. Nothing reaches the table, both states are the same.
++//
++// Every sign-in's times stay in `.tmp/kws9-signins.json` until the next run.
+ import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+ import { once } from 'node:events';
+-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
++import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+ import type { AddressInfo } from 'node:net';
+ import { createServer } from 'node:net';
+ import { availableParallelism } from 'node:os';
+@@ -24,10 +31,12 @@ import { CRON_BUDGET_MS } from '../../../packages/server/src/routes/cron.ts';
+ import { DOOR_CLEAN_JOB } from '../../../packages/server/src/sites/door/clean-job.ts';
+ import type { DoorRule, SiteRef } from '../../../packages/server/src/sites/door/index.ts';
+ import { seedTenant } from '../../../packages/server/src/testing.ts';
++import { psql } from '../../db/lib.mjs';
+ import { hostRequest, sleep } from '../../rehearse/lib.mjs';
+ import { repoRoot } from '../lib.mjs';
+ import type { FloodResult } from './kws9-flood.ts';
+-import { coresFor, LOAD_RULE, loadPlan, mailOf, p95, signInTimes } from './kws9-load-plan.mjs';
++import { coresFor, LOAD_RULE, loadPlan, mailOf } from './kws9-load-plan.mjs';
++import { p95, signInTimes } from './kws9-ratio.mjs';
+ import { running } from './lib.mjs';
+ 
+ interface People {
+@@ -36,17 +45,18 @@ interface People {
+   latestMs: number;
+ }
+ 
+-const { run, minutes } = JSON.parse(process.argv[2] ?? '{}') as { run: string; minutes: number };
++const { run, minutes, quiet } = JSON.parse(process.argv[2] ?? '{}') as {
++  run: string;
++  minutes: number;
++  quiet: boolean;
++};
+ const plan = loadPlan(minutes);
+ const started = Date.now();
+ const say = (line: string) =>
+   console.log(`(e) ${line} (${((Date.now() - started) / 1000).toFixed(0)} s)`);
+ const TSX = ['--import', 'tsx'];
+ 
+-const pinned = spawnSync('taskset', ['-c', '0', 'true']).status === 0;
+-const cores = pinned ? coresFor(availableParallelism()) : null;
+-
+-/** The busy share of each core since `before`, in percent. */
++/** The busy share of each core since `before`, in percent; what keeps it awake is not work. */
+ function busySince(before: number[][] | null): { now: number[][]; busy: number[] } {
+   const now = readFileSync('/proc/stat', 'utf8')
+     .split('\n')
+@@ -54,7 +64,8 @@ function busySince(before: number[][] | null): { now: number[][]; busy: number[]
+     .map((line) => {
+       const times = line.split(/\s+/).slice(1).map(Number);
+       const all = times.slice(0, 8).reduce((sum, n) => sum + n, 0);
+-      return [all, (times[3] ?? 0) + (times[4] ?? 0)];
++      // Idle, waiting for a disk, and nice.
++      return [all, (times[3] ?? 0) + (times[4] ?? 0) + (times[1] ?? 0)];
+     });
+   const busy = now.map(([all = 0, idle = 0], core) => {
+     const [allThen = 0, idleThen = 0] = before?.[core] ?? [];
+@@ -73,7 +84,7 @@ const USED = `platform.door_marks where key ~ '^[0-9a-f]{8}-[0-9a-f]{4}-'`;
+ const EXPIRED = 'platform.door_marks where expires_at <= now()';
+ /** What the sign-in itself keeps there: its codes, and its counters by address and by mail. */
+ const NOT_OF_THE_SIGN_IN = `auth.verification
+-  where identifier not like '%@kws9.test' and identifier !~ '^rate-limit:30[.]0[.][0-9.]+[|]/'`;
++  where identifier not like '%@kws9.test' and identifier !~ '^rate-limit:30[.][0-9.]+[|]/'`;
+ 
+ async function seedPeople(): Promise<{ tenantId: string; host: string }> {
+   const owner = 'owner@kws9.test';
+@@ -94,9 +105,18 @@ async function seedPeople(): Promise<{ tenantId: string; host: string }> {
+      select id, $1::uuid, user_id, 'member', now() from unnest($2::uuid[], $3::uuid[]) as m (id, user_id)`,
+     [tenantId, emails.map(() => newId()), ids],
+   );
++  // What the seeding left to be tidied up is done now, and not in the middle of the measurement.
++  for (const table of ['auth."user"', 'auth.member']) await platform(`vacuum analyze ${table}`);
+   return { tenantId, host };
+ }
+ 
++/** Whether a command that only tries whether there is one ends well. */
++const has = (command: string, ...args: string[]) => spawnSync(command, args).status === 0;
++
++const pinned = has('taskset', '-c', '0', 'true');
++const cores = pinned ? coresFor(availableParallelism()) : null;
++const canWake = pinned && has('chrt', '--idle', '0', 'nice', '-n', '19', 'true');
++
+ async function freePort(): Promise<number> {
+   const server = createServer().listen(0, '127.0.0.1');
+   await once(server, 'listening');
+@@ -113,12 +133,16 @@ await running(async (defer: (end: () => unknown) => void) => {
+   defer(() => rmSync(folder, { recursive: true, force: true }));
+ 
+   /** A process on `core`, ended with this one; `failed` rejects when it ends badly. */
+-  const start = (args: string[], core?: string, env = process.env) => {
+-    const command =
+-      core === undefined ? [process.execPath] : ['taskset', '-c', core, process.execPath];
++  const start = (args: string[], core?: string, env = process.env, behind = false) => {
++    const command = [
++      ...(behind ? ['chrt', '--idle', '0', 'nice', '-n', '19'] : []),
++      ...(core === undefined ? [] : ['taskset', '-c', core]),
++      process.execPath,
++    ];
+     const child = spawn(command[0] as string, [...command.slice(1), ...args], {
+       cwd: repoRoot,
+       env,
++      detached: behind,
+       stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+     });
+     const over = once(child, 'exit') as Promise<[number | null, string | null]>;
+@@ -155,8 +179,8 @@ await running(async (defer: (end: () => unknown) => void) => {
+     STRIPE_SECRET_KEY: '',
+     MIN_CLIENT_BUILD: '',
+   });
+-  const people = await seedPeople();
+-  const host = `${people.host}:${port}`;
++  const workspace = await seedPeople();
++  const host = `${workspace.host}:${port}`;
+   const rule: DoorRule = { ...LOAD_RULE, usedBy: 'door', name: `kws9-load-${run}` };
+   const sites: SiteRef[] = Array.from({ length: plan.sites }, (_, i) => ({
+     tenantId: newId(),
+@@ -164,7 +188,7 @@ await running(async (defer: (end: () => unknown) => void) => {
+     host: `s${i}.kws9.test`,
+   }));
+   const file = join(folder, 'sendings');
+-  const order = { file, minutes, sites, rule };
++  const order = { file, minutes, sites, rule, quiet };
+   const holds = Math.ceil(plan.seconds) + 3600;
+   await start([...TSX, 'tools/kpi/sites/kws9-tickets.ts', JSON.stringify({ ...order, holds })])
+     .failed;
+@@ -193,36 +217,62 @@ await running(async (defer: (end: () => unknown) => void) => {
+     cores?.people,
+   );
+   await Promise.all([answerOf(flood), answerOf(signing)]);
++  for (let core = 0; canWake && core < availableParallelism(); core += 1) {
++    start(['tools/kpi/sites/kws9-awake.mjs'], String(core), process.env, true);
++  }
++  // As the superuser: nobody else may.
++  psql('checkpoint');
+   const usedBefore = await countOf(USED);
+ 
+   const zero = Date.now() + 1_000;
+-  const { before, load, after } = plan.stretches as Record<string, [number, number]>;
+   const answers = Promise.all([
+     answerOf<{ result: FloodResult }>(flood),
+     answerOf<{ result: People }>(signing),
+   ]);
+   answers.catch(() => {});
+   signing.child.send({ start: zero });
+-  flood.child.send({ start: zero + (load?.[0] ?? 0) * 1000 });
+-  const until = (seconds: number) => sleep(Math.max(0, zero + seconds * 1000 - Date.now()));
++  flood.child.send({ start: zero });
++  /** Waits for that second; a process that breaks ends the run now, and not when its time is over. */
++  const until = (seconds: number) => {
++    const reached = sleep(Math.max(0, zero + seconds * 1000 - Date.now()));
++    return Promise.race([reached, answers.then(() => reached)]);
++  };
+   const busy: Record<string, number[]> = {};
+-  for (const [name, [from, to]] of Object.entries({ before, load, after }) as [
+-    string,
+-    [number, number],
+-  ][]) {
+-    // A process that breaks ends the run now, and not when its stretch is over.
+-    await Promise.race([until(from + plan.settle), answers.then(() => until(from + plan.settle))]);
++  const { warm, long, gap } = plan;
++  let longMarks = 0;
++  for (const [name, from, to] of [
++    ['before', warm, long.from - gap],
++    ['load', long.from, long.to],
++    ['after', long.to + gap, plan.seconds],
++  ] as [string, number, number][]) {
++    await until(from);
+     const then = busySince(null).now;
+-    await Promise.race([until(to), answers.then(() => until(to))]);
++    await until(to);
+     busy[name] = busySince(then).busy;
++    // In the seconds without a sending on both sides of the unbroken load.
++    if (name !== 'after') {
++      await sleep(1_000);
++      longMarks = (await countOf(USED)) - longMarks;
++    }
+     say(`${name}: over`);
+   }
+   const [{ result: sent }, { result: signed }] = await answers;
++  const { value: times, also } = signInTimes(plan, signed.signIns);
++  writeFileSync(
++    join(repoRoot, '.tmp', 'kws9-signins.json'),
++    JSON.stringify({ minutes, quiet, value: times, also, signIns: signed.signIns }),
++  );
++  const people = { failed: signed.failed, latestMs: signed.latestMs };
+   if (Object.keys(sent.refused).length > 0) {
+     throw new Error(
+       `the door refused of ${sent.sent} sendings ${JSON.stringify(sent.refused)}: the tickets or sums made are not real`,
+     );
+   }
++  if (quiet) {
++    const result = { quiet, value: times, also, people, cores, awake: canWake, busy };
++    console.log(`KWS9_LOAD ${JSON.stringify(result)}`);
++    return;
++  }
+   const authRows = await countOf(NOT_OF_THE_SIGN_IN);
+   const marks = (await countOf(USED)) - usedBefore;
+ 
+@@ -235,7 +285,7 @@ await running(async (defer: (end: () => unknown) => void) => {
+   const clean = async (): Promise<void> => {
+     const began = Date.now();
+     const remainingMs = () => Math.max(0, CRON_BUDGET_MS - (Date.now() - began));
+-    await job.run(people.tenantId, { remainingMs, expired: () => remainingMs() === 0 });
++    await job.run(workspace.tenantId, { remainingMs, expired: () => remainingMs() === 0 });
+   };
+   await clean();
+   const leftAtOnce = await countOf(EXPIRED);
+@@ -245,24 +295,21 @@ await running(async (defer: (end: () => unknown) => void) => {
+   const expiredLeft = await countOf(EXPIRED);
+   say('cleaned');
+ 
+-  const { signIns, ...times } = signInTimes(plan, signed.signIns);
+-  const { doorMs, seconds, addresses, sites: sitesMet, ...flooded } = sent;
++  const { doorMs, long: unbroken, ...flooded } = sent;
+   const result = {
+     value: {
+-      seconds,
+-      sent: sent.sent,
+-      perSecond: sent.sent / seconds,
+-      addresses,
+-      sites: sitesMet,
+-      marks,
+-      signIns,
++      ...unbroken,
++      perSecond: unbroken.sent / unbroken.seconds,
++      marks: longMarks,
+       ...times,
+       authRows,
+       expiredLeft,
+     },
+-    flood: { ...flooded, doorP95: p95(doorMs) },
+-    people: { failed: signed.failed, latestMs: signed.latestMs },
++    also,
++    flood: { ...flooded, marks, doorP95: p95(doorMs) },
++    people,
+     cores,
++    awake: canWake,
+     busy,
+     expired,
+     leftAtOnce,
+diff --git a/tools/kpi/sites/kws9-ratio.mjs b/tools/kpi/sites/kws9-ratio.mjs
+new file mode 100644
+index 000000000..868f14141
+--- /dev/null
++++ b/tools/kpi/sites/kws9-ratio.mjs
+@@ -0,0 +1,108 @@
++// KWS9 (./kws9.mjs), part (e): what the times of the sign-ins say. Pure.
++//
++// The two ratios are the 95th percentile of all sign-ins counted under the load over that of all
++// counted without it, of the turns (./kws9-load-plan.mjs), each request for itself, exact: no slow
++// one is left out. How sure a ratio is comes from the same run: `ROUNDS` times as many groups of
++// neighbouring turns are drawn from those there were, the same one more than once, and the ratio
++// is worked out again; between the 2.5th and the 97.5th percentile of these lies its interval. A
++// group is 30 seconds long, the time in which one spell of a slow machine is over.
++import { randomOf, SEED } from './kws9-plan.mjs';
++
++const REQUESTS = ['ask', 'enter'];
++const PAIRS_PER_GROUP = 10;
++const ROUNDS = 2_000;
++const SHARE = 0.95;
++
++const rankOf = (count, share = SHARE) => Math.max(1, Math.ceil(count * share));
++
++/** The nearest-rank 95th percentile, as it was measured. */
++export function p95(values) {
++  if (values.length === 0) return Number.NaN;
++  return values.toSorted((a, b) => a - b)[rankOf(values.length) - 1];
++}
++
++/**
++ * The 95th percentile of `list`, `{ ms, group }` from the slowest to the fastest, when the group
++ * `g`, with its `sizes[g]` values, was drawn `times[g]` times.
++ */
++function drawnP95(list, sizes, times) {
++  const count = sizes.reduce((sum, size, g) => sum + size * times[g], 0);
++  if (count === 0) return Number.NaN;
++  // Nearest rank from below, counted from above: so many are not under it.
++  let left = count - rankOf(count) + 1;
++  for (const { ms, group } of list) {
++    left -= times[group];
++    if (left <= 0) return ms;
++  }
++  return Number.NaN;
++}
++
++/**
++ * The 95 % interval `[from, to]` of the ratio of two states, each a list of `{ ms, group }`, over
++ * the groups 0 to `groups` - 1. The same numbers give the same interval.
++ */
++export function intervalOf(loaded, quiet, groups) {
++  const random = randomOf(SEED);
++  const states = [loaded, quiet].map((values) => {
++    const sizes = Array(groups).fill(0);
++    for (const { group } of values) sizes[group] += 1;
++    return { list: values.toSorted((a, b) => b.ms - a.ms), sizes };
++  });
++  const ratios = Array.from({ length: ROUNDS }, () => {
++    const times = Array(groups).fill(0);
++    for (let i = 0; i < groups; i += 1) times[Math.floor(random() * groups)] += 1;
++    const [over, under] = states.map(({ list, sizes }) => drawnP95(list, sizes, times));
++    return over / under;
++  }).sort((a, b) => a - b);
++  return [ratios[Math.floor(ROUNDS * 0.025)], ratios[Math.ceil(ROUNDS * 0.975) - 1]];
++}
++
++/** The counted sign-ins of the turns, in the order they came: `{ load, pair, ask, enter }`. */
++function countedOf(plan, signIns) {
++  const counted = [];
++  let i = 0;
++  for (const one of signIns.toSorted((a, b) => a.at - b.at)) {
++    while (i < plan.turns.length && one.at >= plan.turns[i].to) i += 1;
++    const turn = plan.turns[i];
++    if (turn === undefined) break;
++    if (one.at < turn.from + plan.settle) continue;
++    counted.push({ load: turn.load, pair: turn.pair, ask: one.ask, enter: one.enter });
++  }
++  return counted;
++}
++
++/**
++ * What the sign-ins say, each `{ at, ask, enter }`: when it was due in seconds from the first, and
++ * how long the two requests took in milliseconds. `value` are the numbers of the reading, `also`
++ * what is only said: the middle one, and the unbroken load over the turns without load, which are
++ * minutes away from it and tell no more than how much the machine wanders in between.
++ */
++export function signInTimes(plan, signIns) {
++  const counted = countedOf(plan, signIns);
++  const pairs = plan.turns.length / 2;
++  const groups = Math.ceil(pairs / PAIRS_PER_GROUP);
++  const loaded = counted.filter(({ load }) => load);
++  const quiet = counted.filter(({ load }) => !load);
++  const long = signIns.filter(
++    ({ at }) => at >= plan.long.from + plan.longSettle && at < plan.long.to,
++  );
++  const first = quiet.filter(({ pair }) => pair < pairs / 2);
++  const second = quiet.filter(({ pair }) => pair >= pairs / 2);
++  const p = (list, what) => p95(list.map((one) => one[what]));
++  const middle = (list, what) =>
++    list.map((one) => one[what]).sort((a, b) => a - b)[rankOf(list.length, 0.5) - 1];
++  const value = { signIns: Math.min(quiet.length, loaded.length) };
++  const also = { groups, middle: {}, long: {} };
++  for (const what of REQUESTS) {
++    const grouped = (list) =>
++      list.map((one) => ({ ms: one[what], group: Math.floor(one.pair / PAIRS_PER_GROUP) }));
++    value[`${what}Ms`] = { quiet: p(quiet, what), load: p(loaded, what) };
++    value[`${what}Ratio`] = p(loaded, what) / p(quiet, what);
++    value[`${what}Interval`] = intervalOf(grouped(loaded), grouped(quiet), groups);
++    also.middle[what] = middle(loaded, what) / middle(quiet, what);
++    also.long[what] = p(long, what) / p(quiet, what);
++  }
++  // How much this machine wanders by itself: the request that wandered more.
++  value.quietRatio = Math.max(...REQUESTS.map((what) => p(second, what) / p(first, what)));
++  return { value, also };
++}
+diff --git a/tools/kpi/sites/kws9-tickets.ts b/tools/kpi/sites/kws9-tickets.ts
+index b2f76e648..2962b3431 100644
+--- a/tools/kpi/sites/kws9-tickets.ts
++++ b/tools/kpi/sites/kws9-tickets.ts
+@@ -2,12 +2,13 @@
+ // each, every one with a ticket nobody used and a solved sum:
+ // `node --import tsx tools/kpi/sites/kws9-tickets.ts <json>` with `{ file, minutes, sites, rule, holds }`.
+ //
+-// Nobody solves 122,000 sums for that. The measurement holds the signing key: it makes each
++// Nobody solves 317,200 sums for that. The measurement holds the signing key: it makes each
+ // challenge itself, with the parameters of the door's own and a counter it chose, and so knows the
+ // solution after one derivation. That the real door lets every one of them through is the proof
+ // that they are real (./kws9-flood.ts).
+ import { once } from 'node:events';
+ import { createWriteStream } from 'node:fs';
++import { open } from 'node:fs/promises';
+ import { createRequire } from 'node:module';
+ import {
+   DOOR_FIELDS,
+@@ -93,4 +94,8 @@ for (let i = 0; i < plan.sendings; i += AT_ONCE) {
+ }
+ out.end();
+ await once(out, 'finish');
++// On the disk now, and not in the middle of the measurement.
++const written = await open(file);
++await written.sync();
++await written.close();
+ process.exit(0);
+diff --git a/tools/kpi/sites/kws9.mjs b/tools/kpi/sites/kws9.mjs
+index 01d14c72e..05bb1b464 100644
+--- a/tools/kpi/sites/kws9.mjs
++++ b/tools/kpi/sites/kws9.mjs
+@@ -2,9 +2,9 @@
+ // bothered, whether anything is done twice, and what a flood does to the sign-in
+ // (docs/design/part-45.md section 13; autobuild/SPEC.md "KPIs of this track").
+ //
+-//   node tools/kpi/sites.mjs --only KWS9 [--gate]                      the measurement, 30 minutes
++//   node tools/kpi/sites.mjs --only KWS9 [--gate]                      the measurement, 50 minutes
+ //     [--parts <letters>] [--load-minutes <n>] [--sendings <n>]        a trial, any of these
+-//     [--address-trust <n>] [--rule form]
++//     [--address-trust <n>] [--rule form] [--quiet]
+ //
+ // What `measure` answers and when it throws is the contract in the head of ../sites.mjs.
+ //
+@@ -17,8 +17,9 @@
+ //     the same time, then 500 by a program that solves from 10. One seed fixes who sends what and
+ //     when (./kws9-plan.mjs).
+ //  3. (d) A child (./kws9-double.ts) sends a ticket twice, five ways, to every endpoint there is.
+-//  4. (e) A child (./kws9-load.ts) keeps signing people in for 20 minutes, 10 of them while 200
+-//     sendings a second reach the door's table.
++//  4. (e) A child (./kws9-load.ts) keeps signing people in, 24 a second, for 43 minutes: for 32 of
++//     them 200 sendings a second reach the door's table in turns of 1.5 seconds, a turn with and a
++//     turn without, and for 10 in the middle without a pause.
+ //  5. What counts is what the database holds afterwards; of (e) also the time of the sign-ins.
+ //  6. The database is dropped, with everything in it.
+ //
+@@ -27,13 +28,17 @@
+ // lanes of their addresses let through, 20 each, the only thing that holds them; (d) nothing done
+ // or noted twice, nobody locked out; (e) at least 200 a second for ten minutes, and the 95th
+ // percentile of both requests of a sign-in at most 1.05 times that without load, no row of the door
+-// in `auth.verification`, under 1,000 expired rows two minutes after they expired. A run without
++// in `auth.verification`, under 1,000 expired rows two minutes after they expired. Both ratios come
++// from the turns with their 95 % interval (./kws9-ratio.mjs); one that reaches more than 0.03 to
++// either side makes the run no reading at all: it throws, whatever the ratio is. A run without
+ // Chromium is a miss, and so is one that cannot send 200 a second. The office behind a robot's
+ // address is reported.
+ //
+ // A trial answers `reading: null`, so the runner says its verdict and writes nothing. `--parts`:
+ // the letters of the parts, and `p` for the people alone, who come with (a), (b) and (c) anyway.
+ // `--load-minutes`: a shorter (e), of which the ratios and the number of sign-ins are only said.
++// `--quiet`: (e) without any load; both states are the same, so both ratios are to be 1, give or
++// take 0.03.
+ // `--sendings`: for (a) and (b), the rest of them shrinks with it. `--rule form`: the hour with the
+ // limits of TWS8's form (Q45.811) in place of the measurement's.
+ import { spawn } from 'node:child_process';
+@@ -52,16 +57,16 @@ export const DATABASE = 'erp_kws9_kpi';
+ const SENDINGS = 10_000;
+ /** Of each way in (d), for each endpoint. */
+ const DOUBLES = 500;
+-/** All commands of a run together; it takes about 30 minutes. */
+-const RUN_MAX_MS = 40 * 60_000;
++/** All commands of a run together; it takes under 50 minutes. */
++const RUN_MAX_MS = 55 * 60_000;
+ 
+ export const kpi = {
+   id: 'KWS9',
+   target:
+-    "(a) 0 of 10,000 stored; (b) at most 1 % of 10,000 stored as not suspect; people refused 0, suspect at most 1 % of 200, the same words stored twice 0; (c) and a program that solves: at most 20 stored from each address; people behind a robot's address reported; (d) the same ticket twice at every endpoint: 0 done or noted twice, 0 that never get through; (e) 200 valid sendings a second for ten minutes from 100,000 addresses to 100 sites: 95th percentile of a code asked for and of a code entered at most 1.05 times that without load, 0 rows in auth.verification, under 1,000 expired rows left after two minutes",
++    "(a) 0 of 10,000 stored; (b) at most 1 % of 10,000 stored as not suspect; people refused 0, suspect at most 1 % of 200, the same words stored twice 0; (c) and a program that solves: at most 20 stored from each address; people behind a robot's address reported; (d) the same ticket twice at every endpoint: 0 done or noted twice, 0 that never get through; (e) 200 valid sendings a second for ten minutes from 100,000 addresses to 100 sites: 95th percentile of a code asked for and of a code entered at most 1.05 times that without load, each with a 95 % interval of at most 0.03 to either side, 0 rows in auth.verification, under 1,000 expired rows left after two minutes",
+ };
+ 
+-const TRIAL = ['--parts', '--load-minutes', '--sendings', '--address-trust', '--rule'];
++const TRIAL = ['--parts', '--load-minutes', '--sendings', '--address-trust', '--rule', '--quiet'];
+ 
+ /** `small`: a run with other numbers than the measurement's, a trial. */
+ export function parseArgs(argv) {
+@@ -90,6 +95,7 @@ export function parseArgs(argv) {
+     parts,
+     loadMinutes: number('--load-minutes', LOAD_MINUTES, 1, LOAD_MINUTES),
+     sendings: number('--sendings', SENDINGS, 100, SENDINGS),
++    quiet: argv.includes('--quiet'),
+     // A rule without `addressTrust` stays without: it is not the same as one with its number.
+     limits:
+       rule.addressTrust === undefined && !argv.includes('--address-trust')
+@@ -123,11 +129,12 @@ export function childEnv(base = process.env, root = repoRoot) {
+ const drop = () => psql(`drop database if exists ${DATABASE} with (force)`);
+ 
+ /**
+- * One run at a time: it has one database and one child at a time. Throws on a wrong argument and
+- * when the measurement broke; the database is dropped either way.
++ * One run at a time: it has one database and one child at a time. Throws on a wrong argument, when
++ * the measurement broke, and when it did not measure (./kws9-judge.mjs); the database is dropped
++ * either way.
+  */
+ export async function measure({ argv, root = repoRoot }) {
+-  const { parts, loadMinutes: minutes, sendings, limits, small } = parseArgs(argv);
++  const { parts, loadMinutes: minutes, sendings, quiet, limits, small } = parseArgs(argv);
+   const loadBefore = loadavg()[0].toFixed(2);
+   const started = Date.now();
+   const end = started + RUN_MAX_MS;
+@@ -210,7 +217,7 @@ export async function measure({ argv, root = repoRoot }) {
+       measured.double = await answerOf('kws9-double.ts', { times: DOUBLES }, 'DOUBLE');
+     }
+     if (parts.includes('e')) {
+-      measured.load = await answerOf('kws9-load.ts', { run: id, minutes }, 'LOAD');
++      measured.load = await answerOf('kws9-load.ts', { run: id, minutes, quiet }, 'LOAD');
+     }
+     result = judge(measured, {
+       plan: planOf({ sendings, parts: robots }),
+@@ -232,5 +239,7 @@ export async function measure({ argv, root = repoRoot }) {
+     }
+     for (const name of SIGNALS) process.off(name, onSignal);
+   }
++  // What the runner makes of an error: said with its numbers, nothing recorded, exit 1.
++  if (result.value === null) throw new Error(result.detail);
+   return small ? { ...result, reading: null } : result;
+ }
+diff --git a/tools/kpi/test/kws9.test.ts b/tools/kpi/test/kws9.test.ts
+index c8a21c954..67a01c7f2 100644
+--- a/tools/kpi/test/kws9.test.ts
++++ b/tools/kpi/test/kws9.test.ts
+@@ -34,9 +34,8 @@ import {
+   LOAD_RULE,
+   loadPlan,
+   mailOf,
+-  p95,
+   senderAt,
+-  signInTimes,
++  sendingsOf,
+ } from '../sites/kws9-load-plan.mjs';
+ import {
+   countStored,
+@@ -45,9 +44,11 @@ import {
+   KWS9_RULE,
+   lastWords,
+   planOf,
++  randomOf,
+   STRAIGHT,
+   wordsOf,
+ } from '../sites/kws9-plan.mjs';
++import { intervalOf, p95, signInTimes } from '../sites/kws9-ratio.mjs';
+ import { runSites } from '../sites.mjs';
+ 
+ // No test here touches a database: a run that wants one finds that it does not answer. With
+@@ -133,6 +134,7 @@ function doubles(times = 500) {
+ /** What the child of (e) reports of a load of `minutes` when every target is just met. */
+ function loaded(minutes = 10) {
+   const sent = minutes * 12_000;
++  const all = sent * 2.5;
+   return {
+     value: {
+       seconds: minutes * 60,
+@@ -145,14 +147,21 @@ function loaded(minutes = 10) {
+       askMs: { quiet: 20, load: 21 },
+       enterMs: { quiet: 20, load: 21 },
+       askRatio: 1.05,
++      askInterval: [1.0201, 1.0799],
+       enterRatio: 1.05,
++      enterInterval: [1.0201, 1.0799],
+       quietRatio: 1.2,
+       authRows: 0,
+       expiredLeft: 999,
+     },
++    also: { groups: 60, middle: { ask: 1.01, enter: 1.02 }, long: { ask: 0.97, enter: 1.11 } },
+     flood: {
+-      passed: sent,
++      sent: all,
++      passed: all,
++      marks: all,
+       suspect: 0,
++      spare: 200,
++      strayed: (all - sent) / 100,
+       refused: {},
+       unavailable: 0,
+       latestMs: 12,
+@@ -160,17 +169,27 @@ function loaded(minutes = 10) {
+       cpuSeconds: 100,
+     },
+     people: { failed: {} as Record<string, number>, latestMs: 2 },
+-    cores: { api: '0', people: '1', door: '2-3' } as ReturnType<typeof coresFor>,
++    cores: { api: '0-1', people: '1', door: '3' } as ReturnType<typeof coresFor>,
++    awake: true,
+     busy: { before: [9, 1], load: [9, 1], after: [9, 1] },
+     expired: 320_000,
+     leftAtOnce: 999,
+   };
+ }
++/** What it reports of a run without any load: no door, no rows, and both states alike. */
++function quietly() {
++  const { value, also, people, cores, awake, busy } = loaded();
++  const { signIns, askMs, enterMs, quietRatio } = value;
++  const ratios = { askRatio: 1.029, enterRatio: 0.971 };
++  const intervals = { askInterval: [1.005, 1.055], enterInterval: [0.945, 0.995] };
++  const times = { signIns, askMs, enterMs, quietRatio, ...ratios, ...intervals };
++  return { quiet: true, value: times, also, people, cores, awake, busy };
++}
+ const context = { plan, rule: KWS9_RULE, minutes: 10, seconds: 1_700, loadBefore: '0.10' };
+ /** The verdict on the hour alone, on (d) alone and on (e) alone. */
+ const judgeHour = (hour: ReturnType<typeof result>) => judge({ hour }, context);
+ const judgeDouble = (double: ReturnType<typeof doubles>) => judge({ double }, context);
+-const judgeLoad = (load: ReturnType<typeof loaded>, minutes = 10) =>
++const judgeLoad = (load: ReturnType<typeof loaded> | ReturnType<typeof quietly>, minutes = 10) =>
+   judge({ load }, { ...context, minutes });
+ 
+ describe('the verdict', () => {
+@@ -188,7 +207,7 @@ describe('the verdict', () => {
+       load: loaded().value,
+     });
+     expect(reading).toBe(
+-      '(a) 0 stored; (b) 100 stored and not suspect; people refused 0, suspect 2, same words twice 0; (d) twice 0, never through 0; (e) sign-in under load over without: code asked for 1.050, code entered 1.050; 200.0 sendings a second, 0 rows in auth.verification, 999 expired rows left',
++      '(a) 0 stored; (b) 100 stored and not suspect; people refused 0, suspect 2, same words twice 0; (d) twice 0, never through 0; (e) sign-in under load over without: code asked for 1.050 (1.020 to 1.080), code entered 1.050 (1.020 to 1.080); 200.0 sendings a second, 0 rows in auth.verification, 999 expired rows left',
+     );
+     expect(detail).not.toContain('missed');
+     expect(detail).toContain('800 stored as suspect');
+@@ -196,7 +215,7 @@ describe('the verdict', () => {
+     expect(detail).toContain('100 sums, middle 50 ms, 95th percentile 95 ms');
+     expect(detail).toContain("office of 10 behind a robot's address: refused 4, suspect 3");
+     expect(detail).toContain('holds for this rule only, 400 an hour');
+-    expect(detail).toContain('cores: API 0, the people who sign in 1, load and door 2-3');
++    expect(detail).toContain('cores: API 0-1, the people who sign in 1, load and door 3');
+     expect(detail).toContain('load of the machine before the start 0.10');
+   });
+ 
+@@ -270,12 +289,12 @@ describe('the verdict', () => {
+     ['(e) not every sending let through', (l: Loaded) => (l.flood.passed -= 1)],
+     ['(e) not every sending let through', (l: Loaded) => (l.flood.suspect = 1)],
+     ['(e) not every sending left its mark', (l: Loaded) => (l.value.marks -= 1)],
++    ['(e) not every sending left its mark', (l: Loaded) => (l.flood.marks -= 1)],
+     ['(e) the sites', (l: Loaded) => (l.value.sites = 99)],
+     ['(e) the addresses', (l: Loaded) => (l.value.addresses = 99_999)],
+     ['(e) sign-ins failed', (l: Loaded) => (l.people.failed = { 'no code arrived': 1 })],
+     ['(e) the number of sign-ins', (l: Loaded) => (l.value.signIns = 2_999)],
+     ['(e) a code asked for', (l: Loaded) => (l.value.askRatio = 1.0500001)],
+-    ['(e) a code asked for', (l: Loaded) => (l.value.askRatio = Number.NaN)],
+     ['(e) a code entered', (l: Loaded) => (l.value.enterRatio = 1.0500001)],
+     ['(e) rows in auth.verification', (l: Loaded) => (l.value.authRows = 1)],
+     ['(e) expired rows left', (l: Loaded) => (l.value.expiredLeft = 1_000)],
+@@ -288,9 +307,57 @@ describe('the verdict', () => {
+     expect(detail.startsWith(`missed: ${name};`)).toBe(true);
+   });
+ 
++  // The three verdicts of (e), as docs/DECISIONS.md has them (TWS18S13a).
++  it('says met, missed, or not measured, and only the first is a pass', () => {
++    const verdict = (askRatio: number, askInterval: number[]) => {
++      const one = loaded();
++      Object.assign(one.value, { askRatio, askInterval });
++      const { value, pass, detail } = judgeLoad(one);
++      return { read: value !== null, pass, said: detail.split(';')[0] };
++    };
++    expect(verdict(1.05, [1.021, 1.079])).toMatchObject({ read: true, pass: true });
++    const missed = { read: true, pass: false, said: 'missed: (e) a code asked for' };
++    expect(verdict(1.051, [1.022, 1.08])).toEqual(missed);
++    // Even when the interval lies wholly on the good side, or the ratio wholly on the wrong one.
++    const reach = 'its interval reaches over 0.03';
++    const unsure = {
++      read: false,
++      pass: false,
++      said: `not measured: (e) a code asked for, ${reach}`,
++    };
++    expect(verdict(0.9, [0.86, 0.92])).toEqual(unsure);
++    expect(verdict(0.9, [0.88, 0.94])).toEqual(unsure);
++    expect(verdict(1.3, [1.2, 1.4])).toEqual(unsure);
++    expect(verdict(Number.NaN, [Number.NaN, Number.NaN])).toEqual(unsure);
++    const both = loaded();
++    Object.assign(both.value, { enterInterval: [1.0, 1.07] });
++    both.flood.strayed += 1;
++    expect(judgeLoad(both).detail.split(';')[0]).toBe(
++      `not measured: (e) a code entered, ${reach}, (e) the load of the turns`,
++    );
++    const asleep = { ...loaded(), awake: false };
++    expect(judgeLoad(asleep)).toMatchObject({ value: null, pass: false });
++    expect(judgeLoad(asleep).detail).toContain('not measured: (e) the cores were not kept awake;');
++    // It says what it read all the same.
++    expect(judgeLoad(both).detail).toContain('code entered 1.05 (interval 1.000 to 1.070; 21.0 ms');
++    expect(judgeLoad(both).detail).toContain('sign-ins in each state at least 3000, 60 groups');
++  });
++
++  it('of a run without any load asks for ratios of 1, give or take 0.03', () => {
++    expect(judgeLoad(quietly())).toMatchObject({ pass: true });
++    const off = quietly();
++    Object.assign(off.value, { enterRatio: 0.969, enterInterval: [0.945, 0.99] });
++    const { pass, detail } = judgeLoad(off);
++    expect(pass).toBe(false);
++    expect(detail.startsWith('missed: (e) a code entered, not 1 without a load;')).toBe(true);
++    const wide = quietly();
++    wide.value.askInterval = [0.99, 1.0601];
++    expect(judgeLoad(wide)).toMatchObject({ value: null, pass: false });
++  });
++
+   it('of a short load gates the rate and the rows, and only says the ratios', () => {
+     const short = loaded(1);
+-    Object.assign(short.value, { askRatio: 2, enterRatio: 2, signIns: 300 });
++    Object.assign(short.value, { askRatio: 2, enterRatio: 2, askInterval: [1, 3], signIns: 300 });
+     const { pass, detail } = judgeLoad(short, 1);
+     expect(pass).toBe(true);
+     expect(detail).toContain('(not gated in a trial): code asked for 2 ');
+@@ -306,19 +373,40 @@ describe('the verdict', () => {
+   });
+ });
+ 
++type Turn = { pair: number; load: boolean; from: number; to: number };
+ describe('the load', () => {
+-  it('is what the design asks: 20 minutes, a load of ten, a little over 200 a second', () => {
++  it('is what the design asks: ten minutes unbroken, a little over 200 a second', () => {
+     const all = loadPlan();
+-    expect(all).toMatchObject({ whole: true, loadSeconds: 600, settle: 30, sites: 100 });
+-    expect(all.sendings / all.loadSeconds).toBeGreaterThan(200);
+-    const { before, load, after } = all.stretches as Record<string, [number, number]>;
+-    expect([before, load, after].map(([from = 0, to = 0] = [0, 0]) => to - from)).toEqual([
+-      300, 600, 300,
+-    ]);
+-    const senders = Array.from({ length: all.sendings }, (_, i) => senderAt(all, i));
+-    expect(new Set(senders.map(({ address }) => address)).size).toBe(100_000);
+-    expect(new Set(senders.map(({ site }) => site)).size).toBe(100);
++    const { long } = all;
++    const turns = all.turns as Turn[];
++    expect(all).toMatchObject({ whole: true, sites: 100, longSendings: 122_000, longSettle: 30 });
++    expect(long.to - long.from).toBe(600);
++    type Sending = { due: number; load: boolean; long: boolean; line: number };
++    const both = sendingsOf(all) as Sending[];
++    const sendings = both.filter(({ load }) => load);
++    expect(sendings.length).toBe(all.sendings);
++    // In the order they are due, each with a body of its own, all in a stretch with load.
++    expect(both.every(({ due }, i) => i === 0 || due > (both[i - 1]?.due ?? 0))).toBe(true);
++    expect(sendings.every(({ line }, i) => line === i)).toBe(true);
++    const countIn = (list: Sending[], { from, to }: { from: number; to: number }) =>
++      list.filter(({ due }) => due >= from * 1000 && due < to * 1000).length;
++    const counts = [...turns.filter(({ load }) => load), long].map((one) => countIn(sendings, one));
++    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(sendings.length);
++    expect(new Set(counts)).toEqual(new Set([305, 122_000]));
++    // As many go to the door in a turn without load, with a body there is.
++    const spare = both.filter(({ load }) => !load);
++    expect(turns.filter(({ load }) => !load).every((one) => countIn(spare, one) === 305)).toBe(
++      true,
++    );
++    expect(spare.every(({ line }) => line < all.sendings)).toBe(true);
++    const unbroken = sendings.flatMap((one, i) =>
++      one.long ? [{ ...one, ...senderAt(all, i) }] : [],
++    );
++    expect(unbroken.length).toBe(122_000);
++    expect(new Set(unbroken.map(({ address }) => address)).size).toBe(100_000);
++    expect(new Set(unbroken.map(({ site }) => site)).size).toBe(100);
+     // No address and no site is over its limit, and nobody passes on trust.
++    const senders = sendings.map((_, i) => senderAt(all, i));
+     const each = Object.values(share(senders, ({ address }) => address));
+     expect(Math.max(...each)).toBeLessThanOrEqual(LOAD_RULE.perAddress.max);
+     const at = Object.values(share(senders, ({ site }) => site));
+@@ -328,43 +416,128 @@ describe('the load', () => {
+     for (const theirs of [homeOf, mailOf]) {
+       const people = Array.from({ length: all.signIns }, (_, i) => theirs(i));
+       expect(new Set(people).size).toBe(all.signIns);
++      expect(people.at(-1)).not.toMatch(/\.(25[6-9]|2[6-9]\d|[3-9]\d\d)(\.|$)/);
+     }
+   });
+ 
+-  it('shrinks with its minutes, the stretches without load to half of it or 30 seconds', () => {
+-    const lengths = (minutes: number) =>
+-      Object.values(loadPlan(minutes).stretches as Record<string, [number, number]>).map(
+-        ([from, to]) => to - from,
+-      );
+-    expect(lengths(1)).toEqual([30, 60, 30]);
+-    expect(lengths(4)).toEqual([120, 240, 120]);
+-    expect(loadPlan(1)).toMatchObject({ whole: false, settle: 3, sendings: 12_200 });
++  it('takes turns beside it, each pair with one of both, in an order without a beat', () => {
++    const { turns, long, warm, seconds, gap } = loadPlan() as unknown as Record<string, number> & {
++      turns: Turn[];
++      long: { from: number; to: number };
++    };
++    expect(turns.length).toBe(1_280);
++    expect(turns.every(({ from, to }) => to - from === 1.5)).toBe(true);
++    // One after the other, with the unbroken load in the middle.
++    const half = turns.length / 2;
++    expect(turns[0]?.from).toBe(warm);
++    expect((turns[half - 1]?.to ?? 0) + (gap ?? 0)).toBe(long.from);
++    expect(turns[half]?.from).toBe(long.to + (gap ?? 0));
++    expect(turns.at(-1)?.to).toBe(seconds);
++    const pairs = turns.filter((_, i) => i % 2 === 0).map((one, i) => [one, turns[2 * i + 1]]);
++    expect(pairs.every(([a, b], i) => a?.pair === i && b?.pair === i && a.load !== b.load)).toBe(
++      true,
++    );
++    const loadFirst = pairs.filter(([a]) => a?.load).length;
++    expect(loadFirst).toBeGreaterThan(270);
++    expect(loadFirst).toBeLessThan(370);
++    // The same at every start.
++    expect(loadPlan().turns).toEqual(turns);
+   });
+ 
+-  it('counts what was due after the first seconds of a stretch, and rounds nothing', () => {
+-    const all = loadPlan();
+-    const { before, load } = all.stretches as Record<string, [number, number]>;
+-    const quiet = before?.[0] ?? 0;
+-    const signIns = Array.from({ length: all.signIns }, (_, n) => {
+-      const at = n / all.signInsPerSecond;
+-      const under = at >= (load?.[0] ?? 0) && at < (load?.[1] ?? 0);
+-      const settling = at < quiet + 30 || (under && at < (load?.[0] ?? 0) + 30);
+-      return { at, ask: settling ? 9_999 : under ? 10.4 : 10, enter: settling ? 9_999 : 20 };
++  it('shrinks with its minutes', () => {
++    const lengths = (minutes: number) => {
++      const { turns, long } = loadPlan(minutes);
++      return [turns.length * 1.5, long.to - long.from];
++    };
++    expect(lengths(1)).toEqual([192, 60]);
++    expect(lengths(4)).toEqual([768, 240]);
++    expect(loadPlan(1)).toMatchObject({ whole: false, longSettle: 6, longSendings: 12_200 });
++  });
++});
++
++describe('what the sign-ins say', () => {
++  const all = loadPlan(2);
++  const turns = all.turns as Turn[];
++  /** 24 sign-ins a second, as slow as `msOf` says of its turn; between the turns 9,999 ms. */
++  const signedIn = (msOf: (turn: Turn, n: number) => number) => {
++    let n = 0;
++    return Array.from({ length: all.signIns }, (_, i) => {
++      const at = i / all.signInsPerSecond;
++      const turn = turns.find(({ from, to }) => at >= from && at < to);
++      if (!turn || at < turn.from + 0.25) return { at, ask: 9_999, enter: 9_999 };
++      n += 1;
++      return { at, ask: msOf(turn, n), enter: 20 };
+     });
+-    const times = signInTimes(all, signIns);
+-    expect(times).toEqual({
+-      signIns: 2 * 270 * 6,
++  };
++
++  it('compares the turns, leaves out only the first 0.25 seconds of each, and rounds nothing', () => {
++    const { value, also } = signInTimes(
++      all,
++      signedIn(({ load }) => (load ? 10.4 : 10)),
++    );
++    expect(value).toEqual({
++      signIns: 128 * 30,
+       askMs: { quiet: 10, load: 10.4 },
+       enterMs: { quiet: 20, load: 20 },
+       askRatio: 1.04,
++      askInterval: [1.04, 1.04],
+       enterRatio: 1,
++      enterInterval: [1, 1],
+       quietRatio: 1,
+     });
+-    // Both states have enough, and a second stretch without load that is slower shows.
+-    expect(times.signIns).toBeGreaterThanOrEqual(3_000);
+-    const [from = 0] = (all.stretches as Record<string, [number, number]>).after ?? [];
+-    const slower = signIns.map((one) => (one.at >= from ? { ...one, enter: 30 } : one));
+-    expect(signInTimes(all, slower)).toMatchObject({ quietRatio: 1.5, askRatio: 1.04 });
++    expect(also).toMatchObject({ groups: 13, middle: { ask: 1.04, enter: 1 } });
++    // The unbroken load is said, and moves no ratio.
++    expect(also.long).toEqual({ ask: 999.9, enter: 499.95 });
++    const slower = signedIn(({ pair }) => (pair >= 64 ? 15 : 10));
++    expect(signInTimes(all, slower).value).toMatchObject({ quietRatio: 1.5, askRatio: 1 });
++  });
++
++  it('sees every tenth sign-in that is slower under the load', () => {
++    // From 10 to 12 ms, even; a tenth of those under load 2 ms later.
++    const random = randomOf(1);
++    const plain = signedIn(() => 10 + 2 * random());
++    const slowed = signedIn(({ load }, n) => 10 + 2 * random() + (load && n % 10 === 0 ? 2 : 0));
++    const [before, after] = [plain, slowed].map((list) => signInTimes(all, list).value);
++    expect(before?.askRatio).toBeCloseTo(1, 1);
++    expect(before?.askInterval[1]).toBeLessThan(1.02);
++    expect(after?.askRatio).toBeGreaterThan(1.07);
++    expect(after?.askInterval[0]).toBeGreaterThan(1.05);
++    // The other request was not touched.
++    expect(after?.enterRatio).toBe(1);
++  });
++
++  it('is surer with more groups that agree, less sure when they do not, the same each time', () => {
++    const state = (msOf: (group: number, i: number) => number, groups: number) =>
++      Array.from({ length: groups * 20 }, (_, i) => ({
++        group: Math.floor(i / 20),
++        ms: msOf(Math.floor(i / 20), i),
++      }));
++    const even = state((_, i) => 10 + (i % 20) / 10, 40);
++    expect(intervalOf(even, even, 40)).toEqual([1, 1]);
++    // A tenth of the groups is slow in one state only: drawn never, once or more.
++    const spells = state((group, i) => (group % 10 === 0 ? 20 : 10 + (i % 20) / 10), 40);
++    const [from = 0, to = 0] = intervalOf(spells, even, 40);
++    expect(from).toBeLessThan(1.1);
++    expect(to).toBeGreaterThan(1.6);
++    expect(intervalOf(spells, even, 40)).toEqual([from, to]);
++    // Slow in both states at once, as when the machine is: no matter.
++    expect(intervalOf(spells, spells, 40)).toEqual([1, 1]);
++  });
++
++  it('draws whole groups, as a plain reckoning does', () => {
++    const list = [5, 1, 4, 2, 3, 9].map((ms, i) => ({ ms, group: i % 2 }));
++    // One group alone is drawn whole each time.
++    const one = list.map(({ ms }) => ({ ms, group: 0 }));
++    expect(
++      intervalOf(
++        one,
++        one.map(({ ms }) => ({ ms: ms * 2, group: 0 })),
++        1,
++      ),
++    ).toEqual([0.5, 0.5]);
++    // Of two groups: only the first (5), only the second (9), or both (9).
++    const flat = [0, 1].map((group) => ({ ms: 1, group }));
++    expect(intervalOf(list, flat, 2)).toEqual([5, 9]);
+   });
+ 
+   it('takes the nearest rank, and nothing for nobody', () => {
+@@ -374,8 +547,9 @@ describe('the load', () => {
+ 
+   it('keeps the processes apart where there are cores for it', () => {
+     expect(coresFor(2)).toBeNull();
+-    expect(coresFor(3)).toEqual({ api: '0', people: '1', door: '2' });
+-    expect(coresFor(8)).toEqual({ api: '0', people: '1', door: '2-7' });
++    expect(coresFor(3)).toEqual({ api: '0-1', people: '1', door: '2' });
++    expect(coresFor(4)).toEqual({ api: '0-1', people: '1', door: '3' });
++    expect(coresFor(8)).toEqual({ api: '0-1', people: '1', door: '3-7' });
+   });
+ });
+ 
+@@ -747,6 +921,21 @@ describe('the command', () => {
+     nothingRecorded();
+   });
+ 
++  it('a run that is not sure enough is no reading: nothing recorded, exit 1, its numbers said', async () => {
++    const wide = loaded();
++    wide.value.enterInterval = [1.01, 1.0801];
++    childSays(plan, 0, wide);
++    // With --gate, without it, and as a trial at full size.
++    for (const argv of [['--gate'], [], ['--parts', 'e']]) {
++      expect(await run(...argv)).toBe(1);
++      expect(printed.at(-1)).toContain(
++        'KWS9: no reading, nothing recorded: not measured: (e) a code entered, its interval',
++      );
++      expect(printed.at(-1)).toContain('code entered 1.05 (interval 1.010 to 1.080;');
++    }
++    nothingRecorded();
++  });
++
+   it('a run that broke throws its reason, records nothing and ends with 1', async () => {
+     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+     const signals = process.listenerCount('SIGTERM');
+@@ -773,6 +962,7 @@ describe('the command', () => {
+       parts: 'abcde',
+       loadMinutes: 10,
+       sendings: 10_000,
++      quiet: false,
+       limits: KWS9_RULE,
+       small: false,
+     };
+@@ -789,6 +979,7 @@ describe('the command', () => {
+       loadMinutes: 1,
+       small: true,
+     });
++    expect(parseArgs(['--parts', 'e', '--quiet'])).toMatchObject({ quiet: true, small: true });
+     // Asked for at its full size, it is a trial all the same.
+     expect(parseArgs(['--load-minutes', '10']).small).toBe(true);
+     expect(parseArgs(['--parts', 'p', '--rule', 'form'])).toEqual({
