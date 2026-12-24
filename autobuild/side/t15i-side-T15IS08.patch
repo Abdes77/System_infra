@@ -1,8 +1,8 @@
 diff --git a/docs/contracts/permissions.md b/docs/contracts/permissions.md
-index c67a2ca51..1ed08f8f8 100644
+index 67eb4cb4d..f76adb1cb 100644
 --- a/docs/contracts/permissions.md
 +++ b/docs/contracts/permissions.md
-@@ -86,8 +86,8 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
+@@ -87,8 +87,8 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
  
  ## 6. `systemPolicy()` and who may use it
  
@@ -130,6 +130,32 @@ index 90d0ecee6..3c9a1e005 100644
    }
    const { input, packLanguage } = await loadInvoiceContext(
      ctx,
+diff --git a/packages/server/src/invoicing/compute.ts b/packages/server/src/invoicing/compute.ts
+index f79ccfb76..2f240dfe8 100644
+--- a/packages/server/src/invoicing/compute.ts
++++ b/packages/server/src/invoicing/compute.ts
+@@ -26,6 +26,8 @@ import { supplyOf } from './terms.ts';
+ /** The most lines a document may have. */
+ export const MAX_LINES = 1000;
+ const COUNTRY = /^[A-Z]{2}$/;
++/** What `tax_rate` of a line and `rate` of a tax row can hold: numeric(7,4), never below zero. */
++const STORABLE_RATE = /^\d{1,3}(\.\d{1,4})?$/;
+ 
+ export interface InvoiceLine {
+   id: string;
+@@ -269,6 +271,12 @@ async function decideInvoice(input: InvoiceInput, lines: TaxDocLine[]): Promise<
+     return answer;
+   }
+   for (const { lineId, category, rate, taxCode, reason } of result.lines) {
++    // An engine other than ours may answer any rate, and the table would refuse the whole write
++    // without a word a person can use.
++    if (!STORABLE_RATE.test(rate)) {
++      answer.refused.set(lineId, 'out_of_range');
++      continue;
++    }
+     answer.lines.set(lineId, { category, rate, taxCode, reason });
+   }
+   const { rows, netTotal, taxTotal, total } = result;
 diff --git a/packages/server/src/invoicing/events.ts b/packages/server/src/invoicing/events.ts
 new file mode 100644
 index 000000000..e647e8a03
@@ -333,10 +359,10 @@ index acb61dd53..6b9efedf1 100644
  }
 diff --git a/packages/server/src/invoicing/recalc.ts b/packages/server/src/invoicing/recalc.ts
 new file mode 100644
-index 000000000..ed501e498
+index 000000000..e8d0efa1e
 --- /dev/null
 +++ b/packages/server/src/invoicing/recalc.ts
-@@ -0,0 +1,328 @@
+@@ -0,0 +1,335 @@
 +// The job `invoicing.recalc` (design part 15, D15 and 4.6; Q15.64): a draft's line amounts, tax rows
 +// and totals follow its lines within a moment. It takes every `record.*` event, so the type is
 +// judged first, before any read of the event's record. It reads and writes as the system, in one
@@ -367,6 +393,7 @@ index 000000000..ed501e498
 +  type SystemCtx,
 +  systemPolicy,
 +  writeSystemColumns,
++  writeSystemRows,
 +} from '@erp/records/system';
 +import type { VatDeps } from '../finance/vat.ts';
 +import { publishedSchemaIn } from '../packs/index.ts';
@@ -574,12 +601,15 @@ index 000000000..ed501e498
 +    }
 +  }
 +
-+  const put = async (type: RecordTypeDef, row: RecordRow, columnValues: Columns) => {
-+    const values = valuesByField(type, columnValues);
-+    return holds(row, values) ? row : writeSystemColumns(system, type.id, row.id, values);
-+  };
-+  const written: RecordRow[] = [];
-+  for (const { row, values } of figures.lines) written.push(await put(types.line, row, values));
++  // One call for all lines: a row that already holds its figures is not written.
++  const written = await writeSystemRows(
++    system,
++    types.line.id,
++    figures.lines.map(({ row, values }) => ({
++      id: row.id,
++      values: valuesByField(types.line, values),
++    })),
++  );
 +  const { changed } = await replaceSystemRows(
 +    system,
 +    types.tax.id,
@@ -589,7 +619,10 @@ index 000000000..ed501e498
 +    storedTaxRowKey(types.tax),
 +  );
 +  const taxesNow = changed ? await childrenOf(types.tax) : taxes;
-+  const after = await put(types.invoice, before, figures.totals);
++  const totals = valuesByField(types.invoice, figures.totals);
++  const after = holds(before, totals)
++    ? before
++    : await writeSystemColumns(system, types.invoice.id, id, totals);
 +  const events = [
 +    ...rowEvents(lines, written),
 +    ...rowEvents(taxes, taxesNow),
@@ -834,7 +867,7 @@ index 000000000..d964ac777
 +  };
 +}
 diff --git a/packages/server/src/jobs/index.ts b/packages/server/src/jobs/index.ts
-index e030e32f9..949405ccc 100644
+index 393692410..96d68d563 100644
 --- a/packages/server/src/jobs/index.ts
 +++ b/packages/server/src/jobs/index.ts
 @@ -6,6 +6,7 @@ import { takeTenantWorkOver } from '@erp/db';
@@ -845,7 +878,7 @@ index e030e32f9..949405ccc 100644
  import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
  import { over } from '../limits/mode.ts';
  import { reportError } from '../middleware/report.ts';
-@@ -85,6 +86,7 @@ export function registerServerJobs(): void {
+@@ -90,6 +91,7 @@ export function registerServerJobs(): void {
    registerInboxJobs();
    registerScheduleJobs();
    registerKnowledgeJobs();
@@ -853,12 +886,45 @@ index e030e32f9..949405ccc 100644
    registerCommentsNotifyJob();
    registerFormulaReconcileJob();
    registerFormulaRecalcJob();
+diff --git a/packages/server/test/invoicing/compute.test.ts b/packages/server/test/invoicing/compute.test.ts
+index 600dbb9cf..86af758ac 100644
+--- a/packages/server/test/invoicing/compute.test.ts
++++ b/packages/server/test/invoicing/compute.test.ts
+@@ -324,6 +324,28 @@ describe('computeInvoice', () => {
+     expect(unfit.issues).toEqual([{ path: 'lines.a', code: 'too_precise' }]);
+   });
+ 
++  it('refuses the line whose rate the tables cannot hold, and no other', async () => {
++    const answers = (rate: string) => ({
++      ...packEngine,
++      compute: async (...given: Parameters<typeof packEngine.compute>) => {
++        const answer = await packEngine.compute(...given);
++        if (!answer.ok) return answer;
++        const lines = answer.lines.map((l) => (l.lineId === 'b' ? { ...l, rate } : l));
++        return { ...answer, lines };
++      },
++    });
++    for (const rate of ['1000', '12.34567', '-5', '1e3', '']) {
++      const answer = await run([line('a'), line('b')], { engine: answers(rate) });
++      expect(answer, rate).toMatchObject({
++        ...noTotals,
++        breakdown: [],
++        issues: [{ path: 'lines.b', code: 'out_of_range' }],
++      });
++      expect(answer.lines.map((l) => l.rate), rate).toEqual(['25', null]);
++    }
++    expect((await run([line('b')], { engine: answers('999.9999') })).issues).toEqual([]);
++  });
++
+   it('takes 1,000 lines and refuses 1,001', async () => {
+     const lines = Array.from({ length: 1001 }, (_, i) => line(String(i).padStart(4, '0')));
+     const most = await run(lines.slice(0, 1000));
 diff --git a/packages/server/test/invoicing/recalc.test.ts b/packages/server/test/invoicing/recalc.test.ts
 new file mode 100644
-index 000000000..aa7fd3b1f
+index 000000000..a99317b85
 --- /dev/null
 +++ b/packages/server/test/invoicing/recalc.test.ts
-@@ -0,0 +1,555 @@
+@@ -0,0 +1,594 @@
 +// The job `invoicing.recalc` (step T15IS08, Q15.64; design part 15, D15): a draft's line amounts, tax
 +// rows and totals follow its lines. Run through the real queue on records of a CRM workspace with
 +// the shipped Swedish pack. Its adapter for VIES counts its calls and must never get one. A posted
@@ -876,7 +942,11 @@ index 000000000..aa7fd3b1f
 +import type { InvoicingContext } from '../../src/invoicing/context.ts';
 +import { INVOICING_RECALC_JOB, registerInvoicingJobs } from '../../src/invoicing/jobs.ts';
 +import { recalcInvoices } from '../../src/invoicing/recalc.ts';
-+import { type TaxEngine, useTaxEnginesForTests } from '../../src/invoicing/tax-engine.ts';
++import {
++  packEngine,
++  type TaxEngine,
++  useTaxEnginesForTests,
++} from '../../src/invoicing/tax-engine.ts';
 +import { applyPack, usePackRegistryForTests } from '../../src/packs/index.ts';
 +import { useXa } from '../packs/support.ts';
 +import { overrideFeatures } from '../permissions/support.ts';
@@ -972,6 +1042,20 @@ index 000000000..aa7fd3b1f
 +    [tenantId, TYPES.line, id, count],
 +    true,
 +  );
++
++/** Our engine, but the line that costs `price` minor units gets a rate no table holds. */
++const tooHighAt = (price: number): TaxEngine => {
++  return {
++    name: 'pack',
++    compute: async (context, doc, options) => {
++      const answer = await packEngine.compute(context, doc, options);
++      if (!answer.ok) return answer;
++      const at = new Set(doc.lines.filter((l) => l.unitPrice === price).map((l) => l.lineId));
++      const lines = answer.lines.map((l) => (at.has(l.lineId) ? { ...l, rate: '1000' } : l));
++      return { ...answer, lines };
++    },
++  };
++};
 +
 +/** The database of the workspace; `after` runs once the read with that number has ended. */
 +function watched(after: Record<number, () => Promise<unknown>> = {}) {
@@ -1210,6 +1294,27 @@ index 000000000..aa7fd3b1f
 +    expect(await figures(id)).toEqual(NONE);
 +    expect((await lines(id))[0]).toMatchObject({ net_amount: 10_000, tax_category: null });
 +  });
++
++  it('are left out for the one line of 1,000 whose rate no table holds, and the job is done', async () => {
++    const { id } = await draft({}, [{ unit_price: { amount: 4_321, currency: 'SEK' } }]);
++    await plant(id, 999);
++    const back = useTaxEnginesForTests([tooHighAt(4_321)]);
++    try {
++      await to.change('invoice', id, { note: 'x' });
++      await settle();
++    } finally {
++      back();
++    }
++    expect(await figures(id)).toEqual(NONE);
++    const stored = await lines(id);
++    const none = stored.filter((line) => line.tax_rate === null);
++    expect(none).toMatchObject([{ unit_price: 4_321, net_amount: null, tax_category: null }]);
++    expect(stored.filter((line) => Number(line.tax_rate) === 25)).toHaveLength(999);
++    // With a sound rate the same draft gets all of them, each line in one more version at most.
++    await to.change('invoice', id, { note: 'y' });
++    await settle();
++    expect(await figures(id)).toEqual([104_221, 26_055, 130_276, 'S 25 104221 26055']);
++  }, 30_000);
 +
 +  it('are empty above 1,000 lines, the lines left as they are, and the job is done', async () => {
 +    const { id } = await draft();
@@ -1637,17 +1742,17 @@ index 000000000..e8e6a09bf
 +  },
 +};
 diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
-index ae7b556ff..483fbcf54 100644
+index c9c935f13..944a919ff 100644
 --- a/tools/contract-frozen.json
 +++ b/tools/contract-frozen.json
 @@ -3,7 +3,7 @@
    "hash": "sha256",
    "files": {
      "docs/contracts/configuration.md": "5e0adcd400bba0b7b13e76c470abb2e0d15af73770d8baeb35e5caaf6f4d58f1",
--    "docs/contracts/permissions.md": "eacd8273be36161a18db5f7dc541e46d750f16fddd47a65967819729bb2d64d8",
-+    "docs/contracts/permissions.md": "ced611e1e3ca38fd3d7c3fc64dc4e174275a86c38c9901987260a87c51e792f7",
-     "docs/contracts/records.md": "8adb338987cf22acc7768ea3d8b5e2711dfc70cd3b07a7a70caef44818519d70",
-     "docs/contracts/tenancy.md": "b14bc0117df524b12577b9d70312f79cf21bd0140bb1e1ec69d4fc041d9f7fc2",
+-    "docs/contracts/permissions.md": "762a266c8cd2c60708129889c4dcbdda72ac6584374c70876e2433046aa9caf8",
++    "docs/contracts/permissions.md": "5cc52fd32c438de5a7ebf764102119d72b8fedf7a410968f53180d89b1419358",
+     "docs/contracts/records.md": "c9926991c8beb7c749d90945f9f9afb58a9b67720acf7bce76983254791d1634",
+     "docs/contracts/tenancy.md": "6e2ae8d7d04022cc01025f4e722b374e95b281c6d720f2fe7c832ebab4ad97ce",
      "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
 @@ -35,8 +35,8 @@
      "packages/permissions/test/contract/policy.test.ts": "1462fd08807d9268a1c40e998a016944c105679d256fe289a73e91d5768f6bf6",

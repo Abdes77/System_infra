@@ -1,0 +1,1252 @@
+diff --git a/packages/blocks/src/hooks.ts b/packages/blocks/src/hooks.ts
+index 60337f7f9..4e9efdfd3 100644
+--- a/packages/blocks/src/hooks.ts
++++ b/packages/blocks/src/hooks.ts
+@@ -497,6 +497,138 @@ export interface PrintRuntime {
+   };
+ }
+ 
++/**
++ * What an invoice or a credit note amounts to, and all that stands against posting it. Amounts are
++ * minor units of `currency`; `issues` is empty when a posting would go through as far as is known.
++ */
++export interface InvoicingCalculation {
++  currency: string;
++  /** The day whose rates apply, `YYYY-MM-DD`. */
++  taxPoint: string;
++  lines: {
++    id: string;
++    net: number | null;
++    category: string | null;
++    rate: string | null;
++    /** The code the rules decided, which may differ from the one chosen on the line. */
++    taxCode: string | null;
++    reason: string | null;
++    issue?: string | undefined;
++  }[];
++  /** One row per tax category and rate. */
++  breakdown: {
++    category: string;
++    rate: string;
++    taxCode: string | null;
++    taxable: number;
++    tax: number;
++    exemptionCode: string | null;
++    exemptionText: string | null;
++  }[];
++  /** Null, like the others, while an issue stands against the figures. */
++  netTotal: number | null;
++  taxTotal: number | null;
++  total: number | null;
++  /** The path of a line is `lines.<id>`; the texts of the codes are `invoicing:issue.<code>`. */
++  issues: { path: string; code: string }[];
++}
++export type InvoicingPaymentMethod = 'bank' | 'card' | 'cash' | 'other';
++/** Money paid on an invoice or, with a negative amount, paid back. A voided one does not count. */
++export interface InvoicingPayment {
++  id: string;
++  documentId: string;
++  /** `YYYY-MM-DD` */
++  paidOn: string;
++  /** Minor units. */
++  amount: { amount: number; currency: string };
++  method: InvoicingPaymentMethod;
++  reference: string;
++  note: string;
++  voidedAt: string | null;
++  voidReason: string | null;
++  createdAt: string;
++  createdBy: string | null;
++}
++/** A tax code of a company's country pack as it stands on one day; names are language maps. */
++export interface InvoicingTaxCode {
++  id: string;
++  code: string;
++  name: Record<string, string>;
++  category: string;
++  rateClass: string;
++  country: string;
++  /** A decimal in percent. */
++  rate: string;
++  exemptionCode?: string | undefined;
++  exemptionText?: Record<string, string> | undefined;
++  packId: string;
++  packVersion: string;
++  purchaseKind?: string | undefined;
++  providerRated: boolean;
++  /** `sales`, `purchases` or `both`. */
++  appliesTo: string;
++  /** Whether the company's settings offer the code in forms. */
++  offered: boolean;
++  source: 'pack';
++}
++/** The invoicing settings of a company; `version` 0 while they are the defaults. */
++export interface InvoicingSettingsInfo {
++  legalEntityId: string;
++  paymentTermsDays: number;
++  accounts: {
++    kind: 'iban' | 'bankgiro' | 'plusgiro';
++    account: string;
++    bic?: string | undefined;
++  }[];
++  ocr: boolean;
++  peppolId: string;
++  printPageId: string | null;
++  emailPageId: string | null;
++  footer: Record<string, string>;
++  version: number;
++  updatedAt: string | null;
++}
++interface InvoicingRead {
++  status: LoadStatus;
++  /** `FORBIDDEN` when a figure, or a value it is made of, is hidden from the user. */
++  error: BlockDataError | null;
++  refetch(): void;
++}
++/**
++ * Invoices (docs/design/part-15.md 4.6). A null id reads nothing. The changes reject with a
++ * `BlockDataError`, a refusal with its `issues`. `post`, `credit` and `recordPayment` are done once
++ * however often they are sent: one that failed without an answer may be called again with the same
++ * input, and answers what the first one made.
++ */
++export interface InvoicingRuntime {
++  useCalculation(
++    documentId: string | null,
++  ): InvoicingRead & { calculation: InvoicingCalculation | null };
++  /** The newest day first, voided ones too. */
++  usePayments(documentId: string | null): InvoicingRead & { payments: InvoicingPayment[] };
++  /** The codes of `day` (today where the company is); none without the feature `finance.tax`. */
++  useTaxCodes(
++    legalEntityId: string | null,
++    day?: string,
++  ): InvoicingRead & { codes: InvoicingTaxCode[] };
++  useSettings(
++    legalEntityId: string | null,
++  ): InvoicingRead & { settings: InvoicingSettingsInfo | null };
++  /** Posts a draft; `exchangeRate` is the company's currency for one unit of the invoice's. */
++  post(input: { id: string; expectedVersion: number; exchangeRate?: string }): Promise<RecordRow>;
++  /** Makes the draft of a credit note of a posted invoice and answers its id. */
++  credit(input: { id: string }): Promise<{ id: string }>;
++  recordPayment(input: {
++    documentId: string;
++    paidOn: string;
++    amount: { amount: number; currency: string };
++    method: InvoicingPaymentMethod;
++    reference?: string;
++    note?: string;
++  }): Promise<InvoicingPayment>;
++  voidPayment(input: { id: string; reason: string }): Promise<InvoicingPayment>;
++}
++
+ /** The value of one page variable an export sends. */
+ export type ReportVarValue = string | number | boolean | null;
+ /**
+@@ -604,6 +736,8 @@ export interface BlockRuntime {
+   timeline?: TimelineAccess;
+   /** Print templates and files; absent without the feature `print.templates` or its client. */
+   print?: PrintRuntime;
++  /** Invoices and their payments; absent without the feature `invoicing.core` or its client. */
++  invoicing?: InvoicingRuntime;
+   /** Exports of a report page; absent without the feature `reports.export` or its client. */
+   reports?: ReportsRuntime;
+   /**
+@@ -709,6 +843,10 @@ export function useMoney(opts?: { rates?: boolean }): MoneyState {
+ export function usePrint(): BlockRuntime['print'] | null {
+   return useBlockRuntime('usePrint').print ?? null;
+ }
++/** Invoices and their payments; `null` when the runtime offers none. */
++export function useInvoicing(): InvoicingRuntime | null {
++  return useBlockRuntime('useInvoicing').invoicing ?? null;
++}
+ /**
+  * Exports the open page as PDF or spreadsheet; `null` when the runtime offers no exports. The
+  * page's id and its variables come from `usePageScope()`, so a block sends only the format.
+diff --git a/packages/blocks/test/invoicing/hook.test.tsx b/packages/blocks/test/invoicing/hook.test.tsx
+new file mode 100644
+index 000000000..53981f3e6
+--- /dev/null
++++ b/packages/blocks/test/invoicing/hook.test.tsx
+@@ -0,0 +1,56 @@
++// `useInvoicing` (docs/design/part-15.md 4.6): the runtime's member as it is, or null.
++import { act } from 'react';
++import { createRoot } from 'react-dom/client';
++import { describe, expect, it } from 'vitest';
++import {
++  type BlockRuntime,
++  BlockRuntimeContext,
++  type InvoicingRuntime,
++  useInvoicing,
++} from '../../src';
++import { fakeRuntime } from '../contract/helpers.tsx';
++
++(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++
++function seenBy(runtime: BlockRuntime): (InvoicingRuntime | null)[] {
++  const seen: (InvoicingRuntime | null)[] = [];
++  const Probe = () => {
++    seen.push(useInvoicing());
++    return null;
++  };
++  const root = createRoot(document.createElement('div'));
++  act(() =>
++    root.render(
++      <BlockRuntimeContext.Provider value={runtime}>
++        <Probe />
++      </BlockRuntimeContext.Provider>,
++    ),
++  );
++  act(() => root.unmount());
++  return seen;
++}
++
++describe('useInvoicing', () => {
++  it('is null when the runtime offers no invoices, whatever its features say', () => {
++    expect(seenBy(fakeRuntime(['core']))).toEqual([null]);
++    expect(seenBy(fakeRuntime(['core', 'invoicing.core']))).toEqual([null]);
++  });
++
++  it("is the runtime's own member", () => {
++    const unused = (): never => {
++      throw new Error('not used by this test');
++    };
++    const invoicing: InvoicingRuntime = {
++      useCalculation: unused,
++      usePayments: unused,
++      useTaxCodes: unused,
++      useSettings: unused,
++      post: unused,
++      credit: unused,
++      recordPayment: unused,
++      voidPayment: unused,
++    };
++    const [seen] = seenBy({ ...fakeRuntime(['core', 'invoicing.core']), invoicing });
++    expect(seen).toBe(invoicing);
++  });
++});
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index babf4e153..6716cfc71 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -3265,5 +3265,81 @@
+   },
+   "money": {
+     "unknownEntity": "⟦Ûñķñöŵñ çöɱþáñý⟧"
++  },
++  "invoicing": {
++    "issue": {
++      "already_voided": "⟦Ţĥíš þáýɱéñţ íš áļŕéáðý ṽöíðéð.⟧",
++      "amount_zero": "⟦Éñţéŕ áñ áɱöüñţ öţĥéŕ ţĥáñ žéŕö.⟧",
++      "archived": "⟦Ţĥíš çöɱþáñý íš áŕçĥíṽéð. Íţš šéţţíñĝš çáñ ñö ļöñĝéŕ ƀé çĥáñĝéð.⟧",
++      "archived_entity": "⟦Ţĥé çöɱþáñý öƒ ţĥíš íñṽöíçé íš áŕçĥíṽéð. Çĥööšé áñ áçţíṽé çöɱþáñý.⟧",
++      "buyer_region_required": "⟦Éñţéŕ ţĥé šţáţé öŕ ŕéĝíöñ öƒ ţĥé ƀüýéŕ. Ţĥé ţáẋ ðéþéñðš öñ íţ.⟧",
++      "buyer_vat_required": "⟦Ţĥé ţáẋ öƒ ţĥíš íñṽöíçé ñééðš ţĥé ṼÅŢ ñüɱƀéŕ öƒ ţĥé ƀüýéŕ. Éñţéŕ íţ öñ ţĥé íñṽöíçé.⟧",
++      "credit_exceeds": "⟦Ţĥíš çŕéðíţš ɱöŕé ţĥáñ íš ļéƒţ öƒ ţĥé íñṽöíçé.⟧",
++      "credit_mismatch": "⟦Ţĥíš ðöéš ñöţ ɱáţçĥ ţĥé íñṽöíçé ţĥáţ íš çŕéðíţéð. Ţĥé çöɱþáñý, çüšţöɱéŕ, çüŕŕéñçý, çöüñţŕý áñð ṼÅŢ ñüɱƀéŕ ɱüšţ ƀé ţĥé šáɱé.⟧",
++      "credit_not_positive": "⟦Å çŕéðíţ ñöţé ɱüšţ çŕéðíţ áñ áɱöüñţ. Éñţéŕ ļíñéš ţĥáţ áðð üþ ţö ɱöŕé ţĥáñ žéŕö.⟧",
++      "currency_mix": "⟦Ţĥé çüŕŕéñçý ɱüšţ ƀé ţĥé öñé öƒ ţĥé íñṽöíçé.⟧",
++      "entity_country_missing": "⟦Ţĥé çöɱþáñý öƒ ţĥíš íñṽöíçé ĥáš ñö çöüñţŕý. Éñţéŕ íţ íñ ţĥé çöɱþáñý šéţţíñĝš.⟧",
++      "fully_credited": "⟦Ţĥíš íñṽöíçé íš áļŕéáðý çŕéðíţéð íñ ƒüļļ.⟧",
++      "hidden_field": "⟦Šöɱéţĥíñĝ íñ á ƒíéļð ýöü çáññöţ šéé šţáñðš áĝáíñšţ ţĥíš. Åšķ šöɱéƀöðý ŵĥö çáñ šéé ţĥé ŵĥöļé íñṽöíçé ţö ļööķ áţ íţ.⟧",
++      "in_future": "⟦Ţĥíš ðáý íš íñ ţĥé ƒüţüŕé. Éñţéŕ ţĥé ðáý ţĥé ɱöñéý ŵáš þáíð.⟧",
++      "invalid_account": "⟦Ţĥíš áççöüñţ ñüɱƀéŕ íš ñöţ ṽáļíð. Çĥéçķ ţĥé ķíñð öƒ áççöüñţ áñð ţĥé ðíĝíţš.⟧",
++      "invalid_bic": "⟦Ţĥíš ƁÍÇ íš ñöţ ṽáļíð. Íţ ĥáš 8 öŕ 11 ļéţţéŕš áñð ðíĝíţš.⟧",
++      "invalid_country": "⟦Ţĥíš íš ñöţ á çöüñţŕý çöðé. Éñţéŕ ţŵö çáþíţáļ ļéţţéŕš, šüçĥ áš ŠÉ.⟧",
++      "invalid_day": "⟦Ţĥíš ðáý ðöéš ñöţ éẋíšţ.⟧",
++      "invalid_format": "⟦Ţĥíš ṽáļüé íš ñöţ íñ ţĥé ŕíĝĥţ ƒöŕɱáţ.⟧",
++      "invalid_peppol_id": "⟦Ţĥíš Þéþþöļ ÍÐ íš ñöţ ṽáļíð. Éñţéŕ ţĥé šçĥéɱé, á çöļöñ áñð ţĥé ñüɱƀéŕ, šüçĥ áš 0007:1234567890.⟧",
++      "invalid_rate": "⟦Ţĥíš éẋçĥáñĝé ŕáţé íš ñöţ ṽáļíð. Éñţéŕ á ñüɱƀéŕ áƀöṽé žéŕö.⟧",
++      "invalid_value": "⟦Ţĥíš ṽáļüé çáññöţ ƀé üšéð ĥéŕé.⟧",
++      "key_reused": "⟦Ţĥíš ŵáš áļŕéáðý šéñţ ƒöŕ šöɱéţĥíñĝ éļšé. Ļöáð ţĥé þáĝé áĝáíñ áñð ţŕý öñçé ɱöŕé.⟧",
++      "no_code_for_category": "⟦Ţĥé çöüñţŕý þáçķ öƒ ţĥé çöɱþáñý ĥáš ñö ţáẋ çöðé ƒöŕ ţĥíš ķíñð öƒ šáļé.⟧",
++      "no_code_for_country": "⟦Ţĥéŕé íš ñö ţáẋ ŕáţé ƒöŕ ţĥé çöüñţŕý öƒ ţĥé ƀüýéŕ.⟧",
++      "no_country_pack": "⟦Ţĥéŕé íš ñö çöüñţŕý þáçķ ƒöŕ ţĥé çöüñţŕý öƒ ţĥíš çöɱþáñý, šö íţ çáññöţ ŵŕíţé íñṽöíçéš ýéţ.⟧",
++      "no_lines": "⟦Ţĥé íñṽöíçé ĥáš ñö ļíñéš. Åðð áţ ļéášţ öñé.⟧",
++      "no_number_at_posting": "⟦Ţĥé íñṽöíçé ñüɱƀéŕ íš ñöţ šéţ ţö ƀé ĝíṽéñ áţ þöšţíñĝ. Šöɱéƀöðý ŵĥö çáñ çĥáñĝé ţĥé šéţţíñĝš ɱüšţ ţüŕñ ţĥíš öñ.⟧",
++      "no_rate": "⟦Ţĥéŕé íš ñö éẋçĥáñĝé ŕáţé ƒöŕ ţĥíš ðáý. Éñţéŕ ţĥé ŕáţé.⟧",
++      "not_creditable": "⟦Öñļý áñ íñṽöíçé çáñ ƀé çŕéðíţéð, ñöţ á çŕéðíţ ñöţé.⟧",
++      "not_draft": "⟦Ţĥíš íñṽöíçé íš áļŕéáðý þöšţéð.⟧",
++      "not_in_pack": "⟦Ţĥé çöüñţŕý þáçķ öƒ ţĥíš çöɱþáñý ðöéš ñöţ çöṽéŕ íñṽöíçéš.⟧",
++      "not_needed": "⟦Ţĥé íñṽöíçé íš íñ ţĥé çüŕŕéñçý öƒ ţĥé çöɱþáñý, šö íţ ţáķéš ñö éẋçĥáñĝé ŕáţé.⟧",
++      "not_payable": "⟦Þáýɱéñţš ƀéļöñĝ öñ ţĥé íñṽöíçé, ñöţ öñ íţš çŕéðíţ ñöţé.⟧",
++      "not_posted": "⟦Ţĥíš íñṽöíçé íš šţíļļ á ðŕáƒţ. Þöšţ íţ ƒíŕšţ.⟧",
++      "ocr_not_possible": "⟦Ñö ÖÇŔ ŕéƒéŕéñçé çáñ ƀé ɱáðé ƒŕöɱ ţĥíš íñṽöíçé ñüɱƀéŕ. Çĥáñĝé ţĥé ñüɱƀéŕ šéŕíéš öŕ ţüŕñ öƒƒ ÖÇŔ íñ ţĥé íñṽöíçíñĝ šéţţíñĝš.⟧",
++      "out_of_range": "⟦Ţĥíš ṽáļüé íš öüţ öƒ ŕáñĝé.⟧",
++      "overpayment": "⟦Ţĥíš íš ɱöŕé ţĥáñ íš ļéƒţ ţö þáý.⟧",
++      "pack_not_applied": "⟦Ţĥé çöüñţŕý þáçķ öƒ ţĥíš çöɱþáñý íš ñöţ áþþļíéð ýéţ. Åþþļý íţ íñ ţĥé çöɱþáñý šéţţíñĝš.⟧",
++      "quantity_zero": "⟦Ţĥé ɋüáñţíţý çáññöţ ƀé žéŕö.⟧",
++      "refund_exceeds": "⟦Ṁöŕé ŵöüļð ƀé þáíð ƀáçķ ţĥáñ íš öŵéð ţö ţĥé ƀüýéŕ. Íƒ á þáýɱéñţ íš ţö ƀé ṽöíðéð, ṽöíð ţĥé ŕéƒüñð ƒíŕšţ.⟧",
++      "regime_not_supported": "⟦Ţĥé ţáẋ öƒ ţĥíš šáļé çáññöţ ƀé ŵöŕķéð öüţ ĥéŕé ýéţ.⟧",
++      "required": "⟦Ţĥíš ṽáļüé íš ɱíššíñĝ.⟧",
++      "supply_mismatch": "⟦Ţĥé ļíñé šáýš ĝööðš áñð ţĥé þŕöðüçţ íš á šéŕṽíçé, öŕ ţĥé öţĥéŕ ŵáý ŕöüñð. Ṁáķé ţĥéɱ ţĥé šáɱé.⟧",
++      "tax_code_required": "⟦Çĥööšé á ţáẋ çöðé öñ ţĥíš ļíñé.⟧",
++      "tax_engine_missing": "⟦Ţĥé ţáẋ šéŕṽíçé ƒöŕ ţĥé çöüñţŕý öƒ ţĥíš çöɱþáñý íš ñöţ šéţ üþ.⟧",
++      "tax_waiting": "⟦Ţĥé ţáẋ šéŕṽíçé ĥáš ñöţ áñšŵéŕéð ýéţ. Ţŕý áĝáíñ íñ á ɱöɱéñţ.⟧",
++      "too_long": "⟦Ţĥíš ţéẋţ íš ţöö ļöñĝ.⟧",
++      "too_many": "⟦Éñţéŕ áţ ɱöšţ ţĥŕéé ƀáñķ áççöüñţš.⟧",
++      "too_many_lines": "⟦Åñ íñṽöíçé çáñ ĥáṽé áţ ɱöšţ 1,000 ļíñéš.⟧",
++      "too_precise": "⟦Ţĥíš ñüɱƀéŕ ĥáš ţöö ɱáñý ðéçíɱáļš.⟧",
++      "total_negative": "⟦Ţĥé ţöţáļ öƒ áñ íñṽöíçé çáññöţ ƀé ƀéļöŵ žéŕö. Ûšé á çŕéðíţ ñöţé ţö ĝíṽé ɱöñéý ƀáçķ.⟧",
++      "unknown_currency": "⟦Ţĥíš çüŕŕéñçý íš ñöţ ķñöŵñ.⟧",
++      "unknown_page": "⟦Ţĥíš þáĝé ðöéš ñöţ éẋíšţ öŕ íš ñöţ þüƀļíšĥéð. Çĥööšé áñöţĥéŕ öñé.⟧",
++      "unknown_tax_code": "⟦Ţĥíš ţáẋ çöðé çáññöţ ƀé üšéð ĥéŕé: íţ ðöéš ñöţ áþþļý öñ ţĥé ðáý öƒ ţĥé íñṽöíçé, öŕ ţĥé çŕéðíţéð íñṽöíçé ðöéš ñöţ ĥáṽé íţ. Çĥööšé áñöţĥéŕ öñé.⟧",
++      "vat_check_unavailable": "⟦Ţĥé ṼÅŢ ñüɱƀéŕ öƒ ţĥé ƀüýéŕ çöüļð ñöţ ƀé çĥéçķéð. Éíţĥéŕ ţĥé ÉÛ šéŕṽíçé ĝíṽéš ñö áñšŵéŕ öŕ ðöéš ñöţ áççéþţ ţĥé ṼÅŢ ñüɱƀéŕ öƒ ýöüŕ öŵñ çöɱþáñý, öŕ ţĥé çĥéçķš öƒ ţöðáý áŕé üšéð üþ, öŕ ţĥíš šéŕṽíçé íš ñöţ šéţ üþ öñ ţĥé šéŕṽéŕ. Ţŕý áĝáíñ ļáţéŕ, áñð çĥéçķ ţĥé ṼÅŢ ñüɱƀéŕ öƒ ýöüŕ çöɱþáñý.⟧",
++      "vat_number_invalid": "⟦Ţĥé ṼÅŢ ñüɱƀéŕ öƒ ţĥé ƀüýéŕ ŵáš ñöţ ṽáļíð ŵĥéñ íţ ŵáš ļášţ çĥéçķéð. Çöŕŕéçţ íţ íƒ íţ íš ŵŕöñĝ. Þöšţíñĝ çĥéçķš íţ áĝáíñ.⟧",
++      "vat_number_unchecked": "⟦Ţĥé ṼÅŢ ñüɱƀéŕ öƒ ţĥé ƀüýéŕ ĥáš ñöţ ƀééñ çĥéçķéð ýéţ. Þöšţíñĝ çĥéçķš íţ.⟧"
++    },
++    "reason": {
++      "stale_version": "⟦Ţĥíš ŵáš çĥáñĝéð íñ ţĥé ɱéáñţíɱé. Ļöáð íţ áĝáíñ áñð ļööķ áţ íţ ƀéƒöŕé ýöü ĝö öñ.⟧",
++      "invoicing_not_installed": "⟦Ţĥíš ŵöŕķšþáçé ĥáš ñö íñṽöíçéš ýéţ.⟧"
++    },
++    "status": {
++      "draft": "⟦Ðŕáƒţ⟧",
++      "posted": "⟦Þöšţéð⟧",
++      "reversed": "⟦Çŕéðíţéð íñ ƒüļļ⟧"
++    },
++    "paymentState": {
++      "open": "⟦Öþéñ⟧",
++      "partial": "⟦Þáŕţļý þáíð⟧",
++      "paid": "⟦Þáíð⟧"
++    }
+   }
+ }
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 4b9f1cdbb..ead95d4f6 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -3265,5 +3265,81 @@
+   },
+   "money": {
+     "unknownEntity": "Unknown company"
++  },
++  "invoicing": {
++    "issue": {
++      "already_voided": "This payment is already voided.",
++      "amount_zero": "Enter an amount other than zero.",
++      "archived": "This company is archived. Its settings can no longer be changed.",
++      "archived_entity": "The company of this invoice is archived. Choose an active company.",
++      "buyer_region_required": "Enter the state or region of the buyer. The tax depends on it.",
++      "buyer_vat_required": "The tax of this invoice needs the VAT number of the buyer. Enter it on the invoice.",
++      "credit_exceeds": "This credits more than is left of the invoice.",
++      "credit_mismatch": "This does not match the invoice that is credited. The company, customer, currency, country and VAT number must be the same.",
++      "credit_not_positive": "A credit note must credit an amount. Enter lines that add up to more than zero.",
++      "currency_mix": "The currency must be the one of the invoice.",
++      "entity_country_missing": "The company of this invoice has no country. Enter it in the company settings.",
++      "fully_credited": "This invoice is already credited in full.",
++      "hidden_field": "Something in a field you cannot see stands against this. Ask somebody who can see the whole invoice to look at it.",
++      "in_future": "This day is in the future. Enter the day the money was paid.",
++      "invalid_account": "This account number is not valid. Check the kind of account and the digits.",
++      "invalid_bic": "This BIC is not valid. It has 8 or 11 letters and digits.",
++      "invalid_country": "This is not a country code. Enter two capital letters, such as SE.",
++      "invalid_day": "This day does not exist.",
++      "invalid_format": "This value is not in the right format.",
++      "invalid_peppol_id": "This Peppol ID is not valid. Enter the scheme, a colon and the number, such as 0007:1234567890.",
++      "invalid_rate": "This exchange rate is not valid. Enter a number above zero.",
++      "invalid_value": "This value cannot be used here.",
++      "key_reused": "This was already sent for something else. Load the page again and try once more.",
++      "no_code_for_category": "The country pack of the company has no tax code for this kind of sale.",
++      "no_code_for_country": "There is no tax rate for the country of the buyer.",
++      "no_country_pack": "There is no country pack for the country of this company, so it cannot write invoices yet.",
++      "no_lines": "The invoice has no lines. Add at least one.",
++      "no_number_at_posting": "The invoice number is not set to be given at posting. Somebody who can change the settings must turn this on.",
++      "no_rate": "There is no exchange rate for this day. Enter the rate.",
++      "not_creditable": "Only an invoice can be credited, not a credit note.",
++      "not_draft": "This invoice is already posted.",
++      "not_in_pack": "The country pack of this company does not cover invoices.",
++      "not_needed": "The invoice is in the currency of the company, so it takes no exchange rate.",
++      "not_payable": "Payments belong on the invoice, not on its credit note.",
++      "not_posted": "This invoice is still a draft. Post it first.",
++      "ocr_not_possible": "No OCR reference can be made from this invoice number. Change the number series or turn off OCR in the invoicing settings.",
++      "out_of_range": "This value is out of range.",
++      "overpayment": "This is more than is left to pay.",
++      "pack_not_applied": "The country pack of this company is not applied yet. Apply it in the company settings.",
++      "quantity_zero": "The quantity cannot be zero.",
++      "refund_exceeds": "More would be paid back than is owed to the buyer. If a payment is to be voided, void the refund first.",
++      "regime_not_supported": "The tax of this sale cannot be worked out here yet.",
++      "required": "This value is missing.",
++      "supply_mismatch": "The line says goods and the product is a service, or the other way round. Make them the same.",
++      "tax_code_required": "Choose a tax code on this line.",
++      "tax_engine_missing": "The tax service for the country of this company is not set up.",
++      "tax_waiting": "The tax service has not answered yet. Try again in a moment.",
++      "too_long": "This text is too long.",
++      "too_many": "Enter at most three bank accounts.",
++      "too_many_lines": "An invoice can have at most 1,000 lines.",
++      "too_precise": "This number has too many decimals.",
++      "total_negative": "The total of an invoice cannot be below zero. Use a credit note to give money back.",
++      "unknown_currency": "This currency is not known.",
++      "unknown_page": "This page does not exist or is not published. Choose another one.",
++      "unknown_tax_code": "This tax code cannot be used here: it does not apply on the day of the invoice, or the credited invoice does not have it. Choose another one.",
++      "vat_check_unavailable": "The VAT number of the buyer could not be checked. Either the EU service gives no answer or does not accept the VAT number of your own company, or the checks of today are used up, or this service is not set up on the server. Try again later, and check the VAT number of your company.",
++      "vat_number_invalid": "The VAT number of the buyer was not valid when it was last checked. Correct it if it is wrong. Posting checks it again.",
++      "vat_number_unchecked": "The VAT number of the buyer has not been checked yet. Posting checks it."
++    },
++    "reason": {
++      "stale_version": "This was changed in the meantime. Load it again and look at it before you go on.",
++      "invoicing_not_installed": "This workspace has no invoices yet."
++    },
++    "status": {
++      "draft": "Draft",
++      "posted": "Posted",
++      "reversed": "Credited in full"
++    },
++    "paymentState": {
++      "open": "Open",
++      "partial": "Partly paid",
++      "paid": "Paid"
++    }
+   }
+ }
+diff --git a/packages/i18n/src/init.ts b/packages/i18n/src/init.ts
+index 0d0ef0cc3..3761de622 100644
+--- a/packages/i18n/src/init.ts
++++ b/packages/i18n/src/init.ts
+@@ -24,6 +24,7 @@ export const NAMESPACES = [
+   'offline',
+   'assistantFiles',
+   'money',
++  'invoicing',
+ ] as const;
+ 
+ export type InitOptions = {
+diff --git a/packages/i18n/test/i18n.test.ts b/packages/i18n/test/i18n.test.ts
+index 08048a819..4713c4cd0 100644
+--- a/packages/i18n/test/i18n.test.ts
++++ b/packages/i18n/test/i18n.test.ts
+@@ -41,6 +41,7 @@ describe('catalogs', () => {
+       'offline',
+       'assistantFiles',
+       'money',
++      'invoicing',
+     ]);
+   });
+   it('ar-XB is up to date (run pnpm i18n:test-language)', () => {
+diff --git a/packages/runtime/src/data/RuntimeDataProvider.tsx b/packages/runtime/src/data/RuntimeDataProvider.tsx
+index c8abc2350..74bab874a 100644
+--- a/packages/runtime/src/data/RuntimeDataProvider.tsx
++++ b/packages/runtime/src/data/RuntimeDataProvider.tsx
+@@ -97,6 +97,12 @@ import {
+ } from './errors.ts';
+ import { startFeed } from './feed.ts';
+ import { createFormulasAccess, type FormulasApi } from './formulas.ts';
++import {
++  createInvoicingRuntime,
++  type InvoicingApi,
++  invalidateCalculations,
++  type TaxCodesApi,
++} from './invoicing.ts';
+ import {
+   labelsKey,
+   listKey,
+@@ -196,6 +202,12 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
+   money?: Pick<ContractRouterClient<TenantContract>['money'], 'context'> & {
+     rates?: Pick<ContractRouterClient<TenantContract>['money']['rates'], 'table'>;
+   };
++  /**
++   * Invoices (`invoicing.*`); with the feature `invoicing.core` the runtime offers `invoicing`, a
++   * client without it offers none. The tax codes (`finance.tax.codes.list`) also need `finance.tax`.
++   */
++  invoicing?: InvoicingApi;
++  finance?: { tax: { codes: TaxCodesApi } };
+   /**
+    * The rows of a data source (`dataSources.rows`); with the feature `datasources.core` the
+    * runtime offers `dataSources`, a client without it offers none.
+@@ -891,6 +903,8 @@ export function useRecordChanges(): RecordChanges {
+   const settle = (typeId: string) => {
+     markFresh(client, tenantId, typeId);
+     void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
++    // The figures of an invoice on screen are made of records.
++    invalidateCalculations(client, tenantId);
+   };
+   const begin = async (typeId: string): Promise<MutationContext> => {
+     await client.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
+@@ -1399,6 +1413,25 @@ function MeGate({
+         : undefined,
+     [hasDataSources, api, tenantId, dataSources],
+   );
++  // Invoices exist for a tenant with `invoicing.core` whose client has `invoicing.*` (the memo
++  // hangs on `api` for the reason above).
++  const hasInvoicing =
++    (features?.includes('invoicing.core') ?? false) && api.invoicing?.documents !== undefined;
++  const hasTaxCodes =
++    (features?.includes('finance.tax') ?? false) && api.finance?.tax?.codes !== undefined;
++  const invoicing = useMemo(
++    () =>
++      hasInvoicing && api.invoicing && tenantId
++        ? createInvoicingRuntime({
++            invoicing: api.invoicing,
++            taxCodes: hasTaxCodes ? api.finance?.tax.codes : undefined,
++            client,
++            tenantId,
++            retry: timelineRetry,
++          })
++        : undefined,
++    [hasInvoicing, hasTaxCodes, api, client, tenantId],
++  );
+   const runtime = useMemo<BlockRuntime | null>(
+     () =>
+       features
+@@ -1412,6 +1445,7 @@ function MeGate({
+             ...(reporter ? { reports: reporter } : {}),
+             ...(formulasAccess ? { formulas: formulasAccess } : {}),
+             ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
++            ...(invoicing ? { invoicing } : {}),
+             ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
+             ...(hasChat
+               ? {
+@@ -1461,6 +1495,7 @@ function MeGate({
+       formulasAccess,
+       reporter,
+       hasMoney,
++      invoicing,
+       dataSourcesAccess,
+     ],
+   );
+diff --git a/packages/runtime/src/data/index.ts b/packages/runtime/src/data/index.ts
+index ddcffc126..8b751dc91 100644
+--- a/packages/runtime/src/data/index.ts
++++ b/packages/runtime/src/data/index.ts
+@@ -20,6 +20,7 @@ export {
+   useFeedSubject,
+ } from './feed.ts';
+ export { COMPUTED_CHUNK, COMPUTED_STALE_MS, type FormulasApi } from './formulas.ts';
++export { type InvoicingApi, TAX_CODES_STALE_MS, type TaxCodesApi } from './invoicing.ts';
+ export { invalidateMoney, MONEY_MUTATION, watchMoneyChanges } from './money.ts';
+ export { browserTimeZone, PRINT_POLL_MS, PRINT_WAIT_MS, type PrintApi } from './print.ts';
+ export {
+diff --git a/packages/runtime/src/data/invoicing.ts b/packages/runtime/src/data/invoicing.ts
+new file mode 100644
+index 000000000..41e804fe3
+--- /dev/null
++++ b/packages/runtime/src/data/invoicing.ts
+@@ -0,0 +1,167 @@
++// `BlockRuntime.invoicing` (docs/design/part-15.md 4.6): the figures, payments, tax codes and
++// settings of invoices, and the four changes, from `invoicing.*` and `finance.tax.codes.list` of the
++// tenant API. The reads are TanStack queries keyed by tenant (`keys.ts`) and never part of the device
++// copy; the changes never wait in the offline queue. Errors reach blocks as `BlockDataError`.
++import type { TenantContract } from '@erp/api-contract';
++import type { InvoicingRuntime } from '@erp/blocks';
++import { newId } from '@erp/db/id';
++import type { RecordRow } from '@erp/records/model';
++import type { ContractRouterClient } from '@orpc/contract';
++import { type QueryClient, type QueryKey, useQuery } from '@tanstack/react-query';
++import { markFresh, POLL_MS } from './cache.ts';
++import { toDataError } from './errors.ts';
++import {
++  calculationKey,
++  calculationPrefix,
++  invoicingSettingsKey,
++  paymentsKey,
++  paymentsPrefix,
++  taxCodesKey,
++} from './keys.ts';
++import { type WriteRetry, withRetry } from './timeline.ts';
++
++type Client = ContractRouterClient<TenantContract>;
++/** The part of `invoicing.*` the runtime calls. */
++export type InvoicingApi = Pick<Client['invoicing'], 'documents' | 'payments'> & {
++  settings: Pick<Client['invoicing']['settings'], 'get'>;
++};
++export type TaxCodesApi = Pick<Client['finance']['tax']['codes'], 'list'>;
++
++/** How long the tax codes of a company and day are fresh: a pack changes rarely. */
++export const TAX_CODES_STALE_MS = 300_000;
++
++/** Marks the figures of every document stale: they are made of records. */
++export function invalidateCalculations(client: QueryClient, tenantId: string): void {
++  void client.invalidateQueries({ queryKey: calculationPrefix(tenantId) });
++}
++
++export interface InvoicingRuntimeOptions {
++  invoicing: InvoicingApi;
++  /** Only with the feature `finance.tax` and its client; without it there are no tax codes. */
++  taxCodes: TaxCodesApi | undefined;
++  client: QueryClient;
++  tenantId: string;
++  /** When a call without an answer is sent again (the record writes' rule). */
++  retry: WriteRetry;
++}
++
++/** A read of one id; null reads nothing. */
++function useRead<T>(
++  id: string | null,
++  queryKey: QueryKey,
++  queryFn: (id: string) => Promise<T>,
++  timing: { staleTime?: number; refetchInterval: number | false },
++) {
++  const reading = id !== null;
++  const q = useQuery({
++    queryKey,
++    queryFn: () => queryFn(id as string),
++    enabled: reading,
++    ...timing,
++  });
++  return {
++    status: reading ? q.status : ('success' as const),
++    data: reading ? q.data : undefined,
++    error: reading && q.error ? toDataError(q.error) : null,
++    refetch: () => {
++      if (reading) void q.refetch();
++    },
++  };
++}
++
++export function createInvoicingRuntime(options: InvoicingRuntimeOptions): InvoicingRuntime {
++  const { invoicing, taxCodes, client, tenantId, retry } = options;
++
++  /**
++   * A change moves the document, its lines and tax rows, and the invoice it credits. The runtime
++   * does not know which types those are, so every record on screen is read again.
++   */
++  function settle(): void {
++    const records: QueryKey = ['records', tenantId];
++    for (const { queryKey } of client.getQueryCache().findAll({ queryKey: records })) {
++      if (typeof queryKey[2] === 'string') markFresh(client, tenantId, queryKey[2]);
++    }
++    void client.invalidateQueries({ queryKey: records });
++    invalidateCalculations(client, tenantId);
++    void client.invalidateQueries({ queryKey: paymentsPrefix(tenantId) });
++  }
++
++  /** Settles after a failure too: a call without an answer may have been carried out. */
++  async function change<T>(call: () => Promise<T>): Promise<T> {
++    try {
++      return await call();
++    } catch (error) {
++      throw toDataError(error);
++    } finally {
++      settle();
++    }
++  }
++
++  // The command id of each thing asked for that has not succeeded yet. Whoever asks for the same
++  // thing again, because no answer came or by pressing twice, sends the same command, so money is
++  // moved once. After a success the same input is a new intent.
++  const pending = new Map<string, string>();
++  function command<I extends object, T>(
++    name: string,
++    call: (input: I & { commandId: string }) => Promise<T>,
++  ): (input: I) => Promise<T> {
++    return (input) =>
++      change(async () => {
++        const intent = JSON.stringify([name, input]);
++        const commandId = pending.get(intent) ?? newId();
++        pending.set(intent, commandId);
++        const answer = await withRetry(retry, () => call({ ...input, commandId }));
++        pending.delete(intent);
++        return answer;
++      });
++  }
++
++  return {
++    useCalculation(documentId) {
++      const { data, ...state } = useRead(
++        documentId,
++        calculationKey(tenantId, documentId ?? ''),
++        (id) => invoicing.documents.calculate({ id }),
++        // The change feed names records, not figures: these are asked again on their own.
++        { refetchInterval: POLL_MS },
++      );
++      return { ...state, calculation: data ?? null };
++    },
++    usePayments(documentId) {
++      const { data, ...state } = useRead(
++        documentId,
++        paymentsKey(tenantId, documentId ?? ''),
++        (id) => invoicing.payments.list({ documentId: id }),
++        { refetchInterval: POLL_MS },
++      );
++      return { ...state, payments: data?.payments ?? [] };
++    },
++    useTaxCodes(legalEntityId, day) {
++      const { data, ...state } = useRead(
++        taxCodes === undefined ? null : legalEntityId,
++        taxCodesKey(tenantId, legalEntityId ?? '', day ?? null),
++        (id) =>
++          (taxCodes as TaxCodesApi).list({
++            legalEntityId: id,
++            ...(day === undefined ? {} : { day }),
++          }),
++        { staleTime: TAX_CODES_STALE_MS, refetchInterval: false },
++      );
++      return { ...state, codes: data?.codes ?? [] };
++    },
++    useSettings(legalEntityId) {
++      const { data, ...state } = useRead(
++        legalEntityId,
++        invoicingSettingsKey(tenantId, legalEntityId ?? ''),
++        (id) => invoicing.settings.get({ legalEntityId: id }),
++        { refetchInterval: false },
++      );
++      return { ...state, settings: data ?? null };
++    },
++    post: command('post', (input) => invoicing.documents.post(input) as Promise<RecordRow>),
++    credit: command('credit', (input) => invoicing.documents.credit(input)),
++    recordPayment: command('payment', (input) => invoicing.payments.record(input)),
++    // Sent once: a repeat could not tell its own void from somebody else's (`already_voided`).
++    voidPayment: (input) => change(() => invoicing.payments.void(input)),
++  };
++}
+diff --git a/packages/runtime/src/data/keys.ts b/packages/runtime/src/data/keys.ts
+index 47373a622..bd1ffd8a6 100644
+--- a/packages/runtime/src/data/keys.ts
++++ b/packages/runtime/src/data/keys.ts
+@@ -110,6 +110,28 @@ export const moneyContextKey = (tenantId: string) => [...moneyKey(tenantId), 'co
+ export const moneyRatesKey = (tenantId: string) =>
+   [...moneyKey(tenantId), 'rates', 'table'] as const;
+ 
++// Invoices (`invoicing.*`, `finance.tax.codes.list`): `['invoicing', tenantId, ...]`. Not under
++// `records`, so the device copy never stores them; the feed's "everything" reaches them.
++export const invoicingKey = (tenantId: string) => ['invoicing', tenantId] as const;
++
++export const calculationPrefix = (tenantId: string) =>
++  [...invoicingKey(tenantId), 'calculation'] as const;
++
++export const calculationKey = (tenantId: string, documentId: string) =>
++  [...calculationPrefix(tenantId), documentId] as const;
++
++export const paymentsPrefix = (tenantId: string) =>
++  [...invoicingKey(tenantId), 'payments'] as const;
++
++export const paymentsKey = (tenantId: string, documentId: string) =>
++  [...paymentsPrefix(tenantId), documentId] as const;
++
++export const taxCodesKey = (tenantId: string, legalEntityId: string, day: string | null) =>
++  [...invoicingKey(tenantId), 'taxCodes', legalEntityId, day] as const;
++
++export const invoicingSettingsKey = (tenantId: string, legalEntityId: string) =>
++  [...invoicingKey(tenantId), 'settings', legalEntityId] as const;
++
+ // A data source's rows (`dataSources.rows`): `['dataSources', tenantId, dataSourceId, params]`,
+ // so a tenant switch never reads the previous tenant's rows. Not under `records`: the device copy
+ // never stores them, and the change feed leaves them out (each new read may cost an outside call).
+diff --git a/packages/runtime/src/data/timeline.ts b/packages/runtime/src/data/timeline.ts
+index de6eaf3c9..03d42bb6e 100644
+--- a/packages/runtime/src/data/timeline.ts
++++ b/packages/runtime/src/data/timeline.ts
+@@ -125,7 +125,7 @@ export interface WriteRetry {
+   delay(failureCount: number): number;
+ }
+ 
+-async function withRetry<T>(retry: WriteRetry, call: () => Promise<T>): Promise<T> {
++export async function withRetry<T>(retry: WriteRetry, call: () => Promise<T>): Promise<T> {
+   for (let failures = 0; ; failures += 1) {
+     try {
+       return await call();
+diff --git a/packages/runtime/test/invoicing/invoicing.test.tsx b/packages/runtime/test/invoicing/invoicing.test.tsx
+new file mode 100644
+index 000000000..3f2654ab4
+--- /dev/null
++++ b/packages/runtime/test/invoicing/invoicing.test.tsx
+@@ -0,0 +1,513 @@
++// `BlockRuntime.invoicing` (docs/design/part-15.md 4.6): when it is there, what each read and call
++// sends, one command per intent, what is read again after a change, and a text in the catalog for
++// every code the server can answer.
++import { readdirSync, readFileSync } from 'node:fs';
++import { join } from 'node:path';
++import type { schemas } from '@erp/api-contract';
++import {
++  type InvoicingCalculation,
++  type InvoicingPayment,
++  type InvoicingRuntime,
++  type InvoicingSettingsInfo,
++  type InvoicingTaxCode,
++  useAction,
++  useInvoicing,
++  useRecord,
++} from '@erp/blocks';
++import { act, type ReactNode } from 'react';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import type { RuntimeApi } from '../../src/index.ts';
++import {
++  FakeApiError,
++  type Fn,
++  fakeApi,
++  flush,
++  type Mounted,
++  meOf,
++  mountRuntime,
++  row,
++  tick,
++} from '../data/helpers.tsx';
++
++// The types of `@erp/blocks` are those of the contract, both ways: `pnpm typecheck` fails on a drift.
++type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
++const MATCHES: [
++  Same<InvoicingCalculation, schemas.InvoicingCalculationJson>,
++  Same<InvoicingPayment, schemas.InvoicingPaymentJson>,
++  Same<InvoicingSettingsInfo, schemas.InvoicingSettingsJson>,
++  Same<InvoicingTaxCode, schemas.TaxCodesList['codes'][number]>,
++] = [true, true, true, true];
++
++const CALCULATION: InvoicingCalculation = {
++  currency: 'SEK',
++  taxPoint: '2026-06-01',
++  lines: [],
++  breakdown: [],
++  netTotal: null,
++  taxTotal: null,
++  total: null,
++  issues: [{ path: 'lines', code: 'no_lines' }],
++};
++const PAYMENT: InvoicingPayment = {
++  id: 'p1',
++  documentId: 'inv',
++  paidOn: '2026-06-20',
++  amount: { amount: 100, currency: 'SEK' },
++  method: 'bank',
++  reference: '',
++  note: '',
++  voidedAt: null,
++  voidReason: null,
++  createdAt: '2026-06-20T10:00:00.000Z',
++  createdBy: 'u1',
++};
++const SETTINGS: InvoicingSettingsInfo = {
++  legalEntityId: 'e1',
++  paymentTermsDays: 30,
++  accounts: [],
++  ocr: false,
++  peppolId: '',
++  printPageId: null,
++  emailPageId: null,
++  footer: {},
++  version: 0,
++  updatedAt: null,
++};
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
++const ALL = ['core', 'invoicing.core', 'finance.tax'];
++
++let mounted: Mounted | undefined;
++beforeEach(() => vi.useFakeTimers());
++afterEach(async () => {
++  await mounted?.unmount();
++  mounted = undefined;
++  vi.useRealTimers();
++});
++
++function withInvoicing(features: string[] = ALL) {
++  const fake = fakeApi([row('inv', { title: 'Invoice' })]);
++  fake.me.mockResolvedValue({ ...meOf(), features });
++  // biome-ignore lint/suspicious/noExplicitAny: a fake is loosely typed
++  const answers = (value: unknown): Fn => vi.fn(async (_input?: any) => value);
++  const calls = {
++    calculate: answers(CALCULATION),
++    post: answers(row('inv', {}, 2)),
++    credit: answers({ id: 'note' }),
++    list: answers({ payments: [PAYMENT] }),
++    record: answers(PAYMENT),
++    void: answers({ ...PAYMENT, voidedAt: '2026-06-21T10:00:00.000Z', voidReason: 'x' }),
++    settings: answers(SETTINGS),
++    codes: answers({ packId: 'se', packVersion: '1', day: '2026-06-01', codes: [] }),
++  };
++  const invoicing = {
++    documents: { calculate: calls.calculate, post: calls.post, credit: calls.credit },
++    payments: { list: calls.list, record: calls.record, void: calls.void },
++    settings: { get: calls.settings },
++  };
++  const finance = { tax: { codes: { list: calls.codes } } };
++  const api = { ...fake.api, invoicing, finance } as unknown as RuntimeApi;
++  return { fake, api, calls };
++}
++
++let member: InvoicingRuntime | null | undefined;
++let change: ReturnType<typeof useAction> | undefined;
++function Probe({ children }: { children?: ReactNode }) {
++  member = useInvoicing();
++  change = useAction();
++  return children;
++}
++const invoicing = (): InvoicingRuntime => {
++  if (!member) throw new Error('the runtime offers no invoices');
++  return member;
++};
++
++/** Everything the reads gave last. */
++let reads: {
++  calculation: ReturnType<InvoicingRuntime['useCalculation']>;
++  payments: ReturnType<InvoicingRuntime['usePayments']>;
++  codes: ReturnType<InvoicingRuntime['useTaxCodes']>;
++  settings: ReturnType<InvoicingRuntime['useSettings']>;
++};
++function Reads({ id = 'inv', entity = 'e1', day }: ReadIds) {
++  const use = useInvoicing() as InvoicingRuntime;
++  reads = {
++    calculation: use.useCalculation(id),
++    payments: use.usePayments(id),
++    codes: use.useTaxCodes(entity, day),
++    settings: use.useSettings(entity),
++  };
++  return null;
++}
++interface ReadIds {
++  id?: string | null;
++  entity?: string | null;
++  day?: string;
++}
++/** The record of the invoice, on screen beside the reads. */
++function Row() {
++  useRecord('task', 'inv');
++  return null;
++}
++const counts = (calls: Record<string, Fn>) =>
++  Object.fromEntries(Object.entries(calls).map(([name, call]) => [name, call.mock.calls.length]));
++const sent = (call: Fn) => call.mock.calls.map(([input]) => input);
++
++/** Lets the call and its repeats run to the end. */
++async function settle<T>(run: () => Promise<T>): Promise<{ value?: T; error?: unknown }> {
++  let result: { value?: T; error?: unknown } = {};
++  await act(async () => {
++    void run().then(
++      (value) => {
++        result = { value };
++      },
++      (error: unknown) => {
++        result = { error };
++      },
++    );
++    await vi.advanceTimersByTimeAsync(5_000);
++  });
++  await flush();
++  return result;
++}
++
++describe('the member', () => {
++  it('has the types of the contract', () => {
++    expect(MATCHES).toEqual([true, true, true, true]);
++  });
++
++  it('is there with the feature and the client, and asks nothing by itself', async () => {
++    const { api, calls } = withInvoicing();
++    mounted = await mountRuntime(api, <Probe />);
++    expect(member).not.toBeNull();
++    expect(Object.values(counts(calls))).toEqual(Object.values(calls).map(() => 0));
++  });
++
++  it('is absent without the feature, and without the client', async () => {
++    mounted = await mountRuntime(withInvoicing(['core', 'finance.tax']).api, <Probe />);
++    expect(member).toBeNull();
++    await mounted.unmount();
++    const fake = fakeApi();
++    fake.me.mockResolvedValue({ ...meOf(), features: ALL });
++    mounted = await mountRuntime(fake.api, <Probe />);
++    expect(member).toBeNull();
++  });
++
++  it('stays the same object over renders, so that no effect of a block runs again', async () => {
++    const { api } = withInvoicing();
++    mounted = await mountRuntime(api, <Probe />);
++    const first = member;
++    // `me.get` is read again meanwhile.
++    await tick(65_000);
++    expect(member).toBe(first);
++  });
++});
++
++describe('the reads', () => {
++  it('send their ids and give what came', async () => {
++    const { api, calls } = withInvoicing();
++    mounted = await mountRuntime(api, <Reads day="2026-06-01" />);
++    expect(sent(calls.calculate)).toEqual([{ id: 'inv' }]);
++    expect(sent(calls.list)).toEqual([{ documentId: 'inv' }]);
++    expect(sent(calls.codes)).toEqual([{ legalEntityId: 'e1', day: '2026-06-01' }]);
++    expect(sent(calls.settings)).toEqual([{ legalEntityId: 'e1' }]);
++    const ready = { status: 'success', error: null };
++    expect(reads.calculation).toMatchObject({ ...ready, calculation: CALCULATION });
++    expect(reads.payments).toMatchObject({ ...ready, payments: [PAYMENT] });
++    expect(reads.codes).toMatchObject({ ...ready, codes: [] });
++    expect(reads.settings).toMatchObject({ ...ready, settings: SETTINGS });
++  });
++
++  it('ask nothing for a null id, and leave out a day that is not given', async () => {
++    const { api, calls } = withInvoicing();
++    mounted = await mountRuntime(api, <Reads id={null} entity={null} />);
++    expect(Object.values(counts(calls)).every((n) => n === 0)).toBe(true);
++    expect(reads.calculation).toMatchObject({ status: 'success', calculation: null, error: null });
++    expect(reads.payments).toMatchObject({ status: 'success', payments: [] });
++    await mounted.unmount();
++    mounted = await mountRuntime(api, <Reads />);
++    expect(sent(calls.codes)).toEqual([{ legalEntityId: 'e1' }]);
++  });
++
++  it('give no tax codes, and ask for none, without finance.tax', async () => {
++    const { api, calls } = withInvoicing(['core', 'invoicing.core']);
++    mounted = await mountRuntime(api, <Reads />);
++    expect(calls.codes).not.toHaveBeenCalled();
++    expect(reads.codes).toMatchObject({ status: 'success', codes: [], error: null });
++    expect(reads.settings.settings).toEqual(SETTINGS);
++  });
++
++  it('give the error of a refusal', async () => {
++    const { api, calls } = withInvoicing();
++    calls.calculate.mockRejectedValue(new FakeApiError('FORBIDDEN'));
++    mounted = await mountRuntime(api, <Reads />);
++    expect(reads.calculation).toMatchObject({
++      status: 'error',
++      calculation: null,
++      error: { code: 'FORBIDDEN' },
++    });
++  });
++
++  it('are kept under the tenant and away from the records, which the device copy stores', async () => {
++    const { api } = withInvoicing();
++    mounted = await mountRuntime(api, <Reads />);
++    const keys = mounted.client
++      .getQueryCache()
++      .getAll()
++      .map((query) => query.queryKey)
++      .filter((key) => key[0] !== 'me');
++    expect(keys).toHaveLength(4);
++    for (const key of keys) expect(key.slice(0, 2)).toEqual(['invoicing', 't1']);
++  });
++});
++
++describe('the calls', () => {
++  const PAY = {
++    documentId: 'inv',
++    paidOn: '2026-06-20',
++    amount: { amount: 100, currency: 'SEK' },
++    method: 'bank' as const,
++  };
++
++  it('send their input with a command id, a void without one, and answer the result', async () => {
++    const { api, calls } = withInvoicing();
++    mounted = await mountRuntime(api, <Probe />);
++    const commandId = expect.stringMatching(UUID);
++    const draft = { id: 'inv', expectedVersion: 1, exchangeRate: '11.5' };
++    expect((await settle(() => invoicing().post(draft))).value).toMatchObject({ version: 2 });
++    expect(sent(calls.post)).toEqual([{ ...draft, commandId }]);
++    expect((await settle(() => invoicing().credit({ id: 'inv' }))).value).toEqual({ id: 'note' });
++    expect(sent(calls.credit)).toEqual([{ id: 'inv', commandId }]);
++    expect((await settle(() => invoicing().recordPayment(PAY))).value).toEqual(PAYMENT);
++    expect(sent(calls.record)).toEqual([{ ...PAY, commandId }]);
++    const gone = await settle(() => invoicing().voidPayment({ id: 'p1', reason: 'x' }));
++    expect(gone.value).toMatchObject({ voidReason: 'x' });
++    expect(sent(calls.void)).toEqual([{ id: 'p1', reason: 'x' }]);
++  });
++
++  it('repeat a call without an answer as the same command; a new intent is a new one', async () => {
++    const { api, calls } = withInvoicing();
++    mounted = await mountRuntime(api, <Probe />);
++    const ids = () => sent(calls.record).map((input) => (input as { commandId: string }).commandId);
++    calls.record.mockRejectedValueOnce(new TypeError('Failed to fetch'));
++    expect((await settle(() => invoicing().recordPayment(PAY))).value).toEqual(PAYMENT);
++    expect(ids()).toHaveLength(2);
++    expect(new Set(ids()).size).toBe(1);
++    // It succeeded: the same payment once more is a second payment.
++    await settle(() => invoicing().recordPayment(PAY));
++    expect(ids()).toHaveLength(3);
++    expect(new Set(ids()).size).toBe(2);
++  });
++
++  it('send the same command when the person asks again after no answer, or presses twice', async () => {
++    const { api, calls } = withInvoicing();
++    mounted = await mountRuntime(api, <Probe />);
++    const ids = () =>
++      new Set(sent(calls.record).map((input) => (input as { commandId: string }).commandId));
++    calls.record.mockRejectedValue(new TypeError('Failed to fetch'));
++    expect((await settle(() => invoicing().recordPayment(PAY))).error).toMatchObject({
++      code: 'UNKNOWN',
++    });
++    calls.record.mockResolvedValue(PAYMENT);
++    await settle(() =>
++      Promise.all([invoicing().recordPayment(PAY), invoicing().recordPayment({ ...PAY })]),
++    );
++    expect(ids().size).toBe(1);
++    // Another amount is another intent.
++    await settle(() =>
++      invoicing().recordPayment({ ...PAY, amount: { amount: 200, currency: 'SEK' } }),
++    );
++    expect(ids().size).toBe(2);
++  });
++
++  it('never repeat a void on their own: its answer would be that of another void', async () => {
++    const { api, calls } = withInvoicing();
++    mounted = await mountRuntime(api, <Probe />);
++    calls.void.mockRejectedValue(new TypeError('Failed to fetch'));
++    const { error } = await settle(() => invoicing().voidPayment({ id: 'p1', reason: 'x' }));
++    expect(error).toMatchObject({ code: 'UNKNOWN' });
++    expect(calls.void).toHaveBeenCalledTimes(1);
++  });
++
++  it('reject with every issue of a refusal, without a repeat', async () => {
++    const { api, calls } = withInvoicing();
++    mounted = await mountRuntime(api, <Probe />);
++    const issues = [
++      { path: 'buyer_name', code: 'required' },
++      { path: 'lines.l1', code: 'quantity_zero' },
++    ];
++    calls.post.mockRejectedValue(new FakeApiError('VALIDATION', { issues }));
++    const { error } = await settle(() => invoicing().post({ id: 'inv', expectedVersion: 1 }));
++    expect(error).toMatchObject({ code: 'VALIDATION', issues });
++    expect(calls.post).toHaveBeenCalledTimes(1);
++    calls.post.mockRejectedValue(new FakeApiError('CONFLICT', { reason: 'stale_version' }));
++    const stale = await settle(() => invoicing().post({ id: 'inv', expectedVersion: 1 }));
++    expect(stale.error).toMatchObject({ code: 'CONFLICT', reason: 'stale_version' });
++  });
++});
++
++describe('what is read again', () => {
++  const screen = (
++    <Probe>
++      <Reads />
++      <Row />
++    </Probe>
++  );
++
++  it.each([
++    ['a posting', () => invoicing().post({ id: 'inv', expectedVersion: 1 })],
++    ['a credit note', () => invoicing().credit({ id: 'inv' })],
++    ['a void', () => invoicing().voidPayment({ id: 'p1', reason: 'x' })],
++  ])('after %s: the figures, the payments and the records', async (_name, run) => {
++    const { api, calls, fake } = withInvoicing();
++    mounted = await mountRuntime(api, screen);
++    expect([counts(calls), fake.get.mock.calls.length]).toMatchObject([
++      { calculate: 1, list: 1, settings: 1, codes: 1 },
++      1,
++    ]);
++    await settle(run);
++    expect([counts(calls), fake.get.mock.calls.length]).toMatchObject([
++      { calculate: 2, list: 2, settings: 1, codes: 1 },
++      2,
++    ]);
++  });
++
++  it('after a failure too, as the change may have been carried out', async () => {
++    const { api, calls, fake } = withInvoicing();
++    mounted = await mountRuntime(api, screen);
++    calls.void.mockRejectedValue(new TypeError('Failed to fetch'));
++    await settle(() => invoicing().voidPayment({ id: 'p1', reason: 'x' }));
++    expect([calls.calculate, calls.list, fake.get].map((c) => c.mock.calls.length)).toEqual([
++      2, 2, 2,
++    ]);
++  });
++
++  it('after an own change of a record: the figures, which are made of records', async () => {
++    const { api, calls } = withInvoicing();
++    mounted = await mountRuntime(api, screen);
++    await settle(async () => change?.updateRecord('task', 'line', 1, { quantity: 2 }));
++    expect(counts(calls)).toMatchObject({ calculate: 2, list: 1 });
++  });
++});
++
++// ---------- the catalog ----------
++
++const SERVER = 'packages/server/src';
++/** A source file without its comments, whose words are no codes. */
++const source = (path: string): string =>
++  readFileSync(path, 'utf8').replace(/^\s*(\/\/|\/?\*).*$/gm, '');
++const allOf = (text: string, pattern: RegExp): string[] =>
++  [...text.matchAll(pattern)].map((found) => found[1] as string);
++
++/** The keys and columns of the template's objects: names of fields, never codes. */
++function fieldNames(): Set<string> {
++  const names = new Set<string>();
++  const walk = (value: unknown): void => {
++    if (Array.isArray(value)) value.forEach(walk);
++    else if (typeof value === 'object' && value !== null) {
++      for (const [key, member] of Object.entries(value)) {
++        if ((key === 'key' || key === 'column') && typeof member === 'string') names.add(member);
++        walk(member);
++      }
++    }
++  };
++  const folder = 'templates/crm/objects';
++  for (const file of readdirSync(folder)) {
++    if (file.endsWith('.json')) walk(JSON.parse(readFileSync(join(folder, file), 'utf8')));
++  }
++  return names;
++}
++
++/** Names with an underscore in the invoicing code that nobody is ever answered. */
++const NO_CODES = new Set([
++  'credit_note',
++  'email_page_id',
++  'print_page_id',
++  'updated_by',
++  'invoicing_settings',
++  'rt_invoice',
++  'rt_invoice_line',
++  'rt_invoice_tax',
++  // The configuration of a tenant without one: read as no pages.
++  'not_provisioned',
++  // Of a VAT number without its prefix, which is then read with the buyer's country.
++  'unknown_country',
++]);
++/** Texts of T15DS11, beside `id_taken`. */
++const RECORD_CODES = [
++  'document_posted',
++  'document_parent',
++  'number_taken',
++  'period_locked',
++  'system_column',
++];
++const REASONS = ['stale_version', 'invoicing_not_installed'];
++
++/** Every code a caller of `invoicing.*` can be answered, as the sources write them. */
++function serverCodes(): Set<string> {
++  const names = fieldNames();
++  const folder = join(SERVER, 'invoicing');
++  const own = readdirSync(folder).flatMap((file) => {
++    const text = source(join(folder, file));
++    return [
++      // Any name with an underscore that is no field: a new code cannot be missed.
++      ...allOf(text, /'([a-z]+(?:_[a-z0-9]+)+)'/g).filter((name) => !names.has(name)),
++      ...allOf(text, /(?:issue|refused)\([^,()]*, '([a-z_]+)'/g),
++      ...allOf(text, /refuse\('([a-z_]+)'/g),
++      ...allOf(text, /(?<![a-z_])code: '([a-z_]+)' ?[},]/g),
++    ];
++  });
++  const tax = ['sale', 'determine', 'calculate'].flatMap((file) =>
++    allOf(source(`packages/tax/src/${file}.ts`), /(?:issue: |TaxCalcError\()'([a-z_]+)'/g),
++  );
++  const packs = source(join(SERVER, 'packs/index.ts'));
++  return new Set([
++    ...own,
++    ...tax,
++    ...allOf(packs, /refusal\('([a-z_]+)'/g),
++    ...allOf(packs, /'(entity_country_missing)'/g),
++    ...allOf(packs, /'(no_country_pack)'/g),
++    ...allOf(source('packages/db/src/command-log.ts'), /code: '([a-z_]+)'/g),
++  ]);
++}
++
++describe('the catalog', () => {
++  const { invoicing: texts } = JSON.parse(
++    readFileSync('packages/i18n/locales/en.json', 'utf8'),
++  ) as { invoicing: Record<string, Record<string, string>> };
++
++  it('has a text for every code the server can answer, and for no other', () => {
++    const codes = serverCodes();
++    // Kinds of what is searched, so that a search that finds nothing is seen.
++    for (const known of [
++      'hidden_field',
++      'in_future',
++      'credit_mismatch',
++      'vat_number_invalid',
++      'pack_not_applied',
++      'too_precise',
++      'key_reused',
++      'required',
++    ]) {
++      expect(codes, known).toContain(known);
++    }
++    // An invoice without lines is `no_lines`: the arithmetic is never asked about none.
++    const answered = [...codes].filter((code) => !NO_CODES.has(code) && code !== 'empty');
++    const has = [...Object.keys(texts.issue ?? {}), ...Object.keys(texts.reason ?? {})];
++    expect(has.sort()).toEqual(answered.sort());
++    expect(Object.keys(texts.reason ?? {}).sort()).toEqual([...REASONS].sort());
++  });
++
++  it('leaves the codes of the record store to the record store', () => {
++    for (const code of RECORD_CODES) expect(texts.issue, code).not.toHaveProperty(code);
++  });
++
++  it('names the states of the template', () => {
++    const { objects } = JSON.parse(readFileSync('templates/crm/objects/invoice.json', 'utf8')) as {
++      objects: { key: string; body: { options?: { id: string }[] } }[];
++    };
++    const options = (key: string) =>
++      objects.find((object) => object.key === key)?.body.options?.map((option) => option.id);
++    expect(Object.keys(texts.status ?? {})).toEqual(options('status'));
++    expect(Object.keys(texts.paymentState ?? {})).toEqual(options('payment_state'));
++  });
++});

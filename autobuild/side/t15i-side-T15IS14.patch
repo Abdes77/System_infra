@@ -1,5 +1,14 @@
+diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
+index cb823e26f..a5ecaab50 100644
+--- a/autobuild/FABLE_OWED.md
++++ b/autobuild/FABLE_OWED.md
+@@ -503,3 +503,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
+ | TIMPK | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TIMPK/PLAN_REVIEW.md` |
+ - TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)
+ | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
++| T15I | T15IS14 | independent review of the roles that may post and pay | `git log --oneline --grep '^T15IS14'` |
 diff --git a/packages/config/test/integration/crm-roles.test.ts b/packages/config/test/integration/crm-roles.test.ts
-index 7ba5b5744..62423fb95 100644
+index 84f52642b..62423fb95 100644
 --- a/packages/config/test/integration/crm-roles.test.ts
 +++ b/packages/config/test/integration/crm-roles.test.ts
 @@ -1,5 +1,5 @@
@@ -26,17 +35,7 @@ index 7ba5b5744..62423fb95 100644
  const FEATURES = ['core'];
  const seedActor = { userId: null, staffId: null, requestId: 'config-integration-seed' };
  
-@@ -88,6 +94,9 @@ describe('a tenant pinned to the seeded crm template', () => {
-       'inbox_conversation',
-       'inbox_message',
-       'interaction',
-+      'invoice',
-+      'invoice_line',
-+      'invoice_tax',
-       'lead',
-       'note',
-       'product',
-@@ -138,6 +147,31 @@ describe('a tenant pinned to the seeded crm template', () => {
+@@ -141,6 +147,31 @@ describe('a tenant pinned to the seeded crm template', () => {
      expect(schemaDeal?.fields.map((f) => f.id)).toContain(AMOUNT);
    });
  
@@ -93,39 +92,6 @@ index 29c60271d..257ea212c 100644
      expect(roles.length).toBe(3);
      for (const role of roles) {
        const rules = (role.body as { rules: Record<string, Record<string, unknown>> }).rules;
-diff --git a/packages/config/test/templates/crm-product-upgrade.test.ts b/packages/config/test/templates/crm-product-upgrade.test.ts
-index e664bfb61..f7f010835 100644
---- a/packages/config/test/templates/crm-product-upgrade.test.ts
-+++ b/packages/config/test/templates/crm-product-upgrade.test.ts
-@@ -53,7 +53,7 @@ interface Rules {
-   rules: Record<string, { read?: unknown; fields?: Record<string, string> }>;
- }
- 
--/** The CRM document as this step left it, as far as the types go: without those of `LATER`. */
-+/** The CRM document as this step left it: without the types of `LATER` and what names them. */
- function withoutLater(doc: ConfigDoc): ConfigDoc {
-   const ids = doc.objects
-     .filter((o) => o.kind === 'record_type' && LATER.includes(o.key))
-@@ -61,7 +61,18 @@ function withoutLater(doc: ConfigDoc): ConfigDoc {
-   expect(ids).toHaveLength(LATER.length);
-   return {
-     ...doc,
--    objects: doc.objects.filter((o) => !ids.includes(o.id) && !ids.includes(typeIdOf(o) ?? '')),
-+    objects: doc.objects
-+      .filter((o) => !ids.includes(o.id) && !ids.includes(typeIdOf(o) ?? ''))
-+      // The role `finance` and the rules on invoices came with them (T15IS14).
-+      .filter((o) => o.kind !== 'role' || o.key !== 'finance')
-+      .map((o) => {
-+        if (o.kind !== 'role') return o;
-+        const body = o.body as Rules;
-+        const rules = Object.fromEntries(
-+          Object.entries(body.rules).filter(([id]) => !ids.includes(id)),
-+        );
-+        return { ...o, body: { ...body, rules } } as ConfigObject;
-+      }),
-   };
- }
- 
 diff --git a/packages/config/test/templates/crm-schedule-upgrade.test.ts b/packages/config/test/templates/crm-schedule-upgrade.test.ts
 index 1d4606c82..d2f8a7eb8 100644
 --- a/packages/config/test/templates/crm-schedule-upgrade.test.ts
@@ -202,7 +168,7 @@ index ee36f7626..a4089bb88 100644
  }
  
 diff --git a/packages/server/test/crm-template.test.ts b/packages/server/test/crm-template.test.ts
-index e00772d98..6d93cd8e0 100644
+index da522117a..f2abbf49c 100644
 --- a/packages/server/test/crm-template.test.ts
 +++ b/packages/server/test/crm-template.test.ts
 @@ -16,8 +16,9 @@ import {
@@ -225,7 +191,79 @@ index e00772d98..6d93cd8e0 100644
  
  const P = '0190f200-0000-7000-8000-';
  const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
-@@ -1004,3 +1007,362 @@ describe('invoice types', () => {
+@@ -1072,71 +1075,6 @@ describe('invoice types', () => {
+     );
+   });
+ 
+-  // The rules of this step alone; T15IS14 writes the real ones and its own test in place of this.
+-  it('are read by the admin and written by no role; the other roles do not reach them', async () => {
+-    const read = { read: { allow: true } };
+-    const rulesOf = (role: RoleKey) => KEYS.map((key) => roleOf(role).rules[idOf(key)]);
+-    expect(rulesOf('admin')).toEqual([read, read, read]);
+-    expect(rulesOf('sales')).toEqual([undefined, undefined, undefined]);
+-    expect(rulesOf('viewer')).toEqual([undefined, undefined, undefined]);
+-
+-    const system = createRecordStore({ db, schema, policy: systemPolicy(), actor: actorOf(OTHER) });
+-    const entity = await ensureDefaultEntity(db, actorOf(OTHER), {
+-      name: 'Harbour AB',
+-      baseCurrency: 'SEK',
+-    });
+-    const INVOICE = idOf('invoice');
+-    const LINE = idOf('invoice_line');
+-    const invoiceValues = { [fieldId(INVOICE, 'legal_entity')]: entity.id };
+-    const invoice = await system.create(INVOICE, { values: invoiceValues });
+-    const lineValues = {
+-      [fieldId(LINE, 'invoice')]: invoice.id,
+-      [fieldId(LINE, 'description')]: 'Work',
+-      [fieldId(LINE, 'quantity')]: 1,
+-      [fieldId(LINE, 'unit_price')]: { amount: 1999, currency: 'SEK' },
+-    };
+-    const line = await system.create(LINE, { values: lineValues });
+-
+-    for (const role of ROLE_KEYS) {
+-      const store = createRecordStore({
+-        db,
+-        schema,
+-        policy: buildAccessPolicy([roleOf(role)], { id: USER }),
+-        actor: actorOf(USER),
+-      });
+-      for (const [typeId, row, values] of [
+-        [INVOICE, invoice, invoiceValues],
+-        [LINE, line, lineValues],
+-      ] as const) {
+-        const at = `${role} ${typeOf(typeId).key}`;
+-        const { version: expectedVersion } = row;
+-        // To change a record of a type a role may not read is to ask for one that is not there.
+-        const refused = role === 'admin' ? ForbiddenError : NotFoundError;
+-        if (role === 'admin') {
+-          expect((await store.get(typeId, row.id)).values, at).toEqual(
+-            (await system.get(typeId, row.id)).values,
+-          );
+-          expect(
+-            (await store.list({ typeId })).rows.map((r) => r.id),
+-            at,
+-          ).toContain(row.id);
+-        } else {
+-          await expect(store.get(typeId, row.id), at).rejects.toBeInstanceOf(ForbiddenError);
+-          await expect(store.list({ typeId }), at).rejects.toBeInstanceOf(ForbiddenError);
+-        }
+-        await expect(store.create(typeId, { values }), at).rejects.toBeInstanceOf(ForbiddenError);
+-        await expect(
+-          store.update(typeId, row.id, { expectedVersion, values }),
+-          at,
+-        ).rejects.toBeInstanceOf(refused);
+-        await expect(store.remove(typeId, row.id, { expectedVersion }), at).rejects.toBeInstanceOf(
+-          refused,
+-        );
+-        expect((await system.get(typeId, row.id)).version, at).toBe(expectedVersion);
+-      }
+-    }
+-  }, 30_000);
+-
+   it('take a draft with a line: no number yet, the issue date of today, the services default', async () => {
+     const store = createRecordStore({ db, schema, policy: systemPolicy(), actor: actorOf(USER) });
+     const entity = await ensureDefaultEntity(db, actorOf(USER), {
+@@ -1202,3 +1140,372 @@ describe('invoice types', () => {
      ).rejects.toBeInstanceOf(ForbiddenError);
    }, 30_000);
  });
@@ -368,6 +406,12 @@ index e00772d98..6d93cd8e0 100644
 +  });
 +
 +  it('name exactly these rules', () => {
++    expect(
++      doc.objects
++        .filter((o) => o.kind === 'role')
++        .map((o) => o.key)
++        .sort(),
++    ).toEqual([...ROLES].sort());
 +    const draft = {
 +      allow: true,
 +      when: {
@@ -378,7 +422,11 @@ index e00772d98..6d93cd8e0 100644
 +    const rule = (reach: Reach) => (reach === 'draft' ? draft : { allow: true });
 +    for (const role of ROLES) {
 +      for (const key of TYPES) {
-+        const { fields: _fields, ...found } = roleDef(role).rules[idOf(key)] ?? {};
++        const { fields, ...found } = roleDef(role).rules[idOf(key)] ?? {};
++        const money = typeOf(idOf(key)).fields.filter((x) => x.type === 'money');
++        expect(fields, `${role} on the fields of ${key}`).toEqual(
++          role === 'viewer' ? Object.fromEntries(money.map((x) => [x.id, 'hidden'])) : undefined,
++        );
 +        const { post, pay, ...actions } = Object.fromEntries(
 +          Object.entries(MAY[role][key]).map(([action, reach]) => [action, rule(reach)]),
 +        );
@@ -589,17 +637,13 @@ index e00772d98..6d93cd8e0 100644
 +  }, 30_000);
 +});
 diff --git a/templates/crm/objects/roles.json b/templates/crm/objects/roles.json
-index 23b90dfe0..dfa3e0e6b 100644
+index 96dfc6b45..dfa3e0e6b 100644
 --- a/templates/crm/objects/roles.json
 +++ b/templates/crm/objects/roles.json
-@@ -195,6 +195,47 @@
-             "delete": {
+@@ -199,11 +199,37 @@
+           "01a2a4c9-29a4-74a2-b780-eafb8b022a24": {
+             "read": {
                "allow": true
-             }
-+          },
-+          "01a2a4c9-29a4-74a2-b780-eafb8b022a24": {
-+            "read": {
-+              "allow": true
 +            },
 +            "create": {
 +              "allow": true
@@ -617,11 +661,11 @@ index 23b90dfe0..dfa3e0e6b 100644
 +              "pay": {
 +                "allow": true
 +              }
-+            }
-+          },
-+          "01a2a4c9-29a4-74a3-8200-19f8b537aca8": {
-+            "read": {
-+              "allow": true
+             }
+           },
+           "01a2a4c9-29a4-74a3-8200-19f8b537aca8": {
+             "read": {
+               "allow": true
 +            },
 +            "create": {
 +              "allow": true
@@ -631,16 +675,10 @@ index 23b90dfe0..dfa3e0e6b 100644
 +            },
 +            "delete": {
 +              "allow": true
-+            }
-+          },
-+          "01a2a4c9-29a4-74a4-8390-8472b4460e50": {
-+            "read": {
-+              "allow": true
-+            }
-           }
-         }
-       }
-@@ -670,6 +711,63 @@
+             }
+           },
+           "01a2a4c9-29a4-74a4-8390-8472b4460e50": {
+@@ -685,6 +711,63 @@
              "read": {
                "allow": true
              }
@@ -704,7 +742,7 @@ index 23b90dfe0..dfa3e0e6b 100644
            }
          }
        }
-@@ -762,6 +860,122 @@
+@@ -777,6 +860,122 @@
              "fields": {
                "01a2a1e7-59bb-74c3-85a2-91384681d201": "hidden"
              }

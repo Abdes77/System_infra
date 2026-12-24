@@ -1,0 +1,47 @@
+# T15IS09, credit notes: hand-back of the side agent (24 December 2026)
+
+- Patch `t15i-side-T15IS09.patch`, lines `side-T15IS09.lines`. Apply after 01b, 01b-number, 14, 05c, 04, 08, 06, in this order on cef9c4545; the eight apply with plain `git apply`.
+- No frozen file, no migration and nothing in `packages/records` or `packages/tax` changed.
+
+## Where what is
+
+- `credit.ts`: the command `invoicing.document.credit`. `post.ts`: `creditedInvoice` (the system's read), `computeDocument` (the one computation of the draft's figures, the job and the posting), `sightOfCredited` (what a caller may be told), `createCreditDraft`, `creditedColumns` (the credited invoice).
+- One change posts one document. Both documents are locked first, in the order of their ids; then the invoice, its tax rows and those of its posted credit notes are read under the lock.
+
+## OPEN: 1,000 lines do not fit
+
+Limit off, shared machine: 200 lines: draft 1.9 s, posting 3.6 s. 400: 4.0 and 8.5 s. 1,000: draft 6.7 and 8.5 s, posting 16.1 and 20.8 s (the invoices themselves 16.6 and 18.3 s, slower than when T15IS06 was measured). With the 5 s limit the draft of 1,000 lines ends in `TransactionTimeoutError` and nothing is written; the posting with the limit on was not reached. T15D's batch function would have to cover inserts too: `insertSystemRows` writes the history row by row.
+
+## `service_place` (T15DS08b, not in yet)
+
+- `COPIED.line` in `post.ts`: add `service_place`. This copies it to the credit note's line in `createCreditDraft` and makes a hidden one `FORBIDDEN` (`seesCopied`).
+- `READ.line` in `post.ts` (compared under the lock, `hidden_field`) and `NEEDED.line` in `calculate.ts`, once `lineOf` in `load.ts` reads it for the engine.
+- Without the copy the credit note's line says `supplier`. Its tax would still be right, as it comes from the credited line's code, but the document would state a wrong place.
+
+## What T15U needs
+
+Nothing is built for the provider: a company whose engine is not `pack` is refused `tax_engine_missing`, credit notes included, so no tax is ever guessed.
+
+1. A link from a credit note's line to the invoice line it credits. There is none today: a line carries only the posted tax code. A person may edit or add lines, so T15U must say what a line without a link means (safest: refuse).
+2. Per invoice line the net amount L and the provider's tax per line and jurisdiction, as posted.
+3. Per invoice line the amount A reversed before: the sum over the linked lines of its posted credit notes, read under the invoice's lock (`creditedInvoice` is the place), and stored when the credit note is posted. The amount a of this credit is the line's `net_amount`. A + a above L: `bad_input`.
+4. Send R(A + a) - R(A) with R(x) = round(tax * x / L), R(0) = 0 (STRIPE-DEC-8), and use the same formula for the credit note's own tax. `creditAmounts` rounds per tax row, which is another rule: the two may not be mixed on one document.
+5. STRIPE-DEC-9: the reversal is asked for outside the change, from a request that is stored and does not change; `rejected` leaves a draft and never posts with a guessed tax.
+6. `buyer_region` joins `buyer_country` and `buyer_vat_number` in `creditIssues`, and `BUYER`.
+
+## To look at
+
+- `docs/contracts/permissions.md` 6.2 says what `post.ts` does as the system. It now also reads the credited invoice, its tax rows and its posted credit notes, copies a posted invoice into a draft, and writes the open amount of the credited invoice. The brief forbids frozen files, so the sentence is unchanged; the reviewer should decide whether it needs a clause.
+- `calculate` refuses (`FORBIDDEN`) a credit note whose invoice the caller sees only in part.
+- An issue date of a credit note before that of its invoice is not refused; the brief does not name it.
+- Seven of the new tests with many postings have an explicit limit of 60 s, as in T15IS06.
+- The posted invoice of the isolation world is brought there with SQL: its company has no country pack.
+- `FABLE_OWED.md`: the row leaves out "(done on ... at high)", as this agent writes no model names.
+- `credits_id` is a system column, so no person can point a credit note elsewhere; those cases are planted with SQL.
+
+## Results (through the lock, port 5434)
+
+- Final tree: server typecheck and lint exit 0; `calculate.test.ts` passed; `credit.test.ts` 37 passed. The last run of `packages/server/test/invoicing` with `packages/api-contract/`: 408 of 409, one time-out of 5 s in `calculate.test.ts`; that test is split since (T15IS04). That whole set has not run again after the split.
+- Before the last edits (one condition in `forPoster` made simpler, tests split): `packages/server/test/isolation` and `isolation-jobs` 2930 passed; billing-stage, permissions, finance and `packages/records/test/documents` 691 passed.
+- `test:contract packages/permissions/test/contract` 831 passed, check, frozen and `balance` exit 0: with that condition in, before the tests were split; frozen and `balance` again after the split of `credit.test.ts`.
+- Not run: K1 (the brief asks for it), K2, K4, K6, the full verify.

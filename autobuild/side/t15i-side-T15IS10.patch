@@ -1,0 +1,1624 @@
+diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
+index 05c7bbe3d..aa7d774f3 100644
+--- a/autobuild/FABLE_OWED.md
++++ b/autobuild/FABLE_OWED.md
+@@ -506,3 +506,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
+ | T15I | T15IS14 | independent review of the roles that may post and pay | `git log --oneline --grep '^T15IS14'` |
+ | T15I | T15IS06 | independent review of posting an invoice: who may, what is written as the system, the gap-free number | `git log --oneline --grep '^T15IS06'` |
+ | T15I | T15IS09 | independent review of credit notes: rights, amounts, the change of the credited invoice | `git log --oneline --grep '^T15IS09'` |
++| T15I | T15IS10 | independent review of who may record and void payments, and of the amounts kept | `git log --oneline --grep '^T15IS10'` |
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 359372688..ca4664d1d 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -2766,6 +2766,9 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `invoicing` (feature `invoicing.core`) | `documents.calculate` (`id`; any member who may read the invoice, read: the figures of a draft with every issue a posting would raise, or the stored figures of a posted document, through the caller's own store; `FORBIDDEN` when a figure or a value behind it is hidden from them; design part 15, 4.6) |
+ | `invoicing` (feature `invoicing.core`) | `documents.post` (`id`, `expectedVersion`, `commandId`, `exchangeRate?`; the action `post` of the invoice's type, change: makes a draft a posted document with the next number of its company, or refuses and changes nothing; `CONFLICT` `stale_version`; design part 15, 4.6) |
+ | `invoicing` (feature `invoicing.core`) | `documents.credit` (`id`, `commandId`; the actions `post` and `create` of the invoice's type and `create` of its lines, change: makes the draft of a credit note of a posted invoice with all its lines, `FORBIDDEN` when a copied value is hidden from the caller; design part 15, 4.6) |
++| `invoicing` (feature `invoicing.core`) | `payments.list` (`documentId`; any member who may read the invoice, read: its payments, the newest day first, voided ones too; `FORBIDDEN` when its paid amount is hidden from them; design part 15, 4.6) |
++| `invoicing` (feature `invoicing.core`) | `payments.record` (`documentId`, `paidOn`, `amount`, `method`, `reference?`, `note?`, `commandId`; the action `pay` of the invoice's type, change: adds a payment, or with a negative amount a refund, and writes the paid and open amounts of the invoice; design part 15, 4.6) |
++| `invoicing` (feature `invoicing.core`) | `payments.void` (`id`, `reason`; the action `pay` and sight of the paid amount, change: voids a payment once, in an open period; design part 15, 4.6) |
+ | `invoicing` (feature `invoicing.core`) | `settings.get` (`legalEntityId`; any member, read: the invoicing settings of a legal entity, bank accounts included, the defaults at `version` 0 until the first save; design part 15, 4.6) |
+ | `invoicing` (feature `invoicing.core`, grant `customize`) | `settings.set` (`legalEntityId`, `expectedVersion?`, `patch`; change: writes the members sent, `CONFLICT` `stale_version`; design part 15, 4.6) |
+ | `money` (feature `money.numbering`, grant `customize`) | `numbering.list`, `numbering.setNext` (`numbering.list` reads, `numbering.setNext` changes; design part 14, 4.6) |
+diff --git a/docs/contracts/permissions.md b/docs/contracts/permissions.md
+index abfafa7eb..1e3033831 100644
+--- a/docs/contracts/permissions.md
++++ b/docs/contracts/permissions.md
+@@ -87,8 +87,8 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
+ 
+ ## 6. `systemPolicy()` and who may use it
+ 
+-- **6.1** `systemPolicy()` (`@erp/records/system`, records.md §3.5) switches every rule of this document off. Only these files may import that module, by its package name or by a relative path: `packages/server/src/inbox/records.ts`, `packages/server/src/invoicing/post.ts`, `packages/server/src/invoicing/recalc.ts`, `packages/server/src/provision.ts`, `packages/server/src/schedule/records.ts`, `packages/server/src/usage-sweep.ts`, `packages/server-admin/src/procedures/export.ts`, `packages/server-admin/src/config/upgrade.ts`, `tools/perf/**`, `tools/seed/**`, `packages/records/src/store/computed.ts`.
+-- **6.2** `system-importers.allow.json` holds exactly these eleven entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader. Since T15IS08 the list also holds `packages/server/src/invoicing/recalc.ts`: the job `invoicing.recalc` reads a draft invoice, its lines, its customer and its products as the system and writes the draft's computed amounts, categories, rates and tax rows; nothing else it reads that way is stored or returned, and the stored values are fields with rules of their own. Since T15IS06 it holds `packages/server/src/invoicing/post.ts`: a member whose role has the action `post` posts a draft they may read; the document, its lines and the version of its customer's record are read as the system, and the computed columns, the number and the empty fields of the draft are written as the system. The customer and the products are read for their values with the poster's own store, a refusal that rests on a value hidden from the poster says only `hidden_field`, and the answer is read with the poster's store.
++- **6.1** `systemPolicy()` (`@erp/records/system`, records.md §3.5) switches every rule of this document off. Only these files may import that module, by its package name or by a relative path: `packages/server/src/inbox/records.ts`, `packages/server/src/invoicing/payments.ts`, `packages/server/src/invoicing/post.ts`, `packages/server/src/invoicing/recalc.ts`, `packages/server/src/provision.ts`, `packages/server/src/schedule/records.ts`, `packages/server/src/usage-sweep.ts`, `packages/server-admin/src/procedures/export.ts`, `packages/server-admin/src/config/upgrade.ts`, `tools/perf/**`, `tools/seed/**`, `packages/records/src/store/computed.ts`.
++- **6.2** `system-importers.allow.json` holds exactly these twelve entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader. Since T15IS08 the list also holds `packages/server/src/invoicing/recalc.ts`: the job `invoicing.recalc` reads a draft invoice, its lines, its customer and its products as the system and writes the draft's computed amounts, categories, rates and tax rows; nothing else it reads that way is stored or returned, and the stored values are fields with rules of their own. Since T15IS06 it holds `packages/server/src/invoicing/post.ts`: a member whose role has the action `post` posts a draft they may read; the document, its lines and the version of its customer's record are read as the system, and the computed columns, the number and the empty fields of the draft are written as the system. The customer and the products are read for their values with the poster's own store, a refusal that rests on a value hidden from the poster says only `hidden_field`, and the answer is read with the poster's store. Since T15IS10 it holds `packages/server/src/invoicing/payments.ts`: a member whose role has the action `pay` records or voids a payment of an invoice they may read; the invoice is locked and its paid amount, open amount and payment state are written as the system. It uses no `systemPolicy()`; the rule of `pay` is asked of the locked row with the member's own policy, and a refusal that rests on a value hidden from them says only `hidden_field`.
+ 
+ ## 7. Role assignments and their cache (`@erp/permissions/server`)
+ 
+diff --git a/packages/api-contract/src/contract/invoicing.ts b/packages/api-contract/src/contract/invoicing.ts
+index 7c6dc8faf..ab4acdb74 100644
+--- a/packages/api-contract/src/contract/invoicing.ts
++++ b/packages/api-contract/src/contract/invoicing.ts
+@@ -8,6 +8,11 @@ import {
+   invoicingCalculationSchema,
+   invoicingCreditInputSchema,
+   invoicingCreditOutputSchema,
++  invoicingPaymentRecordInputSchema,
++  invoicingPaymentSchema,
++  invoicingPaymentsListInputSchema,
++  invoicingPaymentsListOutputSchema,
++  invoicingPaymentVoidInputSchema,
+   invoicingPostInputSchema,
+   invoicingSettingsGetInputSchema,
+   invoicingSettingsSchema,
+@@ -49,6 +54,33 @@ export const invoicing = {
+       .input(invoicingCreditInputSchema)
+       .output(invoicingCreditOutputSchema),
+   },
++  payments: {
++    /**
++     * The payments of an invoice, the newest day first, voided ones too. `FORBIDDEN` when the
++     * invoice's paid amount is hidden from the caller.
++     */
++    list: procedure({ ...core, effect: 'read' })
++      .input(invoicingPaymentsListInputSchema)
++      .output(invoicingPaymentsListOutputSchema),
++    /**
++     * Records money paid, or with a negative amount paid back, on a posted invoice. The action `pay`
++     * of the invoice's type decides (else `FORBIDDEN`). `VALIDATION` when it is more than is open or
++     * owed back, in another currency, on a day in the future or in a closed period; `hidden_field`
++     * alone when that rests on something hidden from the caller. The same `commandId` sent again
++     * records nothing and answers the first payment.
++     */
++    record: procedure({ ...core, effect: 'change' })
++      .input(invoicingPaymentRecordInputSchema)
++      .output(invoicingPaymentSchema),
++    /**
++     * Voids a payment, once and with a reason: the row stays and no longer counts. The action `pay`
++     * decides, and the paid amount must be visible (else `FORBIDDEN`). `VALIDATION`:
++     * `already_voided`, `period_locked`, or `refund_exceeds` when money was paid back because of it.
++     */
++    void: procedure({ ...core, effect: 'change' })
++      .input(invoicingPaymentVoidInputSchema)
++      .output(invoicingPaymentSchema),
++  },
+   settings: {
+     /** The defaults at `version` 0 while the entity has none saved. */
+     get: procedure({ ...core, effect: 'read' })
+diff --git a/packages/api-contract/src/schemas/invoicing.ts b/packages/api-contract/src/schemas/invoicing.ts
+index 1822fadd3..42a44bd07 100644
+--- a/packages/api-contract/src/schemas/invoicing.ts
++++ b/packages/api-contract/src/schemas/invoicing.ts
+@@ -127,6 +127,46 @@ export const invoicingCreditInputSchema = z.strictObject({
+ /** The draft that was made. */
+ export const invoicingCreditOutputSchema = z.object({ id: z.string() });
+ 
++export const invoicingPaymentMethodSchema = z.enum(['bank', 'card', 'cash', 'other']);
++
++/** Money paid on an invoice or, with a negative amount, paid back. A voided one does not count. */
++export const invoicingPaymentSchema = z.object({
++  id: z.string(),
++  documentId: z.string(),
++  /** `YYYY-MM-DD` */
++  paidOn: z.string(),
++  /** Minor units. */
++  amount: z.object({ amount: z.number().int(), currency: z.string() }),
++  method: invoicingPaymentMethodSchema,
++  reference: z.string(),
++  note: z.string(),
++  /** Null, like the reason, for a payment that counts. */
++  voidedAt: z.string().nullable(),
++  voidReason: z.string().nullable(),
++  createdAt: z.string(),
++  createdBy: z.string().nullable(),
++});
++
++export const invoicingPaymentsListInputSchema = z.strictObject({ documentId: idSchema });
++export const invoicingPaymentsListOutputSchema = z.object({
++  payments: z.array(invoicingPaymentSchema),
++});
++/** The server's rules are 500 characters of text and a real day; these only keep an input small. */
++export const invoicingPaymentRecordInputSchema = z.strictObject({
++  documentId: idSchema,
++  paidOn: z.string().max(30),
++  amount: z.strictObject({ amount: z.number(), currency: z.string().max(10) }),
++  method: invoicingPaymentMethodSchema,
++  reference: z.string().max(2000).optional(),
++  note: z.string().max(2000).optional(),
++  commandId: z.string().uuid(),
++});
++export const invoicingPaymentVoidInputSchema = z.strictObject({
++  id: idSchema,
++  reason: z.string().max(2000),
++});
++
++export type InvoicingPaymentJson = z.infer<typeof invoicingPaymentSchema>;
+ export type InvoicingCalculationJson = z.infer<typeof invoicingCalculationSchema>;
+ export type InvoicingSettingsJson = z.infer<typeof invoicingSettingsSchema>;
+ export type InvoicingSettingsPatchInput = z.infer<typeof invoicingSettingsPatchSchema>;
+diff --git a/packages/permissions/test/contract/system-importers.allow.json b/packages/permissions/test/contract/system-importers.allow.json
+index f708aa02c..12d56b9e6 100644
+--- a/packages/permissions/test/contract/system-importers.allow.json
++++ b/packages/permissions/test/contract/system-importers.allow.json
+@@ -1,5 +1,6 @@
+ [
+   "packages/server/src/inbox/records.ts",
++  "packages/server/src/invoicing/payments.ts",
+   "packages/server/src/invoicing/post.ts",
+   "packages/server/src/invoicing/recalc.ts",
+   "packages/server/src/provision.ts",
+diff --git a/packages/permissions/test/contract/system-importers.test.ts b/packages/permissions/test/contract/system-importers.test.ts
+index bf7af4bb4..1dc794490 100644
+--- a/packages/permissions/test/contract/system-importers.test.ts
++++ b/packages/permissions/test/contract/system-importers.test.ts
+@@ -53,9 +53,10 @@ const allowed = (file: string): boolean =>
+   );
+ 
+ describe('importers of @erp/records/system', () => {
+-  it('the allow-list holds exactly the eleven entries of the contract (§6.1)', () => {
++  it('the allow-list holds exactly the twelve entries of the contract (§6.1)', () => {
+     expect(allow).toEqual([
+       'packages/server/src/inbox/records.ts',
++      'packages/server/src/invoicing/payments.ts',
+       'packages/server/src/invoicing/post.ts',
+       'packages/server/src/invoicing/recalc.ts',
+       'packages/server/src/provision.ts',
+diff --git a/packages/server/src/invoicing/payments.ts b/packages/server/src/invoicing/payments.ts
+new file mode 100644
+index 000000000..6aea3b8cf
+--- /dev/null
++++ b/packages/server/src/invoicing/payments.ts
+@@ -0,0 +1,431 @@
++// The payments of a posted invoice (design part 15, 3.3 and 4.6; Q15.67): what was paid or paid
++// back, on which day. A payment is added and may be voided once; it is never changed. The rows of
++// `tenant.invoicing_payments` are the truth: each change adds them up anew and writes the paid and
++// the open amount and the payment state of the invoice in the same transaction. Server only.
++//
++// ONE AT A TIME. The table knows no open amount and takes any two payments, so everything here
++// happens under the lock of the invoice (`lockDocument`), as the posting of a credit note does. The
++// lock order is that of `post.ts`: document, payment, company (`assertPeriodOpen`).
++//
++// WHO. The action `pay` of the invoice's type decides, asked of the row under its lock. A refusal
++// that rests on a value of the invoice hidden from the caller says only `hidden_field`.
++import { isDeepStrictEqual } from 'node:util';
++import {
++  COMMAND_ID,
++  claimCommand,
++  commitChange,
++  completeCommand,
++  ForbiddenError,
++  type OutboxEvent,
++  type TenantReadTx,
++  type TenantWriteTx,
++  ValidationError,
++} from '@erp/db';
++import { newId } from '@erp/db/id';
++import { localDay } from '@erp/money';
++import type { RecordRow } from '@erp/records';
++import { effectivePolicy } from '@erp/records/model';
++import { lockDocument, type SystemCtx, writeSystemColumns } from '@erp/records/system';
++import { assertPeriodOpen } from '../finance/periods.ts';
++import { entityIn } from '../money/entities.ts';
++import { publishedSchemaIn } from '../packs/index.ts';
++import { checkPayment, openAmount, paymentStateOf } from './amounts.ts';
++import {
++  columns,
++  type InvoicingContext,
++  type InvoicingTypes,
++  invoicingTypes,
++  requireInvoicingTypes,
++} from './context.ts';
++import { InvoicingConflict, InvoicingNotFound } from './errors.ts';
++import { recordDetail, rowEvents } from './events.ts';
++import { cellsOf, hiddenOf } from './load.ts';
++import { storeOn, valuesByField } from './rows.ts';
++import { unstorable } from './settings.ts';
++import { dueDate } from './terms.ts';
++
++export const PAYMENT_METHODS = ['bank', 'card', 'cash', 'other'] as const;
++export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
++/** The column checks of the table, in code points. */
++const TEXT_MAX = 500;
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
++
++/** A row as it is read; an alias, as `tx.query` asks for one. */
++export type Payment = {
++  id: string;
++  documentId: string;
++  /** `YYYY-MM-DD` */
++  paidOn: string;
++  /** Minor units; negative for money paid back. */
++  amount: { amount: number; currency: string };
++  method: PaymentMethod;
++  reference: string;
++  note: string;
++  /** Null for a payment that counts. */
++  voidedAt: string | null;
++  voidReason: string | null;
++  createdAt: string;
++  /** The user; null for the system. */
++  createdBy: string | null;
++};
++
++export interface RecordPaymentInput {
++  documentId: string;
++  paidOn: string;
++  amount: { amount: number; currency: string };
++  method: PaymentMethod;
++  reference?: string | undefined;
++  note?: string | undefined;
++  /** A lower-case UUID per action of a person: sent again, it answers the same payment. */
++  commandId: string;
++}
++
++export interface VoidPaymentInput {
++  id: string;
++  reason: string;
++}
++
++const refused = (path: string, code: string) => new ValidationError([{ path, code }]);
++
++// ---------- rows ----------
++
++const COLUMNS = `id::text as id, document_id::text as "documentId", paid_on::text as "paidOn",
++  json_build_object('amount', amount, 'currency', currency) as amount, method, reference, note,
++  to_char(voided_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "voidedAt",
++  nullif(void_reason, '') as "voidReason",
++  to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt",
++  created_by::text as "createdBy"`;
++
++const paymentOn = async (tx: TenantReadTx, id: string): Promise<Payment | null> => {
++  if (!UUID.test(id)) return null;
++  const [row] = await tx.query<Payment>(
++    `select ${COLUMNS} from tenant.invoicing_payments
++      where tenant_id = $1::uuid and id = $2::uuid`,
++    [tx.tenantId, id],
++  );
++  return row ?? null;
++};
++
++/** What the payments of the invoice that count come to, and whether one of them is a refund. */
++async function paidOf(tx: TenantReadTx, id: string): Promise<{ paid: number; refunds: boolean }> {
++  const [row] = await tx.query<{ paid: string; refunds: boolean }>(
++    `select coalesce(sum(amount), 0)::text as paid, coalesce(bool_or(amount < 0), false) as refunds
++       from tenant.invoicing_payments
++      where tenant_id = $1::uuid and document_id = $2::uuid and voided_at is null`,
++    [tx.tenantId, id],
++  );
++  return { paid: Number(row?.paid), refunds: row?.refunds === true };
++}
++
++// ---------- what the caller may see ----------
++
++/** The columns of the invoice a refusal may rest on. */
++const READ = [
++  'kind',
++  'status',
++  'legal_entity_id',
++  'currency',
++  'total',
++  'credited_amount',
++  'paid_amount',
++  'open_amount',
++] as const;
++
++function hides(ctx: InvoicingContext, types: InvoicingTypes, read: readonly string[]): boolean {
++  // As the store applies it: a computed field over a hidden one is hidden too.
++  const hidden = hiddenOf(effectivePolicy(ctx.policy, ctx.schema), types.invoice);
++  return read.some((column) => hidden.has(columns(types.invoice)[column] ?? ''));
++}
++
++/** The invoice `id` as the caller reads it, or `InvoicingNotFound`. */
++async function readable(ctx: InvoicingContext, types: InvoicingTypes, id: string) {
++  const [row] = await ctx.store.getMany(types.invoice.id, [id]);
++  if (row === undefined) throw new InvoicingNotFound();
++  return row;
++}
++
++/** What the caller is told in place of `error`, raised inside the change. */
++function forPayer(ctx: InvoicingContext, types: InvoicingTypes, path: string, error: unknown) {
++  if (!(error instanceof ValidationError)) return error;
++  // A command id says nothing of the invoice.
++  if (error.issues.every((issue) => issue.path === 'commandId')) return error;
++  return hides(ctx, types, READ) ? refused(path, 'hidden_field') : error;
++}
++
++/**
++ * The payments of the invoice, the newest day first, voided ones too. `InvoicingNotFound` for an
++ * invoice the caller may not read, `ForbiddenError` when its paid amount is hidden from them.
++ */
++export async function listPayments(
++  ctx: InvoicingContext,
++  { documentId }: { documentId: string },
++): Promise<Payment[]> {
++  const types = requireInvoicingTypes(ctx.schema);
++  const { id } = await readable(ctx, types, documentId);
++  if (hides(ctx, types, ['paid_amount'])) throw new ForbiddenError();
++  return ctx.db.read((tx) =>
++    tx.query<Payment>(
++      `select ${COLUMNS} from tenant.invoicing_payments p
++        where p.tenant_id = $1::uuid and p.document_id = $2::uuid
++        order by p.paid_on desc, p.created_at desc, p.id desc`,
++      [tx.tenantId, id],
++    ),
++  );
++}
++
++// ---------- the change ----------
++
++interface Locked {
++  system: SystemCtx;
++  /** The invoice under its lock. */
++  before: RecordRow;
++  status: string;
++}
++
++/** Locks the invoice and asks `pay` of the row as it is now. */
++async function lockInvoice(
++  tx: TenantWriteTx,
++  ctx: InvoicingContext,
++  types: InvoicingTypes,
++  id: string,
++): Promise<Locked> {
++  const schema = await publishedSchemaIn(tx);
++  if (!isDeepStrictEqual(invoicingTypes(schema), types))
++    throw new InvoicingConflict('stale_version');
++  const system: SystemCtx = { tx, schema, actor: ctx.actor };
++  const locked = await lockDocument(system, types.invoice.id, id);
++  if (locked === null) throw new InvoicingNotFound();
++  const own = storeOn(tx, { schema, policy: ctx.policy, actor: ctx.actor });
++  if (!(await own.allows(types.invoice.id, 'pay', id))) throw new ForbiddenError();
++  const { status, ...before } = locked;
++  return { system, before, status };
++}
++
++/** The amounts of the invoice that say what is still to pay. */
++function amountsOf(types: InvoicingTypes, row: RecordRow) {
++  const cells = cellsOf(types.invoice, row);
++  const of = (column: string) => cells.money(column)?.amount ?? 0;
++  return {
++    currency: cells.text('currency') as string,
++    total: of('total'),
++    credited: of('credited_amount'),
++  };
++}
++
++/** Writes what the payments come to now on the invoice; the caller holds its lock. */
++async function writePaid(types: InvoicingTypes, { system, before }: Locked): Promise<RecordRow> {
++  const { currency, total, credited } = amountsOf(types, before);
++  const { paid } = await paidOf(system.tx, before.id);
++  const open = openAmount({ total, credited, paid });
++  return writeSystemColumns(
++    system,
++    types.invoice.id,
++    before.id,
++    valuesByField(types.invoice, {
++      paid_amount: { amount: paid, currency },
++      open_amount: { amount: open, currency },
++      // What was owed before any payment, as after a credit.
++      payment_state: paymentStateOf(total - credited, open),
++    }),
++  );
++}
++
++interface Written {
++  before: RecordRow;
++  after: RecordRow;
++  payment: Payment;
++}
++
++/** The audit detail and the events of a change of a payment: amounts stand only in `changes`. */
++const auditOf = ({ before, after, payment }: Written) => ({
++  ...recordDetail(before, after),
++  paymentId: payment.id,
++});
++const eventsOf = (topic: string, { before, after, payment }: Written): OutboxEvent[] => [
++  ...rowEvents([before], [after]),
++  { topic, payload: { id: payment.id, documentId: payment.documentId } },
++];
++
++// ---------- recording ----------
++
++/** Refuses text the table does not take. */
++function textIssue(path: string, value: string) {
++  if (unstorable(value)) return [{ path, code: 'invalid_value' }];
++  return [...value].length > TEXT_MAX ? [{ path, code: 'too_long' }] : [];
++}
++
++/** A real calendar day `YYYY-MM-DD`; the table would also take `infinity`, which no lock reaches. */
++function isDay(value: string): boolean {
++  try {
++    return dueDate(value, 0) === value;
++  } catch (error) {
++    if (error instanceof RangeError) return false;
++    throw error;
++  }
++}
++
++/** Ends the change of a command that was carried out before; never leaves this file. */
++class Replay extends Error {
++  constructor(readonly made: string) {
++    super('the command was carried out before');
++  }
++}
++
++/**
++ * Records a payment, or with a negative amount money paid back, on a posted or reversed invoice.
++ * `InvoicingNotFound` for one the caller may not read, `ForbiddenError` without the action `pay`.
++ * Refusals: `not_posted` and `not_payable` (a credit note: its money moves on the invoice it
++ * credits) at `documentId`; `currency_mix`, `amount_zero`, `overpayment` and `refund_exceeds` at
++ * `amount`; `invalid_day`, `in_future` and `period_locked` at `paidOn`.
++ */
++export async function recordPayment(
++  ctx: InvoicingContext,
++  input: RecordPaymentInput,
++  now: Date = new Date(),
++): Promise<Payment> {
++  const types = requireInvoicingTypes(ctx.schema);
++  // As stored: the claim, the audit and the events name the row as it is kept.
++  const { id: documentId } = await readable(ctx, types, input.documentId);
++  if (!(await ctx.store.allows(types.invoice.id, 'pay'))) throw new ForbiddenError();
++  const { commandId, paidOn, amount, method, reference = '', note = '' } = input;
++  const issues = [
++    ...(COMMAND_ID.test(commandId) ? [] : [{ path: 'commandId', code: 'invalid_format' }]),
++    ...(isDay(paidOn) ? [] : [{ path: 'paidOn', code: 'invalid_day' }]),
++    ...(Number.isSafeInteger(amount.amount) ? [] : [{ path: 'amount', code: 'out_of_range' }]),
++    ...(PAYMENT_METHODS.includes(method) ? [] : [{ path: 'method', code: 'invalid_value' }]),
++    ...textIssue('reference', reference),
++    ...textIssue('note', note),
++  ];
++  if (issues.length > 0) throw new ValidationError(issues);
++
++  const action = 'invoicing.payment.record';
++  const object = { kind: 'record', id: documentId };
++  try {
++    const { payment } = await commitChange<Written>(ctx.db, {
++      actor: ctx.actor,
++      action,
++      object,
++      authorize: async (tx) => {
++        const claim = { commandId, actor: ctx.actor, action, object };
++        const { replay, result } = { result: null, ...(await claimCommand(tx, claim)) };
++        if (replay) throw new Replay((result as { id: string }).id);
++      },
++      validate: async () => {},
++      apply: async (tx) => {
++        const locked = await lockInvoice(tx, ctx, types, documentId);
++        const { before, status } = locked;
++        const cells = cellsOf(types.invoice, before);
++        if (status === 'draft') throw refused('documentId', 'not_posted');
++        if (cells.text('kind') !== 'invoice') throw refused('documentId', 'not_payable');
++        const { currency, total, credited } = amountsOf(types, before);
++        if (amount.currency !== currency) throw refused('amount', 'currency_mix');
++        // Of the invoice, never of the caller: its company's locks hold for the payment.
++        const entityId = cells.text('legal_entity_id') as string;
++        const entity = await entityIn(tx, entityId);
++        if (entity === null) throw new InvoicingConflict('stale_version');
++        if (paidOn > localDay(now, entity.timeZone)) throw refused('paidOn', 'in_future');
++        const { paid } = await paidOf(tx, documentId);
++        const check = checkPayment(openAmount({ total, credited, paid }), amount.amount);
++        if (!check.ok) throw refused('amount', check.code);
++        await assertPeriodOpen(tx, entityId, 'sales', paidOn, 'paidOn');
++        const id = newId();
++        await tx.query(
++          `insert into tenant.invoicing_payments
++             (tenant_id, id, document_id, legal_entity_id, paid_on, amount, currency, method,
++              reference, note, created_by)
++           values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::date, $6::bigint, $7, $8, $9, $10,
++              $11::uuid)`,
++          [
++            tx.tenantId,
++            id,
++            documentId,
++            entityId,
++            paidOn,
++            amount.amount,
++            currency,
++            method,
++            reference,
++            note,
++            ctx.actor.userId ?? null,
++          ],
++        );
++        const after = await writePaid(types, locked);
++        await completeCommand(tx, commandId, { typeId: types.invoice.id, id, version: 1 });
++        return { before, after, payment: (await paymentOn(tx, id)) as Payment };
++      },
++      audit: auditOf,
++      events: (written) => eventsOf('invoicing.payment.recorded', written),
++    });
++    return payment;
++  } catch (error) {
++    if (!(error instanceof Replay)) throw forPayer(ctx, types, 'documentId', error);
++    const payment = await ctx.db.read((tx) => paymentOn(tx, error.made));
++    if (payment === null) throw new Error('a command names a payment that is not there');
++    return payment;
++  }
++}
++
++// ---------- voiding ----------
++
++/**
++ * Voids a payment, once and with a reason; the row stays. `InvoicingNotFound` for a payment of an
++ * invoice the caller may not read, `ForbiddenError` without the action `pay` or when the paid
++ * amount is hidden from them: the answer shows the payment. Refusals: `already_voided` at `id`,
++ * `period_locked` at `id` (the day of the payment is closed), and `refund_exceeds` at `id` when
++ * money was paid back that is owed back only because of this payment.
++ */
++export async function voidPayment(
++  ctx: InvoicingContext,
++  { id, reason: sent }: VoidPaymentInput,
++): Promise<Payment> {
++  const types = requireInvoicingTypes(ctx.schema);
++  const found = await ctx.db.read((tx) => paymentOn(tx, id));
++  if (found === null) throw new InvoicingNotFound();
++  const { documentId } = found;
++  await readable(ctx, types, documentId);
++  if (!(await ctx.store.allows(types.invoice.id, 'pay')) || hides(ctx, types, ['paid_amount'])) {
++    throw new ForbiddenError();
++  }
++  const reason = sent.trim();
++  const issues =
++    reason === '' ? [{ path: 'reason', code: 'required' }] : textIssue('reason', reason);
++  if (issues.length > 0) throw new ValidationError(issues);
++  try {
++    const { payment } = await commitChange<Written>(ctx.db, {
++      actor: ctx.actor,
++      action: 'invoicing.payment.void',
++      object: { kind: 'record', id: documentId },
++      authorize: async () => {},
++      validate: async () => {},
++      apply: async (tx) => {
++        const locked = await lockInvoice(tx, ctx, types, documentId);
++        const { before } = locked;
++        // Read anew: whoever voided it held the same lock.
++        const stored = await paymentOn(tx, id);
++        if (stored === null) throw new InvoicingNotFound();
++        if (stored.voidedAt !== null) throw refused('id', 'already_voided');
++        const entityId = cellsOf(types.invoice, before).text('legal_entity_id') as string;
++        await assertPeriodOpen(tx, entityId, 'sales', stored.paidOn, 'id');
++        await tx.query(
++          `update tenant.invoicing_payments
++              set voided_at = now(), voided_by = $3::uuid, void_reason = $4
++            where tenant_id = $1::uuid and id = $2::uuid`,
++          [tx.tenantId, id, ctx.actor.userId ?? null, reason],
++        );
++        const { total, credited } = amountsOf(types, before);
++        const { paid, refunds } = await paidOf(tx, documentId);
++        // Money is paid back only while it is owed back, so with a refund nothing may be open.
++        if (refunds && openAmount({ total, credited, paid }) > 0) {
++          throw refused('id', 'refund_exceeds');
++        }
++        const after = await writePaid(types, locked);
++        return { before, after, payment: (await paymentOn(tx, id)) as Payment };
++      },
++      audit: auditOf,
++      events: (written) => eventsOf('invoicing.payment.voided', written),
++    });
++    return payment;
++  } catch (error) {
++    throw forPayer(ctx, types, 'id', error);
++  }
++}
+diff --git a/packages/server/src/invoicing/settings.ts b/packages/server/src/invoicing/settings.ts
+index e96c213b5..f6184e277 100644
+--- a/packages/server/src/invoicing/settings.ts
++++ b/packages/server/src/invoicing/settings.ts
+@@ -99,7 +99,8 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
+   typeof value === 'object' && value !== null && !Array.isArray(value);
+ 
+ /** Text PostgreSQL does not store as given: a NUL character or half of a surrogate pair. */
+-const unstorable = (value: string): boolean => value.includes('\u0000') || /\p{Cs}/u.test(value);
++export const unstorable = (value: string): boolean =>
++  value.includes('\u0000') || /\p{Cs}/u.test(value);
+ 
+ /** An account number or BIC as stored: no spaces, no hyphens, upper case. */
+ const compact = (value: unknown): string =>
+diff --git a/packages/server/src/procedures/invoicing.ts b/packages/server/src/procedures/invoicing.ts
+index 1fea6202c..5f04d625d 100644
+--- a/packages/server/src/procedures/invoicing.ts
++++ b/packages/server/src/procedures/invoicing.ts
+@@ -8,6 +8,7 @@ import { type CalculatedInvoice, calculateInvoice } from '../invoicing/calculate
+ import type { InvoicingContext } from '../invoicing/context.ts';
+ import { creditInvoice } from '../invoicing/credit.ts';
+ import { InvoicingConflict, InvoicingNotFound } from '../invoicing/errors.ts';
++import { listPayments, type Payment, recordPayment, voidPayment } from '../invoicing/payments.ts';
+ import { postInvoice } from '../invoicing/post.ts';
+ import {
+   type InvoicingSettings,
+@@ -27,6 +28,9 @@ const settingsJson = (settings: InvoicingSettings): schemas.InvoicingSettingsJso
+ /** The same for the figures of a document and `invoicingCalculationSchema`. */
+ const calculationJson = (figures: CalculatedInvoice): schemas.InvoicingCalculationJson => figures;
+ 
++/** The same for a payment and `invoicingPaymentSchema`. */
++const paymentJson = (payment: Payment): schemas.InvoicingPaymentJson => payment;
++
+ /** What the invoicing functions need, from the procedure context. */
+ function callContext(context: RequestContext): MoneyCallContext {
+   const t = tenantContext(context);
+@@ -82,6 +86,20 @@ export const invoicing = {
+     ),
+   },
+ 
++  payments: {
++    list: impl.invoicing.payments.list.handler(({ input, context, errors }) =>
++      mapped(errors, async () => ({
++        payments: (await listPayments(memberContext(context), input)).map(paymentJson),
++      })),
++    ),
++    record: impl.invoicing.payments.record.handler(({ input, context, errors }) =>
++      mapped(errors, async () => paymentJson(await recordPayment(memberContext(context), input))),
++    ),
++    void: impl.invoicing.payments.void.handler(({ input, context, errors }) =>
++      mapped(errors, async () => paymentJson(await voidPayment(memberContext(context), input))),
++    ),
++  },
++
+   settings: {
+     get: impl.invoicing.settings.get.handler(({ input, context, errors }) =>
+       mapped(errors, async () =>
+diff --git a/packages/server/test/billing-stage/matrix.test.ts b/packages/server/test/billing-stage/matrix.test.ts
+index f875cfcbe..2e2fbbf18 100644
+--- a/packages/server/test/billing-stage/matrix.test.ts
++++ b/packages/server/test/billing-stage/matrix.test.ts
+@@ -154,7 +154,8 @@ describe('the classification of the contract', () => {
+       screens.check webhooks.events webhooks.list webhooks.deliveries
+       finance.periods.list
+       finance.tax.codes.list finance.tax.settings.get finance.tax.registrations.list
+-      finance.vat.history invoicing.documents.calculate invoicing.settings.get`.split(/\s+/);
++      finance.vat.history invoicing.documents.calculate invoicing.payments.list
++      invoicing.settings.get`.split(/\s+/);
+     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
+     // 4.3), and a crawl of a website (it reads pages and asks the model).
+     const spends = [
+diff --git a/packages/server/test/invoicing/payments.test.ts b/packages/server/test/invoicing/payments.test.ts
+new file mode 100644
+index 000000000..fed5800c9
+--- /dev/null
++++ b/packages/server/test/invoicing/payments.test.ts
+@@ -0,0 +1,744 @@
++// Payments of invoices (step T15IS10; design part 15, 3.3 and 4.6; Q15.67): what an invoice has
++// left to pay after any order of payments, refunds, voids and credits, what is refused and to whom
++// it is told, and payments at the same time as other work. After each change `kept` compares the
++// invoice with the rows of its payments.
++import type { ConfigObject } from '@erp/config';
++import type { JsonObject } from '@erp/db';
++import { newId } from '@erp/db/id';
++import type { RoleDef } from '@erp/permissions';
++import { setUserRoles } from '@erp/permissions/server';
++import type { ValuesPatch } from '@erp/records';
++import { beforeAll, describe, expect, it } from 'vitest';
++import { lockPeriod, reopenPeriod } from '../../src/finance/periods.ts';
++import type { InvoicingContext } from '../../src/invoicing/context.ts';
++import { creditInvoice } from '../../src/invoicing/credit.ts';
++import {
++  listPayments,
++  type Payment,
++  type RecordPaymentInput,
++  recordPayment,
++  voidPayment,
++} from '../../src/invoicing/payments.ts';
++import { testApp } from '../../src/testing.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import {
++  adminWithout,
++  type DocumentMaker,
++  documentMaker,
++  errorOf,
++  expectEventPerVersion,
++  fieldId,
++  type InvoicingWorkspace,
++  invoicingWorkspace,
++  memberOf,
++  post,
++  refusal,
++  SEK,
++  sql,
++  storedInvoice,
++  storedRows,
++  TYPES,
++  templateRole,
++  untilWaiting,
++  whileHeld,
++} from './support.ts';
++
++/** Reads the log and the invoices, but not what was paid; published, for calls through the API. */
++const NO_PAID = adminWithout({ invoice: ['paid_amount', 'open_amount'] });
++const noPaidRole = {
++  id: NO_PAID.id,
++  kind: 'role',
++  key: 'x_no_paid',
++  rev: 1,
++  body: { name: { en: 'No paid amount' }, grants: NO_PAID.grants, rules: NO_PAID.rules },
++} as ConfigObject;
++
++let w: InvoicingWorkspace;
++let admin: InvoicingContext;
++let to: DocumentMaker;
++let tenantId = '';
++let seller = '';
++
++beforeAll(async () => {
++  w = await invoicingWorkspace([noPaidRole]);
++  await overrideFeatures(w.ws.tenantId, { 'audit.log': true });
++  tenantId = w.ws.tenantId;
++  admin = await memberOf(w, templateRole('admin'));
++  to = documentMaker(w, admin);
++  seller = await to.sweden();
++}, 120_000);
++
++const DAY = '2026-06-20';
++/** What `errorOf` says of a call that was not refused. */
++const OK = 'no error was thrown';
++const issue = (path: string, code: string) => [{ path, code }];
++const invoice = (id: string) => storedInvoice(tenantId, id);
++
++/** A posted invoice of 125.00 SEK unless `lines` say otherwise. */
++async function sale(
++  header: ValuesPatch = {},
++  lines?: ValuesPatch[],
++  over: Partial<Parameters<typeof post>[1]> = {},
++): Promise<string> {
++  const { id } = await to.draft({ legal_entity: seller, buyer_name: 'Kim Berg', ...header }, lines);
++  expect((await post(admin, { id, ...over })).refused).toBeNull();
++  return id;
++}
++/** Posts a credit note of `net` (and its 25 % VAT) of the invoice `id`. */
++async function creditDraft(id: string, net: number): Promise<string> {
++  const { id: note } = await creditInvoice(admin, { id, commandId: newId() });
++  const [line] = await storedRows(tenantId, 'rt_invoice_line', note);
++  await to.change('line', String(line?.id), { unit_price: SEK(net) });
++  return note;
++}
++async function credited(id: string, net: number): Promise<void> {
++  expect((await post(admin, { id: await creditDraft(id, net) })).refused).toBeNull();
++}
++
++const input = (
++  documentId: string,
++  amount: number,
++  over: Partial<RecordPaymentInput> = {},
++): RecordPaymentInput => ({
++  documentId,
++  paidOn: DAY,
++  amount: SEK(amount),
++  method: 'bank',
++  commandId: newId(),
++  ...over,
++});
++/** The rows are the truth: the invoice says what they come to, and nothing else. */
++async function kept(id: string): Promise<{ paid: number; open: number; state: unknown }> {
++  const header = await invoice(id);
++  const [row] = await sql<{ paid: string }>(
++    tenantId,
++    `select coalesce(sum(amount) filter (where voided_at is null), 0)::text as paid
++       from tenant.invoicing_payments where document_id = $1::uuid`,
++    [id],
++  );
++  const paid = Number(row?.paid);
++  const open = Number(header.total) - Number(header.credited_amount) - paid;
++  expect([header.paid_amount, header.open_amount]).toEqual([paid, open]);
++  return { paid, open, state: header.payment_state };
++}
++async function pay(
++  id: string,
++  amount: number,
++  over: Partial<RecordPaymentInput> = {},
++  client: InvoicingContext = admin,
++  now?: Date,
++): Promise<Payment> {
++  const payment = await recordPayment(client, input(id, amount, over), now);
++  await kept(id);
++  return payment;
++}
++/** Everything a payment could leave behind. */
++async function traces(id: string): Promise<unknown> {
++  const [left] = await sql(
++    tenantId,
++    `select (select count(*) from tenant.command_log)::int as commands,
++            (select count(*) from tenant.audit_log)::int
++              + (select count(*) from tenant.audit_log_v2)::int as audit,
++            (select count(*) from tenant.outbox)::int
++              + (select count(*) from tenant.outbox_v2)::int as events,
++            (select count(*) from tenant.record_versions)::int as versions,
++            (select jsonb_agg(to_jsonb(p) order by p.id) from tenant.invoicing_payments p) as rows`,
++  );
++  return { left, header: await invoice(id) };
++}
++/** What refused `run`, and the proof that nothing of it stayed. */
++async function refusedWith(id: string, run: () => Promise<unknown>): Promise<unknown> {
++  const before = await traces(id);
++  const said = refusal(await errorOf(run));
++  expect(await traces(id)).toEqual(before);
++  return said;
++}
++const refusedPay = (
++  id: string,
++  amount: number,
++  over: Partial<RecordPaymentInput> = {},
++  client: InvoicingContext = admin,
++  now?: Date,
++) => refusedWith(id, () => recordPayment(client, input(id, amount, over), now));
++const voided = async (payment: Payment, reason = 'Wrong invoice', client = admin) => {
++  const answer = await voidPayment(client, { id: payment.id, reason });
++  await kept(payment.documentId);
++  return answer;
++};
++const refusedVoid = (payment: Payment, reason = 'Wrong', client = admin) =>
++  refusedWith(payment.documentId, () => voidPayment(client, { id: payment.id, reason }));
++
++// ---------- recording ----------
++
++describe('a payment', () => {
++  it('of a part, then of the rest: not one cent more', async () => {
++    const id = await sale();
++    const before = await invoice(id);
++    const first = await pay(id, 5_000, { reference: 'BG 1', note: 'Tack', method: 'cash' });
++    expect(first).toEqual({
++      id: expect.any(String),
++      documentId: id,
++      paidOn: DAY,
++      amount: SEK(5_000),
++      method: 'cash',
++      reference: 'BG 1',
++      note: 'Tack',
++      voidedAt: null,
++      voidReason: null,
++      createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/),
++      createdBy: w.ws.members.admin.userId,
++    });
++    expect(await kept(id)).toEqual({ paid: 5_000, open: 7_500, state: 'partial' });
++    expect(await refusedPay(id, 7_501)).toEqual(issue('amount', 'overpayment'));
++    const second = await pay(id, 7_500, { paidOn: '2026-06-21' });
++    expect(await kept(id)).toEqual({ paid: 12_500, open: 0, state: 'paid' });
++    expect(await refusedPay(id, 1)).toEqual(issue('amount', 'overpayment'));
++    expect(await listPayments(admin, { documentId: id })).toEqual([second, first]);
++
++    // The three columns of the payment changed, and what every write moves.
++    const after = await invoice(id);
++    const changed = Object.keys(after).filter(
++      (key) => JSON.stringify(after[key]) !== JSON.stringify(before[key]),
++    );
++    expect(changed.sort()).toEqual(
++      ['open_amount', 'paid_amount', 'payment_state', 'updated_at', 'version'].sort(),
++    );
++    await expectEventPerVersion(tenantId, id);
++  });
++
++  it('is told of by one event and one entry in the log, without an amount beside the changes', async () => {
++    const id = await sale();
++    const made = await pay(id, 1_234, { reference: 'geheim', note: 'geheim' });
++    await voided(made, 'geheim');
++    const events = await sql<{ topic: string; payload: JsonObject }>(
++      tenantId,
++      `select topic, payload from (select topic, payload, created_at from tenant.outbox
++         union all select topic, payload, created_at from tenant.outbox_v2) o
++        where topic like 'invoicing.payment.%' and payload ->> 'documentId' = $1
++        order by created_at`,
++      [id],
++    );
++    const payload = { id: made.id, documentId: id };
++    expect(events).toEqual([
++      { topic: 'invoicing.payment.recorded', payload },
++      { topic: 'invoicing.payment.voided', payload },
++    ]);
++    const log = await sql<{ action: string; detail: { changes: JsonObject } & JsonObject }>(
++      tenantId,
++      `select action, detail from (select * from tenant.audit_log
++         union all select * from tenant.audit_log_v2) a
++        where object_kind = 'record' and object_id = $1 and action like 'invoicing.payment.%'
++        order by at`,
++      [id],
++    );
++    expect(log.map((row) => row.action)).toEqual([
++      'invoicing.payment.record',
++      'invoicing.payment.void',
++    ]);
++    const fields = ['paid_amount', 'open_amount', 'payment_state'].map((c) =>
++      fieldId('invoice', c),
++    );
++    for (const { detail } of log) {
++      const { changes, ...beside } = detail;
++      expect(Object.keys(changes).sort()).toEqual([...fields].sort());
++      expect(beside).toEqual({
++        typeId: TYPES.invoice,
++        version: expect.any(Number),
++        paymentId: made.id,
++      });
++      expect(JSON.stringify(detail)).not.toContain('geheim');
++    }
++    expect(log[0]?.detail.changes[fieldId('invoice', 'paid_amount')]).toEqual([SEK(0), SEK(1_234)]);
++  });
++
++  it('is paid back only while something is owed back, and no more than that', async () => {
++    const id = await sale();
++    expect(await refusedPay(id, -1)).toEqual(issue('amount', 'refund_exceeds'));
++    await pay(id, 12_500);
++    expect(await refusedPay(id, -1)).toEqual(issue('amount', 'refund_exceeds'));
++    await credited(id, 4_000);
++    expect(await kept(id)).toEqual({ paid: 12_500, open: -5_000, state: 'paid' });
++    expect(await refusedPay(id, -5_001)).toEqual(issue('amount', 'refund_exceeds'));
++    expect(await refusedPay(id, 1)).toEqual(issue('amount', 'overpayment'));
++    await pay(id, -2_000);
++    await pay(id, -3_000);
++    expect(await kept(id)).toEqual({ paid: 7_500, open: 0, state: 'paid' });
++    // Credited in full: the invoice is reversed, and what is left goes back.
++    await credited(id, 6_000);
++    expect(await invoice(id)).toMatchObject({ status: 'reversed', open_amount: -7_500 });
++    await pay(id, -7_500);
++    expect(await kept(id)).toEqual({ paid: 0, open: 0, state: 'paid' });
++  });
++
++  it('in a currency without minor units, and only in that of the invoice', async () => {
++    const yen = (amount: number) => ({ amount, currency: 'JPY' });
++    const id = await sale({ currency: 'JPY' }, [{ unit_price: yen(1_000) }], {
++      exchangeRate: '0.07',
++    });
++    expect(await refusedPay(id, 100)).toEqual(issue('amount', 'currency_mix'));
++    await pay(id, 0, { amount: yen(1_249) });
++    expect(await refusedPay(id, 0, { amount: yen(2) })).toEqual(issue('amount', 'overpayment'));
++    await pay(id, 0, { amount: yen(1) });
++    expect(await kept(id)).toEqual({ paid: 1_250, open: 0, state: 'paid' });
++    expect(await invoice(id)).toMatchObject({
++      paid_amount_currency: 'JPY',
++      open_amount_currency: 'JPY',
++    });
++  });
++
++  it('is refused on a draft, on a credit note and on what is not there', async () => {
++    const { id: draft } = await to.draft({ legal_entity: seller, buyer_name: 'Kim' });
++    expect(await refusedPay(draft, 1)).toEqual(issue('documentId', 'not_posted'));
++    const id = await sale();
++    const note = await creditDraft(id, 4_000);
++    expect((await post(admin, { id: note })).refused).toBeNull();
++    for (const amount of [1, -1]) {
++      expect(await refusedPay(note, amount)).toEqual(issue('documentId', 'not_payable'));
++    }
++    for (const unknown of [newId(), 'no id']) {
++      expect(await refusedWith(id, () => recordPayment(admin, input(unknown, 1)))).toBe(
++        'NOT_FOUND',
++      );
++      expect(await refusedWith(id, () => listPayments(admin, { documentId: unknown }))).toBe(
++        'NOT_FOUND',
++      );
++      const gone = () => voidPayment(admin, { id: unknown, reason: 'x' });
++      expect(await refusedWith(id, gone)).toBe('NOT_FOUND');
++    }
++    expect(await listPayments(admin, { documentId: draft })).toEqual([]);
++  });
++
++  it('is refused for what is no amount, no text the table takes and no command', async () => {
++    const id = await sale();
++    for (const [over, path, code] of [
++      [{ amount: SEK(0) }, 'amount', 'amount_zero'],
++      [{ amount: SEK(1.5) }, 'amount', 'out_of_range'],
++      [{ amount: SEK(2 ** 53) }, 'amount', 'out_of_range'],
++      [{ method: 'cheque' as 'bank' }, 'method', 'invalid_value'],
++      [{ reference: 'x'.repeat(501) }, 'reference', 'too_long'],
++      [{ note: 'a\u0000b' }, 'note', 'invalid_value'],
++      [{ commandId: 'x' }, 'commandId', 'invalid_format'],
++    ] as const) {
++      expect(await refusedPay(id, 1, over), code).toEqual(issue(path, code));
++    }
++    // 500 characters, each of two code units.
++    expect((await pay(id, 1, { note: '😀'.repeat(500) })).note).toHaveLength(1_000);
++  });
++});
++
++// ---------- the day ----------
++
++describe('the day of a payment', () => {
++  it('is a real day, before the invoice too, and never one of the caller`s infinity', async () => {
++    const id = await sale();
++    for (const paidOn of [
++      'infinity',
++      '-infinity',
++      'today',
++      '2026-02-30',
++      '2026-6-1',
++      '',
++      '0000-01-01',
++    ]) {
++      expect(await refusedPay(id, 1, { paidOn }), paidOn).toEqual(issue('paidOn', 'invalid_day'));
++    }
++    expect((await pay(id, 1, { paidOn: '2025-12-31' })).paidOn).toBe('2025-12-31');
++  });
++
++  it('is at most today where the company is, east and west of UTC', async () => {
++    const now = new Date('2026-07-10T10:30:00Z');
++    for (const [timeZone, today, tomorrow] of [
++      ['Pacific/Kiritimati', '2026-07-11', '2026-07-12'],
++      ['Pacific/Pago_Pago', '2026-07-09', '2026-07-10'],
++    ] as const) {
++      const id = await sale({ legal_entity: await to.sweden({ timeZone }) });
++      expect(await refusedPay(id, 1, { paidOn: tomorrow }, admin, now), timeZone).toEqual(
++        issue('paidOn', 'in_future'),
++      );
++      await pay(id, 1, { paidOn: today }, admin, now);
++    }
++  });
++
++  it('is in an open period of the invoice`s own company, for the void too', async () => {
++    const own = await to.sweden();
++    const id = await sale({ legal_entity: own });
++    const early = await pay(id, 1_000, { paidOn: '2026-06-30' });
++    const late = await pay(id, 1_000, { paidOn: '2026-07-01' });
++    const period = { legalEntityId: own, area: 'sales' };
++    const ctx = { db: w.ws.db, actor: w.ctx.actor };
++    const { version } = await lockPeriod(ctx, { ...period, through: '2026-06-30' });
++    expect(await refusedPay(id, 1, { paidOn: '2026-06-30' })).toEqual(
++      issue('paidOn', 'period_locked'),
++    );
++    expect(await refusedVoid(early)).toEqual(issue('id', 'period_locked'));
++    await voided(late);
++    await reopenPeriod(ctx, {
++      ...period,
++      through: '2026-05-31',
++      reason: 'forgotten',
++      expectedVersion: version,
++    });
++    await voided(early);
++    expect(await kept(id)).toMatchObject({ paid: 0, state: 'open' });
++    // The company of the row is that of the invoice; the call cannot name one.
++    const other = await to.sweden();
++    await pay(id, 1, { legalEntityId: other } as never);
++    const rows = await sql(
++      tenantId,
++      `select distinct legal_entity_id::text as entity from tenant.invoicing_payments
++        where document_id = $1::uuid`,
++      [id],
++    );
++    expect(rows).toEqual([{ entity: own }]);
++  });
++});
++
++// ---------- voiding ----------
++
++describe('a void', () => {
++  it('takes the payment out once and keeps the row with its reason', async () => {
++    const id = await sale();
++    const [a, b] = [await pay(id, 5_000), await pay(id, 7_500, { paidOn: '2026-06-22' })];
++    const done = await voided(a, '  Wrong invoice \n');
++    expect(done).toEqual({
++      ...a,
++      voidedAt: expect.stringMatching(/Z$/),
++      voidReason: 'Wrong invoice',
++    });
++    expect(await kept(id)).toEqual({ paid: 7_500, open: 5_000, state: 'partial' });
++    expect(await refusedVoid(a)).toEqual(issue('id', 'already_voided'));
++    await voided(b);
++    expect(await kept(id)).toEqual({ paid: 0, open: 12_500, state: 'open' });
++    const [first, second] = await listPayments(admin, { documentId: id });
++    expect([first?.id, second]).toEqual([b.id, done]);
++    const [row] = await sql(
++      tenantId,
++      'select voided_by::text as by from tenant.invoicing_payments where id = $1::uuid',
++      [a.id],
++    );
++    expect(row?.by).toBe(w.ws.members.admin.userId);
++    await expectEventPerVersion(tenantId, id);
++  });
++
++  it('needs a reason of 1 to 500 characters', async () => {
++    const made = await pay(await sale(), 1);
++    for (const [reason, code] of [
++      ['', 'required'],
++      [' \t\n ', 'required'],
++      ['x'.repeat(501), 'too_long'],
++      ['a\u0000', 'invalid_value'],
++    ] as const) {
++      expect(await refusedVoid(made, reason), code).toEqual(issue('reason', code));
++    }
++    expect((await voided(made, ` ${'x'.repeat(500)} `)).voidReason).toHaveLength(500);
++  });
++
++  it('of a payment a refund rests on is refused, until the refund is voided', async () => {
++    const id = await sale();
++    const [small, large] = [await pay(id, 2_500), await pay(id, 10_000)];
++    await credited(id, 4_000);
++    const refund = await pay(id, -3_000);
++    // 20.00 is still owed back: taking 25.00 out would leave more paid back than was owed.
++    expect(await refusedVoid(small)).toEqual(issue('id', 'refund_exceeds'));
++    expect(await refusedVoid(large)).toEqual(issue('id', 'refund_exceeds'));
++    await voided(refund);
++    expect(await kept(id)).toEqual({ paid: 12_500, open: -5_000, state: 'paid' });
++    await voided(small);
++    await voided(large);
++    expect(await kept(id)).toEqual({ paid: 0, open: 7_500, state: 'open' });
++  });
++});
++
++// ---------- rights ----------
++
++/** The template's admin with a condition on the action `pay`. */
++function payWhen(key: string, value: string): RoleDef {
++  const role = structuredClone(templateRole('admin'));
++  const rule = role.rules[TYPES.invoice] as RoleDef['rules'][string];
++  const root = { op: 'eq', left: { field: fieldId('invoice', key) }, right: { value } };
++  role.rules[TYPES.invoice] = {
++    ...rule,
++    actions: { ...rule.actions, pay: { allow: true, when: { v: 1, root } } },
++  } as RoleDef['rules'][string];
++  return role;
++}
++/** The template's admin without one of the two actions. */
++function without(action: 'pay' | 'post'): RoleDef {
++  const role = structuredClone(templateRole('admin'));
++  const rule = role.rules[TYPES.invoice] as RoleDef['rules'][string];
++  rule.actions = { ...rule.actions, [action]: { allow: false } };
++  return role;
++}
++
++describe('who may record and void', () => {
++  it('only who has the action `pay` on the invoice', async () => {
++    const id = await sale();
++    const made = await pay(id, 1_000);
++    for (const [name, role] of [
++      ['sales', templateRole('sales')],
++      ['viewer', templateRole('viewer')],
++      ['post without pay', without('pay')],
++      ['a condition the invoice does not meet', payWhen('payment_state', 'open')],
++    ] as const) {
++      const client = await memberOf(w, role);
++      expect(await refusedPay(id, 1, {}, client), name).toBe('FORBIDDEN');
++      expect(await refusedVoid(made, 'x', client), name).toBe('FORBIDDEN');
++      // The template's viewer does not see the paid amount either.
++      const said = refusal(await errorOf(() => listPayments(client, { documentId: id })));
++      expect(said, name).toBe(name === 'viewer' ? 'FORBIDDEN' : OK);
++    }
++    const blind = await memberOf(w, adminWithout({}, { invoice: null }));
++    expect(await refusedPay(id, 1, {}, blind)).toBe('NOT_FOUND');
++    expect(await refusedVoid(made, 'x', blind)).toBe('NOT_FOUND');
++    expect(await refusedWith(id, () => listPayments(blind, { documentId: id }))).toBe('NOT_FOUND');
++    const payer = await memberOf(w, without('post'));
++    await voided(await pay(id, 1, {}, payer), 'x', payer);
++    await pay(id, 1, {}, await memberOf(w, templateRole('finance')));
++    // A condition that the first payment ends does not stop the repeat of that payment.
++    const once = await memberOf(w, payWhen('payment_state', 'open'));
++    const fresh = await sale();
++    const sent = input(fresh, 1);
++    const first = await recordPayment(once, sent);
++    expect(await recordPayment(once, sent)).toEqual(first);
++    expect(await refusedPay(fresh, 1, {}, once)).toBe('FORBIDDEN');
++  }, 30_000);
++
++  it.each(['paid_amount', 'open_amount', 'total', 'currency', 'kind'])(
++    'a refusal tells nothing to who may not see %s',
++    async (column) => {
++      const client = await memberOf(w, adminWithout({ invoice: [column] }));
++      const hidden = issue('documentId', 'hidden_field');
++      const id = await sale();
++      const { id: draft } = await to.draft({ legal_entity: seller, buyer_name: 'Kim' });
++      expect(await refusedPay(id, 12_501, {}, client)).toEqual(hidden);
++      expect(await refusedPay(id, -1, {}, client)).toEqual(hidden);
++      expect(await refusedPay(id, 1, { amount: { amount: 1, currency: 'EUR' } }, client)).toEqual(
++        hidden,
++      );
++      expect(await refusedPay(draft, 1, {}, client)).toEqual(hidden);
++      // What they sent themselves is still answered, and a sound payment is taken.
++      expect(await refusedPay(id, 1, { paidOn: 'x' }, client)).toEqual(
++        issue('paidOn', 'invalid_day'),
++      );
++      const made = await pay(id, 1, {}, client);
++      if (column === 'paid_amount') {
++        const list = () => listPayments(client, { documentId: id });
++        expect(await refusedWith(id, list)).toBe('FORBIDDEN');
++        expect(await refusedVoid(made, 'x', client)).toBe('FORBIDDEN');
++      } else {
++        await voided(made, 'x', client);
++        expect(await refusedVoid(made, 'x', client)).toEqual(issue('id', 'hidden_field'));
++      }
++    },
++  );
++
++  it('a reader of the log who may not see the paid amount finds no amount there', async () => {
++    const id = await sale();
++    await voided(await pay(id, 4_321));
++    const read = async (session: string) => {
++      const res = await testApp()
++        .as(session, w.ws.host)
++        .call('audit.list', { action: 'invoicing.payment.record', limit: 100 });
++      expect(res.status, JSON.stringify(res.data)).toBe(200);
++      return JSON.stringify(res.data);
++    };
++    const [paid, open] = [fieldId('invoice', 'paid_amount'), fieldId('invoice', 'open_amount')];
++    const whole = await read(w.ws.members.admin.session);
++    expect(whole).toContain(paid);
++    expect(whole).toContain('4321');
++    await setUserRoles(w.ws.db, w.ctx.actor, w.ws.mover.userId, [NO_PAID.id]);
++    const cut = await read(w.ws.mover.session);
++    expect(cut).toContain(id);
++    for (const secret of [paid, open, '4321']) expect(cut).not.toContain(secret);
++  });
++});
++
++// ---------- the same command again ----------
++
++describe('a command sent again', () => {
++  it('ten times at once records one payment', async () => {
++    const id = await sale();
++    const sent = input(id, 5_000);
++    const all = await Promise.all(Array.from({ length: 10 }, () => recordPayment(admin, sent)));
++    expect(new Set(all.map((p) => p.id)).size).toBe(1);
++    expect(await kept(id)).toEqual({ paid: 5_000, open: 7_500, state: 'partial' });
++    expect(await listPayments(admin, { documentId: id })).toHaveLength(1);
++  });
++
++  it('answers the first payment when others paid the rest, and names no other invoice', async () => {
++    const id = await sale();
++    const sent = input(id, 5_000);
++    const first = await recordPayment(admin, sent);
++    await pay(id, 7_500, {}, await memberOf(w, templateRole('finance')));
++    const before = await traces(id);
++    expect(await recordPayment(admin, sent)).toEqual(first);
++    expect(await traces(id)).toEqual(before);
++    const other = await sale();
++    expect(await refusedPay(other, 1, { commandId: sent.commandId })).toEqual(
++      issue('commandId', 'key_reused'),
++    );
++  });
++
++  it('after a refusal records, once the reason is gone', async () => {
++    const id = await sale();
++    const made = await pay(id, 12_500);
++    const sent = input(id, 5_000);
++    expect(await refusedWith(id, () => recordPayment(admin, sent))).toEqual(
++      issue('amount', 'overpayment'),
++    );
++    await voided(made);
++    await recordPayment(admin, sent);
++    expect(await kept(id)).toMatchObject({ paid: 5_000 });
++  });
++});
++
++// ---------- at the same time ----------
++
++const settled = (all: Promise<unknown>[]) =>
++  Promise.all(all.map((one) => errorOf(() => one).then(refusal)));
++
++describe('at the same time', () => {
++  it('two payments that together are too much: one is refused', async () => {
++    for (let round = 0; round < 8; round += 1) {
++      const id = await sale();
++      const said = await settled([1, 2].map(() => recordPayment(admin, input(id, 7_000))));
++      expect(said).toHaveLength(2);
++      expect(said).toContain(OK);
++      expect(said).toContainEqual(issue('amount', 'overpayment'));
++      expect(await kept(id)).toMatchObject({ paid: 7_000 });
++    }
++  }, 30_000);
++
++  it('two voids of one payment: one is refused', async () => {
++    for (let round = 0; round < 5; round += 1) {
++      const id = await sale();
++      const made = await pay(id, 7_000);
++      const said = await settled(
++        [1, 2].map(() => voidPayment(admin, { id: made.id, reason: 'x' })),
++      );
++      expect(said).toContain(OK);
++      expect(said).toContainEqual(issue('id', 'already_voided'));
++      expect(await kept(id)).toMatchObject({ paid: 0 });
++    }
++  }, 30_000);
++
++  it('a payment and a void', async () => {
++    for (let round = 0; round < 5; round += 1) {
++      const id = await sale();
++      const made = await pay(id, 12_500);
++      const [taken, out] = await settled([
++        recordPayment(admin, input(id, 5_000)),
++        voidPayment(admin, { id: made.id, reason: 'x' }),
++      ]);
++      expect(out).toBe(OK);
++      if (taken !== OK) expect(taken).toEqual(issue('amount', 'overpayment'));
++      expect(await kept(id)).toMatchObject({ paid: taken === OK ? 5_000 : 0 });
++    }
++  }, 30_000);
++
++  /** Holds the invoice until `first` and then `second` wait for it: they go on in that order. */
++  async function inOrder(
++    id: string,
++    first: () => Promise<unknown>,
++    second: () => Promise<unknown>,
++  ): Promise<unknown[]> {
++    const said = await whileHeld(
++      tenantId,
++      'select id from tenant.rt_invoice where id = $1::uuid for update',
++      [id],
++      async ({ waiter }) => {
++        const one = errorOf(first);
++        const pid = await waiter();
++        const two = errorOf(second);
++        // It waits for the one before it in the queue of the row.
++        await untilWaiting(pid);
++        return [one, two];
++      },
++    );
++    return (await Promise.all(said)).map(refusal);
++  }
++
++  it('a payment and a credit note, in both orders', async () => {
++    // Its posting answers a refusal; it does not throw.
++    const credit = (note: string) => async () => {
++      const { refused } = await post(admin, { id: note });
++      if (refused !== null) throw refused;
++    };
++    const a = await sale();
++    const noteA = await creditDraft(a, 4_000);
++    expect(await inOrder(a, () => recordPayment(admin, input(a, 12_500)), credit(noteA))).toEqual([
++      OK,
++      OK,
++    ]);
++    expect(await kept(a)).toEqual({ paid: 12_500, open: -5_000, state: 'paid' });
++    const b = await sale();
++    const noteB = await creditDraft(b, 4_000);
++    expect(await inOrder(b, credit(noteB), () => recordPayment(admin, input(b, 12_500)))).toEqual([
++      OK,
++      issue('amount', 'overpayment'),
++    ]);
++    expect(await kept(b)).toEqual({ paid: 0, open: 7_500, state: 'open' });
++  });
++
++  it('payments, a refund, a void and a credit note, many rounds: no deadlock, no drift', async () => {
++    for (let round = 0; round < 8; round += 1) {
++      const id = await sale();
++      const made = await pay(id, 6_000);
++      const note = await creditDraft(id, 4_000);
++      const all = await settled([
++        recordPayment(admin, input(id, 6_000)),
++        post(admin, { id: note }).then(({ refused }) => expect(refused).toBeNull()),
++        recordPayment(admin, input(id, -1_000)),
++        voidPayment(admin, { id: made.id, reason: 'x' }),
++        recordPayment(admin, input(id, 500)),
++      ]);
++      const allowed = ['overpayment', 'refund_exceeds'];
++      for (const said of all) {
++        if (said !== OK) expect(allowed).toContain((said as { code: string }[])[0]?.code);
++      }
++      await kept(id);
++    }
++  }, 60_000);
++});
++
++// ---------- through the API ----------
++
++describe('invoicing.payments', () => {
++  const call = (role: 'admin' | 'viewer', name: string, sent: unknown) =>
++    testApp().as(w.ws.members[role].session, w.ws.host).call(`invoicing.payments.${name}`, sent);
++
++  it('records, lists and voids, and answers the refusals with the contract`s codes', async () => {
++    const id = await sale();
++    const sent = input(id, 5_000);
++    expect((await call('viewer', 'record', sent)).status).toBe(403);
++    const made = await call('admin', 'record', sent);
++    expect(made).toMatchObject({ status: 200, data: { documentId: id, amount: SEK(5_000) } });
++    expect((await call('viewer', 'list', { documentId: id })).status).toBe(403);
++    expect(await call('admin', 'list', { documentId: id })).toMatchObject({
++      status: 200,
++      data: { payments: [made.data] },
++    });
++    expect(await call('admin', 'record', input(id, 7_501))).toMatchObject({
++      status: 422,
++      data: { data: { issues: issue('amount', 'overpayment') } },
++    });
++    expect((await call('admin', 'record', input(newId(), 1))).status).toBe(404);
++    // Neither a company nor a void can be sent with a payment.
++    for (const extra of [{ legalEntityId: seller }, { voidReason: 'x' }]) {
++      expect((await call('admin', 'record', { ...input(id, 1), ...extra })).status).toBe(400);
++    }
++    const { id: paymentId } = made.data as { id: string };
++    expect((await call('viewer', 'void', { id: paymentId, reason: 'x' })).status).toBe(403);
++    expect(await call('admin', 'void', { id: paymentId, reason: 'x' })).toMatchObject({
++      status: 200,
++      data: { id: paymentId, voidReason: 'x' },
++    });
++    await kept(id);
++    await overrideFeatures(tenantId, { 'invoicing.core': false });
++    try {
++      expect((await call('admin', 'list', { documentId: id })).status).toBe(404);
++    } finally {
++      await overrideFeatures(tenantId, { 'invoicing.core': true });
++    }
++  });
++});
+diff --git a/packages/server/test/isolation-inputs/invoicing.ts b/packages/server/test/isolation-inputs/invoicing.ts
+index 164fd4729..b023c6a5a 100644
+--- a/packages/server/test/isolation-inputs/invoicing.ts
++++ b/packages/server/test/isolation-inputs/invoicing.ts
+@@ -14,6 +14,30 @@ let version = 0;
+ /** The draft `prepare` made for the next posting, in place of A's invoice `of`: a posting uses it up. */
+ let draft = { of: '', id: '', version: 1 };
+ 
++/** The payment `prepare` recorded for the next void, in place of A's payment `of`. */
++let spare = { of: '', id: '' };
++/** The currency of A's entity, for a payment. */
++let currency = 'EUR';
++
++async function currencyOf(
++  call: (path: string, input?: unknown) => Promise<unknown>,
++  entityId: string,
++): Promise<string> {
++  const { data } = (await call('money.entities.list')) as {
++    data?: { entities: { id: string; baseCurrency: string }[] };
++  };
++  const found = data?.entities.find((e) => e.id === entityId)?.baseCurrency;
++  if (!found) throw new Error('the entity of A has no currency');
++  return found;
++}
++/** One minor unit: the invoice of the world stays open however often the suite pays. */
++const onePayment = (documentId: string) => ({
++  documentId,
++  paidOn: '2026-01-15',
++  amount: { amount: 1, currency },
++  method: 'bank' as const,
++});
++
+ export const procedures: ProcedureInputs = {
+   'invoicing.documents.calculate': {
+     input: (t) => ({ id: t.invoiceId }),
+@@ -39,11 +63,7 @@ export const procedures: ProcedureInputs = {
+         }
+         return res.data;
+       };
+-      const { data } = (await call('money.entities.list')) as {
+-        data?: { entities: { id: string; baseCurrency: string }[] };
+-      };
+-      const currency = data?.entities.find((e) => e.id === t.entityId)?.baseCurrency;
+-      if (!currency) throw new Error('the entity of A has no currency');
++      const currency = await currencyOf(call, t.entityId);
+       const invoice = await made('invoice', { legal_entity: t.entityId, buyer_name: 'k1 buyer' });
+       await made('line', {
+         invoice: invoice.id,
+@@ -58,6 +78,38 @@ export const procedures: ProcedureInputs = {
+     input: (t) => ({ id: t.postedInvoiceId, commandId: newId() }),
+     swap: { postedInvoiceId: 'postedInvoiceId' },
+   },
++  'invoicing.payments.list': {
++    input: (t) => ({ documentId: t.postedInvoiceId }),
++    swap: { postedInvoiceId: 'postedInvoiceId' },
++  },
++  'invoicing.payments.record': {
++    input: (t) => ({ ...onePayment(t.postedInvoiceId), commandId: newId() }),
++    swap: { postedInvoiceId: 'postedInvoiceId' },
++    prepare: async (call, t) => {
++      currency = await currencyOf(call, t.entityId);
++    },
++  },
++  'invoicing.payments.void': {
++    input: (t) => ({
++      id: t.invoicePaymentId === spare.of ? spare.id : t.invoicePaymentId,
++      reason: 'k1',
++    }),
++    swap: { invoicePaymentId: 'invoicePaymentId' },
++    prepare: async (call, t) => {
++      currency = await currencyOf(call, t.entityId);
++      const input = { ...onePayment(t.postedInvoiceId), commandId: newId() };
++      const res = (await call('invoicing.payments.record', input)) as {
++        status: number;
++        data?: { id: string };
++      };
++      if (res.status !== 200 || !res.data) {
++        throw new Error(
++          `invoicing.payments.record answered ${res.status} while preparing the void`,
++        );
++      }
++      spare = { of: t.invoicePaymentId, id: res.data.id };
++    },
++  },
+   'invoicing.settings.get': {
+     input: (t) => ({ legalEntityId: t.entityId }),
+     swap: { entityId: 'entityId' },
+diff --git a/packages/server/test/isolation-inputs/types.ts b/packages/server/test/isolation-inputs/types.ts
+index 0efc6f373..438d08968 100644
+--- a/packages/server/test/isolation-inputs/types.ts
++++ b/packages/server/test/isolation-inputs/types.ts
+@@ -244,6 +244,8 @@ export interface TenantIds {
+    * entity has no country pack; the buyer's name and the line's text carry the sentinel.
+    */
+   postedInvoiceId: string;
++  /** A payment of `postedInvoiceId` (T15IS10); its reference and its note carry the sentinel. */
++  invoicePaymentId: string;
+   /**
+    * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
+    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
+diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
+index aa5165263..ed1a5f0f9 100644
+--- a/packages/server/test/isolation/world.ts
++++ b/packages/server/test/isolation/world.ts
+@@ -413,7 +413,10 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
+             ...Object.fromEntries(INBOX_TYPE_IDS.map((id) => [id, rule])),
+             [SCHEDULE_BOOKING_TYPE_ID]: rule,
+             ...Object.fromEntries(Object.values(INVOICE_TYPE_IDS).map((id) => [id, rule])),
+-            [INVOICE_TYPE_IDS.invoice]: { ...rule, actions: { post: { allow: true } } },
++            [INVOICE_TYPE_IDS.invoice]: {
++              ...rule,
++              actions: { post: { allow: true }, pay: { allow: true } },
++            },
+           },
+         },
+       },
+@@ -1207,6 +1210,7 @@ async function buildTenant(
+   const invoiceId = await draftInvoice();
+   // A second one, posted (T15IS09): with SQL, as the entity has no country pack to post it by.
+   const postedInvoiceId = await draftInvoice();
++  const invoicePaymentId = newId();
+   await inTenant(
+     'admin',
+     'tenant',
+@@ -1221,8 +1225,35 @@ async function buildTenant(
+           where invoice_id = $1::uuid`,
+         [postedInvoiceId, entity.baseCurrency],
+       );
++      const money = (column: string, amount: number) =>
++        `${column} = ${amount}, ${column}_currency = $2`;
++      await must(
++        c,
++        `update tenant.rt_invoice
++            set currency = $2, ${money('net_total', 4711)}, ${money('tax_total', 1178)},
++                ${money('total', 5889)}, ${money('credited_amount', 0)},
++                ${money('paid_amount', 100)}, ${money('open_amount', 5789)},
++                payment_state = 'partial'
++          where id = $1::uuid`,
++        [postedInvoiceId, entity.baseCurrency],
++      );
+       const outcome = await postOutcome(c, postedInvoiceId);
+       if (outcome !== OK) throw new Error(`world: posting the invoice answered ${outcome}`);
++      // Its payment (T15IS10).
++      await c.query(
++        `insert into tenant.invoicing_payments (tenant_id, id, document_id, legal_entity_id, paid_on,
++           amount, currency, method, reference, note)
++         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, '2026-01-15', 100, $5, 'bank', $6, $7)`,
++        [
++          seeded.tenantId,
++          invoicePaymentId,
++          postedInvoiceId,
++          entity.id,
++          entity.baseCurrency,
++          `${sentinel} reference`,
++          `${sentinel} note`,
++        ],
++      );
+     },
+     true,
+   );
+@@ -1619,6 +1650,7 @@ async function buildTenant(
+     taxRegistrationId,
+     invoiceId,
+     postedInvoiceId,
++    invoicePaymentId,
+     manualRateDay: plan.manualRate.day,
+     notificationId,
+     pushEndpoint,
+@@ -1715,6 +1747,7 @@ async function buildTenant(
+       ids.taxRegistrationId,
+       ids.invoiceId,
+       ids.postedInvoiceId,
++      ids.invoicePaymentId,
+       ids.notificationId,
+       ids.pushEndpoint,
+       ids.pushSubscriptionId,
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index 3ec7fb365..ad979a476 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -3,7 +3,7 @@
+   "hash": "sha256",
+   "files": {
+     "docs/contracts/configuration.md": "5e0adcd400bba0b7b13e76c470abb2e0d15af73770d8baeb35e5caaf6f4d58f1",
+-    "docs/contracts/permissions.md": "43b49ad6338e26c4720c19c2b33b0d8f244b8261aa379c82148a253356b8ca84",
++    "docs/contracts/permissions.md": "30d56553d7812ca6924fcaf682b1a36f94191dcffe117fdefca017431423492f",
+     "docs/contracts/records.md": "c9926991c8beb7c749d90945f9f9afb58a9b67720acf7bce76983254791d1634",
+     "docs/contracts/tenancy.md": "6e2ae8d7d04022cc01025f4e722b374e95b281c6d720f2fe7c832ebab4ad97ce",
+     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
+@@ -35,8 +35,8 @@
+     "packages/permissions/test/contract/policy.test.ts": "1462fd08807d9268a1c40e998a016944c105679d256fe289a73e91d5768f6bf6",
+     "packages/permissions/test/contract/role-cache.test.ts": "98ce16ff10e5b28ac5d3529723093264dbf6f557894c36e87981ab2c6b2b80c0",
+     "packages/permissions/test/contract/support.ts": "a062f492ac3ba1c6d68f69185eb7f2f3c2bcf1d09e926aba64f552b7e20917a0",
+-    "packages/permissions/test/contract/system-importers.allow.json": "a2fcbfae9ee8f43108a941475eddaf9a30d7534cda8848f592f6206b382508d6",
+-    "packages/permissions/test/contract/system-importers.test.ts": "710137a8a647af1c5fa210252cee7a075a7518468c92d84181bb0df2ea2c6d7f",
++    "packages/permissions/test/contract/system-importers.allow.json": "73a2487bcbea024d42a39da9a1ffa3d138b1de17d39ddc2f5d8fef4ff850946c",
++    "packages/permissions/test/contract/system-importers.test.ts": "797685768f2f62ef9e83128ed93ee025bb23f5638283514fd09dc49c63ca5532",
+     "packages/records/test/contract/expr-browser.test.ts": "c8acec1ab9fe2ecf0aa8108e2866e21fe67a56cd1519bf2248f27ce7779befac",
+     "packages/records/test/contract/expr-cases.json": "62606ce2d61e16bd32e9e87b8a26c1388d80fb5fdeeedbe3b69cba3419160515",
+     "packages/records/test/contract/expr-sql.test.ts": "a223bd18161a0f9ba463bc56b00c464d888531e34a08a4c26d048a6778940462",

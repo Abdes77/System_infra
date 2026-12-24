@@ -64,3 +64,60 @@ Real merge commit between steps. ab.mjs: protect path by path. `fingerprint` wra
 
 ## 24 December 09:00 UTC: order of the prepared patches
 Merge 2b = 48cc74012 (head cef9c4545). Patches stack in this order: 01b, 01b-admin-read, 01b-number (T15DS09 is in: with 01b now), then `apply -R` admin-read and 14, 05c, 04, 08, 06. PLAN CHANGE NEEDED: 08 before 06 (06 depends on 08's files; contract hashes too); 05c after 01b; briefs of 06 (open condition tax repair; 1,000 lines open until T15D's batch function, asked through the chain session) and 10 (02b's review points). After 08/06: patch 05c touches tax-context.test.ts, which 06 changes too.
+
+## 24 December 09:16 UTC: tax repair built (claude/repair-tax-oss-services-c, 26a3e26ae; NOT in main: do not merge the branch)
+Interface: `determineTax` input `servicePlace?: 'supplier' | 'customer'` (absent = supplier, other = RangeError, for goods too); `determineSaleTax` at `item.servicePlace`, never set by the tax class: the CALLER sets it. `ok` answers may carry `warnings?: TaxWarning[]` (`rate_class_from_other_country`, `local_registration_not_used`, `no_oss_registration`). A general service answers 'domestic'. Types ServicePlace, TaxWarning. Findings TOSS-F1, F2, F4 (nobody adds up the EUR 10,000 threshold), F6 (services to consumers outside the EU get the seller's VAT) in autobuild/FINDINGS.md once in main; accountant's question C15T-1.
+PLAN CHANGE at merge 3 (it brings the repair): new step T15IS16b directly after T15IS16 and merge 3, before 17, opus/high, money: a field `service_place` (supplier | customer, default supplier) on product and invoice_line (additive migration on T15D's table: agree the column with T15D through the chain session; template fields; copied from the product to the line; the credit note takes the credited line's); passed as `item.servicePlace` in the ONE place a line reaches the engine (compute.ts); warnings of a line returned by calculate and stored for a draft and a posted line; catalog texts; tests: online service to a German consumer with OSS = 19 %, consulting = 25 % Swedish, goods unchanged, warnings on both. It closes the open condition of T15IS06. Screen part: not a new row in UI_DEFERRED (order 79) but in the ready report for TUI12. If main has the repair AND a natural pause comes earlier, do it earlier.
+Ready report: name F4 and F6.
+- 09:22 UTC: T15IS16b agreed. Default: T15D adds the line's column for the place of a service (default 'supplier', on every document line type, probably with its batch step T15DS08b); we read and pass it, the product's field is ours; the chain session sends the name. The tax repair is pull request 201. T15DS08b = the batch form of writeSystemColumns we asked for: when it is reviewed, take it (merge 3 or earlier) and change the loops in post.ts and recalc.ts.
+
+## 24 December 11:07 UTC
+- T15D adds `service_place` to tenant.rt_invoice_line itself (its T15DS08b, migration 1516): text, supplier | customer, not null, default supplier, a choice a person may set on a draft, fixed after posting, optional in the registry. We map it in the template as choice field `servicePlace`, column `service_place`; the product's field is ours. No migration for the line from us. Quote and order lines: their owner adds the field and copies it on conversion: row in autobuild/FINDINGS.md and the ready report.
+- Main ad16bedf9 (merge 3): K1 130 tables, 306 procedures, 69 jobs; `sharedTotals` of accessFor called `fromRequest`; `tenants.export` answers an operationId; a new refusal in the store's create/update also in `checkWrite` (packages/records/src/store/rights.ts); a new condition of a button start in `buttonConditions` (procedures/workflows.ts). Red by chance, not ours: isolation/reports cases 3, 4; isolation/knowledge-playbooks attacks 9, 10; tools/backup/test/run (one snapshot); packages/db/test/storage-default afterAll; server/test/intake/decide/speed.
+
+## 24 December, after T15IS09 was side-built
+- Stack on cef9c4545 with plain `git apply`: 01b, 01b-number, 14, 05c, 04, 08, 06, 09 (the admin-read patch, applied with 01b, must be taken back with `git apply -R` before 14).
+- 09's reviewer: `docs/contracts/permissions.md` 6.2 does not name what post.ts does as the system for credits (the brief forbids frozen changes): decide; an unreadable credited invoice is answered like a missing one; a credit dated before its invoice is not refused; seven tests with 60 s limits.
+- 16b: `servicePlace` also in `COPIED.line` of post.ts, `READ.line`, `NEEDED.line`.
+- For T15U (ready report): provider reversal needs a link credit line to invoice line and the amount reversed before per line; neither exists (side-T15IS09.handback.md).
+
+## 24 December 13:19 UTC: T15DS08b built (not reviewed: do not merge yet; the head comes through the chain session)
+- The field key is `service_place` (camel case is refused by the rule for keys), on the line and on the product. `fillEmpty` never writes it (it always has a value).
+- `writeSystemRows`: up to 1,000 rows of one document in one call; `insertSystemRows` grouped: draft a credit note with ONE call for all lines. T15D measured about 0.5 s for posting 1,000 lines, 0.4 to 0.6 s for drafting.
+- When its review is in: merge it (merge 2c, small: T15D's branch only) before T15IS04/08/06 are issued if it fits, then change the loops of recalc.ts, post.ts and the credit draft in their patches BEFORE those steps are issued; measure 1,000 lines again; drop the open condition "size" from the brief of T15IS06.
+
+## 24 December 13:45 UTC
+- T15IS10 side-built (stack …, 09, 10). For its reviewer: `hidden_field` only when the refusal rests on the invoice; who may pay but cannot see the paid amount may record, not list or void; a payment a refund rests on cannot be voided before the refund; template viewer cannot list payments. Changes three frozen permissions files.
+- Between steps, take over from main unchanged: packages/server/test/csv/legal-entity.test.ts (c5d4355c9).
+- 01b's reviewer judges the corrected TIMED_OUT in autobuild/steps/t15i-checks.mjs.
+
+## 24 December, after the gate refused 01b attempt 1 (tools/seed and t15i-checks.mjs are protected in EVERY step)
+Between 01b (reviewed) and 05c, with NO step in progress (before `ab.mjs next` issues 05c; gate.sh issues and applies by itself, so do not use gate.sh for 01b's review gate without looking at this first):
+1. plan.json: take `tools/seed` out of `protect` of T15IS05c ONLY, add the seed repair and its test to its brief, `ab.mjs validate`, `ab.mjs replan`. The reviewer of 05c is told why the list was opened.
+2. `bash checks-timeout.sh` (TIMED_OUT wording + DECISIONS line) as a commit of its own; 05c's reviewer judges it.
+3. Take packages/server/test/csv/legal-entity.test.ts from main (c5d4355c9) unchanged.
+4. Then issue 05c; its patch, then t15i-side-T15IS05c-seed.patch.
+The side agent is told to run nothing until 01b's verify is over: write to it then.
+
+## 24 December 14:55 UTC: T15D's reviewed head is 6694df5e0 (merge 2c)
+- Take it between 01b (reviewed) and 05c, no step in progress, as a real merge commit; only T15D's branch.
+- `service_place` is the field key on the line. In 16b (after merge 3).
+- A refused row of `writeSystemRows` is named by `rowId`, EXCEPT a number too large for its column: raw database error 22003 without a row id. Posting, recalculation and the credit draft turn it into a refusal a person can read, never a 500: a test with one such line among 1,000 (goes into the patches of T15IS08, 06 and 09).
+- Order of the pause between the steps: merge 2c; findings-kinb9.line into autobuild/FINDINGS.md; legal-entity.test.ts from main; quote/order row for service place; remove autobuild/failed/T15IS01b.patch.
+
+## 24 December 16:35 UTC, from 01b's review (first try: 30 faults planted, 9 unnoticed, tests added)
+- T15IS14's patch must replace the test of the exact role rights in crm-template.test.ts by its own rights.
+- Check script gap (between the steps, own commit): Vitest's JSON report leaves out unhandled errors, so `verified` must refuse a log with a line `Errors  <n> error` even when every failed test is on time. Test it with real logs.
+- `pnpm seed` broken until 05c also stops dev:stack with seeding and the rehearsals upgrade, restore, tenant-restore, recovery, standby. 05c directly after the merge.
+- `invalid_column` has no text in the catalogs and names the type, not the field: UI note.
+- switch.test.ts ECONNRESET: repaired in main 6e40145c0, comes with merge 3.
+
+## 24 December 16:45 UTC: side builds
+- Stack: 01b, (admin-read out), 14, 05c, 04, 08, 06, 09, 10, 13, 15; T15IS12 as .wip.patch (planted faults, whole isolation folder, FABLE_OWED row, .lines, hand-back missing); batch form as t15i-side-batch-T15DS08b.patch, never run, to be split into 08, 06, 09.
+- After the merge the side agent: moves the stack onto the new base, runs the batch form, 1,000-line times again, test that a credit note copies `service_place`, new test of exact rights in 14, then 12.
+- 15: storage 1 (an object the tenant changed as a whole does not get the template's new rules) is not covered: for the reviewer and the ready report (`Upgrade order:`).
+
+## 24 December 17:30 UTC: merge 3 = 86dcb299c, head 2dbfa7498 (run is PAUSED: `ab.mjs resume` before 05c)
+- Tax repair PR 201 is NOT in it (nor in main then): T15IS16b still needs a later merge of main (merge 4, order: after 16, or when PR 201 is in main).
+- FINDINGS rows written: KINB9, switch.test.ts, service_place for quotes and orders, invalid_column. Check gap (errors outside a test) closed.
+- K1 on the merge: still to measure, alone in the lock.

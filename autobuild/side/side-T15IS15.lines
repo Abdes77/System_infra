@@ -1,0 +1,3 @@
+- T15IS15: "the version before" is the CRM template without this track's objects by the test's own list, on the storage new workspaces get (2), with a label and a rule changed on the very objects the upgrade changes; the workspace with bare keys is on storage 1.
+- T15IS15: an upgrade copies no value: what a workspace kept in fields of its own (`x_country`, `x_vat_number`) stays there, and an admin moves it (export and import, or by hand).
+- T15IS15: a rollback after a posted invoice takes the types out of sight and keeps every row; the next upgrade shows the same documents, numbers and payments again.

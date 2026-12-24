@@ -1,0 +1,1247 @@
+diff --git a/packages/permissions/test/matrix/part-15-invoicing.test.ts b/packages/permissions/test/matrix/part-15-invoicing.test.ts
+index 80a87faba..4058801b2 100644
+--- a/packages/permissions/test/matrix/part-15-invoicing.test.ts
++++ b/packages/permissions/test/matrix/part-15-invoicing.test.ts
+@@ -3,22 +3,55 @@
+ // sets them, no other grant and no template role without it; with `invoicing.core` off both are
+ // NOT_FOUND, for an admin too. Two workspaces on the CRM template, each with a legal entity:
+ // `granted`, with the feature on and one role per grant, and `bare`, without the feature (it is in
+-// no plan). Later steps of T15I add their cases to these. The server's test helpers are imported
+-// by relative path.
++// no plan). Documents and payments (cases 4 to 6): what a role may do and may not learn, through the
++// API, in a third workspace whose roles are all published with it; one member takes each in turn.
++// The server's test helpers are imported by relative path.
++
++import { newId } from '@erp/db/id';
++import type { ValuesPatch } from '@erp/records';
+ import { ensureDefaultEntity } from '@erp/records/entities';
+-import { beforeAll, describe, expect, it } from 'vitest';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import type { ConfigObject } from '../../../config/src/index.ts';
++import { applyDraftOps, publish, resetLoaderCaches } from '../../../config/src/server/index.ts';
++import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '../../../jobs/src/testing.ts';
++import { setMockFixtures } from '../../../server/src/adapters/model.ts';
++import { createSupportSession } from '../../../server/src/auth/handoff.ts';
++import { registerInvoicingJobs } from '../../../server/src/invoicing/jobs.ts';
+ import { testApp } from '../../../server/src/testing.ts';
++import {
++  adminWithout,
++  type DocumentMaker,
++  documentMaker,
++  fieldId,
++  type InvoicingWorkspace,
++  invoicingWorkspace,
++  memberOf,
++  postByCall,
++  SEK,
++  type Stored,
++  sql,
++  storedInvoice,
++  storedRows,
++  TYPES,
++  type TypeName,
++  templateRole,
++} from '../../../server/test/invoicing/support.ts';
++import { redeemedSupportHandoff } from '../../../server/test/notifications/support.ts';
+ import {
+   GRANT_SETS,
+   type GrantWorkspace,
+   grantWorkspace,
++  overrideFeatures,
+ } from '../../../server/test/permissions/support.ts';
+ import {
+   crmWorkspace,
+   type Member,
++  objectOf,
+   ROLE_NAMES,
+   type Workspace,
+ } from '../../../server/test/procedures/support.ts';
++import type { RoleDef } from '../../src/index.ts';
++import { createRoleCache, setUserRoles } from '../../src/server/index.ts';
+ 
+ const GET = 'invoicing.settings.get';
+ const SET = 'invoicing.settings.set';
+@@ -124,3 +157,702 @@ describe('part 15 K2 invoicing settings: who may read and set them', () => {
+     },
+   );
+ });
++
++// ---------- documents and payments ----------
++
++type Rule = RoleDef['rules'][string];
++const only = (type: TypeName, key: string, op: 'eq' | 'ne', value: string | number) => ({
++  allow: true,
++  when: { v: 1 as const, root: { op, left: { field: fieldId(type, key) }, right: { value } } },
++});
++/** The template's admin with one part of its rule on a type replaced. */
++function patched(type: TypeName, patch: Record<string, unknown>): RoleDef {
++  const role = adminWithout({});
++  role.rules[TYPES[type]] = { ...role.rules[TYPES[type]], ...patch } as Rule;
++  return role;
++}
++const yes = { allow: true };
++const no = { allow: false };
++const actions = (post: unknown, pay: unknown) => ({ actions: { post, pay } });
++
++/** Rows whose reference says this are no business of the roles with a row rule. */
++const SECRET = 'k2 secret';
++const TAG = 'k2_figures';
++const viewerRules = templateRole('viewer').rules;
++/** Every figure of the three types: what the template hides from its viewer. */
++const FIGURES = (['invoice', 'line', 'tax'] as const).flatMap((type) =>
++  Object.keys(viewerRules[TYPES[type]]?.fields ?? {}),
++);
++/** Reads as the viewer, holds `manageMembers`, posts and pays. */
++const blindRole = (invoice: Record<string, unknown> = {}): RoleDef => ({
++  id: newId(),
++  grants: { manageMembers: true },
++  rules: {
++    ...viewerRules,
++    [TYPES.invoice]: { ...viewerRules[TYPES.invoice], ...actions(yes, yes), ...invoice } as Rule,
++  },
++});
++
++/** Every role of cases 4 to 6; `held` below gives one to the member. */
++const ROLES = {
++  noPost: patched('invoice', actions(no, yes)),
++  noPay: patched('invoice', actions(yes, no)),
++  // `customize` and `manageMembers` come with the template's admin.
++  noActions: patched('invoice', { actions: {} }),
++  grantsAlone: {
++    id: newId(),
++    grants: { customize: true, manageMembers: true },
++    rules: {},
++  } as RoleDef,
++  noRead: patched('invoice', { read: no }),
++  someRows: patched('invoice', {
++    read: only('invoice', 'order_reference', 'ne', SECRET),
++    ...actions(
++      only('invoice', 'order_reference', 'eq', 'ok'),
++      only('invoice', 'order_reference', 'eq', 'ok'),
++    ),
++  }),
++  createsInvoices: patched('invoice', { create: only('invoice', 'kind', 'eq', 'invoice') }),
++  createsPairs: patched('line', { create: only('line', 'quantity', 'eq', 2) }),
++  noVatNumber: adminWithout({ company: ['vat_number'] }),
++  noCountry: adminWithout({ company: ['country'] }),
++  noTaxCode: adminWithout({ product: ['tax_code'] }),
++  noTotal: adminWithout({ invoice: ['total'] }),
++  noBuyerNumber: adminWithout({ invoice: ['buyer_vat_number'] }),
++  noUnitPrice: adminWithout({ line: ['unit_price'] }),
++  noPaidAmount: adminWithout({ invoice: ['paid_amount'] }),
++  tagged: { ...adminWithout({}), tagRules: { [TAG]: 'hidden' } } as RoleDef,
++  blind: blindRole(),
++  blindSomeRows: blindRole({ read: only('invoice', 'order_reference', 'ne', SECRET) }),
++} satisfies Record<string, RoleDef>;
++type RoleKey = keyof typeof ROLES;
++
++const roleObjects = Object.entries(ROLES).map(
++  ([key, { id, ...body }], n) =>
++    ({
++      id,
++      kind: 'role',
++      key: `x_k2_${n}`,
++      rev: 1,
++      body: { name: { en: key }, ...body },
++    }) as ConfigObject,
++);
++
++interface Res {
++  status: number;
++  data: unknown;
++}
++const issuesOf = (res: Res) =>
++  (res.data as { data?: { issues?: { path: string; code: string }[] } }).data?.issues;
++
++describe('part 15 K2 invoices and payments', () => {
++  const app = testApp({ roles: createRoleCache({ ttlMs: 0 }), now: () => 0 });
++  let w: InvoicingWorkspace;
++  let to: DocumentMaker;
++  let tenantId = '';
++  let seller = '';
++  const actor = { userId: null, staffId: null, requestId: 'k2-part-15-documents' };
++
++  beforeAll(async () => {
++    w = await invoicingWorkspace(roleObjects);
++    tenantId = w.ws.tenantId;
++    await overrideFeatures(tenantId, {
++      'audit.log': true,
++      'records.csv': true,
++      'records.search': true,
++      'records.history': true,
++      'records.comments': true,
++      'changes.feed': true,
++      'ai.chat': true,
++      builder: true,
++      'builder.role_preview': true,
++    });
++    // The two figures `tagged` may not see carry a tag of the workspace's own.
++    const ops = ['total', 'paid_amount'].map((key) => {
++      const { id, body } = objectOf('field', key, TYPES.invoice);
++      return { op: 'update', id, body: { ...body, tags: [TAG] } };
++    });
++    const draft = await applyDraftOps(w.ws.db, actor, { expectedRev: 0, ops: ops as never });
++    await publish(w.ws.db, actor, { baseVersion: 1, expectedRev: draft.rev });
++    resetLoaderCaches();
++    to = documentMaker(w, await memberOf(w, templateRole('admin')));
++    seller = await to.sweden();
++  }, 180_000);
++
++  const as = (session: { cookie: string }, path: string, input?: unknown): Promise<Res> =>
++    app.as(session, w.ws.host).call(path, input);
++  const byAdmin = (path: string, input?: unknown) => as(w.ws.members.admin.session, path, input);
++  const byMember = (path: string, input?: unknown) => as(w.ws.mover.session, path, input);
++  /** Gives the member this role, or a role of the template, and nothing else. */
++  const hold = (role: RoleKey | 'viewer') =>
++    setUserRoles(w.ws.db, actor, w.ws.mover.userId, [
++      role === 'viewer' ? templateRole('viewer').id : ROLES[role].id,
++    ]);
++  const done = async <T = { id: string }>(call: Promise<Res>): Promise<T> => {
++    const res = await call;
++    expect(res.status, JSON.stringify(res.data)).toBe(200);
++    return res.data as T;
++  };
++
++  const invoice = (id: string): Promise<Stored> => storedInvoice(tenantId, id);
++  const draft = async (header: ValuesPatch = {}, lines?: ValuesPatch[]) =>
++    (await to.draft({ legal_entity: seller, buyer_name: 'Kim Berg', ...header }, lines)).id;
++  type By = typeof byMember;
++  const post = async (by: By, id: string): Promise<Res> => {
++    const input = { id, expectedVersion: (await invoice(id)).version, commandId: newId() };
++    return postByCall(tenantId, { call: by }, input as { id: string });
++  };
++  const credit = (by: By, id: string) =>
++    by('invoicing.documents.credit', { id, commandId: newId() });
++  const pay = (by: By, documentId: string, amount = 100) =>
++    by('invoicing.payments.record', {
++      documentId,
++      paidOn: '2026-06-20',
++      amount: SEK(amount),
++      method: 'bank',
++      commandId: newId(),
++    });
++  const voided = (by: By, id: string) => by('invoicing.payments.void', { id, reason: 'k2' });
++  const calculate = (by: By, id: string) => by('invoicing.documents.calculate', { id });
++  const payments = (by: By, documentId: string) => by('invoicing.payments.list', { documentId });
++  /** A posted invoice of 125.00 SEK. */
++  const sale = async (header: ValuesPatch = {}, lines?: ValuesPatch[]) => {
++    const id = await draft(header, lines);
++    await done(post(byAdmin, id));
++    return id;
++  };
++
++  const FORBIDDEN = { status: 403, data: { code: 'FORBIDDEN' } };
++  const NOT_FOUND = { status: 404, data: { code: 'NOT_FOUND' } };
++  /** Everything a refused call could have left. */
++  const counts = async () =>
++    (
++      await sql(
++        tenantId,
++        `select (select count(*) from tenant.rt_invoice)::int as invoices,
++                (select count(*) from tenant.rt_invoice_line)::int as lines,
++                (select count(*) from tenant.rt_invoice_tax)::int as taxes,
++                (select count(*) from tenant.invoicing_payments)::int as payments,
++                (select count(*) from tenant.invoicing_payments where voided_at is not null)::int
++                  as voided,
++                (select count(*) from tenant.rt_invoice where status = 'posted')::int as posted,
++                (select count(*) from tenant.command_log)::int as commands,
++                (select coalesce(sum(next_value), 0) from tenant.record_counter_scopes)::text
++                  as numbers`,
++      )
++    )[0];
++
++  // ---------- case 4 ----------
++
++  describe('who posts and who pays', () => {
++    let open = '';
++    let paid = '';
++    let payment = '';
++    let waiting = '';
++    beforeAll(async () => {
++      [open, paid, waiting] = [await sale(), await sale(), await draft()];
++      payment = (await done(pay(byAdmin, paid))).id;
++    });
++
++    it('part 15 K2 case 4: without the action `post` nobody posts or credits, and without `pay` nobody records or voids', async () => {
++      const before = await counts();
++      const ofPosting = [() => post(byMember, waiting), () => credit(byMember, open)];
++      const ofPaying = [() => pay(byMember, open), () => voided(byMember, payment)];
++      for (const [role, calls] of [
++        ['noPost', ofPosting],
++        ['noPay', ofPaying],
++        // The two greatest grants open neither.
++        ['noActions', [...ofPosting, ...ofPaying]],
++        ['viewer', [...ofPosting, ...ofPaying]],
++      ] as const) {
++        await hold(role);
++        for (const [n, call] of calls.entries()) {
++          expect(await call(), `${role} ${n}`).toMatchObject(FORBIDDEN);
++        }
++      }
++      expect(await counts()).toEqual(before);
++
++      // Each action opens its own two calls: `post` alone never pays, `pay` alone never posts.
++      await hold('noPay');
++      const mine = await draft();
++      await done(post(byMember, mine));
++      await done(credit(byMember, mine));
++      await hold('noPost');
++      const made = await done(pay(byMember, open));
++      await done(voided(byMember, made.id));
++    });
++
++    it('part 15 K2 case 4: with the actions but without read of the invoice every call is NOT_FOUND, as for no invoice', async () => {
++      const before = await counts();
++      for (const role of ['noRead', 'grantsAlone'] as const) {
++        await hold(role);
++        for (const [name, call, id] of [
++          ['calculate', calculate, waiting],
++          [
++            'post',
++            (by: By, target: string) =>
++              by('invoicing.documents.post', {
++                id: target,
++                expectedVersion: 1,
++                commandId: newId(),
++              }),
++            waiting,
++          ],
++          ['credit', credit, open],
++          ['list', payments, paid],
++          ['record', pay, open],
++          ['void', voided, payment],
++        ] as [string, (by: By, id: string) => Promise<Res>, string][]) {
++          const real = await call(byMember, id);
++          expect(real, `${role} ${name}`).toMatchObject(NOT_FOUND);
++          // `grantsAlone` has no invoice type at all, and is told so, with every id.
++          expect(await call(byMember, newId()), `${role} ${name}`).toEqual(real);
++        }
++      }
++      expect(await counts()).toEqual(before);
++    });
++
++    it('part 15 K2 case 4: an action with a condition admits the one invoice and not the other', async () => {
++      const [good, bad] = [await draft({ order_reference: 'ok' }), await draft()];
++      await hold('someRows');
++      expect(await post(byMember, bad)).toMatchObject(FORBIDDEN);
++      await done(post(byMember, good));
++      await done(post(byAdmin, bad));
++      const paidByAdmin = await done(pay(byAdmin, bad));
++      const before = await counts();
++      expect(await credit(byMember, bad)).toMatchObject(FORBIDDEN);
++      expect(await pay(byMember, bad)).toMatchObject(FORBIDDEN);
++      expect(await voided(byMember, paidByAdmin.id)).toMatchObject(FORBIDDEN);
++      expect(await counts()).toEqual(before);
++      const own = await done(pay(byMember, good));
++      await done(voided(byMember, own.id));
++      await done(credit(byMember, good));
++    });
++
++    it('part 15 K2 case 4: a create rule whose condition the copy does not meet, on the invoice or on a line, makes no credit note', async () => {
++      const mixed = await sale({}, [{ quantity: 2 }, { quantity: 1 }]);
++      const pairs = await sale({}, [{ quantity: 2 }]);
++      const before = await counts();
++      await hold('createsInvoices');
++      expect(await credit(byMember, pairs)).toMatchObject(FORBIDDEN);
++      await hold('createsPairs');
++      expect(await credit(byMember, mixed)).toMatchObject(FORBIDDEN);
++      expect(await counts()).toEqual(before);
++      await done(credit(byMember, pairs));
++    });
++
++    it('part 15 K2 case 4: a preview as an admin neither posts nor pays', async () => {
++      const before = await counts();
++      const headers = {
++        'x-config-preview': '1',
++        'x-config-preview-roles': templateRole('admin').id,
++      };
++      const calls: [string, Record<string, unknown>][] = [
++        [
++          'invoicing.documents.post',
++          { id: waiting, expectedVersion: (await invoice(waiting)).version },
++        ],
++        ['invoicing.documents.credit', { id: open }],
++        [
++          'invoicing.payments.record',
++          { documentId: open, paidOn: '2026-06-20', amount: SEK(1), method: 'bank' },
++        ],
++        ['invoicing.payments.void', { id: payment, reason: 'k2' }],
++      ];
++      for (const [path, input] of calls) {
++        const commandId = path.endsWith('void') ? {} : { commandId: newId() };
++        const res = await app.fetch(
++          new Request(`https://${w.ws.host}/api/rpc/${path.replaceAll('.', '/')}`, {
++            method: 'POST',
++            headers: {
++              origin: `https://${w.ws.host}`,
++              cookie: w.ws.members.admin.session.cookie,
++              'content-type': 'application/json',
++              ...headers,
++            },
++            body: JSON.stringify({ json: { ...input, ...commandId } }),
++          }),
++        );
++        const { json } = (await res.json()) as { json: { code: string } };
++        expect([res.status, json.code], path).toEqual([403, 'FORBIDDEN']);
++      }
++      expect(await counts()).toEqual(before);
++    });
++
++    it('part 15 K2 case 4: staff in a support session act with the rights of the user, and the log names them', async () => {
++      await hold('noPay');
++      const { id: handoffId, staffId } = await redeemedSupportHandoff(w.ws.mover.userId, tenantId);
++      const session = await createSupportSession(w.ws.mover.userId, tenantId, handoffId, staffId);
++      const cookie = session.setCookie.split(';')[0] as string;
++      const support: By = (path, input) => as({ cookie }, path, input);
++      expect(await pay(support, open)).toMatchObject(FORBIDDEN);
++      const id = await draft();
++      await done(post(support, id));
++      const rows = await sql(
++        tenantId,
++        `select actor_user_id::text as "user", actor_staff_id::text as staff
++           from (select * from tenant.audit_log union all select * from tenant.audit_log_v2) a
++          where object_id = $1 and action = 'invoicing.document.post'`,
++        [id],
++      );
++      expect(rows).toEqual([{ user: w.ws.mover.userId, staff: staffId }]);
++    });
++  });
++
++  // ---------- case 5 ----------
++
++  describe('a posting rests only on what its poster sees', () => {
++    /** The answer to posting `id` by who holds `role`, with the id of its line put out. */
++    const answerOf = async (role: RoleKey, id: string) => {
++      await hold(role);
++      const res = await post(byMember, id);
++      const [line] = await storedRows(tenantId, 'rt_invoice_line', id);
++      return JSON.parse(JSON.stringify(res).replaceAll(line?.id ?? id, 'line')) as Res;
++    };
++
++    it('part 15 K2 case 5: a hidden VAT number of the customer is not copied at home, and is asked for where reverse charge needs it, whether there is one or not', async () => {
++      const home = await to.company({ country: 'SE', vat_number: 'SE556677889901' });
++      const [seen, unseen] = [await draft({ customer: home }), await draft({ customer: home })];
++      await done(post(byAdmin, seen));
++      expect(await invoice(seen)).toMatchObject({ buyer_vat_number: 'SE556677889901' });
++      expect((await answerOf('noVatNumber', unseen)).status).toBe(200);
++      expect(await invoice(unseen)).toMatchObject({
++        status: 'posted',
++        buyer_country: 'SE',
++        buyer_vat_number: null,
++        total: 12_500,
++      });
++
++      const abroad = await Promise.all(
++        ['DE123456788', null].map(async (vat_number) =>
++          draft({ customer: await to.company({ country: 'DE', vat_number }) }),
++        ),
++      );
++      const answers = [];
++      for (const id of abroad) answers.push(await answerOf('noVatNumber', id));
++      expect(issuesOf(answers[0] as Res)).toEqual([
++        { path: 'buyer_vat_number', code: 'buyer_vat_required' },
++      ]);
++      expect(answers[1]).toEqual(answers[0]);
++      // Who sees it posts the first with reverse charge.
++      await done(post(byAdmin, abroad[0] as string));
++      const [line] = await storedRows(tenantId, 'rt_invoice_line', abroad[0] as string);
++      expect(line?.tax_category).toBe('AE');
++    });
++
++    it('part 15 K2 case 5: a hidden country of the customer and a hidden tax code of the product are asked for, whether there is one or not', async () => {
++      const byCountry = [];
++      for (const country of ['US', null]) {
++        const customer = await to.company({ country });
++        byCountry.push(await answerOf('noCountry', await draft({ customer })));
++      }
++      expect(issuesOf(byCountry[0] as Res)).toEqual([{ path: 'buyer_country', code: 'required' }]);
++      expect(byCountry[1]).toEqual(byCountry[0]);
++
++      const byCode = [];
++      for (const tax_code of ['S12', null]) {
++        const product = await to.product({ tax_code });
++        byCode.push(await answerOf('noTaxCode', await draft({}, [{ product }])));
++      }
++      expect(issuesOf(byCode[0] as Res)).toEqual([
++        { path: 'lines.line', code: 'tax_code_required' },
++      ]);
++      expect(byCode[1]).toEqual(byCode[0]);
++    });
++
++    it('part 15 K2 case 5: a hidden field of the invoice stops no sound posting, and an unsound one is told `hidden_field` alone, whatever the cause', async () => {
++      await hold('noTotal');
++      const sound = await draft();
++      const res = await done<{ values: Record<string, unknown> }>(post(byMember, sound));
++      expect(await invoice(sound)).toMatchObject({ status: 'posted', total: 12_500 });
++      expect(res.values).toHaveProperty(fieldId('invoice', 'net_total'));
++      expect(res.values).not.toHaveProperty(fieldId('invoice', 'total'));
++
++      const causes = [
++        await draft({}, []),
++        await draft({}, [{ tax_code: 'S99' }]),
++        await draft({}, [{}, { unit_price: { amount: 1, currency: 'EUR' } }]),
++        await draft({ currency: 'XQQ' }),
++      ];
++      const before = await counts();
++      for (const role of ['noBuyerNumber', 'noUnitPrice'] as const) {
++        await hold(role);
++        const told = [];
++        for (const id of causes) told.push(await post(byMember, id));
++        for (const one of told) {
++          expect(issuesOf(one), role).toEqual([{ path: 'id', code: 'hidden_field' }]);
++          expect(one, role).toEqual(told[0]);
++        }
++      }
++      expect(await counts()).toEqual(before);
++      // No refusal rests on the total, so who misses only that is told each cause, as an admin is.
++      const causesTold = await Promise.all(causes.map((id) => post(byAdmin, id)));
++      const codes = causesTold.map((one) => issuesOf(one)?.[0]?.code);
++      await hold('noTotal');
++      for (const [n, id] of causes.entries())
++        expect(await post(byMember, id)).toEqual(causesTold[n]);
++      expect(codes).not.toContain('hidden_field');
++      expect(new Set(codes).size).toBe(codes.length);
++    });
++  });
++
++  // ---------- case 6 ----------
++
++  describe('a hidden figure is shown nowhere', () => {
++    // Amounts nobody could take for an id, a version or a count.
++    const PRICE = 7_654_321;
++    const NUMBERS = {
++      net: PRICE,
++      tax: 1_913_580,
++      total: 9_567_901,
++      paid: 4_321_987,
++      left: 5_245_914,
++    };
++    let one = '';
++    let hidden = '';
++    let note = '';
++    let sketch = '';
++    let payment = '';
++
++    /** Posts, pays, voids, pays and credits an invoice of its own; answers what it made. */
++    async function story(header: ValuesPatch) {
++      const id = await sale(header, [{ unit_price: SEK(PRICE), description: 'k2figures' }]);
++      const first = (await done(pay(byAdmin, id, NUMBERS.paid))).id;
++      await done(voided(byAdmin, first));
++      const kept = (await done(pay(byAdmin, id, NUMBERS.paid))).id;
++      const credited = (await done(credit(byAdmin, id))).id;
++      await done(post(byAdmin, credited));
++      return { id, note: credited, payment: kept };
++    }
++    beforeAll(async () => {
++      const seen = await story({});
++      [one, note, payment] = [seen.id, seen.note, seen.payment];
++      hidden = (await story({ order_reference: SECRET })).id;
++      sketch = await draft({}, [{ unit_price: SEK(PRICE) }]);
++      resetJobs();
++      registerInvoicingJobs();
++      const ran = await runJobsUntilIdle({ tenantIds: [tenantId] });
++      expect(ran.filter((run) => run.outcome !== 'done')).toEqual([]);
++      expect(await invoice(sketch)).toMatchObject({ total: NUMBERS.total });
++    }, 60_000);
++    afterAll(async () => {
++      resetJobs();
++      setMockFixtures([]);
++      await closeJobsHarness();
++    });
++
++    /** No figure and no id of a field that holds one. */
++    const expectNoFigure = (answer: unknown, name: string) => {
++      const text = JSON.stringify(answer);
++      for (const amount of Object.values(NUMBERS)) {
++        expect(text, `${name}: ${amount}`).not.toContain(String(amount));
++      }
++      for (const id of FIGURES) expect(text, `${name}: field ${id}`).not.toContain(id);
++    };
++
++    it('part 15 K2 case 6: calculate and payments.list are FORBIDDEN to who may not see a figure they show, also by a tag, and NOT_FOUND for an invoice a row rule hides', async () => {
++      for (const [role, figures, list] of [
++        ['noTotal', false, true],
++        ['noUnitPrice', false, true],
++        ['noPaidAmount', true, false],
++        ['tagged', false, false],
++        ['blind', false, false],
++        ['viewer', false, false],
++      ] as const) {
++        await hold(role);
++        for (const id of [one, sketch]) {
++          const answer = await calculate(byMember, id);
++          expect(answer.status, `${role} calculate`).toBe(figures ? 200 : 403);
++          if (!figures) expect(answer, role).toMatchObject(FORBIDDEN);
++        }
++        const listed = await payments(byMember, one);
++        expect(listed.status, `${role} list`).toBe(list ? 200 : 403);
++        if (!list) {
++          expect(listed, role).toMatchObject(FORBIDDEN);
++          // The answer of a void shows the payment too.
++          expect(await voided(byMember, payment), role).toMatchObject(FORBIDDEN);
++        }
++      }
++      for (const role of ['someRows', 'blindSomeRows'] as const) {
++        await hold(role);
++        for (const call of [calculate, payments, credit, pay]) {
++          const answer = await call(byMember, hidden);
++          expect(answer, role).toMatchObject(NOT_FOUND);
++          expect(await call(byMember, newId()), role).toEqual(answer);
++        }
++      }
++      await hold('someRows');
++      expect((await calculate(byMember, one)).status).toBe(200);
++    });
++
++    interface Item {
++      objectId: string;
++      objectKind: string;
++      action: string;
++      detail: unknown;
++    }
++    const ACTIONS = [
++      'invoicing.document.post',
++      'invoicing.document.credit',
++      'invoicing.payment.record',
++      'invoicing.payment.void',
++    ];
++    /** The log of the workspace by both ways, as `session` reads it. */
++    async function log(session: { cookie: string }): Promise<Record<'list' | 'export', Item[]>> {
++      const list: Item[] = [];
++      let cursor: string | null = null;
++      do {
++        const page: { items: Item[]; nextCursor: string | null } = await done(
++          as(session, 'audit.list', { limit: 100, ...(cursor === null ? {} : { cursor }) }),
++        );
++        list.push(...page.items);
++        cursor = page.nextCursor;
++      } while (cursor !== null);
++      const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString();
++      const query = new URLSearchParams({ from: day(-1), to: day(1), format: 'jsonl' });
++      const res = await app.as(session, w.ws.host).get(`/api/audit/export?${query}`);
++      expect(res.status).toBe(200);
++      const text = (await res.text()).trim().split('\n');
++      return { list, export: text.map((line) => JSON.parse(line) as Item) };
++    }
++    const ours = [() => one, () => note, () => sketch, () => hidden];
++
++    it('part 15 K2 case 6: the log and its export show no hidden figure of a posting, a credit, a payment, a void or the job, and nothing of an invoice a row rule hides', async () => {
++      const all = await log(w.ws.members.admin.session);
++      await hold('blindSomeRows');
++      const cut = await log(w.ws.mover.session);
++      for (const way of ['list', 'export'] as const) {
++        const of = (items: Item[], id: string) => items.filter((item) => item.objectId === id);
++        for (const id of ours.map((get) => get())) {
++          const [whole, seen] = [of(all[way], id), of(cut[way], id)];
++          expect(whole.length, way).toBeGreaterThan(0);
++          expect(seen.map((item) => item.action)).toEqual(whole.map((item) => item.action));
++          expect(JSON.stringify(whole)).toContain(String(NUMBERS.total));
++          if (id === hidden) for (const item of seen) expect(item.detail, item.action).toEqual({});
++          else expect(seen.some((item) => JSON.stringify(item.detail) !== '{}')).toBe(true);
++        }
++        const known = new Set(all[way].map((item) => item.action));
++        for (const action of ACTIONS) expect(known, way).toContain(action);
++        // The job writes one entry for its draft.
++        expect(of(all[way], sketch).map((item) => item.action)).toContainEqual(
++          expect.stringMatching(/recalc/),
++        );
++        // The log of the configuration names the fields a builder changed, never a value.
++        expectNoFigure(
++          cut[way].filter((item) => item.objectKind === 'record'),
++          way,
++        );
++        const others = JSON.stringify(cut[way].filter((item) => item.objectKind !== 'record'));
++        for (const amount of Object.values(NUMBERS)) expect(others).not.toContain(String(amount));
++        expect(JSON.stringify(cut[way])).not.toContain(SECRET);
++      }
++      // A tag hides like a rule.
++      await hold('tagged');
++      const tagged = (await log(w.ws.mover.session)).list.filter((item) => item.objectId === one);
++      for (const key of ['total', 'paid_amount']) {
++        expect(JSON.stringify(tagged)).not.toContain(fieldId('invoice', key));
++      }
++      expect(JSON.stringify(tagged)).toContain(fieldId('invoice', 'net_total'));
++    });
++
++    it('part 15 K2 case 6: no refusal tells a hidden figure: too much, another currency, a refund and a repeat answer alike', async () => {
++      const id = await sale({}, [{ unit_price: SEK(PRICE) }]);
++      await hold('blind');
++      const answers: Res[] = [];
++      for (const amount of [NUMBERS.total + 1, -1, 99_999_999]) {
++        answers.push(await pay(byMember, id, amount));
++      }
++      answers.push(await pay(byMember, sketch));
++      for (const answer of answers) {
++        expect(issuesOf(answer)).toEqual([{ path: 'documentId', code: 'hidden_field' }]);
++        expect(answer).toEqual(answers[0]);
++      }
++      expectNoFigure(answers, 'refusals');
++      const credited = await credit(byMember, one);
++      expect(credited).toMatchObject(FORBIDDEN);
++      expectNoFigure(credited, 'credit');
++      // A sound payment is taken, and its answer is what they sent.
++      const made = await done<{ amount: unknown }>(pay(byMember, id, 1));
++      expect(made.amount).toEqual(SEK(1));
++      expectNoFigure(made, 'payment');
++    });
++
++    it('part 15 K2 case 6: lists, exports, search, history, the feed, comments and the assistant show the viewer none of them', async () => {
++      const { cursor } = await done<{ cursor: string }>(byAdmin('changes.since', { cursor: null }));
++      const later = await sale({}, [{ unit_price: SEK(PRICE), description: 'k2figures' }]);
++      setMockFixtures([
++        {
++          match: 'k2 invoices',
++          steps: [
++            {
++              toolCalls: [TYPES.invoice, TYPES.line, TYPES.tax].map((typeId) => ({
++                name: 'list_records',
++                input: { typeId },
++              })),
++            },
++            { text: 'Read: {{last}}' },
++          ],
++        },
++      ]);
++      const [line] = await storedRows(tenantId, 'rt_invoice_line', one);
++      const reads: [string, Record<string, unknown>][] = [
++        ...[TYPES.invoice, TYPES.line, TYPES.tax].flatMap((typeId): typeof reads => [
++          ['records.list', { typeId }],
++          ['records.exportCsv', { typeId }],
++        ]),
++        ['records.search', { query: 'k2figures' }],
++        ['records.search', { query: 'Kim' }],
++        ['records.get', { typeId: TYPES.invoice, id: one }],
++        ['records.history', { typeId: TYPES.invoice, id: one, limit: 100 }],
++        ['records.history', { typeId: TYPES.line, id: line?.id as string, limit: 100 }],
++        ['comments.list', { typeId: TYPES.invoice, recordId: one, limit: 50 }],
++        ['changes.since', { cursor }],
++        ['ai.ask', { messages: [{ role: 'user', content: 'k2 invoices' }] }],
++      ];
++      // The control: the admin finds the figures in the same places.
++      const listed = await done(byAdmin('records.list', { typeId: TYPES.invoice }));
++      expect(JSON.stringify(listed)).toContain(String(NUMBERS.total));
++      await hold('viewer');
++      for (const [path, input] of reads) {
++        expectNoFigure(
++          await done<unknown>(byMember(path, input)),
++          `${path} ${JSON.stringify(input)}`,
++        );
++      }
++      const total = fieldId('invoice', 'total');
++      const sum = await byMember('records.totals', {
++        typeId: TYPES.invoice,
++        measures: [{ fn: 'sum', field: total }],
++      });
++      expect(sum.status).toBeGreaterThanOrEqual(400);
++      const above = await byMember('records.list', {
++        typeId: TYPES.invoice,
++        filter: { v: 1, root: { op: 'gt', left: { field: total }, right: { value: SEK(1) } } },
++      });
++      expect(above.status).toBeGreaterThanOrEqual(400);
++      const feed = await done<{ types: { typeId: string; ids: string[] }[] }>(
++        byMember('changes.since', { cursor }),
++      );
++      expect(feed.types.find((t) => t.typeId === TYPES.invoice)?.ids).toContain(later);
++
++      // A row rule leaves the invoice out of each of them.
++      await hold('blindSomeRows');
++      for (const [path, input] of [
++        ['records.list', { typeId: TYPES.invoice }],
++        ['records.exportCsv', { typeId: TYPES.invoice }],
++        ['records.search', { query: 'Kim' }],
++      ] as const) {
++        const answer = await done<{ rows: { id: string }[] | number }>(byMember(path, input));
++        expect(JSON.stringify(answer), path).not.toContain(SECRET);
++        // Its credit note, which they may read, names it by its id alone.
++        if (Array.isArray(answer.rows)) expect(answer.rows.map((r) => r.id)).not.toContain(hidden);
++      }
++      for (const path of ['records.history', 'comments.list']) {
++        const at = path === 'comments.list' ? { recordId: hidden } : { id: hidden };
++        expect(await byMember(path, { typeId: TYPES.invoice, ...at }), path).toMatchObject(
++          NOT_FOUND,
++        );
++      }
++    });
++  });
++});
+diff --git a/packages/server/test/isolation/part-15-invoicing.test.ts b/packages/server/test/isolation/part-15-invoicing.test.ts
+index 72b12b17a..1d8642b98 100644
+--- a/packages/server/test/isolation/part-15-invoicing.test.ts
++++ b/packages/server/test/isolation/part-15-invoicing.test.ts
+@@ -1,22 +1,48 @@
+ // K1, part 15, invoicing (docs/design/part-15.md section 5). Case 8 (settings): in A,
+ // `invoicing.settings.get` and `.set` with B's legal entity id get the answer of a random id, B's
+ // settings row stays as it was and A gets no row; a page of B named in A's own settings is refused
+-// like a random one. One world, built once for the file; later steps of T15I add their cases to it.
++// like a random one. Case 8: every procedure on a document or a payment, in A with B's ids. Case 9:
++// a document of A that names B's invoice or B's company all the same, planted as the system. Case
++// 10: the job `invoicing.recalc` with events of A that name B's rows. Case 11: the two series of
++// numbers. One world, built once for the file; the owners also hold the template's admin role, so
++// they may read companies. Cases 8 to 11 post for companies of their own.
+ // The cases of the other tracks of part 15 are in their own files.
+ import './faults.ts';
++import { contract, procedurePaths } from '@erp/api-contract';
++import { commitChange, writeEvent } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+-import { beforeAll, describe, expect, it } from 'vitest';
+-import { testApp } from '../../src/testing.ts';
++import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
++import { createRoleCache, setUserRoles } from '@erp/permissions/server';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { inTenant } from '../../../db/test/contract/support.ts';
++import { documentWrite, must } from '../../../db/test/documents/support.ts';
++import { INVOICING_RECALC_JOB, registerInvoicingJobs } from '../../src/invoicing/jobs.ts';
++import { portalApp, testApp } from '../../src/testing.ts';
++import {
++  postByCall,
++  SEK,
++  type Stored,
++  storedInvoice,
++  storedRows,
++  TYPES,
++  type TypeName,
++  templateRole,
++  valuesOf,
++} from '../invoicing/support.ts';
+ import { overrideFeatures } from '../permissions/support.ts';
+ import { callAs } from './api.ts';
+ import { changed, createWorld, fingerprint, leaksOf, type Tenant, type World } from './world.ts';
+ 
+-const app = testApp();
++const seedActor = { userId: null, staffId: null, requestId: 'k1-part-15-invoicing' };
++const app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+ let w: World;
+ beforeAll(async () => {
+   w = await createWorld(app);
+-  for (const t of [w.a, w.b]) await overrideFeatures(t.ids.tenantId, { 'invoicing.core': true });
++  for (const t of [w.a, w.b]) {
++    await overrideFeatures(t.ids.tenantId, { 'invoicing.core': true });
++    await setUserRoles(t.db, seedActor, t.ids.ownerId, [w.shared.roleId, templateRole('admin').id]);
++  }
+ }, 180_000);
+ 
+ /** A call as the owner of `t` on its own host. */
+@@ -124,3 +150,422 @@ describe('part 15: the invoicing settings with ids of another tenant', () => {
+     expect(own.data).toMatchObject({ printPageId: w.a.ids.pageId, emailPageId: w.a.ids.pageId });
+   });
+ });
++
++// ---------- documents ----------
++
++const answered = async <T>(t: Tenant, path: string, input?: unknown): Promise<T> => {
++  const res = await as(t, path, input);
++  expect(res.status, `${path} ${JSON.stringify(res.data)}`).toBe(200);
++  return res.data as T;
++};
++/** A Swedish company with the shipped pack, under the code `code`; answers its id. */
++async function seller(t: Tenant, code: string): Promise<string> {
++  const { id } = await answered<{ id: string }>(t, 'money.entities.create', {
++    code,
++    name: `${t.sentinel} ${code}`,
++    baseCurrency: 'SEK',
++    country: 'SE',
++    vatNumber: 'SE556677889901',
++  });
++  await answered(t, 'money.packs.apply', { legalEntityId: id });
++  return id;
++}
++const make = async (t: Tenant, type: TypeName, values: Parameters<typeof valuesOf>[1]) =>
++  (
++    await answered<{ id: string }>(t, 'records.create', {
++      typeId: TYPES[type],
++      values: valuesOf(type, values),
++    })
++  ).id;
++/** A draft with one line of 100.00 SEK. */
++async function draft(
++  t: Tenant,
++  legal_entity: string,
++  header: Parameters<typeof valuesOf>[1] = {},
++): Promise<{ id: string; line: string }> {
++  const id = await make(t, 'invoice', { legal_entity, issue_date: '2026-06-15', ...header });
++  const values = { invoice: id, description: t.sentinel, quantity: 1, unit_price: SEK(10_000) };
++  return { id, line: await make(t, 'line', values) };
++}
++const invoiceOf = (t: Tenant, id: string): Promise<Stored> => storedInvoice(t.ids.tenantId, id);
++const post = async (t: Tenant, id: string) =>
++  postByCall(t.ids.tenantId, { call: (path, input) => as(t, path, input) }, {
++    id,
++    expectedVersion: (await invoiceOf(t, id)).version,
++    commandId: newId(),
++  } as { id: string });
++const posted = async (t: Tenant, id: string): Promise<Stored> => {
++  const res = await post(t, id);
++  expect(res.status, JSON.stringify(res.data)).toBe(200);
++  return invoiceOf(t, id);
++};
++/** Writes one column of a draft as the system does, whatever a person may write there. */
++const plant = (t: Tenant, id: string, column: 'credits_id' | 'customer_id', value: string) =>
++  inTenant(
++    'admin',
++    'tenant',
++    t.ids.tenantId,
++    async (c) => {
++      await documentWrite(c, true);
++      await must(
++        c,
++        `update tenant.rt_invoice set ${column} = $2::uuid, version = version + 1
++          where id = $1::uuid`,
++        [id, value],
++      );
++    },
++    true,
++  );
++const unchangedB = async (before: Record<string, string>) =>
++  expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
++
++describe('part 15: the documents of another tenant', () => {
++  /** What B has: a draft, an invoice credited in full, its credit note, an open one, a payment. */
++  const b = { entity: '', draft: '', line: '', reversed: '', note: '', open: '', payment: '' };
++  let companyOfB = '';
++  let entityOfA = '';
++
++  beforeAll(async () => {
++    [entityOfA, b.entity] = await Promise.all([seller(w.a, 'K1INV'), seller(w.b, 'K1INV')]);
++    // Every value of this buyer would show: in the figures, as it changes the tax, or as text.
++    companyOfB = await make(w.b, 'company', {
++      name: `${w.b.sentinel} buyer`,
++      country: 'DE',
++      vat_number: 'DE181818188',
++      registration_number: `${w.b.sentinel} HRB`,
++      billing_address: `${w.b.sentinel} street`,
++      billing_email: `buyer@${w.b.sentinel}.example.test`,
++    });
++    const buyer = { buyer_name: `${w.b.sentinel} private` };
++    const made = await draft(w.b, b.entity, buyer);
++    [b.draft, b.line] = [made.id, made.line];
++    b.reversed = (await posted(w.b, (await draft(w.b, b.entity, buyer)).id)).id;
++    const credit = { id: b.reversed, commandId: newId() };
++    b.note = (await answered<{ id: string }>(w.b, 'invoicing.documents.credit', credit)).id;
++    await posted(w.b, b.note);
++    b.open = (await posted(w.b, (await draft(w.b, b.entity, buyer)).id)).id;
++    b.payment = (
++      await answered<{ id: string }>(w.b, 'invoicing.payments.record', paymentOf(b.open))
++    ).id;
++    expect((await invoiceOf(w.b, b.reversed)).status).toBe('reversed');
++  }, 60_000);
++
++  const paymentOf = (documentId: string) => ({
++    documentId,
++    paidOn: '2026-06-20',
++    amount: SEK(500),
++    method: 'bank',
++    reference: `${w.b.sentinel} paid`,
++    commandId: newId(),
++  });
++
++  it("part 15 case 8: post, credit, calculate and the payments in A with B's ids answer as for a random id, word for word, and B's rows, counters and outbox stay as they were", async () => {
++    const before = await fingerprint(w.b);
++    // Each call would be valid for B with the id named last.
++    const documents = [
++      w.b.ids.invoiceId,
++      w.b.ids.postedInvoiceId,
++      b.reversed,
++      b.note,
++      b.open,
++      b.draft,
++    ];
++    const version = (await invoiceOf(w.b, b.draft)).version;
++    const calls: [string, (id: string) => Record<string, unknown>, string[]][] = [
++      ['invoicing.documents.calculate', (id) => ({ id }), documents],
++      [
++        'invoicing.documents.post',
++        (id) => ({ id, expectedVersion: version, commandId: newId() }),
++        documents,
++      ],
++      ['invoicing.documents.credit', (id) => ({ id, commandId: newId() }), documents],
++      ['invoicing.payments.list', (documentId) => ({ documentId }), documents],
++      [
++        'invoicing.payments.record',
++        (id) => ({ ...paymentOf(id), reference: 'k1', commandId: newId() }),
++        documents,
++      ],
++      // A reason that is none: an unknown payment is told before it.
++      ['invoicing.payments.void', (id) => ({ id, reason: '' }), [b.payment]],
++      [
++        'invoicing.payments.void',
++        (id) => ({ id, reason: 'k1' }),
++        [w.b.ids.invoicePaymentId, b.payment],
++      ],
++      // An id that is another kind of thing of B.
++      ['invoicing.payments.void', (id) => ({ id, reason: 'k1' }), [b.open, b.entity]],
++      ['invoicing.documents.calculate', (id) => ({ id }), [b.payment, b.line, b.entity]],
++      ['invoicing.settings.get', (legalEntityId) => ({ legalEntityId }), [b.entity]],
++      [
++        'invoicing.settings.set',
++        (legalEntityId) => ({ legalEntityId, patch: { paymentTermsDays: 3 } }),
++        [b.entity],
++      ],
++    ];
++    for (const [path, input, ids] of calls) {
++      const random = await as(w.a, path, input(newId()));
++      expect(random, path).toMatchObject({ status: 404, data: { code: 'NOT_FOUND' } });
++      for (const id of ids.flatMap((id) => [id, id.toUpperCase()])) {
++        expect(await as(w.a, path, input(id)), `${path} ${id}`).toEqual(random);
++      }
++    }
++    await unchangedB(before);
++
++    // A command of B sent in A is a new command there, and names nothing of B.
++    const commandId = newId();
++    const own = { id: b.open, commandId };
++    const note = await answered<{ id: string }>(w.b, 'invoicing.documents.credit', own);
++    const after = await fingerprint(w.b);
++    const mine = await posted(w.a, (await draft(w.a, entityOfA, { buyer_name: 'k1' })).id);
++    const made = await answered<{ id: string }>(w.a, 'invoicing.documents.credit', {
++      id: mine.id,
++      commandId,
++    });
++    expect(made.id).not.toBe(note.id);
++    expect((await invoiceOf(w.a, made.id)).credits_id).toBe(mine.id);
++    await unchangedB(after);
++  }, 60_000);
++
++  it("part 15 case 8 (control): the same calls on such rows are B's own to make", async () => {
++    const id = (await draft(w.b, b.entity, { buyer_name: 'k1 control' })).id;
++    expect((await as(w.b, 'invoicing.documents.calculate', { id })).status).toBe(200);
++    await posted(w.b, id);
++    const paid = await answered<{ id: string }>(w.b, 'invoicing.payments.record', paymentOf(id));
++    const listed = await answered<{ payments: { id: string }[] }>(w.b, 'invoicing.payments.list', {
++      documentId: id,
++    });
++    expect(listed.payments.map((p) => p.id)).toEqual([paid.id]);
++    await answered(w.b, 'invoicing.payments.void', { id: paid.id, reason: 'k1' });
++  });
++
++  it('part 15 case 9: a credit note in A whose `credits` is an invoice of B is refused at posting, like one of nothing', async () => {
++    const before = await fingerprint(w.b);
++    const mine = await posted(w.a, (await draft(w.a, entityOfA, { buyer_name: 'k1' })).id);
++    const note = (
++      await answered<{ id: string }>(w.a, 'invoicing.documents.credit', {
++        id: mine.id,
++        commandId: newId(),
++      })
++    ).id;
++    // The versions differ from one to the next, so the answers hold none.
++    const answers = async (credits: string) => {
++      await plant(w.a, note, 'credits_id', credits);
++      return [await as(w.a, 'invoicing.documents.calculate', { id: note }), await post(w.a, note)];
++    };
++    const random = await answers(newId());
++    const issues = [{ path: 'credits', code: 'credit_mismatch' }];
++    expect(random[0]).toMatchObject({ status: 200, data: { total: null, issues } });
++    expect(random[1]).toMatchObject({ status: 422, data: { data: { issues } } });
++    // B's own answers to these would be `fully_credited`, `not_creditable` and the mismatch.
++    for (const id of [b.reversed, b.note, b.open, b.draft, w.b.ids.postedInvoiceId]) {
++      expect(await answers(id), id).toEqual(random);
++    }
++    expect((await invoiceOf(w.a, note)).status).toBe('draft');
++    await unchangedB(before);
++
++    // The control: the same draft naming its own invoice is posted.
++    await plant(w.a, note, 'credits_id', mine.id);
++    expect((await posted(w.a, note)).total).toBe(mine.total);
++    await unchangedB(before);
++  });
++
++  it('part 15 case 9: an invoice in A whose customer is a company of B gets no buyer from it, in the figures, by the job and at posting', async () => {
++    registerJob();
++    const before = await fingerprint(w.b);
++    const FILLED = [
++      'buyer_name',
++      'buyer_vat_number',
++      'buyer_registration_number',
++      'buyer_country',
++      'buyer_peppol_id',
++      'buyer_address',
++      'buyer_email',
++    ];
++    /** All a draft for `customer` leads to, without the ids and versions of its own. */
++    const outcome = async (customer: string) => {
++      const { id, line } = await draft(w.a, entityOfA);
++      await plant(w.a, id, 'customer_id', customer);
++      const calculated = await as(w.a, 'invoicing.documents.calculate', { id });
++      await event(w.a, 'job.invoicing.recalc', { typeId: TYPES.invoice, id });
++      expect((await runJob(w.a)).length).toBeGreaterThan(0);
++      const figures = await invoiceOf(w.a, id);
++      const nameless = await post(w.a, id);
++      await answered(w.a, 'records.update', {
++        typeId: TYPES.invoice,
++        id,
++        expectedVersion: (await invoiceOf(w.a, id)).version,
++        values: valuesOf('invoice', { buyer_name: 'k1 named', buyer_country: 'SE' }),
++      });
++      const row = await posted(w.a, id);
++      const buyer = Object.fromEntries(FILLED.map((column) => [column, row[column]]));
++      expect(leaksOf([calculated, nameless, figures, row], w.b, [customer])).toEqual([]);
++      const texts = JSON.stringify([calculated, nameless]).replaceAll(line, 'line');
++      const amounts = [figures.net_total, figures.tax_total, figures.total];
++      const taxes = (await storedRows(w.a.ids.tenantId, 'rt_invoice_tax', id)).map((t) => [
++        t.category,
++        t.rate,
++        t.tax,
++      ]);
++      return { texts, amounts, buyer, total: row.total, taxes };
++    };
++    const random = await outcome(newId());
++    expect(random).toMatchObject({
++      // The tax rests on a country nobody named: nothing is computed, not even for B's own.
++      amounts: [null, null, null],
++      buyer: {
++        ...Object.fromEntries(FILLED.map((c) => [c, null])),
++        buyer_name: 'k1 named',
++        buyer_country: 'SE',
++      },
++      total: 12_500,
++      taxes: [['S', 25, 2_500]],
++    });
++    expect(random.texts).toContain('"path":"buyer_name","code":"required"');
++    expect(await outcome(companyOfB)).toEqual(random);
++    await unchangedB(before);
++
++    // The control: the same company in A does fill the buyer.
++    const own = await make(w.a, 'company', { name: 'k1 own', country: 'US' });
++    const { id } = await draft(w.a, entityOfA, { customer: own });
++    expect(await posted(w.a, id)).toMatchObject({
++      buyer_name: 'k1 own',
++      buyer_country: 'US',
++    });
++  }, 30_000);
++
++  it("part 15 case 10: the job invoicing.recalc with events of A that name B's invoice and B's line reads and writes nothing of B", async () => {
++    registerJob();
++    const mine = await draft(w.a, entityOfA, { buyer_name: 'k1' });
++    const theirs = await draft(w.b, b.entity, { buyer_name: 'k1' });
++    const before = await fingerprint(w.b);
++    await runJob(w.a);
++    const settled = await invoiceOf(w.a, mine.id);
++    for (const [typeId, ids] of [
++      [TYPES.invoice, [theirs.id, b.draft, b.open, b.note]],
++      [TYPES.line, [theirs.line, b.line]],
++    ] as const) {
++      for (const id of ids) {
++        const payload = { typeId, id, version: 1, tenantId: w.b.ids.tenantId };
++        for (const topic of ['record.created', 'record.updated', 'record.deleted']) {
++          await event(w.a, topic, payload);
++        }
++        await event(w.a, 'job.invoicing.recalc', payload);
++      }
++    }
++    const ran = await runJob(w.a);
++    expect(ran.length).toBeGreaterThanOrEqual(6);
++    await unchangedB(before);
++    // The control: the job works in both; B's draft had no figures because no job of B ran.
++    expect(settled.total).toBe(12_500);
++    expect(await invoiceOf(w.a, mine.id)).toEqual(settled);
++    expect((await invoiceOf(w.b, theirs.id)).total).toBeNull();
++    await runJob(w.b);
++    expect((await invoiceOf(w.b, theirs.id)).total).toBe(12_500);
++  }, 60_000);
++
++  afterAll(async () => {
++    resetJobs();
++    await closeJobsHarness();
++  });
++
++  /** Only the job of invoicing, as every other one of the product has its own case. */
++  function registerJob(): void {
++    resetJobs();
++    registerInvoicingJobs();
++  }
++  async function runJob(t: Tenant) {
++    const { tenantId } = t.ids;
++    const ran = await runJobsUntilIdle({ tenantIds: [tenantId] });
++    expect(ran.filter((run) => run.tenantId !== tenantId || run.outcome !== 'done')).toEqual([]);
++    return ran.filter((run) => run.job === INVOICING_RECALC_JOB);
++  }
++  const event = (t: Tenant, topic: string, payload: Record<string, string | number>) =>
++    commitChange(t.db, {
++      actor: seedActor,
++      action: 'k1.part15.event',
++      object: { kind: 'test', id: newId() },
++      authorize: async () => {},
++      validate: async () => {},
++      apply: (tx) => writeEvent(tx, { topic, payload }),
++      audit: () => ({}),
++      events: () => [{ topic: 'k1.part15.noise', payload: {} }],
++    });
++});
++
++describe('part 15: a customer of the portal', () => {
++  it('part 15 portal: a portal user reaches no procedure of invoices, on the portal or on the host of the workspace', async () => {
++    const { host, portalHost, postedInvoiceId, entityId, invoicePaymentId } = w.a.ids;
++    const before = await fingerprint(w.a);
++    const calls: Record<string, Record<string, unknown>> = {
++      'invoicing.documents.calculate': { id: postedInvoiceId },
++      'invoicing.documents.post': { id: postedInvoiceId, expectedVersion: 1, commandId: newId() },
++      'invoicing.documents.credit': { id: postedInvoiceId, commandId: newId() },
++      'invoicing.payments.list': { documentId: postedInvoiceId },
++      'invoicing.payments.record': {
++        documentId: postedInvoiceId,
++        paidOn: '2026-01-15',
++        amount: SEK(1),
++        method: 'bank',
++        commandId: newId(),
++      },
++      'invoicing.payments.void': { id: invoicePaymentId, reason: 'k1' },
++      'invoicing.settings.get': { legalEntityId: entityId },
++      'invoicing.settings.set': { legalEntityId: entityId, patch: { paymentTermsDays: 3 } },
++    };
++    const paths = procedurePaths(contract).filter((path) => path.startsWith('invoicing.'));
++    expect(Object.keys(calls).sort()).toEqual([...paths].sort());
++    const portal = portalApp().as(w.a.portal, portalHost);
++    for (const [path, input] of Object.entries(calls)) {
++      expect((await portal.call(path, input)).status, `portal ${path}`).toBe(404);
++      const { cookie } = w.a.portal;
++      expect((await callAs(app, { host, cookie }, path, input)).status, path).toBe(401);
++    }
++    expect(changed(before, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
++  });
++});
++
++describe('part 15: the numbers of two tenants', () => {
++  it('part 15 case 11: A and B with the same pattern and entity code post in turns and at once: each series has no gap, and neither moves the other', async () => {
++    const sides = [w.a, w.b] as const;
++    const entities = await Promise.all(sides.map((t) => seller(t, 'K1NUM')));
++    const drafts = (i: number, count: number) =>
++      Promise.all(
++        Array.from({ length: count }, async () => {
++          const made = await draft(sides[i] as Tenant, entities[i] as string, { buyer_name: 'k1' });
++          return made.id;
++        }),
++      );
++    const numbers: string[][] = [[], []];
++    const send = async (i: number, id: string) => {
++      const row = await posted(sides[i] as Tenant, id);
++      numbers[i]?.push(row.number as string);
++    };
++    const ready = await Promise.all([drafts(0, 7), drafts(1, 5)]);
++    // In turns: A twice for each of B.
++    for (const [i, n] of [
++      [0, 0],
++      [1, 0],
++      [0, 1],
++      [0, 2],
++      [1, 1],
++    ] as const) {
++      await send(i, ready[i]?.[n] as string);
++    }
++    // At once: the rest of both.
++    await Promise.all([
++      ...(ready[0] as string[]).slice(3).map((id) => send(0, id)),
++      ...(ready[1] as string[]).slice(2).map((id) => send(1, id)),
++    ]);
++    const parts = numbers.map((list) =>
++      list
++        .map((number) => /^(.*?)(\d+)$/.exec(number) as RegExpExecArray)
++        .map((match) => ({ before: match[1], n: Number(match[2]) }))
++        .sort((x, y) => x.n - y.n),
++    );
++    expect(parts[0]?.map((p) => p.n)).toEqual([1, 2, 3, 4, 5, 6, 7]);
++    expect(parts[1]?.map((p) => p.n)).toEqual([1, 2, 3, 4, 5]);
++    // Both series look alike, so only the tenant tells them apart.
++    const heads = new Set(parts.flat().map((p) => p.before));
++    expect([...heads]).toEqual([expect.stringMatching(/^INV-/)]);
++  }, 30_000);
++});

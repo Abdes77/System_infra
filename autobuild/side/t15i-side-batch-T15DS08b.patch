@@ -1,0 +1,286 @@
+diff --git a/packages/server/src/invoicing/compute.ts b/packages/server/src/invoicing/compute.ts
+index f79ccfb..2f240df 100644
+--- a/packages/server/src/invoicing/compute.ts
++++ b/packages/server/src/invoicing/compute.ts
+@@ -26,6 +26,8 @@ import { supplyOf } from './terms.ts';
+ /** The most lines a document may have. */
+ export const MAX_LINES = 1000;
+ const COUNTRY = /^[A-Z]{2}$/;
++/** What `tax_rate` of a line and `rate` of a tax row can hold: numeric(7,4), never below zero. */
++const STORABLE_RATE = /^\d{1,3}(\.\d{1,4})?$/;
+ 
+ export interface InvoiceLine {
+   id: string;
+@@ -269,6 +271,12 @@ async function decideInvoice(input: InvoiceInput, lines: TaxDocLine[]): Promise<
+     return answer;
+   }
+   for (const { lineId, category, rate, taxCode, reason } of result.lines) {
++    // An engine other than ours may answer any rate, and the table would refuse the whole write
++    // without a word a person can use.
++    if (!STORABLE_RATE.test(rate)) {
++      answer.refused.set(lineId, 'out_of_range');
++      continue;
++    }
+     answer.lines.set(lineId, { category, rate, taxCode, reason });
+   }
+   const { rows, netTotal, taxTotal, total } = result;
+diff --git a/packages/server/src/invoicing/post.ts b/packages/server/src/invoicing/post.ts
+index 93c99c0..a06d90e 100644
+--- a/packages/server/src/invoicing/post.ts
++++ b/packages/server/src/invoicing/post.ts
+@@ -44,6 +44,7 @@ import {
+   systemPolicy,
+   takePostingNumber,
+   writeSystemColumns,
++  writeSystemRows,
+ } from '@erp/records/system';
+ import { type TaxCategory, toDecimalString } from '@erp/tax';
+ import { assertPeriodOpen } from '../finance/periods.ts';
+@@ -692,8 +693,7 @@ async function post(
+   const inBase = (amount: number) => ({ amount, currency: base });
+ 
+   const computedLine = new Map(computed.lines.map((line) => [line.id, line]));
+-  const written: RecordRow[] = [];
+-  for (const row of lines) {
++  const lineWrites = lines.map((row) => {
+     const line = computedLine.get(row.id);
+     if (!line || line.net === null || line.rate === null || line.taxCode === null) {
+       throw new Error('a document without an issue has its lines');
+@@ -706,12 +706,9 @@ async function post(
+       posted_tax_code: line.taxCode,
+       ...onlyEmpty(types.line, row, { tax_code: line.taxCode }),
+     };
+-    written.push(
+-      await writeSystemColumns(system, types.line.id, row.id, valuesByField(types.line, values), {
+-        fillEmpty: true,
+-      }),
+-    );
+-  }
++    return { id: row.id, values: valuesByField(types.line, values) };
++  });
++  const written = await writeSystemRows(system, types.line.id, lineWrites, { fillEmpty: true });
+ 
+   const at = {
+     packLanguage: loaded.packLanguage,
+@@ -993,6 +990,8 @@ const COPIED = {
+     'unit_price',
+     'discount_percent',
+     'supply',
++    // Only a template that has the field on the lines: without it nothing is copied.
++    'service_place',
+   ],
+ } as const;
+ 
+diff --git a/packages/server/src/invoicing/recalc.ts b/packages/server/src/invoicing/recalc.ts
+index e3dc3c8..8fb3877 100644
+--- a/packages/server/src/invoicing/recalc.ts
++++ b/packages/server/src/invoicing/recalc.ts
+@@ -28,6 +28,7 @@ import {
+   type SystemCtx,
+   systemPolicy,
+   writeSystemColumns,
++  writeSystemRows,
+ } from '@erp/records/system';
+ import type { VatDeps } from '../finance/vat.ts';
+ import { publishedSchemaIn } from '../packs/index.ts';
+@@ -241,12 +242,15 @@ async function write(
+     }
+   }
+ 
+-  const put = async (type: RecordTypeDef, row: RecordRow, columnValues: Columns) => {
+-    const values = valuesByField(type, columnValues);
+-    return holds(row, values) ? row : writeSystemColumns(system, type.id, row.id, values);
+-  };
+-  const written: RecordRow[] = [];
+-  for (const { row, values } of figures.lines) written.push(await put(types.line, row, values));
++  // One call for all lines: a row that already holds its figures is not written.
++  const written = await writeSystemRows(
++    system,
++    types.line.id,
++    figures.lines.map(({ row, values }) => ({
++      id: row.id,
++      values: valuesByField(types.line, values),
++    })),
++  );
+   const { changed } = await replaceSystemRows(
+     system,
+     types.tax.id,
+@@ -256,7 +260,10 @@ async function write(
+     storedTaxRowKey(types.tax),
+   );
+   const taxesNow = changed ? await childrenOf(types.tax) : taxes;
+-  const after = await put(types.invoice, before, figures.totals);
++  const totals = valuesByField(types.invoice, figures.totals);
++  const after = holds(before, totals)
++    ? before
++    : await writeSystemColumns(system, types.invoice.id, id, totals);
+   const events = [
+     ...rowEvents(lines, written),
+     ...rowEvents(taxes, taxesNow),
+diff --git a/packages/server/test/invoicing/compute.test.ts b/packages/server/test/invoicing/compute.test.ts
+index 600dbb9..86af758 100644
+--- a/packages/server/test/invoicing/compute.test.ts
++++ b/packages/server/test/invoicing/compute.test.ts
+@@ -324,6 +324,28 @@ describe('computeInvoice', () => {
+     expect(unfit.issues).toEqual([{ path: 'lines.a', code: 'too_precise' }]);
+   });
+ 
++  it('refuses the line whose rate the tables cannot hold, and no other', async () => {
++    const answers = (rate: string) => ({
++      ...packEngine,
++      compute: async (...given: Parameters<typeof packEngine.compute>) => {
++        const answer = await packEngine.compute(...given);
++        if (!answer.ok) return answer;
++        const lines = answer.lines.map((l) => (l.lineId === 'b' ? { ...l, rate } : l));
++        return { ...answer, lines };
++      },
++    });
++    for (const rate of ['1000', '12.34567', '-5', '1e3', '']) {
++      const answer = await run([line('a'), line('b')], { engine: answers(rate) });
++      expect(answer, rate).toMatchObject({
++        ...noTotals,
++        breakdown: [],
++        issues: [{ path: 'lines.b', code: 'out_of_range' }],
++      });
++      expect(answer.lines.map((l) => l.rate), rate).toEqual(['25', null]);
++    }
++    expect((await run([line('b')], { engine: answers('999.9999') })).issues).toEqual([]);
++  });
++
+   it('takes 1,000 lines and refuses 1,001', async () => {
+     const lines = Array.from({ length: 1001 }, (_, i) => line(String(i).padStart(4, '0')));
+     const most = await run(lines.slice(0, 1000));
+diff --git a/packages/server/test/invoicing/post.test.ts b/packages/server/test/invoicing/post.test.ts
+index dce27b0..9c7231b 100644
+--- a/packages/server/test/invoicing/post.test.ts
++++ b/packages/server/test/invoicing/post.test.ts
+@@ -20,7 +20,11 @@ import type { InvoicingContext } from '../../src/invoicing/context.ts';
+ import { usePostingFaultForTests } from '../../src/invoicing/post.ts';
+ import { recalcInvoices } from '../../src/invoicing/recalc.ts';
+ import { setInvoicingSettings } from '../../src/invoicing/settings.ts';
+-import { type TaxEngine, useTaxEnginesForTests } from '../../src/invoicing/tax-engine.ts';
++import {
++  packEngine,
++  type TaxEngine,
++  useTaxEnginesForTests,
++} from '../../src/invoicing/tax-engine.ts';
+ import { type EntityInput, setEntityArchived, updateEntity } from '../../src/money/entities.ts';
+ import { setRate } from '../../src/money/manual-rates.ts';
+ import { applyPack, usePackRegistryForTests } from '../../src/packs/index.ts';
+@@ -149,6 +153,19 @@ async function refusedPost(
+   return refused;
+ }
+ const issue = (path: string, code: string) => [{ path, code }];
++/** Our engine, but the line that costs `price` minor units gets a rate no table holds. */
++const tooHighAt = (price: number): TaxEngine => {
++  return {
++    name: 'pack',
++    compute: async (context, doc, options) => {
++      const answer = await packEngine.compute(context, doc, options);
++      if (!answer.ok) return answer;
++      const at = new Set(doc.lines.filter((l) => l.unitPrice === price).map((l) => l.lineId));
++      const lines = answer.lines.map((l) => (at.has(l.lineId) ? { ...l, rate: '1000' } : l));
++      return { ...answer, lines };
++    },
++  };
++};
+ const archive = (id: string, archived = true) => setEntityArchived(w.ctx, { id, archived });
+ const lockSales = (legalEntityId: string, through = '2026-11-30') =>
+   lockPeriod({ db: w.ws.db, actor: w.ctx.actor }, { legalEntityId, area: 'sales', through });
+@@ -474,6 +491,30 @@ describe('a refused posting leaves nothing', () => {
+     }
+   });
+ 
++  it('for one line of 1,000 whose rate no table holds, named, with nothing written', async () => {
++    const { id } = await draft({}, [{ unit_price: { amount: 4_321, currency: 'SEK' } }]);
++    await sql(
++      w.ws.tenantId,
++      `insert into tenant.rt_invoice_line
++         (tenant_id, id, type_id, invoice_id, position, description, quantity, unit_price,
++          unit_price_currency)
++       select $1::uuid, gen_random_uuid(), $2::uuid, $3::uuid, n, 'Line', 1, 100, 'SEK'
++         from generate_series(100, 1098) n`,
++      [w.ws.tenantId, TYPES.line, id],
++      true,
++    );
++    const stored = () => storedRows(w.ws.tenantId, 'rt_invoice_line', id);
++    const before = await stored();
++    const wrong = before.find((line) => line.unit_price === 4_321)?.id;
++    const back = useTaxEnginesForTests([tooHighAt(4_321)]);
++    try {
++      expect(await refusedPost(id)).toEqual(issue(`lines.${wrong}`, 'out_of_range'));
++    } finally {
++      back();
++    }
++    expect(await stored()).toEqual(before);
++  }, 30_000);
++
+   it('for who asks: no right to post, no such invoice, another version', async () => {
+     const { id } = await draft();
+     const sales = await memberOf(w, templateRole('sales'));
+diff --git a/packages/server/test/invoicing/recalc.test.ts b/packages/server/test/invoicing/recalc.test.ts
+index aa7fd3b..a99317b 100644
+--- a/packages/server/test/invoicing/recalc.test.ts
++++ b/packages/server/test/invoicing/recalc.test.ts
+@@ -15,7 +15,11 @@ import { calculateInvoice } from '../../src/invoicing/calculate.ts';
+ import type { InvoicingContext } from '../../src/invoicing/context.ts';
+ import { INVOICING_RECALC_JOB, registerInvoicingJobs } from '../../src/invoicing/jobs.ts';
+ import { recalcInvoices } from '../../src/invoicing/recalc.ts';
+-import { type TaxEngine, useTaxEnginesForTests } from '../../src/invoicing/tax-engine.ts';
++import {
++  packEngine,
++  type TaxEngine,
++  useTaxEnginesForTests,
++} from '../../src/invoicing/tax-engine.ts';
+ import { applyPack, usePackRegistryForTests } from '../../src/packs/index.ts';
+ import { useXa } from '../packs/support.ts';
+ import { overrideFeatures } from '../permissions/support.ts';
+@@ -112,6 +116,20 @@ const plant = (id: string, count: number) =>
+     true,
+   );
+ 
++/** Our engine, but the line that costs `price` minor units gets a rate no table holds. */
++const tooHighAt = (price: number): TaxEngine => {
++  return {
++    name: 'pack',
++    compute: async (context, doc, options) => {
++      const answer = await packEngine.compute(context, doc, options);
++      if (!answer.ok) return answer;
++      const at = new Set(doc.lines.filter((l) => l.unitPrice === price).map((l) => l.lineId));
++      const lines = answer.lines.map((l) => (at.has(l.lineId) ? { ...l, rate: '1000' } : l));
++      return { ...answer, lines };
++    },
++  };
++};
++
+ /** The database of the workspace; `after` runs once the read with that number has ended. */
+ function watched(after: Record<number, () => Promise<unknown>> = {}) {
+   let reads = 0;
+@@ -350,6 +368,27 @@ describe('the figures of a draft', () => {
+     expect((await lines(id))[0]).toMatchObject({ net_amount: 10_000, tax_category: null });
+   });
+ 
++  it('are left out for the one line of 1,000 whose rate no table holds, and the job is done', async () => {
++    const { id } = await draft({}, [{ unit_price: { amount: 4_321, currency: 'SEK' } }]);
++    await plant(id, 999);
++    const back = useTaxEnginesForTests([tooHighAt(4_321)]);
++    try {
++      await to.change('invoice', id, { note: 'x' });
++      await settle();
++    } finally {
++      back();
++    }
++    expect(await figures(id)).toEqual(NONE);
++    const stored = await lines(id);
++    const none = stored.filter((line) => line.tax_rate === null);
++    expect(none).toMatchObject([{ unit_price: 4_321, net_amount: null, tax_category: null }]);
++    expect(stored.filter((line) => Number(line.tax_rate) === 25)).toHaveLength(999);
++    // With a sound rate the same draft gets all of them, each line in one more version at most.
++    await to.change('invoice', id, { note: 'y' });
++    await settle();
++    expect(await figures(id)).toEqual([104_221, 26_055, 130_276, 'S 25 104221 26055']);
++  }, 30_000);
++
+   it('are empty above 1,000 lines, the lines left as they are, and the job is done', async () => {
+     const { id } = await draft();
+     await settle();

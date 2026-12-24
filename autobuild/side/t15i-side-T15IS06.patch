@@ -1,17 +1,17 @@
 diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
-index 6772da320..696098249 100644
+index a5ecaab50..ad28fbfd8 100644
 --- a/autobuild/FABLE_OWED.md
 +++ b/autobuild/FABLE_OWED.md
-@@ -452,3 +452,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
- | TINB2 | TINB2S12 review | review of the whole-track isolation review's repairs done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S12'`: 5a202a54 (and this review's commit, made by the orchestrator) |
- | TINB2 | whole track | DONE on Fable at high, 22 December 2026: one independent review of the merge, its repairs and the isolation surface of every step above (two rounds, PASS); it is the second look owed in the TINB2 rows about tenant isolation and permissions | `autobuild/archive/TINB2/reports/TINB2.merge.review.md` |
+@@ -504,3 +504,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
+ - TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)
  | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
+ | T15I | T15IS14 | independent review of the roles that may post and pay | `git log --oneline --grep '^T15IS14'` |
 +| T15I | T15IS06 | independent review of posting an invoice: who may, what is written as the system, the gap-free number | `git log --oneline --grep '^T15IS06'` |
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index b83609d01..dd918a6d2 100644
+index d7bbadd4b..ff9b261de 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -2446,6 +2446,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+@@ -2764,6 +2764,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
  | `finance` (feature `finance.tax`) | `tax.codes.list`, `tax.settings.get`, `vat.check` (any member; the first two read, `vat.check` is a change, because it may ask VIES and stores the answer, so a read-only workspace is refused it; design part 15, R1 and D13) |
  | `finance` (feature `finance.tax`, grant `customize`) | `tax.settings.set`, `tax.registrations.list`, `tax.registrations.create`, `tax.registrations.update`, `tax.registrations.remove`, `vat.history` (`tax.registrations.list` and `vat.history` read, the others change; `CONFLICT` with `reason` `stale_version` or `registration_exists`; design part 15, R1) |
  | `invoicing` (feature `invoicing.core`) | `documents.calculate` (`id`; any member who may read the invoice, read: the figures of a draft with every issue a posting would raise, or the stored figures of a posted document, through the caller's own store; `FORBIDDEN` when a figure or a value behind it is hidden from them; design part 15, 4.6) |
@@ -20,10 +20,10 @@ index b83609d01..dd918a6d2 100644
  | `invoicing` (feature `invoicing.core`, grant `customize`) | `settings.set` (`legalEntityId`, `expectedVersion?`, `patch`; change: writes the members sent, `CONFLICT` `stale_version`; design part 15, 4.6) |
  | `money` (feature `money.numbering`, grant `customize`) | `numbering.list`, `numbering.setNext` (`numbering.list` reads, `numbering.setNext` changes; design part 14, 4.6) |
 diff --git a/docs/contracts/permissions.md b/docs/contracts/permissions.md
-index 1ed08f8f8..3bf61371f 100644
+index f76adb1cb..abfafa7eb 100644
 --- a/docs/contracts/permissions.md
 +++ b/docs/contracts/permissions.md
-@@ -86,8 +86,8 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
+@@ -87,8 +87,8 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
  
  ## 6. `systemPolicy()` and who may use it
  
@@ -272,10 +272,10 @@ index 6b9efedf1..3ca795231 100644
        const input = inputOf(rows, vatValid);
 diff --git a/packages/server/src/invoicing/post.ts b/packages/server/src/invoicing/post.ts
 new file mode 100644
-index 000000000..bb1f2e6f5
+index 000000000..2da4ca68c
 --- /dev/null
 +++ b/packages/server/src/invoicing/post.ts
-@@ -0,0 +1,654 @@
+@@ -0,0 +1,651 @@
 +// Posting an invoice (design part 15, D12 to D16 and 4.6; Q15.65, Q15.70): a draft becomes a legal
 +// document with the next number of its company, or nothing changes. Two functions, one after the
 +// other: `preparePosting` reads what takes a connection of its own (the tax rules, the customer and
@@ -315,6 +315,7 @@ index 000000000..bb1f2e6f5
 +  systemPolicy,
 +  takePostingNumber,
 +  writeSystemColumns,
++  writeSystemRows,
 +} from '@erp/records/system';
 +import { assertPeriodOpen } from '../finance/periods.ts';
 +import type { VatDeps } from '../finance/vat.ts';
@@ -678,8 +679,7 @@ index 000000000..bb1f2e6f5
 +  const inBase = (amount: number) => ({ amount, currency: base });
 +
 +  const computedLine = new Map(computed.lines.map((line) => [line.id, line]));
-+  const written: RecordRow[] = [];
-+  for (const row of lines) {
++  const lineWrites = lines.map((row) => {
 +    const line = computedLine.get(row.id);
 +    if (!line || line.net === null || line.rate === null || line.taxCode === null) {
 +      throw new Error('a document without an issue has its lines');
@@ -692,12 +692,9 @@ index 000000000..bb1f2e6f5
 +      posted_tax_code: line.taxCode,
 +      ...onlyEmpty(types.line, row, { tax_code: line.taxCode }),
 +    };
-+    written.push(
-+      await writeSystemColumns(system, types.line.id, row.id, valuesByField(types.line, values), {
-+        fillEmpty: true,
-+      }),
-+    );
-+  }
++    return { id: row.id, values: valuesByField(types.line, values) };
++  });
++  const written = await writeSystemRows(system, types.line.id, lineWrites, { fillEmpty: true });
 +
 +  const at = {
 +    packLanguage: loaded.packLanguage,
@@ -1133,10 +1130,10 @@ index fd9248b26..cb11128a7 100644
    settings: {
 diff --git a/packages/server/test/invoicing/post.test.ts b/packages/server/test/invoicing/post.test.ts
 new file mode 100644
-index 000000000..dce27b002
+index 000000000..9c7231b8a
 --- /dev/null
 +++ b/packages/server/test/invoicing/post.test.ts
-@@ -0,0 +1,1343 @@
+@@ -0,0 +1,1384 @@
 +// Posting an invoice (step T15IS06; design part 15, D12 to D16; Q15.65, Q15.70): every refusal
 +// leaves nothing behind, what a posted document holds, what a poster may learn, and postings at the
 +// same time as other work. Every posting goes through `post` of `support.ts`, which checks that the
@@ -1159,7 +1156,11 @@ index 000000000..dce27b002
 +import { usePostingFaultForTests } from '../../src/invoicing/post.ts';
 +import { recalcInvoices } from '../../src/invoicing/recalc.ts';
 +import { setInvoicingSettings } from '../../src/invoicing/settings.ts';
-+import { type TaxEngine, useTaxEnginesForTests } from '../../src/invoicing/tax-engine.ts';
++import {
++  packEngine,
++  type TaxEngine,
++  useTaxEnginesForTests,
++} from '../../src/invoicing/tax-engine.ts';
 +import { type EntityInput, setEntityArchived, updateEntity } from '../../src/money/entities.ts';
 +import { setRate } from '../../src/money/manual-rates.ts';
 +import { applyPack, usePackRegistryForTests } from '../../src/packs/index.ts';
@@ -1288,6 +1289,19 @@ index 000000000..dce27b002
 +  return refused;
 +}
 +const issue = (path: string, code: string) => [{ path, code }];
++/** Our engine, but the line that costs `price` minor units gets a rate no table holds. */
++const tooHighAt = (price: number): TaxEngine => {
++  return {
++    name: 'pack',
++    compute: async (context, doc, options) => {
++      const answer = await packEngine.compute(context, doc, options);
++      if (!answer.ok) return answer;
++      const at = new Set(doc.lines.filter((l) => l.unitPrice === price).map((l) => l.lineId));
++      const lines = answer.lines.map((l) => (at.has(l.lineId) ? { ...l, rate: '1000' } : l));
++      return { ...answer, lines };
++    },
++  };
++};
 +const archive = (id: string, archived = true) => setEntityArchived(w.ctx, { id, archived });
 +const lockSales = (legalEntityId: string, through = '2026-11-30') =>
 +  lockPeriod({ db: w.ws.db, actor: w.ctx.actor }, { legalEntityId, area: 'sales', through });
@@ -1612,6 +1626,30 @@ index 000000000..dce27b002
 +      back();
 +    }
 +  });
++
++  it('for one line of 1,000 whose rate no table holds, named, with nothing written', async () => {
++    const { id } = await draft({}, [{ unit_price: { amount: 4_321, currency: 'SEK' } }]);
++    await sql(
++      w.ws.tenantId,
++      `insert into tenant.rt_invoice_line
++         (tenant_id, id, type_id, invoice_id, position, description, quantity, unit_price,
++          unit_price_currency)
++       select $1::uuid, gen_random_uuid(), $2::uuid, $3::uuid, n, 'Line', 1, 100, 'SEK'
++         from generate_series(100, 1098) n`,
++      [w.ws.tenantId, TYPES.line, id],
++      true,
++    );
++    const stored = () => storedRows(w.ws.tenantId, 'rt_invoice_line', id);
++    const before = await stored();
++    const wrong = before.find((line) => line.unit_price === 4_321)?.id;
++    const back = useTaxEnginesForTests([tooHighAt(4_321)]);
++    try {
++      expect(await refusedPost(id)).toEqual(issue(`lines.${wrong}`, 'out_of_range'));
++    } finally {
++      back();
++    }
++    expect(await stored()).toEqual(before);
++  }, 30_000);
 +
 +  it('for who asks: no right to post, no such invoice, another version', async () => {
 +    const { id } = await draft();
@@ -2738,10 +2776,10 @@ index 75fdd2e93..bab3b8892 100644
      input: (t) => ({ legalEntityId: t.entityId }),
      swap: { entityId: 'entityId' },
 diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
-index 2a21095f1..d6cb502ae 100644
+index 75022fa6b..b83806cbb 100644
 --- a/packages/server/test/isolation/world.ts
 +++ b/packages/server/test/isolation/world.ts
-@@ -393,6 +393,7 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
+@@ -412,6 +412,7 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
              ...Object.fromEntries(INBOX_TYPE_IDS.map((id) => [id, rule])),
              [SCHEDULE_BOOKING_TYPE_ID]: rule,
              ...Object.fromEntries(Object.values(INVOICE_TYPE_IDS).map((id) => [id, rule])),
@@ -2750,17 +2788,17 @@ index 2a21095f1..d6cb502ae 100644
          },
        },
 diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
-index 483fbcf54..ac7b5076d 100644
+index 944a919ff..3ec7fb365 100644
 --- a/tools/contract-frozen.json
 +++ b/tools/contract-frozen.json
 @@ -3,7 +3,7 @@
    "hash": "sha256",
    "files": {
      "docs/contracts/configuration.md": "5e0adcd400bba0b7b13e76c470abb2e0d15af73770d8baeb35e5caaf6f4d58f1",
--    "docs/contracts/permissions.md": "ced611e1e3ca38fd3d7c3fc64dc4e174275a86c38c9901987260a87c51e792f7",
-+    "docs/contracts/permissions.md": "22ab113d3b53de9e7377c00410fa5169597b6d7f952f8627309286ce2b8964b4",
-     "docs/contracts/records.md": "8adb338987cf22acc7768ea3d8b5e2711dfc70cd3b07a7a70caef44818519d70",
-     "docs/contracts/tenancy.md": "b14bc0117df524b12577b9d70312f79cf21bd0140bb1e1ec69d4fc041d9f7fc2",
+-    "docs/contracts/permissions.md": "5cc52fd32c438de5a7ebf764102119d72b8fedf7a410968f53180d89b1419358",
++    "docs/contracts/permissions.md": "43b49ad6338e26c4720c19c2b33b0d8f244b8261aa379c82148a253356b8ca84",
+     "docs/contracts/records.md": "c9926991c8beb7c749d90945f9f9afb58a9b67720acf7bce76983254791d1634",
+     "docs/contracts/tenancy.md": "6e2ae8d7d04022cc01025f4e722b374e95b281c6d720f2fe7c832ebab4ad97ce",
      "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
 @@ -35,8 +35,8 @@
      "packages/permissions/test/contract/policy.test.ts": "1462fd08807d9268a1c40e998a016944c105679d256fe289a73e91d5768f6bf6",

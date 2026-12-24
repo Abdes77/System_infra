@@ -1,3 +1,15 @@
+# T15IS05c, moved onto 2dbfa7498 (24 December 2026)
+
+`t15i-side-T15IS05c.patch` applies plainly to 2dbfa7498 and holds the seed repair too (`t15i-side-T15IS05c-seed.patch` is folded in, unchanged). `side-T15IS05c.lines` has three lines now, the third for the seed.
+
+- `pnpm seed` on a rebuilt `erp_dev`: exit 0, 290 records, `rt_invoice` and `rt_invoice_line` 0 rows; a second run: exit 0, the same 290.
+- `pnpm test packages/server/test/invoicing tools/seed`: exit 0.
+- Verify: not run here. The 29 planted faults were run on the older base, not again; the engine's code is the same.
+
+The rest of this file is the hand-back of the older base.
+
+---
+
 T15IS05c is built in `/tmp/claude-0/s/794011199913/scratchpad/t15i-side-06a`, on top of `294209ea1`, uncommitted. Not reviewed. No full `pnpm verify` was run: the step still owes one.
 
 # Files

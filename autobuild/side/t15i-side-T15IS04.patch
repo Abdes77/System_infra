@@ -1,8 +1,8 @@
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index a8423ddef..b83609d01 100644
+index b318944cc..d7bbadd4b 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -2445,6 +2445,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+@@ -2763,6 +2763,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
  | `money` (feature `money.packs`, grant `customize`) | `packs.apply` (change: applies the shipped version of the country's pack to a legal entity; design part 14, P10) |
  | `finance` (feature `finance.tax`) | `tax.codes.list`, `tax.settings.get`, `vat.check` (any member; the first two read, `vat.check` is a change, because it may ask VIES and stores the answer, so a read-only workspace is refused it; design part 15, R1 and D13) |
  | `finance` (feature `finance.tax`, grant `customize`) | `tax.settings.set`, `tax.registrations.list`, `tax.registrations.create`, `tax.registrations.update`, `tax.registrations.remove`, `vat.history` (`tax.registrations.list` and `vat.history` read, the others change; `CONFLICT` with `reason` `stale_version` or `registration_exists`; design part 15, R1) |
@@ -890,11 +890,11 @@ index fbc5c233a..fd9248b26 100644
      get: impl.invoicing.settings.get.handler(({ input, context, errors }) =>
        mapped(errors, async () =>
 diff --git a/packages/server/test/billing-stage/matrix.test.ts b/packages/server/test/billing-stage/matrix.test.ts
-index 349fea580..6e8db9792 100644
+index 35b727834..f875cfcbe 100644
 --- a/packages/server/test/billing-stage/matrix.test.ts
 +++ b/packages/server/test/billing-stage/matrix.test.ts
-@@ -150,7 +150,7 @@ describe('the classification of the contract', () => {
-       money.packs.status money.packs.defaults
+@@ -154,7 +154,7 @@ describe('the classification of the contract', () => {
+       screens.check webhooks.events webhooks.list webhooks.deliveries
        finance.periods.list
        finance.tax.codes.list finance.tax.settings.get finance.tax.registrations.list
 -      finance.vat.history invoicing.settings.get`.split(/\s+/);
@@ -904,10 +904,10 @@ index 349fea580..6e8db9792 100644
      const spends = [
 diff --git a/packages/server/test/invoicing/calculate.test.ts b/packages/server/test/invoicing/calculate.test.ts
 new file mode 100644
-index 000000000..43952bc02
+index 000000000..6d940ee7b
 --- /dev/null
 +++ b/packages/server/test/invoicing/calculate.test.ts
-@@ -0,0 +1,1042 @@
+@@ -0,0 +1,1040 @@
 +// The figures of an invoice through the caller's rights (step T15IS04, Q15.63; design part 15, D11,
 +// D13 and D16): `calculateInvoice` and `invoicing.documents.calculate` on real records of a CRM
 +// workspace, with the shipped Swedish pack applied. What VIES said is stored by `checkVatNumber`
@@ -1557,29 +1557,27 @@ index 000000000..43952bc02
 +    expect(await decided(noNumber, noVat)).toEqual(required);
 +  });
 +
-+  it('a hidden country or customer gives one answer, whether it holds a value or not', async () => {
-+    const invoices: string[] = [];
-+    for (const values of [{ country: 'DE', vat_number: 'DE888888888' }, { country: 'SE' }, {}]) {
-+      invoices.push((await draft({ customer: await company(values) })).id);
-+    }
++  it.each<[string, () => ReturnType<typeof adminWithout>]>([
++    ['country', () => adminWithout({ company: ['country'] })],
++    ['country and VAT number', () => adminWithout({ company: ['country', 'vat_number'] })],
++    ['customer', () => adminWithout({}, { company: null })],
++  ])('a hidden %s gives one answer, whether it holds a value or not', async (_name, role) => {
++    const ctx = await as(role());
 +    const country = { lines: ['null null null null'], issues: ['buyer_country required'] };
-+    for (const ctx of [
-+      await as(adminWithout({ company: ['country'] })),
-+      await as(adminWithout({ company: ['country', 'vat_number'] })),
-+      await as(adminWithout({}, { company: null })),
-+    ]) {
-+      for (const id of invoices) {
-+        const answer = await calculated(id, ctx);
-+        expect(shown(answer)).toEqual(country);
-+        expect([answer.netTotal, answer.taxTotal, answer.total, answer.breakdown]).toEqual([
-+          null,
-+          null,
-+          null,
-+          [],
-+        ]);
-+      }
++    for (const values of [{ country: 'DE', vat_number: 'DE888888888' }, { country: 'SE' }, {}]) {
++      const { id } = await draft({ customer: await company(values) });
++      const answer = await calculated(id, ctx);
++      expect(shown(answer)).toEqual(country);
++      expect([answer.netTotal, answer.taxTotal, answer.total, answer.breakdown]).toEqual([
++        null,
++        null,
++        null,
++        [],
++      ]);
 +    }
-+    // Without a customer nothing is hidden.
++  });
++
++  it('without a customer nothing is hidden', async () => {
 +    const person = await draft({ buyer_name: 'Kim Berg' });
 +    const blind = await as(adminWithout({}, { company: null }));
 +    expect(await decided(person.id, blind)).toEqual(ok('S25 S 25 domestic'));
@@ -2176,10 +2174,10 @@ index c27ef50d1..75fdd2e93 100644
      input: (t) => ({ legalEntityId: t.entityId }),
      swap: { entityId: 'entityId' },
 diff --git a/packages/server/test/isolation-inputs/types.ts b/packages/server/test/isolation-inputs/types.ts
-index 6b43ed1e3..a4fe4da03 100644
+index cd10b74ea..09399ce0a 100644
 --- a/packages/server/test/isolation-inputs/types.ts
 +++ b/packages/server/test/isolation-inputs/types.ts
-@@ -220,6 +220,11 @@ export interface TenantIds {
+@@ -234,6 +234,11 @@ export interface TenantIds {
     * plain SQL (the entity has no country pack yet); its VAT number is the sentinel.
     */
    taxRegistrationId: string;
@@ -2222,10 +2220,10 @@ index 9a90f41e5..b095df01c 100644
        if (!fields.some((f) => f.type_id === a.typeId && f.field_id === a.fieldId)) {
          throw new Error("A's own flagged field has no state row: no run for A ensured A's schema");
 diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
-index bfe09c5d5..2a21095f1 100644
+index a365334bd..75022fa6b 100644
 --- a/packages/server/test/isolation/world.ts
 +++ b/packages/server/test/isolation/world.ts
-@@ -36,7 +36,7 @@ import { createHash } from 'node:crypto';
+@@ -38,7 +38,7 @@ import { createHash } from 'node:crypto';
  import { mkdtempSync } from 'node:fs';
  import { tmpdir } from 'node:os';
  import { join } from 'node:path';
@@ -2234,7 +2232,7 @@ index bfe09c5d5..2a21095f1 100644
  import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
  import { commitChange, getTenantDb, platformApi, type SqlRunner, type TenantDb } from '@erp/db';
  import { newId } from '@erp/db/id';
-@@ -205,6 +205,13 @@ export interface Tenant {
+@@ -224,6 +224,13 @@ export interface Tenant {
     */
    portal: { cookie: string; portalUserId: string; email: string };
  }
@@ -2248,7 +2246,7 @@ index bfe09c5d5..2a21095f1 100644
  export interface World {
    a: Tenant;
    b: Tenant;
-@@ -385,6 +392,7 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
+@@ -404,6 +411,7 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
              [own.typeId as string]: rule,
              ...Object.fromEntries(INBOX_TYPE_IDS.map((id) => [id, rule])),
              [SCHEDULE_BOOKING_TYPE_ID]: rule,
@@ -2256,7 +2254,7 @@ index bfe09c5d5..2a21095f1 100644
            },
          },
        },
-@@ -703,6 +711,19 @@ export async function uploadAttachment(
+@@ -722,6 +730,19 @@ export async function uploadAttachment(
    return fileId;
  }
  
@@ -2276,7 +2274,7 @@ index bfe09c5d5..2a21095f1 100644
  /** The CRM template, seeded (or found seeded) on the platform, as a pin. */
  async function crmPin(): Promise<Pin> {
    const crm = readTemplate(join(templatesDir, 'crm')) as { id: string };
-@@ -1089,6 +1110,26 @@ async function buildTenant(
+@@ -1159,6 +1180,26 @@ async function buildTenant(
      [seeded.tenantId, taxRegistrationId, entity.id, sentinel],
    );
  
@@ -2303,7 +2301,7 @@ index bfe09c5d5..2a21095f1 100644
    // A notification of the owner about the tenant's own record, whose label carries the sentinel.
    const notified = await commitNotify(db, actor, {
      kind: 'system.test',
-@@ -1432,6 +1473,7 @@ async function buildTenant(
+@@ -1549,6 +1590,7 @@ async function buildTenant(
      entityId: entity.id,
      entityVersion: entity.version,
      taxRegistrationId,
@@ -2311,7 +2309,7 @@ index bfe09c5d5..2a21095f1 100644
      manualRateDay: plan.manualRate.day,
      notificationId,
      pushEndpoint,
-@@ -1516,6 +1558,7 @@ async function buildTenant(
+@@ -1643,6 +1685,7 @@ async function buildTenant(
        ids.groupId,
        ids.entityId,
        ids.taxRegistrationId,

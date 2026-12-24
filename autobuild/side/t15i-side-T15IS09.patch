@@ -1,0 +1,2222 @@
+diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
+index ad28fbfd8..05c7bbe3d 100644
+--- a/autobuild/FABLE_OWED.md
++++ b/autobuild/FABLE_OWED.md
+@@ -505,3 +505,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
+ | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
+ | T15I | T15IS14 | independent review of the roles that may post and pay | `git log --oneline --grep '^T15IS14'` |
+ | T15I | T15IS06 | independent review of posting an invoice: who may, what is written as the system, the gap-free number | `git log --oneline --grep '^T15IS06'` |
++| T15I | T15IS09 | independent review of credit notes: rights, amounts, the change of the credited invoice | `git log --oneline --grep '^T15IS09'` |
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index ff9b261de..359372688 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -2765,6 +2765,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `finance` (feature `finance.tax`, grant `customize`) | `tax.settings.set`, `tax.registrations.list`, `tax.registrations.create`, `tax.registrations.update`, `tax.registrations.remove`, `vat.history` (`tax.registrations.list` and `vat.history` read, the others change; `CONFLICT` with `reason` `stale_version` or `registration_exists`; design part 15, R1) |
+ | `invoicing` (feature `invoicing.core`) | `documents.calculate` (`id`; any member who may read the invoice, read: the figures of a draft with every issue a posting would raise, or the stored figures of a posted document, through the caller's own store; `FORBIDDEN` when a figure or a value behind it is hidden from them; design part 15, 4.6) |
+ | `invoicing` (feature `invoicing.core`) | `documents.post` (`id`, `expectedVersion`, `commandId`, `exchangeRate?`; the action `post` of the invoice's type, change: makes a draft a posted document with the next number of its company, or refuses and changes nothing; `CONFLICT` `stale_version`; design part 15, 4.6) |
++| `invoicing` (feature `invoicing.core`) | `documents.credit` (`id`, `commandId`; the actions `post` and `create` of the invoice's type and `create` of its lines, change: makes the draft of a credit note of a posted invoice with all its lines, `FORBIDDEN` when a copied value is hidden from the caller; design part 15, 4.6) |
+ | `invoicing` (feature `invoicing.core`) | `settings.get` (`legalEntityId`; any member, read: the invoicing settings of a legal entity, bank accounts included, the defaults at `version` 0 until the first save; design part 15, 4.6) |
+ | `invoicing` (feature `invoicing.core`, grant `customize`) | `settings.set` (`legalEntityId`, `expectedVersion?`, `patch`; change: writes the members sent, `CONFLICT` `stale_version`; design part 15, 4.6) |
+ | `money` (feature `money.numbering`, grant `customize`) | `numbering.list`, `numbering.setNext` (`numbering.list` reads, `numbering.setNext` changes; design part 14, 4.6) |
+diff --git a/packages/api-contract/src/contract/invoicing.ts b/packages/api-contract/src/contract/invoicing.ts
+index 4aa4d81d5..7c6dc8faf 100644
+--- a/packages/api-contract/src/contract/invoicing.ts
++++ b/packages/api-contract/src/contract/invoicing.ts
+@@ -6,6 +6,8 @@ import { procedure } from '../meta.ts';
+ import {
+   invoicingCalculateInputSchema,
+   invoicingCalculationSchema,
++  invoicingCreditInputSchema,
++  invoicingCreditOutputSchema,
+   invoicingPostInputSchema,
+   invoicingSettingsGetInputSchema,
+   invoicingSettingsSchema,
+@@ -36,6 +38,16 @@ export const invoicing = {
+     post: procedure({ ...core, effect: 'change' })
+       .input(invoicingPostInputSchema)
+       .output(recordRowSchema),
++    /**
++     * Makes the draft of a credit note of a posted invoice, with all its lines, and answers its id;
++     * it is posted with `documents.post`. Needs the actions `post` and `create` of the invoice's
++     * type and `create` of its lines, also on the copies as written, and sight of all that is copied
++     * (else `FORBIDDEN`). `VALIDATION` at `id`: `not_posted`, `not_creditable` (a credit note) or
++     * `fully_credited`. The same `commandId` sent again answers the same draft.
++     */
++    credit: procedure({ ...core, effect: 'change' })
++      .input(invoicingCreditInputSchema)
++      .output(invoicingCreditOutputSchema),
+   },
+   settings: {
+     /** The defaults at `version` 0 while the entity has none saved. */
+diff --git a/packages/api-contract/src/schemas/invoicing.ts b/packages/api-contract/src/schemas/invoicing.ts
+index b006e8d0a..1822fadd3 100644
+--- a/packages/api-contract/src/schemas/invoicing.ts
++++ b/packages/api-contract/src/schemas/invoicing.ts
+@@ -120,6 +120,13 @@ export const invoicingPostInputSchema = z.strictObject({
+   exchangeRate: z.string().max(30).optional(),
+ });
+ 
++export const invoicingCreditInputSchema = z.strictObject({
++  id: idSchema,
++  commandId: z.string().uuid(),
++});
++/** The draft that was made. */
++export const invoicingCreditOutputSchema = z.object({ id: z.string() });
++
+ export type InvoicingCalculationJson = z.infer<typeof invoicingCalculationSchema>;
+ export type InvoicingSettingsJson = z.infer<typeof invoicingSettingsSchema>;
+ export type InvoicingSettingsPatchInput = z.infer<typeof invoicingSettingsPatchSchema>;
+diff --git a/packages/server/src/invoicing/calculate.ts b/packages/server/src/invoicing/calculate.ts
+index 3c9a1e005..fda6f1cfe 100644
+--- a/packages/server/src/invoicing/calculate.ts
++++ b/packages/server/src/invoicing/calculate.ts
+@@ -6,7 +6,7 @@ import type { RecordRow } from '@erp/records';
+ import { effectivePolicy } from '@erp/records/model';
+ import type { TaxCategory } from '@erp/tax';
+ import type { VatDeps } from '../finance/vat.ts';
+-import { type ComputedInvoice, computeInvoice, inOrder, taxPointOf } from './compute.ts';
++import { type ComputedInvoice, inOrder, taxPointOf } from './compute.ts';
+ import {
+   columns,
+   type InvoicingContext,
+@@ -15,6 +15,7 @@ import {
+ } from './context.ts';
+ import { InvoicingNotFound } from './errors.ts';
+ import { cellsOf, hiddenOf, loadInvoiceContext } from './load.ts';
++import { computeDocument, creditedInvoice, sightOfCredited } from './post.ts';
+ import { rateText, rowsOf } from './rows.ts';
+ import type { TaxRow } from './tax-engine.ts';
+ import { exemptionTextOf } from './terms.ts';
+@@ -138,7 +139,8 @@ function storedFigures(
+ /**
+  * The figures of a draft with every issue a posting would raise, or the stored ones of a posted
+  * document. `InvoicingNotFound` for an invoice the caller may not read; `ForbiddenError` when a
+- * figure or a value behind it is hidden from the caller. Lines a rule hides are not in the answer.
++ * figure or a value behind it is hidden from the caller, on a credit note also of what it credits.
++ * Lines a rule hides are not in the answer.
+  */
+ export async function calculateInvoice(
+   ctx: InvoicingContext,
+@@ -153,12 +155,25 @@ export async function calculateInvoice(
+   if (cellsOf(types.invoice, header).text('status') !== 'draft') {
+     return storedFigures(types, header, lines, await rowsOf(ctx.store, types.tax, header.id));
+   }
+-  const { input, packLanguage } = await loadInvoiceContext(
++  // A credit note repeats the tax of its invoice. That is read as the posting reads it, whole; the
++  // caller gets figures made of it only when they may see all of it.
++  const credits = cellsOf(types.invoice, header).text('kind') === 'credit_note';
++  const read = credits ? await ctx.db.read((tx) => creditedInvoice(tx, types, ctx, header)) : null;
++  const sight = credits ? await sightOfCredited(ctx, types, read) : 'seen';
++  if (sight === 'hidden') throw new ForbiddenError();
++  // One the caller may not read is to them one that is not there.
++  const source = sight === 'absent' ? null : read;
++  const { input, packLanguage, entity } = await loadInvoiceContext(
+     ctx,
+     { header, lines, schema: ctx.schema, types, reader: ctx, vat: 'draft' },
+     deps,
+   );
+-  const { complete: _complete, breakdown, ...figures } = await computeInvoice(input);
++  const answer = await computeDocument(types, header, source, entity.baseCurrency, (credited) => ({
++    ...input,
++    ...(credited === undefined ? {} : { credited }),
++  }));
++  if (answer === null) throw new Error('a draft has no input');
++  const { complete: _complete, breakdown, ...figures } = answer.computed;
+   return {
+     ...figures,
+     // The base amounts a credit note's row may carry are no part of the answer.
+diff --git a/packages/server/src/invoicing/credit.ts b/packages/server/src/invoicing/credit.ts
+new file mode 100644
+index 000000000..33c4c888e
+--- /dev/null
++++ b/packages/server/src/invoicing/credit.ts
+@@ -0,0 +1,88 @@
++// The credit note of a posted invoice (design part 15, 4.6; Q15.66): a posted document is corrected by
++// another one, never by a change. This makes its draft with every line of the invoice; the person
++// then lowers quantities or removes lines and posts it like any draft (`post.ts`). Server only.
++import {
++  COMMAND_ID,
++  claimCommand,
++  commitChange,
++  completeCommand,
++  ForbiddenError,
++  ValidationError,
++} from '@erp/db';
++import { type InvoicingContext, requireInvoicingTypes } from './context.ts';
++import { InvoicingNotFound } from './errors.ts';
++import { type CreditDraft, createCreditDraft, seesCopied } from './post.ts';
++
++export const CREDIT_ACTION = 'invoicing.document.credit';
++
++export interface CreditInput {
++  /** The invoice to credit. */
++  id: string;
++  /** A lower-case UUID per action of a person: sent again, it answers the same draft. */
++  commandId: string;
++}
++
++/** Ends the change of a command that was carried out before; never leaves this file. */
++class Replay extends Error {
++  constructor(readonly made: string) {
++    super('the command was carried out before');
++  }
++}
++
++/**
++ * Makes the draft of a credit note of the invoice `id` and answers its id. `InvoicingNotFound` for a
++ * record the caller may not read; `ForbiddenError` without the right to post it, to create the
++ * draft or one of its lines, or to see all a credit note takes over; `ValidationError` at `id` for
++ * a document that is `not_posted`, `not_creditable` or `fully_credited`.
++ */
++export async function creditInvoice(
++  ctx: InvoicingContext,
++  { id, commandId }: CreditInput,
++  now: Date = new Date(),
++): Promise<{ id: string }> {
++  const types = requireInvoicingTypes(ctx.schema);
++  const { invoice, line } = types;
++  // As stored: the claim and the audit name the row as it is kept.
++  const [row] = await ctx.store.getMany(invoice.id, [id]);
++  if (row === undefined) throw new InvoicingNotFound();
++  const may =
++    seesCopied(ctx, types) &&
++    (await ctx.store.allows(invoice.id, 'post')) &&
++    (await ctx.store.allows(invoice.id, 'create')) &&
++    (await ctx.store.allows(line.id, 'create'));
++  if (!may) throw new ForbiddenError();
++  if (!COMMAND_ID.test(commandId)) {
++    throw new ValidationError([{ path: 'commandId', code: 'invalid_format' }]);
++  }
++  const object = { kind: 'record', id: row.id };
++  try {
++    const made = await commitChange<CreditDraft>(ctx.db, {
++      actor: ctx.actor,
++      action: CREDIT_ACTION,
++      object,
++      authorize: async (tx) => {
++        const claim = { commandId, actor: ctx.actor, action: CREDIT_ACTION, object };
++        const { replay, result } = { result: null, ...(await claimCommand(tx, claim)) };
++        if (replay) throw new Replay((result as { id: string }).id);
++      },
++      validate: async () => {},
++      apply: async (tx) => {
++        const draft = await createCreditDraft(tx, ctx, row.id, now);
++        await completeCommand(tx, commandId, { typeId: invoice.id, id: draft.id, version: 1 });
++        return draft;
++      },
++      // Nothing of the invoice changed; the draft's values are in its own history.
++      audit: (draft) => ({
++        typeId: invoice.id,
++        version: draft.source.version,
++        changes: {},
++        creditNoteId: draft.id,
++      }),
++      events: ({ events }) => events,
++    });
++    return { id: made.id };
++  } catch (error) {
++    if (error instanceof Replay) return { id: error.made };
++    throw error;
++  }
++}
+diff --git a/packages/server/src/invoicing/post.ts b/packages/server/src/invoicing/post.ts
+index 2da4ca68c..a06d90e15 100644
+--- a/packages/server/src/invoicing/post.ts
++++ b/packages/server/src/invoicing/post.ts
+@@ -10,7 +10,13 @@
+ // the poster's own store: nothing is copied from them that the poster may not see. A refusal that
+ // rests on values of the document tells nothing about a hidden one: it is `hidden_field` alone.
+ //
+-// LOCK ORDER (`packages/records/src/store/documents.ts`): document, lines, company, number counter.
++// A CREDIT NOTE (Q15.66) is posted by the same two functions. It repeats the tax of the invoice it
++// credits, so no pack, engine or VIES decides anything; the invoice is locked with it, its rows are
++// read under that lock, and its open amount changes in the same change. The reads and the writes of
++// credits that use the system's rights stand here: `creditedInvoice` and `createCreditDraft`.
++//
++// LOCK ORDER (`packages/records/src/store/documents.ts`): documents in the order of their ids (a
++// credit note and its invoice), lines, company, number counter.
+ import { isDeepStrictEqual } from 'node:util';
+ import {
+   type Change,
+@@ -24,12 +30,13 @@ import {
+   type TenantWriteTx,
+   ValidationError,
+ } from '@erp/db';
+-import { CURRENCY_CODES, isRate } from '@erp/money';
+-import type { FieldValue, RecordRow, RecordTypeDef } from '@erp/records';
++import { CURRENCY_CODES, isRate, localDay } from '@erp/money';
++import type { AccessPolicy, FieldValue, RecordRow, RecordTypeDef } from '@erp/records';
+ import { type LegalEntity, lockEntityCurrency } from '@erp/records/entities';
+ import { effectivePolicy } from '@erp/records/model';
+ import {
+   forCaller,
++  insertSystemRows,
+   lockDocument,
+   readChildren,
+   replaceSystemRows,
+@@ -39,13 +46,20 @@ import {
+   writeSystemColumns,
+   writeSystemRows,
+ } from '@erp/records/system';
++import { type TaxCategory, toDecimalString } from '@erp/tax';
+ import { assertPeriodOpen } from '../finance/periods.ts';
+ import type { VatDeps } from '../finance/vat.ts';
+ import { entityIn } from '../money/entities.ts';
+ import { rateSourceFor } from '../money/rates.ts';
+ import { publishedSchemaIn } from '../packs/index.ts';
+ import { openAmount, paymentStateOf } from './amounts.ts';
+-import { type ComputedInvoice, computeInvoice, MAX_LINES } from './compute.ts';
++import {
++  type ComputedInvoice,
++  type CreditedInvoice,
++  computeInvoice,
++  type InvoiceInput,
++  MAX_LINES,
++} from './compute.ts';
+ import {
+   columns,
+   type InvoicingContext,
+@@ -60,12 +74,16 @@ import {
+   basesOf,
+   countLines,
+   customerOn,
++  EXCHANGE_DIGITS,
++  everyRow,
+   type InvoiceDocument,
+   type ReadAs,
++  rateText,
+   readDocument,
+   rowsOf,
+   storedRate,
+   storedTaxRowKey,
++  storeOn,
+   taxRow,
+   taxRowKey,
+   valuesByField,
+@@ -160,6 +178,9 @@ function headerIssues(types: InvoicingTypes, header: RecordRow): Issue[] {
+   ];
+ }
+ 
++const isCredit = (types: InvoicingTypes, header: RecordRow): boolean =>
++  cellsOf(types.invoice, header).text('kind') === 'credit_note';
++
+ /** Every issue of a computed document, those of its header first. */
+ function issuesOf(
+   types: InvoicingTypes,
+@@ -170,11 +191,223 @@ function issuesOf(
+   const name = cellsOf(types.invoice, header).text('buyer_name') ?? loaded.customer.name;
+   return [
+     ...headerIssues(types, header),
+-    ...(name === null ? [{ path: 'buyer_name', code: 'required' }] : []),
++    // The buyer of a credit note is the one of its invoice, whatever that names.
++    ...(name === null && !isCredit(types, header)
++      ? [{ path: 'buyer_name', code: 'required' }]
++      : []),
+     ...computed.issues,
+   ];
+ }
+ 
++// ---------- what a credit note credits ----------
++
++/** The columns of its buyer a credit note takes over from the invoice where it leaves them empty. */
++const BUYER = [
++  'buyer_reference',
++  'buyer_name',
++  'buyer_vat_number',
++  'buyer_registration_number',
++  'buyer_country',
++  'buyer_peppol_id',
++  'buyer_address',
++  'buyer_email',
++] as const;
++
++/** Beside `READ`, what the refusals of a credit note rest on: of the invoice, its lines and tax. */
++const READ_OF_CREDIT = {
++  invoice: ['credits_id', 'total', 'credited_amount'],
++  line: ['posted_tax_code', 'tax_category', 'tax_rate'],
++  tax: ['invoice_id', 'category', 'rate', 'taxable', 'tax'],
++} as const;
++
++/** The invoice a credit note credits, as the system reads it. */
++export interface CreditSource {
++  header: RecordRow;
++  credited: CreditedInvoice;
++  /** What it was read from: the lines of the invoice, its posted credit notes, the tax rows of all. */
++  lines: readonly RecordRow[];
++  taxes: readonly RecordRow[];
++  notes: readonly RecordRow[];
++}
++
++/** A page of ids in one filter. */
++const IDS = 100;
++
++/**
++ * The invoice the credit note `header` credits, read on `tx` with every value: its tax as it was
++ * posted, and the tax rows of its posted credit notes. Null when there is none. Under the invoice's
++ * lock it stays what it is. For the computation of a credit note only: nothing of it is shown to
++ * somebody `sightOfCredited` does not answer `seen` for.
++ */
++export async function creditedInvoice(
++  tx: TenantReadTx,
++  types: InvoicingTypes,
++  as: Omit<ReadAs, 'policy'>,
++  header: RecordRow,
++): Promise<CreditSource | null> {
++  const { invoice, line, tax } = types;
++  const id = cellsOf(invoice, header).text('credits_id');
++  if (id === null) return null;
++  const store = storeOn(tx, { schema: as.schema, actor: as.actor, policy: systemPolicy() });
++  // By the type of the invoices, never by the target of the field: a tenant may point that elsewhere.
++  const [source] = await store.getMany(invoice.id, [id]);
++  if (source === undefined) return null;
++  const lines = await rowsOf(store, line, id);
++  const taxes = await rowsOf(store, tax, id);
++  const field = (type: RecordTypeDef, column: string) => ({
++    field: columns(type)[column] as string,
++  });
++  const notes = await everyRow(store, invoice, {
++    v: 1,
++    root: {
++      op: 'and',
++      args: [
++        { op: 'eq', left: field(invoice, 'credits_id'), right: { value: id } },
++        { op: 'eq', left: field(invoice, 'status'), right: { value: 'posted' } },
++      ],
++    },
++  });
++  const earlier: RecordRow[] = [];
++  for (let from = 0; from < notes.length; from += IDS) {
++    const right = notes.slice(from, from + IDS).map((note) => ({ value: note.id }));
++    const root = { op: 'in' as const, left: field(tax, 'invoice_id'), right };
++    earlier.push(...(await everyRow(store, tax, { v: 1, root })));
++  }
++
++  const amounts = (row: RecordRow) => {
++    const cells = cellsOf(tax, row);
++    const of = (column: string): number => {
++      const amount = cells.money(column)?.amount;
++      if (amount === undefined) throw new Error(`a posted tax row has no ${column}`);
++      return amount;
++    };
++    return {
++      category: cells.text('category') as TaxCategory,
++      rate: rateText(cells.number('rate')) as string,
++      taxable: of('taxable'),
++      tax: of('tax'),
++      taxableBase: of('taxable_base'),
++      taxBase: of('tax_base'),
++    };
++  };
++  const byCode = new Map<string, CreditedInvoice['lines'][number]>();
++  for (const row of cellsOf(invoice, source).text('status') === 'draft' ? [] : lines) {
++    const cells = cellsOf(line, row);
++    const taxCode = cells.text('posted_tax_code') as string;
++    byCode.set(taxCode, {
++      taxCode,
++      category: cells.text('tax_category') as TaxCategory,
++      rate: rateText(cells.number('tax_rate')) as string,
++    });
++  }
++  // Nothing of a draft is credited: its tax rows have no base amounts yet.
++  const posted = byCode.size > 0;
++  return {
++    header: source,
++    credited: {
++      lines: [...byCode.values()],
++      rows: (posted ? taxes : []).map((row) => {
++        const cells = cellsOf(tax, row);
++        return {
++          ...amounts(row),
++          taxCode: cells.text('tax_code'),
++          exemptionCode: cells.text('exemption_code'),
++          exemptionText: cells.text('exemption_text'),
++        };
++      }),
++      earlier: earlier.map(amounts),
++    },
++    lines,
++    taxes: [...taxes, ...earlier],
++    notes,
++  };
++}
++
++/** What stands against crediting `source` with the credit note `header`, whatever its lines say. */
++function creditIssues(
++  { invoice }: InvoicingTypes,
++  header: RecordRow,
++  source: CreditSource | null,
++  base: string,
++): Issue[] {
++  const own = cellsOf(invoice, header);
++  const at = (path: string, code: string): Issue[] => [{ path, code }];
++  if (own.text('credits_id') === null) return at('credits', 'required');
++  if (source === null) return at('credits', 'credit_mismatch');
++  const from = cellsOf(invoice, source.header);
++  if (from.text('kind') !== 'invoice') return at('credits', 'not_creditable');
++  if (from.text('status') === 'reversed') return at('credits', 'fully_credited');
++  const same =
++    from.text('status') === 'posted' &&
++    ['legal_entity_id', 'customer_id'].every((c) => own.text(c) === from.text(c)) &&
++    (own.text('currency') ?? base) === from.text('currency');
++  if (!same) return at('credits', 'credit_mismatch');
++  // The credited tax rests on these two; a name or an address may be corrected.
++  return ['buyer_country', 'buyer_vat_number'].flatMap((column) => {
++    const typed = own.text(column);
++    return typed === null || typed === from.text(column) ? [] : at(column, 'credit_mismatch');
++  });
++}
++
++/**
++ * Computes a document, a credit note with what it credits; null when `inputOf` has no input. The
++ * draft's figures, the job and the posting compute through here, so they agree. With an issue
++ * between a credit note and its invoice the lines have no tax, and there are no totals.
++ */
++export async function computeDocument(
++  types: InvoicingTypes,
++  header: RecordRow,
++  source: CreditSource | null,
++  base: string,
++  inputOf: (credited: CreditedInvoice | undefined) => InvoiceInput | null,
++): Promise<{ input: InvoiceInput; computed: ComputedInvoice } | null> {
++  const issues = isCredit(types, header) ? creditIssues(types, header, source, base) : [];
++  const input = inputOf(issues.length === 0 ? source?.credited : undefined);
++  if (input === null) return null;
++  const computed = await computeInvoice(input);
++  if (issues.length === 0) return { input, computed };
++  const others = computed.issues.filter(({ path }) => path !== 'credits');
++  return { input, computed: { ...computed, issues: [...issues, ...others] } };
++}
++
++/** True when a policy hides one of `read` of the type, or the type itself. */
++function hides(policy: AccessPolicy, type: RecordTypeDef, read: readonly string[]): boolean {
++  const hidden = hiddenOf(policy, type);
++  const readable = (policy.types[type.id] ?? policy.all)?.read.allow === true;
++  return !readable || read.some((column) => hidden.has(columns(type)[column] ?? ''));
++}
++
++/**
++ * What the caller may see of what a credit rests on: `seen`, every row and every value; `absent`,
++ * no invoice, or one they may not read, which they must not be able to tell apart; `hidden`, the
++ * invoice, but not all of it.
++ */
++export async function sightOfCredited(
++  ctx: InvoicingContext,
++  types: InvoicingTypes,
++  source: CreditSource | null,
++): Promise<'seen' | 'absent' | 'hidden'> {
++  // As the store applies it: a computed field over a hidden one is hidden too.
++  const policy = effectivePolicy(ctx.policy, ctx.schema);
++  const { invoice, line, tax } = types;
++  for (const key of ['invoice', 'line', 'tax'] as const) {
++    if (hides(policy, types[key], READ_OF_CREDIT[key])) return 'hidden';
++  }
++  const shown = async (type: RecordTypeDef, rows: readonly RecordRow[]) => {
++    for (let from = 0; from < rows.length; from += IDS) {
++      const ids = rows.slice(from, from + IDS).map((row) => row.id);
++      if ((await ctx.store.getMany(type.id, ids)).length !== ids.length) return false;
++    }
++    return true;
++  };
++  if (source === null || !(await shown(invoice, [source.header]))) return 'absent';
++  const all =
++    (await shown(invoice, source.notes)) &&
++    (await shown(line, source.lines)) &&
++    (await shown(tax, source.taxes));
++  return all ? 'seen' : 'hidden';
++}
++
+ // ---------- before the change ----------
+ 
+ /** What a posting read of a draft before its change. */
+@@ -182,6 +415,8 @@ export interface PreparedPosting {
+   document: InvoiceDocument;
+   /** The customer's record as the system read it with the document: what `customerOn` answers. */
+   customer: unknown;
++  /** The invoice a credit note credits. */
++  credits: string | null;
+   loaded: LoadedInvoice;
+   settings: InvoicingSettings;
+   exchangeRate: string;
+@@ -216,6 +451,16 @@ async function rateOf(
+   return rate;
+ }
+ 
++/** The rate the credited invoice was posted with, which its credit notes keep. */
++function creditedRate(types: InvoicingTypes, source: CreditSource, sent: string | null): string {
++  if (sent !== null) throw refused('exchangeRate', 'not_needed');
++  const stored = cellsOf(types.invoice, source.header).number('exchange_rate');
++  const written = stored === null ? null : toDecimalString(stored, EXCHANGE_DIGITS);
++  const rate = written === null ? null : storedRate(written);
++  if (rate === null) throw new Error('a posted invoice has no exchange rate');
++  return rate;
++}
++
+ /**
+  * Reads everything a posting needs that takes a connection of its own, and refuses what can be
+  * refused now; it claims and writes nothing. Null for a document that is no draft: the change then
+@@ -229,11 +474,14 @@ export async function preparePosting(
+   deps: VatDeps = {},
+ ): Promise<PreparedPosting | null> {
+   const as = readerAs(ctx);
+-  const read = await readDocument(ctx.db, types, as, input.id, (tx, header) =>
+-    customerOn(tx, types, as, header),
++  const read = await readDocument(ctx.db, types, as, input.id, async (tx, header) =>
++    isCredit(types, header)
++      ? { customer: null, source: await creditedInvoice(tx, types, as, header) }
++      : { customer: await customerOn(tx, types, as, header), source: null },
+   );
+   if (read === null) throw new InvoicingNotFound();
+-  const { beside: customer, ...document } = read;
++  const { beside, ...document } = read;
++  const { customer, source } = beside ?? { customer: null, source: null };
+   const { header, lines } = document;
+   const cells = cellsOf(types.invoice, header);
+   if (cells.text('status') !== 'draft') return null;
+@@ -258,18 +506,26 @@ export async function preparePosting(
+   // Another engine may call a provider, and the change below computes the document once more.
+   if (loaded.input.engine?.name !== 'pack') throw refused('legalEntityId', 'tax_engine_missing');
+   if (loaded.vatIssue !== undefined) throw refused('buyer_vat_number', loaded.vatIssue);
+-  const issues = issuesOf(types, header, loaded, await computeInvoice(loaded.input));
++  const judged = await computeDocument(types, header, source, entity.baseCurrency, (credited) => ({
++    ...loaded.input,
++    ...(credited === undefined ? {} : { credited }),
++  }));
++  const issues = judged === null ? [] : issuesOf(types, header, loaded, judged.computed);
+   if (issues.length > 0) throw new ValidationError(issues);
+   return {
+     document,
+     customer,
++    credits: source?.header.id ?? null,
+     loaded,
+     settings: await invoicingSettingsOf(ctx.db, entity.id),
+-    exchangeRate: await rateOf(ctx, sentRate, {
+-      from: cells.text('currency') ?? entity.baseCurrency,
+-      entity,
+-      day: cells.text('issue_date') as string,
+-    }),
++    exchangeRate:
++      source === null
++        ? await rateOf(ctx, sentRate, {
++            from: cells.text('currency') ?? entity.baseCurrency,
++            entity,
++            day: cells.text('issue_date') as string,
++          })
++        : creditedRate(types, source, sentRate),
+   };
+ }
+ 
+@@ -352,12 +608,40 @@ const onlyEmpty = (
+   );
+ };
+ 
++/**
++ * The operational columns of the invoice `row` after a credit of `total`. It is `reversed` when every
++ * tax row is used up, or when all of its money is credited: with a discount row, partial credits can
++ * reach the total while rows are left whose rest nobody can credit. An invoice of 0 is at its total
++ * from the start, so for it only the first counts.
++ */
++function creditedColumns(
++  types: InvoicingTypes,
++  row: RecordRow,
++  total: number,
++  complete: boolean,
++): Record<string, FieldValue> {
++  const cells = cellsOf(types.invoice, row);
++  const amountOf = (column: string) => cells.money(column)?.amount ?? 0;
++  const currency = cells.text('currency') as string;
++  const was = amountOf('total');
++  const credited = amountOf('credited_amount') + total;
++  const open = openAmount({ total: was, credited, paid: amountOf('paid_amount') });
++  const reversed = complete || (was !== 0 && credited === was);
++  return {
++    credited_amount: { amount: credited, currency },
++    open_amount: { amount: open, currency },
++    // What was owed before any payment, or a credit alone would read as a part payment.
++    payment_state: paymentStateOf(was - credited, open),
++    ...(reversed ? { status: 'reversed' } : {}),
++  };
++}
++
+ /** Posts the locked draft `before`, on `tx` alone. */
+ async function post(
+   tx: TenantWriteTx,
+   ctx: InvoicingContext,
+   types: InvoicingTypes,
+-  { document, customer, loaded, settings, exchangeRate }: PreparedPosting,
++  { document, customer, credits, loaded, settings, exchangeRate }: PreparedPosting,
+   system: SystemCtx,
+   before: RecordRow,
+   now: Date,
+@@ -371,13 +655,21 @@ async function post(
+   const taxesBefore = await childrenOf(types.tax);
+   const entity = await holdEntity(tx, loaded.entity);
+ 
+-  // Held to what was read before: a system read against a system read.
++  // Held to what was read before: a system read against a system read. What a credit note credits is
++  // locked too, so it is read anew, with every credit note posted by now.
++  const note = isCredit(types, before);
++  const source = note ? await creditedInvoice(tx, types, as, before) : null;
+   const same =
++    (source?.header.id ?? null) === credits &&
+     isDeepStrictEqual(linesRead(types.line, lines), linesRead(types.line, document.lines)) &&
+-    isDeepStrictEqual(await customerOn(tx, types, as, before), customer);
+-  const input = same ? loaded.inputFor({ header: before, lines }) : null;
+-  if (input === null) throw stale();
+-  const computed = await computeInvoice(input);
++    (note || isDeepStrictEqual(await customerOn(tx, types, as, before), customer));
++  const judged = same
++    ? await computeDocument(types, before, source, entity.baseCurrency, (credited) =>
++        loaded.inputFor({ header: before, lines, credited }),
++      )
++    : null;
++  if (judged === null) throw stale();
++  const { input, computed } = judged;
+   const issues = issuesOf(types, before, loaded, computed);
+   if (issues.length > 0) throw new ValidationError(issues);
+ 
+@@ -391,9 +683,9 @@ async function post(
+   const issueDate = cellsOf(types.invoice, before).text('issue_date') as string;
+   await assertPeriodOpen(tx, entity.id, 'sales', issueDate, 'issue_date');
+   const { customer: buyer } = loaded;
+-  // Asked of the terms only when the draft names no day itself.
++  // Asked of the terms only when the draft names no day itself. Nobody pays a credit note.
+   const due =
+-    cellsOf(types.invoice, before).text('due_date') === null
++    !note && cellsOf(types.invoice, before).text('due_date') === null
+       ? dueOn(issueDate, buyer.termsDays ?? settings.paymentTermsDays)
+       : null;
+ 
+@@ -447,7 +739,23 @@ async function post(
+   );
+   await fault?.(tx);
+ 
+-  const open = openAmount({ total, credited: 0, paid: 0 });
++  // A credit note settles on its invoice: counted open here too, the money would stand twice.
++  const open = note ? 0 : openAmount({ total, credited: 0, paid: 0 });
++  const buyerFields =
++    source === null
++      ? {
++          buyer_name: buyer.name,
++          buyer_vat_number: input.buyer.vatNumber,
++          buyer_country: input.buyer.country,
++          buyer_registration_number: buyer.registrationNumber,
++          buyer_peppol_id: buyer.peppolId,
++          buyer_address: buyer.address,
++          buyer_email: buyer.email,
++        }
++      : // As issued, never as the customer is today: the credited tax was that buyer's.
++        Object.fromEntries(
++          BUYER.map((column) => [column, cellsOf(types.invoice, source.header).text(column)]),
++        );
+   const header = {
+     status: 'posted',
+     posted_at: now.toISOString(),
+@@ -474,13 +782,7 @@ async function post(
+     ...onlyEmpty(types.invoice, before, {
+       currency,
+       due_date: due,
+-      buyer_name: buyer.name,
+-      buyer_vat_number: input.buyer.vatNumber,
+-      buyer_country: input.buyer.country,
+-      buyer_registration_number: buyer.registrationNumber,
+-      buyer_peppol_id: buyer.peppolId,
+-      buyer_address: buyer.address,
+-      buyer_email: buyer.email,
++      ...buyerFields,
+     }),
+   };
+   const after = await writeSystemColumns(
+@@ -490,6 +792,20 @@ async function post(
+     { ...valuesByField(types.invoice, header), [numberField]: number },
+     { fillEmpty: true },
+   );
++  const reduced =
++    source === null
++      ? []
++      : [
++          await writeSystemColumns(
++            system,
++            types.invoice.id,
++            source.header.id,
++            valuesByField(
++              types.invoice,
++              creditedColumns(types, source.header, total, computed.complete === true),
++            ),
++          ),
++        ];
+   const { invoice } = types;
+   const kind = cellsOf(invoice, before).text('kind') ?? 'invoice';
+   return {
+@@ -499,6 +815,7 @@ async function post(
+       ...rowEvents(lines, written),
+       ...rowEvents(taxesBefore, taxesAfter),
+       ...rowEvents([before], [after]),
++      ...rowEvents(source === null ? [] : [source.header], reduced),
+       {
+         topic: 'invoicing.document.posted',
+         payload: { typeId: invoice.id, id, kind, legalEntityId: entity.id },
+@@ -530,7 +847,13 @@ export async function writePosting(
+       const schema = await publishedSchemaIn(tx);
+       if (!isDeepStrictEqual(invoicingTypes(schema), types)) throw stale();
+       const system: SystemCtx = { tx, schema, actor: ctx.actor };
+-      const before = await lockDocument(system, types.invoice.id, input.id);
++      // Both documents before any line or write, in the order everybody locks several documents in.
++      const locked = new Map<string, Awaited<ReturnType<typeof lockDocument>>>();
++      const credits = prepared?.credits ?? null;
++      for (const one of [input.id, ...(credits === null ? [] : [credits])].sort()) {
++        locked.set(one, await lockDocument(system, types.invoice.id, one));
++      }
++      const before = locked.get(input.id) ?? null;
+       if (before === null) throw new InvoicingNotFound();
+       const { status, ...row } = before;
+       if (status !== 'draft') throw refused('id', 'not_draft');
+@@ -573,21 +896,24 @@ async function forPoster(
+   if (!(error instanceof ValidationError)) return error;
+   // As the store applies it: a computed field over a hidden one is hidden too.
+   const policy = effectivePolicy(ctx.policy, ctx.schema);
+-  const hides = (type: RecordTypeDef, read: readonly string[]) => {
+-    const hidden = hiddenOf(policy, type);
+-    return read.some((column) => hidden.has(columns(type)[column] ?? ''));
+-  };
+-  const lineRule = policy.types[types.line.id] ?? policy.all;
+   const beside = error.issues.every(isBeside);
+   let masked =
+-    !beside &&
+-    (hides(types.invoice, READ.invoice) ||
+-      hides(types.line, READ.line) ||
+-      lineRule?.read.allow !== true);
++    !beside && (hides(policy, types.invoice, READ.invoice) || hides(policy, types.line, READ.line));
+   if (!beside && !masked) {
+-    const document = await readDocument(ctx.db, types, readerAs(ctx), id);
++    const as = readerAs(ctx);
++    const document = await readDocument(ctx.db, types, as, id, async (tx, header) =>
++      isCredit(types, header) ? { source: await creditedInvoice(tx, types, as, header) } : null,
++    );
+     const seen = new Set((await rowsOf(ctx.store, types.line, id)).map((row) => row.id));
+     masked = document?.lines.some((row) => !seen.has(row.id)) === true;
++    if (!masked && document?.beside != null) {
++      const { source } = document.beside;
++      const named = cellsOf(types.invoice, document.header).text('credits_id') !== null;
++      const sight = named ? await sightOfCredited(ctx, types, source) : 'seen';
++      // The one refusal of an invoice that is not there: nothing else may tell the two apart.
++      if (sight === 'absent') return refused('credits', 'credit_mismatch');
++      masked = sight === 'hidden';
++    }
+   }
+   if (masked) return refused('id', 'hidden_field');
+   // A refusal of the system's write names its field even when the poster may not see it.
+@@ -649,3 +975,123 @@ export async function postInvoice(
+   }
+   return shown();
+ }
++
++// ---------- the draft of a credit note ----------
++
++/** What a credit note takes over: of the invoice's header, and of each line. */
++const COPIED = {
++  invoice: ['legal_entity_id', 'customer_id', 'currency', ...BUYER],
++  line: [
++    'position',
++    'product_id',
++    'description',
++    'quantity',
++    'unit',
++    'unit_price',
++    'discount_percent',
++    'supply',
++    // Only a template that has the field on the lines: without it nothing is copied.
++    'service_place',
++  ],
++} as const;
++
++/** Whether the caller may see every value a credit note takes over, and what decides that it may. */
++export function seesCopied(ctx: InvoicingContext, types: InvoicingTypes): boolean {
++  const policy = effectivePolicy(ctx.policy, ctx.schema);
++  return (
++    !hides(policy, types.invoice, ['kind', 'status', ...COPIED.invoice]) &&
++    !hides(policy, types.line, ['invoice_id', 'posted_tax_code', ...COPIED.line])
++  );
++}
++
++export interface CreditDraft {
++  source: RecordRow;
++  id: string;
++  events: OutboxEvent[];
++}
++
++/**
++ * Makes the draft of a credit note of the posted invoice `id`, on `tx` alone, with all its lines; or
++ * refuses. The caller's rules hold on the invoice (`post`) and on the rows as they were written
++ * (`create`), as the store's own `create` asks them; what they may not see is never left out in
++ * silence.
++ */
++export async function createCreditDraft(
++  tx: TenantWriteTx,
++  ctx: InvoicingContext,
++  id: string,
++  now: Date,
++): Promise<CreditDraft> {
++  const schema = await publishedSchemaIn(tx);
++  const types = requireInvoicingTypes(ctx.schema);
++  if (!isDeepStrictEqual(invoicingTypes(schema), types)) throw stale();
++  const { invoice, line } = types;
++  const system: SystemCtx = { tx, schema, actor: ctx.actor };
++  const locked = await lockDocument(system, invoice.id, id);
++  if (locked === null) throw new InvoicingNotFound();
++  const own = storeOn(tx, { schema, policy: ctx.policy, actor: ctx.actor });
++  if (!(await own.allows(invoice.id, 'post', id))) throw new ForbiddenError();
++  const { status, ...source } = locked;
++  const cells = cellsOf(invoice, source);
++  if (status === 'draft') throw refused('id', 'not_posted');
++  if (cells.text('kind') !== 'invoice') throw refused('id', 'not_creditable');
++  if (status === 'reversed') throw refused('id', 'fully_credited');
++
++  const invoiceField = columns(line).invoice_id as string;
++  const lines = await readChildren(system, line.id, invoiceField, id);
++  if ((await rowsOf(own, line, id)).length !== lines.length) throw new ForbiddenError();
++  const entity = await entityIn(tx, cells.text('legal_entity_id') as string);
++  if (entity === null) throw stale();
++  const taken = (type: RecordTypeDef, row: RecordRow, copied: readonly string[]) => {
++    const ids = columns(type);
++    return Object.fromEntries(
++      copied.flatMap((column) => {
++        const field = ids[column] as string;
++        const value = row.values[field];
++        return value === undefined ? [] : [[field, value]];
++      }),
++    );
++  };
++  const [made] = await insertSystemRows(system, invoice.id, [
++    {
++      values: {
++        ...taken(invoice, source, COPIED.invoice),
++        ...valuesByField(invoice, {
++          kind: 'credit_note',
++          credits_id: id,
++          issue_date: localDay(now, entity.timeZone),
++        }),
++      },
++    },
++  ]);
++  if (made === undefined) throw new Error('the credit note was not made');
++  const copies = await insertSystemRows(
++    system,
++    line.id,
++    lines.map((row) => ({
++      values: {
++        ...taken(line, row, COPIED.line),
++        ...valuesByField(line, {
++          invoice_id: made,
++          // The code the rules decided: it names one tax of the invoice, the chosen one may name two.
++          tax_code: cellsOf(line, row).text('posted_tax_code'),
++        }),
++      },
++    })),
++  );
++  if (
++    !(await own.allows(invoice.id, 'create', made)) ||
++    (await rowsOf(own, line, made, 'create')).length !== copies.length
++  ) {
++    throw new ForbiddenError();
++  }
++  const created = (typeId: string) => (row: string) => ({
++    topic: 'record.created',
++    payload: { typeId, id: row, version: 1 },
++  });
++  return {
++    source,
++    id: made,
++    events: [created(invoice.id)(made), ...copies.map(created(line.id))],
++  };
++}
+diff --git a/packages/server/src/invoicing/recalc.ts b/packages/server/src/invoicing/recalc.ts
+index e8d0efa1e..8fb38774e 100644
+--- a/packages/server/src/invoicing/recalc.ts
++++ b/packages/server/src/invoicing/recalc.ts
+@@ -33,10 +33,11 @@ import {
+ import type { VatDeps } from '../finance/vat.ts';
+ import { publishedSchemaIn } from '../packs/index.ts';
+ import { defaultSchemaOf } from '../usage-sweep.ts';
+-import { type ComputedInvoice, computeInvoice, MAX_LINES } from './compute.ts';
++import { type ComputedInvoice, MAX_LINES } from './compute.ts';
+ import { columns, type InvoicingTypes, invoicingTypes } from './context.ts';
+ import { recordDetail, rowEvents } from './events.ts';
+ import { cellsOf, type LoadedInvoice, loadInvoiceContext } from './load.ts';
++import { computeDocument, creditedInvoice } from './post.ts';
+ import {
+   countLines,
+   holds,
+@@ -228,9 +229,14 @@ async function write(
+     if (basis === null) throw new Moved();
+     if ('loaded' in basis) {
+       const { loaded } = basis;
+-      const input = loaded.inputFor({ header: before, lines });
+-      if (input === null) throw new Moved();
+-      figures = figuresOf({ types, loaded, computed: await computeInvoice(input) }, lines);
++      // What a credit note credits is read here: its posted credit notes may be more by now.
++      const source = await creditedInvoice(tx, types, { schema, actor }, before);
++      const { baseCurrency } = loaded.entity;
++      const answer = await computeDocument(types, before, source, baseCurrency, (credited) =>
++        loaded.inputFor({ header: before, lines, credited }),
++      );
++      if (answer === null) throw new Moved();
++      figures = figuresOf({ types, loaded, computed: answer.computed }, lines);
+     } else if (basis.refusedAt !== before.version) {
+       throw new Moved();
+     }
+diff --git a/packages/server/src/invoicing/rows.ts b/packages/server/src/invoicing/rows.ts
+index 0a8dbd0d8..4570ffc23 100644
+--- a/packages/server/src/invoicing/rows.ts
++++ b/packages/server/src/invoicing/rows.ts
+@@ -31,6 +31,8 @@ export async function rowsOf(
+   store: Pick<RecordStore, 'list'>,
+   type: RecordTypeDef,
+   id: string,
++  /** Only the rows on which this action of the store's policy holds too. */
++  action?: string,
+ ): Promise<RecordRow[]> {
+   const rows: RecordRow[] = [];
+   let cursor: string | null = null;
+@@ -40,6 +42,7 @@ export async function rowsOf(
+       typeId: type.id,
+       filter: ofInvoice(type, id),
+       limit,
++      ...(action === undefined ? {} : { action }),
+       ...(cursor === null ? {} : { cursor }),
+     });
+     rows.push(...page.rows);
+@@ -48,6 +51,28 @@ export async function rowsOf(
+   return rows;
+ }
+ 
++/** Every row of `type` that `filter` takes, however many. */
++export async function everyRow(
++  store: Pick<RecordStore, 'list'>,
++  type: RecordTypeDef,
++  filter: Expr,
++): Promise<RecordRow[]> {
++  const rows: RecordRow[] = [];
++  let cursor: string | null = null;
++  do {
++    const next: string | null = cursor;
++    const page = await store.list({
++      typeId: type.id,
++      filter,
++      limit: PAGE,
++      ...(next === null ? {} : { cursor: next }),
++    });
++    rows.push(...page.rows);
++    cursor = page.nextCursor;
++  } while (cursor !== null);
++  return rows;
++}
++
+ const ofInvoice = (type: RecordTypeDef, id: string): Expr => ({
+   v: 1,
+   root: { op: 'eq', left: { field: columns(type).invoice_id as string }, right: { value: id } },
+@@ -60,7 +85,7 @@ export interface ReadAs {
+ }
+ 
+ /** A store whose reads all run on `tx`: no connection of their own. It cannot write. */
+-const storeOn = (tx: TenantReadTx, as: ReadAs): RecordStore =>
++export const storeOn = (tx: TenantReadTx, as: ReadAs): RecordStore =>
+   createRecordStore({ ...as, db: { tenantId: tx.tenantId, read: (fn) => fn(tx) } });
+ 
+ export interface InvoiceDocument {
+@@ -186,7 +211,7 @@ export function taxRow(
+ }
+ 
+ /** The most digits after the point an exchange rate is stored with. */
+-const EXCHANGE_DIGITS = 12;
++export const EXCHANGE_DIGITS = 12;
+ 
+ /**
+  * An exchange rate as it will be read back: the field on `exchange_rate` holds a number, so a rate of
+diff --git a/packages/server/src/procedures/invoicing.ts b/packages/server/src/procedures/invoicing.ts
+index cb11128a7..1fea6202c 100644
+--- a/packages/server/src/procedures/invoicing.ts
++++ b/packages/server/src/procedures/invoicing.ts
+@@ -6,6 +6,7 @@
+ import type { schemas } from '@erp/api-contract';
+ import { type CalculatedInvoice, calculateInvoice } from '../invoicing/calculate.ts';
+ import type { InvoicingContext } from '../invoicing/context.ts';
++import { creditInvoice } from '../invoicing/credit.ts';
+ import { InvoicingConflict, InvoicingNotFound } from '../invoicing/errors.ts';
+ import { postInvoice } from '../invoicing/post.ts';
+ import {
+@@ -76,6 +77,9 @@ export const invoicing = {
+     post: impl.invoicing.documents.post.handler(({ input, context, errors }) =>
+       mapped(errors, () => postInvoice(memberContext(context), input)),
+     ),
++    credit: impl.invoicing.documents.credit.handler(({ input, context, errors }) =>
++      mapped(errors, () => creditInvoice(memberContext(context), input)),
++    ),
+   },
+ 
+   settings: {
+diff --git a/packages/server/test/invoicing/credit.test.ts b/packages/server/test/invoicing/credit.test.ts
+new file mode 100644
+index 000000000..b3531ee5c
+--- /dev/null
++++ b/packages/server/test/invoicing/credit.test.ts
+@@ -0,0 +1,1046 @@
++// Credit notes (step T15IS09; design part 15, 4.6; Q15.66): the draft made of a posted invoice, what
++// posting it says and costs the invoice, sums to the last cent in both currencies, who may do and
++// learn what, and credits at the same time as other work. Every posting goes through `post` of
++// `support.ts`, which checks that the base amounts balance (KI2).
++import type { ConfigObject } from '@erp/config';
++import { createRegistry, PACKS } from '@erp/country-packs';
++import { commitChange, type JsonObject } from '@erp/db';
++import { newId } from '@erp/db/id';
++import type { RoleDef } from '@erp/permissions';
++import type { ValuesPatch } from '@erp/records';
++import { afterEach, beforeAll, describe, expect, it } from 'vitest';
++import { inTenant } from '../../../db/test/contract/support.ts';
++import { lockPeriod } from '../../src/finance/periods.ts';
++import { createRegistration } from '../../src/finance/registrations.ts';
++import { checkVatNumber } from '../../src/finance/vat.ts';
++import { type CalculatedInvoice, calculateInvoice } from '../../src/invoicing/calculate.ts';
++import type { InvoicingContext } from '../../src/invoicing/context.ts';
++import { creditInvoice } from '../../src/invoicing/credit.ts';
++import { usePostingFaultForTests } from '../../src/invoicing/post.ts';
++import { recalcInvoices } from '../../src/invoicing/recalc.ts';
++import { applyPack, usePackRegistryForTests } from '../../src/packs/index.ts';
++import { testApp } from '../../src/testing.ts';
++import { useXa } from '../packs/support.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { objectOf } from '../procedures/support.ts';
++import {
++  adminWithout,
++  type DocumentMaker,
++  documentMaker,
++  errorOf,
++  expectEventPerVersion,
++  fieldId,
++  type InvoicingWorkspace,
++  ISSUED,
++  invoicingWorkspace,
++  memberOf,
++  type PostOutcome,
++  post,
++  refusal,
++  SEK,
++  type Stored,
++  sql,
++  storedInvoice,
++  storedRows,
++  TYPES,
++  templateRole,
++  vies,
++} from './support.ts';
++
++let w: InvoicingWorkspace;
++let admin: InvoicingContext;
++let to: DocumentMaker;
++let tenantId = '';
++/** The Swedish company of tests that do not look at its numbers. */
++let seller = '';
++
++beforeAll(async () => {
++  w = await invoicingWorkspace();
++  tenantId = w.ws.tenantId;
++  admin = await memberOf(w, templateRole('admin'));
++  to = documentMaker(w, admin);
++  seller = await to.sweden();
++}, 120_000);
++afterEach(() => {
++  usePackRegistryForTests(null);
++  usePostingFaultForTests(null);
++});
++
++const EUR = (amount: number) => ({ amount, currency: 'EUR' });
++const invoice = (id: string) => storedInvoice(tenantId, id);
++const linesOf = (id: string) => storedRows(tenantId, 'rt_invoice_line', id);
++const taxesOf = (id: string) => storedRows(tenantId, 'rt_invoice_tax', id);
++const issue = (path: string, code: string) => [{ path, code }];
++
++/** A posting that must succeed; answers the stored header. */
++async function posted(
++  id: string,
++  over: Partial<Parameters<typeof post>[1]> = {},
++  deps?: Parameters<typeof post>[2],
++  client: InvoicingContext = admin,
++): Promise<Stored> {
++  const outcome = await post(client, { id, ...over }, deps);
++  expect(outcome.refused).toBeNull();
++  return invoice(id);
++}
++/** A posted invoice with these lines. */
++async function sale(
++  header: ValuesPatch = {},
++  lines?: ValuesPatch[],
++  over?: Parameters<typeof posted>[1],
++  deps?: Parameters<typeof posted>[2],
++): Promise<string> {
++  const { id } = await to.draft({ legal_entity: seller, buyer_name: 'Kim Berg', ...header }, lines);
++  await posted(id, over, deps);
++  return id;
++}
++const credit = async (id: string, client: InvoicingContext = admin, commandId = newId()) =>
++  (await creditInvoice(client, { id, commandId })).id;
++const creditRefused = async (id: string, client?: InvoicingContext, commandId?: string) =>
++  refusal(await errorOf(() => credit(id, client, commandId)));
++
++/** The draft of a credit note of `id` whose lines are as `keep` says: null takes the line away. */
++async function part(id: string, keep: (ValuesPatch | null)[]): Promise<string> {
++  const note = await credit(id);
++  const lines = await linesOf(note);
++  expect(lines).toHaveLength(keep.length);
++  for (const [i, values] of keep.entries()) {
++    const line = (lines[i] as Stored).id;
++    if (values === null) await to.remove('line', line);
++    else if (Object.keys(values).length > 0) await to.change('line', line, values);
++  }
++  return note;
++}
++/** The credit note posted, or what refused it: then nothing of it, or of its invoice, changed. */
++async function refusedPost(
++  id: string,
++  source: string,
++  client: InvoicingContext = admin,
++  over: Partial<Parameters<typeof post>[1]> = {},
++): Promise<unknown> {
++  const all = async () => [
++    await invoice(id),
++    await linesOf(id),
++    await taxesOf(id),
++    await invoice(source),
++    await sql(
++      tenantId,
++      `select (select coalesce(sum(next_value), 0) from tenant.record_counter_scopes)::text as n,
++              (select count(*) from tenant.record_versions)::int as v,
++              (select count(*) from tenant.command_log)::int as c`,
++    ),
++  ];
++  const before = await all();
++  const { refused, row } = await post(client, { id, ...over });
++  expect(row).toBeNull();
++  expect(await all()).toEqual(before);
++  return refused;
++}
++
++const SUMS = [
++  'net_total',
++  'tax_total',
++  'total',
++  'net_total_base',
++  'tax_total_base',
++  'total_base',
++] as const;
++const sumsOf = (row: Stored) => SUMS.map((column) => Number(row[column]));
++/** The credit notes together are the invoice, in both currencies and in every tax row. */
++async function expectSettled(id: string, notes: string[]): Promise<void> {
++  const headers = await Promise.all(notes.map(invoice));
++  const total = SUMS.map((column) => headers.reduce((sum, row) => sum + Number(row[column]), 0));
++  const source = await invoice(id);
++  expect(total).toEqual(sumsOf(source));
++  expect(source).toMatchObject({
++    status: 'reversed',
++    credited_amount: source.total,
++    open_amount: 0 - Number(source.paid_amount),
++    payment_state: 'paid',
++  });
++  const rows = (await Promise.all(notes.map(taxesOf))).flat();
++  for (const row of await taxesOf(id)) {
++    const own = rows.filter((r) => r.category === row.category && r.rate === row.rate);
++    for (const column of ['taxable', 'tax', 'taxable_base', 'tax_base']) {
++      const sum = own.reduce((so, r) => so + Number(r[column]), 0);
++      expect(sum, `${row.category} ${row.rate} ${column}`).toBe(Number(row[column]));
++    }
++  }
++}
++
++/** The job on the invoice `id` as it stands. */
++async function job(id: string): Promise<void> {
++  const { version } = await invoice(id);
++  const event = {
++    id: newId(),
++    topic: 'record.updated',
++    payload: { typeId: TYPES.invoice, id, version } as JsonObject,
++    createdAt: new Date(),
++  };
++  await recalcInvoices(
++    {
++      job: 'invoicing.recalc',
++      tenantId,
++      attempt: 1,
++      lastAttempt: false,
++      signal: new AbortController().signal,
++      db: w.ws.db,
++      actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
++      event,
++      idempotencyKey: `invoicing.recalc:${event.id}`,
++      commit: (change) => commitChange(w.ws.db, change),
++    },
++    { adapter: null },
++  );
++}
++const calculated = (id: string, client = admin): Promise<CalculatedInvoice> =>
++  calculateInvoice(client, id, { adapter: null });
++/** The figures of a stored document as `calculate` answers them. */
++async function storedFigures(id: string) {
++  const header = await invoice(id);
++  return {
++    totals: [header.net_total, header.tax_total, header.total],
++    lines: (await linesOf(id)).map((l) => [l.net_amount, l.tax_category, l.tax_rate]),
++    rows: (await taxesOf(id)).map((t) => [
++      t.category,
++      t.rate,
++      t.taxable,
++      t.tax,
++      t.exemption_code,
++      t.exemption_text,
++    ]),
++  };
++}
++/** Posts the credit note once the draft's figures, the job and the posting agreed about it. */
++async function agreed(id: string): Promise<Stored> {
++  const said = await calculated(id);
++  expect(said.issues).toEqual([]);
++  await job(id);
++  const kept = await storedFigures(id);
++  const header = await posted(id, {}, { adapter: vies('unavailable') });
++  expect(await storedFigures(id)).toEqual(kept);
++  expect(kept).toEqual({
++    totals: [said.netTotal, said.taxTotal, said.total],
++    lines: said.lines.map((l) => [l.net, l.category, Number(l.rate)]),
++    rows: said.breakdown
++      .map((t) => [t.category, Number(t.rate), t.taxable, t.tax, t.exemptionCode, t.exemptionText])
++      .sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1) || Number(a[1]) - Number(b[1])),
++  });
++  return header;
++}
++/** The payment a later step books: written as the system writes it. */
++const pay = (id: string, amount: number) =>
++  inTenant(
++    'admin',
++    'tenant',
++    tenantId,
++    async (c) => {
++      await c.query(`select set_config('erp.document_write', 'on', true)`);
++      await c.query(
++        `update tenant.rt_invoice
++            set paid_amount = $2, open_amount = total - credited_amount - $2::bigint,
++                payment_state = case when total = $2::bigint then 'paid' else 'partial' end
++          where id = $1::uuid`,
++        [id, amount],
++      );
++    },
++    true,
++  );
++
++// ---------- the draft ----------
++
++describe('the draft of a credit note', () => {
++  it('takes over the buyer, the currency and every line with the code it was posted with', async () => {
++    const customer = await to.company({ country: 'SE', name: 'Köpare AB', payment_terms_days: 10 });
++    const product = await to.product({ tax_code: 'S12', kind: 'goods' });
++    const id = await sale({ customer, buyer_name: null, buyer_reference: 'PO 7' }, [
++      { quantity: 3, unit_price: SEK(333), discount_percent: 10, unit: 'HUR', supply: 'services' },
++      { product, supply: 'goods', description: 'Thing', quantity: 2 },
++    ]);
++    const before = await invoice(id);
++    const note = await credit(id);
++    expect(await invoice(note)).toMatchObject({
++      kind: 'credit_note',
++      status: 'draft',
++      credits_id: id,
++      number: null,
++      customer_id: customer,
++      legal_entity_id: seller,
++      currency: 'SEK',
++      buyer_name: 'Köpare AB',
++      buyer_country: 'SE',
++      buyer_reference: 'PO 7',
++      issue_date: new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' }),
++      due_date: null,
++      version: 1,
++      created_by: w.ws.members.admin.userId,
++    });
++    const taken = (rows: Stored[]) =>
++      rows.map((l) => [
++        l.position,
++        l.product_id,
++        l.description,
++        l.quantity,
++        l.unit,
++        l.unit_price,
++        l.discount_percent,
++        l.supply,
++        l.posted_tax_code ?? l.tax_code,
++      ]);
++    const lines = await linesOf(note);
++    expect(taken(lines)).toEqual(taken(await linesOf(id)));
++    expect(lines.map((l) => [l.tax_code, l.posted_tax_code, l.net_amount])).toEqual([
++      ['S25', null, null],
++      ['S12', null, null],
++    ]);
++    // Nothing of the invoice changed, and each row that was made is told of once.
++    expect(await invoice(id)).toEqual(before);
++    await expectEventPerVersion(tenantId, note);
++    const [row] = await sql<{ detail: JsonObject; actor: string }>(
++      tenantId,
++      `select detail, actor_user_id::text as actor
++         from (select * from tenant.audit_log union all select * from tenant.audit_log_v2) a
++        where object_id = $1 and action = 'invoicing.document.credit'`,
++      [id],
++    );
++    expect(row).toEqual({
++      actor: w.ws.members.admin.userId,
++      detail: { typeId: TYPES.invoice, version: before.version, changes: {}, creditNoteId: note },
++    });
++  });
++
++  it('takes over the place of a service, where the workspace has the field', async () => {
++    const supply = objectOf('field', 'supply', TYPES.line);
++    const place = {
++      ...supply,
++      id: newId(),
++      key: 'service_place',
++      body: {
++        ...supply.body,
++        name: { en: 'Place of service' },
++        order: 990,
++        options: ['supplier', 'customer'].map((id) => ({ id, label: { en: id } })),
++        defaultValue: { formula: '"supplier"' },
++        column: 'service_place',
++      },
++    };
++    const own = await invoicingWorkspace([place]);
++    const member = await memberOf(own, templateRole('admin'));
++    const make = documentMaker(own, member);
++    const { id } = await make.draft({ legal_entity: await make.sweden(), buyer_name: 'Kim' }, [
++      { description: 'here', position: 1 },
++      { description: 'there', position: 2 },
++    ]);
++    await sql(
++      own.ws.tenantId,
++      `update tenant.rt_invoice_line set service_place = 'customer'
++        where invoice_id = $1::uuid and description = 'there'`,
++      [id],
++      true,
++    );
++    expect((await post(member, { id })).refused).toBeNull();
++    const rows = await storedRows(own.ws.tenantId, 'rt_invoice_line', await credit(id, member));
++    expect(rows.map((l) => [l.description, l.service_place])).toEqual([
++      ['here', 'supplier'],
++      ['there', 'customer'],
++    ]);
++  }, 30_000);
++
++  it('is refused for a draft, a credit note, and an invoice that is not there', async () => {
++    const { id } = await to.draft({ legal_entity: seller, buyer_name: 'Kim' });
++    expect(await creditRefused(id)).toEqual(issue('id', 'not_posted'));
++    const source = await sale();
++    const note = await credit(source);
++    expect(await creditRefused(note)).toEqual(issue('id', 'not_posted'));
++    await posted(note);
++    expect(await creditRefused(note)).toEqual(issue('id', 'not_creditable'));
++    expect(await creditRefused(source)).toEqual(issue('id', 'fully_credited'));
++    for (const unknown of [newId(), 'no id'])
++      expect(await creditRefused(unknown)).toBe('NOT_FOUND');
++    expect(await creditRefused(await sale(), admin, 'x')).toEqual(
++      issue('commandId', 'invalid_format'),
++    );
++  });
++
++  it('ten repeats at once make one, and a repeat answers it after the full credit too', async () => {
++    const id = await sale();
++    const commandId = newId();
++    const all = await Promise.all(Array.from({ length: 10 }, () => credit(id, admin, commandId)));
++    expect(new Set(all).size).toBe(1);
++    const notes = await sql(
++      tenantId,
++      'select id from tenant.rt_invoice where credits_id = $1::uuid',
++      [id],
++    );
++    expect(notes).toEqual([{ id: all[0] }]);
++    await posted(all[0] as string);
++    expect(await credit(id, admin, commandId)).toBe(all[0]);
++    expect(await creditRefused(id)).toEqual(issue('id', 'fully_credited'));
++    expect(await creditRefused(await sale(), admin, commandId)).toEqual(
++      issue('commandId', 'key_reused'),
++    );
++  });
++});
++
++// ---------- rights ----------
++
++/** The template's admin with one part of its rule on a type changed. */
++function adminRule(type: 'invoice' | 'line', patch: Record<string, unknown>): RoleDef {
++  const role = structuredClone(templateRole('admin'));
++  role.rules[TYPES[type]] = { ...role.rules[TYPES[type]], ...patch } as RoleDef['rules'][string];
++  return role;
++}
++const only = (type: 'invoice' | 'line', key: string, value: string | number | null) => ({
++  allow: true,
++  when: { v: 1, root: { op: 'eq', left: { field: fieldId(type, key) }, right: { value } } },
++});
++const count = async (table: string) =>
++  (await sql<{ n: number }>(tenantId, `select count(*)::int as n from tenant.${table}`))[0]?.n;
++
++describe('who may make a credit note', () => {
++  it('only who may post the invoice, create both types and see all that is copied', async () => {
++    const id = await sale({}, [{}, { quantity: 2 }]);
++    const before = [await count('rt_invoice'), await count('rt_invoice_line')];
++    for (const [name, role] of [
++      ['sales', templateRole('sales')],
++      ['viewer', templateRole('viewer')],
++      ['no create', adminRule('invoice', { create: { allow: false } })],
++      ['no create of lines', adminRule('line', { create: { allow: false } })],
++      [
++        'a create rule the copy does not meet',
++        adminRule('invoice', { create: only('invoice', 'kind', 'invoice') }),
++      ],
++      [
++        'one of its lines does not meet',
++        adminRule('line', { create: only('line', 'quantity', 2) }),
++      ],
++      [
++        'a post rule it does not meet',
++        adminRule('invoice', { actions: { post: only('invoice', 'status', 'draft') } }),
++      ],
++      ['a hidden unit price', adminWithout({ line: ['unit_price'] })],
++      ['a hidden code', adminWithout({ line: ['posted_tax_code'] })],
++      ['a hidden buyer', adminWithout({ invoice: ['buyer_email'] })],
++      ['a line left out', adminRule('line', { read: only('line', 'quantity', 2) })],
++    ] as const) {
++      expect(await creditRefused(id, await memberOf(w, role)), name).toBe('FORBIDDEN');
++    }
++    const blind = await memberOf(w, adminWithout({}, { invoice: null }));
++    expect(await creditRefused(id, blind)).toBe('NOT_FOUND');
++    expect([await count('rt_invoice'), await count('rt_invoice_line')]).toEqual(before);
++    // A condition the copies meet lets them through, and so does a hidden field that is not copied.
++    const meets = adminRule('invoice', { create: only('invoice', 'kind', 'credit_note') });
++    await credit(id, await memberOf(w, meets));
++    await credit(id, await memberOf(w, adminWithout({ invoice: ['note', 'due_date'] })));
++    await credit(id, await memberOf(w, templateRole('finance')));
++  });
++});
++
++// ---------- the invoice after a credit ----------
++
++describe('a posted credit note', () => {
++  it('of the whole invoice reverses it', async () => {
++    const own = await to.sweden();
++    const id = await sale({ legal_entity: own }, [
++      { quantity: 3, unit_price: SEK(333) },
++      { tax_code: 'S12' },
++    ]);
++    const before = [await invoice(id), await linesOf(id), await taxesOf(id)] as const;
++    const note = await credit(id);
++    const header = await posted(note);
++    expect(header).toMatchObject({
++      status: 'posted',
++      kind: 'credit_note',
++      total: before[0].total,
++      open_amount: 0,
++      payment_state: 'paid',
++      paid_amount: 0,
++      credited_amount: 0,
++      due_date: null,
++      buyer_name: 'Kim Berg',
++    });
++    // One number series, one document posted.
++    const digits = (row: Stored) => Number(String(row.number).slice(-6));
++    expect([digits(before[0]), digits(header)]).toEqual([1, 2]);
++    await expectSettled(id, [note]);
++    // The columns of the open amount alone changed.
++    const after = await invoice(id);
++    const changed = Object.keys(after).filter(
++      (key) => JSON.stringify(after[key]) !== JSON.stringify(before[0][key]),
++    );
++    expect(changed.sort()).toEqual(
++      ['credited_amount', 'open_amount', 'payment_state', 'status', 'updated_at', 'version'].sort(),
++    );
++    expect(after.version).toBe(before[0].version + 1);
++    expect([await linesOf(id), await taxesOf(id)]).toEqual([before[1], before[2]]);
++    await expectEventPerVersion(tenantId, id);
++    await expectEventPerVersion(tenantId, note);
++    const events = await sql(
++      tenantId,
++      `select payload from (select topic, payload from tenant.outbox
++         union all select topic, payload from tenant.outbox_v2) o
++        where topic = 'invoicing.document.posted' and payload ->> 'id' = any ($1)`,
++      [[note, id]],
++    );
++    expect(events.map((e) => (e.payload as JsonObject).kind).sort()).toEqual([
++      'credit_note',
++      'invoice',
++    ]);
++  });
++
++  it('of a part leaves the rest open, and the last one takes what remains', async () => {
++    const id = await sale({}, [{ quantity: 3, unit_price: SEK(333) }]);
++    const total = Number((await invoice(id)).total);
++    const notes: string[] = [];
++    for (const quantity of [1, 1]) {
++      const note = await part(id, [{ quantity }]);
++      await posted(note);
++      notes.push(note);
++      const { credited_amount, open_amount, payment_state, status } = await invoice(id);
++      expect(Number(credited_amount) + Number(open_amount)).toBe(total);
++      expect([payment_state, status]).toEqual(['open', 'posted']);
++    }
++    // One cent too much: the row has 3.33 left.
++    const more = await part(id, [{ quantity: 1, unit_price: SEK(334) }]);
++    const [line] = await linesOf(more);
++    expect(await refusedPost(more, id)).toEqual(issue(`lines.${line?.id}`, 'credit_exceeds'));
++    await to.change('line', String(line?.id), { unit_price: SEK(333) });
++    await posted(more);
++    await expectSettled(id, [...notes, more]);
++  });
++
++  it('of cents: every order of partial credits ends at the invoice', async () => {
++    const cents = [10, 10, 9, 9].map((amount) => ({ unit_price: SEK(amount) }));
++    for (const order of [
++      [0, 1, 2, 3],
++      [3, 2, 1, 0],
++      [2, 0, 3, 1],
++    ]) {
++      const id = await sale({}, cents);
++      const notes: string[] = [];
++      for (const kept of order) {
++        const note = await part(
++          id,
++          cents.map((_, i) => (i === kept ? {} : null)),
++        );
++        await posted(note);
++        notes.push(note);
++      }
++      await expectSettled(id, notes);
++    }
++  }, 60_000);
++
++  it('of an invoice with many rates credits each at its own', async () => {
++    const codes = ['S25', 'S12', 'S6', 'E'];
++    const id = await sale(
++      {},
++      codes.flatMap((tax_code) => [
++        { tax_code, unit_price: SEK(1_003) },
++        { tax_code, unit_price: SEK(107), quantity: 3, discount_percent: 7 },
++      ]),
++    );
++    expect(await taxesOf(id)).toHaveLength(4);
++    const first = await part(id, [{}, null, {}, null, null, {}, null, {}]);
++    const second = await part(id, [null, {}, null, {}, {}, null, {}, null]);
++    await agreed(first);
++    await agreed(second);
++    await expectSettled(id, [first, second]);
++  });
++
++  it('beside a discount row reverses at the total, not a cent before', async () => {
++    const lines = [
++      { unit_price: SEK(100_000) },
++      { unit_price: SEK(40_000), quantity: -1, tax_code: 'S12' },
++    ];
++    const id = await sale({}, lines);
++    expect((await invoice(id)).total).toBe(80_200);
++    const most = await part(id, [{ unit_price: SEK(64_159) }, null]);
++    const cent = await part(id, [{ unit_price: SEK(1) }, null]);
++    const waiting = await part(id, [{ unit_price: SEK(100) }, null]);
++    await posted(most);
++    expect(await invoice(id)).toMatchObject({ status: 'posted', open_amount: 1 });
++    expect(await refusedPost(waiting, id)).toEqual(issue('total', 'credit_exceeds'));
++    await posted(cent);
++    expect(await invoice(id)).toMatchObject({
++      status: 'reversed',
++      credited_amount: 80_200,
++      open_amount: 0,
++      payment_state: 'paid',
++    });
++    expect(await creditRefused(id)).toEqual(issue('id', 'fully_credited'));
++    expect(await refusedPost(waiting, id)).toEqual(issue('credits', 'fully_credited'));
++    expect((await calculated(waiting)).issues).toEqual(issue('credits', 'fully_credited'));
++  });
++
++  it('of an invoice of 0 reverses it, which it was not before', async () => {
++    const id = await sale({}, [{}, { quantity: -1 }]);
++    expect(await invoice(id)).toMatchObject({ total: 0, status: 'posted', payment_state: 'paid' });
++    const note = await credit(id);
++    await posted(note);
++    expect(await invoice(id)).toMatchObject({ status: 'reversed', credited_amount: 0 });
++  });
++
++  it('of 0 or less, or of more VAT of one rate than was charged, is refused', async () => {
++    const id = await sale({}, [{}, { tax_code: 'S12' }]);
++    const zero = await part(id, [{ unit_price: SEK(0) }, null]);
++    expect(await refusedPost(zero, id)).toEqual(issue('total', 'credit_not_positive'));
++    const negative = await part(id, [{ quantity: -1 }, null]);
++    const [line] = await linesOf(negative);
++    expect(await refusedPost(negative, id)).toEqual(issue(`lines.${line?.id}`, 'credit_exceeds'));
++    // 225.00 is less than the 237.00 that were charged, but its VAT is more than that of 25 %.
++    const vat = await part(id, [{ unit_price: SEK(18_000) }, null]);
++    const [over] = await linesOf(vat);
++    expect(await refusedPost(vat, id)).toEqual(issue(`lines.${over?.id}`, 'credit_exceeds'));
++    const foreign = await part(id, [{ tax_code: 'S6' }, {}]);
++    const [unknown] = await linesOf(foreign);
++    expect(await refusedPost(foreign, id)).toEqual(
++      issue(`lines.${unknown?.id}`, 'unknown_tax_code'),
++    );
++    const empty = await part(id, [null, null]);
++    expect(await refusedPost(empty, id)).toEqual(issue('lines', 'no_lines'));
++  });
++
++  it('of a paid invoice leaves what is owed back', async () => {
++    const id = await sale();
++    await pay(id, 12_500);
++    const note = await part(id, [{ unit_price: SEK(4_000) }]);
++    await posted(note);
++    expect(await invoice(id)).toMatchObject({
++      paid_amount: 12_500,
++      credited_amount: 5_000,
++      open_amount: -5_000,
++      payment_state: 'paid',
++      status: 'posted',
++    });
++    const partly = await sale();
++    await pay(partly, 2_500);
++    await posted(await part(partly, [{ unit_price: SEK(4_000) }]));
++    expect(await invoice(partly)).toMatchObject({ open_amount: 5_000, payment_state: 'partial' });
++  });
++});
++
++// ---------- the buyer ----------
++
++describe('the buyer of a credit note', () => {
++  it('is the buyer as issued, whatever the customer is today', async () => {
++    const customer = await to.company({
++      name: 'Då AB',
++      country: 'SE',
++      registration_number: '556000-0001',
++      billing_address: 'Gamla gatan 1',
++      payment_terms_days: 10,
++    });
++    const id = await sale({ customer, buyer_name: null });
++    await to.change('company', customer, {
++      name: 'Nu GmbH',
++      country: 'DE',
++      vat_number: 'DE111111118',
++      billing_address: 'Neue Straße 2',
++      billing_email: 'neu@example.test',
++    });
++    const note = await credit(id);
++    await to.change('invoice', note, {
++      buyer_name: null,
++      buyer_country: null,
++      buyer_address: 'Rättad gata 3',
++      buyer_registration_number: null,
++    });
++    const adapter = vies('unavailable');
++    expect(await posted(note, {}, { adapter })).toMatchObject({
++      buyer_name: 'Då AB',
++      buyer_country: 'SE',
++      buyer_registration_number: '556000-0001',
++      // Corrected on the draft.
++      buyer_address: 'Rättad gata 3',
++      // Empty on the invoice.
++      buyer_vat_number: null,
++      buyer_email: null,
++      due_date: null,
++      tax_total: 2_500,
++    });
++    expect(adapter.calls).toEqual([]);
++  });
++
++  it('may not get another country or VAT number, which the tax rests on', async () => {
++    const id = await sale({ buyer_country: 'SE' });
++    const note = await credit(id);
++    await to.change('invoice', note, { buyer_country: 'NO', buyer_vat_number: 'SE556677889901' });
++    const both = [
++      { path: 'buyer_country', code: 'credit_mismatch' },
++      { path: 'buyer_vat_number', code: 'credit_mismatch' },
++    ];
++    expect(await refusedPost(note, id)).toEqual(both);
++    expect((await calculated(note)).issues).toEqual(both);
++  });
++});
++
++// ---------- what it credits ----------
++
++describe('what a credit note credits', () => {
++  const mismatch = issue('credits', 'credit_mismatch');
++  it.each<[string, () => Promise<ValuesPatch>, unknown]>([
++    ['none', async () => ({ credits: null }), issue('credits', 'required')],
++    ['one that is not there', async () => ({ credits: newId() }), mismatch],
++    [
++      'a draft',
++      async () => ({
++        credits: (await to.draft({ legal_entity: seller, buyer_name: 'Kim Berg' })).id,
++      }),
++      mismatch,
++    ],
++    [
++      'a credit note',
++      async () => {
++        const note = await credit(await sale());
++        await posted(note);
++        return { credits: note };
++      },
++      issue('credits', 'not_creditable'),
++    ],
++    [
++      'a reversed one',
++      async () => {
++        const id = await sale();
++        await posted(await credit(id));
++        return { credits: id };
++      },
++      issue('credits', 'fully_credited'),
++    ],
++    ['one of another customer', async () => ({ customer: await to.company() }), mismatch],
++    [
++      'one in another currency',
++      async () => ({ currency: 'EUR' }),
++      [...mismatch, { path: expect.stringMatching(/^lines\./), code: 'currency_mix' }],
++    ],
++    ['one of another company', async () => ({ legal_entity: await to.sweden() }), mismatch],
++  ])('is no invoice it may credit: %s', async (_name, values, want) => {
++    const open = await sale();
++    const note = await credit(open);
++    await planted(note, await values());
++    const refused = await refusedPost(note, open);
++    expect(refused).toEqual(want);
++    expect((await calculated(note)).issues).toEqual(refused);
++  });
++
++  it('keeps its tax: OSS, reverse charge with VIES down and other texts, and a rate since changed', async () => {
++    // Goods to a consumer, at the rate of the country they go to.
++    const oss = await to.sweden();
++    await createRegistration(w.ctx, {
++      legalEntityId: oss,
++      country: 'SE',
++      scheme: 'oss',
++      validFrom: '2020-01-01',
++    });
++    const german = await sale({ legal_entity: oss, buyer_country: 'DE' }, [
++      { supply: 'goods', quantity: 3 },
++    ]);
++    expect(await taxesOf(german)).toMatchObject([{ rate: 19 }]);
++    const parts = [await part(german, [{ quantity: 1 }]), await part(german, [{ quantity: 2 }])];
++    for (const note of parts) await agreed(note);
++    await expectSettled(german, parts);
++
++    // A check of 60 days ago carried the invoice; the credit asks nobody.
++    const own = await to.sweden();
++    const then = new Date(Date.now() - 60 * 86_400_000);
++    await checkVatNumber(
++      w.ctx,
++      { vatNumber: 'DE121212127', requester: { legalEntityId: own }, maxAgeDays: 0 },
++      {
++        adapter: {
++          ...vies(),
++          check: async () => ({ status: 'valid', checkedAt: then.toISOString() }),
++        },
++        now: () => then,
++      },
++    );
++    const abroad = { legal_entity: own, buyer_country: 'DE', buyer_vat_number: 'DE121212127' };
++    const id = await sale(abroad, [{ quantity: 2 }], {}, { adapter: vies('unavailable') });
++    const [was] = await taxesOf(id);
++    expect(was).toMatchObject({ category: 'AE', exemption_text: 'Reverse charge' });
++    const first = await part(id, [{ quantity: 1 }]);
++    await agreed(first);
++    const changed = PACKS.map((pack) =>
++      JSON.parse(JSON.stringify(pack).replaceAll('Reverse charge', 'Another text')),
++    );
++    usePackRegistryForTests(createRegistry(changed));
++    await applyPack(w.ctx, { legalEntityId: own });
++    const second = await credit(id);
++    await to.change('line', String((await linesOf(second))[0]?.id), { quantity: 1 });
++    await agreed(second);
++    for (const note of [first, second]) {
++      const [row] = await taxesOf(note);
++      expect([row?.exemption_text, row?.exemption_code]).toEqual([
++        was?.exemption_text,
++        was?.exemption_code,
++      ]);
++    }
++    await expectSettled(id, [first, second]);
++  }, 60_000);
++
++  it('keeps a rate that changed since', async () => {
++    useXa(() => {});
++    const own = (await w.addEntity({ country: 'XA', baseCurrency: 'EUR' })).id;
++    await applyPack(w.ctx, { legalEntityId: own });
++    const id = await sale({ legal_entity: own }, [{ unit_price: EUR(10_000), quantity: 2 }]);
++    const parts = [await part(id, [{ quantity: 1 }]), await part(id, [{ quantity: 1 }])];
++    // An invoice of this day has 21 %.
++    for (const note of parts) await to.change('invoice', note, { issue_date: '2027-02-01' });
++    const { id: today } = await to.draft(
++      { legal_entity: own, buyer_name: 'Kim', issue_date: '2027-02-01' },
++      [{ unit_price: EUR(10_000) }],
++    );
++    expect((await calculated(today)).taxTotal).toBe(2_100);
++    for (const note of parts) expect(await agreed(note)).toMatchObject({ tax_total: 2_000 });
++    await expectSettled(id, parts);
++  });
++
++  it('two taxes behind one chosen code: each line is credited at its own', async () => {
++    await checkVatNumber(
++      w.ctx,
++      { vatNumber: 'DE131313136', requester: { legalEntityId: seller }, maxAgeDays: 0 },
++      { adapter: vies() },
++    );
++    const id = await sale({ buyer_country: 'DE', buyer_vat_number: 'DE131313136' }, [
++      { supply: 'goods', tax_code: 'S25' },
++      { supply: 'services', tax_code: 'S25' },
++    ]);
++    const goods = await part(id, [{}, null]);
++    const service = await part(id, [null, {}]);
++    await agreed(goods);
++    await agreed(service);
++    expect((await taxesOf(goods)).map((t) => t.category)).toEqual(['K']);
++    expect((await taxesOf(service)).map((t) => t.category)).toEqual(['AE']);
++    await expectSettled(id, [goods, service]);
++  });
++
++  it.each(['17012.123456789012', '0.000000512345', '11.2345'])(
++    'keeps the exchange rate %s, and the base amounts add up',
++    async (exchangeRate) => {
++      const lines = [3_333, 3_333, 3_334].map((amount) => ({ unit_price: EUR(amount) }));
++      const id = await sale({ currency: 'EUR' }, lines, { exchangeRate });
++      const notes = [
++        await part(id, [{}, null, null]),
++        await part(id, [null, {}, null]),
++        await part(id, [null, null, {}]),
++      ];
++      const sent = await refusedPost(notes[0] as string, id, admin, { exchangeRate: '2' });
++      expect(sent).toEqual(issue('exchangeRate', 'not_needed'));
++      const rate = (await invoice(id)).exchange_rate;
++      for (const note of notes) expect(await posted(note)).toMatchObject({ exchange_rate: rate });
++      await expectSettled(id, notes);
++    },
++  );
++});
++
++/** Values of a draft no person can write (the credited invoice), or the store may refuse. */
++const planted = (id: string, values: ValuesPatch, tenant = tenantId) => {
++  const column = {
++    credits: 'credits_id',
++    customer: 'customer_id',
++    legal_entity: 'legal_entity_id',
++  };
++  return inTenant(
++    'admin',
++    'tenant',
++    tenant,
++    async (c) => {
++      await c.query(`select set_config('erp.document_write', 'on', true)`);
++      for (const [key, value] of Object.entries(values)) {
++        const name = column[key as keyof typeof column] ?? key;
++        await c.query(`update tenant.rt_invoice set ${name} = $2 where id = $1::uuid`, [id, value]);
++      }
++    },
++    true,
++  );
++};
++
++// ---------- refusals ----------
++
++describe('a refused credit note', () => {
++  it('in a closed period', async () => {
++    const own = await to.sweden();
++    const id = await sale({ legal_entity: own });
++    const note = await credit(id);
++    await to.change('invoice', note, { issue_date: ISSUED });
++    await lockPeriod(
++      { db: w.ws.db, actor: w.ctx.actor },
++      { legalEntityId: own, area: 'sales', through: '2026-06-30' },
++    );
++    expect(await refusedPost(note, id)).toEqual(issue('issue_date', 'period_locked'));
++    // The invoice stands in the closed period; its open amount may still change.
++    await to.change('invoice', note, { issue_date: '2026-07-01' });
++    await posted(note);
++    await expectSettled(id, [note]);
++  });
++
++  it('that fails after its number was taken leaves the invoice as it was', async () => {
++    const id = await sale();
++    const note = await credit(id);
++    usePostingFaultForTests(() => {
++      throw new Error('cut off');
++    });
++    expect(await refusedPost(note, id)).toEqual(new Error('cut off'));
++    usePostingFaultForTests(null);
++    await posted(note);
++    await expectSettled(id, [note]);
++  });
++
++  it('tells nothing of an invoice the poster may not read, or not wholly', async () => {
++    const id = await sale({ note: 'secret' });
++    await posted(await part(id, [{ unit_price: SEK(9_000) }]));
++    const over = await part(id, [{ unit_price: SEK(2_000) }]);
++    const nowhere = await part(id, [{ unit_price: SEK(2_000) }]);
++    await planted(nowhere, { credits: newId() });
++    const hidden = issue('id', 'hidden_field');
++    for (const role of [
++      adminWithout({ invoice: ['total'] }),
++      adminWithout({ invoice: ['credited_amount'] }),
++      adminWithout({ invoice: ['credits'] }),
++      adminWithout({ line: ['posted_tax_code'] }),
++      adminWithout({ tax: ['taxable'] }),
++      adminWithout({}, { tax: null }),
++    ]) {
++      const client = await memberOf(w, role);
++      for (const note of [over, nowhere]) {
++        expect(await refusedPost(note, id, client)).toEqual(hidden);
++        expect(refusal(await errorOf(() => calculated(note, client)))).toBe('FORBIDDEN');
++      }
++    }
++    // Another credit note they may not read has used the invoice up.
++    const cheap = adminRule('line', { read: only('line', 'unit_price', null) });
++    expect(await refusedPost(over, id, await memberOf(w, cheap))).toEqual(hidden);
++    // The invoice itself left out: the same answer as for one that is not there.
++    const drafts = await memberOf(
++      w,
++      adminRule('invoice', { read: only('invoice', 'status', 'draft') }),
++    );
++    const absent = issue('credits', 'credit_mismatch');
++    for (const note of [over, nowhere]) {
++      expect(await refusedPost(note, id, drafts)).toEqual(absent);
++      expect((await calculated(note, drafts)).issues).toEqual(absent);
++    }
++    // Somebody who sees all of it is told; one whose rules hide something else too.
++    const noNote = await memberOf(w, adminWithout({ invoice: ['note'] }));
++    const [line] = await linesOf(over);
++    expect(await refusedPost(over, id, noNote)).toEqual(
++      issue(`lines.${line?.id}`, 'credit_exceeds'),
++    );
++  }, 60_000);
++
++  it('hidden values stop no sound credit note', async () => {
++    const id = await sale();
++    const note = await credit(id);
++    const less = adminWithout({ line: ['unit_price'], invoice: ['total', 'credited_amount'] });
++    await posted(note, {}, undefined, await memberOf(w, less));
++    await expectSettled(id, [note]);
++  });
++});
++
++// ---------- at the same time ----------
++
++describe('credit notes at the same time', () => {
++  const refusedOf = (all: PostOutcome[]) => all.map((o) => o.refused).filter((r) => r !== null);
++
++  it('two that together exceed: one is refused, and its number is not used', async () => {
++    for (let round = 0; round < 6; round += 1) {
++      const own = await to.sweden();
++      const id = await sale({ legal_entity: own }, [{ quantity: 3 }]);
++      const notes = [await part(id, [{ quantity: 2 }]), await part(id, [{ quantity: 2 }])];
++      const both = await Promise.all(notes.map((note) => post(admin, { id: note })));
++      expect(refusedOf(both)).toEqual([[expect.objectContaining({ code: 'credit_exceeds' })]]);
++      expect(await invoice(id)).toMatchObject({ credited_amount: 25_000, open_amount: 12_500 });
++      const last = await posted(await part(id, [{ quantity: 1 }]));
++      expect(Number(String(last.number).slice(-6))).toBe(3);
++      expect(await invoice(id)).toMatchObject({ status: 'reversed', open_amount: 0 });
++    }
++  }, 60_000);
++
++  it('two and the job that keeps their figures, many rounds: no deadlock, and the sums hold', async () => {
++    for (let round = 0; round < 10; round += 1) {
++      const id = await sale({}, [{ quantity: 3, unit_price: SEK(333) }]);
++      const notes = [await part(id, [{ quantity: 1 }]), await part(id, [{ quantity: 2 }])];
++      const [all] = await Promise.all([
++        Promise.all(notes.map((note) => post(admin, { id: note }))),
++        ...notes.map(job),
++        job(id),
++      ]);
++      for (const [i, outcome] of all.entries()) {
++        if (outcome.refused === null) continue;
++        expect(outcome.refused).toEqual({ conflict: 'stale_version' });
++        await posted(notes[i] as string);
++      }
++      await expectSettled(id, notes);
++    }
++  }, 60_000);
++
++  it('a draft made while the invoice is credited in full: whichever comes first', async () => {
++    for (let round = 0; round < 6; round += 1) {
++      const id = await sale();
++      const note = await credit(id);
++      const [outcome, made] = await Promise.all([
++        post(admin, { id: note }),
++        errorOf(() => credit(id)),
++      ]);
++      expect(outcome.refused).toBeNull();
++      if (made !== 'no error was thrown') {
++        expect(refusal(made)).toEqual(issue('id', 'fully_credited'));
++      }
++      await expectSettled(id, [note]);
++    }
++  }, 60_000);
++});
++
++// ---------- a tenant's own fields ----------
++
++describe('a field on the credited invoice that points elsewhere', () => {
++  it('changes nothing: the invoice is read by its own type', async () => {
++    const field = objectOf('field', 'credits', TYPES.invoice);
++    const pointed = {
++      ...field,
++      base: { layer: w.ws.pin.templateId, rev: field.rev },
++      body: { ...field.body, targetTypeId: TYPES.company },
++    } as ConfigObject;
++    const own = await invoicingWorkspace([pointed]);
++    const client = await memberOf(own, templateRole('admin'));
++    const maker = documentMaker(own, client);
++    const { id } = await maker.draft({ legal_entity: await maker.sweden(), buyer_name: 'Kim' });
++    expect((await post(client, { id })).refused).toBeNull();
++    const note = await credit(id, client);
++    const company = await maker.company();
++    await planted(note, { credits: company }, own.ws.tenantId);
++    expect((await post(client, { id: note })).refused).toEqual(issue('credits', 'credit_mismatch'));
++    const again = await credit(id, client);
++    expect((await post(client, { id: again })).refused).toBeNull();
++    expect((await storedInvoice(own.ws.tenantId, id)).status).toBe('reversed');
++  }, 60_000);
++});
++
++// ---------- through the API ----------
++
++describe('invoicing.documents.credit', () => {
++  const as = (role: 'admin' | 'viewer') => testApp().as(w.ws.members[role].session, w.ws.host);
++  const call = (role: 'admin' | 'viewer', input: unknown) =>
++    as(role).call('invoicing.documents.credit', input);
++
++  it('answers the id of the draft, and the refusals with the contract`s codes', async () => {
++    const id = await sale();
++    const input = { id, commandId: newId() };
++    expect((await call('viewer', input)).status).toBe(403);
++    const res = await call('admin', input);
++    expect(res).toMatchObject({ status: 200, data: { id: expect.any(String) } });
++    expect(await call('admin', input)).toMatchObject({ status: 200, data: res.data });
++    const note = (res.data as { id: string }).id;
++    expect(await call('admin', { id: note, commandId: newId() })).toMatchObject({
++      status: 422,
++      data: { data: { issues: issue('id', 'not_posted') } },
++    });
++    expect((await call('admin', { id: newId(), commandId: newId() })).status).toBe(404);
++    expect((await call('admin', { id })).status).toBe(400);
++    await overrideFeatures(tenantId, { 'invoicing.core': false });
++    try {
++      expect((await call('admin', input)).status).toBe(404);
++    } finally {
++      await overrideFeatures(tenantId, { 'invoicing.core': true });
++    }
++  });
++});
+diff --git a/packages/server/test/isolation-inputs/invoicing.ts b/packages/server/test/isolation-inputs/invoicing.ts
+index bab3b8892..164fd4729 100644
+--- a/packages/server/test/isolation-inputs/invoicing.ts
++++ b/packages/server/test/isolation-inputs/invoicing.ts
+@@ -54,6 +54,10 @@ export const procedures: ProcedureInputs = {
+       draft = { of: t.invoiceId, id: invoice.id, version: invoice.version };
+     },
+   },
++  'invoicing.documents.credit': {
++    input: (t) => ({ id: t.postedInvoiceId, commandId: newId() }),
++    swap: { postedInvoiceId: 'postedInvoiceId' },
++  },
+   'invoicing.settings.get': {
+     input: (t) => ({ legalEntityId: t.entityId }),
+     swap: { entityId: 'entityId' },
+diff --git a/packages/server/test/isolation-inputs/types.ts b/packages/server/test/isolation-inputs/types.ts
+index 09399ce0a..0efc6f373 100644
+--- a/packages/server/test/isolation-inputs/types.ts
++++ b/packages/server/test/isolation-inputs/types.ts
+@@ -239,6 +239,11 @@ export interface TenantIds {
+    * line's text carry the sentinel. It is calculated once the entity has its country pack.
+    */
+   invoiceId: string;
++  /**
++   * A posted invoice of `entityId` with one line (T15IS09), brought there with plain SQL as the
++   * entity has no country pack; the buyer's name and the line's text carry the sentinel.
++   */
++  postedInvoiceId: string;
+   /**
+    * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
+    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
+diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
+index b83806cbb..aa5165263 100644
+--- a/packages/server/test/isolation/world.ts
++++ b/packages/server/test/isolation/world.ts
+@@ -57,7 +57,8 @@ import { recordTablesOf } from '@erp/records/testing';
+ import { canonicalJson } from '@erp/workflow';
+ import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
+ import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
+-import { insertSql } from '../../../db/test/contract/support.ts';
++import { insertSql, inTenant } from '../../../db/test/contract/support.ts';
++import { documentWrite, must, OK, postOutcome } from '../../../db/test/documents/support.ts';
+ import { heldConn } from '../../../db/test/held-conn.ts';
+ import { tenantRows } from '../../../db/test/tenant-rows.ts';
+ import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
+@@ -1190,16 +1191,41 @@ async function buildTenant(
+     if (res.status !== 200) throw new Error(`world: records.create answered ${res.status}`);
+     return (res.data as { id: string }).id;
+   };
+-  const invoiceId = await invoiced(INVOICE_TYPE_IDS.invoice, {
+-    [invoiceFields('legal_entity_id')]: entity.id,
+-    [invoiceFields('buyer_name')]: `${sentinel} buyer`,
+-  });
+-  await invoiced(INVOICE_TYPE_IDS.line, {
+-    [lineFields('invoice_id')]: invoiceId,
+-    [lineFields('description')]: `${sentinel} work`,
+-    [lineFields('quantity')]: 1,
+-    [lineFields('unit_price')]: { amount: 4711, currency: entity.baseCurrency },
+-  });
++  const draftInvoice = async (): Promise<string> => {
++    const id = await invoiced(INVOICE_TYPE_IDS.invoice, {
++      [invoiceFields('legal_entity_id')]: entity.id,
++      [invoiceFields('buyer_name')]: `${sentinel} buyer`,
++    });
++    await invoiced(INVOICE_TYPE_IDS.line, {
++      [lineFields('invoice_id')]: id,
++      [lineFields('description')]: `${sentinel} work`,
++      [lineFields('quantity')]: 1,
++      [lineFields('unit_price')]: { amount: 4711, currency: entity.baseCurrency },
++    });
++    return id;
++  };
++  const invoiceId = await draftInvoice();
++  // A second one, posted (T15IS09): with SQL, as the entity has no country pack to post it by.
++  const postedInvoiceId = await draftInvoice();
++  await inTenant(
++    'admin',
++    'tenant',
++    seeded.tenantId,
++    async (c) => {
++      await documentWrite(c, true);
++      await must(
++        c,
++        `update tenant.rt_invoice_line
++            set net_amount = 4711, net_amount_currency = $2, tax_category = 'S', tax_rate = 25,
++                posted_tax_code = 'S25'
++          where invoice_id = $1::uuid`,
++        [postedInvoiceId, entity.baseCurrency],
++      );
++      const outcome = await postOutcome(c, postedInvoiceId);
++      if (outcome !== OK) throw new Error(`world: posting the invoice answered ${outcome}`);
++    },
++    true,
++  );
+ 
+   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
+   const notified = await commitNotify(db, actor, {
+@@ -1592,6 +1618,7 @@ async function buildTenant(
+     entityVersion: entity.version,
+     taxRegistrationId,
+     invoiceId,
++    postedInvoiceId,
+     manualRateDay: plan.manualRate.day,
+     notificationId,
+     pushEndpoint,
+@@ -1687,6 +1714,7 @@ async function buildTenant(
+       ids.entityId,
+       ids.taxRegistrationId,
+       ids.invoiceId,
++      ids.postedInvoiceId,
+       ids.notificationId,
+       ids.pushEndpoint,
+       ids.pushSubscriptionId,
