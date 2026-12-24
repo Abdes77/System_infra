@@ -10,15 +10,15 @@ Needs: TWRK1 in `main`. This page quotes what the track needs from other documen
 - TWRK1: orders with branch, `planned_start`, `due_at`, `responsible`; lines with `planned_minutes`; the system store; followers.
 - `packages/scheduling`: `hoursOn`, `freeSlots`, `overlaps`, `WeeklyHours`, `SpecialDay`, `localMoment`, `zonedInstant`. Pure, no person in it.
 - The company's appointments (`packages/server/src/schedule/holds.ts`) have one calendar per company. They are not touched.
-- Link rules (`via`) follow a type's own reference and multi-reference fields only, and the store does not check that a person may read the record a reference names (design 7).
+- Link rules (`via`) follow a type's own reference and multi-reference fields, one step, through the store's link rows (`docs/contracts/permissions.md` 3.2), and the store does not check that a person may read the record a reference names (design 7). The system write of a multi-reference must write its link rows: S03 proves it first.
 - Members of a company: `packages/server/src/notifications/people.ts` reads names; branches: part 12's org units.
 
 ## Rules that hold for every step
 
 - Tenant rows only through `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate, apply, audit, events })`; ids from `newId()`; records only through the record store; times in UTC, a calendar day in the legal entity's zone; money in minor units with a currency. No SQL that joins platform and tenant schemas. No `eval`, no `new Function`.
 - Order inside a procedure of ours: feature on; read the record with the **person's own** store (else `not_found`); `store.allows(type, action, id)`; lock; look again; write through the system store of `packages/server/src/work/system.ts` (the only file that may import `@erp/records/system`); audit row and event in the same change; read the answer with the person's own store.
-- **Locks, always in this order:** person (time only), orders by id, stock balances, identifiers, units, the rest. Nothing of part 15 or 50 is called while a unit is locked.
-- What follows from an order goes through `work_follow` (design 4.4): `wantFollow` in the change, the work in the follower, which reads the order as it is. No job of ours carries the work itself in its payload.
+- **Locks, always in this order:** person (time only), orders by id, their lines, stock balances, identifiers, units, the rest. Nothing of part 15 or 50 is called while a unit is locked.
+- What follows from an order goes through `work_follow` (design 4.4): `wantFollow` in the change, the work in the follower, which reads the order as it is. Wanting takes no lock on an order; what is called from an invoice's or a unit's change wants and does nothing else. No job of ours carries the work itself in its payload.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, its line in `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`) with the restore kind of design 4, in `packages/db/src/schema/tenant.ts`, in the row factory `packages/db/test/tenant-rows.ts` and in `client-role.extras.json`. A typed table also has its entry in `packages/records/src/model/typed-tables/work.ts`. Migrations are additive and use this track's numbers only.
 - A table that holds a person's data has its lines in the erasers of design 4.5 in the same step, with a marked value in KWRK15.
 - Every procedure and block names its feature key; new keys start off. Every procedure has a K1 and a K2 case and a row with its class in `packages/server/src/assistant/rules/work.ts` (if part 46 is in main; else the row waits in the branch notes and the closing step says so).
@@ -35,14 +35,14 @@ Needs: TWRK1 in `main`. This page quotes what the track needs from other documen
 
 - **Q54.301 People.** `tenant.work_people`: hours per weekday, time zone, branch, capacity in percent, active. `tenant.work_people_costs`: cost per hour per legal entity with "valid from", in the entity's currency, at most 50 per person. `work.people.list` and `.set` need the action `people`; the cost per hour is in no other answer. No row: the company's hours and 100 %.
 - **Q54.302 Days off.** Record type `work_day_off`: date, name, branch (empty: all). A list of public holidays comes in through the existing import of records. `daysOff(db, { orgUnitId, from, to }): Promise<string[]>` for part 50 (design 5.2).
-- **Q54.303 Slots.** Record type `work_slot`: order, person, start, end, note; a rule of the type: end after start, at most 16 hours. Ordinary editing with the right to change slots.
+- **Q54.303 Slots.** Record type `work_slot` on `tenant.rt_work_slot`, rows by the system only: order, person, start, end, note; end after start, at most 16 hours. `work.slots.save({ id?, orderId, userId, start, end, note, expectedVersion?, commandId })` and `.remove`: action `plan` on the order it leaves and the one it goes to, asked of the caller's own store; the person is an active member.
 - **Q54.304 The plan.** `work.planning.board({ from, to, branch?, people? })`, at most 100 people and 31 days: slots (with the order's number and title as the reader may see them), away spans `{ userId, from, to }`, days off, and per person and day minutes available, planned and over, and the pairs that overlap. Calculated at each read by `dayPlan` in `packages/scheduling/src/people.ts`.
 - **Q54.305 Suggesting.** `work.planning.suggest({ minutes, people?, from, to })`: at most 20 free times that respect hours, days off, absences and slots. TSHO4 will use the same function.
 - **Q54.306 Asking for leave.** `work.absence.ask({ kind, from, to, note })` for oneself: kinds `holiday`, `sick`, `parental`, `training`, `other`; at most 366 days; no overlap with an own asked or approved one (`absence_overlaps`). `.cancel` for asked ones, and for approved ones that have not begun.
 - **Q54.307 Deciding.** `work.absence.decide({ id, approve, comment })` with the action `approve` on that absence, never one's own unless `selfApproval`; the person gets a notice. Only approved absences take capacity away, for their exact span.
 - **Q54.308 Who sees what.** Planners get spans only. Kind and note are read through the record store, by the person and by those with `approve`. Audit rows, events, notices and history shown to others hold neither.
-- **Q54.309 The worker's orders.** Column `slots` on the order (5423, system, at most 100), kept by the follower `slots`, which takes up only slots whose maker may read the order; the worker's rule is `via: slots` with `person = user.id` on the slot (design 7). Losing a slot takes the right at once.
-- **Q54.314 Capacity for part 57, and a member who goes.** `capacityTotals(ctx, { from, to, by, orgUnitId? })`; per person only with `people_figures` and `figures.people`. The member eraser of design 4.5 for hours, costs, slots and absences.
+- **Q54.309 The worker's orders.** Column `slots` on the order (5424, system, at most 100), written in the change that saves or removes the slot, both orders locked by id; the worker's rule is `via: slots` with `person = user.id` on the slot (design 7). The lines come through the store for one order (Q54.119). Losing the slot takes the right at once: reading for an order of another branch, changing for one of the own.
+- **Q54.314 Capacity for part 57, and a member who goes.** `capacityTotals(ctx, { from, to, by, orgUnitId? })`; in the form of TFIG3's Q57.63 (design 5.3). The member eraser of design 4.5 for hours, costs, slots and absences, with its handler for the replay of the kind `member`.
 - **Q54.315 Screens.** The plan, people and days off, leave (screens 8 to 10).
 
 ## Questions answered
@@ -60,7 +60,7 @@ All with `node tools/kpi/work.mjs --only <KPI> --gate`.
 | --- | --- | --- |
 | KWRK4 | 0 differences in 10,000 random weeks against a slow second calculation written by another agent, with days off, absences and clock changes | `--only KWRK4` |
 | KWRK2 (board) | 100 people, 14 days, 5,000 slots: p95 at most 400 ms | `--only KWRK2` |
-| KWRK3 | 0 reasons of absence and 0 costs per hour in any answer, error, event, history or notice for the planner and worker roles; 0 of 500 tries to open a foreign order through a slot | `--only KWRK3` |
+| KWRK3 | 0 reasons of absence and 0 costs per hour in any answer, error, event, history or notice for the planner and worker roles; 0 of 500 tries to open a foreign order through a slot, new, moved or given to another person | `--only KWRK3` |
 | KWRK15 (people) | 0 kinds, notes, hours or costs of an erased member, also after a restore | `--only KWRK15` |
 | K1, K2 | pass, with the cases this track adds; the time of K1 before and after is written into the report | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
@@ -102,7 +102,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | --- | --- | --- | --- | --- | --- | --- |
 | TWRK3S01 | Day plan, pure | `people.ts` | cases by hand: touching slots do not overlap, night shift, 23 and 25 hour days, half capacity | opus, high | opus, high | Q54.304 |
 | TWRK3S02 | People | 5420, 5421, `.list`, `.set` | cost per hour only with the action; two entities; history of cost | opus, high | opus, high | Q54.301 |
-| TWRK3S03 | Slots and the worker's right | types, 5423, follower `slots`, role rule | a worker sees a planned order and loses it the moment the slot goes or changes person; slot moved to another order; slot on an order its maker may not read; 101st slot | opus, high | fable, high | Q54.303, Q54.309 |
+| TWRK3S03 | Slots and the worker's right | 5423, 5424, `.save`, `.remove`, role rule | a worker of another branch sees the planned order **with its lines** and loses it the moment the slot goes or changes person; slot moved between orders, two at once; order the caller may not read or plan; 101st slot | opus, high | fable, high | Q54.303, Q54.309 |
 | TWRK3S04 | Asking for leave | 5422, `.ask`, `.cancel` | overlap; foreign person impossible; rows only by the system | opus, high | opus, high | Q54.306 |
 | TWRK3S05 | Deciding | `.decide`, notices | own refused; two approvers at once; span only for planners | opus, high | fable, high | Q54.307, Q54.308 |
 | TWRK3S06 | The plan | `.board` | limits; hidden titles; slot in absence marked | opus, high | opus, high | Q54.304, Q54.308 |
@@ -120,9 +120,9 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 1. Two jobs at the same time for one person are saved and flagged on the plan (13.05).
 2. A requested leave changes nothing; approved, it takes exactly its hours out of the capacity (13.07, first half).
 3. The planner sees "away" and nowhere the word sick.
-4. A worker who is planned on an order opens it, and cannot a moment after the slot is given to somebody else.
+4. A worker from another branch who is planned on an order opens it and ticks its lines, and cannot a moment after the slot is given to somebody else.
 5. All KPIs of this page pass; `pnpm verify`, `pnpm test:e2e` and `pnpm test:a11y` exit 0.
 
 ## Deploy
 
-Deploy: migrations 5420 to 5423 run; no variable is needed; nothing changes until `work.planning` is on.
+Deploy: migrations 5420 to 5424 run; no variable is needed; nothing changes until `work.planning` is on.

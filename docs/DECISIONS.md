@@ -9648,14 +9648,18 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 
 Where the design leaves the first cut or the build report; all decisions with their reasons are in `docs/design/part-54.md` section 3.
 
-- Eleven tracks instead of six (137 steps instead of 75): the service report and the answer by link (TWRK7), recording time (TWRK8), suppliers' catalogues (TWRK9), reminders (TWRK10) and loans (TWRK11) stand alone, so that what waits for another part holds up nothing else. A step for every screen; nothing goes to `autobuild/UI_DEFERRED.md`.
+- Eleven tracks instead of six (139 steps instead of 75): the service report and the answer by link (TWRK7), recording time (TWRK8), suppliers' catalogues (TWRK9), reminders (TWRK10) and loans (TWRK11) stand alone, so that what waits for another part holds up nothing else. A step for every screen; nothing goes to `autobuild/UI_DEFERRED.md`.
 - The stop for all companies is part 49's (`platform.module_stops`, TBUY6). TWRK6's own table `platform.feature_stops` is dropped, and TWRK1 no longer needs TWRK6.
 - **On a unit of our own this part books its own work and its parts from stock, and nothing else.** Outside work, transport and fees reach the unit through the supplier's bill (TBUY5), the transport order (TPREP5) or by hand, so no cost can count twice. Nothing of a job is written into the ledger: part 53 books units from supplier bills and proves that balance.
 - When the cost of an order changes, its entry on the unit is reversed as a whole and written anew; in a closed month only a person can book the difference, with today's date.
 - An internal order may stand on any unit; its cost reaches a unit only while the unit is, or was when the order was made, ours or on consignment.
 - What follows from an order (bill state, costs, stage, links, reminders) is remembered in a row and done from the order's present state, because jobs of a feature that is off, and jobs made after a restore point, are dropped by the platform.
 - Billing uses part 53's shapes: one draft per order here, one invoice for several jobs in TFIN9. A private person is invoiced with the buyer's fields. Lines for parts go to the invoice without the product, so T16I cannot take the goods out of stock a second time.
-- A worker's right on an order through the plan is a link rule over a system column `slots` on the order; link rules cannot walk from a slot to its order.
+- A worker's right on an order through the plan is a link rule over a system column `slots` on the order; link rules cannot walk from a slot to its order. Slots are written by one procedure, not by ordinary editing, and the lines of an order are read through a store for that one order, because a link rule goes one step only.
+- Whatever is called from an invoice's change locks no order: at the posting of a credit note the units are locked already, and orders come before units everywhere else.
+- A part given back is a receipt at the cost it left with, not a reversal: an issue leaves at today's average, so a part of a quantity could not come back exactly otherwise.
+- The registry of typed tables gets a member `owner`, so that an order is locked before its lines although it is no document.
+- What a feature that comes back catches up is limited per follower: costs 90 days, stages 30 days, and never a message to a customer about a date that has passed.
 - The cost of an hour is kept per legal entity in its currency; no exchange rate is used for it.
 - Finer rights are named actions, not grants, because a module's roles have no grants (part 48, D5).
 - TWRK4 does not need TRNT4 (storage places), TWRK7 not TSAL4 (signature service), TWRK10 not TSAL7 (consent to contact): whoever comes second connects the two; until then the weaker way is built and said so.

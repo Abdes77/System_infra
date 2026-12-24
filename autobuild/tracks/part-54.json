@@ -22,7 +22,7 @@
     "TIP14",
     "TUI01"
    ],
-   "steps_estimate": 19,
+   "steps_estimate": 21,
    "branch": "claude/final-build-twrk1",
    "priority": 4
   },
@@ -68,8 +68,7 @@
    "name": "Parts on a job: chosen with unit, cost and price, held for one job, taken and given back so that quantity and cost come back exactly, sales below cost listed per branch, with its screens (B: 14.01, 14.03, 14.04, 14.07)",
    "needs": [
     "TWRK2",
-    "T16C",
-    "T17S"
+    "T16C"
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-twrk4",

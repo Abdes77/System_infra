@@ -15,8 +15,8 @@ Needs: TWRK1 in `main`. TSAL7 is not waited for: S05 is built by whichever of th
 
 - Tenant rows only through `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate, apply, audit, events })`; ids from `newId()`; records only through the record store; times in UTC, a calendar day in the legal entity's zone; money in minor units with a currency. No SQL that joins platform and tenant schemas. No `eval`, no `new Function`.
 - Order inside a procedure of ours: feature on; read the record with the **person's own** store (else `not_found`); `store.allows(type, action, id)`; lock; look again; write through the system store of `packages/server/src/work/system.ts` (the only file that may import `@erp/records/system`); audit row and event in the same change; read the answer with the person's own store.
-- **Locks, always in this order:** person (time only), orders by id, stock balances, identifiers, units, the rest. Nothing of part 15 or 50 is called while a unit is locked.
-- What follows from an order goes through `work_follow` (design 4.4): `wantFollow` in the change, the work in the follower, which reads the order as it is. No job of ours carries the work itself in its payload.
+- **Locks, always in this order:** person (time only), orders by id, their lines, stock balances, identifiers, units, the rest. Nothing of part 15 or 50 is called while a unit is locked.
+- What follows from an order goes through `work_follow` (design 4.4): `wantFollow` in the change, the work in the follower, which reads the order as it is. Wanting takes no lock on an order; what is called from an invoice's or a unit's change wants and does nothing else. No job of ours carries the work itself in its payload.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, its line in `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`) with the restore kind of design 4, in `packages/db/src/schema/tenant.ts`, in the row factory `packages/db/test/tenant-rows.ts` and in `client-role.extras.json`. A typed table also has its entry in `packages/records/src/model/typed-tables/work.ts`. Migrations are additive and use this track's numbers only.
 - A table that holds a person's data has its lines in the erasers of design 4.5 in the same step, with a marked value in KWRK15.
 - Every procedure and block names its feature key; new keys start off. Every procedure has a K1 and a K2 case and a row with its class in `packages/server/src/assistant/rules/work.ts` (if part 46 is in main; else the row waits in the branch notes and the closing step says so).
@@ -44,7 +44,7 @@ Needs: TWRK1 in `main`. TSAL7 is not waited for: S05 is built by whichever of th
 
 - **Q54.1007 Without a unit?** The subject is the customer or contact; the rule applies per customer.
 - **Q54.1008 What happens to planned rows when a rule changes?** They are worked out again when the rule is saved, by a job in pages of 200.
-- **Q54.1009 After the feature was off for months, do all old ones go out?** No. Rows more than 30 days late are `told` to staff in one notice with the number, never sent to customers.
+- **Q54.1009 After the feature was off for months, do all old ones go out?** No. Rows whose date had passed when the feature came back are `told` to staff in one notice with the number, never sent to customers. A visit caught up later plans only dates to come; a past one is `settled`, `past`.
 
 ## KPIs of this track
 
@@ -53,7 +53,7 @@ All with `node tools/kpi/work.mjs --only <KPI> --gate`.
 | KPI | Target | How it is measured |
 | --- | --- | --- |
 | KWRK12 | 10,000 visits with a moved clock: one reminder each, 0 after a newer visit, 0 to people who said no; the daily job for 5,000 companies with 20 due each at most 15 min with 4 workers | `--only KWRK12` |
-| KWRK9 | follower and daily job killed after each write and run twice, and a restore after sending: 0 double reminders | `--only KWRK9` |
+| KWRK9 | follower and daily job killed after each write and run twice, and a restore after sending: 0 double reminders; feature back after 200 days, and restored while off: 0 mails about past dates | `--only KWRK9` |
 | KWRK15 (reminders) | 0 rows of an erased person, also after a restore | `--only KWRK15` |
 | K1, K2 | pass, with the cases this track adds; the time of K1 before and after is written into the report | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
@@ -94,7 +94,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | --- | --- | --- | --- | --- | --- | --- |
 | TWRK10S01 | Rules and dates, pure | type, `nextDue` | 31 January plus one month; leap day; one reading; usage that falls | sonnet, medium | opus, high | Q54.1001, Q54.1002 |
 | TWRK10S02 | Table | 5490, indexes, eraser line | two planned refused by the database; erased and restored | opus, high | opus, high | Q54.1003, Q54.1010 |
-| TWRK10S03 | Planning | follower `reminders`, rule changed | wanted twice; older visit later; no unit; cancelled | opus, high | opus, high | Q54.1003 |
+| TWRK10S03 | Planning | follower `reminders`, rule changed | caught up after 200 days: past dates settled; wanted twice; older visit later; no unit; cancelled | opus, high | opus, high | Q54.1003 |
 | TWRK10S04 | Due, to staff | daily job | sold unit; open order; 31 days late | opus, high | opus, high | Q54.1004 |
 | TWRK10S05 | Due, to customers | port to TSAL7, against its stand-in until it is in `main`; mail | said no; two units one mail; language; restore after sending; no TSAL7: not offered | opus, high | opus, high | Q54.1005 |
 | TWRK10S06 | By hand | `.list`, `.settle` | rights; settled is not told | sonnet, medium | opus, high | Q54.1006 |
