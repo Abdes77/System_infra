@@ -104,14 +104,15 @@
   "known": [
     "TIMPAS01A",
     "TIMPAS02",
-    "TIMPAS03",
+    "TIMPAS03A",
+    "TIMPAS03B",
     "TIMPAS05",
     "TIMPAS04",
-    "TIMPAS03B",
     "TIMPAS06",
     "TIMPAS06B",
     "TIMPAS07",
     "TIMPAS08",
+    "TIMPAS08B",
     "TIMPAS09"
   ],
   "watchdog": "trig_017qeQWW42mH3mybf5JbTPzm",
