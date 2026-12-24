@@ -1,0 +1,1747 @@
+diff --git a/apps/client/src/views/settings/currencies/HandRates.tsx b/apps/client/src/views/settings/currencies/HandRates.tsx
+index 19a4c4fb2..9c6e8fb62 100644
+--- a/apps/client/src/views/settings/currencies/HandRates.tsx
++++ b/apps/client/src/views/settings/currencies/HandRates.tsx
+@@ -1,5 +1,6 @@
+ // The rates entered by hand (`money.rates.list`): filtered by two currencies, loaded page by page,
+ // added in a drawer and removed after a question. A rate means 1 base = rate quote.
++import { formatDate } from '@erp/blocks';
+ import { useTranslation } from '@erp/i18n';
+ import { CURRENCY_CODES, isRate } from '@erp/money';
+ import { MONEY_MUTATION } from '@erp/runtime';
+@@ -16,7 +17,7 @@ import {
+   Input,
+   Label,
+ } from '@erp/ui';
+-import { useInfiniteQuery, useMutation } from '@tanstack/react-query';
++import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
+ import { useEffect, useId, useRef, useState } from 'react';
+ import { api, queryClient } from '../../../api';
+ import { SELECT_CLASS } from '../parts/controls';
+@@ -24,12 +25,19 @@ import { currencyOptions } from '../parts/countries';
+ import { FormDrawer } from '../parts/FormDrawer';
+ import { type PageState, PageStateView } from '../parts/PageFrame';
+ import { useReturnFocus } from '../parts/return-focus';
+-import { NO_FILTER, RATES_KEY, type RateFilter, ratesQuery, TABLE_KEY } from './queries';
++import {
++  NO_FILTER,
++  namesARate,
++  RATES_KEY,
++  type RateFilter,
++  rateOfDayQuery,
++  ratesQuery,
++  TABLE_KEY,
++} from './queries';
+ import { Rows } from './Rows';
+ import { formatRate, parseRate } from './rate-input';
+ import {
+   cursorRefused,
+-  dayText,
+   type RateField,
+   rateErrorKey,
+   rateRefusal,
+@@ -201,7 +209,7 @@ export function HandRates({
+                 key: keyOf(r),
+                 head: <bdi>{reads(r)}</bdi>,
+                 cells: [
+-                  dayText(r.day, lang),
++                  formatDate(r.day, lang),
+                   r.note === '' ? null : (
+                     <span className="break-words text-muted-foreground">{r.note}</span>
+                   ),
+@@ -210,7 +218,7 @@ export function HandRates({
+                     type="button"
+                     size="sm"
+                     variant="outline"
+-                    aria-label={`${t('rates.remove')}: ${reads(r)}, ${dayText(r.day, lang)}`}
++                    aria-label={`${t('rates.remove')}: ${reads(r)}, ${formatDate(r.day, lang)}`}
+                     onClick={() => {
+                       remove.reset();
+                       setRemoved(null);
+@@ -267,7 +275,7 @@ export function HandRates({
+             <DialogTitle>{t('rates.removeTitle')}</DialogTitle>
+             <DialogDescription>
+               {asked
+-                ? t('rates.removeText', { rate: reads(asked), day: dayText(asked.day, lang) })
++                ? t('rates.removeText', { rate: reads(asked), day: formatDate(asked.day, lang) })
+                 : null}
+             </DialogDescription>
+           </DialogHeader>
+@@ -306,6 +314,14 @@ export function HandRates({
+ 
+ export type RateStart = { base: string; quote: string };
+ 
++/** The day has a rate that the form did not show when "Save" was pressed. */
++class RateNotShown extends Error {}
++
++/**
++ * Adds a rate, or replaces the one that its pair and day already have. The form says so before the
++ * save and shows the note of that rate, so that it stays unless the person changes it: the server
++ * empties a note that is not sent.
++ */
+ export function RateDrawer({
+   open,
+   start,
+@@ -330,29 +346,64 @@ export function RateDrawer({
+   const [values, setValues] = useState(initial);
+   /** The rate field is judged once the person has left it or tried to save. */
+   const [judged, setJudged] = useState(false);
++  /** The person typed in the note: it is theirs, also when it is empty now. */
++  const [noted, setNoted] = useState(false);
+ 
+   const save = useMutation({
+     mutationKey: [MONEY_MUTATION, 'rates', 'set'],
+-    mutationFn: ({ note, ...input }: typeof initial) =>
+-      api.money.rates.set(note.trim() === '' ? input : { ...input, note }),
++    mutationFn: async ({ input, shown }: { input: typeof initial; shown: Rate | null }) => {
++      const { base, quote, day, rate } = input;
++      const now = namesARate(base, quote, day)
++        ? await queryClient.fetchQuery({ ...rateOfDayQuery(base, quote, day), staleTime: 0 })
++        : null;
++      if (now && now.updatedAt !== shown?.updatedAt) throw new RateNotShown();
++      const note = noted ? input.note : (now?.note ?? '');
++      const cleared = noted && now !== null && now.note !== '';
++      return api.money.rates.set({
++        base,
++        quote,
++        day,
++        rate,
++        ...(note.trim() !== '' || cleared ? { note } : {}),
++      });
++    },
+     onSuccess: async (saved) => {
+       await refreshRates();
+       onSaved(saved.base, saved.quote);
+     },
+   });
+-  const refusal = save.error ? rateRefusal(save.error) : { fields: {}, general: null };
++  const { base, quote, day } = values;
++  const existing =
++    useQuery(
++      {
++        ...rateOfDayQuery(base, quote, day),
++        // Not while it is saved: the rate read then is the one just written.
++        enabled: open && namesARate(base, quote, day) && !save.isPending,
++      },
++      queryClient,
++    ).data ?? null;
++  const shownNote = noted ? values.note : (existing?.note ?? '');
++  const refusal =
++    save.error instanceof RateNotShown
++      ? { fields: {}, general: 'rates.notShown' }
++      : save.error
++        ? rateRefusal(save.error)
++        : { fields: {}, general: null };
+   const parsed = parseRate(values.rate, lang);
+   const own = judged && 'issue' in parsed ? rateErrorKey(parsed.issue) : undefined;
+ 
+   function set(field: RateField, value: string) {
+     if (field === 'rate') setJudged(false);
++    if (field === 'note') setNoted(true);
+     if (!save.isPending) save.reset();
+     setValues((v) => ({ ...v, [field]: value }));
+   }
+ 
+   function submit() {
+     setJudged(true);
+-    if ('rate' in parsed) save.mutate({ ...values, rate: parsed.rate });
++    if ('rate' in parsed) {
++      save.mutate({ input: { ...values, rate: parsed.rate }, shown: existing });
++    }
+   }
+ 
+   function field(name: RateField, control: (props: object) => React.ReactNode) {
+@@ -372,7 +423,7 @@ export function RateDrawer({
+         {control({
+           id,
+           name,
+-          value: values[name],
++          value: name === 'note' ? shownNote : values[name],
+           'aria-invalid': errorKey ? true : undefined,
+           'aria-describedby':
+             [errorKey ? `${id}-error` : '', reading ? `${id}-reads` : ''].join(' ').trim() ||
+@@ -414,6 +465,17 @@ export function RateDrawer({
+       {field('day', (props) => (
+         <Input {...props} type="date" />
+       ))}
++      <p role="status" data-slot="rate-exists" className="text-sm empty:hidden">
++        {existing
++          ? t('rates.exists', {
++              rate: t('rates.reads', {
++                base: existing.base,
++                rate: formatRate(existing.rate, lang),
++                quote: existing.quote,
++              }),
++            })
++          : null}
++      </p>
+       {field('rate', (props) => (
+         <Input
+           {...props}
+diff --git a/apps/client/src/views/settings/currencies/Rows.tsx b/apps/client/src/views/settings/currencies/Rows.tsx
+index 0c3fde82f..2c2a624fe 100644
+--- a/apps/client/src/views/settings/currencies/Rows.tsx
++++ b/apps/client/src/views/settings/currencies/Rows.tsx
+@@ -1,7 +1,8 @@
+ // The rows of a section: a table, and below the phone width one card per row.
++import { TABLE_HEAD_CLASS } from '@erp/blocks';
+ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@erp/ui';
+ import type { ReactNode } from 'react';
+-import { TABLE_HEAD_CLASS, usePhone } from '../parts/controls';
++import { usePhone } from '../parts/controls';
+ 
+ export type Row = {
+   key: string;
+diff --git a/apps/client/src/views/settings/currencies/TodayRates.tsx b/apps/client/src/views/settings/currencies/TodayRates.tsx
+index 9e140a5fd..a28eedabc 100644
+--- a/apps/client/src/views/settings/currencies/TodayRates.tsx
++++ b/apps/client/src/views/settings/currencies/TodayRates.tsx
+@@ -1,5 +1,6 @@
+ // Today's rates of the usable currencies against one base (`money.rates.table`): 1 unit of the
+ // currency is `rate` units of the base.
++import { formatDate } from '@erp/blocks';
+ import { useTranslation } from '@erp/i18n';
+ import { Badge, Button } from '@erp/ui';
+ import { useQuery } from '@tanstack/react-query';
+@@ -10,7 +11,7 @@ import { type PageState, PageStateView } from '../parts/PageFrame';
+ import { tableQuery } from './queries';
+ import { Rows } from './Rows';
+ import { formatRate } from './rate-input';
+-import { dayText, SECTION_HELP, SECTION_TITLE } from './texts';
++import { SECTION_HELP, SECTION_TITLE } from './texts';
+ 
+ export function TodayRates({
+   allowed,
+@@ -70,7 +71,7 @@ export function TodayRates({
+                     })}
+                   </bdi>,
+                   <span key="day" className="flex flex-wrap items-center gap-2">
+-                    {dayText(row.day, lang)}
++                    {formatDate(row.day, lang)}
+                     {row.stale ? <Badge variant="outline">{t('rates.old')}</Badge> : null}
+                   </span>,
+                   t(row.source === 'manual' ? 'rates.byHand' : 'rates.ecb'),
+diff --git a/apps/client/src/views/settings/currencies/queries.ts b/apps/client/src/views/settings/currencies/queries.ts
+index 779201a77..bd70f4e5d 100644
+--- a/apps/client/src/views/settings/currencies/queries.ts
++++ b/apps/client/src/views/settings/currencies/queries.ts
+@@ -33,6 +33,32 @@ export const ratesQuery = ({ base, quote }: RateFilter) => ({
+   getNextPageParam: (last: { nextCursor: string | null }) => last.nextCursor,
+ });
+ 
++/** The days a rate can have (`invalid_day` for any other): no other one is asked for. */
++const FIRST_DAY = '1990-01-01';
++const LAST_DAY = '2100-12-31';
++
++/** Whether a pair and day name a rate that may be there already. */
++export const namesARate = (base: string, quote: string, day: string): boolean =>
++  base !== '' && quote !== '' && base !== quote && day >= FIRST_DAY && day <= LAST_DAY;
++
++/** The rate entered by hand of one pair and day, null when there is none. */
++export const rateOfDayQuery = (base: string, quote: string, day: string) => ({
++  queryKey: [...RATES_KEY, base, quote, day] as const,
++  queryFn: async () => {
++    const { rates } = await api.money.rates.list({
++      rateType: 'spot',
++      base,
++      quote,
++      from: day,
++      to: day,
++      limit: 1,
++    });
++    return rates[0] ?? null;
++  },
++  // An earlier answer says nothing about the rate as it is now.
++  gcTime: 0,
++});
++
+ export async function loadAll(client: QueryClient): Promise<void> {
+   await Promise.all([
+     loadFresh(LIST_KEY, () => client.prefetchQuery(listQuery())),
+diff --git a/apps/client/src/views/settings/currencies/texts.ts b/apps/client/src/views/settings/currencies/texts.ts
+index 40ca8994d..d920416ca 100644
+--- a/apps/client/src/views/settings/currencies/texts.ts
++++ b/apps/client/src/views/settings/currencies/texts.ts
+@@ -1,5 +1,5 @@
+-// What the sections of the currencies page share: the text of a refusal by its code, the days
+-// in the reader's language, and the look of a section's head.
++// What the sections of the currencies page share: the text of a refusal by its code and the look
++// of a section's head.
+ import { issuesOf } from '../parts/problem';
+ 
+ /** The heading of a section of the page. */
+@@ -51,10 +51,3 @@ export function rateRefusal(error: unknown): {
+ /** Whether the server refused the cursor of a next page. */
+ export const cursorRefused = (error: unknown): boolean =>
+   issuesOf(error).some((i) => i.code === 'invalid_cursor');
+-
+-/** A day `YYYY-MM-DD` in the reader's language. */
+-export function dayText(day: string, lang: string): string {
+-  const time = Date.parse(`${day}T00:00:00.000Z`);
+-  if (Number.isNaN(time)) return day;
+-  return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(time);
+-}
+diff --git a/apps/client/src/views/settings/imports.tsx b/apps/client/src/views/settings/imports.tsx
+index b5c941b5e..eea9ad833 100644
+--- a/apps/client/src/views/settings/imports.tsx
++++ b/apps/client/src/views/settings/imports.tsx
+@@ -2,6 +2,7 @@
+ // what became of their last runs, why one stopped, and running, pausing, resuming, taking over and
+ // deleting them. Who may open it stands in `data-in-pages.tsx`; everyone else gets the not-found
+ // page. A change writes with its owner's rights: whoever resumes one becomes the owner.
++import { TABLE_HEAD_CLASS } from '@erp/blocks';
+ import { useTranslation } from '@erp/i18n';
+ import {
+   Alert,
+@@ -46,7 +47,7 @@ import { reasonOf } from './imports/reasons';
+ import { ScheduleDrawer } from './imports/ScheduleDrawer';
+ import { type ScheduleAction, ScheduleRow } from './imports/ScheduleRow';
+ import { unseenOf } from './imports/unseen';
+-import { TABLE_HEAD_CLASS, usePhone } from './parts/controls';
++import { usePhone } from './parts/controls';
+ import { PageFrame, type PageState } from './parts/PageFrame';
+ import { conflictReason, issuesOf } from './parts/problem';
+ import { useReturnFocus } from './parts/return-focus';
+diff --git a/apps/client/src/views/settings/imports/PreviewRows.tsx b/apps/client/src/views/settings/imports/PreviewRows.tsx
+index 3243a75ba..806589c6b 100644
+--- a/apps/client/src/views/settings/imports/PreviewRows.tsx
++++ b/apps/client/src/views/settings/imports/PreviewRows.tsx
+@@ -1,10 +1,10 @@
+ // The rows the outside system answered, as the import would read them, under the names of the
+ // fields they would fill.
+ import type { ImportDefinition } from '@erp/api-contract';
++import { TABLE_HEAD_CLASS } from '@erp/blocks';
+ import { text, useTranslation } from '@erp/i18n';
+ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@erp/ui';
+ import type { api } from '../../../api';
+-import { TABLE_HEAD_CLASS } from '../parts/controls';
+ import type { RecordType } from './schedule-form';
+ 
+ export type Preview = Awaited<ReturnType<typeof api.importSchedules.preview>>;
+diff --git a/apps/client/src/views/settings/imports/Runs.tsx b/apps/client/src/views/settings/imports/Runs.tsx
+index 42065e747..237fdaa17 100644
+--- a/apps/client/src/views/settings/imports/Runs.tsx
++++ b/apps/client/src/views/settings/imports/Runs.tsx
+@@ -1,6 +1,6 @@
+ // The newest imports of a schedule, and for its owner the errors of one of them, in the words of
+ // the import dialog.
+-import { importReasons } from '@erp/blocks';
++import { importReasons, TABLE_HEAD_CLASS } from '@erp/blocks';
+ import { useTranslation } from '@erp/i18n';
+ import {
+   Alert,
+@@ -16,7 +16,6 @@ import {
+ import { useQuery } from '@tanstack/react-query';
+ import { useId, useState } from 'react';
+ import { api, errorCode, queryClient } from '../../../api';
+-import { TABLE_HEAD_CLASS } from '../parts/controls';
+ import type { Run } from './queries';
+ import { instantIn } from './words';
+ 
+diff --git a/apps/client/src/views/settings/legal-entities.tsx b/apps/client/src/views/settings/legal-entities.tsx
+index bc86f9cc3..86abb621e 100644
+--- a/apps/client/src/views/settings/legal-entities.tsx
++++ b/apps/client/src/views/settings/legal-entities.tsx
+@@ -2,6 +2,7 @@
+ // listed, added, edited, made default, archived and restored. Who may open it stands in
+ // `data-in-pages.tsx`; everyone else gets the not-found page. Data comes from
+ // `api.money.entities.*`; every change is a `money` mutation, so the runtime's amounts follow.
++import { TABLE_HEAD_CLASS } from '@erp/blocks';
+ import { useTranslation } from '@erp/i18n';
+ import { MONEY_MUTATION } from '@erp/runtime';
+ import {
+@@ -37,7 +38,7 @@ import { PackState } from './legal-entities/PackState';
+ import { PACK_FEATURE } from './legal-entities/pack';
+ import { ENTITIES_KEY, entitiesQuery, type LegalEntity } from './legal-entities/queries';
+ import { issueKey } from './legal-entities/texts';
+-import { TABLE_HEAD_CLASS, usePhone } from './parts/controls';
++import { usePhone } from './parts/controls';
+ import { countryName, currencyName } from './parts/countries';
+ import { PageFrame, type PageState } from './parts/PageFrame';
+ import { issuesOf } from './parts/problem';
+diff --git a/apps/client/src/views/settings/legal-entities/EntityDrawer.tsx b/apps/client/src/views/settings/legal-entities/EntityDrawer.tsx
+index eac39048b..1a8c09c5d 100644
+--- a/apps/client/src/views/settings/legal-entities/EntityDrawer.tsx
++++ b/apps/client/src/views/settings/legal-entities/EntityDrawer.tsx
+@@ -4,7 +4,7 @@
+ import { useTranslation } from '@erp/i18n';
+ import { CURRENCY_CODES } from '@erp/money';
+ import { MONEY_MUTATION } from '@erp/runtime';
+-import { Input, Label } from '@erp/ui';
++import { Button, Input, Label } from '@erp/ui';
+ import { useMutation, useQuery } from '@tanstack/react-query';
+ import { useEffect, useId, useReducer, useState } from 'react';
+ import { api, queryClient } from '../../../api';
+@@ -76,6 +76,8 @@ export function EntityDrawer({
+   const [form, dispatch] = useReducer(formReducer, initial, startForm);
+   const [missing, setMissing] = useState<EntityField[]>([]);
+   const [conflict, setConflict] = useState<'reloaded' | 'failed' | null>(null);
++  /** The read of the usual values of a new company's country, while it runs and after it failed. */
++  const [usual, setUsual] = useState<{ country: string; state: 'loading' | 'failed' } | null>(null);
+ 
+   // An applied pack fixes the country and allows only its start months.
+   const packStatus = useQuery(
+@@ -107,12 +109,17 @@ export function EntityDrawer({
+       country,
+       values: { baseCurrency, fiscalYearStartMonth, timeZone },
+     });
++    setUsual(country === '' ? null : { country, state: 'loading' });
+     if (country === '') return;
++    // A late answer for a country no longer chosen says nothing about the one that is.
++    const settle = (next: typeof usual) => setUsual((u) => (u?.country === country ? next : u));
+     try {
+       const defaults = await queryClient.fetchQuery(packDefaultsQuery(country));
+       dispatch({ type: 'prefill', country, values: prefillOf(defaults) });
++      settle(null);
+     } catch {
+-      // Nothing is filled; a country the server refuses is told at the save.
++      // Nothing is filled, and the form says so; a country the server refuses is told at the save.
++      settle({ country, state: 'failed' });
+     }
+   }
+ 
+@@ -247,6 +254,27 @@ export function EntityDrawer({
+     );
+   }
+ 
++  /** Says that a read of the country's rules failed; the focus goes on at `next` with the retry. */
++  const unread = (text: string, next: EntityField, retry: () => void) => (
++    <div className="flex flex-col items-start gap-2" data-slot="usual-failed">
++      <p role="alert" className="text-[13px] text-destructive">
++        {t(text)}
++      </p>
++      <Button
++        type="button"
++        size="sm"
++        variant="outline"
++        onClick={() => {
++          // The button goes while the values are read again.
++          document.getElementById(`${ids}-${next}`)?.focus();
++          retry();
++        }}
++      >
++        {t('common:tryAgain')}
++      </Button>
++    </div>
++  );
++
+   const problems = [
+     ...(conflict === 'reloaded' ? [t('entities.changed')] : []),
+     ...(conflict === 'failed' ? [t('entities.errors.general')] : []),
+@@ -259,6 +287,9 @@ export function EntityDrawer({
+       title={entity ? t('entities.editTitle', { name: entity.name }) : t('entities.addTitle')}
+       dirty={dirty}
+       saving={save.isPending}
++      // Saved now, the company would get the general values and never those of its country.
++      canSave={usual?.state !== 'loading'}
++      cannotSaveReason={t('entities.usualLoading')}
+       problem={
+         problems.length > 0
+           ? problems.map((text) => (
+@@ -291,6 +322,9 @@ export function EntityDrawer({
+           field('country', { blank: t('entities.noCountry') })
+         )}
+       </div>
++      {usual?.state === 'failed'
++        ? unread('entities.usualFailed', 'country', () => void prefill(usual.country))
++        : null}
+       {field('legalName')}
+       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+         {field('registrationNumber')}
+@@ -317,6 +351,9 @@ export function EntityDrawer({
+         field('baseCurrency', { blank: t('entities.chooseCurrency') })
+       )}
+       {field('fiscalYearStartMonth')}
++      {applied && packValues.isError && !packValues.isFetching
++        ? unread('entities.monthsFailed', 'fiscalYearStartMonth', () => void packValues.refetch())
++        : null}
+       {field('timeZone')}
+     </FormDrawer>
+   );
+diff --git a/apps/client/src/views/settings/parts/PageFrame.tsx b/apps/client/src/views/settings/parts/PageFrame.tsx
+index 2460b072e..2d5bbffa7 100644
+--- a/apps/client/src/views/settings/parts/PageFrame.tsx
++++ b/apps/client/src/views/settings/parts/PageFrame.tsx
+@@ -109,7 +109,12 @@ export function PageFrame({
+ }) {
+   const id = useId();
+   return (
+-    <section className="flex max-w-[936px] flex-col gap-6" aria-labelledby={id}>
++    // Its width never follows what stands in it: a wide table scrolls in its box and does not widen
++    // the window.
++    <section
++      className="flex w-full min-w-0 max-w-[936px] flex-col gap-6 [contain:inline-size]"
++      aria-labelledby={id}
++    >
+       <div className="flex flex-wrap items-center justify-between gap-4">
+         <div className="flex min-w-0 flex-col gap-0.5">
+           <h1 id={id} className="text-[26px] leading-8 font-bold">
+diff --git a/apps/client/src/views/settings/parts/controls.ts b/apps/client/src/views/settings/parts/controls.ts
+index 78880a932..1e30d3487 100644
+--- a/apps/client/src/views/settings/parts/controls.ts
++++ b/apps/client/src/views/settings/parts/controls.ts
+@@ -1,15 +1,11 @@
+-// What the settings pages share for their controls and lists: the look of a native select and of a
+-// table's head, and whether the screen is a phone.
++// What the settings pages share for their controls and lists: the look of a native select and
++// whether the screen is a phone. The look of a table's head is `TABLE_HEAD_CLASS` of `@erp/blocks`.
+ import { useSyncExternalStore } from 'react';
+ 
+ /** A native select styled like `Input`. */
+ export const SELECT_CLASS =
+   'h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30';
+ 
+-/** The head cells of a table. */
+-export const TABLE_HEAD_CLASS =
+-  'bg-background px-3 text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase rtl:tracking-normal';
+-
+ const PHONE = '(max-width: 639px)';
+ 
+ /** Below the phone width a row is a card instead of a table row. */
+diff --git a/apps/client/test/currencies.test.tsx b/apps/client/test/currencies.test.tsx
+index 365220a5a..a9fb38c3c 100644
+--- a/apps/client/test/currencies.test.tsx
++++ b/apps/client/test/currencies.test.tsx
+@@ -50,7 +50,11 @@ function fakeApi(): unknown {
+         return structuredClone(fake.table);
+       case 'money.rates.list': {
+         const all = fake.rates.filter(
+-          (r) => (!data.base || r.base === data.base) && (!data.quote || r.quote === data.quote),
++          (r) =>
++            (!data.base || r.base === data.base) &&
++            (!data.quote || r.quote === data.quote) &&
++            (!data.from || String(r.day) >= data.from) &&
++            (!data.to || String(r.day) <= data.to),
+         );
+         const from = data.cursor ? Number(data.cursor) : 0;
+         const next = from + fake.pageSize;
+@@ -60,7 +64,11 @@ function fakeApi(): unknown {
+         });
+       }
+       case 'money.rates.set': {
+-        const added = stored(data);
++        const added = stored({ ...data, updatedAt: `written ${fake.calls.length}` });
++        // One rate per pair and day; a note that is not sent is emptied, as the server does it.
++        fake.rates = fake.rates.filter(
++          (r) => !(r.base === data.base && r.quote === data.quote && r.day === data.day),
++        );
+         fake.rates.unshift(added);
+         // A currency with a rate is missing no more.
+         const table = fake.table as { rates: Record<string, unknown>; missing: string[] };
+@@ -547,6 +555,110 @@ describe('the rates entered by hand', () => {
+     expect(made('money.rates.table').length).toBeGreaterThan(1);
+   });
+ 
++  describe('for a day that has a rate already', () => {
++    const exists = () => drawer()?.querySelector('[data-slot="rate-exists"]')?.textContent;
++    const noteField = () => control('note') as HTMLInputElement;
++    /** The pair and day of the rate with the note "from the bank". */
++    const again = () => fill('USD', 'SEK', '2026-12-02', '10.75');
++    const START = '1 USD = 11.25 SEK';
++
++    it('says which one and that saving replaces it, and keeps its note', async () => {
++      await mount();
++      await click(button(text.add, section('hand-rates')));
++      await fill('USD', 'SEK', '2026-12-05', '10.75');
++      expect(exists()).toBe('');
++      await type(control('day'), '2026-12-02');
++      expect(exists()).toBe(`There is already a rate for this day: ${START}. Saving replaces it.`);
++      expect(noteField().value).toBe('from the bank');
++      await save();
++      expect(made('money.rates.set')).toEqual([
++        { base: 'USD', quote: 'SEK', day: '2026-12-02', rate: '10.75', note: 'from the bank' },
++      ]);
++      expect(drawer()).toBeNull();
++    });
++
++    it('follows the day while the note is untouched, and never replaces a typed one', async () => {
++      await mount();
++      await click(button(text.add, section('hand-rates')));
++      await again();
++      expect(noteField().value).toBe('from the bank');
++      await type(control('day'), '2026-12-05');
++      expect(noteField().value).toBe('');
++      await type(noteField(), 'mine');
++      await type(control('day'), '2026-12-02');
++      expect(noteField().value).toBe('mine');
++      await save();
++      expect(made('money.rates.set').at(-1)).toMatchObject({ day: '2026-12-02', note: 'mine' });
++    });
++
++    it('clears the note that the person emptied', async () => {
++      await mount();
++      await click(button(text.add, section('hand-rates')));
++      await again();
++      await type(noteField(), '');
++      expect(noteField().value).toBe('');
++      await save();
++      expect(made('money.rates.set').at(-1)).toMatchObject({ day: '2026-12-02', note: '' });
++    });
++
++    it('sends no note for a new rate without one, also when one was typed and taken out', async () => {
++      await mount();
++      await click(button(text.add, section('hand-rates')));
++      await fill('USD', 'SEK', '2026-12-05', '10.75');
++      await type(noteField(), 'x');
++      await type(noteField(), '');
++      await save();
++      expect(made('money.rates.set')).toEqual([
++        { base: 'USD', quote: 'SEK', day: '2026-12-05', rate: '10.75' },
++      ]);
++    });
++
++    it('does not replace a rate that it has not shown: it shows it and asks for a second save', async () => {
++      await mount();
++      await click(button(text.add, section('hand-rates')));
++      await fill('USD', 'SEK', '2026-12-05', '10.75');
++      // Someone else enters it meanwhile.
++      fake.rates.unshift(stored({ base: 'USD', day: '2026-12-05', rate: '9.5', note: 'theirs' }));
++      await save();
++      expect(made('money.rates.set')).toEqual([]);
++      expect(drawer()?.textContent).toContain(text.notShown);
++      expect(exists()).toContain('1 USD = 9.5 SEK');
++      await save();
++      expect(made('money.rates.set')).toEqual([
++        { base: 'USD', quote: 'SEK', day: '2026-12-05', rate: '10.75', note: 'theirs' },
++      ]);
++    });
++
++    it('writes nothing when it cannot read whether there is one', async () => {
++      await mount();
++      await click(button(text.add, section('hand-rates')));
++      await again();
++      fake.broken.add('money.rates.list');
++      await save();
++      expect(made('money.rates.set')).toEqual([]);
++      expect(drawer()?.textContent).toContain(text.errors.general);
++      fake.broken.clear();
++      await save();
++      expect(made('money.rates.set').at(-1)).toMatchObject({ note: 'from the bank' });
++    });
++
++    it('asks nothing for a pair or day that can have none; the server refuses those', async () => {
++      await mount();
++      await click(button(text.add, section('hand-rates')));
++      const before = made('money.rates.list').length;
++      await fill('SEK', 'SEK', '2026-12-02', '1.5');
++      await fill('USD', 'SEK', '0202-12-02', '1.5');
++      await save();
++      expect(made('money.rates.list').slice(before)).not.toContainEqual(
++        expect.objectContaining({ from: '0202-12-02' }),
++      );
++      expect(made('money.rates.list').slice(before)).not.toContainEqual(
++        expect.objectContaining({ base: 'SEK' }),
++      );
++      expect(made('money.rates.set')).toHaveLength(1);
++    });
++  });
++
+   it('asks about an ambiguous rate and refuses letters without a call', async () => {
+     await mount();
+     await click(button(text.add, section('hand-rates')));
+diff --git a/apps/client/test/legal-entities-pack.test.tsx b/apps/client/test/legal-entities-pack.test.tsx
+index 010661c47..fe6c2b26b 100644
+--- a/apps/client/test/legal-entities-pack.test.tsx
++++ b/apps/client/test/legal-entities-pack.test.tsx
+@@ -624,6 +624,103 @@ describe('a new company', () => {
+   });
+ });
+ 
++describe('usual values that are not there', () => {
++  const failed = () => drawer()?.querySelector<HTMLElement>('[data-slot="usual-failed"]');
++  const saveButton = () => button(en.common.save, drawer());
++  const boom = () => Object.assign(new Error('server words'), { code: 'INTERNAL' });
++
++  async function named() {
++    await mount();
++    await add();
++    await type('name', 'Nordic');
++    await type('code', 'NORD');
++  }
++
++  it('does not save while they are read, and says why', async () => {
++    let release = () => {};
++    fake.slow.SE = new Promise<void>((resolve) => {
++      release = resolve;
++    });
++    await named();
++    await type('baseCurrency', 'EUR');
++    await type('country', 'SE');
++    expect(saveButton().getAttribute('aria-disabled')).toBe('true');
++    expect(drawer()?.textContent).toContain(text.usualLoading);
++    await save();
++    expect(made('money.entities.create')).toEqual([]);
++    await act(async () => release());
++    await settle();
++    expect(saveButton().getAttribute('aria-disabled')).toBeNull();
++    expect(drawer()?.textContent).not.toContain(text.usualLoading);
++    await save();
++    expect(made('money.entities.create')).toEqual([
++      expect.objectContaining({
++        baseCurrency: 'EUR',
++        timeZone: 'Europe/Stockholm',
++        fiscalYearStartMonth: 7,
++      }),
++    ]);
++  });
++
++  it('says that they could not be read, stays usable and reads them again', async () => {
++    fake.refusals['money.packs.defaults'] = boom();
++    await named();
++    await type('country', 'SE');
++    await settle();
++    expect(failed()?.textContent).toContain(text.usualFailed);
++    expect(drawer()?.textContent).not.toContain('server words');
++    expect(saveButton().getAttribute('aria-disabled')).toBeNull();
++    await type('timeZone', 'Europe/Oslo');
++    await click(button(en.common.tryAgain, drawer()));
++    expect(failed()).toBeNull();
++    expect(value('baseCurrency')).toBe('SEK');
++    expect(value('fiscalYearStartMonth')).toBe('7');
++    expect(value('timeZone')).toBe('Europe/Oslo');
++    expect(document.activeElement).toBe(control('country'));
++  });
++
++  it('can be saved with values of its own after the failure', async () => {
++    fake.refusals['money.packs.defaults'] = boom();
++    await named();
++    await type('country', 'SE');
++    await settle();
++    await type('baseCurrency', 'EUR');
++    await save();
++    expect(made('money.entities.create')).toEqual([
++      expect.objectContaining({ country: 'SE', baseCurrency: 'EUR', timeZone: 'UTC' }),
++    ]);
++  });
++
++  it('drops a late failure of a country no longer chosen', async () => {
++    let fail = () => {};
++    fake.slow.SE = new Promise<void>((_resolve, reject) => {
++      fail = () => reject(boom());
++    });
++    await named();
++    await type('country', 'SE');
++    await type('country', 'US');
++    await settle();
++    await act(async () => fail());
++    await settle();
++    expect(failed()).toBeNull();
++    expect(value('baseCurrency')).toBe('USD');
++  });
++
++  it('says it when the allowed months of an applied pack cannot be read', async () => {
++    fake.status.e1 = statusOf('ready', appliedAs('2026-02-01'));
++    await mount();
++    fake.refusals['money.packs.defaults'] = boom();
++    await edit();
++    await settle();
++    expect(failed()?.textContent).toContain(text.monthsFailed);
++    expect(monthValues()).toHaveLength(12);
++    await click(button(en.common.tryAgain, drawer()));
++    expect(failed()).toBeNull();
++    expect(monthValues()).toEqual(['1', '7']);
++    expect(document.activeElement).toBe(control('fiscalYearStartMonth'));
++  });
++});
++
+ describe('an applied pack in the drawer', () => {
+   beforeEach(() => {
+     fake.status.e1 = statusOf('ready', appliedAs('2026-02-01'));
+diff --git a/apps/client/test/money-seams.test.tsx b/apps/client/test/money-seams.test.tsx
+index e8b07fe27..8cfe07672 100644
+--- a/apps/client/test/money-seams.test.tsx
++++ b/apps/client/test/money-seams.test.tsx
+@@ -89,7 +89,9 @@ vi.mock('@orpc/client', () => {
+         return { enabled: [...server.enabled], usable: usable() };
+       case 'money.rates.list':
+         return {
+-          rates: server.rates.map((r) => ({ note: '', createdBy: null, updatedAt: '', ...r })),
++          rates: server.rates
++            .filter((r) => !input.from || (r.base === input.base && r.day === input.from))
++            .map((r) => ({ note: '', createdBy: null, updatedAt: '', ...r })),
+           nextCursor: null,
+         };
+       case 'money.rates.set':
+diff --git a/apps/client/test/settings-parts.test.tsx b/apps/client/test/settings-parts.test.tsx
+index a9fa9b81f..af424c288 100644
+--- a/apps/client/test/settings-parts.test.tsx
++++ b/apps/client/test/settings-parts.test.tsx
+@@ -345,6 +345,8 @@ describe('PageFrame', () => {
+   it('has its head and its content', async () => {
+     await render(frame());
+     const section = host.querySelector('section');
++    // A wide table scrolls in its own box: what stands in the page never widens the window.
++    expect(section?.className).toContain('[contain:inline-size]');
+     expect(host.querySelector('h1')?.textContent).toBe('Company');
+     expect(section?.getAttribute('aria-labelledby')).toBe(host.querySelector('h1')?.id);
+     expect(text()).toContain('The companies of this workspace.');
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 226f3c73d..4c9be53a6 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -31,12 +31,12 @@
+   },
+   "K6": {
+     "value": {
+-      "navP95Ms": 76.7,
+-      "shellKb": 319.73
++      "navP95Ms": 75,
++      "shellKb": 323.89
+     },
+     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
+     "pass": true,
+-    "detail": "navigation p95 76.7 ms (visited 76.7 ms over 60, hovered 48.5 ms over 20, 7 pages); shell 319.73 kB gzip (production build)"
++    "detail": "navigation p95 75 ms (visited 75 ms over 60, hovered 40.3 ms over 20, 7 pages); shell 323.89 kB gzip (production build)"
+   },
+   "K7": {
+     "value": 100,
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index b5f0cf7b2..20e7483a4 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -2012,3 +2012,4 @@ fails unless this table has a row for that KPI.
+ | 2026-12-23 | TINB2S13b | K6 | navigation p95 92.2 ms; shell 319.84 kB gzip | target met; visited p95 92.2 ms, hovered p95 56.6 ms; browser test e2e/perf/navigation.spec.ts |
+ | 2026-12-23 | TWEMS07 | KW1 | 459 of 459 cases | target met; node autobuild/archive/TWEM/steps/twem-checks.mjs code TWEMS06: 459 tests in 11 files (fake and real routes; the count includes the bundle test) |
+ | 2026-12-23 | TWEMS07 | KW2 | 5638 bytes gzip | target met; limit 15360; pnpm build:widget |
++| 2026-12-24 | TUI06S15b | K6 | navigation p95 75 ms; shell 323.89 kB gzip | target met; visited p95 75 ms, hovered p95 40.3 ms; browser test e2e/perf/navigation.spec.ts |
+diff --git a/e2e/a11y/data-in.spec.ts b/e2e/a11y/data-in.spec.ts
+index dced2159a..4e5efc8d0 100644
+--- a/e2e/a11y/data-in.spec.ts
++++ b/e2e/a11y/data-in.spec.ts
+@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
+ import { join } from 'node:path';
+ import { expect, type Page, test } from '@playwright/test';
+ import { call, tenantHost, unique } from '../helpers';
+-import { adminOfGallery, ensureCompany, scanState } from '../journey';
++import { adminOfGallery, ensureCompany, goTo, scanState } from '../journey';
+ 
+ const GALLERY = tenantHost('gallery');
+ const MIRRORED = JSON.parse(
+@@ -34,9 +34,12 @@ test('data in: companies, currencies, imports and data sources, in both directio
+   const day = new Date().toISOString().slice(0, 10);
+   let rate: { base: string; quote: string } | undefined;
+ 
++  // The company first: it may be the one that sets the base currency.
+   const company = await ensureCompany(page);
+-  const enabled = (await ok(page, 'money.currencies.list')).enabled as string[];
+-  const context = await ok(page, 'money.context');
++  const [{ enabled }, context] = (await Promise.all([
++    ok(page, 'money.currencies.list'),
++    ok(page, 'money.context'),
++  ])) as [{ enabled: string[] }, { baseCurrency: string }];
+   const second = ['EUR', 'USD', 'GBP'].find((c) => c !== context.baseCurrency) as string;
+ 
+   try {
+@@ -44,7 +47,7 @@ test('data in: companies, currencies, imports and data sources, in both directio
+     await Promise.all([
+       (async () => {
+         await ok(page, 'money.currencies.set', { codes: [...new Set([...enabled, second])] });
+-        rate = { base: second, quote: context.baseCurrency as string };
++        rate = { base: second, quote: context.baseCurrency };
+         await ok(page, 'money.rates.set', { ...rate, day, rate: '11.25' });
+       })(),
+       (async () => {
+@@ -116,13 +119,13 @@ test('data in: companies, currencies, imports and data sources, in both directio
+     for (const round of ['en', 'ar-XB']) {
+       if (round === 'ar-XB') {
+         // Chosen on a settings page, which has the switch.
+-        await page.evaluate(() => window.history.pushState(null, '', '/settings/legal-entities'));
++        await goTo(page, '/settings/legal-entities');
+         await page.locator('select[aria-label]').filter({ hasText: 'ar-XB' }).selectOption(round);
+         await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+         await page.setViewportSize({ width: 390, height: 800 });
+       }
+       for (const { path, row } of pages) {
+-        await page.evaluate((to) => window.history.pushState(null, '', to), path);
++        await goTo(page, path);
+         if (path === '/builder') {
+           const section = round === 'en' ? 'Data sources' : MIRRORED.builder.sections.dataSources;
+           await page.getByRole('button', { name: section, exact: true }).click();
+@@ -136,18 +139,29 @@ test('data in: companies, currencies, imports and data sources, in both directio
+       }
+     }
+   } finally {
+-    const { draft } = await ok(page, 'builder.draftGet');
+-    if (draft.open) await ok(page, 'builder.draftDiscard', { expectedRev: draft.rev });
+-    const schedules = (await ok(page, 'importSchedules.list')).items as { id: string }[];
+-    if (schedules.some((s) => s.id === scheduleId)) {
+-      await ok(page, 'importSchedules.remove', { id: scheduleId });
+-    }
+-    const connections = (await ok(page, 'connections.list')).items as { id: string }[];
+-    if (connections.some((c) => c.id === connectionId)) {
+-      await ok(page, 'connections.remove', { id: connectionId });
+-    }
+-    if (rate) await call(page, GALLERY, 'money.rates.remove', { rateType: 'spot', ...rate, day });
+-    await ok(page, 'money.currencies.set', { codes: enabled });
++    await Promise.all([
++      (async () => {
++        const { draft } = await ok(page, 'builder.draftGet');
++        if (draft.open) await ok(page, 'builder.draftDiscard', { expectedRev: draft.rev });
++      })(),
++      (async () => {
++        // The schedule goes before the connection it names.
++        const schedules = (await ok(page, 'importSchedules.list')).items as { id: string }[];
++        if (schedules.some((s) => s.id === scheduleId)) {
++          await ok(page, 'importSchedules.remove', { id: scheduleId });
++        }
++        const connections = (await ok(page, 'connections.list')).items as { id: string }[];
++        if (connections.some((c) => c.id === connectionId)) {
++          await ok(page, 'connections.remove', { id: connectionId });
++        }
++      })(),
++      (async () => {
++        if (rate) {
++          await call(page, GALLERY, 'money.rates.remove', { rateType: 'spot', ...rate, day });
++        }
++        await ok(page, 'money.currencies.set', { codes: enabled });
++      })(),
++    ]);
+     await page.context().close();
+   }
+ });
+diff --git a/e2e/data-from-outside.spec.ts b/e2e/data-from-outside.spec.ts
+index c55325e47..fb3b70d85 100644
+--- a/e2e/data-from-outside.spec.ts
++++ b/e2e/data-from-outside.spec.ts
+@@ -8,7 +8,7 @@ import { expect, type Page, test } from '@playwright/test';
+ import { removeRecordsStarting } from './db';
+ import { removeAnswers, setAnswers } from './egress';
+ import { call, tenantHost, unique } from './helpers';
+-import { adminOfGallery, scanState } from './journey';
++import { adminOfGallery, goTo, scanState } from './journey';
+ 
+ const GALLERY = tenantHost('gallery');
+ 
+@@ -182,7 +182,7 @@ test('a data source is tried, published on a page, and its connection feeds an i
+       const body = type?.fields.find((f) => f.key === 'body')?.id;
+       expect(body).toBeDefined();
+       note = { typeId: type?.id as string, body: body as string };
+-      await page.goto(`http://${GALLERY}/settings/imports`);
++      await goTo(page, '/settings/imports');
+       await page.getByRole('button', { name: 'Add an import' }).first().click();
+       const drawer = page.getByRole('dialog', { name: 'New import' });
+       await drawer.getByLabel('Name', { exact: true }).fill(run);
+diff --git a/e2e/journey.ts b/e2e/journey.ts
+index bd48b6c31..5233fd2f9 100644
+--- a/e2e/journey.ts
++++ b/e2e/journey.ts
+@@ -32,6 +32,11 @@ export async function adminOfGallery(browser: Browser): Promise<Page> {
+   return page;
+ }
+ 
++/** Goes to an address inside the app, as a link does: the page is not loaded anew. */
++export async function goTo(page: Page, path: string): Promise<void> {
++  await page.evaluate((to) => window.history.pushState(null, '', to), path);
++}
++
+ /**
+  * Scans the page as it is, once its animations are over (one that repeats for ever, as a waiting
+  * sign does, has no end and is not waited for). A finding fails the test at its end, as `scan` of
+diff --git a/e2e/money-settings.spec.ts b/e2e/money-settings.spec.ts
+index c9c0da2b6..26ab0040e 100644
+--- a/e2e/money-settings.spec.ts
++++ b/e2e/money-settings.spec.ts
+@@ -5,7 +5,7 @@
+ // part of the way goes through the API. Each state passed on the way is scanned once.
+ import { expect, type Page, test } from '@playwright/test';
+ import { call, tenantHost, unique } from './helpers';
+-import { adminOfGallery, type Company, scanState } from './journey';
++import { adminOfGallery, type Company, goTo, scanState } from './journey';
+ 
+ const GALLERY = tenantHost('gallery');
+ /** A currency the European Central Bank has no rate of, so nothing ever converts it. */
+@@ -22,11 +22,6 @@ async function ask(page: Page, procedure: string, input: unknown = {}) {
+   return data;
+ }
+ 
+-/** Goes to an address inside the app, as a link does: the page is not loaded anew. */
+-async function goTo(page: Page, path: string): Promise<void> {
+-  await page.evaluate((to) => window.history.pushState(null, '', to), path);
+-}
+-
+ test('money: company, country rules, currency, rate, then an amount and its converted total', async ({
+   browser,
+ }) => {
+diff --git a/packages/blocks/package.json b/packages/blocks/package.json
+index 9a35bbd55..4ed6158f1 100644
+--- a/packages/blocks/package.json
++++ b/packages/blocks/package.json
+@@ -3,6 +3,7 @@
+   "version": "0.0.0",
+   "private": true,
+   "type": "module",
++  "sideEffects": false,
+   "exports": {
+     ".": "./src/index.ts"
+   },
+diff --git a/packages/blocks/src/blocks/datasource.table/Component.tsx b/packages/blocks/src/blocks/datasource.table/Component.tsx
+index 5549fef12..b66a9aaa3 100644
+--- a/packages/blocks/src/blocks/datasource.table/Component.tsx
++++ b/packages/blocks/src/blocks/datasource.table/Component.tsx
+@@ -25,6 +25,7 @@ import {
+   useDataSourceRows,
+   usePageScope,
+ } from '../../hooks.ts';
++import { TABLE_HEAD_CLASS } from '../../tableHead.ts';
+ import {
+   cellText,
+   type ParamValues,
+@@ -306,7 +307,7 @@ function RowsTable({
+                 key={c.key}
+                 scope="col"
+                 data-column={c.key}
+-                className={`bg-background px-3 font-bold text-muted-foreground text-xs uppercase tracking-[0.06em] rtl:tracking-normal ${alignOf(c)}`}
++                className={`${TABLE_HEAD_CLASS} ${alignOf(c)}`}
+               >
+                 {pickText(c.name, lang) || c.key}
+               </TableHead>
+diff --git a/packages/blocks/src/blocks/list/ImportDialog.tsx b/packages/blocks/src/blocks/list/ImportDialog.tsx
+index 98f0fe595..951e9fd65 100644
+--- a/packages/blocks/src/blocks/list/ImportDialog.tsx
++++ b/packages/blocks/src/blocks/list/ImportDialog.tsx
+@@ -27,28 +27,30 @@ import {
+   type RefObject,
+   useCallback,
+   useEffect,
++  useId,
+   useRef,
+   useState,
+   useSyncExternalStore,
+ } from 'react';
+ import { formatNumber } from '../../fields/format.ts';
+ import type { CsvImportJob, CsvImportJobs, CsvImportResult, CsvTransfer } from '../../hooks.ts';
++import { TABLE_HEAD_CLASS } from '../../tableHead.ts';
+ import {
+   IMPORT_DIRECT_MAX_ROWS,
+   type ImportRowError,
+   importReasons,
+   isActive,
+   type Message,
++  mayHaveWritten,
+   milestoneOf,
+   type Refusal,
+   refusalOf,
++  UNANSWERED,
+   wantsJob,
+ } from './import-model.ts';
+ 
+ type Mode = 'create' | 'upsert';
+ 
+-const HEAD_CLASS =
+-  'bg-background px-3 text-start text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase rtl:tracking-normal';
+ const SELECT_CLASS =
+   'h-9 rounded-md border border-input bg-background px-3 text-sm aria-disabled:opacity-60';
+ 
+@@ -142,6 +144,58 @@ function Refused({ messages, children }: { messages: Message[]; children?: React
+   );
+ }
+ 
++/**
++ * Asks in place before something is done. The focus goes to the way back and, once the question is
++ * gone, to `opener`, the button it stood in for.
++ */
++function Question({
++  slot,
++  text,
++  keep,
++  yes,
++  variant,
++  busy = false,
++  opener,
++  onKeep,
++  onYes,
++}: {
++  slot: string;
++  text: string;
++  keep: string;
++  yes: string;
++  variant: 'default' | 'destructive';
++  busy?: boolean;
++  opener: RefObject<HTMLButtonElement | null>;
++  onKeep(): void;
++  onYes(): void;
++}) {
++  const back = useRef<HTMLButtonElement>(null);
++  useEffect(() => {
++    back.current?.focus();
++    return () => opener.current?.focus();
++  }, [opener]);
++  return (
++    <fieldset data-slot={`${slot}-ask`} className="flex flex-col gap-2 text-sm">
++      <legend className="mb-2">{text}</legend>
++      <div className="flex flex-wrap justify-end gap-2">
++        <Button ref={back} type="button" variant="outline" size="sm" onClick={onKeep}>
++          {keep}
++        </Button>
++        <Button
++          type="button"
++          variant={variant}
++          size="sm"
++          data-slot={`${slot}-yes`}
++          aria-disabled={busy}
++          onClick={onYes}
++        >
++          {yes}
++        </Button>
++      </div>
++    </fieldset>
++  );
++}
++
+ function FileStep({
+   csv,
+   typeId,
+@@ -162,12 +216,19 @@ function FileStep({
+   const [busy, setBusy] = useState<'checking' | 'sending' | null>(null);
+   const [refusal, setRefusal] = useState<Refusal | null>(null);
+   const [uncheckable, setUncheckable] = useState(false);
++  /** The text of a file whose import ended without saying whether rows were written. */
++  const [unsure, setUnsure] = useState<string | null>(null);
++  /** Asks before that same file is sent again. */
++  const [asking, setAsking] = useState(false);
++  const importButton = useRef<HTMLButtonElement>(null);
++  const modeHelp = useId();
+   /** The number of the newest check: the answer of an older one is dropped. */
+   const newest = useRef(0);
+   /** The mode as chosen now: it may change while the file is still being read. */
+   const chosenMode = useRef<Mode>('create');
+ 
+   const reset = () => {
++    setAsking(false);
+     setReport(null);
+     setRefusal(null);
+     setUncheckable(false);
+@@ -225,20 +286,26 @@ function FileStep({
+     setRefusal(null);
+     const input = { typeId, mode, csv: file.text };
+     const { jobs } = csv;
++    // Without a check the size is unknown here: the job takes the file.
++    let by: 'request' | 'job' =
++      jobs && (!report || report.rows > IMPORT_DIRECT_MAX_ROWS) ? 'job' : 'request';
+     try {
+-      // Without a check the size is unknown here: the job takes the file.
+-      if (jobs && (!report || report.rows > IMPORT_DIRECT_MAX_ROWS)) {
++      if (jobs && by === 'job') {
+         await jobs.start(input);
+       } else {
+         try {
+           setReport(await csv.importCsv({ ...input, dryRun: false }));
++          setUnsure(null);
+         } catch (error) {
+           if (!jobs || !wantsJob(error)) throw error;
++          by = 'job';
+           await jobs.start(input);
+         }
+       }
+     } catch (error) {
+-      const refused = refusalOf(error, 'run');
++      const unclear = mayHaveWritten(error, by);
++      if (unclear) setUnsure(file.text);
++      const refused = unclear ? UNANSWERED : refusalOf(error, 'run');
+       setRefusal(refused);
+       if (!refused.retry) setUncheckable(false);
+     } finally {
+@@ -249,6 +316,12 @@ function FileStep({
+ 
+   const confirmable = report?.dryRun === true && report.created + report.updated > 0;
+   const frozen = busy === 'sending';
++  /** "Import": asks first when the file may be in the list already. */
++  const press = () => {
++    if (frozen || busy) return;
++    if (file && file.text === unsure) setAsking(true);
++    else void run();
++  };
+   return (
+     <>
+       <div className="flex flex-col gap-4 text-sm">
+@@ -274,6 +347,7 @@ function FileStep({
+             data-slot="csv-mode"
+             className={SELECT_CLASS}
+             aria-disabled={frozen}
++            aria-describedby={mode === 'upsert' ? modeHelp : undefined}
+             value={mode}
+             onChange={(e) => void onMode(e.target.value as Mode)}
+           >
+@@ -281,6 +355,11 @@ function FileStep({
+             <option value="upsert">{t('list.csv.modeUpsert')}</option>
+           </select>
+         </label>
++        {mode === 'upsert' ? (
++          <p id={modeHelp} className="text-muted-foreground">
++            {t('list.csv.modeUpsertHelp')}
++          </p>
++        ) : null}
+         <p role="status" className="text-muted-foreground empty:hidden">
+           {busy === 'checking'
+             ? t('list.csv.checking')
+@@ -306,7 +385,25 @@ function FileStep({
+         {uncheckable && csv.jobs ? (
+           <p className="text-muted-foreground">{t('list.csv.withoutCheckHelp')}</p>
+         ) : null}
+-        {report && file ? <Report report={report} fileName={file.name} /> : null}
++        {/* The check says "nothing is saved yet", which is not known any more after no answer. */}
++        {report && file && refusal !== UNANSWERED ? (
++          <Report report={report} fileName={file.name} />
++        ) : null}
++        {asking ? (
++          <Question
++            slot="csv-again"
++            text={t('list.csv.againAsk')}
++            keep={t('common:cancel')}
++            yes={t('list.csv.again')}
++            variant="default"
++            opener={importButton}
++            onKeep={() => setAsking(false)}
++            onYes={() => {
++              setAsking(false);
++              void run();
++            }}
++          />
++        ) : null}
+       </div>
+       <DialogFooter>
+         <Button type="button" variant="outline" aria-disabled={frozen} onClick={onClose}>
+@@ -317,22 +414,24 @@ function FileStep({
+             {t('list.csv.another')}
+           </Button>
+         ) : null}
+-        {uncheckable && csv.jobs ? (
++        {uncheckable && csv.jobs && !asking ? (
+           <Button
++            ref={importButton}
+             type="button"
+             data-slot="csv-unchecked"
+             aria-disabled={frozen}
+-            onClick={() => void run()}
++            onClick={press}
+           >
+             {t('list.csv.withoutCheck')}
+           </Button>
+         ) : null}
+-        {confirmable ? (
++        {confirmable && !asking ? (
+           <Button
++            ref={importButton}
+             type="button"
+             data-slot="csv-confirm"
+             aria-disabled={frozen}
+-            onClick={() => void run()}
++            onClick={press}
+           >
+             {t('list.csv.confirm')}
+           </Button>
+@@ -387,9 +486,9 @@ function Errors({ errors }: { errors: ImportRowError[] }) {
+       <Table data-slot="csv-errors" aria-label={t('list.csv.errorsLabel')}>
+         <TableHeader>
+           <TableRow>
+-            <TableHead className={HEAD_CLASS}>{t('list.csv.row')}</TableHead>
+-            <TableHead className={HEAD_CLASS}>{t('list.csv.field')}</TableHead>
+-            <TableHead className={HEAD_CLASS}>{t('list.csv.problem')}</TableHead>
++            <TableHead className={TABLE_HEAD_CLASS}>{t('list.csv.row')}</TableHead>
++            <TableHead className={TABLE_HEAD_CLASS}>{t('list.csv.field')}</TableHead>
++            <TableHead className={TABLE_HEAD_CLASS}>{t('list.csv.problem')}</TableHead>
+           </TableRow>
+         </TableHeader>
+         <TableBody>
+@@ -426,18 +525,10 @@ function JobStep({
+   const [asking, setAsking] = useState(false);
+   const [cancelling, setCancelling] = useState(false);
+   const [cancelRefused, setCancelRefused] = useState<Message[] | null>(null);
+-  const keep = useRef<HTMLButtonElement>(null);
+   const cancel = useRef<HTMLButtonElement>(null);
+   const done = useRef<HTMLButtonElement>(null);
+-  const asked = useRef(false);
+   const ran = useRef(active);
+ 
+-  // The focus follows the question, and back to its button.
+-  useEffect(() => {
+-    if (asking) keep.current?.focus();
+-    else if (asked.current) cancel.current?.focus();
+-    asked.current = asking;
+-  }, [asking]);
+   // The button that had the focus went with the end of the import.
+   useEffect(() => {
+     if (ran.current && !active && document.activeElement === document.body) done.current?.focus();
+@@ -512,30 +603,17 @@ function JobStep({
+           <Errors errors={rows} />
+         )}
+         {active && asking ? (
+-          <fieldset data-slot="csv-cancel-ask" className="flex flex-col gap-2 text-sm">
+-            <legend className="mb-2">{t('list.csv.cancelAsk')}</legend>
+-            <div className="flex flex-wrap justify-end gap-2">
+-              <Button
+-                ref={keep}
+-                type="button"
+-                variant="outline"
+-                size="sm"
+-                onClick={() => setAsking(false)}
+-              >
+-                {t('list.csv.keep')}
+-              </Button>
+-              <Button
+-                type="button"
+-                variant="destructive"
+-                size="sm"
+-                data-slot="csv-cancel-yes"
+-                aria-disabled={cancelling}
+-                onClick={() => void cancelNow()}
+-              >
+-                {t('list.csv.cancel')}
+-              </Button>
+-            </div>
+-          </fieldset>
++          <Question
++            slot="csv-cancel"
++            text={t('list.csv.cancelAsk')}
++            keep={t('list.csv.keep')}
++            yes={t('list.csv.cancel')}
++            variant="destructive"
++            busy={cancelling}
++            opener={cancel}
++            onKeep={() => setAsking(false)}
++            onYes={() => void cancelNow()}
++          />
+         ) : null}
+         {active && cancelRefused ? <Refused messages={cancelRefused} /> : null}
+       </div>
+diff --git a/packages/blocks/src/blocks/list/import-model.ts b/packages/blocks/src/blocks/list/import-model.ts
+index da8cb6228..2ef09ca6e 100644
+--- a/packages/blocks/src/blocks/list/import-model.ts
++++ b/packages/blocks/src/blocks/list/import-model.ts
+@@ -135,6 +135,35 @@ export function refusalOf(error: unknown, step: 'check' | 'run'): Refusal {
+   };
+ }
+ 
++/** The codes of a request nobody of ours answered: the network, or the host in front of the API. */
++const NO_ANSWER: ReadonlySet<string> = new Set([
++  'UNKNOWN',
++  'TIMEOUT',
++  'BAD_GATEWAY',
++  'GATEWAY_TIMEOUT',
++  'MALFORMED_ORPC_ERROR_RESPONSE',
++]);
++/** The codes of a server that failed on the way. */
++const BROKE_OFF: ReadonlySet<string> = new Set(['INTERNAL_SERVER_ERROR', 'SERVICE_UNAVAILABLE']);
++
++/**
++ * Whether rows may have been written although the import ended with an error: it had no answer, or
++ * the request that writes row by row broke off. The start of a job writes all or nothing, so an
++ * answer to it is always clear.
++ */
++export function mayHaveWritten(error: unknown, by: 'request' | 'job'): boolean {
++  const { code } = (error ?? {}) as Partial<BlockDataError>;
++  if (code === undefined || NO_ANSWER.has(code)) return true;
++  return by === 'request' && BROKE_OFF.has(code);
++}
++
++/** What the dialog then says instead of a refusal. */
++export const UNANSWERED: Refusal = {
++  messages: [key('unanswered')],
++  uncheckable: false,
++  retry: true,
++};
++
+ /** Whether the direct run was refused because the file is one for the job. */
+ export const wantsJob = (error: unknown): boolean =>
+   (error as Partial<BlockDataError> | null)?.issues?.some((i) => i.code === 'use_import_start') ===
+diff --git a/packages/blocks/src/fields/index.ts b/packages/blocks/src/fields/index.ts
+index 55f7d09bf..778d7ca8b 100644
+--- a/packages/blocks/src/fields/index.ts
++++ b/packages/blocks/src/fields/index.ts
+@@ -1,6 +1,6 @@
+ // One input and one display component for each of the fourteen field types.
+ export { FieldInput, type FieldInputProps } from './FieldInput.tsx';
+ export { FieldValue, type FieldValueProps } from './FieldValue.tsx';
+-export { majorToMinor, minorToMajor, type WidgetField } from './format.ts';
++export { formatDate, majorToMinor, minorToMajor, type WidgetField } from './format.ts';
+ export { DEFAULT_CURRENCY } from './MoneyControl.tsx';
+ export { printValue } from './printValue.ts';
+diff --git a/packages/blocks/src/index.ts b/packages/blocks/src/index.ts
+index f3a226928..ae3c3c454 100644
+--- a/packages/blocks/src/index.ts
++++ b/packages/blocks/src/index.ts
+@@ -17,4 +17,5 @@ export * from './fields/index.ts';
+ export * from './hooks.ts';
+ export * from './registry.ts';
+ export { registerStandardBlocks } from './standard.ts';
++export { TABLE_HEAD_CLASS } from './tableHead.ts';
+ export * from './timeline-merge.ts';
+diff --git a/packages/blocks/src/tableHead.ts b/packages/blocks/src/tableHead.ts
+new file mode 100644
+index 000000000..79285e1e8
+--- /dev/null
++++ b/packages/blocks/src/tableHead.ts
+@@ -0,0 +1,3 @@
++/** The head cells of a table as the boards draw them: small capitals on the page's own ground. */
++export const TABLE_HEAD_CLASS =
++  'bg-background px-3 text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase rtl:tracking-normal';
+diff --git a/packages/blocks/test/list/import-dialog.test.tsx b/packages/blocks/test/list/import-dialog.test.tsx
+index d9a653db2..227e01085 100644
+--- a/packages/blocks/test/list/import-dialog.test.tsx
++++ b/packages/blocks/test/list/import-dialog.test.tsx
+@@ -394,6 +394,112 @@ describe('import dialog: which run', () => {
+   });
+ });
+ 
++describe('import dialog: an import without a clear answer', () => {
++  const UNKNOWN =
++    'No clear answer arrived, so it is not known whether rows were written. Look at the list before you import this file again.';
++  /** The check answers `rows`; the import itself fails with `error`. */
++  const failing = (error: unknown, rows = 3) =>
++    imports.mockImplementation(async (r) => {
++      if (!r.dryRun) throw error;
++      return check(rows);
++    });
++
++  it('says so, and asks once before it sends the same file again', async () => {
++    failing(refused('UNKNOWN'));
++    await open();
++    await choose();
++    await confirm();
++    expect(alerts()).toEqual([UNKNOWN]);
++    expect(text()).not.toContain('nothing is saved yet');
++    expect(runs()).toHaveLength(1);
++
++    await confirm();
++    expect(runs()).toHaveLength(1);
++    expect(q('[data-slot="csv-again-ask"]')?.textContent).toContain('twice');
++    expect(document.activeElement).toBe(button('Cancel'));
++    await click(button('Cancel'));
++    expect(q('[data-slot="csv-again-ask"]')).toBeNull();
++    expect(document.activeElement).toBe(q('[data-slot="csv-confirm"]'));
++    expect(runs()).toHaveLength(1);
++
++    imports.mockImplementation(async (r) => check(3, { dryRun: r.dryRun }));
++    await confirm();
++    await click(q('[data-slot="csv-again-yes"]'));
++    await wait(10);
++    expect(runs()).toHaveLength(2);
++    expect(q('[data-slot="csv-report"]')?.getAttribute('data-dry-run')).toBe('false');
++    expect(alerts()).toEqual([]);
++  });
++
++  it('still asks after a change of the mode and for the same file chosen again, not for another', async () => {
++    failing(refused('UNKNOWN'));
++    await open();
++    await choose('same');
++    await confirm();
++    await setValue(q('[data-slot="csv-mode"]'), 'upsert');
++    await wait(10);
++    await confirm();
++    expect(q('[data-slot="csv-again-ask"]')).not.toBeNull();
++    await choose('same');
++    expect(q('[data-slot="csv-again-ask"]')).toBeNull();
++    await confirm();
++    expect(q('[data-slot="csv-again-ask"]')).not.toBeNull();
++    expect(runs()).toHaveLength(1);
++    await choose('another');
++    await confirm();
++    expect(runs()).toHaveLength(2);
++  });
++
++  it.each(['INTERNAL_SERVER_ERROR', 'SERVICE_UNAVAILABLE', 'GATEWAY_TIMEOUT'])(
++    'holds for %s too: rows are written one by one',
++    async (code) => {
++      failing(refused(code));
++      await open();
++      await choose();
++      await confirm();
++      expect(alerts()).toEqual([UNKNOWN]);
++      await confirm();
++      expect(runs()).toHaveLength(1);
++    },
++  );
++
++  it('sends again at once after a refusal, which is an answer', async () => {
++    failing(refused('RATE_LIMITED'));
++    await open();
++    await choose();
++    await confirm();
++    expect(alerts()).toEqual(['Too many requests: try again in a few seconds.']);
++    await confirm();
++    expect(q('[data-slot="csv-again-ask"]')).toBeNull();
++    expect(runs()).toHaveLength(2);
++  });
++
++  it('asks also when the start of a job had no answer', async () => {
++    imports.mockRejectedValue(invalid('too_many_rows'));
++    fake.jobs.start.mockRejectedValue(refused('UNKNOWN'));
++    await open();
++    await choose();
++    await click(q('[data-slot="csv-unchecked"]'));
++    await wait(10);
++    expect(alerts()).toEqual([UNKNOWN]);
++    await click(q('[data-slot="csv-unchecked"]'));
++    expect(fake.jobs.start).toHaveBeenCalledTimes(1);
++    await click(q('[data-slot="csv-again-yes"]'));
++    expect(fake.jobs.start).toHaveBeenCalledTimes(2);
++  });
++});
++
++it('says for "Update or create by id" that an empty cell clears the stored value', async () => {
++  const HELP = 'An empty cell clears the stored value.';
++  await open();
++  const mode = q('[data-slot="csv-mode"]') as HTMLSelectElement;
++  expect(text()).not.toContain(HELP);
++  expect(mode.getAttribute('aria-describedby')).toBeNull();
++  await setValue(mode, 'upsert');
++  const described = document.getElementById(mode.getAttribute('aria-describedby') ?? '');
++  expect(described?.textContent).toContain(HELP);
++});
++
+ describe('import dialog: refusals of the start', () => {
+   it.each([
+     [invalid('duplicate_column', 'csv.header.x_title'), 'The column x_title is listed twice.'],
+diff --git a/packages/builder/src/datasource-editor/TryPanel.tsx b/packages/builder/src/datasource-editor/TryPanel.tsx
+index f637ba40c..e28ca2418 100644
+--- a/packages/builder/src/datasource-editor/TryPanel.tsx
++++ b/packages/builder/src/datasource-editor/TryPanel.tsx
+@@ -1,6 +1,6 @@
+ // "Try it" (QU06.13): saves the draft and asks the preview client for the rows of the open source,
+ // once for one click and never by itself. Each try counts as one call of the month.
+-import { printValue } from '@erp/blocks';
++import { printValue, TABLE_HEAD_CLASS } from '@erp/blocks';
+ import { DATA_SOURCE_COLUMNS_MAX, type DataSourceBody, type DataSourceParam } from '@erp/config';
+ import { text, useTranslation } from '@erp/i18n';
+ import {
+@@ -294,10 +294,6 @@ function Trier({
+   );
+ }
+ 
+-/** A head cell as the board draws it, as the published block does. */
+-const HEAD_CLASS =
+-  'bg-background text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase rtl:tracking-normal';
+-
+ function Rows({ answer, lang, labelledBy }: { answer: Answer; lang: string; labelledBy: string }) {
+   const { t } = useTranslation('datasources');
+   const { t: records } = useTranslation('records');
+@@ -325,7 +321,7 @@ function Rows({ answer, lang, labelledBy }: { answer: Answer; lang: string; labe
+             <TableHeader>
+               <TableRow>
+                 {columns.map((c) => (
+-                  <TableHead key={c.key} className={HEAD_CLASS}>
++                  <TableHead key={c.key} className={`${TABLE_HEAD_CLASS} px-2`}>
+                     {text(c.name, lang) || c.key}
+                   </TableHead>
+                 ))}
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index dc1f8b32e..051b5ed53 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -456,6 +456,7 @@
+         "mode": "⟦Íɱþöŕţ áš⟧",
+         "modeCreate": "⟦Ñéŵ ŕéçöŕðš⟧",
+         "modeUpsert": "⟦Ûþðáţé öŕ çŕéáţé ƀý íð⟧",
++        "modeUpsertHelp": "⟦Åñ éɱþţý çéļļ çļéáŕš ţĥé šţöŕéð ṽáļüé. Å çöļüɱñ ţĥáţ íš ļéƒţ öüţ çĥáñĝéš ñöţĥíñĝ.⟧",
+         "close": "⟦Çļöšé⟧",
+         "working": "⟦Íɱþöŕţíñĝ…⟧",
+         "dryRun": "⟦Çĥéçķ öƒ {{name}}: ñöţĥíñĝ íš šáṽéð ýéţ.⟧",
+@@ -514,6 +515,8 @@
+         "cancel": "⟦Çáñçéļ íɱþöŕţ⟧",
+         "cancelAsk": "⟦Çáñçéļ ţĥé íɱþöŕţ? Ŕöŵš áļŕéáðý ŵŕíţţéñ šţáý.⟧",
+         "keep": "⟦Ķééþ íɱþöŕţíñĝ⟧",
++        "againAsk": "⟦Íɱþöŕţ ţĥé šáɱé ƒíļé áĝáíñ? Ŕöŵš ţĥáţ ŵéŕé áļŕéáðý ŵŕíţţéñ çöüļð ţĥéñ ƀé ţĥéŕé ţŵíçé.⟧",
++        "again": "⟦Íɱþöŕţ áĝáíñ⟧",
+         "cancelFailed": "⟦Ţĥé íɱþöŕţ çöüļð ñöţ ƀé çáñçéļļéð.⟧",
+         "cancelled": "⟦Ţĥé íɱþöŕţ ŵáš çáñçéļļéð. Ŕöŵš áļŕéáðý ŵŕíţţéñ šţáý.⟧",
+         "jobFailed": "⟦Ţĥé íɱþöŕţ ƒáíļéð.⟧",
+@@ -531,7 +534,8 @@
+           "cannotCheck": "⟦Ţĥíš ƒíļé íš ţöö ļáŕĝé ţö ƀé çĥéçķéð ƒíŕšţ.⟧",
+           "tooManyRows": "⟦Ţĥíš ŵöŕķšþáçé áļļöŵš ƒéŵéŕ ŕöŵš íñ öñé íɱþöŕţ ţĥáñ ţĥé ƒíļé ĥáš.⟧",
+           "useImportStart": "⟦Ţĥíš ƒíļé ĥáš ţöö ɱáñý ŕöŵš ţö ƀé íɱþöŕţéð ĥéŕé. Šþļíţ íţ íñţö šɱáļļéŕ ƒíļéš.⟧",
+-          "importRunning": "⟦Åñ íɱþöŕţ íñţö ţĥíš ļíšţ íš áļŕéáðý ŕüññíñĝ.⟧"
++          "importRunning": "⟦Åñ íɱþöŕţ íñţö ţĥíš ļíšţ íš áļŕéáðý ŕüññíñĝ.⟧",
++          "unanswered": "⟦Ñö çļéáŕ áñšŵéŕ áŕŕíṽéð, šö íţ íš ñöţ ķñöŵñ ŵĥéţĥéŕ ŕöŵš ŵéŕé ŵŕíţţéñ. Ļööķ áţ ţĥé ļíšţ ƀéƒöŕé ýöü íɱþöŕţ ţĥíš ƒíļé áĝáíñ.⟧"
+         },
+         "reason": {
+           "no_access": "⟦Ýöü ñö ļöñĝéŕ ĥáṽé áççéšš ţö ţĥíš ļíšţ.⟧",
+@@ -3347,6 +3351,9 @@
+       "help": "⟦Ţĥé çöɱþáñíéš öƒ ţĥíš ŵöŕķšþáçé.⟧",
+       "loading": "⟦Ļöáðíñĝ çöɱþáñíéš…⟧",
+       "loadFailed": "⟦Ţĥé çöɱþáñíéš çöüļð ñöţ ƀé ļöáðéð.⟧",
++      "usualLoading": "⟦Ŕéáðíñĝ ţĥé üšüáļ ṽáļüéš öƒ ţĥé çöüñţŕý…⟧",
++      "usualFailed": "⟦Ţĥé üšüáļ ṽáļüéš öƒ ţĥíš çöüñţŕý çöüļð ñöţ ƀé ŕéáð. Éñţéŕ ţĥéɱ ýöüŕšéļƒ, öŕ ţŕý áĝáíñ.⟧",
++      "monthsFailed": "⟦Ţĥé ɱöñţĥš ţĥáţ ţĥé ŕüļéš öƒ ţĥíš çöüñţŕý áļļöŵ çöüļð ñöţ ƀé ŕéáð, šö éṽéŕý ɱöñţĥ íš öƒƒéŕéð.⟧",
+       "empty": "⟦Ţĥéŕé íš ñö çöɱþáñý ýéţ.⟧",
+       "add": "⟦Åðð çöɱþáñý⟧",
+       "addFirst": "⟦Åðð ýöüŕ çöɱþáñý⟧",
+@@ -3485,6 +3492,8 @@
+       "moreFailed": "⟦Ţĥé ñéẋţ ŕáţéš çöüļð ñöţ ƀé ļöáðéð. Ţŕý áĝáíñ.⟧",
+       "add": "⟦Åðð ŕáţé⟧",
+       "addHelp": "⟦Öñé üñíţ öƒ ţĥé ƒíŕšţ çüŕŕéñçý íš ŵöŕţĥ ţĥíš ɱáñý öƒ ţĥé šéçöñð.⟧",
++      "exists": "⟦Ţĥéŕé íš áļŕéáðý á ŕáţé ƒöŕ ţĥíš ðáý: {{rate}}. Šáṽíñĝ ŕéþļáçéš íţ.⟧",
++      "notShown": "⟦Ţĥéŕé íš áļŕéáðý á ŕáţé ƒöŕ ţĥíš ðáý; íţ íš šĥöŵñ áƀöṽé. Šáṽé áĝáíñ ţö ŕéþļáçé íţ.⟧",
+       "fields": {
+         "base": "⟦Ƒŕöɱ⟧",
+         "quote": "⟦Ţö⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 2b68fbd51..f4742c805 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -456,6 +456,7 @@
+         "mode": "Import as",
+         "modeCreate": "New records",
+         "modeUpsert": "Update or create by id",
++        "modeUpsertHelp": "An empty cell clears the stored value. A column that is left out changes nothing.",
+         "close": "Close",
+         "working": "Importing…",
+         "dryRun": "Check of {{name}}: nothing is saved yet.",
+@@ -514,6 +515,8 @@
+         "cancel": "Cancel import",
+         "cancelAsk": "Cancel the import? Rows already written stay.",
+         "keep": "Keep importing",
++        "againAsk": "Import the same file again? Rows that were already written could then be there twice.",
++        "again": "Import again",
+         "cancelFailed": "The import could not be cancelled.",
+         "cancelled": "The import was cancelled. Rows already written stay.",
+         "jobFailed": "The import failed.",
+@@ -531,7 +534,8 @@
+           "cannotCheck": "This file is too large to be checked first.",
+           "tooManyRows": "This workspace allows fewer rows in one import than the file has.",
+           "useImportStart": "This file has too many rows to be imported here. Split it into smaller files.",
+-          "importRunning": "An import into this list is already running."
++          "importRunning": "An import into this list is already running.",
++          "unanswered": "No clear answer arrived, so it is not known whether rows were written. Look at the list before you import this file again."
+         },
+         "reason": {
+           "no_access": "You no longer have access to this list.",
+@@ -3347,6 +3351,9 @@
+       "help": "The companies of this workspace.",
+       "loading": "Loading companies…",
+       "loadFailed": "The companies could not be loaded.",
++      "usualLoading": "Reading the usual values of the country…",
++      "usualFailed": "The usual values of this country could not be read. Enter them yourself, or try again.",
++      "monthsFailed": "The months that the rules of this country allow could not be read, so every month is offered.",
+       "empty": "There is no company yet.",
+       "add": "Add company",
+       "addFirst": "Add your company",
+@@ -3485,6 +3492,8 @@
+       "moreFailed": "The next rates could not be loaded. Try again.",
+       "add": "Add rate",
+       "addHelp": "One unit of the first currency is worth this many of the second.",
++      "exists": "There is already a rate for this day: {{rate}}. Saving replaces it.",
++      "notShown": "There is already a rate for this day; it is shown above. Save again to replace it.",
+       "fields": {
+         "base": "From",
+         "quote": "To",
+diff --git a/packages/runtime/test/data/csv.test.tsx b/packages/runtime/test/data/csv.test.tsx
+index 6b3a2d342..59319b315 100644
+--- a/packages/runtime/test/data/csv.test.tsx
++++ b/packages/runtime/test/data/csv.test.tsx
+@@ -1,5 +1,6 @@
+ // CSV in and out through the data layer: the answer of the API reaches the block whole, with the
+-// optional `asOf` of an export and `notices` of an import, and `jobs` is not offered yet.
++// optional `asOf` of an export and `notices` of an import, and `jobs` is not offered where the
++// API has no procedures for it.
+ import { type CsvTransfer, useCsv } from '@erp/blocks';
+ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+ import type { RuntimeApi } from '../../src/index.ts';
+diff --git a/packages/runtime/test/data/import-jobs.test.tsx b/packages/runtime/test/data/import-jobs.test.tsx
+index f6f8afccc..b53e473e2 100644
+--- a/packages/runtime/test/data/import-jobs.test.tsx
++++ b/packages/runtime/test/data/import-jobs.test.tsx
+@@ -1016,4 +1016,14 @@ it('a direct import refreshes the type as before, a check does not', async () =>
+   expect(count()).toBe(0);
+   await act(async () => csv?.importCsv({ ...request, dryRun: false }));
+   expect(count()).toBe(1);
++  // Without an answer rows may have been written all the same: the list is read again too.
++  fake.api.records.importCsv = async () => {
++    throw new TypeError('Failed to fetch');
++  };
++  await act(async () => {
++    await expect(csv?.importCsv({ ...request, dryRun: false })).rejects.toMatchObject({
++      code: 'UNKNOWN',
++    });
++  });
++  expect(count()).toBe(2);
+ });
+diff --git a/tools/bundle/test/blocks-side-effects.test.ts b/tools/bundle/test/blocks-side-effects.test.ts
+new file mode 100644
+index 000000000..eee891c9d
+--- /dev/null
++++ b/tools/bundle/test/blocks-side-effects.test.ts
+@@ -0,0 +1,84 @@
++// `packages/blocks/package.json` says that no module does anything when it is imported
++// (`"sideEffects": false`), so the bundler leaves out of the first load every part that only a lazy
++// page uses (the money input, the texts of an import). That must stay true: a module that
++// registered something, set a global or imported a file for its effect would be dropped without a
++// word. The formatter puts each top-level statement at column 0, so every such line is read here:
++// one that is no declaration, and a constant made by a call that is not known to be pure, is red.
++import { readdirSync, readFileSync } from 'node:fs';
++import { join } from 'node:path';
++import { describe, expect, it } from 'vitest';
++
++const root = join(process.cwd(), 'packages/blocks');
++const modules = readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true })
++  .filter((e) => e.isFile() && /\.tsx?$/.test(e.name))
++  .map((e) => join(e.parentPath, e.name).slice(root.length + 1));
++
++/** A declaration, or the end or a comment of one. */
++const DECLARATION =
++  /^(?:import [\w{*]|export |(?:async )?function |class |const |interface |type |[})>\]]|\/\/|\/\*| )/;
++/** What a constant may call: these only make a value. */
++const PURE =
++  /^(?:defineBlock|labelOf|createContext|tableFeatures|createColumnHelper|Array\.from|Object\.freeze|(?:Weak)?(?:Map|Set)|z\.\w+)$/;
++/** Statements on what their own module exports: they stay wherever that export is used. */
++const OWN = [
++  "BlockRuntimeContext.displayName = 'BlockRuntimeContext';",
++  "Object.defineProperty(ColumnKeyboardSensor.prototype, 'attach', {",
++];
++
++/** The top-level statements of a module that may do something when it is imported. */
++function effects(source: string): string[] {
++  const lines = source.split('\n');
++  return lines.filter((line, i) => {
++    if (line === '' || OWN.includes(line)) return false;
++    if (!DECLARATION.test(line)) return true;
++    // What a call on a finished list or object gives: `].map(…)`.
++    if (/^[})\]]+\s*\??\./.test(line)) return true;
++    // The formatter puts a long value on the next line.
++    const whole = line.endsWith('=') ? `${line} ${(lines[i + 1] ?? '').trim()}` : line;
++    const value = /^(?:export )?const .*? = (.*)$/.exec(whole)?.[1] ?? '';
++    // A function: what it calls runs later.
++    if (/^(?:async )?(?:<.*>)?(?:\w+|\(.*\).*) =>/.test(value)) return false;
++    if (/^[[{(].*[\])}]\??\./.test(value)) return true;
++    const called = /^(?:new )?([\w.]+)(?:<.*>)?\(/.exec(value)?.[1];
++    return called !== undefined && called !== 'async' && !PURE.test(called);
++  });
++}
++
++describe('@erp/blocks on import', () => {
++  it('finds a statement with an effect', () => {
++    for (const line of [
++      "import './register';",
++      'registerStandardBlocks();',
++      'globalThis.x = 1;',
++      'let count = 0;',
++      "const x = register('x');",
++      'export const y: Y = new Registry<Y>();',
++      "const z = ['x'].map(register);",
++    ]) {
++      expect(effects(`${line}\n`), line).toEqual([line]);
++    }
++    expect(effects("const x =\n  register('x');\n")).toEqual(['const x =']);
++    expect(effects("const x = [\n  'x',\n].map(register);\n")).toEqual(['].map(register);']);
++    for (const line of [
++      "const x =\n  'text';",
++      'const pad = (n: number, w = 2) => String(n).padStart(w);',
++      "import { a } from 'b';\nexport const A = () => a();",
++      'const held = new WeakMap<Definition, Block>();',
++    ]) {
++      expect(effects(`${line}\n`), line).toEqual([]);
++    }
++  });
++
++  it('no module does anything', () => {
++    expect(modules.length).toBeGreaterThan(60);
++    const found = modules.flatMap((f) =>
++      effects(readFileSync(join(root, f), 'utf8')).map((line) => `${f}: ${line}`),
++    );
++    expect(found).toEqual([]);
++  });
++
++  it('package.json says so', () => {
++    const { sideEffects } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
++    expect(sideEffects).toBe(false);
++  });
++});
