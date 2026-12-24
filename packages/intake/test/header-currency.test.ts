@@ -176,7 +176,14 @@ describe('header currency: a header that names none', () => {
 
 describe('header currency: a code that is a word too', () => {
   it('header currency: in small letters, or with one capital, it is a question', () => {
-    for (const header of ['Price all', 'price try', 'Top price', 'Total cup sales', 'priceAll']) {
+    for (const header of [
+      'Price all',
+      'price try',
+      'Top price',
+      'Total cup sales',
+      'priceAll',
+      'Pris omr 2',
+    ]) {
       expectOpen(header);
     }
     // Brackets round a whole sentence set no word of it apart.
@@ -236,6 +243,17 @@ describe('header currency: a sign', () => {
     expectFixed('Price (US$)', 'USD', { usual: 'USD' });
     expectOpen('Price (US$)', { usual: 'CAD' });
     expectFixed('Price A$', 'AUD', { usual: 'AUD' });
+  });
+
+  it('header currency: US, CA and the like beside a dollar sign say whose dollar it is', () => {
+    for (const header of ['Price (US $)', 'Price US ($)', 'Pris i $US', 'Price $ (US)']) {
+      expectFixed(header, 'USD', { usual: 'USD' });
+      expectOpen(header, { usual: 'CAD' });
+    }
+    // Other letters beside it are words, and a sign of one currency needs none.
+    expectFixed('PRICE IN $', 'CAD', { usual: 'CAD' });
+    expectFixed('Total AR ($)', 'USD', { usual: 'USD' });
+    expectFixed('Price US (£)', 'GBP');
   });
 
   it('header currency: a sign the package cannot read is not the workspace currency', () => {

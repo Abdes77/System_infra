@@ -94,6 +94,8 @@ describe('header currency: both readers', () => {
     ...['PRICE$', 'Price ¥', 'Price £', 'Pris€', 'Price €/$', 'Price €/£', 'Price $ (USD)'],
     ...['Price € (USD)', 'Price US$ (CAD)', 'Price ₹', 'Price ₨', 'Price ＄', 'Price （ＵＳＤ）'],
     ...['Pris kr', 'pris_kr', 'prisKr', 'PRIS KR', 'Pris Tkr', 'Pris kr.', 'Pris kr (NOK)', 'kSEK'],
+    ...['Price US $', 'Price (CA $)', 'Price $US', 'Price US ($)', 'Price $ (AU)', 'PRICE IN $'],
+    ...['Price US (£)', 'Total AR ($)', 'Price USD $', 'Price BUS $', 'Pris omr 2', 'Bob price'],
     ...['  Price EUR  ', 'Prisé EUR', 'Price E\u0308UR', 'Price-EUR', 'Price\nEUR'],
   ];
   const USUAL = ['SEK', 'NOK', 'USD', 'CAD', 'EUR', 'GBP', 'JPY', 'ALL', undefined];
@@ -150,8 +152,8 @@ describe('header currency: an answer of the model that names no currency', () =>
     cells: string[],
     over: Partial<FieldItem> = {},
     codes?: (string | null)[],
+    hints: ProposeHints = { defaultCurrency: 'SEK' },
   ) {
-    const hints = { defaultCurrency: 'SEK' };
     const { tables, target, plan, open } = proposed(header, cells, hints, codes ? { codes } : {});
     const none = { join: null, newFieldType: null, format: null, part: null, separator: null };
     const signs = { decimal: '.' as const, thousands: null, reference: null, values: [] };
@@ -197,6 +199,10 @@ describe('header currency: an answer of the model that names no currency', () =>
       expect(dropped.map(({ code }) => code)).toEqual(['bad_currency']);
       const unnamed = merged('Zorg', cells, over, codes);
       expect(currencyIn(unnamed.plan)).toEqual({ column: 'Currency' });
+      // Without a workspace's currency the rules leave it open as well.
+      const unknown = merged('Price EUR', cells, over, codes, {});
+      expect(currencyIn(unknown.plan)).toBeUndefined();
+      expect(unknown.dropped.map(({ code }) => code)).toEqual(['bad_currency']);
     }
   });
 });

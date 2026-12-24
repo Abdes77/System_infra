@@ -260,7 +260,7 @@ function currencyOfMark(mark: string, usual: string | undefined): string | undef
 /** Whether an amount with this mark can be in the currency. */
 export const canMean = (mark: string, code: string): boolean => currencyOfMark(mark, code) === code;
 
-/** A sign of a header, and the capitals right before it: `US$` is no Canadian dollar. */
+/** A sign of a header, and the capitals that say more of it: `US$` is no Canadian dollar. */
 interface HeaderSign {
   sign: string;
   letters: string;
@@ -283,11 +283,24 @@ interface HeaderReading {
 }
 
 const WORD_CODES: ReadonlySet<string> = new Set(
-  'ALL BAM COP CUP DOP GEL JOD MAD MOP MUR NIO PEN RUB SOS SVC TOP TRY VED'.split(' '),
+  'ALL BAM BOB COP CUP DOP GEL JOD MAD MOP MUR NIO OMR PEN RUB SOS SVC TOP TRY VED'.split(' '),
 );
 const HUMPS = /(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/gu;
 const APART_BEFORE = /(?:^|[_\p{Ps}])$/u;
 const APART_AFTER = /^(?:$|[_\p{Pe}])/u;
+const JOINED = /(?<![\p{L}\p{M}\p{N}])[A-Z]{1,2}$/u;
+const DOLLAR_BEFORE =
+  /(?<![\p{L}\p{M}\p{N}])(US|CA|AU|NZ|HK|SG)(?=[ \u00a0\u202f\p{Ps}\p{Pe}]{1,2}$)/u;
+const DOLLAR_AFTER =
+  /(?<=^[ \u00a0\u202f\p{Ps}\p{Pe}]{0,2})(US|CA|AU|NZ|HK|SG)(?![\p{L}\p{M}\p{N}])/u;
+
+/** The letters that say more of the sign at this place: `US$`, `US $`, `$ (US)`. */
+function lettersOf(text: string, index: number, sign: string): string {
+  const before = text.slice(Math.max(0, index - 5), index);
+  const after = text.slice(index + 1, index + 6);
+  const country = () => DOLLAR_BEFORE.exec(before) ?? DOLLAR_AFTER.exec(after);
+  return (JOINED.exec(before) ?? (sign === '$' ? country() : null))?.[0] ?? '';
+}
 
 export function readHeader(header: string): HeaderReading {
   const text = header.trim().normalize('NFC').replace(HUMPS, ' ');
@@ -308,9 +321,8 @@ export function readHeader(header: string): HeaderReading {
     else codes.add(code);
   }
   for (const { 0: found, index } of text.matchAll(/\p{Sc}/gu)) {
-    const near = text.slice(Math.max(0, index - 3), index);
-    const letters = /(?<![\p{L}\p{M}\p{N}])[A-Z]{1,2}$/u.exec(near)?.[0] ?? '';
     const sign = found.normalize('NFKC');
+    const letters = lettersOf(text, index, sign);
     signs.set(letters + sign, { sign, letters });
   }
   return { codes, hasWordCode, signs: [...signs.values()] };

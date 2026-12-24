@@ -275,13 +275,27 @@ export function splitMark(text: string): { amount: string; mark: string | null }
  * Codes that are in daily use as such (`SEK`, `NOK`, `CAD`) or only a name (`RON`) are left out.
  */
 const WORD_CODES: ReadonlySet<string> = new Set(
-  'ALL BAM COP CUP DOP GEL JOD MAD MOP MUR NIO PEN RUB SOS SVC TOP TRY VED'.split(' '),
+  'ALL BAM BOB COP CUP DOP GEL JOD MAD MOP MUR NIO OMR PEN RUB SOS SVC TOP TRY VED'.split(' '),
 );
 /** Where `priceEUR` and `EURPrice` go on with another word. */
 const HUMPS = /(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/gu;
 /** What sets a code apart on both sides, `(all)` or `price_all`; a space or a dash does not. */
 const APART_BEFORE = /(?:^|[_\p{Ps}])$/u;
 const APART_AFTER = /^(?:$|[_\p{Pe}])/u;
+/** Letters joined to a sign, `US$`, and the dollar countries that also stand apart: `US $`, `$ (US)`. */
+const JOINED = /(?<![\p{L}\p{M}\p{N}])[A-Z]{1,2}$/u;
+const DOLLAR_BEFORE =
+  /(?<![\p{L}\p{M}\p{N}])(US|CA|AU|NZ|HK|SG)(?=[ \u00a0\u202f\p{Ps}\p{Pe}]{1,2}$)/u;
+const DOLLAR_AFTER =
+  /(?<=^[ \u00a0\u202f\p{Ps}\p{Pe}]{0,2})(US|CA|AU|NZ|HK|SG)(?![\p{L}\p{M}\p{N}])/u;
+
+/** The letters that say more of the sign at this place; empty when none do. */
+function lettersOf(text: string, index: number, sign: string): string {
+  const before = text.slice(Math.max(0, index - 5), index);
+  const after = text.slice(index + 1, index + 6);
+  const country = () => DOLLAR_BEFORE.exec(before) ?? DOLLAR_AFTER.exec(after);
+  return (JOINED.exec(before) ?? (sign === '$' ? country() : null))?.[0] ?? '';
+}
 
 /**
  * The currency a header names, as `Price EUR`, `price_eur` or `Amount (USD)` do; `undefined` when it
@@ -297,7 +311,7 @@ export function headerCurrency(
   const text = header.trim().normalize('NFC').replace(HUMPS, ' ');
   const isCapitals = !/[^\P{L}\p{Lu}]/u.test(text);
   const codes = new Set<string>();
-  /** What each sign can mean; letters before it say more: `US$` is no Canadian dollar. */
+  /** What each sign can mean; letters beside it say more: `US$` is no Canadian dollar. */
   const signs: { meanings: readonly string[]; letters: string }[] = [];
   for (const { 0: word, index } of text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)) {
     const code = word.normalize('NFKC').toUpperCase();
@@ -313,10 +327,8 @@ export function headerCurrency(
     codes.add(code);
   }
   for (const { 0: sign, index } of text.matchAll(/\p{Sc}/gu)) {
-    const before = /(?<![\p{L}\p{M}\p{N}])[A-Z]{1,2}$/u.exec(
-      text.slice(Math.max(0, index - 3), index),
-    );
-    signs.push({ meanings: currenciesOf(sign.normalize('NFKC')), letters: before?.[0] ?? '' });
+    const plain = sign.normalize('NFKC');
+    signs.push({ meanings: currenciesOf(plain), letters: lettersOf(text, index, plain) });
   }
   if (codes.size > 1) return null;
   const [code] = codes;

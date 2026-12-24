@@ -622,8 +622,10 @@ function currencyOf(context: Context): OfKind<'money'>['currency'] | DropCode {
   const { defaultCurrency } = hints;
   const usual =
     defaultCurrency !== undefined && isCurrency(defaultCurrency) ? defaultCurrency : undefined;
-  // `applyPlan` reads an amount without a code in the workspace's currency.
-  const isUsualDenied = usual !== undefined && headerDenies(column.name, usual);
+  const said = headerCurrency(column.name, usual);
+  // `applyPlan` reads an amount without a code in the workspace's currency, or not at all.
+  const isUsualDenied =
+    usual === undefined ? typeof said === 'string' : headerDenies(column.name, usual);
   const lacksCode = (one: Column) =>
     source.table.rows.some(
       (row) => textAt(row, one.position) === '' && /\d/.test(textAt(row, column.position)),
@@ -650,7 +652,6 @@ function currencyOf(context: Context): OfKind<'money'>['currency'] | DropCode {
     return { fixed: item.currency };
   }
   // From here on nobody chose: what the rules leave open for its header stays open.
-  const said = headerCurrency(column.name, usual);
   if (said === null) return 'missing_part';
   if (only !== undefined && coded.length === 1) {
     return isDenied(only) ? 'bad_currency' : { column: only.name };
