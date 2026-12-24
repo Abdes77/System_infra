@@ -180,5 +180,5 @@
     "log": null,
     "at": "2026-12-24T06:20:55Z"
   },
-  "reason": "first account at its 80 % limit until 29 December 2026 16:00 UTC (orders 66, 257); resumes when chain A says so"
+  "reason": "first account at its 80 % limit until 29 December 2026 16:00 UTC (orders 66, 257); chain A resumes it"
 }
