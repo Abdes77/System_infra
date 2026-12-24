@@ -474,3 +474,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 06:19 UTC: TINB4: main d156b873f merged (f5f1912d7, 84,465 passed, K1 0 leaks of 3,424), review running; a merge of leads moves bookings to the lead that stays; the notice of a doubtful mail once an hour per conversation.
 - 2026-12-24 06:23 UTC: the sign-in mail 'before the answer' was the test's fault, not the product's; repaired with the two known weaknesses (d46ff955b), Fable review running.
 - 2026-12-24 06:25 UTC: the build guard's last review: may land with 1ee4494aa and 11daa4ca6 (a settled conflict in a protected file stays; a false stop with old guard files repaired); pull request 188 carries it.
+- 2026-12-24 06:26 UTC: main 6eb2b25d1 RED in tests (3): sso/entry.test.ts (SAML), the traced fault of the test's helper; the repair d46ff955b is merged into 188, which lands by order 180 once its Fable review and GitHub are green.
