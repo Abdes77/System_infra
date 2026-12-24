@@ -2056,6 +2056,3 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T14NS04 | K5 | signup 7.38 s; provisioning 1.34 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-23 | T14NS04 | K6 | navigation p95 73 ms; shell 319.96 kB gzip | target met; visited p95 73 ms, hovered p95 42.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | T14NS04 | K3 | list p95 52.3 ms; total 630.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
-| 2026-12-23 | T15D-start | KS2 | split of 2000000 records in 4.6 min; longest lock 7 ms | target met; 1001 tenants moved |
-| 2026-12-23 | T15D-start | K3 | list p95 34.7 ms; total 502 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
-| 2026-12-23 | T15D-start | K6 | navigation p95 53.7 ms; shell 319.7 kB gzip | target met; visited p95 53.7 ms, hovered p95 34.3 ms; browser test e2e/perf/navigation.spec.ts |

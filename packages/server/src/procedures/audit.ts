@@ -13,7 +13,9 @@
 // that do not name it themselves).
 // The rows of legal entities and manual rates repeat what `money.entities.list` and
 // `money.rates.list` answer only with the grant `customize` (tax numbers, addresses, notes):
-// without it a reader sees the members every member reads elsewhere (`MONEY_SHOWN`). The values of
+// without it a reader sees the members every member reads elsewhere (`MONEY_SHOWN`). The rows of tax
+// registrations and VAT number checks repeat what `finance.tax.registrations.list` and
+// `finance.vat.history` answer only with that grant: without it their detail is `{}`. The values of
 // module settings are read with that grant alone (`settings.module.*`), so they are cut as well, and
 // so is the content of an offline working set: its stored filter may name a field hidden from the
 // reader since, which `offline.policy` keeps from them.
@@ -86,7 +88,7 @@ const FILE_KIND = 'file';
 const DOCUMENT_FILE_KIND = 'document_render';
 
 /**
- * By object kind of the money settings: the members of `changes` a reader without the grant
+ * By object kind of the money and tax settings: the members of `changes` a reader without the grant
  * `customize` sees. They are what every member reads anyway (`money.context`, `money.rates.table`);
  * any other member of such a row, a later one too, is cut for that reader.
  */
@@ -105,9 +107,12 @@ const MONEY_SHOWN: ReadonlyMap<string, ReadonlySet<string>> = new Map([
     ]),
   ],
   ['exchange_rate', new Set(['rate'])],
+  // Listed only with the grant (`finance.tax.registrations.list`, `finance.vat.history`).
+  ['tax_registration', new Set()],
+  ['vat_check', new Set()],
 ]);
 
-/** The detail of a money settings row, its `changes` cut to `shown`. */
+/** The detail of a money or tax settings row, its `changes` cut to `shown`. */
 function shownChanges(detail: Json, shown: ReadonlySet<string>): Json {
   const changes = (detail as { changes?: unknown } | null)?.changes;
   if (typeof changes !== 'object' || changes === null || Array.isArray(changes)) return {};
@@ -229,7 +234,7 @@ async function aboutOf(
  * now, those values are not shown. Rows that count records are cut to what the member may read
  * (`aboutOf`). The row of a stored document file is `{}` for a reader who cannot read the document.
  * The name of a file is never shown, nor the size and the hash of a document's file. A reader without `customize` sees the rows of
- * money settings cut to `MONEY_SHOWN` and those of `CUSTOMIZE_KINDS` without their values. The row
+ * money and tax settings cut to `MONEY_SHOWN` and those of `CUSTOMIZE_KINDS` without their values. The row
  * of a raised counter is `{}` for a reader who does not see that counter.
  */
 export async function auditDetails(t: DetailReader, rows: readonly DetailRow[]): Promise<Json[]> {
