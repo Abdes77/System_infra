@@ -2284,3 +2284,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | TIMPAS09 | KIMP8 | 100 % (30 of 30 injection, canary and permission cases pass; at least 22 required) | target met; node tools/kpi/intake-map.mjs |
 | 2026-12-24 | TIMPAS09 | KIMP2 | no value (not live: no model key; quality with a real model is not measured) | target not measured; node tools/kpi/intake-map.mjs |
 | 2026-12-24 | TIMPAS09 | K6 | navigation p95 72.1 ms; shell 319.75 kB gzip | target met; visited p95 72.1 ms, hovered p95 52.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | TIMPA-close | K6 | navigation p95 79 ms; shell 318.85 kB gzip | target met; visited p95 79 ms, hovered p95 49.7 ms; browser test e2e/perf/navigation.spec.ts |
