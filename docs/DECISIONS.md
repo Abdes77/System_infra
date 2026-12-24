@@ -7907,3 +7907,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI06S08: "Data as of" and the row count of an export are forgotten when the list's filter changes; a change of sort keeps them (the same rows).
 - TUI06S08: `csv.test.tsx` now looks its slots up in `document`, because the dialog is rendered in a portal; no assertion changed.
 - TUI06S08: The browser test of the 1,000 row import takes 13.2 s, over the step's 9 s, because the worker writes about 115 rows a second; the brief's 1,000 rows were kept and the step is reported as blocked on that one budget.
+- TUI06S08: The limit for the new browser test is 14 s now (attempt issued again); it keeps its 1,000 rows. This replaces the blocked note above.

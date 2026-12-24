@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T21:03:24Z",
   "runner": "01Mqro9796BervUwNWzyvAFH",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI06S08",
+    "phase": "review",
+    "attempt": 2,
+    "base": "00b7cf667a218e9974176a321e002b7f1bf5e090",
+    "issued": false,
+    "issued_at": "2026-12-24T11:31:41Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI06S01a": {
       "status": "done",
@@ -77,7 +86,7 @@
     },
     "TUI06S08": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 2,
       "rescued": true
     },
     "TUI06S09": {
@@ -163,8 +172,8 @@
     "id": "TUI06S08",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI06S08.md) says:\n# TUI06S08 · Import dialog with progress and cancel, and the export's row count and \"Data as of\"\n\nThe features of points 1 to 7 and the export summary are built and tested. One item does not hold: the new browser test takes 13.0 s and the step allows 9 s.\n\n## What blocks\n\nMeasured in the full file run after the last source change, the test takes 13.0 s (13.2 s in two earlier full-file runs, 17.1 s run alone).\n\n- The job writes 1,000 rows at about 115 rows a second (first row to last row 8.6 s; `tenant.imports` created to finished 10.9 s).\n- The worker picks the job up about 2.3 s after the start, and the dialog reads the progress every 2 s.\n- So the job alone is longer than 9 s. Nothing in this step's files changes that pace; it lies in the server's write path and the job worker.\n- The test already has one page load, both scans and no wait for a time.\n- The same test with 201 rows (the smallest file that becomes a job), run once as a probe and then reverted, took 9.0 s.\n\nThe orchestrator's check \"Browser seconds <= 9\" will therefore fail. To unblock, either raise this step's budget to about 15 s (the track has 60), or let the test import fewer rows than 1,000 (201 is at the limit).",
-    "log": null,
-    "at": "2026-12-24T11:24:17Z"
+    "summary": "\"grep -q '^Import timing:' autobuild/reports/TUI06S08.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/TUI06S08.build.1.log",
+    "at": "2026-12-24T11:31:41Z"
   }
 }

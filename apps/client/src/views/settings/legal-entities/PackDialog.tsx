@@ -123,7 +123,7 @@ export function PackDialog({
       <DialogContent
         closeLabel={t('common:close')}
         // The shared dialog starts at the logical middle but shifts to the physical left.
-        className="max-h-[90dvh] overflow-y-auto bg-card rtl:translate-x-1/2"
+        className="max-h-[90dvh] overflow-y-auto bg-card"
         {...focus}
       >
         {/* Room for the close button, which a long title would run into at phone width. */}

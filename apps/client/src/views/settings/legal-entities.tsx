@@ -347,7 +347,7 @@ export function EntitiesPage() {
         <DialogContent
           closeLabel={t('common:close')}
           // The shared dialog starts at the logical middle but shifts to the physical left.
-          className="bg-card rtl:translate-x-1/2"
+          className="bg-card"
           {...archiveFocus}
         >
           <DialogHeader>

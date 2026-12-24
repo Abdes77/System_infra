@@ -239,3 +239,40 @@ export async function setStripeCustomer(tenantId: string, customerId: string): P
     if (made.length === 0) throw new Error(`e2e/db.ts: no tenant ${tenantId}`);
   });
 }
+
+/**
+ * Removes (marks deleted, as the store does) every record of the type in the workspace whose text
+ * field `fieldId` starts with `prefix`, and their index rows: the cleanup of a test that made too
+ * many records to remove one by one. Answers how many there were.
+ */
+export async function removeRecordsStarting(
+  subdomain: string,
+  typeId: string,
+  fieldId: string,
+  prefix: string,
+): Promise<number> {
+  const tenantId = await tenantIdOf(subdomain);
+  return withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+      let removed = 0;
+      // A tenant's records are in one of the two tables; the other has none of them.
+      for (const [table, index] of [
+        ['records', 'record_index'],
+        ['records_v2', 'record_index_v2'],
+      ] as const) {
+        const rows = await tx<{ id: string }[]>`
+          update ${tx(`tenant.${table}`)} set deleted_at = now()
+           where tenant_id = ${tenantId}::uuid and type_id = ${typeId}::uuid
+             and deleted_at is null and starts_with(data ->> ${fieldId}, ${prefix})
+          returning id::text as id`;
+        if (rows.length === 0) continue;
+        removed += rows.length;
+        await tx`
+          delete from ${tx(`tenant.${index}`)}
+           where tenant_id = ${tenantId}::uuid and record_id = any(${rows.map((r) => r.id)}::uuid[])`;
+      }
+      return removed;
+    }),
+  );
+}

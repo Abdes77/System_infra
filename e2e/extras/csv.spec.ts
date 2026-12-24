@@ -3,13 +3,17 @@
 // one test that needs a workspace without the feature (the seeded plan has CSV). The file is what the user's own
 // permissions allow: the viewer's export has no amount; the sales import is checked first (a dry
 // run writes nothing) and written only after the confirmation. Names come from `unique()`, and
-// the test removes the deals it made so the seeded counts hold for other tests.
+// the test removes the deals it made so the seeded counts hold for other tests. The long import
+// (a job, TUI06S08) writes notes of `gallery`: no other test counts them, and it removes them.
 import { expect, type Page, test } from '@playwright/test';
+import { removeRecordsStarting } from '../db';
 import { call, signIn, tenantHost, unique } from '../helpers';
+import { adminOfGallery, scanState } from '../journey';
 import { withPlan } from '../plan';
 
 const ACME = tenantHost('acme');
 const GLOBEX = tenantHost('globex');
+const GALLERY = tenantHost('gallery');
 
 type Config = {
   pages: { id: string; key: string }[];
@@ -167,4 +171,54 @@ test('a workspace without the feature has no CSV entries and the API says not fo
     const refused = await call(page, GLOBEX, 'records.exportCsv', { typeId });
     expect(refused.status).toBe(404);
   });
+});
+
+test('a file of 1,000 rows is imported as a job, with its progress to the end', async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const page = await adminOfGallery(browser);
+  const { data } = await call(page, GALLERY, 'config.resolved');
+  const config = data.config as Config;
+  const note = config.recordTypes.find((t) => t.key === 'note');
+  const typeId = note?.id as string;
+  const body = note?.fields.find((f) => f.key === 'body')?.id as string;
+  const pageId = config.pages.find((p) => p.key === 'note_list')?.id as string;
+  const prefix = unique('csv-job');
+  const file = ['body', ...Array.from({ length: 1000 }, (_, i) => `${prefix} ${i}`)].join('\r\n');
+  try {
+    await page.goto(`http://${GALLERY}/p/${pageId}`);
+    await page.locator('[data-slot="csv-import-open"]').click();
+    await page.locator('[data-slot="csv-file"]').setInputFiles({
+      name: 'notes.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(file),
+    });
+    await expect(page.locator('[data-slot="csv-counts"]')).toContainText('1,000 rows');
+    await scanState(page, 'import dialog with a check');
+
+    const job = page.locator('[data-slot="csv-job"]');
+    const clicked = Date.now();
+    await page.locator('[data-slot="csv-confirm"]').click();
+    await expect(
+      page.locator('[data-slot="csv-job"]:is([data-status="queued"], [data-status="running"])'),
+    ).toBeVisible({ timeout: 3_000 });
+    await expect(job.locator('[data-slot="progress-track"]')).toBeVisible({ timeout: 3_000 });
+    const progress = (Date.now() - clicked) / 1000;
+
+    await expect(job).toHaveAttribute('data-status', 'done', { timeout: 60_000 });
+    const ended = Date.now();
+    await expect(
+      page.locator('[data-slot="list-block"] tbody tr').filter({ hasText: prefix }).first(),
+    ).toBeVisible({ timeout: 5_000 });
+    const list = (Date.now() - ended) / 1000;
+    console.log(`Import timing: progress ${progress.toFixed(2)} s, list ${list.toFixed(2)} s`);
+
+    await expect(job.locator('[data-slot="progress-text"]')).toHaveText('1,000 of 1,000 rows');
+    await expect(job.locator('[data-slot="csv-counts"]')).toContainText('1,000 created');
+    await scanState(page, 'import dialog at the end');
+  } finally {
+    await removeRecordsStarting('gallery', typeId, body, prefix);
+    await page.context().close();
+  }
 });
