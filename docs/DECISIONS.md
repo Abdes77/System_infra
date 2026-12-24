@@ -6940,7 +6940,6 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - T21CS14a: timeout of suite S098:test-packages/blocks/test/print lowered from 120 to 60 s (measured 1.8 s), for the same reason.
 - T21CS14a: a failed Vitest run gives no reading to any of KOF2, KOF4 and KOF5, also when one of them printed its line: the harnesses assert that they measure the right thing, so a failure casts doubt on the run, as in kpi:device.
 - T21CS14a: KOF5 leaves more than a second between two colleague changes: the server reads its feed heads at most once a second, and a tab's own polls are 15 s apart. When another member polls just before a change, the next poll may miss it and the following one brings it: up to one second more, which the brief's formula (measured time plus one poll period) leaves out.
-- TS10S, merge of main (24 December 2026, chain F; TS10A is in it): both sides kept in the staff permissions and their tests. Migration 3310 runs before 3901, 4101 and 4302 in name order, so the replay in `packages/db/test/platform/staff-roles.test.ts` expects version 6 for `support`. `procedures/rollouts.ts` keeps `encodeCursor` and `decodeCursor` exported as main has them and takes the time check from `keyset.ts`; main's own copy of it there is dropped.
 
 ## Final build, track TS10S
 
@@ -6950,6 +6949,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TS10SS02: the ids of `recordTypeMoves` (`tenantId`, `typeId`) are plain strings in the contract although design 4.2 writes `uuid`, as in the rest of the staff contract; the handler (TS10SS05) checks them.
 - TS10SS03: `microTimeExists` (`packages/server-admin/src/keyset.ts`, the one copy now used by `fleet`, `rollouts` and `recordTypeMoves`) also refuses the year 0000: JavaScript reads it and PostgreSQL does not, so a crafted cursor of `isolation.checks` or `rollouts.list` answered 500 instead of `invalid_cursor`.
 - TS10SS03: a `last_error` that arrives as text is read as JSON first (the convention of the staff handlers for `jsonb`); what is then no object with a plain `code` answers `{ code: 'unknown' }`.
+- TS10S, merge of main (24 December 2026, chain F; TS10A is in it): both sides kept in the staff permissions and their tests. Migration 3310 runs before 3901, 4101 and 4302 in name order, so the replay in `packages/db/test/platform/staff-roles.test.ts` expects version 6 for `support`. `procedures/rollouts.ts` keeps `encodeCursor` and `decodeCursor` exported as main has them and takes the time check from `keyset.ts`; main's own copy of it there is dropped.
 
 ## Final build, track T21C
 
