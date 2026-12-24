@@ -1936,7 +1936,14 @@
         "title": "Change the plan?",
         "plans": "From {{from}} to {{to}}.",
         "price": "The price this customer pays does not change here.",
-        "follows": "A paying customer's plan follows the subscription: the next change there sets it again."
+        "follows": "A paying customer's plan follows the subscription: the next change there sets it again.",
+        "off": "Features that go off: {{list}}.",
+        "on": "Features that come on: {{list}}.",
+        "limits": "Limits that change:",
+        "limit": "{{name}}: from {{from}} to {{to}}",
+        "noValue": "no value",
+        "nothing": "No feature and no limit changes.",
+        "overrides": "The overrides of this customer stay as they are."
       },
       "restore": {
         "title": "Switch off restoring?",

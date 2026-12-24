@@ -3,7 +3,7 @@
 // `plans.write`; every change is one call of `overrides.*` and reaches the client server within its
 // 30 s cache time. A change of the plan asks first. Switching the restore of a workspace off while a
 // restore of it runs asks too: its progress, cancel and undo would answer `feature_off`.
-import type { Overrides } from '@erp/api-contract-admin';
+import type { Overrides, Plan } from '@erp/api-contract-admin';
 import { CONFIG_LIMIT_KEYS, DEFAULT_CONFIG_LIMITS } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import {
@@ -76,6 +76,37 @@ function withDefaults(limits: readonly Limit[]): Limit[] {
   return [...shown, ...added].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
+/** What another plan changes for the workspace; what an override sets stays as it is. */
+type PlanChanges = {
+  on: string[];
+  off: string[];
+  limits: { key: string; from: number | null; to: number | null }[];
+};
+
+function planChanges(data: Overrides, target: Plan): PlanChanges {
+  const byPlan = data.features.filter((f) => f.override === null);
+  const has = (key: string) => target.features.includes(key);
+  const now = new Map(data.limits.map((l) => [l.key, l]));
+  /** The value in force without an override; null: the plan sets none and there is no default. */
+  const inForce = (key: string, set: number | null): number | null => {
+    const fallback = defaultOf(key);
+    return fallback !== null && !(set !== null && set > 0) ? fallback : set;
+  };
+  return {
+    on: byPlan.filter((f) => !f.inPlan && has(f.key)).map((f) => f.key),
+    off: byPlan.filter((f) => f.inPlan && !has(f.key)).map((f) => f.key),
+    limits: [...new Set([...now.keys(), ...Object.keys(target.limits)])]
+      .filter((key) => (now.get(key)?.override ?? null) === null)
+      .sort()
+      .map((key) => ({
+        key,
+        from: inForce(key, now.get(key)?.plan ?? null),
+        to: inForce(key, target.limits[key] ?? null),
+      }))
+      .filter((l) => l.from !== l.to),
+  };
+}
+
 export function PlanTab({ tenantId, canWrite }: { tenantId: string; canWrite: boolean }) {
   const { t } = useTranslation('admin');
   const overrides = useQuery(overridesQuery(tenantId));
@@ -143,6 +174,7 @@ type PlanQuestion = {
   fromName: string;
   to: string;
   toName: string;
+  changes: PlanChanges;
   restore: Runs | 'checking';
   problem?: string | undefined;
 };
@@ -215,8 +247,10 @@ function PlanView({
     try {
       const { rows } = await api.tenantRestore.list({ tenantId });
       return rows.some((run) => !ENDED.has(run.state)) ? 'running' : 'none';
-    } catch {
-      return 'unknown';
+    } catch (error) {
+      // Already off for this workspace: a switch ends nothing.
+      const reason = (error as { data?: { reason?: unknown } } | null)?.data?.reason;
+      return errorCode(error) === 'FORBIDDEN' && reason === 'feature_off' ? 'none' : 'unknown';
     }
   };
 
@@ -225,8 +259,8 @@ function PlanView({
 
   const switchFeature = async (f: Feature, enabled: boolean | null) => {
     if (sending.current || f.override === enabled) return;
-    const endsRestore =
-      f.key === RESTORE && f.enabled && (enabled === false || (enabled === null && !f.inPlan));
+    // Also where the page shows it off: somebody else may have switched it on since.
+    const endsRestore = f.key === RESTORE && (enabled === false || (enabled === null && !f.inPlan));
     if (endsRestore) {
       begin();
       const runs = await restoreRuns();
@@ -263,16 +297,14 @@ function PlanView({
   const planKey = offered.some((p) => p.key === chosen) ? (chosen as string) : data.planKey;
 
   const askPlan = () => {
-    const target = offered.find((p) => p.key === planKey);
+    const target = all.find((p) => p.key === planKey);
     if (sending.current || !target || planKey === data.planKey) return;
     setSaid('');
     setFailure(null);
     const restore = data.features.find((f) => f.key === RESTORE);
     // Only a restore that the present plan gives (no override) can end with the plan.
     const endsRestore =
-      restore?.enabled === true &&
-      restore.override === null &&
-      !all.find((p) => p.key === planKey)?.features.includes(RESTORE);
+      restore?.enabled === true && restore.override === null && !target.features.includes(RESTORE);
     asked.current += 1;
     const id = asked.current;
     setQuestion({
@@ -281,7 +313,8 @@ function PlanView({
       from: data.planKey,
       fromName: present.name,
       to: target.key,
-      toName: target.name,
+      toName: target.name || target.key,
+      changes: planChanges(data, target),
       restore: endsRestore ? 'checking' : 'none',
     });
     if (endsRestore) {
@@ -354,6 +387,10 @@ function PlanView({
   });
   const limits = withDefaults(data.limits);
   const cell = (value: number | null) => (value === null ? '–' : number.format(value));
+  const list = (keys: string[]) => new Intl.ListFormat(i18n.language).format(keys);
+  const amount = (value: number | null) =>
+    value === null ? t('planTab.ask.noValue') : number.format(value);
+  const changes = question?.changes;
 
   return (
     <div className="flex min-w-0 flex-col gap-8" data-slot="plan-tab">
@@ -362,24 +399,28 @@ function PlanView({
           {t('planTab.readOnly')}
         </p>
       )}
-      <p
-        role="status"
-        aria-live="polite"
-        data-slot="plan-said"
-        className={cn('m-0 text-sm', said === '' && 'sr-only')}
+      {/* The tables are long: the answer stays in sight of the row that was changed. */}
+      <div
+        className={
+          said === '' && !failure?.problem
+            ? 'sr-only'
+            : 'sticky top-2 z-10 rounded-md border bg-card px-4 py-3 text-sm shadow-sm'
+        }
       >
-        {said}
-      </p>
-      {failure?.problem ? (
-        <div role="alert" data-slot="plan-problem" className="text-sm text-destructive">
-          <p className="m-0">{t(failure.problem)}</p>
-          {failure.more?.map((keys) => (
-            <p key={keys.join()} className="m-0">
-              {t(keys)}
-            </p>
-          ))}
-        </div>
-      ) : null}
+        <p role="status" aria-live="polite" data-slot="plan-said" className="m-0">
+          {said}
+        </p>
+        {failure?.problem ? (
+          <div role="alert" data-slot="plan-problem" className="text-destructive">
+            <p className="m-0">{t(failure.problem)}</p>
+            {failure.more?.map((keys) => (
+              <p key={keys.join()} className="m-0">
+                {t(keys)}
+              </p>
+            ))}
+          </div>
+        ) : null}
+      </div>
 
       <section className="flex flex-col gap-3">
         <h2 className="m-0 text-lg font-semibold">{t('planTab.plan')}</h2>
@@ -633,7 +674,38 @@ function PlanView({
         confirmDisabled={question?.restore === 'checking'}
         onConfirm={confirmPlan}
         onClose={() => setQuestion((q) => (q ? { ...q, open: false } : q))}
-      />
+      >
+        {changes ? (
+          <div data-slot="plan-changes" className="flex min-w-0 flex-col gap-2 text-sm break-words">
+            {changes.off.length > 0 ? (
+              <p className="m-0">{t('planTab.ask.off', { list: list(changes.off) })}</p>
+            ) : null}
+            {changes.on.length > 0 ? (
+              <p className="m-0">{t('planTab.ask.on', { list: list(changes.on) })}</p>
+            ) : null}
+            {changes.limits.length > 0 ? (
+              <>
+                <p className="m-0">{t('planTab.ask.limits')}</p>
+                <ul className="m-0 flex list-disc flex-col gap-1 ps-5">
+                  {changes.limits.map((l) => (
+                    <li key={l.key}>
+                      {t('planTab.ask.limit', {
+                        name: limitName(t, l.key),
+                        from: amount(l.from),
+                        to: amount(l.to),
+                      })}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+            {changes.off.length + changes.on.length + changes.limits.length === 0 ? (
+              <p className="m-0">{t('planTab.ask.nothing')}</p>
+            ) : null}
+            <p className="m-0">{t('planTab.ask.overrides')}</p>
+          </div>
+        ) : null}
+      </ConfirmDialog>
       <ConfirmDialog
         open={restoreQuestion?.open === true}
         title={t('planTab.restore.title')}

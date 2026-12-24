@@ -6,7 +6,7 @@ import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
-import { meQuery, tenantQuery } from '../../api';
+import { errorCode, meQuery, tenantQuery } from '../../api';
 import { AuditTab } from './audit';
 import { BillingTab } from './billing';
 import { ConfigurationTab } from './configuration';
@@ -34,7 +34,9 @@ export function TenantPage({ tenantId, tab }: { tenantId: string; tab?: Tab | un
   const [shown, setShown] = useState({ address: tab, tab });
   if (shown.address !== tab) setShown({ address: tab, tab });
   const data = tenant.data;
-  if (tenant.isError) {
+  const code = tenant.isError ? errorCode(tenant.error) : undefined;
+  // Every change on a tab reads the tenant again: a read that merely failed takes nothing away.
+  if (tenant.isError && (!data || code === 'NOT_FOUND' || code === 'FORBIDDEN')) {
     return (
       <section role="alert" className="flex flex-col gap-2">
         <h1 className="text-xl font-semibold">{t('tenant.notFound')}</h1>
@@ -74,6 +76,11 @@ export function TenantPage({ tenantId, tab }: { tenantId: string; tab?: Tab | un
         <h1 className="text-xl font-semibold">{data.name}</h1>
         <StatusBadge status={data.status} />
       </div>
+      {tenant.isError ? (
+        <p role="alert" data-slot="tenant-refresh-failed" className="m-0 text-sm text-destructive">
+          {t('pageParts.refreshFailed')}
+        </p>
+      ) : null}
       <Tabs value={open} onValueChange={choose}>
         {/* Seven tabs do not fit a phone in one line: they wrap, each high enough to touch. */}
         <TabsList className="max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto max-md:[&_button]:min-h-11">

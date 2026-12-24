@@ -157,6 +157,9 @@ async function answer(path: string, input: unknown): Promise<unknown> {
     case 'plans.list':
       return { plans: structuredClone(PLANS) };
     case 'tenantRestore.list':
+      if (!overrides().features.find((f) => f.key === 'tenant_restore')?.enabled) {
+        throw refusal('FORBIDDEN', { reason: 'feature_off' });
+      }
       return { rows: server.runs.map((state, i) => ({ id: `r${i}`, state })), nextCursor: null };
     case 'overrides.setPlan':
       planOf(v.planKey);
@@ -411,6 +414,43 @@ describe('a change of the plan', () => {
     expect(writes()).toEqual([]);
   });
 
+  it('names the features and limits that change, and leaves out what an override holds', async () => {
+    server.features = { tenant_restore: true };
+    server.limits = { 'workflows.active': 3 };
+    await draw();
+    await choose('small');
+    await click(planButton());
+    const changes = dialog().querySelector('[data-slot="plan-changes"]');
+    expect([...(changes?.querySelectorAll('li') ?? [])].map((li) => li.textContent)).toEqual([
+      tx('planTab.ask.limit', {
+        name: tx('limitNames.datasources_calls_month'),
+        from: '5,000',
+        to: '20,000',
+      }),
+      tx('planTab.ask.limit', {
+        name: 'made.up_key',
+        from: '7',
+        to: tx('planTab.ask.noValue'),
+      }),
+    ]);
+    expect(changes?.textContent).not.toContain('tenant_restore');
+    expect(changes?.textContent).toContain(tx('planTab.ask.overrides'));
+  });
+
+  it('names the features that go off and those that come on', async () => {
+    await draw();
+    await choose('small');
+    await click(planButton());
+    expect(dialog().textContent).toContain(tx('planTab.ask.off', { list: 'tenant_restore' }));
+    await click(button(dialog(), 'Cancel'));
+    await page?.unmount();
+    server.planKey = 'small';
+    await draw();
+    await choose('pro');
+    await click(planButton());
+    expect(dialog().textContent).toContain(tx('planTab.ask.on', { list: 'tenant_restore' }));
+  });
+
   it('sends one request on two quick clicks and then shows the new plan', async () => {
     await draw();
     await choose('small');
@@ -504,6 +544,25 @@ describe('a running restore', () => {
     await off();
     expect(dialog().textContent).toContain(tx('planTab.restore.unknown'));
     expect(writes()).toEqual([]);
+  });
+
+  it('asks also when somebody else switched the feature on after this page was read', async () => {
+    server.planKey = 'small';
+    await draw();
+    expect(feature('tenant_restore').dataset.source).toBe('plan');
+    server.features = { tenant_restore: true };
+    server.runs = ['staging'];
+    await off();
+    expect(dialog().textContent).toContain(tx('planTab.restore.running'));
+    expect(writes()).toEqual([]);
+  });
+
+  it('switches without a question when the feature is off already', async () => {
+    server.planKey = 'small';
+    await draw();
+    await off();
+    expect(dialogs()).toBe(0);
+    expect(writes()).toHaveLength(1);
   });
 
   it('says it in the question of a change to a plan without the feature', async () => {
@@ -690,5 +749,28 @@ describe('the tab in the address', () => {
     expect(window.location.search).toBe('?tab=plan');
     expect(window.history.length).toBe(entries);
     expect(host.querySelector('[data-slot="plan-tab"]')).not.toBeNull();
+  });
+
+  it.each([
+    ['keeps the page when only the reading again fails', 'INTERNAL_SERVER_ERROR', true],
+    ['takes the page away when the customer is gone', 'NOT_FOUND', false],
+  ])('%s after a change', async (_name, code, kept) => {
+    const { host } = await open('/tenants/t1?tab=plan');
+    await vi.waitFor(() => expect(host.querySelector('[data-slot="plan-tab"]')).not.toBeNull());
+    link.answer = async (path, input) => {
+      if (path === 'tenants.get') throw refusal(code);
+      return answer(path, input);
+    };
+    const row = host.querySelector('tr[data-feature="builder"]');
+    if (!row) throw new Error('no row');
+    await click(button(row, tx('planTab.forceOff')));
+    expect(writes()).toHaveLength(1);
+    expect(host.querySelector('[data-slot="plan-said"]')?.textContent ?? null).toBe(
+      kept ? tx('planTab.saved') : null,
+    );
+    expect(host.querySelector('[data-slot="tenant-refresh-failed"]')?.textContent ?? null).toBe(
+      kept ? tx('pageParts.refreshFailed') : null,
+    );
+    expect(host.textContent?.includes(tx('tenant.notFound'))).toBe(!kept);
   });
 });
