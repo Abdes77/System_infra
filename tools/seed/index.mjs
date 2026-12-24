@@ -9,6 +9,8 @@
 //                 of that name, ten records per record type; acme also has sales2@acme.test
 //                 (for tests that change roles) and branding (logo and two colours)
 //   gallery       CRM plus its own layer (tools/seed/gallery.mjs), users admin@ and member@
+//   fjord         CRM, users as globex, for the browser tests of the AI chat: the keys of
+//                 FJORD_FEATURES by override and the button workflow "Close the task"
 //   multi@demo.test belongs to acme and globex
 //   staff         owner@staff.test and support@staff.test (roles owner and support) for the admin
 //                 app, each with an enrolled authenticator whose known Base32 test secret is in
@@ -177,6 +179,55 @@ export function valueFor(field, type, i, ctx) {
     default:
       return null;
   }
+}
+
+/** The features `fjord` has by override: no plan has them, and no other workspace. */
+export const FJORD_FEATURES = ['ai.history', 'ai.actions', 'workflows.core'];
+
+/** Switches `FJORD_FEATURES` on for a tenant by override; false when they were on already. */
+export async function switchOnFjordFeatures(sql, tenantId) {
+  const features = JSON.stringify(Object.fromEntries(FJORD_FEATURES.map((key) => [key, true])));
+  const changed = await sql.unsafe(
+    `insert into platform.tenant_overrides (tenant_id, features)
+     values ($1::uuid, $2::jsonb)
+     on conflict (tenant_id) do update
+       set features = platform.tenant_overrides.features || $2::jsonb
+       where not platform.tenant_overrides.features @> $2::jsonb
+     returning tenant_id`,
+    [tenantId, features],
+  );
+  return changed.length > 0;
+}
+
+/**
+ * The draft operations that give `fjord` its button workflow on `task`: it sets `done` as the
+ * person who starts it, whatever their role. None when the workspace has an object of that key.
+ */
+export function fjordOps({ existing, template, newId }) {
+  const key = 'x_close_task';
+  if (existing.some((o) => o.kind === 'workflow' && o.key === key)) return [];
+  const type = template.find((o) => o.kind === 'record_type' && o.key === 'task');
+  const done = template.find(
+    (o) => o.kind === 'field' && o.key === 'done' && o.body.typeId === type?.id,
+  );
+  if (!type || !done) throw new Error('seed: the template has no field done on the type task');
+  const step = newId();
+  const body = {
+    name: { en: 'Close the task' },
+    enabled: true,
+    trigger: { kind: 'button', typeId: type.id },
+    runAs: { kind: 'trigger' },
+    start: step,
+    steps: [
+      {
+        id: step,
+        type: 'updateRecord',
+        target: { kind: 'trigger' },
+        values: { [done.id]: { formula: 'TRUE' } },
+      },
+    ],
+  };
+  return [{ op: 'add', object: { id: newId(), kind: 'workflow', key, body } }];
 }
 
 /** A command line or environment the seed refuses, before it opens a connection. */
@@ -506,6 +557,33 @@ async function main({ storage, target }) {
     await ensureMember(tenantId, await user('member@gallery.test'), [memberId]);
     const made = await seedRecords(tenantId, ownerId, GALLERY_ITEMS, 'x_item');
     console.log(`seed: gallery ready (${made} items made)`);
+  }
+
+  // ---- fjord: the AI chat's own workspace; what it has already is neither made nor named again ----
+  {
+    const { tenantId, ownerId } = await seedCrmTenant('fjord', []);
+    const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
+    try {
+      if (await switchOnFjordFeatures(sql, tenantId)) {
+        console.log(`seed: fjord has ${FJORD_FEATURES.join(', ')}`);
+      }
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+    const tdb = db.getTenantDb(tenantId);
+    const actor = actorOf(ownerId);
+    const published = await cfg.getPublished(tdb);
+    const ops = fjordOps({ existing: published.doc.objects, template: crmObjects, newId });
+    if (ops.length > 0) {
+      const draft = await cfg.getDraft(tdb);
+      const view = await cfg.applyDraftOps(tdb, actor, { expectedRev: draft.rev, ops });
+      await cfg.publish(tdb, actor, {
+        baseVersion: view.baseVersion,
+        expectedRev: view.rev,
+        note: 'seed: fjord',
+      });
+      console.log('seed: fjord has the workflow "Close the task"');
+    }
   }
 }
 
