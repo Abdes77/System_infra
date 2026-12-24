@@ -474,6 +474,12 @@ function browser() {
   return `test:e2e passed; e2e/a11y in the same run: ${passed} of ${mine.length} passed`;
 }
 
+/** The code the Fable review must have read: the state before the first commit of T20BS09b, whose repairs answer it. */
+const beforeRepairs = () => {
+  const first = git('log', '--reverse', '--format=%H', '--grep=^T20BS09b: ', `${trackBase()}..HEAD`).split('\n').filter(Boolean)[0];
+  return first ? `${first}~1` : 'HEAD';
+};
+
 /** The one review on Fable: of this code, and every finding answered. The track session starts it (T20B-fable.md). */
 const FABLE = 'autobuild/reports/T20B-fable.md';
 function fable() {
@@ -488,7 +494,7 @@ function fable() {
     return `${ids.length} findings, repairs approved`;
   }
   if (spawnSync('git', ['merge-base', '--is-ancestor', commit, 'HEAD']).status !== 0) bad.push(`${FABLE}: ${commit} is not in this branch`);
-  else for (const f of git('diff', '--name-only', commit, 'HEAD').split('\n').filter((x) => x && isCode(x))) bad.push(`${f} changed after the reviewed commit`);
+  else for (const f of git('diff', '--name-only', commit, beforeRepairs()).split('\n').filter((x) => x && isCode(x))) bad.push(`${f} changed after the reviewed commit`);
   if (verdict === 'repairs needed' && !ids.length) bad.push(`${FABLE}: "repairs needed" without a finding "MUST-<n>:" or "SHOULD-<n>:"`);
   const answers = read('autobuild/reports/T20BS09b.md').split('\n');
   for (const id of ids) if (!answers.some((l) => new RegExp(`^[-* ]*${id}: (repaired|not repaired)\\b`).test(l))) bad.push(`autobuild/reports/T20BS09b.md: no line "${id}: repaired ..." or "${id}: not repaired ..."`);
