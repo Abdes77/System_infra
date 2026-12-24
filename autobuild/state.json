@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T04:03:44Z",
-  "runner": "016VpDmosLwthCZdon2to58N",
-  "lean": true,
+  "runner": "01LiNex3BzcP5vB2KJ1Livz8",
+  "lean": false,
   "current": {
     "id": "TWS18S13c",
     "phase": "build",
     "attempt": 1,
     "base": "08664e42d6ae18b0ef37d14f148efa92088e045b",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-24T07:36:13Z"
   },
   "steps": {
@@ -208,7 +208,7 @@
     "TWS18S15",
     "TWS18S16"
   ],
-  "watchdog": "trig_013eR7ZWM7dyD7Z2RXajGaM5",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T04:03:48Z",
   "last_failure": {
     "id": "TWS18S13a",
@@ -218,5 +218,6 @@
     "log": null,
     "at": "2026-12-24T07:35:48Z"
   },
-  "reason": "account pause until 29 December 2026; see autobuild/HANDOVER.md"
+  "reason": "account pause until 29 December 2026; see autobuild/HANDOVER.md",
+  "taken_over_at": "2026-12-24T21:38:10Z"
 }
