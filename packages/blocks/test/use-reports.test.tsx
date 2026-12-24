@@ -1,26 +1,34 @@
 // `useReports()` (docs/design/part-10.md 4.3 "Client"): null without `BlockRuntime.reports`;
 // otherwise it binds the open page's id and its variables from `usePageScope()`, keeping only
-// string, number, boolean and null values, so a block sends only the format.
+// string, number, boolean and null values, so a block sends only the format. `useOutputs()` and
+// `useEmailTemplates()` give the runtime's member as it is, or null, whatever `print` is.
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import {
   type BlockRuntime,
   BlockRuntimeContext,
+  type EmailTemplatesRuntime,
+  type OutputsRuntime,
   type PageScope,
   type ReportsRuntime,
+  useEmailTemplates,
+  useOutputs,
+  usePrint,
   useReports,
 } from '../src';
 import { fakeRuntime } from './contract/helpers.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-type Seen = ReturnType<typeof useReports>;
+function render(runtime: BlockRuntime) {
+  return renderHook(runtime, useReports);
+}
 
-function render(runtime: BlockRuntime): Seen[] {
-  const seen: Seen[] = [];
+function renderHook<T>(runtime: BlockRuntime, useHook: () => T): T[] {
+  const seen: T[] = [];
   const Probe = () => {
-    seen.push(useReports());
+    seen.push(useHook());
     return null;
   };
   const root = createRoot(document.createElement('div'));
@@ -81,5 +89,26 @@ describe('useReports', () => {
     };
     await render(runtime)[0]?.exportPage({ format: 'pdf' });
     expect(exportPage).toHaveBeenCalledWith({ pageId: 'p', vars: {}, format: 'pdf' });
+  });
+});
+
+describe('useOutputs and useEmailTemplates', () => {
+  it('are null when the runtime has no such member', () => {
+    expect(renderHook(fakeRuntime(['core']), useOutputs)).toEqual([null]);
+    expect(renderHook(fakeRuntime(['core']), useEmailTemplates)).toEqual([null]);
+  });
+
+  it('give the member of the runtime, also when it has no `print`', () => {
+    const outputs: OutputsRuntime = {
+      useOutput: () => ({ status: 'success', output: null, error: null }),
+      download: async () => {},
+    };
+    const emails: EmailTemplatesRuntime = {
+      useEmailPreview: () => ({ status: 'success', email: null, error: null }),
+    };
+    const runtime: BlockRuntime = { ...fakeRuntime(['core']), outputs, emails };
+    expect(renderHook(runtime, useOutputs)[0]).toBe(outputs);
+    expect(renderHook(runtime, useEmailTemplates)[0]).toBe(emails);
+    expect(renderHook(runtime, usePrint)).toEqual([null]);
   });
 });

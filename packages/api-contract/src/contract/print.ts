@@ -114,10 +114,12 @@ export const print = {
    * preview header as the preview rules say. Without `recordId` the `{= }` segments and the
    * blocks that need a record are empty; a field the caller may not see is blank in all three.
    * A page the caller's configuration does not hold, a page that is no e-mail template and a
-   * record the caller may not read are `NOT_FOUND`. Nothing is written or sent.
+   * record the caller may not read are `NOT_FOUND`. Nothing is written or sent. `lang` and
+   * `timeZone` follow the rules of `preview`; without `lang` it is in the first language of the
+   * request's `Accept-Language`, without `timeZone` in UTC.
    */
   emailPreview: procedure({ ...emails, effect: 'read' })
-    .input(z.object({ pageId: z.string().max(100), recordId: z.string().max(100).optional() }))
+    .input(z.object({ ...docInput, recordId: docInput.recordId.optional() }))
     .output(z.object({ subject: z.string(), html: z.string(), text: z.string() })),
   /** One of the caller's own files; another person's or an unknown id is `NOT_FOUND`. */
   outputGet: procedure({ ...outputs, effect: 'read' })

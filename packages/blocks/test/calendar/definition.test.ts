@@ -135,6 +135,10 @@ describe('calendar data()', () => {
     expect(calendarBlock.data?.(settings, scope)).toEqual([]);
   });
 
+  it('declares nothing to the prefetch of a page: the screen reads other days than the print', () => {
+    expect(calendarBlock.data?.(settings, scope, types, { timeZone: 'UTC' })).toEqual([]);
+  });
+
   it('declares a list per source over the month of today, typed by the start field (UTC)', () => {
     expect(calendarBlock.data?.(settings, { ...scope, today: '2030-03-31' }, types)).toEqual([
       {

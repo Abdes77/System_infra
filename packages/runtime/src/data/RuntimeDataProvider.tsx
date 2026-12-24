@@ -3,8 +3,8 @@
 // TanStack Query, and the record changes of `useAction` (`createRecord`, `updateRecord`,
 // `removeRecord`) with an optimistic cache update; with `people.list` in its client also the
 // people lookup (`usePeople`, `useNames`); with `comments` in its client and the feature
-// `records.comments` also a record's timeline (`timeline.ts`); with `print.*` the printing of
-// `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
+// `records.comments` also a record's timeline (`timeline.ts`); with `print.*` the printing, made
+// files and e-mail previews of `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
 // `formulas.ts`. A read that names a view (`viewId`) is expanded by `views.ts` to the view's
 // ordinary query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device` boot
 // (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
@@ -88,7 +88,13 @@ import {
   type Snapshot,
   snapshotType,
 } from './optimistic.ts';
-import { createPrintRuntime, type PrintApi, PrintLanguage } from './print.ts';
+import {
+  createEmailTemplatesRuntime,
+  createOutputsRuntime,
+  createPrintRuntime,
+  type PrintApi,
+  PrintLanguage,
+} from './print.ts';
 import {
   CURRENCIES_FEATURE,
   listOptions,
@@ -225,6 +231,8 @@ export interface RuntimeDataProviderProps {
    * one listed here; without them every data source is `data_source_unavailable`.
    */
   dataSources?: readonly ResolvedDataSource[];
+  /** The builder's preview as oneself (`BlockRuntime.building`). */
+  building?: boolean;
 }
 
 /** One object, so that a provider without data sources keeps the same runtime member. */
@@ -792,6 +800,7 @@ export function RuntimeDataProvider({
   dependentsOf,
   views,
   dataSources,
+  building = false,
 }: RuntimeDataProviderProps) {
   const [owned] = useState(() => {
     const client = queryClient ?? createRuntimeQueryClient();
@@ -816,6 +825,7 @@ export function RuntimeDataProvider({
         dependentsOf={dependentsOf}
         views={views}
         dataSources={dataSources}
+        building={building}
       >
         {children}
       </MeGate>
@@ -832,6 +842,7 @@ function MeGate({
   dependentsOf,
   views,
   dataSources,
+  building,
 }: {
   api: RuntimeApi;
   children: ReactNode;
@@ -841,6 +852,7 @@ function MeGate({
   dependentsOf: ((typeId: string) => readonly string[]) | undefined;
   views: readonly ResolvedView[] | undefined;
   dataSources: readonly ResolvedDataSource[] | undefined;
+  building: boolean;
 }) {
   const client = useQueryClient();
   const me = useQuery({
@@ -985,20 +997,34 @@ function MeGate({
     };
     return hasHistory && hasHistoryApi(ai) ? { ...runner, ...historyMembers(ai) } : runner;
   }, [hasChat, hasHistory, api]);
-  // Printing exists for a tenant with `print.templates` whose client has `print.*`; the e-mail
-  // preview also needs `print.emails`.
-  // The memo hangs on `api`, not on `api.print`: an oRPC client answers each property read with a
+  // A made file is followed and downloaded by a tenant that can make one: with `print.templates`
+  // or with `reports.export`. E-mail previews need `print.emails` alone, print templates
+  // `print.templates` alone; each also needs its part of `print.*` in the client.
+  // The memos hang on `api`, not on `api.print`: an oRPC client answers each property read with a
   // new proxy, which would make a new member (and runtime) on every render.
-  const hasPrint =
-    (features?.includes('print.templates') ?? false) && api.print?.templates !== undefined;
-  const hasEmail =
-    hasPrint &&
-    (features?.includes('print.emails') ?? false) &&
-    api.print?.emailPreview !== undefined;
+  const withTemplates = features?.includes('print.templates') ?? false;
+  const withExport = features?.includes('reports.export') ?? false;
+  const hasOutputs = (withTemplates || withExport) && api.print?.outputGet !== undefined;
+  const hasEmails =
+    (features?.includes('print.emails') ?? false) && api.print?.emailPreview !== undefined;
+  const hasPrint = withTemplates && api.print?.templates !== undefined;
+  const outputs = useMemo(
+    () =>
+      hasOutputs && api.print
+        ? createOutputsRuntime(api.print, { useTenantId: useTenantIdImpl })
+        : undefined,
+    [hasOutputs, api],
+  );
+  const emails = useMemo(
+    () =>
+      hasEmails && api.print
+        ? createEmailTemplatesRuntime(api.print, { useTenantId: useTenantIdImpl })
+        : undefined,
+    [hasEmails, api],
+  );
   // Exports exist for a tenant with `reports.export` whose client has `reports.export`; they
   // send the language `PrintLanguage` keeps (the memo hangs on `api` for the reason above).
-  const hasReports =
-    (features?.includes('reports.export') ?? false) && api.reports?.export !== undefined;
+  const hasReports = withExport && api.reports?.export !== undefined;
   const printLang = useRef<string | null>(null);
   const reporter = useMemo(
     () =>
@@ -1009,14 +1035,15 @@ function MeGate({
   );
   const printer = useMemo(
     () =>
-      hasPrint && api.print
+      hasPrint && api.print && outputs
         ? createPrintRuntime(api.print, {
             useTenantId: useTenantIdImpl,
             language: () => printLang.current,
-            withEmail: hasEmail,
+            outputs,
+            emails,
           })
         : undefined,
-    [hasPrint, hasEmail, api],
+    [hasPrint, outputs, emails, api],
   );
   // The people lookup exists when the client can call `people.list` (feature `core`).
   const hasPeopleList = api.people?.list !== undefined;
@@ -1082,10 +1109,13 @@ function MeGate({
             ...(hasPeopleList ? { people: peopleLookup } : {}),
             ...(timeline ? { timeline } : {}),
             ...(printer ? { print: printer } : {}),
+            ...(outputs ? { outputs } : {}),
+            ...(emails ? { emails } : {}),
             ...(reporter ? { reports: reporter } : {}),
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
             ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
             ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
+            ...(building ? { building } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -1131,10 +1161,13 @@ function MeGate({
       hasPeopleList,
       timeline,
       printer,
+      outputs,
+      emails,
       formulasAccess,
       reporter,
       hasMoney,
       dataSourcesAccess,
+      building,
     ],
   );
 

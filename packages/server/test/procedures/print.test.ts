@@ -108,6 +108,8 @@ const LEGAL = newId();
 const LACKING = newId();
 /** An e-mail template: the subject holds the name and the amount, the body the amount. */
 const MAIL = newId();
+/** An e-mail template whose subject holds the day in the time zone it is built in. */
+const DAY_MAIL = newId();
 /** An e-mail template for the role `admin` only. */
 const ADMIN_MAIL = newId();
 /** An e-mail template whose `feature` no plan of the workspace holds. */
@@ -174,6 +176,7 @@ function extras(): ConfigObject[] {
   return [
     pageWithRoot(SHEET, 'x_print_sheet', sheet, 'Logo sheet'),
     pageWithRoot(MAIL, 'x_print_mail', mailOf('Deal {= name } [{= amount }]'), 'Deal mail'),
+    pageWithRoot(DAY_MAIL, 'x_print_day_mail', mailOf('Day {= TODAY() }'), 'Day mail'),
     adminMail,
     lackingMail,
     pageWithRoot(LEGAL, 'x_print_legal', legal, 'Legal sheet'),
@@ -617,6 +620,51 @@ describe('print.emailPreview', () => {
     const bad = await email(ws.members.admin, MAIL, deal.id, { 'accept-language': '<x>' });
     expect(bad.status).toBe(200);
     expect(bad.data.html).toMatch(/<html[^>]* lang="en"/);
+  });
+
+  it('is in the language asked for, whatever the request accepts; one of no catalog is English', async () => {
+    const { admin } = ws.members;
+    const accepts = { 'accept-language': 'fr-FR,fr;q=0.9' };
+    const ask = (lang: string) =>
+      call<EmailPreview>(
+        admin,
+        'print.emailPreview',
+        { pageId: MAIL, recordId: deal.id, lang },
+        accepts,
+      );
+    const rtl = await ask('ar-XB');
+    expect(rtl.status, JSON.stringify(rtl.data)).toBe(200);
+    expect(rtl.data.html).toMatch(/<html[^>]* lang="ar-XB"/);
+    expect(rtl.data.html).toMatch(/<html[^>]* dir="rtl"/);
+    for (const lang of ['fr', '<x>', '']) {
+      const other = await ask(lang);
+      expect(other.status, lang).toBe(200);
+      expect(other.data.html, lang).toMatch(/<html[^>]* lang="en"/);
+    }
+  });
+
+  it('is in the time zone asked for, UTC without one, and refuses one that is no IANA name', async () => {
+    const day = async (timeZone?: string) => {
+      const res = await call<EmailPreview>(ws.members.admin, 'print.emailPreview', {
+        pageId: DAY_MAIL,
+        recordId: deal.id,
+        ...(timeZone === undefined ? {} : { timeZone }),
+      });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(res.data.subject).toMatch(/^Day .*\d/);
+      return res.data.subject;
+    };
+    // 25 hours apart: never the same day.
+    expect(await day('Pacific/Kiritimati')).not.toBe(await day('Pacific/Pago_Pago'));
+    // Asked before and after, so a midnight between the calls does not matter.
+    const before = await day('UTC');
+    const without = await day();
+    expect([before, await day('UTC')]).toContain(without);
+    for (const timeZone of ['Mars/Olympus', 'not a zone', '+01:00', '../etc', '']) {
+      const input = { pageId: DAY_MAIL, recordId: deal.id, timeZone };
+      const bad = await call(ws.members.admin, 'print.emailPreview', input);
+      expect(issuesOf(bad), timeZone).toEqual([{ path: 'timeZone', code: 'invalid' }]);
+    }
   });
 
   it('is NOT_FOUND for a print template, a page out of reach or of a missing feature, and for a record the caller cannot read', async () => {

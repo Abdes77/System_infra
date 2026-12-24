@@ -8,6 +8,7 @@ import type { RecordRow } from '@erp/records/model';
 import { z } from 'zod';
 import type { FormatField } from './format.ts';
 import type { DocNode, ImageData } from './model.ts';
+import { throughNodes } from './nodes.ts';
 
 export type { BlockNode, Scope };
 
@@ -312,10 +313,7 @@ export function slotNodes(def: PrintDef<any>, node: BlockNode): Record<string, B
   return out;
 }
 
-/** Children and slots of a node whose type has no definition, in order. */
-export function throughNodes(node: BlockNode): BlockNode[] {
-  return [...(node.children ?? []), ...Object.values(node.slots ?? {}).flat()];
-}
+export { throughNodes };
 
 /** The needs of every printed node of the tree, once each. */
 export function collectNeeds(root: BlockNode, walk: PrintWalk): PrintNeed[] {

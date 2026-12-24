@@ -11,6 +11,7 @@
     "./format": "./src/format.ts",
     "./html": "./src/html/index.ts",
     "./report": "./src/report/index.ts",
+    "./report/periods": "./src/report/periods.ts",
     "./report/settings": "./src/report/settings/index.ts",
     "./svg": "./src/svg/index.ts",
     "./walk": "./src/walk.ts",

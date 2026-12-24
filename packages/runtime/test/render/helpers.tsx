@@ -16,6 +16,7 @@ import type {
   ResolvedPage,
 } from '@erp/config';
 import { I18nextProvider, initI18n } from '@erp/i18n';
+import type { QueryClient } from '@tanstack/react-query';
 import { act, type ReactNode, useCallback, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { vi } from 'vitest';
@@ -202,7 +203,12 @@ export async function settle(): Promise<void> {
 export async function mountApp(
   cfg: ResolvedConfig,
   href: string,
-  options: { api?: RuntimeApi; children?: ReactNode; registry?: BlockRegistry } = {},
+  options: {
+    api?: RuntimeApi;
+    children?: ReactNode;
+    registry?: BlockRegistry;
+    queryClient?: QueryClient;
+  } = {},
 ): Promise<MountedApp> {
   const host = document.createElement('div');
   document.body.append(host);
@@ -230,6 +236,7 @@ export async function mountApp(
           location={location}
           navigate={go}
           fallback={<p>loading</p>}
+          {...(options.queryClient ? { queryClient: options.queryClient } : {})}
         >
           {options.children}
         </AppRuntime>

@@ -2,26 +2,34 @@
 // state seeded from their `initial` values), the scope expressions and operands read, and the
 // actions its blocks run. Provides `PageCtx`, which `usePageScope` and `useAction` read.
 import { type PageScope, useBlockRuntime } from '@erp/blocks';
-import type { PageVariable, ResolvedPage } from '@erp/config';
+import type { ResolvedPage } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { text as pickText, useTranslation } from '@erp/i18n';
+import { dayIn, withInitialPeriods } from '@erp/print/report/periods';
 import type { Scope, ScopeValue } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
 import { toast } from '@erp/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { type ActionEnv, createActionRunner } from '../actions.ts';
-import { RuntimeDataError, toDataError, useRecordChanges } from '../data/index.ts';
+import { browserTimeZone, RuntimeDataError, toDataError, useRecordChanges } from '../data/index.ts';
 import { ME_KEY, recordKey } from '../data/keys.ts';
 import { downloadBlob, makePagePdf, pdfFilename } from '../print/printPage.ts';
 import { type OpenPage, PageCtx, useRuntime } from './context.tsx';
 import { drawerHref, modalHref, pageHref } from './location.ts';
 
-/** The variables of a page as they start: `initial`, else null. */
-export function initialVars(vars: readonly PageVariable[]): Record<string, ScopeValue> {
+/**
+ * The variables of a page as they start: `initial`, else null; then the initial period of each
+ * period of its `report.params`, for the day it is in `timeZone` at `now` (ISO). The page and its
+ * prefetch both start here, so a report asks its first figures under one key.
+ */
+export function initialVars(
+  page: Pick<ResolvedPage, 'vars' | 'root'>,
+  { now, timeZone }: { now: string; timeZone: string },
+): Record<string, ScopeValue> {
   const out: Record<string, ScopeValue> = {};
-  for (const v of vars) out[v.name] = v.initial ?? null;
-  return out;
+  for (const v of page.vars) out[v.name] = v.initial ?? null;
+  return withInitialPeriods(page.root, out, dayIn(now, timeZone));
 }
 
 /** The catalog key (under `workflows:startErrors`) of what `workflows.start` refused with. */
@@ -71,7 +79,12 @@ export function OpenPageProvider({
   const lang = i18n.language;
   const { t: tw } = useTranslation('workflows');
   const starting = useRef(false);
-  const [vars, setVars] = useState(() => initialVars(page.vars));
+  const [vars, setVars] = useState(() =>
+    initialVars(page, {
+      now: new Date().toISOString(),
+      timeZone: browserTimeZone() ?? 'UTC',
+    }),
+  );
 
   const paramsKey = JSON.stringify(params);
   // The parameters count as changed when their JSON does.

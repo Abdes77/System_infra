@@ -202,6 +202,7 @@ export function Preview({
             api={client}
             location={href}
             navigate={setHref}
+            building={viewing.length === 0}
           />
         </div>
       ) : (

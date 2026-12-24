@@ -462,10 +462,39 @@ export interface EmailPreviewDoc {
   text: string;
 }
 /**
+ * The files the user asked for, whatever made them: a print template or a report export. Errors
+ * are `BlockDataError`s; a refusal keeps its `issues` (for example `outputId` `print_stale`).
+ */
+export interface OutputsRuntime {
+  /**
+   * One of the user's files; polls each second while it is queued or running, at most two
+   * minutes (then status `error` with code `print_timeout`).
+   */
+  useOutput(outputId: string | null): {
+    status: LoadStatus;
+    output: PrintOutputInfo | null;
+    error: BlockDataError | null;
+  };
+  /** Opens the file's download link; rejects with a `BlockDataError`. */
+  download(outputId: string): Promise<void>;
+}
+/** Previews of e-mail templates (feature `print.emails`, with or without `print.templates`). */
+export interface EmailTemplatesRuntime {
+  /**
+   * The e-mail template for one record, in the page's language and the browser's time zone. With
+   * a null `recordId` it asks nothing, unless `withoutRecord`: a template without a record type.
+   */
+  useEmailPreview(input: { pageId: string; recordId: string | null; withoutRecord?: boolean }): {
+    status: LoadStatus;
+    email: EmailPreviewDoc | null;
+    error: BlockDataError | null;
+  };
+}
+/**
  * Print templates and the files made from them (docs/design/part-10.md 4.2 "Client"). Errors are
  * `BlockDataError`s; a refusal keeps its `issues` (for example `outputId` `print_stale`).
  */
-export interface PrintRuntime {
+export interface PrintRuntime extends OutputsRuntime {
   /** The print templates the user has for records of `typeId`. */
   useTemplates(typeId: string): {
     status: LoadStatus;
@@ -480,17 +509,9 @@ export interface PrintRuntime {
   /** Asks for the PDF; rejects with a `BlockDataError`. */
   render(input: { pageId: string; recordId: string }): Promise<{ outputId: string }>;
   /**
-   * One of the user's files; polls each second while it is queued or running, at most two
-   * minutes (then status `error` with code `print_timeout`).
+   * `EmailTemplatesRuntime.useEmailPreview` without its error and never without a record; absent
+   * without the feature `print.emails`. Blocks use `useEmailTemplates()`.
    */
-  useOutput(outputId: string | null): {
-    status: LoadStatus;
-    output: PrintOutputInfo | null;
-    error: BlockDataError | null;
-  };
-  /** Opens the file's download link; rejects with a `BlockDataError`. */
-  download(outputId: string): Promise<void>;
-  /** The e-mail template for one record (or none); absent without the feature `print.emails`. */
   useEmailPreview?(input: { pageId: string; recordId: string | null }): {
     status: LoadStatus;
     email: EmailPreviewDoc | null;
@@ -502,7 +523,7 @@ export type ReportVarValue = string | number | boolean | null;
 /**
  * Exports of a report page (docs/design/part-10.md 4.3 "Client"). `exportPage` rejects with a
  * `BlockDataError`; a refusal keeps its `issues` (`pageId` `too_many`, `print_unavailable`, ...).
- * The file's state is read with `usePrint().useOutput(outputId)`.
+ * The file's state is read with `useOutputs().useOutput(outputId)`.
  */
 export interface ReportsRuntime {
   exportPage(input: {
@@ -604,6 +625,13 @@ export interface BlockRuntime {
   timeline?: TimelineAccess;
   /** Print templates and files; absent without the feature `print.templates` or its client. */
   print?: PrintRuntime;
+  /**
+   * The user's made files; there with the feature `print.templates` or `reports.export` and a
+   * client that can read them. `print` has the same two members.
+   */
+  outputs?: OutputsRuntime;
+  /** Previews of e-mail templates; absent without the feature `print.emails` or its client. */
+  emails?: EmailTemplatesRuntime;
   /** Exports of a report page; absent without the feature `reports.export` or its client. */
   reports?: ReportsRuntime;
   /**
@@ -617,6 +645,11 @@ export interface BlockRuntime {
     /** The computed values of the records `ids`; refetched while one is `stale`. */
     useComputed(typeId: string, ids: readonly string[]): ComputedState;
   };
+  /**
+   * True only in the builder's preview seen as oneself, never while it shows the app as roles: a
+   * block may then name what a builder must repair. It is a hint for what to draw, not a right.
+   */
+  building?: true;
 }
 
 export const BlockRuntimeContext = createContext<BlockRuntime | null>(null);
@@ -708,6 +741,14 @@ export function useMoney(opts?: { rates?: boolean }): MoneyState {
 /** Print templates and files; `null` when the runtime offers no printing. */
 export function usePrint(): BlockRuntime['print'] | null {
   return useBlockRuntime('usePrint').print ?? null;
+}
+/** The user's made files (state and download); `null` when the runtime offers none. */
+export function useOutputs(): OutputsRuntime | null {
+  return useBlockRuntime('useOutputs').outputs ?? null;
+}
+/** Previews of e-mail templates; `null` when the runtime offers none. */
+export function useEmailTemplates(): EmailTemplatesRuntime | null {
+  return useBlockRuntime('useEmailTemplates').emails ?? null;
 }
 /**
  * Exports the open page as PDF or spreadsheet; `null` when the runtime offers no exports. The

@@ -1,9 +1,15 @@
 // `BlockRuntime.print` (docs/design/part-10.md 4.2 "Client"): print templates, the preview of a
-// document, the PDF a job makes and its download link, and the e-mail preview, from `print.*` of
-// the tenant API. Reads are TanStack queries keyed by tenant (`keys.ts`); `lang` comes from the
-// i18n language and `timeZone` from the browser. Errors reach blocks as `BlockDataError`.
+// document and the PDF a job makes; `BlockRuntime.outputs`: the state of a made file and its
+// download link; `BlockRuntime.emails`: the e-mail preview. All call `print.*` of the tenant API.
+// Reads are TanStack queries keyed by tenant (`keys.ts`); `lang` comes from the i18n language and
+// `timeZone` from the browser. Errors reach blocks as `BlockDataError`.
 import type { TenantContract } from '@erp/api-contract';
-import type { PrintOutputInfo, PrintRuntime } from '@erp/blocks';
+import type {
+  EmailTemplatesRuntime,
+  OutputsRuntime,
+  PrintOutputInfo,
+  PrintRuntime,
+} from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import type { ContractRouterClient } from '@orpc/contract';
 import { useQuery } from '@tanstack/react-query';
@@ -62,50 +68,12 @@ export function PrintLanguage({ into }: { into: MutableRefObject<string | null> 
   return null;
 }
 
-export interface PrintRuntimeOptions {
-  /** The tenant of the provider (a hook). */
-  useTenantId(): string;
-  /** The i18n language last seen, for `render`. */
-  language(): string | null;
-  /** Whether the tenant has `print.emails` and the client `print.emailPreview`. */
-  withEmail: boolean;
-}
-
-export function createPrintRuntime(print: PrintApi, options: PrintRuntimeOptions): PrintRuntime {
-  const { useTenantId, language, withEmail } = options;
-  const runtime: PrintRuntime = {
-    useTemplates(typeId) {
-      const tenantId = useTenantId();
-      const q = useQuery({
-        queryKey: printTemplatesKey(tenantId, typeId),
-        queryFn: () => print.templates({ typeId }),
-      });
-      return { status: mapStatus(q.status), templates: q.data?.templates ?? [] };
-    },
-    usePreview({ pageId, recordId }) {
-      const tenantId = useTenantId();
-      const lang = useLanguage();
-      const timeZone = browserTimeZone() ?? 'UTC';
-      const q = useQuery({
-        queryKey: printPreviewKey(tenantId, { pageId, recordId: recordId ?? '', lang, timeZone }),
-        queryFn: () => print.preview({ pageId, recordId: recordId as string, ...docOptions(lang) }),
-        enabled: recordId !== null,
-      });
-      if (recordId === null) return { status: 'success', doc: null, error: null };
-      return {
-        status: mapStatus(q.status),
-        doc: q.data ?? null,
-        error: q.error ? toDataError(q.error) : null,
-      };
-    },
-    async render({ pageId, recordId }) {
-      try {
-        const answer = await print.render({ pageId, recordId, ...docOptions(language()) });
-        return { outputId: answer.outputId };
-      } catch (error) {
-        throw toDataError(error);
-      }
-    },
+/** `BlockRuntime.outputs`: the user's made files. `useTenantId` is a hook, as below. */
+export function createOutputsRuntime(
+  print: Pick<PrintApi, 'outputGet' | 'outputDownload'>,
+  { useTenantId }: { useTenantId(): string },
+): OutputsRuntime {
+  return {
     useOutput(outputId) {
       const tenantId = useTenantId();
       // The wait of the id shown now: each time an id is shown its two minutes start again, so
@@ -153,16 +121,93 @@ export function createPrintRuntime(print: PrintApi, options: PrintRuntimeOptions
       window.location.assign(url);
     },
   };
-  if (withEmail) {
-    runtime.useEmailPreview = ({ pageId, recordId }) => {
+}
+
+/** `BlockRuntime.emails`: the previews of e-mail templates. */
+export function createEmailTemplatesRuntime(
+  print: Pick<PrintApi, 'emailPreview'>,
+  { useTenantId }: { useTenantId(): string },
+): EmailTemplatesRuntime {
+  return {
+    useEmailPreview({ pageId, recordId, withoutRecord = false }) {
+      const tenantId = useTenantId();
+      const lang = useLanguage();
+      const timeZone = browserTimeZone() ?? 'UTC';
+      const asks = recordId !== null || withoutRecord;
+      const q = useQuery({
+        queryKey: printEmailKey(tenantId, { pageId, recordId, lang, timeZone }),
+        queryFn: () =>
+          print.emailPreview({
+            pageId,
+            ...(recordId === null ? {} : { recordId }),
+            ...docOptions(lang),
+          }),
+        enabled: asks,
+      });
+      if (!asks) return { status: 'success', email: null, error: null };
+      return {
+        status: mapStatus(q.status),
+        email: q.data ?? null,
+        error: q.error ? toDataError(q.error) : null,
+      };
+    },
+  };
+}
+
+export interface PrintRuntimeOptions {
+  /** The tenant of the provider (a hook). */
+  useTenantId(): string;
+  /** The i18n language last seen, for `render`. */
+  language(): string | null;
+  /** The files (`createOutputsRuntime`), whose two members `print` has too. */
+  outputs: OutputsRuntime;
+  /** The e-mail previews; absent without `print.emails`. */
+  emails?: EmailTemplatesRuntime | undefined;
+}
+
+export function createPrintRuntime(print: PrintApi, options: PrintRuntimeOptions): PrintRuntime {
+  const { useTenantId, language, outputs, emails } = options;
+  const runtime: PrintRuntime = {
+    useTemplates(typeId) {
       const tenantId = useTenantId();
       const q = useQuery({
-        queryKey: printEmailKey(tenantId, { pageId, recordId }),
-        queryFn: () => print.emailPreview({ pageId, recordId: recordId as string }),
+        queryKey: printTemplatesKey(tenantId, typeId),
+        queryFn: () => print.templates({ typeId }),
+      });
+      return { status: mapStatus(q.status), templates: q.data?.templates ?? [] };
+    },
+    usePreview({ pageId, recordId }) {
+      const tenantId = useTenantId();
+      const lang = useLanguage();
+      const timeZone = browserTimeZone() ?? 'UTC';
+      const q = useQuery({
+        queryKey: printPreviewKey(tenantId, { pageId, recordId: recordId ?? '', lang, timeZone }),
+        queryFn: () => print.preview({ pageId, recordId: recordId as string, ...docOptions(lang) }),
         enabled: recordId !== null,
       });
-      if (recordId === null) return { status: 'success', email: null };
-      return { status: mapStatus(q.status), email: q.data ?? null };
+      if (recordId === null) return { status: 'success', doc: null, error: null };
+      return {
+        status: mapStatus(q.status),
+        doc: q.data ?? null,
+        error: q.error ? toDataError(q.error) : null,
+      };
+    },
+    async render({ pageId, recordId }) {
+      try {
+        const answer = await print.render({ pageId, recordId, ...docOptions(language()) });
+        return { outputId: answer.outputId };
+      } catch (error) {
+        throw toDataError(error);
+      }
+    },
+    // The same functions as `BlockRuntime.outputs`.
+    useOutput: outputs.useOutput,
+    download: outputs.download,
+  };
+  if (emails) {
+    runtime.useEmailPreview = ({ pageId, recordId }) => {
+      const { status, email } = emails.useEmailPreview({ pageId, recordId });
+      return { status, email };
     };
   }
   return runtime;

@@ -1,6 +1,7 @@
 // `BlockRuntime.print` (step T10AS09, docs/design/part-10.md 4.2 "Client"): the member exists
-// only with the feature `print.templates` and a client that has `print.*`; `useEmailPreview` also
-// needs `print.emails`. Builds send the i18n language and the browser's time zone; a preview
+// only with the feature `print.templates` and a client that has `print.*`. Its files are also
+// `BlockRuntime.outputs`, there with `reports.export` too, and the e-mail preview is
+// `BlockRuntime.emails`, there with `print.emails` alone: every combination of the three. Builds send the i18n language and the browser's time zone; a preview
 // without a record asks nothing; `useOutput` polls each second while the file is queued or
 // running and gives `print_timeout` after two minutes; `download` opens the link; refusals reach
 // the block as `BlockDataError` with their code and issues. The hand-written types of
@@ -8,16 +9,22 @@
 import {
   type BlockRuntime,
   type EmailPreviewDoc,
+  type EmailTemplatesRuntime,
+  type OutputsRuntime,
   type PreviewDoc,
   type PrintOutputInfo,
   type PrintRuntime,
   useBlockRuntime,
+  useEmailTemplates,
+  useOutputs,
   usePrint,
 } from '@erp/blocks';
 import { I18nextProvider, initI18n } from '@erp/i18n';
+import type { QueryClient } from '@tanstack/react-query';
 import { act, type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { printEmailKey } from '../src/data/keys.ts';
 import {
   browserTimeZone,
   createRuntimeQueryClient,
@@ -75,17 +82,21 @@ function setup(features: string[], withClient = true) {
   fake.me.mockImplementation(async () => ({ ...meOf(), features }));
   const printFake = fakePrintApi();
   const api = (withClient ? { ...fake.api, print: printFake.print } : fake.api) as RuntimeApi;
-  return { api, ...printFake };
+  return { api, me: fake.me, ...printFake };
 }
 
-async function mount(api: RuntimeApi, node: ReactNode) {
+async function mount(
+  api: RuntimeApi,
+  node: ReactNode,
+  queryClient: QueryClient = createRuntimeQueryClient(),
+) {
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
   await act(async () => {
     root.render(
       <I18nextProvider i18n={i18n}>
-        <RuntimeDataProvider api={api} queryClient={createRuntimeQueryClient()}>
+        <RuntimeDataProvider api={api} queryClient={queryClient}>
           {node}
         </RuntimeDataProvider>
       </I18nextProvider>,
@@ -111,6 +122,20 @@ function printer(): PrintRuntime {
 }
 
 const PRINT = ['core', 'print.templates'];
+type Sent = { lang?: string; timeZone?: string };
+
+/** The browser in another time zone, until the end of the test (the fake timers have their own `Intl`). */
+function inZone(timeZone: string) {
+  const Real = Intl.DateTimeFormat;
+  return vi
+    .spyOn(Intl, 'DateTimeFormat')
+    .mockImplementation((...args: ConstructorParameters<typeof Intl.DateTimeFormat>) => {
+      const format = new Real(...args);
+      const options = format.resolvedOptions();
+      format.resolvedOptions = () => ({ ...options, timeZone });
+      return format;
+    });
+}
 
 describe('the hand-written print types', () => {
   it('match the outputs of the contract', () => {
@@ -423,36 +448,206 @@ describe('useOutput', () => {
   });
 });
 
-describe('useEmailPreview', () => {
-  let emailSeen: ReturnType<NonNullable<PrintRuntime['useEmailPreview']>> | undefined;
-  function EmailProbe({ recordId }: { recordId: string | null }) {
-    const print = usePrint();
-    emailSeen = print?.useEmailPreview?.({ pageId: 'welcome', recordId });
+describe('the e-mail preview', () => {
+  let emailSeen: ReturnType<EmailTemplatesRuntime['useEmailPreview']> | undefined;
+  let oldSeen: ReturnType<NonNullable<PrintRuntime['useEmailPreview']>> | undefined;
+  type Input = Parameters<EmailTemplatesRuntime['useEmailPreview']>[0];
+  function EmailProbe(input: Omit<Input, 'pageId'>) {
+    emailSeen = useEmailTemplates()?.useEmailPreview({ pageId: 'welcome', ...input });
     return null;
   }
+  function OldProbe({ recordId }: { recordId: string | null }) {
+    oldSeen = usePrint()?.useEmailPreview?.({ pageId: 'welcome', recordId });
+    return null;
+  }
+  const EMAIL = { subject: 'Your invoice', html: '<p>Hello</p>', text: 'Hello' };
+  /** The page's language and the browser's zone, which every call sends. */
+  const sent = () => ({ lang: 'ar-XB', timeZone: browserTimeZone() });
   beforeEach(() => {
     emailSeen = undefined;
+    oldSeen = undefined;
   });
 
   it('is absent without print.emails, even with the client', async () => {
     const { api, emailPreview } = setup(PRINT);
-    await mount(api, <EmailProbe recordId="r1" />);
+    await mount(
+      api,
+      <>
+        <EmailProbe recordId="r1" />
+        <OldProbe recordId="r1" />
+      </>,
+    );
     expect(emailSeen).toBeUndefined();
+    expect(oldSeen).toBeUndefined();
     expect(emailPreview).not.toHaveBeenCalled();
   });
 
-  it('builds the e-mail of a record, and asks nothing without one', async () => {
-    const { api, emailPreview } = setup([...PRINT, 'print.emails']);
-    await mount(api, <EmailProbe recordId={null} />);
-    expect(emailSeen).toEqual({ status: 'success', email: null });
-    expect(emailPreview).not.toHaveBeenCalled();
-    await unmount?.();
+  it('builds the e-mail of a record with print.emails alone, in the page language and the browser zone', async () => {
+    const { api, emailPreview } = setup(['core', 'print.emails']);
     await mount(api, <EmailProbe recordId="r1" />);
     await flush();
-    expect(emailPreview).toHaveBeenCalledWith({ pageId: 'welcome', recordId: 'r1' });
-    expect(emailSeen).toEqual({
-      status: 'success',
-      email: { subject: 'Your invoice', html: '<p>Hello</p>', text: 'Hello' },
+    expect(sent().timeZone).toBeTruthy();
+    expect(emailPreview.mock.calls).toEqual([[{ pageId: 'welcome', recordId: 'r1', ...sent() }]]);
+    expect(emailSeen).toEqual({ status: 'success', email: EMAIL, error: null });
+  });
+
+  it('keeps the language and the zone in its key: another zone is another e-mail', async () => {
+    const { api, emailPreview } = setup(['core', 'print.emails']);
+    const client = createRuntimeQueryClient();
+    const zone = inZone('Asia/Tokyo');
+    await mount(api, <EmailProbe recordId="r1" />, client);
+    await flush();
+    const key = (timeZone: string) =>
+      printEmailKey('t1', { pageId: 'welcome', recordId: 'r1', lang: 'ar-XB', timeZone });
+    expect(client.getQueryData(key('Asia/Tokyo'))).toEqual(EMAIL);
+    await unmount?.();
+    zone.mockRestore();
+    inZone('America/New_York');
+    await mount(api, <EmailProbe recordId="r1" />, client);
+    await flush();
+    expect(client.getQueryData(key('America/New_York'))).toEqual(EMAIL);
+    expect(emailPreview.mock.calls.map(([input]) => (input as Input & Sent).timeZone)).toEqual([
+      'Asia/Tokyo',
+      'America/New_York',
+    ]);
+  });
+
+  it('asks nothing without a record, unless the template has no record type', async () => {
+    const { api, emailPreview } = setup(['core', 'print.emails']);
+    await mount(api, <EmailProbe recordId={null} />);
+    await tick(1_000);
+    expect(emailSeen).toEqual({ status: 'success', email: null, error: null });
+    expect(emailPreview).not.toHaveBeenCalled();
+    await unmount?.();
+    await mount(api, <EmailProbe recordId={null} withoutRecord />);
+    await flush();
+    // No `recordId` at all, not a null the contract would refuse.
+    expect(emailPreview.mock.calls).toEqual([[{ pageId: 'welcome', ...sent() }]]);
+    expect(emailSeen).toEqual({ status: 'success', email: EMAIL, error: null });
+  });
+
+  it('gives a refusal as a BlockDataError with its code', async () => {
+    const { api, emailPreview } = setup(['core', 'print.emails']);
+    emailPreview.mockRejectedValue(new FakeApiError('NOT_FOUND'));
+    await mount(api, <EmailProbe recordId="r1" />);
+    await flush();
+    expect(emailSeen?.status).toBe('error');
+    expect(emailSeen?.email).toBeNull();
+    expect(emailSeen?.error).toBeInstanceOf(RuntimeDataError);
+    expect(emailSeen?.error?.code).toBe('NOT_FOUND');
+  });
+
+  it('print.useEmailPreview is the same read without the error, and asks nothing without a record', async () => {
+    const { api, emailPreview } = setup([...PRINT, 'print.emails']);
+    await mount(api, <OldProbe recordId={null} />);
+    expect(oldSeen).toEqual({ status: 'success', email: null });
+    expect(emailPreview).not.toHaveBeenCalled();
+    await unmount?.();
+    await mount(
+      api,
+      <>
+        <OldProbe recordId="r1" />
+        <EmailProbe recordId="r1" />
+      </>,
+    );
+    await flush();
+    // One key, so one call for both.
+    expect(emailPreview.mock.calls).toEqual([[{ pageId: 'welcome', recordId: 'r1', ...sent() }]]);
+    expect(oldSeen).toEqual({ status: 'success', email: EMAIL });
+  });
+});
+
+describe('the members of each combination of features', () => {
+  const ALL = ['print.templates', 'print.emails', 'reports.export'] as const;
+  const COMBINATIONS = Array.from({ length: 8 }, (_, n) => ALL.filter((_f, i) => n & (1 << i)));
+  const HOOKS: { outputs?: unknown; emails?: unknown; print?: unknown } = {};
+  function HooksProbe() {
+    seen.runtime = useBlockRuntime();
+    HOOKS.outputs = useOutputs();
+    HOOKS.emails = useEmailTemplates();
+    HOOKS.print = usePrint();
+    return null;
+  }
+  const withExport = (api: RuntimeApi) =>
+    ({ ...api, reports: { export: vi.fn(async () => ({ outputId: 'o1' })) } }) as RuntimeApi;
+
+  it.each(COMBINATIONS.map((on) => [on.join(' + ') || 'none', on] as const))(
+    '%s',
+    async (_name, on) => {
+      const [templates, emails, exports] = ALL.map((f) => on.includes(f));
+      const { api } = setup(['core', ...on]);
+      await mount(withExport(api), <HooksProbe />);
+      const runtime = seen.runtime;
+      expect(runtime).toBeDefined();
+      expect({
+        print: runtime?.print !== undefined,
+        outputs: runtime?.outputs !== undefined,
+        emails: runtime?.emails !== undefined,
+        reports: runtime?.reports !== undefined,
+        emailOfPrint: runtime?.print?.useEmailPreview !== undefined,
+      }).toEqual({
+        print: templates,
+        outputs: templates || exports,
+        emails,
+        reports: exports,
+        emailOfPrint: templates && emails,
+      });
+      expect(HOOKS).toEqual({
+        print: runtime?.print ?? null,
+        outputs: runtime?.outputs ?? null,
+        emails: runtime?.emails ?? null,
+      });
+      if (runtime?.print) {
+        expect(runtime.print.useOutput).toBe(runtime.outputs?.useOutput);
+        expect(runtime.print.download).toBe(runtime.outputs?.download);
+      }
+    },
+  );
+
+  it('with every feature but a client without print.*: exports only', async () => {
+    const { api } = setup(['core', ...ALL], false);
+    await mount(withExport(api), <HooksProbe />);
+    expect(HOOKS).toEqual({ print: null, outputs: null, emails: null });
+    expect(seen.runtime?.reports).toBeDefined();
+  });
+
+  it('with reports.export alone a file is followed to its end and downloaded', async () => {
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const { api, outputGet, outputDownload } = setup(['core', 'reports.export']);
+    const states = ['queued', 'done'] as const;
+    let call = 0;
+    outputGet.mockImplementation(async (input: { outputId: string }) =>
+      printOutput(input.outputId, states[Math.min(call++, 1)] ?? 'done'),
+    );
+    let state: string | undefined;
+    function Follow() {
+      const outputs = useOutputs();
+      HOOKS.outputs = outputs;
+      state = outputs?.useOutput('o1').output?.state;
+      return null;
+    }
+    await mount(withExport(api), <Follow />);
+    await flush();
+    expect(state).toBe('queued');
+    await tick(1_000);
+    expect(state).toBe('done');
+    await act(async () => {
+      await (HOOKS.outputs as OutputsRuntime).download('o1');
     });
+    expect(outputDownload).toHaveBeenCalledWith({ outputId: 'o1' });
+    expect(assign).toHaveBeenCalledWith('https://files.example.test/o1.pdf');
+  });
+
+  it('keeps `outputs` while the company loses one of its two features', async () => {
+    const { api, me } = setup(['core', ...ALL]);
+    await mount(withExport(api), <HooksProbe />);
+    const first = HOOKS.outputs;
+    expect(first).toBeTruthy();
+    me.mockImplementation(async () => ({ ...meOf(), features: ['core', 'reports.export'] }));
+    // `me.get` is read every 30 s.
+    await tick(31_000);
+    expect(HOOKS.print).toBeNull();
+    expect(HOOKS.emails).toBeNull();
+    expect(HOOKS.outputs).toBe(first);
   });
 });

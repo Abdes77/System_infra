@@ -1,10 +1,11 @@
 // "View as" in the preview bar (T04S04): offered with the feature `builder.role_preview` and the
 // draft's roles; ticking roles draws the preview from the client of those roles, names in a mark
 // the ones the server answered as, and turns "Live actions" off and disables it while any role is
-// ticked.
-import { createRegistry, registerStandardBlocks } from '@erp/blocks';
+// ticked. A block sees `building` in the preview as oneself, and not while any role is ticked.
+import { createRegistry, registerStandardBlocks, useBlockRuntime } from '@erp/blocks';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import {
   Preview,
   type PreviewApi,
@@ -45,6 +46,9 @@ const config = {
         type: 'text',
         v: 1,
         settings: { text: { en: 'Intro' } },
+        children: [
+          { id: '0190f200-0000-7000-8000-000000000101', type: 'probe', v: 1, settings: {} },
+        ],
       },
     },
   ],
@@ -77,6 +81,17 @@ const client = (heldRoleIds: readonly string[] = []) =>
 
 const registry = createRegistry();
 registerStandardBlocks(registry);
+/** Shows `BlockRuntime.building` as a block sees it. */
+registry.register({
+  type: 'probe',
+  version: 1,
+  feature: 'core',
+  settings: z.object({}),
+  migrate: () => ({}),
+  component: async () => ({
+    default: () => <output data-testid="building">{String(useBlockRuntime().building)}</output>,
+  }),
+});
 
 let mounted: Mounted | undefined;
 afterEach(() => {
@@ -185,6 +200,25 @@ describe('"View as" in the preview bar', () => {
     expect(host.querySelector('[data-slot="preview-viewing-as"]')).toBeNull();
     expect(liveSwitch(host).disabled).toBe(false);
     expect(liveSwitch(host).getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('tells the blocks they are in the builder, except while a role is ticked', async () => {
+    // Sales is ignored by the server; the preview then shows the user's own view, unmarked.
+    const { host } = await draw(['core', 'builder', ROLE_PREVIEW_FEATURE], true, [VIEWER]);
+    const building = async () => {
+      await settle();
+      await settle();
+      return host.querySelector('[data-testid="building"]')?.textContent;
+    };
+    expect(await building()).toBe('true');
+    await act(async () => liveSwitch(host).click());
+    expect(await building()).toBe('true');
+    await tick(host, 'viewer');
+    expect(await building()).toBe('undefined');
+    await tick(host, 'viewer');
+    expect(await building()).toBe('true');
+    await tick(host, 'sales');
+    expect(await building()).toBe('undefined');
   });
 
   it('names only the roles the server answered as, and says which it did not', async () => {

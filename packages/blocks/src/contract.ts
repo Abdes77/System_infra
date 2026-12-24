@@ -152,9 +152,16 @@ export interface BlockDefinition<S> {
   /**
    * The data the block reads; each need names `source: 'records'`. `recordTypes`, when the
    * caller has them, are the record types the user sees (a block that types a range by its
-   * field needs them); a block that needs them declares nothing without them.
+   * field needs them); a block that needs them declares nothing without them. `env` is given by
+   * the prefetch of a page only: the time zone the block's hooks will read in, which the bounds
+   * of a date-time range need.
    */
-  data?(settings: S, scope: Scope, recordTypes?: readonly ResolvedRecordType[]): DataNeed[];
+  data?(
+    settings: S,
+    scope: Scope,
+    recordTypes?: readonly ResolvedRecordType[],
+    env?: { timeZone: string },
+  ): DataNeed[];
   /** The events a node may bind to an `Action` (`on`); unique names. */
   events?: readonly string[];
   /** Child blocks: one list (`'children'`) or named slots. */

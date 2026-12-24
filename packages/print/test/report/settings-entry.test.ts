@@ -2,41 +2,15 @@
 // reaches printing code, the writers, `@erp/formula` or `fflate`; every setting has the form label
 // of its block; the halves match the definitions of `@erp/print/report`.
 import { readFileSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { reportDefs } from '../../src/report/index.ts';
 import { reportBlockSettings } from '../../src/report/settings/index.ts';
+import { importGraph } from './import-graph.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const src = resolve(here, '../../src');
-const entry = resolve(src, 'report/settings/index.ts');
-
-const IMPORT = /(?:import|export)\s+(?:type\s+)?(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;
-const DYNAMIC = /import\(\s*['"]([^'"]+)['"]\s*\)/g;
-
-/** Every file reached from `start` through relative imports, and every package specifier. */
-function graph(start: string): { files: string[]; packages: string[] } {
-  const files = new Set<string>();
-  const packages = new Set<string>();
-  const queue = [start];
-  while (queue.length > 0) {
-    const file = queue.pop() as string;
-    if (files.has(file)) continue;
-    files.add(file);
-    const text = readFileSync(file, 'utf8');
-    for (const m of [...text.matchAll(IMPORT), ...text.matchAll(DYNAMIC)]) {
-      const spec = m[1] as string;
-      if (spec.startsWith('.')) queue.push(resolve(dirname(file), spec));
-      else packages.add(spec);
-    }
-  }
-  return {
-    files: [...files].map((f) => relative(src, f).replaceAll('\\', '/')).sort(),
-    packages: [...packages].sort(),
-  };
-}
 
 type JsonSchema = {
   properties?: Record<string, JsonSchema>;
@@ -57,7 +31,7 @@ function properties(schema: JsonSchema, prefix = ''): [string, JsonSchema][] {
 }
 
 describe('@erp/print/report/settings', () => {
-  const { files, packages } = graph(entry);
+  const { files, packages } = importGraph('report/settings/index.ts');
 
   it('reaches only settings files', () => {
     for (const name of ['table', 'pivot', 'chart', 'compare', 'list', 'params', 'export']) {

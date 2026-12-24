@@ -28,7 +28,8 @@
 //   failure after the first step the file is put back to an output unless a record claimed it.
 // - emailPreview (T10AS08): the subject, HTML and text of an e-mail template (`emailOf`, which
 //   `renderEmailTemplate` of `print/email.ts` shares), built in the request with the request's own
-//   access as `preview` is, in the caller's language; it writes nothing.
+//   access as `preview` is, in the language and time zone asked for (else the caller's
+//   language and UTC); it writes nothing.
 // A page the caller's configuration does not hold, a page that is no `print.document` (no
 // `email.document` for `emailPreview`), and a record the caller's store does not return are
 // `NOT_FOUND`, like an id of another tenant.
@@ -346,7 +347,8 @@ export const print = {
   emailPreview: impl.print.emailPreview.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const ctx = tenantContext(context);
-      const lang = requestLang(ctx.headers);
+      const lang = input.lang === undefined ? requestLang(ctx.headers) : catalogLang(input.lang);
+      const timeZone = zoneOf(input.timeZone);
       const found = findTemplate(ctx.config, input.pageId, 'email.document');
       if (!found) throw new NotFoundError('unknown template');
       let built: Awaited<ReturnType<typeof buildPrint>>;
@@ -365,7 +367,7 @@ export const print = {
           pageId: found.page.id,
           recordId: input.recordId,
           lang,
-          timeZone: 'UTC',
+          timeZone,
           root: 'email.document',
         });
       } catch (error) {
