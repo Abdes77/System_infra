@@ -7,14 +7,13 @@ Written 24 December 2026, 08:25 UTC, on `claude/final-build-timpa`. The rules ar
 
 - All 15 steps are built, reviewed and pushed (TIMPAS01A to TIMPAS09). No agent is issued and nothing is unreviewed.
 - The run is finished and archived: `autobuild/archive/TIMPA/`. There is nothing to take over with `ab.mjs`.
-- `origin/main` 640ee88df is merged (535bc7fff, note at the end of `docs/DECISIONS.md`). typecheck and check pass on it,
-  `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` too. lint had two formatting errors, corrected; not run again alone.
+- `origin/main` 640ee88df is merged (535bc7fff, note at the end of `docs/DECISIONS.md`). The full verify passes on it,
+  `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` too.
 - The findings are in `autobuild/FINDINGS.md`, TIMPA-F1 to F5.
 
 ## What comes next, in order
 
-1. The closing `pnpm verify` runs since 08:20 UTC (`.tmp/closing-verify.log`, not in git). Without a last line `exit 0`:
-   run it again whole.
+1. DONE: the closing `pnpm verify` on 535bc7fff: exit 0, 84,805 passed, 62 skipped, 2,674 s.
 2. `pnpm test:e2e`: exit 0 is needed.
 3. `node tools/kpi/intake-map.mjs --step TIMPAS09` is recorded already; read again with `--print --gate`. K6 on the
    merged code: `K6_STEP=TIMPA-close pnpm kpi:k6 --gate`. The three suites:
