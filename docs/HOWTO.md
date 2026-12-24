@@ -656,7 +656,8 @@ time, never while `pnpm dev:stack --target e2e` runs. Stop every server you star
 the Chromium that `tools/e2e/browser.mjs` chooses: with `E2E_BROWSER` unset the pre-installed
 one at `/opt/pw-browsers/chromium` (never run `playwright install` on the build machine); with
 `E2E_BROWSER=bundled`, as in job `browser` of `.github/workflows/ci.yml`, the one that
-`pnpm exec playwright install --with-deps chromium` installed.
+`pnpm exec playwright install-deps chromium` and `pnpm exec playwright install chromium`
+installed (the job keeps the browser from run to run by the version of Playwright).
 
 ## Add a named action
 

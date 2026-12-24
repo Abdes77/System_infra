@@ -180,11 +180,21 @@ const REVIEWED = "github.event_name == 'pull_request' && github.base_ref == 'mai
 const GATED = { if: "steps.gate.outputs.run == 'true'" };
 const HOSTED = 'MIGRATOR_PLATFORM_DATABASE_URL';
 const step = (name: string, run: string, more: Tree = {}): Tree => ({ name, run, ...more });
+/**
+ * The actions, each at the commit its version tag named on 24 December 2026 (`git ls-remote` of its
+ * repository, the commit an annotated tag points at). A tag can be moved to other code.
+ */
+const ACTIONS = {
+  checkout: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262',
+  pnpm: 'pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1',
+  node: 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020',
+  cache: 'actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830',
+};
 /** The steps every job starts with: the commit, the tools, the packages. */
 const start = (checkout: Tree, more: Tree = {}): Tree[] => [
-  { uses: 'actions/checkout@v4', ...more, ...checkout },
-  { uses: 'pnpm/action-setup@v4', ...more },
-  { uses: 'actions/setup-node@v4', with: { 'node-version': '22', cache: 'pnpm' }, ...more },
+  { uses: ACTIONS.checkout, ...more, ...checkout },
+  { uses: ACTIONS.pnpm, ...more },
+  { uses: ACTIONS.node, with: { 'node-version': '22', cache: 'pnpm' }, ...more },
   step('Install packages', 'pnpm install --frozen-lockfile', more),
 ];
 const SETUP = step('Create local roles and databases', 'pnpm db:setup');
@@ -270,7 +280,7 @@ const CI_REVIEWED: Tree = {
     },
     browser: {
       ...MACHINE,
-      'timeout-minutes': '30',
+      'timeout-minutes': '45',
       strategy: { 'fail-fast': 'false', matrix: { shard: '[1, 2, 3]' } },
       concurrency: {
         group: 'e2e-${{ github.ref }}-${{ matrix.shard }}',
@@ -281,11 +291,28 @@ const CI_REVIEWED: Tree = {
       steps: [
         ...start({}),
         step(
-          'Install Chromium for Playwright',
-          'pnpm exec playwright install --with-deps chromium',
+          'Read the version of Playwright',
+          `|
+version=$(node -p "require('@playwright/test/package.json').version")
+echo "version=$version" >> "$GITHUB_OUTPUT"`,
+          { id: 'playwright' },
         ),
+        {
+          uses: ACTIONS.cache,
+          with: {
+            path: '~/.cache/ms-playwright',
+            key: 'playwright-ubuntu-24.04-${{ steps.playwright.outputs.version }}',
+          },
+        },
+        step(
+          'Install the system packages of Chromium',
+          'pnpm exec playwright install-deps chromium',
+        ),
+        step('Install Chromium for Playwright', 'pnpm exec playwright install chromium'),
         SETUP,
-        step('Browser suite', 'node tools/e2e/shard.mjs ${{ matrix.shard }}/3'),
+        step('Browser suite', 'node tools/e2e/shard.mjs ${{ matrix.shard }}/3', {
+          'timeout-minutes': '26',
+        }),
       ],
     },
     e2e: {
@@ -442,6 +469,22 @@ const RULES: Record<string, (ci: Tree, hourly: Tree) => boolean> = {
     runsEveryShard(jobsOf(ci).tests as Job, 'node tools/verify.mjs --only test --shard'),
   'browser runs shard 1 to n of n': (ci) =>
     runsEveryShard(jobsOf(ci).browser as Job, 'node tools/e2e/shard.mjs'),
+  // What the install takes must not cut the suite, and a suite that hangs must not take the job's.
+  'the browser suite has a limit of its own, within that of its job': (ci) => {
+    const { 'timeout-minutes': job, steps } = jobsOf(ci).browser as Job;
+    return Number(steps.at(-1)?.['timeout-minutes']) <= Number(job) - 15 && Number(job) <= 45;
+  },
+  // A tag can be moved to other code, which would then run with the secrets of a release.
+  'every action is pinned to a commit': (ci, hourly) =>
+    [ci, hourly].every((w) =>
+      Object.values(jobsOf(w)).every(
+        (j) =>
+          !('uses' in j) &&
+          j.steps.every(
+            (s) => !('uses' in s) || /^[\w-]+\/[\w-]+@[0-9a-f]{40}$/.test(String(s.uses)),
+          ),
+      ),
+    ),
   // They run the code of a pull request.
   'no secret in a job before migrate': (ci) =>
     ['static', 'tests', 'verify', 'browser', 'e2e'].every(
@@ -538,16 +581,25 @@ describe('the copies', () => {
     expect(faults(CI, GENERATED)).toEqual([]);
   });
 
+  it('name the version tag of every pinned action in the line above it', () => {
+    for (const text of [CI, GENERATED]) {
+      const lines = text.split('\n');
+      const uses = lines.flatMap((l, i) => (l.includes('uses:') ? [lines[i - 1]] : []));
+      expect(uses.length).toBeGreaterThan(0);
+      for (const above of uses) expect(above).toMatch(/^ +# v\d+ \(v\d+\.\d+\.\d+\)$/);
+    }
+  });
+
   const LIMIT = '    timeout-minutes';
   // Each is refused as not what was reviewed, or as not to be read in one way only.
   it.each([
     [
       'tests:',
       '    steps:\n',
-      '    steps:\n      - uses: actions/checkout@v4\n        with:\n          ref: main\n',
+      `    steps:\n      - uses: ${ACTIONS.checkout}\n        with:\n          ref: main\n`,
     ],
-    ['tests:', 'pnpm/action-setup@v4', 'someone/action-setup@v4'],
-    ['tests:', 'pnpm/action-setup@v4', 'pnpm/action-setup@main'],
+    ['tests:', ACTIONS.pnpm, ACTIONS.pnpm.replace('pnpm/', 'someone/')],
+    ['tests:', ACTIONS.pnpm, 'pnpm/action-setup@main'],
     ['tests:', '      PGHOST', '      BASH_ENV: x\n      PGHOST'],
     ['tests:', '      PGHOST', '      NODE_OPTIONS: x\n      PGHOST'],
     ['tests:', '    strategy:', '    continue-on-error: true\n    strategy:'],
@@ -565,8 +617,8 @@ describe('the copies', () => {
     ['browser:', LIMIT, '    "if": false\n    timeout-minutes'],
     [
       'browser:',
-      'actions/checkout@v4\n',
-      'actions/checkout@v4\n        with:\n          ref: main\n',
+      `${ACTIONS.checkout}\n`,
+      `${ACTIONS.checkout}\n        with:\n          ref: main\n`,
     ],
     ['browser:', '/3\n', '/3 || true\n'],
     ['browser:', '/3\n', '/3 --list\n'],
@@ -577,7 +629,7 @@ describe('the copies', () => {
     ['browser:', 'pnpm db:setup\n', 'pnpm db:setup || true\n'],
     ['e2e:', LIMIT, '    continue-on-error: true\n    timeout-minutes'],
     ['e2e:', 'if: always()', 'if: always()\u00a0'],
-    ['migrate:', 'actions/checkout@v4\n', 'actions/checkout@v4\n        with:\n          ref: x\n'],
+    ['migrate:', `${ACTIONS.checkout}\n`, `${ACTIONS.checkout}\n        with:\n          ref: x\n`],
     ['migrate:', "== 'push'\n", "== 'push'\n      || always()\n"],
     ['migrate:', "== 'push'\n", "== 'push'\n    if: always()\n"],
     ['migrate:', 'pnpm standby:migrate', 'pnpm db:migrate'],
@@ -637,6 +689,13 @@ describe('the copies', () => {
     ['browser runs', 'browser:', '    strategy:', '    continue-on-error: true\n    strategy:'],
     ['browser runs', 'browser:', '/3\n', '/3\n        continue-on-error: true\n'],
     ['browser runs', 'browser:', '/3\n', '/3\n        if: matrix.shard != 2\n'],
+    ['the browser suite', 'browser:', '        timeout-minutes: 26\n', ''],
+    ['the browser suite', 'browser:', 'timeout-minutes: 26', 'timeout-minutes: 45'],
+    ['the browser suite', 'browser:', '    timeout-minutes: 45\n', ''],
+    ['the browser suite', 'browser:', 'timeout-minutes: 45', 'timeout-minutes: 360'],
+    ['every action', 'tests:', ACTIONS.pnpm, 'pnpm/action-setup@v4'],
+    ['every action', 'deploy:', ACTIONS.checkout, 'actions/checkout@main'],
+    ['every action', 'browser:', ACTIONS.cache, ACTIONS.cache.slice(0, -1)],
     ['no secret', 'browser:', '      PGHOST', '      A: ${{ secrets.A }}\n      PGHOST'],
     ['the concurrency group', 'browser:', '${{ github.ref }}-', ''],
     ['the concurrency group', 'browser:', '-${{ matrix.shard }}', ''],
@@ -654,6 +713,7 @@ describe('the copies', () => {
   });
 
   it.each([
+    ['every action', ACTIONS.node, 'actions/setup-node@v4'],
     ['the hourly gate', `[ -n "$${HOSTED}" ]`, '[ true ]'],
     ['the hourly run', "    if: github.ref == 'refs/heads/main'\n", ''],
     ['the hourly run', 'group: generated-migrations', 'group: release-${{ github.ref }}'],

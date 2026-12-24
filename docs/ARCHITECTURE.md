@@ -3893,8 +3893,8 @@ platform function adds its entry; the suites fail on a missing one.
 The browser suite runs in the Chromium that `tools/e2e/browser.mjs` chooses for
 `playwright.config.ts`: with `E2E_BROWSER` unset (or `preinstalled`) the pre-installed
 `/opt/pw-browsers/chromium` of the build machine, where nothing is installed; with
-`E2E_BROWSER=bundled` the Chromium that `pnpm exec playwright install --with-deps chromium`
-installed. The workflow `.github/workflows/ci.yml` splits `pnpm verify` over machines, each with
+`E2E_BROWSER=bundled` the Chromium that `pnpm exec playwright install-deps chromium` and
+`pnpm exec playwright install chromium` installed, kept between runs by the version of Playwright. The workflow `.github/workflows/ci.yml` splits `pnpm verify` over machines, each with
 the whole history, a PostgreSQL 16 of its own, `pnpm db:setup` and `pnpm db:migrate`: `static`
 (`node tools/verify.mjs --only typecheck`, `lint` and `check`, and on pull requests into `main`
 `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`) and
