@@ -1,0 +1,96 @@
+# TIP1S09 · Pack for vehicles
+
+## Outcome
+
+The first real pack, `vehicles`, for a dealer with a workshop: it passes the check, and each fact in it has a source. (Q48.108)
+
+## Read
+
+- packages/industry-packs/src/types.ts, lists.ts, testing.ts (the sample); packs/index.ts; test/shipped.test.ts (TIP1S01, TIP1S08)
+- autobuild/SPEC.md: the sample pack and "The three packs" in the appendix; docs/research/dealership/inventory.md: only to see which facts a unit needs, no text of it goes into the pack
+
+**What every step of this track must know.** `packages/industry-packs` (`@erp/industry-packs`) holds industry packs: data that gives a company its industry's words, classes and fields.
+Nothing uses it yet. It is **pure**: no Node built-in, no input or output, no clock, no randomness; it may import `zod` and nothing else (not even another package of the workspace). Its
+source loads in plain `node` (type stripping): no `enum`, no `namespace`, no parameter properties, no decorators; relative imports name the `.ts` file; JSON is imported with `with { type:
+'json' }`; no `export *` in an `index.ts`. **Neutral words**: an industry's word (car, boat, tyre, workshop, dealer, bil, båt …) only in `packages/industry-packs/packs/` and
+`packages/industry-packs/fixtures/`; in `src/` and in names of files, keys and types never. The check `no-crm-code` also refuses `deal`, `contact`, `company`, `companies` in `src/` as
+identifier or in a string. **Two greps of the gate** over `packages/industry-packs/src`, comments included: none of `new RegExp`, `eval(`, `new Function`, `from 'node:`, `from '@erp/` may
+stand anywhere in it (a regular expression is a literal of our own code). Every lookup by a key that a pack or a text brings goes through `Object.hasOwn` or a `Map`: `constructor`,
+`toString` and `__proto__` are unknown keys like any other. No unit test asserts a time on the clock; where work must stay linear, count it or compare n with 4n with a wide margin. No text,
+name or list is copied from a product. Money is in minor units with a currency. No tax rate is typed or guessed.
+
+## Owns
+
+- packages/industry-packs/packs/vehicles.json, its import and entry in packs/index.ts, test/packs/vehicles.test.ts; docs/research/dealership/pack-facts.md (new: a head that explains the
+  columns, and the table of this pack); DECISIONS lines
+
+## Do not change
+
+- packages/industry-packs/src as a whole and test/shipped.test.ts: when the format cannot say something, leave it out and write it under `Format gaps:` in the report. The other documents of
+  docs/research/dealership/.
+
+## Interfaces
+
+**What the packs of this track hold**: the ten words of this part (`unit, seller, buyer, owner, branch, identifier, intake, usage, price, equipment`; five forms each, `en` and `sv`), modules
+from `MODULE_KEYS`, **no role set** (`"roleSets": []`), **no section but `suppliers`**, with empty lists (no supplier exists yet, TIP7 adds the keys). Parts 49 to 58 add their words,
+sections, role sets and lines later. All of it is written by us: no text, name or list taken from a product, a competitor's page or the projects `docs/SPEC.md` section 4 names. Plain, short
+words a person of the trade would use; Swedish as a native speaker writes it (definite forms are one word: `båten`), with the note that a Swedish speaker reads them once later. No amount,
+rate, tax, address or supplier's name anywhere. Fields: what a buyer asks about first, ten to twenty in all, types only of `PACK_FIELD_TYPES`, `order` in tens from 210, option ids in
+English, at most 10 `indexed`. Ids are made once with `node -e "import('./packages/db/src/id.ts').then(m=>console.log(m.newId()))"` and never by hand.
+
+**This pack**: `key` `vehicles`, `prefix` `veh`, names "Vehicles" / "Fordon", `playbook` `car-dealer`, modules `unit, buying, preparation, pictures, listings, work, billing, sales,
+sale_money, showroom, figures, suppliers`, `sections: { "suppliers": { "register": [], "risk": [] } }`. Words: `unit` is car, cars, a car, the car, the cars and bil, bilar, en bil, bilen,
+bilarna; the other nine in the trade's own words, or the neutral ones where they are right (`identifier`: registration number / registreringsnummer; `usage`: mileage / mätarställning, with
+real forms). Classes: `veh_car`, `veh_van`, `veh_motorcycle`, `veh_camper`, each with its icon (`car`, `van`, `motorcycle`, `camper`), `measure` `distance`, `measureUnit` `km`, `storable`
+false, both identifiers, `main` `veh_registration`, its own list of fields, two to four `required`, and `publicFields` from `PUBLIC_UNIT_COLUMNS` and its own fields. Identifiers:
+`veh_chassis` with the **wide** pattern `^[A-Z0-9]{5,17}$` and `check` `iso3779`, `scan` true: older vehicles have shorter numbers, and what is strict is the check, which only warns (the
+sample of the spec has 17 characters without I, O, Q; write the difference as a line of docs/DECISIONS.md); `veh_registration` with a pattern wide enough for a plate of any country after
+normalising (letters and digits), `scan` true, no check. States: words where the trade has its own ("In the workshop" / "I verkstaden" for `in_preparation`), nothing hidden that a dealer
+needs, `forbidden` only where a step can never be right. Equipment: 20 to 40 pieces in four to six groups, neutral common names, no brand.
+
+**Facts have a source that you read yourself, on the day you read it.** `docs/research/dealership/pack-facts.md`: one table per pack, a row per fact with the columns `id`, fact (one
+sentence), source (title and address), read on (`YYYY-MM-DD`), `confirmed: true` or `confirmed: false`, used at (**a path of the pack that exists**, such as `unit.identifiers[0].pattern`).
+`true` only when you opened the source in this step and it says so; a search result's snippet, your own memory and this brief are no sources. What could not be read stays with `confirmed:
+false` and the sentence "not read: <why>"; it is no reason to stop. Prefer the text of a law or an authority over an encyclopedia; a standard behind a payment is not bought: a law that
+repeats its rule serves. Use the web tools of your session (WebSearch, WebFetch); direct downloads from this machine reach only package registries and GitHub. Send nothing about the owner or
+the project to any service. **The reviewer opens every source marked `confirmed: true`** and lists in the review report, under `Sources opened:`, each fact id with the address and what it
+says; what does not hold becomes `confirmed: false`. Never quote more than a sentence; no PDF is added to the repository. **The five facts this pack must have**, with these ids: `VEH-1` the
+number has 17 characters and leaves out I, O and Q (ISO 3779; United States: 49 CFR part 565; European Union: Regulation (EU) 2021/535, annex II, or its predecessor), at
+`unit.identifiers[0].check`; `VEH-2` the ninth character is a check digit, and **where that is law** (as far as the planner knows only in North America: many European numbers fail it, which
+is why TIP9 only warns), at `unit.identifiers[0].check`; `VEH-3` since when numbers have this form, and that older ones are shorter, at `unit.identifiers[0].pattern`; `VEH-4` the form of a
+Swedish registration number (Transportstyrelsen), at `unit.identifiers[1].pattern`; `VEH-5` numbers of other countries have other forms, at `unit.identifiers[1].pattern`.
+
+**Tests** (`test/packs/vehicles.test.ts`): `checkPack` gives `[]`, also with a fitting set of `ModuleRef`s; `wordsFor(pack, 'sv').unit.theCap` is `Bilen`; patterns against five invented
+numbers that fit and five that do not (no real vehicle's number); `packObjects` gives one object per field, each shown only for its classes; `publicUnitFields` of each class; the list of the
+five ids above is in the test and equals the ids `VEH-…` of pack-facts.md; each row has a day, `confirmed:`, and a path that exists in the pack.
+
+## Working on this machine
+
+- `pg_ctlcluster 16 main start` first (the test runner needs the database although this package does not).
+- Print this step's own checks and repair until they pass; those that read your report or the log come last: `node -e "for(const c of
+  require('./autobuild/plan.json').steps.find(s=>s.id==='TIP1S09').checks)console.log(c.cmd||c)"`
+- **Full verify, last.** It takes 20 to 30 minutes and the gate does not run it for this step; it reads your report line and the last line of this step's own log. In the background: `mkdir
+  -p .tmp && rm -f .tmp/tip1s09-verify.log && nohup sh -c 'pnpm verify; echo "TIP1S09 verify exit $?"' > .tmp/tip1s09-verify.log 2>&1 &`, then wait with calls under ten minutes, repeated
+  until the last line is there: `timeout 540 sh -c 'until tail -n 1 .tmp/tip1s09-verify.log | grep -q "^TIP1S09 verify exit "; do sleep 10; done'`. Change nothing meanwhile. Only when it is
+  `TIP1S09 verify exit 0`, write `Verify: exit 0` on a line of its own in the report, and `Verify time: <seconds> s`. Never write that log by hand.
+- **When it fails.** A failing test of this track: repair the code, then run it again. A failing test elsewhere: run its file alone. If it passes alone, **one second full run at most, never
+  until green**; if it fails alone, or the second run fails too, report `STATUS: BLOCKED`. In every case the test's name, its error and both results stand under `For the chain session:` in
+  the report as a finding with an id `TIP1-F09-1`, `-2` … (a test that fails now and then is a finding for the keeper). Never a skip, a retry, a raised limit or timeout, a loosened test or
+  check.
+- Under `autobuild/` write only `autobuild/reports/TIP1S09.md`. A line `Rule 14:` in it says what was searched and used (or "nothing generic, no search").
+- Decisions go into `docs/DECISIONS.md` under `## Final build, track TIP1` at the end of that section, one line each, starting `- TIP1S09:`; also every choice no brief settles.
+- Test titles named here are the text of the `it`, not of its `describe`; counts are minimums. `await fc.assert(...)` (the lint refuses it without `await`).
+- Where this brief and `docs/design/part-48.md` differ, this brief holds; name the difference in the report.
+- Reviewer: do **not** run the full `pnpm verify`, whatever your general instructions say; after a change run this step's checks.
+
+## Done when
+
+- `shipped.test.ts` finds the pack by itself and passes; `vehicles.test.ts` passes with titles starting `vehicles:` (8), nothing skipped
+- `checkPack` answers `[]` for the file (the step's own check runs it in plain Node)
+- docs/research/dealership/pack-facts.md has a row for each fact id above, complete, and the test compares the lists
+- the report has the lines `Format gaps:`, `Not confirmed:` and `Copied text: none`
+- `pnpm verify` exits 0 (run by you as above; the report has `Verify: exit 0`)
+
+## Out of scope
+
+- Boats and services (TIP1S10); role sets, other sections and words; the arithmetic of the check digit (TIP9).

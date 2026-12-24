@@ -1,0 +1,89 @@
+# TIP1S08 · Registry
+
+## Outcome
+
+The packs of the repository are checked once, frozen and found by key; a set with a fault is refused with all its issues at once. (Q48.107)
+
+## Read
+
+- packages/country-packs/src/registry.ts: all (the model: stages, `PackRegistryError`, `deepFreeze`, `structuredClone`, the lazy shipped registry) and test/registry-run.ts, registry.test.ts,
+  registry.node.test.ts (one set of cases run in both environments)
+- packages/industry-packs/src/check/index.ts, src/types.ts, src/testing.ts (TIP1S01, TIP1S05)
+
+**What every step of this track must know.** `packages/industry-packs` (`@erp/industry-packs`) holds industry packs: data that gives a company its industry's words, classes and fields.
+Nothing uses it yet. It is **pure**: no Node built-in, no input or output, no clock, no randomness; it may import `zod` and nothing else (not even another package of the workspace). Its
+source loads in plain `node` (type stripping): no `enum`, no `namespace`, no parameter properties, no decorators; relative imports name the `.ts` file; JSON is imported with `with { type:
+'json' }`; no `export *` in an `index.ts`. **Neutral words**: an industry's word (car, boat, tyre, workshop, dealer, bil, båt …) only in `packages/industry-packs/packs/` and
+`packages/industry-packs/fixtures/`; in `src/` and in names of files, keys and types never. The check `no-crm-code` also refuses `deal`, `contact`, `company`, `companies` in `src/` as
+identifier or in a string. **Two greps of the gate** over `packages/industry-packs/src`, comments included: none of `new RegExp`, `eval(`, `new Function`, `from 'node:`, `from '@erp/` may
+stand anywhere in it (a regular expression is a literal of our own code). Every lookup by a key that a pack or a text brings goes through `Object.hasOwn` or a `Map`: `constructor`,
+`toString` and `__proto__` are unknown keys like any other. No unit test asserts a time on the clock; where work must stay linear, count it or compare n with 4n with a wide margin. No text,
+name or list is copied from a product. Money is in minor units with a currency. No tax rate is typed or guessed.
+
+## Owns
+
+- packages/industry-packs/src/registry.ts, src/packs.ts, packs/index.ts, test/registry-run.ts, test/registry.test.ts, test/registry.node.test.ts, test/shipped.test.ts; one export line in
+  src/index.ts; DECISIONS lines
+
+## Do not change
+
+- packages/country-packs (nothing is shared or moved: two small registries with different checks); `src/check/`.
+
+## Interfaces
+
+```ts
+export const PACKS: readonly unknown[]                           // src/packs.ts: the files as they were imported, in the order of the list; empty in this step
+createPackRegistry(packs: readonly unknown[]): PackRegistry      // throws PackRegistryError with every issue
+interface PackRegistry { keys(): readonly string[]; get(key: string): IndustryPack | null; all(): readonly IndustryPack[] }
+class PackRegistryError extends Error { readonly issues: readonly { pack: string; path: string; code: PackIssueCode }[] }
+shippedPacks(): PackRegistry                                     // made at the first call, then kept
+```
+
+**Three stages as in the country packs.** (1) Every pack through `checkPack` alone. (2) Across the packs that passed: a `key` used twice is `duplicate` at `key`, a `prefix` used twice
+`duplicate` at `prefix`, **a field id used twice** in two packs `duplicate` at that field's `id` (it is an object id of the platform); each at the later pack. (3) A deep copy of each, frozen
+to the bottom; answers are the same frozen objects at every call. Issues of stages 1 and 2 are given together, in the order of the packs, and `pack` is the pack's key when it can be read
+(guarded: a proxy never makes it throw another error), else `#<index>`. The message names the number of issues and the first five, never a whole pack. `get` answers null for an unknown key,
+also for `__proto__` and `constructor`. The given array and packs are never changed or kept.
+
+**`packs/index.ts`** imports the JSON files (`import first from './<key>.json' with { type: 'json' }`) and exports the list `FILES`, one import and one entry each, empty now; steps TIP1S09
+and TIP1S10 add theirs. It stands beside the files and not in `src/`, because the names of the packs are an industry's words. `src/packs.ts` freezes that list as `PACKS`. The value of a JSON
+import is widened by TypeScript (`type: string`) and nobody has checked it, so `PACKS` is `readonly unknown[]` and **`shippedPacks()` is where a checked, typed and frozen `IndustryPack`
+comes from**: no cast of unchecked data, no work when `src/index.ts` is loaded, and `"sideEffects": false` stays true.
+
+**`shipped.test.ts`** is the test every later pack joins by itself, a loop over the shipped packs: `checkPack` gives `[]`; the file is named `<key>.json` (its form is the formatter's
+business, `pnpm lint` holds it); every word of `WORD_KEYS` answers in `en` and `sv`; every icon is known. With an empty list it says so in one case (`shipped: the list`) that compares the
+list of `.json` files in `packs/` with the list of `packs/index.ts` (`// @vitest-environment node`), so a forgotten line fails.
+
+Tests use `samplePack()` and copies of it with another key, prefix and ids. Look at what of country-packs' registry can be written the same way; nothing is imported from it (this package
+imports no workspace package).
+
+## Working on this machine
+
+- `pg_ctlcluster 16 main start` first (the test runner needs the database although this package does not).
+- Print this step's own checks and repair until they pass; those that read your report or the log come last: `node -e "for(const c of
+  require('./autobuild/plan.json').steps.find(s=>s.id==='TIP1S08').checks)console.log(c.cmd||c)"`
+- **Full verify, last.** It takes 20 to 30 minutes and the gate does not run it for this step; it reads your report line and the last line of this step's own log. In the background: `mkdir
+  -p .tmp && rm -f .tmp/tip1s08-verify.log && nohup sh -c 'pnpm verify; echo "TIP1S08 verify exit $?"' > .tmp/tip1s08-verify.log 2>&1 &`, then wait with calls under ten minutes, repeated
+  until the last line is there: `timeout 540 sh -c 'until tail -n 1 .tmp/tip1s08-verify.log | grep -q "^TIP1S08 verify exit "; do sleep 10; done'`. Change nothing meanwhile. Only when it is
+  `TIP1S08 verify exit 0`, write `Verify: exit 0` on a line of its own in the report, and `Verify time: <seconds> s`. Never write that log by hand.
+- **When it fails.** A failing test of this track: repair the code, then run it again. A failing test elsewhere: run its file alone. If it passes alone, **one second full run at most, never
+  until green**; if it fails alone, or the second run fails too, report `STATUS: BLOCKED`. In every case the test's name, its error and both results stand under `For the chain session:` in
+  the report as a finding with an id `TIP1-F08-1`, `-2` … (a test that fails now and then is a finding for the keeper). Never a skip, a retry, a raised limit or timeout, a loosened test or
+  check.
+- Under `autobuild/` write only `autobuild/reports/TIP1S08.md`. A line `Rule 14:` in it says what was searched and used (or "nothing generic, no search").
+- Decisions go into `docs/DECISIONS.md` under `## Final build, track TIP1` at the end of that section, one line each, starting `- TIP1S08:`; also every choice no brief settles.
+- Test titles named here are the text of the `it`, not of its `describe`; counts are minimums. `await fc.assert(...)` (the lint refuses it without `await`).
+- Where this brief and `docs/design/part-48.md` differ, this brief holds; name the difference in the report.
+- Reviewer: do **not** run the full `pnpm verify`, whatever your general instructions say; after a change run this step's checks.
+
+## Done when
+
+- the tests pass in both environments, nothing skipped, titles starting `registry:` (12 in each of the two) and `shipped:` (1)
+- `node -e "import('./packages/industry-packs/src/index.ts').then(m=>console.log(m.PACKS.length))"` prints 0
+- `src/index.ts` exports `PACKS, createPackRegistry, shippedPacks, PackRegistryError` and the types; the browser bundle builds
+- docs/DECISIONS.md has a line on ids across packs and one on how `PACKS` is made
+- `pnpm verify` exits 0 (run by you as above; the report has `Verify: exit 0`)
+
+## Out of scope
+
+- The packs themselves (TIP1S09, TIP1S10); packs in the database (TIP8, TIP13).

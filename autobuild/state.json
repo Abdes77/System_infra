@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-24T23:49:43Z",
+  "runner": "016RdqYmK5KxQ2eMupviv89j",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TIP1S01",
+    "TIP1S02",
+    "TIP1S15",
+    "TIP1S03",
+    "TIP1S04",
+    "TIP1S05",
+    "TIP1S06",
+    "TIP1S07",
+    "TIP1S12",
+    "TIP1S08",
+    "TIP1S09",
+    "TIP1S10",
+    "TIP1S11",
+    "TIP1S13",
+    "TIP1S14"
+  ],
+  "watchdog": null
+}
