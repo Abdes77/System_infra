@@ -1,0 +1,1164 @@
+diff -ruN empty/mkdb.mjs proven/mkdb.mjs
+--- empty/mkdb.mjs	1970-01-01 00:00:00.000000000 +0000
++++ proven/mkdb.mjs	2026-12-24 23:55:59.060946516 +0000
+@@ -0,0 +1,2 @@
++import { psql } from '/tmp/claude-0/s/097644694715/scratchpad/prove/tools/db/lib.mjs';
++if (!psql('select datname from pg_database').split('\n').includes('erp_prove')) psql('create database erp_prove owner erp_migrator');
+diff -ruN empty/own-database.patch proven/own-database.patch
+--- empty/own-database.patch	1970-01-01 00:00:00.000000000 +0000
++++ proven/own-database.patch	2026-12-24 23:55:59.073839731 +0000
+@@ -0,0 +1,236 @@
++diff --git a/.env.test b/.env.test
++index 27fc6643d..c8fd5fe5f 100644
++--- a/.env.test
+++++ b/.env.test
++@@ -1,15 +1,15 @@
++ # Local test connections, created by `pnpm db:setup`. The passwords are local only, not secrets.
++ # One database holds every schema by default; the split variant (pnpm test:split) uses the
++-# erp_test_platform, erp_test_tenant and erp_test_tenant_b databases instead.
+++# erp_prove_test_platform, erp_prove_test_tenant and erp_prove_test_tenant_b databases instead.
++ APP_ENV=test
++ SENTRY_DSN=
++-MIGRATOR_PLATFORM_DATABASE_URL=postgres://erp_migrator:erp_migrator_local@localhost:5432/erp_test
++-MIGRATOR_TENANT_DATABASE_URL=postgres://erp_migrator:erp_migrator_local@localhost:5432/erp_test
++-CLIENT_PLATFORM_DATABASE_URL=postgres://erp_client:erp_client_local@localhost:5432/erp_test
++-CLIENT_TENANT_DATABASE_URL=postgres://erp_client:erp_client_local@localhost:5432/erp_test
++-ADMIN_PLATFORM_DATABASE_URL=postgres://erp_admin:erp_admin_local@localhost:5432/erp_test
++-ADMIN_TENANT_DATABASE_URL=postgres://erp_admin:erp_admin_local@localhost:5432/erp_test
++-DISPATCH_TENANT_DATABASE_URL=postgres://erp_dispatch:erp_dispatch_local@localhost:5432/erp_test
+++MIGRATOR_PLATFORM_DATABASE_URL=postgres://erp_migrator:erp_migrator_local@localhost:5432/erp_prove
+++MIGRATOR_TENANT_DATABASE_URL=postgres://erp_migrator:erp_migrator_local@localhost:5432/erp_prove
+++CLIENT_PLATFORM_DATABASE_URL=postgres://erp_client:erp_client_local@localhost:5432/erp_prove
+++CLIENT_TENANT_DATABASE_URL=postgres://erp_client:erp_client_local@localhost:5432/erp_prove
+++ADMIN_PLATFORM_DATABASE_URL=postgres://erp_admin:erp_admin_local@localhost:5432/erp_prove
+++ADMIN_TENANT_DATABASE_URL=postgres://erp_admin:erp_admin_local@localhost:5432/erp_prove
+++DISPATCH_TENANT_DATABASE_URL=postgres://erp_dispatch:erp_dispatch_local@localhost:5432/erp_prove
++ APP_DOMAIN=erp.test
++ # The signing secret of the staff sign-in instance in tests; local only, not a secret.
++ ADMIN_AUTH_SECRET=local-only-admin-auth-secret-for-tests-0123456789abcdef
++diff --git a/.env.test.split b/.env.test.split
++index fbc87a0b7..ccd756ffc 100644
++--- a/.env.test.split
+++++ b/.env.test.split
++@@ -2,17 +2,17 @@
++ # databases (created by pnpm db:setup, migrated by pnpm db:migrate --target split).
++ APP_ENV=test
++ SENTRY_DSN=
++-MIGRATOR_PLATFORM_DATABASE_URL=postgres://erp_migrator:erp_migrator_local@localhost:5432/erp_test_platform
++-MIGRATOR_TENANT_DATABASE_URL=postgres://erp_migrator:erp_migrator_local@localhost:5432/erp_test_tenant
++-MIGRATOR_TENANT_DATABASE_URL_B=postgres://erp_migrator:erp_migrator_local@localhost:5432/erp_test_tenant_b
++-CLIENT_PLATFORM_DATABASE_URL=postgres://erp_client:erp_client_local@localhost:5432/erp_test_platform
++-CLIENT_TENANT_DATABASE_URL=postgres://erp_client:erp_client_local@localhost:5432/erp_test_tenant
++-CLIENT_TENANT_DATABASE_URL_B=postgres://erp_client:erp_client_local@localhost:5432/erp_test_tenant_b
++-ADMIN_PLATFORM_DATABASE_URL=postgres://erp_admin:erp_admin_local@localhost:5432/erp_test_platform
++-ADMIN_TENANT_DATABASE_URL=postgres://erp_admin:erp_admin_local@localhost:5432/erp_test_tenant
++-ADMIN_TENANT_DATABASE_URL_B=postgres://erp_admin:erp_admin_local@localhost:5432/erp_test_tenant_b
++-DISPATCH_TENANT_DATABASE_URL=postgres://erp_dispatch:erp_dispatch_local@localhost:5432/erp_test_tenant
++-DISPATCH_TENANT_DATABASE_URL_B=postgres://erp_dispatch:erp_dispatch_local@localhost:5432/erp_test_tenant_b
+++MIGRATOR_PLATFORM_DATABASE_URL=postgres://erp_migrator:erp_migrator_local@localhost:5432/erp_prove_test_platform
+++MIGRATOR_TENANT_DATABASE_URL=postgres://erp_migrator:erp_migrator_local@localhost:5432/erp_prove_test_tenant
+++MIGRATOR_TENANT_DATABASE_URL_B=postgres://erp_migrator:erp_migrator_local@localhost:5432/erp_prove_test_tenant_b
+++CLIENT_PLATFORM_DATABASE_URL=postgres://erp_client:erp_client_local@localhost:5432/erp_prove_test_platform
+++CLIENT_TENANT_DATABASE_URL=postgres://erp_client:erp_client_local@localhost:5432/erp_prove_test_tenant
+++CLIENT_TENANT_DATABASE_URL_B=postgres://erp_client:erp_client_local@localhost:5432/erp_prove_test_tenant_b
+++ADMIN_PLATFORM_DATABASE_URL=postgres://erp_admin:erp_admin_local@localhost:5432/erp_prove_test_platform
+++ADMIN_TENANT_DATABASE_URL=postgres://erp_admin:erp_admin_local@localhost:5432/erp_prove_test_tenant
+++ADMIN_TENANT_DATABASE_URL_B=postgres://erp_admin:erp_admin_local@localhost:5432/erp_prove_test_tenant_b
+++DISPATCH_TENANT_DATABASE_URL=postgres://erp_dispatch:erp_dispatch_local@localhost:5432/erp_prove_test_tenant
+++DISPATCH_TENANT_DATABASE_URL_B=postgres://erp_dispatch:erp_dispatch_local@localhost:5432/erp_prove_test_tenant_b
++ APP_DOMAIN=erp.test
++ # The signing secret of the staff sign-in instance in tests; local only, not a secret.
++ ADMIN_AUTH_SECRET=local-only-admin-auth-secret-for-tests-0123456789abcdef
++diff --git a/packages/db/src/env.ts b/packages/db/src/env.ts
++index 8dc32745d..17ff6d9fa 100644
++--- a/packages/db/src/env.ts
+++++ b/packages/db/src/env.ts
++@@ -202,9 +202,9 @@ const localPasswords: Record<DbRole, string> = {
++  */
++ export function localDbEnv(target: MigrateTarget): Env {
++   const names: Record<MigrateTarget, { platform: string; main: string; b?: string }> = {
++-    dev: { platform: 'erp_dev', main: 'erp_dev' },
++-    test: { platform: 'erp_test', main: 'erp_test' },
++-    split: { platform: 'erp_test_platform', main: 'erp_test_tenant', b: 'erp_test_tenant_b' },
+++    dev: { platform: 'erp_prove_dev', main: 'erp_prove_dev' },
+++    test: { platform: 'erp_prove', main: 'erp_prove' },
+++    split: { platform: 'erp_prove_test_platform', main: 'erp_prove_test_tenant', b: 'erp_prove_test_tenant_b' },
++     e2e: { platform: 'erp_e2e', main: 'erp_e2e' },
++     perf: { platform: 'erp_perf', main: 'erp_perf' },
++     // `pnpm rehearse:upgrade` (tools/rehearse/upgrade.mjs) drops and rebuilds it on every run.
++@@ -213,12 +213,12 @@ export function localDbEnv(target: MigrateTarget): Env {
++     jobs: { platform: 'erp_jobs_kpi', main: 'erp_jobs_kpi' },
++     // Every test that makes a generated table (`tenant.rt_m_<40 hex>`, design part 33, 2.3) runs
++     // here, never on `test`: the frozen catalog tests read every table of schema `tenant` there.
++-    moved: { platform: 'erp_moved_platform', main: 'erp_moved_tenant' },
+++    moved: { platform: 'erp_prove_moved_platform', main: 'erp_prove_moved_tenant' },
++     // `pnpm kpi:feed` (tools/kpi/feed.mjs) drops and rebuilds it on every run, and drops it after.
++     feed: { platform: 'erp_feed_kpi', main: 'erp_feed_kpi' },
++     // Two tenant databases in plain `pnpm test` (design part 30, 2.8), apart from `test` and
++     // `split`; the global setup migrates it once per run (packages/db/test/multi.ts).
++-    multi: { platform: 'erp_multi_platform', main: 'erp_multi_a', b: 'erp_multi_b' },
+++    multi: { platform: 'erp_prove_multi_platform', main: 'erp_prove_multi_a', b: 'erp_prove_multi_b' },
++   };
++   const db = names[target];
++   const out: Env = {};
++diff --git a/tools/db/global-setup.mjs b/tools/db/global-setup.mjs
++index 49882c305..f37b6d9df 100644
++--- a/tools/db/global-setup.mjs
+++++ b/tools/db/global-setup.mjs
++@@ -80,9 +80,9 @@ export function pruneFakeInbox(
++   removeOld(join(dir, '.keys'), cutoff);
++ }
++ 
++-/** The tenant databases of the test target: `erp_test`, or the two of `split`. */
+++/** The tenant databases of the test target: `erp_prove`, or the two of `split`. */
++ function testTenantDatabases(target) {
++-  return target === 'split' ? ['erp_test_tenant', 'erp_test_tenant_b'] : ['erp_test'];
+++  return target === 'split' ? ['erp_prove_test_tenant', 'erp_prove_test_tenant_b'] : ['erp_prove'];
++ }
++ 
++ /**
++@@ -145,11 +145,11 @@ function setTestLogsFlag(target) {
++ }
++ 
++ /** The tenant databases of target `multi` (`localDbEnv('multi')`): `main`, then `b`. */
++-const MULTI_TENANT_DATABASES = ['erp_multi_a', 'erp_multi_b'];
+++const MULTI_TENANT_DATABASES = ['erp_prove_multi_a', 'erp_prove_multi_b'];
++ 
++ /**
++  * Brings the migrated target `multi` to the state its tests start from, as the local superuser,
++- * whichever of them runs first: database `b` is registered in `erp_multi_platform` (a move of a
+++ * whichever of them runs first: database `b` is registered in `erp_prove_multi_platform` (a move of a
++  * tenant to `b` is refused as `DATABASE_NOT_ACTIVE` otherwise; `main` is registered by the
++  * migrations), and both tenant databases hold the run's flag `logs` (a freshly migrated one says
++  * `v2`), as the other databases of the run do. A row of `b` that is there already is kept.
++@@ -160,7 +160,7 @@ export function prepareMultiTarget() {
++      select 'b', region, 'the second tenant database of target multi' from platform.databases
++       where id = 'main'
++      on conflict (id) do nothing`,
++-    { db: 'erp_multi_platform' },
+++    { db: 'erp_prove_multi_platform' },
++   );
++   const value = logsTestFlag();
++   for (const db of MULTI_TENANT_DATABASES) setLogsFlagOf(db, value);
++diff --git a/tools/db/lib.mjs b/tools/db/lib.mjs
++index ebc74a45f..140c1f86c 100644
++--- a/tools/db/lib.mjs
+++++ b/tools/db/lib.mjs
++@@ -21,18 +21,18 @@ export const roles = {
++ export const superuser = { name: 'local_superuser', password: 'local_superuser_pw' };
++ 
++ export const databases = [
++-  'erp_dev',
++-  'erp_test',
++-  'erp_test_platform',
++-  'erp_test_tenant',
++-  'erp_test_tenant_b',
+++  'erp_prove_dev',
+++  'erp_prove',
+++  'erp_prove_test_platform',
+++  'erp_prove_test_tenant',
+++  'erp_prove_test_tenant_b',
++   // Target `multi` (packages/db/src/env.ts): two tenant databases for every test run.
++-  'erp_multi_platform',
++-  'erp_multi_a',
++-  'erp_multi_b',
+++  'erp_prove_multi_platform',
+++  'erp_prove_multi_a',
+++  'erp_prove_multi_b',
++   // The target `moved`: tests that make generated tables (design part 33, 2.3).
++-  'erp_moved_platform',
++-  'erp_moved_tenant',
+++  'erp_prove_moved_platform',
+++  'erp_prove_moved_tenant',
++ ];
++ 
++ export function hasCommand(name) {
++diff --git a/tools/db/prune-test-tenants.mjs b/tools/db/prune-test-tenants.mjs
++index ad462cda4..dc3463613 100644
++--- a/tools/db/prune-test-tenants.mjs
+++++ b/tools/db/prune-test-tenants.mjs
++@@ -13,9 +13,9 @@ import { literal, lockedSql, psql, TEST_LOCKS } from './lib.mjs';
++ 
++ export const STALE_AFTER_MINUTES = 5;
++ 
++-/** The platform database of the test target: `erp_test`, or `erp_test_platform` under `split`. */
+++/** The platform database of the test target: `erp_prove`, or `erp_prove_test_platform` under `split`. */
++ export function testPlatformDatabase() {
++-  return process.env.ERP_TEST_ENV === 'split' ? 'erp_test_platform' : 'erp_test';
+++  return process.env.ERP_TEST_ENV === 'split' ? 'erp_prove_test_platform' : 'erp_prove';
++ }
++ 
++ /**
++@@ -44,8 +44,8 @@ export function pruneTestTenants(database, olderThanMinutes = STALE_AFTER_MINUTE
++ 
++ // ---------- the guard ----------
++ 
++-const PLATFORM_DATABASES = ['erp_test', 'erp_test_platform'];
++-const TENANT_DATABASES = ['erp_test', 'erp_test_tenant', 'erp_test_tenant_b'];
+++const PLATFORM_DATABASES = ['erp_prove', 'erp_prove_test_platform'];
+++const TENANT_DATABASES = ['erp_prove', 'erp_prove_test_tenant', 'erp_prove_test_tenant_b'];
++ const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1', '[::1]'];
++ // Parameters of a connection URL that name another host or database than the URL itself.
++ const REDIRECTING_PARAMS = ['host', 'hostaddr', 'service', 'servicefile', 'dbname', 'database'];
++@@ -57,8 +57,8 @@ const isSet = (value) => value !== undefined && value !== '';
++  * Throws, so that nothing is deleted, unless `env` points only at local test databases:
++  * - every variable whose name contains `DATABASE_URL` parses (`new URL`) with the host
++  *   `localhost`, `127.0.0.1` or `::1`, no parameter that names another host or database, and a
++- *   database of the list: `erp_test` or `erp_test_platform` for a platform URL (a name with
++- *   `PLATFORM`), `erp_test`, `erp_test_tenant` or `erp_test_tenant_b` for a tenant URL, either
+++ *   database of the list: `erp_prove` or `erp_prove_test_platform` for a platform URL (a name with
+++ *   `PLATFORM`), `erp_prove`, `erp_prove_test_tenant` or `erp_prove_test_tenant_b` for a tenant URL, either
++  *   list for any other name;
++  * - `PGHOST` and `PGHOSTADDR`, when set, are a local host or a socket path (start with `/`), each
++  *   entry of a comma-separated list, and
++@@ -124,7 +124,7 @@ export function assertLocalTestDatabases(env) {
++ /**
++  * Makes `process.env` ready for the deletion: the guard runs on the environment as the process
++  * received it, then the unset variables are filled from the local target (`@erp/db` would
++- * otherwise fall back to `erp_dev`), then the guard runs again on the final URLs, which must
+++ * otherwise fall back to `erp_prove_dev`), then the guard runs again on the final URLs, which must
++  * also name the platform database of the target.
++  */
++ function prepareLocalEnv() {
++diff --git a/tools/db/rebuild-grown.mjs b/tools/db/rebuild-grown.mjs
++index 23e5c2e83..e864e5ebf 100644
++--- a/tools/db/rebuild-grown.mjs
+++++ b/tools/db/rebuild-grown.mjs
++@@ -20,8 +20,8 @@ import { assertLocalTestDatabases } from './prune-test-tenants.mjs';
++ 
++ /** The databases of a target, rebuilt together: a tenant's rows are in all of them. */
++ const DATABASES = {
++-  test: ['erp_test'],
++-  split: ['erp_test_platform', 'erp_test_tenant', 'erp_test_tenant_b'],
+++  test: ['erp_prove'],
+++  split: ['erp_prove_test_platform', 'erp_prove_test_tenant', 'erp_prove_test_tenant_b'],
++ };
++ 
++ /**
++@@ -36,7 +36,7 @@ export const REBUILD_ABOVE_MB = 300;
++ export const WATCH_MS = 3_000;
++ 
++ /** The name a database has between the rename and its drop. */
++-const OLD_NAME = /^erp_test(_platform|_tenant|_tenant_b)?_grown_[0-9]+$/;
+++const OLD_NAME = /^erp_prove(_platform|_tenant|_tenant_b)?_grown_[0-9]+$/;
++ 
++ function ensureDatabases() {
++   const r = spawnSync('node', ['tools/db/ensure.mjs'], { cwd: root, stdio: 'inherit' });
+diff -ruN empty/packages/jobs/test/prove/schedule-kill-child.ts proven/packages/jobs/test/prove/schedule-kill-child.ts
+--- empty/packages/jobs/test/prove/schedule-kill-child.ts	1970-01-01 00:00:00.000000000 +0000
++++ proven/packages/jobs/test/prove/schedule-kill-child.ts	2026-12-24 23:55:59.052458374 +0000
+@@ -0,0 +1,17 @@
++// A process that runs due schedules and is killed at its first `send`: after the claim.
++import { openQueue } from '@erp/db/queue';
++import { defineJob, defineSchedule, runSchedules } from '../../src/index.ts';
++
++const { name, jobName, schema, tenantId } = JSON.parse(process.argv[2] ?? '{}');
++const job = defineJob({ name: jobName, queue: 'interactive', feature: 'core', async handler() {} });
++defineSchedule({ name, job, everySeconds: 86_400 });
++const queue = await openQueue({ databaseId: 'main', schema } as never);
++const real = queue;
++const dying = new Proxy(real, {
++  get(target, key) {
++    if (key === 'send') return () => process.kill(process.pid, 'SIGKILL');
++    const v = Reflect.get(target, key);
++    return typeof v === 'function' ? v.bind(target) : v;
++  },
++});
++await runSchedules(dying, { tenantIds: [tenantId], scheduleNames: [name] });
+diff -ruN empty/packages/jobs/test/prove/schedule-kill.test.ts proven/packages/jobs/test/prove/schedule-kill.test.ts
+--- empty/packages/jobs/test/prove/schedule-kill.test.ts	1970-01-01 00:00:00.000000000 +0000
++++ proven/packages/jobs/test/prove/schedule-kill.test.ts	2026-12-24 23:55:59.052486897 +0000
+@@ -0,0 +1,40 @@
++// P2 of section 8, hardening-platform.md: a process that dies between the claim of a schedule and
++// the sending of its jobs. RED = the period is lost.
++import { spawnSync } from 'node:child_process';
++import { join } from 'node:path';
++import { newId } from '@erp/db/id';
++import { createTestTenant, grantTenantFeature, purgeTenant, scratchQueue, withConn } from '@erp/db/testing';
++import { expect, it } from 'vitest';
++import { defineJob, defineSchedule, runSchedules, syncSchedules } from '../../src/index.ts';
++
++const root = join(import.meta.dirname, '../../../..');
++it('a daily schedule whose process was killed after the claim reaches the tenant before the next day', async () => {
++  const s = newId().replaceAll('-', '').slice(-12);
++  const [name, jobName] = [`prove.${s}.every`, `prove.${s}.job`];
++  const job = defineJob({ name: jobName, queue: 'interactive', feature: 'core', async handler() {} });
++  defineSchedule({ name, job, everySeconds: 86_400 });
++  const scratch = await scratchQueue({ retryDelay: 0 });
++  const t = await createTestTenant({ status: 'active' });
++  await grantTenantFeature(t.tenantId, 'core');
++  try {
++    await syncSchedules(scratch.queue, { scheduleNames: [name] });
++    const child = spawnSync(
++      process.execPath,
++      ['--import', 'tsx', join(import.meta.dirname, 'schedule-kill-child.ts'), JSON.stringify({ name, jobName, schema: scratch.schema, tenantId: t.tenantId })],
++      { cwd: root, encoding: 'utf8', env: { ...process.env, TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json') } },
++    );
++    const row = async () =>
++      (await withConn('dispatch', 'tenant', (c) =>
++        c.query(`select last_run_at is not null as claimed, round(extract(epoch from next_run_at - now()) / 3600) as hours_to_next from jobs.schedules where name = $1`, [name]),
++      ))[0];
++    const next = await runSchedules(scratch.queue, { tenantIds: [t.tenantId], scheduleNames: [name] });
++    const queued = await scratch.queue.fetch('interactive', { batchSize: 10 });
++    console.log('P2 child:', child.signal, child.stderr.slice(0, 300), 'row:', JSON.stringify(await row()), 'the next process:', JSON.stringify(next), 'jobs of the tenant:', queued.length);
++    expect(child.signal).toBe('SIGKILL');
++    expect(queued).toHaveLength(1);
++  } finally {
++    await withConn('dispatch', 'tenant', (c) => c.query('delete from jobs.schedules where name = $1', [name]));
++    await purgeTenant(t.tenantId);
++    await scratch.drop();
++  }
++});
+diff -ruN empty/packages/server/test/prove/oauth-start.test.ts proven/packages/server/test/prove/oauth-start.test.ts
+--- empty/packages/server/test/prove/oauth-start.test.ts	1970-01-01 00:00:00.000000000 +0000
++++ proven/packages/server/test/prove/oauth-start.test.ts	2026-12-24 23:55:59.055645916 +0000
+@@ -0,0 +1,160 @@
++// P4 (the other caller), P5, P6 and P7 of section 10, hardening-signin-send.md, through the real
++// client API and the fake vendor of `oauth-fake.ts`. RED = the defect is there.
++import type { ConfigObject } from '@erp/config';
++import { resetLoaderCaches } from '@erp/config/server';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { setUserRoles } from '@erp/permissions/server';
++import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import {
++  callConnector,
++  createConnection,
++  OAUTH_CALLBACK_PATH,
++  oauthRedirectUri,
++  readConnection,
++  storeTokens,
++  updateConnection,
++} from '../../src/connectors/index.ts';
++import { platformAppHost } from '../../src/domain.ts';
++import { testApp } from '../../src/testing.ts';
++import { defineFakeOAuthConnector, type FakeVendor, startFakeVendor } from '../connectors/oauth-fake.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { answer, crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
++
++const HOST = 'id.prove-start.example.test';
++const def = defineFakeOAuthConnector({ key: 'prove_start', host: HOST, flow: 'code' });
++const FEATURES = { 'connectors.core': true, 'connectors.oauth': true };
++/** A role that may edit workflows and nothing else of the builder: no `customize`. */
++const WORKFLOWS_ONLY = '0190f300-0000-7000-8000-0000000020a1';
++const role = {
++  id: WORKFLOWS_ONLY,
++  kind: 'role',
++  key: 'x_workflows',
++  rev: 1,
++  body: { name: { en: 'Workflows only' }, grants: { 'config.edit.workflows': true }, rules: {} },
++} as unknown as ConfigObject;
++
++const app = testApp();
++let fake: FakeVendor;
++let ws: Workspace;
++let other: Workspace;
++const actor = () => ({ userId: ws.members.admin.userId, staffId: null, requestId: 'prove' });
++type Session = Workspace['mover']['session'];
++const call = (session: Session, procedure: string, input: unknown, w: Workspace = ws) =>
++  answer<Record<string, unknown>>(app.as(session, w.host).call(procedure, input));
++const create = async (session: Session, w: Workspace = ws) => {
++  const id = newId();
++  const res = await call(session, 'connections.create', { id, key: `c_${id.replaceAll('-', '').slice(-12)}`, name: 'Vendor', connector: def.key, settings: {} }, w);
++  expect(res.status, JSON.stringify(res.data)).toBe(200);
++  return id;
++};
++const start = (session: Session, connectionId: string, w: Workspace = ws) =>
++  call(session, 'connections.oauth.start', { connectionId }, w);
++const clearStates = () =>
++  withConn('migrator', 'platform', (c) =>
++    c.query('delete from platform.oauth_states where tenant_id = $1::uuid', [ws.tenantId]),
++  );
++
++beforeAll(async () => {
++  fake = await startFakeVendor({ host: HOST, redirectUri: oauthRedirectUri() ?? '' });
++  fake.stubClientEnv(def);
++  setEgressForTests(fake.gate);
++  ws = await crmWorkspace('standard', [role]);
++  other = await crmWorkspace();
++  for (const w of [ws, other]) await overrideFeatures(w.tenantId, FEATURES);
++  await setUserRoles(ws.db, actor(), ws.mover.userId, [WORKFLOWS_ONLY]);
++  resetLoaderCaches();
++});
++beforeEach(async () => {
++  fake.reset();
++  await clearStates();
++});
++afterAll(async () => {
++  setEgressForTests(null);
++  vi.unstubAllEnvs();
++  await fake?.close();
++});
++
++describe('P4: callConnector, disabled while the vendor answers the refresh', () => {
++  it('calls nothing with the new token', async () => {
++    const id = newId();
++    await createConnection(ws.db, actor(), { id, key: `d_${id.replaceAll('-', '').slice(-12)}`, name: 'V', connector: def.key, settings: {} }, { features: Object.keys(FEATURES) });
++    await storeTokens(ws.db, actor(), { connectionId: id, flow: 'code', kind: 'connect', tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: new Date(Date.now() + 10_000), scopes: [] } });
++    const real = fake.gate;
++    setEgressForTests({
++      check: (u, p) => real.check(u, p),
++      async request(req, policy) {
++        if (new URL(req.url).pathname !== '/token') return real.request(req, policy);
++        const row = await readConnection(ws.db, id);
++        await updateConnection(ws.db, actor(), { id, expectedVersion: row?.version ?? 0, status: 'disabled' });
++        return { status: 200, headers: { 'content-type': 'application/json' }, body: Buffer.from('{"access_token":"b","refresh_token":"s","token_type":"Bearer","expires_in":3600}') } as never;
++      },
++    });
++    const out = await callConnector(ws.db, actor(), { connectionId: id, operation: 'me', input: {}, source: 'test', features: Object.keys(FEATURES) });
++    setEgressForTests(real);
++    console.log('P4 callConnector:', JSON.stringify(out), 'requests to the vendor api:', fake.requests.length);
++    expect(out.ok).toBe(false);
++    expect(fake.requests).toHaveLength(0);
++  });
++});
++
++describe('P5: a sign-in finished with config.edit.workflows and without customize', () => {
++  const run = async (between?: () => Promise<void>) => {
++    const session = ws.mover.session;
++    const id = await create(ws.members.admin.session);
++    const res = await start(session, id);
++    expect(res.status, JSON.stringify(res.data)).toBe(200);
++    const q = new URL(String(res.data.url)).searchParams;
++    const code = fake.issueCode(q.get('code_challenge') ?? '');
++    await between?.();
++    const cb = await app.as(null, platformAppHost() ?? '').get(`${OAUTH_CALLBACK_PATH}?${new URLSearchParams({ state: q.get('state') ?? '', code })}`);
++    const to = new URL(cb.headers.get('location') ?? '');
++    const fin = await app.as(session, ws.host).get(`${to.pathname}${to.search}`);
++    return fin.headers.get('location');
++  };
++  it('is stored for a holder of the workflows grant alone, as the contract says', async () => {
++    const where = await run();
++    console.log('P5 workflows only:', where);
++    expect(where).toBe('/settings/connections?oauth=ok');
++  });
++  it('is refused once that grant itself is taken between start and finish', async () => {
++    const where = await run(async () => {
++      await setUserRoles(ws.db, actor(), ws.mover.userId, [ROLE_IDS.viewer]);
++      resetLoaderCaches();
++    });
++    await setUserRoles(ws.db, actor(), ws.mover.userId, [WORKFLOWS_ONLY]);
++    resetLoaderCaches();
++    console.log('P5 grant taken:', where);
++    expect(where).toBe('/settings/connections?oauth=failed&code=oauth_no_grant');
++  });
++});
++
++describe('P6: twenty live sign-ins of one member', () => {
++  it('leave room for a colleague', async () => {
++    const mine = await create(ws.members.admin.session);
++    for (let i = 0; i < 20; i += 1)
++      expect((await start(ws.mover.session, mine)).status).toBe(200);
++    const colleagues = await create(ws.members.admin.session);
++    const res = await start(ws.members.admin.session, colleagues);
++    const row = await readConnection(ws.db, colleagues);
++    const theirs = await start(other.members.admin.session, await create(other.members.admin.session, other), other);
++    console.log('P6 colleague:', res.status, JSON.stringify((res.data as { data?: unknown }).data), 'connection left behind:', row !== null, 'other tenant:', theirs.status);
++    expect(theirs.status).toBe(200);
++    expect(res.status).toBe(200);
++  });
++});
++
++describe('P7: sign-ins that are broken off', () => {
++  it('are bounded in number', async () => {
++    const before = ((await call(ws.members.admin.session, 'connections.list', {})).data.items as unknown[]).length;
++    let made = 0;
++    for (let i = 0; i < 30; i += 1) {
++      const id = await create(ws.members.admin.session);
++      if ((await start(ws.members.admin.session, id)).status === 200) made += 1;
++    }
++    const items = (await call(ws.members.admin.session, 'connections.list', {})).data.items as Record<string, unknown>[];
++    console.log('P7: rows left', items.length - before, 'of 30, started', made, 'an item says', Object.keys(items[0] ?? {}).join());
++    expect(items.length - before).toBeLessThan(30);
++  });
++});
+diff -ruN empty/packages/server/test/prove/refresh-admins.test.ts proven/packages/server/test/prove/refresh-admins.test.ts
+--- empty/packages/server/test/prove/refresh-admins.test.ts	1970-01-01 00:00:00.000000000 +0000
++++ proven/packages/server/test/prove/refresh-admins.test.ts	2026-12-24 23:55:59.055677746 +0000
+@@ -0,0 +1,72 @@
++// P1 of section 8, hardening-platform.md: a refused renewal in a workspace with more than 200
++// people who hold `manageMembers`. RED = the defect is there.
++import { getTenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { commitVersion } from '@erp/config/server';
++import { withConn } from '@erp/db/testing';
++import { setUserRoles } from '@erp/permissions/server';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { createConnection, readOAuthStatus, refreshConnection, storeTokens } from '../../src/connectors/index.ts';
++import { tenantAdmins } from '../../src/tenant-admins.ts';
++import { seedTenant } from '../../src/testing.ts';
++import { defineFakeOAuthConnector, type FakeVendor, startFakeVendor } from '../connectors/oauth-fake.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { crmWorkspace, ROLE_IDS } from '../procedures/support.ts';
++
++const HOST = 'id.prove-admins.example.test';
++const def = defineFakeOAuthConnector({ key: 'prove_admins', host: HOST, flow: 'code' });
++const FEATURES = ['connectors.core', 'connectors.oauth', 'notifications.inbox'];
++let fake: FakeVendor;
++beforeAll(async () => {
++  fake = await startFakeVendor({ host: HOST });
++  fake.stubClientEnv(def);
++  setEgressForTests(fake.gate);
++});
++afterAll(async () => {
++  setEgressForTests(null);
++  vi.unstubAllEnvs();
++  await fake?.close();
++});
++
++async function workspace(admins: number) {
++  const { pin } = await crmWorkspace();
++  const tag = newId().replaceAll('-', '').slice(-10);
++  const emails = Array.from({ length: admins }, (_, i) => `a${i}.${tag}@example.test`);
++  const t = await seedTenant({ subdomain: `adm${tag}`, plan: 'standard', users: emails });
++  const db = getTenantDb(t.tenantId);
++  const actor = { userId: null, staffId: null, requestId: 'prove' };
++  await commitVersion(db, actor, { source: 'provision', expectedVersion: null, pins: [pin], doc: { schemaVersion: 1, objects: [] } });
++  for (const id of Object.values(t.users)) await setUserRoles(db, actor, id, [ROLE_IDS.admin]);
++  await overrideFeatures(t.tenantId, Object.fromEntries(FEATURES.map((f) => [f, true])));
++  const id = newId();
++  await createConnection(db, actor, { id, key: `c_${tag}`, name: 'V', connector: def.key, settings: {} }, { features: FEATURES });
++  await storeTokens(db, actor, { connectionId: id, flow: 'code', kind: 'connect', tokens: { accessToken: 'a', refreshToken: 'dead', expiresAt: new Date(Date.now() + 10_000), scopes: [] } });
++  return { ...t, db, actor, id };
++}
++const refresh = (w: Awaited<ReturnType<typeof workspace>>) =>
++  refreshConnection(w.db, w.actor, w.id, { within: 60, features: FEATURES }).then(
++    (r) => JSON.stringify(r),
++    (e: Error) => `threw ${e.name}: ${JSON.stringify((e as never as { issues?: unknown }).issues ?? e.message)}`,
++  );
++const told = async (tenantId: string) =>
++  withConn('migrator', 'tenant', async (c) => {
++    await c.query('begin');
++    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
++    const [r] = await c.query<{ n: number }>('select count(*)::int as n from tenant.notifications');
++    await c.query('commit');
++    return r?.n;
++  });
++
++describe('a refused renewal is marked', () => {
++  it.each([200, 201])('with %i people to tell', async (n) => {
++    const w = await workspace(n);
++    expect(await tenantAdmins(w.tenantId)).toHaveLength(n);
++    fake.requests.length = 0;
++    const runs = [await refresh(w), await refresh(w), await refresh(w)];
++    const status = await readOAuthStatus(w.db, w.id);
++    console.log(`P1 ${n}:`, runs.join(' | '), 'failedAt set:', status?.refreshFailedAt != null, 'told:', await told(w.tenantId), 'asked the vendor:', fake.requests.length);
++    expect(status?.refreshFailedAt).toBeInstanceOf(Date);
++    expect(fake.requests).toHaveLength(1);
++  });
++});
+diff -ruN empty/packages/server/test/prove/refresh-slices.test.ts proven/packages/server/test/prove/refresh-slices.test.ts
+--- empty/packages/server/test/prove/refresh-slices.test.ts	1970-01-01 00:00:00.000000000 +0000
++++ proven/packages/server/test/prove/refresh-slices.test.ts	2026-12-24 23:55:59.055692312 +0000
+@@ -0,0 +1,90 @@
++// P3 of section 8, hardening-platform.md: `connections.oauth.refresh` starts a call until 15 s have
++// passed, a call may take 10 s, a run may take 20 s. Real time; about 50 s in all.
++import { newId } from '@erp/db/id';
++import { registeredSchedules, runJob } from '@erp/jobs';
++import { scratchQueue, type ScratchQueue, withConn } from '@erp/db/testing';
++import type { EgressResponse } from '@erp/egress';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { boxOwner, createConnection, openSecrets, readConnection, storeTokens } from '../../src/connectors/index.ts';
++import { registerServerJobs } from '../../src/index.ts';
++import { CONNECTIONS_OAUTH_REFRESH_JOB } from '../../src/jobs/connections-oauth-refresh.ts';
++import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { crmWorkspace } from '../procedures/support.ts';
++
++const def = defineFakeOAuthConnector({ key: 'prove_slices', host: 'id.prove-slices.example.test', flow: 'code' });
++const FEATURES = ['connectors.core', 'connectors.oauth'];
++const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
++let scratch: ScratchQueue;
++beforeAll(async () => {
++  vi.stubEnv(def.oauth?.clientIdEnv ?? '', 'id');
++  vi.stubEnv(def.oauth?.clientSecretEnv ?? '', 'secret');
++  registerServerJobs();
++  expect(registeredSchedules().length).toBeGreaterThan(0);
++});
++// A queue per case: a case never fetches the retry or the continuation of the one before.
++beforeEach(async () => {
++  scratch = await scratchQueue({ retryDelay: 0 });
++});
++afterEach(() => scratch?.drop());
++afterAll(async () => {
++  setEgressForTests(null);
++  vi.unstubAllEnvs();
++});
++
++describe('three due connections', () => {
++  // 20 s: the worker (`RUN_LIMIT_MS`). 12 s: the cron route's drain (`DRAIN_BUDGET_MS`), which hands
++  // `runJob` at most what is left of its budget.
++  it.each([
++    [9_000, 20_000],
++    [7_400, 20_000],
++    [7_400, 12_000],
++  ])('a vendor that answers after %i ms, a limit of %i ms: no run is cut off, no rotated token is lost', async (ms, timeLimitMs) => {
++    const ws = await crmWorkspace();
++    await overrideFeatures(ws.tenantId, Object.fromEntries(FEATURES.map((f) => [f, true])));
++    const actor = { userId: ws.members.admin.userId, staffId: null, requestId: 'prove' };
++    const ids: string[] = [];
++    for (let i = 0; i < 3; i += 1) {
++      const id = newId();
++      await createConnection(ws.db, actor, { id, key: `s${i}_${id.replaceAll('-', '').slice(-8)}`, name: 'V', connector: def.key, settings: {} }, { features: FEATURES });
++      await storeTokens(ws.db, actor, { connectionId: id, flow: 'code', kind: 'connect', tokens: { accessToken: `a${i}`, refreshToken: `old${i}`, expiresAt: new Date(Date.now() + (20 + i) * 60_000), scopes: [] } });
++      ids.push(id);
++    }
++    await withConn('migrator', 'tenant', async (c) => {
++      await c.query('begin');
++      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
++      await c.query(`update tenant.integration_oauth set connected_at = now() - interval '10 minutes'`);
++      await c.query('commit');
++    });
++    const rotated: string[] = [];
++    setEgressForTests({
++      check: () => ({ ok: true, host: '' }),
++      async request(req) {
++        const old = new URLSearchParams(String(req.body)).get('refresh_token') ?? '';
++        rotated.push(old);
++        // The vendor has rotated at once; its answer is slow.
++        await sleep(ms);
++        return { status: 200, headers: { 'content-type': 'application/json' }, address: '', ms, call: { method: 'POST', host: '', path: '' }, body: Buffer.from(JSON.stringify({ access_token: `new-${old}`, refresh_token: `next-${old}`, token_type: 'Bearer', expires_in: 7200 })) } as EgressResponse;
++      },
++    });
++    const refreshOf = async (id: string) => {
++      const row = await readConnection(ws.db, id);
++      return row?.secretBox ? openSecrets(ws.tenantId, boxOwner(row), row.secretBox).oauthRefreshToken : null;
++    };
++    await scratch.queue.send('automation', { v: 1, job: CONNECTIONS_OAUTH_REFRESH_JOB, tenantId: ws.tenantId, ref: null, n: 0 });
++    const [job] = await scratch.queue.fetch('automation', { batchSize: 1 });
++    const started = Date.now();
++    const outcome = await runJob(job as never, { queue: scratch.queue, role: 'client', timeLimitMs });
++    const took = Date.now() - started;
++    const atEnd = await Promise.all(ids.map(refreshOf));
++    await sleep(4_000);
++    const later = await Promise.all(ids.map(refreshOf));
++    console.log(`P3 ${ms} ms, limit ${timeLimitMs}:`, JSON.stringify({ outcome, took, rotatedAtVendor: rotated, storedWhenRunEnded: atEnd, stored4sLater: later }));
++    // A process that lives on after the cut stores the token all the same.
++    for (const old of rotated) expect(later).toContain(`next-${old}`);
++    // RED: the run was cut off, and what the vendor rotated was not stored when the run ended.
++    expect(outcome).not.toBe('failed');
++    for (const old of rotated) expect(atEnd).toContain(`next-${old}`);
++  });
++});
+diff -ruN empty/packages/server/test/prove/revoke-reach.test.ts proven/packages/server/test/prove/revoke-reach.test.ts
+--- empty/packages/server/test/prove/revoke-reach.test.ts	1970-01-01 00:00:00.000000000 +0000
++++ proven/packages/server/test/prove/revoke-reach.test.ts	2026-12-24 23:55:59.055757566 +0000
+@@ -0,0 +1,143 @@
++// P1 and P2 of section 10, hardening-signin-send.md. A stand-in for Google at the gate (no socket
++// is opened): its /revoke ends every token of the person, as docs/research/advertising-sign-in.md
++// line 33 and point 8 quote Google's page. RED = the defect is there.
++import type { Egress, EgressResponse } from '@erp/egress';
++import { newId } from '@erp/db/id';
++import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { sendWire } from '../../src/advertising/transport/index.ts';
++import { setPaceScopeForTests } from '../../src/advertising/transport/pacing.ts';
++import { callConnector, createConnection, storeTokens } from '../../src/connectors/index.ts';
++import { testApp } from '../../src/testing.ts';
++import { ALL_ON, inputFor, rowOf, stubAds } from '../advertising/transport/support.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
++
++const FEATURES = { ...ALL_ON, 'schedule.calendars': true, 'schedule.core': true };
++/** token -> the Google account it belongs to */
++const live = new Map<string, string>();
++const seen: string[] = [];
++const text = (status: number, body: unknown): EgressResponse =>
++  ({
++    status,
++    headers: { 'content-type': 'application/json' },
++    body: Buffer.from(JSON.stringify(body)),
++    address: '192.0.2.1',
++    ms: 1,
++    call: { method: 'GET', host: 'stand-in', path: '/' },
++  }) as never;
++const google: Egress = {
++  check: async () => undefined as never,
++  async request(req) {
++    const url = new URL(req.url);
++    const body = String(req.body ?? '');
++    if (url.host === 'oauth2.googleapis.com' && url.pathname === '/revoke') {
++      const person = live.get(new URLSearchParams(body).get('token') ?? '');
++      seen.push(`revoke ${person}`);
++      for (const [t, p] of live) if (p === person) live.delete(t);
++      return text(200, {});
++    }
++    if (url.pathname === '/token') {
++      const token = new URLSearchParams(body).get('refresh_token') ?? '';
++      const person = live.get(token);
++      seen.push(`token ${person ?? 'dead'}`);
++      if (person === undefined) return text(400, { error: 'invalid_grant' });
++      const access = `at-${newId()}`;
++      live.set(access, person);
++      return text(200, { access_token: access, token_type: 'Bearer', expires_in: 3600 });
++    }
++    const access = (req.secrets as Record<string, string>).oauthAccessToken ?? '';
++    seen.push(`api ${live.get(access) ?? 'dead'}`);
++    return live.has(access) ? text(200, { items: [] }) : text(401, { error: 'invalid' });
++  },
++};
++const app = testApp();
++let a: Workspace;
++let b: Workspace;
++const actorOf = (w: Workspace) => ({ userId: w.members.admin.userId, staffId: null, requestId: 'prove' });
++
++async function signedIn(w: Workspace, connector: 'google_ads' | 'google_calendar', person: string) {
++  const id = newId();
++  await createConnection(
++    w.db,
++    actorOf(w),
++    { id, key: `c_${id.replaceAll('-', '').slice(-10)}`, name: connector, connector, settings: {} },
++    { features: Object.keys(FEATURES) },
++  );
++  const [accessToken, refreshToken] = [`at-${newId()}`, `rt-${newId()}`];
++  live.set(accessToken, person).set(refreshToken, person);
++  await storeTokens(w.db, actorOf(w), {
++    connectionId: id,
++    flow: 'code',
++    tokens: { accessToken, refreshToken, expiresAt: new Date(Date.now() + 3_600_000), scopes: [] },
++    kind: 'connect',
++  });
++  return id;
++}
++const ads = (w: Workspace, id: string) =>
++  sendWire(inputFor({ tenantId: w.tenantId, db: w.db, actor: actorOf(w) }, rowOf('google', id)));
++const calendars = (w: Workspace, connectionId: string) =>
++  callConnector(w.db, actorOf(w), {
++    connectionId,
++    operation: 'list_calendars',
++    input: {},
++    source: 'test',
++    features: Object.keys(FEATURES),
++  });
++const remove = (w: Workspace, id: string) =>
++  answer(app.as(w.members.admin.session, w.host).call('connections.remove', { id }));
++
++beforeAll(async () => {
++  stubAds();
++  vi.stubEnv('OAUTH_GOOGLE_CLIENT_ID', 'cal');
++  vi.stubEnv('OAUTH_GOOGLE_CLIENT_SECRET', 'cal-secret');
++  setEgressForTests(google);
++  setPaceScopeForTests(`${newId()}:`);
++  a = await crmWorkspace();
++  b = await crmWorkspace();
++  for (const w of [a, b]) await overrideFeatures(w.tenantId, FEATURES);
++});
++beforeEach(() => {
++  live.clear();
++  seen.length = 0;
++});
++afterAll(() => {
++  setEgressForTests(null);
++  setPaceScopeForTests(null);
++  vi.unstubAllEnvs();
++});
++
++describe('P1: two Google connections of one person in one tenant', () => {
++  it('removing the calendar leaves advertising signed in', async () => {
++    const [adsId, calId] = [await signedIn(a, 'google_ads', 'p1'), await signedIn(a, 'google_calendar', 'p1')];
++    expect(await ads(a, adsId)).toMatchObject({ kind: 'answered', response: { status: 200 } });
++    expect((await remove(a, calId)).status).toBe(200);
++    const after = await ads(a, adsId);
++    console.log('P1 calendar removed:', JSON.stringify(seen), after.kind, (after as never as { reason?: string }).reason);
++    expect(after).toMatchObject({ kind: 'answered', response: { status: 200 } });
++  });
++  it('removing one google_ads leaves the calendar signed in', async () => {
++    const [adsId, calId] = [await signedIn(a, 'google_ads', 'p1b'), await signedIn(a, 'google_calendar', 'p1b')];
++    expect(await calendars(a, calId)).toMatchObject({ ok: true });
++    expect((await remove(a, adsId)).status).toBe(200);
++    const after = await calendars(a, calId);
++    console.log('P1 ads removed:', JSON.stringify(seen), JSON.stringify({ ok: after.ok, status: after.status }));
++    expect(after).toMatchObject({ ok: true });
++  });
++});
++
++describe('P2: the same person signed in for two tenants', () => {
++  it('a removal in A leaves B signed in', async () => {
++    const [idA, idB] = [await signedIn(a, 'google_ads', 'p2'), await signedIn(b, 'google_ads', 'p2')];
++    expect(await ads(b, idB)).toMatchObject({ kind: 'answered', response: { status: 200 } });
++    expect((await remove(a, idA)).status).toBe(200);
++    const after = await ads(b, idB);
++    console.log('P2:', JSON.stringify(seen), after.kind, (after as never as { reason?: string }).reason);
++    expect(after).toMatchObject({ kind: 'answered', response: { status: 200 } });
++  });
++  it('control: another person in B is untouched', async () => {
++    const [idA, idB] = [await signedIn(a, 'google_ads', 'p3'), await signedIn(b, 'google_ads', 'p4')];
++    expect((await remove(a, idA)).status).toBe(200);
++    expect(await ads(b, idB)).toMatchObject({ kind: 'answered', response: { status: 200 } });
++  });
++});
+diff -ruN empty/packages/server/test/prove/switch-null.test.ts proven/packages/server/test/prove/switch-null.test.ts
+--- empty/packages/server/test/prove/switch-null.test.ts	1970-01-01 00:00:00.000000000 +0000
++++ proven/packages/server/test/prove/switch-null.test.ts	2026-12-24 23:55:59.055771355 +0000
+@@ -0,0 +1,21 @@
++// P4 of section 8, hardening-platform.md: `experiment_off` asked without a kind.
++import { platformApi } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { afterAll, beforeAll, expect, it } from 'vitest';
++
++const kind = `prove.k${newId().slice(-8)}`;
++const sql = (text: string, params: unknown[]) => withConn('migrator', 'platform', (c) => c.query(text, params));
++beforeAll(() =>
++  sql(`insert into platform.experiment_switches (scope, off, reason, set_by) values ($1, true, 'prove', $2::uuid)`, [`kind:${kind}`, newId()]),
++);
++afterAll(() => sql('delete from platform.experiment_switches where scope = $1', [`kind:${kind}`]));
++
++it('a switched-off kind: asked by name it is off, asked without a kind the switch is not seen', async () => {
++  const named = await platformApi().experiment_off(kind, newId());
++  const none = await platformApi().experiment_off(null as never, newId());
++  console.log('P4:', JSON.stringify({ named, none }));
++  expect(named).toBe(true);
++  // What the function does today (its own isolation test asks for it): fails open for a null kind.
++  expect(none).toBe(false);
++});
+diff -ruN empty/packages/server/test/prove/token-races.test.ts proven/packages/server/test/prove/token-races.test.ts
+--- empty/packages/server/test/prove/token-races.test.ts	1970-01-01 00:00:00.000000000 +0000
++++ proven/packages/server/test/prove/token-races.test.ts	2026-12-24 23:55:59.055784448 +0000
+@@ -0,0 +1,116 @@
++// P3 and P4 of section 10, hardening-signin-send.md, on today's advertising transport and
++// `callConnector`, against the local stand-in server of `support.ts`.
++import { newId } from '@erp/db/id';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { sendWire } from '../../src/advertising/transport/index.ts';
++import { setPaceScopeForTests } from '../../src/advertising/transport/pacing.ts';
++import {
++  boxOwner,
++  openSecrets,
++  readConnection,
++  readOAuthStatus,
++  updateConnection,
++} from '../../src/connectors/index.ts';
++import {
++  type AdsTenant,
++  adsTenant,
++  inputFor,
++  type Platforms,
++  putTokens,
++  reply,
++  rowOf,
++  signIn,
++  startPlatforms,
++  stubAds,
++} from '../advertising/transport/support.ts';
++
++let world: Platforms;
++let tenant: AdsTenant;
++beforeAll(async () => {
++  world = await startPlatforms();
++  tenant = await adsTenant();
++});
++beforeEach(() => {
++  world.reset();
++  stubAds();
++  setEgressForTests(world.gate());
++  setPaceScopeForTests(`${newId()}:`);
++});
++afterEach(() => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++});
++afterAll(async () => {
++  setEgressForTests(null);
++  setPaceScopeForTests(null);
++  await world?.close();
++});
++const accessOf = async (id: string) => {
++  const row = await readConnection(tenant.db, id);
++  if (!row?.secretBox) return null;
++  return openSecrets(tenant.tenantId, boxOwner(row), row.secretBox).oauthAccessToken;
++};
++const send = (platform: 'meta' | 'google', id: string) =>
++  sendWire(inputFor(tenant, rowOf(platform, id)));
++
++describe('P3: a token without an end, a sign-in stored between the read after the 401 and the answer', () => {
++  it('the stale 401 is not the answer while a good token is stored', async () => {
++    const { connectionId, access } = await signIn(tenant, 'meta', null);
++    const fresh = 'new-token-of-the-second-sign-in';
++    let refused = false;
++    world.onApi = (req) => {
++      const good = req.headers.authorization === `Bearer ${fresh}`;
++      if (!good) refused = true;
++      return good ? reply(200, { data: [] }) : reply(401, { error: { code: 190 } });
++    };
++    // The reads after the 401: the OAuth status, then the connection's row. The new sign-in is
++    // stored right after the second.
++    const read = tenant.db.read.bind(tenant.db);
++    let after = 0;
++    vi.spyOn(tenant.db, 'read').mockImplementation(async (fn) => {
++      const out = await read(fn);
++      if (refused && ++after === 2)
++        await putTokens(tenant, connectionId, { access: fresh, endsInMs: null });
++      return out;
++    });
++    const answer = await send('meta', connectionId);
++    vi.restoreAllMocks();
++    const stored = await accessOf(connectionId);
++    const next = await send('meta', connectionId);
++    const status = await readOAuthStatus(tenant.db, connectionId);
++    const code = (a: typeof answer) => (a.kind === 'answered' ? a.response.status : a.reason);
++    console.log('P3:', { readsAfter401: after, answer: code(answer), storedIsNew: stored === fresh, nextCall: code(next), refreshFailedAt: status?.refreshFailedAt });
++    // Harmless today: nothing is marked, and the next call goes through.
++    expect(stored).toBe(fresh);
++    expect(status?.refreshFailedAt).toBeNull();
++    expect(code(next)).toBe(200);
++    expect(access).not.toBe(fresh);
++    // RED = the race is there.
++    expect(code(answer)).toBe(200);
++  });
++});
++
++describe('P4: disabled while the vendor answers a refresh', () => {
++  it('the refresher stores, and nothing is sent with the token', async () => {
++    const { connectionId, access } = await signIn(tenant, 'google', 60_000);
++    world.onToken = async () => {
++      const row = await readConnection(tenant.db, connectionId);
++      await updateConnection(tenant.db, tenant.actor, {
++        id: connectionId,
++        expectedVersion: row?.version ?? 0,
++        status: 'disabled',
++      });
++      return reply(200, { access_token: 'rotated-access', refresh_token: 'rotated-refresh', token_type: 'Bearer', expires_in: 3600 });
++    };
++    const answer = await send('google', connectionId);
++    const row = await readConnection(tenant.db, connectionId);
++    const again = await send('google', connectionId);
++    console.log('P4:', { answer, again, status: row?.status, storedIsNew: (await accessOf(connectionId)) === 'rotated-access', api: world.api.length, token: world.tokens.length });
++    expect(await accessOf(connectionId)).not.toBe(access);
++    expect(row?.status).toBe('disabled');
++    for (const a of [answer, again]) expect(a).toMatchObject({ kind: 'not_sent', reason: 'no_account' });
++    expect(world.api).toHaveLength(0);
++    expect(world.tokens).toHaveLength(1);
++  });
++});
+diff -ruN empty/packages/server-admin/test/prove/alarm-unknown.test.ts proven/packages/server-admin/test/prove/alarm-unknown.test.ts
+--- empty/packages/server-admin/test/prove/alarm-unknown.test.ts	1970-01-01 00:00:00.000000000 +0000
++++ proven/packages/server-admin/test/prove/alarm-unknown.test.ts	2026-12-24 23:55:59.059002089 +0000
+@@ -0,0 +1,46 @@
++// P7 of section 8, hardening-platform.md. Only for a database of its own: it takes the check of the
++// platforms off `platform.ads_alarms`, as migration 5801 will, and puts it back.
++import { platformApi } from '@erp/db';
++import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
++import { afterAll, beforeAll, expect, it, vi } from 'vitest';
++import { ADS_WRONG_ACCOUNT_RULE } from '../../src/fleet/ads-rules.ts';
++import { evaluateRules } from '../../src/fleet/alerts.ts';
++
++const sql = (text: string, params: unknown[] = []) =>
++  withConn('migrator', 'platform', (c) => c.query(text, params));
++let one: string;
++let two: string;
++beforeAll(async () => {
++  one = (await createTestTenant({ status: 'active' })).tenantId;
++  two = (await createTestTenant({ status: 'active' })).tenantId;
++});
++afterAll(async () => {
++  await sql('delete from platform.ads_alarms where tenant_id = any($1::uuid[])', [[one, two]]);
++  await sql('delete from platform.alerts where subject_id = any($1::text[])', [[one, two]]);
++  await sql(`alter table platform.ads_alarms drop constraint if exists ads_alarms_platform_check`);
++  await sql(`alter table platform.ads_alarms add constraint ads_alarms_platform_check
++    check (platform in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon'))`);
++  for (const id of [one, two]) await purgeTenant(id);
++});
++const run = () =>
++  evaluateRules({ rules: [ADS_WRONG_ACCOUNT_RULE], now: new Date(), tenantIds: [one, two], deps: { env: {} } });
++
++it('today the database takes no unknown name, so the rule cannot meet one', async () => {
++  const error = await platformApi().ads_alarm_note('google_business' as never, two, 'wrong_account').then(() => 'taken', (e) => `${e.code ?? e.name}`);
++  console.log('P7 today:', error);
++  expect(error).not.toBe('taken');
++});
++it('with the open pattern of 5801, a name the rule does not know leaves the alarm of `meta` alone', async () => {
++  await sql('alter table platform.ads_alarms drop constraint ads_alarms_platform_check');
++  await platformApi().ads_alarm_note('meta', one, 'wrong_account');
++  await platformApi().ads_alarm_note('google_business' as never, two, 'wrong_account');
++  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
++  const out = await run();
++  const lines = log.mock.calls.map((c) => String(c[0]));
++  log.mockRestore();
++  await sql('delete from platform.ads_alarms where tenant_id = $1::uuid', [two]);
++  const without = await run();
++  console.log('P7 with the row:', JSON.stringify(out), lines.join(' | '), 'without it:', JSON.stringify(without));
++  expect(without.opened + out.opened).toBe(1);
++  expect(out.opened).toBe(1);
++});
+diff -ruN empty/packages/server-admin/test/prove/late-writes.test.ts proven/packages/server-admin/test/prove/late-writes.test.ts
+--- empty/packages/server-admin/test/prove/late-writes.test.ts	1970-01-01 00:00:00.000000000 +0000
++++ proven/packages/server-admin/test/prove/late-writes.test.ts	2026-12-24 23:55:59.059066930 +0000
+@@ -0,0 +1,160 @@
++// P5 and P6 of section 8, hardening-platform.md: writes into a tenant whose deletion runs or ended.
++import { authDb, commitChange, getTenantDb, type TenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { daysAgo, endedAt, plantIndexRow, plantTest, plantUnits } from '../../../server/test/experiments/planted-tests.ts';
++import '../../src/index.ts';
++import { closingStep } from '../../src/experiments/close.ts';
++import { upkeepStep } from '../../src/experiments/steps/upkeep.ts';
++import { createDeleteRunner, deleteTenant } from '../../src/lifecycle/delete.ts';
++import { createOperation } from '../../src/lifecycle/operations.ts';
++import { auditLog, newTenant, registered, retainedLines, runToEnd, stubStores } from '../lifecycle/delete-support.ts';
++
++const seam = vi.hoisted(() => ({ beforeCommit: null as null | (() => Promise<void>) }));
++vi.mock('@erp/db', async (importOriginal) => {
++  const real = await importOriginal<typeof import('@erp/db')>();
++  return {
++    ...real,
++    commitChange: async (...args: Parameters<typeof real.commitChange>) => {
++      const hold = seam.beforeCommit;
++      if (hold && args[1].action === 'experiments.purge_units') {
++        seam.beforeCommit = null;
++        await hold();
++      }
++      return real.commitChange(...args);
++    },
++  };
++});
++beforeAll(() => void stubStores());
++afterEach(() => vi.restoreAllMocks());
++afterAll(() => vi.unstubAllEnvs());
++
++const place = (tenantId: string) => ({ tenantId, target: 'tenant' as const });
++let n = 0;
++/** One visit of the sweep, as a new pass each time. */
++const sweep = async (tenantId: string) => {
++  n += 1;
++  const ctx = { now: new Date(), left: () => 60_000, cursorPrefix: `prove_${newId().slice(-8)}_${n}`, tenantIds: [tenantId] };
++  await closingStep.run(ctx);
++  await upkeepStep.run(ctx);
++};
++const kept = async (tenantId: string) => {
++  const ids = new Set<string>();
++  for (const f of await registered(tenantId))
++    if (/audit/.test(f.object_key)) for (const l of await retainedLines(f.object_key)) ids.add(String(l.id));
++  return ids;
++};
++/** Rows of the tenant by table, over every tenant table. */
++const rowsLeft = async (tenantId: string) =>
++  withConn('migrator', 'tenant', async (c) => {
++    await c.query('begin');
++    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
++    const out: Record<string, number> = {};
++    const tables = await c.query<{ s: string; t: string }>(
++      `select table_schema as s, table_name as t from information_schema.columns
++        where column_name = 'tenant_id' and table_schema in ('tenant', 'hosting')
++          and table_name in (select relname from pg_class where relkind in ('r', 'p'))`,
++    );
++    for (const { s, t } of tables) {
++      const [r] = await c.query<{ n: number }>(`select count(*)::int as n from ${s}."${t}" where tenant_id = $1::uuid`, [tenantId]);
++      if (Number(r?.n) > 0) out[`${s}.${t}`] = Number(r?.n);
++    }
++    await c.query('commit');
++    return out;
++  });
++const planted = async () => {
++  const { tenantId } = await newTenant('prv');
++  const open = await plantTest(place(tenantId));
++  await plantIndexRow(tenantId, open, 'running', 2);
++  const old = await plantTest(place(tenantId), endedAt(daysAgo(60)));
++  await plantIndexRow(tenantId, old, 'ended', 3);
++  await plantUnits(place(tenantId), old, 5_001);
++  return tenantId;
++};
++
++describe('P5: the sweep of experiments beside a deletion', () => {
++  it.each(['retain', 'objects', 'purge', 'platform'])('visits when the phase %s begins and at every later stop: every audit row is kept', async (from) => {
++    const tenantId = await planted();
++    vi.spyOn(console, 'error').mockImplementation(() => {});
++    const written = new Set<string>();
++    const phases: string[] = [];
++    const look = async () => {
++      if (!phases.includes(from)) return;
++      const before = await auditLog(tenantId);
++      await sweep(tenantId);
++      for (const [id, row] of await auditLog(tenantId)) if (!before.has(id)) written.add(`${id} ${(row as { action: string }).action}`);
++    };
++    const op = await createOperation(tenantId, 'delete');
++    const runner = createDeleteRunner({ afterPhase: async (next) => { phases.push(next); await look(); throw new Error('stop'); } });
++    const { state, runs } = await runToEnd(op.id, { runner, budgetMs: 10_000, step: 400, between: look });
++    const files = await kept(tenantId);
++    const lost = [...written].filter((w) => !files.has(w.split(' ')[0] as string));
++    console.log(`P5 from ${from}:`, JSON.stringify({ state, runs, writtenBySweep: [...written].map((w) => w.split(' ')[1]), kept: files.size, lost: lost.length, left: await rowsLeft(tenantId) }));
++    expect(state).toBe('done');
++    expect(lost).toEqual([]);
++  });
++
++  it('a slice that read its units before the purge and commits after the tail: its audit row is kept', async () => {
++    const tenantId = await planted();
++    vi.spyOn(console, 'error').mockImplementation(() => {});
++    let release = () => {};
++    const held = new Promise<void>((r) => { release = r; });
++    let reached = () => {};
++    const atCommit = new Promise<void>((r) => { reached = r; });
++    seam.beforeCommit = async () => { reached(); await held; };
++    const visit = sweep(tenantId);
++    await atCommit;
++    let late: { action: string; detail: unknown }[] = [];
++    const op = await createOperation(tenantId, 'delete');
++    const runner = createDeleteRunner({
++      afterPhase: async (next) => {
++        if (next !== 'platform') return;
++        release();
++        await visit;
++        late = [...(await auditLog(tenantId)).values()] as typeof late;
++      },
++    });
++    const { state } = await runToEnd(op.id, { runner });
++    const files = await kept(tenantId);
++    const lost = late.filter((r) => !files.has(String((r as never as { id: string }).id)));
++    console.log('P5 held slice:', JSON.stringify({ state, afterTheTail: late.map((r) => [r.action, r.detail]), lost: lost.length, left: await rowsLeft(tenantId) }));
++    expect(lost).toEqual([]);
++  });
++});
++
++describe('P6: a process that knew the tenant before it was deleted', () => {
++  const write = (db: TenantDb) =>
++    commitChange(db, {
++      actor: { userId: null, staffId: null, requestId: 'prove' },
++      action: 'prove.late',
++      object: { kind: 'test', id: newId() },
++      authorize: async () => {},
++      validate: async () => {},
++      apply: async () => null,
++      audit: () => ({ text: 'something of the customer' }),
++      events: () => [{ topic: 'prove.late', payload: {} }],
++    }).then(() => 'written', (e: Error) => e.name);
++  it.each(['client', 'admin'] as const)('role %s: leaves no row in the tenant schema', async (role) => {
++    const { tenantId } = await newTenant('prv');
++    const db = getTenantDb(tenantId, role);
++    await db.read((tx) => tx.query('select 1'));
++    await deleteTenant(tenantId, undefined, { cancelSubscriptions: false });
++    const empty = await rowsLeft(tenantId);
++    const outcome = await write(db);
++    const left = await rowsLeft(tenantId);
++    // More than a minute later the process asks the platform again.
++    const now = Date.now();
++    vi.spyOn(Date, 'now').mockImplementation(() => now + 61_000);
++    const later = await write(getTenantDb(tenantId, role));
++    vi.restoreAllMocks();
++    const [gone] = await authDb('admin').query('select count(*)::int as n from platform.tenants where id = $1::uuid', [tenantId]);
++    console.log(`P6 ${role}:`, JSON.stringify({ afterDeletion: empty, write: outcome, left, aMinuteLater: later, platformRow: gone?.n }));
++    // `hosting.tenants` (the id and `active`, nothing else) is not looked at here.
++    const { 'hosting.tenants': _, ...before } = empty;
++    const { 'hosting.tenants': __, ...after } = left;
++    expect(before).toEqual({});
++    expect(later).toBe('TenantNotFoundError');
++    expect(after).toEqual({});
++  });
++});
+diff -ruN empty/vitest.prove.config.ts proven/vitest.prove.config.ts
+--- empty/vitest.prove.config.ts	1970-01-01 00:00:00.000000000 +0000
++++ proven/vitest.prove.config.ts	2026-12-24 23:55:59.060924430 +0000
+@@ -0,0 +1,9 @@
++import { readFileSync } from 'node:fs';
++import { parseEnv } from 'node:util';
++import { defineConfig } from 'vitest/config';
++const env = parseEnv(readFileSync('.env.test', 'utf8'));
++for (const [k, v] of Object.entries(env))
++  if (k.includes('DATABASE_URL') && !v!.endsWith('/erp_prove')) throw new Error(`not mine: ${k}`);
++export default defineConfig({
++  test: { silent: false, environment: 'node', include: ['packages/*/test/**/*.test.ts'], env, maxWorkers: 1, testTimeout: 120_000, hookTimeout: 120_000, provide: { migrationsStartedAt: Date.now() } as never },
++});
