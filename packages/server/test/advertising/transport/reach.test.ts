@@ -39,10 +39,15 @@ const PACKAGES = fileURLToPath(new URL('../../../../', import.meta.url));
 const NOT_FOR_A_ROW =
   /^(?:manager\.|(?:listAccounts|listIdentities|createAccount|findAccounts|requestIdentity|identityState|leadHook)\/)/;
 /**
- * Two requests of the wires that a managed row may not send. Microsoft's asks for our user, and only
- * stands for a refusal of the wire itself; LinkedIn's would list the audiences of every tenant.
+ * Three requests of the wires that a managed row may not send. Microsoft's asks for our user, and only
+ * stands for a refusal of the wire itself; LinkedIn's first would list the audiences of every tenant,
+ * and its second names any Page there is: a tenant's own sign-in sends that one, through discovery.
  */
-const REFUSED = ['microsoft findTargets/build.json', 'linkedin findTargets/build-audience.json'];
+const REFUSED = [
+  'microsoft findTargets/build.json',
+  'linkedin findTargets/build-audience.json',
+  'linkedin pageNames/build.json',
+];
 
 /**
  * Every request the fixtures of a wire say it builds, by file name. A wire that is not on this

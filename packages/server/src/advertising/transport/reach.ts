@@ -16,7 +16,7 @@
 //
 // Runs after `checkRequest` and `checkAccount`: the ids are the row's, the request can be read, and a
 // JSON body is written as `JSON.stringify` writes it. Pure.
-import { LINKEDIN_DRAFT, named } from './accounts.ts';
+import { isLinkedinTie, LINKEDIN_DRAFT, named } from './accounts.ts';
 import type { BuiltAdsPlatform } from './platforms.ts';
 import { addressParts, bodyText, isDownloadHost, memberName, queryMembers } from './request.ts';
 import type { WireRequest } from './wire-types.ts';
@@ -302,11 +302,15 @@ function isLinkedinWords(query: Asked['query']): boolean {
   );
 }
 
-/** Whether the wire has the call. */
+/**
+ * Whether the wire has the call. Not `organizationsLookup`: it names any Page there is, and only a
+ * tenant's own sign-in asks for it (`sendDiscovery`).
+ */
 function isLinkedinCall({ request, path }: Asked): boolean {
   const { method, url, body } = request;
   // `?ids=` would make a batch of either of the two.
   const isBare = !url.includes('?') && body === undefined;
+  if (method === 'PUT') return isLinkedinTie(request);
   if (method === 'DELETE') return isBare && LINKEDIN_DRAFT.test(path);
   if (path === '/rest/images') return method === 'POST';
   return LINKEDIN_PATH.test(path) || (method === 'GET' && isBare && LINKEDIN_IMAGE.test(path));

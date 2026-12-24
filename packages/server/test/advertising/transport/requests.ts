@@ -68,7 +68,7 @@ interface Draft {
   managed?: boolean;
   upload?: boolean;
   download?: boolean;
-  /** LinkedIn's upload address: its ids are not searched (TADHS12's brief), so none is swapped. */
+  /** LinkedIn's upload address: of its ids only the picture in the path is read, and swapped. */
   opaque?: boolean;
   page: string;
 }
@@ -495,7 +495,7 @@ function methodOverrides(platform: BuiltAdsPlatform, request: WireRequest): Swap
 function swapsOf(draft: Draft, request: WireRequest): Swap[] {
   const out: Swap[] = [];
   const ids: [string, string][] = draft.opaque
-    ? []
+    ? (draft.objects ?? []).map((id) => ['object', id])
     : [
         ['account', draft.account],
         ...(draft.manager ? [['manager', draft.manager] as [string, string]] : []),
@@ -507,8 +507,10 @@ function swapsOf(draft: Draft, request: WireRequest): Swap[] {
     if (seen.has(id)) continue;
     seen.add(id);
     const label = (place: string, form: string) => `${role} ${id} in ${place}: ${form}`;
+    // The first segment of an upload address says whose it is; one behind it is no second picture.
     for (const s of pathForms(request.url, id))
-      out.push({ what: label(s.place, s.form), request: { ...request, url: s.url } });
+      if (!draft.opaque || s.form !== 'repeated')
+        out.push({ what: label(s.place, s.form), request: { ...request, url: s.url } });
     for (const s of queryForms(request.url, id))
       out.push({ what: label(s.place, s.form), request: { ...request, url: s.url } });
     for (const s of headerForms(request.headers, id))
@@ -2914,6 +2916,21 @@ const LINKEDIN: Sample[] = [
       conversionMethod: 'CONVERSIONS_API',
     },
     { page: LI_CONVERSIONS },
+  ),
+  // A LinkedIn campaign and a rule, tied (TADL2 Q41.1586): the path and the body name the same two.
+  linkedin(
+    'tieConversion',
+    'PUT',
+    `campaignConversions/(campaign:${eUrn('sponsoredCampaign', L.adGroup)},conversion:urn%3Alla%3AllaPartnerConversion%3A${L.conversion})`,
+    {
+      campaign: urn('sponsoredCampaign', L.adGroup),
+      conversion: `urn:lla:llaPartnerConversion:${L.conversion}`,
+    },
+    {
+      accountOf: null,
+      objects: [L.adGroup, L.conversion],
+      page: li('marketing/integrations/ads-reporting/conversion-tracking'),
+    },
   ),
   linkedin(
     'sendResults',
