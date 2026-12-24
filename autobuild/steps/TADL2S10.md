@@ -45,6 +45,9 @@ with pictures uploaded and rules tied.
   What S11 builds stays refused with `not_supported` until then.
 - Ids come from `ctx`, `facts` and `done` of this change only.
 
+From S06a: `endsBefore` does not catch a change that waited until both its recorded start day and its end day have passed (the wire's create then throws). Compare the
+end day with today in UTC as well: such a change ends as `end_day_over`, with a case.
+
 ## Done when
 
 - `casesFor('TADL2S10')` pass with the real wire, speaker and simulated platform

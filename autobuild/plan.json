@@ -432,6 +432,73 @@
    ]
   },
   {
+   "id": "TADL2S06a",
+   "title": "[free] The pure rules: raising list, start table, end days, bids, errors, live.json (money)",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Opus high: money; these tables decide what starts and what may spend, and they can be reviewed before the core exists.",
+   "depends_on": [
+    "TADL2S01",
+    "TADL2S03"
+   ],
+   "covers": [
+    "Q41.1508",
+    "Q41.1592",
+    "Q41.1593",
+    "Q41.1590"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs cases TADL2S06a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S06a 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S06a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin"
+   ]
+  },
+  {
    "id": "TADL2S04b",
    "title": "[free] The speaker answers",
    "milestone": "M1",
@@ -497,73 +564,6 @@
     "autobuild/specs",
     "packages/ads-wire-linkedin/src",
     "packages/server/src"
-   ]
-  },
-  {
-   "id": "TADL2S06a",
-   "title": "[free] The pure rules: raising list, start table, end days, bids, errors, live.json (money)",
-   "milestone": "M1",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "Opus high: money; these tables decide what starts and what may spend, and they can be reviewed before the core exists.",
-   "depends_on": [
-    "TADL2S01",
-    "TADL2S03"
-   ],
-   "covers": [
-    "Q41.1508",
-    "Q41.1592",
-    "Q41.1593",
-    "Q41.1590"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadl2-checks.mjs free",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "node autobuild/steps/tadl2-checks.mjs cases TADL2S06a",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S06a 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S06a",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tadl2-checks.mjs",
-    "autobuild/specs",
-    "packages/ads-wire-linkedin"
    ]
   },
   {

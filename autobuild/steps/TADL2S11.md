@@ -52,6 +52,10 @@ Settled after the review of S01 (money): `set_end_day` asks `runRefusal` of S06a
 `ACTIVE` LinkedIn campaign whose end is over and whose row is paused is `changed_outside`; nothing is sent in either case. Every `setRun` counts as one
 that can start spending, also without `startAgain` (note of S02's review).
 
+From the review of S06a (money): a LinkedIn campaign that says `DRAFT` while its row has `paused_by` set would be started together with its group. Such a start is
+`changed_outside`, nothing sent, with a case. What a later end alone does to a `COMPLETED` LinkedIn campaign that somebody paused is on no vendor page: it stays as
+the cases have it, `setRun` counts as raising, and the question goes to "Not verified" and into `TADL2-2`.
+
 ## Done when
 
 - `casesFor('TADL2S11')` and `casesOf('start')` pass through the real journal, wire, speaker and simulated platform
