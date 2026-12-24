@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-tsi1",
-  "branch": "claude/final-build-tsi1-a",
+  "branch": "claude/final-build-tsi1-a-e",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
