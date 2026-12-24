@@ -31,6 +31,16 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'how many wait for a place at an advertising platform (migration 4121): takes no id, answers one number and never who',
   ads_managed_setting:
     'one staff setting of managed advertising by its key (migration 4121): platform data of no tenant',
+  ads_unknown_accounts:
+    'which of the account ids given no slot has (migration 4123): takes no tenant, answers only ids it was given',
+  ads_look_note:
+    'the slots of the account ids given were listed by the platform (migration 4123): takes no tenant, answers nothing',
+  ads_look_end:
+    'the end of the daily look at an advertising platform (migration 4123): takes no id, answers two numbers',
+  ads_need_sum:
+    'what all accounts at an advertising platform need together (migration 4123): takes no id, answers one number',
+  ads_trades_put:
+    'the list of trades of TikTok (migration 4123): takes no id, writes one staff setting, platform data of no tenant',
 };
 
 export const functions: PlatformInputs = {
@@ -1258,6 +1268,46 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
     trusted: ['tenantId'],
+  },
+  // What an account needs (migration 4123). With B's own tenant id it writes B's need, as the server
+  // may for the tenant it serves (tenancy.md §3; threat model CF-8 (TADMS05b), and the case in
+  // client-functions.test.ts); B's ids of another kind name no slot.
+  ads_need_put: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'bigint', value: () => 500 },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
+  // Take no tenant id (ACROSS_TENANTS, migration 4123): each has its own case in
+  // platform-api.test.ts, run in a transaction that is rolled back.
+  ads_unknown_accounts: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'text[]', value: () => '{k1-unknown}' },
+    ],
+  },
+  ads_look_note: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'timestamptz', value: () => later(0) },
+      { type: 'text[]', value: () => '{k1-unknown}' },
+    ],
+  },
+  // At a platform where the world has no slot: no other file waits for the rows it would lock.
+  ads_look_end: {
+    args: [
+      { type: 'text', value: () => 'microsoft' },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
+  ads_need_sum: { args: [{ type: 'text', value: () => 'google' }] },
+  ads_trades_put: {
+    args: [
+      { type: 'jsonb', value: () => [{ id: '1', name: 'K1', parentId: null }] },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
   },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,

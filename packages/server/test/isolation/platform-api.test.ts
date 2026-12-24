@@ -153,6 +153,11 @@ describe('the platform functions, as erp_client', () => {
       'ads_slot_extra',
       'ads_slots_waiting',
       'ads_managed_setting',
+      'ads_unknown_accounts',
+      'ads_look_note',
+      'ads_look_end',
+      'ads_need_sum',
+      'ads_trades_put',
     ]);
     const swapless = Object.entries(platformInputs)
       .filter(([n]) => !Object.hasOwn(ACROSS_TENANTS, n))
@@ -503,6 +508,194 @@ describe('the platform functions, as erp_client', () => {
       const mine = Object.values(await rowsOf(c, 'ads_tasks', 'id')).filter((r) => r.mine);
       expect(mine).toHaveLength(1);
       expect(mine[0]?.row).toMatchObject({ tenant_id: null, subject, state: 'done', count: 1 });
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `ads_unknown_accounts` (migration 4123) takes a platform and account ids. In a
+  // transaction that is rolled back it answers those of the given ids that no slot of that platform
+  // has, never another one, whose slot it is or that there is one; more than 500 are refused.
+  it('platform function ads_unknown_accounts: in a rolled-back transaction, answers only ids it was given and writes nothing', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('ads_unknown_accounts');
+    expect(platformInputs.ads_unknown_accounts?.args.some((a) => a.swap?.length)).toBe(false);
+    const [idOfB, fresh] = [`k1-slot-${w.b.ids.tenantId}`, `k1-unknown-${newId()}`];
+    const ask = (c: SqlRunner, platform: string, ids: string[]) =>
+      c.query('select * from platform_api.ads_unknown_accounts($1::text, $2::text[])', [
+        platform,
+        `{${ids.join(',')}}`,
+      ]);
+    await rolledBack('client', async (c) => {
+      const was = await writesOf(c);
+      expect(await ask(c, 'google', [idOfB, fresh])).toEqual([{ external_id: fresh }]);
+      // B's tenant id is no account id: it comes back as it was given.
+      expect(await ask(c, 'google', [w.b.ids.tenantId])).toEqual([
+        { external_id: w.b.ids.tenantId },
+      ]);
+      expect(await ask(c, 'google', [])).toEqual([]);
+      expect(await ask(c, 'microsoft', [idOfB])).toEqual([{ external_id: idOfB }]);
+      expect(written(was, await writesOf(c))).toEqual([]);
+      const many = Array.from({ length: 501 }, (_, i) => String(i));
+      await expect(ask(c, 'google', many)).rejects.toMatchObject({ code: '23514' });
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `ads_look_note` (migration 4123) takes a platform, an instant and account ids.
+  // In a transaction that is rolled back: B's account id at another platform, and an id no slot has,
+  // write nothing; A's id writes `listed_at` of A's slot and nothing else; it never answers anything.
+  it('platform function ads_look_note: in a rolled-back transaction, stamps only the slots of the ids and the platform given', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('ads_look_note');
+    expect(platformInputs.ads_look_note?.args.some((a) => a.swap?.length)).toBe(false);
+    const now = new Date().toISOString();
+    const note = (c: SqlRunner, platform: string, ids: string[]) =>
+      c.query('select * from platform_api.ads_look_note($1::text, $2::timestamptz, $3::text[])', [
+        platform,
+        now,
+        `{${ids.join(',')}}`,
+      ]);
+    const nothing = [{ ads_look_note: '' }];
+    const idOfB = `k1-slot-${w.b.ids.tenantId}`;
+    const calls = async (c: SqlRunner) => {
+      const was = await writesOf(c);
+      expect(await note(c, 'microsoft', [idOfB])).toEqual(nothing);
+      expect(await note(c, 'google', [`k1-unknown-${newId()}`, w.b.ids.tenantId])).toEqual(nothing);
+      expect(written(was, await writesOf(c))).toEqual([]);
+      expect(await note(c, 'google', [`k1-slot-${w.a.ids.tenantId}`])).toEqual(nothing);
+      expect(written(was, await writesOf(c))).toEqual(['platform.ads_slots update']);
+    };
+    await rolledBack('client', calls);
+    await rolledBack('migrator', async (c) => {
+      const was = await rowsOf(c, 'ads_slots', 'id');
+      await calls(c);
+      const now = await rowsOf(c, 'ads_slots', 'id');
+      const cols = columnsWritten(was, now);
+      expect(Object.values(cols)).toEqual([['listed_at']]);
+      expect(now[Object.keys(cols)[0] as string]?.row.tenant_id).toBe(w.a.ids.tenantId);
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `ads_look_end` (migration 4123) takes a platform and an instant and looks at all
+  // its slots. In a transaction that is rolled back, with an account of B at microsoft that no list
+  // has: it answers one row of two numbers; it writes `missing_since` of slots of that platform and
+  // the staff task of B, which B's own list of tasks does not show; B's slot at google stays.
+  it('platform function ads_look_end: in a rolled-back transaction, answers two numbers, never whose account is gone', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('ads_look_end');
+    expect(platformInputs.ads_look_end?.args.some((a) => a.swap?.length)).toBe(false);
+    const now = new Date().toISOString();
+    const end = async (c: SqlRunner) => {
+      const rows = await c.query(
+        `select * from platform_api.ads_look_end('microsoft', $1::timestamptz)`,
+        [now],
+      );
+      expect(rows).toEqual([{ gone: expect.any(Number), used: expect.any(Number) }]);
+      return rows[0] as { gone: number; used: number };
+    };
+    const empty = await rolledBack('client', async (c) => {
+      const was = await writesOf(c);
+      const answer = await end(c);
+      const allowed = [
+        'platform.ads_slots update',
+        'platform.ads_tasks insert',
+        'platform.ads_tasks update',
+      ];
+      expect(written(was, await writesOf(c)).filter((t) => !allowed.includes(t))).toEqual([]);
+      return answer;
+    });
+    await rolledBack('migrator', async (c) => {
+      const [slotId, externalId] = [newId(), `k1-gone-${w.b.ids.tenantId}`];
+      await c.query(
+        `insert into platform.ads_slots
+           (id, platform, tenant_id, state, asked_at, seen_at, taken_at, external_id)
+         values ($1::uuid, 'microsoft', $2::uuid, 'used', $3::timestamptz, $3::timestamptz,
+           $3::timestamptz, $4)`,
+        [slotId, w.b.ids.tenantId, daysAgo(3), externalId],
+      );
+      const slots = await rowsOf(c, 'ads_slots', 'id');
+      const answer = await end(c);
+      expect(answer).toEqual({ gone: empty.gone + 1, used: empty.used + 1 });
+      expect(leaksOf([answer], w.b, [])).toEqual([]);
+      const after = await rowsOf(c, 'ads_slots', 'id');
+      const cols = columnsWritten(slots, after);
+      expect(cols[slotId]).toEqual(['missing_since']);
+      for (const [id, changedCols] of Object.entries(cols)) {
+        expect([after[id]?.row.platform, changedCols]).toEqual(['microsoft', ['missing_since']]);
+      }
+      // Written in a subtransaction of `ads_task_put`, so `mine` does not know it.
+      const tasks = Object.values(await rowsOf(c, 'ads_tasks', 'id')).filter(
+        (r) => r.row.tenant_id === w.b.ids.tenantId && r.row.code !== 'k1_task',
+      );
+      expect(tasks.map((r) => r.row)).toMatchObject([
+        { platform: 'microsoft', for: 'staff', code: 'account_gone', subject: externalId },
+      ]);
+      const listed = await c.query('select * from platform_api.ads_tasks_of($1::uuid)', [
+        w.b.ids.tenantId,
+      ]);
+      expect(listed.map((r) => r.code)).toEqual(['k1_task']);
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `ads_need_sum` (migration 4123) takes a platform. In a transaction that is
+  // rolled back, with an account of B at linkedin that needs 1234, it answers one number, that much
+  // more than before, and writes nothing.
+  it('platform function ads_need_sum: in a rolled-back transaction, answers one number, never who needs it', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('ads_need_sum');
+    expect(platformInputs.ads_need_sum?.args.some((a) => a.swap?.length)).toBe(false);
+    const sum = async (c: SqlRunner) => {
+      const was = await writesOf(c);
+      const rows = await c.query(`select * from platform_api.ads_need_sum('linkedin')`);
+      expect(written(was, await writesOf(c))).toEqual([]);
+      expect(Object.keys(rows[0] ?? {})).toEqual(['ads_need_sum']);
+      expect(rows).toHaveLength(1);
+      expect(leaksOf(rows, w.b, [])).toEqual([]);
+      return Number(rows[0]?.ads_need_sum);
+    };
+    expect(await rolledBack('client', sum)).toBeGreaterThanOrEqual(0);
+    await rolledBack('migrator', async (c) => {
+      const was = await sum(c);
+      const now = new Date().toISOString();
+      await c.query(
+        `insert into platform.ads_slots (id, platform, tenant_id, state, asked_at, seen_at,
+           taken_at, external_id, need_minor, need_at)
+         values ($1::uuid, 'linkedin', $2::uuid, 'used', $3::timestamptz, $3::timestamptz,
+           $3::timestamptz, $4, 1234, $3::timestamptz)`,
+        [newId(), w.b.ids.tenantId, now, `k1-need-${w.b.ids.tenantId}`],
+      );
+      expect(await sum(c)).toBe(was + 1234);
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `ads_trades_put` (migration 4123) takes TikTok's list of trades. In a
+  // transaction that is rolled back it writes the setting `tiktokTradeList` and no other row, and
+  // answers nothing; what is no such list is refused.
+  it('platform function ads_trades_put: in a rolled-back transaction, writes one staff setting and nothing of a tenant', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('ads_trades_put');
+    expect(platformInputs.ads_trades_put?.args.some((a) => a.swap?.length)).toBe(false);
+    const put = (c: SqlRunner, list: unknown) =>
+      c.query('select * from platform_api.ads_trades_put($1::text::jsonb, $2::timestamptz)', [
+        JSON.stringify(list),
+        new Date().toISOString(),
+      ]);
+    const list = [{ id: '290101', name: 'Restaurants', parentId: null }];
+    await rolledBack('client', async (c) => {
+      const was = await writesOf(c);
+      expect(await put(c, list)).toEqual([{ ads_trades_put: '' }]);
+      const what = written(was, await writesOf(c));
+      expect([
+        'platform.ads_managed_settings insert',
+        'platform.ads_managed_settings update',
+      ]).toEqual(expect.arrayContaining(what));
+      expect(what).toHaveLength(1);
+      await expect(put(c, { tenant: w.b.ids.tenantId })).rejects.toMatchObject({ code: '23514' });
+    });
+    await rolledBack('migrator', async (c) => {
+      await put(c, list);
+      const mine = Object.entries(await rowsOf(c, 'ads_managed_settings', 'key')).filter(
+        ([, r]) => r.mine,
+      );
+      expect(mine.map(([key, r]) => [key, r.row.value])).toEqual([['tiktokTradeList', list]]);
     });
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });

@@ -68,6 +68,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.ads_managed_settings': { treatment: 'keep', reason: 'what staff set for the advertising platforms belongs to no tenant; a tenant restore must not rewind it' },
   'platform.ads_slots': { treatment: 'keep', reason: 'an account at an advertising platform is an outside fact: its id stays blocked for other tenants and counts under the growth limit whatever a tenant restores' },
   'platform.ads_tasks': { treatment: 'keep', reason: 'what staff or the tenant must do about an account at an advertising platform follows from that platform, which a restore cannot rewind; what was asked and answered stays' },
+  'platform.ads_invoice_lines': { treatment: 'keep', reason: 'what an advertising platform charged us for an account in a month is on its invoice, which a restore cannot rewind' },
   'platform.rollout_targets': { treatment: 'keep', reason: 'what a rollout planned and applied is history a tenant restore does not rewind' },
 };
 

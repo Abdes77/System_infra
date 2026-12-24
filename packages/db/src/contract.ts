@@ -686,6 +686,37 @@ export interface PlatformApi {
   ): Promise<boolean>;
   /** The tenant's own open tasks, oldest first; never one for staff. */
   ads_tasks_of(tenantId: string): Promise<AdsTask[]>;
+  /**
+   * Those of at most 500 account ids that no slot of the platform has, each once, in no order
+   * (track TADM, Q41.1202, Q41.1261). More ids, or an unknown platform, are refused.
+   */
+  ads_unknown_accounts(platform: string, externalIds: string[]): Promise<string[]>;
+  /**
+   * One page (at most 500 ids) of the daily look that began at `runAt`: stamps the slots of this
+   * platform with these ids; one thought gone is there again, and the look at it goes on at once
+   * when it had ended. A page of an older look than the one that missed the account does not bring
+   * it back. Says nothing about ids no slot has.
+   */
+  ads_look_note(platform: string, runAt: string, externalIds: string[]): Promise<void>;
+  /**
+   * The end of a complete look, never of one that broke off: what it did not stamp is missing, and
+   * an open account whose place is older than 48 hours is gone (a staff task `account_gone` of its
+   * tenant, the account id as subject). The open task of one that is not gone any more ends.
+   */
+  ads_look_end(platform: string, runAt: string): Promise<AdsLookEnd>;
+  /**
+   * What the tenant's account needs in the platform's wallet for the next day, in minor units of the
+   * wallet's currency, a safe integer; it replaces the last. Nothing happens for a tenant without an
+   * account.
+   */
+  ads_need_put(platform: string, tenantId: string, minor: number, now: string): Promise<void>;
+  /**
+   * What all open accounts of the platform need together, in minor units, never above the largest
+   * safe integer. A number, never whose.
+   */
+  ads_need_sum(platform: string): Promise<number>;
+  /** Replaces TikTok's whole list of trades (setting `tiktokTradeList`), at most 256 KiB. */
+  ads_trades_put(list: AdsTrade[], now: string): Promise<void>;
 }
 
 /** What `ads_slot_take` answers. */
@@ -700,6 +731,20 @@ export interface AdsTask {
   code: string;
   platform: string | null;
   params: Record<string, Json>;
+}
+/**
+ * What `ads_look_end` answers: slots whose account is gone, and all slots `used`, closed ones and
+ * those in doubt among them.
+ */
+export interface AdsLookEnd {
+  gone: number;
+  used: number;
+}
+/** One of the trades TikTok lets an account choose; the number is TikTok's. */
+export interface AdsTrade {
+  id: string;
+  name: string;
+  parentId: string | null;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */

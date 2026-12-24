@@ -1,0 +1,29 @@
+{
+ "step": "TADMS05b",
+ "at": "2026-12-24T06:37:48.206Z",
+ "exit": 0,
+ "seconds": 1760,
+ "files": 1572,
+ "tests": 60076,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "d90e77b0b6e8ae32edacca12d2109f29b74f4d761ac6f512f451275d945c723e",
+ "code": {
+  "packages/db/migrations/platform/4123_ads_daily_look.sql": "bfa778c6ccbad3dc458980423e025c318a6e2f7368912104f7facf7476810360",
+  "packages/db/src/contract.ts": "332fa2006ab5fd6dfb01e36334139e289a87a7f58f046bc3a0c1c662b5aec87a",
+  "packages/db/src/platform-api.ts": "3a47d9bf4a78df1bf4aef1d477202e9be557335ee83b2ac4e46e85aad53c1ca4",
+  "packages/db/src/schema/platform.ts": "ed791e8f5f9b90b8d966a6b2656d320a1131d8f8cba26ddbe642571ee1d8982c",
+  "packages/db/test/ads-daily-look.test.ts": "d0045e513c565af10c04e4fe7cf5ee6404bd6cd523ba44eed71cbe6997b1ef4a",
+  "packages/db/test/client-role.extras.json": "e5d1b6b028b719cda988dc1863d4148a432e7bf7195845e9e844aab5b1f80989",
+  "packages/server-admin/src/procedures/delete.ts": "38cd368aa22925be4f1ab7b29508ddff8bb34fff51c4681750716ef15b6349d0",
+  "packages/server-admin/src/restore/outside.ts": "7c24d1a3df556a71f26da9e698b27f34dbc86a21bf7cc606d3e2001d42359dd6",
+  "packages/server-admin/test/export-delete/ads-look-races.test.ts": "4fe63dd90745c6a7fa7054f375b80c43be01036319047f11ff1bb711fec16a24",
+  "packages/server-admin/test/export-delete/export-delete.test.ts": "0a9a0afe066a0f8eee8fa76d1d2afd383fc5a62cd9c9ea2534082058dac85c5c",
+  "packages/server/test/isolation-inputs/platform-api.ts": "7a0e132a539437c53fe7f0b4992700ecca9f1c05bd92875ae8d44d92138adb41",
+  "packages/server/test/isolation-inputs/types.ts": "6b13db8acd29736a3996bd306949db02450365b04bbcbe75ae6070f6e9fadcd7",
+  "packages/server/test/isolation/client-functions.test.ts": "3a7cf00f765cb43329d3a3b9360a3d69d1d6ff7c0bc207a1f7f56598fe8ebc44",
+  "packages/server/test/isolation/definer-temp-types.test.ts": "db91db9d107a241194e13ece26410492bace04a6e5165467f356916846bdbf7d",
+  "packages/server/test/isolation/platform-api.test.ts": "dfc5e412bcd3303080207193d23b5562e29e1bea21620a6e0c1dcce08b3b91a8",
+  "packages/server/test/isolation/world.ts": "5e0e53e33e7f7a98eceeb8d4b72db82299e8560b8856abd9029e85f84be35b1f"
+ }
+}

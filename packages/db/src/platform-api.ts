@@ -935,6 +935,42 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         params: r.params as AdsTask['params'],
       }));
     },
+    async ads_unknown_accounts(platform, externalIds) {
+      const found = await rows(
+        `select external_id from platform_api.ads_unknown_accounts($1::text, ${textArray(2)})`,
+        [platform, jsonText(externalIds)],
+      );
+      return found.map((r) => r.external_id as string);
+    },
+    async ads_look_note(platform, runAt, externalIds) {
+      await rows(
+        `select platform_api.ads_look_note($1::text, $2::text::timestamptz, ${textArray(3)})`,
+        [platform, runAt, jsonText(externalIds)],
+      );
+    },
+    async ads_look_end(platform, runAt) {
+      const r = await first(
+        'select * from platform_api.ads_look_end($1::text, $2::text::timestamptz)',
+        [platform, runAt],
+      );
+      return { gone: (r as Row).gone as number, used: (r as Row).used as number };
+    },
+    async ads_need_put(platform, tenantId, minor, now) {
+      await rows(
+        'select platform_api.ads_need_put($1::text, $2::uuid, $3::int8, $4::text::timestamptz)',
+        [platform, tenantId, minor, now],
+      );
+    },
+    async ads_need_sum(platform) {
+      const r = await first('select platform_api.ads_need_sum($1::text) as minor', [platform]);
+      return Number((r as Row).minor);
+    },
+    async ads_trades_put(list, now) {
+      await rows('select platform_api.ads_trades_put($1::text::jsonb, $2::text::timestamptz)', [
+        jsonText(list),
+        now,
+      ]);
+    },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);
       if (!r) return null;

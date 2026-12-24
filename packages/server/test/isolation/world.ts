@@ -892,6 +892,13 @@ async function buildTenant(
         `k1-task-${seeded.tenantId}`,
       ],
     );
+    // The line of Google's invoice about its account (TADMS05b), old enough to be nobody's month.
+    await c.query(
+      `insert into platform.ads_invoice_lines
+         (platform, month, external_id, tenant_id, invoiced_minor, tax_minor, currency, set_by)
+       values ('google', '2020-01', $1, $2::uuid, 100, 20, 'EUR', $3::uuid)`,
+      [`k1-slot-${seeded.tenantId}`, seeded.tenantId, newId()],
+    );
     return String(row?.id);
   });
   // The keys of the sign-in functions (migration 0100): a session token of the owner on the
@@ -1797,6 +1804,11 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
         where x.tenant_id = $1::uuid or x.external_id = 'k1-slot-' || $1::uuid::text`,
     ],
     'platform.ads_tasks': ['x::text', 'platform.ads_tasks x where x.tenant_id = $1::uuid'],
+    'platform.ads_invoice_lines': [
+      'x::text',
+      `platform.ads_invoice_lines x
+        where x.tenant_id = $1::uuid or x.external_id = 'k1-slot-' || $1::uuid::text`,
+    ],
   };
   // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are
   // renumbered to its place in the list.

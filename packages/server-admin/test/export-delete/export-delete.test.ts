@@ -1026,4 +1026,42 @@ describe('tenant export and deletion', () => {
       );
     }
   });
+
+  it('deletes the invoice lines of the accounts of A (TADMS05b), and keeps those of B and those without a tenant', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xa'),
+      plan: 'standard',
+      users: [`${unique('a')}@example.test`],
+    });
+    const run = newId();
+    const sql = (text: string, params: unknown[]) =>
+      withConn('migrator', 'platform', (c) => c.query(text, params));
+    const lines = () =>
+      sql(
+        `select x.tenant_id::text, x::text as r from platform.ads_invoice_lines x
+          where x.external_id like '%' || $1 order by 2`,
+        [run],
+      );
+    try {
+      for (const [name, owner] of Object.entries({ a: tenantId, b: b.tenantId, none: null })) {
+        for (const month of ['2027-01', '2027-02']) {
+          await sql(
+            `insert into platform.ads_invoice_lines (platform, month, external_id, tenant_id,
+               account_id, invoiced_minor, tax_minor, currency, set_by)
+             values ('meta', $1, $2, $3::uuid, $4::uuid, 1000, 190, 'EUR', $5::uuid)`,
+            [month, `${name}-${run}`, owner, owner === null ? null : newId(), newId()],
+          );
+        }
+      }
+      const before = await lines();
+      expect(before).toHaveLength(6);
+      await deleteTenant(tenantId);
+      expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+      const after = await lines();
+      expect(after).toEqual(before.filter((x) => x.tenant_id !== tenantId));
+      expect(after).toHaveLength(4);
+    } finally {
+      await sql(`delete from platform.ads_invoice_lines where external_id like '%' || $1`, [run]);
+    }
+  });
 });

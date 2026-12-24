@@ -222,6 +222,15 @@ const SURFACE: Record<string, Surface> = {
   ads_task_put: at('CF-8'),
   ads_task_end: at('CF-8'),
   ads_tasks_of: at('CF-8'),
+  // CF-8 too: the daily look of managed advertising of track TADM (migration 4123; pg_temp last): by
+  // account ids the caller gives or for a whole platform, and what an account needs by the tenant id
+  // the server passes.
+  ads_unknown_accounts: at('CF-8'),
+  ads_look_note: at('CF-8'),
+  ads_look_end: at('CF-8'),
+  ads_need_put: at('CF-8'),
+  ads_need_sum: at('CF-8'),
+  ads_trades_put: at('CF-8'),
   // CF-8 too: the portal names of track T20E (migration 2002; pg_temp last), keyed by the tenant
   // id the server passes like the custom domains; a hostname is a workspace or a portal name.
   portal_domain_request: at('CF-8'),
@@ -1178,6 +1187,40 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(await end(q, w.b.ids.tenantId, 'k1_staff')).toBe(true);
       expect(await codes(q, w.b.ids.tenantId)).toEqual([]);
       expect((await q('select 1 from platform.ads_tasks')).code).toBe('42501');
+    });
+  });
+
+  it('CF-8 admitted (TADMS05b): with B’s tenant id its need is written and counts in a sum, B’s account id is told to be known and is noted as listed, and no answer names B (rolled back)', async () => {
+    const now = new Date().toISOString();
+    const idOfB = `k1-slot-${w.b.ids.tenantId}`;
+    await rolledBack(async (q) => {
+      const sum = async () =>
+        Number((await rowsOf(q, 'ads_need_sum', ['text'], ['google']))[0]?.ads_need_sum);
+      const was = await sum();
+      const put = (tenantId: string, minor: number) =>
+        rowsOf(
+          q,
+          'ads_need_put',
+          ['text', 'uuid', 'int8', 'timestamptz'],
+          ['google', tenantId, minor, now],
+        );
+      await put(w.b.ids.tenantId, 700);
+      expect(await sum()).toBe(was + 700);
+      await put(w.b.ids.ownerId, 900);
+      expect(await sum()).toBe(was + 700);
+      const unknown = await q(callText('ads_unknown_accounts', ['text', 'text[]']), [
+        'google',
+        array([idOfB, `${idOfB}x`]),
+      ]);
+      expect(unknown).toMatchObject({ code: null, rows: [{ external_id: `${idOfB}x` }] });
+      const noted = await q(callText('ads_look_note', ['text', 'timestamptz', 'text[]']), [
+        'google',
+        now,
+        array([idOfB]),
+      ]);
+      expect(noted).toMatchObject({ code: null, rows: [{ ads_look_note: '' }] });
+      expect((await q('select 1 from platform.ads_invoice_lines')).code).toBe('42501');
+      expect((await q('select need_minor from platform.ads_slots')).code).toBe('42501');
     });
   });
 

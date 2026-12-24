@@ -692,3 +692,46 @@ export const adsTasks = platformSchema.table(
     index('ads_tasks_tenant_idx').on(t.tenantId),
   ],
 );
+
+/**
+ * What a platform charged us per account and month, put in by staff, and how it compares with our
+ * ledger (track TADM, migration 4123, Q41.1262); erp_client has no right on it.
+ */
+export const adsInvoiceLines = platformSchema.table(
+  'ads_invoice_lines',
+  {
+    platform: text('platform').notNull(),
+    month: text('month').notNull(),
+    externalId: text('external_id').notNull(),
+    tenantId: uuid('tenant_id').references(() => tenants.id),
+    accountId: uuid('account_id'),
+    invoicedMinor: bigint('invoiced_minor', { mode: 'number' }).notNull(),
+    taxMinor: bigint('tax_minor', { mode: 'number' }).notNull(),
+    currency: text('currency').notNull(),
+    ledgerMinor: bigint('ledger_minor', { mode: 'number' }),
+    ok: boolean('ok'),
+    comparedAt: at('compared_at'),
+    setBy: uuid('set_by').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.platform, t.month, t.externalId] }),
+    check(
+      'ads_invoice_lines_platform_check',
+      sql`${t.platform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin')`,
+    ),
+    check('ads_invoice_lines_month_check', sql`${t.month} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+    check('ads_invoice_lines_external_id_check', sql`${t.externalId} ~ '^[!-~]{1,100}$'`),
+    check(
+      'ads_invoice_lines_account_check',
+      sql`${t.accountId} is null or ${t.tenantId} is not null`,
+    ),
+    check('ads_invoice_lines_invoiced_minor_check', sql`${t.invoicedMinor} >= 0`),
+    check('ads_invoice_lines_tax_minor_check', sql`${t.taxMinor} >= 0`),
+    check('ads_invoice_lines_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check(
+      'ads_invoice_lines_compared_check',
+      sql`(${t.ok} is null) = (${t.comparedAt} is null) and (${t.ledgerMinor} is null or ${t.comparedAt} is not null)`,
+    ),
+    index('ads_invoice_lines_tenant_idx').on(t.tenantId),
+  ],
+);
