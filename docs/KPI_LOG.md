@@ -1754,6 +1754,12 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | T13E | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-22 | T13E | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-22 | T13E | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-22 | TIMPDWS04 | K3 | list p95 65.9 ms; total 808.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | TIMPDWS04 | K3 | list p95 71.5 ms; total 911.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | TIMPDW | K3 vs base | branch median total 686.2 ms, base 726.4 ms (ratio 0.945); list p95 median 67.8 ms | not worse than aa4710f4; 3 rounds each; absolute 1000 ms met |
+| 2026-12-22 | TIMPDWS04 | K3 | list p95 67.4 ms; total 678.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | TIMPDWS05 | K3 | list p95 55.8 ms; total 753.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | TIMPDW | K3 | list p95 50.5 ms; total 600 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-22 | S083 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 2537 ms, p95 5703 ms; queue empty after 5 s | target met; pnpm rehearse:upgrade |
 | 2026-12-22 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 4927 ms, p95 8248 ms; queue empty after 9 s | target met; pnpm rehearse:upgrade |
 | 2026-12-22 | S083 | K4 | 0 failed of 5174; old session worked; jobs 1552 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 4975 ms, p95 7722 ms; queue empty after 8 s | target met; pnpm rehearse:upgrade |
@@ -2061,6 +2067,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TINB2S13b | K6 | navigation p95 92.2 ms; shell 319.84 kB gzip | target met; visited p95 92.2 ms, hovered p95 56.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | TWEMS07 | KW1 | 459 of 459 cases | target met; node autobuild/archive/TWEM/steps/twem-checks.mjs code TWEMS06: 459 tests in 11 files (fake and real routes; the count includes the bundle test) |
 | 2026-12-23 | TWEMS07 | KW2 | 5638 bytes gzip | target met; limit 15360; pnpm build:widget |
+| 2026-12-23 | TIMPDW | KS2 | split of 2000000 records in 5.6 min; longest lock 101 ms | target met; 1001 tenants moved |
+| 2026-12-23 | TIMPDW | K3 | list p95 32.9 ms; total 674.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-23 | TIMPKS11 | KIMP2a | 100 % | met; held-out 100 % (218 of 218) |
 | 2026-12-23 | TIMPKS11 | KIMP2b | right 76.4 %, wrong 0 %, type 81.9 % | missed; held-out: right 75.1 % (103 of 137), wrong 0 % (0), type 80.9 % (17 of 21); fresh: right 45.2 % (57 of 126), wrong 0 % (0), type 61.9 % (13 of 21); missed: KIMP2b fresh right: 45.2 %, limit 60 %; KIMP2b fresh type: 61.9 %, limit 80 %; limits of O1 chosen with the held-out figures in view; both pairs measured on the fresh tables: 0.5 and 0.1 gave right fields 33.3 % (limit: at least 60 %), wrong fields 1.6 % (limit: at most 2 %), right types 47.6 % (limit: at least 80 %); 0.45 and 0.05, kept, gave right fields 49.2 % (limit: at least 60 %), wrong fields 1.6 % (limit: at most 2 %), right types 66.6 % (limit: at least 80 %). Both pairs of limits were fixed before the fresh tables were measured and the better of the two was kept, so their figure is slightly favourable. |
 | 2026-12-23 | TIMPKS11 | KIMP9 | 0 | met; 0 exceptions, 0 bad shapes over 5000 generated rows and 2000 generated tables |

@@ -125,3 +125,4 @@ export {
   WHATSAPP_MEDIA_HOST,
   whatsappCloud,
 } from './types/whatsapp-cloud.ts';
+export { configUse, connectionUses, defineConnectionUse, tableUse } from './uses.ts';
