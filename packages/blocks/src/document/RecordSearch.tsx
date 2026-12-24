@@ -67,6 +67,24 @@ export function RecordSearch({ typeId, recordTypes, value, onChange, label }: Re
     current.current?.scrollIntoView?.({ block: 'nearest' });
   }, [at]);
 
+  // Escape closes the list only, not a dialog around it. A dialog hears the key on the document
+  // before any handler of the field, so it is caught one step earlier, on the window.
+  useEffect(() => {
+    if (!open) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return;
+      const target = event.target as Node | null;
+      if (target !== input.current && !popup.current?.contains(target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      input.current?.focus();
+      setOpen(false);
+      setTyped(null);
+    };
+    window.addEventListener('keydown', onEscape, { capture: true });
+    return () => window.removeEventListener('keydown', onEscape, { capture: true });
+  }, [open]);
+
   const show = () => {
     setActive(0);
     setOpen(true);
@@ -126,11 +144,6 @@ export function RecordSearch({ typeId, recordTypes, value, onChange, label }: Re
               if (!row) return;
               event.preventDefault();
               pick(row.id);
-            } else if (event.key === 'Escape' && open) {
-              // Closes the list only, not a dialog around it.
-              event.preventDefault();
-              event.stopPropagation();
-              close();
             }
           }}
         />

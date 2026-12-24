@@ -122,7 +122,8 @@ The parts stand in `packages/blocks/src/document/`, for screens that are no bloc
 - `DocumentActions({ pageId, recordId })` is "Download PDF"; in the builder's preview, where no file is
   made (`print_preview`), a text stands in its place.
 - `RecordSearch({ typeId, recordTypes, value, onChange, label })` finds a record by its label field: a
-  combobox over `useRecords`, 20 rows, with the arrows, Enter and Escape. A record without a readable
+  combobox over `useRecords`, 20 rows, with the arrows, Enter and Escape. In a dialog the first Escape closes
+  the list, the next one the dialog. A record without a readable
   name is "Record without a name", never its id.
 - `DocumentFrame({ html, title, widthPx, heightPx, scrolls? })` is the only place that draws HTML the
   server made: a frame with every restriction of `sandbox` and a content policy of its own put first.

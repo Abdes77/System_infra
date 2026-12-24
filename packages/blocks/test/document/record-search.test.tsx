@@ -1,4 +1,5 @@
 // The search for one record: what it asks, the keys of the listbox, and each state of the list.
+import { Dialog, DialogContent, DialogTitle } from '@erp/ui';
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BlockRuntimeContext } from '../../src';
@@ -141,6 +142,41 @@ describe('RecordSearch', () => {
     expect(list()).toBeNull();
     expect(field().value).toBe('Item 1');
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('in a dialog closes the list alone with Escape, and the next Escape closes the dialog', async () => {
+    const rt = documentRuntime({ rows: ROWS });
+    const onOpenChange = vi.fn();
+    await view.render(
+      <BlockRuntimeContext.Provider value={rt.runtime}>
+        <Dialog open onOpenChange={onOpenChange}>
+          <DialogContent showCloseButton={false} aria-describedby={undefined}>
+            <DialogTitle>Attach</DialogTitle>
+            <RecordSearch
+              typeId={TYPE}
+              recordTypes={rt.recordTypes}
+              value={null}
+              onChange={onChange}
+              label="Record"
+            />
+          </DialogContent>
+        </Dialog>
+      </BlockRuntimeContext.Provider>,
+    );
+    const input = document.querySelector('[role="combobox"]') as HTMLInputElement;
+    const pressEscape = () =>
+      act(async () => {
+        input.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+        );
+      });
+    await click(input);
+    expect(document.querySelector('[role="listbox"]')).not.toBeNull();
+    await pressEscape();
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await pressEscape();
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
   });
 
   it('closes when the focus goes on', async () => {

@@ -7881,3 +7881,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI10S06: the press, the one file at a time and the focus of `print.button` moved to `usePrintJob`, which "Download PDF" of the document uses too, instead of a second copy.
 - TUI10S06: the gallery check of `standard.test.ts` reads the inner print blocks of a template with the settings halves of `@erp/print/blocks/settings` until TUI10S07 registers the parts.
 - TUI10S06: in the gallery's document page the item with the quantity 30 prints two pages, by a formula in the texts, so that no seeded record is changed.
+- TUI10S06 (review): the record search catches Escape on the window while its list is open: a dialog of `@erp/ui` hears the key on the document before any handler of the field, so stopping it at the field closed the dialog too.
