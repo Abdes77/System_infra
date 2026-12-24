@@ -230,7 +230,7 @@ describe('the three blocks before their data layers', () => {
   });
 
   const LEAD = '0190a2c4-0000-7000-8000-0000000000a1';
-  const never = () => new Promise<never>(() => {});
+  const unanswered = () => new Promise<never>(() => {});
   const BLOCKS: {
     type: string;
     slot: string;
@@ -240,6 +240,8 @@ describe('the three blocks before their data layers', () => {
     settings: Record<string, unknown>;
     /** What a member may be missing: each alone gives the state `missingFields`. */
     gone: Access[];
+    /** A block that says `noRight` for a type the member may not see at all. */
+    unseen?: Access;
   }[] = [
     {
       type: 'inboxLeads',
@@ -257,7 +259,7 @@ describe('the three blocks before their data layers', () => {
       ns: 'inbox',
       feature: 'inbox.core',
       // Built (TUI17S07), so it reads: these calls have not been answered yet.
-      client: { inbox: { leads: { timeline: never }, conversations: { list: never } } },
+      client: { inbox: { leads: { timeline: unanswered }, conversations: { list: unanswered } } },
       settings: { leadId: { value: LEAD } },
       gone: [
         { lead: false },
@@ -272,13 +274,17 @@ describe('the three blocks before their data layers', () => {
       slot: 'meetings-block',
       ns: 'meetings',
       feature: 'schedule.core',
-      client: { schedule: {} },
+      // Reads that are never answered: the block has its data layer (TUI17S14) and stays loading.
+      client: {
+        schedule: { slots: unanswered, bookings: { upcoming: unanswered } },
+      },
       settings: {},
-      gone: [{ schedule_booking: false }, { schedule_booking: { hide: ['ends_at'] } }],
+      gone: [{ schedule_booking: { hide: ['ends_at'] } }],
+      unseen: { schedule_booking: false },
     },
   ];
 
-  describe.each(BLOCKS)('$type', ({ type, slot, ns, feature, client, settings, gone }) => {
+  describe.each(BLOCKS)('$type', ({ type, slot, ns, feature, client, settings, gone, unseen }) => {
     const mount = async (
       over: { client?: Record<string, unknown>; features?: string[]; access?: Access } = {},
     ) => {
@@ -318,6 +324,10 @@ describe('the three blocks before their data layers', () => {
       for (const access of gone) {
         const host = await mount({ access });
         expect(shown(host), JSON.stringify(access)).toEqual({ state: 'missingFields', text });
+      }
+      if (unseen) {
+        const host = await mount({ access: unseen });
+        expect(shown(host)).toEqual({ state: 'noRight', text: i18n.t(`${ns}:noRight`) });
       }
     });
 

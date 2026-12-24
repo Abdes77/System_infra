@@ -3642,7 +3642,10 @@
       "unknown": "It is not known whether this was booked.",
       "repeat": "Try again",
       "changedAfterUnknown": "Look at the list of meetings before you book again.",
-      "loadFailed": "Free times could not be loaded."
+      "loadFailed": "Free times could not be loaded.",
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month",
+      "chooseTime": "Choose a day and a time."
     },
     "upcoming": {
       "title": "Coming meetings",

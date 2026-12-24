@@ -845,6 +845,9 @@ importers:
       react:
         specifier: 'catalog:'
         version: 19.3.1
+      react-day-picker:
+        specifier: 'catalog:'
+        version: 10.0.2(@types/react@19.3.3)(react@19.3.1)
       react-querybuilder:
         specifier: 'catalog:'
         version: 8.29.0(@types/react@19.3.3)(chevrotain@13.2.0)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(kysely@0.29.9)(pg@8.23.1)(postgres@4.2.0))(react@19.3.1)(redux@5.0.1)
