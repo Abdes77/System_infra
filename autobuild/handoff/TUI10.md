@@ -5,9 +5,9 @@ Branch `claude/final-build-tui10-d`, all work pushed.
 ## Where it stands
 
 - **Taken over by chain D on 24 December 2026** on the copy `claude/final-build-tui10-d`; chain A's branch is not touched.
-- Closed and reviewed: TUI10S01 to S07 and S06a, 8 of 23. **Next: TUI10S06b, then S06c** (added on 24 December for the two
-  leftovers of S06a: a page left empty goes, a control that leads nowhere is not drawn), then S08.
-- S07's reviewed code: full verify exit 0 in 2820 s, 90,894 passed. K1 `--gate` on S06a's reviewed code with S07's build: 0 leaks, 3616 cases.
+- Closed and reviewed: TUI10S01 to S07, S06a and S06b, 9 of 23. **Next: TUI10S06c** (a control that leads nowhere is not
+  drawn), then S08. S06b's reviewed commit is `13b72396f`: full verify exit 0 in 2396 s, 90,986 passed; K2 100 %.
+- K1 `--gate` on `13b72396f` (S06b reviewed): exit 0 in 235 s, 0 leaks of 3617 cases, 130 of 130 tables, 306 of 306 procedures, 69 of 69 jobs.
 - Main 615c860cc is merged (`140dbc181`, repair `2aab6dc90`). K1 `--gate` on it: 0 leaks of 3615 cases. Full verify on S06a's
   reviewed code: exit 0 in 2682 s, 90,864 tests passed; K2 100 %.
 - Merge main again before S16 (the formula editor, `@erp/ui/formula-editor`, pull request 206); at that merge the priority of
@@ -31,7 +31,9 @@ Branch `claude/final-build-tui10-d`, all work pushed.
 
 ## Open notes
 
-The notes of the reviews of S02 to S06 are in the briefs of S06a, S07, S08, S10 to S15 and S18 since 24 December.
+The notes of the reviews of S02 to S06 are in the briefs of S06a, S07, S08, S10 to S15 and S18 since 24 December. From S06b, both low, not in any step:
+- A tab whose label names a hidden field loses its tab, but its blocks stay in `slots`: the page stays though the tab is not drawn.
+- `print.button` keeps the id of a page the person does not get in `templatePageId` (the id only; the block shows nothing then).
 
 ## Other tracks
 
