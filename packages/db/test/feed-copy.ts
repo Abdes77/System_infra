@@ -98,7 +98,8 @@ export function feedCopies(prefix: string): { make(): Promise<FeedCopy> } {
  * No table of the feed is opened, so the read takes no lock on one: neither a reader of the feed nor
  * a truncate that waits for it can hold it up. That is why a policy, a rule and a check are here by
  * name and kind, without their expressions: PostgreSQL opens the table to write one out.
- * `feed-roles.test.ts` tries the policies themselves in the shared database.
+ * `feed-roles.test.ts` compares the policy texts of the parts in every tenant database; a changed text
+ * of a policy of `feed.ticks` shows only where `changes.test.ts` reads the ticks, in the main database.
  */
 export async function feedFacts(q: SqlRunner): Promise<string[]> {
   const acl = (column: string) =>
@@ -140,7 +141,8 @@ export async function feedFacts(q: SqlRunner): Promise<string[]> {
        union all
        select 'column ' || a.attname || ' of ' || name || ' ' || format_type(a.atttypid, a.atttypmod)
               || ' not null ' || a.attnotnull || ' acl ' || ${acl('a.attacl')}
-              || ' default ' || coalesce(pg_get_expr(d.adbin, 0), 'none')
+              || ' default ' || case when a.attgenerated <> '' then 'generated'
+                                     else coalesce(pg_get_expr(d.adbin, 0), 'none') end
          from pg_catalog.pg_attribute a join rel on rel.oid = a.attrelid
          left join pg_catalog.pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
         where a.attnum > 0 and not a.attisdropped

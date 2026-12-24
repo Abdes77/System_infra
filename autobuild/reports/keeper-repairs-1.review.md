@@ -7,14 +7,17 @@ review rule (order 231): run the tests, plant faults of their own, compare with 
 |---|---|---|
 | A, CI's database image | PASS | `docs/plan/STACK.md` corrected |
 | B, reports and knowledge-playbooks | PASS | finding 1 repaired after the review (`casesEnded` waits for a body once); 2 to 4 stand |
-| C, `feed.expire()` | PASS with two medium findings | M1, M2 and L1 repaired, seen again in the second look under D; L2 and L4 stand; L3 and L5 in FINDINGS and DECISIONS |
+| C, `feed.expire()` | PASS with two medium findings | M1, M2 and L1 repaired, seen again in the second look under D; L2 closed by the addition (`918c65a97`, `4ac3c6f90`: PASS, twice); L4 stands; L3 and L5 in FINDINGS and DECISIONS |
 | D and E, drops and storage-default | FAIL, then PASS at the second look | 1, 2, 3, 5, 6 repaired; 4 is a follow-up in FINDINGS; the two low findings of the second look repaired after it, with a test that two planted faults turn red |
 | F, sso/entry | nothing changed, nothing to review | main already held the repair |
 | H, the restore's version | a patch outside the suite, not reviewed | whoever repairs the restore reviews it with the repair |
 | I, the report on JSON casts | PASS with corrections | the corrections stand at the end of the report |
 
 M1 of C proposed a longer hook limit. It was not taken: the hook waits 5 s at most and the drops go on without it.
-Not reviewed by anyone else: the changes made after a last look, named "after" above (each small, each run).
+The changes made after a last look, named "after" above, were read, run and attacked by the reviewer of C: `64334cc4b` (scratch hook) and
+`24b0711fe` (`cases.ts`), both PASS; so was the addition to C (`918c65a97`, `4ac3c6f90`), see "The addition to C" at the end. Its findings 1, 2
+and 5 and the comment of 9 are repaired in `4ac3c6f90`; 3, 4, 6, 7 and 8 stand, all low. Of its second look, 1 (a comment) and 2 are
+repaired after it, in two places of `feed-copy.ts` the same reviewer then read; 3 stands.
 
 ## B: reports and knowledge-playbooks (K1)
 
@@ -373,3 +376,111 @@ billing.ts, row.ts, both experiment stores, adapter.ts, adapter-functions.ts, th
 and playbooks, and the SQL of plans_public, billing_state, trial_offer_resolve and tenant_runtime.
 
 Restored: source files, probe files and config removed, git status clean, my scratch databases dropped, nothing committed.
+
+## The addition to C, and the changes after a last look
+
+### Review c2: catalog comparison of the feed (918c65a97); scratch hook (64334cc4b); casesEnded (24b0711fe)
+
+**Part 1, 918c65a97: PASS.** A wrong owner or grant of the feed's table or parts in `erp_test`, or in a tenant database of a split
+run, turns feed-roles AND changes (K1) red again, for all 20 parts (the old tests saw only the parts that are ahead that day). The 55P03
+race is not back. **Part 2, 64334cc4b: PASS. Part 2, 24b0711fe: PASS.** No high or medium finding.
+
+#### Findings, part 1 (all low)
+1. **What the call showed in these databases and the catalog read does not** (old red, new green):
+   - G1 a CHECK on a part that refuses rows (planted on s05): old change-feed-read, feed-roles and changes red, new none. The old tests
+     wrote a row into every slot of the shared database; now only today's slot is written there. `feedFacts` (feed-copy.ts:98)
+     reads foreign keys only; adding `contype = 'c'` and the columns closes it.
+   - G2 a built-in the function needs is closed in this database (EXECUTE on `pg_relation_size` taken from PUBLIC): old four files red, new none.
+   - Not planted, by reading: per-database settings of a role (`pg_db_role_setting`) that hit only a truncate; a tablespace, disk or damaged file;
+     a lock that is never let go; and in a split run the expire job's registry read from `erp_test_platform` (the job now reads its copy's).
+     The comment "the call made in a copy speaks for a database that gives the same lines" (feed-copy.ts:95) is a little too strong.
+2. **Can be red without a difference in rights:** a grant given and taken back leaves `relacl` written out where it was NULL; the line then says
+   `{erp_migrator=arwdDxt/...}` instead of `default`, and both tests stay red until somebody edits the catalog (planted: red). `coalesce(relacl,
+   acldefault(...))` closes it. No test in the repository does this to the feed today.
+3. **A second checkout on the same server:** if its later migration changes the feed, `erp_test` is ahead of this checkout's template and both tests
+   are red here. definer-temp-types already has this trait; a real difference, but not of this checkout. By reading.
+4. **The old deadlock is still possible through one caller:** changes case 4 ("the parts of feed_part are refused") was red once while the OLD tests
+   expired the shared database beside it (server log: 40P01, `update tenant.change_log` against a waiting truncate of a part). In the
+   suite as it is only `background/cron.test.ts` still expires there (already in FINDINGS). Not from this commit.
+5. Not caught by old or new: the default of `slot` one day off; a column grant on a part to erp_client (useless there, the schema is closed).
+
+#### Is it free of the race?
+- Locks, listed from `pg_locks` inside the read as erp_client: AccessShare on catalogs only (pg_class, pg_proc, pg_namespace, pg_inherits,
+  pg_trigger, pg_constraint and indexes). No lock on a table of the feed. Only something that locks a whole CATALOG (vacuum full
+  pg_class) could block it. A feed reader, pg_dump, a truncate and an uncommitted migration of the feed cannot.
+- 6 runs of both files on erp_test beside three readers holding the feed open 2 s each, without a gap, and pg_dump in a loop: green 6 of 6;
+  12 more on a scratch database with an expiry loop added (in 6 of them the parts ahead were filled again each turn): green 12 of 12. The old files beside the first load: feed-roles and changes
+  red in 2 of 3 runs, 55P03. The new cases took 15 to 45 ms and 60 to 110 ms.
+- No test in packages or tools alters a feed table of a shared database (searched), so no neighbour makes a legitimate difference.
+- The self-check "waits for nobody" works: H1 (read opens feed.ticks) and H2 (read asks a part's size) both turn it red.
+
+#### Planted faults, part 1 (old = ad16bedf9, new = 918c65a97, side by side; each undone and compared with a catalog snapshot)
+| Fault | Where | Old red | New red |
+|---|---|---|---|
+| owner of part s12, ahead | erp_test | feed-read, feed-roles, expire-job, changes | feed-roles, changes |
+| the same | split, tenant_b | feed-roles, expire-job | feed-roles, changes |
+| owner of part s05, not ahead | erp_test; tenant_b; split main (*) | none | feed-roles, changes |
+| owner of tenant.change_log | erp_test | feed-read, feed-roles, changes | the same three |
+| owner of the function | erp_test; tenant_b | none | feed-roles, changes, definer |
+| function SECURITY INVOKER | erp_test | feed-read, feed-roles, expire-job, changes | feed-roles, changes, definer |
+| the same | tenant_b | feed-roles, expire-job | feed-roles, changes, definer |
+| function dropped | split main (*) | feed-read, feed-roles, expire-job, changes | feed-roles, changes, definer |
+| EXECUTE taken from erp_client | tenant_b | feed-roles, expire-job | feed-roles, changes, definer |
+| SELECT on a part to erp_client | erp_test | feed-roles | feed-roles, changes |
+| USAGE on feed taken from erp_client / erp_admin | erp_test | all five / feed-read, feed-roles | four (not expire-job) / also changes |
+| truncate trigger that raises | erp_test | feed-read, feed-roles, expire-job, changes | feed-roles, changes |
+| foreign key to a part | erp_test; tenant_b | four files; feed-roles, expire-job | feed-roles, changes, both |
+| part detached | erp_test | feed-read, feed-roles, changes | feed-roles, changes |
+| row security not forced on a part | erp_test | feed-roles | feed-roles, changes |
+| policy of a part open; extra open policy on the parent | erp_test | feed-roles, each | feed-roles, each |
+| insert rule that does nothing; 1 ms statement timeout for erp_client | erp_test | four; all five | the same, but not expire-job |
+| CHECK on s05 (G1) | erp_test; tenant_b | three files; feed-roles | **none** |
+| pg_relation_size closed (G2) | erp_test | four files | **none** |
+(*) a scratch database of mine as the main tenant database of the split; `erp_test_tenant` itself was not touched (one split database only).
+
+#### Findings, part 2 (all low)
+6. **64334cc4b does what it says:** three connections with a running query: old hook red ("Hook timed out in 10000ms"), new file done in 3.1 s. But no
+   test holds that part: connections ended one by one, not ended at all, or drops not waited for leave scratch.test.ts green.
+   Its two lists are held: without its own drops, without the sweep, or sweeping young databases, it is red.
+7. **scratch.test.ts makes its prefix at random in each run,** so what a killed run of it leaves is never swept (the sweep goes by prefix).
+8. **A file whose own `afterAll` fails leaves its copy for the sweep:** vitest skips the hooks after a failing one (seen: feed-roles and
+   change-feed-read, 4 of 4, when purgeTenant was refused). Two hours later the next run takes it. No repair needed.
+9. **casesEnded:** a body that never ends now costs one red case instead of all (seen: old 4 of 4 red, new 1). The price: a body that ends only AFTER
+   the 60 s hook limit is no longer waited for by later cases, which run beside it until it ends (small limits: old 2 red, new 4). The first case is
+   red in any event, so nothing is hidden. The file comment "nothing of a case is left when the next one starts" is not true for that case.
+   Both callers (reports, knowledge-playbooks) await it first in `afterEach` and take `it` only from cases.ts. The helper has no test.
+10. Statements of 24b0711fe: true to the code where I could check (3,614 + 3 cases: attack 5 is three, attack 9 two; the fixed prefix of
+   `createScratchPlatform`; the 5 s wait with drops going on: seen). "L2 stands" is out of date since 918c65a97.
+   The K1 reading and times under load I did not measure again.
+
+#### WHAT I RAN
+- Normal: feed-roles, changes, definer, scratch.test: 36 passed. Split: feed-roles, changes, definer: 31 passed. Reports and playbooks: 21 passed.
+- K1 configuration, one worker: changes, definer, reports, playbooks: 40 passed. 14 more runs of the five feed files, old and new: 106 passed each.
+- 30 faults, 3 runs without one and 6 repeats, with an untracked configuration without the global setup; 2 faults in feed-copy.ts, 6 in scratch.ts;
+  5 modes of a small file on cases.ts, old and new; a drop held up 11 s: the run ended, the drop went on, nothing was left.
+- tsc of packages/db and packages/server: exit 0. biome on the changed files: no error. NOT run: whole K1, self-test, `pnpm verify`.
+- **Both databases as before:** schema dumps of erp_test, erp_test_platform, erp_test_tenant, erp_test_tenant_b are identical before and after, and
+  so are my snapshots of owners, ACLs, functions, policies, triggers and settings. Undoing the grant on ticks_s0 left its ACL written out; I set it back to
+  NULL in `pg_class` after three more faults (USAGE for erp_client, trigger, foreign key). For the last two the extra line proves the catch
+  (72 against 71); for USAGE the clean erp_admin fault does. I also ran one `vacuum` of a part. The tests wrote their usual rows.
+- Restored and stopped: worktree clean, my databases dropped, no process left, nothing committed.
+
+#### WHAT I READ
+The three commits; feed-copy.ts, the two test files, cases.ts and its two callers' hooks; scratch.ts, scratch.test.ts; tools/db/lib.mjs; the review
+report, FINDINGS and kpi parts of 24b0711fe; the server log. Compared with ad16bedf9.
+
+#### Second look (918c65a97..4ac3c6f90): PASS, 3 low findings
+Runs of feed-roles and changes: normal 25 passed, split 25 passed. Biome on both files and tsc of `packages/db` clean.
+Each fault planted alone, in erp_test (normal) and in erp_test_tenant_b (split), same result in both:
+- CHECK on a part, closed built-in, slot default, column grant: red in both files (G1, G2 and the two misses are closed).
+- Grant given and taken back: green (the false red is gone). No fault: green.
+- My own: a rule on a part, a setting of a role in the database: red in both files.
+Two parts bound to each other's slot (scratch database as tenant B): `feedFacts` does not see it, the "16 protected parts" case of feed-roles is red.
+The read: with all 23 tables of the feed locked ACCESS EXCLUSIVE and lock_timeout 1 ms it answers the same lines; also beside a reader, and beside a reader with an ACCESS EXCLUSIVE lock waiting (13 to 17 ms). The comment's reason is right: writing out a policy or a check gives 55P03 there.
+False differences: 543 lines, equal in erp_test, both split tenant databases, the two erp_multi and the moved tenant database, and a fresh copy; the same as erp_client and as superuser. Constraint names come from the migrations; 62 built-ins are closed everywhere; no per-database setting exists.
+Findings (all low):
+1. `feed-copy.ts` comment, last sentence ("feed-roles.test.ts tries the policies themselves in the shared database") is not right for `ticks_read`. Set to `using (false)`: in erp_test feed-roles stays green and changes.test.ts goes red (5 cases); in erp_test_tenant_b both files stay green (25 passed). The insert policy is tried by feed-roles in tenant B too (3 red). Either correct the sentence or compare the text of the policies of feed.ticks in every tenant database, as the "16 protected parts" case does for the parts.
+2. A generated column on a feed table would stop the whole read: `pg_get_expr(adbin, 0)` raises 22023 "expression contains variables". None exists today. It fails loudly, but the message names no column. `case when a.attgenerated = '' then ... else 'generated' end` avoids it.
+3. A setting a developer puts on one database by hand (`alter database erp_test set ...`) is now red, since the copy has none. The line names it; acceptable, only to know.
+Unproven: a CHECK of the same name with another expression is seen by neither file (scratch database as tenant B: 25 passed); the comment admits the expression is not compared, but no other test in these two files does it. Usage on schema `tenant` taken from erp_client is not a line of `feedFacts`. Role-wide settings, damaged files and a full disk stay outside. Comment in cases.ts: right as it now stands.
+Restored: schema dumps and catalog snapshots (pg_class, pg_proc and column ACLs, policies, rules, defaults, settings) of all four databases identical before and after; scratch database dropped; worktree clean; nothing left running.
