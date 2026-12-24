@@ -2,7 +2,7 @@
 // against a database are create.slow.test.ts.
 import { Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import { main, parseCreateArgs } from './create.mjs';
+import { main, parseCreateArgs, skippedLine } from './create.mjs';
 
 const CREATE = ['--id', 'acme', '--kind', 'dedicated', '--region', 'eu', '--host', 'local'];
 const SECRET = 'hunter2secret';
@@ -153,6 +153,13 @@ describe('the command line', () => {
 });
 
 describe('the command without a database', () => {
+  it('says why an optional role was not made', () => {
+    expect(skippedLine('erp_backup', false)).toBe(
+      'role erp_backup was not made: this owner may not grant BYPASSRLS; the nightly copy needs it (docs/RUNBOOK.md)',
+    );
+    expect(skippedLine('erp_backup', true)).toBe('role erp_backup does not exist here');
+  });
+
   it('prints the usage and exits 1 without options', async () => {
     const ran = await cmd([]);
     expect(ran).toMatchObject({ code: 1, out: [] });

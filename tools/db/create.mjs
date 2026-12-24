@@ -140,12 +140,16 @@ const STAGE_LINES = {
   safe: () => 'roles checked',
 };
 
-const skippedLine = (role, local) =>
+/** The line of an optional role that was not made; `local`: the owner's server is this machine. */
+export const skippedLine = (role, local) =>
   local
     ? `role ${role} does not exist here`
     : `role ${role} was not made: this owner may not grant BYPASSRLS; the nightly copy needs it (docs/RUNBOOK.md)`;
 
-/** The host name a database made by hand was registered with, for a run that did not ask it. */
+/**
+ * The host name a database made by hand was registered with, for a run that did not ask it. The
+ * database is active by then, so a read that fails must not end the run: it answers ''.
+ */
 async function storedHostName(env, id) {
   const sql = connect(loadDbEnv('migrator', env).platformUrl);
   try {
@@ -154,8 +158,10 @@ async function storedHostName(env, id) {
       [id],
     );
     return row?.host ?? '';
+  } catch {
+    return '';
   } finally {
-    await sql.end({ timeout: 5 });
+    await sql.end({ timeout: 5 }).catch(() => {});
   }
 }
 

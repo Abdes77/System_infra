@@ -47,15 +47,28 @@ interface Ran {
   err: string[];
 }
 
-/** Runs the command in process; every text it wrote is searched for secrets. */
-async function cmd(argv: string[], env = s.env, stdin = ''): Promise<Ran> {
+/**
+ * Runs the command in process; every text it wrote is searched for secrets. `onLine` sees each line
+ * of standard output while the command runs.
+ */
+async function cmd(
+  argv: string[],
+  env = s.env,
+  stdin = '',
+  onLine: (line: string) => void = () => {},
+): Promise<Ran> {
   const out: string[] = [];
   const err: string[] = [];
   const code = await main(
     argv,
     {
       stdin: Readable.from([stdin]),
-      stdout: { write: (t: string) => void out.push(t.trimEnd()) },
+      stdout: {
+        write: (t: string) => {
+          out.push(t.trimEnd());
+          onLine(t.trimEnd());
+        },
+      },
       stderr: { write: (t: string) => void err.push(t.trimEnd()) },
     },
     env,
@@ -192,6 +205,33 @@ describe('the host postgres', { timeout: CASE_MS }, () => {
     expectCreated(resumed, id, 'postgres');
     expect(await s.row(id)).toMatchObject({ state: 'active' });
   });
+
+  it('reports a finished run as finished when the registry cannot be asked again', async () => {
+    const id = s.id();
+    const name = s.empty();
+    class Stop extends Error {}
+    const onStage = (stage: CreateStage) => {
+      if (stage === 'credentials') throw new Stop();
+    };
+    await expect(
+      s.create({ id, host: 'postgres', ownerUrl: superuserUrl(name) }, { onStage }),
+    ).rejects.toBeInstanceOf(Stop);
+
+    // From the last stage on, the platform database takes no new connection.
+    const connections = (allowed: boolean) =>
+      superuserSql(`alter database "${s.platform}" allow_connections ${allowed}`);
+    let ran: Ran;
+    try {
+      ran = await cmd(createArgs(id, 'postgres'), s.env, '', (line) => {
+        if (line.startsWith(`${id}: active in`)) connections(false);
+      });
+    } finally {
+      connections(true);
+    }
+    expect(ran).toMatchObject({ code: 0, err: [] });
+    expect(ran.out.slice(-2)).toEqual([NOT_YET(id), NO_PLACING]);
+    expect(await s.row(id)).toMatchObject({ state: 'active' });
+  });
 });
 
 describe('the host neon, against the stand-in', { timeout: CASE_MS }, () => {
@@ -260,6 +300,7 @@ describe('a standby', { timeout: CASE_MS }, () => {
       expect(ran.err[0]).not.toContain('hidden-SECRET');
     }
     expect(await s.row(id)).toBeUndefined();
+    expect(await multi.sql`select id from platform.databases where id = ${id}`).toHaveLength(0);
   });
 
   it('marks the platform database primary: warns before the first stage, then active', async () => {
