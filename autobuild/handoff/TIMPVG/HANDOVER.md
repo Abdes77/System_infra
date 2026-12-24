@@ -4,17 +4,15 @@ Branch `claude/final-build-timpvg`; push to no other. Spec `autobuild/SPEC.md`, 
 
 ## Where it stands
 
-- Steps 01 to 09, 05a and 08a (11 of 13): built, each reviewed by an agent that did not see the build, gate passed, pushed. S07 is 419019225, its review 3588b23be; S08 is e112fbc03, its review 6fa03c817; S08a is 983fe7d7d, its review 6007dd8d2; S09 is 39a1f182c, its review 4f41d90f3; nothing is unreviewed.
-- S07 changed `connectors/call.ts` (another chain's file) by the chain's ruling: only the swap to `cleanData` and the option `numbers`, no catch. The chain has it read on a stronger model
-  (`git diff 06cb95d67 3588b23be`). For its owner: TIMPVG-F1 to F3 in `autobuild/FINDINGS.md`.
-- Merged on 24 December: TIMPV1 8858454a1 (`f90d80f1b`), then main 42dad6d6b, which holds TIMPV1 (pull request 154). After it: typecheck, lint, check 0; 4,116 tests of
-  connectors, intake, contract, config and i18n pass; K1 with `--gate` 0 leaks, 3,490 cases.
+- Steps 01 to 09, 05a, 08a and 10a (12 of 15): built, each reviewed by an agent that did not see the build, gate passed, pushed. The last four: S08 e112fbc03 / review 6fa03c817, S08a 983fe7d7d / 6007dd8d2, S09 39a1f182c / 4f41d90f3, S10a 126806750 / eef7fe02c.
+- S07, S08a and S10a changed `connectors/call.ts` (another chain's file) by the chain's ruling; S10a is with the chain for a second reading of it on the stronger model (base 7348dc482). For its owner: TIMPVG-F1 to F3 in `autobuild/FINDINGS.md`.
+- Merged on 24 December: main 72a6fb265 (749d49d43, has pull request 210), before S10b.
 
 ## Next, in order
 
-1. TIMPVGS10 (acceptance, live test file): its full run also covers two repairs the review of S09 made after the green run. Before it prune erp_test and `vacuum analyze`. KINB9 red: note the line; line 166 is
-   a missing answer, not time (TIMPVG-F4). The chain has S08a and S09 read on the stronger model meanwhile; what that asks for comes between two steps.
-2. TIMPVGS11 (documents).
+1. TIMPVGS10b: reading faults S1 S2 S3 S6, catalog texts, NOTICES.md; the list is `git show 80fe906a5:autobuild/handoff/reviews/timpvg-fable-s09.md` (branch of chain D). Then what the second reading of call.ts asks for.
+2. TIMPVGS10 (acceptance): its files exist, its first full run was red. The new run covers 10a and 10b. Before it prune, `vacuum analyze`, restart the database. Red ONLY by time in KINB9 (line 215) or T10B case 3, each green alone three times:
+   it counts by the chain's rule, with exit 1 and the cases named in the pull request. Any other red does not. Then TIMPVGS11 (documents).
 3. Closing: archive to `autobuild/archive/TIMPVG/`, last checks, "ready" to the chain.
 
 ## Rulings not yet built (chain session)
@@ -22,7 +20,7 @@ Branch `claude/final-build-timpvg`; push to no other. Spec `autobuild/SPEC.md`, 
 - "intake.google_sheets and intake.google_contacts are granted to no workspace before TIMPVH is in main": in HUMAN_TODO `12.TIMPVG-1` and DECISIONS (S05a), and once more in the Deploy line of "ready".
 - TIMPV1 is in main. Main is merged again only when the chain asks, between two steps.
 - "ready" goes to the chain with a Deploy line; then no merge and no push until it writes "at the head, merge main". No pull request by the track, no hosted migration, no key, no live call.
-- Screens owed go into the report of S11 (`## Screens owed`), no rows in `autobuild/UI_DEFERRED.md`.
+- Screens: TIMPVW builds them (order 79). S11 names the keys and `NOTICES.md`; no rows in `autobuild/UI_DEFERRED.md`.
 
 ## Rules for the merge
 
@@ -44,7 +42,8 @@ TIMPV1's repair of TIMPVM-F1 in `runRead` (a page with only deleted ids is no em
 ## Not verified
 
 - Nothing was ever checked against Google: every fact is from the notes of part 40, the types of the npm packages or memory (list "Not confirmed" in the head of google.ts, report of S01).
-- The last green full `pnpm verify` is S09's (24 December, main 42dad6d6b, 3,691 s: 89,622 passed, 0 failed), made BEFORE the two repairs of its review. Six runs before it were red, see the reports of S06 to S08.
+- The last green full `pnpm verify` is S09's (24 December, main 42dad6d6b, 3,691 s: 89,622 passed), made BEFORE the two repairs of its review. S10's first run (4,234 s) was red in three timing tests outside the track:
+  KINB9 line 215 and T10B case 3 (both green alone 3 of 3), intake/decide/speed.test.ts (alone red 2 of 3; pull request 210 repairs it).
 
 ## Traps
 

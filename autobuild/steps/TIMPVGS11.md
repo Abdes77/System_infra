@@ -33,6 +33,7 @@ Everything else.
 
 ## Interfaces
 
+- **ARCHITECTURE**, the list of what the index of `@erp/egress` exports: after `redactSecrets` add `replacer` (one search built once, for many texts). It is missing since TIMPVGS10a.
 - **ARCHITECTURE** `## Reading from Google (track TIMPVG)`: the two connectors and sources, one Google app with one scope per connection, how a sheet is
   read (the tab found by its id, one call for cells and formats, header and last-row hash, no text of the customer's in a cursor, never past the grid), how contacts are read (page token, mark and its version, 7
   days), what a cell looks like, what is left out, what each code means to a person, the known limits
