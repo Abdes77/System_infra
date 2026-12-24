@@ -8,6 +8,7 @@ import './whatsapp-cloud.ts';
 import './meta-messaging.ts';
 import './google-calendar.ts';
 import './microsoft-calendar.ts';
+import './pipedrive.ts';
 
 export {
   type ConnectionView,

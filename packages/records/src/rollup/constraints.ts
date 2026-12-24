@@ -13,6 +13,7 @@ import {
   type RecordRow,
   type RecordTypeDef,
   type Scope,
+  SYSTEM_FIELDS,
 } from '../contract.ts';
 import { type Bound, checkExpr, type Plan, type TypeOf } from '../expr/check.ts';
 import { equal, fieldValue, order, typeOfRecord } from '../expr/evaluate.ts';
@@ -32,6 +33,24 @@ export function fieldTypeIn(type: RecordTypeDef): TypeOfField {
       throw e;
     }
   };
+}
+
+/**
+ * Whether a field may be in stored totals: a system field, or a field of the type that is not
+ * `computed`. A stored computed value can change with no new version and no change-log row
+ * (`writeComputed`), so upkeep could not see it.
+ */
+export function mayBeStored(type: RecordTypeDef, ref: string): boolean {
+  return (
+    Object.hasOwn(SYSTEM_FIELDS, ref) ||
+    type.fields.some((f) => f.id === ref && f.computed === undefined)
+  );
+}
+
+/** `fieldTypeIn` over the fields that may be in stored totals; undefined for every other ref. */
+export function storedTypeIn(type: RecordTypeDef): TypeOfField {
+  const typeOf = fieldTypeIn(type);
+  return (ref) => (mayBeStored(type, ref) ? typeOf(ref) : undefined);
 }
 
 /** Classes on which `lt`, `lte`, `gt`, `gte` reduce to a range. */

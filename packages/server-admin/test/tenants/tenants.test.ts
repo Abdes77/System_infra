@@ -214,6 +214,36 @@ describe('tenants', () => {
     expect(unknown.status).toBe(404);
   });
 
+  it('sets closed_at when the tenant becomes closed and keeps it when it already is (T11FS06)', async () => {
+    const made = (await create(owner, input())).data as Summary;
+    const closedAt = async (): Promise<string | null> =>
+      (
+        await withConn('migrator', 'platform', (c) =>
+          c.query<{ closed_at: string | null }>(
+            'select closed_at::text as closed_at from platform.tenants where id = $1',
+            [made.id],
+          ),
+        )
+      )[0]?.closed_at ?? null;
+    expect(await closedAt()).toBeNull();
+    expect((await app.call('tenants.close', { tenantId: made.id }, owner.cookie)).status).toBe(200);
+    const first = await closedAt();
+    expect(first).not.toBeNull();
+    expect((await app.call('tenants.close', { tenantId: made.id }, owner.cookie)).status).toBe(200);
+    expect(await closedAt()).toBe(first);
+    // Reopened (planted: there is no reopen procedure) with its old time, then closed again.
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update platform.tenants set status = 'active', closed_at = now() - interval '40 days'
+          where id = $1`,
+        [made.id],
+      ),
+    );
+    expect((await app.call('tenants.close', { tenantId: made.id }, owner.cookie)).status).toBe(200);
+    const again = await closedAt();
+    expect(Date.parse(again as string)).toBeGreaterThanOrEqual(Date.parse(first as string));
+  });
+
   it('lets support read but not create or close', async () => {
     const made = (await create(owner, input())).data as Summary;
     expect((await app.call('tenants.list', {}, support.cookie)).status).toBe(200);

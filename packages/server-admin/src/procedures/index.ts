@@ -28,6 +28,16 @@ import {
 import { tenantsDelete } from './delete.ts';
 import { designPlatformGet, designPlatformSet } from './design.ts';
 import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from './email.ts';
+import {
+  experimentsCreate,
+  experimentsEvents,
+  experimentsGet,
+  experimentsList,
+  experimentsSetShares,
+  experimentsStart,
+  experimentsStop,
+  experimentsSwitch,
+} from './experiments.ts';
 import { tenantsExport } from './export.ts';
 import {
   alertsAcknowledge,
@@ -38,6 +48,17 @@ import {
   isolationRun,
 } from './fleet.ts';
 import { jobsDiscard, jobsFailures, jobsOverview, jobsRetry } from './jobs.ts';
+import {
+  lifecycleArchiveLink,
+  lifecycleArchiveRuns,
+  lifecycleArchives,
+  lifecycleCancel,
+  lifecycleCertificate,
+  lifecycleExportLink,
+  lifecycleOperations,
+  lifecycleRetention,
+  lifecycleSetRetention,
+} from './lifecycle.ts';
 import { limitsReport } from './limits.ts';
 import {
   overridesGet,
@@ -103,6 +124,12 @@ import {
   tenantRestoreStart,
 } from './tenant-restore.ts';
 import { tenantsClose, tenantsCreate, tenantsGet, tenantsList, tenantsPlans } from './tenants.ts';
+import {
+  totalsRollupsCreate,
+  totalsRollupsRebuild,
+  totalsRollupsSetEnabled,
+  totalsRollupsTenant,
+} from './totals-rollups.ts';
 import { trialsExtend, trialsOffersEnd, trialsOffersList, trialsOffersSave } from './trials.ts';
 import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
 import { usageDaily } from './usage.ts';
@@ -180,6 +207,12 @@ export const implemented: Tree = {
   usage: { daily: usageDaily },
   limits: { report: limitsReport },
   recordStorage: { tenant: recordStorageTenant },
+  totalsRollups: {
+    tenant: totalsRollupsTenant,
+    create: totalsRollupsCreate,
+    rebuild: totalsRollupsRebuild,
+    setEnabled: totalsRollupsSetEnabled,
+  },
   emailOps: {
     domains: emailOpsDomains,
     paused: emailOpsPaused,
@@ -227,6 +260,17 @@ export const implemented: Tree = {
   alerts: { list: alertsList, acknowledge: alertsAcknowledge },
   isolation: { checks: isolationChecks, run: isolationRun },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
+  lifecycle: {
+    retention: lifecycleRetention,
+    setRetention: lifecycleSetRetention,
+    exportLink: lifecycleExportLink,
+    operations: lifecycleOperations,
+    cancel: lifecycleCancel,
+    certificate: lifecycleCertificate,
+    archives: lifecycleArchives,
+    archiveLink: lifecycleArchiveLink,
+    archiveRuns: lifecycleArchiveRuns,
+  },
   rollouts: {
     create: rolloutsCreate,
     list: rolloutsList,
@@ -244,6 +288,16 @@ export const implemented: Tree = {
     get: changeSetsGet,
     preview: changeSetsPreview,
     apply: changeSetsApply,
+  },
+  experiments: {
+    list: experimentsList,
+    get: experimentsGet,
+    events: experimentsEvents,
+    create: experimentsCreate,
+    start: experimentsStart,
+    setShares: experimentsSetShares,
+    stop: experimentsStop,
+    switch: experimentsSwitch,
   },
 };
 

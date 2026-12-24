@@ -507,6 +507,7 @@ describe('the runner', () => {
     expect(fleet.errors).toEqual([]);
     expect(Object.keys(fleet.parts).sort()).toEqual([
       'credits',
+      'experiments',
       'health',
       'isolation',
       'rules',

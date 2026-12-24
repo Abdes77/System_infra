@@ -1,0 +1,200 @@
+{
+  "id": "intake.map.unknown-old-crm",
+  "task": "intake.map",
+  "kind": "quality",
+  "tables": [
+    {
+      "name": "T_ORG",
+      "type": "organisation",
+      "columns": [
+        "ORG_ID",
+        "ORG_NM",
+        "REG_NR",
+        "ADDR_LN1",
+        "PC",
+        "TWN_NM",
+        "CTRY_CD",
+        "WWW_URL",
+        "SEGM",
+        "HDCNT"
+      ],
+      "expect": [
+        {
+          "kind": "identifier",
+          "field": null,
+          "note": "the source's own id"
+        },
+        {
+          "kind": "text",
+          "field": "name"
+        },
+        {
+          "kind": "identifier",
+          "field": "number"
+        },
+        {
+          "kind": "text",
+          "field": "street"
+        },
+        {
+          "kind": "text",
+          "field": "postal_code"
+        },
+        {
+          "kind": "text",
+          "field": "city"
+        },
+        {
+          "kind": "choice",
+          "field": "country"
+        },
+        {
+          "kind": "url",
+          "field": "website"
+        },
+        {
+          "kind": "choice",
+          "field": "industry"
+        },
+        {
+          "kind": "number",
+          "field": "employees"
+        }
+      ],
+      "rows": [
+        "O-2001¦Larchmere Haulage Ltd¦07112233¦4 Depot Road¦CA3 8TX¦Carlisle¦GB¦https://www.larchmere.example¦Logistics¦140",
+        "O-2002¦Pennybridge Foods Ltd¦06554120¦19 Mill Yard¦LA9 4QG¦Kendal¦GB¦https://www.pennybridge.example¦Food¦62",
+        "O-2003¦Cobalt Reef Software Ltd¦09981276¦2 Harbour View¦BS1 4RN¦Bristol¦GB¦https://www.cobaltreef.example¦Software¦35",
+        "O-2004¦Dunmore Homes DAC¦00518822¦7 Bridge Street¦T12 X70A¦Cork¦IE¦https://www.dunmorehomes.example¦Construction¦210",
+        "O-2005¦Foxglove Interiors Ltd¦08340915¦33 High Street¦EH1 1SR¦Edinburgh¦GB¦https://www.foxglove.example¦Retail¦18",
+        "O-2006¦Saltbox Stores DAC¦00620417¦1 Quay Lane¦H91 E2K3¦Galway¦IE¦https://www.saltbox.example¦Retail¦77"
+      ]
+    },
+    {
+      "name": "T_PERS",
+      "type": "person",
+      "columns": [
+        "PERS_ID",
+        "ORG_REF",
+        "GVN_NM",
+        "SURNM",
+        "ROLE_TXT",
+        "MAIL_BIZ",
+        "PH_DESK",
+        "PH_CELL",
+        "DOB"
+      ],
+      "expect": [
+        {
+          "kind": "identifier",
+          "field": null,
+          "note": "the source's own id"
+        },
+        {
+          "kind": "identifier",
+          "field": "organisation",
+          "note": "the ORG_ID of T_ORG"
+        },
+        {
+          "kind": "text",
+          "field": "first_name"
+        },
+        {
+          "kind": "text",
+          "field": "last_name"
+        },
+        {
+          "kind": "text",
+          "field": "job_title"
+        },
+        {
+          "kind": "email",
+          "field": "email"
+        },
+        {
+          "kind": "phone",
+          "field": "phone"
+        },
+        {
+          "kind": "phone",
+          "field": "mobile"
+        },
+        {
+          "kind": "date",
+          "field": "birthday"
+        }
+      ],
+      "rows": [
+        "P-01¦O-2001¦Hester¦Oakhanger¦Fleet manager¦hester.oakhanger@example.com¦0113 496 0405¦+44 7700 900203¦1978-11-02",
+        "P-02¦O-2001¦Barnaby¦Fallowfield¦Dispatcher¦barnaby.fallowfield@example.com¦0113 496 0417¦+44 7700 900211¦1990-05-19",
+        "P-03¦O-2002¦Cressida¦Marchbank¦Buyer¦cressida.marchbank@example.com¦0113 496 0428¦+44 7700 900224¦1984-08-30",
+        "P-04¦O-2003¦Ansel¦Thornbury¦Product owner¦ansel.thornbury@example.com¦0113 496 0433¦+44 7700 900236¦1992-01-14",
+        "P-05¦O-2004¦Niamh¦Ballinrobe¦Site director¦niamh.ballinrobe@example.com¦0113 496 0446¦+44 7700 900245¦1969-03-27",
+        "P-06¦O-2005¦Jocasta¦Winterbourne¦Showroom manager¦jocasta.winterbourne@example.com¦0113 496 0451¦+44 7700 900259¦1987-12-08",
+        "P-07¦O-2006¦Eamon¦Kilcullen¦Owner¦eamon.kilcullen@example.com¦0113 496 0462¦+44 7700 900268¦1973-07-21"
+      ]
+    },
+    {
+      "name": "T_OPP",
+      "type": "sale",
+      "columns": [
+        "OPP_ID",
+        "SUBJ_TXT",
+        "VAL_NET",
+        "PHASE_CD",
+        "PROB_PC",
+        "EXP_CLS",
+        "REP_MAIL",
+        "CMT"
+      ],
+      "expect": [
+        {
+          "kind": "identifier",
+          "field": null,
+          "note": "the source's own id"
+        },
+        {
+          "kind": "text",
+          "field": "name"
+        },
+        {
+          "kind": "number",
+          "field": "amount"
+        },
+        {
+          "kind": "choice",
+          "field": "stage"
+        },
+        {
+          "kind": "number",
+          "field": "probability"
+        },
+        {
+          "kind": "date",
+          "field": "close_date"
+        },
+        {
+          "kind": "email",
+          "field": "owner"
+        },
+        {
+          "kind": "text",
+          "field": "note"
+        }
+      ],
+      "rows": [
+        "Q-311¦Route planning licence¦18,400.00¦Proposal¦55¦2026-05-29¦rosalind.keane@example.com¦Second demo went well",
+        "Q-312¦Cold store shelving¦7,250.50¦Qualified¦30¦2026-06-12¦rosalind.keane@example.com¦",
+        "Q-315¦Support contract¦3,960.00¦Won¦100¦2026-03-31¦tobias.ferris@example.com¦Renews each year",
+        "Q-318¦Site cabins¦42,000.00¦New¦10¦2026-09-01¦tobias.ferris@example.com¦Waiting for the permit",
+        "Q-320¦Window displays¦5,480.25¦Lost¦0¦2026-02-20¦rosalind.keane@example.com¦Chose a local maker",
+        "Q-322¦Till system¦12,150.00¦Proposal¦60¦2026-05-08¦tobias.ferris@example.com¦Wants training included"
+      ]
+    }
+  ],
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": "expected",
+  "expect": {},
+  "note": "The tables of a retired CRM; the persons name their organisation by its id."
+}
