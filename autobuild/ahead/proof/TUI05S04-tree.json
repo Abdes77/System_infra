@@ -1,0 +1,10 @@
+{
+ "packages/ui/package.json": "0b7bf9b4fb4e43adf66381404a05d7878937d70d5bb98f6a782fbccad9c72fa0",
+ "packages/ui/src/formula-editor/FormulaEditor.tsx": "bc46eec6e574ccda272736b440e5aec80ccc4879b7d76521c0c69a0da6952134",
+ "packages/ui/src/formula-editor/index.ts": "ac617cb6640c7715fd29153f840787039e453a1212d754cac0f503b41e6a0108",
+ "packages/ui/src/formula-editor/suggest.ts": "82edd3961c9b8a5cf0258b509dc9cf87cc7eab9617dab1a11005fe9b7e07c195",
+ "packages/ui/src/formula-editor/types.ts": "3a7db8265af965f2fd864836b34130efea859414fce9f360238e4e3b23028ea6",
+ "packages/ui/test/formula-editor/formula-editor.test.tsx": "6305752f126e222f03a0772a9c2e0de73d2b86d59fa28effecb8f16c42790a2c",
+ "packages/ui/test/formula-editor/names.ts": "9e1900658732643a1163066015a442209d134148ef2764828ce2a584b7fe3200",
+ "packages/ui/test/formula-editor/suggest.test.ts": "2857835d53a8cfc1fd1a96d3a2c07eb79193995e7596e202e2ad722bcc18dcd9"
+}

@@ -1,0 +1,633 @@
+diff --git a/apps/client/test/board-computed-link.test.tsx b/apps/client/test/board-computed-link.test.tsx
+index 4505089a6..55e770f1b 100644
+--- a/apps/client/test/board-computed-link.test.tsx
++++ b/apps/client/test/board-computed-link.test.tsx
+@@ -1,12 +1,14 @@
+ // A board of calculated values under the real runtime and the real oRPC client of `src/api.ts`;
+ // only the link is a fake, so a call the client would not send is seen. The sum is of a field
+-// that is being calculated: the columns say so, ask again, and then show the sums.
++// that is being calculated: the columns say so, ask again, and then show the sums. And a card that
++// is moved shows the value computed after the move, or its old one when the move is refused.
+ import { readFileSync } from 'node:fs';
+ import {
+   BlockBoundary,
+   BlockRuntimeContext,
+   createRegistry,
+   registerStandardBlocks,
++  useAction,
+   useBlockRuntime,
+ } from '@erp/blocks';
+ import { I18nextProvider, initI18n } from '@erp/i18n';
+@@ -57,7 +59,10 @@ const type = {
+       type: 'choice',
+       name: { en: 'Status' },
+       order: 2,
+-      options: [{ id: 'open', label: { en: 'Open' } }],
++      options: [
++        { id: 'open', label: { en: 'Open' } },
++        { id: 'closed', label: { en: 'Closed' } },
++      ],
+     },
+     {
+       id: AGE,
+@@ -104,8 +109,40 @@ afterEach(async () => {
+   await unmount?.();
+   unmount = undefined;
+   vi.useRealTimers();
++  fake.calls.length = 0;
+ });
+ 
++const ME = {
++  user: { id: 'u1', email: 'a@b.c', name: 'A' },
++  tenant: { id: 't1', name: 'T', subdomain: 't' },
++  roles: [],
++  grants: {},
++  features: ['core'],
++  permissionsVersion: 1,
++  configVersion: 1,
++  billingAlert: null,
++  locked: false,
++  support: null,
++};
++const PLANS = {
++  types: {
++    [TYPE]: {
++      computed: { [AGE]: { plan: {}, mode: 'read' }, [COST]: { plan: {}, mode: 'job' } },
++      defaults: {},
++      showWhen: {},
++      rules: [],
++    },
++  },
++};
++
++/** The move of a card, as the board's drop makes it. */
++let move: (() => Promise<unknown>) | undefined;
++function Mover() {
++  const { updateRecord } = useAction();
++  move = () => updateRecord(TYPE, ID, 1, { [STATUS]: 'closed' });
++  return null;
++}
++
+ function WithScope({ children }: { children: React.ReactNode }) {
+   const runtime = useBlockRuntime();
+   const scope = {
+@@ -123,37 +160,58 @@ function WithScope({ children }: { children: React.ReactNode }) {
+ 
+ const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+ 
++async function showBoard(): Promise<HTMLElement> {
++  const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as unknown;
++  const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
++  vi.useFakeTimers();
++  const registry = createRegistry();
++  registerStandardBlocks(registry);
++  await registry.get('board')?.component();
++  const host = document.createElement('div');
++  document.body.append(host);
++  const root = createRoot(host);
++  unmount = async () => {
++    await act(async () => root.unmount());
++    host.remove();
++  };
++  const node = {
++    id: ID,
++    type: 'board',
++    v: 1,
++    settings: {
++      typeId: TYPE,
++      columnFieldId: STATUS,
++      titleFieldId: TITLE,
++      cardFieldIds: [AGE],
++      sumFieldId: COST,
++      pageSize: 10,
++    },
++  };
++  await act(async () => {
++    root.render(
++      <I18nextProvider i18n={i18n}>
++        <RuntimeDataProvider api={api} queryClient={createRuntimeQueryClient()} fallback={null}>
++          <WithScope>
++            <BlockBoundary registry={registry} node={node as never} emit={() => {}} />
++            <Mover />
++          </WithScope>
++        </RuntimeDataProvider>
++      </I18nextProvider>,
++    );
++  });
++  for (let i = 0; i < 10; i++) await tick(1);
++  return host;
++}
++
+ describe('a board of calculated values over the oRPC client', () => {
+   it('shows computed cards and waits for a sum of a field that is being calculated', async () => {
+-    const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as unknown;
+-    const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
+     let ready = false;
+     fake.answer = (path) => {
+       switch (path) {
+         case 'me.get':
+-          return {
+-            user: { id: 'u1', email: 'a@b.c', name: 'A' },
+-            tenant: { id: 't1', name: 'T', subdomain: 't' },
+-            roles: [],
+-            grants: {},
+-            features: ['core'],
+-            permissionsVersion: 1,
+-            configVersion: 1,
+-            billingAlert: null,
+-            locked: false,
+-            support: null,
+-          };
++          return ME;
+         case 'formulas.plans':
+-          return {
+-            types: {
+-              [TYPE]: {
+-                computed: { [AGE]: { plan: {}, mode: 'read' }, [COST]: { plan: {}, mode: 'job' } },
+-                defaults: {},
+-                showWhen: {},
+-                rules: [],
+-              },
+-            },
+-          };
++          return PLANS;
+         case 'records.list':
+           return { rows: [row], nextCursor: null };
+         case 'records.computed':
+@@ -172,42 +230,7 @@ describe('a board of calculated values over the oRPC client', () => {
+           throw new ORPCError('NOT_FOUND');
+       }
+     };
+-    vi.useFakeTimers();
+-    const registry = createRegistry();
+-    registerStandardBlocks(registry);
+-    await registry.get('board')?.component();
+-    const host = document.createElement('div');
+-    document.body.append(host);
+-    const root = createRoot(host);
+-    unmount = async () => {
+-      await act(async () => root.unmount());
+-      host.remove();
+-    };
+-    const node = {
+-      id: ID,
+-      type: 'board',
+-      v: 1,
+-      settings: {
+-        typeId: TYPE,
+-        columnFieldId: STATUS,
+-        titleFieldId: TITLE,
+-        cardFieldIds: [AGE],
+-        sumFieldId: COST,
+-        pageSize: 10,
+-      },
+-    };
+-    await act(async () => {
+-      root.render(
+-        <I18nextProvider i18n={i18n}>
+-          <RuntimeDataProvider api={api} queryClient={createRuntimeQueryClient()} fallback={null}>
+-            <WithScope>
+-              <BlockBoundary registry={registry} node={node as never} emit={() => {}} />
+-            </WithScope>
+-          </RuntimeDataProvider>
+-        </I18nextProvider>,
+-      );
+-    });
+-    for (let i = 0; i < 10; i++) await tick(1);
++    const host = await showBoard();
+     const total = () => host.querySelector('[data-slot="board-column-total"]')?.textContent;
+     expect(total()).toBe('Being calculated');
+     expect(host.querySelector(`[data-field-id="${AGE}"]`)?.textContent).toBe(
+@@ -218,7 +241,9 @@ describe('a board of calculated values over the oRPC client', () => {
+       ids: [ID],
+     });
+     const asked = () => fake.calls.filter((c) => c.path === 'records.totals').length;
++    // Two columns, one read.
+     const before = asked();
++    expect(before).toBe(1);
+ 
+     ready = true;
+     await tick(5_000);
+@@ -226,4 +251,64 @@ describe('a board of calculated values over the oRPC client', () => {
+     expect(asked()).toBe(before + 1);
+     expect(total()).toBe('€43.00');
+   });
++
++  it('shows a moved card with the value computed after the move, a refused one as before', async () => {
++    let held = row;
++    let refuse = true;
++    fake.answer = (path) => {
++      switch (path) {
++        case 'me.get':
++          return ME;
++        case 'formulas.plans':
++          return PLANS;
++        case 'records.list':
++          return { rows: [held], nextCursor: null };
++        case 'records.computed':
++          return { [ID]: { [AGE]: { value: held.version === 1 ? 42 : 7, partial: false } } };
++        case 'records.totals':
++          return {
++            groups: [
++              {
++                key: held.version === 1 ? 'open' : 'closed',
++                values: [[{ currency: 'EUR', amount: 4300 }]],
++              },
++            ],
++            truncated: false,
++          };
++        case 'records.update':
++          if (refuse) throw new ORPCError('FORBIDDEN');
++          held = { ...row, version: 2, values: { ...row.values, [STATUS]: 'closed' } };
++          return held;
++        default:
++          throw new ORPCError('NOT_FOUND');
++      }
++    };
++    const host = await showBoard();
++    const column = (id: string) => host.querySelector(`[data-column-id="${id}"]`);
++    const shown = (id: string) => [
++      column(id)?.querySelector(`[data-field-id="${AGE}"]`)?.textContent,
++      column(id)?.querySelector('[data-slot="board-column-total"]')?.textContent,
++    ];
++    const settle = async () => {
++      for (let i = 0; i < 10; i++) await tick(1);
++    };
++    expect([shown('open'), shown('closed')]).toEqual([
++      ['Age42', '€43.00'],
++      [undefined, '—'],
++    ]);
++    const refused = await act(async () => move?.().catch((e: { code: string }) => e.code));
++    await settle();
++    expect(refused).toBe('FORBIDDEN');
++    expect([shown('open'), shown('closed')]).toEqual([
++      ['Age42', '€43.00'],
++      [undefined, '—'],
++    ]);
++    refuse = false;
++    await act(async () => void (await move?.()));
++    await settle();
++    expect([shown('open'), shown('closed')]).toEqual([
++      [undefined, '—'],
++      ['Age7', '€43.00'],
++    ]);
++  });
+ });
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index bccd0e158..71cd55680 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -9702,3 +9702,6 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - TUI05S07b: a card leaves a field out only when its shown value is empty and there is nothing to say about it: a mark (partial, being calculated, error) or a value still loading keeps it, so that no note explains a mark that is not there. The drag's announcements and move messages name a card by the shown title.
+ - TUI05S07b: while a sum is "being calculated" every column header says so and the first one asks again every 5 seconds; a board has no sort or filter of the person's, so "being calculated" has no button to take one away.
+ - TUI05S07b: the link test of the board stands in `apps/client/test/board-computed-link.test.tsx` (outside "Owns", as S07's): `packages/blocks` may import neither `apps/client/src/api.ts` nor the runtime.
++- TUI05S07b review: each column's header reads the board's totals itself (`ColumnSum`, one request for all) in place of `WithSums` above the board: with a calculated sum field the plans say only after the first render that there is a sum, and the board was then built anew, which lost the focus, a drag and a message.
++- TUI05S07b review: "being calculated" (`Filling`, so the list too) asks nothing while the browser tab is in the background.
++- TUI05S07b review: `useRowComputed` forgets the values of a row that is no longer shown, so after a change of the person's rights no calculated value from before comes back while, or when, the new read fails.
+diff --git a/packages/blocks/src/blocks/board/Component.tsx b/packages/blocks/src/blocks/board/Component.tsx
+index b6921d448..53b8d2383 100644
+--- a/packages/blocks/src/blocks/board/Component.tsx
++++ b/packages/blocks/src/blocks/board/Component.tsx
+@@ -22,7 +22,7 @@ import type { ScopeValue } from '@erp/records/expr';
+ import type { RecordRow, FieldValue as StoredValue } from '@erp/records/model';
+ import { Button, cn } from '@erp/ui';
+ import { type KeyboardEvent, useCallback, useId, useMemo, useState } from 'react';
+-import type { BlockProps } from '../../contract.ts';
++import type { BlockProps, TotalsQuery } from '../../contract.ts';
+ import {
+   type ComputedModes,
+   ComputedNotes,
+@@ -37,7 +37,6 @@ import {
+ import {
+   type BlockDataError,
+   type MeasureMoney,
+-  type TypePlans,
+   useAction,
+   useFormulaPlans,
+   usePageScope,
+@@ -88,50 +87,16 @@ export default function BoardBlock(props: BlockProps<BoardSettings>) {
+       </section>
+     );
+   }
+-  return <BoardView {...props} type={type} column={column} />;
++  return <Board {...props} type={type} column={column} />;
+ }
+ 
+ type ViewProps = BlockProps<BoardSettings> & { type: ResolvedRecordType; column: ResolvedField };
+ 
+-/** The sums per column, or why there are none yet. */
+-type Sums = ReadonlyMap<string, string> | 'pending' | { retry(): void } | undefined;
+-
+-function BoardView(props: ViewProps) {
+-  const { type, settings } = props;
+-  const { scope } = usePageScope();
+-  const plans = useFormulaPlans(type.id);
+-  const query = totalsOf(type, settings, scope, modesOf(plans));
+-  // `useTotals` is a hook: it is called in a component that exists only when the board sums.
+-  return query ? (
+-    <WithSums {...props} plans={plans} query={query} />
+-  ) : (
+-    <Board {...props} plans={plans} sums={undefined} />
+-  );
+-}
+-
+-type PlansProps = ViewProps & { plans: TypePlans | null };
+-
+-function WithSums(props: PlansProps & { query: NonNullable<ReturnType<typeof totalsOf>> }) {
+-  const { i18n } = useTranslation();
+-  const totals = useTotals(props.query);
+-  const filling = useFilling(totals, JSON.stringify(props.query));
+-  const sums = useMemo(() => {
+-    const out = new Map<string, string>();
+-    for (const g of totals.groups) {
+-      const v = g.values[0];
+-      const money = Array.isArray(v) ? (v as MeasureMoney[]) : [];
+-      out.set(typeof g.key === 'string' ? g.key : NO_VALUE, formatSum(money, i18n.language));
+-    }
+-    return out;
+-  }, [totals.groups, i18n.language]);
+-  const shownSums = totals.status === 'success' ? sums : 'pending';
+-  return <Board {...props} sums={filling ? { retry: () => totals.refetch?.() } : shownSums} />;
+-}
+-
+-function Board({ id, settings, emit, type, column, plans, sums }: PlansProps & { sums: Sums }) {
++function Board({ id, settings, emit, type, column }: ViewProps) {
+   const { t, i18n } = useTranslation('records');
+   const lang = i18n.language;
+   const { scope } = usePageScope();
++  const plans = useFormulaPlans(type.id);
+   const { updateRecord } = useAction();
+   const filter = bindScope(settings.filter, scope);
+   const records = useRecords({
+@@ -149,6 +114,7 @@ function Board({ id, settings, emit, type, column, plans, sums }: PlansProps & {
+   const shown = useMemo(() => cardFields(type, settings), [type, settings]);
+   const modes = useMemo(() => modesOf(plans), [plans]);
+   const money = sumField(type, settings, modes);
++  const sums = totalsOf(type, settings, scope, modes);
+   const rowIds = records.rows.map((r) => r.id);
+   const fieldIds = [...(titleField ? [titleField.id] : []), ...shown.map((f) => f.id)];
+   const computed = useRowComputed(type.id, rowIds, fieldIds, plans);
+@@ -267,7 +233,7 @@ function Board({ id, settings, emit, type, column, plans, sums }: PlansProps & {
+               column={col}
+               label={optionLabel(col.id)}
+               droppable={canMove && col.id !== NO_VALUE}
+-              sum={money ? columnSum(sums, col.id, at, lang) : undefined}
++              sum={sums ? <ColumnSum query={sums} columnId={col.id} first={at === 0} /> : undefined}
+               sumLabel={money ? pickText(money.name ?? {}, lang) || money.id : ''}
+             >
+               {col.rows.map((row) => (
+@@ -317,19 +283,37 @@ function shownValue(
+   return entry ? (entry.value ?? undefined) : row.values[fieldId];
+ }
+ 
+-/** The sum in the header of the column at `at`. */
+-function columnSum(sums: Sums, columnId: string, at: number, lang: string): React.ReactNode {
+-  if (sums === 'pending') return '…';
+-  if (sums && 'retry' in sums) {
++/**
++ * The sum in the header of a column. Every column asks the same totals, which the runtime reads
++ * once. The hook stands here and not above the board: the plans may say only later that there is a
++ * sum, and the cards, a drag and the focus stay as they are then.
++ */
++function ColumnSum({
++  query,
++  columnId,
++  first,
++}: {
++  query: TotalsQuery;
++  columnId: string;
++  first: boolean;
++}) {
++  const { t, i18n } = useTranslation('records');
++  const totals = useTotals(query);
++  const filling = useFilling(totals, JSON.stringify(query));
++  if (filling) {
+     // One column asks again for all of them.
+-    return at === 0 ? <Filling short onRetry={sums.retry} /> : <FillingText />;
++    return first ? (
++      <Filling short onRetry={() => totals.refetch?.()} />
++    ) : (
++      t('computed.fillingShort')
++    );
+   }
+-  return sums?.get(columnId) ?? formatSum([], lang);
+-}
+-
+-function FillingText() {
+-  const { t } = useTranslation('records');
+-  return <>{t('computed.fillingShort')}</>;
++  if (totals.status !== 'success') return '…';
++  const group = totals.groups.find(
++    (g) => (typeof g.key === 'string' ? g.key : NO_VALUE) === columnId,
++  );
++  const money = group?.values[0];
++  return formatSum(Array.isArray(money) ? (money as MeasureMoney[]) : [], i18n.language);
+ }
+ 
+ function Column({
+diff --git a/packages/blocks/src/fields/ComputedValue.tsx b/packages/blocks/src/fields/ComputedValue.tsx
+index 3a26de25f..9a8e10ce1 100644
+--- a/packages/blocks/src/fields/ComputedValue.tsx
++++ b/packages/blocks/src/fields/ComputedValue.tsx
+@@ -16,6 +16,8 @@ export interface ComputedValueProps extends FieldValueProps {
+   error?: string | undefined;
+ }
+ 
++// A mark is `relative`: its text for screen readers is placed absolutely, and without a positioned
++// parent inside a scrolling area (the columns of a board) it would make the whole page scroll.
+ const SIGNS = { partial: '*', stale: '…', error: '!' } as const;
+ 
+ export function ComputedValue({ entry, loading, error, value, ...rest }: ComputedValueProps) {
+@@ -24,7 +26,12 @@ export function ComputedValue({ entry, loading, error, value, ...rest }: Compute
+   const failed = error ?? entry?.error;
+   if (loading && !entry && (shown === null || shown === undefined)) {
+     return (
+-      <span data-slot="field-value" data-type={rest.field.type} data-loading="">
++      <span
++        data-slot="field-value"
++        data-type={rest.field.type}
++        data-loading=""
++        className="relative"
++      >
+         <span aria-hidden="true">{SIGNS.stale}</span>
+         <span className="sr-only">{t('list.loading')}</span>
+       </span>
+@@ -35,7 +42,7 @@ export function ComputedValue({ entry, loading, error, value, ...rest }: Compute
+       data-slot="computed-mark"
+       data-kind={kind}
+       title={title}
+-      className={`ms-1 ${kind === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}
++      className={`relative ms-1 ${kind === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}
+     >
+       <span aria-hidden="true">{SIGNS[kind]}</span>
+       <span className="sr-only">{text}</span>
+@@ -78,8 +85,8 @@ export function ComputedNotes({ entries }: { entries: readonly (ComputedEntry |
+ export const FILLING_RETRY_MS = 5_000;
+ 
+ /**
+- * "Being calculated", in place of an error: asks `onRetry` every five seconds while it is shown.
+- * `short` for a total; `children` are the buttons that take a sort or a filter away.
++ * "Being calculated", in place of an error: asks `onRetry` every five seconds while it is shown
++ * and the page is in front. `short` for a total; `children` are the buttons that take a sort or a filter away.
+  */
+ export function Filling({
+   onRetry,
+@@ -96,7 +103,10 @@ export function Filling({
+     retry.current = onRetry;
+   });
+   useEffect(() => {
+-    const timer = setInterval(() => retry.current(), FILLING_RETRY_MS);
++    const timer = setInterval(() => {
++      // A page in the background asks nothing, as the runtime's own polling.
++      if (document.visibilityState !== 'hidden') retry.current();
++    }, FILLING_RETRY_MS);
+     return () => clearInterval(timer);
+   }, []);
+   if (short) {
+diff --git a/packages/blocks/src/fields/computed.ts b/packages/blocks/src/fields/computed.ts
+index 46766118d..877986b27 100644
+--- a/packages/blocks/src/fields/computed.ts
++++ b/packages/blocks/src/fields/computed.ts
+@@ -40,8 +40,9 @@ const NO_IDS: readonly string[] = Object.freeze([]);
+ /**
+  * The computed values of the rows `rowIds` for the shown fields `fieldIds`; asks nothing when
+  * none of them has mode `read` or `job`. The last answer of each row is kept while the next one
+- * is read (a further page changes the set of ids). When the read fails, a cell without an answer
+- * gets an entry with the error.
++ * is read (a further page changes the set of ids), and only while the row is shown: after a change
++ * of the person's rights the rows are read anew, and a value from before it may not come back.
++ * When the read fails, a cell without an answer gets an entry with the error.
+  */
+ export function useRowComputed(
+   typeId: string,
+@@ -58,10 +59,15 @@ export function useRowComputed(
+     typeId,
+     rows: new Map<string, Record<string, ComputedEntry>>(),
+   });
++  const shownKey = rowIds.join(',');
+   useEffect(() => {
+     if (kept.current.typeId !== typeId) kept.current = { typeId, rows: new Map() };
++    const shown = new Set(shownKey.split(','));
++    for (const rowId of [...kept.current.rows.keys()]) {
++      if (!shown.has(rowId)) kept.current.rows.delete(rowId);
++    }
+     for (const [rowId, fields] of Object.entries(values)) kept.current.rows.set(rowId, fields);
+-  }, [typeId, values]);
++  }, [typeId, values, shownKey]);
+ 
+   const askedKey = asked.join(',');
+   const failed = error?.code;
+@@ -91,19 +97,20 @@ export function useReadWhenReady(
+   refetch: () => void,
+ ): void {
+   const stale = fieldIds.filter((f) => rowIds.some((r) => computed.entry(r, f)?.stale)).join(',');
+-  const shown = rowIds.length > 0;
++  // While the values are being read, a row without an answer says nothing about being ready.
++  const known = rowIds.length > 0 && !computed.loading;
+   const before = useRef('');
+   const again = useRef(refetch);
+   useEffect(() => {
+     again.current = refetch;
+   });
+   useEffect(() => {
+-    if (!shown) return;
++    if (!known) return;
+     const now = stale.split(',');
+     const ready = before.current !== '' && before.current.split(',').some((f) => !now.includes(f));
+     before.current = stale;
+     if (ready) again.current();
+-  }, [shown, stale]);
++  }, [known, stale]);
+ }
+ 
+ const notReady = (error: BlockDataError | null): boolean =>
+diff --git a/packages/blocks/test/computed-board.test.tsx b/packages/blocks/test/computed-board.test.tsx
+index 71c41ee1a..d08877b63 100644
+--- a/packages/blocks/test/computed-board.test.tsx
++++ b/packages/blocks/test/computed-board.test.tsx
+@@ -237,6 +237,24 @@ describe('calculated values on the board', () => {
+     expect(listState.refetch).toHaveBeenCalledTimes(1);
+   });
+ 
++  it('QU05.10: no value from before is shown once the rows were read anew', async () => {
++    // As after a change of the person's rights: the runtime drops every answer and reads again.
++    await show();
++    expect(value(1, AGE)).toBe('11');
++    rt.state.rows = [];
++    formulas.computed = { values: {}, loading: false, error: null };
++    await show({ ...settings, pageSize: 11 });
++    rt.state.rows = rowsOf(1, 2);
++    formulas.computed = { values: {}, loading: true, error: null };
++    await show({ ...settings, pageSize: 12 });
++    expect(value(1, AGE)).toBe('…Loading…');
++    // The job field of item 2 was being calculated before; nothing says yet that it is ready.
++    expect(listState.refetch).toHaveBeenCalledTimes(0);
++    formulas.computed = { values: {}, loading: false, error: { code: 'FORBIDDEN', message: 'x' } };
++    await show({ ...settings, pageSize: 13 });
++    expect(value(1, AGE)).toBe('—!This value could not be calculated.');
++  });
++
+   it('QU05.11: marks with a text for screen readers, and one note for each kind', async () => {
+     formulas.computed.values = {
+       [row(1).id]: { [AGE]: entry(11, { partial: true }), [SUM]: entry(5, { stale: true }) },
+@@ -254,6 +272,10 @@ describe('calculated values on the board', () => {
+       'stale',
+     ]);
+     expect(value(2, SUM)).toBe('—!This value could not be calculated.');
++    // The hidden texts stay inside the scrolling columns: else a phone scrolls the whole page.
++    for (const text of all('[data-slot="board-card"] .sr-only')) {
++      expect(text.parentElement?.className).toContain('relative');
++    }
+     expect(all('[data-slot="computed-notes"]')).toHaveLength(1);
+     expect(all('[data-slot="computed-notes"] span').map((s) => s.textContent)).toEqual([
+       '* Based only on the records you may see.',
+@@ -288,6 +310,7 @@ describe('calculated values on the board', () => {
+     formulas.computed = { values: {}, loading: true, error: null };
+     await show();
+     expect(value(1, AGE)).toBe('…Loading…');
++    expect(card(1)?.querySelector('.sr-only')?.parentElement?.className).toBe('relative');
+     expect(value(1, SUM)).toBe('101');
+   });
+ 
+@@ -307,6 +330,13 @@ describe('calculated values on the board', () => {
+     expect(listState.refetch).toHaveBeenCalledTimes(0);
+     await pass(200);
+     expect(listState.refetch).toHaveBeenCalledTimes(1);
++    // A page in the background asks nothing, and asks again when it is back in front.
++    const front = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
++    await pass(60_000);
++    expect(listState.refetch).toHaveBeenCalledTimes(1);
++    front.mockRestore();
++    await pass(5_000);
++    expect(listState.refetch).toHaveBeenCalledTimes(2);
+     listState.error = null;
+     rt.state.status = 'pending';
+     await show({ ...settings });
+@@ -317,7 +347,7 @@ describe('calculated values on the board', () => {
+     expect(filling()).toBeNull();
+     expect(all('[data-slot="board-card"]')).toHaveLength(2);
+     await pass(20_000);
+-    expect(listState.refetch).toHaveBeenCalledTimes(1);
++    expect(listState.refetch).toHaveBeenCalledTimes(2);
+   });
+ 
+   it('QU05.14: no sum of a field computed on read or of a mode not known', async () => {
+@@ -336,6 +366,18 @@ describe('calculated values on the board', () => {
+     expect([sum('open'), sum('closed')]).toEqual(['€10.00', '—']);
+   });
+ 
++  it('QU05.14: the cards and the focus stay when the plans say later that there is a sum', async () => {
++    formulas.plans = null;
++    await show({ ...settings, sumFieldId: COST });
++    const first = card(1) as HTMLElement;
++    first.focus();
++    formulas.plans = plans();
++    await show({ ...settings, sumFieldId: COST });
++    expect(sum('open')).toBe('€10.00');
++    expect(card(1)).toBe(first);
++    expect(document.activeElement).toBe(first);
++  });
++
+   it('QU05.14: a stored field is summed while the plans are not loaded', async () => {
+     formulas.plans = null;
+     await show({ ...settings, sumFieldId: PRICE });

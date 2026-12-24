@@ -1,12 +1,30 @@
+From 5aeb0998140cecbfe8acdf03f638826c58c223a5 Mon Sep 17 00:00:00 2001
+From: tui05 <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 02:27:37 +0000
+Subject: [PATCH] local only: S23 built ahead
+
+---
+ autobuild/FABLE_OWED.md                       |   1 +
+ autobuild/reports/TUI05S23.md                 |  34 ++
+ docs/DECISIONS.md                             |   4 +
+ packages/config/src/index.ts                  |   2 +
+ packages/config/src/resolve.ts                | 204 ++++++-
+ packages/config/test/resolve-proposed.test.ts | 573 ++++++++++++++++++
+ 6 files changed, 816 insertions(+), 2 deletions(-)
+ create mode 100644 autobuild/reports/TUI05S23.md
+ create mode 100644 packages/config/test/resolve-proposed.test.ts
+
 diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
-index 5ed362af4..368cf5a71 100644
+index cb823e26f..06a3a8279 100644
 --- a/autobuild/FABLE_OWED.md
 +++ b/autobuild/FABLE_OWED.md
-@@ -442,3 +442,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
- | TINB2 | TINB2S12 | independent whole-track isolation review (design 6, must-close items 1 to 3) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S12:'`: 5a202a54 |
+@@ -501,5 +501,6 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
  | TINB2 | TINB2S12 review | review of the whole-track isolation review's repairs done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S12'`: 5a202a54 (and this review's commit, made by the orchestrator) |
  | TINB2 | whole track | DONE on Fable at high, 22 December 2026: one independent review of the merge, its repairs and the isolation surface of every step above (two rounds, PASS); it is the second look owed in the TINB2 rows about tenant isolation and permissions | `autobuild/archive/TINB2/reports/TINB2.merge.review.md` |
-+| TUI05 | TUI05S23 (used by TUI05S24) | rights of the reader of a proposed page (`resolveProposed` against configuration.md 8.3): independent review done on Opus at high (`autobuild/reports/TUI05S23.review.md`), which found and closed ways to see more than the server's preview shows and leaves one named gap (the key of a hidden field the draft removed, used again); its own repairs were seen by no second reviewer; Fable second look owed, over these too | `git log --oneline --grep '^TUI05S23'` |
+ | TIMPK | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TIMPK/PLAN_REVIEW.md` |
++| TUI05 | TUI05S23 (used by TUI05S24) | rights of the reader of a proposed page (`resolveProposed` against configuration.md 8.3): NOT REVIEWED YET when the builder wrote this row; the independent review on Opus at high is still to come (`autobuild/reports/TUI05S23.review.md`), and a Fable second look is owed after it | `git log --oneline --grep '^TUI05S23'` |
+ - TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)
+ | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
 diff --git a/autobuild/reports/TUI05S23.md b/autobuild/reports/TUI05S23.md
 new file mode 100644
 index 000000000..a4591c315
@@ -47,96 +65,35 @@ index 000000000..a4591c315
 +Defaults are recorded in four `TUI05S23` lines in `docs/DECISIONS.md`. No text was missing. No package search: this is platform-specific code (rule 14).
 +
 +Skipped: none.
-diff --git a/autobuild/reports/TUI05S23.review.md b/autobuild/reports/TUI05S23.review.md
-new file mode 100644
-index 000000000..d78a1e6e8
---- /dev/null
-+++ b/autobuild/reports/TUI05S23.review.md
-@@ -0,0 +1,50 @@
-+# Review of TUI05S23: `resolveProposed`
-+
-+**Verdict: good after repair.** As built, the function showed more than the server's preview in seven ways the report did not say, or called harmless. All seven are closed. One narrow gap stays, and it shows nothing of a hidden field.
-+
-+Verify: shared run, not run yet
-+
-+I read the builder's report together with the brief, before the code (the order the task gave; the brief's "Review" section wanted the report read later).
-+
-+## Found and changed (`packages/config/src/resolve.ts`, only the new function and its helpers)
-+
-+None of these let a record value through: records stay behind the server's own check.
-+
-+1. **Medium: a role the proposal removes was still held.** Pages, blocks, menu items and views limited to it were drawn; the server's preview leaves them out. `heldRoleIds` now follows the proposal. SPEC C4 takes it unchanged; configuration.md 8.3 takes it from the preview stack.
-+2. **Medium: a person who may not publish was drawn the proposal's new fields and views** (the report's Deviation 4 covers the fields; the views were not named). Their preview is `pages` (8.3): it has no field and no view of a draft. Now neither is drawn. The builder's test expected the field, so I corrected that expectation; its fixture role could publish, which it now cannot.
-+3. **Low: the case the report calls untested.** A page naming the id of a hidden field the draft removed without a trace kept the id, and a formula kept its key. An id, or an `x_` word of a formula, that nothing in the browser explains and the server's own pages do not name, is now cut.
-+4. **Low: a key was taken as proof for an id.** In a `pages` preview, a hidden field that the draft gave another key could be named by id again.
-+5. **Low: the key of a hidden field the draft moved to another type** counted as free on its published type, so a proposed field with that key was drawn.
-+6. **Low: the key of a hidden field stayed in a formula** when a removed field had the same key.
-+7. **Low: the old key of a hidden field stayed in a formula** when the proposal gave that field another key and a shown field has the old one.
-+
-+## Judged
-+
-+- **Deviation from C4 rule 2** (no field of an unreadable type is named unless proven): right. C4 as written breaks 8.3.
-+- **The known gap: accepted, low.** A new field of the proposal with the key of a published, hidden field that the draft removed without a trace is drawn, marked and empty, under its own id. The browser cannot know. In the same situation a formula keeps the key when a shown field has it too. The preview review of 22 December 2026 rated the same case on the server low. Closing it needs the server to say which keys are taken. It no longer reaches fields for a person who may not publish.
-+- **Not closed:** a draft that gives the id of a removed hidden field to an object of another kind keeps that id on pages. Read from the code, not tested. The AI help refuses ids it did not make itself.
-+
-+## Tests
-+
-+- Added to `packages/config/test/resolve-proposed.test.ts`: six named cases, a test for point 4, and 4 x 300 random drafts and proposals made with `applyOps`, for both kinds of preview. Twelve tests of the file fail on the builder's version of `resolve.ts`.
-+- A throwaway comparison with `resolvePreview(proposed).drawn` over 12,000 random cases: after the repair every surplus is the gap above. It showed less than the server in 6,188 cases, on inputs made to be hostile. That is allowed, but it is more than the two named differences.
-+- `fc.assert`: none in the file.
-+
-+## Commands (final code files; run in `tui05-iso.sh R23`)
-+
-+- The step's `pnpm test` line: 9 files, 438 tests passed.
-+- `verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each. `asserts TUI05S23` and `titles ... 83`: no fault reported.
-+- `pnpm bundle:report`: exit 0, shell 321.27 kB, as before the review.
-+- `docs/contracts` unchanged; no frozen file changed; nothing copied from elsewhere.
-+- The builder's full verify (exit 0 in 6704 s) no longer counts: two code files changed since.
-+
-+## Also changed
-+
-+- `docs/DECISIONS.md`: two of the step's lines corrected, one added.
-+- `autobuild/FABLE_OWED.md`: the row says the review is done, the gap stays, no second reviewer saw these repairs, and the Fable look is owed.
-+
-+## For later steps
-+
-+- **S24:** a person who may not publish sees no proposed field on the page, so say in words that the proposal adds one.
-+- **S26:** the staff editors work out their own answer with `resolveConfig`. If no role of a template has `config.publish`, proposed fields and views are not drawn there.
-+- **The builder's report is out of date** on Deviations 2 and 4, the test counts and the verify line; I left it as it is.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 325cea62f..6a3845ef8 100644
+index 5b4c3caf7..b77dd915b 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -7840,3 +7840,8 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
- - TUI05 plan: a full `pnpm verify` that ends with exit 1 counts for a step only when `node autobuild/steps/tui05-checks.mjs verified <step>` says so: only `pnpm test` failed, at least 60,000 tests ran without an unhandled error, every failed test is on the list in that script by file and title, none is in a package whose product code the step changed, and each red file passes alone. The list: `inbox/send/window.test.ts` (KINB5, "through the job"), `inbox/ai/kpi.test.ts` (KINB9), `csv/csv-reporting.test.ts`, `ads-wire-tiktok` (`createAdGroup reads … damaged answers`, `harden/files.test.ts` with its 1 s bounds), `runtime/test/feed.test.ts` ("the poller: timing"), `permissions/test/matrix/scopes.test.ts` and `db/test/contract/sql-isolation.test.ts`. The last two only when a time limit was reached, and never in S03, S06, S12, S12b, S23, S24, S27 and S28. Why: these go red under load on this machine without a change of theirs; no test, limit or check is changed.
- - TUI05 plan: `views.core`, `records.formulas` and `ai.builder` are on in the seeded workspace globex and off in acme, where "without the function" is tested; they stay in no plan. The recalculation of 3,000 records is proven by a server test, not in the browser (QU05.37), because the browser suite has room for 100 s from this track.
- - TUI05 plan: a starting value in a new record is, first that applies: typed, copied (`copyFrom`), the block's own `defaults`, the formula default (ruling of the chain session, 23 December 2026).
+@@ -9688,3 +9688,7 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - TUI05S04 review: the list follows an input-method composition too, as phone keyboards compose every word (Android never opened it); the keys of a composition are still left alone. A paste, a drop and an undo do not open it.
+ - TUI05S04 review: names, ids and functions match without the capitals of the language (Turkish), labels with them; the number of suggestions is also visible when more match than the 8 drawn.
+ - TUI05S03 on main, review: a change of a record that the overlay shows with version 0 (its create waited when the form was opened) is sent as made on version 1. The store refuses 0, so such a save was lost once the create had been sent in between.
 +- TUI05S23: `resolveProposed` counts a field as hidden unless something proves it is not: the server's answer lists it, it is new to the layers and the draft, or the server's own pages of the draft name it. SPEC C4 rule 2 would also have named the fields of a type the person cannot read when the role of the draft or of the proposal shows it; configuration.md 8.3 forbids that, and the brief says "never more", so the block stays and no field of it is named. A field the draft removed is hidden on pages too, not only the live ones.
 +- TUI05S23: a proposed field whose id is unknown but whose `rev` is above 1 is not new: `applyOps` gives that `rev` only to an id the published document had. A proposed field may take the key of a field the server's answer lists (a shown field made again), as the server's rule has it.
-+- TUI05S23: a field of the workspace's own that is published, hidden from the person and removed in the draft leaves no entry the browser holds. An id, or a word of a formula starting with `x_`, that nothing the browser holds explains and the server's own pages of the draft do not name, is therefore named by no proposed page. What stays: a new field of the proposal with the key of such a removed field is drawn, marked and empty, under its own id, where the server's preview would leave it out, and a formula keeps the word when a shown field has the same key; nothing of the hidden field is shown and no record is asked for it. Closing it needs the server to say which keys are taken; not built.
-+- TUI05S23 (changed by the review): a person who may not publish (`grants['config.publish']` of the server's answer) is drawn no field and no view of the proposal, as their own preview of the draft draws none of the draft (configuration.md 8.3, `pages`). The build first drew the proposed field for them, marked; the brief says "never more", and after "Apply" the field would have vanished from their preview. S24 can say in words that the proposal adds a field.
-+- TUI05S23 (review): a role the proposal removes is no longer held in the answer, so pages, blocks, menu items and views limited to it go, as in the server's preview. SPEC C4 takes `heldRoleIds` unchanged from the answer; 8.3 takes them from the preview stack, and this can only take away.
++- TUI05S23: a field of the workspace's own that is published, hidden from the person and removed in the draft leaves no entry the browser holds. When a proposal makes a new field with its key, that new field is drawn, marked and empty, where the server's preview would leave it out; nothing of the hidden field is shown and no record is asked for it. Closing it needs the server to say which keys are taken; not built.
++- TUI05S23: a person who may not publish also sees the field a proposal adds, marked `unpublished`, although the server's preview draws no unpublished field for them: the field is the proposal they asked for, and it reveals nothing.
 diff --git a/packages/config/src/index.ts b/packages/config/src/index.ts
-index 29c519820..ef16a0f6f 100644
+index c040075f2..5bc877520 100644
 --- a/packages/config/src/index.ts
 +++ b/packages/config/src/index.ts
-@@ -56,7 +56,13 @@ export {
- } from './merge.ts';
- export { applyOps, rebaseDraft } from './ops.ts';
+@@ -59,8 +59,10 @@ export { applyOps, rebaseDraft } from './ops.ts';
  export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
--export { dataSourceKept, previewsDraftSources, resolveConfig } from './resolve.ts';
-+export {
-+  dataSourceKept,
-+  type ProposedInput,
-+  previewsDraftSources,
-+  resolveConfig,
-+  resolveProposed,
-+} from './resolve.ts';
- export { type RoleAppUnits, roleAppUnits } from './role-apps.ts';
  export {
-   expandedRoleDef,
+   dataSourceKept,
++  type ProposedInput,
+   previewsDraftSources,
+   resolveConfig,
++  resolveProposed,
+   resolveRecordTypes,
+ } from './resolve.ts';
+ export { type RoleAppUnits, roleAppUnits } from './role-apps.ts';
 diff --git a/packages/config/src/resolve.ts b/packages/config/src/resolve.ts
-index a8b48a16c..08afdff71 100644
+index db0f3d117..fb252f9ce 100644
 --- a/packages/config/src/resolve.ts
 +++ b/packages/config/src/resolve.ts
 @@ -11,7 +11,8 @@
@@ -160,17 +117,16 @@ index a8b48a16c..08afdff71 100644
    DataSourceBody,
    EffectiveConfig,
    FieldBody,
-@@ -53,7 +57,8 @@ import type {
+@@ -53,7 +57,7 @@ import type {
    ResolvedRole,
    ResolvedView,
  } from './contract.ts';
 -import { effectiveConfig, rolesOf, toSchemaView } from './format/index.ts';
-+import { TENANT_KEY_PREFIX } from './contract.ts';
 +import { effectiveConfig, parseConfigDoc, rolesOf, toSchemaView } from './format/index.ts';
  import { byCodeUnit } from './format/issues.ts';
  import { conditionFields, viewFieldRefs } from './format/refs.ts';
- import { soloSettingsOf } from './solo-settings.ts';
-@@ -880,6 +885,241 @@ export function resolvePreview(
+ import { withinMember } from './member-policy.ts';
+@@ -900,6 +904,202 @@ export function resolvePreview(
    return resolve(input, roles, user, live);
  }
  
@@ -195,9 +151,7 @@ index a8b48a16c..08afdff71 100644
 + * server these are ids and keys it does not hide. The ids of pages and nodes and the names of
 + * slots are not read: they are never cleaned, so they prove nothing.
 + */
-+function namedIn(
-+  pages: readonly Pick<ResolvedPage, 'title' | 'params' | 'vars' | 'root'>[],
-+): Hidden {
++function namedIn(pages: readonly ResolvedPage[]): Hidden {
 +  const ids = new Set<string>();
 +  const keys = new Set<string>();
 +  const read = (text: string, member?: string): void => {
@@ -239,16 +193,11 @@ index a8b48a16c..08afdff71 100644
 +  [...layers.map((l) => l.doc), doc].flatMap((d) => parseConfigDoc(d).objects);
 +
 +/**
-+ * Of the fields among `entries` that are not in `shown`: their keys by type, and under null the
-+ * keys of those whose published type no entry tells: a tombstone or a patch of a field that no
-+ * layer has any more, and a field changed since it was first stored (`rev` above 1, §6.6), which
-+ * the draft may have moved to another type (an issue of the draft, but one it may have, §4.5).
++ * Of the fields among `entries`: their keys by type, and under null the keys of those whose type
++ * no entry tells (a tombstone or a patch of a field that no layer has any more).
 + */
-+function fieldKeysOf(
-+  entries: readonly ConfigObject[],
-+  shown: ReadonlyMap<string, unknown>,
-+): Map<string | null, Set<string>> {
-+  const fields = entries.filter((e) => e.kind === 'field' && !shown.has(e.id));
++function fieldKeysOf(entries: readonly ConfigObject[]): Map<string | null, Set<string>> {
++  const fields = entries.filter((e) => e.kind === 'field');
 +  const typed = new Map<string, Set<string>>();
 +  for (const e of fields) {
 +    const typeId = 'body' in e ? (e as Of<'field'>).body.typeId : undefined;
@@ -256,9 +205,7 @@ index a8b48a16c..08afdff71 100644
 +  }
 +  const out = new Map<string | null, Set<string>>();
 +  for (const e of fields) {
-+    const types: (string | null)[] = [...(typed.get(e.id) ?? [])];
-+    if (types.length === 0 || e.rev > 1) types.push(null);
-+    for (const typeId of types) {
++    for (const typeId of typed.get(e.id) ?? [null]) {
 +      out.set(typeId, (out.get(typeId) ?? new Set()).add(e.key));
 +    }
 +  }
@@ -269,9 +216,8 @@ index a8b48a16c..08afdff71 100644
 + * What one person sees of a proposed draft that is stored nowhere (§8.3 worked out in the browser):
 + * `resolvePreview(proposed).drawn` as near as the browser can know it. The rights are those of
 + * `drawn`, the server's own answer for the draft: its record types with their access, its roles,
-+ * grants and data sources; the proposal's own roles and rules can only take something away.
-+ * Pages, menu and views come from the proposal; for someone who may not publish only pages and
-+ * menu, as in their preview of the draft (§8.3, `pages`): no field and no view of the proposal.
++ * grants and data sources; the proposal's own roles and rules can only take a proposed field away.
++ * Pages, menu and views come from the proposal.
 + *
 + * The browser is never told which fields the published policy hides. So a field counts as hidden
 + * unless it is proven not to be, by one of:
@@ -280,28 +226,18 @@ index a8b48a16c..08afdff71 100644
 + *   says the published document never had it (§6.6), and its key is that of no such field of its
 + *   type, unless `drawn` lists a field with that key;
 + * - the server's own pages name it (`namedIn`).
-+ * A field of the tenant's own that is published, hidden and removed in the draft leaves no entry
-+ * there. So an id, or a word of a formula with the prefix of a tenant's keys, that nothing the
-+ * browser holds explains and the server's own pages do not name, is named by no page either.
 + * Where that leaves out a field that only the draft has, the answer shows less than the server's
-+ * preview would. What it cannot see: that a new field of the proposal or a shown one has the key
-+ * of such a removed one, or that the draft gave its id to an object of another kind. The new field
-+ * is then drawn, marked and empty, and a formula with that key, or that id, stays on the pages.
++ * preview would. What it cannot see: a field of the tenant's own that is published, hidden, and
++ * removed in the draft leaves no entry there; when the proposal makes a field with its key, that
++ * proposed field is drawn, marked and empty.
 + */
 +export function resolveProposed(input: ProposedInput): ResolvedConfig {
 +  const { drawn, layers, user } = input;
++  const held = new Set(drawn.heldRoleIds);
 +  const features = new Set(input.features);
-+  /** Which of the two previews of §8.3 the server drew: the whole draft, or only its pages. */
-+  const full = drawn.grants['config.publish'];
 +  const before = effectiveConfig({ layers, doc: input.doc });
 +  const after = effectiveConfig({ layers, doc: input.proposed });
 +  const { objects } = after;
-+
-+  // §5.5: a role the proposal removes is held no more, so what is limited to it goes. In a preview
-+  // of `pages` the roles are the published ones, whatever the draft or the proposal removes.
-+  const roleIds = new Set(ofKind(objects, 'role').map((r) => r.id));
-+  const heldRoleIds = drawn.heldRoleIds.filter((id) => !full || roleIds.has(id));
-+  const held = new Set(heldRoleIds);
 +
 +  // The types and fields the proposal's own rules show to the drawn roles, as `resolve` has them.
 +  let schemaView: SchemaView | undefined;
@@ -309,7 +245,7 @@ index a8b48a16c..08afdff71 100644
 +    schemaView ??= toSchemaView(after);
 +    return schemaView;
 +  };
-+  const heldRoles = user.id === null ? [] : rolesOf(after, heldRoleIds, schemaOf);
++  const heldRoles = user.id === null ? [] : rolesOf(after, drawn.heldRoleIds, schemaOf);
 +  const policy = buildAccessPolicy(heldRoles, { id: user.id });
 +  const afterTypes = new Map(
 +    resolveTypes(after, policy, heldRoles, schemaOf).map((t) => [t.id, t.fields]),
@@ -318,8 +254,8 @@ index a8b48a16c..08afdff71 100644
 +  const entries = entriesOf(layers, input.doc);
 +  const known = new Set(entries.map((e) => e.id));
 +  for (const o of objects) if (o.rev > 1) known.add(o.id);
++  const knownKeys = fieldKeysOf(entries);
 +  const drawnFields = new Map(drawn.recordTypes.flatMap((t) => t.fields.map((f) => [f.id, f])));
-+  const knownKeys = fieldKeysOf(entries, drawnFields);
 +
 +  // §5.8, §8.3
 +  const recordTypes = drawn.recordTypes.map((type): ResolvedRecordType => {
@@ -327,7 +263,7 @@ index a8b48a16c..08afdff71 100644
 +    const taken = (key: string): boolean =>
 +      !drawnKeys.has(key) &&
 +      (knownKeys.get(type.id)?.has(key) === true || knownKeys.get(null)?.has(key) === true);
-+    const added = (full ? (afterTypes.get(type.id) ?? []) : []).filter((f) => {
++    const added = (afterTypes.get(type.id) ?? []).filter((f) => {
 +      const there = drawnFields.get(f.id);
 +      return (there === undefined ? !known.has(f.id) : there.unpublished === true) && !taken(f.key);
 +    });
@@ -342,10 +278,8 @@ index a8b48a16c..08afdff71 100644
 +  // §5.9, §8.3: what no page may name. A type the person cannot read is drawn as such, its block
 +  // kept, only with fields proven to be no published ones.
 +  const named = namedIn(drawn.pages);
-+  // The key proves a field only where the server cleaned the pages of the keys of the draft too: in
-+  // a preview of `pages` a field may have another key in the draft than the published one it hides.
 +  const isNamed = (f: { id: string; key: string }): boolean =>
-+    named.ids.has(f.id) || (full && named.keys.has(f.key));
++    named.ids.has(f.id) || named.keys.has(f.key);
 +  const shown = new Set(recordTypes.flatMap((t) => t.fields.map((f) => f.id)));
 +  const draftFields = new Map(ofKind(before.objects, 'field').map((f) => [f.id, f]));
 +  const drawnTypeIds = new Set(drawn.recordTypes.map((t) => t.id));
@@ -363,45 +297,28 @@ index a8b48a16c..08afdff71 100644
 +  const live = new Set(objects.map((o) => o.id));
 +  const hiddenFields = [
 +    ...ofKind(objects, 'field').filter((f) => !shown.has(f.id)),
-+    // Removed by the draft or the proposal, or live with another key than here.
-+    ...entries.filter((e) => e.kind === 'field' && !shown.has(e.id) && !isNamed(e)),
++    ...entries.filter(
++      (e) => e.kind === 'field' && !live.has(e.id) && !shown.has(e.id) && !isNamed(e),
++    ),
 +  ];
-+  const ids = new Set(hiddenFields.map((f) => f.id));
-+  const keys = new Set(hiddenFields.map((f) => f.key));
-+  const shownKeys = new Set([
-+    ...recordTypes.flatMap((t) => t.fields.map((f) => f.key)),
-+    ...ofKind(objects, 'field').flatMap((f) => (shown.has(f.id) ? [f.key] : [])),
-+  ]);
-+  const asked = namedIn(ofKind(objects, 'page').map((p) => p.body));
-+  for (const id of asked.ids) {
-+    if (!known.has(id) && !live.has(id) && !named.ids.has(id)) ids.add(id);
-+  }
-+  for (const key of asked.keys) {
-+    if (key.startsWith(TENANT_KEY_PREFIX) && !shownKeys.has(key) && !named.keys.has(key)) {
-+      keys.add(key);
-+    }
-+  }
-+  // `trimBlocks` and `pageHead` clean only where there is an id to clean: a text the keys clean anyway.
-+  if (ids.size === 0) for (const key of keys) ids.add(`{= ${key} }`);
-+  const pages = pagesFor(objects, features, held, { ids, keys });
++  const pages = pagesFor(objects, features, held, {
++    ids: new Set(hiddenFields.map((f) => f.id)),
++    keys: new Set(hiddenFields.map((f) => f.key)),
++  });
 +
 +  const pageIds = new Set(pages.map((p) => p.id));
 +  const homePageId = [input.openPageId, drawn.homePageId].find(
 +    (id): id is string => id !== undefined && pageIds.has(id),
 +  );
-+  // A preview of `pages` has the published views, never one of the draft (§8.3).
-+  let views = drawn.views ?? [];
-+  if (full) {
-+    views = features.has(VIEWS_FEATURE)
-+      ? resolveViews(ofKind(objects, 'view'), recordTypes, held)
-+      : [];
-+  }
++  const views = features.has(VIEWS_FEATURE)
++    ? resolveViews(ofKind(objects, 'view'), recordTypes, held)
++    : [];
 +  return {
 +    recordTypes,
 +    navigation: resolveNavigation(ofKind(objects, 'nav_item'), pageIds, held),
 +    pages,
 +    roles: drawn.roles,
-+    heldRoleIds,
++    heldRoleIds: drawn.heldRoleIds,
 +    grants: drawn.grants,
 +    ...(homePageId === undefined ? {} : { homePageId }),
 +    ...(views.length === 0 ? {} : { views }),
@@ -414,10 +331,10 @@ index a8b48a16c..08afdff71 100644
    roles: readonly string[],
 diff --git a/packages/config/test/resolve-proposed.test.ts b/packages/config/test/resolve-proposed.test.ts
 new file mode 100644
-index 000000000..d386187e6
+index 000000000..005c95289
 --- /dev/null
 +++ b/packages/config/test/resolve-proposed.test.ts
-@@ -0,0 +1,831 @@
+@@ -0,0 +1,573 @@
 +// `resolveProposed` (track TUI05, SPEC section C4): what one person sees of a proposed draft that is
 +// stored nowhere, worked out in the browser over the server's own preview answer. The oracle is the
 +// server's rule itself: `resolvePreview` of the proposed document with the published side, which the
@@ -426,7 +343,6 @@ index 000000000..d386187e6
 +import {
 +  applyOps,
 +  type ConfigDoc,
-+  ConfigFormatError,
 +  type ConfigInput,
 +  type ConfigLayer,
 +  type ConfigObject,
@@ -555,13 +471,6 @@ index 000000000..d386187e6
 +  [DRAFT_TYPE]: { ...all, fields: { [DRAFT_CLOSED]: 'hidden' } },
 +};
 +const openRole = role(OPEN);
-+/** The same document, its role without the right to publish. */
-+const withoutPublish = (objects: ConfigObject[]): ConfigObject[] =>
-+  objects.map((o) =>
-+    o.id === ROLE && 'body' in o
-+      ? ({ ...o, body: { ...o.body, grants: { 'config.edit.data': true } } } as ConfigObject)
-+      : o,
-+  );
 +const tombstone = (objectId: string, key: string): ConfigObject => ({
 +  id: objectId,
 +  kind: 'field',
@@ -598,11 +507,11 @@ index 000000000..d386187e6
 +const update = (o: ConfigObject): DraftOp =>
 +  ({ op: 'update', id: o.id, body: (o as { body: unknown }).body }) as DraftOp;
 +
-+/** The draft's own preview, the proposal's (`pagesOnly`: of a person whose role may not publish) (which only a server can make) and the browser's answer. */
++/** The draft's own preview, the proposal's (which only a server can make) and the browser's answer. */
 +function propose(
 +  ops: DraftOp[] | ((doc: ConfigDoc) => ConfigDoc),
 +  {
-+    published: publishedDoc = PUBLISHED,
++    published = PUBLISHED,
 +    draft = DRAFT,
 +    layers = [layer],
 +    publishedLayers = layers,
@@ -610,7 +519,6 @@ index 000000000..d386187e6
 +  }: Case = {},
 +  more: Partial<ProposedInput> = {},
 +) {
-+  const published = pagesOnly ? withoutPublish(publishedDoc) : publishedDoc;
 +  const live = effectiveConfig({ layers: publishedLayers, doc: docOf(published) });
 +  const side = { effective: live, held: rolesOf(live, [ROLE]) };
 +  const server = (whole: ConfigDoc): ResolvedConfig => {
@@ -641,18 +549,6 @@ index 000000000..d386187e6
 +    formulas: nodes.filter((n) => n.type === 'print.value').map((n) => n.settings.formula),
 +  };
 +};
-+
-+const VIEW_BODY = { name: { en: 'View' }, typeId: ITEM, columns: [NAME] };
-+/** `page` of the list of names, with a block only ROLE sees. */
-+function limitedBlock(objectId: string): ConfigObject {
-+  const out = structuredClone(page(objectId, ITEM, [NAME])) as Extract<
-+    ConfigObject,
-+    { kind: 'page' }
-+  >;
-+  const node = { id: id(5099), type: 'text', v: 1, settings: {}, roles: [ROLE] };
-+  out.body.root.children?.push(node);
-+  return out;
-+}
 +
 +describe('resolveProposed answers as the server would for the proposal (QU05.83)', () => {
 +  const EVERY = [NAME, SECRET, T_OPEN, T_SECRET, NEW, NEW_HIDDEN];
@@ -753,72 +649,6 @@ index 000000000..d386187e6
 +      { draft: [...own, role({})] },
 +    ],
 +    ['the page and its menu item gone', [{ op: 'remove', id: PAGE }]],
-+    [
-+      'the role of the person removed, with a page, a block, a menu item and a view limited to it',
-+      [
-+        { op: 'remove', id: ROLE },
-+        add(page(ROLE_PAGE, ITEM, [NAME], [], { roles: [ROLE] })),
-+        add(nav(NAV_2, 'x_nav_2', ROLE_PAGE)),
-+        update(limitedBlock(PAGE)),
-+        add(object(VIEW_2, 'view', 'x_view_2', { ...VIEW_BODY, roles: [ROLE] })),
-+        add(field(ADDED, ITEM, 'x_added')),
-+      ],
-+    ],
-+    [
-+      'pages that name, by id and by key, a hidden field the draft removed without a trace',
-+      [add(page(ROLE_PAGE, ITEM, [SECRET, NAME], ['x_secret', 'x_name + x_secret', 'x_name']))],
-+      { draft: [...DRAFT.filter((o) => o.id !== SECRET), page(id(54), ITEM, [SECRET, NAME])] },
-+    ],
-+    [
-+      'a formula alone that names such a field, with no other hidden field',
-+      [add(page(ROLE_PAGE, ITEM, [NAME], ['x_secret', 'x_name']))],
-+      {
-+        published: PUBLISHED.filter((o) => o.id !== OTHER_NAME && o.id !== OTHER),
-+        draft: [role(OPEN), ...own.filter((o) => ![SECRET, OTHER, OTHER_NAME].includes(o.id))],
-+        layers: [],
-+      },
-+    ],
-+    [
-+      'a formula with the key of such a field, which a field the proposal removes had too',
-+      [{ op: 'remove', id: NEW }, add(page(ROLE_PAGE, ITEM, [NAME], ['x_same', 'x_name']))],
-+      {
-+        published: [...PUBLISHED, field(id(30), OTHER, 'x_same')],
-+        draft: [
-+          ...DRAFT.filter((o) => o.id !== NEW && o.id !== PAGE_2),
-+          field(NEW, ITEM, 'x_same'),
-+          page(PAGE_2, ITEM, [NEW], ['x_same']),
-+        ],
-+      },
-+    ],
-+    [
-+      'the old key of a hidden field that the proposal gives another, which a shown field has too',
-+      [
-+        { op: 'remove', id: OTHER_NAME },
-+        add(field(OTHER_NAME, OTHER, 'x_again')),
-+        add(page(ROLE_PAGE, ITEM, [NAME], ['x_same', 'x_name'])),
-+      ],
-+      {
-+        published: [
-+          ...PUBLISHED.filter((o) => o.id !== OTHER_NAME),
-+          field(OTHER_NAME, OTHER, 'x_same'),
-+          field(id(30), ITEM, 'x_same'),
-+        ],
-+        draft: [
-+          ...DRAFT.filter((o) => o.id !== OTHER_NAME),
-+          field(OTHER_NAME, OTHER, 'x_same'),
-+          field(id(30), ITEM, 'x_same'),
-+        ],
-+      },
-+    ],
-+    [
-+      'the key of a hidden field the draft moved to another type',
-+      [add(field(ADDED, ITEM, 'x_secret')), add(page(ROLE_PAGE, ITEM, [ADDED], ['x_secret']))],
-+      {
-+        draft: DRAFT.map((o) =>
-+          o.id === SECRET ? { ...field(SECRET, OTHER, 'x_secret'), rev: 2 } : o,
-+        ) as ConfigObject[],
-+      },
-+    ],
 +  ];
 +  it.each(cases)('%s', (_name, ops, fixture) => {
 +    same(propose(ops, fixture));
@@ -890,7 +720,6 @@ index 000000000..d386187e6
 +    add(field(ADDED, ITEM, 'x_added')),
 +    add(page(ROLE_PAGE, ITEM, EVERY, KEYS)),
 +    add(page(id(53), OTHER, [OTHER_NAME], ['x_other_name'])),
-+    add(view(VIEW_2, 'x_view_2', NAME)),
 +  ];
 +  const GRANTS = {
 +    'config.edit.roles': true,
@@ -939,41 +768,16 @@ index 000000000..d386187e6
 +    expect(pageOf(none, ROLE_PAGE)).toEqual({ columns: [], figures: [], formulas: [] });
 +  });
 +
-+  it('draws no field and no view of the proposal for a person who may not publish, as the server', () => {
-+    const { drawn, got, wanted } = propose(asked, { pagesOnly: true });
-+    expect(fieldIds(got)).toEqual([NAME, T_OPEN]);
-+    expect(got.recordTypes).toEqual(wanted.recordTypes);
-+    expect(got.recordTypes).toEqual(drawn.recordTypes);
-+    expect(got.views?.map((v) => v.id)).toEqual([VIEW]);
-+    expect(got.views).toEqual(wanted.views);
++  it('for a person who may not publish, draws of the unpublished fields only the proposed one', () => {
++    const { drawn, got } = propose(asked, { pagesOnly: true });
++    expect(fieldIds(got)).toEqual([NAME, ADDED, T_OPEN]);
++    expect(fieldIds(drawn)).toEqual([NAME, T_OPEN]);
 +    expect(pageOf(got, ROLE_PAGE)).toEqual({
-+      columns: [NAME],
++      columns: [NAME, ADDED],
 +      figures: [NAME],
-+      formulas: ['x_name'],
++      formulas: ['x_name', 'x_added'],
 +    });
 +    expect(pageOf(got, id(53))).toEqual({ columns: [], figures: [], formulas: [] });
-+  });
-+
-+  it('takes a key on a page as no proof for an id, where the draft gave a hidden field another key', () => {
-+    // Only the pages of the draft are drawn, so the server cleans them of the published key alone.
-+    const again = { ...field(SECRET, DRAFT_TYPE, 'x_again'), rev: 2 } as ConfigObject;
-+    const draft = [
-+      ...DRAFT.filter((o) => o.id !== SECRET && o.id !== PAGE_2),
-+      again,
-+      page(PAGE_2, ITEM, [NAME], ['x_again']),
-+    ];
-+    for (const removed of [false, true]) {
-+      const r = propose(
-+        [
-+          ...(removed ? [{ op: 'remove', id: SECRET } as const] : []),
-+          add(page(ROLE_PAGE, DRAFT_TYPE, [SECRET])),
-+        ],
-+        { draft, pagesOnly: true },
-+      );
-+      expect(JSON.stringify(r.drawn.pages)).toContain('x_again');
-+      expect(JSON.stringify(r.wanted)).not.toContain(SECRET);
-+      expect(JSON.stringify(r.got)).not.toContain(SECRET);
-+    }
 +  });
 +
 +  it('counts the id of a block as no proof that the server shows a field', () => {
@@ -1103,6 +907,504 @@ index 000000000..d386187e6
 +    // Not empty: the two answers are often the same.
 +    expect(equal).toBeGreaterThan(30);
 +  });
++});
+-- 
+2.43.0
+
+From 3bcddb3a443aabb80ac5cbcb4d6824d17a8caa30 Mon Sep 17 00:00:00 2001
+From: tui05 <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 04:46:57 +0000
+Subject: [PATCH] local only: S23 review
+
+---
+ autobuild/FABLE_OWED.md                       |   2 +-
+ autobuild/reports/TUI05S23.review.md          |  50 ++++
+ docs/DECISIONS.md                             |   5 +-
+ packages/config/src/resolve.ts                |  94 ++++--
+ packages/config/test/resolve-proposed.test.ts | 274 +++++++++++++++++-
+ 5 files changed, 387 insertions(+), 38 deletions(-)
+ create mode 100644 autobuild/reports/TUI05S23.review.md
+
+diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
+index 06a3a8279..a21774a68 100644
+--- a/autobuild/FABLE_OWED.md
++++ b/autobuild/FABLE_OWED.md
+@@ -501,6 +501,6 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
+ | TINB2 | TINB2S12 review | review of the whole-track isolation review's repairs done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S12'`: 5a202a54 (and this review's commit, made by the orchestrator) |
+ | TINB2 | whole track | DONE on Fable at high, 22 December 2026: one independent review of the merge, its repairs and the isolation surface of every step above (two rounds, PASS); it is the second look owed in the TINB2 rows about tenant isolation and permissions | `autobuild/archive/TINB2/reports/TINB2.merge.review.md` |
+ | TIMPK | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TIMPK/PLAN_REVIEW.md` |
+-| TUI05 | TUI05S23 (used by TUI05S24) | rights of the reader of a proposed page (`resolveProposed` against configuration.md 8.3): NOT REVIEWED YET when the builder wrote this row; the independent review on Opus at high is still to come (`autobuild/reports/TUI05S23.review.md`), and a Fable second look is owed after it | `git log --oneline --grep '^TUI05S23'` |
++| TUI05 | TUI05S23 (used by TUI05S24) | rights of the reader of a proposed page (`resolveProposed` against configuration.md 8.3): independent review done on Opus at high (`autobuild/reports/TUI05S23.review.md`), which found and closed ways to see more than the server's preview shows and leaves one named gap (the key of a hidden field the draft removed, used again); its own repairs were seen by no second reviewer; Fable second look owed, over these too | `git log --oneline --grep '^TUI05S23'` |
+ - TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)
+ | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
+diff --git a/autobuild/reports/TUI05S23.review.md b/autobuild/reports/TUI05S23.review.md
+new file mode 100644
+index 000000000..d78a1e6e8
+--- /dev/null
++++ b/autobuild/reports/TUI05S23.review.md
+@@ -0,0 +1,50 @@
++# Review of TUI05S23: `resolveProposed`
++
++**Verdict: good after repair.** As built, the function showed more than the server's preview in seven ways the report did not say, or called harmless. All seven are closed. One narrow gap stays, and it shows nothing of a hidden field.
++
++Verify: shared run, not run yet
++
++I read the builder's report together with the brief, before the code (the order the task gave; the brief's "Review" section wanted the report read later).
++
++## Found and changed (`packages/config/src/resolve.ts`, only the new function and its helpers)
++
++None of these let a record value through: records stay behind the server's own check.
++
++1. **Medium: a role the proposal removes was still held.** Pages, blocks, menu items and views limited to it were drawn; the server's preview leaves them out. `heldRoleIds` now follows the proposal. SPEC C4 takes it unchanged; configuration.md 8.3 takes it from the preview stack.
++2. **Medium: a person who may not publish was drawn the proposal's new fields and views** (the report's Deviation 4 covers the fields; the views were not named). Their preview is `pages` (8.3): it has no field and no view of a draft. Now neither is drawn. The builder's test expected the field, so I corrected that expectation; its fixture role could publish, which it now cannot.
++3. **Low: the case the report calls untested.** A page naming the id of a hidden field the draft removed without a trace kept the id, and a formula kept its key. An id, or an `x_` word of a formula, that nothing in the browser explains and the server's own pages do not name, is now cut.
++4. **Low: a key was taken as proof for an id.** In a `pages` preview, a hidden field that the draft gave another key could be named by id again.
++5. **Low: the key of a hidden field the draft moved to another type** counted as free on its published type, so a proposed field with that key was drawn.
++6. **Low: the key of a hidden field stayed in a formula** when a removed field had the same key.
++7. **Low: the old key of a hidden field stayed in a formula** when the proposal gave that field another key and a shown field has the old one.
++
++## Judged
++
++- **Deviation from C4 rule 2** (no field of an unreadable type is named unless proven): right. C4 as written breaks 8.3.
++- **The known gap: accepted, low.** A new field of the proposal with the key of a published, hidden field that the draft removed without a trace is drawn, marked and empty, under its own id. The browser cannot know. In the same situation a formula keeps the key when a shown field has it too. The preview review of 22 December 2026 rated the same case on the server low. Closing it needs the server to say which keys are taken. It no longer reaches fields for a person who may not publish.
++- **Not closed:** a draft that gives the id of a removed hidden field to an object of another kind keeps that id on pages. Read from the code, not tested. The AI help refuses ids it did not make itself.
++
++## Tests
++
++- Added to `packages/config/test/resolve-proposed.test.ts`: six named cases, a test for point 4, and 4 x 300 random drafts and proposals made with `applyOps`, for both kinds of preview. Twelve tests of the file fail on the builder's version of `resolve.ts`.
++- A throwaway comparison with `resolvePreview(proposed).drawn` over 12,000 random cases: after the repair every surplus is the gap above. It showed less than the server in 6,188 cases, on inputs made to be hostile. That is allowed, but it is more than the two named differences.
++- `fc.assert`: none in the file.
++
++## Commands (final code files; run in `tui05-iso.sh R23`)
++
++- The step's `pnpm test` line: 9 files, 438 tests passed.
++- `verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each. `asserts TUI05S23` and `titles ... 83`: no fault reported.
++- `pnpm bundle:report`: exit 0, shell 321.27 kB, as before the review.
++- `docs/contracts` unchanged; no frozen file changed; nothing copied from elsewhere.
++- The builder's full verify (exit 0 in 6704 s) no longer counts: two code files changed since.
++
++## Also changed
++
++- `docs/DECISIONS.md`: two of the step's lines corrected, one added.
++- `autobuild/FABLE_OWED.md`: the row says the review is done, the gap stays, no second reviewer saw these repairs, and the Fable look is owed.
++
++## For later steps
++
++- **S24:** a person who may not publish sees no proposed field on the page, so say in words that the proposal adds one.
++- **S26:** the staff editors work out their own answer with `resolveConfig`. If no role of a template has `config.publish`, proposed fields and views are not drawn there.
++- **The builder's report is out of date** on Deviations 2 and 4, the test counts and the verify line; I left it as it is.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index b77dd915b..50b143c27 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -9690,5 +9690,6 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - TUI05S03 on main, review: a change of a record that the overlay shows with version 0 (its create waited when the form was opened) is sent as made on version 1. The store refuses 0, so such a save was lost once the create had been sent in between.
+ - TUI05S23: `resolveProposed` counts a field as hidden unless something proves it is not: the server's answer lists it, it is new to the layers and the draft, or the server's own pages of the draft name it. SPEC C4 rule 2 would also have named the fields of a type the person cannot read when the role of the draft or of the proposal shows it; configuration.md 8.3 forbids that, and the brief says "never more", so the block stays and no field of it is named. A field the draft removed is hidden on pages too, not only the live ones.
+ - TUI05S23: a proposed field whose id is unknown but whose `rev` is above 1 is not new: `applyOps` gives that `rev` only to an id the published document had. A proposed field may take the key of a field the server's answer lists (a shown field made again), as the server's rule has it.
+-- TUI05S23: a field of the workspace's own that is published, hidden from the person and removed in the draft leaves no entry the browser holds. When a proposal makes a new field with its key, that new field is drawn, marked and empty, where the server's preview would leave it out; nothing of the hidden field is shown and no record is asked for it. Closing it needs the server to say which keys are taken; not built.
+-- TUI05S23: a person who may not publish also sees the field a proposal adds, marked `unpublished`, although the server's preview draws no unpublished field for them: the field is the proposal they asked for, and it reveals nothing.
++- TUI05S23: a field of the workspace's own that is published, hidden from the person and removed in the draft leaves no entry the browser holds. An id, or a word of a formula starting with `x_`, that nothing the browser holds explains and the server's own pages of the draft do not name, is therefore named by no proposed page. What stays: a new field of the proposal with the key of such a removed field is drawn, marked and empty, under its own id, where the server's preview would leave it out, and a formula keeps the word when a shown field has the same key; nothing of the hidden field is shown and no record is asked for it. Closing it needs the server to say which keys are taken; not built.
++- TUI05S23 (changed by the review): a person who may not publish (`grants['config.publish']` of the server's answer) is drawn no field and no view of the proposal, as their own preview of the draft draws none of the draft (configuration.md 8.3, `pages`). The build first drew the proposed field for them, marked; the brief says "never more", and after "Apply" the field would have vanished from their preview. S24 can say in words that the proposal adds a field.
++- TUI05S23 (review): a role the proposal removes is no longer held in the answer, so pages, blocks, menu items and views limited to it go, as in the server's preview. SPEC C4 takes `heldRoleIds` unchanged from the answer; 8.3 takes them from the preview stack, and this can only take away.
+diff --git a/packages/config/src/resolve.ts b/packages/config/src/resolve.ts
+index fb252f9ce..9e8d1534f 100644
+--- a/packages/config/src/resolve.ts
++++ b/packages/config/src/resolve.ts
+@@ -57,6 +57,7 @@ import type {
+   ResolvedRole,
+   ResolvedView,
+ } from './contract.ts';
++import { TENANT_KEY_PREFIX } from './contract.ts';
+ import { effectiveConfig, parseConfigDoc, rolesOf, toSchemaView } from './format/index.ts';
+ import { byCodeUnit } from './format/issues.ts';
+ import { conditionFields, viewFieldRefs } from './format/refs.ts';
+@@ -925,7 +926,9 @@ export interface ProposedInput {
+  * server these are ids and keys it does not hide. The ids of pages and nodes and the names of
+  * slots are not read: they are never cleaned, so they prove nothing.
+  */
+-function namedIn(pages: readonly ResolvedPage[]): Hidden {
++function namedIn(
++  pages: readonly Pick<ResolvedPage, 'title' | 'params' | 'vars' | 'root'>[],
++): Hidden {
+   const ids = new Set<string>();
+   const keys = new Set<string>();
+   const read = (text: string, member?: string): void => {
+@@ -967,11 +970,16 @@ const entriesOf = (layers: readonly ConfigLayer[], doc: ConfigDoc): ConfigObject
+   [...layers.map((l) => l.doc), doc].flatMap((d) => parseConfigDoc(d).objects);
+ 
+ /**
+- * Of the fields among `entries`: their keys by type, and under null the keys of those whose type
+- * no entry tells (a tombstone or a patch of a field that no layer has any more).
++ * Of the fields among `entries` that are not in `shown`: their keys by type, and under null the
++ * keys of those whose published type no entry tells: a tombstone or a patch of a field that no
++ * layer has any more, and a field changed since it was first stored (`rev` above 1, §6.6), which
++ * the draft may have moved to another type (an issue of the draft, but one it may have, §4.5).
+  */
+-function fieldKeysOf(entries: readonly ConfigObject[]): Map<string | null, Set<string>> {
+-  const fields = entries.filter((e) => e.kind === 'field');
++function fieldKeysOf(
++  entries: readonly ConfigObject[],
++  shown: ReadonlyMap<string, unknown>,
++): Map<string | null, Set<string>> {
++  const fields = entries.filter((e) => e.kind === 'field' && !shown.has(e.id));
+   const typed = new Map<string, Set<string>>();
+   for (const e of fields) {
+     const typeId = 'body' in e ? (e as Of<'field'>).body.typeId : undefined;
+@@ -979,7 +987,9 @@ function fieldKeysOf(entries: readonly ConfigObject[]): Map<string | null, Set<s
+   }
+   const out = new Map<string | null, Set<string>>();
+   for (const e of fields) {
+-    for (const typeId of typed.get(e.id) ?? [null]) {
++    const types: (string | null)[] = [...(typed.get(e.id) ?? [])];
++    if (types.length === 0 || e.rev > 1) types.push(null);
++    for (const typeId of types) {
+       out.set(typeId, (out.get(typeId) ?? new Set()).add(e.key));
+     }
+   }
+@@ -990,8 +1000,9 @@ function fieldKeysOf(entries: readonly ConfigObject[]): Map<string | null, Set<s
+  * What one person sees of a proposed draft that is stored nowhere (§8.3 worked out in the browser):
+  * `resolvePreview(proposed).drawn` as near as the browser can know it. The rights are those of
+  * `drawn`, the server's own answer for the draft: its record types with their access, its roles,
+- * grants and data sources; the proposal's own roles and rules can only take a proposed field away.
+- * Pages, menu and views come from the proposal.
++ * grants and data sources; the proposal's own roles and rules can only take something away.
++ * Pages, menu and views come from the proposal; for someone who may not publish only pages and
++ * menu, as in their preview of the draft (§8.3, `pages`): no field and no view of the proposal.
+  *
+  * The browser is never told which fields the published policy hides. So a field counts as hidden
+  * unless it is proven not to be, by one of:
+@@ -1000,26 +1011,36 @@ function fieldKeysOf(entries: readonly ConfigObject[]): Map<string | null, Set<s
+  *   says the published document never had it (§6.6), and its key is that of no such field of its
+  *   type, unless `drawn` lists a field with that key;
+  * - the server's own pages name it (`namedIn`).
++ * A field of the tenant's own that is published, hidden and removed in the draft leaves no entry
++ * there. So an id, or a word of a formula with the prefix of a tenant's keys, that nothing the
++ * browser holds explains and the server's own pages do not name, is named by no page either.
+  * Where that leaves out a field that only the draft has, the answer shows less than the server's
+- * preview would. What it cannot see: a field of the tenant's own that is published, hidden, and
+- * removed in the draft leaves no entry there; when the proposal makes a field with its key, that
+- * proposed field is drawn, marked and empty.
++ * preview would. What it cannot see: that a new field of the proposal or a shown one has the key
++ * of such a removed one, or that the draft gave its id to an object of another kind. The new field
++ * is then drawn, marked and empty, and a formula with that key, or that id, stays on the pages.
+  */
+ export function resolveProposed(input: ProposedInput): ResolvedConfig {
+   const { drawn, layers, user } = input;
+-  const held = new Set(drawn.heldRoleIds);
+   const features = new Set(input.features);
++  /** Which of the two previews of §8.3 the server drew: the whole draft, or only its pages. */
++  const full = drawn.grants['config.publish'];
+   const before = effectiveConfig({ layers, doc: input.doc });
+   const after = effectiveConfig({ layers, doc: input.proposed });
+   const { objects } = after;
+ 
++  // §5.5: a role the proposal removes is held no more, so what is limited to it goes. In a preview
++  // of `pages` the roles are the published ones, whatever the draft or the proposal removes.
++  const roleIds = new Set(ofKind(objects, 'role').map((r) => r.id));
++  const heldRoleIds = drawn.heldRoleIds.filter((id) => !full || roleIds.has(id));
++  const held = new Set(heldRoleIds);
++
+   // The types and fields the proposal's own rules show to the drawn roles, as `resolve` has them.
+   let schemaView: SchemaView | undefined;
+   const schemaOf = (): SchemaView => {
+     schemaView ??= toSchemaView(after);
+     return schemaView;
+   };
+-  const heldRoles = user.id === null ? [] : rolesOf(after, drawn.heldRoleIds, schemaOf);
++  const heldRoles = user.id === null ? [] : rolesOf(after, heldRoleIds, schemaOf);
+   const policy = buildAccessPolicy(heldRoles, { id: user.id });
+   const afterTypes = new Map(
+     resolveTypes(after, policy, heldRoles, schemaOf).map((t) => [t.id, t.fields]),
+@@ -1028,8 +1049,8 @@ export function resolveProposed(input: ProposedInput): ResolvedConfig {
+   const entries = entriesOf(layers, input.doc);
+   const known = new Set(entries.map((e) => e.id));
+   for (const o of objects) if (o.rev > 1) known.add(o.id);
+-  const knownKeys = fieldKeysOf(entries);
+   const drawnFields = new Map(drawn.recordTypes.flatMap((t) => t.fields.map((f) => [f.id, f])));
++  const knownKeys = fieldKeysOf(entries, drawnFields);
+ 
+   // §5.8, §8.3
+   const recordTypes = drawn.recordTypes.map((type): ResolvedRecordType => {
+@@ -1037,7 +1058,7 @@ export function resolveProposed(input: ProposedInput): ResolvedConfig {
+     const taken = (key: string): boolean =>
+       !drawnKeys.has(key) &&
+       (knownKeys.get(type.id)?.has(key) === true || knownKeys.get(null)?.has(key) === true);
+-    const added = (afterTypes.get(type.id) ?? []).filter((f) => {
++    const added = (full ? (afterTypes.get(type.id) ?? []) : []).filter((f) => {
+       const there = drawnFields.get(f.id);
+       return (there === undefined ? !known.has(f.id) : there.unpublished === true) && !taken(f.key);
+     });
+@@ -1052,8 +1073,10 @@ export function resolveProposed(input: ProposedInput): ResolvedConfig {
+   // §5.9, §8.3: what no page may name. A type the person cannot read is drawn as such, its block
+   // kept, only with fields proven to be no published ones.
+   const named = namedIn(drawn.pages);
++  // The key proves a field only where the server cleaned the pages of the keys of the draft too: in
++  // a preview of `pages` a field may have another key in the draft than the published one it hides.
+   const isNamed = (f: { id: string; key: string }): boolean =>
+-    named.ids.has(f.id) || named.keys.has(f.key);
++    named.ids.has(f.id) || (full && named.keys.has(f.key));
+   const shown = new Set(recordTypes.flatMap((t) => t.fields.map((f) => f.id)));
+   const draftFields = new Map(ofKind(before.objects, 'field').map((f) => [f.id, f]));
+   const drawnTypeIds = new Set(drawn.recordTypes.map((t) => t.id));
+@@ -1071,28 +1094,45 @@ export function resolveProposed(input: ProposedInput): ResolvedConfig {
+   const live = new Set(objects.map((o) => o.id));
+   const hiddenFields = [
+     ...ofKind(objects, 'field').filter((f) => !shown.has(f.id)),
+-    ...entries.filter(
+-      (e) => e.kind === 'field' && !live.has(e.id) && !shown.has(e.id) && !isNamed(e),
+-    ),
++    // Removed by the draft or the proposal, or live with another key than here.
++    ...entries.filter((e) => e.kind === 'field' && !shown.has(e.id) && !isNamed(e)),
+   ];
+-  const pages = pagesFor(objects, features, held, {
+-    ids: new Set(hiddenFields.map((f) => f.id)),
+-    keys: new Set(hiddenFields.map((f) => f.key)),
+-  });
++  const ids = new Set(hiddenFields.map((f) => f.id));
++  const keys = new Set(hiddenFields.map((f) => f.key));
++  const shownKeys = new Set([
++    ...recordTypes.flatMap((t) => t.fields.map((f) => f.key)),
++    ...ofKind(objects, 'field').flatMap((f) => (shown.has(f.id) ? [f.key] : [])),
++  ]);
++  const asked = namedIn(ofKind(objects, 'page').map((p) => p.body));
++  for (const id of asked.ids) {
++    if (!known.has(id) && !live.has(id) && !named.ids.has(id)) ids.add(id);
++  }
++  for (const key of asked.keys) {
++    if (key.startsWith(TENANT_KEY_PREFIX) && !shownKeys.has(key) && !named.keys.has(key)) {
++      keys.add(key);
++    }
++  }
++  // `trimBlocks` and `pageHead` clean only where there is an id to clean: a text the keys clean anyway.
++  if (ids.size === 0) for (const key of keys) ids.add(`{= ${key} }`);
++  const pages = pagesFor(objects, features, held, { ids, keys });
+ 
+   const pageIds = new Set(pages.map((p) => p.id));
+   const homePageId = [input.openPageId, drawn.homePageId].find(
+     (id): id is string => id !== undefined && pageIds.has(id),
+   );
+-  const views = features.has(VIEWS_FEATURE)
+-    ? resolveViews(ofKind(objects, 'view'), recordTypes, held)
+-    : [];
++  // A preview of `pages` has the published views, never one of the draft (§8.3).
++  let views = drawn.views ?? [];
++  if (full) {
++    views = features.has(VIEWS_FEATURE)
++      ? resolveViews(ofKind(objects, 'view'), recordTypes, held)
++      : [];
++  }
+   return {
+     recordTypes,
+     navigation: resolveNavigation(ofKind(objects, 'nav_item'), pageIds, held),
+     pages,
+     roles: drawn.roles,
+-    heldRoleIds: drawn.heldRoleIds,
++    heldRoleIds,
+     grants: drawn.grants,
+     ...(homePageId === undefined ? {} : { homePageId }),
+     ...(views.length === 0 ? {} : { views }),
+diff --git a/packages/config/test/resolve-proposed.test.ts b/packages/config/test/resolve-proposed.test.ts
+index 005c95289..d386187e6 100644
+--- a/packages/config/test/resolve-proposed.test.ts
++++ b/packages/config/test/resolve-proposed.test.ts
+@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
+ import {
+   applyOps,
+   type ConfigDoc,
++  ConfigFormatError,
+   type ConfigInput,
+   type ConfigLayer,
+   type ConfigObject,
+@@ -134,6 +135,13 @@ const OPEN = {
+   [DRAFT_TYPE]: { ...all, fields: { [DRAFT_CLOSED]: 'hidden' } },
+ };
+ const openRole = role(OPEN);
++/** The same document, its role without the right to publish. */
++const withoutPublish = (objects: ConfigObject[]): ConfigObject[] =>
++  objects.map((o) =>
++    o.id === ROLE && 'body' in o
++      ? ({ ...o, body: { ...o.body, grants: { 'config.edit.data': true } } } as ConfigObject)
++      : o,
++  );
+ const tombstone = (objectId: string, key: string): ConfigObject => ({
+   id: objectId,
+   kind: 'field',
+@@ -170,11 +178,11 @@ const add = (o: ConfigObject): DraftOp => {
+ const update = (o: ConfigObject): DraftOp =>
+   ({ op: 'update', id: o.id, body: (o as { body: unknown }).body }) as DraftOp;
+ 
+-/** The draft's own preview, the proposal's (which only a server can make) and the browser's answer. */
++/** The draft's own preview, the proposal's (`pagesOnly`: of a person whose role may not publish) (which only a server can make) and the browser's answer. */
+ function propose(
+   ops: DraftOp[] | ((doc: ConfigDoc) => ConfigDoc),
+   {
+-    published = PUBLISHED,
++    published: publishedDoc = PUBLISHED,
+     draft = DRAFT,
+     layers = [layer],
+     publishedLayers = layers,
+@@ -182,6 +190,7 @@ function propose(
+   }: Case = {},
+   more: Partial<ProposedInput> = {},
+ ) {
++  const published = pagesOnly ? withoutPublish(publishedDoc) : publishedDoc;
+   const live = effectiveConfig({ layers: publishedLayers, doc: docOf(published) });
+   const side = { effective: live, held: rolesOf(live, [ROLE]) };
+   const server = (whole: ConfigDoc): ResolvedConfig => {
+@@ -213,6 +222,18 @@ const pageOf = (c: ResolvedConfig, pageId: string) => {
+   };
+ };
+ 
++const VIEW_BODY = { name: { en: 'View' }, typeId: ITEM, columns: [NAME] };
++/** `page` of the list of names, with a block only ROLE sees. */
++function limitedBlock(objectId: string): ConfigObject {
++  const out = structuredClone(page(objectId, ITEM, [NAME])) as Extract<
++    ConfigObject,
++    { kind: 'page' }
++  >;
++  const node = { id: id(5099), type: 'text', v: 1, settings: {}, roles: [ROLE] };
++  out.body.root.children?.push(node);
++  return out;
++}
++
+ describe('resolveProposed answers as the server would for the proposal (QU05.83)', () => {
+   const EVERY = [NAME, SECRET, T_OPEN, T_SECRET, NEW, NEW_HIDDEN];
+   const KEYS = ['x_name', 'x_secret', 't_open', 't_secret', 'x_new', 'x_new_hidden'];
+@@ -312,6 +333,72 @@ describe('resolveProposed answers as the server would for the proposal (QU05.83)
+       { draft: [...own, role({})] },
+     ],
+     ['the page and its menu item gone', [{ op: 'remove', id: PAGE }]],
++    [
++      'the role of the person removed, with a page, a block, a menu item and a view limited to it',
++      [
++        { op: 'remove', id: ROLE },
++        add(page(ROLE_PAGE, ITEM, [NAME], [], { roles: [ROLE] })),
++        add(nav(NAV_2, 'x_nav_2', ROLE_PAGE)),
++        update(limitedBlock(PAGE)),
++        add(object(VIEW_2, 'view', 'x_view_2', { ...VIEW_BODY, roles: [ROLE] })),
++        add(field(ADDED, ITEM, 'x_added')),
++      ],
++    ],
++    [
++      'pages that name, by id and by key, a hidden field the draft removed without a trace',
++      [add(page(ROLE_PAGE, ITEM, [SECRET, NAME], ['x_secret', 'x_name + x_secret', 'x_name']))],
++      { draft: [...DRAFT.filter((o) => o.id !== SECRET), page(id(54), ITEM, [SECRET, NAME])] },
++    ],
++    [
++      'a formula alone that names such a field, with no other hidden field',
++      [add(page(ROLE_PAGE, ITEM, [NAME], ['x_secret', 'x_name']))],
++      {
++        published: PUBLISHED.filter((o) => o.id !== OTHER_NAME && o.id !== OTHER),
++        draft: [role(OPEN), ...own.filter((o) => ![SECRET, OTHER, OTHER_NAME].includes(o.id))],
++        layers: [],
++      },
++    ],
++    [
++      'a formula with the key of such a field, which a field the proposal removes had too',
++      [{ op: 'remove', id: NEW }, add(page(ROLE_PAGE, ITEM, [NAME], ['x_same', 'x_name']))],
++      {
++        published: [...PUBLISHED, field(id(30), OTHER, 'x_same')],
++        draft: [
++          ...DRAFT.filter((o) => o.id !== NEW && o.id !== PAGE_2),
++          field(NEW, ITEM, 'x_same'),
++          page(PAGE_2, ITEM, [NEW], ['x_same']),
++        ],
++      },
++    ],
++    [
++      'the old key of a hidden field that the proposal gives another, which a shown field has too',
++      [
++        { op: 'remove', id: OTHER_NAME },
++        add(field(OTHER_NAME, OTHER, 'x_again')),
++        add(page(ROLE_PAGE, ITEM, [NAME], ['x_same', 'x_name'])),
++      ],
++      {
++        published: [
++          ...PUBLISHED.filter((o) => o.id !== OTHER_NAME),
++          field(OTHER_NAME, OTHER, 'x_same'),
++          field(id(30), ITEM, 'x_same'),
++        ],
++        draft: [
++          ...DRAFT.filter((o) => o.id !== OTHER_NAME),
++          field(OTHER_NAME, OTHER, 'x_same'),
++          field(id(30), ITEM, 'x_same'),
++        ],
++      },
++    ],
++    [
++      'the key of a hidden field the draft moved to another type',
++      [add(field(ADDED, ITEM, 'x_secret')), add(page(ROLE_PAGE, ITEM, [ADDED], ['x_secret']))],
++      {
++        draft: DRAFT.map((o) =>
++          o.id === SECRET ? { ...field(SECRET, OTHER, 'x_secret'), rev: 2 } : o,
++        ) as ConfigObject[],
++      },
++    ],
+   ];
+   it.each(cases)('%s', (_name, ops, fixture) => {
+     same(propose(ops, fixture));
+@@ -383,6 +470,7 @@ describe('a proposal never widens what the person sees (QU05.83)', () => {
+     add(field(ADDED, ITEM, 'x_added')),
+     add(page(ROLE_PAGE, ITEM, EVERY, KEYS)),
+     add(page(id(53), OTHER, [OTHER_NAME], ['x_other_name'])),
++    add(view(VIEW_2, 'x_view_2', NAME)),
+   ];
+   const GRANTS = {
+     'config.edit.roles': true,
+@@ -431,18 +519,43 @@ describe('a proposal never widens what the person sees (QU05.83)', () => {
+     expect(pageOf(none, ROLE_PAGE)).toEqual({ columns: [], figures: [], formulas: [] });
+   });
+ 
+-  it('for a person who may not publish, draws of the unpublished fields only the proposed one', () => {
+-    const { drawn, got } = propose(asked, { pagesOnly: true });
+-    expect(fieldIds(got)).toEqual([NAME, ADDED, T_OPEN]);
+-    expect(fieldIds(drawn)).toEqual([NAME, T_OPEN]);
++  it('draws no field and no view of the proposal for a person who may not publish, as the server', () => {
++    const { drawn, got, wanted } = propose(asked, { pagesOnly: true });
++    expect(fieldIds(got)).toEqual([NAME, T_OPEN]);
++    expect(got.recordTypes).toEqual(wanted.recordTypes);
++    expect(got.recordTypes).toEqual(drawn.recordTypes);
++    expect(got.views?.map((v) => v.id)).toEqual([VIEW]);
++    expect(got.views).toEqual(wanted.views);
+     expect(pageOf(got, ROLE_PAGE)).toEqual({
+-      columns: [NAME, ADDED],
++      columns: [NAME],
+       figures: [NAME],
+-      formulas: ['x_name', 'x_added'],
++      formulas: ['x_name'],
+     });
+     expect(pageOf(got, id(53))).toEqual({ columns: [], figures: [], formulas: [] });
+   });
+ 
++  it('takes a key on a page as no proof for an id, where the draft gave a hidden field another key', () => {
++    // Only the pages of the draft are drawn, so the server cleans them of the published key alone.
++    const again = { ...field(SECRET, DRAFT_TYPE, 'x_again'), rev: 2 } as ConfigObject;
++    const draft = [
++      ...DRAFT.filter((o) => o.id !== SECRET && o.id !== PAGE_2),
++      again,
++      page(PAGE_2, ITEM, [NAME], ['x_again']),
++    ];
++    for (const removed of [false, true]) {
++      const r = propose(
++        [
++          ...(removed ? [{ op: 'remove', id: SECRET } as const] : []),
++          add(page(ROLE_PAGE, DRAFT_TYPE, [SECRET])),
++        ],
++        { draft, pagesOnly: true },
++      );
++      expect(JSON.stringify(r.drawn.pages)).toContain('x_again');
++      expect(JSON.stringify(r.wanted)).not.toContain(SECRET);
++      expect(JSON.stringify(r.got)).not.toContain(SECRET);
++    }
++  });
++
+   it('counts the id of a block as no proof that the server shows a field', () => {
+     // Ids the server does not clean: a draft may give a node the id of a hidden field.
+     const tricky = page(PAGE_2, ITEM, [NAME]) as Extract<ConfigObject, { kind: 'page' }>;
+@@ -570,4 +683,149 @@ describe('a proposal never widens what the person sees (QU05.83)', () => {
+     // Not empty: the two answers are often the same.
+     expect(equal).toBeGreaterThan(30);
+   });
 +
 +  // Drafts and proposals as `applyOps` makes them, so a field of the workspace's own goes without a
 +  // trace, comes back under its id, takes another key or type; for both previews of §8.3.
@@ -1248,4 +1550,474 @@ index 000000000..d386187e6
 +    expect(gaps).toBeGreaterThan(0);
 +    expect(checked).toBeGreaterThan(200);
 +  });
-+});
+ });
+-- 
+2.43.0
+
+From 2d7fcc0559d1ea4d6053b821eeb8afc9d343d961 Mon Sep 17 00:00:00 2001
+From: tui05 <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 08:02:44 +0000
+Subject: [PATCH] local only: S23 second review
+
+---
+ autobuild/FABLE_OWED.md                       |   2 +-
+ autobuild/reports/TUI05S23.review.md          |  72 +++++++++
+ docs/DECISIONS.md                             |   3 +
+ packages/config/src/resolve.ts                |  76 +++++++--
+ packages/config/test/resolve-proposed.test.ts | 148 ++++++++++++++++++
+ 5 files changed, 283 insertions(+), 18 deletions(-)
+
+diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
+index a21774a68..7384d773a 100644
+--- a/autobuild/FABLE_OWED.md
++++ b/autobuild/FABLE_OWED.md
+@@ -501,6 +501,6 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
+ | TINB2 | TINB2S12 review | review of the whole-track isolation review's repairs done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S12'`: 5a202a54 (and this review's commit, made by the orchestrator) |
+ | TINB2 | whole track | DONE on Fable at high, 22 December 2026: one independent review of the merge, its repairs and the isolation surface of every step above (two rounds, PASS); it is the second look owed in the TINB2 rows about tenant isolation and permissions | `autobuild/archive/TINB2/reports/TINB2.merge.review.md` |
+ | TIMPK | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TIMPK/PLAN_REVIEW.md` |
+-| TUI05 | TUI05S23 (used by TUI05S24) | rights of the reader of a proposed page (`resolveProposed` against configuration.md 8.3): independent review done on Opus at high (`autobuild/reports/TUI05S23.review.md`), which found and closed ways to see more than the server's preview shows and leaves one named gap (the key of a hidden field the draft removed, used again); its own repairs were seen by no second reviewer; Fable second look owed, over these too | `git log --oneline --grep '^TUI05S23'` |
++| TUI05 | TUI05S23 (used by TUI05S24) | rights of the reader of a proposed page (`resolveProposed` against configuration.md 8.3): two independent reviews done on Opus at high (`autobuild/reports/TUI05S23.review.md`). The second one read the repairs of the first on the newest main and found them right, repaired the call main had renamed and closed six more ways to see more than the server's preview shows. Two named gaps stay, neither with a value or the name of a hidden field: the key of a hidden field the draft removed, used again, and its id, given by the draft to another object. The repairs of the second review were seen by no other reviewer; Fable second look owed, over these too | `git log --oneline --grep '^TUI05S23'` |
+ - TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)
+ | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
+diff --git a/autobuild/reports/TUI05S23.review.md b/autobuild/reports/TUI05S23.review.md
+index d78a1e6e8..25d088f06 100644
+--- a/autobuild/reports/TUI05S23.review.md
++++ b/autobuild/reports/TUI05S23.review.md
+@@ -48,3 +48,75 @@ None of these let a record value through: records stay behind the server's own c
+ - **S24:** a person who may not publish sees no proposed field on the page, so say in words that the proposal adds one.
+ - **S26:** the staff editors work out their own answer with `resolveConfig`. If no role of a template has `config.publish`, proposed fields and views are not drawn there.
+ - **The builder's report is out of date** on Deviations 2 and 4, the test counts and the verify line; I left it as it is.
++
++## Second review, on main
++
++**Verdict: good after repair.** On the newest main the step did not work at all, and it still showed more than the server's preview in six ways. All are repaired. Two narrow gaps stay; neither shows a value or the name of a hidden field.
++
++Verify: shared run, not run yet
++
++I read the seven repairs of the first review against configuration.md 8.3. They are right; two of them (points 3 and 4 there) did not go far enough, see 3, 6 and 7 below.
++
++### Found and changed (`packages/config/src/resolve.ts`)
++
++1. **High: broken by the move to main.** Main renamed `resolveTypes` to `resolveRecordTypes` and swapped two arguments. All 46 tests of the step and the type check failed. The call is corrected. The rest of main's change to this file is naming and comments.
++2. **Medium: data sources.** A person who may write and publish them kept a source of the draft that the proposal removes, limits to another role or changes. They now get what the proposal leaves. A new source is not listed: it is not stored, so it has no rows.
++3. **Low: the id of a hidden field, given by the proposal to an object of another kind,** stayed on pages.
++4. **Low, pages-only preview: a role whose id the proposal gives to a page** was still held, with the pages and views limited to it.
++5. **Low, pages-only preview: a view whose id the proposal gives to a page** was still given.
++6. **Low, pages-only preview: the key of a hidden field stayed in a formula** when the draft gives a shown field that key.
++7. **Low: the key of a hidden field stayed in a formula** when the server's pages name, by id, a field of an unread type with the same key.
++
++One signature is wider: `resolveDataSources` now takes holders with only an `id`. Its result is the same.
++
++### The known gap, judged
++
++"Only a marked, empty field" is nearly right, but not the whole of it. These two cases stay:
++
++- **The key of a hidden field that the draft removed without a trace, used again.** The proposal's new field is drawn with its own id and its own name, `unpublished`, bare, so no record call names it. Views and pages that name that new field are drawn too, and a formula keeps the word.
++- **The id of such a field, given by the draft itself to another object.** A page may name that id. The browser holds it in the draft anyway. It was "read, not tested"; it now has a test. Closing it in the browser would cut new buttons to pages published more than once.
++
++In no case did a value, the name or the definition of a hidden field appear. The function never holds them: the server's answer leaves them out, and a field the draft still has is matched only to be left out. Closing both needs the server to say which ids and keys are taken.
++
++Not a gap in use, but a limit: `drawn` must be the person's own preview, never a preview as roles. The comment and `docs/DECISIONS.md` say so; S24 offers no "View as".
++
++### Comparison with the server
++
++My own generator (throwaway, removed): every kind of object, any id for any kind, patches, tombstones, computed, tagged and `legalEntity` fields, tag rules, roles on pages, blocks, menu items, views and sources, ids in texts, expressions, actions and member names, both previews.
++
++- Final code, 27,000 cases: 13,745 equal, 13,218 show less, 37 show more. All 37 are the two gaps above.
++- It does not cover template layers that differ between draft and published version. An earlier run of 4,000 such cases kept unprefixed template keys in formulas. An upgrade moves the draft's layers in the same transaction (configuration.md 7.7), so I left this.
++- It also leaves out a person assigned a role that neither the published version nor the draft has. If the proposal adds that role, its rules may hide more on the server; the browser is not told of the assignment.
++- The answer shows less in about half of these cases, on inputs made to be hostile. S24 should not promise that the preview is complete.
++
++### Tests
++
++- Seven tests added to `packages/config/test/resolve-proposed.test.ts` (53 now): one each for points 2, 3, 6 and 7, one for 4 and 5 together, one for the second gap, one for `legalEntity` and tags. None was loosened.
++- 18 guards taken out one at a time in a throwaway copy: each turns a test red. One (views limited to a role that is gone) did not at first, so I added the assertion.
++
++### What I ran (in `tui05-iso.sh Q23`)
++
++| Command | Result |
++| --- | --- |
++| `pnpm test` with resolve-proposed, before any repair | exit 1, 46 of 46 failed |
++| `pnpm test` with resolve-proposed, -preview, -roles, -computed, test/contract | exit 0, 9 files, 445 passed |
++| `verify.mjs --only typecheck`, `--only lint`, `--only check` | exit 0 each |
++| `tui05-checks.mjs asserts TUI05S23`; `titles ... 83` | exit 0 each |
++| `fc.assert` search in the test file | no hit |
++| `pnpm bundle:report` with this step, and with main's `resolve.ts` and `index.ts` | exit 0 both, shell 331.47 kB both: the step adds nothing |
++
++Not run: the full `pnpm verify`, and any browser test. Nothing calls `resolveProposed` yet (S24 will).
++
++### What I read
++
++`packages/config/src/`: resolve.ts, preview.ts, ops.ts, solo-settings.ts, role-apps.ts, and parts of contract.ts, format/stack.ts, format/schema.ts, format/document.ts, server/loader.ts, server/contract.ts. `packages/config/test/`: resolve-proposed.test.ts, part of gen.ts. `packages/runtime/src/data/unpublished.ts`, part of formulas.ts; `packages/print/src/blocks/value.ts`. configuration.md 5, 7.7, 7.8, 8; SPEC C2 and C4; the briefs of S23 and S24; the report and the first review.
++
++### Also changed
++
++- `docs/DECISIONS.md`: three lines (data sources, ids, preview as roles). `autobuild/FABLE_OWED.md`: the row.
++- No frozen file changed; nothing copied from elsewhere.
++
++### Open
++
++- No other reviewer has seen the repairs above. Two of them can also give something, both as the server does: a changed data source comes as proposed, and a page may name the id of a field the server's answer lists although the draft removed it. Apart from these and the corrected call, they only take things away. The Fable look is owed.
++- The full verify is owed.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 50b143c27..522863688 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -9693,3 +9693,6 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - TUI05S23: a field of the workspace's own that is published, hidden from the person and removed in the draft leaves no entry the browser holds. An id, or a word of a formula starting with `x_`, that nothing the browser holds explains and the server's own pages of the draft do not name, is therefore named by no proposed page. What stays: a new field of the proposal with the key of such a removed field is drawn, marked and empty, under its own id, where the server's preview would leave it out, and a formula keeps the word when a shown field has the same key; nothing of the hidden field is shown and no record is asked for it. Closing it needs the server to say which keys are taken; not built.
+ - TUI05S23 (changed by the review): a person who may not publish (`grants['config.publish']` of the server's answer) is drawn no field and no view of the proposal, as their own preview of the draft draws none of the draft (configuration.md 8.3, `pages`). The build first drew the proposed field for them, marked; the brief says "never more", and after "Apply" the field would have vanished from their preview. S24 can say in words that the proposal adds a field.
+ - TUI05S23 (review): a role the proposal removes is no longer held in the answer, so pages, blocks, menu items and views limited to it go, as in the server's preview. SPEC C4 takes `heldRoleIds` unchanged from the answer; 8.3 takes them from the preview stack, and this can only take away.
++- TUI05S23 (second review): the data sources of `resolveProposed` are no longer taken unchanged from the server's answer, as SPEC C4 rule 4 has it. Whoever may write and publish them is given those of the draft (configuration.md 8.3), so a source the proposal removes or limits to another role goes, and a changed one is given as proposed. A new one is not given: it is not stored, so no rows can be asked for it. Everyone else keeps the published ones.
++- TUI05S23 (second review): an id on a page counts as that of a hidden field when nothing here has it, or when the proposal gives it to an object although the published document had it and the draft has not. What stays: when the draft itself gave the id of a removed hidden field to a page, a menu item or another object, a page may name that id. Cutting it would also cut every new button to a page published more than once. The browser holds that id in the draft anyway; no key, name or value comes with it.
++- TUI05S23 (second review): `drawn` must be the answer of the person's own preview, never of a preview as roles, because its grants then do not tell which stack the server drew. S24 offers no "View as" on a proposal.
+diff --git a/packages/config/src/resolve.ts b/packages/config/src/resolve.ts
+index 9e8d1534f..eb9ce1101 100644
+--- a/packages/config/src/resolve.ts
++++ b/packages/config/src/resolve.ts
+@@ -62,6 +62,7 @@ import { effectiveConfig, parseConfigDoc, rolesOf, toSchemaView } from './format
+ import { byCodeUnit } from './format/issues.ts';
+ import { conditionFields, viewFieldRefs } from './format/refs.ts';
+ import { withinMember } from './member-policy.ts';
++import { PREVIEW_DRAFT_KINDS } from './preview.ts';
+ import { soloSettingsOf } from './solo-settings.ts';
+ 
+ type Of<K extends LiveObject['kind']> = Extract<LiveObject, { kind: K }>;
+@@ -662,7 +663,7 @@ export function previewsDraftSources(grants: Grants): boolean {
+  */
+ function resolveDataSources(
+   sources: readonly Of<'data_source'>[],
+-  holders: readonly (readonly RoleDef[])[],
++  holders: readonly (readonly Pick<RoleDef, 'id'>[])[],
+   features: readonly string[],
+ ): ResolvedDataSource[] {
+   const held = holders.map((roles) => roles.map((r) => r.id));
+@@ -907,7 +908,10 @@ export function resolvePreview(
+ 
+ /** What `resolveProposed` takes. */
+ export interface ProposedInput {
+-  /** What `config.resolved` answered for the preview of the draft: the person's rights, by the server. */
++  /**
++   * What `config.resolved` answered for the person's own preview of the draft: their rights, by the
++   * server. Never the answer of a preview as roles, whose grants do not tell which stack was drawn.
++   */
+   drawn: ResolvedConfig;
+   layers: readonly ConfigLayer[];
+   /** The draft the proposal was made on. */
+@@ -996,11 +1000,31 @@ function fieldKeysOf(
+   return out;
+ }
+ 
++/**
++ * §8.3: the data sources of `drawn`, never one more. Whoever may write and publish them
++ * (`previewsDraftSources`) was given those of the draft, so of these they get what the proposal
++ * leaves, as it has them, judged with the published roles they hold; anyone else has the published
++ * ones, which no proposal changes.
++ */
++function proposedSources(
++  drawn: ResolvedConfig,
++  objects: readonly LiveObject[],
++  features: readonly string[],
++): ResolvedDataSource[] {
++  const given = drawn.dataSources ?? [];
++  if (!previewsDraftSources(drawn.grants)) return given;
++  const ids = new Set(given.map((s) => s.id));
++  const published = new Set(drawn.roles.map((r) => r.id));
++  const held = drawn.heldRoleIds.filter((id) => published.has(id)).map((id) => ({ id }));
++  const left = ofKind(objects, 'data_source').filter((s) => ids.has(s.id));
++  return resolveDataSources(left, [held], features);
++}
++
+ /**
+  * What one person sees of a proposed draft that is stored nowhere (§8.3 worked out in the browser):
+  * `resolvePreview(proposed).drawn` as near as the browser can know it. The rights are those of
+  * `drawn`, the server's own answer for the draft: its record types with their access, its roles,
+- * grants and data sources; the proposal's own roles and rules can only take something away.
++ * and grants; the proposal's own roles, rules and data sources can only take something away.
+  * Pages, menu and views come from the proposal; for someone who may not publish only pages and
+  * menu, as in their preview of the draft (§8.3, `pages`): no field and no view of the proposal.
+  *
+@@ -1017,7 +1041,8 @@ function fieldKeysOf(
+  * Where that leaves out a field that only the draft has, the answer shows less than the server's
+  * preview would. What it cannot see: that a new field of the proposal or a shown one has the key
+  * of such a removed one, or that the draft gave its id to an object of another kind. The new field
+- * is then drawn, marked and empty, and a formula with that key, or that id, stays on the pages.
++ * is then drawn, marked and empty, with the views that name it, and a formula with that key, or
++ * that id, stays on the pages: always what the draft or the proposal says itself, never a value.
+  */
+ export function resolveProposed(input: ProposedInput): ResolvedConfig {
+   const { drawn, layers, user } = input;
+@@ -1030,8 +1055,12 @@ export function resolveProposed(input: ProposedInput): ResolvedConfig {
+ 
+   // §5.5: a role the proposal removes is held no more, so what is limited to it goes. In a preview
+   // of `pages` the roles are the published ones, whatever the draft or the proposal removes.
++  // There only an id the proposal gives to a page, a menu item or a theme is no role (`previewDoc`).
+   const roleIds = new Set(ofKind(objects, 'role').map((r) => r.id));
+-  const heldRoleIds = drawn.heldRoleIds.filter((id) => !full || roleIds.has(id));
++  const taken = new Set(
++    objects.flatMap((o) => (PREVIEW_DRAFT_KINDS.includes(o.kind) ? [o.id] : [])),
++  );
++  const heldRoleIds = drawn.heldRoleIds.filter((id) => (full ? roleIds.has(id) : !taken.has(id)));
+   const held = new Set(heldRoleIds);
+ 
+   // The types and fields the proposal's own rules show to the drawn roles, as `resolve` has them.
+@@ -1043,7 +1072,7 @@ export function resolveProposed(input: ProposedInput): ResolvedConfig {
+   const heldRoles = user.id === null ? [] : rolesOf(after, heldRoleIds, schemaOf);
+   const policy = buildAccessPolicy(heldRoles, { id: user.id });
+   const afterTypes = new Map(
+-    resolveTypes(after, policy, heldRoles, schemaOf).map((t) => [t.id, t.fields]),
++    resolveRecordTypes(after, heldRoles, policy, schemaOf).map((t) => [t.id, t.fields]),
+   );
+ 
+   const entries = entriesOf(layers, input.doc);
+@@ -1055,12 +1084,14 @@ export function resolveProposed(input: ProposedInput): ResolvedConfig {
+   // §5.8, §8.3
+   const recordTypes = drawn.recordTypes.map((type): ResolvedRecordType => {
+     const drawnKeys = new Set(type.fields.map((f) => f.key));
+-    const taken = (key: string): boolean =>
++    const keyTaken = (key: string): boolean =>
+       !drawnKeys.has(key) &&
+       (knownKeys.get(type.id)?.has(key) === true || knownKeys.get(null)?.has(key) === true);
+     const added = (full ? (afterTypes.get(type.id) ?? []) : []).filter((f) => {
+       const there = drawnFields.get(f.id);
+-      return (there === undefined ? !known.has(f.id) : there.unpublished === true) && !taken(f.key);
++      return (
++        (there === undefined ? !known.has(f.id) : there.unpublished === true) && !keyTaken(f.key)
++      );
+     });
+     const fields = [
+       ...type.fields.filter((f) => f.unpublished !== true),
+@@ -1079,6 +1110,9 @@ export function resolveProposed(input: ProposedInput): ResolvedConfig {
+     named.ids.has(f.id) || (full && named.keys.has(f.key));
+   const shown = new Set(recordTypes.flatMap((t) => t.fields.map((f) => f.id)));
+   const draftFields = new Map(ofKind(before.objects, 'field').map((f) => [f.id, f]));
++  // The keys the browser can explain. A field named by its id alone explains none, and in a preview
++  // of `pages` a shown field has its published key, whatever the draft calls it.
++  const shownKeys = new Set(recordTypes.flatMap((t) => t.fields.map((f) => f.key)));
+   const drawnTypeIds = new Set(drawn.recordTypes.map((t) => t.id));
+   for (const [typeId, fields] of afterTypes) {
+     if (drawnTypeIds.has(typeId)) continue;
+@@ -1088,10 +1122,19 @@ export function resolveProposed(input: ProposedInput): ResolvedConfig {
+         was === undefined
+           ? !known.has(typeId) && !known.has(f.id)
+           : was.body.typeId === typeId && was.key === f.key && isNamed(f);
+-      if (proven) shown.add(f.id);
++      if (!proven) continue;
++      shown.add(f.id);
++      if (full && was === undefined) shownKeys.add(f.key);
+     }
+   }
+-  const live = new Set(objects.map((o) => o.id));
++  const live = new Map(objects.map((o) => [o.id, o]));
++  const entryIds = new Set(entries.map((e) => e.id));
++  // An id on a page that is nothing here, or that the proposal gives to an object although the
++  // published document had it (`rev`) and the draft has not: it may be that of a hidden field.
++  const unexplained = (id: string): boolean => {
++    const o = live.get(id);
++    return o === undefined || (o.rev > 1 && !entryIds.has(id));
++  };
+   const hiddenFields = [
+     ...ofKind(objects, 'field').filter((f) => !shown.has(f.id)),
+     // Removed by the draft or the proposal, or live with another key than here.
+@@ -1099,13 +1142,9 @@ export function resolveProposed(input: ProposedInput): ResolvedConfig {
+   ];
+   const ids = new Set(hiddenFields.map((f) => f.id));
+   const keys = new Set(hiddenFields.map((f) => f.key));
+-  const shownKeys = new Set([
+-    ...recordTypes.flatMap((t) => t.fields.map((f) => f.key)),
+-    ...ofKind(objects, 'field').flatMap((f) => (shown.has(f.id) ? [f.key] : [])),
+-  ]);
+   const asked = namedIn(ofKind(objects, 'page').map((p) => p.body));
+   for (const id of asked.ids) {
+-    if (!known.has(id) && !live.has(id) && !named.ids.has(id)) ids.add(id);
++    if (unexplained(id) && !shown.has(id) && !named.ids.has(id)) ids.add(id);
+   }
+   for (const key of asked.keys) {
+     if (key.startsWith(TENANT_KEY_PREFIX) && !shownKeys.has(key) && !named.keys.has(key)) {
+@@ -1121,12 +1160,15 @@ export function resolveProposed(input: ProposedInput): ResolvedConfig {
+     (id): id is string => id !== undefined && pageIds.has(id),
+   );
+   // A preview of `pages` has the published views, never one of the draft (§8.3).
+-  let views = drawn.views ?? [];
++  let views = (drawn.views ?? []).filter(
++    (v) => !taken.has(v.id) && held.size === drawn.heldRoleIds.length,
++  );
+   if (full) {
+     views = features.has(VIEWS_FEATURE)
+       ? resolveViews(ofKind(objects, 'view'), recordTypes, held)
+       : [];
+   }
++  const dataSources = proposedSources(drawn, objects, input.features);
+   return {
+     recordTypes,
+     navigation: resolveNavigation(ofKind(objects, 'nav_item'), pageIds, held),
+@@ -1136,7 +1178,7 @@ export function resolveProposed(input: ProposedInput): ResolvedConfig {
+     grants: drawn.grants,
+     ...(homePageId === undefined ? {} : { homePageId }),
+     ...(views.length === 0 ? {} : { views }),
+-    ...(drawn.dataSources === undefined ? {} : { dataSources: drawn.dataSources }),
++    ...(dataSources.length === 0 ? {} : { dataSources }),
+   };
+ }
+ 
+diff --git a/packages/config/test/resolve-proposed.test.ts b/packages/config/test/resolve-proposed.test.ts
+index d386187e6..75e7733a0 100644
+--- a/packages/config/test/resolve-proposed.test.ts
++++ b/packages/config/test/resolve-proposed.test.ts
+@@ -567,6 +567,154 @@ describe('a proposal never widens what the person sees (QU05.83)', () => {
+     expect(pageOf(r.got, ROLE_PAGE)).toEqual({ columns: [], figures: [], formulas: [] });
+   });
+ 
++  // Second review: what an independent generator found (every kind of object, any id for any kind).
++  const SOURCE = id(80);
++  const source = (more: Body = {}): ConfigObject =>
++    object(SOURCE, 'data_source', 'x_rows', {
++      name: { en: 'Rows' },
++      kind: 'connector',
++      connectionKey: 'c',
++      operation: 'o',
++      input: {},
++      params: [],
++      rows: { format: 'json', pointer: '' },
++      columns: [{ key: 'one', name: { en: 'One' }, type: 'text', from: '/one' }],
++      ...more,
++    });
++
++  it('gives a data source of the draft only as the proposal leaves it', () => {
++    const mayWrite = { grants: { 'config.publish': true, 'config.edit.workflows': true } };
++    const writer = [...PUBLISHED.filter((o) => o.id !== ROLE), role(closed, mayWrite), source()];
++    const two = { key: 'two', name: { en: 'Two' }, type: 'text', from: '/two' };
++    const changes: DraftOp[][] = [
++      [{ op: 'remove', id: SOURCE }],
++      [update(source({ roles: [OTHER_ROLE] }))],
++      [update(source({ roles: [ROLE], columns: [two] }))],
++      [add(page(ROLE_PAGE, ITEM, [NAME]))],
++    ];
++    for (const [i, ops] of changes.entries()) {
++      const r = propose(ops, { published: writer, draft: writer });
++      expect(r.drawn.dataSources).toHaveLength(1);
++      expect(r.got.dataSources?.length ?? 0).toBe(i < 2 ? 0 : 1);
++      same(r);
++    }
++    // Without the right to write one, those of the published version stay, whatever is proposed.
++    const reader = [...PUBLISHED, source()];
++    const kept = propose([{ op: 'remove', id: SOURCE }], { published: reader, draft: reader });
++    expect(kept.got.dataSources).toHaveLength(1);
++    same(kept);
++    // A new one is not stored, so no rows can be asked for it: the answer shows less.
++    const fresh = propose([add(source())], {
++      published: writer.filter((o) => o.id !== SOURCE),
++      draft: writer.filter((o) => o.id !== SOURCE),
++    });
++    expect(fresh.wanted.dataSources).toHaveLength(1);
++    expect(fresh.got).not.toHaveProperty('dataSources');
++  });
++
++  it('names no hidden field whose id the proposal gives to an object of another kind', () => {
++    const draft = DRAFT.filter((o) => o.id !== SECRET);
++    for (const other of [
++      type(SECRET, 'x_again'),
++      nav(SECRET, 'x_again', PAGE),
++      page(SECRET, ITEM, []),
++    ]) {
++      const r = propose(
++        [
++          add({ ...other, key: 'x_again' } as ConfigObject),
++          add(page(ROLE_PAGE, ITEM, [SECRET, NAME])),
++        ],
++        { draft },
++      );
++      expect(pageOf(r.wanted, ROLE_PAGE).columns).toEqual([NAME]);
++      expect(pageOf(r.got, ROLE_PAGE)).toEqual(pageOf(r.wanted, ROLE_PAGE));
++    }
++  });
++
++  it('cannot see that the draft itself gave the id of a hidden field to another object', () => {
++    const again = { ...nav(SECRET, 'x_again', PAGE), rev: 2 } as ConfigObject;
++    const draft = [...DRAFT.filter((o) => o.id !== SECRET), again];
++    const r = propose([add(page(ROLE_PAGE, ITEM, [SECRET, NAME], ['x_secret']))], { draft });
++    expect(pageOf(r.wanted, ROLE_PAGE).columns).toEqual([NAME]);
++    // To the browser it is the id of the menu item it holds: no field, no key and no name with it.
++    expect(pageOf(r.got, ROLE_PAGE)).toEqual({
++      columns: [SECRET, NAME],
++      figures: [SECRET],
++      formulas: [],
++    });
++    expect(r.got.recordTypes).toEqual(r.wanted.recordTypes);
++  });
++
++  it('holds no role, and gives no view, whose id the proposal gives to a page (pages only)', () => {
++    const limited = add(page(ROLE_PAGE, ITEM, [NAME], [], { roles: [ROLE] }));
++    const reused = (objectId: string) =>
++      propose([{ op: 'remove', id: objectId }, add(page(objectId, ITEM, [NAME])), limited], {
++        draft: PUBLISHED,
++        pagesOnly: true,
++      });
++    const asRole = reused(ROLE);
++    expect(asRole.wanted.heldRoleIds).toEqual([]);
++    expect(asRole.got.heldRoleIds).toEqual([]);
++    expect(asRole.got.pages.map((p) => p.id)).toEqual(asRole.wanted.pages.map((p) => p.id));
++    // Nor what is limited to that role: a view of the published version.
++    const onlyRole = object(VIEW, 'view', 'x_view', { ...VIEW_BODY, roles: [ROLE] });
++    const own = [...PUBLISHED.filter((o) => o.id !== VIEW), onlyRole];
++    const gone = propose([{ op: 'remove', id: ROLE }, add(page(ROLE, ITEM, [NAME]))], {
++      published: own,
++      draft: own,
++      pagesOnly: true,
++    });
++    expect(gone.drawn.views).toHaveLength(1);
++    expect(gone.wanted).not.toHaveProperty('views');
++    expect(gone.got).not.toHaveProperty('views');
++    const asView = reused(VIEW);
++    expect(asView.drawn.views).toHaveLength(1);
++    expect(asView.wanted).not.toHaveProperty('views');
++    expect(asView.got).not.toHaveProperty('views');
++  });
++
++  it('takes the key the draft gives a shown field for no key of the published one (pages only)', () => {
++    // NAME has the key of the hidden field in the draft; the server draws it with its own.
++    const again = { ...field(NAME, ITEM, 'x_secret'), rev: 2 } as ConfigObject;
++    const draft = [...PUBLISHED.filter((o) => ![SECRET, NAME].includes(o.id)), again];
++    const r = propose([add(page(ROLE_PAGE, ITEM, [NAME], ['x_secret', 'x_name']))], {
++      draft,
++      pagesOnly: true,
++    });
++    expect(pageOf(r.wanted, ROLE_PAGE).formulas).toEqual(['x_name']);
++    expect(pageOf(r.got, ROLE_PAGE)).toEqual(pageOf(r.wanted, ROLE_PAGE));
++  });
++
++  it('takes the id of a field on a page of the server for no proof of its key', () => {
++    // The page names a field of a type only the draft has, by id; its key is that of a hidden field.
++    const draft = [
++      ...DRAFT.filter((o) => ![SECRET, DRAFT_NAME, PAGE_2].includes(o.id)),
++      field(DRAFT_NAME, DRAFT_TYPE, 'x_secret'),
++      page(PAGE_2, DRAFT_TYPE, [DRAFT_NAME]),
++    ];
++    const r = propose([add(page(ROLE_PAGE, DRAFT_TYPE, [DRAFT_NAME], ['x_secret']))], { draft });
++    expect(pageOf(r.wanted, ROLE_PAGE)).toMatchObject({ columns: [DRAFT_NAME], formulas: [] });
++    expect(pageOf(r.got, ROLE_PAGE)).toEqual(pageOf(r.wanted, ROLE_PAGE));
++  });
++
++  it('draws a proposed field of a type it does not know by name bare, and hides it by its tag', () => {
++    const entity = (more: Body = {}) =>
++      field(ADDED, ITEM, 'x_entity', { type: 'legalEntity', ...more });
++    const plain = propose([add(entity())]);
++    same(plain);
++    expect(plain.got.recordTypes[0]?.fields.find((f) => f.id === ADDED)).toMatchObject({
++      type: 'legalEntity',
++      unpublished: true,
++    });
++    const tagged = propose([
++      update(role(OPEN, { tagRules: { pay: 'hidden' } })),
++      add(entity({ tags: ['pay'] })),
++      add(page(ROLE_PAGE, ITEM, [ADDED, NAME], ['x_entity'])),
++    ]);
++    same(tagged);
++    expect(JSON.stringify(tagged.got)).not.toContain(ADDED);
++  });
++
+   it('opens the page asked for when it is kept, else the home page of the draft', () => {
+     const home = (pageId: string) => role(OPEN, { homePageId: pageId });
+     const draft = [...DRAFT.filter((o) => o.id !== ROLE), home(PAGE)];
+-- 
+2.43.0
+

@@ -1,0 +1,9 @@
+{
+ "apps/admin/tailwind.ts": "930669f4f6679bf6ca92451468d1beafc0822f21bd34f0999d1a38ae1ab4d114",
+ "apps/client/tailwind.ts": "f28b9efe9e388d5e412be652c720db7db81e072eaf64cdb2a64a027904a182ab",
+ "apps/client/test/design-tokens.test.ts": "06fe498a10b088de1333a3cf27379d72500c02800036cc5b95bcdb77e5496a4a",
+ "e2e/README.md": "b5088d77d7d4ab7206d4f9cf9c6ea437f2c733a63631bdcc2c3705ee87c61757",
+ "packages/i18n/locales/ar-XB.json": "b8dd43f7c7b5ed19a128ff450fac1dfbfa5147d357d3a04666cf99a918a8b953",
+ "packages/i18n/locales/en.json": "baccd755af9e158282bd131d4262df3d4d84e4acf2fa96dce8cd9370216a4ecd",
+ "tools/seed/index.mjs": "c0d67b43108482266205abf4a2047dec62f7a2995771b2470a7d0b3d64cbf632"
+}
