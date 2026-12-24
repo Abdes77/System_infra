@@ -422,3 +422,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 00:53 UTC: part 48: second look good, last repairs in (77c5aca0b), pull request 182 in the lane; changed answers on the board.
 - 2026-12-24 01:05 UTC: bundle 4 on main a72ccf2f3 (9003eedf1): K1 0 leaks of 3,349, K2 full, K4 0 failed, K6 met; but K4's latency p50 5.4 s (record 132 ms) is unexplained: compared with main alone before landing. Whole verify running.
 - 2026-12-24 01:05 UTC: K4's latency explained: main alone shows the same (TS6C, five rounds); it does not hold bundle 4; a short comparison at a steady load follows the verify.
+- 2026-12-24 01:13 UTC: check-in: 26 of 26 held; orders read to 179; order 174 answered (97d8a8d6f). Main red twice (9139aec1b, a72ccf2f3) by kimp10.test.ts of chain D's file readers: pull request 183 repairs it by cause, in the lane as a repair, short review running.
