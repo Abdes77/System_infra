@@ -25,8 +25,15 @@ import {
 } from '@erp/permissions/server';
 import { findMember, listMembers, MemberError } from '../auth/index.ts';
 import { holdsGrant } from '../context.ts';
-import { tenantContext } from '../middleware/context.ts';
+import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import {
+  directoryDecides,
+  managedMoves,
+  recomputeMembers,
+  type TargetKind,
+} from '../scim/mapping.ts';
 import { impl } from './base.ts';
+import { refuseDirectoryManaged } from './members.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
@@ -55,6 +62,19 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
     }
     throw error;
   }
+}
+
+/**
+ * Refuses (`directory_managed`, path `userIds`) a list that would add to the group, or take out of
+ * it, a member whose groups the tenant's directory decides.
+ */
+async function refuseManagedMoves(
+  t: TenantContext,
+  groupId: string,
+  userIds: readonly string[],
+): Promise<void> {
+  if ((await managedMoves(t, groupId, userIds)).length === 0) return;
+  throw new ValidationError([{ path: 'userIds', code: 'directory_managed' }]);
 }
 
 export const org = {
@@ -86,6 +106,12 @@ export const org = {
       if (!(await findMember(t.headers, t.tenant.id, input.userId, t.auth))) {
         throw errors.NOT_FOUND();
       }
+      // Units and groups the tenant's directory decides are not set by hand (`directory_managed`).
+      const kinds: TargetKind[] = [
+        'org_unit',
+        ...(input.groupIds === undefined ? [] : ['user_group' as const]),
+      ];
+      await refuseDirectoryManaged(t, input.userId, kinds);
       const saved = await setMembership(t.db, t.actor, input.userId, input.units, {
         limits: t.limits,
         ...(input.groupIds !== undefined ? { groupIds: input.groupIds } : {}),
@@ -95,6 +121,7 @@ export const org = {
         await removeOrgMember(t.db, t.actor, input.userId);
         throw errors.NOT_FOUND();
       }
+      await refuseDirectoryManaged(t, input.userId, kinds, true);
       return { userId: input.userId, units: saved.units, groupIds: saved.groupIds };
     }),
   ),
@@ -118,22 +145,25 @@ export const org = {
   groupMembersSet: impl.org.groupMembersSet.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
-      if (input.userIds.length === 0) {
-        return {
-          groupId: input.groupId,
-          userIds: await setGroupMembers(t.db, t.actor, input.groupId, []),
-        };
-      }
       const memberIds = async () =>
         new Set((await listMembers(t.headers, t.tenant.id, t.auth)).map((m) => m.userId));
-      const members = await memberIds();
-      if (input.userIds.some((id) => !members.has(id))) throw errors.NOT_FOUND();
+      if (input.userIds.length > 0) {
+        const members = await memberIds();
+        if (input.userIds.some((id) => !members.has(id))) throw errors.NOT_FOUND();
+      }
+      await refuseManagedMoves(t, input.groupId, input.userIds);
       const userIds = await setGroupMembers(t.db, t.actor, input.groupId, input.userIds);
       // Removed while this request ran (see the head of this file): nothing of theirs stays, the
       // other members of the group do, and the answer is the group as it now is.
-      const still = await memberIds();
+      const still = userIds.length > 0 ? await memberIds() : new Set<string>();
       const gone = userIds.filter((id) => !still.has(id));
       for (const id of gone) await removeOrgMember(t.db, t.actor, id);
+      if (await directoryDecides(t, 'user_group')) {
+        // The write replaced the whole list, with it what a recomputation wrote since the check: what
+        // the directory says is put back, and the caller hears of it when that is not their list.
+        await recomputeMembers(t.db, t.actor, 'all', { auth: t.auth });
+        await refuseManagedMoves(t, input.groupId, input.userIds);
+      }
       return { groupId: input.groupId, userIds: userIds.filter((id) => still.has(id)) };
     }),
   ),

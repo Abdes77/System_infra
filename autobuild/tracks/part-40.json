@@ -8,7 +8,7 @@
    "needs": [],
    "steps_estimate": 11,
    "branch": "claude/final-build-timpk",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPR",
@@ -17,7 +17,7 @@
    "needs": [],
    "steps_estimate": 9,
    "branch": "claude/final-build-timpr",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPV1",
@@ -26,7 +26,7 @@
    "needs": [],
    "steps_estimate": 9,
    "branch": "claude/final-build-timpv1",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPU1",
@@ -35,7 +35,7 @@
    "needs": [],
    "steps_estimate": 13,
    "branch": "claude/final-build-timpu1",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPP",
@@ -47,7 +47,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-timpp",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPA",
@@ -58,7 +58,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-timpa",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPS1",
@@ -70,7 +70,7 @@
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-timps1",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPS2",
@@ -81,7 +81,7 @@
    ],
    "steps_estimate": 7,
    "branch": "claude/final-build-timps2",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPS",
@@ -93,7 +93,7 @@
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-timps",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPCB",
@@ -102,7 +102,7 @@
    "needs": [],
    "steps_estimate": 6,
    "branch": "claude/final-build-timpcb",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPCO",
@@ -111,7 +111,7 @@
    "needs": [],
    "steps_estimate": 6,
    "branch": "claude/final-build-timpco",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPC",
@@ -123,7 +123,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-timpc",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPCP",
@@ -135,7 +135,7 @@
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-timpcp",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPCW",
@@ -148,7 +148,7 @@
    ],
    "steps_estimate": 5,
    "branch": "claude/final-build-timpcw",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPFB",
@@ -157,7 +157,7 @@
    "needs": [],
    "steps_estimate": 8,
    "branch": "claude/final-build-timpfb",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPF",
@@ -169,7 +169,7 @@
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-timpf",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPFV",
@@ -181,7 +181,7 @@
    ],
    "steps_estimate": 6,
    "branch": "claude/final-build-timpfv",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPVG",
@@ -192,7 +192,7 @@
    ],
    "steps_estimate": 6,
    "branch": "claude/final-build-timpvg",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPVM",
@@ -203,7 +203,7 @@
    ],
    "steps_estimate": 5,
    "branch": "claude/final-build-timpvm",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPVA",
@@ -214,7 +214,7 @@
    ],
    "steps_estimate": 5,
    "branch": "claude/final-build-timpva",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPVJ",
@@ -225,7 +225,7 @@
    ],
    "steps_estimate": 5,
    "branch": "claude/final-build-timpvj",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPVN",
@@ -236,7 +236,7 @@
    ],
    "steps_estimate": 5,
    "branch": "claude/final-build-timpvn",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPVD",
@@ -247,7 +247,7 @@
    ],
    "steps_estimate": 5,
    "branch": "claude/final-build-timpvd",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPVH",
@@ -259,7 +259,7 @@
    ],
    "steps_estimate": 8,
    "branch": "claude/final-build-timpvh",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPVW",
@@ -273,7 +273,7 @@
    ],
    "steps_estimate": 8,
    "branch": "claude/final-build-timpvw",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPVO",
@@ -286,8 +286,8 @@
    ],
    "steps_estimate": 6,
    "branch": "claude/final-build-timpvo",
-   "priority": 3,
-   "owner_answer": "the terms of the platform (docs/OPEN_QUESTIONS.md)"
+   "priority": 2,
+   "owner_answer": "the terms of the platform (docs/HUMAN_TODO.md, 12.TIMP-1)"
   },
   {
    "id": "TIMPVS",
@@ -299,8 +299,8 @@
    ],
    "steps_estimate": 6,
    "branch": "claude/final-build-timpvs",
-   "priority": 3,
-   "owner_answer": "the terms of the platform (docs/OPEN_QUESTIONS.md)"
+   "priority": 2,
+   "owner_answer": "the terms of the platform (docs/HUMAN_TODO.md, 12.TIMP-1)"
   },
   {
    "id": "TIMPVZ",
@@ -312,8 +312,8 @@
    ],
    "steps_estimate": 6,
    "branch": "claude/final-build-timpvz",
-   "priority": 3,
-   "owner_answer": "the terms of the platform (docs/OPEN_QUESTIONS.md)"
+   "priority": 2,
+   "owner_answer": "the terms of the platform (docs/HUMAN_TODO.md, 12.TIMP-1)"
   },
   {
    "id": "TIMPVT",
@@ -324,7 +324,7 @@
    ],
    "steps_estimate": 5,
    "branch": "claude/final-build-timpvt",
-   "priority": 3,
+   "priority": 2,
    "owner_answer": "a written yes from ServiceTitan"
   },
   {
@@ -337,7 +337,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-timpu2",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPU3",
@@ -351,7 +351,7 @@
    ],
    "steps_estimate": 7,
    "branch": "claude/final-build-timpu3",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPU",
@@ -361,12 +361,11 @@
     "TIMPU2",
     "TIMPS1",
     "T13F",
-    "TIMPS",
-    "TIMPU3"
+    "TIMPS"
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-timpu",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPDW",
@@ -377,7 +376,7 @@
    ],
    "steps_estimate": 5,
    "branch": "claude/final-build-timpdw",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPD1",
@@ -386,7 +385,7 @@
    "needs": [],
    "steps_estimate": 6,
    "branch": "claude/final-build-timpd1",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPD2",
@@ -400,7 +399,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-timpd2",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPD",
@@ -413,7 +412,7 @@
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-timpd",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPL1",
@@ -424,7 +423,7 @@
    ],
    "steps_estimate": 7,
    "branch": "claude/final-build-timpl1",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TIMPL",
@@ -437,7 +436,7 @@
    ],
    "steps_estimate": 7,
    "branch": "claude/final-build-timpl",
-   "priority": 3
+   "priority": 2
   }
  ]
 }

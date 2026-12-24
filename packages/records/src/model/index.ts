@@ -29,8 +29,23 @@ export type {
   ValuesPatch,
   ValuesResult,
 } from '../contract.ts';
-export { FIELD_TYPE_KEYS, FIELD_TYPES, SYSTEM_FIELDS } from '../contract.ts';
-export { effectivePolicy, type FormulaPlace, formulaReadsHidden } from '../formula/classify.ts';
+export {
+  BUILT_IN_TAGS,
+  FIELD_TAGS_MAX,
+  FIELD_TYPE_KEYS,
+  FIELD_TYPES,
+  SYSTEM_FIELDS,
+  TAG_PATTERN,
+} from '../contract.ts';
+export {
+  changedFieldValues,
+  effectivePolicy,
+  type FormulaPlace,
+  formulaReadsHidden,
+  withComputedTags,
+} from '../formula/classify.ts';
+export { computedModes } from '../formula/modes.ts';
+export { formatPattern, parsePattern } from './pattern.ts';
 export { schemaChangeIssues, schemaIssues } from './schema.ts';
 export { normalizeValue, validateValues } from './values.ts';
 

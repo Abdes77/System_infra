@@ -1,9 +1,16 @@
-// pnpm seed [--target dev|e2e] [--storage 1|2]: platform data, templates and the demo tenants.
-// Safe to run again. `--storage` is the form new tenants' configurations are stored in (1 whole
-// documents, 2 rows per object; default 2), so a rehearsal can seed tenants in the old form.
+// pnpm seed [--target dev|e2e] [--storage 1|2] [--urls-from-env]: platform data, templates and the
+// demo tenants. Safe to run again. `--urls-from-env` seeds the databases the environment's URLs name
+// (the variables of `erp_migrator`, `erp_admin` and `erp_client`) instead of a local target, each of
+// which must be on this machine (`localUrlsProblem`): `pnpm rehearse:standby` seeds a private cluster
+// of tools/standby/pg-local.mjs with it. `--storage` is the form new tenants' configurations are
+// stored in (1 whole documents, 2 rows per object; default 2), so a rehearsal can seed tenants in
+// the old form.
 //   acme, globex  the newest CRM template, users admin@, sales@, viewer@<name>.test with the role
 //                 of that name, ten records per record type; acme also has sales2@acme.test
 //                 (for tests that change roles) and branding (logo and two colours)
+//   basic         the same users and records as globex on the plan `basic` (BASIC_PLAN: `builder`,
+//                 `core` and `org.units`, not public) without an override: the browser tests that
+//                 need a workspace without a feature sign in here (e2e/README.md)
 //   gallery       CRM plus its own layer (tools/seed/gallery.mjs), users admin@ and member@
 //   multi@demo.test belongs to acme and globex
 //   staff         owner@staff.test and support@staff.test (roles owner and support) for the admin
@@ -15,8 +22,15 @@
 // tenant, the organization, the first configuration version and the owner's role; the seed then
 // adds the other members and their roles.
 import { fileURLToPath } from 'node:url';
-import { commandEnv, localDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
+import {
+  commandEnv,
+  DbEnvError,
+  localDbEnv,
+  loadDbEnv as readDbEnv,
+  targetFromArgs,
+} from '../../packages/db/src/env.ts';
 import { LOCAL_ADMIN_AUTH_SECRET } from '../dev/lib.mjs';
+import { errorText, standbyCleaner } from '../standby/secrets.mjs';
 
 const DOMAIN = 'localhost';
 // The domain the workspaces live under, from the caller's TENANT_DOMAIN (host part, no port);
@@ -50,6 +64,38 @@ export function storageFromArgs(argv) {
   return Number(value);
 }
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
+
+const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+/**
+ * Why the database URLs of `env` cannot be seeded with `--urls-from-env`, or null: the roles
+ * erp_migrator, erp_admin and erp_client need their platform and tenant URLs, and every database
+ * URL of `env` must point at this machine, so a shell that holds a hosted address never seeds it.
+ * The message names variables, never a value.
+ */
+export function localUrlsProblem(env) {
+  for (const role of ['migrator', 'admin', 'client']) {
+    try {
+      readDbEnv(role, env);
+    } catch (e) {
+      if (e instanceof DbEnvError) return e.message;
+      throw e;
+    }
+  }
+  for (const [name, value] of Object.entries(env)) {
+    if (!name.includes('DATABASE_URL') || !value) continue;
+    let hosts;
+    try {
+      const url = new URL(value);
+      // The driver connects to a `host` of the query instead of the URL's own.
+      hosts = [url.hostname, ...url.searchParams.getAll('host')];
+    } catch {
+      return `${name} is not a URL`;
+    }
+    if (!hosts.every((h) => LOCAL_HOSTS.has(h))) return `${name} does not point at this machine`;
+  }
+  return null;
+}
 
 /**
  * The order in which the seed fills the record types: by id, except that a type comes after the
@@ -120,6 +166,9 @@ export function valueFor(field, type, i, ctx) {
     case 'orgUnit':
       // A unit id must name a live unit of the tenant; the seed makes none.
       return null;
+    case 'legalEntity':
+      // An entity id must name a legal entity of the tenant; the seed gives none.
+      return null;
     case 'user':
       return ctx.ownerId;
     case 'email':
@@ -133,11 +182,46 @@ export function valueFor(field, type, i, ctx) {
   }
 }
 
-async function main() {
-  const target = targetFromArgs(process.argv.slice(2)) ?? 'dev';
-  const storage = storageFromArgs(process.argv.slice(2));
-  commandEnv(target); // refuses an unknown target
-  Object.assign(process.env, localDbEnv(target));
+/** A command line or environment the seed refuses, before it opens a connection. */
+class SeedRefusal extends Error {}
+
+/** What the command line asks for: `{ storage, target }`, `target` undefined with `--urls-from-env`. */
+function optionsOf(argv, env) {
+  try {
+    const storage = storageFromArgs(argv);
+    const target = targetFromArgs(argv);
+    if (!argv.includes('--urls-from-env')) {
+      commandEnv(target ?? 'dev'); // refuses an unknown target
+      return { storage, target: target ?? 'dev' };
+    }
+    if (target !== undefined) {
+      throw new Error('seed: --urls-from-env and --target do not go together');
+    }
+    const problem = localUrlsProblem(env);
+    if (problem) throw new Error(`seed: --urls-from-env: ${problem}`);
+    return { storage };
+  } catch (e) {
+    throw new SeedRefusal(e.message);
+  }
+}
+
+/**
+ * `pnpm seed` as a function: 0 when seeded, 1 when refused or failed. What it prints of an error
+ * holds no URL or password of `env` (KSB5). `seed` is replaced in tests.
+ */
+export async function runSeed({ argv = [], env = process.env, log = console.error, seed = main }) {
+  const clean = standbyCleaner(env);
+  try {
+    await seed(optionsOf(argv, env));
+    return 0;
+  } catch (e) {
+    log(e instanceof SeedRefusal ? clean(e.message) : errorText(e, clean));
+    return 1;
+  }
+}
+
+async function main({ storage, target }) {
+  if (target !== undefined) Object.assign(process.env, localDbEnv(target));
   process.env.APP_DOMAIN = `${DOMAIN}:${PORT}`;
   process.env.APP_ENV ??= 'development';
   process.env.ADMIN_AUTH_SECRET ||= LOCAL_ADMIN_AUTH_SECRET;
@@ -146,7 +230,7 @@ async function main() {
   const { loadDbEnv } = await import('../../packages/db/src/env.ts');
   const db = await import('../../packages/db/src/index.ts');
   const { newId } = await import('../../packages/db/src/id.ts');
-  const { seedPlatform } = await import('./platform.mjs');
+  const { BASIC_PLAN, seedPlan, seedPlatform } = await import('./platform.mjs');
   const { seedTemplate, templateFolders } = await import('./templates.mjs');
   const server = await import('../../packages/server/src/auth/index.ts');
   const { instanceOf } = await import('../../packages/server/src/auth/instance.ts');
@@ -164,7 +248,8 @@ async function main() {
   const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
   try {
     const r = await seedPlatform(sql);
-    console.log(`seed: ${r.features} features, plan ${r.plan}`);
+    await sql.begin((tx) => seedPlan(tx, BASIC_PLAN));
+    console.log(`seed: ${r.features} features, plans ${r.plan} and ${BASIC_PLAN.key}`);
     const conn = {
       query: async (text, params = []) => (await sql.unsafe(text, params)).map((x) => ({ ...x })),
     };
@@ -203,7 +288,7 @@ async function main() {
     return id;
   }
 
-  async function ensureTenant(name, ownerId) {
+  async function ensureTenant(name, ownerId, planKey = PLAN) {
     const host = hostOf(name);
     const found = await platform.resolve_host(host);
     if (found) return found.tenantId;
@@ -213,7 +298,7 @@ async function main() {
       userId: ownerId,
       companyName: cap(name),
       subdomain: name,
-      planKey: PLAN,
+      planKey,
       seats: SEATS,
     });
     return (await provision(signup.id, { domain: tenantHostDomain(), configStorage: storage }))
@@ -291,9 +376,9 @@ async function main() {
     return made;
   }
 
-  async function seedCrmTenant(name, extraUsers) {
+  async function seedCrmTenant(name, extraUsers, planKey = PLAN) {
     const ownerId = await user(`admin@${name}.test`);
-    const tenantId = await ensureTenant(name, ownerId);
+    const tenantId = await ensureTenant(name, ownerId, planKey);
     await server.provisionOrganization(tenantId, cap(name), ownerId, undefined, hostOf(name));
     await ensureConfig(tenantId, ownerId);
     const people = [
@@ -312,6 +397,7 @@ async function main() {
 
   const acme = await seedCrmTenant('acme', [['sales2@acme.test', 'sales']]);
   const globex = await seedCrmTenant('globex', []);
+  await seedCrmTenant('basic', [], BASIC_PLAN.key);
 
   // acme's branding: a logo stored through storeFile and two colours, as branding.get reads them.
   const acmeRef = await platform.resolve_host(hostOf('acme'));
@@ -367,6 +453,17 @@ async function main() {
       console.log(
         'seed: acme and globex have builder.role_preview, builder.role_apps and builder.theme',
       );
+      // Saved views, calculated fields and the builder's AI help: globex only, so that acme shows
+      // each screen without them. No plan has them.
+      await sql.unsafe(
+        `insert into platform.tenant_overrides (tenant_id, features)
+         values ($1::uuid, '{"views.core": true, "records.formulas": true, "ai.builder": true}'::jsonb)
+         on conflict (tenant_id) do update
+           set features = platform.tenant_overrides.features
+             || '{"views.core": true, "records.formulas": true, "ai.builder": true}'::jsonb`,
+        [globex.tenantId],
+      );
+      console.log('seed: globex has views.core, records.formulas and ai.builder');
     } finally {
       await sql.end({ timeout: 5 });
     }
@@ -382,18 +479,20 @@ async function main() {
     const tenantId = await ensureTenant('gallery', ownerId);
     await server.provisionOrganization(tenantId, 'Gallery', ownerId, undefined, hostOf('gallery'));
     await ensureConfig(tenantId, ownerId);
-    // The gallery shows the calendar block by override: no plan has `calendar.view`.
+    // The gallery shows the calendar block and has the pages Settings, Navigation and Settings,
+    // Design by override: no plan has `calendar.view`, `settings.module` or `design.packs`.
     {
       const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
       try {
         await sql.unsafe(
           `insert into platform.tenant_overrides (tenant_id, features)
-           values ($1::uuid, '{"calendar.view": true}'::jsonb)
+           values ($1::uuid, '{"calendar.view": true, "settings.module": true, "design.packs": true}'::jsonb)
            on conflict (tenant_id) do update
-             set features = platform.tenant_overrides.features || '{"calendar.view": true}'::jsonb`,
+             set features = platform.tenant_overrides.features
+               || '{"calendar.view": true, "settings.module": true, "design.packs": true}'::jsonb`,
           [tenantId],
         );
-        console.log('seed: gallery has calendar.view');
+        console.log('seed: gallery has calendar.view, settings.module and design.packs');
       } finally {
         await sql.end({ timeout: 5 });
       }
@@ -429,10 +528,5 @@ async function main() {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  main()
-    .then(() => process.exit(0))
-    .catch((e) => {
-      console.error(e);
-      process.exit(1);
-    });
+  process.exit(await runSeed({ argv: process.argv.slice(2) }));
 }

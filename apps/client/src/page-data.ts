@@ -5,6 +5,7 @@ import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { api, configQuery, errorCode, meQuery, queryClient } from './api';
 import { deviceBootFor } from './device';
 import { isAppHost } from './host';
+import { isAway, offlineEnding } from './offline-view';
 
 /**
  * The `me` the sign-in check has put in the cache, or none (the app host never fetches it, so a
@@ -44,6 +45,12 @@ export function runtimeClient(me: { tenant: { id: string }; user: { id: string }
   return runtime.client;
 }
 
+/** The runtime's client held for this user, or none yet; never another user's. */
+export const heldRuntimeClient = (me: {
+  tenant: { id: string };
+  user: { id: string };
+}): QueryClient | undefined => (runtime?.owner === ownerOf(me) ? runtime.client : undefined);
+
 /**
  * Keeps `client` as the runtime's client while a shell shows it for `me` (`TenantShell`; again
  * after the second mount of a strict render). The returned function lets it go when the shell
@@ -73,12 +80,18 @@ const cachedConfig = () =>
  * A start from the device copy (T13A) waits for nothing: before a shell holds the runtime's client
  * there is no previous content to keep, and with a boot for the cached `me` (`deviceBootFor`) the
  * runtime draws the stored rows the boot confirmed (or the blocks' own loading state) in its first
- * render (TDSNS14a).
+ * render (TDSNS14a). Nor does a page with offline use wait while it has no connection: its blocks
+ * read this device. Another user's client is made only once the offline use of the one before ended.
  */
 export async function loadRuntimePage(registry: BlockRegistry, href: string): Promise<void> {
   const me = cachedMe();
   const config = cachedConfig();
-  if (!me || me.locked || !config || (!runtime && deviceBootFor(me))) return;
+  if (!me || me.locked || !config || (!runtime && deviceBootFor(me)) || isAway()) return;
+  const ending = offlineEnding(me);
+  if (ending) {
+    await ending;
+    return loadRuntimePage(registry, href);
+  }
   const openable = openablePages(config);
   await loadPage({ config, registry, api, openable }, runtimeClient(me), href, me);
 }
