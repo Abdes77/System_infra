@@ -44,7 +44,7 @@ Words used here. A **unit** is the one identifiable thing of part 48. The **show
 
 **D12. A complete design is a choice, never content.** Eight designs in `packages/site/src/designs/`: colours, corner, font, density, header, and which variant each part uses. Applying one makes a new version in which only `design` and `variant` differ; a test compares everything else byte by byte. It needs the company's yes like every version.
 
-**D13. A figure for a visitor's own unit is shown only when it can betray nothing.** Part 49 gives a value only to a person who may see every sale it rests on. A visitor may not. So the visitor's answer is a **range**, off by default, turned on by the company's admin, made only from at least 20 of the company's own sales with confidence `high` or `medium`, less the company's set reduction, rounded outwards to steps of 2 % of the value, limited to 5 per address and day; else "We will get back to you with a price". Never a figure from the market or from another company.
+**D13. A figure for a visitor's own unit is shown only when it can betray nothing.** Part 49 gives a value only to a person who may see every sale it rests on. A visitor may not. So the visitor's answer is a **range**, off by default, turned on by the company's admin, made only from at least 20 of the company's own sales with confidence `high` or `medium`, less the company's set reduction, rounded outwards to steps of 2 % of the value, limited to 5 per address and day. Rounding alone still betrayed a single sale's price in our reckoning, so each end is the mean of five sales, the subject is asked for coarsely, and only sales up to the end of last week count; KSHO18 attacks it, and if it is missed no range is ever shown; else "We will get back to you with a price". Never a figure from the market or from another company.
 
 ### 2.2 The customer's answers, bookings and partners
 
@@ -128,8 +128,9 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | tenant 5601 | `tenant.showroom_choices` | `unit_id`, `show` (`rule`, `always`, `never`), `online` (`rule`, `yes`, `no`), `by`, `at` | restore | TSHO1 |
 | tenant 5602 | `tenant.showroom_pictures` | the public sizes of a unit's pictures, made by a job, served at `/_s/u/…` only while the unit is shown | restore | TSHO1 |
 | tenant 5603 | `tenant.showroom_signs` | `unit_id`, `layout`, `price_minor`, `currency`, `printed_at`, `by` | keep | TSHO8 |
-| tenant 5604 | `tenant.showroom_campaigns` | `id`, `name`, `badge` (language maps), `text`, `units` (`{ ids }` or `{ filter }`), `starts_at`, `ends_at`, `page_key`, `state` | restore | TSHO2 |
-| tenant 5605 | `tenant.showroom_alerts` | `id`, `email`, `kind` (`price`, `search`), `unit_id`, `search jsonb`, `language`, `token_hash`, `state` (`waiting`, `on`, `ended`), `last_price_minor`, `sent_at`, `expires_at` | keep | TSHO2 |
+| tenant 5604 | `tenant.showroom_campaigns` | `id`, `slug`, `site_id`, `version`, `name`, `badge` (language maps), `text`, `units` (`{ ids }` or `{ filter }`), `starts_at`, `ends_at`, `page_key`, `state` | restore | TSHO2 |
+| tenant 5606 | `tenant.showroom_alert_links` | the links in the mails: `alert_id`, `token_hash`, `what` (`confirm`, `stop`), `until`; every mail makes its own | keep | TSHO2 |
+| tenant 5605 | `tenant.showroom_alerts` | `id`, `email`, `kind` (`price`, `search`), `unit_id`, `search jsonb`, `language`, `state` (`waiting`, `on`, `ended`), `last_price_minor`, `sent_at`, `expires_at` | keep | TSHO2 |
 | tenant 5607 | `tenant.showroom_uploads` | pictures a visitor sent before he pressed *Send*: `id`, `ticket_id`, `file_id`, `state`, `expires_at` (1 day) | transient | TSHO3 |
 | tenant 5608 | `tenant.showroom_estimates` | what a visitor was told: `id`, `entry_id`, `low_minor`, `high_minor`, `currency`, `method`, `at` | keep | TSHO3 |
 | tenant 5610 | `tenant.unit_channels` | `unit_id`, `channel` (key), `ref`, `state` (`open`, `closing`, `closed`, `failed`), `tries`, `next_try_at`, `error_code`, `since`, `why`, `opened_by`, `free_since`, `rev` | keep | TSHO13 |
@@ -193,17 +194,18 @@ SiteLoader.load(site, section, language, request?: { query: ReadonlyMap<string, 
 - **Structured data**: `Product` with `Offer`; the pack's section may name one of a closed list of `schema.org` types.
 - **Monthly cost**: `publicFinancing` (TFIN1), only while `financing.public` is on; when its answer is `disclosure_unverified` nothing is shown. With a figure the texts of the country pack stand beside it (a warning about the cost of borrowing is required with it; read only in a summary, TFIN1 checks the text itself).
 - **Section `showroom` of a pack** (`packages/industry-packs/src/sections/showroom.ts`): `filters` (field keys, at most 12), `card` (at most 4 facts), `groups` of facts, `similar` (fields compared), `schemaType`, `questions` (language maps), `sign` (facts on a sign). Neutral default: class, maker, model, year, usage, price, branch.
+- **Campaigns** are one source of pages, `showroom.campaign`; the site's yes covers them once, the look for suspicious texts runs when a campaign starts, and its end is asked at each answer.
 - **Procedures**: `showroom.settings.get`/`.set` (`config.edit.data`; read, always), `showroom.units.list` (what shows and why not; read), `showroom.units.choose` (write), `showroom.campaigns.*` (write), `showroom.embeds.*` (`customize`; always), `showroom.signs.preview`, `.list` (read), `.print` (`read` of the unit; write: it notes the price on the sign), `showroom.designs.apply` (makes a version; `customize`; always).
 - **Signs** (TSHO8): `packages/print` gets three layouts (A4, A5, label) with title, facts, price, `was` (D8), monthly cost with its texts, and a QR code of `showroomAddress`. Without a site there is no code and the screen says why. A sign carries the price of the moment and the time of printing; a unit whose price changed after its last sign is marked in the list.
 
 ### 4.2 Selling to us (TSHO3)
 
-Part `offer_unit`: what (class, the fields of the pack's section `buying`), usage, condition by the profile's questions, up to 12 pictures, for sale, in part payment or to be sold for him, and how to be reached. Pictures go one by one through a route of their own, `POST /_s/unit-picture`: its own door rule and ticket, one file of at most 10 MB, `safePicture` (TWS18), kept as a private file with the state `scanning`; never one of `site_images`, which are public. *Send* stores the entry first (`storeEntry`, kind `offer_unit`), the job `showroom.offer_unit` makes contact and case: `openCase` of part 49 from a job (12, A56-49-1), evidence attached. `publicEstimate(db, subject)` (`packages/server/src/buying/public.ts`, D13) answers `{ low, high, currency } | null`.
+Part `offer_unit`: what (class, the fields of the pack's section `buying`), usage, condition by the profile's questions, up to 12 pictures, for sale, in part payment or to be sold for him, and how to be reached. Pictures go one by one through a route of their own, `POST /_s/unit-picture`: its own door rule and ticket, one file of at most 4 MB (the host lets no more through; the visitor's browser makes larger ones smaller), `safePicture` (TWS18), kept as a private file with the state `scanning`; never one of `site_images`, which are public. *Send* stores the entry first (`storeEntry`, kind `offer_unit`), the job `showroom.offer_unit` makes contact and case: `openCase` of part 49 from a job (12, A56-49-1), evidence attached. `publicEstimate(db, subject)` (`packages/server/src/buying/public.ts`, D13) answers `{ low, high, currency } | null`.
 
 ### 4.3 What the chat knows, and the figures (TSHO10)
 
 - A provider `showroom` in `TURN_TOOL_PROVIDERS` with two tools, `find_units` and `unit_details`, answered by `showroomList` and `showroomUnit` alone; so the model can never know more than a visitor. Prices it may say are those of the tool's answer of this turn (the price guard gets them as allowed amounts).
-- Chats of the website are deleted after the setting `inbox.siteChatDays` (default 90, 7 to 365) unless they became a lead's conversation; identity numbers, by patterns of the country pack, are masked before the message is stored and before a model sees it. "You are talking to an AI" stays the setting that exists.
+- Chats of the website are deleted after the setting `inbox.siteChatDays` (default 90, 7 to 365), unless a member wrote in it or keeps it, it waits for a member, its lead is known by another proven channel, or another record points to it. Every chat makes a lead with its first message, so "it became a lead" would keep them all. *Deleted* means gone from history and audit log too: one narrow function in the database does it (`tenant_fn.erase_site_chat`, 5664), an exception to "only ever added" (section 6), reviewed on Fable; identity numbers, by patterns of the country pack, are masked before the message is stored and before a model sees it, for every company with a website chat, without a key. "You are talking to an AI" stays the setting that exists.
 - `showroom.figures` (read): per unit views, favourites, enquiries, orders and days shown; searches and those without a hit; the chat's questions by subject. Beside TWS13's visits, never mixed with them.
 
 ### 4.4 Offers, bookings, partners (TSHO4, TSHO11, TSHO12)
@@ -324,13 +326,14 @@ What changes: for the first time a company sees something of another one, on pur
 
 **Checks in `pnpm check`**: `market-door` (D26, D39) with its self-test; `showroom-door` (no reading of `rt_unit` or `showroom_units` for a visitor outside `packages/server/src/showroom/`).
 
-**What the independent reviewers must look at** (Fable, `autobuild/COORDINATION.md` section 13): *TSHO7* (isolation): every function of the database line by line; D28 to D31; the journal; that nothing keeps an answer. *TSHO14*: who wins; time; void bids. *TSHO6, TSHO16*: the two ways in from outside; what leaves. *TSHO17*: staff cannot turn on. *TSHO1*: `showroomPolicy`, facets and counts. *TSHO3*: `publicEstimate`; uploads. *TSHO9*: the exception in the headers. *TSHO4, TSHO11, TSHO12*: outsiders who write. Money: *TSHO5* (`refundWhole`, late payments), *TSHO15*. The others: Opus at high effort.
+**What the independent reviewers must look at** (Fable, `autobuild/COORDINATION.md` section 13): *TSHO7* (isolation): every function of the database line by line; D28 to D31; the journal; that nothing keeps an answer. *TSHO14*: who wins; time; void bids. *TSHO6, TSHO16*: the two ways in from outside; what leaves. *TSHO17*: staff cannot turn on. *TSHO1*: `showroomPolicy`, facets and counts. *TSHO3*: `publicEstimate`; uploads. *TSHO9*: the exception in the headers. *TSHO4, TSHO11, TSHO12*: outsiders who write. Money: *TSHO5* (`refundWhole`, late payments), *TSHO15*. *TSHO10*: `erase_site_chat`. The others: Opus at high effort.
 
 ## 6. Frozen contract clauses changed
 
 | File and clause | New wording in short | Why | Track |
 | --- | --- | --- | --- |
 | `docs/contracts/tenancy.md` 3 (functions) | the table gets the functions `market_*`, with one paragraph: "They hold what companies published for each other. None returns a tenant id except `market_news_tenants` (scheduler) and `market_enquiry_target` (one caller)" | D24 | TSHO7, 14 to 17, 6 |
+| `docs/contracts/tenancy.md`, history and audit | `tenant_fn.erase_site_chat` may delete the versions and empty the audit changes of one expired website chat | a promise to delete that deletes nothing would be untrue | TSHO10 |
 | `docs/contracts/tenancy.md`, deviations | a trigger on `platform.market_members` judges by the session's role | D29 | TSHO7 |
 | `docs/contracts/permissions.md` 5.2 | one paragraph: the showroom's index may give a visitor numbers, facets and an order, because it holds only what the public policy returned | D1 | TSHO1 |
 | `docs/contracts/permissions.md` 5.2 | one paragraph: a listing published to other companies is not a copy in the sense of this clause but a document its company released; it may hold only what its publisher could read; it is never joined, searched or counted with records | D32, D39 | TSHO7 |
@@ -341,7 +344,7 @@ Each with its line in `docs/DECISIONS.md` and an independent review. `packages/s
 
 ## 7. What people using the app notice
 
-Nothing until their company has the keys. Then: a page *Showroom* and a tab *Where it is offered* on a unit; orders and requests as notices; *Trade with other companies* in the settings, which stays a page with an explanation until the admin acts. When the market is turned off its pages stay in the menu for the company that had it, and say that it is off.
+Nothing until their company has the keys, but for one thing: identity numbers in website chats are hidden for all (TSHO10). Then: a page *Showroom* and a tab *Where it is offered* on a unit; orders and requests as notices; *Trade with other companies* in the settings, which stays a page with an explanation until the admin acts. When the market is turned off its pages stay in the menu for the company that had it, and say that it is off.
 
 ## 8. Scale and reliability (`autobuild/COORDINATION.md` section 15)
 

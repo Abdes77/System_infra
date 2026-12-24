@@ -8,7 +8,7 @@ Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 
 
 - **TSHO6**: `createMarketSite`, its routes, limits and headers, the site text of the marketplace for `openDoor`, the closed list of door functions without a `TenantDb` in the check `market-door`; the stop `market.public`; nothing is kept.
 - **TSHO7**: `platform.market_members` with `private_on`, `market_news`, `tenant.market_consents`, `market_moves` (written, sent, closed), the record type `market_offer` with the action `bid`; the store of pictures under `p/market/`.
-- **TSHO3**: the picture mode of the door (one file of at most 10 MB, `safePicture`, no metadata), the route `/_s/unit-picture`; `openCase` for a job. **TBUY1**: `openCase(ctx, { kind, profile, seller, source, … })`, `source` of `website`, `partner` and others, evidence of at most 20 files.
+- **TSHO3**: the picture mode of the door (one file of at most 4 MB, larger ones made smaller by the browser, `safePicture`, no metadata), the route `/_s/unit-picture`; `openCase` for a job. **TBUY1**: `openCase(ctx, { kind, profile, seller, source, … })`, `source` of `website`, `partner` and others, evidence of at most 20 files.
 - **Tasks of the platform**: entries of `jobs` in `packages/server/src/cron.ts`, every minute, whose `run` ignores the tenant (`packages/server/src/feed/expire-job.ts`). `sendEmail` with `platform: true` (`packages/server/src/adapters/email.ts`). `apps/site` holds no key for mail and refuses one, so **the mail is written down by the site and sent by a task of the client app**.
 - `newPortalToken`, `portalTokenHash`, `isPortalToken` (`packages/server/src/portal/session.ts`): 32 random bytes, SHA-256.
 
