@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { PAGE_OPERATIONS, pageRefusal } from '../../../../src/advertising/platforms/meta/pages.ts';
 import { allOperations } from './fixtures.ts';

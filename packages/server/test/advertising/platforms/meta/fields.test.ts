@@ -55,10 +55,10 @@ describe('what each request asks for', () => {
 const MEMBER = [
   /(?<![.\w])['"`]?fields['"`]?\s*:/,
   /[{,]\s*fields\s*[,}]/,
-  /\[\s*['"`]fields['"`]\s*\]/,
+  /\[\s*['"`]fields['"`]\s*[\],]/,
   /\.(?:set|append)\(\s*['"`]fields['"`]/,
   /\.fields\s*=(?!=)/,
-  /[?&]fields=/,
+  /(?<![.\w])fields=/,
 ];
 const isMember = (text: string) => MEMBER.some((pattern) => pattern.test(text));
 
@@ -100,6 +100,8 @@ describe('where the sources of the wire write `fields`', () => {
     "url.searchParams.set('fields', text)",
     'query.fields = text',
     "getRequest('/me?fields=id', {})",
+    "Object.fromEntries([['fields', text]])",
+    "['fields=' + text, PROOF].join('&')",
   ])('would be seen as %s', (text) => {
     expect(isMember(text)).toBe(true);
   });
@@ -115,10 +117,11 @@ const HOSTILE = [
 ];
 
 type Path = readonly string[];
-/** Every place of a text, and every empty place where a text may stand; bytes are none. */
+/** Every place of a text, and every empty place (null or an empty list) for one; bytes are none. */
 function places(value: unknown, path: Path = []): [Path, string][] {
   if (typeof value === 'string' || value === null) return [[path, value ?? '']];
   if (typeof value !== 'object' || value instanceof Uint8Array) return [];
+  if (Array.isArray(value) && value.length === 0) return [[[...path, '0'], '']];
   return Object.entries(value).flatMap(([name, inner]) => places(inner, [...path, name]));
 }
 function put<T>(value: T, [name, ...rest]: Path, what: string): T {
