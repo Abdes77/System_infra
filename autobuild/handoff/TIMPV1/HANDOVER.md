@@ -6,13 +6,14 @@ Track TIMPV1 (chain D): the source interface, its test kit and Pipedrive. Branch
 
 - All 11 steps are built, reviewed and archived: `autobuild/archive/TIMPV1/`. No agent is issued and no plan is open, so there is nothing for `ab.mjs takeover` to take over.
 - After closing: finding TIMPVM-F1 (a page with only deleted ids counted as an empty one) is repaired in `packages/server/src/intake/sources/run.ts` and reviewed: `autobuild/archive/TIMPV1/reports/deletions.review.md`.
-- Main 640ee88df is merged. The merges and what they decided: the TIMPV1 lines "merge of main" in `docs/DECISIONS.md`.
+- Main f1fd90d20 is merged. The merges and what they decided: the TIMPV1 lines "merge of main" in `docs/DECISIONS.md`.
 - If you read this on GitHub, the push at the head has happened: this file is part of it.
 
 ## Checked
 
 - On 832d9075c (main 6eb2b25d1): `pnpm verify` exit 0 in 3,616 s, 84,648 passed, 63 skipped; `pnpm test:e2e` exit 0, 191 passed.
-- On e70eccd2f (main 640ee88df): typecheck, lint, check, `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` exit 0. The suites main touched, the sources and connectors suites and `pnpm kpi:k1 --gate` ran before the push.
+- On e70eccd2f (main 640ee88df): typecheck, lint, check, `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` exit 0. The suites main touched with the sources and connectors suites: 6,438 passed; `pnpm kpi:k1 --gate`: 0 leaks in 3,384 cases.
+- On the merge of main f1fd90d20 (a stopping server): typecheck, lint, check, both `--reviewed` checks and the shutdown, auth, sources and connectors suites.
 
 ## What comes next
 
@@ -34,7 +35,7 @@ None for this track.
 
 - No real answer of Pipedrive was ever seen; everything ran against a made-up vendor. `intake.pipedrive` stays off, and no live check runs before the terms are answered (`docs/HUMAN_TODO.md`).
 - Keyboard scrolling of the staff page "Connectors" in a narrow window has no lasting browser test.
-- No full verify and no browser run on the merge of main 640ee88df itself.
+- No full verify and no browser run on the merges of main 640ee88df and f1fd90d20 themselves.
 
 ## Traps
 
