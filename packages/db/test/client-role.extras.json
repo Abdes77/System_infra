@@ -178,5 +178,12 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.directory_group_members",
   "SELECT, INSERT, UPDATE, DELETE on tenant.directory_group_map",
   "SELECT, INSERT, UPDATE, DELETE on tenant.webhook_endpoints",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.webhook_deliveries"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.webhook_deliveries",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.totals_rollups",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.totals_rollup_rows",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.totals_rollup_members",
+  "EXECUTE on tenant.totals_key",
+  "EXECUTE on tenant.totals_add",
+  "EXECUTE on tenant.totals_add_1",
+  "EXECUTE on tenant.totals_sum"
 ]
