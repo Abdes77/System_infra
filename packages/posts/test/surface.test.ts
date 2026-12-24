@@ -20,6 +20,7 @@ const VALUES = [
   'POST_STATES',
   'TARGET_MOVES',
   'TARGET_STATES',
+  'rulesOf',
 ];
 
 const TYPES = [
@@ -137,8 +138,8 @@ describe('the public surface of @erp/posts', () => {
     expect(pkg.exports).toEqual({ '.': './src/index.ts' });
   });
 
-  it('depends on no workspace package', () => {
-    expect(pkg).not.toHaveProperty('dependencies');
+  it('depends on no workspace package, and at run time on zod alone', () => {
+    expect(pkg.dependencies).toEqual({ zod: 'catalog:' });
     expect(pkg).not.toHaveProperty('peerDependencies');
     expect(Object.keys(pkg.devDependencies).filter((name) => name.startsWith('@erp/'))).toEqual([]);
   });

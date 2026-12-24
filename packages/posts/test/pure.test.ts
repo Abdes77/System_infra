@@ -39,8 +39,10 @@ const REFUSED = new Set([
   'requestIdleCallback',
 ]);
 
-/** The packages a file of `src` may import, by its path from the package. None yet. */
-const PACKAGES: Readonly<Record<string, readonly string[]>> = {};
+/** The packages a file of `src` may import, by its path from the package. */
+const PACKAGES: Readonly<Record<string, readonly string[]>> = {
+  'src/rules/schema.ts': ['zod'],
+};
 
 /** The one file that may use `Date.parse`, `Date.UTC` and `new Date(<one argument>)`. */
 const TIME_FILE = 'src/time.ts';

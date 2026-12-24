@@ -1,0 +1,231 @@
+{
+  "network": "youtube",
+  "rev": 1,
+  "text": {
+    "max": 5000,
+    "count": "utf16",
+    "advised": null,
+    "hashtags": null,
+    "mentions": null,
+    "refused": ["<", ">"]
+  },
+  "title": {
+    "max": 100,
+    "count": "utf16",
+    "required": true
+  },
+  "link": {
+    "text": "in_text",
+    "picture": "in_text",
+    "pictures": "in_text",
+    "video": "in_text"
+  },
+  "linkTitle": null,
+  "pictures": null,
+  "video": {
+    "formats": ["mp4"],
+    "codecs": null,
+    "bytes": null,
+    "secondsFrom": null,
+    "secondsTo": null,
+    "minWidth": null,
+    "minHeight": null,
+    "ratioFrom": null,
+    "ratioTo": null,
+    "parts": {
+      "least": 1,
+      "most": 5000000,
+      "step": 262144,
+      "rest": "own"
+    },
+    "by": "bytes"
+  },
+  "mediaNeeded": true,
+  "aiMark": {
+    "picture": "file",
+    "video": "field"
+  },
+  "automatic": "allowed",
+  "planAhead": true,
+  "once": {
+    "text": "two_step",
+    "picture": "two_step",
+    "pictures": "two_step",
+    "video": "two_step"
+  },
+  "edit": "none",
+  "remove": "api",
+  "comments": "live",
+  "commentTextHours": 720,
+  "commentNameHours": 720,
+  "figures": [],
+  "figureDays": 30,
+  "perDay": {
+    "text": null,
+    "picture": null,
+    "pictures": null,
+    "video": 100
+  },
+  "perDayOf": "app",
+  "phoneInText": true,
+  "price": null,
+  "choices": [
+    {
+      "key": "made_for_children",
+      "type": "one",
+      "of": ["yes", "no"],
+      "max": null,
+      "required": true,
+      "when": null
+    }
+  ],
+  "sources": [
+    {
+      "what": "text.max",
+      "page": "https://developers.google.com/youtube/v3/docs/videos",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "text.refused",
+      "page": "https://developers.google.com/youtube/v3/docs/videos",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "text.count",
+      "page": "https://developers.google.com/youtube/v3/docs/videos",
+      "read": "2026-12-24",
+      "confirmed": false,
+      "note": "the page names no way of counting; UTF-16 never counts less than characters"
+    },
+    {
+      "what": "title.max",
+      "page": "https://developers.google.com/youtube/v3/docs/videos",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "title.count",
+      "page": "https://developers.google.com/youtube/v3/docs/videos",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "link",
+      "page": "https://developers.google.com/youtube/v3/docs/videos",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "aiMark.picture",
+      "page": "https://developers.google.com/youtube/v3/docs/videos",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "aiMark.video",
+      "page": "https://developers.google.com/youtube/v3/docs/videos",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "once",
+      "page": "https://developers.google.com/youtube/v3/docs/videos",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "choices",
+      "page": "https://developers.google.com/youtube/v3/docs/videos",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.formats",
+      "page": "https://developers.google.com/youtube/v3/docs/videos/insert",
+      "read": "2026-12-23",
+      "confirmed": false,
+      "note": "the list of formats was not confirmed; MP4 is built"
+    },
+    {
+      "what": "video.by",
+      "page": "https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.parts.most",
+      "page": "https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": "our own size; the page allows larger parts"
+    },
+    {
+      "what": "video.parts.step",
+      "page": "https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "edit",
+      "page": "https://developers.google.com/youtube/v3/docs/videos",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": "YouTube has an edit; it is not built"
+    },
+    {
+      "what": "remove",
+      "page": "https://developers.google.com/youtube/v3/docs/videos",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "comments",
+      "page": "https://developers.google.com/youtube/terms/developer-policies",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "commentTextHours",
+      "page": "https://developers.google.com/youtube/terms/developer-policies",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "commentNameHours",
+      "page": "https://developers.google.com/youtube/terms/developer-policies",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "figureDays",
+      "page": "https://developers.google.com/youtube/terms/developer-policies",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "perDay.video",
+      "page": "https://developers.google.com/youtube/v3/docs/videos/insert",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    }
+  ]
+}
