@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T04:11:16Z",
   "runner": "016VpDmnSoJXPSEh7RCBsuvM",
   "lean": true,
-  "current": {
-    "id": "TAS3S06",
-    "phase": "review",
-    "attempt": 1,
-    "base": "6d0c57a7d9477966bb73ac87d8f241dbc5e78daf",
-    "issued": false,
-    "issued_at": "2026-12-24T01:26:04Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS3S01": {
       "status": "done",
@@ -64,8 +55,12 @@
       "review": "applied"
     },
     "TAS3S06": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:25:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS3S07": {
       "status": "todo",
