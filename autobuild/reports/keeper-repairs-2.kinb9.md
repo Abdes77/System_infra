@@ -71,18 +71,33 @@ The old test, with every reply run written to a file (2026-12-24, 20:15 to 21:00
 - **Not done:** a miss caught inside a full verify with the new message. The cause is shown by load and by delay.
 - **Both reds have one root:** the test's serial queue on a slow machine. A little slower: p95 over 8 s; slower still: no `again`.
 
-The repair is in the test only. A first run without `again` counts only if the 5 s were over and the reply is queued
-already, checked before the test's second run, which could otherwise make up for a lost reply. For such a conversation
-the reading is the time to the end of that first run, because nothing more was waited for; for all others the formula is as before.
-So the time limit still applies, and a machine as slow as "8 busy processes" can still be red on time.
+The repair is in the test only (c54d2b19b, corrected after its review). A first run without `again` counts only if the 5 s were over.
+Whenever a run of the message ended in the harness, first or delayed, the reply must be there before the test's own second run,
+which could otherwise make up for a lost one.
 
-| Test after the repair | Result |
+**The reading.** For a conversation answered in its first run: from the moment before the test stores the customer's message to
+`queued_at` of the reply, on the clock of one machine. A slower first run makes it longer. For all others the old formula is unchanged:
+from the event `inbox.message.stored` to the end of the first run, plus the second run, plus the whole 5 s. That one starts after the
+ingest, so it does not see a slow ingest, and it adds 5 s where only the rest of them is waited. Both were so before.
+
+The first version began the new reading at that event too. The review showed that it was seconds too short, and that an ingest standing still for 7 s
+passed green at p95 6,575 ms while ten customers waited 10 to 11.7 s.
+
+| Test after the correction | Result |
 | --- | --- |
-| alone; 14 busy processes | green; green |
-| fault: the wait drops the reply | red, first run ended before the wait was over |
-| fault: no wait at all | red, the same |
-| fault: replies of some conversations lost, alone | red, 5 missing, named |
-| the same, 14 busy processes | red, 7 missing, named |
+| alone, four runs; 8 busy processes | green |
+| 14 busy processes, two runs | red on time only: 8,259 and 8,828 ms, 0 missing, 0 double |
+| first batch 5.2 s late | red on time only: 9,388 ms, 0 missing |
+| fault: the wait drops the reply; no wait at all | red, first run ended before the wait was over |
+| fault: replies of some conversations lost, on time and late | red, 1 and 5 missing, named |
+| fault: a delayed run loses the reply | red, 3 missing (the first version: missing 0) |
+| fault: the ingest stands still for 7 s once, two runs | red, 11,942 and 11,590 ms (the first version: green) |
+
+So no right answer is called missing any more, and a machine that is slow enough is still red, now with its real time.
+
+**Two quick messages of a customer** (one run, no change made; for the owner of part 9): when the first reply run comes later than 5 s
+after the first message, the AI answers it at once, and a second message that arrives right after gets a reply of its own: two replies. When the
+first run is punctual, both messages share one reply.
 
 ## Why the test became about twice as long (7e4746361 to f1fd90d20)
 

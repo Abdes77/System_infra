@@ -15,7 +15,7 @@
 //
 // The harness runs one job after another. On a busy machine a message's first run can come after its
 // wait is over; the product then answers in that run and never says `again`. The reading of such a
-// conversation is the time to the end of that run, which queued the reply: it waited no longer.
+// conversation is the real time from before its message was stored to `queued_at` of its reply.
 // `pnpm test` runs 20 conversations; `INBOX_KPI=1` runs 200 and fails over the target.
 import { performance } from 'node:perf_hooks';
 import { commitChange, type Json } from '@erp/db';
@@ -59,8 +59,8 @@ function p95(samples: readonly number[]): number {
 
 let t: InboxTenant;
 let channel: StageChannel;
-/** Stored event id -> how and when its first `inbox.reply` run returned. */
-const firstRuns = new Map<string, { at: number; again: boolean }>();
+/** Stored event id -> its first `inbox.reply` run, and whether any run of it ended (`done`). */
+const firstRuns = new Map<string, { at: number; again: boolean; ended: boolean }>();
 
 beforeAll(async () => {
   resetJobs();
@@ -70,9 +70,11 @@ beforeAll(async () => {
   const handler = reply.handler;
   reply.handler = async (ctx) => {
     const result = await handler(ctx);
-    if (ctx.event && !firstRuns.has(ctx.event.id)) {
+    if (ctx.event) {
       const again = result !== undefined && 'again' in result;
-      firstRuns.set(ctx.event.id, { at: Date.now(), again });
+      const first = firstRuns.get(ctx.event.id);
+      if (!first) firstRuns.set(ctx.event.id, { at: Date.now(), again, ended: !again });
+      else if (!again) first.ended = true;
     }
     return result;
   };
@@ -224,31 +226,36 @@ describe(`KINB9 (${FULL ? '200' : '20'} conversations)`, () => {
               where tenant_id = $1::uuid and conversation_id = $2::uuid and direction = 'out'`,
             [conversationId],
           );
+        // Never before the customer had their time to write more.
         if (!first.again) {
-          // Never before the customer had their time to write more, and the reply is there already:
-          // the run below must not make up for one that was lost.
           expect(
             first.at - stagedAt,
             'the first run ended before the wait was over',
           ).toBeGreaterThanOrEqual(WAIT_SECONDS * 1000);
-          if ((await replied()).length === 0) {
-            missing += 1;
-            lost.push(messageId);
-            continue;
-          }
+        }
+        // A run that ended left its reply: the run below must not make up for one that was lost.
+        if (first.ended && (await replied()).length === 0) {
+          missing += 1;
+          lost.push(messageId);
+          continue;
         }
         const started = performance.now();
         expect(await runReply(rerunContext(event))).toBeUndefined();
-        const rest = first.again ? performance.now() - started + WAIT_SECONDS * 1000 : 0;
+        const turn = performance.now() - started;
         const out = await replied();
-        if (out.length === 0 || out[0]?.queued_at === null) {
+        const queuedAt = out[0]?.queued_at;
+        if (!queuedAt) {
           missing += 1;
           lost.push(messageId);
           continue;
         }
         if (out.length > 1) double += out.length - 1;
         const toFirstRun = first.at - new Date(event.created_at).getTime();
-        samples.push(toFirstRun + rest);
+        samples.push(
+          first.again
+            ? toFirstRun + turn + WAIT_SECONDS * 1000
+            : new Date(queuedAt).getTime() - stagedAt,
+        );
       }
     }
     // A second pass of every delayed run would change nothing: no conversation has two turns.
