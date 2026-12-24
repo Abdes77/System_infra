@@ -203,6 +203,30 @@ describe('ci-workflow: the North American step of job deploy', () => {
     ]);
   });
 
+  // The rules must not be silent about a file they cannot read: with the copy changed alike, the
+  // comparison would pass it.
+  it('refuses a ci.yml whose job deploy it cannot read', () => {
+    const lines = own();
+    const jobs = lines.indexOf('jobs:');
+    expect(jobs).toBeGreaterThan(0);
+    const indented = lines.map((l, i) => (i > jobs && l !== '' ? `  ${l}` : l));
+    expect(indented).toContain('    deploy:');
+    expect(brokenBy(indented)).toEqual([
+      expect.stringContaining(`${live}/ci.yml: no job deploy could be read`),
+    ]);
+  });
+
+  it('refuses a job deploy without a step that takes the client project of the EU', () => {
+    const taken = '          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_PROJECT_ID }}';
+    const lines = own().slice(0, own().indexOf(NAME));
+    expect(lines).toContain(taken);
+    expect(brokenBy(lines.filter((l) => l !== taken))).toEqual([
+      expect.stringContaining(
+        'no step of job deploy could be read that takes VERCEL_CLIENT_PROJECT_ID',
+      ),
+    ]);
+  });
+
   it('finds the step when it takes the project from the env of the job', () => {
     const secret = `          VERCEL_PROJECT_ID: \${{ secrets.${PROJECT} }}`;
     const lines = own().map((l) => (l === secret ? l.replace('secrets.', 'env.') : l));

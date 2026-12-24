@@ -12,7 +12,8 @@
 // is one it rewrites the region first, comes after the EU's steps and runs only when the project's
 // secret is set. Then the step of each client project also compares the variables it pulled with its
 // region (tools/deploy/region-env.mjs) between `vercel pull` and `vercel build`, so a project never
-// runs as another region's.
+// runs as another region's. A job `deploy` that is not found, or that has no step for the EU's client
+// project, is an error: the rules would otherwise be silent about a form they cannot read.
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { finish, repoRoot } from './lib.mjs';
@@ -24,11 +25,12 @@ const names = ['ci.yml', 'generated-migrations.yml'];
 
 const errors = [];
 
-// The lines of one job of a workflow, without comments and empty lines.
+// The lines of one job of a workflow, without comments and empty lines; undefined when the job is
+// not found in the form the reviewed copy has.
 function jobLines(text, job) {
   const lines = text.split('\n').filter((l) => !/^\s*(#|$)/.test(l));
   const at = lines.indexOf(`  ${job}:`);
-  if (at < 0) return [];
+  if (at < 0) return undefined;
   const end = lines.findIndex((l, i) => i > at && /^ {0,2}\S/.test(l));
   return lines.slice(at + 1, end < 0 ? undefined : end);
 }
@@ -37,6 +39,10 @@ function jobLines(text, job) {
 // until the project exists, so the step may be missing, and must be skipped without the secret.
 function checkNorthAmerica(deploy) {
   const found = `${live}/ci.yml`;
+  if (!deploy) {
+    errors.push(`${found}: no job deploy could be read, so its region rules cannot be checked`);
+    return;
+  }
   const project = 'VERCEL_CLIENT_NA_PROJECT_ID';
   const secret = (name) => new RegExp(`\\$\\{\\{\\s*(secrets|env)\\.${name}\\s*\\}\\}`);
   // The steps of the job, each with the lines of its `env:` and of its `run:`.
@@ -58,6 +64,11 @@ function checkNorthAmerica(deploy) {
   const lastEu = ['VERCEL_CLIENT_PROJECT_ID', 'VERCEL_ADMIN_PROJECT_ID'].map((name) =>
     steps.findLastIndex((s) => takes(s, name)),
   );
+  if (lastEu[0] < 0) {
+    errors.push(
+      `${found}: no step of job deploy could be read that takes VERCEL_CLIENT_PROJECT_ID, so its region rules cannot be checked`,
+    );
+  }
   // The comparison of a step with its region: after the pull that writes the variables, before the
   // build, and as a line of its own, so its exit code ends the step.
   const comparesRegion = (step, region) => {
