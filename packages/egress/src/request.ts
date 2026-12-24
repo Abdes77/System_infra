@@ -7,7 +7,7 @@ import dns from 'node:dns';
 import https from 'node:https';
 import type { LookupFunction } from 'node:net';
 import { isIP } from 'node:net';
-import { checkUrl, validatePolicy } from './check.ts';
+import { checkUrl, MAX_BODY_BYTES, validatePolicy } from './check.ts';
 import { normalizeHost, normalizePattern } from './hosts.ts';
 import { isPublicAddress } from './ranges.ts';
 import { replacer } from './replace.ts';
@@ -22,7 +22,6 @@ import {
   type EgressResponse,
 } from './types.ts';
 
-export const MAX_BODY_BYTES = 262_144;
 export const DEFAULT_TIMEOUT_MS = 10_000;
 export const DEFAULT_MAX_RESPONSE_BYTES = 1_048_576;
 export const USER_AGENT = 'ERP-Connector/1';
@@ -525,7 +524,7 @@ export function createEgress(opts: EgressOptions = {}): Egress {
     injected: Injected,
   ) => {
     const { call } = prepared;
-    if (body !== undefined && body.byteLength > MAX_BODY_BYTES) {
+    if (body !== undefined && body.byteLength > (policy.maxRequestBytes ?? MAX_BODY_BYTES)) {
       throw new EgressError('body_too_large', call);
     }
     // DNS, once.

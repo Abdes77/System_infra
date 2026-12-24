@@ -1,5 +1,5 @@
-// The registry: the built-in connectors (http, slack, and since TINB2S03 whatsapp_cloud and
-// meta_messaging), what defineConnector refuses at load, hostOf,
+// The registry: the built-in connectors (http, slack, since TINB2S03 whatsapp_cloud and
+// meta_messaging, and the advertising ones), what defineConnector refuses at load, hostOf,
 // policyFor (port 443 only), settingIssues, and the package export for server-admin.
 import { readFileSync } from 'node:fs';
 import { FEATURE_KEYS, type JsonObject } from '@erp/config';
@@ -19,6 +19,8 @@ import {
 } from '../../src/connectors/index.ts';
 import * as published from '../../src/connectors/types/index.ts';
 
+/** The advertising connectors (autobuild/SPEC.md Q41.405): a sign-in and no operation. */
+const ADS = ['google_ads', 'meta_ads', 'microsoft_ads', 'tiktok_ads', 'linkedin_ads'];
 /** The built-in connectors, in registration order. */
 const KEYS = [
   // one key per line: a track adds its own
@@ -30,12 +32,14 @@ const KEYS = [
   'google_calendar',
   'microsoft_calendar',
   'pipedrive',
+  ...ADS,
 ];
 /** The keys of `KEYS` whose connector has `oauth`; every other one must have none. */
 const KEYS_WITH_OAUTH: readonly string[] = [
   // one key per line: a track adds its own
   'google_calendar',
   'microsoft_calendar',
+  ...ADS,
 ];
 /** Settings a connector needs before it has a host; `{}` for a connector not named here. */
 const SAMPLE_SETTINGS: Readonly<Record<string, JsonObject>> = {
@@ -77,6 +81,7 @@ describe('registry', () => {
     ]) {
       expect(FEATURE_KEYS).toContain(key);
     }
+    for (const c of connectorTypes()) expect(FEATURE_KEYS, c.key).toContain(c.feature);
   });
 
   it('refuses a duplicate key, an unknown feature key and an operation without build', () => {
@@ -146,6 +151,19 @@ describe('registry', () => {
     // Microsoft: calendars and events read and written, and a refresh token. No operation reads
     // the account, so not `User.Read` (the profile).
     expect(scopes('microsoft_calendar')).toEqual(['offline_access', 'Calendars.ReadWrite']);
+  });
+
+  it('each advertising connector has oauth, is unusable without connectors.oauth, no operations', () => {
+    for (const key of ADS) {
+      const c = getConnector(key) as ConnectorDef;
+      expect(c.oauth, key).toBeDefined();
+      expect(oauthUsable(c, [c.feature]), key).toBe(false);
+      expect(oauthUsable(c, ['connectors.oauth']), key).toBe(false);
+      expect(oauthUsable(c, [c.feature, 'connectors.oauth']), key).toBe(true);
+      expect(c.operations, key).toEqual([]);
+      expect(c.test, key).toBeUndefined();
+      expect(c.secrets, key).toEqual([]);
+    }
   });
 
   it('refuses a platform OAuth secret name and an oauth member on a host from a setting', () => {
@@ -264,6 +282,11 @@ describe('registry', () => {
       'types/slack.ts',
       'types/whatsapp-cloud.ts',
       'types/meta-messaging.ts',
+      'types/google-ads.ts',
+      'types/meta-ads.ts',
+      'types/microsoft-ads.ts',
+      'types/tiktok-ads.ts',
+      'types/linkedin-ads.ts',
       'registry.ts',
       'text.ts',
     ]) {
