@@ -1,0 +1,19 @@
+{
+ "step": "TADMS11a",
+ "at": "2026-12-24T07:28:04.689Z",
+ "exit": 0,
+ "seconds": 1574,
+ "files": 1574,
+ "tests": 60130,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "a8aa408608788536ecff879e0e3d1e3622601d47a3fddc984ed2aad0509846f4",
+ "code": {
+  "packages/server/src/advertising/managed/details.ts": "2c248d0eef406eb8cf649c56521fefadbd6e69d4cf9b50f1d25fa7683f7a30c1",
+  "packages/server/src/advertising/managed/settings.ts": "dc76c72d65dce5e884743f4aff21643dbe38679b7893209ae7abe0dec5bcba52",
+  "packages/server/src/advertising/managed/trade-check.ts": "67ddb5ad9e3d203e4afc002337e393b7527fee50457b795eb0eea4055dd4b3fe",
+  "packages/server/test/advertising/managed/details.test.ts": "72747f013f896c41e3bd5fe5622317d9f5aa27a9b2ce58688fbda22f696d8e8a",
+  "packages/server/test/advertising/managed/settings.test.ts": "52638904f4c1b1bc5afac7c662b55203ccb65a5bc8838c620f953c4e0dae91a3",
+  "packages/server/test/advertising/managed/trade-check.test.ts": "1b205e324fadf84d4486e85c40dd59a00d6324318410405e712cc3a818c7c1fb"
+ }
+}

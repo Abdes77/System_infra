@@ -117,7 +117,19 @@ const BROKEN: Record<SettingKey, unknown[]> = {
   deposits: [true, {}, { on: 'true' }, { on: 1 }, { on: true, more: 1 }],
   heldTrades: [[], 'bakery', {}, [1], ['no_such_trade'], ['Locksmith']],
   tiktokTrades: [[], { bakery: 290 }, { bakery: '0' }, { bakery: 'food' }, { nothing: '1' }],
-  ourAddress: [{}, 'Berlin', { ...address, street: '' }, { ...address, country: 'Germany' }],
+  ourAddress: [
+    {},
+    'Berlin',
+    { ...address, street: '' },
+    { ...address, country: 'Germany' },
+    // What Microsoft's wire refuses: no state or no code in the US and Canada, a street that does not
+    // fit four lines of 35 characters.
+    { ...address, country: 'US' },
+    { ...address, country: 'US', region: 'WA', postalCode: ' ' },
+    { ...address, country: 'CA', region: 'CA-', postalCode: 'K1A 0B1' },
+    { ...address, street: 'x'.repeat(36) },
+    { ...address, street: Array(5).fill('x'.repeat(20)).join(' ') },
+  ],
   centerCurrency: ['eur', 'EURO', 978],
   leaveAfterDays: [0, -1, 1.5, '30', 3651],
   ourLegalName: ['', '   ', 7, ['Example Ltd'], 'x'.repeat(513)],
@@ -171,6 +183,18 @@ describe('the staff settings', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await store('heldTrades', ['bakery', 'no_such_trade']);
     expect(await read('heldTrades')).toStrictEqual([...HELD, 'bakery']);
+  });
+
+  it('ourAddress: what the wire takes is set, up to four full lines', async () => {
+    for (const value of [
+      { ...address, country: 'US', region: 'US-WA', postalCode: '98052' },
+      { ...address, country: 'CA', region: 'ON', postalCode: 'K1A 0B1' },
+      { ...address, street: Array(4).fill('x'.repeat(34)).join(' ') },
+      { ...address, postalCode: '', country: 'IE' },
+    ]) {
+      await store('ourAddress', value);
+      expect(await read('ourAddress')).toStrictEqual(value);
+    }
   });
 
   it.each([

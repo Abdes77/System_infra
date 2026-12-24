@@ -16,6 +16,21 @@ const tradeKey = z.enum(TRADE_KEYS as [string, ...string[]]);
 const count = z.int().min(0).max(999_999_999);
 const text = (min: number, max: number) => z.string().trim().min(min).max(max);
 
+/** Microsoft's four address lines of 35 characters, each as full as its words allow. */
+function fitsLines(street: string): boolean {
+  const lines: string[] = [];
+  for (const word of street.trim().split(/\s+/)) {
+    const longer = `${lines.at(-1)} ${word}`;
+    if (lines.length > 0 && longer.length <= 35) lines[lines.length - 1] = longer;
+    else lines.push(word);
+  }
+  return lines.length <= 4 && lines.every((line) => line.length <= 35);
+}
+/** Microsoft wants both for these; it takes the state as `WA` and as `US-WA`. */
+const hasState = (a: { country: string; region: string; postalCode: string }): boolean =>
+  !['US', 'CA'].includes(a.country) ||
+  (a.postalCode !== '' && a.region.replace(`${a.country}-`, '').trim() !== '');
+
 export const settingSchemas = {
   opening: z.strictObject({ all: z.boolean(), ...perPlatform(() => z.boolean().default(false)) }),
   slots: z.strictObject(
@@ -28,14 +43,16 @@ export const settingSchemas = {
   heldTrades: z.array(tradeKey).min(1).max(100),
   /** Our trade to TikTok's `industry_id`: digits, longer than a JavaScript number can hold. */
   tiktokTrades: z.partialRecord(tradeKey, z.string().regex(/^(?!0+$)\d{1,32}$/)),
-  /** Our own address, sent to Microsoft; the lengths are that wire's. */
-  ourAddress: z.strictObject({
-    street: text(1, 140),
-    city: text(1, 35),
-    region: text(0, 100),
-    postalCode: text(0, 10),
-    country: z.string().regex(/^[A-Z]{2}$/),
-  }),
+  /** Our own address, sent to Microsoft; the rules are that wire's. One it would refuse is not set. */
+  ourAddress: z
+    .strictObject({
+      street: text(1, 140).refine(fitsLines),
+      city: text(1, 35),
+      region: text(0, 100),
+      postalCode: text(0, 10),
+      country: z.string().regex(/^[A-Z]{2}$/),
+    })
+    .refine(hasState, { path: ['region'] }),
   centerCurrency: z.string().regex(/^[A-Z]{3}$/),
   leaveAfterDays: z.int().min(1).max(3650),
   /** Who pays for an advertisement in Europe (Q41.1547). */
