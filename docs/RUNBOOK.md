@@ -224,6 +224,9 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
 7. After a release, run `pnpm contract:export` on main and commit the three files
    (`contracts/<date>-<build id>.json`, `-admin.json`, `-public.json`). `pnpm check:contract` keeps
    public procedures for 365 days from that export.
+8. (track T11F) **A condition of the next hosted release:** `OPS_S3_BUCKET` exists before this
+   release, else staff exports stop with `no_store` (today they work) and automatic deletions wait.
+   The bucket and its variables: [docs/HUMAN_TODO.md, item 2.T11F-1](HUMAN_TODO.md).
 
 ## Extend a tenant's grace period
 
@@ -2725,25 +2728,29 @@ placement differs from what the plan renders, and a person has to compare them.
 
 ## Delete a tenant (track T11F)
 
-Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }` (permission `tenants.write`; the existing button on the tenant's Overview tab calls it). It refuses a tenant that is not `closed`, a wrong subdomain, an open restore run (`restore_open`: end the run first) and a running deletion (`operation_open`); a queued automatic deletion is taken over and made due now. A small tenant is deleted within the request (`deleted: true`); otherwise the answer is `deleted: false` with `operationId`, and the lifecycle tick (cron route and staff worker) finishes it.
+Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }` (permission `tenants.write`; the existing button on the tenant's Overview tab calls it). It refuses a tenant that is not `closed`, a wrong subdomain, an open restore run (`restore_open`: end the run first) and a running deletion (`operation_open`); a queued automatic deletion is taken over and made due now. Without the storage for retained files it ends `no_store` before anything is cancelled or removed. A small tenant is deleted within the request (`deleted: true`); otherwise the answer is `deleted: false` with `operationId`, and the lifecycle tick (cron route and staff worker) finishes it.
 
 **What each phase does** (`progress.phase` of the operation):
 
-1. `check`: the tenant is still closed, no restore is open, an export that is running is waited for (one minute at a time), and the Stripe subscriptions are cancelled. Nothing has been removed yet.
+1. `check`: the tenant is still closed, the ops store exists, no restore is open, an export that is running is waited for (one minute at a time), and then the Stripe subscriptions are cancelled. Nothing has been removed yet.
 2. `retain`: the audit log is written to files in the ops store, one per month, and registered.
 3. `objects`: the tenant's uploaded files and its export files are removed.
 4. `purge`: the rows are deleted table by table, in small batches, the audit tables last (after a `-tail` file with the rows written since step 2).
 5. `platform`: the platform and sign-in rows go, and in the same transaction the certificate is written and the operation ends `done`.
 
+**A tenant reopened while it is being deleted.** Each slice of `retain` and the start of `objects` read the tenant again: when it is no longer closed, the deletion ends `cancelled` with `not_closed` and every row is still there. What the tenant has lost by then: its Stripe subscriptions, cancelled in `check` (it needs a new one), and, only when a slice stopped in the middle of `objects`, some or all of its uploaded files and its export files (the rows that name the files stay). From `purge` on the deletion goes to its end.
+
+**While a deletion runs** staff cannot open the tenant: `audit.list`, `tenantConfig.*`, `recordStorage.tenant`, the links to its files and the others that write to its log answer `CONFLICT` `deletion_running` (`upgrades.plan`, `upgrades.apply` and `rollouts.rollback` name this tenant as refused and go on with the others).
+
 **Following it.** `lifecycle.operations { tenantId }` lists the operations, newest first, with `state`, `progress` (phase, rows, tables done of tables) and `errorCode`. A slice that fails is retried from where it stopped, up to 5 times.
 
-**A failed deletion** (`state` `failed`; also the alert `lifecycle_failed`). Read `errorCode`: `restore_open` (end the restore run), `stripe_cancel_failed` (`progress.stripeSubscriptionId` names it: cancel it in Stripe; nothing was deleted), `no_store` (set `OPS_S3_BUCKET` in the admin project and the staff worker), `tenant_gone`, anything else: read the error report (`lifecycle tick: operation.delete:<code>`) and fix the cause. Then run `tenants.delete` again: it makes a new operation, which deletes what is left; running it again is safe. Retained files of the failed run stay registered (`lifecycle.archives` lists them), but the new certificate names only the files of the run that finished. An automatic deletion that failed is made again after 24 hours.
+**A failed deletion** (`state` `failed`; also the alert `lifecycle_failed`). Read `errorCode`: `restore_open` (end the restore run), `stripe_cancel_failed` (`progress.stripeSubscriptionId` names it: cancel it in Stripe; nothing was deleted), `no_store` (set `OPS_S3_BUCKET` in the admin project and the staff worker; the Overview tab and the alert say it in words; no subscription was cancelled), `tenant_gone`, anything else: read the error report (`lifecycle tick: operation.delete:<code>`) and fix the cause. Then run `tenants.delete` again: it makes a new operation, which deletes what is left; running it again is safe. Retained files of the failed run stay registered (`lifecycle.archives` lists them), but the new certificate names only the files of the run that finished. An automatic deletion that failed is made again after 24 hours.
 
 **The certificate.** `lifecycle.certificate { tenantId }` answers the name, subdomain, dates, rows per table, files removed, the retained files and the Stripe ids. It is the proof of the deletion and stays after the tenant is gone.
 
 ## Automatic deletion of closed tenants, and how to hold it
 
-A closed tenant is deleted by itself 30 days after it was closed (`tenants.close` sets the date). The hourly part makes the deletion 7 days before and emails the person responsible for payment; the deletion is never earlier than 7 days after that email. A closed tenant without a billing user or a usable address gets no email and is still deleted (`progress.notice: no_billing_user`). Only status `closed` leads to deletion; non-payment never deletes data. After the release of this track, tenants that were closed long ago get their notice first and are deleted 7 days later or later.
+A closed tenant is deleted by itself 30 days after it was closed (`tenants.close` sets the date). The hourly part makes the deletion 7 days before and emails the person responsible for payment; the deletion is never earlier than 7 days after that email. A closed tenant without a billing user or a usable address gets no email and is still deleted (`progress.notice: no_billing_user`). Only status `closed` leads to deletion; non-payment never deletes data. Without the storage for retained files (`OPS_S3_BUCKET`) no automatic deletion is made and no email goes out; once it exists the next hour makes the deletions that are due, each with its email and a day at least 7 days later. After the release of this track, tenants that were closed long ago get their notice first and are deleted 7 days later or later.
 
 - See it: `lifecycle.retention { tenantId }` answers `deleteAt` and the waiting operation; the alert `deletion_due` names each deletion within 7 days.
 - Give more time: `lifecycle.setRetention { tenantId, closedKeepDays, reason }` (at least 30 days; also `auditKeepYears`, at least 7). A deletion more than 7 days away again is cancelled and made anew later, with a new email.

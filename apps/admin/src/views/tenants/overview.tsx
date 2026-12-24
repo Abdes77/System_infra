@@ -51,6 +51,17 @@ async function downloadArchive(tenantId: string, fallbackName: string): Promise<
   }
 }
 
+/**
+ * Whether an export or a deletion ended because the system has no storage for it: the `reason` of
+ * the answer, or the code of a failed export, which `lifecycle.exportLink` names in `fields`.
+ */
+function withoutStore(error: unknown): boolean {
+  const data = (error as { data?: { reason?: unknown; fields?: unknown } } | null)?.data;
+  if (data?.reason === 'no_store') return true;
+  const fields = Array.isArray(data?.fields) ? data.fields : [];
+  return data?.reason === 'export_failed' && fields.includes('no_store');
+}
+
 const when = (iso: string | null, lang: string): string =>
   iso ? new Date(iso).toLocaleString(lang) : '';
 
@@ -195,7 +206,9 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
                     <p role="alert" className="text-sm text-destructive">
                       {issuesOf(remove.error).some((i) => i.code === 'subdomain_mismatch')
                         ? t('delete.mismatch')
-                        : t('delete.failed')}
+                        : withoutStore(remove.error)
+                          ? t('delete.refused.no_store')
+                          : t('delete.failed')}
                     </p>
                   ) : null}
                 </div>
@@ -218,7 +231,9 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
           )}
           {exportArchive.isError ? (
             <p role="alert" className="text-sm text-destructive">
-              {t('export.failed')}
+              {withoutStore(exportArchive.error)
+                ? t('export.refused.no_store')
+                : t('export.failed')}
             </p>
           ) : null}
         </div>

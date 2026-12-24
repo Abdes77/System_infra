@@ -208,6 +208,18 @@ export async function cancelOperation(
   throw new LifecycleError(now ? 'not_cancellable' : 'not_found');
 }
 
+/** One row while a deletion of tenant `$1` is `running` (index `tenant_operations_open_idx`). */
+export const DELETION_RUNNING_SQL = `select 1 as one from platform.tenant_operations
+  where tenant_id = $1::uuid and kind = 'delete' and state = 'running' limit 1`;
+
+/**
+ * Whether a deletion of the tenant is `running`: an export then fails `deletion_running`, and
+ * staff open its database no more (`staffTenantDb`).
+ */
+export async function deletionRunning(tenantId: string): Promise<boolean> {
+  return (await authDb('admin').query(DELETION_RUNNING_SQL, [tenantId])).length > 0;
+}
+
 // ---- what a kind's runner and the tick's parts implement ----
 
 /** What a runner gets with each slice. */

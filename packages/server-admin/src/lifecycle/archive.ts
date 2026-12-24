@@ -56,6 +56,7 @@ import { isRetainedKeyOf, type OpsStore, opsStore } from './ops-store.ts';
 import { platformDatabaseIds } from './parts-tick.ts';
 import {
   abortRetainedFile,
+  correctExpiry,
   expiresAfter,
   monthOf,
   newRetainedFile,
@@ -423,14 +424,7 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
       });
       if ('more' in answer) return false;
       // Years that staff changed while the file was written moved only the files registered then.
-      const expiresAt = expiresAfter(run.periodTo, await auditKeepYears(tenantId));
-      if (expiresAt !== answer.done.expiresAt) {
-        await authDb('admin').query(
-          `update platform.retained_archives set expires_at = $2::timestamptz
-            where id = $1::uuid and removed_at is null`,
-          [answer.done.id, expiresAt],
-        );
-      }
+      await correctExpiry(tenantId, answer.done);
       files += 1;
       rows += answer.done.rows;
       passed(tenantId);

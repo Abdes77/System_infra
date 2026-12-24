@@ -357,6 +357,26 @@ export async function registerRetainedFile(
 }
 
 /**
+ * Corrects `expires_at` of a file just registered to the years of now: `lifecycle.setRetention`
+ * moves only the files registered when it runs, not one that is being written. Without a
+ * retention row nobody changed the years (or the tenant is gone), and the file keeps its own.
+ */
+export async function correctExpiry(tenantId: string, file: RetainedFile): Promise<void> {
+  const [row] = await authDb('admin').query<{ years: number }>(
+    'select audit_keep_years as years from platform.tenant_retention where tenant_id = $1::uuid',
+    [tenantId],
+  );
+  if (!row) return;
+  const expiresAt = expiresAfter(file.periodTo, Number(row.years));
+  if (expiresAt === file.expiresAt) return;
+  await authDb('admin').query(
+    `update platform.retained_archives set expires_at = $2::timestamptz
+      where id = $1::uuid and removed_at is null`,
+    [file.id, expiresAt],
+  );
+}
+
+/**
  * Removes what an unfinished retained file left in the store: its pending object and (S3) every
  * unfinished upload of its key. A finished file is not touched. Safe to repeat.
  */

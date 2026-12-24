@@ -1645,7 +1645,10 @@
     },
     "export": {
       "open": "Export",
-      "failed": "The export failed."
+      "failed": "The export failed.",
+      "refused": {
+        "no_store": "The export was not made: the storage for export files is not set up. Ask the platform's owner to set it up, then export again."
+      }
     },
     "delete": {
       "open": "Delete",
@@ -1656,7 +1659,10 @@
       "cancel": "Cancel",
       "confirm": "Delete tenant",
       "mismatch": "The subdomain does not match.",
-      "failed": "The tenant was not deleted."
+      "failed": "The tenant was not deleted.",
+      "refused": {
+        "no_store": "The tenant was not deleted: the storage that keeps its audit log is not set up. Ask the platform's owner to set it up, then delete the tenant again."
+      }
     },
     "members": {
       "none": "This tenant has no members.",

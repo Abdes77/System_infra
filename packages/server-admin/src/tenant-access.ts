@@ -7,6 +7,10 @@
 // staff touch of their data in their log; `platform.staff_audit` keeps the staff side. When the
 // row cannot be written the call throws and the procedure has read nothing (fail closed). One row
 // per request and tenant: a second open of the same tenant in the same request writes none.
+// While a deletion of the tenant runs it refuses (`CONFLICT` `deletion_running`, T11F): a row
+// written after the deletion kept the log's tail would be purged without being kept. The deletion
+// itself opens the tenant with `getTenantDb`.
+import { ADMIN_ERRORS } from '@erp/api-contract-admin';
 import {
   authDb,
   commitChange,
@@ -15,7 +19,9 @@ import {
   type JsonObject,
   type TenantDb,
 } from '@erp/db';
+import { ORPCError } from '@orpc/server';
 import { staffDisplayName } from './auth/names.ts';
+import { deletionRunning } from './lifecycle/operations.ts';
 import type { AdminContext } from './procedures/base.ts';
 
 /** Why a staff request opens a tenant database; the row's action is `staff_access.<access>`. */
@@ -88,10 +94,18 @@ const logged = new WeakMap<AdminContext, Set<string>>();
 const isAccess = (value: unknown): value is StaffTenantAccess =>
   (STAFF_TENANT_ACCESS as readonly unknown[]).includes(value);
 
+/** The `CONFLICT` every staff procedure's contract has, as `tenants.export` answers it. */
+function deletionRunningError(): ORPCError<'CONFLICT', { reason: string }> {
+  const { status, message } = ADMIN_ERRORS.CONFLICT;
+  const data = { reason: 'deletion_running' };
+  return new ORPCError('CONFLICT', { defined: true, status, message, data });
+}
+
 /**
  * Writes the tenant's `staff_access.<access>` row for this request (once per request and tenant),
  * then returns `getTenantDb(tenantId, role)`. Throws, having handed out nothing, when the row
- * cannot be written; a tenant that is gone throws `TenantNotFoundError` unchanged.
+ * cannot be written; a tenant that is gone throws `TenantNotFoundError` unchanged; one whose
+ * deletion is `running` is refused with `CONFLICT` `deletion_running`.
  */
 export async function staffTenantDb(
   context: AdminContext,
@@ -115,6 +129,7 @@ export async function staffTenantDb(
     staffId: context.staff.staffId,
     requestId: context.requestId,
   };
+  if (await deletionRunning(tenantId)) throw deletionRunningError();
   const key = tenantId.toLowerCase();
   if (!logged.get(context)?.has(key)) {
     const staffName = await staffDisplayName(authDb('admin'), context.staff.staffId);

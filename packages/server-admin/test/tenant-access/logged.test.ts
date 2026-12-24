@@ -14,6 +14,7 @@
 // - The two links of T11F (`lifecycle.exportLink`, `archiveLink`) open no tenant database, but the
 //   file behind them is the tenant's data: each leaves its row before the link is made, and no
 //   link is answered without it. For a deleted tenant nothing is written: its log is gone.
+// - While the tenant's deletion runs every one of them is refused (`deletion_running`), unlogged.
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -41,6 +42,7 @@ import { staffAuditScope } from '../../src/audit.ts';
 import { ensureStaffUser } from '../../src/auth/index.ts';
 import { createRollout } from '../../src/fleet/rollouts/index.ts';
 import { deleteTenant } from '../../src/lifecycle/delete.ts';
+import { DELETION_RUNNING_SQL } from '../../src/lifecycle/operations.ts';
 import { retainedKey } from '../../src/lifecycle/ops-store.ts';
 import type { AdminContext } from '../../src/procedures/base.ts';
 import { setJobsQueueOpener } from '../../src/procedures/jobs.ts';
@@ -940,6 +942,78 @@ describe('each moved procedure logs in its tenant first', () => {
     expect(events.map((e) => e.payload.access).sort()).toEqual(
       rows.map((row) => row.action.replace('staff_access.', '')).sort(),
     );
+  });
+});
+
+describe('while the deletion of the tenant runs', () => {
+  /** Runs `fn` while tenant A has a deletion in `state` (its lease far ahead: no tick takes it). */
+  async function whileDeleting<T>(state: 'queued' | 'running', fn: () => Promise<T>): Promise<T> {
+    const id = newId();
+    await withConn('migrator', 'platform', (conn) =>
+      conn.query(
+        `insert into platform.tenant_operations (id, tenant_id, kind, state, not_before, lease_until)
+         values ($1::uuid, $2::uuid, 'delete', $3, now() + interval '1 day',
+                 case when $3 = 'running' then now() + interval '1 day' end)`,
+        [id, a.tenantId, state],
+      ),
+    );
+    try {
+      return await fn();
+    } finally {
+      await withConn('migrator', 'platform', (conn) =>
+        conn.query('delete from platform.tenant_operations where id = $1::uuid', [id]),
+      );
+    }
+  }
+
+  // A row written now could miss the deletion's last retained file and be purged unkept.
+  it.each(CASES.map((c) => [c.procedure, c] as const))(
+    '%s is refused in it, unlogged and unopened',
+    async (procedure, testCase) => {
+      const input = await testCase.input();
+      const before = (await accessRows(a.tenantId)).length;
+      const from = opened.length;
+      const res = await whileDeleting('running', () => staff.call(procedure, input, owner.cookie));
+      if (['upgrades.plan', 'upgrades.apply'].includes(procedure)) {
+        // One outcome per tenant: this one's is the generic code, the other tenant goes on.
+        expect(res.status, JSON.stringify(res.data)).toBe(200);
+        const { results } = res.data as { results: { tenantId: string; code?: string }[] };
+        expect(results.find((o) => o.tenantId === a.tenantId)?.code).toBe('CONFLICT');
+      } else if (procedure === 'rollouts.rollback') {
+        expect(res.data).toMatchObject({ rolledBack: 0, refused: [{ tenantId: a.tenantId }] });
+      } else {
+        expect(res.status, JSON.stringify(res.data)).toBe(409);
+        expect(res.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'deletion_running' } });
+      }
+      expect(await accessRows(a.tenantId)).toHaveLength(before);
+      expect(opened.slice(from).filter((e) => e.tenantId === a.tenantId)).toEqual([]);
+    },
+  );
+
+  it('goes on while the deletion only waits: its rows are still to be kept', async () => {
+    const res = await whileDeleting('queued', () =>
+      staff.call('audit.list', { tenantId: a.tenantId }, owner.cookie),
+    );
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+  });
+
+  it('can look the deletion up through the index of the open operations', async () => {
+    // On an empty copy with the table's own indexes, less the one on `state`: which of the two the
+    // planner takes for a handful of rows hangs on the statistics of the moment.
+    const plan = await withConn('migrator', 'platform', async (conn) => {
+      await conn.query(
+        'create temp table ops_copy (like platform.tenant_operations including indexes)',
+      );
+      await conn.query('drop index pg_temp.ops_copy_state_not_before_idx');
+      await conn.query('set enable_seqscan = off');
+      const rows = await conn.query<Record<string, string>>(
+        `explain ${DELETION_RUNNING_SQL.replace('platform.tenant_operations', 'pg_temp.ops_copy')}`,
+        [a.tenantId],
+      );
+      return rows.map((row) => row['QUERY PLAN']).join('\n');
+    });
+    expect(plan).toContain('ops_copy_tenant_id_kind_idx');
+    expect(plan).toMatch(/Index Cond: .*tenant_id.*kind/);
   });
 });
 
