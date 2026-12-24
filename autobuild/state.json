@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T20:58:07Z",
   "runner": "01Mqro97SAawujznrhY568RP",
   "lean": true,
-  "current": {
-    "id": "TUI08S05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "b4eae5f338980c323b1e8384bd58f4d83c295a90",
-    "issued": false,
-    "issued_at": "2026-12-24T04:45:12Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI08S01": {
       "status": "done",
@@ -54,8 +45,12 @@
       "review": "applied"
     },
     "TUI08S05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T10:57:53Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TUI08S06": {
       "status": "todo",
@@ -171,5 +166,6 @@
     "TUI08S18"
   ],
   "watchdog": "trig_016bCzExRg5NnwdC7NeyZj1W",
-  "runner_started_at": "2026-12-23T20:58:24Z"
+  "runner_started_at": "2026-12-23T20:58:24Z",
+  "reason": "merge of main and new steps S13b, S13c before S06"
 }

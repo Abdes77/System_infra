@@ -5,6 +5,14 @@
 import { readFileSync } from 'node:fs';
 import type { BillingPolicy, Plan, PlanSaveInput } from '@erp/api-contract-admin';
 import { planSaveInputSchema } from '@erp/api-contract-admin';
+import {
+  CONFIG_LIMIT_KEYS,
+  type ConfigLimits,
+  configLimitsOf,
+  FAIR_USE,
+  type FairUse,
+  fairUseOf,
+} from '@erp/config';
 import { act, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -12,6 +20,9 @@ import {
   limitDefault,
   limitName,
   limitNameKey,
+  zeroHelp,
+  zeroMeaning,
+  zeroValue,
 } from '../src/routes/plans/limit-names';
 import {
   accessProblems,
@@ -230,6 +241,27 @@ describe('the states of the plans pages', () => {
     expect(element('tr[data-plan="standard"]')).not.toBeNull();
   });
 
+  it('the page of one plan, loading: names what is loading and offers no change', async () => {
+    fake.get.mockReturnValue(new Promise(() => {}));
+    await drawPlan('standard');
+    const spoken = [...page.host.querySelectorAll('[role="status"]')].map((el) => el.textContent);
+    expect(spoken).toContain(label('loading'));
+    expect(page.host.querySelector('table')).toBeNull();
+    expect(buttonsIn(page.host, label('changeContent'))).toHaveLength(0);
+  });
+
+  it('the page of one plan, error: says so, and "Try again" shows the plan', async () => {
+    fake.get.mockRejectedValueOnce(refusal('INTERNAL_SERVER_ERROR'));
+    await drawPlan('standard');
+    expect(element('[role="alert"]').textContent).toContain(label('failed'));
+    expect(page.host.textContent).not.toContain(label('notFound'));
+    expect(buttonsIn(page.host, label('changeContent'))).toHaveLength(0);
+    await click(button(page.host, tx('pageParts.retry')));
+    expect(page.host.querySelector('[role="alert"]')).toBeNull();
+    expect(element('h1').textContent).toBe('Standard');
+    expect(limitRow('roles.perUser')).not.toBeNull();
+  });
+
   it('a plan that does not exist is said in words', async () => {
     await drawPlan('nobody');
     expect(element('[role="alert"]').textContent).toContain(label('notFound'));
@@ -374,6 +406,44 @@ describe('a new plan and a change of one', () => {
     await save();
     expect(lastSaved()).toMatchObject({ name: 'Mine', sort: 9, expectedVersion: 'v2' });
     expect(dialogs()).toBe(0);
+  });
+
+  it('stale twice: a typed value that equalled the first newest one stays typed', async () => {
+    await drawPlan('standard');
+    await openContent();
+    await type(field(dialog(), label('name')), 'Mine');
+    keep({ ...STANDARD, name: 'Mine', version: 'v2' });
+    await save();
+    keep({ ...STANDARD, name: 'Theirs', version: 'v3' });
+    await save();
+    expect(problem()).toContain(tx('pageParts.issue.stale'));
+    expect(field(dialog(), label('name')).value).toBe('Mine');
+    expect(dialog().textContent).toContain(tx('pageParts.newest', { value: 'Theirs' }));
+    await save();
+    expect(lastSaved()).toMatchObject({ name: 'Mine', expectedVersion: 'v3' });
+  });
+
+  it('stale: "Take the newest values" gives up what was typed, and sends nothing', async () => {
+    await drawPlan('standard');
+    await openContent();
+    await type(field(dialog(), label('name')), 'Mine');
+    keep({ ...STANDARD, name: 'Theirs', sort: 9, version: 'v2' });
+    await save();
+    await click(button(dialog(), tx('pageParts.takeNewest')));
+    expect(field(dialog(), label('name')).value).toBe('Theirs');
+    expect(field(dialog(), label('sort')).value).toBe('9');
+    expect(problem()).toBeNull();
+    expect(fake.save).toHaveBeenCalledTimes(1);
+    expect(find('standard').name).toBe('Theirs');
+  });
+
+  it('a change makes the plan names of the customer pages read again', async () => {
+    await drawPlan('quiet');
+    page.client.setQueryData(['tenants', 'plans'], { plans: [{ key: 'quiet', name: 'Quiet' }] });
+    await openContent();
+    await type(field(dialog(), label('name')), 'Silent');
+    await save();
+    expect(page.client.getQueryState(['tenants', 'plans'])?.isInvalidated).toBe(true);
   });
 
   it.each([
@@ -531,6 +601,45 @@ describe('the limits and features of a plan', () => {
     expect(fake.setLimit).toHaveBeenCalledTimes(3);
   });
 
+  it('a 0 that the limit does not take as "none" is said, in the row and at the field', async () => {
+    stored = [
+      plan({
+        limits: {
+          'ai.tokens_month': 0,
+          'email.external': 0,
+          'made.up_key': 0,
+          'roles.perUser': 20,
+          'workflows.active': 0,
+        },
+        tenantCount: 0,
+      }),
+    ];
+    await drawPlan('standard');
+    const shown = (key: string) => limitRow(key).querySelector('td')?.textContent;
+    expect(shown('ai.tokens_month')).toBe(tx('limitZero.noLimit'));
+    expect(shown('workflows.active')).toBe(tx('limitZero.platform'));
+    // Here 0 is "none", and of a key nobody knows nothing is claimed.
+    expect(shown('email.external')).toBe('0');
+    expect(shown('made.up_key')).toBe('0');
+    expect(shown('roles.perUser')).toBe('20');
+
+    const helpOf = (control: Element) =>
+      document.getElementById(`${control.id}-help`)?.textContent ?? null;
+    await click(change('Roles per user'));
+    const input = () => field(page.host, tx('plansPage.valueOf', { name: 'Roles per user' }));
+    expect(helpOf(input())).toBe(tx('limitZero.helpDefault', { value: '200' }));
+    expect(input().getAttribute('aria-describedby')).toContain(`${input().id}-help`);
+    await type(input(), '0');
+    await click(button(limitRow('roles.perUser'), 'Save'));
+    expect(shown('roles.perUser')).toBe(tx('limitZero.default', { value: '200' }));
+
+    await choose(field(page.host, label('newLimit')), 'workflows.runsPerMonth');
+    expect(helpOf(field(page.host, label('value')))).toBe(tx('limitZero.helpPlatform'));
+    await choose(field(page.host, label('newLimit')), 'seats');
+    expect(helpOf(field(page.host, label('value')))).toBeNull();
+    expect(accessProblems(page.host)).toEqual([]);
+  });
+
   it('refuses a value that is no whole number, and one too large to store', async () => {
     await drawPlan('quiet');
     for (const [typed, issue] of [
@@ -655,6 +764,7 @@ describe('the question before a change of a live plan', () => {
 
   it.each([
     ['seats', () => type(field(dialog(), label('seatMax')), '12'), 'ask.change'],
+    ['the least seats', () => type(field(dialog(), label('seatMin')), '3'), 'ask.change'],
     ['the policy', () => choose(field(dialog(), label('billingPolicy')), 'patient'), 'ask.change'],
     ['visibility', () => click(field(dialog(), label('publicLabel'))), 'ask.change'],
     ['retiring', () => choose(field(dialog(), label('status')), 'retired'), 'ask.retire'],
@@ -760,6 +870,7 @@ describe('the names of the limits', () => {
         'datasources.calls_month',
         'imports.schedules',
         'roles.perUser',
+        'aiRequests',
         'workflows.runsPerMonth',
         'workflows.callsPerMonth',
         'workflows.emailsPerDay',
@@ -774,10 +885,78 @@ describe('the names of the limits', () => {
     expect(limitName(t, 'made.up_key')).toBe('made.up_key');
   });
 
+  it('what is said of 0 is what the platform reads', () => {
+    const t = i18n.getFixedT(null, 'admin');
+    const number = new Intl.NumberFormat('en');
+    const says = (key: string, value: string | null, help: string | undefined) => {
+      expect(zeroValue(t, key, number), key).toBe(value);
+      expect(zeroHelp(t, key, number), key).toBe(help);
+    };
+    const read = (key: string, value: number | null) => {
+      const shown = { value: number.format(value ?? 0) };
+      if (value === 0) says(key, null, undefined);
+      else if (value === null) says(key, tx('limitZero.noLimit'), tx('limitZero.helpNoLimit'));
+      else says(key, tx('limitZero.default', shown), tx('limitZero.helpDefault', shown));
+    };
+    for (const [member, { key }] of Object.entries(FAIR_USE)) {
+      read(key, fairUseOf({ [key]: 0 })[member as keyof FairUse]);
+    }
+    for (const [member, key] of Object.entries(CONFIG_LIMIT_KEYS)) {
+      read(key, configLimitsOf({ [key]: 0 })[member as keyof ConfigLimits]);
+    }
+    // The server's own readers, which the app may not import: `workflowLimitsOf` counts from 1.
+    const source = readFileSync('packages/server/src/workflows/limits.ts', 'utf8');
+    expect(source).toContain('Number.isInteger(v) && v > 0');
+    const workflows = [...source.matchAll(/^ {2}\w+: '(workflows\.\w+)',$/gm)].map(
+      ([, key]) => key,
+    );
+    expect(workflows).toHaveLength(4);
+    for (const key of workflows as string[]) {
+      says(key, tx('limitZero.platform'), tx('limitZero.helpPlatform'));
+    }
+    read('roles.perUser', limitDefault('roles.perUser'));
+    // These take 0 as it stands, so nothing is said; every other known key is one of those above.
+    const zeroCounts = [
+      'aiRequests',
+      'email.domains_max',
+      'email.external',
+      'email.perDay',
+      'limits.enforce',
+      'money.entities',
+      'org.groupsMax',
+      'org.unitsMax',
+      'org.unitsPerUser',
+      'seats',
+    ];
+    expect(KNOWN_LIMIT_KEYS.filter((key) => zeroMeaning(key) === null).sort()).toEqual(zeroCounts);
+    expect(zeroMeaning('made.up_key')).toBeNull();
+  });
+
   it('the default of roles per user is that of the permissions', () => {
     const source = readFileSync('packages/permissions/src/contract.ts', 'utf8');
     const found = /ROLES_PER_USER_DEFAULT = (\d+);/.exec(source)?.[1];
     expect(limitDefault('roles.perUser')).toBe(Number(found));
     expect(limitDefault('made.up_key')).toBeNull();
+  });
+});
+
+describe('a limit of 0', () => {
+  it('is said for a quota and a key with a default, and nothing for an unknown key', async () => {
+    stored = [plan({ limits: { 'records.count': 0, 'import.rows': 0, 'made.up_key': 0 } })];
+    await drawPlan('standard');
+    const shown = (key: string) => limitRow(key).querySelector('td')?.textContent;
+    expect(shown('records.count')).toBe(tx('limitZero.noLimit'));
+    expect(shown('import.rows')).toBe(tx('limitZero.default', { value: '5,000' }));
+    expect(shown('made.up_key')).toBe('0');
+    const help = () => document.getElementById('limit-edit-value-help')?.textContent ?? null;
+    for (const [key, said] of [
+      ['records.count', tx('limitZero.helpNoLimit')],
+      ['import.rows', tx('limitZero.helpDefault', { value: '5,000' })],
+      ['made.up_key', null],
+    ] as const) {
+      await click(change(limitName(i18n.getFixedT(null, 'admin'), key)));
+      expect(help()).toBe(said);
+      await click(button(limitRow(key), 'Cancel'));
+    }
   });
 });

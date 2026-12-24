@@ -2365,6 +2365,7 @@
     },
     "limitNames": {
       "seats": "Seats",
+      "aiRequests": "AI requests per day",
       "rate_tenant": "Requests per minute, the whole workspace",
       "rate_user": "Requests per minute per user",
       "rate_key": "Requests per minute per API key",
@@ -2394,6 +2395,14 @@
       "org_groupsMax": "Groups",
       "org_unitsPerUser": "Organisation units per user",
       "money_entities": "Legal entities"
+    },
+    "limitZero": {
+      "noLimit": "No limit",
+      "default": "Default: {{value}}",
+      "platform": "The platform's own limit",
+      "helpNoLimit": "0 does not block: it means no limit.",
+      "helpDefault": "0 does not block: it means the default of {{value}}.",
+      "helpPlatform": "0 does not block: it means the platform's own limit."
     },
     "pageParts": {
       "notAllowed": "Your role may not see this page.",
