@@ -1,4 +1,4 @@
-# TUI08: hand-over (24 December 2026, 13:20 UTC)
+# TUI08: hand-over (24 December 2026, 14:25 UTC)
 
 Track "Plans, trials, billing, limits and module settings". Branch `claude/final-build-tui08`; chain session D
 gives the word for merging main at the end and for the pull request. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`.
@@ -17,8 +17,9 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
 - Shared full verify on ed3991837 (S05 to S09, S11, S14): one red, main's own speed test; the chain session's ruling is in
   `autobuild/reports/TUI08S05.review.md`. It does not cover S06's repairs.
 - Reviews with real runs, by agents that did not build, their repairs in the patch, their reports in the patch's `autobuild/reports`:
-  DONE S06, S08, S09, S12a, S12c, S12d, S13b, S13c. Running: S07a, S07b, S11, S12 (with S13a's last part), S13, S14, S15, and the repair of
-  the trial limits. Owed: S10, S12b, S16. Reviews running when a session ended are lost: start them again by `review-rule.md`.
+  DONE S06, S07a, S07b, S08, S09, S12a, S12c, S12d, S13b, S13c, S14. Running: S10, S11, S12 (with S13a's last part), S12b, S13, S15, S16.
+  Reviews running when a session ended are lost: start them again by `review-rule.md`.
+- **Two server repairs are NOT in the patch yet** (in the works): trial limits (next line) and migration 5985 (fixed grace dates end with the debt).
 - **Repair of the trial limits (server, found by S06's review):** `trials.offers.save` and `plans.save` stored JSON as a string, so limits of an
   offer never held; now stored readably, missing guards filled by the server, migration 5984 repairs stored rows. It lands as a named change
   at a pause (S06's guard forbids server code). Running trials on a repaired offer get their limits at the migration.
