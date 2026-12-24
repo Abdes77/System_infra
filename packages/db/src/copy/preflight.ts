@@ -430,7 +430,10 @@ const HOSTED: Record<MoveState, readonly HostedPair[]> = {
   failed: [],
 };
 
-/** The lock `pnpm db:online` holds for its whole run, in the platform database. */
+/**
+ * The lock `pnpm db:online` holds for its whole run, in the platform database. A move takes it
+ * shared, so that it keeps the online steps out and no other move.
+ */
 export const ONLINE_LOCK = 'erp:online:meta';
 
 export interface MovePreflightOptions {
@@ -534,9 +537,10 @@ export async function movePreflight(options: MovePreflightOptions): Promise<Refu
     `the tenant does not live in "${from}", the source of this move`,
   );
 
-  // A lock of the statement's own transaction: free again when it returns.
+  // A lock of the statement's own transaction: free again when it returns. Shared, as the runners
+  // of other moves hold it: only `pnpm db:online` takes it for itself.
   const [online] = await platform.query<{ free: boolean }>(
-    'select pg_try_advisory_xact_lock(hashtextextended($1, 0)) as free',
+    'select pg_try_advisory_xact_lock_shared(hashtextextended($1, 0)) as free',
     [ONLINE_LOCK],
   );
   const running = [...(online?.free ? [] : ['pnpm db:online']), ...(await stepsRunning(platform))];

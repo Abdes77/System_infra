@@ -155,7 +155,9 @@ const codeOf = (error: unknown): string | undefined => {
 
 /** The connection is gone, or could not be opened; a new one may work. */
 const isLost = (error: unknown): boolean =>
-  /^(08\w{3}|57P0[123]|CONNECT\w*|ECONN\w+|EPIPE|ETIMEDOUT)$/.test(codeOf(error) ?? '');
+  /^(08\w{3}|53300|57P0[123]|CONNECT\w*|ECONN\w+|EPIPE|ETIMEDOUT|EHOST\w+|ENET\w+|ENOTFOUND|EAI_AGAIN)$/.test(
+    codeOf(error) ?? '',
+  );
 
 // ---------- turns ----------
 
@@ -187,13 +189,29 @@ const unlock = (platform: SqlRunner, name: string): Promise<unknown> =>
   platform.query('select pg_advisory_unlock(hashtextextended($1, 0))', [name]).catch(() => {});
 
 /**
+ * Takes the lock of `pnpm db:online` shared: it keeps the online steps out, and no other move, which
+ * would otherwise be refused, and `failed`, for an online step that does not run.
+ */
+const keepOnlineOut = async (platform: SqlRunner): Promise<boolean> => {
+  const [row] = await platform.query<{ ok: boolean }>(
+    'select pg_try_advisory_lock_shared(hashtextextended($1, 0)) as ok',
+    [ONLINE_LOCK],
+  );
+  return row?.ok === true;
+};
+const letOnlineIn = (platform: SqlRunner): Promise<unknown> =>
+  platform
+    .query('select pg_advisory_unlock_shared(hashtextextended($1, 0))', [ONLINE_LOCK])
+    .catch(() => {});
+
+/**
  * The checks and the state `copying`, both under the lock of `pnpm db:online`: a step that began in
  * between would write beside the copy. A refusal ends the move; nothing was written to a database of
  * the tenant yet.
  */
 async function start(move: Move): Promise<Turn> {
   const { platform, id, row } = move;
-  const locked = await tryLock(platform, ONLINE_LOCK);
+  const locked = await keepOnlineOut(platform);
   try {
     const refusals = await movePreflight({
       platform,
@@ -211,7 +229,7 @@ async function start(move: Move): Promise<Turn> {
     if (!locked) return go('start');
     await setState(platform, id, 'scheduled', 'copying', { error: null }, move.limits.toolLockMs);
   } finally {
-    if (locked) await unlock(platform, ONLINE_LOCK);
+    if (locked) await letOnlineIn(platform);
   }
   move.row = { ...row, state: 'copying', error: null };
   move.log('db.move_copying');
@@ -235,14 +253,23 @@ const oldestDated = (source: CopySide, tenantId: string): Promise<Date | undefin
   });
 
 /** Makes the parts the tenant's rows belong to; false when a lock kept one from being made. */
-async function makeParts(move: Move, source: CopySide): Promise<boolean> {
+async function makeParts(move: Move, { source, target }: MoveSides): Promise<boolean> {
   const from = await oldestDated(source, move.row.tenantId);
   for (let tries = 0; tries < PARTS_TRIES; tries++) {
     if (tries > 0) await pause(move.deps, 1_000);
     const done = await withOwner(move.row.toDatabaseId, move.env, (sql) =>
       maintainDatedPartsOn(sql, { from }),
     );
-    if (!done.some(({ action }) => action === 'skipped')) return true;
+    const skipped = done.flatMap(({ action, part }) => (action === 'skipped' ? [part] : []));
+    // Null: another run was at work, so this one looked at nothing.
+    if (skipped.includes(null)) continue;
+    // An expired part that could not be dropped is skipped too: it is there, and in nobody's way.
+    const [row] = await (target.lanes[0] as SqlRunner).query<{ missing: boolean }>(
+      `select exists (select from json_array_elements_text($1::text::json) as t(part)
+                       where to_regclass(t.part) is null) as missing`,
+      [JSON.stringify(skipped)],
+    );
+    if (row?.missing === false) return true;
   }
   return false;
 }
@@ -291,7 +318,7 @@ async function prepare(move: Move, checked = false): Promise<Turn | undefined> {
     const [detail] = error.detail;
     return later(move, detail === 'lock_busy' ? detail : error.code, [error]);
   }
-  if (row.state === 'copying' && !(await makeParts(move, source))) {
+  if (row.state === 'copying' && !(await makeParts(move, { source, target }))) {
     return later(move, 'parts_busy');
   }
   if (row.error !== null) await saveError(platform, id, null);

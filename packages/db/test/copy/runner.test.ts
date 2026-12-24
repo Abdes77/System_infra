@@ -141,6 +141,9 @@ async function hold(db: ScratchDb, text: string) {
   return { release, waiting };
 }
 
+/** Whether `pnpm db:online` could take its lock now. */
+const ONLINE_FREE = `select pg_try_advisory_xact_lock(hashtextextended('erp:online:meta', 0))`;
+
 /** Something that is reached, and then waits until it is let go. */
 function gate() {
   let reach = (): void => {};
@@ -306,6 +309,50 @@ describe('a move from scheduled to ready', () => {
     );
     const month = `${at.getUTCFullYear()}m${String(at.getUTCMonth() + 1).padStart(2, '0')}`;
     expect(found).toEqual([{ part: `tenant_time.audit_log_v2_y${month}` }]);
+  });
+
+  it('goes on when an expired part of the target cannot be dropped now', async () => {
+    const part = 'tenant_time.outbox_v2_d20240305';
+    multi.b.psql(
+      `set role erp_migrator;
+       create table ${part} partition of tenant.outbox_v2
+         for values from (tenant_fn.uuid7_floor('2024-03-05Z')) to (tenant_fn.uuid7_floor('2024-03-06Z'));
+       select tenant_fn.protect('${part}')`,
+    );
+    onTestFinished(() => void multi.b.psql(`drop table if exists ${part}`));
+    const { moveId } = await plantMove(multi.env);
+    // A long read of the target's other tenants.
+    await hold(multi.b, `lock table ${part} in access share mode`);
+    expect(await turn(moveId)).toMatchObject({ state: 'copying', next: 'copy', error: null });
+    expect(multi.b.psql(`select to_regclass('${part}') is not null`)).toBe('t');
+  });
+
+  it('tries again when another run keeps the parts of its rows from being made', async () => {
+    const { moveId, tenantId } = await plantMove(multi.env);
+    await writeTenant(lane('main'), tenantId, (tx) =>
+      tx.query(
+        `insert into tenant.audit_log_v2 (tenant_id, id, action, object_kind, object_id)
+         values ($1::uuid, ${idAt(`'2023-02-05Z'::timestamptz`)}, 'test.old', 'test', 'x')`,
+        [tenantId],
+      ),
+    );
+    // Another run of `pnpm db:parts`, until the first pause.
+    const other = await hold(
+      multi.b,
+      `select pg_advisory_xact_lock(hashtextextended('lifecycle.dated_parts_maintain', 0))`,
+    );
+    let pauses = 0;
+    const sleep = async (): Promise<void> => {
+      pauses += 1;
+      await other.release();
+    };
+    expect(await turn(moveId, { sleep })).toMatchObject({ state: 'copying', error: null });
+    expect(pauses).toBe(1);
+    await turn(moveId);
+    const [part] = await readTenant(lane('b'), tenantId, (tx) =>
+      tx.query('select tableoid::regclass::text as part from tenant.audit_log_v2'),
+    );
+    expect(part).toEqual({ part: 'tenant_time.audit_log_v2_y2023m02' });
   });
 
   it('yields after its slice, and copies something in each', async () => {
@@ -577,6 +624,23 @@ describe('beside others', () => {
     expect(await turn(moveId, { sliceMs: 0 })).toMatchObject({ state: 'copying', error: null });
   });
 
+  it('two moves that start at the same time do not refuse each other', async () => {
+    const [first, second] = [await plantMove(multi.env), await plantMove(multi.env)];
+    // An owner tool keeps the first one between its checks and its state, under the lock of both.
+    const tool = await hold(
+      multi.platform,
+      `select pg_advisory_xact_lock_shared(
+         hashtextextended('erp:tenant-tools:${first.tenantId}', 0))`,
+    );
+    const run = turn(first.moveId);
+    await pollUntil(() => multi.platform.psql(ONLINE_FREE) === 'f' || undefined);
+    expect(await turn(second.moveId)).toMatchObject({ state: 'copying', error: null });
+    await tool.release();
+    expect(await run).toMatchObject({ state: 'copying', error: null });
+    // Neither run keeps a hold of the lock.
+    expect(multi.platform.psql(ONLINE_FREE)).toBe('t');
+  });
+
   it('pnpm db:logs switch that is writing the tenant: scheduled, and copying after it', async () => {
     const { moveId, tenantId } = await plantMove(multi.env);
     await writeTenant(lane('main'), tenantId, (tx) =>
@@ -654,8 +718,7 @@ describe('a run that ends anywhere', () => {
     const first = turn(moveId);
     await table.waiting();
     // The checks and the state they lead to are one, for `pnpm db:online`.
-    const free = `select pg_try_advisory_xact_lock(hashtextextended('erp:online:meta', 0))`;
-    expect(multi.platform.psql(free)).toBe('f');
+    expect(multi.platform.psql(ONLINE_FREE)).toBe('f');
     cutRunner(multi.platform, moveId);
     expect(await first).toMatchObject({ state: null, ended: 'lock_lost' });
     await table.release();
@@ -934,6 +997,24 @@ describe('the environment of a run', () => {
     expect(await databaseUrl('b', 'migrator', env)).toBe(old.toString());
     seal(right as string);
     expect(await turn(moveId, { env })).toMatchObject({ state: 'copying', error: null });
+  });
+
+  it('a host whose name is not found for a moment does not end the run', async () => {
+    const { moveId } = await plantMove(multi.env);
+    const name = 'MIGRATOR_TENANT_DATABASE_URL_B';
+    const right = multi.env[name] as string;
+    const away = new URL(right);
+    away.hostname = 'database.invalid';
+    const env: Env = { ...multi.env, [name]: away.toString() };
+    const run = await turn(moveId, {
+      env,
+      log: (line) => {
+        lines.push(line);
+        if (line.startsWith('db.move_lane_lost')) env[name] = right;
+      },
+    });
+    expect(run).toMatchObject({ state: 'copying', error: null });
+    expect(eventsOf('db.move_lane_lost')).toMatchObject([{ losses: 1 }]);
   });
 
   it.each(['MIGRATOR_TENANT_DATABASE_URL_B', 'MIGRATOR_PLATFORM_DATABASE_URL'])(

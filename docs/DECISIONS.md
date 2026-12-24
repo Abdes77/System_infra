@@ -7970,3 +7970,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TS6DS07a: a move whose bulk copy begins again goes from `ready` back to `copying`, so that no window can open over a copy that is being made anew.
 - TS6DS07a: the limits a test shortens (`generatedLockMs`, `toolLockMs`, `passMs`) are a third argument of `runMove`, so the command never offers them.
 - TS6DS07a: `archived_month` looks at the old audit table as well, because `pnpm db:logs switch` puts its rows into the month parts later.
+- TS6DS07a: (review) a move takes `erp:online:meta` shared, and its check asks for it shared; `pnpm db:online` still takes it exclusively. Two moves then keep the online steps out together, while an exclusive lock made the second of two moves that start at the same time end as `failed` with `online_step_running` though no online step ran. The window (TS6DS07b), which holds the lock for minutes, takes it the same way.

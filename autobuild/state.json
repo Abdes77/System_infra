@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "016VpDmjsVmsr71SQ5n9LZEM",
   "lean": true,
-  "current": {
-    "id": "TS6DS07a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "b99913b2ec7fc8d4ee1b10bd89b83e035a0c3268",
-    "issued": false,
-    "issued_at": "2026-12-24T01:36:47Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -91,8 +82,12 @@
       "review": "applied"
     },
     "TS6DS07a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T03:44:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6DS07b": {
       "status": "todo",
@@ -254,5 +249,6 @@
   ],
   "watchdog": "trig_01HTR5JaW3JU9pAEcdXsVohY",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-23T13:46:30Z"
+  "taken_over_at": "2026-12-23T13:46:30Z",
+  "reason": "briefs of TS6DS07b and 08b: points from TS6DS07a"
 }
