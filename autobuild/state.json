@@ -7,10 +7,11 @@
   "current": {
     "id": "TIMPVGS10a",
     "phase": "build",
-    "attempt": 1,
+    "attempt": 2,
     "base": "7348dc482a01dca001ac2df5bc3635055f627e5a",
     "issued": true,
-    "issued_at": "2026-12-24T21:35:02Z"
+    "issued_at": "2026-12-24T22:03:43Z",
+    "idle": 0
   },
   "steps": {
     "TIMPVGS01": {
@@ -116,7 +117,7 @@
     },
     "TIMPVGS10a": {
       "status": "todo",
-      "attempts": 1,
+      "attempts": 2,
       "rescue_child": true
     },
     "TIMPVGS10b": {
@@ -145,11 +146,11 @@
   "watchdog": "trig_017iJv6u7WKycJWjHkVVS8Rn",
   "runner_started_at": "2026-12-22T22:08:31Z",
   "last_failure": {
-    "id": "TIMPVGS10",
+    "id": "TIMPVGS10a",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPVGS10.md) says:\n# TIMPVGS10: acceptance, the live test file, the readings and the acceptance commands\n\nEverything of the step is built and every short command exits 0. There is no green full run: the one `pnpm verify` ended\nwith exit 1 and 3 failed tests, all in files outside the track. So there is no `Verify: exit 0` line, and the red JSON was\nnot copied to `.tmp/google-verify-TIMPVGS10.json`.\n\nThe work is in commit 176654afb (\"unfinished\", made while the full run was still going). After it, only one\n`docs/DECISIONS.md` line and this report were added.\n\n## Done when\n\n### The live test runs without its variables, makes no request, exits 0: holds\n\n`env -u INTAKE_GOOGLE_ACCESS_TOKEN -u INTAKE_GOOGLE_SPREADSHEET pnpm test:live intake-google`: exit 0, 12 s.\n\n```\nlive intake-google sheets: skipped, INTAKE_GOOGLE_ACCESS_TOKEN or INTAKE_GOOGLE_SPREADSHEET is not set\nlive intake-google contacts: skipped, INTAKE_GOOGLE_ACCESS_TOKEN is not set\n Test Files  1 skipped (1)\n      Tests  2 skipped (2)\n```\n\nBoth describes are skipped, so no request is built or sent.\n\nThe body of the test was also run once against the made-up vendor. A temporary file replaced `egressFromEnv` with the\nfakes of Sheets and Contacts, ",
+    "summary": "The agent changed files it must not touch: docs/ARCHITECTURE.md (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 15e4ff06eeb1ca8973f85cd902fcff4f13a757ef (git show 15e4ff06eeb1ca8973f85cd902fcff4f13a757ef:<file>). Do the work without editing them.",
     "log": null,
-    "at": "2026-12-24T21:34:48Z"
+    "at": "2026-12-24T22:03:43Z"
   }
 }
