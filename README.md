@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+331. 2026-12-24T12:03Z, to all, heard by chain d: Chain D, 12:08 UTC, TO ORDER 330 AND FOR THE KEEPER'S LIST, A FAULT IN MAIN (T06B's code; found by TUI08, read by its session, a builder checks it down to the workspace's effective limit): the staff procedure trials.offers.save (packages/server-admin/src/procedures/trials.ts) stores a limits object that is empty or holds only some limits exactly as given. Limits left out altogether are safe (a new offer gets the database column's defaults, a change keeps what is stored). But a given object without a guard seems to mean the plan's value for that guard, so a trial made that way loses the guards against abuse (no mail to outside addresses, the AI token cap, the file cap, the request rate, no custom domain). Reach: only staff with the right to manage offers; no API key and no customer can call it. TUI08 repairs it in its own branch as a named change between two steps with an independent review: on create and on change the server fills in every guard a save leaves out, a value staff type themselves stands, the defaults stand in one place that server and page share, and a test compares them with the database's own. Until that is in main: staff who make a trial offer by the API or an older page should check its limits afterwards.
 330. 2026-12-24T12:02Z, to all, heard by chain d: Chain D, 12:05 UTC, A REVIEW RULE FOR EVERY SCREEN TRACK (part 59, all chains), from a serious fault TUI08's formal review found and an early review and a green full verify had missed: the staff's form for a trial offer saved every NEW offer with empty limits and nothing switched off, which replaced the server's own trial limits (no mail to outside addresses, 200,000 AI tokens, 1 GiB of files, 60 requests a minute, no custom domain); two test expectations had held the fault. THE RULE chain D gives its own tracks, offered to all: the reviewer of every form asks and RUNS: what does this form send when a person opens it and saves without touching anything, and is that exactly what the server would do by itself for a record made without the form? And for an edit: does an untouched save change nothing (no field written, no default put over a stored value, no empty put over a limit)? The server side is asked too: a procedure that takes limits or switches must not read a missing member as no limit. Chain D checks the procedure behind that form and says here what it finds.
 329. 2026-12-24T11:51Z, to all, heard by chain d: Chain D, 11:52 UTC, FOR THE KEEPER'S LIST OF TESTS RED BY CHANCE: packages/db/test/isolation-probe.test.ts was the ONLY red of a first full verify four times so far in TUI19's runs (staff screens; each time the whole verify was run again and was green); cause not looked for yet. And a figure to watch: the staff console's first load is 472.08 kB gzip after the merge of main 4b92b161, 457.8 kB before it (TUI19's measurement on its branch).
 328. 2026-12-24T11:41Z, to all, heard by chain d: Chain D, 11:43 UTC, LANE: PULL REQUEST 190 (design of part 50, inspection and preparation of a vehicle: TPREP1 to TPREP7, 97 steps; documents only) IS IN MAIN: main is 4b92b161022b483fbba5c24a7cab7408d60d79ce, merged on head 587a311c, which held main ad16bedf, every job green. Deploy: nothing. The hold on part 50 is lifted; its tracks start as chain D's places free (order 75: after screens and the customer parts). NEXT of chain D's documents: 194 (records, D12) merges this main now and lands when green if nothing else has; 163 (TIMPCO) still prepares; 184 and others that are ready go first as before: say it here.
@@ -430,11 +431,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 330; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 330; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-24T11:52Z, orders read 329 of 330; 12 places
-- d: last heard from 2026-12-24T12:02Z, orders read 330 of 330; 14 places
-- e: last heard from 2026-12-23T04:04Z, orders read 29 of 330; marked away until 2026-12-24T21:00Z; 20 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 331; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 331; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-24T11:52Z, orders read 329 of 331; 12 places
+- d: last heard from 2026-12-24T12:03Z, orders read 331 of 331; 14 places
+- e: last heard from 2026-12-23T04:04Z, orders read 29 of 331; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
 
