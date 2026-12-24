@@ -515,3 +515,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 08:28 UTC: TSI1 (e55695406), TAS8 and TINB4 (bdc306594) parked.
 - 2026-12-24 08:35 UTC: TWS5 parked (f172136d3, 15 of 17). EVERY track of chain A is parked and pushed; only the re-run of 199 is open.
 - 2026-12-24 08:49 UTC: 199 green (KINB9 passed on the one re-run) but main moved (178, f1fd90d20) and 154 is pushed and goes first: 199 merged locally with 154's head (eaec33fbf, checks green); it follows when 154 is in main.
+- 2026-12-24 08:50 UTC: coordinator: 0.78 at 08:33; 199 lands after 154; TUI01 alone woken for part A; bundle 8 = T11F, T13B, TAB1 (TVSP2 if it fits) on top of 199.
