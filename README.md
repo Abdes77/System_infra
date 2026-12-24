@@ -449,6 +449,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 7. Pull request 211, keeper's repairs 1b: one JSON encoding on every database connection (the cause of orders 344, 358, 367), with a check json-types in pnpm check; plans.ts, trials.ts and stored rows untouched (TUI08's), chain c. Deploy: no migration, variable or online step; safe before or after TUI08's 5984; best this release first, then 5984 once the last old server stopped; trial-offer limits start to hold (query in docs/BUILD_REPORT.md)
 8. Pull request 135, TLFR, chain e. Deploy: nothing
 9. Pull request 139, TADW, chain e. Deploy: nothing
+10. Pull request 138, T20C, chain e. Deploy: nothing
 
 ## Who builds what
 
