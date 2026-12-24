@@ -297,12 +297,12 @@ describe('the states of the page', () => {
     expect(details()?.textContent).toContain('Created: 7');
   });
 
-  it('shows one sentence, and no way to add, without a schedule', async () => {
+  it('shows one sentence, and the way to add, without a schedule', async () => {
     fake.items = [];
     await mount();
     expect(state()).toBe('empty');
-    expect(host.querySelector('[data-slot="page-state"]')?.textContent).toBe(words.empty);
-    expect(findButton('Add an import', host)).toBeUndefined();
+    expect(host.querySelector('[data-slot="page-state"] p')?.textContent).toBe(words.empty);
+    expect(findButton(words.editor.add, host)).toBeDefined();
     expect(made('people.list')).toEqual([]);
   });
 

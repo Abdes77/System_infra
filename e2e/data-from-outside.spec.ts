@@ -1,8 +1,10 @@
 // Data from outside, on `gallery`: from a connection to a data source that is tried in the
-// builder, to a published page that shows its rows. One journey, lengthened leg by leg; the
-// outside answers come from the file fake, under a path of this run.
+// builder, to a published page that shows its rows, and then to a scheduled import that writes
+// records of that connection. One journey, lengthened leg by leg; the outside answers come from
+// the file fake, under a path of this run.
 import { randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
+import { removeRecordsStarting } from './db';
 import { removeAnswers, setAnswers } from './egress';
 import { call, tenantHost, unique } from './helpers';
 import { adminOfGallery, scanState } from './journey';
@@ -33,7 +35,7 @@ async function publish(page: Page, ops: unknown[]): Promise<void> {
 const pageIds = async (page: Page): Promise<string[]> =>
   ((await ok(page, 'config.resolved')).config.pages as { id: string }[]).map((p) => p.id).sort();
 
-test('a data source is tried in the builder and its rows are on a published page', async ({
+test('a data source is tried, published on a page, and its connection feeds an import', async ({
   browser,
 }) => {
   const run = unique('outside').replace('-', '_');
@@ -41,10 +43,16 @@ test('a data source is tried in the builder and its rows are on a published page
   const sourceKey = `x_${run}`;
   const pageId = randomUUID();
   const navId = randomUUID();
-  const answers = [`api.example.com/${run}/rates/oslo`, `api.example.com/${run}/rates/nowhere`];
+  const answers = [
+    `api.example.com/${run}/rates/oslo`,
+    `api.example.com/${run}/rates/nowhere`,
+    `api.example.com/${run}/notes`,
+  ];
+  const notes = [`${run} first`, `${run} second`];
   setAnswers({
     [answers[0] as string]: { body: { items: [{ code: 'NOK', rate: 11.5 }] } },
     [answers[1] as string]: { status: 404, body: {} },
+    [answers[2] as string]: { body: { items: notes.map((title) => ({ title })) } },
   });
 
   const page = await adminOfGallery(browser);
@@ -56,6 +64,8 @@ test('a data source is tried in the builder and its rows are on a published page
   const rows = panel.locator('tbody tr');
   const old = page.locator('[data-slot="data-source-try-old"]');
   let sourceId: string | undefined;
+  /** The record type the import writes, and its text field. */
+  let note: { typeId: string; body: string } | undefined;
 
   try {
     await test.step('a connection, and a new source with a parameter and two columns', async () => {
@@ -159,6 +169,62 @@ test('a data source is tried in the builder and its rows are on a published page
       await expect(page.getByRole('cell', { name: 'NOK' })).toBeVisible();
       await scanState(page, 'the published page with the block');
     });
+
+    await test.step('a scheduled import: previewed, saved, run now; the records are there', async () => {
+      const types = (await ok(page, 'config.resolved')).config.recordTypes as {
+        id: string;
+        key: string;
+        fields: { id: string; key: string }[];
+      }[];
+      // No other test counts notes.
+      const type = types.find((t) => t.key === 'note');
+      const body = type?.fields.find((f) => f.key === 'body')?.id;
+      expect(body).toBeDefined();
+      note = { typeId: type?.id as string, body: body as string };
+      await page.goto(`http://${GALLERY}/settings/imports`);
+      await page.getByRole('button', { name: 'Add an import' }).first().click();
+      const drawer = page.getByRole('dialog', { name: 'New import' });
+      await drawer.getByLabel('Name', { exact: true }).fill(run);
+      await drawer.getByLabel('Connection', { exact: true }).selectOption(connection.id);
+      await drawer.locator('[data-input="method"] select').selectOption('GET');
+      await drawer.locator('[data-input="path"] input').fill('/notes');
+      await drawer.getByLabel('Place of the rows').fill('/items');
+      await drawer.getByLabel('Record type').selectOption(note.typeId);
+      await drawer.getByLabel('From, entry 1').fill('/title');
+      await drawer.getByLabel('Field, entry 1').selectOption(note.body);
+      await drawer.getByRole('button', { name: 'Preview' }).click();
+      const preview = drawer.getByRole('table', { name: 'Preview of the rows' });
+      await expect(preview.getByRole('cell')).toHaveText(notes);
+      await expect(preview.getByRole('columnheader')).toHaveText(['Body']);
+      await scanState(page, 'the drawer of an import with its preview');
+      await drawer.getByRole('button', { name: 'Save' }).click();
+      await expect(drawer).toBeHidden();
+
+      const schedule = page.locator('[data-slot="schedule"]').filter({ hasText: run });
+      await schedule.getByRole('button', { name: run, exact: true }).click();
+      await page.getByRole('button', { name: `Run now: ${run}` }).click();
+      // Nothing polls: the list is read again as a person would do it, until the job is done.
+      await expect(async () => {
+        await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+        await expect(schedule).toContainText('2 created, 0 updated, 0 failed', { timeout: 200 });
+      }).toPass({ intervals: [200], timeout: 30_000 });
+      await expect(page.locator('[data-slot="schedule-details"]')).toContainText('Done');
+      await scanState(page, 'the imports table with an opened row');
+
+      const written = await ok(page, 'records.list', {
+        typeId: note.typeId,
+        filter: {
+          v: 1,
+          root: { op: 'startsWith', left: { field: note.body }, right: { value: run } },
+        },
+        limit: 10,
+      });
+      expect(
+        (written.rows as { values: Record<string, string> }[])
+          .map((r) => r.values[note?.body as string])
+          .sort(),
+      ).toEqual(notes);
+    });
   } finally {
     const draft = await draftOf(page);
     if (draft.open) await ok(page, 'builder.draftDiscard', { expectedRev: draft.rev });
@@ -172,6 +238,15 @@ test('a data source is tried in the builder and its rows are on a published page
         made.map((o) => ({ op: 'remove', id: o.id })),
       );
     }
+    // The schedule and its records go before the connection it names.
+    const schedules = (await ok(page, 'importSchedules.list')).items as {
+      id: string;
+      name: string;
+    }[];
+    for (const s of schedules.filter((s) => s.name === run)) {
+      await ok(page, 'importSchedules.remove', { id: s.id });
+    }
+    if (note) await removeRecordsStarting('gallery', note.typeId, note.body, run);
     const listed = (await ok(page, 'connections.list')).items as { id: string }[];
     if (listed.some((c) => c.id === connection.id)) {
       await ok(page, 'connections.remove', { id: connection.id });

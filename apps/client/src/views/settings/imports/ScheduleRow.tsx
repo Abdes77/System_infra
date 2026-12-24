@@ -26,6 +26,7 @@ export interface ScheduleRowProps {
   busy: boolean;
   onToggle: () => void;
   onAction: (action: ScheduleAction) => void;
+  onEdit: () => void;
 }
 
 /** The words of the last result: why it stopped, or the counts of the newest import. */
@@ -129,6 +130,15 @@ function Details({ id, ...p }: ScheduleRowProps & { id: string }) {
       <Fields schedule={s} config={p.config} />
       {!mine && p.unseen.any ? <p className="text-sm">{t('noTakeOver')}</p> : null}
       <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          aria-label={`${t('edit')}: ${s.name}`}
+          onClick={p.onEdit}
+        >
+          {t('edit')}
+        </Button>
         {s.status === 'active' ? button('runNow', t('runNow'), 'outline') : null}
         {s.status === 'active' ? button('pause', t('pause'), 'outline') : null}
         {mine && s.status === 'paused' ? button('resume', t('resume'), 'outline') : null}

@@ -22,6 +22,7 @@
     "@erp/i18n": "workspace:*",
     "@erp/money": "workspace:*",
     "@erp/permissions": "workspace:*",
+    "@erp/records": "workspace:*",
     "@erp/runtime": "workspace:*",
     "@erp/server": "workspace:*",
     "@erp/ui": "workspace:*",

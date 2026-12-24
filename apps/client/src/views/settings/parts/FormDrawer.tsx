@@ -35,6 +35,8 @@ export type FormDrawerProps = {
   /** False when the form cannot be saved as it is; `cannotSaveReason` says why beside the button. */
   canSave?: boolean;
   cannotSaveReason?: string;
+  /** No save button at all: the form cannot be saved here; the reason still stands. */
+  noSave?: boolean;
   /** Why the save was refused, in our words; stands above the footer. */
   problem?: ReactNode;
   onSubmit: () => void;
@@ -52,6 +54,7 @@ export function FormDrawer({
   saveLabel,
   canSave = true,
   cannotSaveReason,
+  noSave = false,
   problem,
   onSubmit,
   onClose,
@@ -134,14 +137,16 @@ export function FormDrawer({
               >
                 {t('cancel')}
               </Button>
-              <Button
-                type="submit"
-                aria-disabled={blocked || undefined}
-                aria-describedby={reason === undefined ? undefined : reasonId}
-                className="aria-disabled:opacity-50"
-              >
-                {saving ? t('saving') : (saveLabel ?? t('save'))}
-              </Button>
+              {noSave ? null : (
+                <Button
+                  type="submit"
+                  aria-disabled={blocked || undefined}
+                  aria-describedby={reason === undefined ? undefined : reasonId}
+                  className="aria-disabled:opacity-50"
+                >
+                  {saving ? t('saving') : (saveLabel ?? t('save'))}
+                </Button>
+              )}
             </SheetFooter>
           </form>
         </SheetContent>

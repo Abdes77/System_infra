@@ -496,6 +496,9 @@ importers:
       '@erp/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions
+      '@erp/records':
+        specifier: workspace:*
+        version: link:../../packages/records
       '@erp/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime

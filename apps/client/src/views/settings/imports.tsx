@@ -43,6 +43,7 @@ import {
   schedulesQuery,
 } from './imports/queries';
 import { reasonOf } from './imports/reasons';
+import { ScheduleDrawer } from './imports/ScheduleDrawer';
 import { type ScheduleAction, ScheduleRow } from './imports/ScheduleRow';
 import { unseenOf } from './imports/unseen';
 import { TABLE_HEAD_CLASS, usePhone } from './parts/controls';
@@ -159,6 +160,9 @@ export function ImportsPage() {
   const [asked, setAsked] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
+  // Kept after closing, so the drawer keeps what it shows while it goes; `n` starts it anew.
+  const [editing, setEditing] = useState<{ schedule: Schedule | null; n: number } | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
   const noticeBox = useRef<HTMLDivElement>(null);
   const returnFocus = useReturnFocus();
   /** The confirmed action took the dialog's opener away. */
@@ -189,11 +193,22 @@ export function ImportsPage() {
   if (!me.data) return null;
   if (!allowed) return <NotFound />;
 
+  const edit = (schedule: Schedule | null) => {
+    setNotice(null);
+    setEditing((e) => ({ schedule, n: (e?.n ?? 0) + 1 }));
+    setEditorOpen(true);
+  };
+  const addButton = (
+    <Button type="button" onClick={() => edit(null)}>
+      {t('editor.add')}
+    </Button>
+  );
+
   const resolved = config.data?.config;
   const state: PageState =
     items && resolved
       ? items.length === 0
-        ? { kind: 'empty', text: t('empty') }
+        ? { kind: 'empty', text: t('empty'), action: addButton }
         : { kind: 'ready' }
       : (listing.isError && !items) || (config.isError && !resolved)
         ? {
@@ -242,6 +257,7 @@ export function ImportsPage() {
       busy={change.isPending}
       onToggle={() => setOpened((o) => (o === s.id ? null : s.id))}
       onAction={(action) => act(action, s)}
+      onEdit={() => edit(s)}
     />
   );
 
@@ -255,17 +271,20 @@ export function ImportsPage() {
         help={t('help')}
         action={
           items ? (
-            <Button
-              type="button"
-              variant="outline"
-              aria-disabled={reading || undefined}
-              className="aria-disabled:opacity-50"
-              onClick={() => {
-                if (!reading) void listing.refetch();
-              }}
-            >
-              {t('refresh')}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                aria-disabled={reading || undefined}
+                className="aria-disabled:opacity-50"
+                onClick={() => {
+                  if (!reading) void listing.refetch();
+                }}
+              >
+                {t('refresh')}
+              </Button>
+              {resolved ? addButton : null}
+            </div>
           ) : undefined
         }
         state={state}
@@ -311,6 +330,22 @@ export function ImportsPage() {
           </Alert>
         ) : null}
       </div>
+
+      {editing && resolved ? (
+        <ScheduleDrawer
+          key={editing.n}
+          open={editorOpen}
+          schedule={editing.schedule}
+          config={resolved}
+          me={me.data.user.id}
+          connectors={me.data.features.includes(CONNECTORS)}
+          onClose={() => setEditorOpen(false)}
+          onSaved={(name, how) => {
+            setEditorOpen(false);
+            setNotice({ kind: 'done', text: t(`editor.saved.${how}`, { name }) });
+          }}
+        />
+      ) : null}
 
       <Dialog
         open={asked}
