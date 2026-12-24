@@ -7959,6 +7959,10 @@ Track T06B (design `docs/design/part-06.md`) makes the plans and what a tenant m
 
 **Deleting a tenant settles its advertising money first.** Before the subscriptions, `deleteTenant` calls `settleFundsForDeletion` (`packages/server/src/advertising/funds/deletion.ts`). It stops collection, voids what can still be paid, reads every advertising invoice at Stripe, follows every open refund, and pays back what is left once spending and lead finding are over. `tenants.delete` answers `CONFLICT` `advertising_not_settled` or `advertising_refund_open` until that is done, and nothing is cancelled or removed. No job runs for a closed tenant, so each call moves the money on; it is over 35 days after the stop at the latest, except for a refund that waits at Stripe or failed. A tenant without a row in `ads_funds` and `ads_charges` passes without a call to Stripe. `{ cancelSubscriptions: false }` skips it.
 
+With many invoices it takes several calls: each begins nothing new after 14 seconds, reads or pays back four invoices at a time, and refuses until all were read within the last hour and nothing is left (300 invoices that all go back: 19 calls of at most 17 seconds, with answers of 150 ms).
+
+**Staff are told once of one invoice and one cause.** `ads_funding.alarms` (migration 4109, `packages/server/src/advertising/funds/alarmed.ts`) keeps the alarms `invoice_mismatch` and `paid_without_money` that stand, as `<code>:<invoice>`, written in the transaction of the sync. A sync that finds the invoice right takes the entry away, so the same fault can be told of again.
+
 ## Tenant limits (track T06C)
 
 Track T06C keeps one tenant from slowing the others (roadmap S4, design part 6 sections 2.8 to

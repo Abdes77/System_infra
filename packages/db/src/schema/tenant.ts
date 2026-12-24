@@ -2376,6 +2376,8 @@ export const adsFunding = tenantSchema.table(
     agreedBy: uuid('agreed_by'),
     agreedFeeBp: integer('agreed_fee_bp'),
     agreedBudgetMinor: bigint('agreed_budget_minor', { mode: 'number' }),
+    /** The alarms of invoices that stand, each `<code>:<invoice id>`: staff were told of them. */
+    alarms: text('alarms').array().notNull().default(sql`'{}'::text[]`),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
   },

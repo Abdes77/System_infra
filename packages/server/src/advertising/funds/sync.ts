@@ -6,15 +6,17 @@
  * Stripe is read first. Then one change under the lock on `ads_funding` books all that was found,
  * decided by the rows as they stand there, so that a repeat, a late call or a second process
  * changes nothing: the payment, then our own refunds, then what was lost outside (`dispute.ts`), so
- * that nobody ever sees a state between two of them. Alarms are raised after the commit. It writes two things at Stripe: before that
- * change, customer credit given back for an invoice that no money came for; after it, the refunds of
- * ours that Stripe does not have yet (`continueRefund`).
+ * that nobody ever sees a state between two of them. Alarms are raised after the commit, once for one
+ * invoice and one cause (`alarmed.ts`). It writes two things at Stripe: before that change, customer
+ * credit given back for an invoice that no money came for; after it, the refunds of ours that Stripe
+ * does not have yet (`continueRefund`).
  */
-import { getTenantDb, type OutboxEvent, type TenantWriteTx } from '@erp/db';
+import { getTenantDb, type OutboxEvent, type TenantDb, type TenantWriteTx } from '@erp/db';
 import type Stripe from 'stripe';
 import { tenantOfCustomer } from '../../billing/store.ts';
 import { stripeClient } from '../../billing/stripe.ts';
 import { type FundsAlarmCode, fundsAlarm } from './alarm.ts';
+import { isNewStranger, noteAlarm } from './alarmed.ts';
 import { bookEntry, type FundingRow, lockFunding, readState, saveFunding } from './book.ts';
 import {
   applyPaid,
@@ -29,7 +31,7 @@ import {
   unpaidCharges,
   versionOf,
 } from './charges.ts';
-import { changeFunds, type FundsDeps, fundsActor, fundsOn } from './deps.ts';
+import { changeFunds, type FundsDeps, fundsActor, fundsOn, nowOf } from './deps.ts';
 import { type LossStage, readLossFacts, StaleFacts, syncLosses } from './dispute.ts';
 import { customerIdOf, INVOICE_KIND, invoiceAt, isRefusal, isRight, markVoid } from './invoice.ts';
 import { splitLoss } from './loss.ts';
@@ -467,7 +469,9 @@ async function syncOnce(
   const namedId = invoice.metadata?.chargeId;
   const found = db && (await db.read((tx) => chargeOfInvoice(tx, invoiceId, namedId)));
   if (!db || !found) {
-    await fundsAlarm({ code: 'invoice_mismatch', tenantId, invoiceId });
+    if (await isNewStranger(db, invoiceId, invoice.metadata?.tenantId)) {
+      await fundsAlarm({ code: 'invoice_mismatch', tenantId, invoiceId });
+    }
     return { tenantId, chargeId: null, booked: 0, state: null };
   }
 
@@ -497,23 +501,28 @@ async function syncOnce(
   const mayRenew = found.purpose === 'renewal' && isUnpaid(found) && invoice.status === 'paid';
   const userIds =
     mayRenew && (await fundsOn(db.tenantId, deps)) ? await fundsRecipients(db.tenantId, deps) : [];
-  const now = deps.now?.() ?? new Date();
-  const { stage, refunds, losses, state } = await changeFunds(db, fundsActor(), {
+  const now = nowOf(deps);
+  const { stage, isNew, refunds, losses, state } = await changeFunds(db, fundsActor(), {
     action: 'advertising.funds.synced',
     apply: async (tx) => {
       const funding = await lockFunding(tx);
       const isStale = (await versionOf(tx, chargeId)) !== version;
       const stage = await syncReceived(tx, facts, await chargeOf(tx, chargeId), funding, now);
+      const isNew = await noteAlarm(tx, invoiceId, stage.alarm);
       const refunds = await syncRefunds(tx, lossFacts, chargeId, opts, now);
       // A loss that another sync found no room for wants that money, and this answer may not show it.
       if (isStale && refunds.booked > 0) throw new StaleFacts();
       const losses = lossFacts
         ? await syncLosses(tx, lossFacts, { invoiceId, charge: found, isStale }, now)
         : NO_LOSS;
-      await saveCharge(tx, chargeId, { syncedAt: now });
+      const { stripeInvoiceId: heldId, syncedAt } = await chargeOf(tx, chargeId);
+      // Written in every case, so that others see that this sync was here (`versionOf`). Another
+      // invoice of the charge was read just now, not the one it holds.
+      const isRead = heldId === null || heldId === invoiceId;
+      await saveCharge(tx, chargeId, { syncedAt: isRead ? now : syncedAt });
       const after = await chargeOf(tx, chargeId);
       if (mayRenew && after.state === 'paid') await tellFundsIn(tx, 'renewed', after, userIds);
-      return { stage, refunds, losses, state: after.state };
+      return { stage, isNew, refunds, losses, state: after.state };
     },
     audit: ({ stage: { booked, alarm }, refunds, losses, state }) => ({
       chargeId,
@@ -526,7 +535,7 @@ async function syncOnce(
     }),
     events: ({ stage, losses }) => [...stage.events, ...losses.events],
   });
-  if (stage.alarm) await fundsAlarm({ code: stage.alarm, tenantId, chargeId, invoiceId });
+  if (stage.alarm && isNew) await fundsAlarm({ code: stage.alarm, tenantId, chargeId, invoiceId });
   for (const refundId of refunds.failed) {
     await fundsAlarm({ code: 'refund_failed', tenantId, chargeId, invoiceId, refundId });
   }
@@ -537,4 +546,35 @@ async function syncOnce(
     for (const id of refunds.sending) await continueRefund(db, id, deps);
   }
   return { tenantId, chargeId, booked: stage.booked + refunds.booked + losses.booked, state };
+}
+
+/**
+ * Reads the invoice a charge holds once more, for the job and a deletion, which take the one read
+ * longest ago first. One that leads to no charge (gone at Stripe) stamps nothing by itself, and one
+ * without an answer neither. Both are stamped here, so that they never stand before the others;
+ * `failedAt`: with which moment, when Stripe did not answer.
+ */
+export async function syncHeld(
+  db: TenantDb,
+  { id, invoiceId }: { id: string; invoiceId: string },
+  deps: FundsDeps,
+  failedAt?: (now: Date) => Date,
+): Promise<void> {
+  const putOff = (syncedAt: Date) =>
+    changeFunds(db, fundsActor(), {
+      action: 'advertising.funds.sync_put_off',
+      apply: async (tx) => {
+        await lockFunding(tx);
+        await saveCharge(tx, id, { syncedAt });
+      },
+      audit: () => ({ chargeId: id, invoiceId }),
+    });
+  let chargeId: string | null;
+  try {
+    ({ chargeId } = await syncInvoice(invoiceId, deps));
+  } catch (error) {
+    if (failedAt) await putOff(failedAt(nowOf(deps)));
+    throw error;
+  }
+  if (chargeId === null) await putOff(nowOf(deps));
 }

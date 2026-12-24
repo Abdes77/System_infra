@@ -22,10 +22,15 @@
 // - `twice`: the paid invoices of a month hold more media than the budgets asked for in it cost by
 //   the day, less what was carried in;
 // - `no_payment`: the ledger has money of an invoice that nobody paid, or more than it holds;
-// - `not_credited`: an invoice is paid and the ledger does not know it.
+// - `not_credited`: an invoice is paid and the ledger does not know it;
+// - `fee`: a paid invoice has another fee than the media on it and the tenant's percentage give
+//   (contract section 6, rounded half away from zero). The percentage is the one the measure set.
+//
+// Every alarm is counted, and by invoice: how many were told of, how often one at most, and how many
+// had their cause in the history (`causesOf`).
 //
 // Writes KAD15 into autobuild/kpi.json and a row into docs/KPI_LOG.md (step from KAD_STEP, default
-// TADYS14a). Exits 0 once measured; with `--gate`, 1 when the target is missed. Exits 1 without a
+// TADYS14b). Exits 0 once measured; with `--gate`, 1 when the target is missed. Exits 1 without a
 // reading when the run was too small to say anything (`kad15Reading`) or broke. `--sample` runs small
 // (`SAMPLE`), judges the same and writes nothing. It removes its database, folder and processes at
 // the end, also on SIGINT and SIGTERM.
@@ -48,6 +53,8 @@ export const PERIODS = 10;
 /** So many tenants have each history of `NAMED`. */
 export const NAMED_MIN = 50;
 export const SAMPLE = { tenants: 40, periods: 4 };
+/** The fee of every tenant, in hundredths of a per cent: 15%. */
+export const FEE_BP = 1_500;
 const LANES = 4;
 /** Commands a worker does at the same time. */
 const PARALLEL = 8;
@@ -90,7 +97,7 @@ export const NAMED = [
 
 export const TARGETS = {
   KAD15:
-    '0 of 10,000 tenant months charged twice, credited without a payment or not credited (1,000 tenants, 10 periods, events repeated, reordered and dropped, kills at every point)',
+    '0 of 10,000 tenant months charged twice, credited without a payment, not credited or with a wrong fee (1,000 tenants, 10 periods, events repeated, reordered and dropped, kills at every point)',
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -114,6 +121,8 @@ const daysBetween = (from, to) => (Date.parse(to) - Date.parse(from)) / DAY_MS;
 const addDays = (day, days) => dayOf(Date.parse(day) + days * DAY_MS);
 /** `minor` for `part` of `whole` days, rounded up; exact, since both numbers are small. */
 const shareUp = (minor, part, whole) => Math.ceil((minor * part) / whole);
+/** The fee on this media, rounded half away from zero; exact, since both numbers are small. */
+const feeOn = (mediaMinor, feeBp) => Math.floor((mediaMinor * feeBp + 5_000) / 10_000);
 const sum = (items, of) => items.reduce((total, item) => total + of(item), 0);
 
 // ---------------------------------------------------------------------------------------------
@@ -434,7 +443,7 @@ function renewalAllowed({ asked, held }, charge, { leftMinor, began, lastSpent }
 /**
  * The faults of one tenant, each `{ kind, month, text }`, which kinds of history it had, and `sums`:
  * for each renewal and each moment of asking what was paid less what was due (0: exactly that).
- * - `log`: what was done, in order: `{ do: 'ask', at, budgets, held, cut }` (one entry per moment;
+ * - `log`: what was done, in order: first `{ do: 'fee', feeBp }`, the tenant's fee, then `{ do: 'ask', at, budgets, held, cut }` (one entry per moment;
  *   `cut`: a kill came before the answer),
  *   `{ do: 'stop', at }`, `{ do: 'spend', at, day, spendMinor }`, `{ do: 'spoiled', chargeId, invoiceId }`,
  *   `{ do: 'declined' }`; times in ms;
@@ -494,6 +503,9 @@ function judge({ log, invoices, refunds, charges, received }) {
       fault('no_payment', month, `${invoiceId}: ${mediaMinor} credited, ${paidMinor} paid`);
     }
   }
+  const { feeBp } = log.find((e) => e.do === 'fee') ?? {};
+  // Without it every fee would pass.
+  if (!Number.isSafeInteger(feeBp)) throw new Error('the log does not say what the fee is');
   const paid = [];
   for (const invoice of invoices.filter(isCovered)) {
     const charge = chargeById.get(invoice.chargeId);
@@ -506,6 +518,11 @@ function judge({ log, invoices, refunds, charges, received }) {
     if (!credited.has(invoice.id) || known < invoice.mediaMinor) {
       const text = `${invoice.id}: ${invoice.mediaMinor} paid, ${known} credited`;
       fault('not_credited', charge.period.slice(0, 7), text);
+    }
+    const due = feeOn(invoice.mediaMinor, feeBp);
+    if (invoice.feeMinor !== due) {
+      const text = `${invoice.id}: a fee of ${invoice.feeMinor} on ${invoice.mediaMinor}, ${due} due`;
+      fault('fee', charge.period.slice(0, 7), text);
     }
   }
   // A charge of nothing holds without an invoice; it stands where it was made.
@@ -605,6 +622,17 @@ function judge({ log, invoices, refunds, charges, received }) {
   return { faults, kinds: kindsOf({ log, invoices, charges, paid }), sums };
 }
 
+/**
+ * The alarms the histories themselves ask for, as `<code> <invoice>`: an invoice Stripe marked paid
+ * without money, and one that a history added a line to (`foreign`: their ids).
+ */
+const causesOf = ({ foreign, verdicts }) => [
+  ...verdicts
+    .flatMap(({ facts }) => facts.invoices.filter(isShort))
+    .map(({ id }) => `paid_without_money ${id}`),
+  ...foreign.map((id) => `invoice_mismatch ${id}`),
+];
+
 /** The kinds of history a tenant had, by what happened and not by what was planned. */
 function kindsOf({ log, invoices, charges, paid }) {
   const kinds = new Set(paid.filter(({ paidBy }) => paidBy).map(({ purpose }) => purpose));
@@ -685,7 +713,7 @@ export function kad15Reading({ tenants, periods, seed, kills, events, kinds, fau
   const detail =
     `${value} of ${tenants * periods} tenant months (${tenants} tenants, ${periods} periods, seed ${seed}): ` +
     `${ofKind('twice')} charged twice, ${ofKind('no_payment')} credited without a payment, ` +
-    `${ofKind('not_credited')} paid and not credited; ` +
+    `${ofKind('not_credited')} paid and not credited, ${ofKind('fee')} with a wrong fee; ` +
     `kills with SIGKILL by point: ${listed(landed, POINTS)}; events: ${listed(events, EVENT_KINDS)}; ` +
     `tenants by history: ${listed(kinds, [...COMMON, ...NAMED])}${extra}`;
   return { value, pass: value === 0, detail };
@@ -767,9 +795,11 @@ export function scheduleOf(histories, periods, rng) {
 }
 
 /**
- * Runs the histories and answers what happened: `{ members, kills, events, alarms, besides }`.
+ * Runs the histories and answers what happened: `{ members, kills, events, alarms, told, foreign,
+ * besides }`; `told`: every alarm that was raised, `{ code, invoiceId }`; `foreign`: the invoices a
+ * history added a line to.
  * - `standIn`: `{ url, onEvent }`; `onEvent(listener)` is called once, the listener with every payload;
- * - `startWorker({ arm, onDeath, onAlarm })`: `{ call(command), stop() }`; `onDeath(kill)` is called
+ * - `startWorker({ arm, onDeath, onAlarm, onForeignLine })`: `{ call(command), stop() }`; `onDeath(kill)` is called
  *   before the calls under way reject with `Died`; `arm` null: it never dies;
  * - `mayDie(step)`: whether a worker may be killed in this step of `scheduleOf`.
  */
@@ -788,6 +818,8 @@ export async function runLane({
   const memberOf = new Map();
   const kills = [];
   const alarms = {};
+  const told = [];
+  const foreign = [];
   /** How often the job came by while a try was under way. */
   let besides = 0;
   const events = { made: 0, delivered: 0, repeated: 0, reordered: 0, dropped: 0 };
@@ -834,9 +866,12 @@ export async function runLane({
         log(`killed at ${kill.point}`);
         start(nextArm());
       },
-      onAlarm(code) {
-        alarms[code] = (alarms[code] ?? 0) + 1;
+      onAlarm(alarm) {
+        alarms[alarm.code] = (alarms[alarm.code] ?? 0) + 1;
+        told.push(alarm);
       },
+      // Not from the answer of the ask: a kill can come before it.
+      onForeignLine: (invoiceId) => foreign.push(invoiceId),
     });
     worker.arm = arm;
     // Whoever calls next hears of a worker that did not start.
@@ -1096,7 +1131,8 @@ export async function runLane({
   await setClock(clock);
   await arm(0);
   await each([...histories.entries()], PARALLEL, async ([i, history]) => {
-    const member = { ...(await call('setUp', { i })), i, history, log: [], toPay: null };
+    const made = await call('setUp', { i, feeBp: FEE_BP });
+    const member = { ...made, i, history, log: [{ do: 'fee', feeBp: FEE_BP }], toPay: null };
     members.push(member);
     memberOf.set(member.customer, member);
   });
@@ -1118,7 +1154,7 @@ export async function runLane({
     await flush(true);
   }
   await worker.stop();
-  return { members, kills, events, alarms, besides };
+  return { members, kills, events, alarms, told, foreign, besides };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1278,7 +1314,7 @@ async function startStandIn() {
 }
 
 /** One worker process. It is killed as soon as it says that it stands at its point. */
-function startWorkerProcess(url, { arm, onDeath, onAlarm }) {
+function startWorkerProcess(url, { arm, onDeath, onAlarm, onForeignLine }) {
   const { child, exited } = startChild([
     '--import',
     'tsx',
@@ -1295,7 +1331,8 @@ function startWorkerProcess(url, { arm, onDeath, onAlarm }) {
   });
   createInterface({ input: child.stdout }).on('line', (line) => {
     if (line === 'READY') isReady();
-    else if (line.startsWith('ALARM ')) onAlarm(line.slice(6));
+    else if (line.startsWith('ALARM ')) onAlarm(JSON.parse(line.slice(6)));
+    else if (line.startsWith('FOREIGN ')) onForeignLine(line.slice(8));
     else if (line.startsWith('AT ') && stands === null) {
       const at = JSON.parse(line.slice(3));
       // The command it stands in has no answer. An event (id 0) has no tenant the product knows.
@@ -1405,11 +1442,26 @@ export function summed(results, size) {
   for (const [code, n] of results.flatMap((result) => Object.entries(result.alarms))) {
     alarms[code] = (alarms[code] ?? 0) + n;
   }
+  const causes = new Set(results.flatMap(causesOf));
+  const byInvoice = Object.groupBy(
+    results.flatMap((result) => result.told),
+    ({ code, invoiceId }) => `${code} ${invoiceId}`,
+  );
+  /** Per code: the invoices told of, the most alarms of one, and those with a cause in the history. */
+  const alarmed = {};
+  for (const [key, list] of Object.entries(byInvoice)) {
+    const [{ code }] = list;
+    alarmed[code] ??= { invoices: 0, most: 0, caused: 0 };
+    alarmed[code].invoices += 1;
+    alarmed[code].most = Math.max(alarmed[code].most, list.length);
+    if (causes.has(key)) alarmed[code].caused += 1;
+  }
   return {
     ...size,
     // Those that were judged, whatever was asked for: one that got lost is no tenant without a fault.
     tenants: verdicts.length,
     alarms,
+    alarmed,
     besides: sum(results, (result) => result.besides),
     sums: { all: sums.length, exact: sums.filter((over) => over === 0).length },
     kills: results.flatMap((result) => result.kills),
@@ -1475,10 +1527,10 @@ async function main() {
     }
     told.add(tenant);
   }
-  const { events: sent, sums, alarms, besides } = found;
+  const { events: sent, sums, alarms, alarmed, besides } = found;
   const extra =
     `; ${sent.made} events made, ${sent.delivered} delivered; ${sums.exact} of ${sums.all} sums ` +
-    `are to the unit what was due, the others less; the job ran beside ${besides} tries under way; alarms: ${JSON.stringify(alarms)}; ${since()}`;
+    `are to the unit what was due, the others less; the job ran beside ${besides} tries under way; alarms: ${JSON.stringify(alarms)}, by invoice: ${JSON.stringify(alarmed)}; ${since()}`;
   if (isSample) {
     const { faults, kills, kinds, events } = found;
     const at = Object.entries(Object.groupBy(kills, (kill) => kill.point));
@@ -1501,7 +1553,7 @@ async function main() {
   console.log(`KAD15: ${reading.value}; ${reading.detail}; ${verdict}`);
   logRow(
     repoRoot,
-    `| ${date} | ${process.env.KAD_STEP || 'TADYS14a'} | KAD15 | ${reading.value} of ${size.tenants * size.periods} tenant months | ${verdict}; ${reading.detail} |`,
+    `| ${date} | ${process.env.KAD_STEP || 'TADYS14b'} | KAD15 | ${reading.value} of ${size.tenants * size.periods} tenant months | ${verdict}; ${reading.detail} |`,
   );
   process.exit(exitCode);
 }

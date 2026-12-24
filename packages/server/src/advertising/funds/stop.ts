@@ -1,8 +1,9 @@
 /** The end of collection (track TADY, Q41.519, contract section 11). */
 import type { Actor, OutboxEvent, TenantDb, TenantWriteTx } from '@erp/db';
+import { DAY_MS } from './amounts.ts';
 import { lockFunding, saveFunding } from './book.ts';
 import { unpaidCharges } from './charges.ts';
-import { changeFunds, type FundsDeps } from './deps.ts';
+import { changeFunds, type FundsDeps, nowOf } from './deps.ts';
 import { markVoid } from './invoice.ts';
 import { settleVoids } from './set-budget.ts';
 
@@ -10,7 +11,7 @@ import { settleVoids } from './set-budget.ts';
 export type RefundDays = 7 | 30;
 
 export const inDays = (now: Date, days: RefundDays): Date =>
-  new Date(now.getTime() + days * 86_400_000);
+  new Date(now.getTime() + days * DAY_MS);
 
 /**
  * The one way in which collection ends: no renewal, no budget in force, every unpaid charge void,
@@ -51,7 +52,7 @@ export async function stopFunds(
 ): Promise<void> {
   await changeFunds(db, actor, {
     action: 'advertising.funds.stopped',
-    apply: (tx) => windDown(tx, deps.now?.() ?? new Date(), refundNow ? 7 : 30),
+    apply: (tx) => windDown(tx, nowOf(deps), refundNow ? 7 : 30),
     audit: () => ({ refundNow }),
     events: (events) => events,
   });

@@ -9,9 +9,10 @@ import { dayOf, inForce, monthOf } from './amounts.ts';
 import { bookEntry, ledgerOf, lockFunding, readFunding, readMinor } from './book.ts';
 import { type ChargeRow, unpaidCharges } from './charges.ts';
 import { FUNDS_CURRENCIES } from './currencies.ts';
-import { changeFunds, type FundsDeps, FundsError, fundsOn } from './deps.ts';
+import { changeFunds, type FundsDeps, FundsError, fundsOn, nowOf } from './deps.ts';
 import { feeOfTenant } from './fee.ts';
 import { markVoid } from './invoice.ts';
+import { MARKERS } from './ledger.ts';
 import { beginRefunds, continueRefund, refundableMinor } from './refund.ts';
 import { openRefunds, type RefundRow } from './refund-rows.ts';
 import { type Renewal, renewIn } from './renewal.ts';
@@ -20,7 +21,6 @@ import { isSpendOpen } from './spend.ts';
 import { fundsRecipients, tellFundsIn } from './tell.ts';
 import { type LedgerEntry, LedgerError, type LedgerKind, type LedgerView } from './types.ts';
 
-const timeOf = (deps: FundsDeps): Date => deps.now?.() ?? new Date();
 const isoOf = (at: Date | null | undefined): string | null => at?.toISOString() ?? null;
 
 /** Only staff correct or pay back; a tenant has its own calls. */
@@ -139,7 +139,7 @@ const refundOut = (row: RefundRow): UnfinishedRefund => ({
 
 /** The advertising money of the tenant as it stands; it reads only. */
 export async function fundsOverview(db: TenantDb, deps: FundsDeps = {}): Promise<FundsOverview> {
-  const now = timeOf(deps);
+  const now = nowOf(deps);
   const fee = await feeOfTenant(db, deps);
   const { funding, ledger, charges, refunds } = await db.read(async (tx) => ({
     funding: await readFunding(tx),
@@ -184,8 +184,6 @@ export interface LedgerRowOut extends Omit<LedgerEntry, 'sourceKey'> {
 const MAX_ROWS = 100;
 const DEFAULT_ROWS = 50;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** The first part of the keys of rows that only remember something. */
-const MARKERS: ReadonlySet<unknown> = new Set(['share_open', 'fee_missing', 'key_off', 'key_on']);
 
 // The ids of rows rise in the order written: bookings of a tenant run one after the other.
 const ROWS = `select id, split_part(source_key, ':', 1) as "origin", kind,
@@ -208,7 +206,7 @@ export async function fundsRows(
   const rows = found.slice(0, limit).map((row) => ({
     id: row.id as string,
     kind: row.kind as LedgerKind,
-    isMarker: MARKERS.has(row.origin),
+    isMarker: MARKERS.includes(row.origin as string),
     mediaMinor: readMinor(row.media),
     feeMinor: readMinor(row.fee),
     taxMinor: readMinor(row.tax),
@@ -318,7 +316,7 @@ export async function adjustFunds(
   const note = noteOf(reason);
   refuseIf(given !== undefined && !FUNDS_CURRENCIES.has(given), 'currency');
   const facts = mediaMinor > 0 ? await renewalFacts(db, deps) : null;
-  const now = timeOf(deps);
+  const now = nowOf(deps);
 
   const { voided } = await changeFunds(db, actor, {
     action: 'advertising.funds.adjusted',
@@ -376,7 +374,7 @@ export async function staffRefund(
   deps: FundsDeps = {},
 ): Promise<{ refundMinor: number }> {
   refuseOthers(actor);
-  const now = timeOf(deps);
+  const now = nowOf(deps);
   if (await db.read((tx) => isSpendOpen(tx, now))) throw new FundsError('spend_open');
   // One whose answer was lost goes on first: no job does it for a closed tenant.
   for (const { id } of await db.read((tx) => openRefunds(tx))) await continueRefund(db, id, deps);

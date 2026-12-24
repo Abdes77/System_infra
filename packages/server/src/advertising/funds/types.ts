@@ -49,7 +49,7 @@ export interface LedgerView {
   absorbedMinor: number;
   feeMinor: number;
   taxMinor: number;
-  /** Null while the ledger is empty. */
+  /** Null while the ledger is empty; a marker (`MARKERS` of ledger.ts) counts as nothing. */
   currency: string | null;
 }
 

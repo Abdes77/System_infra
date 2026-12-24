@@ -1,5 +1,6 @@
 /** Why a try failed, and when the next one is planned (track TADY, Q41.517, contract section 6). */
 import Stripe from 'stripe';
+import { DAY_MS } from './amounts.ts';
 import type { ChargeErrorCode, ChargeRow } from './charges.ts';
 import { NotChargeable } from './invoice.ts';
 
@@ -34,7 +35,6 @@ export function chargeErrorOf(error: unknown): ChargeErrorCode {
   return 'stripe';
 }
 
-const DAY_MS = 86_400_000;
 /** Days after the charge was made. */
 const AFTER_MADE = [0, 1, 3];
 /** Days from the first day of the month the renewal is for. */

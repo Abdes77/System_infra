@@ -23,6 +23,11 @@ const PARTS = ['mediaMinor', 'feeMinor', 'taxMinor'] as const;
 /** The kinds that make up what a charge still holds. */
 const OF_CHARGE: readonly LedgerKind[] = ['received', 'refunded', 'disputed'];
 const SPENDING: readonly LedgerKind[] = ['spent', 'corrected'];
+/**
+ * How the key of a row begins that only remembers something: it is no money. Its amounts are 0, and
+ * the currency it had to be given says nothing about the currency of the ledger.
+ */
+export const MARKERS: readonly string[] = ['share_open', 'fee_missing', 'key_off', 'key_on'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 function refuseIf(wrong: boolean, code: LedgerErrorCode): void {
@@ -45,11 +50,15 @@ function eachPart(of: (part: keyof Parts) => number): Parts {
   return { mediaMinor: of('mediaMinor'), feeMinor: of('feeMinor'), taxMinor: of('taxMinor') };
 }
 
+const isMoney = ({ sourceKey }: LedgerEntry): boolean =>
+  !MARKERS.includes(sourceKey.split(':', 1)[0] as string);
+
 /** The totals of a ledger. Rows of two currencies have none (`currency`). */
 export function ledgerView(rows: readonly LedgerEntry[]): LedgerView {
-  const currency = rows[0]?.currency ?? null;
+  const money = rows.filter(isMoney);
+  const currency = money[0]?.currency ?? null;
   refuseIf(
-    rows.some((row) => row.currency !== currency),
+    money.some((row) => row.currency !== currency),
     'currency',
   );
   const left = sumOf(rows, 'mediaMinor');
@@ -79,7 +88,7 @@ export function stateFor(rows: readonly LedgerEntry[], entry: LedgerEntry): Ledg
   return {
     leftMinor: toMinor(sumOf(rows, 'mediaMinor')),
     absorbedMinor: toMinor(sumOf(absorbed, 'mediaMinor')),
-    currency: rows[0]?.currency ?? null,
+    currency: rows.find(isMoney)?.currency ?? null,
     rest: chargeId === null ? null : eachPart((part) => toMinor(sumOf(charged, part))),
     taken: chargeId === null ? null : eachPart((part) => toMinor(-sumOf(sameKind, part))),
     known: rows.some((row) => row.sourceKey === entry.sourceKey),

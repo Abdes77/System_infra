@@ -41,12 +41,56 @@ export type FundsPoint =
   | 'credit_note';
 
 export interface FundsDeps extends BillingDeps {
-  /** Default: the real time. */
+  /** Default: the real time. Read it with `nowOf`. */
   now?: () => Date;
+  /** Milliseconds that only go up, for `sliceOf`; default: the process's. */
+  ticks?: () => number;
   /** The sign-in instance that names the members to tell; default: the process's. */
   auth?: ClientAuth;
   /** Called and awaited at each point, outside any transaction. Tests and the measure crash or wait here. */
   at?: (point: FundsPoint) => void | Promise<void>;
+}
+
+export const nowOf = ({ now }: Pick<FundsDeps, 'now'>): Date => now?.() ?? new Date();
+
+/** Answers, from now on for `ms`, whether something new may still be started. */
+export function sliceOf({ ticks }: Pick<FundsDeps, 'ticks'>, ms: number): () => boolean {
+  const clock = ticks ?? (() => performance.now());
+  const started = clock();
+  return () => clock() - started < ms;
+}
+
+/**
+ * Does `work` for each item, at most `lanes` at once, as long as `goesOn` says so. Answers whether
+ * every item was done. After an error nothing new begins; what is under way ends first, and then the
+ * error is thrown.
+ */
+export async function inLanes<T>(
+  items: readonly T[],
+  lanes: number,
+  work: (item: T) => Promise<unknown>,
+  goesOn: () => boolean = () => true,
+): Promise<boolean> {
+  const waiting = items.values();
+  let done = 0;
+  let isFailed = false;
+  const lane = async () => {
+    while (!isFailed && done < items.length && goesOn()) {
+      const next = waiting.next();
+      if (next.done) return;
+      try {
+        await work(next.value);
+        done += 1;
+      } catch (error) {
+        isFailed = true;
+        throw error;
+      }
+    }
+  };
+  const ended = await Promise.allSettled(Array.from({ length: lanes }, lane));
+  const failure = ended.find((one) => one.status === 'rejected');
+  if (failure) throw failure.reason;
+  return done === items.length;
 }
 
 export type FundsErrorCode =

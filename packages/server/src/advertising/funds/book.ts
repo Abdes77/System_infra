@@ -7,7 +7,7 @@
  */
 import type { SqlRunner, TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { planBooking, toMinor } from './ledger.ts';
+import { MARKERS, planBooking, toMinor } from './ledger.ts';
 import {
   type LedgerEntry,
   LedgerError,
@@ -72,12 +72,13 @@ const MAKE_FUNDING = `insert into tenant.ads_funding (tenant_id) values ($1::uui
 const sum = (part: string, where = 'true') =>
   `coalesce(sum(${part}_minor) filter (where ${where}), 0)`;
 const PARTS = ['media', 'fee', 'tax'] as const;
+const IS_MONEY = `split_part(source_key, ':', 1) not in (${MARKERS.map((m) => `'${m}'`).join(', ')})`;
 const OF_CHARGE = `charge_id = $3::uuid and kind in ('received', 'refunded', 'disputed')`;
 const SAME_KIND = 'charge_id = $3::uuid and kind = $4';
 // `stateFor` of ledger.ts over all rows of the tenant, in one statement.
 const STATE = `select ${sum('media')} as "left",
     ${sum('media', `kind = 'absorbed'`)} as "absorbed",
-    min(currency) as "currency",
+    min(currency) filter (where ${IS_MONEY}) as "currency",
     coalesce(bool_or(source_key = $2), false) as "known",
     ${PARTS.map((part) => `${sum(part, OF_CHARGE)} as "rest_${part}"`).join(', ')},
     ${PARTS.map((part) => `-${sum(part, SAME_KIND)} as "taken_${part}"`).join(', ')}
@@ -88,7 +89,8 @@ const VIEW = `select ${sum('media', `kind not in ('spent', 'corrected')`)} as "r
     ${sum('media')} as "left",
     ${sum('media', `kind = 'absorbed'`)} as "absorbed",
     ${sum('fee')} as "fee", ${sum('tax')} as "tax",
-    min(currency) as "currency", count(distinct currency)::int as "currencies"
+    min(currency) filter (where ${IS_MONEY}) as "currency",
+    count(distinct currency) filter (where ${IS_MONEY})::int as "currencies"
   from tenant.ads_funds where tenant_id = $1::uuid`;
 const INSERT = `insert into tenant.ads_funds
   (tenant_id, id, source_key, kind, media_minor, fee_minor, tax_minor, currency, account_id, day,

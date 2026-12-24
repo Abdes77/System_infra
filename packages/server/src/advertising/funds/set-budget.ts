@@ -31,7 +31,7 @@ import {
 } from './charges.ts';
 import { FUNDS_CURRENCIES, floorOf } from './currencies.ts';
 import { fundsCustomer } from './customer.ts';
-import { changeFunds, type FundsDeps, FundsError, fundsOn } from './deps.ts';
+import { changeFunds, type FundsDeps, FundsError, fundsOn, nowOf } from './deps.ts';
 import { isFailure } from './failure.ts';
 import { feeOf, feeOfTenant } from './fee.ts';
 import { invoiceAt, markVoid, settleVoid } from './invoice.ts';
@@ -298,7 +298,7 @@ async function answerOf(
     };
   }
   // Nothing is due for this budget: it holds, or it was replaced or ended by somebody else.
-  const held = (funding && inForce(funding, deps.now?.() ?? new Date())) ?? 0;
+  const held = (funding && inForce(funding, nowOf(deps))) ?? 0;
   return { ok: true, paid: held >= budgetMinor, chargeMinor: 0, paymentUrl: null };
 }
 
@@ -324,7 +324,7 @@ export async function setBudget(
   if (!fee) return { ok: false, reason: 'fee_not_set' };
   if (!(await fundsCustomer(db.tenantId, deps))) return { ok: false, reason: 'no_customer' };
 
-  const now = deps.now?.() ?? new Date();
+  const now = nowOf(deps);
   let decision: Decision;
   try {
     decision = await changeFunds(db, actor, {

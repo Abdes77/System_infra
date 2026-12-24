@@ -1,4 +1,4 @@
-// Tests of `node tools/kpi/ads-funds.mjs --only KAD15` (TADYS14a). `ads-funds readings`: the verdict
+// Tests of `node tools/kpi/ads-funds.mjs --only KAD15` (TADYS14a, TADYS14b). `ads-funds readings`: the verdict
 // on made-up data, and the runs that say nothing. `ads-funds sample`: three tenants through three
 // months with the real product, database and stand-in, in this process; an error at a point takes the
 // place of the kill. The run with real processes is `--sample` of the command.
@@ -16,6 +16,7 @@ import {
   DATABASE,
   Died,
   EVENT_KINDS,
+  FEE_BP,
   historyOf,
   historyText,
   judgeLane,
@@ -79,7 +80,7 @@ interface Paid {
 function tenantWith(log: Record<string, unknown>[], paid: Paid[]) {
   const feeOf = (media: number) => Math.round(media * 0.15);
   return {
-    log,
+    log: [{ do: 'fee', feeBp: FEE_BP }, ...log],
     refunds: [],
     invoices: paid.map(({ id, media, invoice }) => {
       const parts = { mediaMinor: media, feeMinor: feeOf(media), taxMinor: 0 };
@@ -390,6 +391,30 @@ describe('ads-funds readings', () => {
     ]);
   });
 
+  it('finds a fee that is not 15% of the media, one unit too much or too little, or none', () => {
+    const fees = (feeMinor: number, media = 92_400) => {
+      const paidMinor = media + feeMinor;
+      return faultsOf(JANUARY, [{ ...first, media, invoice: { feeMinor, paidMinor } }]);
+    };
+    expect(fees(13_860)).toEqual([]);
+    for (const wrong of [13_861, 13_859, 0]) expect(fees(wrong)).toEqual([['fee', '2027-01']]);
+    // Half a unit goes away from zero: 92,390 at 15% is 13,858.5.
+    expect(fees(13_859, 92_390)).toEqual([]);
+    expect(fees(13_858, 92_390)).toEqual([['fee', '2027-01']]);
+    // One that nobody paid is not judged, and a log without the fee gives no verdict.
+    const open = {
+      ...first,
+      credited: null,
+      invoice: { status: 'open', paidMinor: 0, feeMinor: 1 },
+    };
+    expect(faultsOf(JANUARY, [open])).toEqual([]);
+    expect(() => judgeTenant({ ...tenantWith(JANUARY, [first]), log: JANUARY })).toThrow('the fee');
+    const faults = [{ tenant: 7, kind: 'fee', month: '2027-02' }];
+    const reading = kad15Reading({ ...goodRun(), faults });
+    expect(reading).toMatchObject({ value: 1, pass: false });
+    expect(reading.detail).toContain('1 with a wrong fee');
+  });
+
   it('a complete run: 0 meets the target; a tenant month counts once, whatever is wrong in it', () => {
     expect(kad15Reading(goodRun())).toMatchObject({ value: 0, pass: true });
     const faults = [
@@ -406,11 +431,13 @@ describe('ads-funds readings', () => {
       kills: [{ point: 'paid', signal: 'SIGKILL', wasWaiting: true }],
       events: { made: 5, delivered: 4, repeated: 1, reordered: 1, dropped: 2 },
       alarms: { invoice_mismatch: tenant },
+      told: Array.from({ length: tenant }, () => ({ code: 'invoice_mismatch', invoiceId: 'in_a' })),
+      foreign: ['in_a'],
       besides: 3,
       verdicts: [
         {
           member: { history: { tenant } },
-          facts: {},
+          facts: { invoices: [] },
           faults: [{ kind: 'twice', month: '2027-02' }],
           kinds: new Set(kinds),
           sums: [0, -1],
@@ -424,6 +451,7 @@ describe('ads-funds readings', () => {
       kinds: { first: 2, raise: 1, renewal: 0 },
       events: { made: 10, repeated: 2, dropped: 4 },
       alarms: { invoice_mismatch: 3 },
+      alarmed: { invoice_mismatch: { invoices: 1, most: 3, caused: 1 } },
       besides: 6,
       sums: { all: 4, exact: 2 },
       faults: [{ tenant: 1, kind: 'twice' }, { tenant: 2 }],

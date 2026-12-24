@@ -8,6 +8,7 @@ import { toMinor } from './ledger.ts';
 
 export { inForce, monthOf } from './charges.ts';
 
+export const DAY_MS = 86_400_000;
 /** With fewer days left than this, a first charge pays for the next month too. */
 const SHORT_REST_DAYS = 10;
 /** A renewal is made this many days before its month begins. */
@@ -37,7 +38,7 @@ function startOf(month: string, ahead = 0): Date {
 export const nextMonth = (month: string): string => monthOf(startOf(month, 1));
 
 export const daysIn = (month: string): number =>
-  (startOf(month, 1).getTime() - startOf(month).getTime()) / 86_400_000;
+  (startOf(month, 1).getTime() - startOf(month).getTime()) / DAY_MS;
 
 /** The days left of the month, today included. */
 export const daysLeft = (now: Date): number => daysIn(monthOf(now)) - now.getUTCDate() + 1;
@@ -54,7 +55,7 @@ export const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
 const timeOf = (day: string): number => Date.parse(`${day}T00:00:00Z`);
 
 export const addDays = (day: string, days: number): string =>
-  dayOf(new Date(timeOf(day) + days * 86_400_000));
+  dayOf(new Date(timeOf(day) + days * DAY_MS));
 
 /** The share of a monthly amount for the days left. */
 const restOfMonth = (minor: number, now: Date): number =>
@@ -137,7 +138,7 @@ export function lastSettledDay(
 
 /** How many days there are after `last`, up to and with `until`. */
 export const daysAfter = (last: string, until: string): number =>
-  Math.max(0, (timeOf(until) - timeOf(last)) / 86_400_000);
+  Math.max(0, (timeOf(until) - timeOf(last)) / DAY_MS);
 
 /**
  * Whether somebody manages an account: a day was booked in the last 14 days, or the order is so

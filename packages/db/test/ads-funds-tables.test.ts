@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { DbRole, JsonObject } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
 import { platformApi } from '../src/platform-api.ts';
-import { adsCharges } from '../src/schema/tenant.ts';
+import { adsCharges, adsFunding } from '../src/schema/tenant.ts';
 import { newTenantId, tenantDatabases, withConn } from '../src/testing.ts';
 import { countOrCode, DENIED, insertSql, inTenant } from './contract/support.ts';
 import { tenantRows } from './tenant-rows.ts';
@@ -290,6 +290,7 @@ describe('ads funds tables: checks', () => {
         agreed_by: null,
         agreed_fee_bp: null,
         agreed_budget_minor: null,
+        alarms: [],
       });
       expect(rows.ads_charges, id).toMatchObject({
         state: 'draft',
@@ -320,26 +321,34 @@ describe('ads funds tables: checks', () => {
     }
   });
 
-  it('the columns of a charge in the schema are those of the table', async () => {
-    const inSchema = getTableConfig(adsCharges).columns.map((c) => [
-      c.name,
-      c.getSQLType().replace(/^char\(/, 'character('),
-      c.notNull,
-      c.hasDefault,
-    ]);
-    expect(inSchema).toContainEqual(['paid_at', 'timestamp with time zone', false, false]);
-    for (const { id, target } of tenantDatabases()) {
-      const rows = await withConn('migrator', target, (c) =>
-        c.query(
-          `select attname::text as name, format_type(atttypid, atttypmod) as type,
+  it.each([
+    { table: adsCharges, column: ['paid_at', 'timestamp with time zone', false, false] },
+    { table: adsFunding, column: ['alarms', 'text[]', true, true] },
+  ])(
+    'the columns of $column.0 and its table in the schema are those of the database',
+    async ({ table, column }) => {
+      const { name, columns } = getTableConfig(table);
+      const inSchema = columns.map((c) => [
+        c.name,
+        c.getSQLType().replace(/^char\(/, 'character('),
+        c.notNull,
+        c.hasDefault,
+      ]);
+      expect(inSchema).toContainEqual(column);
+      for (const { id, target } of tenantDatabases()) {
+        const rows = await withConn('migrator', target, (c) =>
+          c.query(
+            `select attname::text as name, format_type(atttypid, atttypmod) as type,
                   attnotnull as required, atthasdef as has_default
              from pg_attribute
-            where attrelid = 'tenant.ads_charges'::regclass and attnum > 0 and not attisdropped`,
-        ),
-      );
-      expect(rows.map((row) => Object.values(row)).sort(), id).toEqual([...inSchema].sort());
-    }
-  });
+            where attrelid = $1::regclass and attnum > 0 and not attisdropped`,
+            [`tenant.${name}`],
+          ),
+        );
+        expect(rows.map((row) => Object.values(row)).sort(), id).toEqual([...inSchema].sort());
+      }
+    },
+  );
 });
 
 describe('ads funds tables: unique keys', () => {

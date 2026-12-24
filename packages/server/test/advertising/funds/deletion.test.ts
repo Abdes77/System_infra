@@ -11,6 +11,7 @@ import { type FundsAlarm, setFundsAlarm } from '../../../src/advertising/funds/a
 import { bookEntry } from '../../../src/advertising/funds/book.ts';
 import { unsettledVoids } from '../../../src/advertising/funds/charges.ts';
 import {
+  FundsNotSettledError,
   type FundsNotSettledReason,
   settleFundsForDeletion,
 } from '../../../src/advertising/funds/deletion.ts';
@@ -22,19 +23,25 @@ import { bookSpend } from '../../../src/advertising/funds/spend.ts';
 import { adjustFunds, staffRefund } from '../../../src/advertising/funds/staff.ts';
 import { syncInvoice } from '../../../src/advertising/funds/sync.ts';
 import { type BudgetSharePort, registerBudgetShare } from '../../../src/advertising/share-port.ts';
+import { createStripeClient } from '../../../src/billing/index.ts';
 import { closeTenant } from '../../request-path/support.ts';
 import {
+  Crash,
   change,
   chargesOf,
   claimedCharge,
+  copyPaid,
+  crashAt,
   type FundsRig,
   type FundsTenant,
   fund,
   fundingOf,
   fundsRig,
   invoicesAt,
+  ledgerRows,
   leftOf,
   moneyBackAt,
+  type PaidCharge,
   payableNow,
   payCharge,
   refundRows,
@@ -311,6 +318,195 @@ describe('funds deletion: comes to an end', () => {
     await expect(settle(tenant, { ...rig.deps(), stripe })).rejects.toThrow(RangeError);
   });
 });
+
+describe('funds deletion: many invoices', () => {
+  const MANY = 300;
+  const EACH = 1_000;
+  /** What a call of Stripe takes. */
+  const CALL_MS = 150;
+
+  /**
+   * A closed tenant with `many` paid invoices, stopped long ago, with the money of the newest
+   * `left` still there. `syncedAt`: when its invoices were read; default: before the hour.
+   */
+  async function rich(
+    left: number,
+    { many = MANY, syncedAt = new Date(rig.now().getTime() - 2 * 3_600_000) } = {},
+  ) {
+    const tenant = await rig.tenant();
+    const { db } = tenant;
+    const paid = await payCharge(rig, tenant, EACH);
+    const copies = await copyPaid(rig, tenant, paid, many - 1, syncedAt);
+    await change(db, (tx) =>
+      tx.query(
+        `update tenant.ads_charges set synced_at = $2::timestamptz
+      where tenant_id = $1::uuid and id = $3::uuid`,
+        [tx.tenantId, syncedAt.toISOString(), paid.chargeId],
+      ),
+    );
+    if (left < many) await spendDay(db, '2026-12-09', (many - left) * EACH);
+    const stoppedAt = new Date(rig.now().getTime() - 40 * DAY * 1_000);
+    await fund(db, { renew: false, stoppedAt, refundAfter: stoppedAt });
+    await closeTenant(tenant.tenantId);
+    return { ...tenant, paid: [paid, ...copies] };
+  }
+
+  /**
+   * A client of its own, and a clock on which each of its calls takes 150 ms while nobody waits:
+   * what ran at the same moment, counted for real, shares the time.
+   */
+  function slow() {
+    const stripe = createStripeClient({ mockUrl: rig.mock.url });
+    const seen = { calls: 0, under: 0, most: 1 };
+    stripe.on('request', () => {
+      seen.calls += 1;
+      seen.under += 1;
+      seen.most = Math.max(seen.most, seen.under);
+    });
+    stripe.on('response', () => {
+      seen.under -= 1;
+    });
+    const ticks = () => (seen.calls * CALL_MS) / seen.most;
+    return { seen, ticks, deps: { ...rig.deps(), stripe, ticks } };
+  }
+  /** One call of the deletion: how long it took on that clock, and why it was refused; null: over. */
+  async function once(tenant: Pick<FundsTenant, 'tenantId'>, more: Partial<FundsDeps> = {}) {
+    const { seen, ticks, deps } = slow();
+    const error = await settle(tenant, { ...deps, ...more }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    if (error !== null && !(error instanceof FundsNotSettledError)) throw error;
+    return { ms: ticks(), most: seen.most, reason: error?.reason ?? null };
+  }
+  /** These were read a moment ago, as by an earlier call of the same deletion. */
+  const readNow = ({ db }: FundsTenant, of: PaidCharge[]) =>
+    change(db, (tx) =>
+      tx.query(
+        `update tenant.ads_charges set synced_at = $2::timestamptz
+          where tenant_id = $1::uuid and id = any($3::uuid[])`,
+        [tx.tenantId, rig.now().toISOString(), of.map(({ chargeId }) => chargeId)],
+      ),
+    );
+  const readSince = async ({ db }: FundsTenant) =>
+    (await chargesOf(db)).filter(({ syncedAt }) => syncedAt?.getTime() === rig.now().getTime())
+      .length;
+
+  /** What one call did within its time, and that it kept to it: few at once, never one by one. */
+  function expectInTime({ ms, most }: { ms: number; most: number }): void {
+    expect(ms).toBeLessThan(20_000);
+    expect(most).toBe(4);
+  }
+
+  it('300 to read: a call ends within 20 s and refuses while one is unread', async () => {
+    const tenant = await rich(0);
+    const call = await once(tenant);
+    expectInTime(call);
+    // Nothing is left to pay back, and still it is refused.
+    expect(call.reason).toBe(OPEN);
+    const read = await readSince(tenant);
+    expect(read).toBeGreaterThan(60);
+    expect(read).toBeLessThan(MANY);
+  });
+
+  it('a kill while it reads: the next call goes on where that one stopped', async () => {
+    const tenant = await rich(0);
+    const asked: unknown[] = [];
+    /** Dies when it asks for the invoice after so many. */
+    const dying = (after: number) =>
+      withCall(slow().deps.stripe, 'invoices.retrieve', (call, args) => {
+        if (asked.length === after) throw new Crash('paid');
+        asked.push(args[0]);
+        return call(...args);
+      });
+    for (const after of [24, 48]) {
+      const running = settle(tenant, { ...rig.deps(), stripe: dying(after) });
+      await expect(running).rejects.toThrow(Crash);
+      expect(await readSince(tenant)).toBe(after);
+    }
+    // The oldest first, and none of them twice.
+    expect(asked.toSorted()).toEqual(
+      tenant.paid
+        .slice(0, 48)
+        .map(({ invoiceId }) => invoiceId)
+        .toSorted(),
+    );
+  });
+
+  it('a refund made outside on the last of the 300 is found before the deletion is allowed', async () => {
+    const tenant = await rich(0);
+    const last = tenant.paid.at(-1) as PaidCharge;
+    await rig.control(`/mock/invoices/${last.invoiceId}/refund`, { amount: 200 });
+    // The calls before this one have read all but the last 60.
+    await readNow(tenant, tenant.paid.slice(0, -60));
+    expect(await refundedOf(tenant)).toEqual([]);
+    const call = await once(tenant);
+    expectInTime(call);
+    expect(call.reason).toBeNull();
+    expect(await refundedOf(tenant)).toEqual([last.chargeId]);
+  });
+
+  it('28 of 300 to pay back: a call ends within 20 s, has paid some back and refuses', async () => {
+    const tenant = await rich(28, { syncedAt: rig.now() });
+    const call = await once(tenant);
+    expectInTime(call);
+    expect(call.reason).toBe(REFUND);
+    const { length } = moneyBackAt(rig, tenant.customer).notes;
+    expect(length).toBeGreaterThan(12);
+    expect(await leftOf(tenant.db)).toBe((28 - length) * EACH);
+    // For the next call, or for the job when the tenant is opened again.
+    expect((await fundingOf(tenant.db)).refundAfter).not.toBeNull();
+  });
+
+  it('two calls at once: every invoice is paid back once', async () => {
+    const tenant = await rich(8, { many: 10, syncedAt: rig.now() });
+    for (let calls = 0; calls < 5; calls += 1) {
+      const both = await Promise.all([once(tenant), once(tenant)]);
+      for (const { ms } of both) expect(ms).toBeLessThan(20_000);
+      if (both.some(({ reason }) => reason === null)) break;
+    }
+    expect(await once(tenant)).toMatchObject({ reason: null });
+    expect(moneyBackAt(rig, tenant.customer).notes).toHaveLength(8);
+    await expectSettled(tenant);
+  });
+
+  it('a kill while it pays back: nothing is lost and nothing goes back twice', async () => {
+    const tenant = await rich(8, { many: 20, syncedAt: rig.now() });
+    // The money is off the ledger and Stripe was not asked.
+    await expect(settle(tenant, rig.deps(crashAt('refund_booked')))).rejects.toThrow(Crash);
+    expect(await leftOf(tenant.db)).toBe(4 * EACH);
+    expect(moneyBackAt(rig, tenant.customer).notes).toEqual([]);
+    while ((await once(tenant)).reason !== null);
+    expect(moneyBackAt(rig, tenant.customer).notes).toHaveLength(8);
+    await expectSettled(tenant);
+  });
+
+  it('a refund that Stripe refuses does not stand before the others, and is told of once', async () => {
+    const tenant = await rich(8, { many: 20, syncedAt: rig.now() });
+    const newest = tenant.paid.slice(-4).map(({ invoiceId }) => invoiceId);
+    const { deps } = slow();
+    const stripe = withCall(deps.stripe, 'creditNotes.preview', (call, args) => {
+      const { invoice } = args[0] as Stripe.CreditNotePreviewParams;
+      if (!newest.includes(invoice as string)) return call(...args);
+      throw new rig.stripe.errors.StripeInvalidRequestError({
+        statusCode: 400,
+        code: 'no',
+      } as never);
+    });
+    for (const _ of [1, 2]) await refused(tenant, REFUND, { ...deps, stripe });
+    expect(moneyBackAt(rig, tenant.customer).notes).toHaveLength(4);
+    expect(await leftOf(tenant.db)).toBe(4 * EACH);
+    expect(alarms.map(({ invoiceId }) => invoiceId).sort()).toEqual(newest.toSorted());
+    // An hour later it is tried again.
+    await rig.advance(3_600);
+    while ((await once(tenant)).reason !== null);
+    await expectSettled(tenant);
+  });
+});
+
+/** The charges the ledger has a refund of. */
+const refundedOf = async ({ db }: FundsTenant) =>
+  (await ledgerRows(db)).filter(([kind]) => kind === 'refunded').map((row) => row.at(-1));
 
 describe('funds deletion: failed refund', () => {
   async function failed() {

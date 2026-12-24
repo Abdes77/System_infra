@@ -6,7 +6,8 @@
 // stdin: one command per line, `{ id, op, now, ... }` (`OPS`); many run at the same time. stdout:
 //   `READY`                          it takes commands
 //   `ANSWER {id, value | error}`     a command ended
-//   `ALARM <code>`                   the product raised an alarm
+//   `ALARM {code, invoiceId}`        the product raised an alarm
+//   `FOREIGN <invoice id>`           a history adds a line to this invoice
 //   `AT {point, id, tenantId}`       with `--die-at`: a command stands at the point for the n+1st
 //        time any did since `--from`, and never goes on. The measure then kills the process with SIGKILL, so the
 //        product died there and everything else that ran dies wherever it was.
@@ -55,8 +56,6 @@ import {
 import { APP_HOST, seedPlan, unique } from '../../packages/server/test/request-path/support.ts';
 
 export const CURRENCY = 'EUR';
-/** 15%, for every tenant. */
-export const FEE_BP = 1_500;
 /** The one advertising account of a tenant. */
 const ACCOUNT = 'act_1';
 
@@ -108,6 +107,8 @@ export interface FundsWorkerOptions {
   arm?: Arm | null;
   /** Called once, when a command stands at the armed point. What it returns is awaited there. */
   onPoint?(at: { point: FundsPoint; id: number; tenantId: string }): Promise<never>;
+  /** Called before a line of somebody else is added to a draft. */
+  onForeignLine?(invoiceId: string): void;
   /** In the sample nothing kills the process: whatever still runs ends at its next point. */
   isDead?(): boolean;
 }
@@ -147,6 +148,7 @@ export function createFundsWorker({
   webhookSecret,
   arm = null,
   onPoint = noPoint,
+  onForeignLine = () => {},
   isDead = () => false,
 }: FundsWorkerOptions) {
   const stripe = createStripeClient({ mockUrl: stripeUrl });
@@ -179,7 +181,7 @@ export function createFundsWorker({
 
   const actorOf = ({ userId }: Member): Actor => ({ userId, staffId: null, requestId: newId() });
 
-  async function setUp(): Promise<Member> {
+  async function setUp(feeBp: number): Promise<Member> {
     planKey ??= seedPlan(['core']);
     const { tenantId, host } = await createTestTenant({ planKey: await planKey });
     const userId = await findOrCreateUser(`${unique('kadfunds')}@example.test`);
@@ -195,7 +197,7 @@ export function createFundsWorker({
     if (!saved.ok) throw new Error(`the stand-in saved no card: ${saved.status}`);
     const db = getTenantDb(tenantId);
     const staff = { userId: null, staffId: newId(), requestId: newId() };
-    await setFeeOverride(db, staff, FEE_BP);
+    await setFeeOverride(db, staff, feeBp);
     await change(db, async (tx) => {
       await lockFunding(tx);
       await saveFunding(tx, { currency: CURRENCY });
@@ -225,6 +227,7 @@ export function createFundsWorker({
       }
       if (trouble.kind === 'deleted') await stripe.invoices.del(invoiceId);
       else {
+        onForeignLine(invoiceId);
         await stripe.invoiceItems.create({
           customer,
           invoice: invoiceId,
@@ -329,7 +332,7 @@ export function createFundsWorker({
       const input = command as unknown as Member;
       switch (op) {
         case 'setUp':
-          return setUp();
+          return setUp(command.feeBp as number);
         case 'ask':
           return ask(id, command as unknown as AskInput);
         case 'job':
@@ -372,8 +375,9 @@ async function main(): Promise<void> {
       say(`AT ${JSON.stringify(at)}`);
       return noPoint();
     },
+    onForeignLine: (invoiceId) => say(`FOREIGN ${invoiceId}`),
   });
-  setFundsAlarm(({ code }) => say(`ALARM ${code}`));
+  setFundsAlarm(({ code, invoiceId }) => say(`ALARM ${JSON.stringify({ code, invoiceId })}`));
   say('READY');
   for await (const line of createInterface({ input: process.stdin })) {
     const command = JSON.parse(line) as Command;

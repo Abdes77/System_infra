@@ -18,7 +18,7 @@ import {
   saveCharge,
   unsettledVoids,
 } from './charges.ts';
-import { changeFunds, type FundsDeps, fundsActor } from './deps.ts';
+import { changeFunds, type FundsDeps, fundsActor, nowOf } from './deps.ts';
 import { chargeErrorOf, isFailure, nextTry } from './failure.ts';
 import { ensureInvoice, isConfirmationAsked, payInvoice } from './invoice.ts';
 import { syncInvoice } from './sync.ts';
@@ -48,8 +48,6 @@ const MESSAGE_OF: Readonly<Record<ChargeErrorCode, FundsMessage>> = {
   no_card: 'action_needed',
   tax_location: 'action_needed',
 };
-
-const timeOf = (deps: FundsDeps): Date => deps.now?.() ?? new Date();
 
 // ---- The claim ----
 
@@ -169,7 +167,7 @@ async function endTry(
       if (!isMine(await chargeOf(tx, claimed.id))) return false;
       await saveCharge(tx, claimed.id, {
         leaseUntil: null,
-        nextAt: planAfter(claimed, failure, timeOf(deps)),
+        nextAt: planAfter(claimed, failure, nowOf(deps)),
         errorCode: code,
         // Without a card nothing was refused: the invoice waits, open.
         ...(code !== null && code !== 'no_card' && { state: 'failed' }),
@@ -225,7 +223,7 @@ export async function attemptCharge(
   deps: FundsDeps = {},
   { asked = false }: { asked?: boolean } = {},
 ): Promise<AttemptResult> {
-  const claimed = await claimTry(db, chargeId, timeOf(deps), asked);
+  const claimed = await claimTry(db, chargeId, nowOf(deps), asked);
   if (claimed) {
     await deps.at?.('claimed');
     const failure = await pay(db, claimed, deps, asked);

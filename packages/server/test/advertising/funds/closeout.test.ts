@@ -10,12 +10,7 @@ import { bookEntry, ledgerOf } from '../../../src/advertising/funds/book.ts';
 import { unsettledVoids } from '../../../src/advertising/funds/charges.ts';
 import { paidDays } from '../../../src/advertising/funds/coverage.ts';
 import type { FundsDeps } from '../../../src/advertising/funds/deps.ts';
-import {
-  CLOSEOUT_JOB,
-  type JobDeps,
-  runCloseout,
-  runFunds,
-} from '../../../src/advertising/funds/job.ts';
+import { CLOSEOUT_JOB, runCloseout, runFunds } from '../../../src/advertising/funds/job.ts';
 import { openRefunds } from '../../../src/advertising/funds/refund-rows.ts';
 import { setBudget } from '../../../src/advertising/funds/set-budget.ts';
 import { bookSpend, isSpendOpen, lastDays } from '../../../src/advertising/funds/spend.ts';
@@ -69,7 +64,7 @@ const keyOff = (deps: FundsDeps = rig.deps()): FundsDeps => ({
     }),
   }),
 });
-const run = ({ db }: Pick<FundsTenant, 'db'>, deps: JobDeps = keyOff()) =>
+const run = ({ db }: Pick<FundsTenant, 'db'>, deps: FundsDeps = keyOff()) =>
   runCloseout({ ...jobContext(db), job: CLOSEOUT_JOB }, deps);
 const set = (tenant: FundsTenant, budgetMinor: number) =>
   setBudget(tenant.db, tenant.actor(), { budgetMinor, currency: 'EUR' }, rig.deps());
@@ -249,7 +244,7 @@ describe('funds closeout', () => {
     const { tenantId } = await createTestTenant();
     const { reads, db } = countedReads(tenantId);
     const nobody = new Proxy({}, { get: () => () => Promise.reject(new Error('asked')) });
-    const deps = { ...rig.deps(), platform: nobody } as JobDeps;
+    const deps = { ...rig.deps(), platform: nobody } as FundsDeps;
     expect(await run({ db }, deps)).toBeUndefined();
     expect(reads.times).toBe(1);
   });

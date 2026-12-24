@@ -4,7 +4,7 @@
  * and day, so the same total twice writes nothing.
  */
 import type { TenantWriteTx } from '@erp/db';
-import { addDays, dayOf, SETTLED_AFTER_DAYS } from './amounts.ts';
+import { addDays, DAY_MS, dayOf, SETTLED_AFTER_DAYS } from './amounts.ts';
 import { bookEntry, lockFunding, type Reader, readFunding, readMinor } from './book.ts';
 import { planSpend } from './ledger.ts';
 import type { SpendInput, SpendState } from './types.ts';
@@ -39,7 +39,6 @@ export async function bookSpend(tx: TenantWriteTx, input: SpendInput): Promise<v
 
 // ---- Whether some may still come ----
 
-const DAY_MS = 86_400_000;
 /** Spending of a day is known at the earliest so long after a stop. */
 const SETTLING_DAYS = 7;
 

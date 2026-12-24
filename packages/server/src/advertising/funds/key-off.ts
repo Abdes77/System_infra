@@ -7,6 +7,7 @@
  * `created_at` is that of the database.
  */
 import type { TenantDb, TenantWriteTx } from '@erp/db';
+import { DAY_MS } from './amounts.ts';
 import {
   bookEntry,
   type FundingRow,
@@ -20,7 +21,6 @@ import { windDown } from './stop.ts';
 
 /** A key that is away for so long without a break ends collection. */
 const KEY_OFF_DAYS = 7;
-const DAY_MS = 86_400_000;
 
 type MarkerNote = 'key_off' | 'key_on';
 

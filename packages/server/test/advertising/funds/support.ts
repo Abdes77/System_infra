@@ -41,7 +41,7 @@ import {
 } from '../../../src/advertising/funds/deps.ts';
 import { setFeeOverride } from '../../../src/advertising/funds/fee.ts';
 import { ensureInvoice } from '../../../src/advertising/funds/invoice.ts';
-import { FUNDS_JOB, type JobDeps, runFunds } from '../../../src/advertising/funds/job.ts';
+import { FUNDS_JOB, runFunds } from '../../../src/advertising/funds/job.ts';
 import type { RefundRow } from '../../../src/advertising/funds/refund-rows.ts';
 import { refundsOf } from '../../../src/advertising/funds/refund-rows.ts';
 import { bookSpend } from '../../../src/advertising/funds/spend.ts';
@@ -557,7 +557,7 @@ export function jobContext(db: TenantDb, signal = new AbortController().signal):
  * The job, with its continuations: tells Stripe of the voids, books what was paid, tries what is due
  * and renews. `deps.now` must be past the lease of a try that died.
  */
-export async function finishCharges(db: TenantDb, deps: JobDeps): Promise<void> {
+export async function finishCharges(db: TenantDb, deps: FundsDeps): Promise<void> {
   for (let runs = 0; runs < 50; runs += 1) {
     if (!(await runFunds(jobContext(db), deps))) return;
   }
@@ -597,6 +597,62 @@ export async function payCharge(
   if (invoice.status === 'open') await rig.control(`/mock/invoices/${invoice.id}/pay`);
   await syncInvoice(invoice.id, rig.deps());
   return { chargeId: charge.id, invoiceId: invoice.id };
+}
+
+/**
+ * Copies a paid charge so often, each copy with its own invoice, payment and `received` row, at the
+ * stand-in and in the database: hundreds of them, without a call for each. Oldest first; every copy
+ * is a second younger than the one before it and was read at `syncedAt`.
+ */
+export async function copyPaid(
+  { mock }: FundsRig,
+  { db }: Pick<FundsTenant, 'db'>,
+  { chargeId, invoiceId }: PaidCharge,
+  times: number,
+  syncedAt: Date,
+): Promise<PaidCharge[]> {
+  const { invoices, invoiceLines, invoicePayments } = mock.state;
+  const mine = [invoices, invoiceLines, invoicePayments].map(
+    (map) => [map, [...map].find((entry) => JSON.stringify(entry).includes(invoiceId))] as const,
+  );
+  const copies = Array.from({ length: times }, (_, n) => {
+    const id = newId();
+    const named = (text: string) =>
+      text.replace(/\b(?:in|il|ii|inpay|pi|ch|txn)_\w+/g, `$&x${n}`).replaceAll(chargeId, id);
+    for (const [map, entry] of mine) {
+      if (!entry) throw new Error('copyPaid: the stand-in does not have the invoice');
+      map.set(...(JSON.parse(named(JSON.stringify(entry))) as [string, never]));
+    }
+    return { chargeId: id, invoiceId: named(invoiceId) };
+  });
+  const ids = copies.map((copy) => copy.chargeId);
+  const invoiceIds = copies.map((copy) => copy.invoiceId);
+  await change(db, async (tx) => {
+    await lockFunding(tx);
+    await tx.query(
+      `insert into tenant.ads_charges (tenant_id, id, purpose, period, through_month, budget_minor,
+          media_minor, fee_minor, fee_bp, tax_minor, currency, stripe_invoice_id, state, tries,
+          created_at, paid_at, synced_at)
+        select c.tenant_id, n.id, 'raise', left(c.period, 7) || '#' || (n.nr + 1), c.through_month,
+          c.budget_minor, c.media_minor, c.fee_minor, c.fee_bp, c.tax_minor, c.currency,
+          n.invoice_id, 'paid', 1, c.created_at + n.nr * interval '1 second',
+          c.paid_at + n.nr * interval '1 second', $5::timestamptz
+        from tenant.ads_charges c, unnest($3::uuid[], $4::text[]) with ordinality n(id, invoice_id, nr)
+        where c.tenant_id = $1::uuid and c.id = $2::uuid`,
+      [tx.tenantId, chargeId, ids, invoiceIds, syncedAt.toISOString()],
+    );
+    const keys = ids.map(() => newId());
+    await tx.query(
+      `insert into tenant.ads_funds (tenant_id, id, source_key, kind, media_minor, fee_minor,
+          tax_minor, currency, charge_id)
+        select f.tenant_id, n.key, 'paid:' || n.invoice_id, f.kind, f.media_minor, f.fee_minor,
+          f.tax_minor, f.currency, n.id
+        from tenant.ads_funds f, unnest($3::uuid[], $4::uuid[], $5::text[]) n(key, id, invoice_id)
+        where f.tenant_id = $1::uuid and f.charge_id = $2::uuid and f.kind = 'received'`,
+      [tx.tenantId, chargeId, keys, ids, invoiceIds],
+    );
+  });
+  return copies;
 }
 
 /** Collection has ended now, and what is left is due back. */

@@ -55,12 +55,14 @@ export async function hasFinderKey(
 
 /**
  * Whether lead finding may have a part in the tenant's money: a port is registered, or the ledger
- * holds a `shared` row, or the tenant has the key (`hasFinderKey`).
+ * holds what lead finding used, or the tenant has the key (`hasFinderKey`). The marker that staff were
+ * told (`share_open:`) is a `shared` row too, but nothing was used.
  */
 export async function hasShare(tx: Reader, hasKey: boolean): Promise<boolean> {
   if (budgetShare() || hasKey) return true;
   const rows = await tx.query(
-    `select 1 from tenant.ads_funds where tenant_id = $1::uuid and kind = 'shared' limit 1`,
+    `select 1 from tenant.ads_funds where tenant_id = $1::uuid and kind = 'shared'
+        and split_part(source_key, ':', 1) <> 'share_open' limit 1`,
     [tx.tenantId],
   );
   return rows.length > 0;

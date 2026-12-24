@@ -7,13 +7,11 @@ import { type FundsPort, registerFundsPort } from '../funds-port.ts';
 import { chargeableFee } from './agreement.ts';
 import { inForce, monthOf, nextMonth, RENEWAL_DAYS_BEFORE } from './amounts.ts';
 import { ledgerOf, type Reader, readFunding } from './book.ts';
-import type { FundsDeps } from './deps.ts';
+import { type FundsDeps, nowOf } from './deps.ts';
 import { feeOf, feeOfTenant } from './fee.ts';
 import { setBudget } from './set-budget.ts';
 import { bookSpend } from './spend.ts';
 import { stopFunds } from './stop.ts';
-
-const timeOf = (deps: FundsDeps): Date => deps.now?.() ?? new Date();
 
 /**
  * The monthly budget that holds now, null when none does. This alone says what holds: `paid` of
@@ -90,7 +88,7 @@ export async function fundsSummary(
     leftMinor,
     feeMinor: feeOf(wantedMinor, feeBp),
     feeBp,
-    nextChargeOn: chargedBp === null ? null : renewalDay(covered, timeOf(deps)),
+    nextChargeOn: chargedBp === null ? null : renewalDay(covered, nowOf(deps)),
     nextChargeMinor: chargedBp === null ? 0 : wantedMinor + feeOf(wantedMinor, chargedBp),
   };
 }

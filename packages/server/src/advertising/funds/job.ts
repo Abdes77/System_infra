@@ -20,17 +20,11 @@
 import type { TenantDb } from '@erp/db';
 import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import Stripe from 'stripe';
+import { DAY_MS } from './amounts.ts';
 import { attemptCharge } from './attempt.ts';
 import { type FundingRow, lockFunding, readFunding, saveFunding } from './book.ts';
-import {
-  type ChargeRow,
-  inForce,
-  monthOf,
-  saveCharge,
-  unpaidCharges,
-  unsettledVoids,
-} from './charges.ts';
-import { changeFunds, type FundsDeps, fundsActor, fundsOn } from './deps.ts';
+import { type ChargeRow, inForce, monthOf, unpaidCharges, unsettledVoids } from './charges.ts';
+import { changeFunds, type FundsDeps, fundsActor, fundsOn, nowOf, sliceOf } from './deps.ts';
 import { markVoid } from './invoice.ts';
 import { endAfterKeyOff, noteKeyOn } from './key-off.ts';
 import { startFundsPort } from './port.ts';
@@ -40,7 +34,7 @@ import { makeRenewal } from './renewal.ts';
 import { settleOne } from './set-budget.ts';
 import { isSpendOpen } from './spend.ts';
 import { inDays, windDown } from './stop.ts';
-import { syncInvoice } from './sync.ts';
+import { syncHeld, syncInvoice } from './sync.ts';
 
 export const FUNDS_JOB = 'advertising.funds';
 export const CLOSEOUT_JOB = 'advertising.funds-closeout';
@@ -48,16 +42,10 @@ const EVERY_SECONDS = 900;
 const CLOSEOUT_EVERY_SECONDS = 86_400;
 /** A run starts nothing new after this time. */
 const SLICE_MS = 4_000;
-const DAY_MS = 86_400_000;
 /** An invoice whose reading failed is read again after this time. */
 const AGAIN_MS = 15 * 60_000;
 /** A first charge nobody paid for so long is given up, and collection ends. */
 const ABANDONED_DAYS = 14;
-
-export interface JobDeps extends FundsDeps {
-  /** Milliseconds that only go up, for the slice of a run; default: the process's. */
-  ticks?: () => number;
-}
 
 /** One run for one tenant. */
 interface Run {
@@ -81,17 +69,16 @@ function classOf(error: unknown): string {
   return error instanceof Error ? error.name : 'Error';
 }
 
-function beginRun({ job, db, signal }: JobContext, { ticks, ...deps }: JobDeps): Run {
-  const clock = ticks ?? (() => performance.now());
-  const started = clock();
+function beginRun({ job, db, signal }: JobContext, deps: FundsDeps): Run {
+  const isInSlice = sliceOf(deps, SLICE_MS);
   let isLeft = false;
   let failure: string | null = null;
   const run: Run = {
     db,
     deps,
-    now: () => deps.now?.() ?? new Date(),
+    now: () => nowOf(deps),
     goesOn() {
-      if (!signal.aborted && clock() - started < SLICE_MS) return true;
+      if (!signal.aborted && isInSlice()) return true;
       isLeft = true;
       return false;
     },
@@ -154,34 +141,6 @@ const PAID: Watch = {
   limit: null,
 };
 
-/**
- * Reads an invoice again. One that is gone at Stripe names no tenant and stamps nothing, and one
- * without an answer neither: both are put behind the others here, so that they never hold them up.
- */
-async function syncAgain(
-  run: Run,
-  { id, invoiceId }: { id: string; invoiceId: string },
-  { everyMs }: Watch,
-): Promise<void> {
-  const putOff = (syncedAt: Date) =>
-    changeFunds(run.db, fundsActor(), {
-      action: 'advertising.funds.sync_put_off',
-      apply: async (tx) => {
-        await lockFunding(tx);
-        await saveCharge(tx, id, { syncedAt });
-      },
-      audit: () => ({ chargeId: id, invoiceId }),
-    });
-  let chargeId: string | null;
-  try {
-    ({ chargeId } = await syncInvoice(invoiceId, run.deps));
-  } catch (error) {
-    await putOff(new Date(run.now().getTime() - everyMs + AGAIN_MS));
-    throw error;
-  }
-  if (chargeId === null) await putOff(run.now());
-}
-
 /** Reads the invoices of a watch that are due, the one read longest ago first. */
 async function syncWatched(run: Run, watch: Watch): Promise<void> {
   const { which, madeWithinDays, everyMs, limit } = watch;
@@ -204,7 +163,11 @@ async function syncWatched(run: Run, watch: Watch): Promise<void> {
     ),
   );
   if (limit !== null && due.length > limit) run.leave();
-  await run.each(due.slice(0, limit ?? undefined), (row) => syncAgain(run, row, watch));
+  // One without an answer is read again after `AGAIN_MS`, whatever the watch.
+  const failedAt = (at: Date) => new Date(at.getTime() - everyMs + AGAIN_MS);
+  await run.each(due.slice(0, limit ?? undefined), (row) =>
+    syncHeld(run.db, row, run.deps, failedAt),
+  );
 }
 
 async function syncUnfinished(run: Run): Promise<void> {
@@ -377,7 +340,7 @@ const CLOSEOUT: readonly Phase[] = [
 
 async function runPhases(
   ctx: JobContext,
-  deps: JobDeps,
+  deps: FundsDeps,
   phases: readonly Phase[],
 ): Promise<JobResult> {
   const run = beginRun(ctx, deps);
@@ -386,7 +349,7 @@ async function runPhases(
 }
 
 /** One run for the tenant. One that never used advertising costs one read. */
-export async function runFunds(ctx: JobContext, deps: JobDeps = {}): Promise<JobResult> {
+export async function runFunds(ctx: JobContext, deps: FundsDeps = {}): Promise<JobResult> {
   if (!(await ctx.db.read(readFunding))) return;
   // The runner asks too; nothing may be charged by a call that did not come from it.
   if (!(await fundsOn(ctx.tenantId, deps))) return;
@@ -397,7 +360,7 @@ export async function runFunds(ctx: JobContext, deps: JobDeps = {}): Promise<Job
  * One run of the closing job: no try and no renewal. A tenant that never used advertising, or that
  * has the key, costs one read.
  */
-export async function runCloseout(ctx: JobContext, deps: JobDeps = {}): Promise<JobResult> {
+export async function runCloseout(ctx: JobContext, deps: FundsDeps = {}): Promise<JobResult> {
   if (!(await ctx.db.read(readFunding))) return;
   if (await fundsOn(ctx.tenantId, deps)) return;
   return runPhases(ctx, deps, CLOSEOUT);

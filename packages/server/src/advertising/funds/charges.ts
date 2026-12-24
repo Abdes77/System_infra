@@ -161,6 +161,25 @@ export async function everyCharge(db: Reader): Promise<ChargeRow[]> {
   return rows.map((row) => readRow(COLUMNS, row));
 }
 
+/** A charge with an invoice at Stripe, whatever its state. */
+export interface HeldInvoice {
+  /** Of the charge. */
+  id: string;
+  invoiceId: string;
+  syncedAt: Date | null;
+}
+
+/** The invoice of every charge of the tenant, the one read longest ago first. */
+export async function heldInvoices(db: Reader): Promise<HeldInvoice[]> {
+  const rows = await db.query(
+    `select id, stripe_invoice_id as "invoiceId", synced_at as "syncedAt" from tenant.ads_charges
+      where tenant_id = $1::uuid and stripe_invoice_id is not null
+      order by synced_at nulls first, created_at, id`,
+    [db.tenantId],
+  );
+  return rows as unknown as HeldInvoice[];
+}
+
 /** The charges that are `draft`, `open` or `failed`, oldest first. */
 export async function unpaidCharges(db: Reader, purpose?: ChargePurpose): Promise<ChargeRow[]> {
   const rows = await db.query(

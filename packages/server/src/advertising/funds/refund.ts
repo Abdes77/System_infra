@@ -7,6 +7,9 @@
  * however often: it looks at Stripe first and books only what Stripe says. What did not reach the
  * card is booked back by `syncInvoice` alone, and then waits for staff.
  *
+ * A deletion pays back a few invoices at a time (`RefundSlice`), so that a call can end in between;
+ * everybody else has all rows written at once.
+ *
  * Lead finding books what it used before anything is planned, and again under the lock under which
  * the rows are written: money for letters already sent is never paid back.
  */
@@ -16,6 +19,7 @@ import { roundHalfAway } from '@erp/money';
 import Stripe from 'stripe';
 import { stripeClient } from '../../billing/stripe.ts';
 import { fundsAlarm } from './alarm.ts';
+import { DAY_MS } from './amounts.ts';
 import {
   bookEntry,
   type FundingRow,
@@ -26,7 +30,7 @@ import {
   readMinor,
   saveFunding,
 } from './book.ts';
-import { changeFunds, type FundsDeps } from './deps.ts';
+import { changeFunds, type FundsDeps, inLanes, nowOf } from './deps.ts';
 import { INVOICE_KIND, lineOf, mayPass } from './invoice.ts';
 import { toMinor } from './ledger.ts';
 import {
@@ -44,11 +48,12 @@ import { hasFinderKey, hasShare, settleShare } from './share.ts';
 import { type InvoiceFacts, readInvoiceFacts, syncInvoice } from './sync.ts';
 import type { Parts } from './types.ts';
 
-const DAY_MS = 86_400_000;
 /** Lead finding settles within about a day of a stop: from here on staff are told that it did not. */
 const SHARE_ALARM_DAYS = 2;
 /** From here on it is taken for settled, as `spendOpen` waits no longer for spending either. */
 const SHARE_WAIT_DAYS = 35;
+/** A deletion does not try a refund again that Stripe refused so short a time ago. */
+const REFUSED_MS = 60 * 60_000;
 /** How often a refund is planned anew because the ledger changed while Stripe was asked. */
 const ROUNDS = 5;
 
@@ -187,24 +192,54 @@ export async function refundableMinor(db: TenantDb): Promise<number> {
   });
 }
 
+/** What of the plan is taken up. */
+interface Part {
+  /** Staff only: also what failed before. */
+  retry: boolean;
+  /** At most so many refunds, and none of a charge whose refund was refused since then; null: all. */
+  few: { most: number; refusedSince: Date } | null;
+}
+
 interface Look {
   /** The tenant has started again: its money is for advertising, and nothing goes back. */
   renew: boolean;
   currency: string | null;
   plan: PlannedRefund[];
+  /** Whether that is all that could go back. */
+  isAll: boolean;
   /** The rests of the planned charges, by charge. */
   rests: Record<string, PaidRest>;
 }
 
+/** Without what Stripe refused: else those would stand before the others in every call. */
+async function fewOf(
+  db: Reader,
+  all: PlannedRefund[],
+  { most, refusedSince }: NonNullable<Part['few']>,
+): Promise<PlannedRefund[]> {
+  const refused = await db.query<{ chargeId: string }>(
+    `select charge_id as "chargeId" from tenant.ads_refunds
+      where tenant_id = $1::uuid and state = 'failed' and created_at > $2::timestamptz
+        and stripe_credit_note_id is null and stripe_refund_id is null`,
+    [db.tenantId, refusedSince.toISOString()],
+  );
+  return all
+    .filter(({ chargeId }) => !refused.some((one) => one.chargeId === chargeId))
+    .slice(0, most);
+}
+
 /** What would be refunded as things stand; under the lock it is what is refunded. */
-async function lookAt(db: Reader, retry: boolean): Promise<Look> {
-  if ((await readFunding(db))?.renew) return { renew: true, currency: null, plan: [], rests: {} };
+async function lookAt(db: Reader, { retry, few }: Part): Promise<Look> {
+  if ((await readFunding(db))?.renew) {
+    return { renew: true, currency: null, plan: [], isAll: true, rests: {} };
+  }
   const { leftMinor, currency } = await ledgerOf(db);
   const paid = leftMinor > 0 ? await paidRests(db) : [];
-  const plan = planRefunds(leftMinor, paid, retry);
+  const all = planRefunds(leftMinor, paid, retry);
+  const plan = few ? await fewOf(db, all, few) : all;
   const isPlanned = ({ chargeId }: PaidRest) => plan.some((one) => one.chargeId === chargeId);
   const rests = Object.fromEntries(paid.filter(isPlanned).map((rest) => [rest.chargeId, rest]));
-  return { renew: false, currency, plan, rests };
+  return { renew: false, currency, plan, isAll: plan.length === all.length, rests };
 }
 
 const restOf = ({ rests }: Look, { chargeId }: PlannedRefund): PaidRest => {
@@ -442,8 +477,13 @@ export interface RefundAnswer {
   refundMinor: number;
   isShareOpen: boolean;
 }
-const NOTHING: RefundAnswer = { refundMinor: 0, isShareOpen: false };
 const SHARE_OPEN: RefundAnswer = { refundMinor: 0, isShareOpen: true };
+
+/** For a deletion: how many invoices are paid back at once, and whether more may be begun. */
+export interface RefundSlice {
+  lanes: number;
+  goesOn(): boolean;
+}
 
 /** What the transaction that writes the rows did; `rows` is null when the ledger was another one. */
 interface Written {
@@ -453,21 +493,22 @@ interface Written {
 
 interface Asked {
   cause: RefundCause;
+  part: Part;
   hasKey: boolean;
   now: Date;
 }
 
 /** Reads what is planned after every invoice in it was synced, so that Stripe's truth is booked. */
-async function syncedLook(db: TenantDb, retry: boolean, deps: FundsDeps): Promise<Look> {
+async function syncedLook(db: TenantDb, part: Part, lanes: number, deps: FundsDeps): Promise<Look> {
   const synced = new Set<string>();
   for (;;) {
-    const look = await db.read((tx) => lookAt(tx, retry));
-    const next = look.plan
-      .map((planned) => restOf(look, planned).invoiceId)
-      .find((invoiceId) => !synced.has(invoiceId));
-    if (next === undefined) return look;
-    await syncInvoice(next, deps);
-    synced.add(next);
+    const look = await db.read((tx) => lookAt(tx, part));
+    const invoiceIds = new Set(look.plan.map((planned) => restOf(look, planned).invoiceId));
+    // One lane looks again after each: what a sync booked may have changed the plan.
+    const next = [...invoiceIds].filter((invoiceId) => !synced.has(invoiceId)).slice(0, lanes);
+    if (next.length === 0) return look;
+    await inLanes(next, lanes, (invoiceId) => syncInvoice(invoiceId, deps));
+    for (const invoiceId of next) synced.add(invoiceId);
   }
 }
 
@@ -520,21 +561,20 @@ async function writeRefunds(
   tx: TenantWriteTx,
   asked: Look,
   quotes: readonly Quote[],
-  { hasKey, ...more }: Asked,
+  given: Asked,
 ): Promise<Written> {
-  const retry = more.cause === 'staff';
+  const { part, hasKey, now } = given;
   const funding = await lockFunding(tx);
   // Started again, or nothing left: then lead finding is not asked to close its month.
-  if ((await lookAt(tx, retry)).plan.length === 0) return { share: SETTLED, rows: null };
-  const share = await askShare(tx, funding, hasKey, more.now);
+  if ((await lookAt(tx, part)).plan.length === 0) return { share: SETTLED, rows: null };
+  const share = await askShare(tx, funding, hasKey, now);
   if (share.isHeld) return { share, rows: null };
-  const look = await lookAt(tx, retry);
+  const look = await lookAt(tx, part);
   if (look.currency === null || !isSame(look, asked)) return { share, rows: null };
   const rows: RefundRow[] = [];
-  for (const quote of quotes)
-    rows.push(await writeRefund(tx, quote, look.currency, { hasKey, ...more }));
+  for (const quote of quotes) rows.push(await writeRefund(tx, quote, look.currency, given));
   // Everything planned has its row: whatever becomes of it, no job plans it again.
-  await saveFunding(tx, { refundAfter: null });
+  if (look.isAll) await saveFunding(tx, { refundAfter: null });
   return { share, rows };
 }
 
@@ -554,29 +594,38 @@ async function paidBack(db: TenantDb, rows: readonly RefundRow[]): Promise<numbe
  * Pays back what is left, as far as paid invoices hold it. The caller has made sure that no spending
  * is still to come (`spendOpen`). When Stripe does not answer after the money was taken off the
  * ledger, this ends as usual: the next sync goes on with the refund.
+ *
+ * `slice` (a deletion): so many invoices at once, one batch after the other until its time is over;
+ * the next call goes on. Whether all went back the caller reads from the ledger.
  */
 export async function beginRefunds(
   db: TenantDb,
   actor: Actor,
   cause: RefundCause,
   deps: FundsDeps = {},
+  slice: RefundSlice | null = null,
 ): Promise<RefundAnswer> {
   const stripe = deps.stripe ?? stripeClient();
-  const retry = cause === 'staff';
-  const asked = (): Asked => ({ cause, hasKey, now: deps.now?.() ?? new Date() });
+  const lanes = slice?.lanes ?? 1;
+  const refusedSince = new Date(nowOf(deps).getTime() - REFUSED_MS);
+  const part: Part = {
+    retry: cause === 'staff',
+    few: slice && { most: lanes, refusedSince },
+  };
+  const asked = (): Asked => ({ cause, part, hasKey, now: nowOf(deps) });
   const hasKey = await hasFinderKey(db.tenantId, deps);
   /** Before a deletion lead finding must be over, also when nothing goes back. */
   const mayAsk = ({ renew, plan }: Look) => !renew && (plan.length > 0 || cause === 'deleted');
 
   const isShared = await db.read(
-    async (tx) => mayAsk(await lookAt(tx, retry)) && (await hasShare(tx, hasKey)),
+    async (tx) => mayAsk(await lookAt(tx, part)) && (await hasShare(tx, hasKey)),
   );
   if (isShared) {
     const share = await changeFunds(db, actor, {
       action: 'advertising.funds.share_settled',
       apply: async (tx) => {
         const funding = await lockFunding(tx);
-        if (!mayAsk(await lookAt(tx, retry))) return SETTLED;
+        if (!mayAsk(await lookAt(tx, part))) return SETTLED;
         return askShare(tx, funding, hasKey, asked().now);
       },
       audit: ({ isHeld }) => ({ cause, isHeld }),
@@ -585,18 +634,13 @@ export async function beginRefunds(
     if (share.isHeld) return SHARE_OPEN;
   }
 
-  for (let round = 0; round < ROUNDS; round += 1) {
-    const look = await syncedLook(db, retry, deps);
-    if (look.plan.length === 0) return NOTHING;
-    const quotes: Quote[] = [];
-    for (const planned of look.plan) {
-      const rest = restOf(look, planned);
-      quotes.push(
-        planned.via === 'refund'
-          ? quoteRetry(planned, rest)
-          : await quoteNote(stripe, planned, rest),
-      );
-    }
+  let refundMinor = 0;
+  let inVain = 0;
+  while (inVain < ROUNDS) {
+    if (slice && !slice.goesOn()) break;
+    const look = await syncedLook(db, part, lanes, deps);
+    if (look.plan.length === 0) return { refundMinor, isShareOpen: false };
+    const quotes = await quotesOf(stripe, look, lanes);
     const { share, rows } = await changeFunds(db, actor, {
       action: 'advertising.funds.refund_booked',
       apply: (tx) => writeRefunds(tx, look, quotes, asked()),
@@ -610,10 +654,29 @@ export async function beginRefunds(
           : [],
     });
     await shareAlarm(db, share);
-    if (share.isHeld) return SHARE_OPEN;
-    if (rows) return finish(db, look, rows, deps);
+    if (share.isHeld) return { refundMinor, isShareOpen: true };
+    if (!rows) {
+      inVain += 1;
+      continue;
+    }
+    inVain = 0;
+    refundMinor += await finish(db, look, rows, lanes, deps);
+    if (!slice) return { refundMinor, isShareOpen: false };
   }
+  // Another deletion at the same moment pays the same invoices back: the next call goes on.
+  if (slice) return { refundMinor, isShareOpen: false };
   throw new Error('advertising funds: the ledger changed each time a refund was planned');
+}
+
+/** What Stripe would give back for each planned refund, in the order of the plan. */
+async function quotesOf(stripe: Stripe, look: Look, lanes: number): Promise<Quote[]> {
+  const quotes: Quote[] = [];
+  await inLanes([...look.plan.entries()], lanes, async ([i, planned]) => {
+    const rest = restOf(look, planned);
+    quotes[i] =
+      planned.via === 'refund' ? quoteRetry(planned, rest) : await quoteNote(stripe, planned, rest);
+  });
+  return quotes;
 }
 
 /** Raises what is refused already, has Stripe make the others, and answers what went back. */
@@ -621,8 +684,9 @@ async function finish(
   db: TenantDb,
   { rests }: Look,
   rows: readonly RefundRow[],
+  lanes: number,
   deps: FundsDeps,
-): Promise<RefundAnswer> {
+): Promise<number> {
   const { tenantId } = db;
   for (const { id: refundId, chargeId, state } of rows) {
     if (state !== 'failed') continue;
@@ -630,14 +694,14 @@ async function finish(
     await fundsAlarm({ code: 'refund_failed', tenantId, chargeId, invoiceId, refundId });
   }
   await deps.at?.('refund_booked');
-  for (const { id, state } of rows) {
-    if (state !== 'sending') continue;
+  const sending = rows.filter(({ state }) => state === 'sending');
+  await inLanes(sending, lanes, async ({ id }) => {
     try {
       await continueRefund(db, id, deps);
     } catch (error) {
       // No answer: the refund stays `sending`, and its money is off the ledger.
       if (!(error instanceof Stripe.errors.StripeError)) throw error;
     }
-  }
-  return { refundMinor: await paidBack(db, rows), isShareOpen: false };
+  });
+  return paidBack(db, rows);
 }

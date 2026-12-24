@@ -27,7 +27,6 @@ import {
 import { markVoid } from '../../../src/advertising/funds/invoice.ts';
 import {
   CLOSEOUT_JOB,
-  type JobDeps,
   registerFundsJobs,
   runCloseout,
   runFunds,
@@ -79,7 +78,7 @@ const RENEWAL_DAY = '2026-12-27T08:00:00Z';
 
 const set = (tenant: FundsTenant, budgetMinor: number, deps = rig.deps()) =>
   setBudget(tenant.db, tenant.actor(), { budgetMinor, currency: 'EUR' }, deps);
-const run = ({ db }: Pick<FundsTenant, 'db'>, deps: JobDeps = rig.deps()) =>
+const run = ({ db }: Pick<FundsTenant, 'db'>, deps: FundsDeps = rig.deps()) =>
   runFunds(jobContext(db), deps);
 const decline = ({ customer }: FundsTenant) =>
   rig.control(`/mock/customers/${customer}/next-payment`, { fail: 'card_declined' });
@@ -234,7 +233,7 @@ describe('funds job: phases', () => {
       },
     } as TenantDb);
     const nobody = new Proxy({}, { get: () => () => Promise.reject(new Error('asked')) });
-    expect(await runFunds(ctx, { ...rig.deps(), platform: nobody } as JobDeps)).toBeUndefined();
+    expect(await runFunds(ctx, { ...rig.deps(), platform: nobody } as FundsDeps)).toBeUndefined();
     expect(reads).toBe(1);
   });
 
@@ -452,7 +451,7 @@ describe('funds job: slices', () => {
     const { syncs, deps } = counted(() => {
       time += 500;
     });
-    const slow: JobDeps = { ...deps, ticks: () => time };
+    const slow: FundsDeps = { ...deps, ticks: () => time };
     let runs = 0;
     for (let again: unknown = true; again; runs += 1) {
       const began = time;
