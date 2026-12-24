@@ -60,6 +60,29 @@ function printable(type: ResolvedRecordType | undefined, row: RecordRow, scope: 
 const queryKey = (q: RecordsQuery) =>
   JSON.stringify([q.typeId, q.filter ?? null, q.sort ?? null, q.limit ?? null]);
 
+/**
+ * The names of the workspace's companies by id, asked once from `money.context` and only when a
+ * `legalEntity` value was loaded. `undefined` without such a value, without `money` in the API or
+ * when the call fails: the values then print their ids, and the print goes on.
+ */
+async function loadEntityNames(
+  env: PrintEnv,
+  loaded: readonly RecordRow[],
+): Promise<ReadonlyMap<string, string> | undefined> {
+  const needed = loaded.some((row) =>
+    env.recordTypes
+      .find((x) => x.id === row.typeId)
+      ?.fields.some((f) => f.type === 'legalEntity' && typeof row.values[f.id] === 'string'),
+  );
+  if (!needed || !env.api.money) return undefined;
+  try {
+    const { entities } = await env.api.money.context();
+    return new Map(entities.map((e) => [e.id.toLowerCase(), e.name]));
+  } catch {
+    return undefined;
+  }
+}
+
 /** The print context: the records the blocks need, and the labels of the records they point to. */
 export async function loadPrintContext(env: PrintEnv): Promise<PrintContext> {
   const walk = {
@@ -149,7 +172,9 @@ export async function loadPrintContext(env: PrintEnv): Promise<PrintContext> {
       for (const [id, label] of Object.entries(found)) labels.set(recordKey(typeId, id), label);
     }),
   );
+  const names = await loadEntityNames(env, [...rows.values(), ...[...lists.values()].flat()]);
   return {
+    ...(names ? { entity: (id: string) => names.get(id.toLowerCase()) } : {}),
     lang: env.lang,
     scope: env.scope,
     recordTypes: env.recordTypes,

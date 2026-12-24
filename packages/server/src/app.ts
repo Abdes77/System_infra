@@ -16,6 +16,7 @@ import {
   localObjectStore,
   MAX_ATTACHMENT_BYTES,
 } from './adapters/object-store.ts';
+import { bindAnswer } from './auth/after-answer.ts';
 import { authRouter, authWorkspaceOf, type ClientAuth, createAuth } from './auth/index.ts';
 import { routeOf } from './auth/router.ts';
 import { billingChanges } from './billing/index.ts';
@@ -281,9 +282,11 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
       routeOf(c.req.raw) === STRIPE_WEBHOOK_ROUTE ? fail(c, 'NOT_FOUND') : next(),
     );
   }
-  app.all('/api/auth/*', (c) =>
-    authRouter(auth, networkGate({ runtime, auth }, c.get('host'))).fetch(c.req.raw),
-  );
+  app.all('/api/auth/*', (c) => {
+    // Work kept back until the answer has left (`afterAnswer`) waits for this response.
+    bindAnswer(c.req.raw, c.env);
+    return authRouter(auth, networkGate({ runtime, auth }, c.get('host'))).fetch(c.req.raw);
+  });
 
   // 5 to 7. session, membership, tenant state, feature: one set of checks
   // (`authorizeProcedure`) for the oRPC router and the signed-in routes outside it.

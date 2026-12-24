@@ -40,11 +40,13 @@ export interface FeedRead {
 
 const EPOCH = `select epoch from tenant.change_feed_epoch where tenant_id = $1::uuid`;
 const HORIZON = `select pg_snapshot_xmin(pg_current_snapshot())::text as horizon`;
+// `order by txid` alone would take the output column of that name, which is text: "100000" would come
+// before "99999", and the index on (tenant_id, txid) could not serve the order.
 const ROWS = `select type_id::text as type_id, record_id::text as record_id, subject,
     user_id::text as user_id, kind, version, txid::text as txid
-  from tenant.change_log
-  where tenant_id = $1::uuid and txid >= $2::bigint and txid < $3::bigint
-  order by txid, id
+  from tenant.change_log l
+  where tenant_id = $1::uuid and l.txid >= $2::bigint and l.txid < $3::bigint
+  order by l.txid, l.id
   limit $4::int`;
 
 function bigintOf(value: unknown, what: string): bigint {

@@ -29,6 +29,8 @@ import {
 const NAME = `erp_rep_csv_${newId().replaceAll('-', '').slice(-12)}`;
 /** The deals of the workspace: more than two pages of the export (`PAGE` is 200). */
 const DEALS = 450;
+/** The deals are imported in parts, each in its own hook: a slow machine needs seconds for one. */
+const PART = 90;
 /** A role that reads deals only with a probability of at least 0.5 and never sees the amount. */
 const CONDITIONAL_ROLE = newId();
 const conditionalRole: ConfigObject = {
@@ -105,11 +107,13 @@ const importCsv = async (m: Member, csv: string): Promise<Report> => {
   expect(res.status, JSON.stringify(res.data)).toBe(200);
   return res.data;
 };
-/** The CSV of `n` new deals named `<prefix> <i>`, with probabilities 0 to 0.9 and an amount. */
-const dealsCsv = (prefix: string, n: number): string =>
+/** The CSV of `n` new deals named `<prefix> <i>` from `first` on, with probabilities 0 to 0.9 and an amount. */
+const dealsCsv = (prefix: string, n: number, first = 0): string =>
   [
     'name,stage,probability,amount,amount_currency',
-    ...Array.from({ length: n }, (_, i) => `${prefix} ${i},lead,${(i % 10) / 10},${i * 100},EUR`),
+    ...Array.from({ length: n }, (_, k) => first + k).map(
+      (i) => `${prefix} ${i},lead,${(i % 10) / 10},${i * 100},EUR`,
+    ),
   ].join('\r\n');
 
 /** Sets this run's stand-in as the reporting copy of `main`. */
@@ -143,9 +147,13 @@ beforeAll(async () => {
   await setUserRoles(ws.db, seedActor, ws.mover.userId, [CONDITIONAL_ROLE]);
   await setUserRoles(ws.db, seedActor, ws.members.sales.userId, [NO_EXPORT_ROLE]);
   await setUserRoles(ws.db, seedActor, ws.members.viewer.userId, [NARROW_EXPORT_ROLE]);
-  const seeded = await importCsv(ws.members.admin, dealsCsv('Seeded', DEALS));
-  expect(seeded).toMatchObject({ rows: DEALS, created: DEALS, failed: 0 });
 });
+for (let first = 0; first < DEALS; first += PART) {
+  beforeAll(async () => {
+    const seeded = await importCsv(ws.members.admin, dealsCsv('Seeded', PART, first));
+    expect(seeded).toMatchObject({ rows: PART, created: PART, failed: 0 });
+  });
+}
 afterEach(() => {
   setReportingProbeForTests(null);
   vi.unstubAllEnvs();
