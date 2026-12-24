@@ -89,6 +89,7 @@ The track as one piece (`autobuild/SPEC.md` sections 3, 4 and 5). No boards are 
 - From S06b: the money journey takes 13.4 to 14.9 of its 16 s and has nothing to give to other files.
 - For the report, under `Open:`: a new amount that is **saved** before `money.context` has answered is still stored in USD, because the form does not know that the input waits (`packages/blocks/src/blocks/form/`, TUI09).
 - For the report, under `Open:` (S07's review, read in the code, not reproduced, older than this track): when only the user changes within one tenant (another person signs in in a second tab), `clearClient` of `packages/runtime/src/data/cache.ts` does not run and the record entries of the person before can stay in the open tab until they are read again. The import entries of S07 are safe.
+- **One repair is certain** (S08's review): a direct import (up to 200 rows, mode "New records") that ends **without an answer** (network lost) may have written rows, and "Import" stays offered, so a second click can create them twice. The dialog then says that it is not known whether rows were written and that the list should be looked at first (it is read again), and "Import" asks once before it sends the same file again. A refusal **with** an answer stays as it is. With a test. Under `Open:`: the real cure is a command id on `records.importCsv`, a change of the contract.
 
 ## Out of scope
 

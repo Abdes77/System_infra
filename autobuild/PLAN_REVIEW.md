@@ -75,3 +75,7 @@ S02; the commit after it takes them out. It stands inside the range of S08's rev
 S08 was built and stopped at its 9 s: writing 1,000 rows takes the job alone 9 to 11 s. The 1,000 rows (UI_DEFERRED row 37, KPI IMPORT) and the
 track's 60 s (order 109) both stay; only the split inside the 60 s, an estimate of this plan, changed: money 15 (measured 13.4 to 14.9), import 14
 (measured 13.0), source 11, schedule 8, return address 3, new pages 9.
+
+## An import without an answer (S08's review)
+
+A second click could create rows twice. S15b makes the dialog say so and ask once; the cure itself needs a command id in the contract and is reported.
