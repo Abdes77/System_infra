@@ -19,6 +19,12 @@ import {
 const POSTS = 'https://mybusiness.googleapis.com/v4';
 const errorOf = (r: WireResponse) =>
   plainError(r, (body) => word(at(body, 'error', 'status')) && 'not_taken');
+/** `2027-02-01` as the parts it wants. */
+const dayOf = (text: string | undefined) => {
+  const [year, month, day] = (text ?? '').split('-').map(Number);
+  return { year, month, day };
+};
+const TOPICS: Readonly<Record<string, string>> = { offer: 'OFFER', event: 'EVENT' };
 const BUTTONS: Readonly<Record<string, string>> = {
   learn_more: 'LEARN_MORE',
   book: 'BOOK',
@@ -71,7 +77,7 @@ export const google: Sample & Pick<PostWire, 'accounts' | 'readAccounts'> = {
     if (step === null) return get('https://mybusinessaccountmanagement.googleapis.com/v1/accounts');
     const more = step.token === null ? '' : `&pageToken=${encodeURIComponent(step.token)}`;
     return get(
-      `https://mybusinessbusinessinformation.googleapis.com/v1/${step.open[0]}/locations?readMask=name,title,metadata${more}`,
+      `https://mybusinessbusinessinformation.googleapis.com/v1/${step.open[0]}/locations?readMask=name,title,storefrontAddress,metadata${more}`,
     );
   },
   readAccounts(r, page) {
@@ -98,6 +104,7 @@ export const google: Sample & Pick<PostWire, 'accounts' | 'readAccounts'> = {
           externalId,
           parentExternalId: step.open[0] ?? null,
           name: word(at(one, 'title')) ?? externalId,
+          detail: word(at(one, 'storefrontAddress', 'addressLines', 0)),
           blocked: at(one, 'metadata', 'hasVoiceOfMerchant') === true ? null : 'not_verified',
           facts: NO_ACCOUNT_FACTS,
         },
@@ -113,19 +120,25 @@ export const google: Sample & Pick<PostWire, 'accounts' | 'readAccounts'> = {
   readPrepare: () => unclear,
   publish(t) {
     const button = BUTTONS[t.options.button ?? 'learn_more'] ?? 'LEARN_MORE';
-    const offer = {
-      event: {
-        title: t.options.heading,
-        schedule: { startDate: t.options.from, endDate: t.options.to },
-      },
-      offer: { couponCode: t.options.code, termsConditions: t.options.terms },
+    const topicType = TOPICS[t.options.topic ?? ''] ?? 'STANDARD';
+    const { heading, from, to, code, terms, redeem_at } = t.options;
+    const event = {
+      title: heading,
+      schedule: { startDate: dayOf(from), endDate: dayOf(to) },
     };
+    const offer = { couponCode: code, termsConditions: terms, redeemOnlineUrl: redeem_at };
+    // To call, the button takes the place's own number and no address.
+    const isCall = button === 'CALL';
     return send(`${POSTS}/${placeOf(t)}/localPosts`, {
       languageCode: t.language,
       summary: t.text,
-      topicType: t.options.topic === 'offer' ? 'OFFER' : 'STANDARD',
-      ...(t.options.topic === 'offer' ? offer : {}),
-      ...(t.link === null ? {} : { callToAction: { actionType: button, url: t.link.url } }),
+      topicType,
+      ...(topicType === 'STANDARD' ? {} : { event }),
+      ...(topicType === 'OFFER' ? { offer } : {}),
+      ...(isCall ? { callToAction: { actionType: button } } : {}),
+      ...(isCall || t.link === null
+        ? {}
+        : { callToAction: { actionType: button, url: t.link.url } }),
       media: t.media.map((m) => ({ mediaFormat: 'PHOTO', sourceUrl: m.url })),
     });
   },
@@ -144,7 +157,7 @@ export const google: Sample & Pick<PostWire, 'accounts' | 'readAccounts'> = {
   look: (t, _done, step) =>
     t.externalId === null
       ? get(
-          `${POSTS}/${placeOf(t)}/localPosts?pageSize=20${step === null ? '' : `&pageToken=${step}`}`,
+          `${POSTS}/${placeOf(t)}/localPosts?pageSize=20${step === null ? '' : `&pageToken=${encodeURIComponent(step)}`}`,
         )
       : get(`${POSTS}/${t.externalId}`),
   readLook(r, t) {

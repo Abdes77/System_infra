@@ -58,6 +58,7 @@ export function planOf(account: string, more: Partial<SendPlan> = {}): SendPlan 
     link: null,
     externalId: null,
     linkCode: null,
+    appId: null,
     media: [],
     options: {},
     ...more,

@@ -66,7 +66,11 @@ export const youtube: Sample = {
   publish: (t, done) => ({
     ...send(
       `${YT}/youtube/v3/videos?part=status`,
-      { id: done.draftId, status: { privacyStatus: 'public' } },
+      // A changed part is written whole: what is left out is lost, the mark for AI too.
+      {
+        id: done.draftId,
+        status: { privacyStatus: 'public', containsSyntheticMedia: first(t).ai },
+      },
       t.account.externalId,
     ),
     method: 'PUT',
@@ -228,7 +232,7 @@ export const x: Sample = {
   },
   look: (t, _done, step) =>
     get(
-      `${X}/users/${t.account.externalId}/tweets?tweet.fields=created_at,entities${step === null ? '' : `&pagination_token=${step}`}`,
+      `${X}/users/${t.account.externalId}/tweets?tweet.fields=created_at,entities${step === null ? '' : `&pagination_token=${encodeURIComponent(step)}`}`,
     ),
   readLook(r) {
     const error = x.errorOf(r);

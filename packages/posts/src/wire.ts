@@ -72,6 +72,8 @@ export interface FoundAccount extends WireAccount {
   /** One sign-in at Meta finds accounts of two networks. */
   network: Network;
   name: string;
+  /** What tells two of one name apart, as the network gives it: a place's address, an @name; null: nothing. */
+  detail: string | null;
   /** null: usable; else a code of ours, such as `role_missing`, `not_verified`, `not_approved`. */
   blocked: string | null;
 }
@@ -104,6 +106,8 @@ export interface SendPlan {
   externalId: string | null;
   /** The code in the link, by which the post is known again. */
   linkCode: string | null;
+  /** Our app's id at the network, to compare with the one its lists name (`LookPost.ours`); null: not known. */
+  appId: string | null;
   media: readonly SendMedia[];
   options: Readonly<Record<string, string>>;
 }
@@ -139,7 +143,7 @@ export interface LookPost {
   /** Unshortened, also when it stands in the text. */
   link: string | null;
   at: string | null;
-  /** Written by our app; null: the network does not say. */
+  /** Written by our app (`SendPlan.appId`); null: the network does not say, or our id is not known. */
   ours: boolean | null;
 }
 /**
@@ -230,17 +234,27 @@ export interface CommentWire {
     request(account: WireAccount, to: { post: string; comment: string }, text: string): WireRequest;
     read(r: WireResponse): WireAnswer<{ externalId: string; url: string | null }>;
   };
-  /** Answered by `errorOf`. */
+  /** Answered by `errorOf(r, sent)`. */
   hide?(account: WireAccount, comment: string, hidden: boolean): WireRequest;
-  /** Names of authors by `authorRef`, where they are asked for apart. */
+  /**
+   * Names of authors by `authorRef`, where they are asked for apart. In steps, as `accounts`: persons and
+   * organisations stand in two places. A ref that never comes has no name the network would tell.
+   */
   names?: {
-    request(account: WireAccount, refs: readonly string[]): WireRequest;
-    read(r: WireResponse): WireAnswer<Readonly<Record<string, string>>>;
+    request(account: WireAccount, refs: readonly string[], page: string | null): WireRequest;
+    read(
+      r: WireResponse,
+      refs: readonly string[],
+      page: string | null,
+    ): WireAnswer<WirePage<{ ref: string; name: string }>>;
   };
-  /** The fields the network notifies this account's app about. `write` replaces the whole list. */
+  /**
+   * The fields the network notifies our app about for this account. The answer can list other apps too:
+   * `appId` says which is ours. `write` replaces the whole list and is answered by `errorOf(r, sent)`.
+   */
   fields?: {
     request(account: WireAccount): WireRequest;
-    read(r: WireResponse): WireAnswer<readonly string[]>;
+    read(r: WireResponse, appId: string): WireAnswer<readonly string[]>;
     write(account: WireAccount, fields: readonly string[]): WireRequest;
   };
 }
@@ -272,7 +286,7 @@ export interface PostWire {
     done: Prepared,
     step: string | null,
   ): WireAnswer<LookAnswer>;
-  /** Both answered by `errorOf`; `not_found` after a removal means it is gone. */
+  /** Both answered by `errorOf(r, sent)`; `not_found` after a removal means it is gone. */
   edit?(account: WireAccount, externalId: string, text: string): WireRequest;
   remove?(account: WireAccount, externalId: string): WireRequest;
   comments?: CommentWire;
@@ -288,6 +302,10 @@ export interface PostWire {
    * TypeError when it names two, or `account` is another than the one in the address.
    */
   accountOf(r: WireRequest): string | null;
-  /** null: the answer is a success. Never throws. */
-  errorOf(r: WireResponse): WireError | null;
+  /**
+   * null: the answer is a success. Never throws. `sent`: the request it answers, handed in for `edit`,
+   * `remove`, `hide` and `fields.write`, which have no reader: there a 2xx that does not say what its
+   * page says is `unclear`, so that nothing counts as removed that may still stand there.
+   */
+  errorOf(r: WireResponse, sent?: WireRequest): WireError | null;
 }

@@ -53,17 +53,15 @@ export const linkedin: Sample = {
   errorOf,
   accountOf(r) {
     const { searchParams } = new URL(r.url);
-    const owner =
-      searchParams.get('author') ??
-      word(at(typeof r.body === 'string' ? JSON.parse(r.body) : null, 'author')) ??
-      word(
-        at(
-          typeof r.body === 'string' ? JSON.parse(r.body) : null,
-          'initializeUploadRequest',
-          'owner',
-        ),
-      );
-    return /^urn:li:organization:([0-9]+)$/.exec(owner ?? '')?.[1] ?? r.account ?? null;
+    const body = typeof r.body === 'string' ? JSON.parse(r.body) : null;
+    const owners = [
+      searchParams.get('author'),
+      word(at(body, 'author')),
+      word(at(body, 'initializeUploadRequest', 'owner')),
+    ].flatMap((owner) => /^urn:li:organization:([0-9]+)$/.exec(owner ?? '')?.[1] ?? []);
+    const named = new Set(r.account === undefined ? owners : [...owners, r.account]);
+    if (named.size > 1) throw new TypeError('the request names two accounts');
+    return [...named][0] ?? null;
   },
   prepare(t, done) {
     if (t.media.length === 0 || done.values.sent !== undefined) return null;

@@ -48,7 +48,7 @@ export interface PictureRules {
   ratioTo: number | null;
   /** Several pictures of one post must have the proportions of the first. */
   oneRatio: boolean;
-  /** The most characters of an alternative text. */
+  /** The most characters of an alternative text (UTF-16). */
   altMax: number | null;
   /** `address`: the network fetches it; `bytes`: we upload it. */
   by: 'address' | 'bytes';
@@ -77,7 +77,10 @@ export interface VideoRules {
   parts: PartRules | null;
   by: 'address' | 'bytes';
 }
-/** Something a network asks of a person for each post. Answers stand in `PostChannel.options`. */
+/**
+ * Something a network asks of a person for each post. Answers stand in `PostChannel.options`: for `date` as
+ * YYYY-MM-DD, for `address` as an absolute https address.
+ */
 export interface PostChoice {
   key: string;
   type: 'one' | 'text' | 'date' | 'address';
@@ -114,7 +117,7 @@ export interface ChannelRules {
   };
   title: { max: number; count: CountWay; required: boolean } | null;
   link: ByForm<LinkWay>;
-  /** The title of a link in a field of its own; null: the network takes none. `max` null: no number known. */
+  /** The title of a link in a field of its own; null: the network takes none. `max` in UTF-16; null: no number known. */
   linkTitle: { max: number | null; required: boolean } | null;
   pictures: PictureRules | null;
   video: VideoRules | null;

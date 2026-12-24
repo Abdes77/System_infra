@@ -215,7 +215,9 @@ export const facebook: Sample = {
   look: (t, done, step) =>
     isReel(t)
       ? get(`${G}/${done.draftId}?fields=status`, t.account.externalId)
-      : get(step ?? `${G}/${t.account.externalId}/feed?fields=id,message,created_time,application`),
+      : get(
+          `${G}/${t.account.externalId}/feed?fields=id,message,created_time,application${step === null ? '' : `&after=${encodeURIComponent(step)}`}`,
+        ),
   readLook(r, t, done) {
     const error = errorOf(r);
     if (error) return { ok: false, error };
@@ -247,10 +249,13 @@ export const facebook: Sample = {
           text,
           link: /https:\/\/\S+/.exec(text ?? '')?.[0] ?? null,
           at: word(at(one, 'created_time')),
-          ours: at(one, 'application', 'id') === 'our-app',
+          ours: t.appId === null ? null : at(one, 'application', 'id') === t.appId,
         },
       ];
     });
-    return value({ state: 'candidates', posts, next: word(at(body, 'paging', 'next')) });
+    // `paging.next` is a whole address with the token in it: only its cursor is taken.
+    const more = at(body, 'paging', 'next') !== undefined;
+    const next = more ? word(at(body, 'paging', 'cursors', 'after')) : null;
+    return value({ state: 'candidates', posts, next });
   },
 };
