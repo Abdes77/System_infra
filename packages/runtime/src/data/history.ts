@@ -6,6 +6,7 @@ import { infiniteQueryOptions } from '@tanstack/react-query';
 import { errorCodeOf, toDataError } from './errors.ts';
 import { historyKey } from './keys.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
+import { readAfterRefusal } from './timeline.ts';
 
 type HistoryRecords = Pick<RuntimeApi['records'], 'history'>;
 type HistoryOutput = Awaited<ReturnType<NonNullable<HistoryRecords['history']>>>;
@@ -34,15 +35,16 @@ export const historyOptions = (
   infiniteQueryOptions({
     queryKey: historyKey(tenantId, typeId, id),
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }): Promise<HistoryOutput> => {
-      if (!records.history) throw new Error('records.history is not in the client');
-      return records.history({
-        typeId,
-        id,
-        limit: HISTORY_PAGE,
-        ...(pageParam ? { cursor: pageParam } : {}),
-      });
-    },
+    queryFn: ({ pageParam, client, queryKey }): Promise<HistoryOutput> =>
+      readAfterRefusal({ client, queryKey }, async () => {
+        if (!records.history) throw new Error('records.history is not in the client');
+        return records.history({
+          typeId,
+          id,
+          limit: HISTORY_PAGE,
+          ...(pageParam ? { cursor: pageParam } : {}),
+        });
+      }),
     getNextPageParam: (last) => last.nextCursor,
   });
 

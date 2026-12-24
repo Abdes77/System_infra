@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:02:25Z",
   "runner": "01Mqro976GX6bw2K7HWqg7i7",
   "lean": true,
-  "current": {
-    "id": "TUI09S07",
-    "phase": "review",
-    "attempt": 1,
-    "base": "81b2236488ac2914b0cefbab4936e7d4583cbc43",
-    "issued": false,
-    "issued_at": "2026-12-24T17:50:33Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI09S01": {
       "status": "done",
@@ -61,8 +52,17 @@
       "rescued": true
     },
     "TUI09S07": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T23:51:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/specs/TUI09/ORDERS.md",
+        "autobuild/steps/tui09-checks.mjs",
+        "packages/runtime/src/data/history.ts"
+      ]
     },
     "TUI09S08": {
       "status": "todo",
@@ -163,12 +163,5 @@
   ],
   "watchdog": "trig_01HJH9MDiamHTFXoEdTGRYHh",
   "runner_started_at": "2026-12-23T21:02:29Z",
-  "last_failure": {
-    "id": "TUI09S06",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI09S06.md) says:\n# TUI09S06: History of a record in the browser: useRecordHistory\n\nThe hook is built and its own checks pass. The full verify is red for a reason that is not in this step's change, and the file to repair is frozen for this step (`packages/server/src`).\n\n## What blocks\n\n`Verify: exit 1 in 2687 s` (`.tmp/TUI09S06-verify.log`; `erp_test` rebuilt just before; no product file changed since it started). It failed at `pnpm test`: 1 file failed, 2248 passed; 8 tests failed, 90513 passed. All 8 are in `packages/server/test/assistant/screens.test.ts`, and they fail the same way when the file runs alone. It is not on the `KNOWN` list, so `verified TUI09S06` refuses it.\n\nCause: two pieces of work met in the merge of main `e7149a28e`.\n- Main brought `SCREEN_REFS` (`packages/server/src/assistant/screen-refs.ts`, TAS10S01, `4b73a218a`). It must classify every setting of the blocks a made screen may hold.\n- This branch had added three settings the table does not name: `list createLabel` (TUI09S03, `27d2a5050`), `detail showDelete` and `tabs[].feature` (both TUI09S04, `b24745b06`).\n\nThis step changes nothing in `packages/server`, `packages/config` or `packages/blocks/src/blocks`. The table is what d",
-    "log": null,
-    "at": "2026-12-24T13:54:48Z"
-  }
+  "reason": "orders between steps"
 }

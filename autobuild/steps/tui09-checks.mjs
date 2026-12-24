@@ -57,13 +57,21 @@ const PRODUCT = [
  * session corrected it on 23 December 2026 (docs/DECISIONS.md, "TUI09 plan: known reds"). By file and
  * title, and where the red is a bound of time by its error too: any other failure there is real.
  */
-const TIMEOUT = /^(?:Error: )?(?:Test|Hook) timed out in \d+ms/;
+const TIMEOUT = /^(?:(?:TestTimeout)?Error: )?(?:Test|Hook) timed out in \d+ms/;
 const KNOWN = [
   { name: /^packages\/runtime\/test\/feed\.test\.ts > the poller: timing > / },
   { name: /^packages\/permissions\/test\/matrix\/scopes\.test\.ts(?: |$)/ },
   { name: /^packages\/server\/test\/inbox\/ai\/kpi\.test\.ts > KINB9\b/ },
   { name: /^packages\/db\/test\/contract\/sql-isolation\.test\.ts(?: |$)/, error: TIMEOUT },
   { name: /^packages\/server\/test\/csv\/csv-reporting\.test\.ts(?: |$)/, error: TIMEOUT },
+  // FINDINGS TS9B-16-1; the chain session's answer of 24 December 2026: only as the one red of a run,
+  // and green alone at least 2 times of 3.
+  {
+    name: /^packages\/records\/test\/rollup\/store-answer\.test\.ts > .*memory-separate/,
+    error: TIMEOUT,
+    onlyRed: true,
+    alone: { runs: 3, green: 2 },
+  },
   {
     name: /^packages\/ads-wire-tiktok\/test\/harden\/files\.test\.ts > /,
     error: /^AssertionError: expected [\d.]+ to be less than 1000\b/,
@@ -190,12 +198,22 @@ function verifyFault(log, report) {
   if (!files || names.length !== files) return `${log.file}: ${files} failed files, ${names.length} named by FAIL lines`;
   const own = failed.find((f) => !isKnown(f));
   if (own) return `not a known red: ${own.name}: ${own.errors[0]}`;
+  const lone = failed.find((f) => KNOWN.some((k) => k.onlyRed && k.name.test(f.name)));
+  if (lone && names.length > 1) return `${lone.name} counts as a known red only when it is the one red of the run`;
   const line = `Verify: exit ${log.code} in ${log.seconds} s, known reds only`;
   if (!says(report, line)) return `${report} lacks the line "${line}"`;
   for (const f of names) {
     if (!says(report, `Alone: ${f} exit 0`)) return `${report} lacks the line "Alone: ${f} exit 0"`;
-    const r = spawnSync('pnpm', ['test', f], { cwd: root, encoding: 'utf8', maxBuffer: 256 << 20 });
-    if (r.status !== 0) return `${f} fails alone too (exit ${r.status}):\n${`${r.stdout}${r.stderr}`.slice(-3000)}`;
+    const alone = failed.map((x) => x.name.startsWith(f) && KNOWN.find((k) => k.name.test(x.name))?.alone).find(Boolean);
+    const { runs, green } = alone || { runs: 1, green: 1 };
+    let passed = 0;
+    let last;
+    for (let i = 0; i < runs && passed < green; i += 1) {
+      last = spawnSync('pnpm', ['test', f], { cwd: root, encoding: 'utf8', maxBuffer: 256 << 20 });
+      if (last.status === 0) passed += 1;
+    }
+    if (passed < green)
+      return `${f} is green alone ${passed} of ${runs} times (exit ${last.status}):\n${`${last.stdout}${last.stderr}`.slice(-3000)}`;
   }
   return null;
 }

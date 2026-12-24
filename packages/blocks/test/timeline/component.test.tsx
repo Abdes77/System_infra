@@ -213,6 +213,11 @@ describe('its states', () => {
       await show(rt);
       expect(root(h)?.textContent).toBe('This record does not exist or you may not see it.');
       rt[feed].loading = false;
+      // Another failure after it does not give the record back.
+      rt[feed].error = refusal('INTERNAL');
+      await show(rt);
+      expect(root(h)?.textContent).toBe('This record does not exist or you may not see it.');
+      rt[feed].error = null;
       await show(rt);
       expect(entryIds(h)).toEqual(['c1', 'version-2']);
     },

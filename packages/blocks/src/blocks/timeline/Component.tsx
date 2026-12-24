@@ -72,11 +72,14 @@ type Standing = 'ready' | 'loading' | 'failed' | 'gone';
 
 /**
  * How a feed stands. One that was refused stays so while it is read again (every 30 seconds, or by
- * "Try again"), so that its line neither flickers nor is read out again and again.
+ * "Try again"), so that its line neither flickers nor is read out again and again. One whose
+ * record may not be read stays so until a read succeeds: another failure after it does not give
+ * the record back.
  */
 function useStanding(error: BlockDataError | null, loading: boolean): Standing {
   const [last, setLast] = useState<'failed' | 'gone' | null>(null);
-  const refused = error ? (UNREADABLE.has(error.code) ? 'gone' : 'failed') : null;
+  const gone = error !== null && (UNREADABLE.has(error.code) || last === 'gone');
+  const refused = gone ? 'gone' : error ? 'failed' : null;
   const fault = refused ?? (loading ? last : null);
   if (fault !== last) setLast(fault);
   return fault ?? (loading ? 'loading' : 'ready');

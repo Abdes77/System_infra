@@ -60,6 +60,18 @@ describe('parseBody', () => {
     expect(mentionedIn('nobody')).toEqual([]);
   });
 
+  it('reads a hostile run of punctuation in one pass', () => {
+    // The longest body the server takes. Tried anew at each character, a run this long takes 50
+    // million steps; 20 such bodies then take about two seconds.
+    const run = ').'.repeat(4_990);
+    const start = performance.now();
+    for (let i = 0; i < 20; i += 1) {
+      expect(parseBody(`https://a${run}b`)).toEqual([link(`https://a${run}b`)]);
+      expect(parseBody(`https://a${run}`)).toEqual([link('https://a'), text(run)]);
+    }
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   it('loses nothing, and links nothing but https addresses, in 500 generated bodies', () => {
     const pieces = [
       `@[${SARA}]`,

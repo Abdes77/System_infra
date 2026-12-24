@@ -237,6 +237,29 @@ describe('useRecordHistory', () => {
     },
   );
 
+  it('keeps a refused record hidden when the next reads fail otherwise', async () => {
+    const { api, history } = withHistory();
+    mounted = await mountRuntime(api, <Probe />);
+    await flush();
+    expect(versions()).toEqual([3, 2, 1]);
+    history.mockRejectedValueOnce(new FakeApiError('FORBIDDEN'));
+    await tick(30_000);
+    expect(versions()).toEqual([]);
+    // The server is away for a moment: that does not say the record may be read again.
+    history.mockRejectedValueOnce(new FakeApiError('INTERNAL'));
+    const calls = history.mock.calls.length;
+    await act(async () => hist().refetch());
+    await flush();
+    expect(history).toHaveBeenCalledTimes(calls + 1);
+    expect(hist()).toMatchObject({ entries: [], hasMore: false });
+    expect(hist().error).toMatchObject({ code: 'FORBIDDEN' });
+
+    await act(async () => hist().refetch());
+    await flush();
+    expect(hist().error).toBeNull();
+    expect(versions()).toEqual([3, 2, 1]);
+  });
+
   it('shows nothing when a further page is refused because the record cannot be read', async () => {
     const { api, history } = withHistory(entries(30));
     mounted = await mountRuntime(api, <Probe />);

@@ -236,6 +236,31 @@ describe('useTimeline', () => {
     },
   );
 
+  it('keeps a refused record hidden when the next reads fail otherwise', async () => {
+    const { api, list } = withComments(entries(3));
+    mounted = await mountRuntime(api, <Probe />);
+    await flush();
+    expect(ids()).toHaveLength(3);
+    list.mockRejectedValueOnce(new FakeApiError('NOT_FOUND'));
+    await tick(30_000);
+    expect(ids()).toEqual([]);
+    // The server is away for a moment: that does not say the record may be read again.
+    list.mockRejectedValue(new FakeApiError('INTERNAL'));
+    const calls = list.mock.calls.length;
+    await tick(30_000);
+    await act(async () => tl().refetch());
+    await flush();
+    expect(list.mock.calls.length).toBeGreaterThan(calls + 1);
+    expect(tl()).toMatchObject({ entries: [], hasMore: false, status: 'error' });
+    expect(tl().error).toMatchObject({ code: 'NOT_FOUND' });
+
+    list.mockImplementation(async () => ({ entries: entries(2), nextCursor: null }));
+    await act(async () => tl().refetch());
+    await flush();
+    expect(tl().error).toBeNull();
+    expect(ids()).toHaveLength(2);
+  });
+
   it('shows nothing when a further page is refused because the record cannot be read', async () => {
     const { api, list } = withComments(entries(30));
     mounted = await mountRuntime(api, <Probe limit={10} />);

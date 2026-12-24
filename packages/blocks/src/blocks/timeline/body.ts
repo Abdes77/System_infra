@@ -10,8 +10,18 @@ export type BodyPart =
 const TOKEN =
   /@\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]|https:\/\/[^\s]+/gi;
 /** Punctuation that ends the sentence around an address, not the address. */
-const CLOSING = /[.,;:!?)]+$/;
+const CLOSING = '.,;:!?)';
 const SCHEME = 'https://';
+
+/**
+ * `found` without the punctuation at its end. Counted from the end: an expression tries each run of
+ * punctuation anew, which takes a tenth of a second for one hostile body of 10,000 characters, in every draw.
+ */
+function withoutClosing(found: string): string {
+  let end = found.length;
+  while (end > 0 && CLOSING.includes(found.charAt(end - 1))) end -= 1;
+  return found.slice(0, end);
+}
 
 /** The parts of `body` in order; put together again they are the body. */
 export function parseBody(body: string): BodyPart[] {
@@ -28,7 +38,7 @@ export function parseBody(body: string): BodyPart[] {
       done = match.index + found.length;
       continue;
     }
-    const href = found.replace(CLOSING, '');
+    const href = withoutClosing(found);
     // The scheme in small letters only, and with something behind it.
     if (!href.startsWith(SCHEME) || href.length === SCHEME.length) continue;
     textTo(match.index);
