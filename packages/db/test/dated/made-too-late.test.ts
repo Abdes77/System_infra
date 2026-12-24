@@ -33,4 +33,9 @@ describe('madeTooLate', () => {
     expect(madeTooLate([month], at('2026-12-31T23:59:00Z'), after)).toEqual([]);
     expect(madeTooLate([month], after, after)).toEqual([month]);
   });
+
+  it('throws without the time of the migrations', () => {
+    const now = at('2026-12-24T00:20:00Z');
+    expect(() => madeTooLate([], new Date(undefined as unknown as number), now)).toThrow(/no time/);
+  });
 });

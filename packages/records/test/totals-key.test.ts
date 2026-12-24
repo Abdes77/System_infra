@@ -90,6 +90,8 @@ const isVar = (field: string, name: string): NonNullable<TotalsQuery['filter']> 
 
 const BASE: TotalsQuery = { typeId: type.id, measures: [{ fn: 'count' }] };
 const byText: TotalsQuery = { ...BASE, groupBy: { field: f('text') } };
+const today: TotalsQuery = { ...BASE, filter: isVar(f('date'), 'today') };
+const inVars: TotalsQuery = { ...BASE, filter: isVar(f('text'), 'vars.name') };
 const inPage: TotalsQuery = { ...BASE, filter: isVar(f('text'), 'page.name') };
 
 /** Per member of the query: pairs of queries that differ only in it and total differently. */
@@ -146,6 +148,14 @@ const VARIANTS: Record<string, [TotalsQuery, TotalsQuery][]> = {
       { ...inPage, scope: { page: { name: 'one' } } },
       { ...inPage, scope: { page: { name: 'two' } } },
     ],
+    [
+      { ...inVars, scope: { vars: { name: 'one' } } },
+      { ...inVars, scope: { vars: { name: 'two' } } },
+    ],
+    [
+      { ...today, scope: { today: '2026-12-24' } },
+      { ...today, scope: { today: '2026-12-25' } },
+    ],
   ],
   exactCount: [[BASE, { ...BASE, exactCount: true }]],
   moneyCounts: [
@@ -157,12 +167,29 @@ const VARIANTS: Record<string, [TotalsQuery, TotalsQuery][]> = {
 };
 
 describe('the key of the totals memory', () => {
+  const source = readFileSync(new URL('../src/contract.ts', import.meta.url), 'utf8');
+  const membersOf = (name: string) => {
+    const body =
+      new RegExp(`export interface ${name} \\{\\n([\\s\\S]*?)\\n\\}`).exec(source)?.[1] ?? '';
+    return [...body.matchAll(/^ {2}(\w+)\??:/gm)].map((m) => String(m[1])).sort();
+  };
+
   it('has a variant for every member of TotalsQuery', () => {
-    const source = readFileSync(new URL('../src/contract.ts', import.meta.url), 'utf8');
-    const body = /export interface TotalsQuery \{\n([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
-    const members = [...body.matchAll(/^ {2}(\w+)\??:/gm)].map((m) => String(m[1]));
-    expect(members).toContain('thenBy');
-    expect(Object.keys(VARIANTS).sort()).toEqual(members.sort());
+    expect(membersOf('TotalsQuery')).toContain('thenBy');
+    expect(Object.keys(VARIANTS).sort()).toEqual(membersOf('TotalsQuery'));
+  });
+
+  it('has a variant for every member of the scope of a query', () => {
+    const picked = /export type QueryScope = Pick<Scope, ([^>]*)>/.exec(source)?.[1] ?? '';
+    const members = [...picked.matchAll(/'(\w+)'/g)].map((m) => String(m[1])).sort();
+    const varied = (VARIANTS.scope ?? []).flatMap(([q]) => Object.keys(q.scope ?? {})).sort();
+    expect(members).toContain('page');
+    expect(varied).toEqual(members);
+  });
+
+  it('knows the only option of a total: `fresh`, which never takes from the memory', () => {
+    // Another option that changes the answer belongs in the key, with a case here.
+    expect(membersOf('TotalsOptions')).toEqual(['fresh']);
   });
 
   it.each(Object.entries(VARIANTS))('differs with %s', async (_member, pairs) => {

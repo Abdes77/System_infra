@@ -335,20 +335,20 @@ export async function buildScratchTemplate() {
 }
 
 /**
- * Declares this run on the test databases until its end (`atEnd`) and, when no other run is there,
- * rebuilds the databases of the target if they have grown. A refusal or a failure is logged and
- * the run goes on with the databases as they are; `ensure.mjs` then makes one that is missing.
+ * Declares this run on the test databases until its end (`atEnd`), in every environment, and, when
+ * no other run is there, rebuilds the databases of the target if they have grown. A refusal or a
+ * failure of the rebuild is logged and the run goes on with the databases as they are;
+ * `ensure.mjs` then makes one that is missing. Without the lock there is no run.
  */
 async function claimTestDatabases(target, atEnd) {
-  try {
-    const { alone, end } = await useTestDatabases(() => rebuildGrown(target));
-    atEnd(end);
-    if (alone === 'rebuilt') console.log('global setup: the grown test databases were rebuilt');
-    if (alone === 'in use') {
-      console.warn('global setup: the test databases have grown but are in use: not rebuilt');
-    }
-  } catch (error) {
-    console.warn(`global setup: test databases not rebuilt: ${error?.message ?? error}`);
+  const { alone, failure, end } = await useTestDatabases((lock) => rebuildGrown(target, lock));
+  atEnd(end);
+  if (alone === 'rebuilt') console.log('global setup: the grown test databases were rebuilt');
+  if (alone === 'in use') {
+    console.warn('global setup: the test databases have grown but are in use: not rebuilt');
+  }
+  if (failure !== undefined) {
+    console.warn(`global setup: test databases not rebuilt: ${failure?.message ?? failure}`);
     run('node', ['tools/db/ensure.mjs']);
   }
 }

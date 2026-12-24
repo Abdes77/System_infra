@@ -22,10 +22,16 @@ const PURE = ['cva', 'createContext', 'React.createContext', 'Object.freeze', 'S
 
 /** The top-level statements of a module that may do something when it is imported. */
 function effects(source: string): string[] {
-  return source.split('\n').filter((line) => {
+  const lines = source.split('\n');
+  return lines.filter((line, i) => {
     if (line === '' || line === "'use client';") return false;
     if (!DECLARATION.test(line)) return true;
-    const value = /^(?:export )?const [^=]*(?:=>[^=]*)?= (.*)$/.exec(line)?.[1] ?? '';
+    // What a call on a finished list or object gives: `].map(…)`.
+    if (/^[})\]]+\s*\??\./.test(line)) return true;
+    // The formatter puts a long value on the next line.
+    const whole = line.endsWith('=') ? `${line} ${(lines[i + 1] ?? '').trim()}` : line;
+    const value = /^(?:export )?const [^=]*(?:=>[^=]*)?= (.*)$/.exec(whole)?.[1] ?? '';
+    if (/^[[{(].*[\])}]\??\./.test(value)) return true;
     const called = /^(?:new )?([\w.]+)(?:<.*>)?\(/.exec(value)?.[1];
     return called !== undefined && called !== 'async' && !PURE.includes(called);
   });
@@ -41,9 +47,13 @@ describe('@erp/ui on import', () => {
       'if (typeof window) start();',
       "const x = register('x');",
       'export const y: Y = new Registry<Y>();',
+      "const z = ['x'].map(register);",
     ]) {
       expect(effects(`${line}\n`), line).toEqual([line]);
     }
+    expect(effects("const x =\n  register('x');\n")).toEqual(['const x =']);
+    expect(effects("const x = [\n  'x',\n].map(register);\n")).toEqual(['].map(register);']);
+    expect(effects("const x =\n  'text';\n")).toEqual([]);
     expect(effects("import { a } from 'b';\nexport const A = () => a();\n")).toEqual([]);
   });
 

@@ -47,9 +47,11 @@ export function asPostgres(cmd, args) {
     : [cmd, args];
 }
 
-// Runs psql as the local superuser over the socket.
+// Runs psql as the local superuser over the socket. An array is run one after the other in one
+// session, each on its own; the first that fails ends it.
 export function psql(sql, { db = 'postgres' } = {}) {
-  const args = ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '-d', db, '-c', sql];
+  const commands = [sql].flat().flatMap((text) => ['-c', text]);
+  const args = ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '-d', db, ...commands];
   const [cmd, cmdArgs] = asPostgres('psql', args);
   const r = spawnSync(cmd, cmdArgs, { cwd: '/', encoding: 'utf8' });
   if (r.error || r.status !== 0) {

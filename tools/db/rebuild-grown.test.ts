@@ -3,26 +3,54 @@
 import { randomBytes } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { psql } from './lib.mjs';
-import { REBUILD_ABOVE_MB, rebuildGrown, useTestDatabases } from './rebuild-grown.mjs';
+import {
+  otherVitests,
+  proof,
+  REBUILD_ABOVE_MB,
+  rebuildGrown,
+  useTestDatabases,
+} from './rebuild-grown.mjs';
 
 const MB = 1024 * 1024;
 
-/** A stand-in for `psql`: answers the two questions and keeps every statement. */
-function server({ sizeMb = 1000, names = ['postgres', 'erp_test'], inUse = false } = {}) {
+/** The lock the caller holds; the server of the stand-in believes it. */
+const LOCK = { pid: 42, key: 4 };
+const PROOF = proof(LOCK);
+
+/** A stand-in for `psql`: answers the questions and keeps every statement that changes something. */
+function server({
+  sizeMb = 1000,
+  names = ['postgres', 'erp_test'],
+  inUse = false,
+  proven = true,
+  seen = ['7/0', '7/0'],
+  others = [] as number[],
+} = {}) {
   const sent: string[] = [];
-  const sql = (text: string) => {
-    if (text.includes('pg_database_size')) return String(sizeMb * MB);
-    if (text.startsWith('select datname')) return names.join('\n');
-    sent.push(text);
-    if (inUse && text.includes('rename')) {
-      throw new Error(
-        'psql failed: ERROR:  database "erp_test" is being accessed by other users\nDETAIL: …',
-      );
+  const sessions = [...seen];
+  const sql = (text: string | string[]) => {
+    if (Array.isArray(text)) {
+      expect(text[0]).toBe(PROOF);
+      if (!proven) throw new Error('psql failed: ERROR:  rebuild-grown: not a local socket');
+      sent.push(String(text.at(-1)));
+      if (inUse && text.at(-1)?.includes('rename')) {
+        throw new Error('psql failed: ERROR:  "erp_test" is being accessed by other users');
+      }
+      return '';
     }
-    return '';
+    if (text.includes('pg_database_size')) return String(sizeMb * MB);
+    if (text.includes('pg_stat_database')) return String(sessions.shift());
+    if (text.startsWith('select datname')) return names.join('\n');
+    throw new Error(`sent without the proof: ${text}`);
   };
   let ensured = 0;
-  const options = { env: {}, sql, ensure: () => (ensured += 1) };
+  const options = {
+    env: {},
+    sql,
+    ensure: () => (ensured += 1),
+    others: () => others,
+    wait: () => {},
+  };
   return { options, sent, ensured: () => ensured };
 }
 const grown = (name: string) => `${name}_grown_${process.pid}`;
@@ -30,14 +58,14 @@ const grown = (name: string) => `${name}_grown_${process.pid}`;
 describe('rebuildGrown', () => {
   it('leaves databases up to the limit alone', () => {
     const s = server({ sizeMb: REBUILD_ABOVE_MB });
-    expect(rebuildGrown('test', s.options)).toBe('small');
+    expect(rebuildGrown('test', LOCK, s.options)).toBe('small');
     expect(s.sent).toEqual([]);
     expect(s.ensured()).toBe(0);
   });
 
   it('moves a grown database away, drops it and has it made again', () => {
     const s = server();
-    expect(rebuildGrown('test', s.options)).toBe('rebuilt');
+    expect(rebuildGrown('test', LOCK, s.options)).toBe('rebuilt');
     expect(s.sent).toEqual([
       `alter database erp_test rename to ${grown('erp_test')}`,
       `drop database ${grown('erp_test')}`,
@@ -47,7 +75,7 @@ describe('rebuildGrown', () => {
 
   it('moves the databases of the split target together, in one statement string', () => {
     const s = server();
-    expect(rebuildGrown('split', s.options)).toBe('rebuilt');
+    expect(rebuildGrown('split', LOCK, s.options)).toBe('rebuilt');
     const names = ['erp_test_platform', 'erp_test_tenant', 'erp_test_tenant_b'];
     expect(s.sent[0]?.split(';\n')).toEqual(
       names.map((n) => `alter database ${n} rename to ${grown(n)}`),
@@ -57,11 +85,11 @@ describe('rebuildGrown', () => {
 
   it('changes nothing while a session is in the database, and never forces one out', () => {
     const s = server({ inUse: true });
-    expect(rebuildGrown('test', s.options)).toBe('in use');
+    expect(rebuildGrown('test', LOCK, s.options)).toBe('in use');
     expect(s.sent).toHaveLength(1);
     expect(s.ensured()).toBe(0);
     const ok = server();
-    rebuildGrown('split', ok.options);
+    rebuildGrown('split', LOCK, ok.options);
     expect(ok.sent.join('\n')).not.toMatch(/force|terminate/i);
   });
 
@@ -70,7 +98,7 @@ describe('rebuildGrown', () => {
       sizeMb: 1,
       names: ['erp_test', 'erp_test_grown_12', 'erp_dev_grown_12', 'erp_test_grown', 'erp_dev'],
     });
-    expect(rebuildGrown('test', s.options)).toBe('small');
+    expect(rebuildGrown('test', LOCK, s.options)).toBe('small');
     expect(s.sent).toEqual(['drop database if exists erp_test_grown_12']);
   });
 
@@ -79,23 +107,63 @@ describe('rebuildGrown', () => {
     ['another database', { CLIENT_TENANT_DATABASE_URL: 'postgres://u:p@localhost/erp_dev' }],
     ['psql pointed elsewhere', { PGHOST: 'db.example.com' }],
     ['production', { APP_ENV: 'production' }],
+    ['another port', { PGHOST: 'localhost', PGPORT: '6543' }],
+    ['another user', { PGUSER: 'somebody' }],
   ])('refuses %s before any statement', (_what, env) => {
     const s = server();
-    expect(() => rebuildGrown('test', { ...s.options, env })).toThrow(/refused/);
+    expect(() => rebuildGrown('test', LOCK, { ...s.options, env })).toThrow(/refused/);
+    expect(s.sent).toEqual([]);
+  });
+
+  it('changes nothing on a server that is not the local one with the lock', () => {
+    const s = server({ proven: false });
+    expect(() => rebuildGrown('test', LOCK, s.options)).toThrow(/not a local socket/);
+    expect(s.sent).toEqual([]);
+    expect(() => rebuildGrown('test', undefined as never, s.options)).toThrow(/hold the lock/);
+  });
+
+  it.each([
+    ['another vitest runs on the machine', { others: [77] }],
+    ['a session is there', { seen: ['7/1'] }],
+    ['a session came and went while it watched', { seen: ['7/0', '8/0'] }],
+  ])('changes nothing when %s', (_what, given) => {
+    const s = server(given);
+    expect(rebuildGrown('test', LOCK, s.options)).toBe('in use');
     expect(s.sent).toEqual([]);
   });
 
   it('knows the test targets only', () => {
     const s = server();
-    expect(() => rebuildGrown('dev' as 'test', s.options)).toThrow(/no test target/);
+    expect(() => rebuildGrown('dev' as 'test', LOCK, s.options)).toThrow(/no test target/);
     expect(s.sent).toEqual([]);
+  });
+});
+
+describe('otherVitests', () => {
+  const p = (pid: number, parent: number, ...args: string[]) => ({ pid, parent, args });
+  const node = '/usr/bin/node';
+  it('are those of another run: not this one, what started it nor what it started', () => {
+    const list = [
+      p(1, 0, 'init'),
+      p(10, 1, 'node', 'pnpm', 'exec', 'vitest', 'run'),
+      p(11, 10, node, 'node_modules/vitest/vitest.mjs', 'run'),
+      p(12, 11, node, 'node_modules/vitest/dist/workers/forks.js'),
+      p(20, 1, 'node', '/other/node_modules/vitest/vitest.mjs', 'run'),
+      p(21, 1, 'vim', 'vitest.config.ts'),
+      p(22, 1, node, 'server.js'),
+    ];
+    expect(otherVitests(list, 11)).toEqual([20]);
+    expect(otherVitests([], 11)).toEqual([]);
   });
 });
 
 describe('on a server', () => {
   // The statements of the target `test`, on a database of this file's own.
   const mine = `erp_rbt_${randomBytes(4).toString('hex')}`;
-  const sql = (text: string) => psql(text.replaceAll('erp_test', mine));
+  const sql = (text: string | string[]) =>
+    psql([text].flat().map((part) => part.replaceAll('erp_test', mine)));
+  // A lock of this file's own: the run it is part of holds the real one.
+  const ownKey = () => 1000 + randomBytes(3).readUIntBE(0, 3);
   const make = () => psql(`create database ${mine} owner erp_migrator`);
   const databases = () =>
     psql(`select datname from pg_database where datname like '${mine}%' order by 1`)
@@ -108,25 +176,74 @@ describe('on a server', () => {
   it('empties a grown database, and leaves one with a session in it', async () => {
     make();
     psql('create table public.left_over (n int)', { db: mine });
-    const options = { aboveMb: 0, env: {}, sql, ensure: make };
+    const options = {
+      aboveMb: 0,
+      env: {},
+      sql,
+      ensure: make,
+      others: () => [],
+      wait: () => {},
+    };
     const { default: postgres } = await import('postgres');
     const session = postgres(`postgres://erp_migrator:erp_migrator_local@localhost:5432/${mine}`, {
       max: 1,
     });
+    const claim = async (more: object = {}) => {
+      const run = await useTestDatabases(
+        (lock) => rebuildGrown('test', lock, { ...options, ...more }),
+        { key: ownKey() },
+      );
+      await run.end();
+      return run;
+    };
     await session`select 1`;
-    expect(rebuildGrown('test', options)).toBe('in use');
+    expect((await claim()).alone).toBe('in use');
+    // Seen by the rename alone, when the statistics do not show it.
+    const blind = (text: string | string[]) =>
+      String(text).includes('pg_stat_database') ? '0/0' : sql(text);
+    expect((await claim({ sql: blind })).alone).toBe('in use');
     await session.end();
     expect(databases()).toEqual([mine]);
     expect(psql(`select to_regclass('public.left_over')`, { db: mine })).toBe('left_over');
 
-    expect(rebuildGrown('test', options)).toBe('rebuilt');
+    const rebuilt = await claim();
+    expect([rebuilt.failure, rebuilt.alone]).toEqual([undefined, 'rebuilt']);
     expect(databases()).toEqual([mine]);
     expect(psql(`select to_regclass('public.left_over')`, { db: mine })).toBe('');
   }, 30_000);
 
+  it('the proof holds for the backend with the lock alone, and for no other', async () => {
+    const key = ownKey();
+    let own = 0;
+    const run = await useTestDatabases(
+      ({ pid }) => {
+        own = pid;
+        psql([proof({ pid, key }), 'select 1']);
+        expect(() => psql([proof({ pid: pid + 1, key }), 'select 1'])).toThrow(/does not hold/);
+        expect(() => psql([proof({ pid, key: key + 1 }), 'select 1'])).toThrow(/does not hold/);
+      },
+      { key },
+    );
+    expect(run.failure).toBeUndefined();
+    // Shared now: no longer enough.
+    expect(() => psql([proof({ pid: own, key }), 'select 1'])).toThrow(/does not hold/);
+    await run.end();
+  });
+
+  it('keeps the lock of a run whose rebuild was refused, in any environment', async () => {
+    const key = ownKey();
+    const first = await useTestDatabases(
+      (lock) => rebuildGrown('test', lock, { env: { NODE_ENV: 'production' }, sql }),
+      { key },
+    );
+    expect(String(first.failure)).toMatch(/refused/);
+    const second = await useTestDatabases(() => 'alone', { key });
+    expect(second.alone).toBeUndefined();
+    await Promise.all([first.end(), second.end()]);
+  });
+
   it('runs the work alone only while no other run holds the databases', async () => {
-    // A key of this file's own: the run it is part of holds the real one.
-    const key = 1000 + randomBytes(3).readUIntBE(0, 3);
+    const key = ownKey();
     let worked = 0;
     const work = () => {
       worked += 1;
