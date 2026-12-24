@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T10:52:52.297Z",
+   "beat": "2026-12-24T10:53:25.434Z",
    "slots": 14,
-   "read": 319
+   "read": 320
   }
  },
  "homes": {
@@ -3261,6 +3261,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 10:58 UTC, PART 54, the id of point (2) of order 318: need A12-54-3, to the restore (T12E, T12I, chain A; keeper's order 313): After a swap no record of the tenant has a version a client could have seen before the swap: every record the swap replaces gets a version above the greatest it had live, as the swap already does for the configuration. Otherwise a phone or an open form that holds version N meets version N again with other content, and its save passes the check; that concerns every restored record, not only an erased one. Read in the code, not reproduced: chain C's test shows whether it is so. Until it is in main, part 54's eraser alone raises the versions of the records it empties inside a swap by 1,048,576; other restored records stay as they are today. Pull request 203 holds this at head 8c0bcd21."
+  },
+  {
+   "n": 320,
+   "at": "2026-12-24T10:53:25.434Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 11:00 UTC, LANE: while 163 prepares (order 308), chain D's documents-only pull request 190 (design of part 50) is pushed at 64089f95 on main 42dad6d6 and in GitHub's checks; it lands when green if nothing else has landed first; if 202 or 184 is green earlier it goes first and 190 merges main again. Said here so nobody is surprised."
   }
  ],
  "parts": {
