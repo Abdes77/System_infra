@@ -2,6 +2,16 @@
 
 **Waits for: TIMPKS11 and TIMPRS09 (both packages accepted, with their sections in the shared documents), merged into this branch by the orchestrator, or both tracks in `main` and `main` merged here.** Both are in the tree with `main` 6c663980e (merge 8b7a7dfc7). If `docs/ARCHITECTURE.md` has no sections of tracks TIMPK and TIMPR: `STATUS: BLOCKED`. Never merge.
 
+## Second run (orchestrator, 24 December 2026)
+
+This step has run once and ended `BLOCKED`; its documents and readings are in the tree. Since then `main` 6eb2b25d1 and track TIMPA's cd799445b (merge 6e72f1190: its money rules in `packages/intake`) were merged. Both blockers are gone: `report.mjs` exits 0 by the keeper's repair in `main`, and the three reports of `main` were restored and are in the tree. So now:
+
+- Do **not** run `accept:run --only kpi:k1:selftest`; `main`'s reading of it stands. Do not run points 2 and 3 with `--step TIMPPS10` again: `docs/KPI_LOG.md` has the TIMPPS10 rows. Run `pnpm exec tsx tools/kpi/crm-exports.ts --print --gate` once, to show that KIMP1a holds with TIMPA's rules.
+- Correct our own section of `docs/BUILD_REPORT.md` (it must stay the last one): the row of TIMPPS10, the self-test's rows, the paragraph "Deleted files", the merges, and whether K6's reading is from before the last merges. Check every other sentence of our sections in the four documents against the merged tree (for example whether any package imports `@erp/intake` now, because TIMPA's server code came in). Add to `docs/DECISIONS.md`, in our section, one line that names both merged commits (6eb2b25d1 and cd799445b) and why.
+- TIMPA's rules: a money column can now be `column_unmatched` for its header alone (currency in doubt, or a scale such as thousands); a header over 10,000 signs gives no field; a plan may hold a `fixed` currency that is not the workspace's, which must be shown to the person. Say in our section and in the report what that means for the six profiles with money columns: `planFromProfile` fills those columns itself; look in its code and try, on a small invented table, what happens to a money column the profile does not know and to one whose header carries a currency.
+- Write the report new, for the whole step, with `STATUS: DONE` when everything below holds. Say in it: every path of the `protect` lists of all 17 steps exists (0 closed steps were unprotected), and that the check of removed lines now compares with `main` itself, because the merges had moved its base.
+- The runs of the first time (full verify exit 0, self-test directly exit 0 twice) belong in the report as history; the full `pnpm verify` must run again on this tree.
+
 ## Outcome
 
 The finished track is measured once more, the readings are written down, and the shared documents say what was built, from the code as it is. Nothing is repaired here: a failure is reported. (Q40.46, and all of Q40.40 to Q40.45)
@@ -26,7 +36,7 @@ The finished track is measured once more, the readings are written down, and the
 ## Interfaces
 
 **The run, in this order** (each command and its result in the report; our tests run in the full verify at the end and once in the gate, not a third time):
-1. `pnpm accept:run --only check:selftest --strict`; `pnpm accept:run --only kpi:k1:selftest --strict` (about 6 minutes: `main` holds an outdated red reading of it, which makes `report.mjs` fail; on this tree the command passed on 24 December. If it is red here, that is a finding: write it down as red, change nothing, `STATUS: BLOCKED`); `node tools/checks/frozen.mjs --reviewed`; `node tools/checks/e2e-gate.mjs --reviewed`.
+1. `pnpm accept:run --only check:selftest --strict`; `node tools/checks/frozen.mjs --reviewed`; `node tools/checks/e2e-gate.mjs --reviewed`.
 2. `pnpm exec tsx tools/kpi/crm-exports.ts --step TIMPPS10 --gate` (once; on a retry only if `docs/KPI_LOG.md` has no TIMPPS10 row of KIMP1a yet).
 3. K6: note the reading in `autobuild/kpi.json` before the run (at the track's start: shell 319.67 kB), then once `K6_STEP=TIMPPS10 pnpm kpi:k6 --gate` (about 5 minutes, in the background; same rule for a retry). Nothing of this track is in the shell; a difference comes from merged tracks: say so with the import search that shows it.
 4. The documents, then your report but for `Verify: exit 0`.

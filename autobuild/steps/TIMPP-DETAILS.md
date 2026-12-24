@@ -210,3 +210,9 @@ Merge 6dbd4b537: TIMPR 08b481945 (all its steps and the repairs after its review
 ## The merge of main, 24 December 2026 (orchestrator)
 
 Merge 8b7a7dfc7: `main` 6c663980e, which holds TIMPK and TIMPR. Every shared file is main's text plus our own added lines (`git diff origin/main` shows only this track's files). 3,757 tests of the packages and seeds pass and KIMP1a stays at 100 %. The local `erp_test` was rebuilt with main's migrations.
+
+## The merges of 24 December 2026, morning (orchestrator)
+
+`main` 6eb2b25d1 and, on the word of the chain session, TIMPA cd799445b (merge 6e72f1190). 7,017 tests of the packages of intake, the seeds, the KPI command, the feature list, the AI tasks and TIMPA's server tests pass; typecheck, lint, check and `report.mjs` exit 0; KIMP1a stays at 100 % for all fourteen exports. The local `erp_test` is now rebuilt by the test run itself. `main`'s lint refuses a promise nobody waits for, in all code. Known red by chance, not ours: `packages/server/test/sso/entry.test.ts`, 'the code is mailed only once the answer has been sent' (repair in pull request 188): run the file alone and note both readings.
+
+**For the reviewer of TIMPPS10 (the word of the chain session):** run the tests yourself, try to break them, follow each changed function to all its callers, and list in your report what you ran and what you read.
