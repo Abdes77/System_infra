@@ -6200,7 +6200,7 @@ recorded run here, and none on `main` either.
 
 ## Final build, track TIMPP
 
-Track TIMPP added profiles of known exports: the format, `matchProfile` and `planFromProfile` in `@erp/intake`, and in `templates/crm/intake/` the bindings of the CRM template's fields, eight profiles (HubSpot, Pipedrive, Salesforce, Zoho CRM, Jobber, Google Contacts, Outlook contacts, vCard), fourteen invented exports with their expected rows, and the run that measures them. Nothing changes for people using the app: no app or server package imports it, and there is no screen, procedure, feature key, variable, migration or start-up check. `docs/ARCHITECTURE.md` section 29 describes it.
+Track TIMPP added profiles of known exports: the format, `matchProfile` and `planFromProfile` in `@erp/intake`, and in `templates/crm/intake/` the bindings of the CRM template's fields, eight profiles (HubSpot, Pipedrive, Salesforce, Zoho CRM, Jobber, Google Contacts, Outlook contacts, vCard), fourteen invented exports with their expected rows, and the run that measures them. Nothing changes for people using the app: no app imports the package, the server imports it only for track TIMPA's mapping with a model and calls none of this track's three functions, and there is no screen, procedure, feature key, variable, migration or start-up check. `docs/ARCHITECTURE.md` section 29 describes it.
 
 | Step | Title | Status |
 | --- | --- | --- |
@@ -6220,18 +6220,21 @@ Track TIMPP added profiles of known exports: the format, `matchProfile` and `pla
 | TIMPPS08b | KIMP1a: all fourteen exports, every file read | done |
 | TIMPPS09a | Vendor facts: what is missing or wrong in the profiles | done |
 | TIMPPS09b | Hostile input | done |
-| TIMPPS10 | Acceptance run and documents | **blocked**: see the first command and the note on deleted files below |
+| TIMPPS10 | Acceptance run and documents | second run: run and documents complete, but **blocked** on one check of the step, which counts the track session's merge repair c1c5c97ca (two root files) as a change of the track (the first run ended blocked on K1's self-test and three missing reports of `main`, both settled since) |
 
 | Command (TIMPPS10, 24 December 2026) | Result |
 | --- | --- |
-| `pnpm accept:run --only check:selftest --strict` | exit 0, 191 fixtures of 37 checks |
-| `pnpm accept:run --only kpi:k1:selftest --strict` | **red**: stopped at the suite's limit of 300 s (`tools/accept/suites.json`) |
-| `pnpm kpi:k1:selftest`, run directly afterwards to tell slow from wrong | exit 0 after 377 s: green without a fault, red for each of the four and for a job without a case |
-| `node tools/checks/frozen.mjs --reviewed` | exit 0, 53 frozen files match the manifest and are reviewed |
-| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
-| `pnpm exec tsx tools/kpi/crm-exports.ts --step TIMPPS10 --gate` | exit 0 |
-| `K6_STEP=TIMPPS10 pnpm kpi:k6 --gate` | exit 0 |
-| `pnpm verify` | run as the last action of TIMPPS10, after this section was written; its result is in `autobuild/reports/TIMPPS10.md` |
+| `pnpm accept:run --only check:selftest --strict` (second run, merged tree) | exit 0, 201 fixtures of 38 checks |
+| `node tools/checks/frozen.mjs --reviewed` (second run) | exit 0, 53 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` (second run) | exit 0, 0 recorded exceptions are reviewed |
+| `pnpm exec tsx tools/kpi/crm-exports.ts --step TIMPPS10 --gate` (first run) | exit 0 |
+| `pnpm exec tsx tools/kpi/crm-exports.ts --print --gate` (second run, merged tree with TIMPA's money rules; writes nothing) | exit 0, every system as below |
+| `K6_STEP=TIMPPS10 pnpm kpi:k6 --gate` (first run, before the last merges) | exit 0 |
+| `pnpm accept:run --only kpi:k1:selftest --strict` (first run) | red: stopped at the suite's limit of 300 s; run directly afterwards it exited 0 after 377 s |
+| K1's self-test in the second run | not run again; `docs/acceptance/suites.json` holds `main`'s reading of 23 December 2026, which is red and is `main`'s own |
+| `pnpm verify` | exit 0 in 1736.8 s in the first run, before the last merges; run again as the last action on the merged tree, after this section was written: the result is in `autobuild/reports/TIMPPS10.md` |
+
+Merged into the branch: `main` 6c663980e with both import packages (8b7a7dfc7); then, after the first run, `main` 6eb2b25d1 (176f8241d) and track TIMPA's cd799445b with its money rules in `packages/intake` (6e72f1190).
 
 | System (KIMP1a) | Tables recognised (target 100 %, 0 wrong) | Rows (100 %) | Columns (at least 95 %) | Beside the figure: limit rows | Rows the store would refuse |
 | --- | --- | --- | --- | --- | --- |
@@ -6246,10 +6249,10 @@ Track TIMPP added profiles of known exports: the format, `matchProfile` and `pla
 
 All eight targets are met, every file is read, and every export has a profile.
 
-Bundle (K6): navigation p95 63.5 ms, shell 321.49 kB gzip, within the gate (150 ms, 350 kB). The shell was 319.67 kB at the track's start and 319.91 kB in the reading before this run, so it is **larger than at the start**. None of it is this track's: `git grep` finds no import of `@erp/intake` or of `templates/crm/intake` in `apps/` or in the `src` of any package, and the track's difference from `main` holds no file of `apps/` or of a package other than `packages/intake`. The growth comes with merged tracks.
+Bundle (K6): navigation p95 63.5 ms, shell 321.49 kB gzip, within the gate (150 ms, 350 kB). This reading is from before the last two merges; `autobuild/kpi.json` now holds the later one that came with `main` (102.9 ms, 331.26 kB), within the gate too. The shell was 319.67 kB at the track's start, so it is **larger than at the start**. None of it is this track's: no file of `apps/` imports `@erp/intake` or `templates/crm/intake`, the only package that imports `@erp/intake` is the server, which is no part of the shell, and this track changed no file of `apps/` or of a package other than `packages/intake`. The growth comes with merged tracks.
 
-K1 to K5 and K7: not run: no tenant table, procedure, migration or online step. (The command above is K1's selftest, asked for because `main` held a red reading of it.)
+K1 to K5 and K7: not run: no tenant table, procedure, migration or online step. (K1's self-test in the first run was asked for because `main` held a red reading of it.)
 
-Deleted files: the merge 8b7a7dfc7 of this branch left out three files that `main` 6c663980e holds (`autobuild/reports/K1-policy-cases.md`, `T15P-merge.review.md`, `T15P-startup.review.md`). Merged as it is, this branch would delete them from `main`. This step may not write them; the chain session restores them before the pull request.
+Deleted files: none. The merge 8b7a7dfc7 had left out three reports that `main` holds; they were restored (c3da91650) before the second run.
 
-Not verified: no real export file of any system was read. The fixtures come from the vendor notes and from memory. From memory among others: the headers of Pipedrive's activities and notes and the columns its people and organizations are recognised by; HubSpot's lead status, last contacted, currency and most task, ticket and association headers; many of the private and bookkeeping columns of every profile; the Swedish `Sant` and `Falskt` of Outlook. `templates/crm/intake/README.md` marks each. A Swedish HubSpot export is recognised for contacts alone. No server applies a plan from a profile, and no person has judged the mapping on a screen.
+Not verified: no real export file of any system was read. The fixtures come from the vendor notes and from memory. From memory among others: the headers of Pipedrive's activities and notes and the columns its people and organizations are recognised by; HubSpot's lead status, last contacted, currency and most task, ticket and association headers; many of the private and bookkeeping columns of every profile; the Swedish `Sant` and `Falskt` of Outlook. `templates/crm/intake/README.md` marks each. A Swedish HubSpot export is recognised for contacts alone. No server applies a plan from a profile, no person has judged the mapping on a screen, and a plan from a profile has not been handed to the mapping with a model.

@@ -9756,6 +9756,7 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TIMPPS10, default of the spec, built (TIMPPS02a): a profile is chosen only when it is the single best match; otherwise the rules (and later the AI) propose, as for an unknown file.
 - TIMPPS10, default of the spec, built (TIMPPS02b): a column the profile does not know is kept (as a new field, if the customer allows new fields), not dropped: nothing is lost silently.
 - TIMPPS10, chosen: no server code holds a `// TIMPP` line, so who calls `matchProfile` and `planFromProfile`, and how the server gets `templates/crm/intake/` at run time, is left to the chain session to assign.
+- TIMPPS10, chosen (orchestrator, before the second run): `main` 6eb2b25d1 (its repair of `report.mjs`; the three reports of `main` are back) and track TIMPA's cd799445b (its money rules in `packages/intake`, which the profiles' planner calls for unknown columns) were merged into this branch, so the step is judged on the tree the pull request will meet.
 
 ## Final build, track TIMPA
 
