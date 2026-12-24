@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T01:24:33Z",
   "runner": "01LiNex3DME8oTmo8Gae2jZf",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADF2S02b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "8020f8f500ac37ef69de3aed9ab72ac830a83130",
+    "issued": false,
+    "issued_at": "2026-12-23T04:24:21Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADF2S01a": {
       "status": "done",
@@ -40,7 +49,7 @@
     },
     "TADF2S02b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADF2S03a": {
       "status": "todo",
