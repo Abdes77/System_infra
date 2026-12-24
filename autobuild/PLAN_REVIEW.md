@@ -97,6 +97,9 @@ When it goes on, on top of the lists above:
 2. Points 1 to 5 of "The merge" with `main`, the run's own files included. Repairs by a builder, the merge reviewed by an agent that did not see the work.
 3. Write `- T15N merge: main <commit>` into the T15N section; `node autobuild/steps/t15n-checks.mjs ready` passes; commit; `resume`; `next`.
 
+**Parked again on 24 December 2026** at 4 of 13 steps (T15NS03a closed), at the chain session's request. T15K is **not** merged from its branch: T15NS05a waits until T15K is in `main`, then "The merge, for both holds" with `main` only.
+The run is paused in `state.json`; the hourly check-in is off. A merge of T15K's branch head was begun and dropped; nothing of it is in this branch.
+
 ## A wrong migration found by the review
 
 The gate commits the build before the review starts, so `undo1545` is closed by then and `docs/HOWTO.md` forbids editing an applied migration. The reviewer of T15NS01 changes nothing there and writes
