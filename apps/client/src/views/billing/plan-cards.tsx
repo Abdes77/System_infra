@@ -1,0 +1,124 @@
+// The plans of `/billing` as radio cards (TUI08, QU08.9, board 28): name, description in the
+// user's language, price per seat as the server sends it, seat range. A plan without a price and a
+// present plan that is not public cannot be chosen and say why. No amount is worked out here.
+import { formatMoney } from '@erp/blocks';
+import { useTranslation } from '@erp/i18n';
+import { cn } from '@erp/ui';
+import type { api } from '../../api';
+
+export type Plans = Awaited<ReturnType<typeof api.billing.plans>>;
+type Plan = Plans['plans'][number];
+
+/** The name of a plan; its key when it is not in the public list. */
+export const planNameOf = (plans: Plans, key: string): string =>
+  plans.plans.find((plan) => plan.key === key)?.name || key;
+
+export const mayChoose = (plans: Plans, key: string): boolean =>
+  plans.plans.some((plan) => plan.key === key && plan.price !== null);
+
+function Card({
+  plan,
+  planKey,
+  current,
+  checked,
+  onChoose,
+}: {
+  /** `undefined`: the workspace's plan, which is not in the public list. */
+  plan: Plan | undefined;
+  planKey: string;
+  current: boolean;
+  checked: boolean;
+  onChoose: () => void;
+}) {
+  const { t, i18n } = useTranslation('billing');
+  const id = `billing-plan-${planKey}`;
+  const price = plan?.price;
+  const description = plan
+    ? (plan.description[i18n.language] ?? plan.description.en ?? '')
+    : undefined;
+  return (
+    <label
+      htmlFor={id}
+      data-plan={planKey}
+      className={cn(
+        'flex min-h-11 min-w-0 flex-[1_1_220px] items-start gap-2.5 rounded-xl bg-card p-3.5 text-card-foreground has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50',
+        checked ? 'border-2 border-primary' : 'm-px border border-border',
+        price ? 'cursor-pointer' : '',
+      )}
+    >
+      <input
+        id={id}
+        type="radio"
+        name="billing-plan"
+        className="mt-0.5 size-4 shrink-0 accent-primary"
+        checked={checked}
+        disabled={!price}
+        aria-labelledby={`${id}-name`}
+        aria-describedby={`${id}-detail`}
+        onChange={onChoose}
+      />
+      <span className="flex min-w-0 flex-col gap-0.5 break-words">
+        <span id={`${id}-name`} className="text-[15px] font-bold">
+          {plan?.name || planKey}
+        </span>
+        <span id={`${id}-detail`} className="flex flex-col gap-0.5 text-[13px] leading-snug">
+          {current ? <span className="font-semibold">{t('change.yourPlan')}</span> : null}
+          {description ? <span className="text-muted-foreground">{description}</span> : null}
+          {price ? (
+            <span data-slot="plan-price">
+              {t(price.interval === 'year' ? 'change.perYear' : 'change.perMonth', {
+                price: formatMoney(
+                  { amount: price.unitAmount, currency: price.currency.toUpperCase() },
+                  i18n.language,
+                ),
+              })}
+            </span>
+          ) : (
+            <span className="text-muted-foreground">
+              {t(plan ? 'change.noPrice' : 'change.notAnew')}
+            </span>
+          )}
+          {plan ? (
+            <span className="text-muted-foreground">
+              {plan.seatMax === null
+                ? t('change.seatsFrom', { min: plan.seatMin })
+                : t('change.seatRange', { min: plan.seatMin, max: plan.seatMax })}
+            </span>
+          ) : null}
+        </span>
+      </span>
+    </label>
+  );
+}
+
+export function PlanCards({
+  plans,
+  chosen,
+  onChoose,
+}: {
+  plans: Plans;
+  chosen: string | undefined;
+  onChoose: (planKey: string) => void;
+}) {
+  const { t } = useTranslation('billing');
+  const own = plans.current.planKey;
+  const listed = plans.plans.some((plan) => plan.key === own);
+  return (
+    <fieldset className="m-0 flex min-w-0 flex-wrap gap-3 border-0 p-0">
+      <legend className="mb-2 p-0 text-sm font-medium">{t('change.plans')}</legend>
+      {listed ? null : (
+        <Card plan={undefined} planKey={own} current checked={false} onChoose={() => {}} />
+      )}
+      {plans.plans.map((plan) => (
+        <Card
+          key={plan.key}
+          plan={plan}
+          planKey={plan.key}
+          current={plan.key === own}
+          checked={plan.key === chosen}
+          onChoose={() => onChoose(plan.key)}
+        />
+      ))}
+    </fieldset>
+  );
+}

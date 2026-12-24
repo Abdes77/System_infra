@@ -1,8 +1,9 @@
 // `/billing`: the plan by its name, the state of the subscription and the trial (TUI08, QU08.9 and
 // QU08.10). While the workspace is locked it is the only page that opens (the router redirects
 // every other route here). The billing user gets the payment page of the payment service and,
-// where there is no payment yet, "Add payment"; everyone else is told whom to ask. No card is
-// asked for here: paying happens at an address the server answers with.
+// where there is no payment yet, "Add payment"; with `billing.self_service` the choice of plan and
+// seats (`change-plan.tsx`). Everyone else is told whom to ask. No card is asked for here: paying
+// happens at an address the server answers with.
 import { useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, Button, Input, Label } from '@erp/ui';
 import { QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
@@ -12,6 +13,7 @@ import { cachedMe } from '../../page-data';
 import { PLAN_ENTRIES } from '../plan-pages/entries';
 import { PlanPage } from '../plan-pages/parts';
 import { billingStatusQuery } from './billing';
+import { billingPlansQuery, ChangePlan } from './change-plan';
 import { CHECK_AFTER_MS, forgetTerms, keepTerms, readTerms, type Terms } from './kept';
 import { type BillingProblem, billingProblem } from './problems';
 import { TrialLines, trialOf } from './trial';
@@ -48,6 +50,7 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
   const addButton = useRef<HTMLButtonElement>(null);
   const portalButton = useRef<HTMLButtonElement>(null);
   const checkButton = useRef<HTMLButtonElement>(null);
+  const planHeading = useRef<HTMLHeadingElement>(null);
   // Where the focus goes once the control it goes to is on the page and enabled.
   const focusNext = useRef<FocusTarget>(undefined);
   useEffect(() => {
@@ -58,11 +61,20 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
       portal: portalButton,
       check: checkButton,
     };
-    const target = targets[focusNext.current].current;
-    if (!target || target.disabled) return;
+    // With the plan cards on the page there is no "Add payment": its place is their heading.
+    const target =
+      targets[focusNext.current].current ??
+      (focusNext.current === 'add' ? planHeading.current : null);
+    if (!target || ('disabled' in target && target.disabled)) return;
     focusNext.current = undefined;
     target.focus();
   });
+
+  // The plans are asked for only with the feature; what they say about a subscription decides.
+  const selfService = me?.features?.includes('billing.self_service') === true;
+  const plans = useQuery({ ...billingPlansQuery(), enabled: selfService });
+  const subscribed = selfService && typeof plans.data?.current.seats === 'number';
+  const plansFailed = !plans.data && (plans.isError || plans.errorUpdateCount > 0);
 
   // One checkout at a time: set in the same moment as the call, before the page is drawn again.
   const sending = useRef(false);
@@ -85,6 +97,13 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
   const signature = signatureOf(status);
   const trial = trialOf(status);
   const refusedWait = waiting?.signature === signature;
+  // The status moved: what the plans said about the subscription may have moved with it.
+  const seen = useRef(signature);
+  useEffect(() => {
+    if (seen.current === signature) return;
+    seen.current = signature;
+    void queryClient.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
+  }, [signature]);
 
   // Back from the payment page (`?checkout=done`). The payment has arrived when the trial no
   // longer waits for one and, where this tab kept how things stood, the status has moved. Until
@@ -113,18 +132,23 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
   /** The way back still holds the page: nothing to pay is offered. */
   const held = checkoutDone && !over && !unheard;
 
+  // "Add payment" and "Continue to payment" of the plan cards are this one call.
   const checkout = useMutation({
-    mutationFn: (count: number) => api.billing.checkout({ planKey: status.plan.key, seats: count }),
-    onError: (error, count) => {
+    mutationFn: (asked: { planKey: string; seats: number }) => api.billing.checkout(asked),
+    onError: (error, asked) => {
       sending.current = false;
       const { key } = billingProblem(error);
       const has = key === 'problems.hasSubscription';
       // There is a payment page after all: an older "not found" of it no longer counts.
       if (has) portal.reset();
+      // What the plans said no longer holds.
+      if (has || key === 'problems.planNotAvailable' || key === 'problems.noPrice') {
+        void queryClient.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
+      }
       focusNext.current = has ? 'portal' : 'seats';
       if (key === 'problems.paymentProcessing') {
         focusNext.current = 'check';
-        setWaiting({ planKey: status.plan.key, seats: count, signature });
+        setWaiting({ ...asked, signature });
         setOpen(false);
         void queryClient.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
       }
@@ -174,6 +198,7 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
       sending.current = false;
       resetCheckout();
       void queryClient.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
+      void queryClient.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
     };
     window.addEventListener('pageshow', shown);
     return () => window.removeEventListener('pageshow', shown);
@@ -207,9 +232,14 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
   // Without a payment customer there is no payment page: "Add payment" takes its place. Not when
   // a payment was just made or is known to be there: the server has yet to follow, and the
   // payment page is tried again.
-  const offersInstead = (error: unknown) => !held && !paid && errorCode(error) === 'NOT_FOUND';
+  const offersInstead = (error: unknown) =>
+    !held && !paid && !subscribed && errorCode(error) === 'NOT_FOUND';
   const portalMissing = portal.isError && offersInstead(portal.error);
-  const canAdd = !processing && !held && !paid && (unpaid || portalMissing || notProcessed);
+  const mayPay =
+    !processing && !held && !paid && !subscribed && (unpaid || portalMissing || notProcessed);
+  // With the plan cards, "Continue to payment" stands there; without their answer, the button.
+  const canAdd = mayPay && (!selfService || plansFailed);
+  const choosing = selfService && !processing && !held && !(paid && !subscribed);
   const problem = invalid ?? (paid ? undefined : refusal);
   const seatsWrong = problem !== undefined && SEAT_PROBLEMS.has(problem.key);
   // While a payment page is on its way, "Cancel" could not stop it.
@@ -228,6 +258,19 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
     focusNext.current = 'add';
     setOpen(false);
   };
+  const pay = (planKey: string, count: number) => {
+    if (sending.current) return;
+    sending.current = true;
+    checkout.mutate(
+      { planKey, seats: count },
+      {
+        onSuccess: (answer) => {
+          keepTerms({ planKey, seats: count, signature });
+          leave.onSuccess(answer);
+        },
+      },
+    );
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (sending.current) return;
@@ -238,13 +281,7 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
       return;
     }
     setInvalid(undefined);
-    sending.current = true;
-    checkout.mutate(count, {
-      onSuccess: (answer) => {
-        keepTerms({ planKey: status.plan.key, seats: count, signature });
-        leave.onSuccess(answer);
-      },
-    });
+    pay(status.plan.key, count);
   };
   const checkAgain = () => {
     if (!asked || sending.current) return;
@@ -290,14 +327,14 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
           {t('page.unheard')}
         </p>
       ) : null}
-      {notProcessed && canAdd ? (
+      {notProcessed && mayPay ? (
         <p role="status" className="m-0 text-sm">
-          {t('page.notProcessed')}
+          {t(canAdd ? 'page.notProcessed' : 'change.notProcessed')}
         </p>
       ) : null}
       {portalMissing && !processing ? (
         <p role="status" className="m-0 text-sm">
-          {t('page.noPortal')}
+          {t(selfService && !plansFailed ? 'change.noPortal' : 'page.noPortal')}
         </p>
       ) : null}
       {paid ? (
@@ -373,8 +410,27 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
           )}
         </div>
       ) : null}
+      {choosing ? (
+        <ChangePlan
+          plans={plans}
+          usedSeats={status.seats.used}
+          paysNow={status.state === 'trialing'}
+          paying={leaving}
+          payProblem={refusal}
+          onPay={(planKey, count) => {
+            setNotProcessed(false);
+            check.reset();
+            pay(planKey, count);
+          }}
+          onEdit={() => {
+            if (!sending.current) checkout.reset();
+          }}
+          seatsField={seatsField}
+          heading={planHeading}
+        />
+      ) : null}
       <p className="m-0 text-sm text-muted-foreground">
-        {t(me?.features?.includes('billing.self_service') ? 'page.stopWrite' : 'page.changeWrite')}
+        {t(selfService ? 'page.stopWrite' : 'page.changeWrite')}
       </p>
     </div>
   );
