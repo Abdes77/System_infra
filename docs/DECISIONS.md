@@ -6388,3 +6388,9 @@ Settled while planning (23 December 2026); the steps add their lines below as `-
 - TLFCS13: `--clean --dry-run` reads by the same rule instead of calling `finder_catalogue_clean` in a transaction that is rolled back, so that it writes nothing and blocks nobody; a test compares the two.
 - TLFCS13: the import also refuses the bucket when the database's address is of this machine, a tunnel included; rejected: trusting that the address is the hosted one.
 - TLFCS13: the clean asks the database on the lock's connection before every delete request, also a retry, so that a run that lost its lock removes nothing more. One request already on its way (at most 1,000 files) still lands; the import's last check of its files finds that, unless it lands later still.
+- TLFCS14: a search reads pages of 50 hits, not the brief's 100: a unit with every field of the register's example is 3,832 bytes of JSON, so 100 do not fit the answer limit of 262,144 bytes and 50 (about 192 KB) do; a name with more than 50 hits at one postal code gives null. Rejected: a higher limit; reading more pages (the step allows one request per search).
+- TLFCS14: the request names the register's version 2 in `Accept`, as its documentation tells how to pin it, so a renamed field cannot arrive unannounced.
+- TLFCS14: no call for a name over 180 characters (the register's limit) or one that folds to nothing; a postal code may hold spaces.
+- TLFCS14: a number is nine digits after white space is removed; with dots or a dash it counts as malformed, and the name decides.
+- TLFCS14: two hits of one name are null even when one of them is deleted, and a unit of a search that cannot be read makes the whole answer null.
+- TLFCS14: the unit answered to a number must carry that number, else null.

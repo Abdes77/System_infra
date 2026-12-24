@@ -1245,6 +1245,9 @@ importers:
       '@erp/egress':
         specifier: workspace:*
         version: link:../egress
+      '@erp/einvoice':
+        specifier: workspace:*
+        version: link:../einvoice
       '@erp/formula':
         specifier: workspace:*
         version: link:../formula
