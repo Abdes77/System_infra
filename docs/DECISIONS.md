@@ -6373,3 +6373,6 @@ Settled while planning (23 December 2026); the steps add their lines below as `-
 - TLFCS10: the texts of the places are stored with zstd in the work database; on generated rows that took about half the room of DuckDB's default.
 - TLFCS10: the probe on release 2026-12-16.0, all eight countries, took 3.2 GiB of memory and 3.8 GiB of disk, so the bounds of 6 GB and 12 GB stand.
 - TLFCS08 and TLFCS10: a search by region alone does not find places whose address names no region (most in FI, SE and IE; figures in docs/research/finder-places.md, "Packed"). Taken as a limit of the source: a region is never guessed from a position. A city search finds them. The finder's screens say so where a region is chosen (TLFM).
+- TLFCS11: a put or delete of the import's store is tried 3 times in all, and head, get and list the same way; the SDK's own retries are off, so that the tries do not multiply.
+- TLFCS11: the store refuses to put a file over 4 MiB or a hash that is not the one of the bytes, so that the folder behaves as the bucket with its checksum does.
+- TLFCS11: `head` answers for a file of any size in both kinds (the folder hashes it piece by piece), while `get` refuses over 4 MiB; so the import sees a wrong large file as changed and puts it again instead of ending.
