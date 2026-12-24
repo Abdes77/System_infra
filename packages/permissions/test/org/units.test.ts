@@ -367,6 +367,19 @@ describe('org units and their closure', () => {
       const back = await update(dbA, branch, { kind: 'warehouse' });
       expect(back).toMatchObject({ kind: 'warehouse', version: 3 });
     });
+
+    it('binds only a warehouse: a unit of another kind with a row from before still changes', async () => {
+      const unit = await create(dbA, { kind: 'branch' });
+      await setUp(a, unit.id);
+      const renamed = await update(dbA, unit, { name: { en: 'Old row' } });
+      expect(renamed).toEqual({ ...unit, name: { en: 'Old row' }, version: 2 });
+      const team = await update(dbA, renamed, { kind: 'team' });
+      // Set back to a warehouse, it keeps that kind again.
+      const back = await update(dbA, team, { kind: 'warehouse' });
+      expect(back).toMatchObject({ kind: 'warehouse', version: 4 });
+      const refused = await errorOf(() => update(dbA, back, { kind: 'branch' }));
+      expect(issuesIn(refused)).toEqual([{ path: 'kind', code: 'warehouse_in_use' }]);
+    });
   });
 
   it('counts archived units against the limit, and creates below it', async () => {
