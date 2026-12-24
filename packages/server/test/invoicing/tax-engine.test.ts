@@ -111,6 +111,10 @@ describe('tax engine context', () => {
     await expect(compute(after, august)).rejects.toThrow(/tax point 2024-09-01/);
     expect(() => needsVatCheck(september, before)).toThrow(/tax point 2024-08-31/);
     expect((await good(before, august)).lines[0]?.rate).toBe('24');
+    // One day apart in one month, and also with no line to rate.
+    const next = packContext(SE, '2026-06-16');
+    await expect(compute(doc([line('a')]), next)).rejects.toThrow(/tax point 2026-06-15/);
+    await expect(compute(doc([]), next)).rejects.toThrow(/tax point 2026-06-15/);
   });
 });
 
@@ -314,6 +318,51 @@ describe('tax engine rows', () => {
     });
   });
 
+  it('tax engine gives a row no exemption that only some of its lines have', async () => {
+    const e = ctx.codes.find((c) => c.code === 'E');
+    if (!e?.exemptionText) throw new Error('no text of E');
+    const { exemptionCode: _code, ...uncoded } = e;
+    const reworded = { ...e.exemptionText, en: 'Another reason' };
+    const turned = Object.fromEntries(Object.entries(e.exemptionText).reverse());
+    expect(Object.keys(turned)).not.toEqual(Object.keys(e.exemptionText));
+    const others = [
+      { ...uncoded, id: 'se:E2', code: 'E2', exemptionText: reworded },
+      { ...e, id: 'se:E3', code: 'E3', exemptionText: turned },
+    ];
+    const more = { ...ctx, codes: [...ctx.codes, ...others] };
+    const rowOf = async (...codes: string[]) =>
+      (await good(doc(codes.map((taxCode) => line(taxCode, { taxCode }))), more)).rows;
+    expect(await rowOf('E', 'E2')).toMatchObject([{ exemptionCode: null, exemptionText: null }]);
+    expect(await rowOf('E2', 'E')).toMatchObject([{ exemptionCode: null, exemptionText: null }]);
+    // The same text with its languages in another order is the same text.
+    const [same] = await rowOf('E', 'E3');
+    expect(same).toMatchObject({ taxCode: null, exemptionCode: e.exemptionCode });
+    expect(same?.exemptionText).toEqual(e.exemptionText);
+    // A copy: the caller may change it without changing the code.
+    expect(same?.exemptionText).not.toBe(e.exemptionText);
+  });
+
+  it('tax engine puts one rate written in two ways in one row', async () => {
+    const s25 = ctx.codes.find((c) => c.code === 'S25');
+    if (!s25) throw new Error('no S25');
+    const codes = [...ctx.codes, { ...s25, id: 'se:T25', code: 'T25', rate: '25.00' }];
+    const lines = [line('a', { taxCode: 'T25' }), line('b')];
+    const result = await good(doc(lines), { ...ctx, codes });
+    expect(result.lines.map((l) => [l.taxCode, l.rate])).toEqual([
+      ['T25', '25'],
+      ['S25', '25'],
+    ]);
+    expect(result.rows).toMatchObject([
+      { rate: '25', taxCode: null, taxable: 40_000, tax: 10_000 },
+    ]);
+  });
+
+  it('tax engine keeps the sign of totals below 0', async () => {
+    const result = await good(doc([line('a', { quantity: -1, unitPrice: 1_002 })]));
+    // -1002 at 25 % is -250.5: half goes away from zero.
+    expect(result).toMatchObject({ netTotal: -1_002, taxTotal: -251, total: -1_253 });
+  });
+
   it('tax engine keeps rows of one rate and two categories apart', async () => {
     const result = await good(doc([line('a', { taxCode: 'Z' }), line('b', { taxCode: 'E' })]));
     expect(result.rows.map((r) => [r.category, r.rate, r.taxCode, r.exemptionCode])).toEqual([
@@ -415,6 +464,13 @@ describe('tax engine rows', () => {
 describe('tax engine vat check', () => {
   it('tax engine asks for a check when an unchecked number stops a line', () => {
     expect(needsVatCheck(ctx, doc([line('a')], { buyer: german({ vatValid: null }) }))).toBe(true);
+  });
+
+  it('tax engine asks for a check also when other lines need none or are refused', () => {
+    const lines = [line('a', { taxCode: 'NOPE' }), line('b', { taxCode: 'E' }), line('c')];
+    const d = doc(lines, { buyer: german({ vatValid: null }) });
+    expect(needsVatCheck(ctx, d)).toBe(true);
+    expect(needsVatCheck(ctx, { ...d, lines: lines.slice(0, 2) })).toBe(false);
   });
 
   it('tax engine asks for no check when none would help', () => {

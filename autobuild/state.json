@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T02:54:13Z",
   "runner": "01Mqro98Md2TF28HbUgSMA4t",
   "lean": true,
-  "current": {
-    "id": "T15IS05c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "36a06de8a462d0095b33a56bcd935507c1aae8e7",
-    "issued": false,
-    "issued_at": "2026-12-24T17:29:08Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T15IS05a": {
       "status": "done",
@@ -167,8 +158,12 @@
       "attempts": 0
     },
     "T15IS05c": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T19:46:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -201,5 +196,6 @@
     "T15IS20"
   ],
   "watchdog": "trig_015sKHNgfFDnvTqz1tY7p7sq",
-  "runner_started_at": "2026-12-23T02:54:16Z"
+  "runner_started_at": "2026-12-23T02:54:16Z",
+  "reason": "T15I: plan change (T15IS16b), the merge review's patch and K1 before T15IS14"
 }

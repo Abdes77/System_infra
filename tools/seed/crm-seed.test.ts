@@ -55,6 +55,12 @@ describe('the record types the seed fills', () => {
     expect(left.sort()).toEqual(['invoice', 'invoice_line', 'invoice_tax']);
     expect(seeded).toHaveLength(schema.types.length - 3);
   });
+  it('keep a type on a table that holds no document', () => {
+    const [quote] = schema.types.filter((t) => t.key === 'quote');
+    const onTable = (table: string) => ({ ...quote, storage: 'table', table });
+    const types = ['rt_sample', 'rt_invoice', 'rt_invoice_line', 'rt_invoice_tax'].map(onTable);
+    expect(seededTypes(types).map((t: { table: string }) => t.table)).toEqual(['rt_sample']);
+  });
 });
 
 describe('seed values of the CRM quote, quote line and interaction', () => {

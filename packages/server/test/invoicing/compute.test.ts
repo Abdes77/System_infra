@@ -1,6 +1,7 @@
 // The pure document computation (step T15IS04a, Q15.63 and Q15.66) over the shipped `se` pack and
 // plain rows: no database.
 import { type CountryPack, packFor } from '@erp/country-packs';
+import { fixtureRegistry } from '@erp/country-packs/testing';
 import { describe, expect, it } from 'vitest';
 import {
   type CreditedInvoice,
@@ -196,6 +197,28 @@ describe('computeInvoice', () => {
     }
   });
 
+  it('computes at home with a hidden VAT number and no country', async () => {
+    const hidden = { country: false, vatNumber: true };
+    const result = await run([line('a')], { buyer: buyer({ country: null, hidden }) });
+    expect(result).toMatchObject({ total: 25_000, issues: [] });
+  });
+
+  it('goes by the country of the entity', async () => {
+    const found = fixtureRegistry().packFor('XA');
+    if (!found.ok) throw new Error(found.reason);
+    const result = await run([line('a')], {
+      taxContext: packContext(found.pack, DAY),
+      entity: { country: 'XA', baseCurrency: 'SEK', registrations: [], today: DAY },
+      buyer: buyer({ country: 'XA' }),
+    });
+    expect(result).toMatchObject({
+      lines: [{ taxCode: 'S20', rate: '20', reason: 'domestic' }],
+      taxTotal: 4_000,
+      total: 24_000,
+      issues: [],
+    });
+  });
+
   it('says no_lines for a document without lines', async () => {
     expect(await run([])).toMatchObject({
       ...noTotals,
@@ -356,6 +379,8 @@ describe('vatQuestion', () => {
     expect((await computeInvoice(unchecked)).issues).toEqual([
       { path: 'lines.a', code: 'vat_number_unchecked' },
     ]);
+    const later = [line('a', { taxCode: 'E' }), line('b')];
+    expect(vatQuestion(input(later, { buyer: german() }))).toBe(true);
     expect(vatQuestion({ ...unchecked, vatValid: true })).toBe(false);
     expect(vatQuestion(input([line('a')]))).toBe(false);
     expect(vatQuestion({ ...unchecked, kind: 'credit_note' })).toBe(false);
@@ -415,6 +440,42 @@ describe('computeInvoice of a credit note', () => {
       taxContext,
     });
     expect(result).toMatchObject({ taxTotal: 5_000, total: 25_000, issues: [] });
+  });
+
+  it('keeps the decimals of a stored rate', async () => {
+    const entity = { country: 'SE', baseCurrency: 'SEK', registrations: [vat, oss], today: DAY };
+    const sold = line('a', { quantity: 3, unitPrice: 3_333 });
+    const credited = await posted([sold], { entity, buyer: buyer({ country: 'FI' }) });
+    expect(credited.rows).toMatchObject([{ rate: '25.5000', tax: 2_550 }]);
+    // 3333 at 25.5 % is 849.915.
+    const part = line('c', { taxCode: 'OSS_FI_STD', quantity: 1, unitPrice: 3_333 });
+    expect(await credit([part], credited)).toMatchObject({
+      lines: [{ rate: '25.5' }],
+      taxTotal: 850,
+      total: 4_183,
+      complete: false,
+      issues: [],
+    });
+  });
+
+  it('gives each line and row the tax of its own code, after its discount', async () => {
+    const credited = await posted([line('a'), line('b', { taxCode: 'S12' })]);
+    const result = await credit(
+      [line('c', { discountPercent: 10 }), line('d', { taxCode: 'S12' })],
+      credited,
+    );
+    expect(result.lines.map((l) => [l.net, l.taxCode, l.rate])).toEqual([
+      [18_000, 'S25', '25'],
+      [20_000, 'S12', '12'],
+    ]);
+    expect(result.breakdown.map((r) => [r.taxCode, r.rate, r.taxable, r.tax])).toEqual([
+      ['S12', '12', 20_000, 2_400],
+      ['S25', '25', 18_000, 4_500],
+    ]);
+    expect(result).toMatchObject({ taxTotal: 6_900, total: 44_900, issues: [] });
+    // A code that is not on the invoice is refused, also when the invoice has only one.
+    const other = await credit([line('c', { taxCode: 'S12' })], await posted([line('a')]));
+    expect(other.issues).toEqual([{ path: 'lines.c', code: 'unknown_tax_code' }]);
   });
 
   it('credits in parts to the last cent', async () => {
@@ -494,7 +555,14 @@ describe('computeInvoice of a credit note', () => {
       { path: 'total', code: 'credit_exceeds' },
       { path: 'lines.d', code: 'required' },
     ]);
-    expect(await credit([part, line('d', discount)], credited)).toMatchObject({ issues: [] });
+    // 2,500 less 600 of tax: the negative row keeps its sign.
+    expect(await credit([part, line('d', discount)], credited)).toMatchObject({
+      netTotal: 5_000,
+      taxTotal: 1_900,
+      total: 6_900,
+      complete: true,
+      issues: [],
+    });
   });
 
   it('needs what it credits', async () => {
