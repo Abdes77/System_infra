@@ -490,3 +490,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 07:26 UTC: TS6B parked (27a9b7a0b, T11F's head merged and approved, verify 0), check-in trig_01DHzjKz47Lsx5ZoVEHij217 off; it waits for TS7B's final head.
 - 2026-12-24 07:27 UTC: TAS5 parked (752ef0414, 11 of 20, nothing unreviewed). Main cc4631227 green.
 - 2026-12-24 07:30 UTC: TPO9 parked (273a4355e, 12 of 14); its interface is complete for TPO11 and TPO12.
+- 2026-12-24 07:32 UTC: TAS3 parked (d315e048d, 9 of 12, S08 unreviewed).
