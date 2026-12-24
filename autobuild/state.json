@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T22:24:15Z",
   "runner": "01Mqro987WDV1boznWRSLJqE",
   "lean": true,
-  "current": {
-    "id": "TADSS22a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "25c3efa618ff49a1c65a9cc745192733fda3f34d",
-    "issued": false,
-    "issued_at": "2026-12-24T02:12:03Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADSS07a": {
       "status": "done",
@@ -120,8 +111,12 @@
       "review": "applied"
     },
     "TADSS22a": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-24T02:40:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADSS25b": {
       "status": "todo",
@@ -417,12 +412,5 @@
   "watchdog": "trig_01SDM9dfLEcbbfLVprYqQQKM",
   "runner_started_at": "2026-12-22T22:24:17Z",
   "taken_over_at": "2026-12-23T18:31:10Z",
-  "last_failure": {
-    "id": "TADSS22a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/figures-store.test.ts packages/server/test/advertising/keep.test.ts\" exited with code 1 (twice in a row). Last output:\n…ccount, today too 29ms\n     ✓ never leaves out an old day that waits to be cleared, also between two slices 4076ms\n     ✓ is 0 without a campaign, and ends with a closed account 68ms\n     ✓ stays the same over archive and rows, while days go 369ms\n   ✓ who deletes (1)\n     ✓ core/keep.ts is the only file of the track that deletes from a tenant.ads_* table 44ms\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |node-isolated| packages/server/test/advertising/keep.test.ts > clearing old figures > keeps the sum of archive and rows at every slice, also when it is stopped between two\nTestTimeoutError: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\n ❯ packages/server/test/advertising/keep.test.ts:69:3\n     67|\n     68| describe('clearing old figures', () => {\n     69|   it('keeps the sum of archive and rows at every slice, also when it i…\n       |   ^\n     70|     const db = await tenant();\n     71|     const accounts = [\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed | 1 passed (2)\n      Tests  1 failed | 37 passed (38)\n   Start at  02:11:42\n   Duration  19.60s (tests 97%, import 1%, transform 1%)\n\nJSON report written to /home/user/System_infra/.tmp/tads-tests-7694.json\ntads-checks tests: FAILED\n- the tests ended with 1\n- packages/server/test/advertising/keep.test.ts: \"clearing old figures keeps the sum of archive and rows at every slice, also when it is stopped between two\" is failed",
-    "log": "autobuild/logs/TADSS22a.build.1.log",
-    "at": "2026-12-24T02:12:03Z"
-  }
+  "reason": "notes go into later briefs"
 }

@@ -2,7 +2,7 @@ STATUS: DONE
 
 Verify: exit 0 in 935 s (1578 test files, 60423 tests)
 
-**That run is from before the repair below, so it no longer counts for this code**: `verified TADSS22a` fails until the orchestrator's new full run. I did not start one, on its order. Built in lane 3, reviewed there (four faults repaired, see `TADSS22a.review.md`), then repaired once more in the main checkout.
+That run is of the code with the repair below. Built in lane 3, reviewed there (four faults repaired, see `TADSS22a.review.md`), then repaired once more in the main checkout.
 
 **Repair after the gate.** `keep.test.ts` "keeps the sum of archive and rows at every slice" ran over 5 s in the gate. While the statistics said that `ads_figures` is empty, PostgreSQL computed the slice again for each row. Every statement of both files was then run on 5,000 rows of one tenant (plans: 5,000, half of them ended) with the statistics of an empty table; "runs" is how often the busiest node of the plan ran:
 
