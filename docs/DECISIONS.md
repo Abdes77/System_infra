@@ -11208,3 +11208,20 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - `servicePlace` of 201 does not reach the Stripe Tax driver of 200: nothing in `packages/server` imports `@erp/tax`, and the driver's contract has no such member. Who joins the two (T15I, T15U) decides what Stripe is told about the place of a service.
 - Pull request 184 brings no `postgres(` call of its own; its one JSON parameter (`ads_manager_store`, `$3::text::jsonb`) gets a text of `JSON.stringify`, which stores the same before and after 211.
 - Independent review of the joins: `autobuild/reports/chain-c-bundle-1.review.md`, no must, no should. No check notices a lost line of a document, so for those files the line count of the merges is the only proof.
+
+## Design of part 56: showroom, portal, marketplace and auctions between companies (chain F, 24 December 2026)
+
+Where the design leaves the first cut or chooses between ways; all decisions with their reasons are in `docs/design/part-56.md` section 2.
+
+- Eighteen tracks instead of seven, with a step for every screen; nothing goes to `autobuild/UI_DEFERRED.md`. Settlement and moderation stand alone, because no company gets the market before the staff side is built.
+- **The market is a store of its own (`platform.market_*`) with published copies only.** Row security that lets one company read "published" rows of another was rejected: it would weaken the one policy that protects every tenant table, and one forgotten condition would show records. In the store of its own the records are not there.
+- **A company writes only into itself; the other side fetches.** What happens on a listing is noted as news for the company it concerns, and that company's own job writes it into its own tenant. No server code opens another tenant because of the market. The one exception is a visitor's enquiry on the public marketplace, which reaches the seller as the form of a website does.
+- **The consent is a row given by a signed-in admin of the company, and the database refuses every other way to turn the market on**: staff, a plan, an override, a script, a template or the assistant get an error. Turning off always works and is one row that every read asks.
+- One file, `packages/server/src/market/door.ts`, is the only way to the market; the check `market-door` keeps it so.
+- A visitor of a company's website reads units through the record store with a fixed policy written in code; the search index only finds ids. A unit sold a second ago is not shown even when the index is late.
+- An order from the web holds the unit and takes the money, and gives it back when the company says no or does not answer. A reservation on the card was rejected: it lapses after days we do not control. The payment back without a person is one narrow function that knows two reasons.
+- A visitor sees a range for his own unit, never a figure, only from at least 20 of the company's own sales, and off until the company turns it on, because an exact value could betray a single sale.
+- In a website built elsewhere the showroom stands in a frame of our address, not as a script that draws into the foreign page, whose code could read what a visitor types.
+- A service is booked against the plan of the workers (part 54), not against the appointment calendar, which knows one calendar and one length.
+- An auction ends by the time of the database, not by a job; a bid in the last two minutes moves the end by two minutes. No automatic bidding up to a secret limit, no ratings, no fee (C56-1).
+- No official legal text could be opened during the design: every legal point is marked as unread and stands in `docs/HUMAN_TODO.md` as 12.TSHO-1 to 12.TSHO-3.

@@ -1493,6 +1493,23 @@ None blocks the build (`docs/design/part-54.md`, section 17).
 - **54-2. A lawyer's look at staff data**, per country, before `work.time`, `work.attendance` and `messages.staff` are sold there: rules for recording working time and how long it is kept, reasons of absence (illness is health data), agreement with staff representatives, private messages at work.
 - **54-3. To know, nothing to do.** Until track T12I (erasing a person, part 12) is built, forgetting a customer or a member empties the workshop's records but not their change history and audit log. Until then no company should be told that a person was forgotten completely.
 
+### Part 56: showroom, portal, marketplace and auctions between companies
+
+None blocks the build (`docs/design/part-56.md`, section 14). No official legal text could be opened when this was designed; what it says about the law rests on summaries, which is why the first three lines matter.
+
+- 12.TSHO-1 (**owner**, with a lawyer) **The showroom and orders on a company's website.** Five questions: may page views of a unit be counted without asking, when nothing about the visitor is kept; is a cookie allowed without asking when the visitor himself presses "remember this one"; is the lowest price of the last 30 days right beside a reduced price of one single used thing; which rights has a private buyer who orders one unit at a distance and pays a deposit; which words must stand beside a monthly cost. Until then counting stays off and the rest is built the strict way.
+  - Confirm: the answers stand in `docs/DECISIONS.md`, one line each.
+- 12.TSHO-2 (**owner**, with a lawyer) **The terms of the market between companies**, and how reports, stops and appeals must work under the EU's rules for online platforms. Claude writes the draft. Until then no company gets the market.
+  - Confirm: the checked text is in the repository with its version, and `docs/DECISIONS.md` says who checked it.
+- 12.TSHO-3 (**owner**, with a tax adviser) **Must deals between companies be reported to a tax authority by us as the platform?** The figures for it are kept from the first deal; nothing is sent.
+  - Confirm: the answer stands in `docs/DECISIONS.md`.
+- 12.TSHO-4 (**owner**) **A name and an address for the public marketplace**, when it is wanted. Then Claude sets `MARKET_HOST`. Until then the marketplace does not exist.
+  - Confirm: the address opens the marketplace.
+- 12.TSHO-5 (**owner**, only when wanted) **A contract with a company that checks a buyer's identity online.** Until then the selling company checks by hand before it approves an order.
+  - Confirm: one check with the test access appears on a test order.
+- 12.TSHO-6 (**owner**, only when wanted) **A contract with a company that works out driving distances**, for a delivery price per kilometre. Until then prices go by areas that each company draws.
+  - Confirm: one test address gives a distance and a price.
+
 ## Part 58: posting on a company's channels (the owner's plan of 23 December 2026)
 
 Each platform must approve the owner's company's app before it may publish posts and read comments for customers. Until then a channel is built against a stand-in and stays off. The design is `docs/design/part-58.md`; what was read on each platform's pages is in its section 3. Where advertising (part 41) asks the same platform, make both requests together. None of this blocks the build.

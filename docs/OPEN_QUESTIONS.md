@@ -8,7 +8,7 @@ This file lists only what is **not** decided yet, each with a default that appli
 
 Three kinds of numbers appear in the documents: questions are a letter from B to E and a number (B1, D6); work groups of `docs/plan/ROADMAP.md` are S, F, L, M or V and a number (S7, F18, L1); items of the launch checklist `docs/HUMAN_TODO.md` are two numbers (item 4.1).
 
-**Fifty owner questions are open**: C10, D10 and D12 below (D12 was asked anew on 24 December 2026), C15-1 (part 15, for the accountant, added 24 December 2026), C14 about advertising (part 41), and at the end of this file (where C15 to C17 were answered on 22 December 2026 and C18 on 23 December) C44.1 to C44.6 (part 44), C19 to C25 (part 39) and C45-1 to C45-8 (part 45), all added 22 December 2026 (C45-7 and C45-8 on 23 December, C25 on 24 December), C47-1 to C47-6 (part 47), C50-1 to C50-4 (part 50), C54-1 to C54-6 (part 54) and C58-1 (part 58), added 23 December 2026, and C48-1 to C48-6 (part 48) and C15T-1 (part 15, for the accountant), added 24 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
+**Sixty owner questions are open**: C10, D10 and D12 below (D12 was asked anew on 24 December 2026), C15-1 (part 15, for the accountant, added 24 December 2026), C14 about advertising (part 41), and at the end of this file (where C15 to C17 were answered on 22 December 2026 and C18 on 23 December) C44.1 to C44.6 (part 44), C19 to C25 (part 39) and C45-1 to C45-8 (part 45), all added 22 December 2026 (C45-7 and C45-8 on 23 December, C25 on 24 December), C47-1 to C47-6 (part 47), C50-1 to C50-4 (part 50), C54-1 to C54-6 (part 54) and C58-1 (part 58), added 23 December 2026, and C48-1 to C48-6 (part 48) C56-1 to C56-10 (part 56) and C15T-1 (part 15, for the accountant), added 24 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
 
 ---
 
@@ -128,6 +128,21 @@ Nothing waits for these; the default is built (`docs/design/part-54.md`).
 - **C54-4. Do service reminders go to customers by themselves?** Default: no. Staff are told; a company can choose for each rule that the customer gets an e-mail, and then only customers who have not refused.
 - **C54-5. Is a click on a link enough for a customer to accept an estimate?** It shows that somebody who had the link accepted, not who. Default: yes, at any amount; a company can set an amount above which a signature is needed.
 - **C54-6. May the owner's staff read private messages between a customer's staff when they give support?** Default: no, never; not even the company's own admins can. They are only in the export of a whole company, which the law can require.
+
+### Part 56: showroom, portal, marketplace and auctions between companies (design of 24 December 2026)
+
+Nothing waits for these; the default is built (`docs/design/part-56.md`).
+
+- **C56-1. Does the platform take a fee when two companies make a deal?** Default: no. The place where a fee would be worked out exists with the value nothing, so a later yes needs no rebuilding.
+- **C56-2. Do other companies see who is selling?** Default: yes, the company's name stands on its listing. A company can hide it for a listing; then only country and region show until the deal is made.
+- **C56-3. Must your staff look at a company before its first listing?** Default: no. The company gives its registration number and address, and your staff can stop a listing, a company or the whole market at any time.
+- **C56-4. May companies in different countries trade with each other?** Default: yes. The listing says whether the price is without tax, and both companies get drafts that a person checks.
+- **C56-5. What does a buyer pay when he orders a unit on a company's website?** Default: a deposit of 5 % of the price. Each company can choose another deposit, the whole price or nothing.
+- **C56-6. How long may a company take to say yes or no to such an order?** Default: 48 hours; after that the buyer gets everything back by itself. A company can choose up to 5 days.
+- **C56-7. May a visitor see at once what his own unit is about worth?** Default: no, until the company switches it on. Then he sees a range, never one figure, worked out only from that company's own sales.
+- **C56-8. May private persons ask several companies for offers at once?** Default: it is built and stays off, and each company decides by itself whether it takes part.
+- **C56-9. What happens when somebody bids in the last moment of an auction?** Default: the auction goes on for two minutes after each bid made in its last two minutes, at most 60 times.
+- **C56-10. Is a company shut out that buys and then does not pay?** Default: your staff decide in each case after a complaint. There are no marks or ratings of companies.
 
 ### Part 15: VAT on services sold to consumers abroad (24 December 2026)
 
