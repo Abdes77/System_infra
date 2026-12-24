@@ -10,6 +10,21 @@ export const SCOPES = ['campaign', 'plan', 'prospect'] as const;
 export const STATUSES = ['active', 'ended'] as const;
 export type Scope = TrialOffer['scope'];
 
+/**
+ * What an offer is shown as. The list's `status` stays `active` when signup refuses the offer for
+ * its time or its uses; the boundaries are those of `trial_offer_resolve` (0642_billing_offers.sql):
+ * good only while `validUntil` is later than now and `uses` below `maxUses`. For display only.
+ */
+export function offerState(
+  offer: Pick<TrialOffer, 'status' | 'validUntil' | 'uses' | 'maxUses'>,
+  now: number,
+): TrialOffer['status'] | 'expired' | 'usedUp' {
+  if (offer.status === 'ended') return 'ended';
+  if (offer.validUntil !== null && Date.parse(offer.validUntil) <= now) return 'expired';
+  if (offer.maxUses !== null && offer.uses >= offer.maxUses) return 'usedUp';
+  return 'active';
+}
+
 /** The search parameters of `/trials`; empty and unknown values are dropped. */
 export type TrialsSearch = { scope?: Scope; status?: TrialOffer['status']; plan?: string };
 
@@ -51,7 +66,8 @@ const inOrder = (a: TrialOffer, b: TrialOffer): number => {
 
 /**
  * Puts an offer answered by a change, new or changed, in every cached list whose filter it matches
- * and takes it out of the others, so no read is needed after it.
+ * and takes it out of the others, so no read is needed after it. A list that is on its way may have
+ * been read before the change and would undo it here: that one is asked for again.
  */
 export function storeOffer(client: QueryClient, offer: TrialOffer): void {
   for (const [key, data] of client.getQueriesData<{ offers: TrialOffer[] }>({ queryKey: OFFERS })) {
@@ -59,6 +75,12 @@ export function storeOffer(client: QueryClient, offer: TrialOffer): void {
     const others = data.offers.filter((o) => o.id !== offer.id);
     const offers = matches(offer, key[2] as TrialsSearch) ? [...others, offer] : others;
     client.setQueryData(key, { offers: offers.sort(inOrder) });
+  }
+  const late = client.getQueryCache().findAll({ queryKey: OFFERS, fetchStatus: 'fetching' });
+  for (const { queryKey, state } of late) {
+    const again = () => client.refetchQueries({ queryKey, exact: true });
+    // A list with data is asked for anew at once; a first read cannot be, so its end is awaited.
+    void (state.data === undefined ? again().then(again) : again());
   }
 }
 

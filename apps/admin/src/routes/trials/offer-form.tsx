@@ -67,12 +67,8 @@ export function OfferForm({
   const [mine, setMine] = useState<Name[]>([]);
   /** The last save was `stale` and the newest values were read after it. */
   const [newestHere, setNewestHere] = useState(false);
-  const plans = useQuery({
-    ...plansListQuery(),
-    enabled: open,
-    refetchOnMount: false,
-    retryOnMount: false,
-  });
+  // Without the plans no offer can be made: a list that failed is asked for again at each opening.
+  const plans = useQuery({ ...plansListQuery(), enabled: open, refetchOnMount: false });
   /** A moment that was typed in part: the field's value is then empty, which would clear it. */
   const until = useRef<HTMLInputElement>(null);
   const planName = (key: string): string =>

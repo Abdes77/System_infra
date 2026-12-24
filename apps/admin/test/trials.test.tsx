@@ -19,6 +19,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   localInput,
+  offerState,
   offersQuery,
   signupLink,
   validateTrialsSearch,
@@ -75,7 +76,7 @@ const offer = (over: Partial<TrialOffer>): TrialOffer => ({
   limits: { 'records.count': 500, 'made.up_key': 7 },
   maxUses: 10,
   uses: 3,
-  validUntil: '2027-03-01T12:34:56.000Z',
+  validUntil: '2099-03-01T12:34:56.000Z',
   status: 'active',
   createdBy: 's1',
   createdAt: '2026-12-03T00:00:00.000Z',
@@ -331,6 +332,40 @@ describe('the list', () => {
     ]);
   });
 
+  it('expired or used up is shown as that, with no link to copy, also under "Active"', async () => {
+    stored = [
+      offer({ id: 'o5', code: 'past', validUntil: '2020-01-01T00:00:00.000Z' }),
+      offer({ id: 'o6', code: 'full', uses: 10, maxUses: 10 }),
+    ];
+    await draw('/trials?status=active');
+    expect(row('o5')?.textContent).toContain(tx('trialsPage.statusValue.expired'));
+    expect(row('o6')?.textContent).toContain(tx('trialsPage.statusValue.usedUp'));
+    for (const id of ['o5', 'o6']) {
+      expect(row(id)?.textContent).not.toContain(tx('trialsPage.statusValue.active'));
+    }
+    // Both can still be changed or ended.
+    expect(actions()).toEqual(
+      ['past', 'full'].flatMap((who) => [
+        tx('trialsPage.changeName', { who }),
+        tx('trialsPage.endName', { who }),
+      ]),
+    );
+    expect(fake.list).toHaveBeenLastCalledWith({ status: 'active' });
+  });
+
+  it('the state has the boundaries of signup: at the second, and at the most uses', () => {
+    const now = Date.parse('2027-01-01T00:00:00.000Z');
+    const at = (over: Partial<TrialOffer>) =>
+      offerState(offer({ validUntil: null, uses: 0, maxUses: null, ...over }), now);
+    expect(at({})).toBe('active');
+    expect(at({ validUntil: '2027-01-01T00:00:00.001Z' })).toBe('active');
+    expect(at({ validUntil: '2027-01-01T00:00:00.000Z' })).toBe('expired');
+    expect(at({ uses: 9, maxUses: 10 })).toBe('active');
+    expect(at({ uses: 10, maxUses: 10 })).toBe('usedUp');
+    expect(at({ uses: 11, maxUses: 10 })).toBe('usedUp');
+    expect(at({ status: 'ended', uses: 10, maxUses: 10 })).toBe('ended');
+  });
+
   it('the filters are kept in the address and asked of the server', async () => {
     await draw();
     await click(pill('scope', 'prospect'));
@@ -352,6 +387,17 @@ describe('the list', () => {
     });
     await click(pill('scope', ''));
     expect(router.state.location.search).toEqual({ status: 'active', plan: 'standard' });
+  });
+
+  it('a second filter that is chosen before the page has followed the first keeps both', async () => {
+    await draw();
+    await act(async () => {
+      pill('scope', 'campaign').click();
+      pill('status', 'active').click();
+    });
+    await settle();
+    expect(router.state.location.search).toEqual({ scope: 'campaign', status: 'active' });
+    expect(rowIds()).toEqual(['o1']);
   });
 
   it('an address is read; an unknown value is dropped', async () => {
@@ -430,6 +476,39 @@ describe('a new offer', () => {
       maxUses: 5,
       validUntil: new Date('2027-01-31T18:00').toISOString(),
     });
+  });
+
+  it('plans that could not be loaded are asked for again when the drawer opens', async () => {
+    fake.plans.mockRejectedValueOnce(refusal('INTERNAL_SERVER_ERROR'));
+    await draw();
+    expect(fake.plans).toHaveBeenCalledTimes(1);
+    await openNew();
+    expect(fake.plans).toHaveBeenCalledTimes(2);
+    expect([...planSelect().querySelectorAll('option')].map((o) => o.value)).toEqual([
+      '',
+      'standard',
+      'pro',
+    ]);
+  });
+
+  it('is in a list whose first read began before the save and answers after it', async () => {
+    await draw();
+    let answer: () => void = () => {};
+    fake.list.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = () => resolve({ offers: [CAMPAIGN] });
+      }),
+    );
+    await click(pill('scope', 'campaign'));
+    await openNew();
+    await type(field(dialog(), named('code')), 'summer');
+    await choose(planSelect(), 'pro');
+    await type(field(dialog(), named('days')), '14');
+    await save();
+    expect(said()).toBe(tx('trialsPage.saved', { who: 'summer' }));
+    answer();
+    await settle();
+    expect(rowIds()).toEqual(['o9', 'o1']);
   });
 
   it('days 0 and 91 are refused at the field, 1 and 90 are taken', async () => {
@@ -642,13 +721,24 @@ describe('the signup link', () => {
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     await draw();
     const copy = button(page.host, tx('trialsPage.copyName', { who: 'spring-24' }));
-    await click(copy);
-    const link = signupLink('spring-24', 'pro', window.location);
-    expect(link).toContain('plan=pro');
-    expect(write).toHaveBeenLastCalledWith(link);
+    vi.stubGlobal('location', { protocol: 'https:', hostname: 'admin.example.com', port: '' });
+    try {
+      await click(copy);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(write).toHaveBeenLastCalledWith(
+      'https://app.example.com/signup?offer=spring-24&plan=pro',
+    );
     const status = page.host.querySelector('[data-slot="page-said"]');
     expect(status?.getAttribute('role')).toBe('status');
     expect(said()).toBe(tx('trialsPage.copied', { code: 'spring-24' }));
+    // On a host that is not `admin.` only the path is known, and the page says so.
+    await click(copy);
+    const link = signupLink('spring-24', 'pro', window.location);
+    expect(link).toBe('/signup?offer=spring-24&plan=pro');
+    expect(write).toHaveBeenLastCalledWith(link);
+    expect(said()).toBe(tx('trialsPage.copiedPath', { code: 'spring-24' }));
     write.mockRejectedValue(new Error('not allowed'));
     await click(copy);
     expect(said()).toBe(tx('trialsPage.copyFailed', { code: 'spring-24' }));
@@ -698,6 +788,25 @@ describe('the end of an offer', () => {
     expect(button(page.host, tx('trialsPage.viewName', { who: 'spring-24' }))).toBeDefined();
     // The button that opened the question is gone: the title has the focus.
     expect(document.activeElement).toBe(page.host.querySelector('h1'));
+  });
+
+  it('a list read before the end that answers after it does not make the offer active again', async () => {
+    await draw();
+    let answer: () => void = () => {};
+    fake.list.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = () => resolve({ offers: [CAMPAIGN, PERSON, OLD] });
+      }),
+    );
+    await act(async () => {
+      void page.client.invalidateQueries({ queryKey: offersQuery({}).queryKey });
+    });
+    await click(endOf('spring-24'));
+    await click(button(dialog(), label('end')));
+    answer();
+    await settle();
+    expect(said()).toBe(tx('trialsPage.ended', { who: 'spring-24' }));
+    expect(row('o1')?.textContent).toContain(tx('trialsPage.statusValue.ended'));
   });
 
   it('sends one call; a refusal is said in the question, and the next opening is clean', async () => {

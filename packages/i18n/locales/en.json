@@ -2567,6 +2567,7 @@
       "copy": "Copy the signup link",
       "copyName": "Copy the signup link of {{who}}",
       "copied": "The signup link of {{code}} is copied.",
+      "copiedPath": "Only the path of the signup link of {{code}} is copied. Put the address of the customers' app before it.",
       "copyFailed": "The browser did not allow copying. Copy the signup link of {{code}} that is shown below.",
       "end": "End the offer",
       "endName": "End the offer {{who}}",
@@ -2606,7 +2607,9 @@
       },
       "statusValue": {
         "active": "Active",
-        "ended": "Ended"
+        "ended": "Ended",
+        "expired": "Expired",
+        "usedUp": "Used up"
       },
       "field": {
         "code": "Code",

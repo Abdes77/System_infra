@@ -677,6 +677,25 @@ describe('admin pages load their data before they show', () => {
     }
   });
 
+  it('the filters in the address of /trials reach its loader and its page through the router', async () => {
+    const app = await mountApp('/trials?scope=campaign&status=active&plan=pro');
+    await vi.waitFor(() => expect(has(app.host, 'spring-offer')).toBe(true));
+    await settle();
+    expect(app.router.state.location.search).toEqual({
+      scope: 'campaign',
+      status: 'active',
+      plan: 'pro',
+    });
+    const chosen = app.host.querySelectorAll('[data-filter] [aria-pressed="true"]');
+    expect([...chosen].map((el) => el.getAttribute('data-value'))).toEqual([
+      'campaign',
+      'active',
+      'pro',
+    ]);
+    // One call: the loader asked for exactly the list that the page draws.
+    expect(fake.counts['trials.offers.list']).toBe(1);
+  });
+
   it('waits again for the data on a second visit', async () => {
     const app = await mountApp('/tenants');
     await vi.waitFor(() => expect(app.tenantsPage()).toBe(true));

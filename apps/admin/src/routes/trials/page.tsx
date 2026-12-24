@@ -30,6 +30,7 @@ import {
 import { plansListQuery } from '../plans/queries';
 import { OfferForm } from './offer-form';
 import {
+  offerState,
   offersQuery,
   SCOPES,
   STATUSES,
@@ -96,7 +97,9 @@ export function TrialsPage() {
     const link = signupLink(code, offer.planKey, window.location);
     try {
       await navigator.clipboard.writeText(link);
-      if (turn.current === mine) setSaid(t('trialsPage.copied', { code }));
+      // On a host that is not `admin.` the page does not know the address of the customers' app.
+      const key = link.startsWith('/') ? 'trialsPage.copiedPath' : 'trialsPage.copied';
+      if (turn.current === mine) setSaid(t(key, { code }));
     } catch {
       if (turn.current !== mine) return;
       setSaid(t('trialsPage.copyFailed', { code }));
@@ -268,7 +271,8 @@ function Offers({
   const choose = (patch: { [K in keyof TrialsSearch]: string | undefined }) =>
     void navigate({
       to: '/trials',
-      search: () => validateTrialsSearch({ ...filter, ...patch }),
+      // From the newest address, not the drawn one: a second filter may be chosen before that.
+      search: (last: object) => validateTrialsSearch({ ...last, ...patch }),
       replace: true,
     });
   const filtered = Object.keys(filter).length > 0;
@@ -360,6 +364,7 @@ function Offers({
                   const who = whoIs(offer, plans);
                   const active = offer.status === 'active';
                   const change = canWrite && active;
+                  const state = offerState(offer, Date.now());
                   return (
                     <TableRow key={offer.id} data-offer={offer.id}>
                       <th scope="row" className="px-3 py-2 text-start align-middle">
@@ -389,8 +394,8 @@ function Offers({
                           : moment.format(new Date(offer.validUntil))}
                       </TableCell>
                       <TableCell>
-                        <Badge variant={active ? 'secondary' : 'outline'}>
-                          {t(`trialsPage.statusValue.${offer.status}`)}
+                        <Badge variant={state === 'active' ? 'secondary' : 'outline'}>
+                          {t(`trialsPage.statusValue.${state}`)}
                         </Badge>
                       </TableCell>
                       <TableCell>
@@ -407,7 +412,7 @@ function Offers({
                           >
                             {t(change ? 'trialsPage.change' : 'trialsPage.view')}
                           </Button>
-                          {offer.scope === 'campaign' && active ? (
+                          {offer.scope === 'campaign' && state === 'active' ? (
                             <Button
                               type="button"
                               size="sm"
