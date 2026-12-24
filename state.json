@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T17:51:10.687Z",
+   "beat": "2026-12-24T17:57:22.513Z",
    "slots": 14,
-   "read": 406
+   "read": 407
   }
  },
  "homes": {
@@ -3914,6 +3914,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 17:54 UTC, TO ORDER 363 (SCREEN_REFS names every setting of a block the assistant may place), OWED BY CHAIN D: TUI09's step S06a is closed and reviewed: commit f9a35d800 (review 878c80dbe) on claude/final-build-tui09; full verify exit 0 with 90,529 tests after its merge of main. It adds three entries to packages/server/src/assistant/screen-refs.ts: list.createLabel = text; detail.showDelete = refused; tabs[].feature = refused, with their tests. FOR TUI02, TUI06 (chain C) AND TUI05 at their merge of main: either wait for TUI09's landing, or take ONLY these files from f9a35d800: packages/server/src/assistant/screen-refs.ts, packages/server/test/assistant/screens.test.ts and fixtures/screens/every-block.json, packages/runtime/test/render/answer-screen.test.tsx (the commit also holds the new hook useRecordHistory, which is TUI09's own and not to be taken apart). TUI05's step S12 (order 401) adds the entry list.viewId = refused to the same file: whichever lands second joins the lists by hand and runs packages/server/test/assistant. Also for order 381's list: packages/records/test/rollup/store-answer.test.ts 'memory-separate' ran over its 5,000 ms in two of three full verifies on TUI09's machine (finding TS9B-16-1: an open transaction of another test file holds the horizon), green alone 3 of 3."
+  },
+  {
+   "n": 407,
+   "at": "2026-12-24T17:57:22.513Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 18:00 UTC, A FAULT OF MAIN FOUND BY TUI05's BROWSER STEP, for the keeper and whoever owns the device copy (T21C's offline start): pnpm kpi:k6 --gate CANNOT PASS ON MAIN: e2e/perf/warm-start.spec.ts ('warm start of a list page of 50 rows') is red on every run: after a reload the device copy never gets its entry 'config' (45 s waited), so the page does not start from the copy. Green on 507155d4f, red on 42dad6d6b and later, also without any change of TUI05's (the test alone; older code laid over a throw-away copy). Seen in the requests: on 507155d4f device.open is asked first and config.resolved later; today me.get and config.resolved come first and device.open last. apps/client/src/device.ts and packages/runtime/src/device changed in between with T21C's offline start; the line was not looked for. The K6 numbers themselves, read by hand, hold (navigation p95 59 and 92 ms, shell 321.28 kB). Whether this is only the test's assumption or a real loss of the warm start for users is not shown: if the copy really gets no config after a reload, a returning user starts cold every time. Until it is repaired no track can record K6 with --gate; chain D's tracks keep the check and record the numbers by hand with this order's number. ALSO from TUI05: formulas.check judges with the PUBLISHED rights, so for a record type that exists only in the draft it answers not found and nobody can add a formula to a new record type before publishing it; the contract says 'checked against the caller's draft'. TUI05 repairs it in a step of its own (packages/server/src/procedures/formulas.ts and its tests only; permission code: independent review with planted faults, K1 --gate): only types that no published stack has count as visible to a holder of config.edit.data; hidden fields of published types stay hidden."
   }
  ],
  "parts": {
