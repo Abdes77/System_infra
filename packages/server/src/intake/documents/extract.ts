@@ -165,6 +165,10 @@ function rangeOf(id: string): Range[] {
   return match ? [{ from: Number(match[1]), to: Number(match[2]) }] : [];
 }
 
+/** A number a reading can have counted to. In a state from JSON `NaN` and `Infinity` are null, and
+ * null counts as 0: a limit compared with it would never be reached. */
+const isCount = (value: unknown): boolean => Number.isFinite(value) && (value as number) >= 0;
+
 const isLines = (piece: Piece): piece is LinePiece => piece.kind === 'lines';
 
 /** Whether a line number is inside one of the ranges. */
@@ -336,14 +340,15 @@ function askOnce(
     signal?.addEventListener('abort', cut, { once: true });
     const work = async (): Promise<ModelTurn> =>
       (intakeExtractHooks.ask ?? askModel)({ ...input, timeoutMs: ms, abortSignal: own.signal });
-    work().then(
-      (turn) => {
+    work()
+      .then((turn): Outcome => {
         const usage = told(turn.usage, worst);
-        if (turn.stop === 'refusal' || turn.object === undefined) end({ how: 'failed', usage });
-        else end({ how: 'answer', object: turn.object, usage });
-      },
-      (error: unknown) => end(outcomeOf(error, worst)),
-    );
+        if (turn.stop === 'refusal' || turn.object === undefined) return { how: 'failed', usage };
+        return { how: 'answer', object: turn.object, usage };
+      })
+      // Also a turn without its fields: nothing here may reject with nobody waiting.
+      .catch((error: unknown) => outcomeOf(error, worst))
+      .then(end);
   });
 }
 
@@ -517,9 +522,10 @@ class Reading {
     const { state, limits } = this;
     const left = this.left();
     if (left.length === 0) return 'done';
-    // Each comparison is so that a number that is none (`NaN`) ends the reading.
+    // A number that is none ends the reading.
     const turnsLeft = limits.turnsPerDocument - state.turnsUsed;
-    if (this.full || !(turnsLeft > 0) || !(state.rows < limits.rowsPerDocument)) {
+    const counted = isCount(state.turnsUsed) && isCount(state.rows);
+    if (this.full || !counted || !(turnsLeft > 0) || !(state.rows < limits.rowsPerDocument)) {
       this.giveUp(left);
       return 'limit';
     }
@@ -547,6 +553,7 @@ class Reading {
   private affordable(items: readonly { page: number; entry: Entry | null }[]): Chosen[] {
     const { state, limits } = this;
     const wave: Chosen[] = [];
+    if (!isCount(state.tokens)) return wave;
     let tokens = state.tokens;
     for (const { page, entry } of items) {
       const request = entry === null ? this.openingRequest() : this.pieceRequest(entry.piece);

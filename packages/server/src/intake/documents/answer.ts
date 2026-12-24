@@ -142,13 +142,19 @@ function prepare(line: ShownLine, anyCase: boolean): Prepared {
   return made;
 }
 
-const GAP = '[ \\u00A0\\u202F\\u2009]';
-/** What stands inside a number: also the Arabic decimal and thousands separators. */
-const SEPARATOR = `[.,'’\\u066B\\u066C]`;
+/** Signs nobody sees, such as a zero-width space or a direction mark: `1<zero width>250` reads
+ * `1250`, so what stands beside a match is the nearest character that shows. */
+const UNSEEN = '\\p{Cf}';
+/** One space of any width: `1 250` is the same number with a figure space. */
+const GAP = `${UNSEEN}*\\p{Zs}${UNSEEN}*`;
+/** What stands inside a number: also the Arabic decimal and thousands separators, the raised dot,
+ * the full-width signs and the other apostrophes. */
+const SEPARATOR = `[.,'’‘\\u066B\\u066C\\u00B7\\uFF0E\\uFF0C\\u02BC\\u00B4\\u0060]`;
 const GROUPED = new RegExp(
   `(?<!\\p{Nd}|\\p{Nd}${SEPARATOR})\\p{Nd}{1,3}(?:${GAP}\\p{Nd}{3}(?!\\p{Nd}))+`,
   'gu',
 );
+const DIGITS = /\p{Nd}+/gu;
 const DECIMALS = new RegExp(`(?:${SEPARATOR}\\p{Nd}+)*`, 'uy');
 const NUMBER = new RegExp(
   `\\p{Nd}{1,3}(?:${GAP}\\p{Nd}{3}(?!\\p{Nd}))+(?:${SEPARATOR}\\p{Nd}+)*|\\p{Nd}+(?:${SEPARATOR}\\p{Nd}+)*`,
@@ -160,14 +166,13 @@ function groupedNumbers(line: Prepared): Grouped[] {
   const runs: Grouped[] = [];
   for (const match of line.sent.matchAll(GROUPED)) {
     const run: Grouped = { starts: [], ends: [], numbers: [] };
-    let at = match.index;
-    for (const group of match[0].split(new RegExp(GAP))) {
+    for (const { 0: group, index } of match[0].matchAll(DIGITS)) {
+      const at = match.index + index;
       run.starts.push(at);
       run.ends.push(at + group.length);
       run.numbers.push(group);
-      at += group.length + 1;
     }
-    DECIMALS.lastIndex = at - 1;
+    DECIMALS.lastIndex = run.ends.at(-1) as number;
     run.numbers[run.numbers.length - 1] += DECIMALS.exec(line.sent)?.[0] ?? '';
     runs.push(run);
   }
@@ -193,10 +198,19 @@ const ANY_DIGIT = /^\p{Nd}$/u;
 const ANY_WORD = /^[\p{L}\p{M}]$/u;
 const WORD_OR_DIGIT = /^[\p{L}\p{M}\p{Nd}]$/u;
 const SPACELESS = /^[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Thai}]$/u;
-const SIGN = /^[-−–+]$/u;
+/** Every plus and minus, also the other hyphens, the full-width, small and raised ones. */
+const SIGN = /^[-−–+±\u2010-\u2012\uFE62\uFE63\uFF0B\uFF0D\u207A\u207B]$/u;
+const MINUS = /^[-−–]$/u;
+const CURRENCY = /^\p{Sc}$/u;
+const FRACTION = /^[\u00BC-\u00BE\u2150-\u215E]$/u;
+const SPACE_SIGN = /^\p{Zs}$/u;
+const UNSEEN_SIGN = new RegExp(`^${UNSEEN}$`, 'u');
+/** The end of a number with decimals, in its last characters. */
+const DECIMALS_END = new RegExp(`\\p{Nd}${SEPARATOR}\\p{Nd}{1,2}$`, 'u');
 const NUMBER_SEPARATOR = new RegExp(`^${SEPARATOR}$`, 'u');
 const WITH_DECIMALS = new RegExp(
-  `^\\p{Nd}+(?:(?:${GAP}|${SEPARATOR})\\p{Nd}+)*(?<=[.,\\u066B]\\p{Nd}+)$`,
+  // `$` before the look-behind: the other way round a long row of digits takes square time.
+  `^\\p{Nd}+(?:(?:${GAP}|${SEPARATOR})\\p{Nd}+)*$(?<=[.,\\u066B\\u00B7\\uFF0E\\uFF0C]\\p{Nd}+)`,
   'u',
 );
 
@@ -227,6 +241,43 @@ function charBefore(text: string, at: number): string {
   return pair > 0xffff ? String.fromCodePoint(pair) : (text[at - 1] as string);
 }
 
+/** A character that shows, and where it starts and ends; '' at the end of the line. */
+interface Seen {
+  char: string;
+  start: number;
+  end: number;
+}
+
+const isUnseen = (char: string): boolean => char > '\u007F' && UNSEEN_SIGN.test(char);
+
+/** The nearest character that shows and ends at or before `at`. */
+function seenBefore(text: string, at: number): Seen {
+  let end = at;
+  let char = charBefore(text, end);
+  while (isUnseen(char)) {
+    end -= char.length;
+    char = charBefore(text, end);
+  }
+  return { char, start: end - char.length, end };
+}
+
+/** The nearest character that shows and starts at or after `at`. */
+function seenAfter(text: string, at: number): Seen {
+  let start = at;
+  let char = charAt(text, start);
+  while (isUnseen(char)) {
+    start += char.length;
+    char = charAt(text, start);
+  }
+  return { char, start, end: start + char.length };
+}
+
+/** `text` without unseen signs at its ends: they would hide what stands beside the value. */
+function trimUnseen(text: string): string {
+  const from = seenAfter(text, 0).start;
+  return from >= text.length ? '' : text.slice(from, seenBefore(text, text.length).end).trim();
+}
+
 const inWord = (edge: string, beside: string): boolean =>
   isWord(edge) && isWord(beside) && !SPACELESS.test(edge) && !SPACELESS.test(beside);
 
@@ -238,47 +289,77 @@ const IN_GROUP = 3;
 /** A digit with a bracket outside. */
 const BRACKET = 4;
 
-/** The groups of the number that stand before `from`, where a digit is. */
-function groupsBefore(line: Prepared, from: number): { numbers: string[]; count: number } {
+/** The groups of the number that stand before `from`, where a digit is: `count` of `run`. */
+function groupsBefore(line: Prepared, from: number): { run: Grouped | null; count: number } {
   const runs = groupedNumbers(line);
   const run = runs[firstPast(runs, (r) => (r.ends.at(-1) as number) > from)];
-  if (!run || (run.starts[0] as number) > from) return { numbers: [], count: 0 };
-  return { numbers: run.numbers, count: firstPast(run.ends, (end) => end > from) };
+  if (!run || (run.starts[0] as number) > from) return { run: null, count: 0 };
+  return { run, count: firstPast(run.ends, (end) => end > from) };
 }
 
-/** The groups of the number that stand after `to`, before which a digit is: from `next` on. */
-function groupsAfter(line: Prepared, to: number): { numbers: string[]; next: number } {
+/** The groups of the number that stand after `to`, before which a digit is: of `run` from `next`
+ * on, `count` of them. */
+function groupsAfter(
+  line: Prepared,
+  to: number,
+): { run: Grouped | null; next: number; count: number } {
   const runs = groupedNumbers(line);
   const run = runs[firstPast(runs, (r) => (r.ends.at(-1) as number) >= to)];
-  if (!run || (run.starts[0] as number) >= to) return { numbers: [], next: 0 };
-  return { numbers: run.numbers, next: firstPast(run.starts, (start) => start >= to) };
+  if (!run || (run.starts[0] as number) >= to) return { run: null, next: 0, count: 0 };
+  const next = firstPast(run.starts, (start) => start >= to);
+  return { run, next, count: run.starts.length - next };
+}
+
+/** Whether a plus or minus of its own ends at `at`; in `9-17` and `F-201` it is a hyphen. */
+function signBefore(text: string, at: number): boolean {
+  const sign = seenBefore(text, at);
+  return SIGN.test(sign.char) && !WORD_OR_DIGIT.test(seenBefore(text, sign.start).char);
 }
 
 function judgeOpening(line: Prepared, from: number): number {
   const { sent } = line;
   const opening = charAt(sent, from);
-  const left = charBefore(sent, from);
-  if (inWord(opening, left)) return REFUSED;
-  if (!isDigit(opening)) return WHOLE;
+  const word = isWord(opening);
+  const digit = !word && isDigit(opening);
+  if (!word && !digit) {
+    // `£5` of `-£5` and `½` of `1½` are parts too.
+    if (CURRENCY.test(opening)) return signBefore(sent, from) ? REFUSED : WHOLE;
+    return FRACTION.test(opening) && isDigit(seenBefore(sent, from).char) ? REFUSED : WHOLE;
+  }
+  const { char: left, start } = seenBefore(sent, from);
+  if (word) return inWord(opening, left) ? REFUSED : WHOLE;
   if (isDigit(left)) return REFUSED;
-  const before = charBefore(sent, from - left.length);
-  if (NUMBER_SEPARATOR.test(left) && isDigit(before)) return REFUSED;
-  if (SIGN.test(left) && !WORD_OR_DIGIT.test(before)) return REFUSED;
+  const before = seenBefore(sent, start);
+  if (NUMBER_SEPARATOR.test(left) && isDigit(before.char)) return REFUSED;
+  if (signBefore(sent, from)) return REFUSED;
+  if (CURRENCY.test(left) && signBefore(sent, start)) return REFUSED;
+  // A hyphen and a space can be the sign of a list; the minus of mathematics cannot.
+  if (SPACE_SIGN.test(left) && before.char === '−' && signBefore(sent, start)) return REFUSED;
   if (left === '(') return BRACKET;
   return groupsBefore(line, from).count > 0 ? IN_GROUP : WHOLE;
+}
+
+/** Whether the number with decimals that ends at `to` has its minus behind it, as in `5.00-`. */
+function minusBehind(text: string, to: number, right: Seen): boolean {
+  if (!MINUS.test(right.char) || !DECIMALS_END.test(text.slice(Math.max(0, to - 8), to))) {
+    return false;
+  }
+  const next = seenAfter(text, right.end);
+  if (WORD_OR_DIGIT.test(next.char)) return false;
+  return !(SPACE_SIGN.test(next.char) && isDigit(seenAfter(text, next.end).char));
 }
 
 function judgeClosing(line: Prepared, to: number): number {
   const { sent } = line;
   const closing = charBefore(sent, to);
-  const right = charAt(sent, to);
-  if (inWord(closing, right)) return REFUSED;
+  const right = seenAfter(sent, to);
+  if (inWord(closing, right.char)) return REFUSED;
   if (!isDigit(closing)) return WHOLE;
-  if (isDigit(right)) return REFUSED;
-  if (NUMBER_SEPARATOR.test(right) && isDigit(charAt(sent, to + right.length))) return REFUSED;
-  if (right === ')') return BRACKET;
-  const { numbers, next } = groupsAfter(line, to);
-  return next < numbers.length ? IN_GROUP : WHOLE;
+  if (isDigit(right.char) || FRACTION.test(right.char)) return REFUSED;
+  if (NUMBER_SEPARATOR.test(right.char) && isDigit(seenAfter(sent, right.end).char)) return REFUSED;
+  if (minusBehind(sent, to, right)) return REFUSED;
+  if (right.char === ')') return BRACKET;
+  return groupsAfter(line, to).count > 0 ? IN_GROUP : WHOLE;
 }
 
 function openingAt(line: Prepared, from: number): number {
@@ -316,49 +397,80 @@ function numbersOf(others: readonly string[]): Others {
   };
 }
 
+/** Characters of one line, `at` its index in the lines given. */
+interface Span {
+  at: number;
+  from: number;
+  to: number;
+}
+/** One edge of a match: a position in the sent text of a line. */
+interface Edge {
+  line: Prepared;
+  at: number;
+  position: number;
+}
+
 /**
- * False when the match is inside a longer word or is a part of a number. It goes from `from` in the
- * sent text of `first` to `to` in that of `last`.
+ * Null when the match is inside a longer word or is a part of a number. Else the groups of the same
+ * number outside the match: the numbers of the row's other cells hold them, and the caller sees to
+ * it that those cells stand there.
  */
-function wholeAt(
-  first: Prepared,
-  from: number,
-  last: Prepared,
-  to: number,
-  others: Others,
-): boolean {
-  const opening = openingAt(first, from);
-  if (opening === REFUSED) return false;
-  const closing = closingAt(last, to);
-  if (closing === REFUSED) return false;
+function groupsOutside(first: Edge, last: Edge, others: Others): Span[] | null {
+  const opening = openingAt(first.line, first.position);
+  if (opening === REFUSED) return null;
+  const closing = closingAt(last.line, last.position);
+  if (closing === REFUSED) return null;
   // Brackets around exactly a number with decimals are a minus.
-  if (opening === BRACKET && closing === BRACKET && first === last) {
-    return !WITH_DECIMALS.test(first.sent.slice(from, to));
+  if (opening === BRACKET && closing === BRACKET && first.at === last.at) {
+    const inside = first.line.sent.slice(first.position, last.position);
+    return WITH_DECIMALS.test(inside) ? null : [];
   }
-  if (opening !== IN_GROUP && closing !== IN_GROUP) return true;
+  if (opening !== IN_GROUP && closing !== IN_GROUP) return [];
 
   const { counts, total } = others();
-  if (total === 0) return false;
-  const rest: string[] = [];
+  if (total === 0) return null;
+  const rest: { number: string; span: Span }[] = [];
+  const add = (run: Grouped, group: number, at: number): void => {
+    const span = { at, from: run.starts[group] as number, to: run.ends[group] as number };
+    rest.push({ number: run.numbers[group] as string, span });
+  };
   // More groups than the row has numbers: refused without reading them all.
   if (opening === IN_GROUP) {
-    const { numbers, count: before } = groupsBefore(first, from);
-    if (before > total) return false;
-    for (let i = 0; i < before; i++) rest.push(numbers[i] as string);
+    const { run, count } = groupsBefore(first.line, first.position);
+    if (count > total) return null;
+    for (let i = 0; i < count; i++) add(run as Grouped, i, first.at);
   }
   if (closing === IN_GROUP) {
-    const { numbers, next } = groupsAfter(last, to);
-    if (numbers.length - next > total) return false;
-    for (let i = next; i < numbers.length; i++) rest.push(numbers[i] as string);
+    const { run, next, count } = groupsAfter(last.line, last.position);
+    if (count > total) return null;
+    for (let i = next; i < next + count; i++) add(run as Grouped, i, last.at);
   }
-  if (rest.some((number) => !counts.has(number))) return false;
+  if (rest.some(({ number }) => !counts.has(number))) return null;
   const held = new Map(counts);
-  for (const number of rest) {
+  for (const { number } of rest) {
     const left = held.get(number) as number;
-    if (left === 0) return false;
+    if (left === 0) return null;
     held.set(number, left - 1);
   }
-  return true;
+  return rest.map(({ span }) => span);
+}
+
+const ADDRESS_SIGN = /^[._%+-]$/;
+
+/** Whether an address in a match goes on outside it: `anna@firma.se` of `x.anna@firma.se.example`. */
+function cutsAddress(value: string, first: Edge, last: Edge): boolean {
+  const firstEnd = value.indexOf(' ');
+  if ((firstEnd < 0 ? value : value.slice(0, firstEnd)).includes('@')) {
+    const left = seenBefore(first.line.sent, first.position);
+    if (isDigit(left.char)) return true;
+    const beyond = seenBefore(first.line.sent, left.start).char;
+    if (ADDRESS_SIGN.test(left.char) && WORD_OR_DIGIT.test(beyond)) return true;
+  }
+  if (!value.slice(value.lastIndexOf(' ') + 1).includes('@')) return false;
+  const right = seenAfter(last.line.sent, last.position);
+  if (isDigit(right.char)) return true;
+  const beyond = seenAfter(last.line.sent, right.end).char;
+  return ADDRESS_SIGN.test(right.char) && WORD_OR_DIGIT.test(beyond);
 }
 
 // ---------- the search ----------
@@ -368,6 +480,11 @@ interface Needle {
   text: string;
   codes: Uint16Array;
   back: Int32Array;
+}
+
+/** A value looked for, and the spaces in it where no line may end. */
+interface Wanted extends Needle {
+  unbroken: ReadonlySet<number>;
 }
 
 function needle(text: string): Needle {
@@ -463,14 +580,33 @@ function waysOn(line: Prepared): Way[] {
  * date or a code and no hyphenation: without it `5-` and `10` would be a number the document does
  * not have. A soft hyphen is no character of the number.
  */
-function goesOn(value: Needle, used: number, line: Prepared, { drop, join }: Joint): boolean {
+function goesOn(value: Wanted, used: number, line: Prepared, { drop, join }: Joint): boolean {
   if (!value.text.startsWith(join, used - join.length)) return false;
+  if (join === ' ' && value.unbroken.has(used - 1)) return false;
   return (
     drop === 0 ||
     line.core.endsWith('\u00AD') ||
     !isDigit(charBefore(value.text, used)) ||
     !isDigit(charAt(value.text, used))
   );
+}
+
+/** An amount starts within the first characters of its value: `kr 1 250`. */
+const AMOUNT_STARTS = 5;
+
+/**
+ * The spaces inside an amount such as `1 250 kr`. No line ends there: `Burger 1` and `250 g` would
+ * make a number the document does not have. A phone number, from `0` or `+` on, may go on.
+ */
+function spacesInAmount(value: string): ReadonlySet<number> {
+  const spaces = new Set<number>();
+  if (!value.includes(' ')) return spaces;
+  for (const { 0: amount, index } of value.matchAll(GROUPED)) {
+    if (index > AMOUNT_STARTS) break;
+    if (amount.startsWith('0') || value[index - 1] === '+') continue;
+    for (let i = 0; i < amount.length; i++) if (amount[i] === ' ') spaces.add(index + i);
+  }
+  return spaces;
 }
 
 /** Where in `text` a part shorter than it stands. */
@@ -489,7 +625,7 @@ interface Over {
 
 /** The matches that start in line `at` and go on into the lines that follow it. */
 function overLineEnds(
-  value: Needle,
+  value: Wanted,
   lines: readonly Prepared[],
   at: number,
   follows: (index: number) => boolean,
@@ -537,6 +673,9 @@ interface Found {
   place: Place;
   /** All its characters, not only those of the first line. */
   key: string;
+  spans: Span[];
+  /** Groups of the same number beside it, which other cells of the row must stand on. */
+  beside: Span[];
 }
 
 const sentStart = (line: Prepared, at: number): number =>
@@ -559,6 +698,22 @@ function startsOf(line: Prepared, value: Needle): readonly number[] {
   );
   line.starts.set(value.text, made);
   return made;
+}
+
+/** The characters of a match, line by line: from `from` in line `at` to `to` in line `last`. */
+function spansOf(
+  prepared: readonly Prepared[],
+  at: number,
+  from: number,
+  last: number,
+  to: number,
+): Span[] {
+  const spans: Span[] = [];
+  for (let i = at; i <= last; i++) {
+    const { length } = (prepared[i] as Prepared).sent;
+    spans.push({ at: i, from: i === at ? from : 0, to: i === last ? to : length });
+  }
+  return spans;
 }
 
 /** The original characters of a line from `from` to `to`. */
@@ -597,9 +752,13 @@ function lookUp(
   row: { others: readonly string[]; taken: readonly Place[] },
   anyCase = false,
 ): Found | null {
-  const collapsed = joinSpaces(neutral(value));
+  const collapsed = trimUnseen(joinSpaces(neutral(value)));
   if (collapsed === '') return null;
-  const wanted = needle(anyCase ? fold(collapsed) : collapsed);
+  const wanted: Wanted = {
+    ...needle(anyCase ? fold(collapsed) : collapsed),
+    unbroken: spacesInAmount(collapsed),
+  };
+  const isAddress = collapsed.includes('@');
   const others = numbersOf(row.others);
   const prepared = lines.map((line) => prepare(line, anyCase));
   let first: Found | null = null;
@@ -631,7 +790,10 @@ function lookUp(
         to = sentEnd(head, (start as number) + wanted.text.length);
         cut = to;
       }
-      if (!wholeAt(head, from, prepared[last] as Prepared, to, others)) continue;
+      const opens = { line: head, at, position: from };
+      const closes = { line: prepared[last] as Prepared, at: last, position: to };
+      const beside = groupsOutside(opens, closes, others);
+      if (beside === null || (isAddress && cutsAddress(collapsed, opens, closes))) continue;
       const place = { page: line.page, line: line.line, from, to: cut };
       const held = row.taken.some((other) => overlaps(other, place));
       if (held && first) continue;
@@ -639,6 +801,8 @@ function lookUp(
         text: across ? cellOver(across, at, lines, prepared) : original(line, from, to),
         place,
         key: `${line.line}:${from}-${(lines[last] as ShownLine).line}:${to}`,
+        spans: spansOf(prepared, at, from, last, to),
+        beside,
       };
       if (!held) return found;
       first = found;
@@ -647,13 +811,17 @@ function lookUp(
   return first;
 }
 
+/** Whether the line after `at` is the next one of the document too. */
+const goesOnShown = (shown: readonly ShownLine[], at: number): boolean =>
+  at + 1 < shown.length && shown[at]?.apart !== true;
+
 /** The lines given follow each other in their order, as the lines shown do. */
 export function findValue(
   value: string,
   lines: readonly ShownLine[],
   row: { others: readonly string[]; taken: readonly Place[] },
 ): { text: string; place: Place } | null {
-  const found = lookUp(value, lines, (at) => at + 1 < lines.length, row);
+  const found = lookUp(value, lines, (at) => goesOnShown(lines, at), row);
   return found && { text: found.text, place: found.place };
 }
 
@@ -670,7 +838,7 @@ const NOTHING_HELD = { others: [], taken: [] } as const;
  * other. A label `Phone:` keeps its name when a sentence before it says "phone".
  */
 function nameInDocument(name: string, shown: readonly ShownLine[]): string | null {
-  const follows = (at: number): boolean => at + 1 < shown.length;
+  const follows = (at: number): boolean => goesOnShown(shown, at);
   const found =
     lookUp(name, shown, follows, NOTHING_HELD) ?? lookUp(name, shown, follows, NOTHING_HELD, true);
   return found && cutName(found.text);
@@ -786,6 +954,45 @@ interface Kept {
   values: { column: number; found: Found }[];
 }
 
+const covers = (found: Found, group: Span): boolean =>
+  found.spans.some(({ at, from, to }) => at === group.at && from <= group.from && group.to <= to);
+
+/**
+ * The values of a row in the lines it cites, and how many of its cells are lost. `234` of `1 234`
+ * is a value only when another value of the row stands on the `1`: a `1` elsewhere, or one the model
+ * gave and the document does not have, holds nothing.
+ */
+function valuesOf(
+  cells: readonly (string | null)[],
+  lines: readonly ShownLine[],
+  follows: (index: number) => boolean,
+): { values: Kept['values']; lost: number; over: number } {
+  const filled = cells.flatMap((cell, column) =>
+    cell === null || cell.trim() === '' ? [] : [{ cell, column }],
+  );
+  // A table holds no more columns, and the time of a row grows with the square of its cells.
+  const asked = filled.slice(0, LIMITS.columnsPerTable);
+  let values: Kept['values'] = [];
+  // The longest first, so that the `1` of `Item 1` is not taken for a cell `1`.
+  for (const { cell, column } of [...asked].sort((a, b) => b.cell.length - a.cell.length)) {
+    const others = asked.filter((other) => other.column !== column).map((other) => other.cell);
+    const taken = values.map((value) => value.found.place);
+    const found = lookUp(cell, lines, follows, { others, taken });
+    if (found) values.push({ column, found });
+  }
+  for (let before = -1; before !== values.length; ) {
+    before = values.length;
+    const kept = values;
+    values = kept.filter((value) =>
+      value.found.beside.every((group) =>
+        kept.some((other) => other !== value && covers(other.found, group)),
+      ),
+    );
+  }
+  values.sort((a, b) => a.column - b.column);
+  return { values, lost: asked.length - values.length, over: filled.length - asked.length };
+}
+
 export function checkPiece(input: {
   piece: LinePiece;
   object: unknown;
@@ -850,21 +1057,23 @@ export function checkPiece(input: {
         count(notices, 'row_shape');
         continue;
       }
-      // The row is of the piece that holds its last line; the piece beside it gives the others.
-      if (!(shown[cited.at(-1) as number] as ShownLine).own) continue;
       const lines = cited.map((at) => shown[at] as ShownLine);
-      const follows = (at: number): boolean => cited[at + 1] === (cited[at] as number) + 1;
-      const values: Kept['values'] = [];
-      let lost = 0;
-      for (const [column, cell] of row.cells.entries()) {
-        if (cell === null || cell.trim() === '') continue;
-        const others = row.cells.filter(
-          (other, at): other is string => at !== column && other !== null,
-        );
-        const taken = values.map((value) => value.found.place);
-        const found = lookUp(cell, lines, follows, { others, taken });
-        if (found) values.push({ column, found });
-        else lost += 1;
+      const follows = (at: number): boolean =>
+        cited[at + 1] === (cited[at] as number) + 1 && goesOnShown(shown, cited[at] as number);
+      const { values, lost, over } = valuesOf(row.cells, lines, follows);
+      // The row is of the piece that holds its last line; the piece beside it gives the others. That
+      // is the last line with a value: a line cited for nothing would give the row twice, or never.
+      const lastCited = lines.length - 1;
+      const last =
+        values.length === 0
+          ? lastCited
+          : Math.max(...values.map((value) => (value.found.spans.at(-1) as Span).at));
+      if (!(lines[last] as ShownLine).own) {
+        if ((lines[lastCited] as ShownLine).own) {
+          count(notices, 'row_shape');
+          count(notices, 'value_not_in_document', lost);
+        }
+        continue;
       }
       const key = values
         .map((value) => value.found.key)
@@ -876,6 +1085,7 @@ export function checkPiece(input: {
       }
       seen.add(key);
       count(notices, 'value_not_in_document', lost);
+      count(notices, 'columns_over_limit', over);
       if (values.length > 0) kept.push({ values });
     }
 
@@ -902,6 +1112,8 @@ export function checkPiece(input: {
         const name = names[column];
         if (name === undefined) count(notices, 'columns_over_limit');
         else if (!cells.has(name)) cells.set(name, found);
+        // Two columns of one name: the second value has no place, which is said.
+        else if (cells.get(name)?.text !== found.text) count(notices, 'row_shape');
       }
       if (cells.size === 0) continue;
       const entries = table.columns.flatMap((name) => {

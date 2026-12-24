@@ -6673,3 +6673,14 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPU2S06B: `runEval` seeds no evaluation world for `intake.extract`: the reading asks no database.
 - TIMPU2S06B: tools/kpi/intake-extract.mjs writes only with `--step` (and never with `--print`); of a live report it reads the first row (the first model and effort asked for) and refuses, with exit 2, one that read fewer than the 12 documents of the half `read`, so that a run with `--cases` cannot pass KIMP33.
 - TIMPU2S06B: the sizes command measures efforts `medium,high` unless `--efforts` says otherwise, and on the stand-in only the first of them; it chooses a size only from a live run, one size per effort.
+- TIMPU2S07: a row belongs to the piece that holds the last line one of its values stands in, not the last line it cites: with the cited line a row at a border came twice (60 dishes gave 74 rows) or in neither piece; a row dropped for this although its last cited line is an own one counts as `row_shape`.
+- TIMPU2S07: `234` of `1 234` is a value only when another value kept in the row stands on the `1`; before, the mere text `1` in any other cell of the answer was enough. A line such as `1 Burger 1 234` with a row number nobody asked for so loses its price, with a notice: rather a missing price than a wrong one.
+- TIMPU2S07: an amount that starts within the first 5 characters of a value (`1 250 kr`) is not joined over a line end; from `0` or `+` on it is a phone number and may be. In a longer text the join stays allowed.
+- TIMPU2S07: beside a match the nearest character that shows counts (`\p{Cf}` is passed over); all spaces of `\p{Zs}`, seven more separators and the other hyphens, plus and minus signs keep a number whole; a sign before a currency sign, `−` with a space and a minus behind a number with decimals are part of it, and so is a fraction such as `½`.
+- TIMPU2S07: `(£5.00)` still gives `£5.00`, as the existing test has `(250,00 kr)`: a surcharge in brackets is common in menus.
+- TIMPU2S07: an address with `@` is taken whole or not at all.
+- TIMPU2S07: `ShownLine` has an optional `apart`: the line shown after it is not the next one of the document (a heading or header line from far above, a line beside one too long to show), so no value or name runs over between them.
+- TIMPU2S07: tag characters (U+E0000 to U+E007F), letters no reader sees, are sent as spaces; other unseen signs are sent as they are, because Persian, Arabic, Hebrew and emoji need them.
+- TIMPU2S07: of a row at most 50 filled cells are looked up, the most a table can have; the rest count as `columns_over_limit`. The longest cells are placed first, so that the `1` of `Item 1` is not taken for a cell `1`.
+- TIMPU2S07: a count of the state that is no number of 0 or more (NaN becomes null in JSON) ends the reading as a used-up limit: `tokens` or `limit`.
+- TIMPU2S07: the second value of two columns with one name counts as `row_shape`.

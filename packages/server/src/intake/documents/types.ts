@@ -62,7 +62,8 @@ export interface ExtractState {
   pagesCounted: number[];
   notices: Notices;
 }
-/** A line as the model sees it. `own` false: context. `sent` has the length of `text`. */
+/** A line as the model sees it. `own` false: context. `sent` has the length of `text`. `apart`: the
+ * line shown after it is not the next one of the document, so no value runs over from it. */
 export interface ShownLine {
   line: number;
   page: number;
@@ -70,6 +71,7 @@ export interface ShownLine {
   text: string;
   sent: string;
   own: boolean;
+  apart?: true;
 }
 export interface ExtractRequest {
   system: string;
