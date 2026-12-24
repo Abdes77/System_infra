@@ -35,7 +35,10 @@ export const ACCESS_LISTS = [
   'sessionsEnded',
 ] as const;
 
-type AccessLists = Record<(typeof ACCESS_LISTS)[number], string[]>;
+type AccessLists = Record<Exclude<(typeof ACCESS_LISTS)[number], 'membersGone'>, string[]> & {
+  /** Left out when the plan does not know it (`TenantAccessPlan.gone`). */
+  membersGone?: string[];
+};
 
 const asObject = (value: Json | undefined): JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {};
@@ -80,7 +83,7 @@ export function accessLists(plan: TenantAccessPlan, sessionsEnded: string[] = []
   return {
     membersRemoved: sorted(plan.remove.map((m) => m.userId)),
     membersNotRestored: sorted(plan.notRestored),
-    membersGone: sorted(plan.gone),
+    ...(plan.gone === undefined ? {} : { membersGone: sorted(plan.gone) }),
     membersRestored: sorted(plan.add.map((m) => m.userId)),
     rolesLowered: sorted(plan.setRole.filter(lowered).map((c) => c.userId)),
     rolesRaised: sorted(plan.setRole.filter((c) => !lowered(c)).map((c) => c.userId)),
@@ -119,7 +122,7 @@ function planJson(plan: TenantAccessPlan): JsonObject {
     })),
     invitations: plan.invitations,
     notRestored: plan.notRestored,
-    gone: plan.gone,
+    ...(plan.gone === undefined ? {} : { gone: plan.gone }),
     keptLive: plan.keptLive,
     sessionUsers: plan.sessionUsers,
     ownerAfter: plan.ownerAfter,
@@ -157,7 +160,7 @@ function savedPlan(value: Json | undefined): TenantAccessPlan | null {
     add,
     invitations: ids(p.invitations),
     notRestored: ids(p.notRestored),
-    gone: ids(p.gone),
+    ...(Array.isArray(p.gone) ? { gone: ids(p.gone) } : {}),
     keptLive: ids(p.keptLive),
     sessionUsers: ids(p.sessionUsers),
     ownerAfter: p.ownerAfter === true,
@@ -182,7 +185,9 @@ export const authPhase: RestorePhase = async (ctx) => {
   const applied = typeof before.appliedAt === 'string';
   const access: JsonObject = { ...before };
   for (const name of ACCESS_LISTS) {
-    access[name] = applied ? sorted([...strings(before[name]), ...lists[name]]) : lists[name];
+    const list = lists[name];
+    if (list === undefined) continue;
+    access[name] = applied ? sorted([...strings(before[name]), ...list]) : list;
   }
   access.appliedAt = applied ? (before.appliedAt as string) : ctx.now().toISOString();
   ctx.run.report = { ...ctx.run.report, access };

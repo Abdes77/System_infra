@@ -648,3 +648,68 @@ Verdict: **approved.** S3 and S4 are done.
 | M2 again | the swap does not raise the record tables | seven cases, the first at the hand-over (`:414`) |
 
 Not checked: `pnpm verify`; the way of S5 by a run; the schedule side of M1 by a run.
+
+## Closing 5: 3873a944a..bb2fdc50a (order 452, KR3-24 again, the merge of main 72a6fb265)
+
+Read only. No test, no plant, nothing run but `git` and searches.
+
+Verdict: **approved.** No new must. M1 stays open as KR3-24 names it.
+
+### Order 452 (KR3-25)
+
+- No name and no e-mail address, true by reading. The plan reads ids, roles and times only
+  (`packages/server-admin/src/auth/tenant-restore.ts:106-112`, `:143-147`, `:196-214`). The report
+  holds counts and ids (`restore/count.ts:521-525`, `restore/access.ts:78-91`). The staff API
+  answers the run row with that report (`procedures/tenant-restore.ts:158-184`; `requestedBy` is a
+  staff id). The audit rows hold totals (`restore/engine.ts:297-302`, `:474`). The tool prints the
+  state and totals (`tools/tenant-restore/cli.ts:233-241`, `:354-390`); it takes the staff member's
+  e-mail as an argument and writes it nowhere. The only free text is the reason the staff member
+  typed; it stays in the run row and the staff log.
+- An erased person and a person whose account is gone are one list, so the report does not single
+  out the erased one. Their id was in `membersNotRestored` before; nothing new is shown but the
+  mark.
+- `membersGone` is right in these cases: a dry run and a real run without `restoreRemovedAccess`
+  (those without an account or excluded; the rest are whom the option gives back); a real run with
+  it (the same as `membersNotRestored`, because only such people are left out,
+  `tenant-restore.ts:187-193`); a repeated auth phase (the saved plan gives the same list, and the
+  lists are joined, `access.ts:172-189`).
+
+**Should**
+
+- S7, `packages/server-admin/src/restore/access.ts:160`. A plan saved in the cursor by the code
+  before this change has no `gone`. It is read as an empty list, and the report then says
+  `membersGone: []` beside a `membersNotRestored` that may hold gone people. That reads as "nobody
+  is gone for good". It takes a real run stopped in its auth phase across the deploy. Better: no
+  `membersGone` in the report when the saved plan has none (with `restoreRemovedAccess` it equals
+  `membersNotRestored`). KR3-25 should also say that a report without the list, made before this
+  change, means "not known", not "nobody".
+
+**Note**
+
+- 12: the list is as old as the preview. A person erased between the preview and the start is
+  missing in the preview; the real run plans again and reports truly.
+- 13: no product code registers a provider of excluded users yet (searched; only the test does).
+  Until one does, the list holds only people without an account. When one does and the erased
+  person's account row still exists, a screen that turns ids into names must not look that id up.
+- 14: the new check in `auth.test.ts:403` looks for "@" only. That there is no name is true by
+  reading, not by a test.
+
+### KR3-24 and KR3-23, the new wording
+
+Right now. KR3-24 says the 14 days of `command_log`, names §6.8 and §6.12, and names the way
+without a migration as not chosen, with its price; it adds that the caller could then never make
+its record again under its id, which is true. KR3-23 names the plain routes too.
+
+### The merge bb2fdc50a (main 72a6fb265)
+
+- Nothing lost. The merge equals main in every file the branch did not change. In
+  `docs/DECISIONS.md`, the one file both changed, every added line of both sides is there.
+- No new writer of tenant rows and no migration: main brings three files of
+  `packages/server/src/intake` without a statement or a database call, tests and two documents.
+- Note 15: the merge commit holds two lines of its own, `gone` in the expected plan of
+  `packages/server-admin/test/restore/auth.test.ts:479` and of
+  `packages/server/test/isolation/tenant-restore.test.ts:593`. Both are right and weaken nothing.
+  They belong to the commit of order 452: without them the second file does not pass the type
+  check at 7cb0d1023 (read, not run).
+
+Not checked: any run. The full runs of others were under way.

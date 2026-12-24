@@ -498,6 +498,23 @@ describe('A: a dry run, then a real run without restoreRemovedAccess', () => {
       expect((again.report.access as JsonObject).appliedAt).toBe(
         (run.report.access as JsonObject).appliedAt,
       );
+      // A plan saved before `membersGone` existed, its report not written yet: the list is left out
+      // (not known), it is not empty.
+      const { gone: _gone, ...older } = plan;
+      await platform((q) =>
+        q(
+          `update platform.tenant_restore_runs
+              set state = 'auth', phase_cursor = $2::text::jsonb, finished_at = null,
+                  lease_owner = null, lease_until = null, report = report - 'access'
+            where id = $1::uuid`,
+          [run.id, JSON.stringify({ plan: older })],
+        ),
+      );
+      const old = await runToEnd(run.id);
+      expect(lists(old)).toMatchObject({
+        membersNotRestored: plan.notRestored,
+        membersGone: null,
+      });
     },
     RUN_CASE_MS,
   );

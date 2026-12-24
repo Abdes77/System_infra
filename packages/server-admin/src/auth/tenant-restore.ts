@@ -68,8 +68,11 @@ export interface TenantAccessPlan {
   invitations: string[];
   /** User ids of snapshot members that are not live and are not added back. */
   notRestored: string[];
-  /** Those of `notRestored` that no option adds back: the account is gone, or the user excluded. */
-  gone: string[];
+  /**
+   * Those of `notRestored` that no option adds back: the account is gone, or the user excluded.
+   * Not there in a plan saved before the list existed: not known.
+   */
+  gone?: string[];
   /** User ids whose live role is lower than the snapshot's and is kept. */
   keptLive: string[];
   /** User ids holding a session of the tenant when the plan was made. */
@@ -148,13 +151,13 @@ export async function planTenantAccess(input: TenantAccessInput): Promise<Tenant
     for (const r of rows) existing.add(String(r.id).toLowerCase());
   }
 
+  const gone: string[] = [];
   const plan: TenantAccessPlan = {
     remove: [],
     setRole: [],
     add: [],
     invitations: [],
     notRestored: [],
-    gone: [],
     keptLive: [],
     sessionUsers: [],
     ownerAfter: false,
@@ -189,7 +192,7 @@ export async function planTenantAccess(input: TenantAccessInput): Promise<Tenant
       after.set(userId, member.role);
     } else {
       plan.notRestored.push(userId);
-      if (!existing.has(userId) || excludedUsers.has(userId)) plan.gone.push(userId);
+      if (!existing.has(userId) || excludedUsers.has(userId)) gone.push(userId);
     }
   }
 
@@ -213,7 +216,7 @@ export async function planTenantAccess(input: TenantAccessInput): Promise<Tenant
   );
   plan.sessionUsers = sorted(sessions.map((r) => String(r.user_id).toLowerCase()));
   plan.notRestored = sorted(plan.notRestored);
-  plan.gone = sorted(plan.gone);
+  plan.gone = sorted(gone);
   plan.keptLive = sorted(plan.keptLive);
   plan.ownerAfter = [...after.values()].some((role) => roleRank(role) === OWNER_RANK);
   return plan;
