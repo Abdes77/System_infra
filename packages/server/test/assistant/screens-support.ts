@@ -61,6 +61,7 @@ export const JOB = {
   mechanic: '01a2a0eb-d988-7471-9b24-16b3d6d06f4b',
   unit: '01a2a0eb-d988-7472-805e-aefa309a448c',
   papers: '01a2a0eb-d988-7473-a8d4-902adfd9de59',
+  company: '01a2a5a7-aaf5-766c-9f6e-cabb7f0a354d',
 } as const;
 export const BIKE = {
   name: '01a2a0eb-d988-7474-9fa3-1fffff2e3d4a',
@@ -157,6 +158,7 @@ const EVERY_JOB_FIELD = [
   JOB.bike,
   JOB.mechanic,
   JOB.unit,
+  JOB.company,
   JOB.papers,
 ];
 
@@ -184,6 +186,7 @@ export const SEEN: Record<WorldRole, Record<string, readonly string[]>> = {
       JOB.bike,
       JOB.mechanic,
       JOB.unit,
+      JOB.company,
       JOB.papers,
     ],
     [TYPE.bike]: EVERY_BIKE_FIELD,
@@ -346,6 +349,7 @@ const OBJECTS: ConfigObject[] = [
     [JOB.bike, 'bike', 'reference', { targetTypeId: TYPE.bike }],
     [JOB.mechanic, 'mechanic', 'user'],
     [JOB.unit, 'unit', 'orgUnit'],
+    [JOB.company, 'company', 'legalEntity'],
     [JOB.papers, 'papers', 'attachment'],
   ]),
   recordType('bike', 'bikes', BIKE.name),

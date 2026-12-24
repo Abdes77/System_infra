@@ -274,11 +274,22 @@
         },
         {
           "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "type": "legalEntity",
+          "name": {
+            "en": "company"
+          },
+          "order": 150,
+          "id": "01a2a5a7-aaf5-766c-9f6e-cabb7f0a354d",
+          "key": "company",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
           "type": "attachment",
           "name": {
             "en": "papers"
           },
-          "order": 150,
+          "order": 160,
           "id": "01a2a0eb-d988-7473-a8d4-902adfd9de59",
           "key": "papers",
           "readonly": false

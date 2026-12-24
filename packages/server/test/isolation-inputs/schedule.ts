@@ -46,7 +46,8 @@ export const SCHEDULE_WORLD_RULES: schemas.ScheduleRulesInput = {
   bufferBeforeMinutes: 0,
   bufferAfterMinutes: 0,
   minLeadHours: 0,
-  maxDaysAhead: 14,
+  // The attacks on the booking callers (isolation/schedule.test.ts) look up to 28 days ahead.
+  maxDaysAhead: 30,
   maxPerDay: null,
 };
 

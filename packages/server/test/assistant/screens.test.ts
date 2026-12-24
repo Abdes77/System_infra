@@ -948,7 +948,14 @@ describe('checkScreen', () => {
   const PLAIN: FieldTypeKey[] = ['text', 'number', 'date', 'boolean', 'choice'];
   const WRITTEN: FieldTypeKey[] = ['email', 'phone', 'url'];
   const SORTABLE: FieldTypeKey[] = [...PLAIN, ...WRITTEN, 'money', 'dateTime'];
-  const GROUPABLE: FieldTypeKey[] = [...PLAIN, ...WRITTEN, 'reference', 'user', 'orgUnit'];
+  const GROUPABLE: FieldTypeKey[] = [
+    ...PLAIN,
+    ...WRITTEN,
+    'reference',
+    'user',
+    'orgUnit',
+    'legalEntity',
+  ];
   const chart = (typeId: string, groupBy: object) =>
     draft('chart', { typeId, groupBy, measure: { fn: 'count' } });
   it.each<[string, FieldTypeKey[], string, (typeId: string, field: string) => unknown]>([
@@ -1864,6 +1871,7 @@ describe('trimScreen', () => {
     ['a user', filtered(is(JOB.mechanic, newId()))],
     ['an owner', filtered(is('ownerId', newId()))],
     ['a unit', filtered(is(JOB.unit, newId()))],
+    ['a company of the workspace', filtered(is(JOB.company, newId()))],
     ['a file', filtered({ ...inList(JOB.papers, newId()), op: 'hasAny' })],
     ['an address', bikes(is(BIKE.manual, 'https://example.com'))],
     ['a text as a choice', filtered(is(JOB.state, 'secret'))],
