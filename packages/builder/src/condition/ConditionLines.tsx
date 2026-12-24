@@ -26,7 +26,7 @@ import type {
   WordsNode,
   WordsValue,
 } from './types.ts';
-import { isVar, type Loaded, useLoaded, ValueControl } from './values.tsx';
+import { isVar, type Loaded, useLoaded, useNameOf, ValueControl } from './values.tsx';
 import { idsIn, sentenceOf } from './words.ts';
 
 export interface ConditionLinesProps {
@@ -38,8 +38,12 @@ export interface ConditionLinesProps {
   label: string;
 }
 
-/** What `ExprEditor` does otherwise: the operators its own conversion reads, and a new yes or no. */
+/**
+ * What `ExprEditor` does otherwise: the operators its own conversion reads, and a new yes or no.
+ * `ConditionEditor` gives the names its caller already knows, for ids no lookup answers for.
+ */
 export const LineOptions = createContext<{
+  names?: ConditionNames | undefined;
   operators?: ((type: FieldTypeKey) => readonly string[]) | undefined;
   booleanDefault?: boolean | undefined;
 }>({});
@@ -55,15 +59,18 @@ const NO_LOOKUPS: ConditionLookups = {};
 
 /**
  * The lines as a tree for words. A comparison keeps the variables and the literal ids it names;
- * an unfinished one is in it too.
+ * an unfinished one is in it too. "Is empty" has no right side, whatever the line still holds.
  */
 export function wordsOfLines(lines: Lines): WordsNode {
   const items = lines.rules.map((rule): WordsNode => {
     if ('rules' in rule) return wordsOfLines(rule);
-    const entries = Array.isArray(rule.value) ? rule.value : [rule.value];
-    const values = entries.flatMap((e): WordsValue[] =>
-      isVar(e) ? [{ var: e.var }] : typeof e === 'string' && e !== '' ? [{ value: e }] : [],
-    );
+    const unary = rule.operator === 'empty' || rule.operator === 'notEmpty';
+    const entries = unary ? [] : Array.isArray(rule.value) ? rule.value : [rule.value];
+    const values = entries.flatMap((e): WordsValue[] => {
+      if (isVar(e)) return [{ var: e.var }];
+      // An id as it is stored, however it was typed.
+      return typeof e === 'string' && e !== '' ? [{ value: e.trim().toLowerCase() }] : [];
+    });
     const line: WordsNode = {
       kind: 'line',
       field: rule.field,
@@ -261,12 +268,28 @@ export function ConditionLines({
       }),
   );
 
+  // A remove button says what its line shows: a name that is still loading, or that nobody here can
+  // look up, does not make a person or a unit "not here any more".
+  const nameOf = useNameOf();
+  const known = (map: Readonly<Record<string, string>> | undefined, id: string) =>
+    (map && Object.hasOwn(map, id) ? map[id] : undefined) ?? t('condition.gone.value');
   const names: ConditionNames = {
     fields: fieldNames,
     variables: Object.fromEntries(variables.map((v) => [v.name, v.label])),
-    units: Object.fromEntries((lookups.units ?? []).map((u) => [u.id, u.label])),
-    people: people.names,
-    records: records.names,
+    units: Object.fromEntries(
+      lookups.units
+        ? lookups.units.map((u) => [u.id, u.label])
+        : ids.units.map((id) => [id, known(options.names?.units, id)]),
+    ),
+    people: Object.fromEntries(
+      ids.people.map((id) => [
+        id,
+        lookups.people ? nameOf(people, id, 'person') : known(options.names?.people, id),
+      ]),
+    ),
+    records: recordLabels
+      ? Object.fromEntries([...typeOf.keys()].map((id) => [id, nameOf(records, id, 'record')]))
+      : (options.names?.records ?? {}),
   };
   const context: Context = {
     fields: byId,

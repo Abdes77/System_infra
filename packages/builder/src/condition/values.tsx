@@ -53,10 +53,11 @@ export function useLoaded(
   const loader = useRef(load);
   loader.current = load;
   const key = [...ids].sort().join(' ');
+  const answers = load !== undefined;
   useEffect(() => {
     const missing = key.split(' ').filter((id) => id !== '' && !asked.current.has(id));
     const ask = loader.current;
-    if (!ask || missing.length === 0) return;
+    if (!answers || !ask || missing.length === 0) return;
     for (const id of missing) asked.current.add(id);
     const settle = (state: 'failed' | 'done') =>
       setStates((old) => ({ ...old, ...Object.fromEntries(missing.map((id) => [id, state])) }));
@@ -67,12 +68,13 @@ export function useLoaded(
       },
       () => settle('failed'),
     );
-  }, [key]);
-  return { names, state: (id) => states[id] ?? 'loading' };
+  }, [key, answers]);
+  // What is not asked for (half an id, a field without a record type) is not loading either.
+  return { names, state: (id) => states[id] ?? (ids.includes(id) ? 'loading' : 'done') };
 }
 
 /** What a chosen id is called; never the id itself. */
-function useNameOf() {
+export function useNameOf() {
   const { t } = useTranslation('builder');
   const { t: tr } = useTranslation('records');
   return (loaded: Loaded, id: string, gone: 'person' | 'record' | 'file'): string => {
@@ -107,6 +109,8 @@ function PeopleCombo({ people, chosen, onPick, className }: PeopleProps) {
     status: 'pending' | 'success' | 'error';
     list: readonly { id: string; name: string }[];
   }>({ status: 'pending', list: [] });
+  const box = useRef<HTMLSpanElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const lookup = useRef(people);
   lookup.current = people;
   const term = search.trim();
@@ -133,9 +137,14 @@ function PeopleCombo({ people, chosen, onPick, className }: PeopleProps) {
     setActive(0);
   };
 
+  const leave = (e: React.FocusEvent) => {
+    if (!box.current?.contains(e.relatedTarget)) setOpen(false);
+  };
+
   return (
-    <span className="relative flex min-w-0 flex-col" data-slot="condition-people">
+    <span ref={box} className="relative flex min-w-0 flex-col" data-slot="condition-people">
       <Input
+        ref={input}
         type="search"
         role="combobox"
         aria-label={t('condition.person')}
@@ -147,9 +156,7 @@ function PeopleCombo({ people, chosen, onPick, className }: PeopleProps) {
         placeholder={chosen ?? tr('user.search')}
         value={search}
         onFocus={() => setOpen(true)}
-        onBlur={(e) => {
-          if (!e.currentTarget.parentElement?.contains(e.relatedTarget)) setOpen(false);
-        }}
+        onBlur={leave}
         onChange={(e) => {
           setSearch(e.target.value);
           setActive(0);
@@ -196,8 +203,13 @@ function PeopleCombo({ people, chosen, onPick, className }: PeopleProps) {
               <Button
                 type="button"
                 variant="outline"
+                onBlur={leave}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setAgain((n) => n + 1)}
+                onClick={() => {
+                  // The button goes away with the message: the focus stays in the search.
+                  input.current?.focus();
+                  setAgain((n) => n + 1);
+                }}
               >
                 {t('condition.tryAgain')}
               </Button>

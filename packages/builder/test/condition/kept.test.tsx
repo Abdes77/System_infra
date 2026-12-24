@@ -101,6 +101,24 @@ describe('a kept condition', () => {
     expect(shown.seen.at(-1)).toEqual({ status: 'empty' });
   });
 
+  it('the text view says who a condition reaches, and names its errors', async () => {
+    const note = () => shown.view.host.querySelector('[data-slot="condition-reach-all"]');
+    shown = await show({ value, errors: ['The server says no.'] });
+    await click(byText(shown.view.host, 'Edit as text'));
+    const area = shown.view.host.querySelector('textarea') as HTMLTextAreaElement;
+    expect(note()?.textContent).toBe('Somebody without a unit reaches every record with this.');
+    await setValue(area, JSON.stringify(value).replace('"ne"', '"eq"'));
+    expect(note()).toBeNull();
+    await setValue(area, JSON.stringify(value));
+    expect(note()).not.toBeNull();
+    await setValue(area, '{');
+    expect(note()).toBeNull();
+    const described = (el: Element | null) =>
+      document.getElementById(el?.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(described(area)).toContain('This is not accepted');
+    expect(described(shown.view.host.querySelector('fieldset'))).toBe('The server says no.');
+  });
+
   it('chooses the view again when a value arrives from outside', async () => {
     shown = await show({ value });
     const lines: Expr = { v: 1, root: { op: 'eq', left: { field: TITLE }, right: { value: 'x' } } };

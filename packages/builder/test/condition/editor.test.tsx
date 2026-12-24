@@ -238,6 +238,14 @@ describe('values', () => {
     await click(q('.ruleGroup-notToggle input'));
     expect(shown.view.host.querySelector('[data-slot="condition-reach-all"]')).toBeNull();
   });
+
+  it('a unit variable left behind by "is empty" says nothing about who is reached', async () => {
+    await line(BRANCH, 'eq', { units: UNITS });
+    await choose(shown.view.host, 'select[aria-label="Value"]', 'user.primaryOrgUnit');
+    await choose(shown.view.host, '.rule-operators', 'empty');
+    expect(last()).toEqual(complete({ v: 1, root: { op: 'empty', arg: { field: BRANCH } } }));
+    expect(shown.view.host.querySelector('[data-slot="condition-reach-all"]')).toBeNull();
+  });
 });
 
 describe('lookups', () => {
@@ -338,6 +346,74 @@ describe('lookups', () => {
     expect(q('[data-slot="condition-record-name"]').textContent).toBe('Nordic Bygg');
     expect(asked.length).toBe(1);
     expect(shown.view.host.textContent).toContain('Record id');
+  });
+
+  it('an id typed in capitals finds its label, and half an id is not "loading"', async () => {
+    const asked: string[] = [];
+    await line(COMPANY, 'eq', {
+      recordLabels: async (_type, ids) => {
+        asked.push(...ids);
+        return { [COMPANY_A]: 'Nordic Bygg' };
+      },
+    });
+    const shownName = () => q('[data-slot="condition-record-name"]').textContent;
+    await setValue(q('input.rule-value'), COMPANY_A.slice(0, 8));
+    await settle();
+    expect(shownName()).toBe('a record that cannot be named');
+    expect(asked).toEqual([]);
+    await setValue(q('input.rule-value'), ` ${COMPANY_A.toUpperCase()}`);
+    await settle();
+    expect(shownName()).toBe('Nordic Bygg');
+    expect(asked).toEqual([COMPANY_A]);
+    expect(last()).toEqual(complete(eq(COMPANY, COMPANY_A)));
+  });
+
+  it('a lookup that comes later is asked', async () => {
+    shown = await show({ value: eq(LEAD, PERSON_A) });
+    await shown.again({ lookups: { people: people(async () => found) } });
+    await settle();
+    expect(q('[data-slot="condition-person-chosen"]').textContent).toBe('Anna');
+  });
+
+  it('a remove button never says "not here any more" of what nobody looked up', async () => {
+    const label = () => q('.rule-remove').getAttribute('aria-label');
+    // Without a lookup: the name the caller gave, else a neutral sentence.
+    shown = await show({ value: eq(BRANCH, UNIT_A) });
+    expect(label()).toBe('Remove: Branch is North');
+    await shown.again({ names: { fields: {}, variables: {} } });
+    expect(label()).toBe('Remove: Branch is a value that cannot be shown');
+    shown.view.unmount();
+    shown = await show({
+      value: eq(LEAD, PERSON_B),
+      lookups: { people: { search: async () => [], names: () => Promise.reject(new Error('x')) } },
+    });
+    await settle();
+    expect(label()).toBe('Remove: Lead is a name that could not be loaded');
+  });
+
+  it('"Try again" keeps the focus in the search, and leaving the box closes it', async () => {
+    let fails = true;
+    await line(LEAD, 'eq', {
+      people: people(() => (fails ? Promise.reject(new Error('down')) : Promise.resolve(found))),
+    });
+    const { act } = await import('react');
+    const box = q<HTMLInputElement>('[role="combobox"]');
+    await act(async () => box.focus());
+    await settle();
+    const again = byText(shown.view.host, 'Try again') as HTMLElement;
+    await act(async () => again.focus());
+    expect(box.getAttribute('aria-expanded')).toBe('true');
+    fails = false;
+    await click(again);
+    await settle();
+    expect(document.activeElement).toBe(box);
+    expect(all(shown.view.host, '[role="option"]')).toHaveLength(2);
+    fails = true;
+    await setValue(box, 'z');
+    await settle();
+    await act(async () => byText(shown.view.host, 'Try again')?.focus());
+    await act(async () => q('.rule-remove').focus());
+    expect(box.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('without lookups an id is text, and the editor says which kind', async () => {

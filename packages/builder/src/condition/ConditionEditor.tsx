@@ -6,9 +6,9 @@ import { useTranslation } from '@erp/i18n';
 import { type Expr, parseExpr } from '@erp/records/expr';
 import { FIELD_TYPES } from '@erp/records/model';
 import { Button, Textarea } from '@erp/ui';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ErrorList } from '../forms/parts.tsx';
-import { ConditionLines, wordsOfLines } from './ConditionLines.tsx';
+import { ConditionLines, LineOptions, wordsOfLines } from './ConditionLines.tsx';
 import { ConditionWords, WordsVariables } from './ConditionWords.tsx';
 import { fromLines, toLines } from './model.ts';
 import type {
@@ -18,6 +18,7 @@ import type {
   ConditionNames,
   ConditionVariable,
   Lines,
+  WordsNode,
 } from './types.ts';
 import { mayReachAll, treeOf } from './words.ts';
 
@@ -38,7 +39,7 @@ export interface ConditionEditorProps {
 type View =
   | { kind: 'lines'; lines: Lines }
   | { kind: 'kept' }
-  | { kind: 'text'; text: string; reason: string | undefined };
+  | { kind: 'text'; text: string; expr: Expr | undefined; reason: string | undefined };
 
 const NONE: readonly ConditionVariable[] = [];
 const keyOf = (value: Expr | undefined): string => JSON.stringify(value) ?? '';
@@ -58,6 +59,9 @@ export function ConditionEditor({
 }: ConditionEditorProps) {
   const { t } = useTranslation('builder');
   const legend = useId();
+  const refused = useId();
+  const failed = useId();
+  const lineOptions = useMemo(() => ({ names }), [names]);
 
   const load = (): View => {
     const lines = toLines(value, fields, variables);
@@ -126,7 +130,8 @@ export function ConditionEditor({
           ? { status: 'complete', value: raw as Expr }
           : { status: 'incomplete', open: 1 };
     }
-    setView({ kind: 'text', text, reason });
+    const expr = change.status === 'complete' ? change.value : undefined;
+    setView({ kind: 'text', text, expr, reason });
     emit(change);
   };
 
@@ -155,6 +160,12 @@ export function ConditionEditor({
     </WordsVariables.Provider>
   );
 
+  /** The note about people without a unit, where the condition reaches every record for them. */
+  const reach = (node: WordsNode) =>
+    mayReachAll(node, variables) ? (
+      <p data-slot="condition-reach-all">{t('condition.reachAll')}</p>
+    ) : null;
+
   let body: React.ReactNode;
   if (readOnly) {
     body =
@@ -169,7 +180,12 @@ export function ConditionEditor({
             type="button"
             variant="outline"
             onClick={() =>
-              setView({ kind: 'text', text: JSON.stringify(value, null, 2), reason: undefined })
+              setView({
+                kind: 'text',
+                text: JSON.stringify(value, null, 2),
+                expr: value,
+                reason: undefined,
+              })
             }
           >
             {t('condition.editText')}
@@ -186,37 +202,39 @@ export function ConditionEditor({
         <Textarea
           aria-label={t('condition.text')}
           aria-invalid={view.reason !== undefined}
+          aria-describedby={view.reason !== undefined ? refused : undefined}
           autoFocus
           className="font-mono"
           value={view.text}
           onChange={(e) => setText(e.target.value)}
         />
         {view.reason !== undefined ? (
-          <ErrorList errors={[t('condition.refused', { reason: view.reason })]} />
+          <ErrorList id={refused} errors={[t('condition.refused', { reason: view.reason })]} />
         ) : null}
+        {view.expr !== undefined ? reach(treeOf(view.expr)) : null}
       </>
     );
   } else {
     const { change, reason } = read(view.lines);
     body = (
       <>
-        <ConditionLines
-          lines={view.lines}
-          onLines={setLines}
-          fields={fields}
-          variables={variables}
-          lookups={lookups}
-          label=""
-        />
+        <LineOptions.Provider value={lineOptions}>
+          <ConditionLines
+            lines={view.lines}
+            onLines={setLines}
+            fields={fields}
+            variables={variables}
+            lookups={lookups}
+            label=""
+          />
+        </LineOptions.Provider>
         <p role="status" data-slot="condition-open" className="text-muted-foreground">
           {change.status === 'incomplete' && reason === undefined
             ? t('condition.open', { count: change.open })
             : ''}
         </p>
         {reason !== undefined ? <ErrorList errors={[t('condition.refused', { reason })]} /> : null}
-        {mayReachAll(wordsOfLines(view.lines), variables) ? (
-          <p data-slot="condition-reach-all">{t('condition.reachAll')}</p>
-        ) : null}
+        {reach(wordsOfLines(view.lines))}
       </>
     );
   }
@@ -226,13 +244,14 @@ export function ConditionEditor({
       ref={box}
       data-slot="condition-editor"
       aria-labelledby={legend}
+      aria-describedby={errors.length > 0 ? failed : undefined}
       className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0 text-sm"
     >
       <legend id={legend} className="mb-2 p-0 text-sm font-semibold">
         {label}
       </legend>
       {body}
-      <ErrorList errors={errors} />
+      <ErrorList id={failed} errors={errors} />
     </fieldset>
   );
 }
