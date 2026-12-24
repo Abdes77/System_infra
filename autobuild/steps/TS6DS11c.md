@@ -17,6 +17,9 @@ hand, and rule codes hold no dot.
 `database_capacity` reads `platform.databases` and `platform.tenants` only, so it is right whether staff or the
 tick of track TS6C closed the database. The texts go into `packages/server-admin/src/fleet/locales/en.json`; the
 text of `runner_gone` says that the workspace cannot save and which command goes on (`pnpm db:move run --id`).
+So does the text of `route_differs` and `not_hosted` in `read_only`, `verifying` or `switching`, which no run ends
+by itself: a person has to look at where the tenant is served. These two, and `verify_failed`, are in the closed
+list, and an `error` may hold several codes, split by `, `: the first one known is shown.
 A cleaning stopped by a code of `MoveSafetyError` is an open move with an `error`: its text says that nothing was
 deleted and that a person has to look.
 
@@ -27,7 +30,7 @@ deleted and that a person has to look.
   `packages/server-admin/test/lifecycle/alert-rules.test.ts` (the pattern),
   `packages/server-admin/src/fleet/tick.ts` (`rulesPart`)
 - `packages/db/migrations/platform/3030_tenant_moves.sql`; the table of states in `autobuild/steps/TS6DS07b.md`;
-  the error codes: `grep -rnE "code|error" packages/db/src/copy/{preflight,generated,hosting,window,switch,purge,clean}.ts`
+  the error codes: `grep -rnE "code|error" packages/db/src/copy/{preflight,generated,hosting,window,switch,turn,hooks,purge,clean}.ts`
 
 ## Owns
 

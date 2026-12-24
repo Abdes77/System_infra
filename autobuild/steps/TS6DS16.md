@@ -21,7 +21,7 @@ wrote is rewritten.
     needs `DISPATCH_TENANT_DATABASE_URL_<ID>`, credentials with a direct migrator URL, the client and admin
     URLs, and `REPORTING_TENANT_DATABASE_URL_<ID>` where the target has a reporting copy), schedule, plan, watch, the notice, after;
   - "A move failed its check" : each `error` code of the engine, what it means, what to do; a tenant left
-    read-only and how to see it (the alert `runner_gone`); a missed window; a waiting deletion or archive run;
+    read-only and how to see it (the alert `runner_gone`; `route_differs` and `not_hosted`, which only a person ends); a missed window; a waiting deletion or archive run;
     a cleaning that stopped with a `MoveSafetyError` code (nothing was deleted; what to compare); `tool_running`
     (an owner tool writes the tenant: it is tried again by itself);
   - "Drain a database": the spread, how many per hour (the expected window and one move at a time), what is left
@@ -45,7 +45,9 @@ wrote is rewritten.
   rows of `autobuild/reports/TS6DS15.md`, frozen clauses changed (tenancy §3 and §8), what is not verified (no
   hosted database, no live grant), screens deferred.
 - `docs/KPI_LOG.md` already has the KDB rows (the commands wrote them): check, add nothing.
-- `autobuild/FINDINGS.md`, one line at the end: `packages/server-admin/test/restore/swap.test.ts:676` ("writes one
+- `autobuild/FINDINGS.md`, two lines at the end: `packages/server-admin/test/plans/billing-policies.test.ts` ("edits
+  default with the values it has …") reads all plans of the shared `test` database before and after, and failed once
+  on 24 December 2026 beside another file's plan; alone 9 of 9; not repaired. And: `packages/server-admin/test/restore/swap.test.ts:676` ("writes one
   feed.all subject row …") failed once in a large parallel run on 23 December 2026 and passed 3 of 3 alone; not
   repaired.
 - The report carries for the orchestrator: the `UI_DEFERRED:` rows of TS6DS10b and TS6DS11a

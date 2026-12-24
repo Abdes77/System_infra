@@ -16,7 +16,8 @@ A move can be given up before its switch, and the old copy goes away seven days 
   `aborted`. Without an `incoming` row there nothing was copied, or the abort got past this part before: nothing
   is deleted. A generated table stays, empty, with its ledger.
 - A running runner sees `abort_requested` (also set by staff, TS6DS11a) between batches and rounds and aborts
-  itself; `runMove` (which does not look at it yet) finishes an abort it finds before any preflight, which would
+  itself. TS6DS07b already keeps a window from opening, or gives it up, with `abort_requested`, and leaves the move
+  `ready` with that error: now the abort follows. `runMove` (which looks at it nowhere else yet) finishes an abort it finds before any preflight, which would
   refuse with `operation_open` while a deletion waits for this very move, and never copies on; the command waits for the runner's lock. From
   `switching` on it is refused with the state. The states: the table in `autobuild/steps/TS6DS07b.md`.
 - **Cleaning** in `runMove`, from `cleanup_after` on: state `cleaning`, `emptyTenant` on the source with `expect:

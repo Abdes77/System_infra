@@ -39,6 +39,13 @@ An operator schedules, plans, runs, watches and aborts moves from the terminal, 
     looks at no signal before its end (TS6DS07a). No other move's window may wait for that: the watch stops the
     pass through `signal` when such a window comes near, and the check looks at it between its ranges. A stopped
     pass counts as not done.
+  - After a window was given up the move is `ready` and its window still due. The watch does not come back before
+    the `at` that `runMove` answered, and never by itself when the error is `verify_failed`: staff decide (design
+    2.21), with `run --id` or a new time, which clears the error.
+  - From `switching` on `runMove` tries until it is through or its `signal` comes, also with `wait: false`. Every
+    call passes a `signal`, and a target or platform that stays away holds the watch for a bounded time only, then
+    it serves the other moves and comes back to this one first. A move that answers `route_differs` or
+    `not_hosted` needs a person: it is printed once, not tried on every turn.
   - `Ctrl-C` ends a run between batches; in the window it finishes or gives up the window first and says so.
 - `runMove` gets `rebuildPointers` of `packages/jobs/src/rebuild.ts` here (`({ tenantId, role })`). It reads the
   process environment: the command sets it as `tools/jobs/rebuild.ts` does (`rebuildEnv`), so it needs the client and
@@ -82,7 +89,8 @@ What a run does with each state it finds: the table in `autobuild/steps/TS6DS07b
     spread
   - the command as a child process: `schedule` stores minutes; `run --now` moves a tenant whose unprocessed
     outbox events then run on the target; `abort`, `list`, a usage error for each command
-  - `run --watch`: an online pass of one move gives way to the window of another; two moves whose copies take longer than the gap between their windows both keep their
+  - `run --watch`: a window given up is not reopened before its time, and after `verify_failed` not at all; a move in
+    `switching` whose target is away does not keep the others from their windows; an online pass of one move gives way to the window of another; two moves whose copies take longer than the gap between their windows both keep their
     windows; a move left in `switching` and one left `switched` without its marks are finished first; `SIGTERM`
     during the copy and a second run; a tenant with a generated table moves and its placed type reads the same
   - every line printed in these cases, and every `error` stored, holds no `postgres://`, no password and no
