@@ -112,6 +112,11 @@ const SHARES = { a: 8000, b: 2000 };
 const DENIED = '42501';
 /** The relation, or its schema, does not exist. */
 const GONE = '42P01';
+/**
+ * The schemas other test files make and drop in the shared database at any moment: scratch queues
+ * and the schemas of the migration tests (`packages/db/test/migrate/support.ts`).
+ */
+const SCRATCH = new RegExp(`^(${SCRATCH_QUEUE_PREFIX}[0-9]+_|meta_t_|t_)[0-9a-f]{8}[.]`);
 const KEPT = '23001';
 
 let w: World;
@@ -806,8 +811,9 @@ describe('attack 6, a mark in A', () => {
               if (row?.n) found.push(name);
             } catch (error) {
               const { code } = error as { code?: string };
-              // A private queue of another test file, dropped with its schema since the list was read.
-              if (code === GONE && name.startsWith(SCRATCH_QUEUE_PREFIX)) continue;
+              // Of another test file, dropped with its schema since the list was read. The queue of
+              // this file, a scratch queue too, stands until the end of the file and is read.
+              if (code === GONE && SCRATCH.test(name)) continue;
               if (code !== DENIED) throw error;
               refused.push(name);
             }
