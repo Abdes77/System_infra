@@ -430,3 +430,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 02:03 UTC: bundle 4 pushed to 155 (cb489a9bd, holds main 6c663980e), GitHub's checks running; place behind 171; fourth look asked.
 - 2026-12-24 02:05 UTC: fourth look at bundle 4: OK to merge, no finding (report with all four looks in autobuild/reports/BUNDLE4.review.md on this branch; the commit on 155 has three).
 - 2026-12-24 02:11 UTC: check-in: 26 of 26 held, all sessions working; orders read to 191; 171 at the head, 155 second with GitHub's checks running; main 564ffce5f green.
+- 2026-12-24 02:11 UTC: TUI01 2 of 9 of part A; guess: ready this evening UTC; record page header moved to part B.
