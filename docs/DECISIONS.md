@@ -11208,3 +11208,19 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - `servicePlace` of 201 does not reach the Stripe Tax driver of 200: nothing in `packages/server` imports `@erp/tax`, and the driver's contract has no such member. Who joins the two (T15I, T15U) decides what Stripe is told about the place of a service.
 - Pull request 184 brings no `postgres(` call of its own; its one JSON parameter (`ads_manager_store`, `$3::text::jsonb`) gets a text of `JSON.stringify`, which stores the same before and after 211.
 - Independent review of the joins: `autobuild/reports/chain-c-bundle-1.review.md`, no must, no should. No check notices a lost line of a document, so for those files the line count of the merges is the only proof.
+
+## Final build, track TIMPVJ
+
+- TIMPVJ plan: ten steps, not five. Facts, documents and fake are apart, the source has a pure part and two halves, acceptance and documents are two, so that each step has one outcome a reviewer can try.
+- TIMPVJ plan: one full `pnpm verify` at TIMPVJS07 covers TIMPVJS01 to TIMPVJS07, in the spirit of board order 159: the steps run one after another, some repair files of earlier ones, and the run sees the state all of them leave. TIMPVJS08 and TIMPVJS09 have their own.
+- TIMPVJ plan: the owner's own repository with a Jobber connector (builder rule 15) could not be looked at, because this build has access to one repository only.
+- TIMPVJ plan: `graphql` 16 (MIT) is a development dependency of `packages/server`, for the fake only, because it checks our documents against a schema (CHAIN_D.md difference 2; docs/HOWTO.md names the lines a package needs).
+- TIMPVJ plan: nested lists that are followed need the id of their parent, so the variables are cursor, page size, time and one checked id (Q40.236 names the first three).
+- TIMPVJ plan: `quote_lines` is `full`, because it is not confirmed that a changed line moves its quote's `updatedAt`.
+- TIMPVJ plan: Q40.237 is narrowed. Notes are read on clients only, as `client_notes`; those on requests, quotes, jobs, invoices and visits are a union whose type names nobody gave, so they are counted page by page (`notes_not_read`). The same for the lines of jobs, invoices and visits (`lines_not_read`).
+- TIMPVJ plan: custom values whose form is not confirmed (LINK) get their column, stay empty and are counted (`custom_value_not_read`), because a wrong name would make Jobber refuse the whole document.
+- TIMPVJ plan: custom fields of team members are counted by their definitions (`custom_fields_not_read`), because no source shows that a `User` has custom values.
+- TIMPVJ plan: the test of a connection is `current_account`, not an `import_*`, because TIMPVH will allow those to an import only.
+- TIMPVJ plan: `intake.jobber` is granted to no workspace before TIMPVH and TIMPVGS10a are in main, and there is no app and no live check before the terms are answered.
+- TIMPVJ plan: screens owed go to the closing report, not to `autobuild/UI_DEFERRED.md` (CHAIN_D.md, difference 5).
+- TIMPVJS01: the columns `salesperson` (quotes) and `sortOrder` (quote lines) are not built: their only source is one third party's code that is not shown to run live, and one unknown name refuses the whole document.

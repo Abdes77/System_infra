@@ -3,9 +3,59 @@
   "status": "running",
   "started_at": "2026-12-24T23:50:39Z",
   "runner": "016RdqYkCvU4aqRLmuq55XiW",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TIMPVJS01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "2e480999a6910c6e203f294f0d759e119903c39d",
+    "issued": false,
+    "issued_at": "2026-12-24T23:50:44Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TIMPVJS01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TIMPVJS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPVJS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPVJS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPVJS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPVJS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPVJS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPVJS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPVJS09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPVJS10": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TIMPVJS01",
     "TIMPVJS02",
