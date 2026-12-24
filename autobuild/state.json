@@ -150,8 +150,12 @@
       "review": "none"
     },
     "TS9BS18": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T04:49:17Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TS9BS19": {
       "status": "todo",
