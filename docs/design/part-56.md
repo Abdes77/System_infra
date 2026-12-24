@@ -130,7 +130,7 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | tenant 5603 | `tenant.showroom_signs` | `unit_id`, `layout`, `price_minor`, `currency`, `printed_at`, `by` | keep | TSHO8 |
 | tenant 5604 | `tenant.showroom_campaigns` | `id`, `slug`, `site_id`, `version`, `name`, `badge` (language maps), `text`, `units` (`{ ids }` or `{ filter }`), `starts_at`, `ends_at`, `page_key`, `state` | restore | TSHO2 |
 | tenant 5606 | `tenant.showroom_alert_links` | the links in the mails: `alert_id`, `token_hash`, `what` (`confirm`, `stop`), `until`; every mail makes its own | keep | TSHO2 |
-| tenant 5605 | `tenant.showroom_alerts` | `id`, `email`, `kind` (`price`, `search`), `unit_id`, `search jsonb`, `language`, `state` (`waiting`, `on`, `ended`), `last_price_minor`, `sent_at`, `expires_at` | keep | TSHO2 |
+| tenant 5605 | `tenant.showroom_alerts` | `id`, `email`, `kind` (`price`, `search`), `unit_id`, `search jsonb`, `language`, `state` (`waiting`, `on`, `ended`), `last_price_minor`, `sent_at`, `expires_at`, `site_id`, `address_hash`, `due_at`, `searched_until` | keep | TSHO2 |
 | tenant 5607 | `tenant.showroom_uploads` | pictures a visitor sent before he pressed *Send*: `id`, `ticket_id`, `file_id`, `state`, `expires_at` (1 day) | transient | TSHO3 |
 | tenant 5608 | `tenant.showroom_estimates` | what a visitor was told: `id`, `entry_id`, `low_minor`, `high_minor`, `currency`, `method`, `at` | keep | TSHO3 |
 | tenant 5610 | `tenant.unit_channels` | `unit_id`, `channel` (key), `ref`, `state` (`open`, `closing`, `closed`, `failed`), `tries`, `next_try_at`, `error_code`, `since`, `why`, `opened_by`, `free_since`, `rev` | keep | TSHO13 |
@@ -158,7 +158,8 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | tenant 5650 | `tenant.market_enquiries` | `id`, `listing_id`, `answers`, `state`, `lead_type_id`, `lead_id`, `at` | keep | TSHO6 |
 | platform 5651 | `platform.market_days` | `listing_id`, `day`, `views`, `enquiries` | keep | TSHO6 |
 | platform 5657 | `platform.market_requests`, `market_request_people`, `market_request_links`, `market_request_mails`, `market_request_pictures`, `market_request_offers` | a private person's unit, his contact details apart from the facts, the companies' offers | keep | TSHO16 |
-| tenant 5663 | `tenant.showroom_days`, `tenant.showroom_searches`, `tenant.showroom_chat_days` | sums per day: views, opened pictures, favourites, enquiries per unit; filters, count, without a hit; questions of the chat by subject, answered or handed over | keep | TSHO10 |
+| tenant 5663 | `tenant.showroom_days`, `tenant.showroom_searches`, `tenant.showroom_chat_days` | sums per day: views (in another website apart, `views_embedded`), opened pictures, favourites, enquiries per unit; filters, count, without a hit; questions of the chat by subject, answered or handed over | keep | TSHO10 |
+| tenant 5664, 5665 | the function `tenant_fn.erase_site_chat`; `item_slug` on `tenant.site_chats` | section 4.3 | as the table | TSHO10 |
 | tenant 5670 | `tenant.work_bookings` | `id`, `service_id`, `order_id`, `token_hashes` (at most 3), `cancel_until`, `price`, `starts_at`, `ends_at`, `branch_id`, `entry_id`, `state`, `key`, `version` | keep | TSHO11 |
 | tenant 5674 | `tenant.rt_job_request` (record type `job_request`) | section 4.4 | keep | TSHO12 |
 
@@ -201,7 +202,7 @@ SiteLoader.load(site, section, language, request?: { query: ReadonlyMap<string, 
 
 ### 4.2 Selling to us (TSHO3)
 
-Part `offer_unit`: what (class, the fields of the pack's section `buying`), usage, condition by the profile's questions, up to 12 pictures, for sale, in part payment or to be sold for him, and how to be reached. Pictures go one by one through a route of their own, `POST /_s/unit-picture`: its own door rule and ticket, one file of at most 4 MB (the host lets no more through; the visitor's browser makes larger ones smaller), `safePicture` (TWS18), kept as a private file with the state `scanning`; never one of `site_images`, which are public. *Send* stores the entry first (`storeEntry`, kind `offer_unit`), the job `showroom.offer_unit` makes contact and case: `openCase` of part 49 from a job (12, A56-49-1), evidence attached. `publicEstimate(db, subject)` (`packages/server/src/buying/public.ts`, D13) answers `{ low, high, currency } | null`.
+Part `offer_unit`: what (class, the fields of the pack's section `buying`), usage, condition by the profile's questions, up to 12 pictures, for sale, in part payment or to be sold for him, and how to be reached. In a website built elsewhere only a button to that page stands. Pictures go one by one through a route of their own, `POST /_s/unit-picture`: its own door rule and ticket, one file of at most 4 MB (the host lets no more through; the visitor's browser makes larger ones smaller), `safePicture` (TWS18), kept as a private file with the state `scanning`; never one of `site_images`, which are public. *Send* stores the entry first (`storeEntry`, kind `offer_unit`), the job `showroom.offer_unit` makes contact and case: `openCase` of part 49 from a job (12, A56-49-1), evidence attached. `publicEstimate(db, subject)` (`packages/server/src/buying/public.ts`, D13) answers `{ low, high, currency } | null`.
 
 ### 4.3 What the chat knows, and the figures (TSHO10)
 
